@@ -25,7 +25,6 @@ const fixture = vi.hoisted(() => {
     seed: {} as Record<string, unknown>,
     config: {} as FeatureFlagConfig & { cloudHome?: boolean; box?: { configured: boolean; last4?: string } },
     instances: [] as InstanceInfo[],
-    android: false,
     dispatch: (() => {}) as (...args: unknown[]) => void,
     api: (() => Promise.resolve({})) as (...args: unknown[]) => Promise<unknown>,
     setAdvancedMode: (() => {}) as (enabled: boolean) => void,
@@ -73,15 +72,8 @@ vi.mock("./DesktopCapabilities", () => ({
     },
   }),
 }));
-vi.mock("./AndroidDevicePanel", () => ({
-  AndroidDevicePanel: () => null,
-  useAndroidUsbDevices: () => ({ devices: fixture.android ? [{ serial: "p1" }] : [] }),
-}));
 vi.mock("./BrowserPanel", () => ({ BrowserPanel: () => createElement("div", null, "BROWSER-PANEL") }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
-vi.mock("./LocalScreenPreview", () => ({ LocalScreenPreview: () => null }));
-vi.mock("./LinuxLocalControl", () => ({ LinuxLocalControl: () => null }));
-vi.mock("./MacLocalControl", () => ({ MacLocalControl: () => null }));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
 vi.mock("./LocalComputerAutoWarning", () => ({ LocalComputerAutoWarning: () => null }));
 vi.mock("./bot-settings/RoutinesSection", () => ({ RoutinesSection: () => null }));
@@ -155,12 +147,12 @@ function makeBot(patch: Partial<Bot> = {}): Bot {
   } as Bot;
 }
 
-function render(forBot: Bot, props: { onOpenVmWorkspace?: (botId: string) => void } = {}) {
+function render(forBot: Bot) {
   fixture.values.length = Math.min(fixture.values.length, fixture.own);
   let tree: ReactNode = null;
   function Capture() {
     fixture.index = 0;
-    tree = ComputerPanel({ bot: forBot, ...props });
+    tree = ComputerPanel({ bot: forBot });
     fixture.own = fixture.index;
     return tree;
   }
@@ -208,7 +200,6 @@ beforeEach(() => {
   phaseIndex = -1;
   fixture.config = { features: { browser: true }, browserEngine: { kind: "engine" } };
   fixture.instances = [engine()];
-  fixture.android = false;
   fixture.dispatch = vi.fn();
   fixture.api = vi.fn(() => Promise.resolve({ features: { browser: true } }));
   fixture.setAdvancedMode = vi.fn();
@@ -251,10 +242,6 @@ describe("Computer panel tabs", () => {
 
   it("keeps the Advanced tabs unchanged", () => {
     fixture.advanced = true;
-    fixture.android = true;
-    expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines", "Phone", "Browser", "Data"]);
-    fixture.config = {};
-    fixture.android = false;
     expect(tabs(render(makeBot()))).toEqual(["Screen", "Routines", "Browser", "Data"]);
   });
 
@@ -283,7 +270,7 @@ describe("Computer panel tabs", () => {
     expect(render(makeBot()).nodes.find((node) => node.props["data-testid"] === "where-works")).toBeDefined();
   });
 
-  it("links the Screen view in Simple to the browser, the files this chat changed, and a phone while one is connected", () => {
+  it("links the Screen view in Simple to the browser and the files this chat changed", () => {
     const links = (rendered: ReturnType<typeof render>) => rendered.nodes.find((node) => node.type === SimplePanelLinks)?.props.views;
     const opened = render(makeBot());
     expect(links(opened)).toEqual(["browser", "files"]);
@@ -294,10 +281,6 @@ describe("Computer panel tabs", () => {
     fixture.values = [];
     fixture.own = 0;
     expect(renderOn("browser", makeBot()).html).toContain("BROWSER-PANEL");
-    fixture.values = [];
-    fixture.own = 0;
-    fixture.android = true;
-    expect(links(render(makeBot()))).toEqual(["android", "browser", "files"]);
     fixture.advanced = true;
     expect(links(render(makeBot()))).toBeUndefined();
   });
@@ -694,17 +677,14 @@ describe("Technical controls", () => {
     expect(advanced.button("Full screen")).toBeUndefined();
   });
 
-  it("hides two desktops and Delete VM in Simple, keeps them in Advanced", () => {
-    fixture.ogb.desktopWorkspace = {};
+  it("hides Delete VM in Simple, keeps it in Advanced", () => {
     fixture.seed = {
       phase: "vm",
       resolved: { botId: "scout", threadId: "thread-scout", computer: "vm", cloudBackend: "box" },
       vmStatus: { mode: "per-bot", container: "running", ready: true, viewer_url: "http://127.0.0.1/viewer", target_key: `bot:${"a".repeat(64)}` },
     };
     const vm = () => makeBot({ computer: "vm" });
-    const onOpenVmWorkspace = () => {};
-    const simple = render(vm(), { onOpenVmWorkspace });
-    expect(simple.html).not.toContain("Open two desktops");
+    const simple = render(vm());
     expect(simple.html).not.toContain("Delete this bot");
     const row = simple.nodes.find((node) => node.props["data-testid"] === "computer-actions")!;
     expect(actionLabels(row))
@@ -713,8 +693,7 @@ describe("Technical controls", () => {
     fixture.advanced = true;
     fixture.values = [];
     phaseIndex = -1;
-    const advanced = render(vm(), { onOpenVmWorkspace });
-    expect(advanced.html).toContain("two desktops");
+    const advanced = render(vm());
     expect(advanced.buttons.some((node) => node.props.title === "Delete Scout's VM" || /Delete/.test(text(node.props.children)))).toBe(true);
   });
 

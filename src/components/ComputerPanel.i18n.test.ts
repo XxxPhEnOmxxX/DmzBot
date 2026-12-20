@@ -4,9 +4,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { setLocale, t } from "@/lib/i18n";
+import { setLocale } from "@/lib/i18n";
 import { locales } from "@/locales";
-import { screenPreviewFailure } from "@/lib/screen-preview";
 
 const capabilities: DesktopCapabilities = {
   host: { platform: "linux", label: "Ubuntu", session: "x11", packaged: true },
@@ -20,7 +19,6 @@ vi.mock("./DesktopCapabilities", () => ({
   useDesktopCapabilities: () => ({ capabilities, ready: true }),
 }));
 
-const { LocalScreenPreview } = await import("./LocalScreenPreview");
 const { CloudScreenPreview } = await import("./CloudScreenPreview");
 
 afterEach(() => {
@@ -28,26 +26,6 @@ afterEach(() => {
 });
 
 describe("computer panel translation", () => {
-  it("resolves the local preview's phase copy at render, not at import", () => {
-    expect(renderToStaticMarkup(createElement(LocalScreenPreview))).toContain(
-      t("computer.screen.idle"),
-    );
-
-    setLocale("pt-br");
-    const html = renderToStaticMarkup(createElement(LocalScreenPreview));
-    expect(html).toContain(locales["pt-br"]!["computer.screen.idle"]);
-    expect(html).toContain(locales["pt-br"]!["computer.screen.title"]);
-    expect(html).not.toContain(locales.en["computer.screen.idle"]);
-  });
-
-  it("hands the caller a key for a failed screen request, not a sentence", () => {
-    const failure = screenPreviewFailure(new DOMException("cancelled", "AbortError"));
-    expect(failure).toMatchObject({ ok: false, phase: "cancelled" });
-
-    setLocale("pt-br");
-    expect(t(failure.messageKey)).toBe(locales["pt-br"]!["computer.screen.cancelled"]);
-  });
-
   it("translates the cloud preview in every pack", () => {
     for (const [code, pack] of Object.entries(locales)) {
       setLocale(code);
