@@ -68,6 +68,9 @@ describe("the red dot", () => {
   it("the newest of the browser's, the desktop's and the place's record counts", () => {
     storage.set("dmz.announcements.read-at", String(Date.parse("2026-11-19T00:00:00Z")));
     expect(announcementsReadAt(person([readMark(Date.parse("2026-11-22T00:00:00Z"))]))).toBe(Date.parse("2026-11-22T00:00:00Z"));
+    // The newest mark wins, whether this browser or the workspace record keeps it.
+    storage.set("dmz.announcements.read-at", String(Date.parse("2026-11-18T00:00:00Z")));
+    expect(announcementsReadAt(person([readMark(Date.parse("2026-11-22T00:00:00Z"))]))).toBe(Date.parse("2026-11-22T00:00:00Z"));
   });
 
   it("leaves no dot for a newer card the workspace record says was seen", () => {
