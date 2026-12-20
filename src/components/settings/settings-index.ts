@@ -109,7 +109,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "app", owner: "app", labelKey: "settings.page.app", when: () => true,
     synonyms: ["this app", "updates", "update", "version", "help", "about", "servers", "your computers", "environments", "diagnostics", "logs", "tour"] },
   { id: "general", owner: "app", labelKey: "settings.section.general", icon: SlidersHorizontal, when: advancedOnly(() => true),
-    synonyms: ["general", "language", "typing", "send", "enter", "notifications", "sounds", "startup", "login"] },
+    synonyms: ["general", "language", "typing", "send", "enter", "notifications", "sounds"] },
   { id: "appearance", owner: "app", labelKey: "settings.section.appearance", icon: Palette, when: () => true,
     synonyms: ["appearance", "theme", "skin", "looks", "dark mode", "light mode", "font", "chat width", "layout", "threads", "pins"] },
   { id: "privacy", owner: "app", labelKey: "settings.general.privacy", icon: ShieldCheck, when: () => true,
@@ -217,13 +217,11 @@ export interface SettingsIndexEntry {
   note?: string;
 }
 
-const desk = (ctx: SettingsContext) => ctx.desktop && !ctx.client;
 const hereOnly = (ctx: SettingsContext) => ctx.here;
 const localBackup = (ctx: SettingsContext) => ctx.identity !== true;
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "domain", page: "overview", anchor: "address", labelKey: "settings.overview.address", advanced: true, when: (ctx) => !ctx.here && !ctx.client, synonyms: ["domain", "dns", "https", "custom domain"] },
-  { id: "sidebar-color", page: "overview", anchor: "sidebar", labelKey: "placeLook.sidebarColor", sectionKey: "settings.overview.sidebar", when: desk, synonyms: ["color", "colour", "tint", "cloud color"] },
   { id: "sidebar-picture", page: "overview", anchor: "sidebar", labelKey: "placeLook.sidebarPicture", sectionKey: "settings.overview.sidebar", topFor: ["wallpaper", "background", "sidebar image"], synonyms: ["picture", "banner", "image"] },
   { id: "show-helper", page: "overview", anchor: "sidebar", labelKey: "settings.search.showHelper", sectionKey: "settings.overview.sidebar", synonyms: ["helper", "starter", "default bot"] },
   { id: "providers", page: "ai", anchor: "providers", labelKey: "settings.ai.providers", topFor: ["ollama", "lm studio", "local model", "model providers"], synonyms: ["models", "engines", "claude", "codex", "sign in", "subscription", "cli", "kimi", "cursor", "hidden providers", "unhide"] },
@@ -267,7 +265,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "notifications", page: "general", anchor: "notifications", labelKey: "notifications.title", simple: { page: "app", anchor: "typing" }, topFor: ["notifications", "notify", "alerts", "sounds"], synonyms: ["mute", "silent", "chime", "test notification", "allow notifications"] },
   { id: "report-notifications", page: "general", anchor: "notifications", labelKey: "settings.reportNotifications.title", sectionKey: "notifications.title", synonyms: ["scheduled", "routine report"] },
   { id: "notification-feed", page: "general", anchor: "notifications", labelKey: "settings.notificationFeed.title", sectionKey: "notifications.title", synonyms: ["feed", "bell", "notification history"] },
-  { id: "startup", page: "general", anchor: "startup", labelKey: "settings.general.startup", when: desk, synonyms: ["open at login", "startup", "launch"] },
   { id: "analytics", page: "privacy", anchor: "privacy", labelKey: "settings.privacy.usageData.title", topFor: ["analytics", "usage analytics", "telemetry"],
     synonyms: ["privacy", "usage data", "tracking", "website icons", "favicons", "icons"] },
   { id: "off-the-grid", page: "privacy", anchor: "privacy", labelKey: "settings.privacy.offTheGrid.title", topFor: ["off the grid", "stealth"],

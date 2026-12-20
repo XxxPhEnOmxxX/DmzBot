@@ -1,6 +1,6 @@
 // More preferences the app window keeps, or reaches through the desktop app's bridge, each applied with Undo on a card
 // saying what it does. A window that can't apply one (a browser has no desktop bridge) refuses it.
-import { PLACE_SWATCHES, type WindowPrefId } from "../../shared/app-settings.ts";
+import type { WindowPrefId } from "../../shared/app-settings.ts";
 import { personOnly, type SettingEntry, type WindowPref } from "./registry.ts";
 
 const turn = (on: boolean, yes: string, no: string) => (on ? yes : no);
@@ -26,8 +26,6 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
       ["pinned panels", "pinned pages", "web panel", "side page"], 'a list of up to 6 {"name","url"} with http(s) addresses; an empty list unpins every web page',
       { says: (pages: Array<{ name: string; url: string }>) => inAdvanced(pages.length
         ? `Pin these pages beside the chat: ${pages.map((page) => `${page.name} (${page.url})`).join(", ")}` : "Unpin every web page beside the chat") }),
-    windowPref("appearance.sidebarColor", "Sidebar colour", "This place's colour, tinting its sidebar and its circle on the rail (desktop app).", "sidebar-color", ["sidebar color", "sidebar colour", "tint", "cloud color", "place color"],
-      `${PLACE_SWATCHES.join(", ")} or none`, { says: (swatch: string) => (swatch === "none" ? "Take the colour off this place's sidebar" : `Tint this place's sidebar ${swatch}`) }),
     windowPref("general.followUp", "Follow-up while a bot works", "What sending does while a bot is busy: steer its current run, or queue the message.", "send-key", ["follow up", "steer", "queue"], "steer or queue",
       { says: (choice: "steer" | "queue") => (choice === "steer" ? "Send follow-ups into the bot's current run" : "Queue follow-ups until the bot's run ends") }),
     flag("general.finishedNotifications", "Notifications on this device", "A system notification when a bot finishes or needs you; turning it on asks the system first.", "notifications", ["notify", "system notifications", "desktop notifications"],
@@ -38,7 +36,5 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
     windowPref("general.analytics", "Share usage data and fetch website icons", "This version sends no usage data. With this off, DmzBot loads no website icons and asks Gemini CLI, Qwen Code and Kimi CLI to turn off their own telemetry.", "analytics",
       ["analytics", "telemetry", "privacy", "tracking", "usage data", "website icons", "favicons"], "false (turning it on is done by the person, in Settings)",
       { says: () => "Stop sharing usage data: website icons turn off too", refusal: (on: boolean) => (on ? personOnly("Turning on Share usage data and fetch website icons", "analytics") : null) }),
-    flag("general.openAtLogin", "Open at login", "Start DmzBot when you log in to this computer (desktop app).", "startup", ["startup", "launch", "login", "open at login"],
-      "Open DmzBot when you log in", "Don't open DmzBot at login"),
   ];
 }

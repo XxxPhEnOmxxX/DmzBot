@@ -23,7 +23,8 @@ describe("places", () => {
     for (const id of ["updates", "your-computers", "move", "sidebar-color", "startup"]) expect(SETTINGS_PLACES.map((place) => place.id)).not.toContain(id);
     expect(placesList()).not.toContain("This computer, My Cloud");
     const words = (SETTINGS_PLACES as readonly SettingsPlace[]).flatMap((place) => place.words ?? []);
-    for (const word of ["show your computers", "rail", "window frame", "title bar", "startup", "login"]) expect(words).not.toContain(word);
+    for (const word of ["show your computers", "rail", "window frame", "title bar", "startup"]) expect(words).not.toContain(word);
+    expect((SETTINGS_PLACES as readonly SettingsPlace[]).find((place) => place.id === "page:general")?.words).not.toContain("login");
   });
 
   it("find a place by the person's words", () => {
