@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { BotAvatar } from "@/components/Avatar";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
@@ -6,13 +6,12 @@ import { lastSeen } from "@/lib/pairing-time";
 import type { Device, DeviceAction } from "@/lib/devices";
 import { vpsServerId } from "../../../shared/bot-computers";
 import { VpsServerEditor } from "../keys/VpsServerEditor";
-import { PlaceConnectionCheck } from "../RemoteAccessCheck";
 import { updateCommand } from "@/lib/update-command";
 import { needOf, useBotsOn } from "./device-parts";
 import { CommandRow } from "./CommandRow";
 import { kindLabel, routeList } from "./device-words";
 
-export function actionLabel(action: DeviceAction, device?: Device): string {
+export function actionLabel(action: DeviceAction): string {
   switch (action.type) {
     case "switch": return t("devicesPage.action.goToBots");
     case "retry": return t("devicesPage.action.tryAgain");
@@ -23,13 +22,8 @@ export function actionLabel(action: DeviceAction, device?: Device): string {
     case "reconnect": return t("serverSetup.reconnect");
     case "uninstall": return t("serverSetup.uninstall");
     case "remove":
-      return device && signOutOf(device) === action ? t("devicesPage.action.signOut") : t("remote.devices.removeShort");
+      return t("remote.devices.removeShort");
   }
-}
-
-export interface DeviceExtra {
-  facts?: ReactNode;
-  controls?: ReactNode;
 }
 
 /** A server bots reach over SSH: the id its editor takes. */
@@ -38,7 +32,7 @@ export const vpsOf = (device: Device): string | null => {
   return source ? vpsServerId(source.id) : null;
 };
 
-export function Detail({ label, children }: { label: string; children: ReactNode }) {
+function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 @min-[440px]/rows:flex-row @min-[440px]/rows:items-baseline @min-[440px]/rows:gap-3">
       <dt className="shrink-0 text-[12px] leading-4 text-ink-tertiary @min-[440px]/rows:w-24">{label}</dt>
@@ -50,42 +44,27 @@ export function Detail({ label, children }: { label: string; children: ReactNode
 export function ActionButton({ device, action, onAction, main = false }: { device: Device; action: DeviceAction; onAction: (device: Device, action: DeviceAction) => void; main?: boolean }) {
   return (
     <button type="button" data-device-action={action.type} data-danger={action.type === "remove" ? "" : undefined} onClick={() => onAction(device, action)}
-      aria-label={`${actionLabel(action, device)}: ${device.name}`}
-      className={action.type === "remove" ? "ui-button ms-auto shrink-0 text-danger!" : main ? "ui-button ui-button-primary shrink-0" : "ui-button shrink-0"}>{actionLabel(action, device)}</button>
+      aria-label={`${actionLabel(action)}: ${device.name}`}
+      className={action.type === "remove" ? "ui-button ms-auto shrink-0 text-danger!" : main ? "ui-button ui-button-primary shrink-0" : "ui-button shrink-0"}>{actionLabel(action)}</button>
   );
 }
 
 /** "Over the internet", then the sign-in this computer also holds for it, with the quiet way to end it and what that does. */
-function ConnectedBy({ device, signOut, onAction }: { device: Device; signOut: RemoveAction | undefined; onAction: (device: Device, action: DeviceAction) => void }) {
-  const hint = useId();
+function ConnectedBy({ device }: { device: Device }) {
   return (
     <Detail label={t("devicesPage.detail.connectedBy")}>
       {device.routes.length > 0 && <span className="block">{routeList(device.routes)}</span>}
-      {signOut && <span data-device-signed-in="" className="block">
-        {t("devicesPage.detail.alsoSignedIn")}
-        <span aria-hidden="true" className="text-ink-tertiary">{" ·"}</span>
-        <button type="button" data-device-sign-out="" data-danger="" aria-describedby={hint} aria-label={`${t("devicesPage.action.signOut")}: ${device.name}`}
-          onClick={() => onAction(device, signOut)} className="settings-quiet cursor-pointer">{t("devicesPage.action.signOut")}</button>
-        <span id={hint} data-device-sign-out-line="" className="block text-[12px] leading-4 text-ink-tertiary">{t("devicesPage.detail.signOutLine")}</span>
-      </span>}
     </Detail>
   );
 }
 type RemoveAction = Extract<DeviceAction, { type: "remove" }>;
 const removesOf = (device: Device) => device.actions.filter((action): action is RemoveAction => action.type === "remove");
 
-/** A saved server that is also signed in to this computer: Remove forgets the server here, and this ends its sign-in. */
-function signOutOf(device: Device): RemoveAction | undefined {
-  if (device.kind === "phone" || !device.sources.some((source) => source.type === "place")) return undefined;
-  return removesOf(device).find((action) => action.source.type === "session");
-}
-
 /** What it needs first, then the harmless actions, then one Remove (a phone's takes its pairing and its app). */
 function orderActions(device: Device): { lead: DeviceAction[]; remove: RemoveAction | undefined } {
   const need = needOf(device);
-  const signOut = signOutOf(device);
   const rest = device.actions.filter((action) => action.type !== "remove" && action !== need);
-  return { lead: [...(need ? [need] : []), ...rest], remove: removesOf(device).find((action) => action !== signOut) };
+  return { lead: [...(need ? [need] : []), ...rest], remove: removesOf(device)[0] };
 }
 
 const actionKey = (action: DeviceAction) => `${action.type}:${"source" in action ? action.source.id : ""}`;
@@ -105,35 +84,27 @@ function BotsDetail({ device }: { device: Device }) {
  * A device's details, open under its row: what it is, how it connects and which bots work on it; the update command when
  * it needs one; the lend switch or a server's own editor; then its other actions. Pair again opens its form right here.
  */
-export function DeviceDetails({ device, onAction, onRemoved, now, extra }: {
+export function DeviceDetails({ device, onAction, onRemoved, now }: {
   device: Device; onAction: (device: Device, action: DeviceAction) => void; onRemoved: (notice: string | null) => void; now: number;
-  /** What only the page knows of it: more facts for the list, and its own controls (a paired phone's). */
-  extra?: DeviceExtra;
 }) {
   const need = needOf(device);
   const update = device.actions.find((action) => action.type === "copy-update");
   const { lead, remove } = orderActions(device);
-  const signOut = signOutOf(device);
   const actions = lead.filter((action) => action.type !== "copy-update");
   const vps = vpsOf(device);
   return (
     <div className="flex flex-col gap-4">
       <dl className="flex flex-col gap-2">
         <Detail label={t("devicesPage.detail.type")}>{vps ? t("keys.vps.ownServer") : kindLabel(device.kind)}</Detail>
-        {!device.here && (device.routes.length > 0 || signOut) && <ConnectedBy device={device} signOut={signOut} onAction={onAction} />}
+        {!device.here && device.routes.length > 0 && <ConnectedBy device={device} />}
         {device.address && <Detail label={t("devicesPage.detail.address")}><span className="select-text break-all font-mono text-[12px]">{device.address}</span></Detail>}
         {device.version && <Detail label={t("devicesPage.detail.version")}>{device.version}</Detail>}
         {device.lastSeen && device.status !== "online" && <Detail label={t("devicesPage.detail.lastSeen")}>{lastSeen(device.lastSeen, now)}</Detail>}
         {device.access && <Detail label={t("devicesPage.detail.access")}>{t(device.access === "full" ? "remote.serverPairing.scope.admin" : "remote.serverPairing.scope.client")}</Detail>}
         {device.email && <Detail label={t("devicesPage.detail.email")}><span className="select-text">{device.email}</span></Detail>}
-        {extra?.facts}
         <Detail label={t("devicesPage.detail.bots")}><BotsDetail device={device} /></Detail>
       </dl>
-      {device.tailnetMismatch && <p data-device-tailnet-mismatch="" className="text-[13px] leading-[18px] text-warning">{t("devicesPage.detail.tailnetMismatchLine", { name: device.name, target: device.tailnetMismatch.targetTailnet, active: device.tailnetMismatch.activeTailnet })}</p>}
-      {device.reach && device.reach !== "needs-update" && !device.tailnetMismatch
-        ? <PlaceConnectionCheck device={device} />
-        : device.note === "unreachable" && !device.tailnetMismatch && <p data-device-unreachable="" className="text-[13px] leading-[18px] text-ink-secondary">{t("devicesPage.detail.unreachableLine", { name: device.name })}</p>}
-      {extra?.controls}
+      {device.note === "unreachable" && <p data-device-unreachable="" className="text-[13px] leading-[18px] text-ink-secondary">{t("devicesPage.detail.unreachableLine", { name: device.name })}</p>}
       {update?.type === "copy-update" && (() => {
         const command = updateCommand(update.install);
         return (

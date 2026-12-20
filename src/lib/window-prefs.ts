@@ -1,13 +1,11 @@
 // The window's own preferences, as the server's app_settings tool reaches them: a `window-pref` frame is applied with
-// the preference's setter, and every setter reports the current values back so a bot can read them. Some live behind the
-// desktop app's bridge; where that bridge is absent they read as undefined, which the server takes as "not here".
+// the preference's setter, and every setter reports the current values back so a bot can read them. Some belonged to the
+// desktop app; those read as undefined, which the server takes as "not here".
 import { WINDOW_PREFS, type WindowPrefFrame, type WindowPrefId, type WindowPrefValue } from "../../shared/app-settings";
 import { usageDataOn } from "./usage-data";
 import { saveUsageData } from "./privacy-switches";
 import { applyChatWidth, readChatWidth } from "./chat-width";
 import { readComposerOrder, readUsageIndicator, setComposerOrder, setUsageIndicator } from "./composer-layout";
-import { companionBridge, pageIsThisComputer } from "./companion-bridge";
-import type { CompanionRoute } from "./companion-types";
 import { applyFont, readFont } from "./fonts";
 import { readFollowUpDefault, setFollowUpDefault } from "./follow-up";
 import { readAdvancedMode, setAdvancedMode } from "./interface-mode";
@@ -24,16 +22,6 @@ import { onWindowPrefChanged } from "./window-pref-changes";
 import { serverFetch } from "./relay-server";
 
 type Pref<I extends WindowPrefId> = { read(): unknown; write(value: WindowPrefValue<I>): unknown };
-const companion = () => (pageIsThisComputer() ? companionBridge() : null);
-const route = (name: CompanionRoute): { read(): unknown; write(on: boolean): unknown } => ({
-  read: async () => (await companion()?.state())?.routes?.[name]?.on,
-  write: (on) => {
-    const bridge = companion();
-    if (!bridge) return;
-    if (name === "tailscale") return bridge.setTailscale ? bridge.setTailscale(on) : on ? bridge.refreshTailscale() : bridge.state();
-    return bridge.setRoute ? bridge.setRoute(name, on) : on ? bridge.start([name]) : bridge.state();
-  },
-});
 
 // Called, never referenced at load: many tests mock these modules with only the exports they use.
 const PREFS: { [I in WindowPrefId]: Pref<I> } = {
@@ -79,9 +67,10 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
   "general.analytics": { read: () => usageDataOn(), write: async (on) => { await saveUsageData(on, true).catch(() => null); } },
   "general.openAtLogin": { read: () => undefined, write: () => undefined },
   "general.talkShortcut": { read: () => undefined, write: () => undefined },
-  "remote.wifi": route("wifi"),
-  "remote.tailscale": route("tailscale"),
-  "remote.keepAwake": { read: async () => (await companion()?.state())?.keepAwake, write: (on) => companion()?.keepAwake(on) },
+  // Remote access belonged to the desktop app's phone link, which is gone: nothing here reads or changes it.
+  "remote.wifi": { read: () => undefined, write: () => undefined },
+  "remote.tailscale": { read: () => undefined, write: () => undefined },
+  "remote.keepAwake": { read: () => undefined, write: () => undefined },
 };
 
 export function applyWindowPref(frame: WindowPrefFrame): void {

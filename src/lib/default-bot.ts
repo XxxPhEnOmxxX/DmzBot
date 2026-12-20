@@ -74,31 +74,27 @@ export function createChiefPatch(dmzbot: DefaultBotFields, chief: { id: string }
   return { welcomed: true, ...(dmzbot.sidebarHidden ? { sidebarHidden: false as const } : {}), ...(chief ? {} : { chiefOfStaff: true as const }) };
 }
 
-export type SetupStep = "ai" | "bots" | "apps" | "phone";
+export type SetupStep = "ai" | "bots" | "apps";
 
 /** What DmzBot's intro offers to set up in Advanced mode, each optional: only what is still to do, and on a place with
  * bots of the person's own only an AI, which nothing works without. */
-export function setupSteps(input: { aiReady: boolean; ownBots: number; onCloud: boolean; remote: boolean; server?: boolean }): SetupStep[] {
+export function setupSteps(input: { aiReady: boolean; ownBots: number; onCloud: boolean; remote: boolean }): SetupStep[] {
   const fresh = input.ownBots === 0;
   return [
     ...(input.aiReady ? [] : ["ai" as const]),
     ...(fresh ? ["bots" as const, "apps" as const] : []),
-    ...(fresh && !input.server ? ["phone" as const] : []),
   ];
 }
 
-export type IntroChip = "ai" | "apps" | "import" | "phone" | "notify";
+export type IntroChip = "ai" | "apps" | "import" | "notify";
 
 export interface IntroFacts {
   aiReady: boolean;
   ownBots: number;
   onCloud: boolean;
   remote: boolean;
-  /** Known to have a connected app or a paired phone; unknown counts as not yet. */
+  /** Known to have a connected app; unknown counts as not yet. */
   appsConnected?: boolean;
-  phonePaired?: boolean;
-  /** A server in server mode: it pairs no phone. */
-  server?: boolean;
   /** This computer has skills or MCP servers from another AI tool to bring in. */
   importFound?: boolean;
   /** Notifications are known to be off here, and one click can turn them on; unknown counts as on. */
@@ -116,7 +112,6 @@ export function introChips(input: IntroFacts): IntroChip[] {
     ...(input.aiReady ? [] : ["ai" as const]),
     ...(fresh && !input.appsConnected ? ["apps" as const] : []),
     ...(fresh && input.importFound ? ["import" as const] : []),
-    ...(fresh && !input.phonePaired && !input.server ? ["phone" as const] : []),
     ...(fresh && input.notificationsOff ? ["notify" as const] : []),
   ];
 }

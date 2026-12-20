@@ -90,13 +90,13 @@ const close = async () => {
 };
 
 describe("opening Settings on Overview", () => {
-  it("asks for the session once, and once each for what the phone row needs", async () => {
+  it("asks for the session once, and once each for what Overview needs", async () => {
     expect(seen.config, "the store holds the config before Settings opens").not.toBeNull();
     await open();
     expect(gets("/api/auth/session")).toBe(1);
-    expect(gets("/api/auth/sessions")).toBe(1);
-    expect(gets("/api/config")).toBe(1);
-    expect(document.querySelector("[data-glance='devices']")?.textContent).toContain("Not set up");
+    expect(gets("/api/auth/sessions"), "the Devices row no longer reads the sessions").toBe(0);
+    expect(gets("/api/config"), "the config is already in the store, and no row needs it again").toBe(0);
+    expect(document.querySelector("[data-glance='devices']")?.textContent).not.toContain("Not set up");
     await close();
   });
 
