@@ -14,9 +14,9 @@ import { createGithubHost } from "./person-github-host.ts";
 
 const SAVED = ["github", "pat", "11FIXTURE0", "z".repeat(40)].join("_");
 const tools: GhTools = {
-  personal: () => null, version: async () => null, pinnedReady: () => null, pinnedOnDisk: () => false,
+  version: async () => null, pinnedReady: () => null, pinnedOnDisk: () => false,
   install: async () => { throw new Error("no download in a test"); }, spawn: () => { throw new Error("no gh in a test"); },
-  run: async () => ({ code: 1, stdout: "", stderr: "" }), windowsGhCredentials: async () => [],
+  run: async () => ({ code: 1, stdout: "", stderr: "" }),
 };
 
 let dataDir: string;

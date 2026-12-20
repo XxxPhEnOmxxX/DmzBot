@@ -47,7 +47,7 @@ interface Fake {
   tools: GhTools;
   children: FakeChild[];
   calls: Array<{ file: string; args: readonly string[]; env: Record<string, string> }>;
-  set: { personal: string | null; version: [number, number, number] | null; pinned: string | null; onDisk: boolean; install: () => Promise<string>; personalStatus: GhRun; personalToken: GhRun; ownStatus: GhRun; winCreds: string[] | null };
+  set: { version: [number, number, number] | null; pinned: string | null; onDisk: boolean; install: () => Promise<string>; ownStatus: GhRun };
   installs: () => number;
 }
 
@@ -58,12 +58,10 @@ function fakeTools(): Fake {
   const calls: Fake["calls"] = [];
   let installs = 0;
   const set: Fake["set"] = {
-    personal: null, version: [2, 103, 3], pinned: "/data/tools/standalone/github-cli/bin/gh", onDisk: true, install: () => Promise.resolve("/data/tools/standalone/github-cli/bin/gh"), winCreds: [],
-    personalStatus: ok(fixture("2.102.0/status-json-signedout.stdout.txt")), personalToken: { code: 1, stdout: "", stderr: "no oauth token found for github.com" },
+    version: [2, 103, 3], pinned: "/data/tools/standalone/github-cli/bin/gh", onDisk: true, install: () => Promise.resolve("/data/tools/standalone/github-cli/bin/gh"),
     ownStatus: ok(fixture("constructed/status-json-success.stdout.txt")),
   };
   const tools: GhTools = {
-    personal: () => set.personal,
     version: async () => set.version,
     pinnedReady: () => set.pinned,
     pinnedOnDisk: () => set.pinned !== null || set.onDisk,
@@ -80,16 +78,13 @@ function fakeTools(): Fake {
     },
     async run(file, args, env) {
       calls.push({ file, args, env });
-      const personal = env.GH_CONFIG_DIR === undefined;
-      if (args[0] === "auth" && args[1] === "status") return personal ? set.personalStatus : set.ownStatus;
+      if (args[0] === "auth" && args[1] === "status") return set.ownStatus;
       if (args[0] === "auth" && args[1] === "token") {
-        if (personal) return set.personalToken;
         return existsSync(join(env.GH_CONFIG_DIR!, "hosts.yml")) ? ok(`${TOKEN}\n`) : { code: 1, stdout: "", stderr: "no oauth token found for github.com" };
       }
       if (args[0] === "api" && args[1] === "user/orgs") return ok("acme\nwidgets\n");
       return { code: 1, stdout: "", stderr: "unknown command" };
     },
-    windowsGhCredentials: async () => set.winCreds,
   };
   return { tools, children, calls, set, installs: () => installs };
 }
@@ -224,7 +219,7 @@ describe("GitHub sign-in with GitHub CLI's device code", () => {
 
   it("a download that fails its checksum installs nothing and the sign-in says so", async () => {
     const fetchImpl = vi.fn(async () => new Response(Buffer.from("this is not GitHub CLI"), { status: 200 })) as unknown as typeof fetch;
-    const tools = createGhTools({ dataDir, personalAllowed: () => false, install: { fetchImpl, platformKey: "linux-x64" } });
+    const tools = createGhTools({ dataDir, install: { fetchImpl, platformKey: "linux-x64" } });
     const spawn = vi.spyOn(tools, "spawn");
     const signIn = createGithubSignIn({ dataDir, tools, now: () => clock });
     expect(await signIn.start(MEMBER)).toEqual({ state: "installing" });
@@ -250,12 +245,8 @@ describe("GitHub sign-in with GitHub CLI's device code", () => {
 });
 
 describe("the server's own GitHub CLI", () => {
-  it("is never looked at, nor the host's credential store: a sign-in runs the pinned copy in the person's folder", async () => {
+  it("is never looked at: a sign-in runs the pinned copy in the person's folder", async () => {
     const fake = setup();
-    fake.set.personal = "/usr/local/bin/gh";
-    fake.set.personalStatus = ok(fixture("constructed/status-json-success.stdout.txt"));
-    fake.set.personalToken = ok(`${TOKEN}\n`);
-    fake.set.winCreds = [["gh", "github.com", "octo-fixture"].join(":")];
     expect(await fake.signIn.status(MEMBER)).toMatchObject({ state: "signed-out" });
     expect(await fake.signIn.token(MEMBER)).toBeNull();
     await showCode(fake);

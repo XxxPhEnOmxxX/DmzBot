@@ -13,9 +13,9 @@ const ANA = `p_${"a".repeat(22)}`, BRUNO = `p_${"b".repeat(22)}`;
 const PASTED = ["github", "pat", "11FIXTURE0", "x".repeat(40)].join("_");
 
 const tools: GhTools = {
-  personal: () => "/usr/bin/gh", version: async () => [2, 103, 3], pinnedReady: () => null, pinnedOnDisk: () => false,
+  version: async () => [2, 103, 3], pinnedReady: () => null, pinnedOnDisk: () => false,
   install: async () => { throw new Error("no download in a test"); }, spawn: () => { throw new Error("no gh in a test"); },
-  run: async () => ({ code: 0, stdout: "gho_the_hosts_own_sign_in_000000000000\n", stderr: "" }), windowsGhCredentials: async () => [],
+  run: async () => ({ code: 0, stdout: "gho_the_hosts_own_sign_in_000000000000\n", stderr: "" }),
 };
 
 let dataDir: string;
