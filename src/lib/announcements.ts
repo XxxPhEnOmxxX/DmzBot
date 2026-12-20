@@ -165,16 +165,13 @@ export function providersRestricted(policy: ManagedPolicySummary | null | undefi
   return Boolean(policy && !policy.team && (policy.companyModelsOnly || policy.allowedEngines !== "all"));
 }
 
-// ---- Who has seen what: this browser's storage, this desktop's record for every page its window shows, and the
-// workspace's own record.
+// ---- Who has seen what: this browser's storage and the workspace's own record.
 
 export interface SeenRecord {
   record: OnboardingStatus | undefined;
-  /** This desktop's record (DesktopNoticesState.seen), on any page of its window; empty in a browser. */
-  desktop: readonly string[];
 }
 
-const has = (seen: SeenRecord, key: string) => stored(key) === "1" || seen.desktop.includes(key) || hintSeen(seen.record, key);
+const has = (seen: SeenRecord, key: string) => stored(key) === "1" || hintSeen(seen.record, key);
 
 export function cardSeen(seen: SeenRecord, id: string): boolean {
   return has(seen, seenKey(id));
@@ -182,7 +179,7 @@ export function cardSeen(seen: SeenRecord, id: string): boolean {
 
 /** The last day this person was shown a sponsor's card, as YYYY-MM-DD, or null. */
 export function lastSponsorDay(seen: SeenRecord): string | null {
-  const marks = [...seen.desktop, ...(seen.record?.hintsSeen ?? [])]
+  const marks = (seen.record?.hintsSeen ?? [])
     .filter((entry) => entry.startsWith(SPONSOR_DAY_PREFIX)).map((entry) => entry.slice(SPONSOR_DAY_PREFIX.length));
   const days = [stored(SPONSOR_DAY_STORAGE), ...marks].filter((day): day is string => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day));
   return days.sort().at(-1) ?? null;
@@ -210,7 +207,6 @@ export function hintsWith(record: OnboardingStatus | undefined, key: string, liv
 }
 
 export interface RememberOptions {
-  desktop?: { seen(id: string): Promise<void> };
   /** The cards the server handed over: marks of any other card leave the workspace record. */
   liveIds: ReadonlySet<string>;
   /** Sends the workspace record's new hints. */
@@ -218,7 +214,6 @@ export interface RememberOptions {
 }
 
 function remember(seen: SeenRecord, key: string, options: RememberOptions): void {
-  void options.desktop?.seen(key).catch(() => {});
   const hints = hintsWith(seen.record, key, options.liveIds);
   if (hints) options.save(hints);
 }

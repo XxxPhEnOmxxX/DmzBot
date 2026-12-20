@@ -93,7 +93,7 @@ export const readMark = (at: number) => `announcements-read-${Math.floor(at)}`;
 
 export interface PersonRecord {
   record: OnboardingStatus | undefined;
-  /** This desktop's record (DesktopNoticesState.seen); empty in a browser. */
+  /** Marks kept outside the workspace record; the page passes none. */
   desktopSeen: readonly string[];
   /** The app version this browser first listed announcements on (firstListedVersion): only releases after it are new. */
   firstVersion?: string | null;

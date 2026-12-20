@@ -31,7 +31,7 @@ const facts = (extra: Partial<AnnouncementFacts> = {}): AnnouncementFacts => ({
   nowMs: NOW, version: "0.1.160", platform: "mac", surface: "desktop", plan: "none", people: "existing", locale: "en",
   conditions: { no_api_key: false, one_bot_only: false, no_routine: false }, ...extra,
 });
-const seen = (extra: Partial<SeenRecord> = {}): SeenRecord => ({ record: record(), desktop: [], ...extra });
+const seen = (extra: Partial<SeenRecord> = {}): SeenRecord => ({ record: record(), ...extra });
 const context = (extra: Partial<PickContext> = {}): PickContext => ({ facts: facts(), seen: seen(), branded: false, sponsors: true, admin: true, ...extra });
 const pick = (cards: AnnouncementCard[], extra: Partial<PickContext> = {}) => { const due = pickAnnouncement(cards, context(extra)); return due && due !== "wait" ? due.id : due; };
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppWindowMac, MessageSquare, MonitorDown, MonitorUp, MoreHorizontal, Pencil, SquareMinus, SquarePlus, Trash2 } from "lucide-react";
+import { MessageSquare, MonitorDown, MonitorUp, MoreHorizontal, Pencil, SquareMinus, SquarePlus, Trash2 } from "lucide-react";
 
 import type { LocalApp } from "../../../shared/local-apps";
 import { t } from "@/lib/i18n";
@@ -62,12 +62,10 @@ export function InstalledMark() {
   return <span data-local-app-installed="" className="shrink-0 rounded-full bg-ink/[0.06] px-1.5 text-[11px] leading-4 text-ink-secondary">{t("localApps.install.installed")}</span>;
 }
 
-export function LocalAppCard({ app, bot, onOpen, onOpenWindow, onRename, onGoToChat, onRemove, install }: {
+export function LocalAppCard({ app, bot, onOpen, onRename, onGoToChat, onRemove, install }: {
   app: LocalApp;
   bot?: Bot;
   onOpen: () => void;
-  /** Absent outside the desktop app. */
-  onOpenWindow?: () => void;
   onRename: (name: string) => void;
   /** Absent when the chat it came from is gone. */
   onGoToChat?: () => void;
@@ -100,10 +98,6 @@ export function LocalAppCard({ app, bot, onOpen, onOpenWindow, onRename, onGoToC
             <span dir="auto" data-local-app-name="" className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-[22px] text-ink">{app.name}</span>
           )}
           <span className="relative z-[2] flex shrink-0 items-center">
-            {onOpenWindow && (
-              <button type="button" className="ui-icon-button hover:bg-ink/[0.06] hover:text-ink" onClick={onOpenWindow}
-                aria-label={t("localApps.card.openWindow")} title={t("localApps.card.openWindow")}><AppWindowMac size={16} /></button>
-            )}
             {items.length > 0 && (
               <SidebarPopoverMenu items={items} ariaLabel={t("localApps.card.more", { name: app.name })} placement="below" align="end"
                 triggerTitle={t("localApps.card.more", { name: app.name })} triggerClassName="ui-icon-button hover:bg-ink/[0.06] hover:text-ink aria-expanded:bg-ink/[0.06]"
