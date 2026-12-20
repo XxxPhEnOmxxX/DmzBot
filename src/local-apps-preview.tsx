@@ -1,7 +1,7 @@
 // Dev-only gallery of saved apps, served at /local-apps-preview.html; not in the packaged app. It mounts the real apps
 // page, app view and page toolbar over a fake store and answers every /api request itself, so nothing reaches a server.
-// ?view=list|empty|app|toolbar|window|icons &place=computer|cloud &skin=midnight|daylight &long=1 (long names) &desktop=1 (the desktop
-// app's bridge: Open in its own window and Install show, the first app installed) &many=1 (13 apps) &published=0 &act=menu|rename|removed|versions (opens that state once drawn)
+// ?view=list|empty|app|toolbar|window|icons &place=computer|cloud &skin=midnight|daylight &long=1 (long names) &many=1 (13 apps)
+// &published=0 &act=menu|rename|removed|versions (opens that state once drawn)
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AppMessage } from "@/components/app/AppMessage";
@@ -136,21 +136,6 @@ const config = { cloudHome: params.get("place") === "cloud" };
 const state = { ...initialState, hydrated: true, bots: BOTS as never, config: config as never };
 const store = { state, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 if (view === "app") openLocalApp(LOCAL[0]!.id);
-if (params.get("desktop") === "1" || view === "window") {
-  let installed = [LOCAL[0]!.id];
-  let onDesktop: string[] = [];
-  (window as { ogb?: unknown }).ogb = {
-    localApps: { openWindow: async () => true, openChat: async () => true },
-    appInstall: {
-      list: async () => ({ available: true, apps: installed.map((id) => ({ id, name: "", path: null, desktop: onDesktop.includes(id) })) }),
-      install: async ({ id, name }: { id: string; name: string }) => { installed = [...installed, id]; return { ok: true, app: { id, name, path: null } }; },
-      uninstall: async (id: string) => { installed = installed.filter((one) => one !== id); onDesktop = onDesktop.filter((one) => one !== id); return { ok: true, removed: true }; },
-      addToDesktop: async (id: string) => { onDesktop = [...onDesktop, id]; return { ok: true, app: { id, name: "", path: null, desktop: true } }; },
-      removeFromDesktop: async (id: string) => { onDesktop = onDesktop.filter((one) => one !== id); return { ok: true, removed: true }; },
-      cleanup: async () => [],
-    },
-  };
-}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -56,9 +56,6 @@ function storage() {
 }
 
 const fresh = { onboarding: EMPTY_ONBOARDING };
-const LOCAL_PAGE = { ogb: { platform: "darwin", remoteClient: { active: false }, workspaces: {} } };
-// A hosted workspace the desktop app opened: preload exposes only its remote-safe subset, still truthy.
-const REMOTE_PAGE = { ogb: { platform: "darwin", workspaces: {}, getCapabilities: () => ({}) } };
 beforeEach(() => {
   fixture.values = [];
   fixture.index = 0;
@@ -198,23 +195,6 @@ describe("useWelcomeViewer", () => {
     });
     return value;
   };
-
-  it("knows the desktop app's own window without asking", () => {
-    vi.stubGlobal("window", LOCAL_PAGE);
-    expect(viewer()).toEqual(LOCAL_VIEWER);
-    for (const effect of fixture.effects) effect();
-    expect(store.api).not.toHaveBeenCalled();
-  });
-
-  it("asks the server from a hosted page the desktop app opened, whose bridge is reduced", async () => {
-    vi.stubGlobal("window", REMOTE_PAGE);
-    store.api.mockResolvedValueOnce({ kind: "session", hosted: true });
-    expect(viewer()).toBeNull();
-    for (const effect of fixture.effects) effect();
-    await flush();
-    expect(store.api).toHaveBeenCalledExactlyOnceWith("/api/auth/session", { timeoutMs: 10_000 });
-    expect(viewer()).toEqual({ hosted: true, canSave: false });
-  });
 
   it("asks a browser's server once, and reads hosted from the answer and what it may save from server.manage", async () => {
     store.api.mockResolvedValueOnce({ kind: "session", hosted: true });

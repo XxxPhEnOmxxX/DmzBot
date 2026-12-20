@@ -278,6 +278,18 @@ describe("a v1 live view whose stream dropped", () => {
   });
 });
 
+describe("in a web browser, whatever the config says about the desktop app", () => {
+  it("marks no native view, sends no covered message and offers no sign-in import", async () => {
+    fixture.state.config.browserEngine = { kind: "engine", engine: "chrome", pane: true, cookieImport: true };
+    const socket = await streaming("you");
+    expect(host.querySelector("[data-browser-page]")).not.toBeNull();
+    expect(host.querySelector("[data-native-view-host]")).toBeNull();
+    expect(host.textContent).toContain(t("browser.panel.restartBrowser"));
+    expect(host.textContent).not.toContain("Import a sign-in…");
+    expect(socket.sent.filter((message) => message.type === "covered")).toEqual([]);
+  });
+});
+
 describe("who holds the browser", () => {
   it("says the bot has it, takes it on Take control, and hands it back", async () => {
     const socket = await streaming("agent");

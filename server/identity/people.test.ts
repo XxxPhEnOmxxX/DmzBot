@@ -94,8 +94,8 @@ describe("people", () => {
     add("adm@example.test", "admin");
     const member = add("member@example.test", "member");
     const insert = () => {
-      db.prepare("INSERT INTO sessions (id, person_id, token_hash, scopes, verified, created_at, last_used_at, expires_at, max_expires_at) VALUES ('s' || random(), ?, 'h' || random(), '[]', 0, 1, 1, 2, 2)").run(member.id);
-      db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t' || random(), ?, 'ci', 'h' || random(), 'dmzt_ab', '[]', 1, 2)").run(member.id);
+      db.prepare("INSERT INTO sessions (id, person_id, token_hash, verified, created_at, last_used_at, expires_at, max_expires_at) VALUES ('s' || random(), ?, 'h' || random(), 0, 1, 1, 2, 2)").run(member.id);
+      db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at) VALUES ('t' || random(), ?, 'ci', 'h' || random(), 'dmzt_ab', 1, 2)").run(member.id);
     };
     const open = () => ({
       sessions: Number(db.prepare("SELECT count(*) AS n FROM sessions WHERE ended_at IS NULL").get()!.n),

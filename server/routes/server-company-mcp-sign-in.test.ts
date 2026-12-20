@@ -32,7 +32,7 @@ const session = (id: string) => ({
   id: `s-${id}`, tokenHash: "0".repeat(64), label: id, scopes: ["admin" as const, "client" as const], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
   email: `${id}@acme.test`, userId: id, identityPerson: true,
 });
-const signedIn = (id: string): RequestAuth => ({ kind: "session", via: "cookie", scopes: ["admin", "client"], session: session(id), principal: { permissions: new Set(["connectors.manage"]) } } as unknown as RequestAuth);
+const signedIn = (id: string): RequestAuth => ({ kind: "session", via: "cookie", session: session(id), principal: { permissions: new Set(["connectors.manage"]) } } as unknown as RequestAuth);
 const REQUEST = { headers: { host: "dmz.example.test", origin: PUBLIC, "sec-fetch-site": "same-origin" }, socket: {} } as unknown as IncomingMessage;
 const at = (person: string | null, manages = true) => ({ person: () => person, manages: () => manages });
 
@@ -134,7 +134,7 @@ describe("the company's sign-in, on a server", () => {
 
   it("is not started for a session that is nobody's", async () => {
     const app = await setup();
-    const nobody = { kind: "session", via: "cookie", scopes: ["admin", "client"], session: { ...session("id-ada"), identityPerson: false }, principal: { permissions: new Set(["connectors.manage"]) } } as unknown as RequestAuth;
+    const nobody = { kind: "session", via: "cookie", session: { ...session("id-ada"), identityPerson: false }, principal: { permissions: new Set(["connectors.manage"]) } } as unknown as RequestAuth;
     expect((await app.screen(nobody, "sign-in")).status).toBe(409);
     expect((await app.card(nobody)).status).toBe(409);
     expect(oauth.counts.register).toBe(0);

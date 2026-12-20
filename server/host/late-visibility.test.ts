@@ -8,6 +8,7 @@ import { VisibleSet, type Viewer } from "../bot-visibility.ts";
 import { readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createGithubSignInRoutes } from "../routes/github-sign-in.ts";
+import { ownerTestSession } from "../testing/session.ts";
 import { hiddenThreadRefusal, NO_SUCH_CONVERSATION } from "./team-private.ts";
 
 describe("someone who stops managing bots while the body arrives", () => {
@@ -27,14 +28,14 @@ describe("someone who stops managing bots while the body arrives", () => {
 
 describe("a GitHub token whose sender stops administering the server while it arrives", () => {
   it("is refused and saved nowhere", async () => {
-    const auth = { kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id: "s-1" } } as unknown as Extract<RequestAuth, { kind: "session" }>;
+    const auth = ownerTestSession() as Extract<RequestAuth, { kind: "session" }>;
     const saveToken = vi.fn();
     const route = createGithubSignInRoutes({ signIn: { saveToken } as never, team: false });
     let status = 0;
     await route({
       req: { headers: {}, socket: {} } as unknown as IncomingMessage, res: { setHeader: () => {} } as unknown as ServerResponse,
       url: new URL("http://127.0.0.1/api/github/sign-in/token"), path: "/api/github/sign-in/token", method: "POST", auth,
-      readBody: async () => { auth.scopes = ["client"]; return { token: "github_pat_fixture" }; },
+      readBody: async () => { auth.principal = { ...auth.principal!, permissions: new Set() }; return { token: "github_pat_fixture" }; },
       json: (_res: unknown, code: number) => { status = code; },
     } as never);
     expect(status).toBe(403);

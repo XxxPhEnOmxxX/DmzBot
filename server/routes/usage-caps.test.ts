@@ -10,7 +10,7 @@ import { createUsageCapRoutes } from "./usage-caps.ts";
 
 const admin = ownerTestSession();
 // A signed-in person whose profile lacks usage.manage.
-const member = { kind: "session", scopes: ["client"], session: { id: "s", userId: "u", identityPerson: true }, principal: { permissions: new Set(["bots.create"]) } } as unknown as RequestAuth;
+const member = { kind: "session", session: { id: "s", userId: "u", identityPerson: true }, principal: { permissions: new Set(["bots.create"]) } } as unknown as RequestAuth;
 
 function request(auth: RequestAuth, body: unknown, method = "PUT") {
   const sent: { status?: number; body?: unknown } = {};

@@ -68,7 +68,7 @@ async function serve(f: Fixture, recheckMs = 60_000): Promise<string> {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
       const auth: RequestAuth = f.session
-        ? { kind: "session", session: { id: "phone" }, via: "bearer", scopes: ["client"] } as unknown as RequestAuth
+        ? { kind: "session", session: { id: "phone" }, via: "bearer", } as unknown as RequestAuth
         : ownerTestSession();
       const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
       if (!handled) json(res, 404, { from: "inline routes" });

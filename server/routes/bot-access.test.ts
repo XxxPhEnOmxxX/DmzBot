@@ -14,7 +14,7 @@ const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego"), GONE = personKeyOf
 
 beforeEach(() => { rmSync(DATA_DIR, { recursive: true, force: true }); });
 
-const person = (permissions: string[]) => ({ kind: "session", scopes: ["client"], session: { id: "s1" }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
+const person = (permissions: string[]) => ({ kind: "session", session: { id: "s1" }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
 const manager = person(["bots.manage"]), editor = person(["bots.create"]);
 
 function fixture(extra: Partial<BotAccessRouteDeps> = {}) {

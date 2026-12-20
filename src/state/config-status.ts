@@ -256,13 +256,9 @@ export interface BrowserEngineSummary {
   myChromeLendable?: true;
   /** browserEngine.engine: "chrome" when the bots' browsers run on DmzBot's own Chrome driver. */
   engine?: "agent-browser" | "chrome";
-  /** The desktop app shows the Chrome engine's browsers as panes the person uses directly (browserEngine.surface "pane"). */
-  pane?: true;
   /** browserEngine.cloudDisplay is on and this server can run it: the panel shows the browser's window as a remote
    * desktop (GET /api/bots/:id/browser/desktop), and falls back to the picture view when that closes with 4415. */
   desktopView?: true;
-  /** The person can import a site's sign-in from their own browsers into a bot's (the desktop app, Chrome engine). */
-  cookieImport?: true;
   /** Whether an owner-configured SOCKS5 upstream is active; the endpoint is never exposed in config status. */
   proxyConfigured?: boolean;
   /** Whether an owner-configured SOCKS5 upstream is saved, even if the current browser engine cannot use it. */

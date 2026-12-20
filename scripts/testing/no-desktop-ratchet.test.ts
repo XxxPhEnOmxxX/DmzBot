@@ -15,7 +15,7 @@ const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js)$/;
 const SELF = "scripts/testing/no-desktop-ratchet.test.ts";
 
 /** The readers of the bridge that passo 7 still has to retire; the number only goes down. */
-const BRIDGE_READERS = { occurrences: 55, files: 27 };
+const BRIDGE_READERS = { occurrences: 17, files: 7 };
 
 describe("the desktop app stays removed", () => {
   it("(a) leaves no electron/ folder, build/ folder or packaging file", () => {

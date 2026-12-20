@@ -22,16 +22,12 @@ export const KEY_SECTIONS: ReadonlyArray<{ id: KeySectionId; titleKey: LocaleKey
 
 export type TestableProvider = "anthropic" | "openai" | "openrouter" | "openaiCompat" | "xai" | "mistral" | "cerebras" | "groq" | "greenference" | "modelgo" | "meta" | "treg";
 
-export type DesktopSlot = Parameters<NonNullable<NonNullable<Window["ogb"]>["setCredential"]>>[0];
-export type DesktopSlotOptions = NonNullable<Parameters<NonNullable<NonNullable<Window["ogb"]>["setCredential"]>>[2]>;
-
 /** `idle`: the key is saved but nothing uses it yet, so the row says Saved, never Connected. */
 export interface SavedState { configured: boolean; last4?: string; included?: boolean; idle?: boolean }
 
 export interface KeyTarget {
   patch: (value: string, firstKey: boolean) => Record<string, unknown>;
-  slot?: DesktopSlot;
-  storeOptions?: (value: string, firstKey: boolean) => DesktopSlotOptions | undefined;
+  slot?: string;
   saved: (config: ConfigStatus) => SavedState;
   placeholder: string;
   placeholderKey?: LocaleKey;
@@ -92,7 +88,7 @@ export const KEY_CATALOG: readonly KeyEntry[] = [
   { id: "anthropic", section: "ai", labelKey: "keys.anthropic.label", purposeKey: "keys.purpose.anthropic", name: "Anthropic", env: ["DMZ_ANTHROPIC_API_KEY"],
     words: ["anthropic", "claude"], mark: provider("claudeAgent", "anthropic"), kind: "key",
     target: { patch: (value, firstKey) => ({ anthropic: { key: value, ...(firstKey && value ? { everyClaudeBot: false } : {}) } }), saved: (config) => flag(config.anthropic),
-      slot: "anthropicApiKey", storeOptions: (value, firstKey) => firstKey && value ? { everyClaudeBot: false } : undefined,
+      slot: "anthropicApiKey",
       placeholder: "sk-ant-…", href: "https://console.anthropic.com/settings/keys", test: "anthropic", analytics: "anthropic", shape: /^sk-ant-/ } },
   { id: "xai", section: "ai", labelKey: "keys.xai.label", purposeKey: "keys.purpose.xai", name: "xAI", env: ["XAI_API_KEY"],
     words: ["xai", "grok", "pictures", "images"], mark: provider("grok", "xai"), kind: "key",

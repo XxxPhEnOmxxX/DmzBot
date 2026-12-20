@@ -88,8 +88,8 @@ function setup(options: { key?: string | null; dataDir?: string; requester?: Rec
     policy: { appRefusal: () => options.refuse, mcpRefusal: () => undefined },
   });
   const as = async (email: string, method: string, path: string) => {
-    const auth: RequestAuth = { kind: "session", via: "bearer", scopes: ["client"], session: {
-      id: `s-${email}`, tokenHash: "0".repeat(64), label: "Desktop", scopes: ["client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000,
+    const auth: RequestAuth = { kind: "session", via: "bearer", session: {
+      id: `s-${email}`, tokenHash: "0".repeat(64), label: "Desktop", createdAt: 1, lastSeenAt: 1, expiresAt: 9_000,
       email, teamRole: "member", membershipAuthority: "team",
     } };
     let answer: { status: number; body: any } | undefined;

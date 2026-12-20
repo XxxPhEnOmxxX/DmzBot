@@ -30,7 +30,7 @@ const sameSetting = (a: PreviewViewportSetting, b: PreviewViewportSetting) =>
 const item = "flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left hover:bg-inset disabled:cursor-not-allowed disabled:opacity-40";
 const small = "rounded-md border border-hairline p-1 text-ink-secondary hover:bg-inset hover:text-ink disabled:opacity-40";
 
-export function MoreMenu({ stream, ready, typing, setting, zoom, pip, onViewport, onZoom, onPip, onType, onSecret, onImport, onAnnotate, onReconnect, onRestart }: {
+export function MoreMenu({ stream, ready, typing, setting, zoom, pip, onViewport, onZoom, onPip, onType, onSecret, onAnnotate, onReconnect, onRestart }: {
   /** Viewport sizes, zoom and picture in picture come with the v2 stream only. */
   stream: boolean;
   /** The person holds the browser, so its page can be sized and zoomed. */
@@ -45,8 +45,6 @@ export function MoreMenu({ stream, ready, typing, setting, zoom, pip, onViewport
   onPip: () => void;
   onType: () => void;
   onSecret: () => void;
-  /** Only where this app can import a sign-in into this bot's browser. */
-  onImport?: () => void;
   /** Only while the page shows as streamed pictures. */
   onAnnotate?: () => void;
   onReconnect: () => void;
@@ -84,7 +82,6 @@ export function MoreMenu({ stream, ready, typing, setting, zoom, pip, onViewport
           <button type="button" role="menuitem" className={item} disabled={!typing} onClick={run(onType)}>{t("browser.panel.typeTextMenu")}</button>
           <button type="button" role="menuitem" className={item} disabled={!typing} onClick={run(onSecret)}>{t("browser.typeSecret")}</button>
           {onAnnotate ? <button type="button" role="menuitem" className={item} onClick={run(onAnnotate)}>{t("browser.annotate.open")}</button> : null}
-          {onImport ? <button type="button" role="menuitem" className={item} onClick={run(onImport)}>{t("browser.cookieImport.menu")}</button> : null}
         </>)}
         {section(<>
           <button type="button" role="menuitem" className={item} onClick={run(onReconnect)}>{t("browser.panel.reconnectView")}</button>

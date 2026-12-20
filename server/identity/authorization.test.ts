@@ -1,7 +1,7 @@
 // Every address here is made up for the test.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { effectivePermissions, scopesForPermissions, PERMISSIONS, ADMINISTRATIVE_PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
+import { effectivePermissions, type Permission } from "../../shared/identity/permissions.ts";
 import { authorityOf, peopleWith } from "./delegation.ts";
 import { issueLink, checkLink } from "./links.ts";
 import { changePerson, createPerson, getPerson, PeopleError, refusalOn, setPendingOwner } from "./people.ts";
@@ -96,11 +96,8 @@ describe("acting on people with a profile", () => {
   });
 });
 
-describe("scopes from permissions", () => {
-  it("gives the admin scope only to whoever holds all eleven administrative permissions", () => {
-    expect(scopesForPermissions(new Set(PERMISSIONS))).toEqual(["admin", "client"]);
-    expect(scopesForPermissions(new Set(ADMINISTRATIVE_PERMISSIONS.slice(1)))).toEqual(["client"]);
-    expect(scopesForPermissions(new Set())).toEqual(["client"]);
+describe("effective permissions", () => {
+  it("drops what only a missing permission opens", () => {
     expect([...effectivePermissions(new Set(["bots.create", "connections.own", "webhooks.create"] as Permission[]))]).toEqual(["bots.create", "connections.own"]);
   });
 });

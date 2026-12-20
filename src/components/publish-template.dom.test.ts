@@ -24,8 +24,9 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 vi.mock("@/lib/session", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/session")>(),
-  readSessionState: async () => ({ kind: "loopback" }),
+  readSessionState: async () => ({ kind: "session", id: "s", label: "", expiresAt: 0 }),
 }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, readAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => fixture.advanced }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null, MascotAvatar: () => null }));
@@ -75,7 +76,6 @@ afterEach(() => {
   if (close) click(close);
   flushSync(() => root.unmount());
   document.body.innerHTML = "";
-  delete (window as { ogb?: unknown }).ogb;
 });
 
 describe("Publish in the chat's ⋯", () => {
@@ -109,13 +109,12 @@ describe("Publish in the chat's ⋯", () => {
     expect(sent()).toEqual([]);
   });
 
-  it("offers Save folder… on the desktop, and doesn't publish a template holding a key", async () => {
-    (window as { ogb?: unknown }).ogb = { pickFolder: vi.fn(async () => null) };
+  it("doesn't publish a template holding a key", async () => {
     fixture.api.mockResolvedValue({ ...card, secret: true });
     const menu = openMenu(bot);
     click(menu?.querySelector('[data-menu-key="publish"]'));
     const submenu = document.querySelector("[data-sidebar-popover-submenu]");
-    expect(labels(submenu)).toEqual(["Publish to community", "Your GitHub repo…", "Save folder…", "Download"]);
+    expect(labels(submenu)).toEqual(["Publish to community", "Your GitHub repo…", "Download"]);
     click(submenu!.querySelector('[data-menu-key="publish:community"]'));
     await vi.waitFor(() => expect(document.querySelector("[data-template-secret]")).not.toBeNull());
     await settle();
