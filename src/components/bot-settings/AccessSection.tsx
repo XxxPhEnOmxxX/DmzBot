@@ -15,7 +15,6 @@ import { CloudBackendPicker } from "../CloudBackendPicker";
 import { placeManagedBy, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
 import { shownPlace } from "@/lib/place";
 import { Switch } from "../SettingsPrimitives";
-import { KeepDesktopRunning } from "./KeepDesktopRunning";
 import { ProposalStatus } from "./ProposalStatus";
 import { ToolGroupsCard } from "./ToolGroupsCard";
 import { ToolSelectionCard } from "./ToolSelectionCard";
@@ -656,7 +655,6 @@ export function AccessSection({
           </button>
         </>}
         <CloudPreference bot={bot} patch={patch} />
-        <KeepDesktopRunning bot={bot} patch={patch} />
       </div>}
 
       {shows("folder") && <WorkingFolder bot={bot} />}
