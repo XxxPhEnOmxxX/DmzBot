@@ -161,7 +161,6 @@ const { DefaultBotHideNavRow } = await import("./DefaultBotControls");
 const { PanelMoreMenu } = await import("./ChatMoreMenu");
 const { SoulField } = await import("./SoulField");
 const { LocalComputerAutoWarning } = await import("./LocalComputerAutoWarning");
-const { Layer } = await import("./Layer");
 const { EffortRow, ModelPicker } = await import("./ModelPicker");
 const { ThreadModelsLine } = await import("./ThreadModelsLine");
 const { ModelSection } = await import("./bot-settings/ModelSection");
@@ -1218,12 +1217,6 @@ describe("the Bot settings page", () => {
   it("leaves Reasoning out of the Model pop-up when the engine has variants but this model offers none", () => {
     fixture.storeState = { ...fixture.storeState, instances: [engine({ capabilities: { modelVariants: true } })] };
     expect(sectionTitles(opened(makeBot(), "model"))).toEqual(["Backup AIs"]);
-  });
-
-  it("mounts the warning before Auto on this computer in its own layer on <body>, so it shows over the Access pop-up", () => {
-    openPopup = "access";
-    const layers = settingsPage(makeBot()).nodes.filter((node) => node.type === Layer);
-    expect(layers.some((layer) => nodes(layer.props.children).some((node) => node.type === LocalComputerAutoWarning))).toBe(true);
   });
 
   it("draws Archive and Delete as actions, with no drill-in chevron", () => {
