@@ -45,9 +45,7 @@ import { needsYouVersion, useTeamPeopleLoader } from "@/state/team-people";
 import { newChatBot } from "@/state/new-chat";
 import { useTeamPresence } from "@/state/team-presence";
 import { closeInbox, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady } from "@/state/inbox";
-import { DesktopCapabilitiesProvider, useCaptionChrome, useDesktopCapabilities, WindowDragStrip, windowFramed } from "@/components/DesktopCapabilities";
-import { WindowFrameBar } from "@/components/WindowFrameBar";
-import { cn } from "@/lib/cn";
+import { DesktopCapabilitiesProvider } from "@/components/DesktopCapabilities";
 import { CommandPalette } from "@/components/CommandPalette";
 import { t } from "@/lib/i18n";
 import { botCycleStep, isFocusComposerShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
@@ -119,8 +117,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   // A Switch AI pick lands once its stopped turn's chat is idle, wherever the person is by then.
   useAiSwitchKeeper({ bots, dispatch });
   const showThreads = useShowThreads();
-  const { capabilities } = useDesktopCapabilities();
-  const captionChrome = useCaptionChrome();
   const unreadCount =
     bots.filter((bot) => !bot.hidden && !isPlaceId(bot.id)).reduce((sum, bot) => sum + botUnreadCount(bot), 0) +
     groups.filter((group) => group.unread).length;
@@ -295,16 +291,14 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     dispatch({ type: "select", id });
   }, [dispatch]);
 
-  const framed = windowFramed(capabilities);
   const strips = <>
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} />
     <LazyAppNotices quiet={paletteOpen || drawerOpen} viewer={viewer} />
   </>;
   return (
-    <div data-look="app" className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
-      <WindowFrameBar notifications={notificationTray} />
+    <div data-look="app" className="flex h-full flex-col" onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       <LazyPublishTemplateHost />
-      {!framed && strips}
+      {strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip">
       {!calendarFocus && <button
         type="button"
@@ -324,19 +318,14 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           className="absolute inset-0 z-30 bg-black/50 md:hidden"
         />
       )}
-      {/* A framed window: the sidebar sits on the frame with the top bar and the rail, one field in one colour, and the
-          chat or page sits in a rounded card beside it. The sidebar and the frame share a colour, so a card around the
-          sidebar too would round corners nobody can see. The card runs to the window's right and bottom edges. */}
       {!calendarFocus && <Sidebar
         collapseToIcons={collapseSidebar}
         besidePanel={sidebarBesidePanel}
         open={drawerOpen}
         onClose={closeDrawer}
       />}
-      <div data-window-card={framed ? "" : undefined}
-        data-look={framed ? "window" : undefined} className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
-      {framed && strips}
-      <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
+      <div className="contents">
+      <div className="contents">
       {activeView === "team-map" ? (
         <TeamMapPage />
       ) : activeView === "web-panel" ? (
@@ -361,7 +350,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <NoEngines />
       ) : (
         <main data-app-loading={loading.text} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
-          <WindowDragStrip />
           <div className="w-full max-w-md"><ChatNotice notice={notice} /></div>
           {loading.busy && <Loader2 size={20} className="animate-spin" />}
           <div className="text-[14px]">{t(loading.text)}</div>
@@ -392,7 +380,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {activityOpen && bot && !isPlaceId(bot.id) && <ActivityPanel key={`activity:${bot.id}`} bot={bot} />}
       {inboxShown && <InboxPanel />}
       {notificationTray && notificationsOpen && <NotificationsPanel />}
-      {notificationTray && !framed && <NotificationRail />}
+      {notificationTray && <NotificationRail />}
       </div>
       </div>
       {appSettingsOpen && <SettingsModal />}
@@ -406,13 +394,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       )}
       {/* After the modals: same z-50 tier, so DOM order keeps the palette on top. */}
       <CommandPalette onOpenChange={setPaletteOpen} />
-      {/* Blink resolves -webkit-app-region in DOM order, so this no-drag twin after the headers cuts the drawer button back out. */}
-      {!calendarFocus && <span
-        aria-hidden
-        data-drawer-button-no-drag
-        style={captionChrome.noDragStyle}
-        className="pointer-events-none absolute left-3 top-3 size-[30px] md:hidden"
-      />}
       </div>
     </div>
   );

@@ -29,7 +29,6 @@ import { SidebarThreadLabels, ThreadFoldChevron, useFillOnLabel } from "./Sideba
 import { RoomMark, StackedMascots } from "./StackedMascots";
 import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { nextRename } from "@/lib/rename";
-import { useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
 import { MIN_QUERY } from "@/lib/search-hit";
 import { useDepartmentManageCheck, useDepartmentOpenCheck } from "@/lib/use-department-lead"; import { departmentRoomShown, openDepartmentRoom, SidebarDepartmentDialogs, TeamHubDefaultRow, type DefaultGroupRowDraw } from "./DefaultGroupRow"; import { ImportDialog, ShareTemplateDialog, TeamDialog, TeamLibraryPanel, TeamSettingsDialog } from "./lazy-screens";
 import { SidebarNewChatPanel } from "./SidebarNewChatPanel";
@@ -86,7 +85,7 @@ import { ELEVATED_CONTROL } from "./elevated";
 export { TeamMenuItems };
 import { SidebarResizeHandle, useSidebarWidth } from "./SidebarResizeHandle";
 import { SidebarPinnedArea } from "./SidebarPinnedArea";
-import { PHONE_TOP_BUTTON, SIMPLE_CORNER_BUTTON, SIMPLE_ROW_FOCUS, SIMPLE_TOP_BUTTON, SidebarIconsSearch, SidebarSearchPill, SidebarSearchToggle, sidebarCorner } from "./SidebarSimpleTop";
+import { PHONE_TOP_BUTTON, SIMPLE_ROW_FOCUS, SIMPLE_TOP_BUTTON, SidebarIconsSearch, SidebarSearchPill, SidebarSearchToggle } from "./SidebarSimpleTop";
 import { isSidebarToggle } from "@/lib/keyboard-shortcuts";
 import { SidebarRailSeparator, SidebarRailTop, SimpleRailFooter } from "./SidebarSimpleRail";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -112,9 +111,6 @@ import { SectionPicker } from "./SidebarSectionPicker";
 export { PinnedBotCircle, PinnedCircleThreadPanel, PinnedCircleThreadSection } from "./PinnedCircleThreads";
 export { ArchivedBotRow, ArchivedBotsPanel, archivedDeleteAllCopy, botConfirmCopy, type BotConfirmKind } from "./ArchivedBotsPanel";
 import { roomDeleteCopy } from "./room-delete-copy"; export { roomDeleteCopy };
-
-/** The centre of macOS's traffic lights (14px tall) with the window's frame off, where the window puts them at 16,16. */
-export const MAC_TRAFFIC_LIGHT_CENTER_Y = 23;
 
 const SECTION_LABEL_KEYS: Record<string, LocaleKey> = {
   [PINNED_SECTION_ID]: "sidebar.section.pinned",
@@ -902,7 +898,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
 }) {
   const state = useStoreSelector(sidebarState, sameFields), dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
-  const { capabilities } = useDesktopCapabilities();
   const phone = useMediaQuery(PHONE_LAYOUT, false);
   const importReturnRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -1025,21 +1020,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     }
   };
 
-  // A framed window (WindowFrameBar) holds the traffic lights in its top bar, and the rail's button unless Simple's corner
-  // holds it, beside the bot tiles. With the frame off on macOS, the traffic lights sit in the top row's corner.
-  const framed = windowFramed(capabilities), corner = sidebarCorner({ framed, advanced, phone, icons: density === "icons" });
-  const lights = capabilities.windowChrome === "mac-inset" && !framed;
-  const draggableChrome = capabilities.windowChrome !== "native";
-  // SAFETY: Electron's -webkit-app-region is not in React's CSSProperties type; the renderer accepts it as an inline
-  // style.
-  const windowDragStyle = draggableChrome
-    ? ({ WebkitAppRegion: "drag" } as React.CSSProperties)
-    : undefined;
-  // SAFETY: interactive buttons must opt out of the draggable title-bar region.
-  const windowNoDragStyle = draggableChrome
-    ? ({ WebkitAppRegion: "no-drag" } as React.CSSProperties)
-    : undefined;
-
   const q = query.trim().toLowerCase();
   const sections = useSidebarSections({ simple, rail, density, query: q, label: sectionLabel, sidebarRef, departments: useDepartmentOrder(state.sections, dispatch) });
   const botDrag = useSidebarBotDrag({ dispatch, announce: sections.announce, onNamed: sections.focusHeader, onRenamed: sections.renamed,
@@ -1105,13 +1085,13 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       ref={importReturnRef}
       onClick={() => setPlusOpen((o) => !o)}
       aria-label={t("sidebar.newOrShare")}
-      className={phone ? PHONE_TOP_BUTTON : corner ? SIMPLE_CORNER_BUTTON : rail || simple ? SIMPLE_TOP_BUTTON : cn(
+      className={phone ? PHONE_TOP_BUTTON : rail || simple ? SIMPLE_TOP_BUTTON : cn(
         "flex items-center justify-center text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
         density === "icons" ? "size-[46px] shrink-0 rounded-xl" : "size-8 rounded-full",
       )}
       title={t("sidebar.newOrShare")}
     >
-      <Plus size={phone || (density === "icons" && !rail) ? 20 : corner ? 18 : 16} />
+      <Plus size={phone || (density === "icons" && !rail) ? 20 : 16} />
     </button>
     {plusMotion.shown && (
       <>
@@ -1204,23 +1184,15 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       <GlassScrollFrame className="flex-1" fade><PlaceTint />
       <GlassBar edge="top" className="z-20">
       <div
-        data-sidebar-top-row={corner ? "corner" : simpleDesk ? "simple" : true}
+        data-sidebar-top-row={simpleDesk ? "simple" : true}
         className={cn(
           "flex items-center",
-          // The corner is no drag region and takes no clicks but its buttons': the tiles rise into the rest of it.
-          density === "icons" ? "flex-col gap-1 px-2 pt-3.5 pb-1" : corner ? "pointer-events-none relative h-[40px] items-start justify-end px-1.5 pt-1.5" : simpleDesk ? "relative h-[60px] items-start pl-4 pr-4 pt-3" : "relative pl-4 pr-2",
-          density !== "icons" && !simpleDesk && !lights && "h-12 max-md:h-16",
+          density === "icons" ? "flex-col gap-1 px-2 pt-3.5 pb-1" : simpleDesk ? "relative h-[60px] items-start pl-4 pr-4 pt-3" : "relative pl-4 pr-2",
+          density !== "icons" && !simpleDesk && "h-12 max-md:h-16",
         )}
-        style={corner ? undefined : density !== "icons" && lights && !simpleDesk ? { ...windowDragStyle, height: MAC_TRAFFIC_LIGHT_CENTER_Y * 2 } : windowDragStyle}
       >
-        {phone ? (
-          <div className="shrink-0" style={windowNoDragStyle}><SidebarProfileMenu iconOnly circle /></div>
-        ) : lights ? (
-          // The traffic lights span 16-76px of the window; nothing clickable starts before 88px, with the window's rail
-          // beside the page or not.
-          <div aria-hidden="true" data-traffic-light-space className={density === "icons" ? "h-5 w-full" : "w-[72px] shrink-0 md:w-[calc(72px_-_var(--rail-beside,0px))]"} />
-        ) : null}
-        {rail && <SidebarRailTop onSearch={railSearch} plus={plusControl} running={inboxRunning} style={windowNoDragStyle} />}
+        {phone && <div className="shrink-0"><SidebarProfileMenu iconOnly circle /></div>}
+        {rail && <SidebarRailTop onSearch={railSearch} plus={plusControl} running={inboxRunning} />}
         {density !== "icons" && (simpleDesk ? <div data-sidebar-top-slot className="min-w-0 flex-1" /> : (
           <div data-sidebar-top-slot className={cn("@container/sidebar-top flex min-w-0 flex-1 items-center", simple && "justify-end")}>
             {!simple && <div data-sidebar-top-spacer className="min-w-0 flex-1 @min-[96px]/sidebar-top:min-w-6" />}
@@ -1231,11 +1203,10 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         ))}
         {!rail && <div
           data-sidebar-top-buttons
-          className={cn("relative flex shrink-0 items-center", density === "icons" ? "flex-col gap-1" : corner ? "pointer-events-auto gap-1" : simpleDesk ? "gap-1" : simple ? "gap-1 pl-0.5" : "ml-0.5 gap-0.5")}
-          style={windowNoDragStyle}
+          className={cn("relative flex shrink-0 items-center", density === "icons" ? "flex-col gap-1" : simpleDesk ? "gap-1" : simple ? "gap-1 pl-0.5" : "ml-0.5 gap-0.5")}
         >
-          {simpleDesk && <SidebarInboxButton className={corner ? SIMPLE_CORNER_BUTTON : SIMPLE_TOP_BUTTON} iconSize={corner ? 18 : 16} running={inboxRunning} />}
-          {simpleDesk && <SidebarSearchToggle ref={searchToggleRef} corner={corner} open={searchShown} onToggle={() => (searchShown ? closeSearch() : setSearchOpen(true))} />}
+          {simpleDesk && <SidebarInboxButton className={SIMPLE_TOP_BUTTON} iconSize={16} running={inboxRunning} />}
+          {simpleDesk && <SidebarSearchToggle ref={searchToggleRef} open={searchShown} onToggle={() => (searchShown ? closeSearch() : setSearchOpen(true))} />}
           {density === "icons" && <SidebarIconsSearch onClick={openCommandPalette} />}
           {advanced && inboxSupport === "no" && <SidebarActiveThreads entries={attention} icons={density === "icons"} phone={phone} dispatch={dispatch} />}
           {plusControl}
@@ -1284,11 +1255,11 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         />
       )}
 
-      {tiles && <SidebarTileGrid primary={primary} pinned={pinnedBots} row={botRow} dispatch={dispatch} pinnable corner={corner} />}
+      {tiles && <SidebarTileGrid primary={primary} pinned={pinnedBots} row={botRow} dispatch={dispatch} pinnable />}
       </GlassBar>
 
       {!collapseToIcons && !phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars={density === "icons"} avatarsWidth={rail ? 92 : 80}
-        onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
+        onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} />}
 
       <GlassScroller {...unpinDrop.props} data-unpin-drop={unpinDrop.over ? "" : undefined}
         className={cn(rail ? "[scrollbar-gutter:stable_both-edges]" : simpleDesk ? "px-3" : "px-2", unpinDrop.enabled && DROP_ZONE, unpinDrop.over && "bg-ink/[0.04]")}>
@@ -1532,7 +1503,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {newChatOpen && createPortal(
         <SidebarNewChatPanel
           anchor={sidebarRef.current}
-          style={windowNoDragStyle}
           onClose={() => setNewChatOpen(false)}
           onNewBot={showNewBot ? () => { setNewChatOpen(false); dispatch({ type: "newBot" }); } : undefined}
           onNewGroup={() => { setNewChatOpen(false); setNewRoom(true); }}

@@ -1,5 +1,5 @@
 import { isPlaceId } from "../../shared/place-ids";
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Plus, Users, X } from "lucide-react";
 import { openBot, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -44,14 +44,12 @@ export function SidebarNewChatPanel({
   onClose,
   onNewBot,
   onNewGroup,
-  style,
 }: {
   anchor: HTMLElement | null;
   onClose: () => void;
   /** Absent for someone who can't make a bot here. */
   onNewBot?: () => void;
   onNewGroup: () => void;
-  style?: CSSProperties;
 }) {
   const storeBots = useStoreSelector((state) => state.bots);
   const dispatch = useStoreDispatch();
@@ -138,7 +136,7 @@ export function SidebarNewChatPanel({
       data-native-view-overlay=""
       data-floating={place.floating ? "" : undefined}
       onKeyDown={onKeyDown}
-      style={{ ...style, left: place.left, width: place.width }}
+      style={{ left: place.left, width: place.width }}
       className={cn(
         "fixed top-0 z-40 flex animate-panel-in flex-col",
         !place.floating && "bottom-0 border-e border-hairline/40 bg-app shadow-2xl shadow-black/40",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -103,13 +103,12 @@ function holdPageCursor(held: boolean) {
 
 /** The sidebar's edge: a 12px strip centred on the sidebar's hairline that draws nothing of its own. Dragged, it resizes the sidebar, and past AVATARS_BELOW it leaves the column of avatars or opens
  * the sidebar again at its last width. The arrow keys do the same, a step at a time. */
-export function SidebarResizeHandle({ sizing, sidebarRef, avatars, avatarsWidth, onAvatars, style }: {
+export function SidebarResizeHandle({ sizing, sidebarRef, avatars, avatarsWidth, onAvatars }: {
   sizing: SidebarSizing;
   sidebarRef: RefObject<HTMLElement | null>;
   avatars: boolean;
   avatarsWidth: number;
   onAvatars: (avatars: boolean) => void;
-  style?: CSSProperties;
 }) {
   const drag = useRef<{ state: EdgeDrag; from: number } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -133,7 +132,6 @@ export function SidebarResizeHandle({ sizing, sidebarRef, avatars, avatarsWidth,
       data-sidebar-resize={dragging ? "dragging" : ""}
       className={cn("absolute inset-y-0 -right-1.5 z-20 hidden w-3 cursor-col-resize touch-none outline-none md:block",
         "after:absolute after:inset-y-0 after:left-[5px] after:w-0.5 focus-visible:after:bg-focus")}
-      style={style}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
