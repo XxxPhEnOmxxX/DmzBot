@@ -1,6 +1,6 @@
 ---
 title: Security model
-description: The boundaries that keep agents, credentials, computers, and paired devices scoped.
+description: The boundaries that keep agents, credentials, computers, and signed-in devices scoped.
 icon: ShieldCheck
 ---
 
@@ -13,7 +13,7 @@ DmzBot is designed around a local owner, explicit capabilities, and narrow proce
 - Provider-specific credentials are injected only into the process that needs them.
 - Bots start at Full access, as in T3 Code: each engine runs in its own most permissive mode. Choose **Ask for approval** on a bot or thread to turn risky actions into approval cards. Real questions and missing credentials always come to you.
 - Local computer control is a separate opt-in and per-bot selection.
-- Paired phones use a default-deny API allowlist and per-device bearer tokens.
+- Every request needs a signed-in person; a table of routes and permissions refuses what it does not list, and a script token holds only the permissions it was given.
 - Cloud and VPS backends are validated before reuse.
 - This build downloads no announcements file: it names no place to read one from, and the copy that ships with it has no cards, so no announcement card shows.
 - Settings → Privacy starts with **Off the grid**, off by default: on, DmzBot sends nothing about you or how you use it, in any build (`DMZ_OFF_THE_GRID=1` holds it on for a server). This build sends nothing either way: it names no place to send usage data to. Under Off the grid are two detailed switches, both on by default. **Share usage data and fetch website icons** governs the requests for website icons the app does not ship; off, it stops them and asks Gemini CLI, Qwen Code and Kimi CLI to turn off their own telemetry (Claude Code's follows Claude Code's own settings). **Daily check-in** is a switch that sends nothing in this build. `DMZ_TELEMETRY=0` or `DO_NOT_TRACK=1` on a server turns the first off for it and every page of it; `DMZ_DAILY_CHECKIN=0` turns off the second. [Privacy and usage data](/docs/security/analytics) says what each one controls and lists every host DmzBot contacts.

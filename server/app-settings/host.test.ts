@@ -18,7 +18,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; automated?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null } } = {}) {
+function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null } } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -61,6 +61,7 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gr
     },
     bots: () => (options.emptyRegistryBots ? [] : bots),
     sections: () => ["Sales"],
+    restoreThreadMode: () => {},
     reorderBots: async (botIds) => { bots.sort((a, b) => botIds.indexOf(a.id) - botIds.indexOf(b.id)); return null; },
     patchBot: async (botId, body) => { const refusal = options.patchRefusal ?? options.patchRefusalFor?.(botId); if (refusal) return refusal; botPatches.push({ botId, body }); Object.assign(bots.find((bot) => bot.id === botId)!, body); return null; },
     call: async (route, method, path, body) => { routeCalls.push({ route, method, path, body }); return null; },
@@ -70,7 +71,7 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gr
     credentials: () => cfg,
     window: {
       read: (id) => windowValues.get(id),
-      write: (id, value) => { if (!windowValues.size) return "Open DmzBot on this computer first."; windowValues.set(id, value); return null; },
+      write: (id, value) => { if (!windowValues.size) return "Open DmzBot first; this setting applies in an open page."; windowValues.set(id, value); return null; },
     },
     engines: () => engines,
     addEngine: async (path, body) => {
@@ -87,7 +88,6 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gr
     turnOwner: () => (options.owner === false ? null : "owner"),
     ownerRefusal: () => (options.owner === false ? (options.ownerRefusal ?? null) : null),
     ...(options.server ? { server: { refusal: () => options.server!.refusal, asker: () => options.server!.asker, shows: () => true, decidedBy: () => undefined, ownBot: () => null, person: () => options.server!.asker } as never } : {}),
-    automated: () => options.automated === true,
     requestCredential: async (_bot, _threadId, body) => { credentialCards.push(body); return { status: 201, body: { messageId: "secret-1", label: "OpenAI API key" } }; },
     connectorThread: () => ({ group: options.group ? { id: "g", name: "Room" } as never : undefined }),
     language: () => undefined,
@@ -280,7 +280,7 @@ describe("safe tier", () => {
     const closed = fixture({ window: false });
     const refused = await closed.set("appearance.skin", "midnight");
     expect(refused.status).toBe(409);
-    expect(refused.body.error).toContain("Open DmzBot on this computer first");
+    expect(refused.body.error).toContain("Open DmzBot first");
     const open = fixture();
     expect((await open.set("appearance.skin", "midnight")).status).toBe(200);
     expect(open.windowValues.get("appearance.skin")).toBe("midnight");
@@ -519,14 +519,6 @@ describe("Simple mode: a bot changes settings in the background and never switch
     fx.windowValues.set("appearance.advanced", true);
     expect((await fx.set(id, value)).body.text).toContain(`Done: ${line}.`);
   });
-
-  it("pins pages in Simple with no word of Advanced while the window frame's bar shows them", async () => {
-    const fx = simple();
-    fx.windowValues.set("appearance.windowFrame", true);
-    expect((await fx.set("appearance.pinnedPages", JSON.stringify([{ name: "Docs", url: "https://example.com" }]))).status).toBe(200);
-    expect(fx.windowValues.get("appearance.advanced")).toBe(false);
-    expect(fx.cards().at(-1)!.card.subtitle).toBe("Pin these pages beside the chat: Docs (https://example.com)");
-  });
 });
 
 describe("a provider address whose key is saved", () => {
@@ -568,10 +560,10 @@ describe("every other setting applies at once with Undo, Full access or not", ()
       (fx: ReturnType<typeof fixture>) => expect(fx.saved).toEqual([{ anthropic: { url: "https://proxy.example/v1" } }, { anthropic: { url: "https://api.anthropic.com" } }])],
     ["a library skill", "skills.library", { name: "notes", enabled: true }, "Turn on the library skill notes",
       (fx: ReturnType<typeof fixture>) => expect(fx.routeCalls).toEqual([{ route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { enabled: true } }, { route: "skills", method: "PATCH", path: "/api/skills-library/notes", body: { enabled: false } }])],
-    ["a window preference", "general.openAtLogin", true, "Open DmzBot when you log in", (fx: ReturnType<typeof fixture>) => expect(fx.windowValues.get("general.openAtLogin")).toBe(false)],
+    ["a window preference", "general.notificationFeed", true, "Keep a feed of bot updates", (fx: ReturnType<typeof fixture>) => expect(fx.windowValues.get("general.notificationFeed")).toBe(false)],
   ])("%s applies with no card to answer, and Undo puts it back", async (_kind, id, value, subtitle, check) => {
     const fx = fixture();
-    fx.windowValues.set("general.openAtLogin", false);
+    fx.windowValues.set("general.notificationFeed", false);
     const before = written(fx);
     const result = await fx.set(id, typeof value === "string" ? value : JSON.stringify(value));
     expect(result.status).toBe(200);
@@ -611,13 +603,16 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect(fx.botPatches).toEqual([{ botId: "clive", body: { approvalMode: "full", applyToAllThreads: true } }, { botId: "clive", body: { approvalMode: "ask", applyToAllThreads: true } }]);
   });
 
-  it("refuses an unknown bot, an invalid mode, Custom, and Approve for me on this computer's own desktop", async () => {
+  it("refuses an unknown bot, an invalid mode and Custom", async () => {
     const fx = fixture();
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "ghost", mode: "ask" })))).toMatchObject({ status: 409, body: { error: "No bot has the id ghost. Use list_bots for the ids." } });
     expect((await fx.set("bots.name", JSON.stringify({ botId: "ghost", name: "Boo" }))).status).toBe(409);
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "custom" }))).status).toBe(400);
-    (fx.bots[1] as { computer?: string }).computer = "local";
-    expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "auto" }))).body.error).toMatch(/needs a warning only Clive's Settings shows/);
+    // One rule for Custom, whoever asks: it is set in Settings, by someone allowed to change bots' trust.
+    expect(String((await fx.host.handle({ action: "get", id: "bots.approvalModes" }, fx.turn)).body.text)).toContain("(Full access). Custom: in Settings, needs bots' trust");
+    (fx.bots[1] as { approvalMode?: string }).approvalMode = "custom";
+    expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "ask" }))).body.error).toBe("Clive is on Custom approval; a person with bots' trust permission changes it in Clive's Settings. Tell the user where.");
+    delete (fx.bots[1] as { approvalMode?: string }).approvalMode;
     expect((await fx.set("bots.model", JSON.stringify({ botId: "clive", instanceId: "nowhere", model: "x" }))).body.error).toContain("No engine has the id nowhere");
     expect(fx.cards()).toEqual([]);
     expect(fx.botPatches).toEqual([]);
@@ -655,7 +650,7 @@ describe("every other setting applies at once with Undo, Full access or not", ()
 
   it("a window preference is refused while no window is open, and nothing is posted", async () => {
     const fx = fixture({ window: false });
-    expect((await fx.set("general.openAtLogin", true)).body.error).toContain("Open DmzBot on this computer first");
+    expect((await fx.set("general.notificationFeed", true)).body.error).toContain("Open DmzBot first");
     expect(fx.cards()).toEqual([]);
     expect(fx.windowValues.size).toBe(0);
   });
@@ -674,23 +669,20 @@ describe("every other setting applies at once with Undo, Full access or not", ()
 
   it("other bot settings name each change, and Undo restores each field as the bot ran on it", async () => {
     const fx = fixture();
-    await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", memoryEnabled: false, computer: "local" }));
-    expect(fx.cards()[0]!.card.subtitle).toBe("Kiwi: memory off; computer use this computer's own desktop, as you");
+    await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", memoryEnabled: false, computer: "browser" }));
+    expect(fx.cards()[0]!.card.subtitle).toBe("Kiwi: memory off; computer use only the built-in browser");
     expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
-    expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { memoryEnabled: false, computer: "local" } }, { botId: "kiwi", body: { memoryEnabled: true, computer: null } }]);
+    expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { memoryEnabled: false, computer: "browser" } }, { botId: "kiwi", body: { memoryEnabled: true, computer: null } }]);
   });
 
-  it("never keeps a bot on this computer from a routine or other automation, the owner's own included", async () => {
-    const fx = fixture({ automated: true });
-    const refused = await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer: "local" }));
-    expect(refused.status).toBe(403);
-    expect(String(refused.body.error)).toContain("A routine or automation can't keep a bot on this computer. Nothing changed");
-    expect(String(refused.body.error)).toContain("This computer under “Where Kiwi works” in Bot's screen");
+  it("no longer offers this computer or a private desktop, and Undo still sets an older bot's saved one back", async () => {
+    const fx = fixture();
+    for (const computer of ["local", "vm"]) expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer }))).status, computer).toBe(400);
     expect(fx.botPatches).toEqual([]);
-    expect(fx.cards()).toEqual([]);
-    // Other settings, and another place, still change from an automation as before.
-    expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer: "vm" }))).status).toBe(200);
-    expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { computer: "vm" } }]);
+    (fx.bots[0] as { computer?: string }).computer = "local";
+    expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer: "browser" }))).status).toBe(200);
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { computer: "local" } });
   });
 
   it("turns one bot's tool groups off and on by name, keeps the rest as they were, and Undo puts the list back", async () => {
@@ -718,6 +710,18 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect(JSON.stringify(fx.messages)).not.toContain("proxy.example");
     expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
     expect(fx.saved).toEqual([{ browserEngine: { egress: { proxy: "socks5://proxy.example:1080" } } }, { browserEngine: { egress: { proxy: "" } } }]);
+  });
+
+  // The gate opens nothing from config.json, so there is no setting that says it does (2026-12-14-26, 7-C4).
+  it("offers no switch for bots' browsers on the local network, and keeps the proxy", async () => {
+    const fx = fixture();
+    const refusal = { status: 404, body: { error: 'No setting with id "desktops.browserLocalNetwork". Use action find first.' } };
+    expect(await fx.host.handle({ action: "get", id: "desktops.browserLocalNetwork" }, fx.turn)).toMatchObject(refusal);
+    expect(await fx.set("desktops.browserLocalNetwork", "true")).toMatchObject(refusal);
+    const found = String((await fx.host.handle({ action: "find", query: "local network" }, fx.turn)).body.text);
+    expect(found).not.toContain("desktops.browserLocalNetwork");
+    expect(String((await fx.host.handle({ action: "find", query: "browser proxy" }, fx.turn)).body.text)).toContain("desktops.browserProxy");
+    expect(fx.saved).toEqual([]);
   });
 
   it("the browser idle timeout accepts 0 (never) and 1-60 minutes, and rejects out-of-range values", async () => {
@@ -824,10 +828,7 @@ describe("bulk bot settings (botIds)", () => {
     const leak = await fx.set("bots.settings", JSON.stringify({ botIds: "all", apiKey: OPENAI_KEY }));
     expect(leak.status).toBe(400);
     expect(leak.body.error).toContain("Never put a key or token in the value");
-
-    const autoFx = fixture({ automated: true });
-    expect((await autoFx.set("bots.settings", JSON.stringify({ botIds: "all", computer: "local" }))).status).toBe(403);
-    expect([fx.cards(), fx.botPatches, autoFx.cards(), autoFx.botPatches]).toEqual([[], [], [], []]);
+    expect([fx.cards(), fx.botPatches]).toEqual([[], []]);
   });
 
   it("refuses unknown explicit botIds, empty all-targets, or total effect refusals without spending budget", async () => {
@@ -1113,7 +1114,7 @@ describe("what a call takes on a server", () => {
   it("reads a value as set does, text included, to see whether it lets a bot reach further", () => {
     const { host } = fixture();
     for (const value of [{ botId: "kiwi", mode: "full" }, JSON.stringify({ botId: "kiwi", mode: "full" })]) expect(host.needs({ action: "set", id: "bots.approvalModes", value })).toEqual(["bots.manage", "bots.trust"]);
-    expect(host.needs({ action: "set", id: "bots.settings", value: JSON.stringify({ botId: "kiwi", computer: "local" }) })).toEqual(["bots.manage", "bots.trust"]);
+    expect(host.needs({ action: "set", id: "bots.settings", value: JSON.stringify({ botId: "kiwi", computer: "cloud" }) })).toEqual(["bots.manage", "bots.trust"]);
     expect(host.needs({ action: "set", id: "bots.approvalModes", value: "full" })).toEqual(["bots.manage"]);
   });
 

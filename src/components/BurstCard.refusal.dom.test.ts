@@ -35,11 +35,11 @@ async function pressRun(failure: unknown): Promise<string> {
 }
 
 describe("a burst card press the server refuses", () => {
-  it("says why when the server names the reason, such as only the Cloud's owner may answer", async () => {
+  it("says why when the server names the reason, such as only the mailbox's own account may use it", async () => {
     const { ApiError } = await import("@/state/api");
-    const body = { error: "refused", errorKey: "serverError.card.cloudOwnerOnly" };
-    const text = await pressRun(new ApiError("Only the owner of this Cloud can answer this card. Chats started by other people always ask the owner first, whatever the bot's access level.", 403, body));
-    expect(text).toContain("Only the owner of this Cloud can answer this card.");
+    const body = { error: "refused", errorKey: "serverError.mailbox.ownOnly" };
+    const text = await pressRun(new ApiError("Sign in with your own account to use your mailbox.", 403, body));
+    expect(text).toContain("Sign in with your own account");
     expect(text).not.toContain("That didn't work. Try again in a moment.");
   });
 

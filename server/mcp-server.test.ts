@@ -746,25 +746,24 @@ describe("connection security and discovery", () => {
     await expect(request("/api/health", {}, "https://bots.example.com")).rejects.toThrow("non-JSON response");
   });
 
-  it("explains how to authorize packaged write refusals", async () => {
+  it("tells a program with no token to make a script token, and passes a token's own refusal through", async () => {
     globalThis.fetch = vi.fn(async () => jsonResponse(
-      { error: "desktop owner capability required" },
-      { ok: false, status: 403, statusText: "Forbidden" },
+      { error: "unauthorized: sign in to this server", errorKey: "serverError.identity.signIn" },
+      { ok: false, status: 401, statusText: "Unauthorized" },
     )) as any;
-    await expect(request("/api/bots/bot-1/messages", {
-      method: "POST",
-      body: JSON.stringify({ text: "hello" }),
-    }, "http://127.0.0.1:8799")).rejects.toThrow("paired session token");
-  });
+    const unsigned = request("/api/bots/bot-1/messages", { method: "POST", body: JSON.stringify({ text: "hello" }) }, "http://127.0.0.1:8799");
+    await expect(unsigned).rejects.toThrow("DmzBot needs a script token. Set DMZBOT_TOKEN to one (Settings, Your account, Script tokens), as described in docs/mcp-server.md.");
+    await expect(unsigned).rejects.not.toThrow(/desktop|paired/);
 
-  it("says a shared server refused, not a desktop app, when the server says so", async () => {
+    process.env.DMZBOT_TOKEN = "proxy-token";
     globalThis.fetch = vi.fn(async () => jsonResponse(
-      { error: "forbidden: on this shared server a local request without a session may only use the service routes; sign in to change settings, people or access" },
+      { error: "forbidden: your profile does not include Usage and limits" },
       { ok: false, status: 403, statusText: "Forbidden" },
     )) as any;
-    const refused = request("/api/instances", {}, "http://127.0.0.1:8799");
-    await expect(refused).rejects.toThrow("This is a shared server, so a program on it without a paired session token may only check its health");
-    await expect(refused).rejects.not.toThrow("desktop app");
+    const refused = request("/api/usage", {}, "http://127.0.0.1:8799");
+    await expect(refused).rejects.toThrow("DmzBot API error (403): ");
+    await expect(refused).rejects.toThrow("your profile does not include Usage and limits");
+    await expect(refused).rejects.not.toThrow(/desktop|paired/);
   });
 
   it("requires an explicit destination before sending a bearer token", async () => {

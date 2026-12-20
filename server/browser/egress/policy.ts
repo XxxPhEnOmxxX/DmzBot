@@ -53,15 +53,13 @@ export const browserEgressConfigSchema = z.object({
   proxy: z.string().trim().max(512).refine((value) => value === "" || parseSocks5Proxy(value) !== null, {
     message: "must be an unauthenticated socks5://host:port URL",
   }).optional(),
-  /** Self-hosted servers only: local-network or this-computer destinations bots' browsers may reach, as
-   * `10.0.0.5`, `192.168.1.0/24`, `10.0.0.5:8080`, `fd12::/48` or `[fd12::1]:443`. DmzBot's own ports,
-   * cloud metadata and link-local addresses stay closed. */
+  /** Read and ignored, like `localNetwork`. Entries are destinations such as `10.0.0.5`, `192.168.1.0/24`,
+   * `10.0.0.5:8080`, `fd12::/48` or `[fd12::1]:443`. */
   allow: z.array(z.string().trim().max(64).refine((entry) => parseAllowEntry(entry) !== null, {
     message: "must be an IP address or CIDR range, with an optional :port",
   })).max(64).optional(),
-  /** Desktop: false keeps bots' browsers off the local network (the default lets them reach it). Self-hosted
-   * servers: true lets them open this server's own sites and its local network (off by default); DmzBot's
-   * own ports, cloud metadata and link-local addresses stay closed. */
+  /** Read and ignored: the fixed blocks hold whatever it says (registry.ts `rules`). Kept, with `allow`, because
+   * installations may already have it saved. */
   localNetwork: z.boolean().optional(),
 });
 export type BrowserEgressConfig = z.output<typeof browserEgressConfigSchema>;

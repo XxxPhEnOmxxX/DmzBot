@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { credentialIsConfigured, CREDENTIAL_TARGETS, PROVIDER_CREDENTIAL_TARGETS, type CredentialConfig, type CredentialTargetId } from "../../shared/credential-request.ts";
 import { COMPOSER_BUTTONS, WINDOW_PREFS, type WindowPrefId } from "../../shared/app-settings.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "../bot-thread-limits.ts";
@@ -83,6 +84,8 @@ export interface RegistryDeps {
   pinBot(botId: string, pinned: boolean): Promise<string | null>;
   /** PATCH /api/bots/:id as the bot's Settings panel does; a refusal comes back as its text. */
   patchBot(botId: string, body: Record<string, unknown>): Promise<string | null>;
+  /** One conversation's approval level, set back by Undo after its bot's own was. */
+  restoreThreadMode(botId: string, threadId: string, mode: ApprovalMode): void;
   /** Another of the Settings window's routes, called as the window calls it. */
   call(route: AppRoute, method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: Record<string, unknown>): Promise<string | null>;
   /** GET on one of those routes, as the window reads it; null when it answers with an error. */
@@ -183,7 +186,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       current: () => cfg().language ?? "", write: config((language: string) => ({ language })),
     }),
     writable({
-      id: "bots.order", label: "Bot order", help: "The order bots are listed in the sidebar and on phones. Send bot ids from list_bots; bots you leave out keep their places.", where: "sidebar",
+      id: "bots.order", label: "Bot order", help: "The order bots are listed in the sidebar. Send bot ids from list_bots; bots you leave out keep their places.", where: "sidebar",
       synonyms: ["reorder", "sidebar order", "sort bots", "move bot", "arrange"], value: z.array(z.string().regex(/^[\w-]+$/)).min(1).max(100), allowed: "an array of bot ids in the wanted order",
       current: () => deps.bots().map((bot) => bot.id), read: () => names(deps.bots().map((bot) => bot.id)), write: (botIds: string[]) => deps.reorderBots(botIds),
     }),
@@ -337,10 +340,6 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
     ownerOnly("vault.logins", "Vault and logins", "Saved website logins and secrets bots may use.", "vault", ["vault", "password", "passwords", "login", "logins", "1password"], () => "managed in Settings"),
     ownerOnly("data.backups", "Backups", "Making a backup (it takes a password), restoring or deleting one, and the daily company backup (it takes a typed confirmation).", "backup-export",
       ["backup", "backups", "restore", "export", "import", "schedule"], () => "managed in Settings"),
-    ownerOnly("computer.lending", "Lending this computer", "Which folders and apps this computer lends to a Cloud or server; each grant is picked and confirmed in the desktop app's own dialogs.", "your-computers",
-      ["lend", "lending", "share computer", "share folders", "pause sharing"], () => "managed in Settings"),
-    ownerOnly("data.keepHere", "Keep bots on this computer", "Whether this computer's bots stay here or move to My Cloud; the desktop app takes it only from the person's own click.", "move",
-      ["keep here", "move to cloud", "move back", "bring back"], () => "managed in Settings"),
     ownerOnly("appearance.sidebarPicture", "Sidebar picture", "The picture at the top of the sidebar; it is a file the person picks or removes.", "sidebar-picture",
       ["wallpaper", "background", "banner", "sidebar image", "picture"], () => "managed in Settings"),
     ownerOnly("account.organization", "Organization", "Joining or leaving a company's managed DmzBot; it signs in through the company's portal.", "organization",
@@ -372,7 +371,7 @@ export function findSettings(entries: readonly SettingEntry[], query: string, li
 /** The registry over the Settings window's own routes, called as the window calls them. */
 export function routeBackedRegistry(deps: {
   cfg(): AppConfig;
-  store: Pick<Store, "bots" | "sections">;
+  store: Pick<Store, "bots" | "sections" | "patchTask">;
   routes: { config: RouteHandler; botOrder: RouteHandler; botPatch: RouteHandler; sections: RouteHandler; instances: RouteHandler } & Record<AppRoute, RouteHandler>;
   providers: Pick<ProviderRegistry, "instances" | "lastSnapshot">;
   credentials(): CredentialConfig;
@@ -405,6 +404,7 @@ export function routeBackedRegistry(deps: {
     reorderBots: (botIds) => refusal(callRoute(deps.routes.botOrder, { method: "PUT", path: "/api/bots/order", body: { botIds }, auth })),
     pinBot: (botId, pinned) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { pinned }, auth })),
     patchBot: (botId, body) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body, auth })),
+    restoreThreadMode: (botId, threadId, mode) => { deps.store.patchTask(botId, threadId, { approvalMode: mode, autoApprove: mode === "auto" }); },
     call: (route, method, path, body) => refusal(callRoute(deps.routes[route], { method, path, ...(body ? { body } : {}), auth })),
     read: async (route, path) => {
       const reply = await callRoute(deps.routes[route], { method: "GET", path, auth }).catch(() => null);

@@ -153,13 +153,13 @@ describe("configured bot creation", () => {
     expect(result.bot).toMatchObject({ approvalMode: "full" });
     expect(f.events).toEqual(["POST /api/bots", "PATCH /api/bots/created", "PATCH /api/bots/created/tasks/initial"]);
     expect(f.bodies[1]).toMatchObject({ approvalMode: "full" });
-    expect(f.bodies[2]).toEqual({ approvalMode: "full", acknowledgeLocalAuto: false });
+    expect(f.bodies[2]).toEqual({ approvalMode: "full" });
     for (const body of f.bodies) expect(body).not.toHaveProperty("confirmFullAccess");
   });
 
   it("still refuses Custom without the desktop bridge and removes the half-made bot", async () => {
     const f = fixture("custom");
-    await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("packaged desktop app");
+    await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("server administrator");
     expect(f.events).toEqual(["POST /api/bots", "DELETE /api/bots/created"]);
   });
 

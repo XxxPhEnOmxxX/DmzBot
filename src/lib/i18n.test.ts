@@ -42,11 +42,11 @@ describe("t", () => {
   });
 
   it("fills {app} with the product's name, a white-label brand's own name, or the name a caller passes", () => {
-    expect(t("routines.runsOn.localHint")).toBe("Starts while DmzBot is open here.");
-    expect(t("routines.runsOn.localHint", { app: "Acme" })).toBe("Starts while Acme is open here.");
+    expect(t("routines.runsOn.localHint")).toBe("Starts while DmzBot is running.");
+    expect(t("routines.runsOn.localHint", { app: "Acme" })).toBe("Starts while Acme is running.");
     applyBrand({ brand: { name: "Acme Bots" }, source: "file", file: "/brand.json" });
     try {
-      expect(t("routines.runsOn.localHint")).toBe("Starts while Acme Bots is open here.");
+      expect(t("routines.runsOn.localHint")).toBe("Starts while Acme Bots is running.");
     } finally {
       applyBrand({ brand: DEFAULT_BRAND, source: "default", file: "" });
     }
@@ -100,7 +100,7 @@ describe("t", () => {
   it("ships translated model and trusted-access help for threads", () => {
     for (const [code, pack] of Object.entries(locales)) {
       if (code === "en") continue;
-      for (const key of ["model.threadBusy", "model.chooseThreadHint", "approvalMode.threadTrustedNotice"] as const) {
+      for (const key of ["model.threadBusy"] as const) {
         expect(pack[key], `${code}: ${key}`).toBeTruthy();
         expect(pack[key], `${code}: ${key}`).not.toBe(en[key]);
       }

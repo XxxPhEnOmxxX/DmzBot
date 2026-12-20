@@ -68,10 +68,9 @@ export async function fetchJson(url: string, options: RequestInit = {}): Promise
   const response = await fetch(url, { ...options, signal, headers });
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    if (response.status === 403 && !new Headers(headers).has("Authorization")) {
-      throw new DmzBotApiError(403, /on this shared server/.test(text)
-        ? "This is a shared server, so a program on it without a paired session token may only check its health. Set DMZBOT_TOKEN to a script token (Settings, Your account, Script tokens), as described in docs/mcp-server.md."
-        : "DmzBot refused this request because the installed desktop app requires a paired session token. Set DMZBOT_TOKEN as described in docs/mcp-server.md.");
+    // Nothing is public here but the health check: a program without a script token is answered 401 by the sign-in gate.
+    if (response.status === 401 && !new Headers(headers).has("Authorization")) {
+      throw new DmzBotApiError(401, "DmzBot needs a script token. Set DMZBOT_TOKEN to one (Settings, Your account, Script tokens), as described in docs/mcp-server.md.");
     }
     throw new DmzBotApiError(response.status, `DmzBot API error (${response.status}): ${text || response.statusText}`);
   }

@@ -28,7 +28,7 @@ describe("window preferences on the server", () => {
     await callRoute(prefs.routes, { method: "PUT", path: "/api/window-prefs", body: { values: { "appearance.skin": "daylight" } }, auth: owner });
     expect(prefs.write("appearance.skin", "midnight")).toBeNull();
     open = false;
-    expect(prefs.write("appearance.skin", "daylight")).toBe("Open DmzBot on this computer first; this setting lives in the app window.");
+    expect(prefs.write("appearance.skin", "daylight")).toBe("Open DmzBot first; this setting applies in an open page.");
     expect(prefs.read("appearance.skin")).toBe("midnight");
     open = true;
     expect(prefs.write("appearance.skin", "daylight")).toBeNull();
@@ -38,7 +38,7 @@ describe("window preferences on the server", () => {
   it("refuses a preference the window never reported, such as a desktop-only one from a browser", () => {
     const frames: Record<string, unknown>[] = [];
     const prefs = createWindowPrefs({ broadcast: (frame) => frames.push(frame), windowOpen: () => true });
-    expect(prefs.write("remote.wifi", true)).toMatch(/^The open DmzBot window can't change this here\./);
+    expect(prefs.write("remote.wifi", true)).toBe("The open DmzBot page can't change this here.");
     expect(frames).toEqual([]);
   });
 });

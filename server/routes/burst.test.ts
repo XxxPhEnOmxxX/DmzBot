@@ -34,8 +34,8 @@ describe("burst card routes", () => {
 
   it("refuses a press from someone who may not answer this chat's cards", async () => {
     const { context, sent } = ctx("/api/bursts/b1/run", "POST");
-    await createBurstRoutes(deps({ refusal: () => USER_ERROR["serverError.card.cloudOwnerOnly"], run: () => { throw new Error("must not run"); } }))(context);
-    expect(sent).toEqual({ status: 403, body: userError("serverError.card.cloudOwnerOnly") });
+    await createBurstRoutes(deps({ refusal: () => USER_ERROR["serverError.mailbox.ownOnly"], run: () => { throw new Error("must not run"); } }))(context);
+    expect(sent).toEqual({ status: 403, body: userError("serverError.mailbox.ownOnly") });
   });
 
   it("runs, cancels and retries on a press", async () => {

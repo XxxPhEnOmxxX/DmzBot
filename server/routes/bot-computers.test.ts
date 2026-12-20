@@ -138,10 +138,10 @@ describe("GET /api/computers/bots", () => {
     expect(by("ted", "ted-t0")).toBeUndefined();
     expect(by("vee")).toEqual({ botId: "vee", kind: "vps", computerId: `vps:hetz/${vps.vpsContainerName("vee")}`, name: "Big box", state: "asleep", stateAt: 700,
       vps: { serverId: "vps:hetz", alias: "hetz", container: vps.vpsContainerName("vee") } });
-    expect(by("vm")).toMatchObject({ kind: "vm", computerId: null, state: "none" });
-    expect(by("vm", "vm-t0")).toMatchObject({ kind: "local", computerId: null, state: "none" });
+    // A saved Local VM or This computer, the bot's or a chat's, is the built-in browser: neither is a computer.
+    expect(by("vm")).toMatchObject({ kind: "browser", computerId: null, state: "unknown" });
     expect(by("vm", "vm-t1")).toBeUndefined();
-    expect(by("loc")).toMatchObject({ kind: "local", computerId: null, state: "none" });
+    expect(by("loc")).toMatchObject({ kind: "browser", computerId: null, state: "unknown" });
     expect(by("web")).toMatchObject({ kind: "browser", computerId: null, state: "unknown" });
     expect(by("nil")).toMatchObject({ kind: "off", computerId: null, state: "none" });
     expect(by("auto")).toMatchObject({ kind: "auto", autoKind: "browser", computerId: null });
@@ -177,16 +177,16 @@ describe("GET /api/computers/bots", () => {
   });
 
   it("shows a person only the bots and chats they can see", async () => {
-    const bots = [bot("mine", { computer: "vm" }, [{ surface: "local" }]), bot("theirs", { computer: "cloud" })];
+    const bots = [bot("mine", { computer: "vm" }, [{ surface: "cloud" }]), bot("theirs", { computer: "cloud" })];
     const { deps } = fixture(bots, { visibleFor: (auth) => ({ bot: (id) => auth.kind === "session" && auth.principal?.profile.kind === "owner" || id === "mine", thread: () => auth.kind === "session" && auth.principal?.profile.kind === "owner" }) });
     const member = { kind: "session", via: "bearer", session: { id: "s" } } as unknown as RequestAuth;
     const { sent } = await call(createBotComputersRoute(deps), member);
-    expect(sent[0]!.body.rows).toEqual([expect.objectContaining({ botId: "mine", kind: "vm" })]);
+    expect(sent[0]!.body.rows).toEqual([expect.objectContaining({ botId: "mine", kind: "browser" })]);
     expect((await call(createBotComputersRoute(deps))).sent[0]!.body.rows.map((row) => row.threadId ?? row.botId)).toEqual(["mine", "mine-t0", "theirs"]);
   });
 
   it("leaves out a conversation made ahead of a blank chat's first message", async () => {
-    const bots = [bot("mine", { computer: "vm" }, [{ surface: "local" }, { surface: "local" }])];
+    const bots = [bot("mine", { computer: "vm" }, [{ surface: "cloud" }, { surface: "cloud" }])];
     const { deps } = fixture(bots, { prepared: (threadId) => threadId === "mine-t1" });
     expect((await call(createBotComputersRoute(deps))).sent[0]!.body.rows.map((row) => row.threadId ?? row.botId)).toEqual(["mine", "mine-t0"]);
   });

@@ -33,5 +33,5 @@ export function cardShownStatus(card: SettingsCard): string {
 
 /** A room draws no settings control: the bot is told so, and where the person finds it. */
 export function cardNotInRoom(card: SettingsCard): string {
-  return `No card shown: a settings control is not drawn in a room. Tell the user in one line to open ${card.path ?? `${card.where} → ${card.label}`} in DmzBot on the computer itself, or to ask you in your own chat, where you can show it.`;
+  return `No card shown: a settings control is not drawn in a room. Tell the user in one line to open ${card.path ?? `${card.where} → ${card.label}`} in DmzBot, or to ask you in your own chat, where you can show it.`;
 }

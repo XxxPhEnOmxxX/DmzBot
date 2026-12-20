@@ -28,9 +28,13 @@ const APPROVAL: Record<Exclude<ApprovalMode, "custom">, { label: string; effect:
 const approvalName = (mode: ApprovalMode) => (mode === "custom" ? "Custom" : APPROVAL[mode].label);
 
 const COMPUTER = {
-  auto: "pick its own computer", cloud: "use a cloud desktop", vm: "use a private desktop on this computer",
-  local: "use this computer's own desktop, as you", browser: "use only the built-in browser", off: "use no computer",
+  auto: "pick its own computer", cloud: "use a cloud desktop", browser: "use only the built-in browser", off: "use no computer",
 } as const;
+/** Each conversation's level, the bot's where it keeps none of its own. */
+const threadModes = (one: BotRecord) => (one.tasks ?? []).map((task) => ({ threadId: task.threadId,
+  mode: approvalModeFor({ approvalMode: task.approvalMode ?? one.approvalMode, autoApprove: task.autoApprove ?? one.autoApprove }) }));
+const onCustom = (one: BotRecord) => threadModes(one).filter((thread) => thread.mode === "custom");
+
 const onOff = (on: boolean | null) => (on === null ? "follow the app's setting" : on ? "on" : "off");
 const on = (field: boolean | undefined) => field !== false;
 const set = (field: boolean | undefined) => field === true;
@@ -57,7 +61,7 @@ const OTHER = {
   parkDirectMessages: { label: "holding direct messages behind delegated work", value: z.boolean(), shown: onOff, was: (one: BotRecord) => set(one.parkDirectMessages) },
   cacheKeepWarm: { label: "keeping its cache warm", value: z.boolean().nullable(), shown: onOff, was: (one: BotRecord) => one.cacheKeepWarm ?? null },
   autoStartVps: { label: "starting its own server", value: z.boolean(), shown: onOff, was: (one: BotRecord) => set(one.autoStartVps) },
-  computer: { label: "computer", value: z.enum(["auto", "cloud", "vm", "local", "browser", "off"]), shown: (kind: unknown) => COMPUTER[kind as keyof typeof COMPUTER], was: (one: BotRecord) => one.computer ?? "auto" },
+  computer: { label: "computer", value: z.enum(["auto", "cloud", "browser", "off"]), shown: (kind: unknown) => COMPUTER[kind as keyof typeof COMPUTER], was: (one: BotRecord) => one.computer ?? "auto" },
   avatarId: { label: "avatar", value: z.enum(avatarIds), shown: String, was: (one: BotRecord) => resolveAvatarId(one.avatarId, one.mascotBody) },
   mascotBody: { label: "mascot body", value: botBodySchema, shown: String, was: (one: BotRecord) => botBodyId(one.mascotBody) },
   mascotFaceColor: { label: "mascot face colour", value: mascotFaceColorSchema.nullable(), shown: (color: unknown) => (color === null ? "the default" : String(color)), was: (one: BotRecord) => one.mascotFaceColor ?? null },
@@ -90,7 +94,7 @@ const stripTarget = <V extends BotInput>(value: V, id: string): SingleTarget<V> 
 const isRestore = <V extends BotInput>(value: unknown): value is { restore: Array<SingleTarget<V>> } =>
   Boolean(value && typeof value === "object" && "restore" in value && Array.isArray((value as { restore?: unknown }).restore));
 
-export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchBot">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
+export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchBot" | "restoreThreadMode">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
   const bot = (id: string) => deps.bots().find((candidate) => candidate.id === id);
   const missing = (id: string) => ({ refusal: `No bot has the id ${id}. Use list_bots for the ids.` });
   const everyBot = (line: (one: BotRecord) => string) => () => deps.bots().map((one) => `${one.name}: ${line(one)}`).join("; ");
@@ -117,6 +121,8 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
     bulkEffect?(bots: BotRecord[], value: Omit<V, "botId" | "botIds">): string;
     was(one: BotRecord, value: SingleTarget<V>): SingleTarget<V>;
     patch(one: BotRecord, value: SingleTarget<V>): Record<string, unknown>;
+    /** Undo only: what `patch` cannot set back, once it has applied. */
+    restored?(item: SingleTarget<V>): void;
   }) => {
     const singleOutcome = (one: BotRecord, value: V) => spec.effect(one, stripTarget(value, one.id));
     const singleChange = (one: BotRecord, value: V) => {
@@ -190,13 +196,18 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
             if (refusal) {
               errors.push(refusal);
               remaining.push(item);
-            }
+            } else spec.restored?.(item);
           }
           value.restore.splice(0, value.restore.length, ...remaining);
           return errors.length ? dedupRefusals(errors) : null;
         }
         const one = value.botId === undefined ? undefined : bot(value.botId);
-        return one ? deps.patchBot(one.id, spec.patch(one, stripTarget(value, one.id))) : missing(value.botId ?? "").refusal;
+        if (!one) return missing(value.botId ?? "").refusal;
+        const item = stripTarget(value, one.id);
+        const refusal = await deps.patchBot(one.id, spec.patch(one, item));
+        // Undo of a single bot arrives here as its own earlier value, which the schema never lets a request carry.
+        if (!refusal) spec.restored?.(item);
+        return refusal;
       },
       ...(writeBatch ? { writeBatch } : {}),
     });
@@ -207,17 +218,24 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
       id: "bots.approvalModes", label: "Approval mode", help: "What one or more bots may do without asking you, on every one of their conversations.", where: "bot-settings",
       synonyms: ["permissions", "full access", "approve", "ask", "approval", "autonomy", "approve for me", "auto-accept edits"],
       value: forBot({ mode: z.enum(["ask", "edits", "auto", "full"]) }),
-      allowed: `{${BOT_TARGET},"mode"} with mode ask (Ask for approval), edits (Auto-accept edits), auto (Approve for me) or full (Full access). Custom is chosen only in the desktop app`,
+      allowed: `{${BOT_TARGET},"mode"} with mode ask (Ask for approval), edits (Auto-accept edits), auto (Approve for me) or full (Full access). Custom: in Settings, needs bots' trust`,
       read: everyBot((one) => approvalName(approvalModeFor(one))),
       effect: (one, { mode }) => {
-        if (approvalModeFor(one) === "custom") return { refusal: `${one.name} is on Custom approval, which is changed only in the desktop app, in ${one.name}'s Settings. Tell the user where.` };
-        // The route takes Approve for me on this computer's own desktop only with the warning its Settings dialog shows.
-        if (mode === "auto" && one.computer === "local") return { refusal: `Approve for me while ${one.name} uses this computer's own desktop needs a warning only ${one.name}'s Settings shows. Tell the user to choose it there.` };
+        if (approvalModeFor(one) !== "custom" && onCustom(one).length) return { refusal: `A conversation of ${one.name} is on Custom approval, which only the person changes, in that conversation's approval menu. Tell them.` };
+        if (approvalModeFor(one) === "custom") return { refusal: `${one.name} is on Custom approval; a person with bots' trust permission changes it in ${one.name}'s Settings. Tell the user where.` };
         return { change: `${APPROVAL[mode].effect(one.name)} (${APPROVAL[mode].label})` };
       },
       bulkEffect: (bots, { mode }) => `Set approval mode to ${APPROVAL[mode].label} for ${formatBots(bots)}`,
-      was: (one, { botId }) => ({ botId, mode: approvalModeFor(one) as Exclude<ApprovalMode, "custom"> }),
+      was: (one, { botId }) => ({ botId, mode: approvalModeFor(one) as Exclude<ApprovalMode, "custom">, threads: threadModes(one) }),
       patch: (_one, { mode }) => ({ approvalMode: mode, applyToAllThreads: true }),
+      restored: (item) => {
+        for (const thread of (item as { threads?: ReturnType<typeof threadModes> }).threads ?? []) deps.restoreThreadMode(item.botId, thread.threadId, thread.mode);
+      },
+      // Each bot's level and the conversations that differ from it: one the person moves after the change makes Undo stale.
+      undoTag: (before) => ((before as { restore?: Array<{ botId: string }> }).restore ?? [before as { botId: string }]).map(({ botId }) => {
+        const one = bot(botId);
+        return JSON.stringify(one ? [botId, approvalModeFor(one), threadModes(one).filter((thread) => thread.mode !== approvalModeFor(one))] : [botId]);
+      }).join(),
     }),
     perBot({
       id: "bots.name", label: "Bot name", help: "A bot's name, as the sidebar and chats show it.", where: "bot-settings", synonyms: ["rename", "name", "call", "bot name"],

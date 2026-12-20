@@ -5,7 +5,7 @@ import { may, type RequestAuth } from "../request-auth.ts";
 import { userError } from "../user-errors.ts";
 
 /** Fields that decide how far a bot reaches; the rest of a bot's settings (name, look, model, tools) are `bots.manage`. */
-const TRUST_FIELDS = ["computer", "cwd", "localVm", "cloudBackend", "vpsAlias", "autoStartVps", "acknowledgeLocalAuto"] as const;
+const TRUST_FIELDS = ["computer", "cwd", "localVm", "cloudBackend", "vpsAlias", "autoStartVps"] as const;
 
 /** The first field of `fields` that needs `bots.trust`; null when there is none. An approval level other than Ask and Auto
  * (Full, or Custom) counts, Ask and Auto do not. */

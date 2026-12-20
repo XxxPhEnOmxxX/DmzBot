@@ -11,14 +11,14 @@ describe("user errors", () => {
   });
 
   it("fills in the English and keeps the key and params beside it", () => {
-    expect(userError("serverError.pair.tooMany", { time: "11:19 UTC" })).toEqual({
-      error: "Too many wrong codes. Try again at 11:19 UTC.",
-      errorKey: "serverError.pair.tooMany",
-      errorParams: { time: "11:19 UTC" },
+    expect(userError("serverError.share.notTeammate", { name: "Ana" })).toEqual({
+      error: "Ana isn't on this team.",
+      errorKey: "serverError.share.notTeammate",
+      errorParams: { name: "Ana" },
     });
-    expect(userError("serverError.pair.codeWrong")).toEqual({
-      error: "pairing code is wrong or has expired; create a new one on the server",
-      errorKey: "serverError.pair.codeWrong",
+    expect(userError("serverError.mailbox.ownOnly")).toEqual({
+      error: "Sign in with your own account to use your mailbox.",
+      errorKey: "serverError.mailbox.ownOnly",
     });
   });
 
@@ -27,7 +27,6 @@ describe("user errors", () => {
     expect(userError("serverError.department.shareSkillClash", { skill: "pricing" }).error)
       .toBe('Two bots in this department have different skills named "pricing". Leave that skill out and try again.');
     expect(userError("serverError.page.versionGone")).toEqual({ error: "That version of the page is no longer kept.", errorKey: "serverError.page.versionGone" });
-    expect(refusalBody(userError("serverError.team.noSuchPhone"))).toEqual({ error: "no such phone", errorKey: "serverError.team.noSuchPhone" });
   });
 
   it("scrubs a secret in a param from both the English and the params, and leaves secret-free words alone", () => {
@@ -36,13 +35,13 @@ describe("user errors", () => {
     expect(masked).not.toContain(secret);
     const said = userError("serverError.chat.busyInRoom", { room: `Launch ${secret}` });
     expect(said).toEqual({ error: `this bot is working in channel Launch ${masked}`, errorKey: "serverError.chat.busyInRoom", errorParams: { room: `Launch ${masked}` } });
-    const thrown = userErrorThrown("serverError.email.unavailable", { detail: secret });
+    const thrown = userErrorThrown("serverError.engineCheck.timeout", { name: secret, seconds: 5 });
     expect(JSON.stringify([thrown.message, { ...thrown }])).not.toContain(secret);
     expect(refusalBody({ error: "x", errorKey: "serverError.team.signInFirst", errorParams: { team: secret } }).errorParams).toEqual({ team: masked });
     expect(userError("serverError.chat.busyInRoom", { room: "Launch" })).toEqual({
       error: "this bot is working in channel Launch", errorKey: "serverError.chat.busyInRoom", errorParams: { room: "Launch" },
     });
-    expect(userError("serverError.pair.tooMany", { seconds: 42 }).errorParams).toEqual({ seconds: 42 });
+    expect(userError("serverError.engineCheck.timeout", { name: "Claude", seconds: 42 }).errorParams).toEqual({ name: "Claude", seconds: 42 });
   });
 
   it("forwards only a key it knows", () => {
@@ -52,10 +51,10 @@ describe("user errors", () => {
     expect(userErrorFields(thrown)).toEqual({ errorKey: "serverError.chat.busyInRoom", errorParams: { room: "Launch" } });
   });
 
-  it("a guest pressing a card on someone's My Cloud is told in their own language why only the owner answers it", () => {
-    expect(refusalText(USER_ERROR["serverError.card.cloudOwnerOnly"])).toEqual({
-      error: "Only the owner of this Cloud can answer this card. Chats started by other people always ask the owner first, whatever the bot's access level.",
-      errorKey: "serverError.card.cloudOwnerOnly",
+  it("a refusal another module words in English goes out with its language-pack key", () => {
+    expect(refusalText(USER_ERROR["serverError.mailbox.ownOnly"])).toEqual({
+      error: "Sign in with your own account to use your mailbox.",
+      errorKey: "serverError.mailbox.ownOnly",
     });
     expect(refusalText("Only a workspace admin can review shared team memory.")).toEqual({ error: "Only a workspace admin can review shared team memory." });
   });
