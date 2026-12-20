@@ -16,7 +16,6 @@ import {
 } from "@/lib/team-map";
 import { cn } from "@/lib/cn";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { TeamCanvas } from "./TeamCanvas";
 import { useDepartmentManageCheck } from "@/lib/use-department-lead";
 import { DepartmentDefaultsDialog } from "./DepartmentDefaultsDialog";
@@ -285,7 +284,6 @@ export function TeamMapPage() {
     selectedId: store.selectedId,
     settingsOpen: store.settingsOpen,
   }), sameFields);
-  const { dragProps } = useCaptionChrome();
   const admin = useCan("bots.manage"), canManageSection = useDepartmentManageCheck();
   const [snapshot, setSnapshot] = useState<TeamMapSnapshot>(EMPTY_TEAM_MAP_SNAPSHOT);
   const [error, setError] = useState<string | null>(null);
@@ -375,7 +373,7 @@ export function TeamMapPage() {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink">
-      <header {...dragProps} className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-hairline/40 px-6 py-4 max-md:pl-12">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-hairline/40 px-6 py-4 max-md:pl-12">
         <div>
           <div className="flex items-center gap-2.5">
             <UsersRound size={18} className="text-ink-secondary" />

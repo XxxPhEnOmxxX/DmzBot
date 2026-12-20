@@ -3,7 +3,6 @@ import { ChevronDown, Search, X } from "lucide-react";
 
 import { type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { useCaptionChrome } from "./DesktopCapabilities";
 import { BOT_SECTIONS, appSearchPhase, searchEmptyText, sectionLabel, sectionMatches } from "./bot-settings/sections";
 import { useBotApps } from "./bot-settings/useBotApps";
 import { useBotSettingsDerived } from "./bot-settings/useBotSettingsDerived";
@@ -41,7 +40,6 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const derived = useBotSettingsDerived(bot);
   const dialogRef = useRef<HTMLElement | null>(null);
   useSidePanelLeave(dialogRef);
-  const { dragProps } = useCaptionChrome();
   const [query, setQuery] = useState("");
   const collapsed = !state.botSettingsExpandAccordion;
   const q = query.trim().toLowerCase();
@@ -195,7 +193,7 @@ export function BotSettingsDialog({ bot, overlay = false }: {
             onClose={() => dispatch({ type: "toggleSettings", open: false })}
           />
         ) : <>
-        <div {...dragProps} className="flex shrink-0 items-center justify-between px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between px-4 py-3">
           <span id="bot-settings-title" className="truncate text-[15px] font-semibold text-ink">
             {bot.name}
           </span>

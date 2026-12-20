@@ -15,7 +15,6 @@ import { effectivePlace, isComputerPlace, personPin, placeLabelKey } from "@/lib
 import type { CloudBackend } from "../../shared/wire";
 import { KeyRow } from "./keys/KeyRow"; import { openKeySettings } from "./keys/key-focus";
 import { cn } from "@/lib/cn";
-import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { usePageVisible } from "@/lib/page-visible";
 import { listenLiveFrames } from "@/lib/live-events";
 import { CloudScreenPreview } from "./CloudScreenPreview"; import { ResetCloudComputerButton } from "./ResetCloudComputerButton"; import { CloudComputerRecoveryRow } from "./CloudComputerRecovery";
@@ -119,7 +118,6 @@ export function ComputerPanel({
 }: {
   bot: Bot;
 }) {
-  const { dragProps } = useCaptionChrome();
   const { panelWidth, maxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
   const state = useStoreSelector((s) => ({ instances: s.instances, config: s.config, dataResultFocus: s.dataResultFocus?.botId === profileBot.id ? s.dataResultFocus : undefined, signInFocus: s.signInFocus?.botId === profileBot.id ? s.signInFocus : undefined, routines: s.routines, routineRuns: s.routineRuns, computerControl: s.computerControl, bots: s.bots }), sameFields); const { dispatch, flushBotPatches } = useStoreActions();
   const liveTask = profileBot.tasks?.find((task) => task.threadId === profileBot.threadId);
@@ -1185,7 +1183,7 @@ export function ComputerPanel({
         className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
       />
       {/* ml-1.5 keeps the drag region clear of the resize handle: a later drag region in the DOM wins. */}
-      <div {...dragProps} className="@container/paneltabs ml-1.5 py-3 pl-2.5 pr-4">
+      <div className="@container/paneltabs ml-1.5 py-3 pl-2.5 pr-4">
         <div className={cn("relative flex items-center justify-center", advanced ? "min-h-7" : "min-h-[34px]")}>
           {advanced && <PanelBotSettingsButton onClick={() => leavePanel({ section: "access" })} />}
           {!advanced && <SimplePanelHeading botName={bot.name} view={panelView} onChoose={chooseTab} onPanel={() => leavePanel({})} />}

@@ -6,25 +6,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot, Group } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ advanced: false, state: null as Partial<AppState> | null, dispatch: vi.fn(), chrome: undefined as unknown }));
+const fixture = vi.hoisted(() => ({ advanced: false, state: null as Partial<AppState> | null, dispatch: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: fixture.dispatch }) };
 });
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, readAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
-vi.mock("./DesktopCapabilities", async (importOriginal) => {
-  const original = await importOriginal<typeof import("./DesktopCapabilities")>();
-  return {
-    ...original,
-    useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { platform: "darwin" } }, ready: true }),
-    useCaptionChrome: () => fixture.chrome ?? original.captionChrome("native"),
-  };
-});
+vi.mock("./DesktopCapabilities", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
+  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { platform: "darwin" } }, ready: true }),
+}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { GroupView } = await import("./GroupView");
 const { RoomHeader } = await import("./RoomHeader");
-const { captionChrome } = await import("./DesktopCapabilities");
 const { closeRoomPanel, useRoomPanel } = await import("@/lib/room-panel");
 
 const NAMES = ["Desk Manager", "Vendor Bench", "Job Board Sourcer", "Paperwork", "Phone Screener", "Matcher", "Interview Coordinator", "Submission Writer", "Timesheets"];
@@ -68,7 +63,6 @@ const BULLETIN = "Desk HQ: the recruiting desk&#x27;s room.";
 beforeEach(() => {
   fixture.advanced = false;
   fixture.state = { bots };
-  fixture.chrome = undefined;
   fixture.dispatch.mockReset();
 });
 afterEach(() => closeRoomPanel());
@@ -144,18 +138,5 @@ describe("the Simple header's buttons", () => {
     expect(opened.id).toBe("desk");
     flushSync(() => host.querySelector<HTMLButtonElement>("[data-room-faces]")!.click());
     expect(onOpenMembers).toHaveBeenCalledTimes(1);
-  });
-
-  it("cuts both buttons out of the window's drag region", () => {
-    fixture.chrome = captionChrome("mac-inset");
-    // Read off the markup: happy-dom's CSSStyleDeclaration drops the Electron-only property.
-    const markup = renderToStaticMarkup(createElement(RoomHeader, {
-      group: room(), members: bots, simple: true, findOpen: false,
-      onToggleFind: vi.fn(), onToggleFolder: vi.fn(), onOpenMembers, membersTriggerRef: { current: null },
-    }));
-    expect(markup).toMatch(/^(?:<link[^>]*>)*<div data-window-drag="" style="-webkit-app-region:drag"/);
-    const buttons = markup.match(/<button[^>]*>/g)!;
-    expect(buttons).toHaveLength(2);
-    for (const button of buttons) expect(button).toContain('style="-webkit-app-region:no-drag"');
   });
 });

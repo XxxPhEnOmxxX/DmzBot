@@ -17,7 +17,6 @@ import type { RoomQueueEntry } from "../../shared/wire";
 import { BotAvatar } from "./Avatar";
 import { RoomContextBadge } from "./ContextWarning";
 import { ConversationTurnLimit } from "./ConversationTurnLimit";
-import { useCaptionChrome } from "./DesktopCapabilities";
 import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
 import { RoomHeaderCallButton } from "./GroupCallView";
 import { GroupUsageChip } from "./GroupUsageChip";
@@ -169,7 +168,6 @@ export function RoomHeader({
    * thread picker) is in that thread's own view beside it. */
   feed?: boolean;
 }) {
-  const { dragProps: headerDragProps, noDragStyle: headerNoDragStyle } = useCaptionChrome();
   const { groups, bots } = useStoreSelector((state) => ({ groups: state.groups, bots: state.bots }), sameFields);
   const dispatch = useStoreDispatch();
   const faces = memberMascots(group, members, busyPlaceOf(groups, bots));
@@ -187,9 +185,9 @@ export function RoomHeader({
   if (simple) {
     const more = members.length - SIMPLE_FACES;
     return (
-      <div {...headerDragProps} className="@container/roomhead px-5 py-3 pl-14 md:pl-5">
+      <div className="@container/roomhead px-5 py-3 pl-14 md:pl-5">
         <div data-roomhead-row className="flex items-center justify-between gap-3">
-          <div data-roomhead-identity className="flex min-w-0 flex-col items-start" style={headerNoDragStyle}>
+          <div data-roomhead-identity className="flex min-w-0 flex-col items-start">
             <button
               type="button"
               data-room-name
@@ -197,7 +195,6 @@ export function RoomHeader({
               title={t("room.panel.open")}
               aria-label={t("room.panel.openAria", { name: groupDisplayName(group) })}
               aria-haspopup="dialog"
-              style={headerNoDragStyle}
               className="group -mx-2 flex min-w-0 max-w-[calc(100%+1rem)] items-center gap-1 rounded-lg px-2 py-0.5 hover:bg-raised/60 focus-visible:bg-raised/60"
             >
               <span className="truncate text-[15px] font-semibold text-ink">{groupDisplayName(group)}</span>
@@ -215,7 +212,6 @@ export function RoomHeader({
               onClick={onOpenMembers}
               title={t("room.members.manage")}
               aria-label={membersLabel}
-              style={headerNoDragStyle}
               className="flex items-center rounded-full py-0.5 pl-1 pr-1.5 hover:bg-raised/60"
             >
               <span className="flex items-center -space-x-1.5">
@@ -234,7 +230,6 @@ export function RoomHeader({
   }
   return (
       <div
-        {...headerDragProps}
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
           "@container/roomhead px-5 py-3",
@@ -242,7 +237,7 @@ export function RoomHeader({
         )}
       >
         <div data-roomhead-row className="flex items-center justify-between @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:gap-y-1">
-        <div data-roomhead-identity className="flex min-w-0 items-center gap-2 @max-3xl/roomhead:basis-full" style={headerNoDragStyle}>
+        <div data-roomhead-identity className="flex min-w-0 items-center gap-2 @max-3xl/roomhead:basis-full">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="truncate text-[15px] font-semibold text-ink">{groupDisplayName(group)}</span>

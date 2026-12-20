@@ -4,7 +4,6 @@ import { Bell, ChevronLeft, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 
 import { api, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { VoiceSettings } from "./VoiceSettings";
 import { Switch } from "./SettingsPrimitives";
 import { BotAvatar } from "./Avatar";
@@ -22,7 +21,6 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
   overlay?: boolean;
 }) {
   const dispatch = useStoreDispatch();
-  const { dragProps } = useCaptionChrome();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -81,7 +79,7 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
       "animate-panel-in absolute inset-0 z-40 flex h-full min-w-0 flex-col border-l border-hairline/40 bg-panel",
       overlay ? "md:left-auto md:w-[400px] md:shadow-2xl" : "md:relative md:z-20 md:w-[400px] md:shrink-0",
     )}>
-      <div {...dragProps} className="flex items-center justify-between px-4 py-3">
+      <div className="flex items-center justify-between px-4 py-3">
         <button
           onClick={close}
           aria-label={t("remoteAgent.collapse")}

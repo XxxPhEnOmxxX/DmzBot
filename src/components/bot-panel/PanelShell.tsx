@@ -5,7 +5,6 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Bot, BotSettingsSection } from "@/state/store";
 import { PanelMoreMenu } from "@/components/ChatMoreMenu";
-import { useCaptionChrome } from "../DesktopCapabilities";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { AllBotsButton } from "./AllBotsLibrary";
 import { AvatarEditorCard } from "./AvatarEditorCard";
@@ -41,7 +40,6 @@ export function BotPanel({ bot, derived, linkedSection, onClose }: {
   linkedSection: BotSettingsSection | null;
   onClose: () => void;
 }) {
-  const { dragProps } = useCaptionChrome();
   const link = usePanelLink();
   const [tab, setTab] = useState<PanelTab>(() => initialTarget(linkedSection, link).tab);
   const [stack, setStack] = useState<SimplePageId[]>(() => {
@@ -125,7 +123,7 @@ export function BotPanel({ bot, derived, linkedSection, onClose }: {
 
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
-      <div {...dragProps} className="flex h-[50px] shrink-0 items-start justify-start gap-2.5 px-[13px] pt-[13px]">
+      <div className="flex h-[50px] shrink-0 items-start justify-start gap-2.5 px-[13px] pt-[13px]">
         {page === null ? <>
           {moreMenu(roundButtonCls, "home")}
           {/* The first page closes from its top end, the familiar corner; inner pages go back from their start instead. */}

@@ -4,7 +4,6 @@ import type RFB from "@novnc/novnc";
 import { cn } from "@/lib/cn";
 import { connectDesktop, typeOnDesktop } from "@/lib/desktop-connection";
 import { t } from "@/lib/i18n";
-import { useCaptionChrome, useDesktopCapabilities } from "./DesktopCapabilities";
 import { DesktopViewerPill } from "./viewer-pill-host";
 
 type Connection = "connecting" | "connected" | "disconnected";
@@ -31,8 +30,6 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState("");
   const live = useRef(false);
-  const { dragProps, noDragStyle } = useCaptionChrome();
-  const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
   const unreachable = useRef(onUnreachable);
   unreachable.current = onUnreachable;
 
@@ -93,11 +90,10 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
       }}
     >
       {expanded && (
-        <header {...dragProps} className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline/40 bg-panel px-3 py-2", macInset && "pl-[86px]")}>
+        <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline/40 bg-panel px-3 py-2">
           <span className="min-w-0 truncate text-[13px] font-medium text-ink">{label}</span>
           {pill}
           <form
-            style={noDragStyle}
             className="ml-auto flex min-w-0 items-center gap-1"
             onSubmit={(event) => {
               event.preventDefault();
@@ -121,11 +117,11 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
               <Send size={14} aria-hidden="true" />
             </button>
           </form>
-          <button type="button" style={noDragStyle} onClick={() => onExpandedChange(false)} className={cn(iconButton, "bg-control text-ink hover:bg-raised-hover")}>
+          <button type="button" onClick={() => onExpandedChange(false)} className={cn(iconButton, "bg-control text-ink hover:bg-raised-hover")}>
             <Minimize2 size={14} aria-hidden="true" />
             <span className="max-sm:hidden">{t("desktopViewer.exitFullscreen")}</span>
           </button>
-          <button type="button" style={noDragStyle} onClick={onHandBack} disabled={handingBack} className={cn(iconButton, "bg-accent font-medium text-accent-ink hover:brightness-110")}>
+          <button type="button" onClick={onHandBack} disabled={handingBack} className={cn(iconButton, "bg-accent font-medium text-accent-ink hover:brightness-110")}>
             {handingBack ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Hand size={14} aria-hidden="true" />}
             {t("computer.handBack")}
           </button>

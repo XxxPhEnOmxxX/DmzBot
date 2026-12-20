@@ -9,7 +9,6 @@ import { ClusterLabel } from "./RoomClusterLabel";
 import { ChatBackdrop, GlassBar, GlassScrollFrame } from "./GlassScrollFrame";
 import { ELEVATED_FLOAT, ELEVATED_HOVER, ELEVATED_TINT } from "./elevated";
 import { joinedCorners, SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX, SIMPLE_STACKED, SIMPLE_USER_BUBBLE } from "./chat-bubble";
-import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { exchangeLines } from "@/lib/bot-exchanges";
 import { cn } from "@/lib/cn";
 import { conversationRows, handoffTranscript, LOADING_TRANSCRIPT, type ConversationRow, type ConversationSpeaker } from "@/lib/handoff-conversation";
@@ -71,7 +70,6 @@ export function HandoffExchangeView({ exchange: { asker, helper, threadId, id, e
     setLoad((count) => count + 1);
   };
   const bots = useStoreSelector((state) => state.bots);
-  const { dragProps, noDragStyle } = useCaptionChrome();
 
   useEffect(() => {
     let current = true;
@@ -119,7 +117,7 @@ export function HandoffExchangeView({ exchange: { asker, helper, threadId, id, e
       <ChatBackdrop />
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
         <GlassBar edge="top" fade className="z-[25]">
-          <div {...dragProps} data-look="chat-header" className="px-5 pb-2.5 pt-2.5 max-md:pl-14 max-md:pr-3">
+          <div data-look="chat-header" className="px-5 pb-2.5 pt-2.5 max-md:pl-14 max-md:pr-3">
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2">
               <button
                 type="button"
@@ -127,7 +125,6 @@ export function HandoffExchangeView({ exchange: { asker, helper, threadId, id, e
                 onClick={onBack}
                 aria-label={t("chat.handoffExchange.back")}
                 title={t("chat.handoffExchange.back")}
-                style={noDragStyle}
                 className={cn("flex size-9 items-center justify-center justify-self-start rounded-full text-ink-secondary hover:text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}
               >
                 <ChevronLeft size={16} aria-hidden="true" />
@@ -136,7 +133,6 @@ export function HandoffExchangeView({ exchange: { asker, helper, threadId, id, e
                 role="group"
                 aria-label={label}
                 data-chathead-pill
-                style={noDragStyle}
                 className={cn("flex min-w-0 max-w-full items-center gap-1.5 rounded-full p-[3px] pr-[13.5px] text-ink", ELEVATED_FLOAT)}
               >
                 <button

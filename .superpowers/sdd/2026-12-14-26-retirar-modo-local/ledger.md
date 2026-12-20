@@ -3288,3 +3288,26 @@ Commits: `4e79e73706` speech, `f7491ec6a3` call-mode, `9389cded3c` live-call-med
 - `glass-surface.test.ts`: caso novo `glassPopupTopInset()` → 24 (o default).
 
 **Sobras (para outras etapas)**: `micSettings` no estado do `LiveCallBar` e `OpenSystemSettings pane="mic"` (nunca mais verdadeiro; componente, etapa c); `pageMicrophone`/`openInBrowser` só são injetados por testes; chaves `call.mode.turnsHint`, `call.live.micBlocked` (ainda usada por `fish-speech.ts`), `call.live.provider.codex` (ainda usada) ao 7-C4.
+
+### 7-C1b, leva 4, etapa (b): windowChrome nos componentes (20/12)
+
+Na web `useCaptionChrome()` devolve sempre `{dragProps:{}, noDragStyle:undefined}`, `windowFramed` é falso e `windowChrome` nunca é `mac-inset`: o DOM e as classes não mudam. Saiu a chamada do hook, o spread `{...dragProps}`, `style={noDragStyle}`, `macInset` e o import sem uso.
+
+**Arquivos feitos (um a um)**
+- `ActivityPanel.tsx`, `BotSettingsDialog.tsx`, `InspectorPanel.tsx`, `RemoteAgentSettingsPanel.tsx`, `FilePreviewPanel.tsx`, `TeamMapPage.tsx`, `ComputerPanel.tsx` (só o `useCaptionChrome`; `useDesktopCapabilities` fica para dictation/localComputer/host, etapa c), `bot-panel/PanelShell.tsx`, `published-apps/AppPreviewPanel.tsx`, `room-panel/RoomPanel.tsx`: `dragProps` e import.
+- `ChatView.tsx`: `headerDragProps`/`headerNoDragStyle` (cabeçalho, linha de atividade, identidade). `useDesktopCapabilities` fica (usePlaceSeat, host.platform).
+- `RoomHeader.tsx`: `headerDragProps`/`headerNoDragStyle` (3 cabeçalhos e 3 botões).
+- `HandoffExchange.tsx`: `dragProps` e 2 `noDragStyle`.
+- `FullScreenButton.tsx`, `LiveDesktop.tsx`: hook, `macInset` (`pl-[86px]`), `noDragStyle`; `useDesktopCapabilities` saiu (sem outro uso); `cn(...)` de um argumento virou string.
+- `ToolPageShell.tsx`: `useMacInset`, `DRAG`/`NO_DRAG`, `windowFramed`, ramo `pl-[86px]`; sobra `pl-12 md:pl-4` / `pl-4`; `cn` saiu do import.
+- `NoEngines.tsx`: não lê windowChrome (nada a fazer). `lib/window-prefs.ts`: não lê windowChrome; o que sobra são as rotas `companion`, do 7-C2b (não tocado).
+
+**Casos de teste apagados**
+- `BotSettingsDialog.caption.test.ts`: "keeps the header flush on %s" (win32/darwin, via `window.ogb`) virou um caso web sem stub; apagado "makes the header a window drag region on %s" (3 linhas).
+- `LiveDesktop.test.ts`: "full screen opts the live screen out of the window drag regions beneath it" (checava só a regra de `styles.css`, que fica até o (d)); saíram o mock de `useCaptionChrome`/`useDesktopCapabilities` e `noDragSelector`.
+- `RoomHeader.test.ts`: "cuts both buttons out of the window's drag region"; saíram `fixture.chrome` e o mock de `useCaptionChrome`.
+- `window-drag-regions.test.ts`: "is a drag region with every control cut out on %s" (mac-inset, win-caption, em chat e room, 4 casos) e "keeps the right-hand controls level on Windows too" (2 casos); sai `cutOut`, `CONTROLS`, `rowSelector`. Ficam os casos de `DesktopCapabilities`/`WindowDragStrip`/CSS e "leaves Linux's native title bar alone" (ramo web), do (d).
+
+**Provas**: typecheck, oxlint dos arquivos tocados, vitest (10 arquivos tocados/diretos, 102 casos; ComputerPanel.tabs, ChatView.controls, GroupView.message-actions, 71 casos) e `check-previews` (43 entradas, 0 falhas).
+
+**Ainda não feito da etapa (b)**: nada de windowChrome nos 17 arquivos da lista; a leitura completa dos ~90 testes que citam esses componentes foi interrompida pela pausa (rodada ampla cancelada), fica ao CI.
