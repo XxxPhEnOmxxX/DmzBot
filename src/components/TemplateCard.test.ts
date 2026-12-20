@@ -16,7 +16,7 @@ vi.mock("@/state/store", async () => {
 });
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => dispatch, useStoreSelector: <T,>(select: (state: never) => T) => select(place.state as never) }));
 vi.mock("@/lib/session", () => ({
-  readSessionState: async () => ({ kind: "loopback" }),
+  readSessionState: async () => ({ kind: "session", id: "s", label: "", expiresAt: 0 }),
   profileForSession: (profile: { name?: string } | undefined, session: unknown) => (session && place.own ? profile : undefined),
 }));
 const openExternalLink = vi.fn(async (_url: string) => {});

@@ -52,7 +52,7 @@ const botRows = !full || botMode === "none" ? [] : botMode === "unknown" ? [
 ];
 const ANSWERS: Record<string, unknown> = {
   "/api/computers/bots": { now, rows: botRows },
-  "/api/auth/session": { kind: "loopback", trust: "owner" },
+  "/api/auth/session": { kind: "session", id: "s1", label: "Ada’s MacBook Pro", expiresAt: 0 },
   "/api/auth/sessions": { sessions, current: null },
 };
 const config = {

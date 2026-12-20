@@ -130,7 +130,7 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
       const session = req.headers["x-test-session"];
-      const auth = (typeof session === "string" ? { kind: "session", session: { id: session }, scopes: ["admin"] } : ownerTestSession()) as RequestAuth;
+      const auth = (typeof session === "string" ? { kind: "session", session: { id: session }, } : ownerTestSession()) as RequestAuth;
       const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {

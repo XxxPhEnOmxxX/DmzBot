@@ -53,6 +53,7 @@ describe("the sidebar profile for a signed-in visitor", () => {
     const visible = profileForSession(
       { name: "Owner", email: "owner@example.test", avatarUrl: "/owner.png" },
       null,
+      true,
     );
     expect(profileLabel(visible)).toBe("You");
     expect(profileInitials(visible)).toBe("?");
@@ -62,7 +63,8 @@ describe("the sidebar profile for a signed-in visitor", () => {
   it("shows the verified email and initials without the configured owner's name or avatar", () => {
     const visible = profileForSession(
       { name: "Owner", email: "owner@example.test", avatarUrl: "/owner.png" },
-      { kind: "session", id: "s", label: "Ada's iPad", email: "ada@example.test", scopes: ["client"], expiresAt: 1 },
+      { kind: "session", id: "s", label: "Ada's iPad", email: "ada@example.test", expiresAt: 1 },
+      false,
     );
     expect(profileLabel(visible)).toBe("ada@example.test");
     expect(profileInitials(visible)).toBe("A");

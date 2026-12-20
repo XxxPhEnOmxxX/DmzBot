@@ -5,13 +5,13 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { namedPerson, personCardRefusal } from "./person-cards.ts";
 
-const person = (userId: string, permissions: readonly string[] = [], admin = false): RequestAuth => ({
-  kind: "session", via: "cookie", scopes: admin ? ["admin", "client"] : ["client"],
+const person = (userId: string, permissions: readonly string[] = []): RequestAuth => ({
+  kind: "session", via: "cookie",
   session: { id: userId, userId, identityPerson: true, email: `${userId}@acme.test` }, principal: { permissions: new Set(permissions) },
 }) as never;
 const key = (userId: string) => personKey({ id: "", userId, identityPerson: true });
 
-const ana = person("ana"), diego = person("diego"), manager = person("mia", ["bots.manage"]), owner = person("otto", ["server.manage"], true);
+const ana = person("ana"), diego = person("diego"), manager = person("mia", ["bots.manage"]), owner = person("otto", ["server.manage"]);
 
 /** Where a card is: a conversation read or not. */
 const place = (options: { asked?: string | null; reads?: boolean; skillOwner?: string } = {}) => ({

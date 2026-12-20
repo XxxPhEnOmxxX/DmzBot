@@ -22,10 +22,4 @@ describe("testSession", () => {
     expect(auth.kind === "session" && [auth.session.email, auth.principal?.personId]).toEqual(["pat@acme.test", "pat@acme.test"]);
   });
 
-  it("gives the admin scope only to who holds every administrative permission", () => {
-    const owner = ownerTestSession();
-    const member = holding("bots.manage");
-    expect(owner.kind === "session" && owner.scopes).toContain("admin");
-    expect(member.kind === "session" && member.scopes).not.toContain("admin");
-  });
 });

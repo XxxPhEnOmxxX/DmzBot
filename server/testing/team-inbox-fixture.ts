@@ -20,14 +20,14 @@ export const BEN = { email: "ben@acme.test", role: "member" as const, name: "Ben
 export const ADA = { email: "ada@acme.test", role: "admin" as const, name: "Ada" };
 export const CARL = { email: "carl@acme.test", role: "member" as const, name: "Carl", leftAt: 5 };
 
-export const session = (email: string) => ({ kind: "session", scopes: ["client"], session: { id: email, email } }) as unknown as RequestAuth;
+export const session = (email: string) => ({ kind: "session", session: { id: email, email } }) as unknown as RequestAuth;
 
 type Task = { threadId: string; title: string; archivedAt?: number; activity?: string; routineRunId?: string };
 type Bot = Partial<Omit<BotRecord, "tasks">> & { id: string; name: string; threadId: string; tasks: Task[] };
 
 
 /** A session of a person of identity.db whose id is their address, as the server-mode fixture keys them. */
-export const serverSession = (email: string) => ({ kind: "session", scopes: ["client"], session: { id: email, userId: email, identityPerson: true, email } }) as unknown as RequestAuth;
+export const serverSession = (email: string) => ({ kind: "session", session: { id: email, userId: email, identityPerson: true, email } }) as unknown as RequestAuth;
 export function teamInbox(options: { server?: boolean; team?: boolean; place?: boolean; named?: TeamMessagesDeps["named"]; representative?: TeamMessagesDeps["inbox"]["representative"]; noChiefFor?: string[]; handed?: Record<string, string>; departmentMembers?: Record<string, ReadonlyArray<{ email: string }>>; viewOnly?: string[]; roomPeople?: string[] } = {}) {
   /** `server`: server mode, with no Cloud team: people are the directory's, by the key of their account, and a bot's owner is that key. */
   const k = (email: string) => (options.server ? personKeyOf(email) : key(email));

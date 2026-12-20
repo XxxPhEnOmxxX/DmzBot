@@ -29,7 +29,7 @@ function server(session: Record<string, unknown> | null) {
 }
 
 const TOKEN_SESSION = {
-  kind: "session", label: "CI", scopes: ["client"], expiresAt: Date.UTC(2027, 0, 2), email: "ana@acme.test",
+  kind: "session", label: "CI", expiresAt: Date.UTC(2027, 0, 2), email: "ana@acme.test",
   person: { profile: { id: "p-member", kind: "member" } },
 };
 

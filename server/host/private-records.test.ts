@@ -36,7 +36,7 @@ function records(team = true) {
     routine: (id) => routines.find((routine) => routine.id === id),
   });
 }
-const admin = (email: string) => ({ kind: "session", scopes: ["admin", "client"], session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
+const admin = (email: string) => ({ kind: "session", session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
 const row = (fields: Partial<UsageRow>): UsageRow => ({ at: "2026-11-10T10:00:00.000Z", botId: "quotes", botName: "Quotes", threadId: "main", instanceId: "claude", driverKind: "claudeAgent",
   model: "claude-sonnet-5", input: 10, output: 5, costUsd: 0.01, trigger: { kind: "user", email: RUI }, section: "Sales", ...fields });
 

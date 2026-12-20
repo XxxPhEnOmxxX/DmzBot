@@ -47,7 +47,7 @@ describe("side conversations", () => {
 
   it("are told apart by session, not shared between people on one server", () => {
     const key = (auth: RequestAuth & { kind: "session" }) => auth.session.id;
-    const session = (id: string) => ({ kind: "session", via: "cookie", scopes: ["client"], session: { id } }) as unknown as RequestAuth;
+    const session = (id: string) => ({ kind: "session", via: "cookie", session: { id } }) as unknown as RequestAuth;
     expect(sideActor(session("s1"), key)).toBe("session:s1");
     expect(sideActor(session("s1"), key)).not.toBe(sideActor(session("s2"), key));
     expect(sideActor({ kind: "turn" }, key), "a bot's turn is no one's session").toBe("no-session");

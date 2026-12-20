@@ -35,8 +35,8 @@ import { canWorkOnCloud, type CloudEngine } from "../shared/cloud-computer.ts";
 import {
   approvalModeFor,
   modelSwitchNeedsAsk,
-  
-  
+
+
   type ApprovalMode,
 } from "../shared/approval-mode.ts";
 import { createApprovalModeSupport } from "./harness-capabilities.ts";
@@ -180,7 +180,7 @@ import { createTraceRecorder } from "./usage-trace/recorder.ts";
 import { GroupUsageReader } from "./group-thread-usage.ts";
 import { ledgerCost } from "./model-prices.ts";
 import type { PriceList } from "./prices.ts";
-import type { RequestAuth } from "./request-auth.ts"; 
+import type { RequestAuth } from "./request-auth.ts";
 import { adminAuditPlan, type AuditPlan } from "./admin-audit-plan.ts"; import { departmentGrants, type DepartmentGrant } from "./department-grants.ts"; import { createBotOperate } from "./host/bot-operate.ts";
 import { onKeyRejectionChange } from "./key-rejections.ts";
 import { assertWithinBudget, noteSpend, spendAlertText, spendState, takeSpendAlert } from "./spend.ts"; import { personWaiting, personWaitingInRoom, type ThreadStanding } from "./usage-caps.ts"; import { createUsageCapGate, USAGE_CAP_CODE } from "./host/usage-cap-gate.ts"; import { createUsageCapRoutes } from "./routes/usage-caps.ts";
@@ -419,7 +419,7 @@ import { browserMatesOf, loginSite } from "../shared/logins.ts";
 import { browserRestartRefusal } from "./browser-live.ts";
 import { browserEngineStatus } from "./browser-engine.ts";
 import { chromeLauncher } from "./browser/chrome/launcher.ts";
-import { botThreadLimitRefusal, botThreadsHost, maxConcurrentBotThreads, maxConcurrentChildThreads, turnBusyRefusal } from "./bot-thread-limits.ts"; import { createBrowserSeats } from "./host/browser-seats.ts"; import { createBrowserHost } from "./host/browser.ts"; 
+import { botThreadLimitRefusal, botThreadsHost, maxConcurrentBotThreads, maxConcurrentChildThreads, turnBusyRefusal } from "./bot-thread-limits.ts"; import { createBrowserSeats } from "./host/browser-seats.ts"; import { createBrowserHost } from "./host/browser.ts";
 import { createScreenFrameSource, rememberTurnFrame, type ScreenCapture } from "./screen-frame-source.ts";
 import { screenFrameHash, screenPictureTool, screenSurfaceForTool, screenTouchingTool, settledFrameIsNews } from "./screen-frame-gate.ts";
 import { routineScriptChecks } from "./host/routine-script-host.ts";
@@ -692,11 +692,11 @@ registerEnginesBinDir(); const engineUpdates = engineUpdatesFor({ drivers: BUILT
 
 // Set only when a turn is admitted, never on queue or steer, so a second person's words cannot re-book the first person's turn.
 const threadMaps = createThreadMaps(); const turnTriggers = threadMaps.track(new Map<string, UsageTrigger>());
-const NOBODY_PROFILE: MemberProfile = { name: "", email: "", aboutMe: "" }; const personNames = createPersonNames(DATA_DIR), directoryNames = identity ? createDirectoryNames(identity.people) : null; 
+const NOBODY_PROFILE: MemberProfile = { name: "", email: "", aboutMe: "" }; const personNames = createPersonNames(DATA_DIR), directoryNames = identity ? createDirectoryNames(identity.people) : null;
 
 /** What a signed-in person is called on their lines, cards and reactions: first the name they chose here. */
 function sessionPersonName(session: SessionRecord): string {
-  if (directoryNames && session.identityPerson) return directoryNames.of(session) ?? ""; 
+  if (directoryNames && session.identityPerson) return directoryNames.of(session) ?? "";
   return personNames.of(session) ?? selfHostedPersonName(session, signInAllowList().admins, cfg.profile);
 }
 
@@ -994,7 +994,6 @@ function beginAdminAudit(req: IncomingMessage, res: ServerResponse, method: stri
     bot: auditBot(plan.botId ?? plan.deletesBot),
     botName: store.bot(plan.botId ?? plan.deletesBot ?? "")?.name,
     hook: auditHook(plan.webhookId),
-    session: plan.sessionId ? sessions.list().find((session) => session.id === plan.sessionId) : undefined,
     roomFloor: plan.roomId ? store.group(plan.roomId)?.audienceFloor ?? "everyone" : undefined, granted,
   };
   let answered: unknown;
@@ -1051,11 +1050,6 @@ function adminAuditRows(
       }
     }
   }
-  if (before.session && !sessions.list().some((session) => session.id === before.session!.id)) {
-    const session = before.session;
-    rows.push({ category: "session", action: "session.revoke", target: { kind: "session", id: session.id, name: session.email ?? session.label },
-      before: { label: session.label, ...(session.email ? { email: session.email } : {}), scopes: session.scopes } });
-  }
   if (plan.engineAction) rows.push({ category: "engine", action: `engine.${plan.engineAction.action}`, target: { kind: "engine", id: plan.engineAction.id } });
   const roomBody = plan.roomId ? parsedBodyOf(req) : undefined;
   const room = plan.roomId ? store.group(plan.roomId) : undefined;
@@ -1098,7 +1092,7 @@ const mcpOAuth = new McpOAuthManager({
 const teamConnections = createTeamConnectionsHost({ ownElsewhere: (person) => ([...(githubSignedIn(person) ? ["GitHub"] : []), ...(personEmail?.of(person).mounted() ? ["Email"] : [])]), ...serverConnections(identity && { dataDir: DATA_DIR, people: identity.people, bots: () => store.bots, level: (viewer, botId) => visibleTo(viewer).level(botId) }), dataDir: DATA_DIR, cfg: () => cfg, adminOrigin: null, harnessUrl: `http://127.0.0.1:${PORT}`, audienceOf: teamHost.audienceOf,
   requester: (threadId, generation) => actingPeople.connectionPerson(threadId, generation), turnActor: (threadId, generation) => turnActors.turnActorOf(threadId, generation), personName: (person) => teamHost.personName(person), roster: () => [],
   mint: (capability) => mintInternalCapability({ ...capability, depth: 0, kind: "connectors", skillAuthoring: false, createdBots: 0, openedThreads: 0 }), mcpOAuth, isOwnerLive: (owner) => sessions.isLive(owner) || isCardOwnerLive(store, owner), onSettled: (name, phase, owner) => mcpSignInCards.settled(name, phase, owner), onRefresh: (person, name, outcome) => connectionHealth.refreshed(person, name, outcome), onPersonChanged: (person, kind, id) => connectionHealth.connectedAgain({ kind, id, person }),
-  botMcp: (bot) => mcpServersHost.mounted(bot), oauthClient: mcpKeys.oauthClient, vaultSecret: (id) => logins.secret(id), fullAccess: fullAccessForSource, composio }); const toolGrants = createToolGrants({ connections: teamConnections, stored: (name) => cfg.mcpServers?.[name], mounted: (bot) => mcpServersHost.mounted(bot) }); setSkillOwnerView(({ botId, owner, threadId, person }) => person === owner || personMcp.onlyHers(owner, botId) || (threadId !== undefined && audienceMember(teamHost.audienceOf(threadId)) === owner)); const personMcp = createPersonMcp({ connections: teamConnections, audienceOf: teamHost.audienceOf, stored: (name) => cfg.mcpServers?.[name], mounted: (bot) => mcpServersHost.mounted(bot), onlyHers: botUsedOnlyBy({ bots: () => store.bots, inRoom: (botId) => store.groups.some((group) => !group.dm && group.memberIds.includes(botId)) }) }); teamConnections.primeApps(); if (identity) { const sweep = () => teamConnections.revoke((person) => !identity.people.isActive(person)).catch((error: unknown) => console.warn(`personal connections: a removal is still waiting: ${error instanceof Error ? error.message : String(error)}`)); void sweep(); identity.onPersonChanged(() => void sweep()); } const connectionHealth = createConnectionHealthHost({ dataDir: null, mcpServers: () => cfg.mcpServers ?? {}, mcpOAuth, connections: teamConnections, bots: () => store.bots, botServers: (bot) => Object.keys(mcpServersHost.mounted(bot)), roster: () => [], personKey: (email) => personKey({ id: "", email }), personName: (email) => teamHost.people.profile(personKey({ id: "", email })).name || null, test: (name, signal) => mcpConfig.test(name, { signal, person: () => null }) }); 
+  botMcp: (bot) => mcpServersHost.mounted(bot), oauthClient: mcpKeys.oauthClient, vaultSecret: (id) => logins.secret(id), fullAccess: fullAccessForSource, composio }); const toolGrants = createToolGrants({ connections: teamConnections, stored: (name) => cfg.mcpServers?.[name], mounted: (bot) => mcpServersHost.mounted(bot) }); setSkillOwnerView(({ botId, owner, threadId, person }) => person === owner || personMcp.onlyHers(owner, botId) || (threadId !== undefined && audienceMember(teamHost.audienceOf(threadId)) === owner)); const personMcp = createPersonMcp({ connections: teamConnections, audienceOf: teamHost.audienceOf, stored: (name) => cfg.mcpServers?.[name], mounted: (bot) => mcpServersHost.mounted(bot), onlyHers: botUsedOnlyBy({ bots: () => store.bots, inRoom: (botId) => store.groups.some((group) => !group.dm && group.memberIds.includes(botId)) }) }); teamConnections.primeApps(); if (identity) { const sweep = () => teamConnections.revoke((person) => !identity.people.isActive(person)).catch((error: unknown) => console.warn(`personal connections: a removal is still waiting: ${error instanceof Error ? error.message : String(error)}`)); void sweep(); identity.onPersonChanged(() => void sweep()); } const connectionHealth = createConnectionHealthHost({ dataDir: null, mcpServers: () => cfg.mcpServers ?? {}, mcpOAuth, connections: teamConnections, bots: () => store.bots, botServers: (bot) => Object.keys(mcpServersHost.mounted(bot)), roster: () => [], personKey: (email) => personKey({ id: "", email }), personName: (email) => teamHost.people.profile(personKey({ id: "", email })).name || null, test: (name, signal) => mcpConfig.test(name, { signal, person: () => null }) });
 // OpenCode reads provider keys (ANTHROPIC_API_KEY, OPENAI_API_KEY, …) from its environment. Wired before the first catalog probe below.
 let openCodeOrganisationManaged = (): boolean => false;
 const openCodeKeysAllowed = (): boolean => openCodeProviderKeysAllowed({
@@ -2343,7 +2337,7 @@ for (const pending of startupCatalogs) {
     broadcast({ kind: "config", ...configStatus() });
   }, () => {});
 }
-testedAi.seed({ defaultBot: !true });  if (identity) { store.newBotSharing = privateUntilShared; store.threadStarted = teamHost.threadStarted; store.atStartup(() => nameSharingByPerson(store, identity.people)); readPersonChiefWith((person) => identity.people.canManageBots(person)); } 
+testedAi.seed({ defaultBot: !true });  if (identity) { store.newBotSharing = privateUntilShared; store.threadStarted = teamHost.threadStarted; store.atStartup(() => nameSharingByPerson(store, identity.people)); readPersonChiefWith((person) => identity.people.canManageBots(person)); }
 if (skillsLibraryEnabled(cfg) || skillRenameRecoveryPending(skillsLibraryRoot())) {
   try {
     const recovery = recoverLibrarySkillRename({ bots: store.bots, patchAssigned: (id, assignedSkills) => { store.patchBot(id, { assignedSkills }); } }); if ("error" in recovery) throw new Error(recovery.error); const sweep = skillsLibraryEnabled(cfg) ? runSkillsLibraryBootSweep({
@@ -2450,7 +2444,7 @@ function previewSystemPrompt(bot: BotRecord) {
       computer: previewPlan.computer && previewPlan.computer !== "off" && computerPromptKind ? previewPlan.computer : null,
       browser: previewPlan.computer === undefined ? false : previewPlan.browser,
     }, { note: previewPlan.note + (!teamComputer && (bot.computer === "vm" || bot.computer === "local") ? retiredPlaceNote(bot.computer) : "") }) }, { id: "computer-selection", label: "Choosing a computer", text: agentsMounted && bot.computer !== "off" && !inheritedTeamComputer(bot) ? computerSelectionPrompt() : "" },
-    
+
     { id: "composio", label: "Connected apps", text: caps?.composioMcp && bot.composio !== false && composio.configured(cfg) ? composioSystemPrompt(bot.connectorTools) + describeConnectorScopes(bot.connectorScopes) : "" },
     { id: "email", label: "Email", text: caps?.emailMcp === true ? emailHost.prompt(bot) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: agentsMounted }) }, toolsOffPart(bot), engineImages.part(instance, { model: bot.modelSelection.model, toolScope: toolScopeForTurn(bot.id), toolsOff: bot.toolsOff }, agentsMounted),
     { id: "mcp", label: "MCP servers", text: caps?.customMcp ? customMcpPrompt(Object.keys(engineMcpServers(bot)), mcpServersHost.off(bot), toolGrants.ownOf(bot)) : "" },
@@ -6599,7 +6593,7 @@ async function beginTurn(
       }
       // User MCP servers' tools are never pre-allowed: every call rides the normal permission flow.
       if (instance.adapter.capabilities.customMcp === true && !proactive.fence.confines(threadId) && !botApiThread(threadId)) {
-        const custom = await mcpServersHost.prepare(bot).then(() => teamConnections.turnMcp(bot, threadId, dispatchClaimId)); setup.lap("mcp"); 
+        const custom = await mcpServersHost.prepare(bot).then(() => teamConnections.turnMcp(bot, threadId, dispatchClaimId)); setup.lap("mcp");
         attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio), blocked: (slug) => managedPolicy.appsConnectRefusal([slug]) }));
         if (Object.keys(custom).length) Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: dispatchClaimId }));
       }
@@ -6880,7 +6874,7 @@ async function beginTurn(
         { id: "computer", label: "Computer", text: computerPrompt(computerPromptKind, { signIn: !integrations.browser })  },
         { id: "team-computer", label: "Team computer", text: teamComputerPrompt(teamComputer) },
         { id: "plan", label: "Surface", text: surfacePrompt({ computer: mountedComputer, browser: Boolean(integrations.browser) }, { pinned: plan.pinned, note: plan.note + vpsUnavailableNote + (retiredPlace ? retiredPlaceNote(retiredPlace) : "") + (computerSkipped && plan.computer !== "off" ? computerSkippedNote(redactSecretsInText(computerSkipped, bot.id)) : "") + (computerSelectionTurns.get(threadId)?.handoff && !integrations.browser ? HANDOFF_BROWSER_NOTE : ""), canSelect: computerSelectionTurns.has(threadId) && !computerSelectionTurns.get(threadId)?.handoff, selectionRules: !selectionRulesStable, botOpened: plan.botOpened, ownFiles: bot.computer !== "off" && !inheritedTeamComputer(bot) ? { platform: process.platform } : undefined }) }, { id: "computer-selection", label: "Choosing a computer", text: selectionRulesStable ? computerSelectionPrompt() : "" },
-        
+
         { id: "composio", label: "Connected apps", text: integrations.composio || (confined && integrations.composioOwn) ? composioSystemPrompt(liveBot?.connectorTools ?? bot.connectorTools) + describeConnectorScopes((liveBot ?? bot).connectorScopes) + (integrations.composio ? "" : OWN_APPS_RUN_LINE) : "" },
         { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}), mcpServersHost.off(bot)) }, { id: "to-connect", label: "Connections to make", text: teamConnections.prompt(threadId, dispatchClaimId, integrations, bot.id) },
         { id: "browser", label: "Browser", text: integrations.browser ? browserPromptFor(bot, Boolean(integrations.agents), threadId) : "" },
@@ -10709,7 +10703,7 @@ const mintTestCapability = async (req: IncomingMessage, res: ServerResponse): Pr
 };
 const toolResults = new ToolResults();
 const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
-  markRequestArrival(); 
+  markRequestArrival();
   let url: URL;
   try {
     url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
@@ -10796,7 +10790,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               kind: "session",
               id: auth.session.id,
               label: auth.session.label,
-              scopes: auth.scopes,
               expiresAt: auth.session.expiresAt,
               via: auth.via,
               environmentId: ENVIRONMENT_ID,
@@ -11155,7 +11148,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const body = await readInternalBody();
         try {
           const vpsSlot = autoVmClaims.get(threadId);
-          if (vpsSlot?.vps && vpsSlot.owner.generation === internalCapability.generation) { const gate = await computerCallGate(internalCapability); if (gate.held) return json(res, 409, { error: controlRefusal(gate) }); requireActiveInternalCapability(); const target = autoVmClaims.get(threadId)?.vps; if (target) return json(res, 200, await vpsContainerExec(target, typeof body.command === "string" ? body.command : "", { timeoutSeconds: typeof body.timeout_seconds === "number" ? body.timeout_seconds : undefined })); } 
+          if (vpsSlot?.vps && vpsSlot.owner.generation === internalCapability.generation) { const gate = await computerCallGate(internalCapability); if (gate.held) return json(res, 409, { error: controlRefusal(gate) }); requireActiveInternalCapability(); const target = autoVmClaims.get(threadId)?.vps; if (target) return json(res, 200, await vpsContainerExec(target, typeof body.command === "string" ? body.command : "", { timeoutSeconds: typeof body.timeout_seconds === "number" ? body.timeout_seconds : undefined })); }
           return json(res, 409, { code: "no_vm_for_turn", error: "You have no Self-hosted VPS desktop in this turn, so there is nowhere to run a command." });
         } catch (error) {
           const status = typeof (error as { status?: unknown }).status === "number" ? (error as { status: number }).status : 500;
@@ -12777,7 +12770,7 @@ server.listen(PORT, listenHost(server), async () => {
   drainQueuedSends();
   drainQueuedChannelSends();
   void cloudComputerPower.armRunning();
-  startUpkeep({ bots: () => store.bots, retentionDays: () => threadEventLogRetentionDays(cfg), busy: threadBusy, openDirectHandoff: (threadId) => coordinator.activeDirect(threadId), caches: cacheSweeper, enginesLive: botEnginesLive }); startThreadLogSweep({ cloudHome: false, env: process.env, dataDir: DATA_DIR, threads: () => knownThreads(store.bots, store.groups, (botId, threadId) => threadBusy(botId, threadId) || coordinator.activeDirect(threadId)), turnsRunning: () => store.bots.some((bot) => botHasActiveTurn(bot.id)) || store.groups.some(groupIsWorking) || Boolean(routines?.hasActiveRuns()), logQuiet: (threadId) => bus.logQuiet(threadId) });  
+  startUpkeep({ bots: () => store.bots, retentionDays: () => threadEventLogRetentionDays(cfg), busy: threadBusy, openDirectHandoff: (threadId) => coordinator.activeDirect(threadId), caches: cacheSweeper, enginesLive: botEnginesLive }); startThreadLogSweep({ cloudHome: false, env: process.env, dataDir: DATA_DIR, threads: () => knownThreads(store.bots, store.groups, (botId, threadId) => threadBusy(botId, threadId) || coordinator.activeDirect(threadId)), turnsRunning: () => store.bots.some((bot) => botHasActiveTurn(bot.id)) || store.groups.some(groupIsWorking) || Boolean(routines?.hasActiveRuns()), logQuiet: (threadId) => bus.logQuiet(threadId) });
   if (enginesRead) {
     await enginesRead;
     if (companyShutdown) return;

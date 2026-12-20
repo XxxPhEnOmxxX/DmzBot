@@ -8,8 +8,8 @@ import type { RequestAuth } from "../request-auth.ts";
 import { createMcpServerRoutes, type McpServerRouteDeps } from "./mcp-servers.ts";
 import { dispatchRoutes } from "./table.ts";
 
-const signedIn = (id: string): RequestAuth => ({ kind: "session", via: "cookie", scopes: ["admin", "client"], session: {
-  id: `s-${id}`, tokenHash: "0".repeat(64), label: id, scopes: ["admin", "client"], createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
+const signedIn = (id: string): RequestAuth => ({ kind: "session", via: "cookie", session: {
+  id: `s-${id}`, tokenHash: "0".repeat(64), label: id, createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
   email: `${id}@acme.test`, userId: id, identityPerson: true,
 } });
 

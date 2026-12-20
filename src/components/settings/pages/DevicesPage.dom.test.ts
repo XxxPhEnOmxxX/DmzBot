@@ -21,7 +21,7 @@ const NOW = Date.now();
 let host: HTMLDivElement;
 let root: Root;
 let session: unknown;
-let sessions: Array<{ id: string; label: string; scopes: string[]; lastSeenAt: number } & Record<string, unknown>>;
+let sessions: Array<{ id: string; label: string; lastSeenAt: number } & Record<string, unknown>>;
 let requests: string[];
 let botRows: unknown[] | "forbidden";
 let config: Record<string, unknown>;
@@ -31,7 +31,7 @@ beforeEach(() => {
   setLocale("en");
   forgetSharedSession();
   requests = [];
-  session = { kind: "loopback", trust: "owner" };
+  session = { kind: "session", id: "s0", label: "Ada's Mac", expiresAt: 0 };
   sessions = [];
   botRows = [];
   config = { profile: { email: "ada@example.com" }, managedPolicy: null };

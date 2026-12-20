@@ -28,7 +28,7 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 const session = (id: string, permissions = ["connections.own"]): RequestAuth => ({
-  kind: "session", via: "cookie", scopes: ["client"],
+  kind: "session", via: "cookie",
   session: { id: `s-${id}`, userId: id, identityPerson: true, email: `${id}@acme.test` }, principal: { permissions: new Set(permissions) },
 }) as unknown as RequestAuth;
 
@@ -53,7 +53,7 @@ function setup() {
   const cards = createSecretCards({
     store: store as never, cfg: {} as AppConfig, botLogins: { credentialConfig: (config) => ({ ...config, onePassword: { connected: false } }), linkedSecret: async () => null },
     vaultStore: new VaultStore({ dataDir }), vaultReader: () => TEAM_READER, vaultKeeper: (threadId) => THREADS[threadId] ?? null,
-   
+
     connectorThread: () => ({ bot, group: undefined }), answerCardNode: () => true, followCard: () => {}, dataDir, layerFolder: () => dataDir,
     email: cardMailbox({
       service, people, keeper: (threadId) => THREADS[threadId] ?? null,

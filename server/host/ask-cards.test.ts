@@ -8,7 +8,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message } from "../store.ts";
 import { askToolName, CARD_SETTLE_MS, createAskCards, type AskCardsDeps } from "./ask-cards.ts";
 
-const AUTH = { kind: "session", scopes: ["client"], session: { id: "s", email: "cleo@acme.test" } } as unknown as RequestAuth;
+const AUTH = { kind: "session", session: { id: "s", email: "cleo@acme.test" } } as unknown as RequestAuth;
 const QUESTION = "What wording should the new footer text use?";
 
 function world(options: { inboxThread?: string; live?: string[]; privateThreads?: string[] } = {}) {

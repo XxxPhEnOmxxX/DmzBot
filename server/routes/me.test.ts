@@ -13,8 +13,8 @@ import { createMeRoutes, type MeRouteDeps } from "./me.ts";
 const dirs: string[] = [];
 afterEach(async () => { for (const dir of dirs.splice(0)) await removeTempDir(dir); });
 
-const session = (id: string, email?: string): SessionRecord => ({ id, tokenHash: "0".repeat(64), label: "Chrome on Mac", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt: 1, ...(email ? { email } : {}) });
-const signedIn = (record: SessionRecord): RequestAuth => ({ kind: "session", session: record, via: "bearer", scopes: record.scopes });
+const session = (id: string, email?: string): SessionRecord => ({ id, tokenHash: "0".repeat(64), label: "Chrome on Mac", createdAt: 0, lastSeenAt: 0, expiresAt: 1, ...(email ? { email } : {}) });
+const signedIn = (record: SessionRecord): RequestAuth => ({ kind: "session", session: record, via: "bearer" });
 const noSession = { kind: "turn" } as RequestAuth;
 
 function selfHosted(names: MeRouteDeps["names"]) {

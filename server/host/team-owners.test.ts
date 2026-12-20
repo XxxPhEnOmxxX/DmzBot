@@ -7,11 +7,11 @@ import type { BotRecord } from "../store.ts";
 import { createTeamOwners } from "./team-owners.ts";
 
 const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego"), MIA = personKeyOf("mia");
-const person = (id: string, permissions: string[] = [], admin = false): RequestAuth => ({
-  kind: "session", via: "cookie", scopes: admin ? ["admin", "client"] : ["client"],
+const person = (id: string, permissions: string[] = []): RequestAuth => ({
+  kind: "session", via: "cookie",
   session: { id: `s-${id}`, userId: id, identityPerson: true }, principal: { permissions: new Set(permissions) },
 }) as unknown as RequestAuth;
-const ana = person("ana"), diego = person("diego"), mia = person("mia", ["bots.manage"]), otto = person("otto", ["server.manage"], true);
+const ana = person("ana"), diego = person("diego"), mia = person("mia", ["bots.manage"]), otto = person("otto", ["server.manage"]);
 const SERVICE = { kind: "turn" } as RequestAuth;
 
 const BOTS = [

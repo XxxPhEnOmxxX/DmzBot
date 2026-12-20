@@ -4,7 +4,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { botFieldsNeedTrust, mayRunCommands, trustRefusal } from "./trust-fields.ts";
 
 const person = (permissions: string[]) => ({
-  kind: "session", via: "cookie", scopes: ["client"], session: { id: "s", scopes: ["client"] },
+  kind: "session", via: "cookie", session: { id: "s", },
   principal: { personId: "p", profile: { id: "x", kind: "custom" }, permissions: new Set(permissions), credential: "browser" },
 }) as unknown as RequestAuth;
 
@@ -41,7 +41,7 @@ describe("who may say them", () => {
   });
 
   it("local mode asks nothing more", () => {
-    const local = { kind: "session", via: "bearer", scopes: ["admin", "client"], session: { id: "s" } } as unknown as RequestAuth;
+    const local = { kind: "session", via: "bearer", session: { id: "s" } } as unknown as RequestAuth;
     expect(trustRefusal(local, { cwd: "/x" })).toBeNull();
     expect(mayRunCommands(local)).toBe(true);
     expect(mayRunCommands(person(["providers.manage"]))).toBe(false);

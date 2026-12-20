@@ -4,14 +4,10 @@ import type { SessionDeviceKind } from "../../shared/session-device.ts";
 import type { SessionEndCode, SessionEndReason } from "../../shared/session-end.ts";
 import type { TeamRole } from "../cloud-team.ts";
 
-export type Scope = "admin" | "client";
-export const SCOPES: readonly Scope[] = ["admin", "client"];
-
 export interface SessionRecord {
   id: string;
   tokenHash: string;
   label: string;
-  scopes: Scope[];
   createdAt: number;
   lastSeenAt: number;
   expiresAt: number;
@@ -39,7 +35,6 @@ export interface SessionRecord {
 export interface PublicSession {
   id: string;
   label: string;
-  scopes: Scope[];
   createdAt: number;
   lastSeenAt: number;
   expiresAt: number;
@@ -56,7 +51,7 @@ export interface PublicSession {
 }
 
 /** What the listeners hear about a session just opened. */
-export type IssuedSession = Pick<SessionRecord, "id" | "scopes" | "email" | "teamRole" | "membershipAuthority"> & { pairingLabel: string };
+export type IssuedSession = Pick<SessionRecord, "id" | "email" | "teamRole" | "membershipAuthority"> & { pairingLabel: string };
 
 export function cookieMaxAgeSeconds(session: { expiresAt: number }, now = Date.now()): number {
   return Math.max(1, Math.floor((session.expiresAt - now) / 1000));

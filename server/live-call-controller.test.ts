@@ -1014,8 +1014,8 @@ describe("LiveCallController lifecycle", () => {
 
     it("ends at once when the sign-in that started it is revoked", async () => {
       const t = setup();
-      const session = { id: "s1", tokenHash: "x".repeat(64), label: "Safari on Mac", scopes: ["admin" as const], createdAt: 0, lastSeenAt: 0, expiresAt: 0 };
-      await t.controller.start({ auth: { kind: "session", session, via: "cookie", scopes: ["admin"] }, ...BOT, client: "desktop", sdp: "offer-sdp" });
+      const session = { id: "s1", tokenHash: "x".repeat(64), label: "Safari on Mac", createdAt: 0, lastSeenAt: 0, expiresAt: 0 };
+      await t.controller.start({ auth: { kind: "session", session, via: "cookie", }, ...BOT, client: "desktop", sdp: "offer-sdp" });
       t.socket().open();
       expect(t.controller.sessionRevoked("s2")).toBeNull();
       expect(t.controller.sessionRevoked("s1")).toMatchObject({ status: "ending" });
@@ -1555,8 +1555,8 @@ describe("LiveCallController relay", () => {
 
   it("knows a signed-in caller's own lines by who sent them", async () => {
     const t = setup({ personKey: (auth) => (auth.kind === "session" ? "p_me" : undefined) });
-    const session = { id: "s1", tokenHash: "x".repeat(64), label: "Safari", scopes: ["admin" as const], createdAt: 0, lastSeenAt: 0, expiresAt: 0 };
-    await t.controller.start({ auth: { kind: "session", session, via: "cookie", scopes: ["admin"] }, ...BOT, client: "desktop", sdp: "offer-sdp" });
+    const session = { id: "s1", tokenHash: "x".repeat(64), label: "Safari", createdAt: 0, lastSeenAt: 0, expiresAt: 0 };
+    await t.controller.start({ auth: { kind: "session", session, via: "cookie", }, ...BOT, client: "desktop", sdp: "offer-sdp" });
     t.socket().open();
     t.message({ id: "u1", role: "user", kind: "text", text: "from the owner's desk", sendId: "s1" });
     t.message({ id: "u2", role: "user", kind: "text", text: "from me", sendId: "s2", sender: { name: "me@example.test", id: "p_me" } });

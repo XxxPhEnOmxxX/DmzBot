@@ -12,7 +12,7 @@ import { createBotDeleteRefusal } from "./bot-delete-refusal.ts";
 afterEach(resetMemoryJournalState);
 
 const session = (email: string): RequestAuth => ({
-  kind: "session", via: "cookie", scopes: ["client"],
+  kind: "session", via: "cookie",
   session: { id: email, email } as SessionRecord,
   principal: { personId: email, profile: { id: "member", kind: "member" } as never, permissions: new Set(), credential: "browser" },
 });

@@ -84,18 +84,18 @@ describe("an Azure Live call", () => {
   });
 
   it("is refused to a caller the rule does not recognise", () => {
-    const unknown = { kind: "something-new", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    const unknown = { kind: "something-new", } as unknown as RequestAuth;
     expect(azureLiveCallRefusal(unknown)).toBe(LIVE_AZURE_REFUSAL);
   });
 
-  it("is refused to a session marked a team User even if its scopes say admin", () => {
-    const session = { id: "s", teamRole: "member", scopes: ["admin", "client"] } as unknown as SessionRecord;
-    const auth: RequestAuth = { kind: "session", session, via: "bearer", scopes: session.scopes };
+  it("is refused to a session marked a team User even if its permissions allow it", () => {
+    const session = { id: "s", teamRole: "member", } as unknown as SessionRecord;
+    const auth = { kind: "session", session, via: "bearer", principal: { permissions: new Set(["providers.manage"]) } } as unknown as RequestAuth;
     expect(azureLiveCallRefusal(auth)).toBe(LIVE_AZURE_REFUSAL);
   });
 });
 
-describe("the words for a local session without the admin scope", () => {
+describe("the words for a session without the permission", () => {
   it("name the provider only for a call start, and only with Azure chosen", () => {
     expect(liveScopeRefusal({ live: { provider: "azure" } }, "post", LIVE)).toBe(LIVE_AZURE_REFUSAL);
     expect(liveScopeRefusal({ live: { provider: "azure" } }, "GET", "/api/live/call")).toBeNull();
@@ -123,7 +123,7 @@ describe("a Fish Audio Live call", () => {
 
   it("goes to any signed-in person (the client gets a session of that call alone), and is refused in its own words to a caller the rule does not recognise", () => {
     expect(verdict(person("member"), FISH)).toBe(CALL);
-    const unknown = { kind: "something-new", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    const unknown = { kind: "something-new", } as unknown as RequestAuth;
     expect(fishLiveCallRefusal(unknown)).toBe(LIVE_FISH_REFUSAL);
   });
 });
@@ -137,7 +137,7 @@ describe("a Gemini Live call", () => {
 
   it("goes to any signed-in person, and is refused in its own words to a caller the rule does not recognise", () => {
     expect(verdict(person("member"), GEMINI)).toBe(CALL);
-    const unknown = { kind: "something-new", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    const unknown = { kind: "something-new", } as unknown as RequestAuth;
     expect(geminiLiveCallRefusal(unknown)).toBe(LIVE_GEMINI_REFUSAL);
   });
 });
@@ -151,7 +151,7 @@ describe("an ElevenLabs Live call", () => {
 
   it("goes to any signed-in person, and is refused in its own words to a caller the rule does not recognise", () => {
     expect(verdict(person("member"), ELEVENLABS)).toBe(CALL);
-    const unknown = { kind: "something-new", scopes: ["admin", "client"] } as unknown as RequestAuth;
+    const unknown = { kind: "something-new", } as unknown as RequestAuth;
     expect(elevenLabsLiveCallRefusal(unknown)).toBe(LIVE_ELEVENLABS_REFUSAL);
   });
 });

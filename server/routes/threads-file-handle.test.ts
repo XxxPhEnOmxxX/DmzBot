@@ -231,7 +231,7 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
       expect(unlinkedRefusal.statusCode).toBe(403);
 
       // Non-admin callers, a caller with no person, and cloud deployments (no ownerOutsideFileRefuse) cannot open outside files.
-      const nonOwner = { kind: "session", session: { id: "member-1", membershipAuthority: "local" }, scopes: [] } as unknown as RequestAuth;
+      const nonOwner = { kind: "session", session: { id: "member-1", membershipAuthority: "local" } } as unknown as RequestAuth;
       const noPerson: RequestAuth = { kind: "turn" };
       for (const caller of [nonOwner, noPerson]) {
         const res = await callRoute({ body: { path: outsideFile }, caller, ownerOutsideFileRefuse: [DATA_DIR] });

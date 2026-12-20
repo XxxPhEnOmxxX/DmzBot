@@ -90,7 +90,7 @@ describe("signing in with a password", () => {
 
     const done = service.code({ challengeId: asked.challengeId, code: codeSent() }, client({ deviceToken: asked.deviceToken }));
     if (done.status !== "done") throw new Error(done.status);
-    expect(createIdentityGate(db, clock.now).session(done.session.token)?.record.scopes).toEqual(["admin", "client"]);
+    expect(createIdentityGate(db, clock.now).session(done.session.token)?.principal.permissions.has("server.manage")).toBe(true);
     expect(kinds()).toEqual(["code", "new-device"]);
     expect(db.prepare("SELECT verified FROM sessions").get()!.verified).toBe(1);
   });

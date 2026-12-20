@@ -58,7 +58,7 @@ describe("always allow for a server each person connects", () => {
     expect(bens.allowed).toBe(false);
   });
 
-  const session = (email: string) => ({ kind: "session", session: { id: "", email, scopes: [] } }) as unknown as RequestAuth;
+  const session = (email: string) => ({ kind: "session", session: { id: "", email } }) as unknown as RequestAuth;
   /** What the card offers in this person's chat, saved as that person presses it. */
   const remember = (grants: ReturnType<typeof setup>["grants"], threadId: string, email: string) => {
     const { key } = grants.ask(ask(threadId));
