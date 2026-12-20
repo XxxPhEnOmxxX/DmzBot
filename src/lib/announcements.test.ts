@@ -31,7 +31,7 @@ const facts = (extra: Partial<AnnouncementFacts> = {}): AnnouncementFacts => ({
   nowMs: NOW, version: "0.1.160", platform: "mac", surface: "desktop", plan: "none", people: "existing", locale: "en",
   conditions: { no_api_key: false, one_bot_only: false, no_routine: false }, ...extra,
 });
-const seen = (extra: Partial<SeenRecord> = {}): SeenRecord => ({ record: record(), desktop: [], ...extra });
+const seen = (extra: Partial<SeenRecord> = {}): SeenRecord => ({ record: record(), ...extra });
 const context = (extra: Partial<PickContext> = {}): PickContext => ({ facts: facts(), seen: seen(), branded: false, sponsors: true, admin: true, ...extra });
 const pick = (cards: AnnouncementCard[], extra: Partial<PickContext> = {}) => { const due = pickAnnouncement(cards, context(extra)); return due && due !== "wait" ? due.id : due; };
 
@@ -47,11 +47,11 @@ describe("which card is due", () => {
     expect(pick([make("now", { starts: new Date(NOW - DAY).toISOString() })])).toBe("now");
   });
 
-  it("once per person: this browser, this desktop or the workspace's record", () => {
+  it("once per person: this browser or the workspace's record", () => {
     const cards = [make("card-a"), make("card-b")];
     storage.set(seenKey("card-a"), "1");
     expect(pick(cards)).toBe("card-b");
-    expect(pick(cards, { seen: seen({ desktop: [seenKey("card-b")] }) })).toBeNull();
+    expect(pick(cards, { seen: seen({ record: record([seenKey("card-b")]) }) })).toBeNull();
     storage.clear();
     expect(pick(cards, { seen: seen({ record: record([seenKey("card-a")]) }) })).toBe("card-b");
   });
@@ -78,7 +78,7 @@ describe("which card is due", () => {
     storage.set("dmz.announcement.sponsor-day", new Date(NOW - 3 * DAY).toISOString().slice(0, 10));
     expect(pick(cards), "a sponsor's card three days ago").toBe("product");
     storage.clear();
-    expect(pick(cards, { seen: seen({ desktop: [sponsorDayKey("2026-11-29")] }) })).toBe("product");
+    expect(pick(cards, { seen: seen({ record: record([sponsorDayKey("2026-11-29")]) }) })).toBe("product");
     expect(pick(cards, { seen: seen({ record: record([sponsorDayKey("2026-11-20")]) }) }), `${SPONSOR_REST_DAYS} days on`).toBe("sponsor-one");
   });
 
@@ -96,11 +96,10 @@ describe("which card is due", () => {
 });
 
 describe("remembering", () => {
-  it("a closed card in this browser, on this desktop and in the workspace record", () => {
-    const desktop = { seen: vi.fn(async () => {}) }, save = vi.fn();
-    rememberCardSeen(seen(), "card-a", { desktop, liveIds: new Set(["card-a"]), save });
+  it("a closed card in this browser and in the workspace record", () => {
+    const save = vi.fn();
+    rememberCardSeen(seen(), "card-a", { liveIds: new Set(["card-a"]), save });
     expect(storage.get(seenKey("card-a"))).toBe("1");
-    expect(desktop.seen).toHaveBeenCalledWith(seenKey("card-a"));
     expect(save).toHaveBeenCalledWith([seenKey("card-a")]);
     expect(cardSeen(seen(), "card-a")).toBe(true);
   });

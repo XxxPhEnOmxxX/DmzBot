@@ -501,7 +501,7 @@ describe("a Gemini Live call on screen", () => {
   const transport: LiveGeminiTransport = { type: "gemini", session: SESSION, relayToken: "relay-token" };
 
   beforeEach(() => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     resetLiveMedia();
   });
   afterEach(() => { resetLiveMedia(); vi.unstubAllGlobals(); });

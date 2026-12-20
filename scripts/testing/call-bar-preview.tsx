@@ -3,10 +3,8 @@
 import { useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ChatView } from "../../src/components/ChatView";
-import { DesktopCapabilitiesProvider } from "../../src/components/DesktopCapabilities";
 import { setAnalyticsEnabled } from "../../src/lib/analytics";
 import { startCall } from "../../src/lib/call";
-import { initialDesktopCapabilities } from "../../src/lib/desktop";
 import { setLocale } from "../../src/lib/i18n";
 import { applySkin, type SkinId } from "../../src/lib/skins";
 import { speaker } from "../../src/lib/tts";
@@ -22,8 +20,6 @@ applySkin((params.get("skin") ?? "midnight") as SkinId);
 type Line = { text?: string; partial?: boolean };
 const heard = new Set<(line: Line) => void>();
 window.ogb = {
-  platform: "darwin",
-  getCapabilities: async () => initialDesktopCapabilities(),
   speechStart: async () => {},
   speechStop: async () => {},
   speechFinish: async () => {},
@@ -68,5 +64,5 @@ function Fixture() {
 }
 
 startCall("ada");
-createRoot(document.getElementById("root")!).render(<DesktopCapabilitiesProvider><Fixture /></DesktopCapabilitiesProvider>);
+createRoot(document.getElementById("root")!).render(<Fixture />);
 document.documentElement.dataset.callBarState = state;

@@ -61,7 +61,6 @@ afterEach(() => {
   act(() => root.unmount());
   document.body.innerHTML = "";
   setAdvancedMode(false);
-  delete (window as { ogb?: unknown }).ogb;
   resetAiSwitch();
 });
 

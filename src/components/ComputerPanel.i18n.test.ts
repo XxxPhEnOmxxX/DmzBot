@@ -2,22 +2,10 @@
 // from a plain helper.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import { locales } from "@/locales";
-
-const capabilities: DesktopCapabilities = {
-  host: { platform: "linux", label: "Ubuntu", session: "x11", packaged: true },
-  windowChrome: "native",
-  screenPreview: { available: true, interaction: "portal-picker" },
-  dictation: { available: false, engine: "none", onDevice: false },
-  localComputer: { available: false, support: "supported", enabled: false, status: "disabled" },
-};
-
-vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities, ready: true }),
-}));
 
 const { CloudScreenPreview } = await import("./CloudScreenPreview");
 

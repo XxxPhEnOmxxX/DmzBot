@@ -18,7 +18,6 @@ beforeEach(() => { setLocale("en"); host = document.createElement("div"); docume
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
 it("in a browser, the sign-in link is the page's own link: its click is left to the browser", () => {
-  vi.stubGlobal("ogb", undefined);
   flushSync(() => root.render(createElement(DeviceSignInProgress, { auth: waiting })));
   const link = host.querySelector<HTMLAnchorElement>("a[href='https://auth.openai.com/codex/device']")!;
   let leftToBrowser: boolean | null = null;

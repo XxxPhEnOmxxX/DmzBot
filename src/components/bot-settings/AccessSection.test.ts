@@ -13,7 +13,6 @@ const fixture = vi.hoisted(() => ({
   servers: null as null | Array<{ name: string; enabled: boolean }>,
   config: null as unknown,
   instances: [] as unknown[],
-  capabilities: { host: { homeDir: undefined } as { homeDir: undefined; platform?: string }, localComputer: { available: false, reasonCode: "unsupported" } },
   apps: { phase: "loading", apps: [], connectedSlugs: [] } as import("./useBotApps").BotApps,
 }));
 vi.mock("@/state/store-select", async (importOriginal) => (await import("@/testing/plain-store-select")).plainStoreSelect(await importOriginal()));
@@ -26,6 +25,10 @@ vi.mock("./useBotApps", async (importOriginal) => ({
   ...await importOriginal<typeof import("./useBotApps")>(),
   useBotApps: () => fixture.apps,
 }));
+vi.mock("@/lib/interface-mode", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/interface-mode")>(),
+  useAdvancedMode: () => true,
+}));
 vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/mcp-servers")>(),
   useMcpServers: () => ({ servers: fixture.servers, error: fixture.mcpError, refresh: vi.fn() }),
@@ -33,14 +36,8 @@ vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
 
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => (fixture.permissions ? { status: "server", me: { permissions: fixture.permissions } } : { status: "local" }), currentIdentity: () => ({ status: "local" }) }));
 
-// DesktopCapabilities reads window.ogb at module scope, and this suite runs in the node environment.
-vi.mock("../DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities: fixture.capabilities }),
-}));
-
 const { AccessSection } = await import("./AccessSection");
 
-// WorkingFolder reads window.ogb?.pickFolder at render time, so window is stubbed per test.
 beforeEach(() => {
   vi.stubGlobal("window", {});
   fixture.dispatch.mockReset();
@@ -49,8 +46,6 @@ beforeEach(() => {
   fixture.servers = null;
   fixture.config = null;
   fixture.instances = [];
-  fixture.capabilities.host = { homeDir: undefined };
-  fixture.capabilities.localComputer = { available: false, reasonCode: "unsupported" };
   fixture.apps = { phase: "loading", apps: [], connectedSlugs: [] };
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -300,6 +295,11 @@ describe("AccessSection Works on", () => {
     const pressed = [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>(.*?)<\/button>/g)].map((match) => match[1]);
     expect(pressed).toHaveLength(1);
     expect(pressed[0]).toContain(`<span>${card}</span>`);
+  });
+
+  it("offers no switch to keep a Local VM running, which a server does not have", () => {
+    fixture.config = { localVm: { mode: "per-bot", maxInstances: 2 } } as Partial<ConfigStatus>;
+    expect(render(makeBot({ computer: "vm" }))).not.toContain("keep-desktop-running");
   });
 
   it("hides the Boat or VPS choice on My Cloud, whose cloud computers are the plan's", () => {

@@ -5,23 +5,23 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Message } from "@/state/store";
 
-// The page's listener, stood in by the bridge this test builds on window.ogb.
+// The page's listener: each test says what stands in for it.
+const page = vi.hoisted(() => ({ listener: undefined as unknown }));
 vi.mock("@/lib/speech", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/speech")>(),
-  speechBridge: () => globalThis.window?.ogb,
+  speechBridge: () => page.listener,
 }));
 
 const speechStart = vi.fn(async (_options?: unknown) => {});
 const speechStop = vi.fn(async () => {});
 let transcripts: Array<(line: { text?: string; partial?: boolean }) => void> = [];
-window.ogb = {
-  platform: "darwin",
+page.listener = {
   speechStart,
   speechStop,
   speechFinish: async () => {},
   onSpeechTranscript: (cb: (line: { text?: string; partial?: boolean }) => void) => { transcripts.push(cb); return () => { transcripts = transcripts.filter((one) => one !== cb); }; },
   onSpeechEnd: () => () => {},
-} as unknown as typeof window.ogb;
+};
 
 const { CallOverlay } = await import("./CallView");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");

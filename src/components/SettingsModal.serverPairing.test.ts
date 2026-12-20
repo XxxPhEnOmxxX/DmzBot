@@ -10,7 +10,6 @@ beforeAll(() => preloadSettingsPage("devices"));
 // These pin the card as always offered; the server decides who may act.
 const fixture = vi.hoisted(() => ({ section: "phone" as AppSettingsSection, config: undefined as { cloudHome?: boolean } | undefined }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -35,7 +34,7 @@ afterEach(() => {
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
 
 describe("the old phone section, opened by a link or a saved widget", () => {
-  it("opens Devices on a hosted server reached from a browser (no window.ogb), with no pairing card of its own", () => {
+  it("opens Devices on a hosted server reached from a browser, with no pairing card of its own", () => {
     vi.stubGlobal("window", {});
     const html = render();
     expect(html).toContain('data-settings-page-open="devices"');

@@ -27,11 +27,6 @@ vi.mock("@/lib/use-permission", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/use-permission")>(),
   useServerGrants: () => fixture.trusted,
 }));
-// The real useCaptionChrome rides along: it only asks this module for the window chrome.
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: fixture.platform }, localComputer: { available: false, reasonCode: "cua-driver-unavailable", message: "" } }, ready: true }),
-}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/thread-preferences", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/thread-preferences")>(),

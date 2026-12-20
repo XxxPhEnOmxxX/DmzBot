@@ -9,20 +9,6 @@ import { askComputerPanelView, rememberComputerPanelOpen, takeComputerPanelBrows
 
 const fixture = { advanced: true };
 
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useCaptionChrome: () => ({ padClass: undefined }),
-  useDesktopCapabilities: () => ({
-    ready: true,
-    capabilities: {
-      host: { platform: "darwin", label: "Host", session: "unknown", packaged: true, homeDir: "/Users/me" },
-      windowChrome: "native",
-      screenPreview: { available: false, interaction: "none" },
-      dictation: { available: false, engine: "none", onDevice: false },
-      localComputer: { available: false, support: "unsupported", enabled: false, status: "unavailable" },
-    },
-  }),
-}));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
@@ -97,7 +83,6 @@ const chatButton = () => {
 };
 
 beforeAll(() => {
-  vi.stubGlobal("ogb", undefined);
 });
 beforeEach(() => {
   const saved = new Map<string, string>();

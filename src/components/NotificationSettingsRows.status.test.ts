@@ -52,7 +52,6 @@ beforeEach(() => {
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   container.remove();
-  delete (window as { ogb?: unknown }).ogb;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

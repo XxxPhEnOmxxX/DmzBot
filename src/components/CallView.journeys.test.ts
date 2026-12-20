@@ -1,28 +1,13 @@
 // @vitest-environment happy-dom
-// Pages get a stub of the bridge members the call buttons read and the capabilities a desktop app reports, as literals.
+// The call button and the Live bar in a browser, with and without a page that may record.
 import { createElement, useReducer, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot } from "@/state/store";
 
-type Desktop = { capabilities: DesktopCapabilities; ready: boolean };
-const fixture = vi.hoisted(() => ({ desktop: null as Desktop | null }));
-// The page's listener, stood in by the bridge each test builds on window.ogb.
-vi.mock("@/lib/speech", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/lib/speech")>(),
-  speechBridge: () => globalThis.window?.ogb,
-}));
-vi.mock("./DesktopCapabilities", async (importOriginal) => {
-  const real = await importOriginal<typeof import("./DesktopCapabilities")>();
-  return {
-    ...real,
-    useDesktopCapabilities: () => {
-      const detected = real.useDesktopCapabilities();
-      return fixture.desktop ?? detected;
-    },
-  };
-});
+const fixture = vi.hoisted(() => ({ mayRecord: false }));
+vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => fixture.mayRecord }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const stored = new Map<string, string>();
@@ -39,63 +24,9 @@ const { BotEditorStore, initialState, reducer } = await import("@/state/store");
 const { callMode, setCallMode } = await import("@/lib/call-mode");
 const { currentCall, endCall } = await import("@/lib/call");
 const { configureLiveMedia, liveMedia, resetLiveMedia } = await import("@/lib/live-call-media");
-const { cacheDesktopCapabilities, initialDesktopCapabilities } = await import("@/lib/desktop");
 
-
-type Bridge = NonNullable<Window["ogb"]>;
-type Platform = "darwin" | "win32" | "linux";
-let invoked: Array<{ channel: string; args: unknown[] }>;
-let pageMic: "allowed" | "refused" | undefined;
 let liveKey: string;
 let microphone: "allowed" | "refused";
-
-const HOSTS = {
-  darwin: { label: "macOS", windowChrome: "mac-inset", session: "unknown", screenPreview: { available: true, interaction: "direct" }, dictation: { available: true, engine: "apple-speech", onDevice: true }, localComputer: { support: "unsupported", reasonCode: "cua-driver-unavailable" } },
-  win32: { label: "Windows", windowChrome: "win-caption", session: "unknown", screenPreview: { available: false, interaction: "none", reasonCode: "unsupported-platform" }, dictation: { available: true, engine: "windows-speech", onDevice: true }, localComputer: { support: "unsupported", reasonCode: "cua-driver-unavailable" } },
-  linux: { label: "Linux", windowChrome: "native", session: "headless", screenPreview: { available: false, interaction: "none", reasonCode: "headless-session" }, dictation: { available: true, engine: "fish-audio", onDevice: false }, localComputer: { support: "unsupported", reasonCode: "unsupported-platform" } },
-} as const;
-function capabilitiesOf(platform: Platform, remote: boolean): DesktopCapabilities {
-  const host = HOSTS[platform];
-  return {
-    remote,
-    host: { platform, label: host.label, session: host.session, packaged: false, homeDir: remote ? "" : "/Users/ada" },
-    windowChrome: host.windowChrome,
-    windowFrame: true,
-    screenPreview: remote ? { available: false, interaction: "none", reasonCode: "remote-server" } : host.screenPreview,
-    dictation: remote ? { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } : host.dictation,
-    localComputer: remote
-      ? { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "remote-server", driverPath: "", driverVersion: "", driverSource: "", session: "", compositor: "", message: "" }
-      : { available: false, support: host.localComputer.support, enabled: false, status: "unavailable", reasonCode: host.localComputer.reasonCode },
-  } as DesktopCapabilities;
-}
-
-function desktopApp(platform: Platform, page: "this-computer" | "my-cloud"): { bridge: Bridge; desktop: Desktop } {
-  const invoke = async (channel: string, ...args: unknown[]) => answer(channel, args);
-  const onThisComputer = page === "this-computer";
-  const bridge = {
-    platform,
-    permStatus: () => invoke("perm:status"),
-    ...(onThisComputer
-      ? { remoteClient: { active: false }, speechStart: () => invoke("speech:start"), speechStop: () => invoke("speech:stop"), setCredential: (name: string, value: string) => invoke("credential:set", name, value) }
-      : {}),
-  } as unknown as Bridge;
-  return { bridge, desktop: { capabilities: capabilitiesOf(platform, !onThisComputer), ready: true } };
-}
-async function answer(channel: string, args: unknown[]): Promise<unknown> {
-  invoked.push({ channel, args });
-  if (channel === "credential:set" && args[0] === "openaiLiveKey") {
-    liveKey = String(args[1]);
-    return { ...THIS_COMPUTER, live: { ...noKey, configured: true } };
-  }
-  if (channel === "perm:status") return pageMic === undefined ? {} : { pageMic };
-  if (channel === "desktop:capabilities") return fixture.desktop?.capabilities;
-  return undefined;
-}
-function open(app: { bridge: Bridge; desktop: Desktop }) {
-  (window as { ogb?: Bridge }).ogb = app.bridge;
-  fixture.desktop = app.desktop;
-  cacheDesktopCapabilities(app.desktop.capabilities);
-}
 
 const ada: Bot = {
   id: "ada", threadId: "thread-ada", name: "Ada", title: "", description: "", color: "green",
@@ -105,7 +36,7 @@ const ada: Bot = {
 const noKey = { configured: false, voice: "marin", readTypedReplies: true, idleMinutes: 5 };
 const CLOUD = { cloudHome: true, tts: { configured: true, ready: true, voice: "preset" }, live: noKey } as AppState["config"];
 const SERVER = { tts: { configured: true, ready: true, voice: "preset" }, live: noKey } as AppState["config"];
-const THIS_COMPUTER = { tts: { configured: true, ready: true, voice: "voice-1" }, live: noKey } as AppState["config"];
+const OWN_VOICE = { tts: { configured: true, ready: true, voice: "voice-1" }, live: noKey } as AppState["config"];
 const KEY_NEEDED = "Live calls use your own OpenAI key. Add it in Settings → AI → Other services.";
 
 let pageState: AppState;
@@ -167,19 +98,14 @@ async function firstLiveCall() {
   expect(text()).not.toContain(KEY_NEEDED);
   expect(text()).not.toContain("Choose This computer");
   expect(requests.filter(({ path }) => path === "/api/config")).toEqual([]);
-  expect(invoked.map(({ channel }) => channel)).not.toContain("credential:set");
 }
 
 beforeEach(() => {
   vi.stubGlobal("localStorage", storage);
   setCallMode(null);
   stored.clear();
-  fixture.desktop = null;
-  delete (window as { ogb?: Bridge }).ogb;
-  cacheDesktopCapabilities(initialDesktopCapabilities());
+  fixture.mayRecord = false;
   requests = [];
-  invoked = [];
-  pageMic = undefined;
   liveKey = "";
   microphone = "allowed";
   vi.stubGlobal("fetch", async (path: string, init: RequestInit = {}) => {
@@ -207,12 +133,10 @@ afterEach(() => {
   resetLiveMedia();
   endCall();
   setCallMode(null);
-  fixture.desktop = null;
-  delete (window as { ogb?: Bridge }).ogb;
   vi.unstubAllGlobals();
 });
 
-describe("calling a bot off the Mac", () => {
+describe("calling a bot from a browser", () => {
   it("in a browser on the person's Cloud, the first visit's call button is a Live call that points to API keys, then calls once a key is saved", async () => {
     expect(callMode()).toBeNull();
     chat(CLOUD);
@@ -221,9 +145,9 @@ describe("calling a bot off the Mac", () => {
       .toEqual(["POST /api/live/session", "POST /api/live/session"]);
   });
 
-  it("on This computer in the linux app with no Fish Audio key, the call stays Take turns and says what's missing, with one button to the key", () => {
-    open(desktopApp("linux", "this-computer"));
-    chat(THIS_COMPUTER);
+  it("where the page may record but no Fish Audio key is saved, the call stays Take turns and says what's missing, with one button to the key", () => {
+    fixture.mayRecord = true;
+    chat(OWN_VOICE);
     const label = "Add a Fish Audio or ElevenLabs key to take turns on calls";
     expect(callButton()?.getAttribute("aria-label")).toBe(label);
     press(container.querySelector('[aria-label="Call mode"]'));
@@ -247,16 +171,16 @@ describe("calling a bot off the Mac", () => {
     expect(liveMedia().phase).toBe("idle");
   });
 
-  it("keeps an explicit Live pick on This computer in the win32 app, where taking turns can run", () => {
-    open(desktopApp("win32", "this-computer"));
+  it("keeps an explicit Live pick where taking turns can run", () => {
+    fixture.mayRecord = true;
     setCallMode("live");
-    chat(THIS_COMPUTER);
+    chat(OWN_VOICE);
     expect(callButton()?.getAttribute("aria-label")).toBe("Live call with Ada");
   });
 
-  it.each(["win32", "linux"] as const)("on This computer in the %s app with a Fish Audio key, Take turns is on and says where the voice goes", (platform) => {
-    open(desktopApp(platform, "this-computer"));
-    chat({ ...THIS_COMPUTER, savedKeys: { fishAudioKey: { configured: true } } } as AppState["config"]);
+  it("with a Fish Audio key, Take turns is on and says where the voice goes", () => {
+    fixture.mayRecord = true;
+    chat({ ...OWN_VOICE, savedKeys: { fishAudioKey: { configured: true } } } as AppState["config"]);
     expect(callButton()?.getAttribute("aria-label")).toBe("Call Ada");
     press(container.querySelector('[aria-label="Call mode"]'));
     const [turns] = menuItems();

@@ -11,20 +11,6 @@ const fixture = vi.hoisted(() => ({
   looks: 0,
   advanced: true,
 }));
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useCaptionChrome: () => ({ padClass: undefined }),
-  useDesktopCapabilities: () => ({
-    ready: true,
-    capabilities: {
-      host: { platform: "darwin", label: "Host", session: "unknown", packaged: true, homeDir: "/Users/me" },
-      windowChrome: "native",
-      screenPreview: { available: false, interaction: "none" },
-      dictation: { available: false, engine: "none", onDevice: false },
-      localComputer: { available: false, support: "unsupported", enabled: false, status: "unavailable" },
-    },
-  }),
-}));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
 // The owner: starting a cloud computer early is an Admin's shortcut.
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
@@ -95,7 +81,6 @@ const spinning = () => document.querySelector(".animate-spin") !== null;
 const button = (label: string) => [...document.querySelectorAll("button")].find((candidate) => candidate.textContent?.trim() === label);
 
 beforeAll(() => {
-  vi.stubGlobal("ogb", undefined);
 });
 afterEach(() => {
   root?.unmount();

@@ -5,7 +5,6 @@ import { setLocale } from "@/lib/i18n";
 beforeAll(async () => { const { preloadSettingsPage } = await import("./settings/pages/SettingsPageBody"); await preloadSettingsPage("ai"); });
 
 const fixture = vi.hoisted(() => ({ config: undefined as import("@/state/store").ConfigStatus | undefined }));
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(),

@@ -1103,9 +1103,8 @@ body {
     0 16px 40px -16px color-mix(in srgb, black 35%, transparent),
     0 2px 8px color-mix(in srgb, black 10%, transparent);
 }
-/* Where a glass pop-up sits: inside the window less a safe area. The top
-   inset clears the macOS traffic lights and the Windows caption buttons
-   (--glass-popup-top, set from lib/glass-popup.ts); 24px elsewhere. The pane
+/* Where a glass pop-up sits: inside the window less a safe area (the top
+   inset is --glass-popup-top, set from lib/glass-popup.ts). The pane
    is min(1040px, 100% - 48px) wide and min(760px, 100% - top - 24px) tall:
    the padding takes the insets off, so 100% here is what is left. */
 .glass-popup-frame {
@@ -1124,8 +1123,6 @@ body {
 }
 /* On a phone Settings is a sheet: it fills the width, rises from the bottom and rounds only its top corners. */
 @media (max-width: 767.98px) {
-  /* The window's rail of places is a view of its own drawn over this page's left edge: the sheet starts beside it, and
-     below the window's top bar where the window draws one. */
   .glass-popup-frame[data-settings-sheet] {
     align-items: flex-end;
     padding: var(--settings-narrow-top, 12px) 0 0 var(--rail-beside, 0px);
@@ -2207,32 +2204,6 @@ button:disabled.bg-danger {
   }
 }
 
-/* Window drag regions. A header marked by useCaptionChrome().dragProps is
-   the window's title bar on macOS and frameless Windows; every control in it
-   opts back out so it stays clickable, and so do menus and dialogs, which
-   may overlap a header from a portal later in the DOM (Blink resolves
-   regions in DOM order, so a later no-drag cuts into an earlier drag). The
-   property inherits, so a select's or input's wrapper is cut out too: its
-   chevron or icon overlay would otherwise drag over the field. A modal's
-   full-window backdrop is cut out with its dialog, so a press on it over a
-   header still closes the dialog instead of moving the window. The
-   full-screen live desktop covers the headers beneath it the same way. */
-[data-window-drag] :has(> :is(select, input)),
-[data-window-drag] :is(button, a[href], input, select, textarea, label, summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [role="slider"], [role="separator"], [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])),
-:is([role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"]),
-.fixed:has(> :is([role="dialog"], [role="alertdialog"], [aria-modal="true"])),
-[data-browser-transport],
-[data-live-desktop][data-expanded] {
-  -webkit-app-region: no-drag;
-}
-
-/* Simple's sidebar in the window frame: the rail's button, Inbox, Search and New sit in its top corner
-   (Sidebar's corner row), and the bot tiles rise beside them while their first
-   row leaves the corner free (SidebarTileGrid measures it). */
-[data-sidebar-top-row="corner"] + [data-sidebar-tiles][data-beside-corner] {
-  margin-top: -40px;
-}
-
 /* Room speaker names. Each skin sets a tone of the bot's palette that clears
    4.5:1 on the thread (--color-app). The class below only picks the token. */
 .bot-identity[data-bot-color="green"] { color: var(--identity-green); }
@@ -2475,16 +2446,12 @@ button:disabled.bg-danger {
   [data-chathead-tabs]:has([data-panel-beside])::after { display: none; }
   :root[data-chat-tabs-frame="simple"] [data-sidebar] { border-image: linear-gradient(to bottom, transparent 60px, var(--color-edge) 60px) 1; }
   :root[data-chat-tabs-frame="advanced"] [data-sidebar] { border-image: linear-gradient(to bottom, transparent 54px, var(--color-edge) 54px) 1; }
-  /* Framed, the chat's rounded card is the sidebar's edge; a straight line beside its curve would be a second one. The
-     tabs frame keeps the line: it draws its own card's edge with it. */
-  :root:not([data-chat-tabs-frame]) [data-sidebar]:has(~ [data-window-card]) { border-right-width: 0; }
-  :root[data-chat-tabs-frame] [data-window-card] { border-bottom-left-radius: 0; }
   :root[data-skin="midnight"][data-chat-tabs-frame] { --color-frame: #0a1a24; }
   :root[data-skin="midnight"][data-chat-tabs-frame] :is([data-sidebar], [data-places-rail], [data-chathead-tabs]) { --color-panel: #0a1a24; }
   :root[data-chat-tabs-frame="simple"] [data-sidebar-top-row="simple"] { padding-top: 14px; }
   :root[data-chat-tabs-frame="simple"] [data-sidebar-top-row="simple"] [data-sidebar-top-buttons] button.size-9 { width: 32px; height: 32px; }
   [data-chathead-tabs] [data-chathead-row] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; height: 100%; }
-  [data-chathead-tabs] [data-chathead-identity] { grid-column: 2; justify-self: stretch; align-self: stretch; -webkit-app-region: drag !important; }
+  [data-chathead-tabs] [data-chathead-identity] { grid-column: 2; justify-self: stretch; align-self: stretch; }
   [data-chathead-tabs] [data-chathead-identity] > :not([data-thread-tabs], [data-chathead-status]) { display: none; }
   [data-chathead-tabs="advanced"] [data-chathead-identity] { margin-inline-start: 8px; }
   [data-chathead-tabs] [data-chathead-controls] { grid-column: 3; margin-inline-start: 8px; gap: 10px; }

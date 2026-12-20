@@ -5,7 +5,7 @@ import { useMenuMotion } from "./MenuMotion";
 import { useMenuPress } from "./menu-press";
 import { MENU_HEADING, MENU_SHEET } from "./menu-recipe";
 import { t } from "@/lib/i18n";
-import { effectivePlace, personPin, placeLabelKey, shownPlace, type Place } from "@/lib/place";
+import { effectivePlace, personPin, pinnedPlace, placeLabelKey, shownPlace, type Place } from "@/lib/place";
 import { placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat } from "@/lib/place-view";
 import { type Bot, type Task } from "@/state/store";
 import type { PlaceView } from "../../shared/place-view";
@@ -98,7 +98,7 @@ const DESCRIPTION: Record<PickablePlace, "computer.dest.cloudDesc" | "computer.d
 export function PlaceMark({ bot, task }: { bot: Pick<Bot, "computer" | "browser">; task?: Pick<Task, "surface" | "surfaceAuto"> | null }) {
   const config = useStoreSelector((s) => s.config);
   const saved = personPin(task);
-  if (!saved || bot.computer === "off" || saved === bot.computer) return null;
+  if (!saved || bot.computer === "off" || saved === pinnedPlace(bot.computer)) return null;
   const pin = shownPlace(saved, bot, config);
   const label = t("place.chipAria", { place: t(placeLabelKey(pin)) });
   return (

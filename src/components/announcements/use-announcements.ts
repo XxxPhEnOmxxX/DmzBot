@@ -51,7 +51,7 @@ export function useAnnouncements(now: () => number = Date.now): Announcements {
   const releases = useReleaseNotes(!branded);
   const items = announcementHistory({ facts, cards, feedUpdatedAt: announcementFeedUpdatedAt(), now: now(), releases });
   const record = config?.onboarding;
-  const person: PersonRecord = { record, desktopSeen: [], firstVersion: firstListedVersion(desktopAppVersion()) };
+  const person: PersonRecord = { record, firstVersion: firstListedVersion(desktopAppVersion()) };
   const ready = viewer !== null && config !== null;
   const writer: RecordWriter = { saved: config => dispatch({ type: "configStatus", config }) };
   return {

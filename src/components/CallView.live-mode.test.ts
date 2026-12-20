@@ -4,11 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, StoreProvider, type Bot } from "@/state/store";
 
-vi.mock("./DesktopCapabilities", () => ({
-  // capabilities still loading: a take-turns call cannot start yet
-  useDesktopCapabilities: () => ({ capabilities: null, ready: false }),
-}));
-
 import { CallButton, CallOverlay, CallTargetButton } from "./CallView";
 import { setCallMode } from "@/lib/call-mode";
 import { endCall, startCall } from "@/lib/call";
@@ -38,9 +33,9 @@ afterEach(() => {
 });
 
 describe("call modes", () => {
-  it("offers a Live call to one bot without on-device dictation or a configured voice", () => {
+  it("offers a Live call to one bot without dictation or a configured voice", () => {
     setCallMode("turns");
-    expect(render(createElement(CallButton, { bot }))).toContain('aria-label="Checking call availability"');
+    expect(render(createElement(CallButton, { bot }))).toContain('aria-label="Calls where you take turns need a secure page with a microphone"');
 
     setCallMode("live");
     const live = render(createElement(CallButton, { bot }));
@@ -53,7 +48,7 @@ describe("call modes", () => {
     const group = render(createElement(CallTargetButton, {
       targetId: "room", targetName: "Room", voices: [undefined], requireExplicitVoices: true, onStart: vi.fn(),
     }));
-    expect(group).toContain('aria-label="Checking call availability"');
+    expect(group).toContain('aria-label="Calls where you take turns need a secure page with a microphone"');
   });
 
   it("puts a call mode chevron next to a one-to-one call button, not a room's", () => {
@@ -67,7 +62,7 @@ describe("call modes", () => {
   });
 
   it("hangs up from the call button while this window is on a Live call", () => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     setCallMode("live");
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
     void startLiveCall({ botId: bot.id, threadId: bot.threadId });
@@ -77,7 +72,7 @@ describe("call modes", () => {
   });
 
   it("blocks other chats' call buttons while this window is on a Live call", () => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
     void startLiveCall({ botId: bot.id, threadId: bot.threadId });
     for (const mode of ["live", "turns"] as const) {
@@ -92,7 +87,7 @@ describe("call modes", () => {
   });
 
   it("says Live calls use the person's own OpenAI key, with a way to API keys, under the call button when the harness has none", async () => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     const track = { enabled: true, stop: vi.fn() };
     configureLiveMedia({
       getUserMedia: async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }) as unknown as MediaStream,
@@ -132,7 +127,7 @@ describe("call modes", () => {
   });
 
   it("leaves a Live call to the Live bar and shows the Take turns bar only for Take turns", async () => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
     void startLiveCall({ botId: bot.id, threadId: bot.threadId });
     expect(render(createElement(CallOverlay, { bot }))).toBe("");

@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Composer } from "../../src/components/Composer";
-import { DesktopCapabilitiesProvider } from "../../src/components/DesktopCapabilities";
 import { setLocale } from "../../src/lib/i18n";
 import { StoreProvider, useStore } from "../../src/state/store";
 import "../../src/styles.css";
@@ -85,5 +84,5 @@ function Fixture() {
   </main>;
 }
 const root = createRoot(document.getElementById("root")!);
-root.render(<StoreProvider><DesktopCapabilitiesProvider><Fixture /></DesktopCapabilitiesProvider></StoreProvider>);
+root.render(<StoreProvider><Fixture /></StoreProvider>);
 if (import.meta.hot) import.meta.hot.dispose(() => root.unmount());

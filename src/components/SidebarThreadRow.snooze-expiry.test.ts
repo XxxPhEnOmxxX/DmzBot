@@ -14,7 +14,6 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 import { useSnoozeExpiry, visibleSidebarThreads } from "./SidebarThreadRow";
 import { BotThreadList, botRowProps } from "./Sidebar";
 import { initialState, type Bot } from "@/state/store";
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 
 type Row = { threadId: string; title: string; snoozedUntil?: number };
 type Scheduled = { at: number; fire: () => void };

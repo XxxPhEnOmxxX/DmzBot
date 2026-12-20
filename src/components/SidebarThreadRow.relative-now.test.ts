@@ -14,7 +14,6 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 import { useRelativeNow } from "./SidebarThreadRow";
 import { BotThreadList, botRowProps } from "./Sidebar";
 import { initialState, type Bot } from "@/state/store";
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 
 type Interval = { delay: number; fire: () => void; cleared: boolean };
 const intervals: Interval[] = [];

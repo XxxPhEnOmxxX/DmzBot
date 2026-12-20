@@ -3671,6 +3671,34 @@ Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a t
 - `use-composer-dictation.ts`: fica o lado da leva (c): os ditados da web só terminam com `code` 1 e sem os motivos do app desktop (`speech-not-authorized` etc.), que caíam no mesmo `composer.dictation.failed`.
 - `LiveCallBar.render.test.ts`: fica o caso web; o par `refused`/`allowed` da main injetava `capabilities` e `pageMicrophone`, que a leva retirou.
 
+### 7-C1b, leva 4, etapa (d): moldura de janela, ponte e sobras (20/12)
+
+Branch `dev/2026-12-14-26-p7c1b5` (base 368da75af6). Commits: `1b0b1ee65b` (App e barra lateral), `d688a186c7` (vermelho) e `9a11f52fd1` (rascunho do Works on e pasta), `f1f2f83765` (DesktopCapabilities, lib/desktop, ponte), `9c75710262` (CSS), `82f3ddaab7` (native-view-overlay), `2dd0685fda` (vermelho) e `868659d294` (computador da rotina), `24fcc0d44c` (vermelho) e `c4acb971ed` (manter VM ativa), mais o commit da catraca e deste ledger.
+
+**Saiu do código, por arquivo**
+- `App.tsx`: barra da moldura, `framed`/`bg-frame`, `WindowDragStrip`, o `span` invisível `data-drawer-button-no-drag` (só existia para o arrasto) e o provider. Os dois `div className="contents"` ficam (DOM da web).
+- `Sidebar.tsx`: `lights`, `data-traffic-light-space`, linha "corner" do Simples, estilos de arrasto, `MAC_TRAFFIC_LIGHT_CENTER_Y`. `SidebarSimpleTop`: `sidebarCorner`, `SIMPLE_CORNER_BUTTON`, prop `corner`. `SidebarTiles`: `tilesClearCorner`, `useBesideCorner`, `data-beside-corner`. `SidebarRailTop`, `SidebarResizeHandle`, `SidebarNewChatPanel`: prop `style`. `NotificationsPanel`: prop `bar` do sino.
+- `AccessSection`: `DraftWorksOn` marca o cartão por `shownPlace` (bot salvo em local/vm: Browser ou Off, sem regravar), entrada `local` de `placeFacts`, `canPick`/`pick` da pasta (a web já mostrava o campo de texto com Save). `bot-panel/pages.tsx`: idem. `lib/local-computer`: os dois tocos e `instanceSupportsLocalComputer` (sem leitor). `WorksOnGrid`/`usePlaceSeat`: parâmetro `capabilities`.
+- Consumidores (`CallView`, `ComposerPlusMenu`, `GroupCallView`, `SettingsPage`, `use-composer-dictation`): `browserCapabilities()` no render; `ready` era sempre verdadeiro. `ComputerPanel`: espera por `ready`. `NoEngines`: faixa de arrasto. `glass-popup`: `glassPopupTopInset` (sempre 24) e `GLASS_POPUP_CHROME_TOP`. `types/ogb.d.ts`: `windowChrome`, `windowFrame`, `homeDir`, `getCapabilities`, `onCapabilitiesChanged`, `windowControls`, `pickFolder`. Prévias: provider (e a ponte `getCapabilities`/`platform` da `call-bar-preview`).
+- `styles.css`: bloco "Window drag regions", `-webkit-app-region` da faixa de abas, linha "corner", as duas regras de `data-window-card`. `CommandAllowlistDialog`: `no-drag` inline.
+- `data-native-view-overlay` em `Select`, `Sidebar`, `SidebarNewChatPanel`.
+- Rotina: o seletor oferece só o ajuste do bot, Cloud desktop e Browser; rotina salva em local/vm aparece como Browser, ou "Off" (opção extra só nesse caso, chave `place.off` já existente) sem navegador. O mesmo nos detalhes do calendário. Bot em `vm` sem computador próprio da rotina deixa de dizer "private desktop". O servidor roda essas rotinas sem computador, com aviso ao modelo, e com o navegador quando ligado (`resolveSurface` + `retiredPlace` em `server/index.ts`); `shared/routines.ts` intacto.
+- Manter a VM local ativa: nenhum código do servidor lê `keepDesktopRunning`; saíram componente, teste, chave `localVm` do patch e o campo no `Bot` do cliente. O tipo em `phone-protocol/wire.ts` fica.
+
+**Arquivos apagados:** `DesktopCapabilities.tsx`, `WindowFrameBar.tsx`/`.test`, `FrameBarPinnedPages.tsx`/`.test`, `WindowCaptionButtons.tsx`, `KeepDesktopRunning.tsx`/`.test`, `window-drag-regions.test`, `lib/desktop.ts`/`.test`, `lib/short-path.ts`/`.test` (só encurtava por `homeDir`). As páginas fixadas continuam no rodapé da barra lateral; a lista na barra da moldura nunca apareceu na web.
+
+**Casos de teste removidos ou reescritos (só desktop)**
+- `WindowFrameBar.test` (10), `FrameBarPinnedPages.test` (5), `window-drag-regions.test` (todos), `desktop.test` (3; o ditado fica em `browser-capabilities.test`), `KeepDesktopRunning.test` (2), `short-path.test` (3).
+- `Sidebar.header.test`: os casos mac/win/moldura viraram três casos web, sem mock de capacidades.
+- `browser-capabilities.test`: o caso do provider. `local-computer.test`: os dois casos das funções apagadas. `CallView.composer`: página de servidor nos apps. `CallView.journeys`: os casos de app viraram casos de navegador. `BotSettingsDialog.simple`: seletor nativo de pasta. `AccessSection.test`: "leaves This computer out..." trocado pelos quatro de local/vm (três casos deste arquivo já falhavam na base desde a etapa (c)).
+- Cerca de 130 arquivos: saiu o mock de `DesktopCapabilities`; os que precisavam de ditado passam a simular `browserCanRecord`.
+
+**Chaves sem leitor (para o 7-C4):** `call.turns.{checking,checkingReason}`, `computer.{problem.localAiCannot,unavailableLocal}`, `routines.runsOn.botVm`, `botAccess.keepDesktop.{title,description}`, `botAccess.folder.{choose,clear,private}`, `webPanels.bar.label`, `window.{minimize,maximize,restore,close}`.
+
+**Catracas:** `no-desktop-ratchet` `BRIDGE_READERS` em {0,0}, e o teste aceita. `update-runner.test.ts` falha em 2 casos nesta VM (roda como root; arquivo e `deploy/` não tocados).
+
+**Fica:** `window.ogb` no tipo `ogb.d.ts` com o que ainda está declarado e nas prévias/testes que o simulam; token `--color-frame` e `var(--rail-beside)` (sem quem o defina na web).
+
 ## Cartões de Ajustes (20/12; branch `dev/2026-12-14-26-p4b11e`, depois do #184)
 
 Desde o #184, o servidor oferece o único cartão (`ai-sign-in`) e nunca sabe se um ajuste está ligado. Saíram `cardElsewhere` (a resposta que mandava ao app desktop), a dependência `cards` de `app-settings/host.ts` (constante nos dois membros), o ramo de cartão que não é ação em `cardShownStatus` e a marca `action`. O caminho vivo segue provado por `cards.test.ts` (a linha do cartão e o texto fixo que o bot recebe, sem mudança). `cardNotInRoom` fica como está.
@@ -3714,13 +3742,48 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 - **`AccessSection.test`:** os três casos esperavam o cartão "This computer".
 - **`room-authorship.e2e`:** 5/5 na VM; a (c) não toca no caminho. Falha do CI tratada como instável.
 
+## retiredPlace, parte da interface na barra lateral (20/12, desenho da exec-passo-7)
+
+`Sidebar.tsx` deixa de abrir o aviso do Auto neste computador ao atualizar as permissões de uma conversa: só despacha `refreshTaskPermissions`. Saem `permissionRefresh`, o import e o uso de `LocalComputerAutoWarning`; o componente e os campos de tipo ficam para a exec-passo-7. **Ordem:** `server/routes/tasks.ts:324` ainda exige `acknowledgeLocalAuto` quando o bot está salvo em `local` e a cópia é para Auto; até o `retiredPlace` do servidor entrar, esse caso responde 400.
+
 - 7-C2c, servidor (20/12): saem `GET/DELETE /api/auth/sessions`, `list`/`removeDevice`/`PublicSession` e o argumento de sessões dos assentos (que somava zero pessoas); o `scripts/verify-websocket-feed.ts`, quebrado em modo servidor, sai e a receita aponta para `event-socket.e2e.test.ts`. Sem a rota: quem não entrou segue com 401; quem entrou recebe 403 `route_undeclared`. `/api/seats` fica sem consumidor na interface (relatório final). **Só entra depois do #191**: até o cliente sair da main, `route-permission-ratchet` reprova.
+
+## (d): o interruptor "manter a área de trabalho ativa" não tinha efeito na web (20/12)
+
+Ele gravava `bot.localVm.keepDesktopRunning`, que só servia para o temporizador de ociosidade da VM local. O servidor perdeu a VM local no commit `7bf9e5ba97` (ancestral desta branch), que apagou o campo do esquema em `server/local-vm-settings.ts`. Prova: `git grep keepDesktopRunning -- server shared` não devolve nada; o único resto é o tipo em `packages/phone-protocol/src/wire.ts`.
+
+## Falhas da main na VM, para o relatório (20/12)
+
+`src/components/HtmlFilePreview.dom.test.ts` (prévia de PDF, 1 caso) e `src/components/SettingsModal.keys.dom.test.ts` (busca que leva à linha, 2 casos) falham 3 de 3 vezes na VM, também na ponta do #189 (`6fcfdbe399`). Não vêm da etapa (d).
+
 - retiredPlace, cliente parte 2 (20/12, main 58a6c8ed8d junta): `ComputerPanel` e `ComputerTab` perdem o ramo do aviso (o painel já não oferece VM nem este computador) e saem os campos de tipo de `acknowledgeLocalAuto`. Ficam para o (d) da leva 4: o trecho do `Sidebar`, o campo da ação `refreshTaskPermissions` que ele preenche e o componente `LocalComputerAutoWarning`.
 - retiredPlace (20/12, CI do #192): só o Off escolhido pela pessoa vence uma conversa fixada; um pin em `vm`/`local` é um pin no navegador e, com ele desligado, cai na nota que já existe de pin no navegador (ajusta a §9 do desenho).
 
 
 ## Falha do Custom: corrigida (20/12; branch `dev/2026-12-14-26-custom-guarda`, sem push)
 `app_settings set bots.approvalModes` age com o principal sintético, que pode sair de Custom; a guarda olhava só o nível do bot, e o Desfazer levava as conversas ao nível antigo do bot. Agora recusa com conversa em Custom; o Desfazer devolve cada conversa (`restoreThreadMode` em `registry.ts`) e fica obsoleto se a pessoa mudou uma conversa depois. Decisão: `decisions.md#custom-nao-sai-por-pedido-ao-bot`. Prova: `server/identity/custom-thread-by-chat.e2e.test.ts` (3 casos).
+
+## Fecho da etapa (d), depois do #192 (20/12)
+
+- **`acknowledgeLocalAuto`:** restava só o campo no tipo de `refreshTaskPermissions` (`store.tsx`); o corpo já não o mandava.
+- **`LocalComputerAutoWarning`:** apagado. Prova: depois do #192 o nome só aparecia na própria definição; `scripts/testing/local-auto-removed-ratchet.test.ts` cobre os dois nomes em `src/`. Chaves órfãs para o 7-C4: `permissions.localAuto.title` e `permissions.localAuto.body`.
+- **Pin em `vm`/`local`:** `effectivePlace` e `personPin` (`src/lib/place.ts`) leem como `browser`, com o navegador ligado ou não, como `server/surface.ts`. Sem texto novo; o dado salvo fica.
+- **Comparação com o lugar do bot:** `PlaceMark` e a nota do pin no Simples comparam o pin com `pinnedPlace(bot.computer)`; sem isso, bot e conversa salvos em `vm` apareciam como lugares diferentes.
+- **Gates:** typecheck, lint, i18n e prévias 42/0; 3 174 testes dependentes de `place.ts` e as catracas passam; falham só os 3 casos já anotados da main na VM.
+
+## 7-C1d fim (20/12; branch `dev/2026-12-14-26-p7c1d-fim`, empilhada na `p7c1b5` `34c52c08ca`, sem push)
+
+- **Testes antes do código.** O dublê do ouvinte das chamadas deixa de morar em `window.ogb`. As asserções vazias de `ConnectorCard.refusal` e `GrokBuildSignIn.interaction` viraram espião de `window.open`; conferidas em vermelho com quebra temporária (abrir o link na recusa 409; abrir a página no Grok Build), depois revertida. Os mocks que só simulavam a ponte saíram (casos só de desktop apagados: `PublishedPageCard`, `use-presence`). 70 arquivos tocados verdes no código antigo, salvo os 2 casos de `SettingsModal.keys.dom` (falha conhecida na VM).
+- **Saiu:** `onOpenWindow` (`LocalAppCard`, `LocalAppView`), `SeenRecord.desktop`, `RememberOptions.desktop`, `IPC_KEY_REJECTED`, os tipos de pasta de skill em `shared/skill-import.ts`, `src/types/ogb.d.ts` e `src/types/desktop-bridge.d.ts` (exclusão aprovada). O botão "Save folder" fica.
+- **Tipos em uso** em `src/types/app.ts`: `__APP_VERSION__` e `DesktopCapabilities` (globais, sem mudar consumidor), `ServerInstall`, `CloudColor`, `CloudSwatch`, `PlaceReach` (este não constava do desenho). `LocalComputerAutoWarning` e quem o lê não foram tocados.
+- **Catraca (e):** proibição total em `src` sem testes, com `.d.ts` e prévias; exceção `friendly-activity.ts` (nome de servidor MCP). Conferida em vermelho com um `window.ogb` temporário num tipo.
+- **Receita** `docs/verification/onboarding.md`: o dublê `window.ogb.organization` deixa de ser receita.
+- **Chave sem leitor** (para o 7-C4): `localApps.card.openWindow`.
+- **Fora, visto:** `PersonRecord.desktopSeen` (`announcement-history.ts`) também é sempre vazio; `ctx.desktop` e `scripts/testing/{threads,call-bar}-preview` ficam como estavam.
+- **Provas:** `pnpm typecheck` 0 (web, servidor, phone-protocol), `oxlint src shared scripts/testing` limpo, `i18n:check` ok, catracas e testes dos arquivos tocados (37 arquivos, 215 casos) verdes.
+- **`desktopSeen` e `RecordWriter.desktop` (aceitos à parte):** dois restos da ponte nos anúncios, sempre vazios na web (a fonte saiu em `889717064c`). Testes antes, pelo caminho vivo (`record.hintsSeen` não acende o ponto; abrir grava por `saved`). Saiu o dublê `desktop.seen` do caso "on a page of one's own" e a asserção dele: só provava a chamada à ponte, que não existe no navegador.
+- **Reempilhada sobre a `p7c1b5` `a35d5d270c` (20/12):** rebase local; o único conflito foi este ledger. Saem as órfãs `permissions.localAuto.title`, `permissions.localAuto.body` e `localApps.card.openWindow` (`en`, `pt-br` e hashes).
+
 
 ## 7-C4, catálogo (20/12, exec-p7c4) — PAUSADA a pedido do usuário
 
@@ -3822,3 +3885,10 @@ Provas finais (depois de `c9133bad89`): os sete guardas, `src/locales`, `src/com
 Antes da junção do #193: `src/components` em três partes (7177 casos; 1 falha no `DeviceSignIn`, corrigida; `pdf-viewer.dom.test.ts` não carrega neste worktree, "Denied ID" do Vite para o `pdfjs-dist` atrás do link `node_modules`), `src/state`, `src/identity` e os testes que citavam texto antigo: só o `store.test` falhou, corrigido.
 
 Junção `544a1fdf2f` (origin/main `c333786097`, #192 `retiredPlace`): na recusa do Custom ficou o texto curto; a recusa do "Approve for me" no desktop próprio saiu com a main. Depois dela: recontagem a 0, cT 0, b 0; os sete guardas, `src/locales`, `src/components/settings`, app-settings, rotas e e2e de preferências, `agents-catalog-wire`, `custom-thread-by-chat.e2e`, `src/state`, `src/lib` e `DeviceSignIn`: 5727 verdes e 2 falhas (os dois casos do `SettingsModal.keys.dom.test.ts`), 497 de 499 arquivos; locales válidos (10070); lint limpo; tc 0.
+
+
+## #195: junção com o #194 e CI (20/12)
+
+- **Merge com o #194:** conflito só em `routine-display.test.ts`; fica o texto de servidor do #194 (`DmzBot`) e o lugar mostrado do (d) para `vm`/`local`. `routines.runsOn.botVm` fica órfã (junto de `permissions.localAuto.title` e `.body`, para o fim do 7-C1d).
+- **CI, shard 12/12:** `theme/hooks.test` pedia `data-look="window"`, o cartão da janela emoldurada do desktop que o (d) tirou e que a web nunca aplicava. O gancho saiu de `THEME_HOOKS` e do exemplo do guia (`shared/theme.ts`).
+- **Sobre a `p7c1b5` `30715a1659` (#195, com o #194):** junções locais; conflitos no ledger, em `routine-display.test.ts` (um bot salvo em `vm` responde "DmzBot", como a fonte junta) e nas duas exclusões do #194 (`cloud-extra.ts`, `CompanyModels.test.ts`), com o `CloudSwatch` sem leitor saindo de `app.ts`. Sai também a órfã `routines.runsOn.botVm`.

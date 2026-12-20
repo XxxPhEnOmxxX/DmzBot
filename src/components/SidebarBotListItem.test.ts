@@ -4,9 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { formatTime, initialState, type Bot } from "@/state/store";
 
-vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({}),
-}));
 // Advanced mode's rows: Simple mode keeps one conversation per bot, so its rows have no thread controls.
 vi.mock("@/lib/interface-mode", async (original) => ({
   ...await original<typeof import("@/lib/interface-mode")>(),
@@ -328,7 +325,7 @@ describe("BotListItem", () => {
   it("marks the bot this window is on a Live call with by a green phone badge", () => {
     expect(renderRow(bot())).not.toContain('data-testid="live-call-badge"');
 
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
     void startLiveCall({ botId: "atlas", threadId: "thread-atlas" });
 

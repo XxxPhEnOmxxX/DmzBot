@@ -1,5 +1,5 @@
 import type { LocaleKey } from "@/locales";
-import type { PlaceReach } from "../types/desktop-bridge";
+import type { PlaceReach } from "../types/app";
 import { productName } from "./brand";
 import type { Device } from "./devices";
 import { t } from "./i18n";

@@ -6,7 +6,6 @@ import { initialState, type AppState, type Bot } from "@/state/store";
 import { forgetSidebarCollapsedFoldersForTests, forgetSidebarShowAllForTests, SIDEBAR_COLLAPSED_FOLDERS_KEY } from "@/lib/sidebar-preferences";
 import { forgetHandledRevealForTests } from "./sidebar-folder-reveal";
 
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => true }));
 
 const { BotThreadList, botRowProps } = await import("./Sidebar");

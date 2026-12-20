@@ -25,7 +25,6 @@ const server = { status: "server", me: { person: { id: "u1", email: "bia@acme.te
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn(), track: vi.fn() }));
-vi.mock("../DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { host: { platform: "darwin" } } }), windowFramed: () => false }));
 vi.mock("../SettingsPrimitives", async (importOriginal) => {
   const original = await importOriginal<typeof import("../SettingsPrimitives")>();
   return { ...original, Switch: (props: ComponentProps<typeof Switch>) => { fixture.switches.push(props as never); return createElement(original.Switch, props); } };
@@ -37,9 +36,6 @@ import { profileMenuItems } from "../SidebarProfileMenu";
 
 beforeAll(() => preloadSettingsPages());
 
-const COMPANION = { state: () => new Promise(() => {}) };
-const desktopHere = (extra: Record<string, unknown> = {}) => ({ ogb: { platform: "darwin", companion: COMPANION, environments: { state: () => new Promise(() => {}) }, ...extra } });
-
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.section = "overview";
@@ -47,7 +43,7 @@ beforeEach(() => {
   fixture.admin = true;
   fixture.config = {};
   fixture.switches = [];
-  vi.stubGlobal("window", desktopHere());
+  vi.stubGlobal("window", {});
   vi.stubGlobal("document", { documentElement: { dataset: {} } });
   vi.stubGlobal("location", { host: "studio.example.com" });
   setLocale("en");

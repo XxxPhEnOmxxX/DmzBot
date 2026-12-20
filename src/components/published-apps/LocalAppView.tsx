@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppWindowMac, Check, ChevronDown, Loader2, MessageSquare, MoreHorizontal } from "lucide-react";
+import { Check, ChevronDown, Loader2, MessageSquare, MoreHorizontal } from "lucide-react";
 
 import type { AppDocument } from "../../../shared/app";
 import type { LocalApp } from "../../../shared/local-apps";
@@ -44,13 +44,12 @@ function VersionMenu({ app }: { app: LocalApp }) {
 type Loaded = { key: string; doc: AppDocument } | { key: string; failed: true };
 
 /** One saved app filling the content area: the same frame, policy and bridge as the page in its chat, under a slim header. */
-export function LocalAppView({ id, botOf, onBack, onGoToChat, onOpenWindow }: {
+export function LocalAppView({ id, botOf, onBack, onGoToChat }: {
   id: string;
   botOf?: (botId: string) => Bot | undefined;
   /** Absent in the app's own window, which has nothing to go back to. */
   onBack?: () => void;
   onGoToChat?: (app: LocalApp) => (() => void) | undefined;
-  onOpenWindow?: () => void;
 }) {
   const { apps, status } = useLocalApps();
   const app = apps?.find((one) => one.id === id);
@@ -120,10 +119,6 @@ export function LocalAppView({ id, botOf, onBack, onGoToChat, onOpenWindow }: {
               </button>
             )}
             {!goToChat && !app.chat && !app.sample && <span className="sr-only">{t("localApps.view.chatGone")}</span>}
-            {onOpenWindow && (
-              <button type="button" className="ui-icon-button hover:bg-ink/[0.06] hover:text-ink" onClick={onOpenWindow}
-                aria-label={t("localApps.card.openWindow")} title={t("localApps.card.openWindow")}><AppWindowMac size={16} /></button>
-            )}
             {installOne && (
               <SidebarPopoverMenu items={installItems(installOne)} ariaLabel={t("localApps.card.more", { name: app.name })} placement="below" align="end"
                 triggerTitle={t("localApps.card.more", { name: app.name })} triggerClassName="ui-icon-button hover:bg-ink/[0.06] hover:text-ink aria-expanded:bg-ink/[0.06]"

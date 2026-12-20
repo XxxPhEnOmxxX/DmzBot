@@ -70,8 +70,7 @@ it("uses the verified install response instead of relying on another status requ
   expect(host.textContent).toContain("Installation verified. Sign in if requested.");
 });
 
-it("never opens a local terminal to install on a paired remote server", () => {
-  vi.stubGlobal("window", Object.assign(window, { ogb: { platform: "win32", remoteClient: { active: true } } }));
+it("never opens a local terminal to install in a browser", () => {
   mount(createElement(EngineSetup, { instance: engine }));
   expect(host.textContent).not.toContain("Open install in Terminal");
   expect(host.textContent).toContain("fixture-install");

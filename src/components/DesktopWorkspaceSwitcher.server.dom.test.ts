@@ -9,7 +9,7 @@ import { DesktopWorkspaceSwitcher } from "./DesktopWorkspaceSwitcher";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root | null = null;
-beforeEach(() => { setLocale("en"); delete (window as { ogb?: unknown }).ogb; host = document.createElement("div"); document.body.append(host); });
+beforeEach(() => { setLocale("en"); host = document.createElement("div"); document.body.append(host); });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); });
 const mount = async (props: Parameters<typeof DesktopWorkspaceSwitcher>[0]) => {
   root = createRoot(host);

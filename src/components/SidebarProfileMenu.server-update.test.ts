@@ -39,12 +39,11 @@ async function checkedRow(page: object) {
 beforeEach(() => { f.check = npmServer; });
 afterEach(() => vi.unstubAllGlobals());
 
-it("keeps today's row in a browser on that server and in the app on this computer", async () => {
+it("keeps today's row in a browser on that server", async () => {
   const today = {
     label: "Version 0.1.127 available (release notes)",
     subtitle: "Update with: npm install -g dmzbot@latest, then restart the app",
     attention: true,
   };
   expect(await checkedRow({ location: { host: "bots.example.test" } })).toEqual(today);
-  expect(await checkedRow({ ogb: { app: { version: "0.1.127", ownPage: true } }, location: { host: "127.0.0.1:8799" } })).toEqual(today);
 });

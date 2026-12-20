@@ -31,10 +31,9 @@ function render(message: Message, state = app()) {
     createElement(PublishedPageCard, { message }))));
   return { container, root };
 }
-const desktop = (bridge: Record<string, unknown> = {}) => { (window as { ogb?: unknown }).ogb = { platform: "darwin", ...bridge }; };
 const buttons = (container: HTMLElement) => [...container.querySelectorAll("button")];
 
-afterEach(() => { vi.clearAllMocks(); delete (window as { ogb?: unknown }).ogb; });
+afterEach(() => { vi.clearAllMocks(); });
 
 describe("a published page's card", () => {
   it("warns when an upload is uncertain and still lets the person unpublish it", async () => {
@@ -60,18 +59,6 @@ describe("a published page's card", () => {
       expect(api).not.toHaveBeenCalled();
       buttons(container)[2]!.click();
       await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/published-pages/abcdefghijklmnopqrstuvwxyz/unpublish", { method: "POST", body: "{}" }));
-    } finally { root.unmount(); }
-  });
-
-  it("in the desktop app, Open and the link open the system browser, and never send anything", () => {
-    desktop();
-    const { container, root } = render(live);
-    try {
-      buttons(container)[1]!.click();
-      container.querySelector("a")!.click();
-      expect(openExternalLink.mock.calls).toEqual([[URL], [URL]]);
-      expect(dispatch).not.toHaveBeenCalled();
-      expect(api).not.toHaveBeenCalled();
     } finally { root.unmount(); }
   });
 

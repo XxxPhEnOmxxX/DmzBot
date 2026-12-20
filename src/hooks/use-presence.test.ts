@@ -40,7 +40,7 @@ function rerender(state: AppState, dispatch: (action: Action) => void) {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 type Listener = { scope: "window" | "document"; name: string; fn: (event?: unknown) => void; options?: unknown };
-function stubDom(options: { visibilityState?: "visible" | "hidden"; ogb?: unknown } = {}) {
+function stubDom(options: { visibilityState?: "visible" | "hidden" } = {}) {
   const added: Listener[] = [];
   const removed: Listener[] = [];
   const target = (scope: Listener["scope"]) => ({
@@ -48,7 +48,7 @@ function stubDom(options: { visibilityState?: "visible" | "hidden"; ogb?: unknow
     removeEventListener: (name: string, fn: (event?: unknown) => void) => { removed.push({ scope, name, fn }); },
   });
   const doc = { ...target("document"), visibilityState: options.visibilityState ?? "visible" };
-  vi.stubGlobal("window", { ogb: options.ogb, ...target("window") });
+  vi.stubGlobal("window", { ...target("window") });
   vi.stubGlobal("document", doc);
   const fire = (name: string, event?: unknown) => { for (const listener of added.filter((entry) => entry.name === name)) listener.fn(event); };
   return { added, removed, doc, fire };
@@ -254,13 +254,5 @@ describe("usePresence", () => {
     for (const cleanup of cleanups) if (typeof cleanup === "function") cleanup();
     const pairs = (listeners: Listener[]) => listeners.map(({ scope, name, fn }) => [`${scope}:${name}`, fn] as const).sort(([a], [b]) => a.localeCompare(b));
     expect(pairs(dom.removed)).toEqual(pairs(dom.added));
-  });
-
-  it("pings in companion client mode too, where the companion lets the route through", async () => {
-    stubDom({ ogb: { remoteClient: { active: true } } });
-    fixture.api.mockResolvedValue({ ok: true, returned: false });
-    render(loaded, vi.fn());
-    await flush();
-    expect(fixture.api).toHaveBeenCalledWith("/api/presence/active", expect.objectContaining({ method: "POST" }));
   });
 });

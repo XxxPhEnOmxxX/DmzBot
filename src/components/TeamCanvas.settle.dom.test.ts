@@ -37,10 +37,6 @@ vi.mock("@/state/store", async (original) => {
 });
 vi.mock("@/state/api", async (original) => ({ ...await original<object>(), api: fakeApi }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
-vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false } } }),
-  useCaptionChrome: () => ({}),
-}));
 
 const { initialState } = await import("@/state/store");
 const { TeamMapPage } = await import("./TeamMapPage");

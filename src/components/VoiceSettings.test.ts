@@ -8,18 +8,7 @@ const fixture = vi.hoisted(() => ({
   api: vi.fn(),
   advanced: true,
   config: { tts: { configured: true, provider: "elevenlabs", voice: "" } } as Record<string, unknown>,
-  platform: null as "win32" | "linux" | null,
 }));
-vi.mock("./DesktopCapabilities", async (importOriginal) => {
-  const real = await importOriginal<typeof import("./DesktopCapabilities")>();
-  return {
-    ...real,
-    useDesktopCapabilities: () => {
-      const detected = real.useDesktopCapabilities();
-      return fixture.platform ? { ...detected, capabilities: { ...detected.capabilities, host: { ...detected.capabilities.host, platform: fixture.platform } } } : detected;
-    },
-  };
-});
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: fixture.api,
@@ -46,7 +35,6 @@ let root: Root;
 beforeEach(() => {
   fixture.config = { tts: { configured: true, provider: "elevenlabs", voice: "" } };
   fixture.advanced = true;
-  fixture.platform = null;
   document.documentElement.dataset.reducedMotion = "true";
   host = document.createElement("div");
   document.body.append(host);
@@ -125,8 +113,7 @@ describe("VoiceSettings", () => {
     ]);
   });
 
-  it("keeps built-in voices off on Linux, saying where they exist", async () => {
-    fixture.platform = "linux";
+  it("keeps built-in voices off in a browser, saying where they exist", async () => {
     fixture.config = { tts: { configured: true, provider: "system", voice: "" } };
     fixture.api.mockResolvedValue({ voices: [] });
     await render(bot("pepper"), vi.fn());
@@ -136,7 +123,6 @@ describe("VoiceSettings", () => {
     expect(builtIn?.title).toBe("Built-in voices are available only on macOS and Windows");
   });
 });
-
 
 it("offers the Fish Audio models, with no synthesis knobs", async () => {
   fixture.config = { tts: { configured: true, provider: "fish", voice: "fish-1" } };
@@ -154,7 +140,6 @@ it("offers the Fish Audio models, with no synthesis knobs", async () => {
   expect(host.querySelector('input[name="topP"]')).toBeNull();
 });
 
-
 it("keeps a new per-bot speed in Advanced mode, showing Simple mode one already set", async () => {
   fixture.advanced = false;
   fixture.api.mockResolvedValue({ voices: [] });
@@ -163,7 +148,6 @@ it("keeps a new per-bot speed in Advanced mode, showing Simple mode one already 
   await render({ ...bot("pepper"), voicePlaybackRate: 1.5 }, vi.fn());
   expect(host.querySelector<HTMLSelectElement>("[data-bot-voice-playback-rate] select")?.value).toBe("1.5");
 });
-
 
 describe("Cartesia voice settings", () => {
   it("saves Cartesia's key in its own field and picks an owned voice", async () => {
@@ -231,7 +215,6 @@ describe("OpenAI voice settings", () => {
   });
 });
 
-
 describe("DeepSeek voice settings", () => {
   const deepseekRadio = () => [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((radio) => radio.textContent === "DeepSeek")!;
   const STELLA_TIDE = { voices: [{ id: "stella", label: "Stella (female)" }, { id: "tide", label: "Tide (male)" }] };
@@ -275,7 +258,6 @@ describe("DeepSeek voice settings", () => {
     expect(host.querySelector('input[type="password"]')).toBeNull();
   });
 });
-
 
 it("sets the default voice even when the provider broadcast arrives before the save response", async () => {
   let resolve!: (v: unknown) => void;

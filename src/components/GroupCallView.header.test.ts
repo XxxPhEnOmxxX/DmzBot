@@ -4,17 +4,15 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
 
 const fixture = vi.hoisted(() => {
-  vi.stubGlobal("window", { ogb: { speechStart: () => {} } });
+  vi.stubGlobal("window", {});
   return { advanced: true };
 });
+// Node and happy-dom have no secure context or microphone, so stand in for a page that may record.
+vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => true }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, config: { tts: { configured: true, ready: true } } }, dispatch: vi.fn() }) };
 });
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { host: { platform: "darwin" }, dictation: { available: true } }, ready: true }),
-}));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
 
 const { GroupCallButton, RoomHeaderCallButton } = await import("./GroupCallView");

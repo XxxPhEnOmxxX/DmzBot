@@ -634,18 +634,11 @@ describe("#Title thread links in markdown", () => {
 describe("a Use my Mac link in an older bot message", () => {
   const text = "To let me use your apps, press [Use my Mac](dmzbot://use-my-computer).";
 
-  it("is plain text everywhere, even in this app with an older Cloud's bridge: this computer is lent by itself", () => {
-    const offer = vi.fn(async () => {});
-    window.ogb = { platform: "darwin", cloudLending: { open: async () => {}, offer } } as unknown as typeof window.ogb;
-    try {
-      const markup = renderToStaticMarkup(createElement(ChatMarkdown, { text }));
-      expect(markup).toContain(">Use my Mac<");
-      expect(markup).not.toContain("<button");
-      expect(markup).not.toContain('href="dmzbot://');
-      expect(offer).not.toHaveBeenCalled();
-    } finally {
-      delete window.ogb;
-    }
+  it("is plain text: this computer is lent by itself", () => {
+    const markup = renderToStaticMarkup(createElement(ChatMarkdown, { text }));
+    expect(markup).toContain(">Use my Mac<");
+    expect(markup).not.toContain("<button");
+    expect(markup).not.toContain('href="dmzbot://');
     expect(chatUrlTransform("dmzbot://use-my-computer")).toBe("dmzbot://use-my-computer");
   });
 });

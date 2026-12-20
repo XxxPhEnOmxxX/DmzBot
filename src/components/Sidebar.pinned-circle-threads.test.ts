@@ -18,9 +18,6 @@ vi.mock("@/lib/thread-preferences", async (original) => ({
   ...await original<typeof import("@/lib/thread-preferences")>(),
   useShowThreads: () => threads.show,
 }));
-vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({}),
-}));
 
 import { BotListItem, botRowProps, PinnedBotCircle, PinnedCircleThreadPanel, PinnedCircleThreadSection } from "./Sidebar";
 import { PinnedBotRoster } from "./PinnedCircleThreads";

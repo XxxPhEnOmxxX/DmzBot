@@ -1,15 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { effectivePlace, isComputerPlace, placeLabelKey, liveScreenPlace, shownPlace, toolPlace } from "./place";
+import { effectivePlace, isComputerPlace, personPin, placeLabelKey, liveScreenPlace, shownPlace, toolPlace } from "./place";
 import { toolSurfaceKind } from "../../shared/tool-surface";
 
 describe("where a conversation works", () => {
   it("lets the conversation's pin win over the bot's Works on, except Off", () => {
     expect(effectivePlace({ computer: "cloud" }, { surface: "browser" })).toBe("browser");
-    expect(effectivePlace({ computer: undefined }, { surface: "vm" })).toBe("vm");
-    expect(effectivePlace({ computer: "browser" }, { surface: "local" })).toBe("local");
     expect(effectivePlace({ computer: "off" }, { surface: "browser" })).toBe("off");
     expect(effectivePlace({ computer: "cloud" }, null)).toBe("cloud");
     expect(effectivePlace({ computer: undefined }, undefined)).toBe("auto");
+  });
+
+  it("reads an old pin on a VM or this computer as a browser pin, as the server does", () => {
+    for (const surface of ["vm", "local"] as const) {
+      expect(effectivePlace({ computer: "cloud" }, { surface })).toBe("browser");
+      expect(effectivePlace({ computer: "off" }, { surface })).toBe("off");
+      expect(personPin({ surface })).toBe("browser");
+      expect(personPin({ surface, surfaceAuto: true })).toBeUndefined();
+    }
   });
 
   it("names places with one label key each", () => {

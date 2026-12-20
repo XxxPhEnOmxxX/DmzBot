@@ -16,8 +16,6 @@ import {
 import { TeamSettingsRows } from "@/components/TeamSettingsDialog";
 import { TeamMenuItems } from "@/components/Sidebar";
 
-vi.mock("@/components/DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
-
 const engine = (instanceId: string, driverKind: string, models: string[], extra: Partial<InstanceInfo> = {}) => ({
   instanceId, driverKind, displayName: instanceId[0]!.toUpperCase() + instanceId.slice(1), enabled: true,
   snapshot: { state: "available" },

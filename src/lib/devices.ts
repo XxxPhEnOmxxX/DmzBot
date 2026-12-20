@@ -1,5 +1,5 @@
 import { vpsServerId, type BotComputerState } from "../../shared/bot-computers";
-import type { ServerInstall } from "../types/desktop-bridge";
+import type { ServerInstall } from "../types/app";
 
 /** What a device is, for its icon and its group on the map. `vm` is a bot's cloud desktop. */
 export type DeviceKind = "laptop" | "desktop" | "server" | "cloud" | "vm";

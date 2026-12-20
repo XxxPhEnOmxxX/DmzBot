@@ -26,17 +26,6 @@ vi.mock("@/state/store", async (importOriginal) => {
     }),
   };
 });
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({
-    capabilities: {
-      dictation: { available: false },
-      host: { packaged: true, platform: "darwin" },
-      localComputer: { available: true, support: "supported", enabled: true, status: "enabled" },
-    },
-    ready: true,
-  }),
-}));
 
 const { PlaceChip } = await import("./PlaceChip");
 

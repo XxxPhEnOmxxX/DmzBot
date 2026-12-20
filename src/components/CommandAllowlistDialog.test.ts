@@ -18,7 +18,6 @@ type Node = ReactElement<{
   onClick?: () => void;
   onMouseDown?: (event: { stopPropagation: () => void; target?: unknown; currentTarget?: unknown }) => void;
   "aria-label"?: string;
-  style?: { WebkitAppRegion?: string };
 }>;
 
 function nodes(value: ReactNode): Node[] {
@@ -42,7 +41,7 @@ describe("CommandAllowlistDialog close button", () => {
     vi.unstubAllGlobals();
   });
 
-  it("closes from the X and opts the overlay out of the window drag region", () => {
+  it("closes from the X, in an overlay portaled to the page", () => {
     const body = {};
     vi.stubGlobal("document", { body });
     const onClose = vi.fn();
@@ -55,9 +54,6 @@ describe("CommandAllowlistDialog close button", () => {
     close!.props.onMouseDown!({ stopPropagation: stop });
     expect(stop).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
-    const overlay = view.nodes.find((node) => node.props.style?.WebkitAppRegion === "no-drag");
-    expect(overlay?.props.style).toEqual({ WebkitAppRegion: "no-drag" });
-    expect(view.html).toContain("-webkit-app-region:no-drag");
     expect(view.html).toContain("pointer-events-none");
     expect(portal).toHaveBeenCalledWith(expect.anything(), body);
   });

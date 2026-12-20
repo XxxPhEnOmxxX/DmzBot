@@ -63,7 +63,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
   const surface = announcementSurface(false, Boolean(config?.cloudHome || viewer?.cloudHome));
-  const seenRecord: SeenRecord = { record, desktop: [] };
+  const seenRecord: SeenRecord = { record };
   const picked = remoteCards.length === 0 ? null : pickAnnouncement(remoteCards, {
     facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface, plan: announcementPlan(surface),
       people: existing ? "existing" : "new", locale: activeLocale(), conditions: { no_api_key, one_bot_only, no_routine } },

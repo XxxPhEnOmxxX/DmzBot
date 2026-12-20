@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { FolderOpen, Plus, Server, Users } from "lucide-react";
+import { Plus, Server, Users } from "lucide-react";
 
 import { appSwitchPatch } from "@/lib/bot-app-access";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
@@ -250,17 +250,9 @@ export function SkillsPage({ bot }: PageContext) {
 }
 
 export function FolderPage({ bot }: PageContext) {
-  const { draft, setDraft, error, saving, canPick, save, pick } = useWorkingFolder(bot);
+  const { draft, setDraft, error, saving, save } = useWorkingFolder(bot);
   const [choosing, setChoosing] = useState(false);
   const chosen = Boolean(bot.cwd) || choosing;
-
-  const choose = () => {
-    if (canPick) {
-      void pick();
-      return;
-    }
-    setChoosing(true);
-  };
 
   return (
     <>
@@ -282,41 +274,29 @@ export function FolderPage({ bot }: PageContext) {
           hint={t("botPanel.folder.pickHint")}
           checked={chosen}
           disabled={saving}
-          onClick={() => { if (!bot.cwd) choose(); }}
+          onClick={() => { if (!bot.cwd) setChoosing(true); }}
         />
       </Card>
       {chosen && (
         <Card>
-          {canPick ? (
-            <div className={rowCls}>
-              <div className="min-w-0 flex-1 truncate rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink" title={bot.cwd}>
-                {bot.cwd ? bot.cwd : <span className="text-ink-secondary">{t("botAccess.folder.private")}</span>}
-              </div>
-              <button type="button" data-panel-action="pick-folder" disabled={saving} onClick={() => void pick()} className={buttonCls}>
-                <FolderOpen size={14} aria-hidden="true" />
-                {t("botAccess.folder.choose")}
-              </button>
-            </div>
-          ) : (
-            <form
-              data-panel-form="folder-path"
-              className={rowCls}
-              onSubmit={(event) => {
-                event.preventDefault();
-                const path = (draft ?? bot.cwd ?? "").trim();
-                if (path) void save(path);
-              }}
-            >
-              <input
-                value={draft ?? bot.cwd ?? ""}
-                placeholder={t("botAccess.folder.placeholder")}
-                aria-label={t("botAccess.folder.title")}
-                onChange={(event) => setDraft(event.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-lg border border-hairline bg-inset px-2.5 font-mono text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent-border"
-              />
-              <button type="submit" disabled={saving || draft === null} className={buttonCls}>{t("botAccess.folder.save")}</button>
-            </form>
-          )}
+          <form
+            data-panel-form="folder-path"
+            className={rowCls}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const path = (draft ?? bot.cwd ?? "").trim();
+              if (path) void save(path);
+            }}
+          >
+            <input
+              value={draft ?? bot.cwd ?? ""}
+              placeholder={t("botAccess.folder.placeholder")}
+              aria-label={t("botAccess.folder.title")}
+              onChange={(event) => setDraft(event.target.value)}
+              className="h-8 min-w-0 flex-1 rounded-lg border border-hairline bg-inset px-2.5 font-mono text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent-border"
+            />
+            <button type="submit" disabled={saving || draft === null} className={buttonCls}>{t("botAccess.folder.save")}</button>
+          </form>
           {error && <NoteRow tone="warn">{error}</NoteRow>}
         </Card>
       )}

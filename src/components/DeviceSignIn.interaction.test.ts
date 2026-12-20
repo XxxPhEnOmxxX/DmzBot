@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({
   values: [] as unknown[], index: 0, effects: [] as (() => (() => void) | undefined)[],
-  api: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(), openExternal: vi.fn(), track: vi.fn(),
+  api: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(), track: vi.fn(),
 }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
@@ -53,7 +53,7 @@ beforeEach(() => {
   fixture.values = [];
   fixture.refreshInstances.mockResolvedValue(undefined);
   fixture.refreshModels.mockResolvedValue(undefined);
-  vi.stubGlobal("window", { setTimeout, clearTimeout, ogb: { openExternal: fixture.openExternal } });
+  vi.stubGlobal("window", { setTimeout, clearTimeout });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 

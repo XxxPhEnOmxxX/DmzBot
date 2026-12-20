@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ liveConfigured: true, liveCall: null as AppState["liveCall"], cloudHome: false }));
-// The page's listener, stood in by the bridge each test builds on window.ogb.
+// Node and happy-dom have no secure context or microphone, so stand in for a page that may record.
+vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => true }));
+// The page's listener: each test says what stands in for it.
+const page = vi.hoisted(() => ({ listener: undefined as unknown }));
 vi.mock("@/lib/speech", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/speech")>(),
-  speechBridge: () => globalThis.window?.ogb,
+  speechBridge: () => page.listener,
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -29,9 +32,6 @@ vi.mock("@/state/store", async (importOriginal) => {
     }),
   };
 });
-vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: true, engine: "fish-audio", onDevice: false } }, ready: true }),
-}));
 
 import { CallModeMenu, CallTargetButton } from "./CallView";
 import { setCallMode, type CallMode } from "@/lib/call-mode";
@@ -79,7 +79,8 @@ beforeEach(() => {
   fixture.liveConfigured = true;
   fixture.liveCall = null;
   fixture.cloudHome = false;
-  vi.stubGlobal("window", { ogb: { speechStart: vi.fn(), speechStop: vi.fn(async () => {}) } });
+  page.listener = { speechStart: vi.fn(), speechStop: vi.fn(async () => {}) };
+  vi.stubGlobal("window", {});
   configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
 });
 afterEach(() => {

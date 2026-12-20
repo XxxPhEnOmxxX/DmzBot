@@ -12,11 +12,6 @@ vi.mock("@/state/store", async (importOriginal) => {
   const otherRoom = { id: "other-room", name: "Launch", threadId: "launch-thread", memberIds: [], defaultResponder: { kind: "mentions" }, bulletin: "", unread: false, createdAt: 1, messages: [] };
   return { ...original, useStore: () => ({ state: { ...original.initialState, bots: [] as Bot[], groups: [otherRoom] }, dispatch: vi.fn() }) };
 });
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false, reasonCode: "x", message: "" } }, ready: true }),
-  useCaptionChrome: () => ({}),
-}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { RoomQueueList } = await import("./RoomQueueList");

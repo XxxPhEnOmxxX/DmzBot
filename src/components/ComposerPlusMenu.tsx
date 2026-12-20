@@ -16,8 +16,8 @@ import { useOnCall } from "@/lib/call";
 import { isLiveCallRunning, useLiveMedia } from "@/lib/live-call-media";
 import { useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
+import { browserCapabilities } from "@/lib/browser-capabilities";
 import { t } from "@/lib/i18n";
-import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { liveLineHeldElsewhere } from "./LiveCallBar";
 import { useMenuMotion } from "./MenuMotion";
 import { returnMenuFocus, useMenuPress } from "./menu-press";
@@ -151,15 +151,15 @@ export function ComposerPlusMenu({ onAttach, goal, teach, approval, callBotId, e
   /** The bot whose call button the call mode starts, as that button's own mode menu did. */
   callBotId?: string;
 }) {
-  const { capabilities, ready } = useDesktopCapabilities();
+  const capabilities = browserCapabilities();
   const config = useStoreSelector((state) => state.config);
   const liveCall = useStoreSelector((state) => state.liveCall);
   const storedMode = useCallMode();
   const onCall = useOnCall();
   const media = useLiveMedia();
-  const turnsCanRun = !ready || capabilities.dictation.available;
+  const turnsCanRun = capabilities.dictation.available;
   const callMode = effectiveCallMode(storedMode, { turnsCanRun, canLive: true });
-  const turnsHelp = !ready || listensHere(capabilities, config) ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(config)?.speechStart), missingListenKey(config));
+  const turnsHelp = listensHere(capabilities, config) ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(config)?.speechStart), missingListenKey(config));
   // As the call button, which hides while Live is the mode and its line is held on another device.
   const lineHeldElsewhere = callMode === "live" && liveLineHeldElsewhere(media, liveCall);
   const calling = callBotId !== undefined && (onCall === callBotId || isLiveCallRunning(media.phase) || lineHeldElsewhere);

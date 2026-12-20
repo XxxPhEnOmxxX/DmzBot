@@ -7,11 +7,6 @@ import { setLocale } from "@/lib/i18n";
 import { BotEditorStore, initialState, type Bot, type Group } from "@/state/store";
 import { Sidebar } from "./Sidebar";
 
-vi.mock("./DesktopCapabilities", async (original) => ({
-  ...await original<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: false, platform: "other" }, localComputer: { available: false } }, ready: true }),
-}));
-
 const bot = (id: string, section: string, activityAt: number): Bot => ({
   id, name: id, section, threadId: `${id}-main`, title: "", description: "", color: "green", unread: false,
   notifications: true, messages: [], modelSelection: { instanceId: "test", model: "test" },

@@ -13,11 +13,6 @@ vi.mock("@/state/store", async (importOriginal) => {
     dispatch: fixture.dispatch,
   }) };
 });
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false, reasonCode: "x", message: "" } }, ready: true }),
-  useCaptionChrome: () => ({}),
-}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { Transcript } = await import("./GroupView");

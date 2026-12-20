@@ -42,7 +42,6 @@ beforeEach(() => {
     if (path === "/api/usage/traces") return Response.json({ totals: { costUsd: 4.2 }, roots: [] });
     return Response.json({ error: "no route" }, { status: 404 });
   }));
-  (window as unknown as { ogb: unknown }).ogb = {};
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -52,7 +51,6 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   document.body.innerHTML = "";
-  delete (window as unknown as { ogb?: unknown }).ogb;
   vi.unstubAllGlobals();
 });
 
@@ -105,7 +103,6 @@ describe("Your account on the desktop, in server mode", () => {
   });
 
   it("is a browser's page without the desktop's rows", async () => {
-    delete (window as unknown as { ogb?: unknown }).ogb;
     await render(["usage.manage"], { desktop: false });
     expect(host.querySelector("[data-plan-spent]")).toBeNull();
     expect(buttonText(host, t("identity.account.changeName"))).not.toBeNull();

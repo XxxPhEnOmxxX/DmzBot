@@ -18,11 +18,10 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...store, useStore: () => ({ state, dispatch: fixture.dispatch, flushBotPatches: vi.fn() }) };
 });
 import { BotSettingsDialog } from "./BotSettingsDialog";
-import { DesktopCapabilitiesProvider } from "./DesktopCapabilities";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const bot = { id: "bot-1", name: "Maily", threadId: "bot-1-main", messages: [], tasks: [] } as never as Bot;
-const dialog = () => createElement(DesktopCapabilitiesProvider, null, createElement(BotSettingsDialog, { bot }));
+const dialog = () => createElement(BotSettingsDialog, { bot });
 
 describe("Advanced bot settings", () => {
   it("has a Library section that shows the bot's library when open", () => {

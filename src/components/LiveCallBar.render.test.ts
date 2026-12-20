@@ -51,7 +51,7 @@ describe("LiveCallBar", () => {
   });
 
   it("shows the hint when the window blocked the call's audio", async () => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     const track = { enabled: true, stop: () => {} };
     const peer = {
       ontrack: null as ((event: { track: unknown }) => void) | null,
@@ -76,7 +76,7 @@ describe("LiveCallBar", () => {
   });
 
   it("shows the call's controls while this window connects", () => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
     void startLiveCall({ botId: bot.id, threadId: bot.threadId });
     const markup = render(createElement(LiveCallBar, { bot }));
@@ -87,7 +87,7 @@ describe("LiveCallBar", () => {
   });
 
   it("takes clicks itself, inside the composer dock that lets them through", () => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
     void startLiveCall({ botId: bot.id, threadId: bot.threadId });
     const markup = render(createElement(LiveCallBar, { bot }));
@@ -103,7 +103,7 @@ describe("LiveCallBar", () => {
   });
 
   it("names the keyboard chords on the mute and hang-up buttons", () => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     vi.stubGlobal("navigator", { userAgent: "Macintosh" });
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
     void startLiveCall({ botId: bot.id, threadId: bot.threadId });

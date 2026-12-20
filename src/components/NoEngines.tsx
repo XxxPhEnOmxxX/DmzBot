@@ -4,7 +4,6 @@ import { useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/sto
 import { EngineGroupLabel } from "@/components/EngineGroupLabel";
 import { EngineSetup, installCommandFor } from "@/components/EngineSetup";
 import { InstanceProviderMark } from "@/components/ProviderIcons";
-import { WindowDragStrip } from "@/components/DesktopCapabilities";
 import { splitEngineRail } from "@/lib/engine-rail";
 import { t } from "@/lib/i18n";
 import { productName } from "../lib/brand";
@@ -34,7 +33,6 @@ export function NoEngines() {
 
   return (
     <main className="relative flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-app">
-      <WindowDragStrip />
       <div className="mx-auto w-full max-w-[560px] px-6 py-12">
         <h1 className="text-[20px] font-semibold text-ink">{t("noEngines.title")}</h1>
         <p className="mt-1.5 text-[14px] leading-relaxed text-ink-secondary">

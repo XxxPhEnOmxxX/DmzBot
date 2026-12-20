@@ -14,12 +14,8 @@ export function savedKeyResult(provider: KeyProvider | "other"): KeyResult {
   return CHECKED_BEFORE_SAVE.has(provider) ? "ok" : "unverified";
 }
 
-// Electron 43 rejects ipcRenderer.invoke with "Error invoking remote method '<channel>': " and the toString() of what main threw.
-const IPC_KEY_REJECTED = /^Error invoking remote method '[^']*': KeyRejected: /;
-
 export function keySaveFailure(cause: unknown): "rejected" | "error" {
-  if ((cause as { body?: { code?: unknown } } | null | undefined)?.body?.code === "key_rejected") return "rejected";
-  return cause instanceof Error && IPC_KEY_REJECTED.test(cause.message) ? "rejected" : "error";
+  return (cause as { body?: { code?: unknown } } | null | undefined)?.body?.code === "key_rejected" ? "rejected" : "error";
 }
 
 /** `answer` is what POST /api/keys/test returned, or null when that request failed. */
