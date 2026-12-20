@@ -770,7 +770,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (const name of ["DMZ_SIGNIN_SMTP_URL", "DMZ_SIGNIN_SMTP_FROM"]) expect(settings(written)).toContain(`${name}:`);
     for (const name of ["DMZ_SIGNIN_EMAILS", "DMZ_SIGNIN_MEMBER_EMAILS"]) for (const text of [written, manual]) expect(text).not.toContain(name);
     // The one assertion of the mode line: it leaves at step 5.2 of 2026-12-14-26, a dead variable after step 4b.1 (E3).
-    for (const text of [written, manual]) expect(text.match(/^ {6}DMZ_MODE: server$/gm)).toHaveLength(1);
+    for (const text of [written, manual]) expect(text).not.toContain("DMZ_MODE");
     expect(settings(written)).toContain("DMZ_PUBLIC_URL: https://${DOMAIN}");
     // Memory, CPU and process limits on both services (ADR 0005 §1.2), and the webhook port never published (A5).
     for (const text of [written, manual]) {

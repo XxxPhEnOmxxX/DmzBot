@@ -79,8 +79,8 @@ have its tools. A tool that answers "ACME_API_KEY is not set" says the same.
 
 ## 6. Tell the person
 
-One short message: the tools you made, one line each; that they run on this computer while DmzBot is open; that the
-key, if any, stays in the app; and one thing to ask you to try it.
+One short message: the tools you made, one line each; that they run on the DmzBot server while it is up; that the
+key, if any, stays on the server; and one thing to ask you to try it.
 
 ## Later
 

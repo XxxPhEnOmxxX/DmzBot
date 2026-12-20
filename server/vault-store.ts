@@ -189,7 +189,7 @@ function sameAccount(login: StoredLogin, input: NewLogin & { person?: string }):
   return (!login.exactHost && !input.exactHost) || login.hosts.some((host) => input.hosts.includes(host));
 }
 
-/** A person's own login stands in for the company's same account in their turns, as saving it did in local mode. */
+/** A person's own login stands in for the company's same account in their turns. */
 function ownFirst(logins: StoredLogin[]): StoredLogin[] {
   const own = logins.filter((login) => login.person);
   return logins.filter((login) => login.person || !own.some((mine) => sameAccount({ ...login, person: mine.person }, mine)));

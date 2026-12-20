@@ -41,12 +41,20 @@ const vmResumeStatus = () => ({
 // until explicitly released, so reconnects exercise real lifecycle contention.
 const transport = {
   resetVm: () => { vmRunning = false; vmDesktopReady = false; }, vmStarts: 0, vmReadinessReads: 0, requests: 0, aborted: 0, conflicts: 0, capturing: false,
-  joining: false, duringJoin: 0, controlCalls: 0, abortedJoins: 0,
+  joining: false, duringJoin: 0, controlCalls: 0, opened: 0, abortedJoins: 0,
   releaseCapture: () => {}, releaseJoin: () => {},
   screenshot: `data:image/png;base64,${screenshot}`,
   vmScreenshot, paths: [] as string[], vmRequests: 0, vmPending: false, releaseVm: () => {},
 };
 Object.assign(window, { cloudPreviewFixture: transport });
+// The panel opens the provider's desktop in a tab of its own. A real tab would take the browser driver's focus, so a
+// stand-in tab counts the viewer page it is sent to and never opens.
+const openTab = (url?: string | URL) => {
+  const tab = { opener: null as unknown, closed: false, close: () => { tab.closed = true; }, location: { replace: () => { transport.opened++; } } };
+  if (url) transport.opened++;
+  return tab as unknown as Window;
+};
+window.open = openTab;
 let turnActive = false;
 const originalFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {

@@ -4,7 +4,7 @@
 // so everything that reads a bot's own skills (its prompt index, its engine's skill folders, a bot box, a move, a
 // template) reads it with no new path. A bot's copy is brought up to date as its skills are listed, so a bot made later
 // gets it, an update rewrites it and a removal takes it away; the bot's own switch for it stays its own.
-// Whose bots: in local mode every bot on the server; in server mode each person's own, the ones they own (botOwner), with
+// Whose bots: each person's own, the ones they own (botOwner), with
 // a store of their own (2026-12-17-27). A server several people share without being either has none.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";

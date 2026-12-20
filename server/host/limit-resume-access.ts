@@ -17,7 +17,7 @@ export interface LimitResumeDeps {
 const KINDS: Record<EngineLimit["driver"], string> = { claude: "Claude", codex: "Codex", grokBuild: "Grok", grok: "Grok", opencode: "OpenCode", antigravity: "Antigravity" };
 
 export function createLimitResumeAccess(deps: LimitResumeDeps) {
-  /** A signed-in person without `providers.manage`; the local mode has no such person. */
+  /** A signed-in person without `providers.manage`, or a turn. */
   const member = (auth: RequestAuth): boolean => auth.kind === "turn" || (auth.kind === "session" && Boolean(auth.principal) && !may(auth, "providers.manage"));
   return {
     member,

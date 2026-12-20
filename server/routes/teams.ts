@@ -33,8 +33,8 @@ export interface TeamRouteDeps {
   /** The exporting person's name, as a package's author: the server's profile's, or on a Team Cloud the person's own. */
   authorName(auth: RequestAuth): string | undefined;
   routines(): RoutineManager | null;
-  /** The people of server mode, whom an import names by key; null in local mode and on a Team Cloud. */
-  serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
+  /** The people of the server, whom an import names by key. */
+  serverPeople: Pick<PeopleDirectory, "isActive">;
   orgLibrary(): Pick<OrgLibrary, "list" | "preview" | "add" | "offeredSkills" | "addOfferedSkill"> | null;
   broadcast(payload: Record<string, unknown>): void;
   publicBot(bot: BotRecord): WireBot;
@@ -180,10 +180,10 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
           } catch {
           }
         }
-        const parsed = parseVisibility(value, serverPeople ? serverEntries(null, serverPeople) : undefined);
+        const parsed = parseVisibility(value, serverEntries(null, serverPeople));
         if (!parsed.ok) return json(res, 400, { error: parsed.error });
-        // As in bots-create.ts: in server mode a list that leaves out whoever imports the bots would hide them from them.
-        importVisibility = serverPeople ? visibilityFromAccess(accessFromVisibility(parsed.visibility), teamCreator(auth).createdBy ?? null) : parsed.visibility;
+        // As in bots-create.ts: a list that leaves out whoever imports the bots would hide them from them.
+        importVisibility = visibilityFromAccess(accessFromVisibility(parsed.visibility), teamCreator(auth).createdBy ?? null);
       }
       const body = await readBody(req, MAX_TEAM_BACKUP_BYTES);
       // The folder was judged before the body; asked again of who the sender is now.

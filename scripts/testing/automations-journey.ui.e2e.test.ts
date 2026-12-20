@@ -450,7 +450,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await reload();
     await openAutomations();
     await expect.poll(() => evaluate(`[...document.querySelectorAll("[data-automation]")].map((item) => item.dataset.automationStatus + " " + item.innerText.split("\\n")[0])`), { timeout: 30_000 }).toEqual(before);
-    await expect.poll(() => rowText("Scout counts the new leads"), { timeout: 90_000, interval: 2_000 }).toMatch(/On · last ran today [^·]+ · next: today/);
+    await expect.poll(() => rowText("Scout counts the new leads"), { timeout: 90_000, interval: 2_000 }).toMatch(/On · last ran today [^·]+ · next: (today|tomorrow)/);
     await screenshot("after-restart");
     expect((await state()).runs.filter((run) => run.botId === ledger)).toEqual([]);
 

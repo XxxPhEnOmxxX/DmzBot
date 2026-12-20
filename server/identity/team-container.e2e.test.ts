@@ -163,7 +163,7 @@ describe("team apply and team export, inside the container", () => {
   it("is refused outside the container, without touching the network", async () => {
     const ran = await new Promise<Ran>((resolve) => {
       const child = spawn(process.execPath, ["--experimental-strip-types", ENTRY, "team", "apply", file("lead3.yaml", LEAD), "--as", OWNER], {
-        env: { ...process.env, DMZ_MODE: "", DMZ_DATA_DIR: join(dir, "elsewhere"), DMZ_PORT: "1", DMZBOT_TOKEN: "", DMZBOT_URL: "" }, stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, DMZ_DATA_DIR: join(dir, "elsewhere"), DMZ_PORT: "1", DMZBOT_TOKEN: "", DMZBOT_URL: "" }, stdio: ["ignore", "pipe", "pipe"],
       });
       let stdout = ""; let stderr = "";
       child.stdout.on("data", (chunk) => { stdout += chunk; }); child.stderr.on("data", (chunk) => { stderr += chunk; });

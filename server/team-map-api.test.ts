@@ -39,7 +39,7 @@ it("shows coordinate_bots work on the team map while it runs, with ids only", as
   }
 }, 45_000);
 
-// The server-mode side of team-setup.e2e, which stays in local mode: a person has one Chief in each team.
+// A second server-mode check beside team-setup.e2e: a person has one Chief in each team.
 it("keeps one Chief per person in each team", async () => {
   const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
   try {

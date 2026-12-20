@@ -308,7 +308,7 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 async function boxRequiredAndMissing(required: boolean): Promise<void> {
   await botBox.start({
     dataDir: join(scratch, "data"), home: scratch, port: 0, denyEnv: new Set(), log: quiet,
-    env: required ? { DMZ_MODE: "server", DMZ_BOT_BOX: "required" } : {},
+    env: required ? { DMZ_BOT_BOX: "required" } : {},
     detect: () => ({ box: "off", reason: "no-bwrap", tools: null }),
   });
 }
@@ -320,7 +320,6 @@ function exited(child: ReturnType<typeof spawnCli>): Promise<number | null> {
 const NODE_EXIT = [process.execPath, ["-e", "process.exit(0)"]] as const;
 
 describe("in server mode, every bot process is created by box.wrap", () => {
-  beforeEach(() => { vi.stubEnv("DMZ_MODE", "server"); });
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("a bot's engine and a spawn that asks for the box go through box.wrap", async () => {
@@ -372,7 +371,6 @@ describe("the Claude background call", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("runs in the box in server mode, in its own folder", async () => {
-    vi.stubEnv("DMZ_MODE", "server");
     await fx.create();
     const wrap = recordingWrap();
     await expect(fx.instance.generateText!("summarize")).resolves.toBe("fake generated text");
@@ -382,7 +380,6 @@ describe("the Claude background call", () => {
   });
 
   it("is refused without the box in server mode", async () => {
-    vi.stubEnv("DMZ_MODE", "server");
     await fx.create();
     const dump = join(fx.scratch, "refused.json");
     process.env.FAKE_CLAUDE_DUMP = dump;

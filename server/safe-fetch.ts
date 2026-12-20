@@ -1,4 +1,4 @@
-// The fixed blocks of server mode (DMZ_MODE=server): an agent, and a fetch the server makes for content from outside,
+// The fixed blocks of server mode (the only mode): an agent, and a fetch the server makes for content from outside,
 // never reaches this machine, a private network, a link-local address, a cloud's metadata service or a reserved address,
 // whatever a policy, a switch or an allow-list says.
 // Security invariant of safeFetch: every name is resolved here, every address it has checked, and the connection pinned

@@ -3,7 +3,7 @@
 // with owner "bot") in bubblewrap by the plan (plan.ts). Nothing here changes a spawn when the box is off: the command,
 // its arguments and its environment go through untouched, so every host that is not a Cloud home behaves as before.
 // Security: with DMZ_BOT_BOX=required a box that could not start refuses each spawn it would have wrapped (wrap throws
-// BoxRequiredError), so a bot never runs unconfined on a server that asked for the box. In server mode (DMZ_MODE=server)
+// BoxRequiredError), so a bot never runs unconfined on a server that asked for the box. In server mode
 // a spawn that would hold a credential is refused too (brokered-spawn.ts, CredentialRefusedError).
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";

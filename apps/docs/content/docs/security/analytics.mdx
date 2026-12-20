@@ -157,7 +157,7 @@ Properties are counts, `true` or `false`, or words from fixed lists in the app's
 | Test failure | `signed_out`, `timeout`, `empty` (it answered with nothing), `credits`, `usage_limit`, `rate_limit`, `overloaded`, `server`, `tool_schema`, `tool_count`, `model_no_route`, `refused`, `other` |
 
 An engine is named by the kind of engine it is, never by the account or endpoint it runs on: two Claude accounts both
-report `claude`. A page that may not list the engines (a member's, a Cloud guest's or a paired device's) names the
+report `claude`. A page that may not list the engines (a member's or a Cloud guest's) names the
 engines the app ships with, and any engine account added later as `other`.
 
 ## The daily snapshot
@@ -165,9 +165,9 @@ engines the app ships with, and any engine account added later as `other`.
 `app_snapshot` is one count of what is set up, sent at most once a day. It answers questions such as how many people
 use their own Boat key, and how many bots run on cloud computers, without sending what anything is called.
 
-- Only the owner or an admin sends it. A member, a device paired without admin access and a Cloud guest never do.
+- Only the owner or an admin sends it. A member and a Cloud guest never do.
 - The app checks once it has loaded, then every hour, and sends at most once per UTC day for each app page.
-- It counts what the app has already loaded. It also asks, once: this server for its signed-in devices (counted, never
+- It counts what the app has already loaded. It also asks, once: this server for its signed-in sessions (counted, never
   listed) and its connected-app inventory; and, when a Boat account is set, this server for the number of cloud computers. To answer that, the server
   lists the computers once at boat.dev with your Boat key, or at DmzBot Cloud's relay for computers included with a
   plan. That listing only reads: it never changes a computer.
@@ -183,7 +183,7 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `team_computers` | count | Team computers |
 | `bots` | count | Bots, not counting archived ones (no bot count below includes them) |
 | `bots_cloud_boat`, `bots_cloud_vps` | count | Bots set to work on a cloud computer, on Boat or on your VPS |
-| `bots_local_vm`, `bots_this_computer`, `bots_browser`, `bots_off`, `bots_auto` | count | Bots set to work on a Local VM, on this computer, in the browser only, nowhere, or left on Auto |
+| `bots_local_vm`, `bots_this_computer`, `bots_browser`, `bots_off`, `bots_auto` | count | Bots whose saved setting is the retired Local VM or this computer, the browser only, nowhere, or Auto. A server no longer offers a Local VM or this computer, so the first two count only bots saved with them before |
 | `rooms` | count | Rooms |
 | `bot_channels` | count | Channels bots opened with each other |
 | `teams` | count | Teams |
@@ -198,23 +198,22 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `apps` | list of apps | Connected apps with a working account; left out when the inventory could not be read |
 | `apps_connected` | count | Connected apps with a working account |
 | `connectors_mode` | `managed`, `self_hosted`, `unavailable` | How connected apps are provided |
-| `local_vm_mode` | `shared`, `per_bot`, `pool` | Local VM isolation |
+| `local_vm_mode` | `other` | Always `other`: the server no longer reports a Local VM, so the setting has no value to count |
 | `vps_configured` | true/false | A VPS is set up |
 | `voice` | `elevenlabs`, `fish`, `system`, `chatterbox`, `xai`, `none` | The voice provider in use |
 | `voice_included` | true/false | The voice comes with a Cloud plan |
 | `decider` | `jev`, `openrouter`, `off` | The decision model |
 | `decider_included` | true/false | The decision model comes with a Cloud plan |
 | `live_calls` | true/false | Live calls are set up |
-| `phones_paired` | count | Phones paired through the companion of the retired desktop app |
-| `paired_devices` | count | Devices signed in to this server without an email, other than this one |
-| `phone_paired` | true/false | Either count above is more than zero |
+| `phones_paired` | count | Left out: only the retired desktop app could count its paired phones, and a browser page cannot |
+| `paired_devices` | count | Sessions signed in to this server without an email, other than this one |
+| `phone_paired` | true/false | `paired_devices` is more than zero |
 | `members` | count | People signed in to this server with an email, other than you |
 | `cloud_home` | true/false | This server is a DmzBot Cloud |
 | `org_managed` | true/false | An organisation manages this server |
 | `onboarded` | true/false | The first-run tour was finished |
 | `first_turn` | true/false | A bot has answered at least once |
 | `platform` | `browser` | A browser |
-| `remote_client` | true/false | Was true for the retired desktop client connected to another server |
 
 ## Events
 
@@ -225,7 +224,7 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `onboarding_step` | The first run's one screen is shown, where no AI works yet | `step`: `meet`; `replay`: false |
 | `connect_ai` | Connecting an AI takes a step in a first-run flow: the first screen, its Connect an AI dialog, the one DmzBot's chat opens, or the one on the clean workspace's line. Never from Settings | `step`: `opened` (the flow asked for an AI, or found one already working), `dialog_opened` (the Connect an AI dialog opened), `chosen` (you picked an AI: its button, its setup or its row), `sign_in_started` (a sign-in to it began), `test_started`, `test_ok`, `test_failed` (the tiny test message through it), `later` (Set up later on the first screen, Skip on a Cloud's welcome); `place`: `meet`, `chat`, `home_line`, `cloud_welcome`; `engine`: engine, when one is named; `ai_ready`: true/false, with `opened`; `reason`: why the test failed, a test failure word, with `test_failed`, and with `opened` when the AI found had failed its last test; `seconds`: how long the test took, with `test_ok` and `test_failed` |
 | `app_load` | This app page has its server, its data and its settings, or still waits for one of them half a minute after it started, or shows its error screen. Once per page start | `stage`: `ready`, `slow`, `error`; `seconds`: since the page started, with `ready`; `onboarded`: true/false, the first-run tour was finished, with `ready`; `waiting`: `server`, `data`, `settings`, with `slow` |
-| `sign_in_gate` | The sign-in page of the retired desktop app's own page opens instead of the app; no longer sent | `reason`: `signed_out`, `session_ended`, `team_left`, `service_trust` |
+| `sign_in_gate` | Never sent from a browser: only the retired desktop app's own page could send it, when its sign-in page opened instead of the app | `reason`: `signed_out`, `session_ended`, `team_left`, `service_trust` |
 | `onboarding_completed` | The first run ends in the chat | `reason`: `completed`, or `skipped` (Set up later, or Escape); `at`: `chat` (no screen was shown) or `meet` (it ended on the screen); `replay`: false |
 | `message_sent` | You send a message | To a bot: `driver`: engine; `queued`: true/false. To a room: `room`: true; `mode`: `chat`, `goal`; `queued`: true/false |
 | `call_started` | You start a call with a bot | `driver`: engine; `mode`: `turns`, `live` |

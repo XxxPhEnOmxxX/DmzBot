@@ -102,6 +102,7 @@ describe("cloud preview recovery in the real renderer", () => {
     await expect.poll(() => stat("abortedJoins"), { timeout: 3000 }).toBe(1);
     await expect.poll(currentFrame, { timeout: 6000 }).toBe(await stat("vmScreenshot"));
     await click("Release desktop join");
+    expect(await stat("opened")).toBe(0);
     await select("Conversation surface", "browser-pin");
     await expect.poll(() => evaluate('document.querySelector("[data-tour=computer-browser]")?.getAttribute("aria-selected")'), { timeout: 5000 }).toBe("true");
     await clickTab("Browser"); // Save it manually, as a real person can.
@@ -185,6 +186,7 @@ describe("cloud preview recovery in the real renderer", () => {
     // not keep issuing screenshot polls into that operation.
     {
       await expect.poll(frameVisible, { timeout: 5000 }).toBe(true);
+      // The computer panel opens the live desktop in a tab of the provider's own.
       const state = await ui("snapshot", "--interactive");
       const target = Object.entries(state.refs as Record<string, { role: string; name: string }>)
         .find(([, entry]) => entry.role === "button" && entry.name.startsWith("Open ") && entry.name.endsWith("live desktop"));

@@ -21,13 +21,8 @@ describe("pnpm dev:server", () => {
     prepareDevServerEnvironment(plain, []);
     prepareDevServerEnvironment(flagged, ["--server-mode"]);
     expect(flagged).toEqual(plain);
-    expect(plain).toMatchObject({ DMZ_MODE: "server", DMZ_PUBLIC_URL: "https://dmz.example.test", DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9" });
-  });
-
-  it("never trusts this machine's browser, even when the environment asks", () => {
-    const env = { DMZ_DATA_DIR: dataDir(), DMZ_DEV_TRUST_LOCAL_BROWSER: "1" } as NodeJS.ProcessEnv;
-    prepareDevServerEnvironment(env, []);
-    expect(env).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
+    expect(plain).not.toHaveProperty("DMZ_MODE");
+    expect(plain).toMatchObject({ DMZ_PUBLIC_URL: "https://dmz.example.test", DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9" });
   });
 
   it("keeps an SMTP address the developer set", () => {

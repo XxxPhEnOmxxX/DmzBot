@@ -1,20 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { holding, testSession } from "../testing/session.ts";
+import { holding } from "../testing/session.ts";
+import type { PersonEmail } from "../email/people.ts";
 import type { EmailService } from "../email/service.ts";
 import { createEmailRoutes } from "./email.ts";
 
 describe("mailbox route refusals", () => {
   async function call(admin: boolean, input: unknown, path = "/api/email/accounts", service: Partial<EmailService> = {}, type = "application/json") {
     const answers: unknown[] = [];
-    await createEmailRoutes({ service: service as EmailService })({
+    await createEmailRoutes({ people: { of: () => service } as unknown as PersonEmail })({
       req: { headers: { "content-type": type } }, res: { setHeader() {} },
-      path, method: "POST", auth: admin ? holding("connectors.manage") : testSession(),
+      path, method: "POST", auth: admin ? holding("connections.own") : holding(),
       json: (_res: unknown, status: number, body: unknown) => answers.push([status, body]), readBody: async () => input,
     } as never);
     return answers;
   }
-  it("keeps English and identifies the owner/admin refusal", async () => {
-    expect(await call(false, {})).toEqual([[403, { error: "Only the owner or an admin can manage the mailboxes.", errorKey: "serverError.mailbox.adminOnly" }]]);
+  it("keeps English and identifies the refusal of who has no mailbox of their own", async () => {
+    expect(await call(false, {})).toEqual([[403, { error: expect.any(String), errorKey: "serverError.mailbox.ownOnly" }]]);
   });
   it("keeps English and identifies invalid connection fields", async () => {
     expect(await call(true, {})).toEqual([[400, { error: "Enter your email address and password.", errorKey: "serverError.mailbox.addressAndPassword" }]]);

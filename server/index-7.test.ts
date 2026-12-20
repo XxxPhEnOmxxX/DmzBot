@@ -576,5 +576,3 @@ describe("harness HTTP API", () => {
     }
   });
 });
-
-// Local mode until the step of 2026-12-14-26 each case names.

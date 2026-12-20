@@ -50,7 +50,6 @@ services:
       DMZ_PUBLIC_URL: https://${DOMAIN}
       DMZ_SERVER_NAME: ${DMZ_SERVER_NAME:-${DOMAIN}}
       # Leaves at step 5.2 of 2026-12-14-26: a dead variable after its step 4b.1.
-      DMZ_MODE: server
       # Your own mail server for the sign-in codes. With no value here, each
       # is passed only when .env sets it.
       DMZ_SIGNIN_SMTP_URL:

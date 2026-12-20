@@ -60,7 +60,7 @@ temporary data and processes. No live app, provider account or user data is
 used. Driver tests also cover failed cleanup and pre-prompt file/tool activity.
 
 Settings tests cover the real component's controls, drafts, validation and
-save errors. These are not an Electron visual walkthrough or proof of a real
+save errors. These are not a visual walkthrough in a browser or proof of a real
 provider's availability, model quality, or a general cure for idle timeouts.
 
 ## Simple mode

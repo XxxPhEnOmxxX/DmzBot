@@ -1,6 +1,5 @@
-// Routes for mailboxes. In local mode the install's own, for the owner or an admin (request-auth denies any route not on a
-// client's allow-list). In server mode each person's own: the session says whose, never the request, so no one reaches
-// another's. No answer ever carries a password.
+// Routes for mailboxes: each person's own. The session says whose, never the request, so no one reaches another's. No
+// answer ever carries a password.
 import { z } from "zod";
 
 import type { PersonEmail } from "../email/people.ts";
@@ -28,17 +27,15 @@ const body = outgoing.extend({
 
 const ACCOUNT = /^\/api\/email\/accounts\/([^/]{3,960})(?:\/(outgoing|test))?$/u;
 
-export function createEmailRoutes(deps: { service: EmailService; people?: PersonEmail | null }): RouteHandler {
+/** `service` is no longer read (every mailbox is a person's); server/index.ts still passes it and drops it with its own change. */
+export function createEmailRoutes(deps: { service?: EmailService; people: PersonEmail }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== "/api/email" && !path.startsWith("/api/email/")) return PASS;
-    let { service } = deps;
-    if (deps.people) {
-      const who = sessionPerson(auth);
-      if (!who || !may(auth, "connections.own")) return json(res, 403, userError("serverError.mailbox.ownOnly"));
-      service = deps.people.of(who.person);
-    } else if (!may(auth, "connectors.manage")) return json(res, 403, userError("serverError.mailbox.adminOnly"));
+    const who = sessionPerson(auth);
+    if (!who || !may(auth, "connections.own")) return json(res, 403, userError("serverError.mailbox.ownOnly"));
+    const service = deps.people.of(who.person);
     res.setHeader("Cache-Control", "no-store");
-    const status = () => (deps.people ? deps.people.status(service, may(auth, "connectors.manage")) : service.status());
+    const status = () => deps.people.status(service, may(auth, "connectors.manage"));
     if (path === "/api/email") return method === "GET" ? json(res, 200, status()) : json(res, 405, { error: "method not allowed" });
     if (path === "/api/email/accounts") {
       if (method !== "POST") return json(res, 405, { error: "method not allowed" });

@@ -775,7 +775,6 @@ services:
       DMZ_PUBLIC_URL: https://${DOMAIN}
       DMZ_SERVER_NAME: ${DMZ_SERVER_NAME:-${DOMAIN}}
       # Leaves at step 5.2 of 2026-12-14-26: a dead variable after its step 4b.1.
-      DMZ_MODE: server
       # Passed only when .env sets them: an empty one would still be set, and Settings' own mail server is used when not.
       DMZ_SIGNIN_SMTP_URL:
       DMZ_SIGNIN_SMTP_FROM:
