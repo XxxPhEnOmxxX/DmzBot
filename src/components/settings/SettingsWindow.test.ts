@@ -166,14 +166,14 @@ describe("the Settings window", () => {
 
 describe("the outer menu", () => {
   const items = (simple: boolean) => profileMenuItems({
-    phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} },
+    phone: { key: "phone-devices", label: "Devices", onSelect: () => {} },
     update: null,
     header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
     ...(simple ? { simple: { tools: [{ key: "automations", label: "Automations", onSelect: () => {} }] } } : {}),
     onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
   }).map((item) => item.key);
 
-  it("puts your account first, then Phone & devices and Settings, in both modes", () => {
+  it("puts your account first, then Devices and Settings, in both modes", () => {
     expect(items(false)).toEqual(["account", "phone-devices", "settings", "support"]);
     expect(items(true)).toEqual(["account", "phone-devices", "settings", "automations", "support"]);
   });

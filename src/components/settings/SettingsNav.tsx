@@ -12,7 +12,6 @@ import { profileInitials } from "@/lib/profile-name";
 import { Switch, SettingsTag } from "../SettingsPrimitives";
 import { accountLine, useYou } from "./account-summary";
 import { devicesDot, devicesPlaceKey, useDevicesSignal, type NavDot } from "./devices-signal";
-import { usePhonePlaceState } from "./phone-status";
 import type { SettingsPlace } from "./settings-context";
 import { OWNERS, pageById, type SearchHit, type SettingsContext, type SettingsOwner, type SettingsPage, type SettingsPageId } from "./settings-index";
 import { keySection, type KeyEntry } from "../keys/key-catalog";
@@ -97,16 +96,14 @@ function IdentityRow({ page, current, badge, name, line, onOpen, narrow }: {
 type Dot = { tone: NavDot; label: string };
 
 /** The mark beside Devices, said in words too: amber while a device or the private network needs the person, green while
- * a phone is connected and nothing does. Before Devices has been read, the phones alone decide it. */
-function useDevicesDot(place: SettingsPlace, enabled: boolean): Dot | null {
-  const phone = usePhonePlaceState(enabled);
+ * a phone is connected and nothing does. Nothing until Devices has been read. */
+function useDevicesDot(place: SettingsPlace): Dot | null {
   const seen = useDevicesSignal(devicesPlaceKey(place));
   if (seen) {
     const tone = devicesDot(seen);
     return tone && { tone, label: t(tone === "warning" ? "settings.nav.devicesNeedYou" : "settings.nav.phoneConnectedAllClear") };
   }
-  if (phone.kind === "paired" && phone.connected) return { tone: "success", label: t("settings.nav.phoneConnected") };
-  return phone.kind === "attention" ? { tone: "warning", label: t("settings.nav.phoneNeedsYou") } : null;
+  return null;
 }
 
 function PageDot({ dot }: { dot: Dot }) {
@@ -191,7 +188,7 @@ function moveFocus(event: ReactKeyboardEvent<HTMLElement>) {
 export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, onKey, onQuery, onOpen, onHit, onClose, narrow, onAdvanced = setAdvancedMode }: NavProps) {
   const placeLine = usePlaceSubLine(place);
   const appLine = useAppSubLine(ctx.desktop);
-  const devicesMark = useDevicesDot(place, !ctx.client);
+  const devicesMark = useDevicesDot(place);
   const listRef = useRef<HTMLDivElement>(null);
   const lines: Record<SettingsOwner, { badge: ReactNode; name: string; line: string; page: SettingsPageId }> = {
     place: { badge: <PlaceBadge place={place} size={24} />, name: place.name, line: placeLine, page: "overview" },

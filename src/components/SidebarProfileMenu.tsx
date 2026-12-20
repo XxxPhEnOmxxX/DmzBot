@@ -10,15 +10,14 @@ import {
   Loader2,
   LogOut,
   Megaphone,
+  Network,
   MessageSquare,
-  QrCode,
   Sparkles,
   FolderTree,
   Hamburger,
   RefreshCw,
   Rocket,
   Settings as SettingsIcon,
-  Smartphone,
   UserPlus,
   UserRound,
   UsersRound,
@@ -26,8 +25,8 @@ import {
 } from "lucide-react";
 
 import { accountLine } from "./settings/account-summary";
-import { usePhonePlaceState, type PhonePlaceState } from "./settings/phone-status";
-import { usePairingPlace, type PairingPlace } from "@/lib/use-pairing-place";
+import { useIdentity } from "@/identity/use-identity";
+import { effectivePermissions } from "../../shared/identity/permissions";
 import { useSettingsPlace } from "./settings/settings-place";
 import { InitialsAvatar } from "./Avatar";
 import { AboutDialog, SignOutConfirm } from "./lazy-views";
@@ -49,9 +48,6 @@ import { shortcutLabel } from "./ShortcutHint";
 import { useAnnouncements } from "./announcements/use-announcements";
 import { useFeature } from "@/lib/use-feature";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
-import {
-  phonePairNowAction,
-} from "@/lib/phone-pairing";
 
 export { profileInitials, profileLabel };
 
@@ -128,44 +124,15 @@ export function useServerUpdateItem(enabled: boolean): UpdateEntry | null {
   };
 }
 
-/** The menu row's line under Devices: where a phone goes and how it is doing there, in a few words. */
-export function phoneDevicesSubtitle(state: PhonePlaceState, place: string): string {
-  switch (state.kind) {
-    case "paired": return t("sidebar.menu.phoneDevices.paired", { count: state.count, place });
-    case "attention": return t("sidebar.menu.phoneDevices.attention", { place });
-    case "managed": return t("policy.managedBy", { organization: state.organization });
-    case "chat-only": return t("remote.serverPairing.scope.client");
-    case "portal": return t("sidebar.menu.phoneDevices.portal");
-    default: return t("sidebar.menu.phoneDevices.notSetUp", { place });
-  }
+/** The account menu's Devices row: the page's own icon and name, for who has that page. */
+export function devicesMenuItem(onSelect: () => void): SidebarMenuItem {
+  return { key: "phone-devices", label: t("settings.page.devices"), icon: <Network size={16} />, onSelect };
 }
 
-export function phoneDevicesItem(state: PhonePlaceState, place: string, onSelect: () => void): SidebarMenuItem {
-  const dot = state.kind === "paired" && state.connected ? "bg-success" : state.kind === "attention" ? "bg-warning" : null;
-  return {
-    key: "phone-devices",
-    label: t("settings.page.devices"),
-    subtitle: phoneDevicesSubtitle(state, place),
-    icon: <Smartphone size={16} />,
-    trailing: dot ? <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", dot)} /> : undefined,
-    onSelect,
-  };
-}
-
-/** Under Devices: straight to the code a phone scans. Not where this place can't pair a phone. */
-export function connectPhoneItem(state: PhonePlaceState, onSelect: () => void): SidebarMenuItem | null {
-  if (state.kind === "managed" || state.kind === "chat-only" || state.kind === "portal") return null;
-  return { key: "connect-phone", label: t("sidebar.menu.connectPhone"), icon: <QrCode size={16} />, onSelect };
-}
-
-/** The account menu's two device rows. In server mode nothing pairs, so Connect your phone is gone and Devices, for who
- * has that page, says nothing of phones. */
-export function accountDeviceRows(state: PhonePlaceState, place: string, pairing: PairingPlace,
-  on: { open: () => void; pairNow: () => void }): { phone: SidebarMenuItem | null; connectPhone: SidebarMenuItem | null } {
-  if (!pairing.devices) return { phone: null, connectPhone: null };
-  const phone = phoneDevicesItem(state, place, on.open);
-  if (pairing.server) return { phone: { ...phone, subtitle: undefined, trailing: undefined }, connectPhone: null };
-  return { phone, connectPhone: connectPhoneItem(state, on.pairNow) };
+/** Local mode always has the Devices page; a server's is only for who manages the server. */
+function useHasDevicesPage(): boolean {
+  const state = useIdentity();
+  return state.status !== "server" || effectivePermissions(new Set(state.me.permissions)).has("server.manage");
 }
 
 export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {
@@ -277,7 +244,6 @@ export function helpMenuItems({ update, onShortcuts, onAbout, onHelp, onFeedback
  * then Help and Sign out last. A ready update is raised to the top. */
 export function profileMenuItems({
   phone,
-  connectPhone = null,
   update,
   updateTop = null,
   header,
@@ -293,8 +259,6 @@ export function profileMenuItems({
   signOut = null,
 }: {
   phone: SidebarMenuItem | null;
-  /** Connect your phone, right under Devices */
-  connectPhone?: SidebarMenuItem | null;
   update: SidebarMenuItem | null;
   updateTop?: { label: string; action: string } | null;
   header: AccountHeader;
@@ -331,8 +295,8 @@ export function profileMenuItems({
   const out: SidebarMenuItem[] = signOut ? [{ key: "sign-out", label: t("accounts.signOut"), icon: <LogOut size={16} />, onSelect: signOut }] : [];
   // Both modes end with Help, then Sign out.
   const groups = simple
-    ? [present(raised), present(account, inviting), present(phone, connectPhone, settings), simple.tools, present(news, support), out]
-    : [present(raised), present(account, inviting), present(phone, connectPhone, settings), present(news, support), out];
+    ? [present(raised), present(account, inviting), present(phone, settings), simple.tools, present(news, support), out]
+    : [present(raised), present(account, inviting), present(phone, settings), present(news, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));
 }
@@ -396,12 +360,10 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const hasTeam = teamName !== null;
   const dispatch = useStoreDispatch();
   const simple = account !== undefined;
-  const [menuOpen, setMenuOpen] = useState(false);
   const advancedMode = useAdvancedMode(), skillBurger = useFeature("skillBurger");
   const teamRole = useCloudTeamPeople()?.me?.role, invite = useTeamInviteLink();
   const automationsNeedYou = useAutomationsNeedYou();
-  const pairing = usePairingPlace();
-  const phoneState = usePhonePlaceState(menuOpen && !pairing.server);
+  const hasDevicesPage = useHasDevicesPage();
   const place = useSettingsPlace();
   const update = useUpdateEntry();
   const [signingOut, setSigningOut] = useState(false);
@@ -415,7 +377,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const news = useAnnouncements();
 
   const items = profileMenuItems({
-    ...accountDeviceRows(phoneState, place.name, pairing, { open: () => openSettings("phone"), pairNow: () => dispatch(phonePairNowAction()) }),
+    phone: hasDevicesPage ? devicesMenuItem(() => openSettings("phone")) : null,
     update: update?.item ?? null,
     updateTop: simpleUpdateTop(update),
     header: teamName !== null ? {
@@ -469,7 +431,6 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         width={272}
         items={items}
         ariaLabel={name}
-        onOpenChange={setMenuOpen}
         triggerClassName={iconOnly || simple ? cn("shrink-0", circle || simple ? "rounded-full" : "rounded-xl") : "w-full"}
         triggerTitle={iconOnly || simple ? label : undefined}
         triggerLabel={label}
