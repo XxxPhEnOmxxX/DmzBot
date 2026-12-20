@@ -151,7 +151,7 @@ has nothing to work on. Background checks never do this.
   app registered in advance, add that app as described below. A 401 without
   sign-in details keeps the old message: check the address and headers.
 - **Where you can sign in.** Anywhere you use DmzBot: on the computer
-  it runs on, or in a browser on another computer (My Cloud, a hosted
+  it runs on, or in a browser on another computer (a hosted
   workspace, a server of your own). See below.
 - **Bots never sign in.** A server that needs sign-in is left out of every
   turn until someone signs in from this page. A signed-in server gets
@@ -171,7 +171,7 @@ On the computer DmzBot runs on, your browser returns to it at
 `127.0.0.1`. In a browser on another computer that address is your own
 computer, where DmzBot is not, so sign-in comes back another way:
 
-- **Over https (My Cloud, a hosted workspace, a server behind https).** When
+- **Over https (a hosted workspace, a server behind https).** When
   the server lets apps register themselves, your browser returns to the
   address you are using DmzBot at, at `/mcp-oauth/callback`, and the tab
   says **Signed in. You can close this tab and return to DmzBot.** Nothing
@@ -269,9 +269,8 @@ turned on when it answers, like a single one; a name already taken gets a
 number (`notes-2`), so nothing here is overwritten. An `enabled` in the paste
 is ignored.
 
-The desktop app's first-run tour does the same for you in its **Bring what you
-already use** step (`server/setup-import.ts`). On the computer running
-DmzBot, and only for the desktop app's own window there, it reads the
+The setup import (`server/setup-import.ts`) does the same for you. On the
+computer running DmzBot, it reads the
 `mcpServers` of Claude Code (only the top-level key of `~/.claude.json`),
 Claude Desktop, Cursor (`~/.cursor/mcp.json`) and Gemini CLI
 (`~/.gemini/settings.json`), the `[mcp_servers.*]` tables of Codex's
@@ -293,12 +292,12 @@ my Claude Code MCP servers** on, Claude Code's own servers are not offered:
 Claude bots already run them. Token variables (Codex `bearer_token_env_var`)
 are not resolved: add the token as a header when you test the server.
 
-The step also brings in the person's own skills (`~/.claude/skills`,
+The import also brings in the person's own skills (`~/.claude/skills`,
 `~/.codex/skills`, Hermes Agent's `skills/` with its category folders, and
 OpenClaw's `skills/` and `workspace/skills/`). The skills Hermes ships itself,
 listed in its `skills/.bundled_manifest`, are left out. Each one is copied once, read-only except on Windows, into
 `<data>/imported-skills` (`server/imported-skills.ts`), and every bot uses
-that copy on every engine that works with files: the bot the tour sets up,
+that copy on every engine that works with files: the bot the import sets up,
 and any bot made later with New bot, the API, a template, a Chief
 of Staff team or a package. Each turn lists them after the bot's own skills,
 with a budget of their own, links them into the task folder's `.claude`,
@@ -319,7 +318,7 @@ change afterwards is left out until it is brought in again. A turn whose
 engine already loads the folder a skill came from leaves the copy out, so
 nothing is listed twice: Claude Code with **Also use my Claude Code skills**
 on, and Codex on the person's own `CODEX_HOME` (a ChatGPT plan's linked one
-included). The copies travel with backups and Copy to My Cloud. The step never
+included). The copies travel with backups. The import never
 opens credential, session or history files, and it is skipped when there is
 nothing new.
 
@@ -356,7 +355,7 @@ Where bots are boxed (a Cloud), each bot's turn sees only its own folders.
 There a server whose files are in the bot's own folder (`workspaces/<bot>`) or
 its conversation folders is that bot's own: it starts only for that bot, and
 the `config.json` entry says so with `"bot": "<bot id>"`. A command that uses
-another bot's files is refused there. On a desktop every bot reaches every
+another bot's files is refused there. On an unboxed server every bot reaches every
 folder, so such a server stays every bot's. Servers you add in Settings stay
 every bot's. The first time bots run boxed after an update, a server no bot
 owns whose files are in the folders of one existing bot becomes that bot's own
@@ -438,22 +437,6 @@ An HTTP 401 tells the bot to send the message again (a sign-in is refreshed
 when a message starts) and, if that fails, to sign in again or check the
 server's header values in Plugins → MCP servers.
 
-### Which bot made a call, on a server that runs on a lent computer
-
-A server saved on a Cloud to run on a computer lent to it is started by that
-computer. Each tool call it gets names the bot and conversation that made it,
-in the call's `_meta`:
-
-```json
-{ "_meta": { "dmzbot/caller": { "botId": "…", "threadId": "…", "verified": false } } }
-```
-
-It is a hint for the server's own logs or per-bot settings, never proof of
-who called: the Cloud says it, the computer passes it on as it is, and
-DmzBot never uses it to allow or refuse anything. The Cloud sends it
-only to a desktop app new enough to pass it on, so an older one keeps running
-calls as before; a listing of the server's tools never carries it.
-
 ## What a Claude bot sees, and the "Also use my Claude Code MCP servers" switch
 
 A bot on the Claude engine gets the tools and instructions its owner gave it:
@@ -462,7 +445,7 @@ its own project's `<cwd>/.mcp.json`. By default it does **not** inherit this
 machine's Claude Code setup — the MCP servers and claude.ai connectors in your
 user or local Claude config, your skills and agents, your hooks, and your
 personal `~/.claude/CLAUDE.md` and `~/.claude/rules`. Those were being mounted
-into every turn of every bot (one measured desktop added 407 tools, ~10k tokens
+into every turn of every bot (one measured installation added 407 tools, ~10k tokens
 per model call) and were reachable by the bot. Codex bots, by contrast, have
 always read the MCP servers in `~/.codex/config.toml`, which is why the two
 engines looked different.
@@ -515,7 +498,7 @@ the harness's own, `--setting-sources` stays `project`, and nothing else from
 the user config (MCP servers, skills, agents, memory, permissions) is read.
 Confined guest turns never run user hooks. The harness also picks the
 session's compaction window with `--autocompact` (2.1.122+). DmzBot reads `claude --version`
-whenever it lists engines (app load, the Engines page, after an update) and
+whenever it lists engines (page load, the Engines page, after an update) and
 only passes each flag to a CLI that accepts it, so an older CLI keeps working
 — without the controls it predates — and the Engines page shows an update
 notice with the exact command. `claude update` clears it.
@@ -593,9 +576,8 @@ engine can mount custom MCP servers gets the enabled tools on its next task.
 - **Environment names are checked.** `DMZ_*` and `OGB_*` are refused: Codex
   hands MCP children their variables from one shared environment, and those
   names carry DmzBot's own routing and bearers. `ELECTRON_RUN_AS_NODE`
-  is accepted as `1` only — the value DmzBot's own proxies use — so a
-  server bundled inside an Electron app (its binary as the command) can run
-  as node; any other value would overwrite what the built-in proxies need.
+  is accepted as `1` only — the value DmzBot's own proxies use; any other
+  value would overwrite what the built-in proxies need.
 - **One bad entry never takes the fleet down.** Invalid entries are skipped
   with a logged reason; the rest still mount.
 - **Credentials are write-only in the UI.** The API returns environment and

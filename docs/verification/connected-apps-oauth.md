@@ -33,5 +33,4 @@ keep the account cap. Broker tests mock upstream fetch; they are not a
 deployment acceptance test.
 
 No live OAuth, provider keys, user data, Safari/Brave compatibility, or hosted
-broker deployment is claimed. The normal Electron external-browser path is
-covered by the focused helper test.
+broker deployment is claimed.

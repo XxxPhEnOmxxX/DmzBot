@@ -2458,6 +2458,52 @@ Rodada final na ponta: `vitest run scripts/` 1272 passam, 83 pulam, **8 falham**
 **Junção com a `main` depois do #160 e do #162 (19/12).** Conflitos: o ledger (o da `main` inteiro mais esta seção) e três arquivos de CI. Em `ci-scope.mjs` ficou o que o #162 trouxe (`compose.yaml` fora do padrão `server`) com os cortes do 6.6 por cima (sem as duas linhas de `electron/`, `index.html` em `web`); em `ci-scope.test.ts`, a lista do `WINDOWS_PATH` sem `electron-builder.yml` e sem o `dmzbot.ps1` que o #162 já tirara; em `ci-workflow.test.ts`, o piso.
 **Piso das ações fixadas por SHA: 67**, o número real, sem folga. Conta: `grep -h "uses: .*@<40 hex>" .github/workflows/*.yml | wc -l` nos 9 workflows que restam = 67 (antes: 76 nesta branch, menos os passos que o #162 tirou com os 2 workflows que removeu). Com 68 o teste falha (`expected 67 to be greater than or equal to 68`), com 67 passa.
 
+## Passo 6.9 e 6.10: desenho aceito (20/12, decidido pelo Chefe)
+
+Ordem: 6.9-a (testes que só perdem a comparação com `electron/`), 6.9-b (ponte e preload saem dos testes de `src/`), 6.9-c (scripts de desktop e empacotamento, `third_party/cua-driver`, os 2 passos "Prepare Electron test runtime" do `ci.yml`), 6.9-d (`git rm electron/ electron-builder.yml build/` com `package.json`, workspace, ignores, lockfile, `vite.config`, `native.*` e `native-keys.test` no mesmo commit), 6.10 (catracas). PR com full-ci; piso de ações fixadas por SHA recontado no commit.
+
+Decisões: A) os SVGs que a web usa vão para `src/assets/brand`; `build/` fica vazio. B) o 6.9 tira as 3 chaves `native.update.*` e `updater.ts` cai em `state.message`. C) `process.versions.electron` e `ELECTRON_RUN_AS_NODE` em `server/` ficam (contrato de ambiente); a catraca (b) olha só import/require/from e `package.json`. D) `test:node` fica no `test` (correção do plano: são testes reais de `shared/`). E) saem `bench:desktop`, `dev:desktop`, `build:cloudflared` (`prepare-cloudflared` fica). F) saem `dist-electron` e `release` dos ignores. G) obrigatório: `secretStorage=external` nunca grava segredo. Duckdb: tirar os ramos mac (`mac-thin`, `cua-mac-arches`) de `prepare-duckdb` e o caso de `electron-builder.yml` do teste; provar os ramos linux arm64 e x64 (`prepare-duckdb.test`, `docker-image.test`).
+
+Verificado em leitura na main 49a810cc14:
+- **A:** `build/brand/render.mjs` também escreve `public/app-icon.svg`, `app-icon-192/512.png` e `apple-touch-icon.png` (ícones do PWA, usados pela web). Portanto ele FICA: vai com os 6 SVGs para `src/assets/brand/` (os 2 que `BrandSignature` usa já estão lá), sem as escritas em `build/` e `electron/resources/`, e a menção "node build/brand/render.mjs" (comentário, docs) passa ao novo caminho.
+- **B:** `native.update.*` só é lido por `src/lib/updater.ts`, cujo estado vem só de `window.ogb.updater` (nulo no navegador: `useUpdaterState`); o aviso de atualização do servidor na web não lê essas chaves. Seguro tirar; ajustar `updater.test.ts` e `fixed-runtime-lines.test.ts:51`.
+- **G:** `server/index-13.test.ts:604` afirma que o disco não guarda `composio.apiKey` nem `opencodeGo.apiKey` com `secretStorage=external`, mas só esses dois; o `electron/workspace-credentials-save.node-test.mjs` afirma o tombstone de TODOS os segredos de `WORKSPACE_CREDENTIALS`. Antes do `git rm`, migrar para `server/` um teste que cubra cada segredo dessa lista (valor distinto por campo, `PUT /api/config?secretStorage=external`, nada no `config.json`).
+
+### 6.9-a e teste do G (20/12, branch `dev/2026-12-14-26-passo-6f`)
+
+**G:** `server/routes/config-external-secrets.test.ts` (30 casos, `5edba0440b`): cada campo secreto de `WORKSPACE_CREDENTIALS` (29) mais `composio.apiKey` tem sua linha de tombstone no `PUT /api/config?secretStorage=external`. Vermelho visto: tirada a linha de `tts.cartesiaKey` de `server/routes/config.ts`, o caso `tts.cartesiaKey` falhou (1 falha, 29 passam); restaurada, 30/30. É a mesma asserção do `electron/workspace-credentials-save.node-test.mjs`; o outro teste desse arquivo (`credential:set`) é só do desktop.
+
+**6.9-a:** casos que saem com o desktop: `secret-folder.test` "never go into Cloud Files" (Cloud Files é do desktop: `electron/cloud-sync-rules`); `boat-sign-in.test` "in the packaged app a key saved beside a sign-in never waits on the queue" (a fila de credenciais do desktop: `secure-credential-state`); `update-source.test` "names the same place for the server and the desktop app" (fica o caso de congelado); `mascot.test` "the lent computer's menu dots" (`electron/color-dot`). Catraca: `ALLOWED.server` e `ALLOWED.shared` vazios; `src` e `scripts` ainda listados (6.9-b e 6.9-c).
+
+### 6.9-b (20/12, branch `dev/2026-12-14-26-passo-6f`)
+
+Os testes de `src/` deixam de ler `electron/` por `readFileSync`/`createRequire`/`vm`; verde de base em cada um antes, verde depois. Casos removidos (só do desktop):
+- `settings-pages-preload.test.ts` (arquivo inteiro, 1 caso "every Settings page a Cloud's page can ask This computer for gets through the preload"): provava que o preload repassa `app:open-settings` para `onOpenAppSettings`; é o preload do desktop, nada da web.
+- `cloud-send.test.ts` "is the preload's own sentence": provava que `preload.cjs` contém a frase de recusa em inglês; é texto do preload. Ficam os 2 casos que provam a tradução na tela (`ipcErrorText`).
+- `UpdateBanner.test.ts` "is absent from another server's page, which never gets the updater": a parte `ogb.updater` indefinido provava o preload (página de outro servidor não ganha `updater`); a parte "sem ponte, sem faixa" ficou reescrita (abaixo).
+- `preview.security.test.ts` "runs in a window whose preload never loads into a frame and which never frames the app's own server": asserções sobre `electron/main.mjs` (`contextIsolation`, `will-frame-navigate`, `setWindowOpenHandler`); é a janela do desktop. O sandbox do iframe e a ausência de ponte na web seguem nos outros casos.
+- `crisp-rendering.test.ts` "does not pin Chromium to an sRGB color profile": lia `main.mjs` atrás de `force-color-profile`; é flag do Chromium do desktop. Fica o caso de CSS (`-webkit-font-smoothing`).
+
+Reescritos (a prova da web continua):
+- `CallView.journeys.test.ts` (15 casos intactos): a ponte do preload virou um stub só com os membros que a tela lê (medidos com um Proxy: `platform`, `permStatus`; e na página de This computer `remoteClient.active=false`, `speechStart`, `speechStop`, `setCredential`) e `desktopCapabilities` virou tabela literal por plataforma e página; igualdade com `electron/capabilities.cjs` conferida nas 6 combinações (darwin, win32, linux x local, remoto) antes de trocar.
+- `UpdateBanner.test.ts` "shows the ready update and its restart on My Cloud's page": a ponte vem de `{ updater: {} }` em vez do preload; novo caso "is absent from a page whose window has no updater bridge" (`ogb: {}` e sem `ogb` => vazio).
+- `key-catalog.test.ts` "covers every key kept outside config.json, saving the ones with a row through the same slot": as listas (29 pares nome/env e o `composioApiKey` do patch) vieram literais do que `workspace-credentials.mjs` e `credential-patch.mjs` listavam (o patch tem os 29 mais `composioApiKey`); mesma asserção, sem ler o desktop.
+
+Dúvidas: nenhuma. Catraca: `ALLOWED.src` não muda, porque estes arquivos liam `electron/` por caminho, não por import relativo (a catraca não os via). Continuam em `src/` e na lista: `desktop-prefs.mjs` (`AppNotices.test` e `notices.test`) e `place-reach.mjs` (`share-access.test` e `DevicesPage.dom.test`); fora da catraca, `native-keys.test` e `sent-keys.test` ainda leem `electron/native-text.cjs` (6.9-d). `scripts/testing/ratchet.mjs` do scratchpad falha com `server: []`/`shared: []` (regex espera itens), por isso não foi usado.
+### 6.9-c (20/12, branch `dev/2026-12-14-26-passo-6f`)
+
+Cada grupo foi um commit com typecheck, lint e as suítes do passo verdes.
+- **Saiu:** `bench:desktop`, `dev:desktop`, `build:cloudflared` (+`bench-desktop.ts`, `testing/bench-desktop-{page,seed}.ts`, `bench-server-tally.mjs`; o caso de `prepare-cloudflared.test` que lia essas duas linhas). Os smokes de aprovação: `smoke-approval-modes.cjs`, `testing/{approval,model-switch,sidebar-attention,skill-approval}-ui-smoke.cjs`, `approval-preview-preload.cjs`, `skill-approval-preview.tsx`, `src/testing/thread-approvals.tsx`; o caso de `ci-workflow.test` que lia o smoke (o `server/approval-modes.e2e.test.ts` cobre as threads delegadas). Conferido antes: os 3 testes de tela estão no passo `ui-smoke` do `ci.yml` e em `JOB_TESTS["ui-smoke"]`. Empacotamento: `after-pack`(+test), `bundle-updater`, `patch-staging-id-updater`, `verify-linux-package`, `linux-after-install.test`, `smoke-deb-upgrade`, e as linhas `build:updater` e todas as `package*`. Computer use: `prepare-cua{,-linux,-win}`, `generate-cua-sbom`, `cua-binary-version`, `cua-linux-release`, `cua-windows-background`, `cua-mac-arches`, `mac-thin` (+testes), `smoke-cua`, `smoke-cua-win-{embedded,lend}` (+`.electron.cjs`), `smoke-cua-x11-input`, `third_party/cua-driver` e as linhas `test:cua`, `build:cua*`, `smoke:cua*`. Navegador: `prepare-browser`, `smoke-browser-bundle`, `build-windows-browser-vendor` (+testes), `smoke-app-frames`, `smoke-app-permissions` e as linhas `build:browser`, `smoke:browser`.
+- **prepare-duckdb:** saem os ramos mac (`mac-thin`, `cua-mac-arches`, `sign`, `LIBRARY_FILE.darwin`, alvos darwin do resvg, a verificação Mach-O) e do teste o caso de `electron-builder.yml` e o `describe` de slices de macOS. Prova: `prepare-duckdb.test` (arquivo vitest, não `node --test`) ganhou o caso "linux-arm64" (alvo por `DMZ_DUCKDB_ARCH=arm64`, pacotes do arm64 vindos do `pack`, árvore verificada); `DMZ_DUCKDB_ARCH=x64 node scripts/prepare-duckdb.mjs` real staged `linux-x64` e `docker-image.test` verde (usa um stub do script; o real é o teste acima).
+- **Docs:** `provider-recovery.md` (seção "Isolated server and real UI" passa ao `server/approval-modes.e2e.test.ts` e aos 3 testes de tela), `browser-steps.md`, `local-environments.md`, README de `docs/verification`; `third_party/browser/README.md` (menção ao script apagado). Catraca: `ALLOWED.scripts` ficou `[]` (saíram `app-frame-guard`, `app-permissions`, `screen-preview`, `update-source`); `src` mantém `desktop-prefs.mjs`.
+- **Ficou, e por quê:**
+  - `scripts/patch-{appimage,mac,organization}-updater.mjs`: importados por `electron/{vendor-updater,mac-updater,organization-entry}.node-test.mjs` (rodam em `test:electron`); saem no 6.9-d junto com `electron/`.
+  - `scripts/check-electron.mjs` e a linha `check:electron`: checam a sintaxe de `electron/`; saem no 6.9-d.
+  - Os 2 passos "Prepare Electron test runtime" do `ci.yml` (linhas 145 e 258): o vitest inclui `electron/**/*.test.mjs` (`vite.config.ts:30`) e `electron/updater-handoff.electron.test.mjs` faz `require("electron")` e roda o binário; saem no 6.9-d com `electron/`. Os dois passos são `run:` sem ação, então o piso de ações fixadas por SHA NÃO mudou (nada tirado do `ci.yml`).
+  - `smoke-packaged-server`, `smoke-cua-container` (+`test:cua-container`), `prepare-duckdb`, `prepare-cloudflared`, `desktop-server-entry`, `test:node`, `bench-server-start` (+`bench-launch-block`), `packaged-native-modules.test`.
+  - `build:speech` (chama `electron/build-speech-helper.mjs`) e `build:duckdb`.
+- **O 6.9-d herda:** apagar os 3 `patch-*-updater`, `check-electron` + linha, os 2 passos de runtime do Electron, `build:speech`; `electron-builder.yml` ainda cita `scripts/after-pack.mjs` (some junto). Links soltos a corrigir por quem tem os textos: `README.md:298,442` (`third_party/cua-driver/`), `CONTRIBUTING.md:388` (`package:linux`, `verify-linux-package`), `docs/changes/pull-requests.md:52` (`build:cua:win`, `smoke:cua-win*`), `apps/docs/.../installation.mdx:57` (`dev:desktop`), `apps/docs/.../contributing/index.mdx:22` (`check:electron`), `docs/linux-desktop.md`, `docs/browser-packaging.md`, `docs/computer-use-integration.md`. Exemplos de caminho em `ci-scope.test.ts` (linhas 421-435) são só entradas de padrão e ficaram.
+
 ### 4b.9, passo A feito (19/12, exec-4b-par; p4b9 sobre origin/dev/2026-12-14-26-p4b4 55de00c217)
 - `server/index.ts`: saem `cloudGuestDriven`, `cloudGuestDrivenHandoff`, `outsideWorkStaysHere`, `confinedWork`, `handsNoLevel`, `mayReach`, `routineRunsConfined`, `confinedWhy`, `guestEngineRefusal`, `outsideWrites`, a cerca de rotas e o bloco de origem "guest"; `outside-lineage.ts` guarda só `outsideEvent`, `eventRun`, `eventTurn`. `botApiThread`, `guestDrivenTurns`, `guestConfined` do Bot API e as mensagens `server.botApi.*` ficam. Também saíram, por só receberem constante: `mayRaise` (spawn-level), `outside` (remote-teammate-handoff), `guestConfined` de `RoomDispatchInput`, `guest` de waits/check-backs/check-work/assignment-read, `confined` de room-post-thread, team-messages e person-inbox, `outside` de burst-host.
 - Correção de texto (aceita pelo Chefe): o cartão segurado de uma conversa do Bot API que retoma uma espera de rotina passa de "rotina feita antes desta atualização" para `server.botApi.confinedWhy`; função `botApiHeldReason` em `server/routine-held-reasons.ts`, teste `server/routine-held-reasons.test.ts` (en e pt-br).
@@ -2468,6 +2514,110 @@ Rodada final na ponta: `vitest run scripts/` 1272 passam, 83 pulam, **8 falham**
 ### 6.8, fechamento (20/12)
 
 Main com o #163 (6.6/6.7) juntada. Os três testes de tela (`sidebar-attention-ui`, `model-switch-ui`, `delete-pending-approval-ui`) saíram da EXEMPT e entraram no passo `ui-smoke` do `ci.yml` e em `JOB_TESTS["ui-smoke"]` (fim das duas listas, depois de `app-frame-sealed-ui`); `model-switch-approval.e2e` entrou em `RENDERER_TESTS_ELSEWHERE`. Isso libera o 6.9 a apagar `smoke-approval-modes`, os smokes de UI de aprovação e `sidebar-attention-ui-smoke` quando estes estiverem na main. `AppNotices.test` ainda importa `electron/desktop-prefs` (espera o #164 da exec-passo-7); se não entrar, vai no 6.9.
+
+### 6.9-d, AppNotices.test (20/12, branch `dev/2026-12-14-26-passo-6f`)
+
+`AppNotices.test.ts` deixa de importar `electron/desktop-prefs.mjs` e de montar o preload (`PRELOAD`, `desktopMachine`, `windowOn`, `vm`, `desk`): a janela é só `window` sem `ogb`, com `window.open` espiado. Verde de base: 24 casos. Depois: 22 casos (18 ficam, 4 reescritos), 2 saem.
+- "holds every corner notice until the person has written and had a reply": reescrito; o aviso de estrela (STAR) só existe com `window.ogb` (`localDesktop`), então a prova de web (nada de canto antes da 1a resposta, depois aparece) passou a usar um cartão de anúncio.
+- "no Product Hunt card, for anyone...": fica; é web (sem asserção de ponte).
+- "no Use my Mac popup / the page never asks main for one...": sai; só prova os handlers `cloud-lending:*` do desktop e as páginas local/nuvem em janela do desktop.
+- Simple mode popup "shows once in each browser, claims the launch, and never comes back once it is closed": fica; localStorage/sessionStorage.
+- "changes the mode live from the popup, both ways, while its words stay": fica; web.
+- "tells someone already on Simple mode so, with the switch on": fica; web.
+- "asks on the Cloud's own page and in a plain browser too, not only on this computer's": reescrito; as duas partes (viewer `cloudHome` e viewer hospedado) rodam sem ponte; só saiu `showWindow(MY_CLOUD)`.
+- "waits during the welcome, the tour, Settings, ...": fica; web.
+- Advanced mode is back: "shows once, with no switch...", "never says so once the person has switched to Simple", "never shows where nothing was put back": ficam; web.
+- Cartões do arquivo: "shows the first card...": fica; web.
+- "its button opens the file's address ... on every record": reescrito; `ogb.openExternal` virou `window.open(url, "_blank", "noopener,noreferrer")` (o caminho de navegador de `openExternalLink`); saiu só `desk.saved.seen` (registro do desktop); ficam localStorage e `hintsSeen`.
+- "a button for one of the app's places opens it in the app, and only that": reescrito; `openExternal` não chamado virou `window.open` não chamado.
+- "one card a launch: the next waits for the next launch": fica; web.
+- "a card left up keeps the corner: a card that arrives meanwhile waits for it to close": sai; o cartão "deixado no canto" é o aviso de estrela, que só existe com a ponte; a regra de um aviso por abertura segue provada por "one card a launch", "not after another remote card" e o popup do Simple mode.
+- "not after another remote card in the same launch...", "never in the launch the welcome took...", "its words are text...", "follows the person's language...", "skips a card for someone else...", "skips sponsored cards...", "one a week: a second sponsor waits...", "never where an organization restricts providers": ficam; web.
+Achado (sem mexer em produção): `STAR_NOTICE` só aparece onde há `window.ogb` (`AppNotices.tsx:55,115`); sem a ponte a web não mostra o pedido de estrela, é do passo 7. Catraca: `ALLOWED.src` ficou `[]` (nada mais importa `desktop-prefs.mjs`).
+
+
+### 6.9-d, preparação (20/12, branch `dev/2026-12-14-26-passo-6f`)
+
+Três commits que tiram de `electron/` e `build/` o que a web ainda usa; nenhum apaga `electron/` nem `build/`.
+- **Lease:** `shared/data-dir-lease.mjs` perde o parâmetro `t` (`otherMachineAdvice`, `assertNoLiveDelegatedChild`, `options.t`) e o ramo `native.boot.sharedFolderAdvice`; o servidor diz sempre o conselho em inglês. Nenhum teste de `shared/` passava `t` (`node --test shared/data-dir-lease*.node-test.mjs`: 50 passam, 2 pulados como antes). `electron/main.mjs` ainda passa `t: nativeT` (3 chamadas); é ignorado e some com `electron/`.
+- **Updater:** `src/lib/updater.ts` sem `messageKey`/`native.update.*` (caminho: `messageCode` => `update.error.*`, senão `state.message`); `messageKey`/`messageParams` saíram de `UpdaterState` em `src/types/ogb.d.ts`. `updater.test.ts`: o caso de `native.update.*` virou "mostra a mensagem do updater quando main não mandou código" (fallback em `state.message` em qualquer idioma; `messageCode` => texto traduzido; o segundo caso, dos códigos, intacto). `fixed-runtime-lines.test.ts:51` usa agora `update.error.network` como "namespace errado" (a guarda `chat.notice.*` segue provada). `git grep "native\.update\."` fora de `electron/` e do catálogo/`src/locales`: vazio. `electron/` ainda envia `messageKey` (ignorado).
+- **Marca:** `git mv` de `render.mjs` e dos 6 SVGs para `src/assets/brand/` (sem colisão com as 2 assinaturas). `render.mjs` só escreve `public/app-icon.svg`, `app-icon-192/512.png` e `apple-touch-icon.png` (saíram `build/icon*`, iconset, `.ico`, `.icns`, `electron/resources/*` e os helpers `ico`/`icns`). Rodado em `node src/assets/brand/render.mjs`: `git status`/`git diff --stat public/` VAZIO (render determinístico, nada mudou). `git ls-files build/brand` vazio. Os 4 SVGs de símbolo marinho/branco/principal e assinatura branco/marinho ficam sem leitor (eram da bandeja; o 6.9-d ou o dono decide se apaga). `build/dmg/` continua e some no 6.9-d. Docs: `docs/contexts/interface-e-desktop/context.md` e o README do mockup de identidade.
+
+## 6.9-d, receitas
+
+Receitas de `docs/verification/` que citavam `electron/` (apagado). `git grep -n "electron/" -- docs/verification` fica vazio e `scripts/testing/verification-docs.test.ts` passa (6 casos).
+
+- `avatar-providers.md`: removidos `electron/workspace-credentials.test.mjs` e `electron/diagnostics.test.mjs` do comando (só provavam armazenamento seguro e diagnóstico do desktop; os testes de `server/` e `shared/` do mesmo comando seguem) e a menção a "native desktop secure storage".
+- `bot-settings.md`: removido `node --test electron/approval-trusted-mode.node-test.mjs` (aprovação nativa do desktop; sem teste equivalente de server citado, nada foi inventado).
+- `provider-recovery.md`: mesmo comando removido, pelo mesmo motivo.
+- `onboarding.md`: removido `electron/system-name.test.mjs` e a frase "the default profile name's guards" (nome completo da conta do sistema operacional, só do desktop).
+- `routines.md`: removido `node --test electron/server-child-launch.node-test.mjs` e o parágrafo sobre `DMZ_DESKTOP_LAUNCH_ID` (o launcher do desktop; o teste de servidor `server/routines-startup.test.ts` fica).
+- `desktop-library.md`: receita apagada (só o canal Electron main da biblioteca da organização; a do runtime é `org-library.md`). Saiu a linha do `README.md` e o link "How this is tested" em `docs/desktop-library.md`.
+- `local-environments.md`: receita apagada (ambientes locais alternáveis, só desktop empacotado). Saiu o parágrafo do `README.md` e a linha "Manual checks" em `docs/plans/local-environments.md`.
+- `desktop-viewer.md`: fica (prova o visor web/VPS com `scripts/verify-desktop-viewer.ts` e `server/routes/desktop-viewer.test.ts`, que existem); só saiu a menção a "native Electron viewer" e ao isolamento de cookies do Electron.
+- `README.md` (verification): "relevant Electron/package smoke test" virou "relevant package smoke test".
+- Menções soltas a "Electron" em outras receitas (sem caminho `electron/`) não foram tocadas.
+
+### 6.9-d e 6.10, entregues (20/12, exec-passo-6)
+
+- `9612f42178`: `git rm` de `electron/`, `build/` (a marca foi antes para `src/assets/brand`), `electron-builder.yml`, `check-electron` e os 3 `patch-*-updater`; `package.json` sem `main`, `desktopName`, `electron`, `electron-builder`, `electron-updater`, `test:electron`, `check:electron`, `build:speech` (`test` agora roda `test:node`); lockfile regerado (só saídas, mais 3 `optional` de transitivos); `pnpm-workspace`, `vite.config`, `.gitignore`, `.dockerignore`, `.oxlintrc`, `clean*.mjs`, `doctor.mjs`, `Dockerfile` e `.oss-scanner` sem `electron`/`dist-electron`/`release`; os 461 `native.*` saíram de `en.json` e `pt-br.json` e `native-keys.test` foi apagado; `sent-keys`, `vocabulary`, `words` e `pt-br-voice` perderam só o que lia `electron/` ou `native.*`; `places.test`, `windows-hide.test`, `bot-box/env.test` sem `electron/`. Hashes: `--record-hashes` e o hash de `settings.addresses.browserHint` (tradução já conferida com o inglês de hoje; vinha sem hash da main).
+- `ad451f26a9` (6.10): `no-desktop-ratchet.test.ts` (a: sem pastas/arquivos; b: sem import nem dependência; c: sem empacotamento nos workflows; d: sem `native.*`; e: leitores de `window.ogb` só descem, hoje 295 em 150 arquivos, a linha sai no 7-C1) no lugar de `electron-import-ratchet`; `check-layer-imports` com 2 camadas; `file-size`, `upstream-ref`, `comment-history`, `analytics-docs`, `grok-bot-retired`, `pre-push-check` sem `electron`.
+- `05b079eb6d`: `ci.yml` sem os 2 passos "Prepare Electron test runtime" e `server-installer.yml` sem `ELECTRON_SKIP_BINARY_DOWNLOAD`; `ci-workflow.test` com um `if` a menos; sem ação nova nem removida (o piso de SHA não muda); `vitest-shard-weights.json` sem a linha de `electron/`.
+- Verificação: typecheck, lint, `i18n:check`, `pnpm install --frozen-lockfile`, `build:server` e `vite build` limpos; focados verdes (catracas, ci-scope, ci-workflow, locales, windows-hide, places, verification-docs). Falham aqui, sem relação: 5 casos `bot-box/*.linux.test` (bubblewrap com timeout nesta VM, como root).
+- Fica para o 6.11/7: `npm-package.yml` já não existe; referências a `electron/` em docs (README, self-hosting e cli-onboarding são da exec-passo-5), charters e `.oss-scanner/threat_model.md`.
+
+## 6.11, grupo C
+
+- `docs/contexts/interface-e-desktop/context.md`: título virou "Interface" (a pasta e o slug `interface-e-desktop` ficam; renomear é do passo 7); saíram Electron, `window.ogb` descrito como shell, rail, capabilities, `electron/` (userData, preloads, testes), `pnpm dev:desktop`, lease do servidor embutido e a atualização do desktop. Ficam como resto do passo 7: `src/lib/desktop.ts`, `src/types/ogb.d.ts`, `src/types/desktop-bridge.d.ts` e `src/lib/places.ts`. A linha "Telemetria:" ficou idêntica (lê-a `privacy-words.test.ts`), embora cite `electron/analytics-target.mjs` e "o desktop": o texto de um teste manda, e quem o troca é o passo 7. `usePerPerson`/`src/state/per-person.ts` não existem mais (só mocks em testes). Contagens e `src/lib/e2e`, `src/pair`, `rail.html` conferidas e corrigidas.
+- `docs/contexts/distribuicao-e-operacao/context.md`: sem instalador, `electron-builder.yml`, `build/`, pacotes Linux/npm/Podman, `check:electron`, jobs `electron-smokes`/`package-linux`, workflows `package-*`/`npm-package`, `.well-known/`, `server/fleet-*`; jobs e workflows listados conforme `ci.yml` e `.github/workflows/` de hoje; origem de atualização só do servidor.
+- `docs/contexts/identidade-e-acesso/context.md`: `server/sessions.ts`, `server/session-ends.ts`, `server/account-signin.ts`, `server/cli-pairing.ts`, `src/pair/`, `resolveLoopbackTrust`, `requiredScope`/`CLIENT_ALLOW` como portão e `PER_PERSON` não existem mais e foram reescritos como "saiu"; ficam (existem no código) `shared/pairing-*.ts`, as rotas de pareamento `off` na tabela, os escopos `admin`/`client` derivados do perfil e a lista `signIn` de `config.json`.
+- `docs/contexts/servidor-e-conversas/context.md`: "um modo só" reescrito sem o futuro de 4a/4b já feito; `PER_PERSON` e `DMZ_MODE` como interruptor não existem; contagens de linhas de `server/index.ts` (12.965) e dos 3 arquivos grandes atualizadas; `server/bot-link/` tirado.
+
+### 6.11, grupo B
+
+- `CONTRIBUTING.md`: saíram a linha `electron/` do mapa, o checklist de lançamento Ubuntu, o link para `docs/linux-desktop.md`, as regras de plataforma de CUA/Linux/AppImage, os itens de CI de Electron e o item de pacote Ubuntu do checklist de PR; a regra de plataforma agora só pede `process.platform` para código específico.
+- `ROADMAP.md`: a fronteira de "Interface e desktop" não cita mais a shell Electron (nome e slug do contexto ficam).
+- `apps/docs/README.md`: o deploy não menciona o app Electron nem "release do desktop".
+- `apps/docs/content/docs/contributing/index.mdx`: sem `pnpm check:electron`.
+- `apps/docs/content/docs/getting-started/installation.mdx`: sem seção de download/instalador do Windows e sem `dev:desktop`; dados sem perfis do modo local nem pasta do Electron; link para a página de organização saiu.
+- `apps/docs/content/docs/getting-started/organisation.mdx` (apagado) e `meta.json`: a página só tratava do login do app desktop na organização.
+- `docs/analytics.md` e `apps/docs/content/docs/security/analytics.mdx`: iguais entre si; saíram `electron/analytics-target.mjs`, `electron/update-source.mjs`, check-in do desktop, seção "launch" do desktop, ids e ambiente do app; ficam as linhas de `sign_in_gate`, `phones_paired`, `remote_client` marcadas como do app retirado porque o código de `src/` ainda as tem.
+- `apps/docs/content/docs/troubleshooting/startup-and-ports.mdx`: reescrita para o servidor (sem tela de carregamento, bandeja, logs do desktop, helper de CUA).
+- `apps/docs/content/docs/troubleshooting/updates.mdx` e `index.mdx`: "Server updates"; atualização manual do servidor (o teste exige a frase "checks for no updates").
+- `apps/docs/content/docs/troubleshooting/google-sign-in-cloud-browser.mdx`: caminho 3 (navegador do próprio PC pelo app desktop) removido.
+- `apps/docs/content/docs/providers/{custom-acp,index,model-providers,troubleshooting}.mdx`, `getting-started/configuration.mdx`: sem "app desktop", Terminal do desktop, cofre do sistema; ficam os trechos sobre o app Codex da OpenAI (terceiro).
+- `apps/docs/content/docs/security/permissions-and-secrets.mdx`: saiu a seção de permissões do SO para o CUA local e as menções ao desktop.
+- `apps/docs/content/docs/self-hosting/{index,data-and-backups,networking}.mdx`: saíram a instalação por SSH pelo app, "mover do app desktop" e o pareamento colado no app.
+- `apps/docs/content/docs/features/{automation,themes,voice-and-memory}.mdx` e `computers/byo-vps.mdx`: sem desktop; saiu o parágrafo de Live via Codex em "This computer".
+- `.oss-scanner/threat_model.md`: sem o bullet do app desktop, o item de capability do desktop, `electron/` e o gateway `:8812`; `.oss-scanner/Dockerfile`: comentário sem Electron; `Dockerfile.dockerignore` (`*.dmg`) ficou, fora da lista.
+- Ficou: `features/index.mdx` ("A Windows installer (x64)", exigido por `analytics-docs.test.ts`) e o teste, fora do grupo B.
+
+## 6.11, grupo A
+
+- `docs/linux-desktop.md` (apagado): guia do app Electron no Ubuntu (pacotes, AppImage, controle local); só tratava do desktop. Sobram links em `README.md`, `CONTRIBUTING.md` e `src/components/LinuxLocalControl.tsx`, fora do grupo.
+- `docs/desktop-library.md` (apagado): metade da biblioteca da organização que rodava no Electron main.
+- `docs/organization-branding.md` (apagado): marca da organização nos apps desktop conectados; sem código de marca em `src/` nem `server/`.
+- `docs/files.md` (apagado): página Files do app desktop com cópia em My Cloud (`electron/lent-*`); `server/lent-*.ts` não existe mais. Saiu também da tabela de `skills/dmzbot-docs/SKILL.md`.
+- `docs/computer-use-integration.md` (apagado): decisão de CUA e navegador embutido do Electron; saiu da tabela de `skills/dmzbot-docs/SKILL.md`.
+- `docs/plans/local-environments.md` (apagado): ambientes locais do app desktop (`electron/environments.cjs`); o spec e o plano datados em `docs/superpowers` ficam como história.
+- `docs/org-library.md`: o "Electron main" virou "processo pai" que entrega o catálogo; diz que o repositório não tem mais esse pai (só a rota de teste alimenta o catálogo); ficam rotas, atualizações e arquivos.
+- `docs/browser-packaging.md`: reescrito como motor do navegador no servidor (busca do motor, Chrome, sites logados, egress, higiene); saíram instaladores, `package:prepare`, AppImage/.deb, sandbox do Ubuntu desktop, verificação nativa e o Chrome emprestado por My Cloud; coluna "Desktop" da tabela de egress removida.
+- `docs/composio.md`: seção "Packaged desktop app" virou "Connect from the web interface"; a chave fica no `config.json` do servidor (sem `safeStorage`).
+- `docs/grok-build.md`: sem `ELECTRON_RUN_AS_NODE` na descrição do processo.
+- `docs/mcp-server.md`: servidor MCP é do servidor, não do app; saiu a seção "From the installed desktop app" (macOS, Windows, .deb) e o `ELECTRON_RUN_AS_NODE` do exemplo; descoberta de portas descrita sem "desktop".
+- `docs/sentinel.md`: agendamento usa o Node e o script que rodaram o comando; saiu a tabela do app instalado (`.app`, `.deb`).
+- `docs/custom-mcp-servers.md`: o import vem do "setup import", não do tour do app; saiu a seção `dmzbot/caller` (computador emprestado, sem código) e menções a My Cloud/desktop; `ELECTRON_RUN_AS_NODE` continua aceito como `1` (código ainda trata).
+- `docs/localization-pt-br.md`: saíram o escopo da shell Electron (menu, bandeja), `companion/`, as linhas "desktop app", "Quit (app menu, tray)" e a nota do menu Electron em My Cloud; o catálogo `pt-br.json` ainda usa "app para computador" (fora do grupo).
+- `docs/announcements.md`: sem desktop/janela/Restart to update/registro do app; `surfaces` explica que `desktop` ainda é valor válido mas nenhuma página é do desktop; `electron/desktop-prefs.mjs` saiu da lista.
+- `docs/releasing.md`: já dizia a verdade (sem app desktop, sem instalador); não mudou.
+- `docs/ci.md`: sem `companion/`, `electron/`, `build/`, `electron-builder.yml`, o job control-plane e o deploy do broker; o servidor de empacotamento ("packaged server") sai do parágrafo de Windows (roda só no Linux); `bot-box` entra nas verificações de uma mudança de servidor; `.github/` e `ci-scope.mjs` conferidos, não tocados.
+- `docs/plans/browser-engine.md`: história mantida, com notas de que o Electron saiu; "Where it applies" do My Chrome sem o Chrome emprestado (`lent-chrome.ts` e `device-chrome.mjs` não existem).
+- `docs/plans/agent-harness-upgrades-v2.md`: sem "Electron" na stack e sem "(Electron dialog)".
+- `docs/bootstrap/grilling.md`: Electron saiu da lista de tecnologias.
+
+### 6.11, entregue (20/12, exec-passo-6)
+
+Grupos A (docs de recurso e `docs/ci.md`), B (CONTRIBUTING, ROADMAP, `apps/docs`, analytics, `.oss-scanner`) e C (charters de Interface, Distribuição, Identidade e Servidor, com os pontos do 4b) em commits próprios, uma linha por arquivo nas seções "6.11, grupo A/B/C". `server/model-providers-docs.test` passou a ler "which a service or container doesn't see". Fica para os outros: README (linhas 284 e 289 citam docs apagados), `docs/self-hosting` e `cli-onboarding` (exec-passo-5); `src/components/LinuxLocalControl.tsx:19,21` aponta para `docs/linux-desktop.md`, apagado (o componente é do modo local, sai no 7); `apps/docs/.../features/index.mdx` "A Windows installer (x64)" que o `analytics-docs.test` exige (sair junto com o teste); `*.dmg` em `.oss-scanner/Dockerfile.dockerignore`; "Telemetria:" do charter de Interface ainda cita `electron/analytics-target.mjs` porque `privacy-words.test:33` a lê; conferir "Take turns" em `voice-and-memory.mdx` (Fish Audio e ElevenLabs). `skill-library.test` (6 casos de chmod) falha como root nesta VM, sem relação.
 
 ### 4b.9, main juntada (19/12)
 `origin/main` (com o #166) em `377d05ea9a`: conflito em `src/state/team-chats.ts` (a main já tirou `usePerPerson` e a leitura de `openedThreads`; ficou a versão da main com o comentário ajustado) e em `team-chats.session.test.ts` (apagado: só provava `openedThreads`). tsc -b, tsc server e phone-protocol limpos; oxlint limpo; 95 arquivos de teste (tocados pelo 4b.9, pelo merge e as 3 catracas): 1534 casos verdes, 3 arquivos pulados como antes.
@@ -2951,3 +3101,112 @@ Os que provam o comportamento pedido: `use-permission.dom` (useCan devolve `null
 Sai o caminho morto: a linha `session.revoke` (`index.ts`), `plan.sessionId` (`server/admin-audit-plan.ts`: o campo, a regra `DELETE /api/auth/sessions/:id` e o `|| plan.sessionId`) e o `session:` do `before`, mais a menção em `server/admin-activity.ts`. Em modo servidor `sessions.list()` é sempre `[]`, então a linha nunca era emitida.
 **O serviço de identidade audita o encerramento de sessão com linha própria** (tabela de auditoria da identidade, `appendAudit`): `sessions.ended` quando uma pessoa encerra um dispositivo seu (`server/identity/account.ts:63`, `endDevice`) ou as outras sessões (`account.ts:72`, `signOutOthers`); `session.ended` quando a pessoa sai (`account.ts:80`, `signOut`); e `sessions.ended` com o admin como autor quando o admin encerra as sessões de outra pessoa (`server/identity/administration.ts:141-142`, `signOut(adminId, personId)`). Por isso não há achado a levar ao usuário. Sobra a chave de catálogo `activity.action.session.revoke` ("Signed a device out" / "Desconectou um dispositivo"): sem emissor, fica para o 7-C4.
 **`/api/auth/sessions` e `scopes`.** A rota (`index.ts:10817`, `server.manage`) devolve `sessions.list(...)`, que em modo servidor é `[]`; além disso o servidor deixou de montar `scopes` nas linhas (`PublicSession`/`SessionRecord` sem o campo). Os leitores `src/lib/access-list.ts:49,54` e `src/lib/devices.ts:256,355` leem `session.scopes` de linhas que nunca chegam: leitor morto, o 7-C2a o apaga junto com o tipo local `scopes: string[]` (`access-list.ts:8,24`, `devices.ts:94`).
+### Lição: as prévias de `scripts/testing` ficam fora do tsconfig (19/12)
+A falha do "renderer smoke (control-dmz ui)" no #173 veio de `scripts/testing/threads-preview.tsx` importando `STAR_NOTICE`, que o 7-C1a removeu com o cartão de estrela. O `pnpm typecheck` não cobre `scripts/testing`, então a remoção passou limpa, mas o navegador falha ao carregar o módulo e a página fica vazia (10 dos 13 e2e). **Antes de apagar um export, rodar o esbuild sobre todas as prévias** (`scripts/testing/*preview*.tsx` e `src/*preview*.tsx`; `node_modules/.bin/esbuild --bundle --platform=browser --format=esm --outfile=/dev/null --log-level=error --alias:@=./src --jsx=automatic --loader:.css=empty --loader:.svg=dataurl --loader:.png=dataurl --loader:.webp=dataurl --loader:.mp3=dataurl --loader:.woff2=dataurl --external:'*?url' --external:'*?raw' <entrada>` e procurar "No matching export" e "Could not resolve"). Rodado em 19/12 sobre as 37 entradas da `p7c1a` corrigida (`9dcc1ce49b`), da `p7b1` e da `p7b1-final`: sem erro. Também: dois e2e de `control-dmz ui` rodados ao mesmo tempo disputam a porta e falham; e com a VM carregada (load average 12 a 14) o `agent-browser` estoura os 25 s de "load state" ao abrir a página, o que derruba o `ui launch` por motivo de ambiente.
+
+## Passo 7: 7-C5 e 7-C6 (docs, charters e receitas)
+
+Executora: exec-p7docs, base `origin/dev/2026-12-14-26-passo-6g` (6.11, ainda fora da `main`). O produto fica só servidor + web (`docs/changes/decisions.md#sem-desktop-e-celular`). Não se reescreve o que a passo-6g já mudou (`git diff --name-only origin/main...origin/dev/2026-12-14-26-passo-6g`); exceções: a linha "Telemetria:" do charter de Interface e a linha do link do `desktop-companion.md` no `CONTRIBUTING.md`.
+
+Recorte:
+
+- **S1, `apps/docs/content/docs`**: `features/index` (seção "Desktop experience", junto com `analytics-docs.test.ts`), `computers/{index,cloud-and-vps}`, `troubleshooting/{logs,connected-apps}`, `providers/{grok-build,antigravity}`, `index`, `getting-started/first-bot`, `features/skills`, `connected-apps/{index,github-sign-in}`, `changelog/index` e os `self-hosting/*` que citam o desktop (conferidos contra `docs/deploy-vps.md` e `deploy/`, sem mudar `deploy/`).
+- **S2, `docs/` de produto**: `desktop-companion.md` sai; `desktop-chat-links.md` e `org-library.md` conforme o código; trechos do desktop em `bot-box`, `routine-schedules`, `feature-flags`, `approval-levels`, `memory`, `voice-mode`, `custom-engines`, `tool-selection`, `team-incidents`, `team-files`, `opencode-go`, `notification-and-proactivity-qa`, `decision-model`, `bot-api`, `bitwarden`, `agents-tool-bridge`. Fora: `self-hosting.md`, `byo-vps.md`, `deploy-vps.md`, `headless-cli.md`, `cli-onboarding.md` (7-B3/passo 5).
+- **S3, 7-C6**: charter de Integrações (companion, pareamento por QR, pairing-link, telefones, VM local, lugares; comentário "unidades"), linha "Telemetria:" do charter de Interface com `privacy-words.test.ts`, `DESIGN.md`, `skills/wrap-api/SKILL.md`, comentários "in local mode" em `server/` e `scripts/` (só texto, commit próprio). Não mexe em `ELECTRON_RUN_AS_NODE` nem em `process.versions.electron` (7-C1b; decisão C da 6f).
+- **S4, `docs/verification`**: receitas que a passo-6g não tocou e citam o desktop; a que só existia no desktop sai (e a linha do `docs/verification/README.md` com ela), a que existe no servidor perde só os trechos do desktop.
+- **Fica**: registro histórico (`docs/changes`, `docs/history`, `docs/architecture`, `docs/superpowers`, `docs/design`, `.superpowers`, `docs/contexts/*/specs` e `*/plans`, evidências e imagens, `docs/plans`), `third_party`, CHANGELOG, "desktop" como largura de tela, loopback de rede do servidor e local model.
+
+Decisões por arquivo (preenchidas por S, ao fim de cada commit):
+
+### S1, `apps/docs/content/docs`
+
+- `features/index.mdx`: REESCREVE. "Desktop experience" (instalador Windows) virou "In the browser"; sem controle do computador local nem vozes nativas. `analytics-docs.test.ts:203` passou a exigir "with no installer" nessa seção, no mesmo commit.
+- `index.mdx`, `changelog/index.mdx` (só a apresentação; entradas ficam), `getting-started/first-bot.mdx`, `features/skills.mdx`, `features/chat-and-teams.mdx`: REESCREVE de trechos (servidor e navegador no lugar de desktop, "this computer" e celular).
+- `computers/{index,cloud-and-vps}.mdx`: REESCREVE. Ficam Boat, VPS, navegador e desligado; sem brew/winget, "host control" e "local fallback".
+- `troubleshooting/logs.mdx`: REESCREVE inteira (`docker compose logs`, pastas de dados do servidor; sem "Export diagnostics", que só existia com `window.ogb`). `troubleshooting/connected-apps.mdx`: REESCREVE de trechos.
+- `connected-apps/{index,github-sign-in}.mdx`, `providers/{grok-build,antigravity}.mdx`: REESCREVE de trechos (o `gh` lido é o da máquina do servidor).
+- `self-hosting/redundancy.mdx`: REESCREVE (saiu `sync/index.db`, sync de pastas do desktop sem código no servidor).
+- `self-hosting/{deploy-vps,connected-servers,server-plan}.mdx`: FICA. "installer" é o `deploy/install.sh`; flags conferidas com `docs/deploy-vps.md` e `deploy/`, sem mudar `deploy/`.
+- Sobras: "installer" (do servidor, do CLI do Google e a asserção do teste), "desktop" (cloud desktop, noVNC, Take control), `redundancy` "On macOS (SQLite 3.51)" (resultado de teste datado).
+- Fora do recorte, ainda com sobra e já mudados pela passo-6g: `self-hosting/{index,networking,data-and-backups}.mdx` (macOS/Windows, companion, "phone pairing keys"), `computers/byo-vps.mdx` (pareamento de telefone), `features/voice-and-memory.mdx` (vozes e ditado por plataforma), `security/{analytics,permissions-and-secrets}.mdx` ("this computer", "Local VM"). Ficam para a dona da passo-6g ou para um passo seguinte.
+
+### S2, `docs/` de produto
+
+- `desktop-companion.md`: SAI (guia do app desktop; nenhum link vivo sobrou).
+- `desktop-chat-links.md`: REESCREVE. Fica o que a web faz (links `?thread=&bot=`, referências `dmzbot://thread|bot` e `dmzbot://settings/<page>` com as páginas de `SETTINGS_PAGE_IDS`); sai o que abria o app.
+- `org-library.md`: SAI. `pendingOrgLibraryRelay` (`server/index.ts`) nunca é atribuída, não há `process.on('message')` e só `POST /api/testing/org-library` (exige `DMZ_TEST_ORG_LIBRARY_KEY`, só repassada por `scripts/control-dmz.ts`) alimenta o catálogo; sem ele `GET /api/org-library` devolve `{organization:null}`. Links acertados: `README.md` (parágrafo saiu) e `docs/presets.md` (dois links viraram texto, uma frase diz "server"); comentário de `server/org-library-releases.ts:106` sem o "(see docs/org-library.md)". O código vai para a lista de sobras do 7-C1b (abaixo).
+- `bot-box`, `routine-schedules`, `feature-flags`, `approval-levels`, `memory`, `custom-engines`, `team-incidents`, `team-files`, `opencode-go`, `notification-and-proactivity-qa`, `decision-model`, `bot-api`, `bitwarden`: REESCREVE de trechos. `feature-flags` perdeu `sharedComputers`, `placesWorkTogether`, `allPlaces` e `moveBetweenPlaces` (o servidor não as lê; as chaves seguem aceitas em `server/config.ts:213` e `src/lib/feature-flags.ts`: sobra do 7-C1b). `memory`: `POST /api/bots/:id/memory/open` responde 403 sempre.
+- `voice-mode.md` (decisão histórica datada), `tool-selection.md` ("local models") e `agents-tool-bridge.md` ("local model" e loopback): FICA.
+- Dúvida registrada: `approval-levels.md` perdeu a frase do aviso de Auto "on this computer" porque não se achou onde `LocalComputerAutoWarning` é montado; o comentário em `server/bot-patch.ts:597` ainda diz "desktop's private channel" (7-C1b).
+
+### S3, 7-C6
+
+- `docs/contexts/integracoes-e-servicos/context.md`: REESCREVE. Sem companion, pareamento por QR como recurso vivo, telefones, VM local, computador emprestado e lugares; comentário "unidades" só com caminhos que existem (`git ls-tree`). Ficam descritos como "a sair no passo 7" os rastros que ainda existem: `shared/pairing-link.ts`, `shared/phone-apps.ts`, `shared/place-ids.ts`, `PhoneSetupFlow.tsx`, `src/lib/phones.ts`, `src/lib/place-chat.ts`.
+- `docs/contexts/interface-e-desktop/context.md`: só a linha "Telemetria:" (sem `electron/analytics-target.mjs`; continua dizendo que nada é enviado). `privacy-words.test.ts` lê a linha por âncora e não cita o arquivo: passa sem mudança. Resto do charter intacto (é da passo-6g).
+- `DESIGN.md`: REESCREVE linhas 4 ("the web app"), bandeja e exceção de 16 px (só o favicon). Linha ~438 "This computer": FICA, o termo ainda está em `src/locales/en.json`.
+- `skills/wrap-api/SKILL.md:82`: REESCREVE. O `mcp_server` é um processo `node` filho do servidor, por stdio; a mensagem diz que roda no servidor.
+- Comentários "in local mode" em `server/` e `scripts/`: NÃO MUDADOS (nenhum commit). São 153 linhas em 107 arquivos (`/tmp/claude-0/s/104131536855/scratchpad/lm.txt`) e quase todas descrevem ramos que ainda existem no código (`serverMode: false`, `scripts/control-dmz.ts:138` "until step 4b removes local mode"). Reescrever para "não há modo local" seria falso agora; fica com o 4b/7-C1b, que remove o ramo e o comentário juntos. Pendente de decisão da Chefe.
+
+### S4, `docs/verification`
+
+- `saved-steps.md`: SAI (depende de "this computer" e de `DMZ_TEST_DESKTOP_CUA_CONNECTION`; `server/surface.ts` diz que não existe no servidor). `org-library.md`: SAI (catálogo só vinha do relay do desktop). Linhas das duas saíram de `docs/verification/README.md`.
+- `live-calls.md` (Codex Live sempre 403, Azure por `providers.manage`), `chatgpt-plan.md` (login por loopback recusado no servidor; só device-code), `full-access.md`, `postiz.md`, `bot-continuity`, `chat-ui`, `digests`, `sidebar`, `take-control`, `teams`, `tool-selection` (sem `check:electron`), `websocket-browser`, `app-settings`, `automatic-recovery`, `chat-polish`, `chat-turns`, `codex-helpers`, `command-allowlist`, `connected-apps-oauth`, `data`, `engines-ui`, `engines`, `cloud-preview`, `mentions`, `published-apps`, `proactive-routines`, `shared-workspace-governance`, `claude-endpoint`, `openai-tools`, `waits`: REESCREVE só dos trechos do desktop, com os passos de prova mantidos.
+- `company-install` (conferida com `deploy/install.sh`, `restore.sh`, `deploy/lib/verify.sh` e `docs/deploy-vps.md`), `hetzner-launch-2026-09-07` (registro datado), `vps-recovery` ("desktop" é o desktop remoto do computador do bot), `usage-ledger` (rótulo de `server/usage-ledger.ts:327`), `kimi-models`, `qwen-models`, `widget-prompts`: FICA.
+- Sobras: "local model", "installer" (de `deploy/` e de CLIs), `tool-selection` 143-178 e `hetzner` (registro de CI e de lançamento datados), `live-calls:55` (cita o app antigo só para explicar a recusa do Codex).
+
+### Sobras de código para a lista do 7-C1b
+
+- `server/org-library.ts`, `server/org-library-releases.ts`, seus testes, as rotas `/api/org-library*` em `server/routes/teams.ts`, o mount e a rota de teste em `server/index.ts`, `TeamLibraryPanel(Org)`, `src/lib/org-library*` e `DMZ_TEST_ORG_LIBRARY_KEY` em `scripts/control-dmz.ts`.
+- `server/saved-steps/*` e `server/testing/fake-cua-driver.ts` (fluxo só do "this computer").
+- `server/live-codex.ts` e seu teste (Codex Live é sempre recusado); `server/drivers/chatgpt-plan-auth.ts` (PKCE por loopback, recusado no servidor).
+- Chaves `sharedComputers`, `placesWorkTogether`, `allPlaces`, `moveBetweenPlaces` em `server/config.ts:213` e `src/lib/feature-flags.ts`; comentário de `server/bot-patch.ts:597`.
+
+### Pendência nomeada: comentários "in local mode" (para o 7-C7 conferir)
+
+`git grep -n -i -E "local[ -]mode|modo local" -- server scripts ':!server/index.ts'` (menos "local model"): 151 linhas em 115 arquivos, na `bea65813a7`. Não foram reescritos: descrevem ramos vivos (`serverMode: false`, `scripts/control-dmz.ts` "until step 4b removes local mode") e saem junto com o código que descrevem. Dono por linha, pela palavra da própria linha: **4b.10** = modo servidor e auth; **7-C1b** = desktop, CUA, companion, telefone, "this computer", computador emprestado, lugares. A classificação é por palavra-chave e o 7-C7 confere o contexto de cada uma.
+
+| Pasta | linhas 4b.10 | linhas 7-C1b |
+|---|---|---|
+| `server/host/` | 37 | 0 |
+| `server/` | 31 | 1 |
+| `server/identity/` | 19 | 4 |
+| `server/routes/` | 16 | 0 |
+| `server/drivers/` | 13 | 0 |
+| `server/bot-box/` | 9 | 0 |
+| `scripts/` | 6 | 0 |
+| `server/github/` | 3 | 0 |
+| `scripts/testing/` | 2 | 0 |
+| `server/app-settings/` | 2 | 0 |
+| `server/browser/` | 2 | 0 |
+| `server/drivers/acp/` | 2 | 0 |
+| `server/email/` | 2 | 0 |
+| `server/browser/egress/` | 1 | 0 |
+| `server/testing/` | 1 | 0 |
+
+Arquivos com linha do 7-C1b: `server/identity/chief-other-persons-bot.e2e.test.ts`, `server/identity/route-permissions.ts`, `server/identity/thread-targets.e2e.test.ts`, `server/identity/trust-fields.ts`, `server/room-roots.e2e.test.ts`.
+
+Regra de saída: quem apagar o ramo apaga o comentário na mesma mudança; depois do 4b.10 e do 7-C1b, `git grep -n -i -E "local[ -]mode|modo local" -- server scripts` deve devolver só nomes de teste e strings que são código.
+
+### Segunda rodada: sobras (após juntar a `bea65813a7`)
+
+Merge de `bea65813a7` (passo-6g local, 6.11 fechado; a `origin/dev/2026-12-14-26-passo-6g` ainda estava em `7791c263fa`). Conflitos: o `ledger.md` (as duas seções mantidas, a deste passo no fim) e `docs/verification/org-library.md` (apagado aqui, alterado lá em 1 linha; a receita fica apagada). `README.md` e `docs/verification/README.md` entraram sem conflito e a 6.11 já tinha tirado `README.md:158,413,426` e `verification/README.md:53,117`.
+
+- `self-hosting/index.mdx`: REESCREVE. `pair`/`devices` são "unknown command" (`server/cli.test.ts`); `serve` só aceita `--port`, `--data-dir`, `--label`, `--public-url` e exige https. Sem pareamento por QR nem "your current computer".
+- `self-hosting/networking.mdx`: REESCREVE. Saem as portas do companion (8810/8811), `serve --lan`, "The phone app is stricter" e "loopback conta como dono" (confiança de loopback retirada). Webhook = porta + 1.
+- `self-hosting/data-and-backups.mdx`: REESCREVE. A seção "Export and import in Settings" (`.dmzbackup`, REPLACE) saiu: `/api/workspace-backup/*` está `off` em `route-permissions.ts:408`; entra o backup do instalador e `dmzbot identity sessions revoke --all`. "Device pairing state" virou `identity.db`.
+- `computers/byo-vps.mdx`: REESCREVE de trechos (sem telefone pareado; "server running DmzBot"). O desktop remoto do bot FICA.
+- `features/voice-and-memory.mdx`: REESCREVE. O navegador grava e o servidor transcreve (Fish, ElevenLabs ou DeepSeek); sem vozes embutidas Mac/Windows nem "phone".
+- `security/analytics.mdx` e `docs/analytics.md`: REESCREVE nos dois, idênticos. `phones_paired`, `remote_client`, `sign_in_gate`, `local_vm_mode`, `bots_local_vm` e `bots_this_computer` ficam na tabela (o teste exige uma linha por `track()`), ditos como retirados, "left out" ou sempre o mesmo valor, conforme `usage-snapshot.ts` e `sign-in-gate.ts`.
+- `security/permissions-and-secrets.mdx`: REESCREVE (sem celular pareado por QR, "This computer / Local VM" nem "paired phone"). Cortada a frase do cartão de sign-in sobre "Cloud home ... Settings → Devices" por não se confirmar no código.
+- `docs/verification/README.md:304`: "the web app's record row". `scripts/testing/analytics-docs.test.ts`: só o título do `it()` e o comentário da linha 180; a asserção não mudou.
+- Sobras que não são desta rodada, para o 7-C1b/7-C7: `window.ogb`, `remoteClient`, `companion` e `analyticsSurface` em `src/`; `server/drivers/agents-call.ts:64-65,571,824,839` e `agents-catalog.ts:450` ("this computer", "Local VM", "QR-paired phone" em descrições de ferramenta dos bots, que afetam o que o bot diz); `src/locales/en.json:625,8809` ("paired device", "Settings → Devices"); alt do print em `computers/index.mdx:9`; `~/.dmzbot-profiles` em `getting-started/installation.mdx:41` e `troubleshooting/logs.mdx:26` (sem diretório correspondente no código); frase "On Windows and Linux, Fish Audio..." em `apps/docs/.../index.mdx` (3ºs); aviso 0.1.151/0.1.152 em `byo-vps.mdx` (versão atual 0.2.0); `docs/byo-vps.md` ("stays on your machine", é do 7-B3).
+
+## Passo 5, PR C: sobras de Podman, npm e desktop-ssh no servidor (19/12)
+
+Branch `dev/2026-12-14-26-p5c`, a partir da `main` depois do #166, com a `main` junta depois do #172 (4b.9) e do #171 (6.9). Três grupos, um commit cada. `container=podman` e a razão "podman" da caixa do bot FICAM (proteção de quem roda a imagem sob Podman).
+
+- **Podman e npm no update-check e no detect** (`a46c772041`): `InstallKind` perde `podman`, `podman-service` e `npm`; saem `PODMAN_SERVICE_DIR`, `podmanServiceDir`, o ramo de `DMZ_PODMAN_SERVICE` e os de `/run/.containerenv` e `node_modules` (viram `unknown`, sem comando). `podmanContainer` só olha `container=podman`. Prova: 4 testes vermelhos antes (update-check x3, detect x1), 21 verdes depois; `server-update.test` e `SidebarProfileMenu.server-update.test` verdes antes e depois, com o comando docker `git pull && ./update.sh [--version X]` ainda asserido. Fixtures "npm" viraram "git".
+- **`ServerInstall` docker|source|other** (`d55001d189`): saem `npx`, `global` e `podman-service` de `server/environment.ts`, `packages/phone-protocol/src/environment.ts`, `src/types/desktop-bridge.d.ts` e `src/lib/update-command.ts`; o que não é docker nem source dá `other`. O login por código da conta ChatGPT segue valendo para tudo o que não é `source`. Prova: revertendo só o código de produção, `server/environment.test.ts` falha (os demais só aparecem no typecheck, 2 erros antes, 0 depois); verde depois nos testes de environment, codex-account-home, update-command e devices.
+- **`desktop-ssh`** (`b18ff10da3`): sem produtor depois do #171 (`electron/server-install-plan.mjs` saiu; `git grep` achou só update-check, server-update e o teste). Saem o valor de `InstallKind`, o ramo de `DMZ_INSTALLED_BY` em `installKind` e o parâmetro `env` dele, que ficou sem uso. Prova: o caso novo ("a marca não vale nada") falhou antes e passa depois; 58 testes verdes em update-check, server-update, src/lib/server-update e SidebarProfileMenu.server-update; typecheck 0 e oxlint limpo.
+- **Para o CI:** 5 testes de bwrap falham só na VM (na primeira rodada eram 6 vermelhos; o sexto era `src/lib/devices.test.ts`, que corrigi), por `listen EACCES` em porta bloqueada, sem relação com a mudança: 4 em `server/bot-box/command-line-paths.linux.test.ts` e 1 em `server/bot-box/retained-upload.linux.test.ts`. Só o CI os confirma. Suíte inteira não rodada na VM.
+- **Sobra para o 7-C1b (exec-passo-6):** o valor `"desktop"` de `InstallKind` (servidor e `src/lib/server-update.ts`) e seus ramos em `serverUpdateStatus` e na linha de atualização da barra lateral: o servidor nunca é "desktop" depois do 6; remover com o resto do desktop.

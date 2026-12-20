@@ -11,7 +11,7 @@ icon: Wrench
 3. Restart DmzBot after installation.
 4. Set the exact executable in **Settings → AI → Providers** if automatic detection still fails.
 
-Desktop applications often inherit a different environment than a terminal. This is common on Windows shortcuts, macOS Finder launches, and Linux application menus.
+A server started as a service or in a container often inherits a different environment than a terminal, so a CLI on your terminal's `PATH` may not be found.
 
 ## Authentication failures
 
@@ -91,4 +91,4 @@ the notice off.
 
 ## Windows notes
 
-Use a real `.exe`, `.cmd`, or resolvable command path in the engine override. If a CLI was installed in WSL, the Windows desktop app cannot treat that Linux binary as a native Windows executable without an explicit bridge or wrapper.
+Use a real `.exe`, `.cmd`, or resolvable command path in the engine override. If a CLI was installed in WSL, a Windows server cannot treat that Linux binary as a native Windows executable without an explicit bridge or wrapper.

@@ -366,7 +366,7 @@ export interface NewBotChoice {
 }
 
 /** How a server saved by hand was installed, as its descriptor says, so the update command fits it. */
-export type ServerInstall = "npx" | "global" | "docker" | "source" | "podman-service";
+export type ServerInstall = "docker" | "source" | "other";
 
 /** checking: the first look; connected; reconnecting / cantReach: a passing problem (cantReach after two minutes);
  * signedOut: it needs a new pairing code; insecure: a public http address, never contacted. */

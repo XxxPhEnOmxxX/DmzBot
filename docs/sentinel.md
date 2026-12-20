@@ -5,7 +5,7 @@ data dir's databases and logs without modifying them, groups failures into
 issues, and writes those issues to its own folder outside the data dir (see
 [Privacy model](#privacy-model)). An `--out` inside the data dir is refused.
 It is plain code with no model calls,
-and it runs out of process on a schedule, so it keeps working after the app
+and it runs out of process on a schedule, so it keeps working after the server
 crashes. The code lives in [`server/sentinel/`](../server/sentinel/). Every
 input is explicit, so the same scan could later run inside the server.
 
@@ -148,24 +148,9 @@ explicitly, so the paths it prints are the ones the scan uses.
 
 ### Which CLI the schedule runs
 
-A schedule stores an absolute Node path and an absolute script path. When the
-desktop app is installed, `service install --sentinel` uses the CLI the app
-ships, whichever command you ran it from:
-
-| Platform | Node | Script |
-|---|---|---|
-| macOS | `/Applications/DmzBot.app/Contents/MacOS/DmzBot` (or under `~/Applications`) | `…/Contents/Resources/server/dmzbot.js` |
-| Ubuntu `.deb` | `/opt/DmzBot/dmzbot` | `/opt/DmzBot/resources/server/dmzbot.js` |
-
-The app's own executable runs as Node with `ELECTRON_RUN_AS_NODE=1`, just as
-the [MCP server](mcp-server.md#from-the-installed-desktop-app) does. App
-updates replace both files in place, and a Node upgrade on the machine doesn't
-affect them. An installed app from a release before Sentinel is skipped,
-because its bundled CLI doesn't have the `sentinel` command. If no usable
-installed app is found, the schedule uses the Node and
-script that ran the command (a global npm install or a checkout). The command
-then warns that the schedule breaks if either of those moves, for example
-after an nvm upgrade or a fresh checkout.
+A schedule stores an absolute Node path and an absolute script path: the Node
+and script that ran `service install --sentinel` (a checkout or the server image). The command warns that the schedule breaks if
+either of those moves, for example after an nvm upgrade or a fresh checkout.
 
 ### After an update
 
@@ -177,7 +162,7 @@ This reads the installed plist or unit and checks that its Node and script
 paths still exist. It prints `stale install: … rerun dmzbot service
 install --sentinel` if either path is missing. This matters because launchd
 and systemd fail quietly when a path is gone: nothing reaches Sentinel's own
-log, because Sentinel never starts. After moving the app, upgrading Node, or
+log, because Sentinel never starts. After moving the checkout, upgrading Node, or
 changing which install you use, run `service install --sentinel` again and
 reload the schedule with the printed commands.
 

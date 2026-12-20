@@ -24,9 +24,8 @@ only the live desktop itself is a stand-in. They prove:
   a half; an out-of-order event does not end it.
 - A desktop that never comes up gives the computer back and says so.
 - Handing back a VPS also closes its viewer tunnel.
-- A cloud computer's desktop is hosted by its provider, so it still opens in
-  the app's viewer window. On plain web it opens in its own tab, cut off from
-  the app; closing that tab gives the computer back, and a failed join closes it
+- A cloud computer's desktop is hosted by its provider, so it opens in its own
+  tab, cut off from the app; closing that tab gives the computer back, and a failed join closes it
   and gives the computer back.
 
 The server checks run the real routes against a stub Boat relay that holds every

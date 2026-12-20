@@ -193,14 +193,7 @@ The log stays on this machine: workspace backups leave it out.
 
 ## Where the key lives
 
-- **Desktop app:** in the operating system's encrypted store
-  (`credentials.bin`), like the other workspace keys. The server receives the
-  Jev key as `DMZ_JEV_API_KEY`, the OpenRouter key as
-  `DMZ_OPENROUTER_DECIDER_KEY`, the Workers AI token as
-  `DMZ_WORKERS_AI_TOKEN` and a custom endpoint's key as
-  `DMZ_CUSTOM_DECIDER_KEY` at start-up; `config.json` keeps only an empty
-  placeholder.
-- **Server or browser use:** in the server's own `config.json` (mode 0600),
+- **The server:** in the server's own `config.json` (mode 0600),
   under `decider.key` (Jev), `decider.openrouterKey` (OpenRouter),
   `decider.workersAiToken` (Workers AI) or `decider.customKey` (a custom
   endpoint). `DMZ_JEV_API_KEY`, `DMZ_OPENROUTER_DECIDER_KEY`,

@@ -117,7 +117,7 @@ describe("docs/analytics.md", () => {
   const row = (text: string, host: string) => text.split("\n").find((line) => line.split("|")[1]?.includes(`\`${host}\``)) ?? "";
 
   it("says what the user pages about desktop updates say, as UPDATE_SOURCE does", () => {
-    // electron/updater.mjs startUpdater: with UPDATE_SOURCE "none" the packaged app sets status "manual" and returns before it loads electron-updater.
+    // With UPDATE_SOURCE "none" nothing checks for updates, so no user page may promise it.
     const CLAIMS = /\b(checks? for updates|automatic updates?|restart to update|offers the download|what the updater|newer builds include|every update|next update|updater\.log)\b/i;
     const pages = ["troubleshooting/updates.mdx", "troubleshooting/logs.mdx", "features/index.mdx", "getting-started/installation.mdx"];
     const claims = pages.flatMap((page) => [...read(`${DOCS}${page}`).matchAll(new RegExp(CLAIMS, "gi"))].map((match) => `${page}: ${match[0]}`));
@@ -155,7 +155,7 @@ describe("docs/analytics.md", () => {
   });
 
   it("has no server code that fetches models.dev, so only OpenCode reads it", () => {
-    const files = execFileSync("git", ["ls-files", "server", "shared", "electron"], { cwd: ROOT, encoding: "utf8" }).split("\n")
+    const files = execFileSync("git", ["ls-files", "server", "shared"], { cwd: ROOT, encoding: "utf8" }).split("\n")
       .filter((file) => /\.(ts|mjs)$/.test(file) && !/\.(test|node-test)\./.test(file));
     expect(files.filter((file) => read(file).includes("models.dev/api.json"))).toEqual([]);
   });
@@ -176,8 +176,8 @@ describe("docs/analytics.md", () => {
     expect([...new Set(wanted)].filter((host) => !contactedHosts(read("docs/analytics.md")).includes(host))).toEqual([]);
   });
 
-  it("says the desktop app ships only as the unsigned Windows installer, with no macOS, Ubuntu or Linux build", () => {
-    // ADR 0009 and 0016: a release carries only DmzBot-setup.exe and SHA256SUMS.txt; macOS and Linux run from source.
+  it("says the product is a server with a web app, with no desktop installer or macOS, Ubuntu or Linux package, and no signed build", () => {
+    // A release carries the server image and the provisioning package: no installer, package or signed build is promised.
     const PLATFORM = /\b(macOS|Mac|Ubuntu|Linux)\b/;
     const SHIPPED = /\b(packages?|packaged|installers?|builds?|AppImage)\b|\.(deb|dmg)\b/i;
     const SIGNED = /\b(code-)?signed\b(?!\s+(in|out)\b)/i;
@@ -200,6 +200,6 @@ describe("docs/analytics.md", () => {
     };
     const pages = ["features/index.mdx", "getting-started/installation.mdx"];
     expect(pages.flatMap(claims)).toEqual([]);
-    expect(section(read(`${DOCS}features/index.mdx`), "## Desktop experience")).toContain("A Windows installer (x64)");
+    expect(section(read(`${DOCS}features/index.mdx`), "## In the browser")).toContain("with no installer");
   });
 });

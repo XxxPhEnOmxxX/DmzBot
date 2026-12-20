@@ -37,7 +37,7 @@ prompt or dialog: visibility is access control and the log is a record.
   and written to `<data>/admin-activity/YYYY-MM.ndjson` (0600) with the
   actor and redacted before/after values; `dmzbot access` writes the
   same row as the command line. Months are pruned by the decision log's
-  retention window. The packaged desktop app records nothing.
+  retention window.
 - **Activity view.** `GET /api/admin-activity?from=&to=&who=&what=&limit=`
   and `GET /api/admin-activity.csv` (admin only) merge the admin rows with the
   decision log's answered cards (`what=decisions` adds automatic ones).
@@ -80,7 +80,7 @@ pnpm exec vitest run server/bot-visibility.test.ts server/identity/visibility-fi
 ## Not proven here
 
 - The Settings screens (Activity, Who can see it) were checked by rendering
-  and unit tests, not in Electron or a browser against a live server.
+  and unit tests, not in a browser against a live server.
 - No hosted tenant, portal membership, Slack worker or cloud Admin was
   involved; portal admin sessions carry the same `admin` scope the tests use.
 - The live stream's narrowing costs one visibility check per frame per

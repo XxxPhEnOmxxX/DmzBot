@@ -128,13 +128,12 @@ describe("environment identity", () => {
     // What the desktop app, the extension and the job check once read here is not advertised: nothing reads it (2026-12-14-26, 4b.6).
     for (const key of ["remoteSessions", "install", "extension", "jobs"]) expect(d.capabilities, key).not.toHaveProperty(key);
     const none = () => false;
-    expect(serverInstall({}, "/home/me/.npm/_npx/1a2b/node_modules/dmzbot/dist-server/index.js", none)).toBe("npx");
     expect(serverInstall({ DMZ_CLI_PREFIX: "docker compose exec dmz dmzbot" }, "/app/dist-server/index.js", none)).toBe("docker");
     expect(serverInstall({}, "/app/dist-server/index.js", () => true)).toBe("docker");
     expect(serverInstall({}, "/repo/server/index.ts", none)).toBe("source");
-    expect(serverInstall({}, "/usr/lib/node_modules/dmzbot/dist-server/index.js", none)).toBe("global");
-    // The rootless Podman service: its unit marks it, whatever its CLI prefix says.
-    expect(serverInstall({ DMZ_PODMAN_SERVICE: "~/.local/share/dmzbot", DMZ_CLI_PREFIX: "podman exec -it dmzbot dmzbot" }, "/app/dist-server/index.js", none)).toBe("podman-service");
+    expect(serverInstall({}, "/usr/lib/node_modules/dmzbot/dist-server/index.js", none)).toBe("other");
+    // The rootless Podman service and npx no longer have a kind of their own.
+    expect(serverInstall({ DMZ_PODMAN_SERVICE: "~/.local/share/dmzbot", DMZ_CLI_PREFIX: "podman exec -it dmzbot dmzbot" }, "/app/dist-server/index.js", none)).toBe("other");
     expect(environmentDescriptor({ environmentId: "abc", sharedComputers: false }).capabilities)
       .not.toHaveProperty("sharedComputers");
     expect(environmentDescriptor({ environmentId: "abc" }).capabilities).not.toHaveProperty("cloudHome");

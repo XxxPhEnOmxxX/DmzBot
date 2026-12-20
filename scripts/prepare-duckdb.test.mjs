@@ -1,8 +1,7 @@
-import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { cursorPlatformPackage, installedPackage, pinnedClaudeSdkVersion, pinnedCursorSdkVersion, pinnedDuckdbVersion, pinnedOnePasswordVersion, pinnedResvgVersion, platformPackage, resvgPlatformPackage, stageDuckdb, targetsFor, verifyDuckdbTree } from "./prepare-duckdb.mjs";
 
 const PIN = "9.9.9-r.9";
@@ -35,7 +34,7 @@ function flatInstall({ version = PIN, platform = "linux", arch = "x64", nativeFi
   writePackage(path.join(scope, "node-api"), "node-api", version, { "lib/index.js": "module.exports = {};" });
   writePackage(path.join(scope, "node-bindings"), "node-bindings", version, { "duckdb.js": "module.exports = require('./x');" });
   const native = platformPackage(platform, arch);
-  writePackage(path.join(scope, native), native, version, nativeFiles ?? { "duckdb.node": "node", [platform === "win32" ? "duckdb.dll" : platform === "darwin" ? "libduckdb.dylib" : "libduckdb.so"]: "lib" });
+  writePackage(path.join(scope, native), native, version, nativeFiles ?? { "duckdb.node": "node", [platform === "win32" ? "duckdb.dll" : "libduckdb.so"]: "lib" });
   const resvg = path.join(nodeModules, "@resvg");
   const resvgNative = resvgPlatformPackage(platform, arch);
   writePackage(path.join(resvg, "resvg-js"), "resvg-js", RESVG_PIN, { "index.js": "module.exports = require('./js-binding.js');" }, "@resvg");
@@ -49,19 +48,6 @@ function flatInstall({ version = PIN, platform = "linux", arch = "x64", nativeFi
 
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) fs.rmSync(directory, { recursive: true, force: true });
-});
-
-describe("the installer", () => {
-  it("copies the node_modules directory itself: electron-builder drops a root-level node_modules from any tree it copies", () => {
-    // A Windows checkout may carry CRLF; the capture must not end in \r.
-    const yml = fs.readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const entries = [...yml.matchAll(/from: (dist-native\/duckdb\/[^\n]+)\n\s+to: ([^\n]+)/g)].map((m) => [m[1], m[2]]);
-    expect(entries.length).toBeGreaterThanOrEqual(3);
-    for (const [from, to] of entries) {
-      expect(from, from).toMatch(/\/node_modules$/);
-      expect(to).toBe("duckdb/node_modules");
-    }
-  });
 });
 
 describe("the pin", () => {
@@ -88,9 +74,7 @@ describe("the pin", () => {
     expect(() => pinnedDuckdbVersion(root)).toThrow(/found nothing/);
   });
 
-  it("stages both mac arches and x64 elsewhere", () => {
-    expect(targetsFor("darwin", {})).toEqual([{ platform: "darwin", arch: "arm64" }, { platform: "darwin", arch: "x64" }]);
-    expect(targetsFor("darwin", { DMZBOT_CUA_ARCHES: "arm64", DMZBOT_CUA_ARCHES_PARTIAL: "1" })).toEqual([{ platform: "darwin", arch: "arm64" }]);
+  it("stages x64, or the image's CPU on Linux", () => {
     expect(targetsFor("linux", {})).toEqual([{ platform: "linux", arch: "x64" }]);
     // The Docker build stages the image's CPU, which need not be the build host's (linux/arm64 under buildx).
     expect(targetsFor("linux", { DMZ_DUCKDB_ARCH: "arm64" })).toEqual([{ platform: "linux", arch: "arm64" }]);
@@ -104,7 +88,7 @@ describe("the pin", () => {
 describe("staging from an install", () => {
   it("copies the three packages into a per-target tree that verifies", async () => {
     const { root } = flatInstall();
-    const staged = await stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], sign: false, log: null });
+    const staged = await stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], log: null });
     const tree = path.join(root, "dist-native", "duckdb", "linux-x64");
     expect(staged).toEqual([tree]);
     const scope = path.join(tree, "node_modules", "@duckdb");
@@ -124,6 +108,23 @@ describe("staging from an install", () => {
     await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN)).rejects.toThrow(/resvg-js-linux-x64-gnu/);
   });
 
+  it("stages the linux-arm64 tree the Docker image runs on, packing the platform packages the host lacks", async () => {
+    const { root } = flatInstall({ arch: "x64" });
+    const packed = [];
+    const pack = async (name, version, _cache, scope = "@duckdb") => {
+      packed.push(`${scope}/${name}`);
+      const directory = temporary("dmz-duckdb-pack-");
+      const files = name.startsWith("resvg-js-") ? { [resvgPlatformPackage("linux", "arm64").binary]: "node" } : { "duckdb.node": "node", "libduckdb.so": "lib" };
+      writePackage(directory, name, version, files, scope);
+      return directory;
+    };
+    const [tree] = await stageDuckdb({ root, targets: targetsFor("linux", { DMZ_DUCKDB_ARCH: "arm64" }), pack, log: null });
+    expect(tree).toBe(path.join(root, "dist-native", "duckdb", "linux-arm64"));
+    expect(packed.sort()).toEqual(["@duckdb/node-bindings-linux-arm64", "@resvg/resvg-js-linux-arm64-gnu"]);
+    expect(fs.readFileSync(path.join(tree, "node_modules", "@duckdb", "node-bindings-linux-arm64", "libduckdb.so"), "utf8")).toBe("lib");
+    await verifyDuckdbTree(tree, "linux", "arm64", PIN, RESVG_PIN, OP_PIN);
+  });
+
   it("stages Grok Build's SDK, the platform package the host lacks at its pin, and zod, when package.json pins the SDK", async () => {
     const { root, nodeModules } = flatInstall();
     const SDK_PIN = "6.6.6";
@@ -139,7 +140,7 @@ describe("staging from an install", () => {
       writePackage(directory, name, version, { "bin/cursorsandbox": "x", "bin/rg": "x", "vendor/tree-sitter/binding.node": "x", "vendor/tree-sitter-bash/binding.node": "x" }, scope);
       return directory;
     };
-    const [tree] = await stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], pack, sign: false, log: null });
+    const [tree] = await stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], pack, log: null });
     expect(packed).toEqual([`@cursor/${cursorPlatformPackage("linux", "x64")}@${SDK_PIN}`]);
     expect(fs.readdirSync(path.join(tree, "node_modules", "@cursor")).sort()).toEqual(["sdk", "sdk-linux-x64"]);
     expect(fs.existsSync(path.join(tree, "node_modules", "zod", "package.json"))).toBe(true);
@@ -156,7 +157,7 @@ describe("staging from an install", () => {
     expect(pinnedClaudeSdkVersion(root)).toBeNull();
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "@duckdb/node-api": PIN, "@resvg/resvg-js": RESVG_PIN, "@1password/sdk": OP_PIN, "@anthropic-ai/claude-agent-sdk": CLAUDE_PIN } }));
     writePackage(path.join(nodeModules, "@anthropic-ai", "claude-agent-sdk"), "claude-agent-sdk", CLAUDE_PIN, { "sdk.mjs": "export {};", "LICENSE.md": "licence" }, "@anthropic-ai");
-    const [tree] = await stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], pack: async () => { throw new Error("nothing to fetch"); }, sign: false, log: null });
+    const [tree] = await stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], pack: async () => { throw new Error("nothing to fetch"); }, log: null });
     const staged = path.join(tree, "node_modules", "@anthropic-ai", "claude-agent-sdk");
     expect(fs.readFileSync(path.join(staged, "LICENSE.md"), "utf8")).toBe("licence");
     await verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, OP_PIN, null, CLAUDE_PIN);
@@ -180,7 +181,7 @@ describe("staging from an install", () => {
     expect(installedPackage(nodeModules, "sdk-core", "@1password", ["sdk"])).toBe(fs.realpathSync(core));
 
     const { root: other } = flatInstall({ onePasswordCore: "7.7.6" });
-    await expect(stageDuckdb({ root: other, targets: [{ platform: "linux", arch: "x64" }], sign: false, log: null }))
+    await expect(stageDuckdb({ root: other, targets: [{ platform: "linux", arch: "x64" }], log: null }))
       .rejects.toThrow(/sdk-core .* is 7\.7\.6; @1password\/sdk needs 7\.7\.7/);
   });
 
@@ -208,7 +209,7 @@ describe("staging from an install", () => {
 
   it("refuses an installed package whose version is not the pin", async () => {
     const { root } = flatInstall({ version: "9.9.8-r.1" });
-    await expect(stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], sign: false, log: null }))
+    await expect(stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], log: null }))
       .rejects.toThrow(/node-api at .* is 9\.9\.8-r\.1; package\.json pins 9\.9\.9-r\.9/);
   });
 
@@ -222,7 +223,7 @@ describe("staging from an install", () => {
       else writePackage(directory, name, version, { "duckdb.node": "node", "duckdb.dll": "lib" });
       return directory;
     };
-    const staged = await stageDuckdb({ root, targets: [{ platform: "win32", arch: "x64" }], pack, sign: false, log: null });
+    const staged = await stageDuckdb({ root, targets: [{ platform: "win32", arch: "x64" }], pack, log: null });
     const cache = path.join(root, "node_modules", ".cache", "dmzbot", "duckdb");
     // Both native packages the host lacks are fetched, each at its own pin.
     expect(packed).toEqual([
@@ -236,14 +237,14 @@ describe("staging from an install", () => {
       writePackage(directory, name, "9.9.9-r.8", { "duckdb.node": "node", "duckdb.dll": "lib" });
       return directory;
     };
-    await expect(stageDuckdb({ root, targets: [{ platform: "win32", arch: "x64" }], pack: wrong, sign: false, log: null }))
+    await expect(stageDuckdb({ root, targets: [{ platform: "win32", arch: "x64" }], pack: wrong, log: null }))
       .rejects.toThrow(/is 9\.9\.9-r\.8; package\.json pins/);
   });
 
   it("never fetches node-api or node-bindings: those must be installed", async () => {
     const { root, scope } = flatInstall();
     fs.rmSync(path.join(scope, "node-bindings"), { recursive: true });
-    await expect(stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], pack: async () => { throw new Error("must not pack"); }, sign: false, log: null }))
+    await expect(stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], pack: async () => { throw new Error("must not pack"); }, log: null }))
       .rejects.toThrow(/node-bindings is not installed/);
   });
 });
@@ -251,7 +252,7 @@ describe("staging from an install", () => {
 describe("verifying a tree", () => {
   async function stagedTree() {
     const { root } = flatInstall();
-    const [tree] = await stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], sign: false, log: null });
+    const [tree] = await stageDuckdb({ root, targets: [{ platform: "linux", arch: "x64" }], log: null });
     return { tree, native: path.join(tree, "node_modules", "@duckdb", "node-bindings-linux-x64") };
   }
 
@@ -276,54 +277,5 @@ describe("verifying a tree", () => {
     await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, "7.7.8")).rejects.toThrow(/@1password\/sdk .* pins 7\.7\.8/);
     fs.unlinkSync(path.join(tree, "node_modules", "@1password", "sdk-core", "nodejs", "core_bg.wasm"));
     await expect(verifyDuckdbTree(tree, "linux", "x64", PIN, RESVG_PIN, OP_PIN)).rejects.toThrow(/core_bg\.wasm/);
-  });
-});
-
-// Real Mach-O fixtures: /usr/bin binaries are arm64e, not arm64, so compile.
-const canBuildMachO = process.platform === "darwin" && fs.existsSync("/usr/bin/lipo") && spawnSync("cc", ["--version"]).status === 0;
-
-describe.skipIf(!canBuildMachO)("macOS slices", () => {
-  const binaries = {};
-  let directory;
-  const archs = (file) => execFileSync("/usr/bin/lipo", ["-archs", file], { encoding: "utf8" }).trim();
-
-  beforeAll(() => {
-    directory = fs.mkdtempSync(path.join(os.tmpdir(), "dmz-duckdb-macho-"));
-    fs.writeFileSync(path.join(directory, "main.c"), "int main(void) { return 0; }\n");
-    for (const arch of ["arm64", "x86_64"]) {
-      binaries[arch] = path.join(directory, arch);
-      execFileSync("cc", ["-arch", arch, "-o", binaries[arch], path.join(directory, "main.c")]);
-    }
-    binaries.fat = path.join(directory, "fat");
-    execFileSync("/usr/bin/lipo", ["-create", binaries.arm64, binaries.x86_64, "-output", binaries.fat]);
-  });
-
-  it.each([["arm64", "arm64"], ["x64", "x86_64"]])("keeps only the %s slice of the universal dylib and binding, signed", async (arch, lipoArch) => {
-    const fat = fs.readFileSync(binaries.fat);
-    const { root } = flatInstall({ platform: "darwin", arch, nativeFiles: { "duckdb.node": fat, "libduckdb.dylib": fat }, resvgBinary: fs.readFileSync(binaries[lipoArch]) });
-    const [tree] = await stageDuckdb({ root, targets: [{ platform: "darwin", arch }], sign: true, log: null });
-    const native = path.join(tree, "node_modules", "@duckdb", platformPackage("darwin", arch));
-    expect(archs(path.join(native, "libduckdb.dylib"))).toBe(lipoArch);
-    expect(archs(path.join(native, "duckdb.node"))).toBe(lipoArch);
-    expect(spawnSync("/usr/bin/codesign", ["--verify", path.join(native, "libduckdb.dylib")]).status).toBe(0);
-    await verifyDuckdbTree(tree, "darwin", arch, PIN);
-  });
-
-  it("rejects a tree whose dylib stayed universal or is not Mach-O", async () => {
-    const fat = fs.readFileSync(binaries.fat);
-    const { root, scope } = flatInstall({ platform: "darwin", arch: "arm64", nativeFiles: { "duckdb.node": fat, "libduckdb.dylib": fat }, resvgBinary: fs.readFileSync(binaries.arm64) });
-    const tree = path.join(root, "dist-native", "duckdb", "darwin-arm64");
-    fs.cpSync(path.join(root, "node_modules"), path.join(tree, "node_modules"), { recursive: true });
-    await expect(verifyDuckdbTree(tree, "darwin", "arm64", PIN)).rejects.toThrow(/is \[(?:arm64 x86_64|x86_64 arm64)\], must be exactly arm64/);
-    fs.writeFileSync(path.join(tree, "node_modules", "@duckdb", "node-bindings-darwin-arm64", "libduckdb.dylib"), "not a binary");
-    fs.copyFileSync(binaries.arm64, path.join(tree, "node_modules", "@duckdb", "node-bindings-darwin-arm64", "duckdb.node"));
-    await expect(verifyDuckdbTree(tree, "darwin", "arm64", PIN)).rejects.toThrow(/not a Mach-O/);
-    expect(scope).toBeTruthy();
-  });
-
-  it("fails staging when the binary lacks the app's arch", async () => {
-    const only = fs.readFileSync(binaries.x86_64);
-    const { root } = flatInstall({ platform: "darwin", arch: "arm64", nativeFiles: { "duckdb.node": only, "libduckdb.dylib": only }, resvgBinary: only });
-    await expect(stageDuckdb({ root, targets: [{ platform: "darwin", arch: "arm64" }], sign: false, log: null })).rejects.toThrow(/no arm64 slice/);
   });
 });

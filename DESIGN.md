@@ -1,7 +1,7 @@
 # DmzBot design rules
 
 These are the rules for how DmzBot looks, reads and behaves. They cover
-the desktop and web app in `src/`. Every UI change follows them, whoever
+the web app in `src/`. Every UI change follows them, whoever
 writes it: a maintainer, a first-time contributor or a coding agent.
 
 They are rules, not suggestions. A reviewer can point at a section number and
@@ -302,13 +302,12 @@ a pixel value:
   hand-drawn SVGs for things Lucide has. Product marks (the DmzBot mascot, the MegaDmz
   mark, third-party logos) are the exception.
 - **The MegaDmz mark comes from the brand kit's files.** Never redraw, retype,
-  recolour or stretch it. The symbol (the MD) is the app icon, favicon and
-  tray icon; the horizontal signature, symbol and name, is the logo on the
+  recolour or stretch it. The symbol (the MD) is the app icon and favicon; the horizontal signature, symbol and name, is the logo on the
   welcome, About and sign-in screens: the main version on Marfim, the reverse
   one on Marinho. Keep 1X clear around it (X is the width of the M's left
-  stem). Minimum widths: the signature 132px, the symbol 24px; the favicon
-  and the tray, which the system draws at 16px, are the one exception, checked
-  at real size.
+  stem). Minimum widths: the signature 132px, the symbol 24px; the favicon,
+  which the browser draws at 16px, is the one exception, checked at real
+  size.
 - **Sizes:** 16px in menus, rows and toolbars, and in every 36px or 28px
   button; 14px next to 12–13px text; 12px for disclosure chevrons; 18px for
   the folder beside a department's 15px heading.

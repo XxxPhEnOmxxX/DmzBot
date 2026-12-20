@@ -1,6 +1,5 @@
 {
   "darwin": {
-    "electron/cua-launch.test.mjs": 11,
     "evals/evals.test.ts": 72,
     "evals/runners/run-skill-bench.test.ts": 21,
     "scripts/ci-scope.test.ts": 14,

@@ -15,13 +15,12 @@ names a folder.
   `announcements.json` from the folder `ANNOUNCEMENTS_SOURCE` names when a page of the app
   asks for the cards: at launch, then about hourly while the app is in use. Whoever can merge to `main` can publish a card;
   there is no other sign-in and no backend.
-- **The server fetches, the page decides.** The desktop app's own server, a DmzBot Cloud and a self-hosted server all
+- **The server fetches, the page decides.** A DmzBot Cloud and a self-hosted server both
   download the file the same way (`server/announcements/feed.ts`) and hand the cards to their pages at
   `GET /api/announcements`. Each page then decides, from what it already knows, whether a card is for the person looking
   at it (`src/lib/announcements.ts`). Nothing about the person goes anywhere.
 - **The same fetch as the model manifest.** Like `server/model-manifest/`, the server keeps a copy bundled with the
-  release, a cache of the last good download on disk (`providers/announcements/` in the data folder, which backups and
-  Move to Cloud leave out), and downloads at most once an hour (every five minutes after a failure). A download that
+  release, a cache of the last good download on disk (`providers/announcements/` in the data folder, which backups leave out), and downloads at most once an hour (every five minutes after a failure). A download that
   fails, is slow (ten seconds at most), is larger than 64 KB, is not JSON or does not validate is dropped and the last
   good copy is kept. A page's first ask waits at most three seconds for the first download; nothing else ever waits for
   it, and nothing is shown when it fails. The fetch, cache and failure handling are one helper,
@@ -34,7 +33,7 @@ names a folder.
 One plain GET of that public file, from the server: no cookie, no account, no install id, no version, no query string.
 GitHub sees the server's IP address, as for any download. When a card has a picture, the person's browser loads it from
 the same place, with no cookie and no referrer. Clicking a card's link opens its address exactly as the file has it,
-in the system browser on the desktop (a new tab with no opener or referrer in a browser), with nothing added. With
+in a new browser tab with no opener or referrer, with nothing added. With
 analytics on, the app counts the card (see [Counting](#counting)).
 
 Older versions of the app know nothing of this file and never download it.
@@ -78,7 +77,7 @@ shows it again to everyone.
                 "pt-br": "Cole uma chave de API uma vez e todos os bots daqui podem usá-la. Você pode trocar o modelo de um bot quando quiser." },
       "primary": { "label": { "en": "Open API keys", "pt-br": "Abrir chaves de API" }, "action": { "open": "api_keys" } },
       "ends": "2027-02-01T00:00:00Z",
-      "audience": { "people": "new", "when": ["no_api_key"], "surfaces": ["desktop", "cloud"] }
+      "audience": { "people": "new", "when": ["no_api_key"], "surfaces": ["server", "cloud"] }
     },
     {
       "id": "sponsor-acme-credit-2026-12",
@@ -146,8 +145,8 @@ so a card written for a newer app never reaches an older one by accident):
 | --- | --- | --- |
 | `minVersion`, `maxVersion` | `"0.1.153"` | The page's app version, inclusive. A Cloud's page has its Cloud's version. |
 | `platforms` | `mac`, `windows`, `linux`, `ios`, `android` | The device the page is open on. |
-| `surfaces` | `desktop`, `cloud`, `server` | The desktop app's own page; a DmzBot Cloud's page (in a browser or in the desktop's window); any other server's page (self-hosted, or the app in a browser). |
-| `plans` | `none`, `cloud`, `team` | `none`: no Cloud plan of one's own (signed out, or a free account); `cloud`: a Cloud of one's own, or its page; `team`: a Team Cloud's page. Known on the desktop app's page and on a Cloud's page; a card with `plans` never shows on another server's page. |
+| `surfaces` | `cloud`, `server`, `desktop` | A DmzBot Cloud's page; any other server's page (self-hosted). `desktop` is still a valid value but no page is the desktop app's any more, so a card limited to it matches no one. |
+| `plans` | `none`, `cloud`, `team` | `none`: no Cloud plan of one's own (signed out, or a free account); `cloud`: a Cloud of one's own, or its page; `team`: a Team Cloud's page. Known only on a Cloud's page; a card with `plans` never shows on another server's page. |
 | `people` | `new`, `existing` | `existing`: a bot here has answered someone before this launch; `new`: none has. |
 | `languages` | the language codes above | The app's language, or its language without the region. |
 | `when` | `no_api_key`, `one_bot_only`, `no_routine` | Every condition listed holds: no AI provider API key saved here; only one bot shown; no routine. |
@@ -158,7 +157,7 @@ that use it.
 ## The rules the app keeps, whatever the file says
 
 - **Once per person per `id`.** The app remembers a card someone closed or used
-  in the browser, in the desktop app's own record for every page its window shows (My Cloud's included), and in the
+  in the browser and in the
   workspace's record. On a Team Cloud the workspace record is the whole team's, so there it uses only the first two.
 - **One card on screen, through the notice queue.** A remote card comes after everything else in
   `src/lib/notices.ts`'s queue that is due: the product-updates question, bots
@@ -169,10 +168,9 @@ that use it.
   that launch and follows it there.
 - **At most one remote card a launch**, and **at most one `sponsor` card in any 7 days** per person (counted from the day
   one was shown).
-- **Never** in the launch whose welcome just finished, over DmzBot's first-launch card, during a live call, or while a
-  move to My Cloud is under way.
+- **Never** in the launch whose welcome just finished, over DmzBot's first-launch card, or during a live call.
 - **Never on a branded build** (`brandStatus().source === "file"`), any kind.
-- **Sponsor cards** also skip a desktop whose organization's policy limits the AI providers (company models only, or a
+- **Sponsor cards** also skip an installation whose organization's policy limits the AI providers (company models only, or a
   list of allowed engines), and a Team Cloud's members who are not its owner or an admin
   (`SPONSOR_CARDS_FOR_TEAM_MEMBERS` in `src/lib/announcements.ts`, off).
 - **Invalid is ignored.** A card that fails validation, has no `ends` or is past it is skipped; a file that fails as a
@@ -182,13 +180,13 @@ that use it.
 
 Profile menu → **Announcements** lists, newest first, everything announced to this person here: the app's own popups and
 cards, and the current cards from this file. It lists what was *for* them by each one's own rules (a branded build has
-none, a desktop an organization runs has no promotions, a sponsor's card skips a Team Cloud's members), whether or not
+none, an installation an organization runs has no promotions, a sponsor's card skips a Team Cloud's members), whether or not
 they saw it and whenever it ran; an offer whose time is over says **Ended** in place of its button. A popup's row opens
 the popup again; a card's row has the card's own buttons.
 
 A red dot on the profile button and on the menu's Announcements row means something here is newer than the last time the
 person opened the page, and they have not seen it. Opening the page clears it. The time they last opened it is kept the
-way the notices are kept: in the browser, in the desktop's own record for every page of its window, and in the place's
+way the notices are kept: in the browser and in the place's
 record as an `announcements-read-<ms>` hint, the newest only (on a Team Cloud, in that person's own record). Someone who
 never opened it counts as having read everything up to the last announcement before the Teams one, so people who used the
 app before see the dot for Teams alone.
@@ -200,9 +198,7 @@ with the cards). Give a card `starts` when its date matters.
 
 The list also has one row per app release, newest first among the rest by its date: **What's new in** its version, the
 leads of its first two lines, and **See all changes**, which opens its sections and lines in place. The row of the
-version running here says **You're on this version**; when the desktop app has an update downloaded, that version's row
-(or a row on top from the update's own notes, when the list does not have it yet) has **Restart to update**, which does
-what the update card's button does. A branded build lists no releases.
+version running here says **You're on this version**. A branded build lists no releases.
 
 The releases come from [`announcements/releases.json`](../announcements/releases.json), delivered like the cards: bundled,
 cached under `providers/announcements/`, downloaded from `main` at most hourly with the same switch, at most 128 KB read,
@@ -244,8 +240,7 @@ the list newest first and moves `updatedAt` forward. Read the diff, then merge i
 - **`DMZ_DISABLE_ANNOUNCEMENTS=1`** in the server's environment stops the download and every remote card on that server's
   pages, the bundled ones included, and the release notes with them. It also stops the hourly ask for the thread-rows
   switch (`announcements/thread-rows.json`, server/thread-rows/flag.ts), which a server otherwise makes on its own timer
-  while thread rows are on (with `DMZ_THREAD_ROWS=off` it is never asked for); that switch can only turn the rows off. For a self-hosted server or an open-source build that should never show them. The
-  desktop app's own server inherits the app's environment, so it holds there when the app is started with it set.
+  while thread rows are on (with `DMZ_THREAD_ROWS=off` it is never asked for); that switch can only turn the rows off. For a self-hosted server or an open-source build that should never show them.
 - **The upgrade prompts have a file of their own**, `announcements/prompts.json` (server/announcements/prompts.ts), kept the
   same way and asked for with the cards: `{"updatedAt": "…", "off": []}`. A name in `off` (`upgrade-cards`: the card in a
   chat at a limit; `cloud-popup`: the DmzBot Cloud popup coming back, and its upgrade form) stops that prompt on every
@@ -277,12 +272,12 @@ slide and a row on the Announcements page) and the Product Hunt launch card were
 the page lists nothing of the app's own today. ModelGo stays a provider: its row in Settings → AI, its
 key, and its option among the ways to connect an AI on a first run (`ModelgoOption`, with no Sponsor label). Their notice
 ids (`modelgo-offer-2026-11`, `modelgo-offer-2026-12`) are not in the queue any more; they stay in
-`electron/desktop-prefs.mjs` and `packages/phone-protocol/src/cloud-hints.ts` so a desktop or a Team Cloud on an older
+`packages/phone-protocol/src/cloud-hints.ts` so a Team Cloud on an older
 version keeps reading them. A sponsor's offer comes back as a `sponsor` card in the feed above, never as built-in code.
 
 ## Design notes
 
-- The fetch runs on the server, not in the page: a Cloud in a browser and the desktop app then behave the same, the page
+- The fetch runs on the server, not in the page: a Cloud and a self-hosted server then behave the same, the page
   needs no new network permission, and many pages share one download an hour.
 - The schema is `shared/announcements.ts` (zod). The JSON Schema beside the file is generated from it
   (`node scripts/check-announcements.mjs --write-schema`), and CI fails when the two differ. An install reads the file

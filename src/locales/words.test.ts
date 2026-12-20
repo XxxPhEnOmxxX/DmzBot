@@ -6,7 +6,7 @@ import en from "./en.json";
 
 /** A workspace of this computer's own is the owner's own word for what ＋ adds to the rail: the choice, its first names and
  * the Server menu's entry. */
-const OWNER_WORKSPACE = new Set(["rail.local", "rail.localNumbered", "native.menu.newLocal"]);
+const OWNER_WORKSPACE = new Set(["rail.local", "rail.localNumbered"]);
 
 it("English copy says Organization and installation, not Organisation or workspace", () => {
   const offending = Object.entries(en)
@@ -17,8 +17,6 @@ it("English copy says Organization and installation, not Organisation or workspa
 
 // Identifiers, IPC channels and error codes keep "workspace", so the guard names retired phrases, not the word.
 const HARDCODED = [
-  "electron/environments.cjs", "electron/main.mjs", "electron/computer-sharing.mjs", "electron/shared-computer-access.mjs",
-  "electron/company-backups.mjs", "electron/company-backup-schedule.mjs", "electron/managed-desktop.mjs", "electron/organization-entry.mjs",
   "src/components/DesktopWorkspaceSwitcher.tsx", "src/components/LocalVmWorkspace.tsx",
   "src/components/VoiceSettings.tsx", "src/components/bot-settings/AccessSection.tsx",
   "src/components/BrowserPanel.tsx", "src/lib/call-capability.ts", "server/container-computer.ts",
