@@ -17,8 +17,6 @@ const fixture = vi.hoisted(() => {
     advanced: false,
     view,
     ogb,
-    platform: "other" as const,
-    localComputer: {} as Record<string, unknown>,
     values: [] as unknown[],
     index: 0,
     own: 0,
@@ -59,19 +57,6 @@ vi.mock("@/lib/interface-mode", () => ({
   setAdvancedMode: (enabled: boolean) => fixture.setAdvancedMode(enabled),
 }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.canUse }));
-vi.mock("./DesktopCapabilities", () => ({
-  useCaptionChrome: () => ({ padClass: undefined }),
-  useDesktopCapabilities: () => ({
-    ready: true,
-    capabilities: {
-      host: { platform: fixture.platform, label: "Host", session: "unknown", packaged: true, homeDir: "/Users/me" },
-      windowChrome: "native",
-      screenPreview: { available: false, interaction: "none" },
-      dictation: { available: false, engine: "none", onDevice: false },
-      localComputer: fixture.localComputer,
-    },
-  }),
-}));
 vi.mock("./BrowserPanel", () => ({ BrowserPanel: () => createElement("div", null, "BROWSER-PANEL") }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
@@ -190,7 +175,6 @@ const grid = (rendered: ReturnType<typeof render>) => {
 beforeEach(() => {
   fixture.advanced = false;
   fixture.view.current = "computer";
-  fixture.localComputer = { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "desktop-app-required" };
   fixture.values = [];
   fixture.index = 0;
   fixture.own = 0;

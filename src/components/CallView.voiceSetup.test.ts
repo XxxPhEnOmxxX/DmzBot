@@ -20,6 +20,8 @@ const fixture = vi.hoisted(() => ({
   dialog: null as Record<string, unknown> | null,
 }));
 // The page's listener, stood in by the bridge each test builds on window.ogb.
+// Node and happy-dom have no secure context or microphone, so stand in for a page that may record.
+vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => fixture.dictation.available === true }));
 vi.mock("@/lib/speech", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/speech")>(),
   speechBridge: () => globalThis.window?.ogb,
@@ -39,10 +41,6 @@ vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, config: fixture.config, bots: fixture.bots, instances: [{ instanceId: "codex", driverKind: "codex" }, { instanceId: "claude-3f0c2b1e-9d1a-4c55-8a51-0a3a6f1e2b7c", driverKind: "claudeAgent" }] }, dispatch: fixture.dispatch }) };
 });
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { host: { platform: "darwin" }, dictation: fixture.dictation }, ready: true }),
-}));
 vi.mock("@/lib/call", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/call")>(),
   startCall: fixture.startCall,
@@ -209,7 +207,7 @@ describe("setting up a voice from the call button", () => {
   });
 
   it("starts the Live call, not voice set-up, where the device can't take turns", async () => {
-    fixture.dictation = { available: false, reasonCode: "remote-server" };
+    fixture.dictation = { available: false };
     const getUserMedia = vi.fn(() => new Promise<MediaStream>(() => {}));
     configureLiveMedia({ getUserMedia });
     click(find(render(), "data-call-button"));

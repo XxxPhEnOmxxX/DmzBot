@@ -15,7 +15,6 @@ vi.mock("@/state/store-select", async (original) => ({
   useStoreSelector: <T,>(select: (state: { config: ConfigStatus | null }) => T) => select({ config: fixture.config }),
   useStoreDispatch: () => fixture.dispatch,
 }));
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 
 import { Transcript } from "./GroupView";
 import { DefaultResponderSelect } from "./RoomHeader";

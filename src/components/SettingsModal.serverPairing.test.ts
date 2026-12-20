@@ -10,7 +10,6 @@ beforeAll(() => preloadSettingsPage("devices"));
 // These pin the card as always offered; the server decides who may act.
 const fixture = vi.hoisted(() => ({ section: "phone" as AppSettingsSection, config: undefined as { cloudHome?: boolean } | undefined }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 
 vi.mock("@/state/store", async (importOriginal) => ({

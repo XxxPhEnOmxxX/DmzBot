@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { StoreProvider, useStore } from "../state/store";
 import { ChatView } from "../components/ChatView";
 import { GroupView } from "../components/GroupView";
-import { DesktopCapabilitiesProvider } from "../components/DesktopCapabilities";
 import { applySkin } from "../lib/skins";
 import "../styles.css";
 
@@ -29,5 +28,5 @@ function Fixture() {
 }
 applySkin("midnight");
 createRoot(document.getElementById("root")!).render(
-  <StoreProvider><DesktopCapabilitiesProvider><Fixture /></DesktopCapabilitiesProvider></StoreProvider>,
+  <StoreProvider><Fixture /></StoreProvider>,
 );

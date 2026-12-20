@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { WelcomeFlow } from "../../src/components/onboarding/WelcomeFlow";
 import { SettingsModal } from "../../src/components/SettingsModal";
-import { DesktopCapabilitiesProvider } from "../../src/components/DesktopCapabilities";
 import { StoreProvider, useStore } from "../../src/state/store";
 import { applySkin } from "../../src/lib/skins";
 import "../../src/styles.css";
@@ -26,5 +25,5 @@ function Preview() {
 }
 applySkin("midnight");
 const root = createRoot(document.getElementById("root")!);
-root.render(<StoreProvider><DesktopCapabilitiesProvider><Preview /></DesktopCapabilitiesProvider></StoreProvider>);
+root.render(<StoreProvider><Preview /></StoreProvider>);
 if (import.meta.hot) import.meta.hot.dispose(() => root.unmount());

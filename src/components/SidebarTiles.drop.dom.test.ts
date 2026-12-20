@@ -10,7 +10,6 @@ vi.mock("@/lib/interface-mode", async (original) => ({
   ...await original<typeof import("@/lib/interface-mode")>(),
   useAdvancedMode: () => false,
 }));
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 
 const { botRowProps } = await import("./Sidebar");
 const { SidebarTileGrid, useTileUnpinDrop } = await import("./SidebarTiles");

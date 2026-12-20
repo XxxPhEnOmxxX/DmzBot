@@ -20,10 +20,6 @@ vi.mock("./message-menu", async (importOriginal) => {
   const original = await importOriginal<typeof import("./message-menu")>();
   return { ...original, roomPin: (...args: Parameters<typeof original.roomPin>) => { renders.bubbles++; return original.roomPin(...args); } };
 });
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
-}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/cloud-guest", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/cloud-guest")>(), useReactor: () => "user" }));
 

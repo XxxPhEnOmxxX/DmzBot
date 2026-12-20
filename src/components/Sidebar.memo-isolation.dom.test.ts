@@ -9,7 +9,6 @@ const spies = vi.hoisted(() => ({
   unreadCalls: [] as string[],
 }));
 
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/task-title", async (original) => {
   const mod = await original<typeof import("@/lib/task-title")>();
   return {

@@ -29,16 +29,10 @@ const avatarGroup: Group = {
   ],
 };
 
-
 vi.mock("@/state/store", async (original) => {
   const actual = await original<typeof import("@/state/store")>();
   return { ...actual, useStore: () => ({ state: { ...actual.initialState, bots: avatarBots, groups: [avatarGroup] }, dispatch: vi.fn() }) };
 });
-// Replaced whole rather than spread over: its context default reads window.ogb at import time, and there is no DOM.
-vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false } } }),
-  useCaptionChrome: () => ({}),
-}));
 vi.mock("react-dom", async (original) => ({ ...await original<object>(), createPortal: (children: unknown) => children }));
 import { GroupView, RoomToolChip } from "./GroupView";
 import { RunRow } from "./UsageSection";

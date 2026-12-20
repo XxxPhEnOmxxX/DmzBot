@@ -32,7 +32,6 @@ vi.mock("@/state/store", async (original) => {
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => false, setAdvancedMode: fx.setAdvancedMode }));
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn(), track: vi.fn(), onAnalyticsChange: () => () => {}, remoteIconsAllowed: () => false }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
-vi.mock("../DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
 beforeAll(async () => { const { preloadSettingsPages } = await import("./pages/SettingsPageBody"); await preloadSettingsPages(); });
 vi.mock("../EnginesSettings", () => ({ EnginesSettings: marker("engines") }));
 vi.mock("../keys/KeysPage", () => ({ KeysPage: marker("keys") }));

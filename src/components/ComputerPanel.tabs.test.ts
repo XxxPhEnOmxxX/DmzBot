@@ -8,20 +8,6 @@ import { setLocale, t } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => ({ advanced: true, browser: false, page: undefined as unknown }));
 
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useCaptionChrome: () => ({ padClass: undefined }),
-  useDesktopCapabilities: () => ({
-    ready: true,
-    capabilities: {
-      host: { platform: "darwin", label: "Host", session: "unknown", packaged: true, homeDir: "/Users/me" },
-      windowChrome: "native",
-      screenPreview: { available: false, interaction: "none" },
-      dictation: { available: false, engine: "none", onDevice: false },
-      localComputer: { available: false, support: "unsupported", enabled: false, status: "unavailable" },
-    },
-  }),
-}));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));

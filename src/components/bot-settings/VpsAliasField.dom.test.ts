@@ -12,7 +12,6 @@ vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, config: fx.config }, dispatch: vi.fn() }) };
 });
-vi.mock("../DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
 
 const { VpsAliasField } = await import("./VpsAliasField");
 const { BotEditorContext } = await import("./BotEditorContext");

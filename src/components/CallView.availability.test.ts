@@ -13,7 +13,6 @@ function capabilities(
       session: "unknown",
       packaged: true,
     },
-    windowChrome: "mac-inset",
     screenPreview: { available: true, interaction: "direct" },
     dictation,
     localComputer: {

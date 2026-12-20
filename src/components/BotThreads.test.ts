@@ -7,7 +7,6 @@ import { GroupThreadList } from "./SidebarGroupThreadList";
 import { formatUpdatedAt } from "./SidebarThreadRow";
 import { GroupTaskPicker, TaskPicker } from "./TaskPicker";
 
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 // Threads are an Advanced-mode surface (Simple keeps one conversation per bot), so these render as Advanced.
 vi.mock("@/lib/interface-mode", async (original) => ({
   ...await original<typeof import("@/lib/interface-mode")>(),

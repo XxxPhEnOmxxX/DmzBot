@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { glassPopupTopInset } from "./glass-popup";
+import { glassPopupFrameStyle } from "./glass-popup";
 import { SKIN_IDS } from "./skins";
 
 const src = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -89,10 +89,7 @@ describe("glass surface", () => {
     const pane = rule(".glass-popup");
     expect(pane).toContain("width: min(1040px, 100%)");
     expect(pane).toContain("height: min(760px, 100%)");
-    expect(glassPopupTopInset("mac-inset")).toBe(56);
-    expect(glassPopupTopInset("win-caption")).toBe(56);
-    expect(glassPopupTopInset("native")).toBe(24);
-    expect(glassPopupTopInset()).toBe(24);
+    expect(glassPopupFrameStyle()).toEqual({ "--glass-popup-top": "24px" });
     for (const file of ["settings/SettingsWindow.tsx", "PluginsPanel.tsx"]) {
       const source = readFileSync(join(src, "components", file), "utf8");
       expect(source, file).toContain('className="glass-popup-frame"');

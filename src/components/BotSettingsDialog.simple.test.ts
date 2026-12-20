@@ -92,10 +92,6 @@ vi.mock("./bot-panel/SettingPopup", async (importOriginal) => ({
 }));
 vi.mock("./bot-settings/useSlackManagement", () => ({ useSlackManagementUrl: () => fixture.slackUrl }));
 vi.mock("./bot-settings/useBotSettingsDerived", () => ({ useBotSettingsDerived: () => fixture.derived }));
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./DesktopCapabilities")>()),
-  useCaptionChrome: () => ({ padClass: "" }),
-}));
 vi.mock("./Avatar", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./Avatar")>()),
   BotAvatar: () => null,
@@ -653,7 +649,6 @@ describe("the avatar editor", () => {
     expect(event.stopPropagation).toHaveBeenCalled();
   });
 });
-
 
 describe("the Details tab", () => {
   it("holds the threads, the routines, the computer and what to ask, in that order, with no setup, switch or thread rows", () => {

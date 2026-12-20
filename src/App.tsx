@@ -45,7 +45,6 @@ import { needsYouVersion, useTeamPeopleLoader } from "@/state/team-people";
 import { newChatBot } from "@/state/new-chat";
 import { useTeamPresence } from "@/state/team-presence";
 import { closeInbox, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady } from "@/state/inbox";
-import { DesktopCapabilitiesProvider } from "@/components/DesktopCapabilities";
 import { CommandPalette } from "@/components/CommandPalette";
 import { t } from "@/lib/i18n";
 import { botCycleStep, isFocusComposerShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
@@ -422,21 +421,19 @@ function Application() {
   }, []);
   const viewer = useWelcomeViewer();
   return (
-    <DesktopCapabilitiesProvider>
-      <StoreProvider>
-        <AppLoadSignal />
-        <ServerPrivacy />
-        <ThreadRefsProvider>
-          <Shell viewer={viewer} />
-        </ThreadRefsProvider>
-        <LazyWelcomeGate viewer={viewer} />
-        <LazyDmzBotWelcome viewer={viewer} />
-        <NewBotNameHost />
-        <LazyGuidedTour />
-        <LiveCallHost />
-        <LazyFirstConversationTour quiet={spotlightsQuiet(viewer)} />
-      </StoreProvider>
-    </DesktopCapabilitiesProvider>
+    <StoreProvider>
+      <AppLoadSignal />
+      <ServerPrivacy />
+      <ThreadRefsProvider>
+        <Shell viewer={viewer} />
+      </ThreadRefsProvider>
+      <LazyWelcomeGate viewer={viewer} />
+      <LazyDmzBotWelcome viewer={viewer} />
+      <NewBotNameHost />
+      <LazyGuidedTour />
+      <LiveCallHost />
+      <LazyFirstConversationTour quiet={spotlightsQuiet(viewer)} />
+    </StoreProvider>
   );
 }
 

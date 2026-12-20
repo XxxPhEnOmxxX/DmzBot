@@ -1,5 +1,3 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // On the web there is no desktop bridge (`window.ogb`): what the page can do is what a browser can do, and only
@@ -20,7 +18,6 @@ describe("what the page can do, as a browser", () => {
     const { browserCapabilities } = await import("./browser-capabilities");
     expect(browserCapabilities()).toEqual({
       host: { platform: "other", label: "Browser", session: "unknown", packaged: false },
-      windowChrome: "native",
       screenPreview: { available: false, interaction: "none", reasonCode: "desktop-app-required" },
       dictation: { available: true, engine: "fish-audio", onDevice: false },
       localComputer: { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "desktop-app-required" },
@@ -31,16 +28,5 @@ describe("what the page can do, as a browser", () => {
     pageThatMayRecord(false);
     const { browserCapabilities } = await import("./browser-capabilities");
     expect(browserCapabilities().dictation).toEqual({ available: false, engine: "fish-audio", onDevice: false, reasonCode: "microphone-unavailable" });
-  });
-
-  it.each([true, false])("is what the provider and the first read give the whole page, with no bridge (may record: %s)", async (may) => {
-    pageThatMayRecord(may);
-    const { browserCapabilities } = await import("./browser-capabilities");
-    const { DesktopCapabilitiesProvider, useDesktopCapabilities } = await import("@/components/DesktopCapabilities");
-    const { initialDesktopCapabilities } = await import("./desktop");
-    const Probe = () => createElement("i", { "data-caps": JSON.stringify(useDesktopCapabilities().capabilities) });
-    const html = renderToStaticMarkup(createElement(DesktopCapabilitiesProvider, null, createElement(Probe)));
-    expect(html).toContain(`data-caps="${JSON.stringify(browserCapabilities()).replaceAll('"', "&quot;")}"`);
-    expect(initialDesktopCapabilities()).toEqual(browserCapabilities());
   });
 });

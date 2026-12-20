@@ -7,11 +7,6 @@ import type { RuntimeEvent } from "../../shared/runtime-events";
 import type { AppState, Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useCaptionChrome: () => ({ padClass: undefined }),
-}));
-
 const { InspectorPanel } = await import("./InspectorPanel");
 const { ActivityPanel } = await import("./ActivityPanel");
 const { BotEditorStore, initialState } = await import("@/state/store");

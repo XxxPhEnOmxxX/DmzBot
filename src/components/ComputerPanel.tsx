@@ -20,7 +20,6 @@ import { isActiveTurnRefusal, isRemoteScreenshotContention } from "@/lib/remote-
 import { CloudBackendPicker } from "./CloudBackendPicker";
 import { SimpleVpsChoices } from "./SimpleVpsChoices";
 import { placeManagedBy, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected } from "./WorksOnGrid";
-import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { routineRunLabel, routineRunTone } from "@/lib/routine-display";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel";
@@ -115,7 +114,6 @@ export function ComputerPanel({
     `/api/bots/${profileBot.id}/${suffix}?threadId=${encodeURIComponent(profileBot.threadId)}`,
   [profileBot.id, profileBot.threadId]);
   const canManageCloud = profileBot.computer === "cloud" && livePlace === "cloud";
-  const { ready: capabilitiesReady } = useDesktopCapabilities();
   const [localAutoWarningTarget, setLocalAutoWarningTarget] = useState<string | null>(null);
   const placeSeat = usePlaceSeat(state.config);
   const [phase, setPhase] = useState<Phase>("checking");
@@ -328,7 +326,6 @@ export function ComputerPanel({
       setPhase("error");
       return;
     }
-    if (bot.computer !== "cloud" && !capabilitiesReady) return;
     if (cloudBackend === "vps") {
       api(threadPath("computer"))
         .then((rawStatus) => {
@@ -447,7 +444,6 @@ export function ComputerPanel({
     bot.autoStartVps, bot.vpsAlias,
     cloudBackend,
     retry,
-    capabilitiesReady,
     selectedInstance?.driverKind,
     cloudSupported,
     state.config?.vps?.sshAlias,

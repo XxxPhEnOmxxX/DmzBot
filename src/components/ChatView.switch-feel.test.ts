@@ -7,10 +7,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BotAnnouncement, InstanceInfo, Message } from "@/state/store";
 
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
-}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 const painted = vi.hoisted(() => [] as (() => void)[]);
 vi.mock("@/lib/after-paint", () => ({ afterPaint: (callback: () => void) => {

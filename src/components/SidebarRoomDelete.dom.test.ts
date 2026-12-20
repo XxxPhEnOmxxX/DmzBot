@@ -17,7 +17,6 @@ vi.mock("@/state/store-select", async (original) => ({
   useStoreDispatch: () => vi.fn(),
 }));
 vi.mock("@/state/store-ref", () => ({ useStoreRef: () => ({ state: () => state }) }));
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 
 const { RoomContextMenu } = await import("./Sidebar");
 

@@ -14,7 +14,6 @@ vi.mock("./SidebarThreadRow", async (original) => ({
     return null;
   },
 }));
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/interface-mode", async (original) => ({
   ...await original<typeof import("@/lib/interface-mode")>(),
   useAdvancedMode: () => true,

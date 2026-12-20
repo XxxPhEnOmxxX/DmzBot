@@ -4,11 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, StoreProvider, type Bot } from "@/state/store";
 
-vi.mock("./DesktopCapabilities", () => ({
-  // capabilities still loading: a take-turns call cannot start yet
-  useDesktopCapabilities: () => ({ capabilities: null, ready: false }),
-}));
-
 import { CallButton, CallOverlay, CallTargetButton } from "./CallView";
 import { setCallMode } from "@/lib/call-mode";
 import { endCall, startCall } from "@/lib/call";
@@ -38,9 +33,9 @@ afterEach(() => {
 });
 
 describe("call modes", () => {
-  it("offers a Live call to one bot without on-device dictation or a configured voice", () => {
+  it("offers a Live call to one bot without dictation or a configured voice", () => {
     setCallMode("turns");
-    expect(render(createElement(CallButton, { bot }))).toContain('aria-label="Checking call availability"');
+    expect(render(createElement(CallButton, { bot }))).toContain('aria-label="Calls where you take turns need a secure page with a microphone"');
 
     setCallMode("live");
     const live = render(createElement(CallButton, { bot }));
@@ -53,7 +48,7 @@ describe("call modes", () => {
     const group = render(createElement(CallTargetButton, {
       targetId: "room", targetName: "Room", voices: [undefined], requireExplicitVoices: true, onStart: vi.fn(),
     }));
-    expect(group).toContain('aria-label="Checking call availability"');
+    expect(group).toContain('aria-label="Calls where you take turns need a secure page with a microphone"');
   });
 
   it("puts a call mode chevron next to a one-to-one call button, not a room's", () => {

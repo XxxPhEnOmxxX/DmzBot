@@ -6,8 +6,6 @@ import { initialState, StoreContext, type AppState, type Bot } from "@/state/sto
 import { setInboxSupport } from "@/state/inbox";
 import { setTeamPeople, type TeamPeople } from "@/state/team-people";
 
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
-
 import { BotListItem, botRowProps, TeamMenuItems } from "./Sidebar";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { MentionMenu, teammateChoices } from "./MentionMenu";

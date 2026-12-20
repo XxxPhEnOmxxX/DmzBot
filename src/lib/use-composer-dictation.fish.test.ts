@@ -23,13 +23,7 @@ vi.mock("./fish-speech", () => ({ fishSpeech: fish }));
 // happy-dom offers no secure context or microphone, so stand in for a page that may record.
 vi.mock("./listening", async (original) => ({ ...await original<typeof import("./listening")>(), browserCanRecord: () => true }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: fixture.config } }) }));
-vi.mock("@/components/DesktopCapabilities", async () => {
-  const { initialDesktopCapabilities } = await import("./desktop");
-  const capabilities = { ...initialDesktopCapabilities(), dictation: { available: true, engine: "fish-audio", onDevice: false } };
-  return { useDesktopCapabilities: () => ({ capabilities, ready: true }) };
-});
 
-import { cacheDesktopCapabilities, initialDesktopCapabilities } from "./desktop";
 import { useComposerDictation } from "./use-composer-dictation";
 
 type Dictation = ReturnType<typeof useComposerDictation>;
@@ -41,7 +35,6 @@ describe("composer dictation through Fish Audio", () => {
   let typed: string[];
 
   beforeEach(() => {
-    cacheDesktopCapabilities({ ...initialDesktopCapabilities(), dictation: { available: true, engine: "fish-audio", onDevice: false } });
     fixture.config = { savedKeys: { fishAudioKey: { configured: true } } };
     typed = [];
     vi.clearAllMocks();
@@ -54,7 +47,6 @@ describe("composer dictation through Fish Audio", () => {
 
   afterEach(() => {
     flushSync(() => root.unmount());
-    cacheDesktopCapabilities(initialDesktopCapabilities());
   });
 
   const toggle = () => flushSync(() => dictation.toggle());

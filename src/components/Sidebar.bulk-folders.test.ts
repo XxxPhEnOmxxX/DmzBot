@@ -18,7 +18,6 @@ vi.mock("./BulkSelectBar", async (original) => {
     BulkSelectFilters: (props: { rows: readonly SelectableRow[] }) => { fixture.filterRows = props.rows; return null; },
   };
 });
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => true }));
 
 const { BotThreadList, botRowProps } = await import("./Sidebar");

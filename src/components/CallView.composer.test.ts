@@ -6,8 +6,6 @@ import type { Bot } from "@/state/store";
 const fixture = vi.hoisted(() => ({
   onCall: null as string | null,
   dictation: true,
-  host: "darwin" as "darwin" | "win32",
-  serverPage: false,
   config: { tts: { configured: true, ready: true }, hearing: true } as Record<string, unknown> | null,
   bots: [] as unknown[],
   helpShown: false,
@@ -18,6 +16,8 @@ const fixture = vi.hoisted(() => ({
 }));
 
 // The page's listener, stood in by the bridge each test builds on window.ogb.
+// Node and happy-dom have no secure context or microphone, so stand in for a page that may record.
+vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => fixture.dictation }));
 vi.mock("@/lib/speech", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/speech")>(),
   speechBridge: () => globalThis.window?.ogb,
@@ -26,18 +26,6 @@ vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, config: fixture.config, bots: fixture.bots, instances: [{ instanceId: "codex", driverKind: "codex" }, { instanceId: "claude-3f0c2b1e-9d1a-4c55-8a51-0a3a6f1e2b7c", driverKind: "claudeAgent" }] }, dispatch: fixture.dispatch }) };
 });
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({
-    capabilities: {
-      host: { platform: fixture.host },
-      dictation: fixture.dictation
-        ? { available: true }
-        : { available: false, reasonCode: fixture.serverPage ? "remote-server" : "unsupported-platform" },
-    },
-    ready: true,
-  }),
-}));
 vi.mock("@/lib/call", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/call")>(),
   startCall: fixture.startCall,
@@ -88,8 +76,6 @@ function render(placement: "composer" | "header" = "composer") {
 beforeEach(() => {
   fixture.onCall = null;
   fixture.dictation = true;
-  fixture.host = "darwin";
-  fixture.serverPage = false;
   fixture.config = { tts: { configured: true, ready: true }, hearing: true };
   fixture.bots = [bot];
   fixture.helpShown = false;
@@ -170,19 +156,6 @@ describe("composer call button", () => {
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(liveMedia()).toMatchObject({ phase: "starting", botId: "pepper" });
     expect(fixture.track).toHaveBeenCalledWith("call_started", { driver: "codex", mode: "live" });
-  });
-
-  it("is a Live call on a server's page in the Windows app and the Mac app alike", () => {
-    fixture.dictation = false;
-    fixture.serverPage = true;
-    for (const host of ["win32", "darwin"] as const) {
-      fixture.host = host;
-      const { html, button } = render();
-      expect(button.props["aria-label"], host).toBe("Live call with Pepper");
-      expect(html, host).not.toContain("bg-warning");
-      expect(html, host).not.toContain("Call unavailable");
-      expect(html, host).not.toContain("Choose This computer");
-    }
   });
 
   it("is a 28px circle filled with the bot's tone, its glyph in the tone's ink, in the Simple composer, the call mode left to the bot panel", () => {

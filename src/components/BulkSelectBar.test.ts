@@ -5,7 +5,6 @@ import { api } from "@/state/store";
 import { BulkSelectBar, BulkSelectFilters, ThreadListFooter, bulkRetitleOutcome, deleteThreadsInBulk, retitleThreadsInBulk, useBulkSelect } from "./BulkSelectBar";
 import { SidebarThreadRow } from "./SidebarThreadRow";
 
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/state/store", () => ({ api: vi.fn() }));
 
 const rows = [

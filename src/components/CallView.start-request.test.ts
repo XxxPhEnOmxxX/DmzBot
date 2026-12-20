@@ -9,6 +9,8 @@ import type { AppState } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ liveCall: null as AppState["liveCall"], dispatch: vi.fn(), live: {} as Record<string, unknown> }));
 // The page's listener, stood in by the bridge each test builds on window.ogb.
+// Node and happy-dom have no secure context or microphone, so stand in for a page that may record.
+vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => true }));
 vi.mock("@/lib/speech", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/speech")>(),
   speechBridge: () => globalThis.window?.ogb,
@@ -30,9 +32,6 @@ vi.mock("@/state/store", async (importOriginal) => {
     }),
   };
 });
-vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: true, engine: "fish-audio", onDevice: false } }, ready: true }),
-}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { CallTargetButton } = await import("./CallView");

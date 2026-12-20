@@ -15,11 +15,6 @@ vi.mock("@/state/store", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => false, readAdvancedMode: () => false, setAdvancedMode: vi.fn() }));
-vi.mock("../DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../DesktopCapabilities")>(),
-  useCaptionChrome: () => ({ dragProps: {}, padClass: "" }),
-  useDesktopCapabilities: () => ({ capabilities: { host: { homeDir: "/Users/ada" } }, ready: true }),
-}));
 vi.mock("../Avatar", () => ({ BotAvatar: () => null, MascotAvatar: () => null }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
