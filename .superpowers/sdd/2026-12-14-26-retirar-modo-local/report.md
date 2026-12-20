@@ -270,41 +270,7 @@ Branch `dev/2026-12-14-26-p4a-lote-e`. Detalhes no ledger, seção "Lote E".
 
 ---
 
-## Relatório final — esqueleto (19/12, exec-passo-7; vira o relatório do último PR, 7-C7)
-
-Esqueleto, não relatório: o estado abaixo foi medido na `main` `0176c0995f` e **não declara a mudança entregue**. Cada linha de "Critérios de aceite" ganha o PR que a prova quando fechar; as seções seguintes seguem o guia `docs/contexts/_templates/report.md` e ficam em branco até o 7-C7.
-
-### Critérios de aceite da spec (um por linha)
-
-A spec foi escrita antes da decisão de 2026-12-18 ([sem desktop nem celular](../../../docs/changes/decisions.md#sem-desktop-e-celular)); a [emenda de 2026-12-19 da spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md#emenda-de-2026-12-19-sem-desktop-critérios-5-e-6-substituídos) substitui os critérios 5 e 6 (instalador e ponte de 11 chaves) pela linha 7 e retira a conferência do 6b (primeira tela do instalador).
-
-| # | Critério | Hoje (medido) | PRs que provam até agora | Falta | Quem fecha |
-| --- | --- | --- | --- | --- | --- |
-| 1 | `git grep -nwE "DMZ_MODE\|DESKTOP_MANAGED\|DMZ_DEV_TRUST_LOCAL_BROWSER\|SERVICE_ALLOW\|ownerOrAdmin\|LOOPBACK_SCOPES"` vazio fora de `docs/history/`, `docs/changes/` e da mensagem de recusa | 396 linhas em 165 arquivos (fora de `docs/` de contexto, ADRs e `.superpowers`) | nenhum fecha; #108 (provas de segurança), #117 (auth do turno), #143 (testes locais), #147 (lote E) e #131 a #144 baixaram o número | 4b.1 a 4b.4, 5.2 (`DMZ_MODE` do compose) e 6 (`DESKTOP_MANAGED` em `electron/`) | 4b, 5, 6 |
-| 2 | nenhum `kind: "loopback"` em `server/` | 282 linhas | #117 (o turno deixa de ser `loopback`) | 4b.3 | 4b |
-| 3 | `admin-scope-ratchet` e `fixture-mode-ratchet` não existem mais | existem os dois | #143 esvaziou as listas do `fixture-mode` (de 122+44 para 15+18) | 4b.4 (admin-scope) e 4b.7 (fixture-mode) | 4b |
-| 4 | `git ls-files companion deploy/podman deploy/local` vazio | `companion/` já saiu (#144, lote D); sobram 8 arquivos em `deploy/podman` e 4 em `deploy/local` | #144 | 5.2 | passo 5 (#151 aberto, ainda sem 5.2) |
-| 5 | o instalador sem `resources/server` nem `resources/ui` | `electron-builder.yml` ainda os lista (`extraResources`, linhas 84 e 86) | — | sem instalador: `electron-builder.yml` sai no 6.9 | 6 (#150 só a parte de docs, ADRs e release) |
-| 6 | a ponte com exatamente as 11 chaves | `ogb.d.ts` com 704 linhas | — | **substituído** pela linha 7: não há ponte, `window.ogb` sai | 6 e 7-C1 |
-| 7 | **(substitui 5 e 6)** `git ls-files electron electron-builder.yml build rail.html` vazio; `window.ogb` só na lista fechada da catraca (e), a zero no 7-C1; `no-desktop-ratchet` verde | 572 arquivos em `electron/` | #123 (decisão), #150 (docs, ADRs, release, 6-cedo) | 6.1 a 6.11 (6c1, 6c2…), 7-C1 | 6 e 7 |
-
-Critérios de verificação da spec fora da lista de aceite, também com PR:
-
-| Critério | PRs até agora | Falta |
-| --- | --- | --- |
-| fixture no modo servidor (401/403 sem credencial, 200 com a pessoa) | #58, #59 | — (fecha com o 4b.7: sem opção de modo) |
-| auth do turno, um teste por ponto | #117 | — |
-| equivalentes da Q318 (pareamento→sessão, `service`→401, OAuth de MCP, `onBehalfOf`) | #108, #143, #145, #146, #131, #147 | 4b.3 e 4b.4 (loopback sem sessão 401; `service`) |
-| recusas de partida (`https:`, `DMZ_DESKTOP_PARENT`, `DMZ_LOOPBACK_TRUST`, `DMZ_MODE=local`) | — | 4b.1 |
-| módulos movidos de `electron/` | #110 | 6.1 |
-| desktop: primeira tela, `https:`, `shellApi`, partição, canais | — | **cancelado** pela decisão `#sem-desktop-e-celular` |
-| conferência na tela (dono e pessoa, Marinho e Marfim, larga e estreita: Configurações, Computadores, onboarding, avisos, barra lateral) | rodadas parciais nas ligações do passo 3 (#109, #149) | 7-C7, com tudo na `main` |
-| ADR 0016 aceita e emendas 0005, 0009, 0010, 0011, 0012, 0014 | #54 | 6.11 (ADRs 0009, 0016, 0005, 0012, 0002) |
-| charters sem a descrição dos dois modos | #54 | 6.11 e 7-C6 (varredura `git grep` do 7.8) |
-| catálogo sem chaves órfãs (spec, passo 7) | #152 (1.002 chaves); #149 (CI dos testes de tela) | 7-C4 (2ª varredura depois do 6) |
-| docs e receitas no modo servidor (spec, passo 7) | #152, #153 | 4b (README de verificação), 5.2 (`self-hosting`), 6.11, 7-C5 |
-| telas que sobraram (CUA/Android do desktop, celular, pareamento, aba App, extensão, meetbot, frota, bot-link, backup) | extensão (#153: avisos de login), meetbot e frota nas rotas (#121, #147), celular nas rotas (#144) | 7-B2 (`PairPage` e `main.tsx`), 7-C2 (as demais) |
-| migração | nenhuma (nada a provar) | registrar como fato |
+## Passo 7 — 7-C1a e 7-B1
 
 ### 7-C1a, a ponte do desktop sai dos leitores de `src/` (19/12)
 
@@ -318,26 +284,170 @@ Cada leitura de `scopes`, `isOwnerOrAdmin` e `kind:"loopback"` no cliente passa 
 
 O campo `scopes` deixa de existir na resposta de `/api/auth/session` e `/api/identity/me`, no registro de sessão e nas colunas de `sessions` e `script_tokens`; a variante `loopback` sai do tipo da resposta e do cliente. O cliente pergunta a permissão (`server.manage` para o perfil do servidor, `bots.manage` para o undo de memória do time). A linha de auditoria `session.revoke` não é emitida em modo servidor (`sessions.list()` é vazio) e fica como pendência de decisão. A mensagem `serverError.auth.lacksScope` fica para o 4b.10. Sem escalada de escopo.
 
-### PRs da mudança até 19/12 (para o 7-C7 completar)
+---
 
-Passo 1 #54 · passo 2 #58, #59 · passo 3 #76 (3a), #77 (3b), #86 (3c), #109 (3d) · provas de segurança #108 · paridade #135 · 4a: #110 (módulos), #117 (auth do turno), #121 (lote A), #130 (lote C), #131 (lote B), #144 (lote D), #147 (lote E) · 4b.0 #143 (+ achados #145 e #146) · CI dos testes de tela #149 · planos e decisões #103, #123, #128 · em aberto: #150 (passo 6, primeira parte), #151 (passo 5), #152 e #153 (passo 7, ondas 1 e 2); 4b (`p4b1`, `p4b-par`) e 6c1/6c2 ainda sem PR.
+## Relatório final (7-C7, 20/12)
+
+Substitui o esqueleto de 19/12. As seções acima, por passo, não se repetem aqui; os passos 4b, 5 e 6 não têm seção neste arquivo e o registro deles está no ledger e nos PRs. Este relatório não declara o estado da mudança.
+
+[Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md) · [Ledger](ledger.md) · [Grilling](grilling.md) · [ADR 0016](../../../docs/architecture/decisions/0016-somente-modo-servidor.md)
+
+Base medida: `origin/main` = `9d5953670d` (merge do #196), mais as duas sobras do PR final (`fb29b37f7d`), em 20/12 às 14:13 UTC. As tabelas de 20/12 trazem o CI final de cada PR.
 
 ### Resultado
 
-(7-C7)
+O produto passa a ser só servidor e web ([decisão](../../../docs/changes/decisions.md#sem-desktop-e-celular)). Os passos 1 a 7 estão na `main`, do #54 ao #196. O PR final do 7-C7 leva a emenda da spec, este relatório, as duas sobras, `decisions.md` e o registro.
+
+### PRs por passo
+
+Fonte: `gh pr list --search "2026-12-14-26"` e `gh pr view` em 20/12.
+
+| Passo | PRs |
+| --- | --- |
+| 1 ADRs e charters | #54 |
+| 2 e 2b fixture e desenvolvimento | #58, #59 |
+| 3 testes (3a a 3d) | #76, #77, #86, #109 |
+| Antes do 4b: provas de segurança, paridade | #108, #135 |
+| 4a (plano, módulos, auth do turno, lotes A a E) | #103, #110, #117, #121, #131, #130, #144, #147 |
+| 4b (testes, PR 1, loopback, SSRF, descritor, convidado, `DMZ_MODE`, 4b.11) | #143, #156, #160, #165, #166, #172, #177, #179, #190 |
+| 5 (CLI e deploy) | #151, #162, #167, #176 |
+| 6 (sem desktop) | #150, #157, #158, #159, #161, #163, #168, #171, #175 |
+| 7 mesclados | #152, #153, #164, #170, #173, #174, #178, #180, #181, #182, #183, #184, #185, #186, #187, #188, #189, #191, #192, #193, #194, #195, #196 |
+| 7-C7 | o PR final |
+| Planos, decisões, CI | #123, #128, #149, #154 |
+
+As correções de paridade saíram como mudanças próprias (2026-12-16-07 a 2026-12-19-01), no [registro](../../../docs/changes/README.md), fora desta tabela.
+
+#### O que entrou ou foi aberto em 20/12
+
+"CI" é o `statusCheckRollup` da ponta de cada PR; as contagens locais são as do corpo do PR ou do ledger.
+
+| PR (merge) | O que saiu ou mudou | Prova |
+| --- | --- | --- |
+| #174 (`6fb164be24`), 7-B1 | A interface lê a permissão de cada ação; sai o `admin` do settings-context, `PeopleSection` e o ramo de pareado sem e-mail em `seats.ts` | 102 testes novos ou alterados (23 falham na base); CI 23 verdes |
+| #185 (`8949432d91`), 7-C1d C, D, A1 | Chaves guardadas no desktop, avisos do desktop, `RoutineWakeBar`, "Salvar numa pasta", janela própria, "Mostrar na pasta" do `ChatMarkdown` | 67 arquivos, 1055 testes; ponte 90/40 para 46/21; CI 23 verdes |
+| #186 (`390f105aa7`), 7-B1 final | `scopes` e `loopback` do fio, do núcleo e do banco (sem migração); auditoria `session.revoke` morta | vermelhos antes; 138 arquivos, 1658 testes; CI 23 verdes |
+| #187 (`125bd0e822`), 7-C1d mostrar na pasta | `reveal-host-path.ts`, botão "Show in folder" | 25/25 no código antigo; ponte 46/21 para 41/20; CI 23 verdes |
+| #188 (`93ddff7d7b`), fim da interface do 7-C1d | Seletor de pasta de skills e rota `?from=folder`, menu do desktop, ramos do desktop no navegador do bot e no primeiro acesso | rota vermelha antes (201 em vez de 400); ponte 45/20 para 34/12; CI 23 verdes |
+| #184 (`3d0bd77f71`), 7-C2b | Celular pareado, QR, Tailnet, compartilhar computador, cartão `other-computers`; entra o `off-routes-ratchet` | 59 arquivos, 1011 casos; `show_card` de 231 para 134 caracteres |
+| #190 (`84cf205472`), 4b.11b 2ª passada | Cadeia do launch, sessão presa a instalação, opções sempre iguais, GitHub CLI pessoal e helper de git fora da caixa | 66 arquivos, 617 testes |
+| #191 (`6b5063bd55`), cartões e 7-C2c | `cardElsewhere`, rota `/api/auth/sessions`, casca de sessões, grupo "Phones", campos de celular do `app_snapshot` | 6 casos vermelhos antes |
+| #189 (`58a6c8ed8d`), 7-C1b leva 4 (a) a (c) | Capacidades do desktop: moldura, computador e VM locais, linhas de diagnóstico e "Startup", "Sidebar color" | 163 arquivos, 1991 testes; CI 23 verdes |
+| #193 (`6c9a561a03`), correção do Custom | Pedir o nível de aprovação ao bot não tira conversa do Custom; o Desfazer devolve cada conversa | e2e vermelho antes, 3 casos; 31 arquivos, 270 testes; CI 23 verdes |
+| #192 (`c333786097`), retiredPlace | Bot salvo em "este computador" ou VM local trabalha no navegador ou como Off, sem regravar o dado | `retired-place.e2e` falha 4/4 na main anterior; 642 testes; CI 23 verdes |
+| #194 (`15c6d7c68c`), 7-C4 final | Textos e catálogo sem modo local e sem desktop; 611 chaves órfãs (12218 para 10070) | 497 arquivos, 5727 testes; CI 23 verdes |
+| #195 (`aa68dd05b4`), 7-C1b (d) | Moldura de janela, "este computador" nas rotinas, aviso do Auto; ponte 7/3 para 0 | 3174 testes dependentes, prévias 42/0; CI 23 verdes |
+| #196 (`9d5953670d`), fim do 7-C1d | `ogb.d.ts`, `desktop-bridge.d.ts`, `desktopSeen`; a catraca da ponte vira proibição total; quatro chaves órfãs | 116 arquivos, 1215 testes; CI 23 verdes |
+| PR final, 7-C7 | A tela de entrada diz que a sessão terminou (`identity.signIn.ended`); saem `PairCommandLines`, `lib/pair-commands` e duas chaves | testes vermelhos antes; ver "Gate do PR final" |
+
+### Critérios de aceite
+
+Os critérios são os da spec com as emendas de [19/12](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md#emenda-de-2026-12-19-sem-desktop-critérios-5-e-6-substituídos) (5 e 6 viram um) e de 20/12 (o 1 não lê registros históricos; está nesta branch, ainda fora da `main`). Medidos por `git grep`, `git ls-tree` e `git show` sobre a ref, sem rodar testes.
+
+| # | Critério | Medido na base acima |
+| --- | --- | --- |
+| 1 | As seis palavras só na recusa, nos charters que a descrevem e nas provas | **cumprido**: 21 linhas em 12 arquivos, todos da lista da emenda |
+| 2 | Nenhum `kind: "loopback"` em `server/` | **cumprido**: 0 (3 linhas em testes de `src/`, fora do critério) |
+| 3 | `admin-scope-ratchet` e `fixture-mode-ratchet` não existem | **cumprido** |
+| 4 | `git ls-files companion deploy/podman deploy/local` vazio | **cumprido** |
+| 5 (19/12) | Sem arquivos do desktop, sem importador de `electron/`, `package.json` e workflows sem o empacotamento, sem chave `native.*` | **cumprido** (0 nas cinco) |
+| 5 (19/12) | `window.ogb` só na lista da catraca, levada a zero | **cumprido**: a lista acabou e a catraca é proibição total em `src`. Fica a exceção `friendly-activity.ts` (nome de servidor MCP) |
 
 ### Testes e gate
 
-(7-C7: comandos do gate com o resultado literal, e o link do CI do PR final, com commit e jobs)
+- Passos 1 a 4a: tabelas e textos das seções acima. Passos seguintes: comandos e resultados na seção de cada um no [ledger](ledger.md). Suíte ampla só no GitHub Actions.
+- Falhas da VM que não são da mudança: 5 testes de bubblewrap falham só na VM root; `deepseek` a mais em `control-dmz` é da VM (ledger).
+- Testes instáveis da `main` (nenhum corrigido), em dois grupos.
+
+Falharam no CI:
+
+| Teste | Onde | O que se fez |
+| --- | --- | --- |
+| `team-computers-fixture.test` ("adds a Boat account") | #189 e #194; 11/11 na VM | rerun único em cada um |
+| `room-authorship.e2e` | #189; 5/5 na VM | tratado como instável |
+| `automations-journey.ui.e2e` | #191 e antes; um caso dependia do relógio e foi corrigido em `3b4a44cbe5` | rerun único |
+| download do agent-browser, HTTP 403 | #184 | rerun único |
+| `run.sh` do instalador disputando a porta 443 com o `egress-outbound-proxy` | #190 (Server installer, ubuntu-24.04) | rerun único |
+
+Falharam só na VM:
+
+| Teste | Onde |
+| --- | --- |
+| `SettingsModal.keys.dom` "lands on its row" (2 casos) | VM, também na base limpa |
+| `HtmlFilePreview.dom` (prévia de PDF) | VM |
+| `pdf-viewer.dom.test.ts` não carrega numa worktree com `node_modules` por link (o Vite nega o worker do `pdfjs-dist`) | VM, worktrees |
+
+#### Gate do PR final
+
+Na VM, sobre a junção da `main` `9d5953670d` com as sobras, em 20/12:
+
+| Comando | Resultado |
+| --- | --- |
+| `pnpm typecheck` | 0 erros |
+| `pnpm lint` | limpo |
+| `pnpm i18n:check` | 10065 textos, `pt-br` 100% |
+| `vitest run` nas catracas, `scripts/ci-scope.test.ts`, `src/locales`, `identity-root.dom`, `SignInPage.dom`, `session-ended` e os testes de `components/devices`, `--maxWorkers=2` | 45 arquivos, 347 testes passam, 3 `todo` |
+
+CI (`full-ci`, `pnpm docs:build` no `docs.yml`, link da execução com commit e jobs): **a preencher quando o PR existir**.
 
 ### Conferência
 
-(7-C7: Marinho e Marfim, larga e estreita, dono e uma pessoa)
+| Prova-se por comando | Só pessoa |
+| --- | --- |
+| `git grep` e `git ls-files` dos critérios 1 a 5 e as catracas | Passo 7.9: telas, dono e uma pessoa, Marinho e Marfim, 1440 e 390 px (Configurações, Computadores, onboarding, avisos, barra lateral); Safari e Firefox |
+| Recusas de partida (`smoke-packaged-server.mjs`, `server-mode.e2e`) | Instalação por empresa na VM real |
+| Testes de tela no `ui-smoke` | Geometria e foco do diálogo de troca de modelo, sem cobertura (ledger) |
 
-### Desvios
+Provas de tela parciais já feitas: passo 2 (seção acima), 6c1 e 6c3 com membro (ledger). As telas dos PRs de 20/12 não têm conferência humana: NÃO PROVADO.
 
-Já conhecidos, a confirmar no 7-C7: o passo 7 virou várias PRs (7-A1 a 7-A5 e as ondas B e C), sem mudança de escopo; PairPage e `main.tsx` só saem depois do 4b.1; critérios 5 e 6 da spec substituídos pela decisão sem desktop; `docs:build` do passo 7-A3 só no CI (`docs.yml`).
+### Desvios do plano
+
+Valem os das seções acima (passos 1, 2 e 3a). Acrescentam-se, com quem decidiu:
+
+- Critérios 5 e 6 da spec substituídos; 6a e 6b viram o passo 6; ordem final 1, 2, 3, 4a, 4b, 6, 5, 7 (usuário, `#sem-desktop-e-celular`).
+- Critério 1 deixa de ler registros históricos (Chefe; emenda de 20/12).
+- O 4b saiu em PRs diferentes dos do plano; o passo 7 virou várias (7-A, B, C).
+- O cartão `other-computers` (item C do 7-C4) entrou no #184, por dependência (Chefe).
+- Sai a chave "Browser on your local network", sem efeito (usuário, `decisions.md#chave-navegador-rede-local`).
+- O pin de conversa salvo em VM ou "este computador" vale como pin no navegador (ajuste da §9 do desenho do retiredPlace, #192).
+- Perdas aceitas: as do inventário do preparo do 7-C7; mais "Export diagnostics" (só existia com a ponte; a web não tem exportação) e o pedido de estrela.
+- Um commit do 7-C4 (`1d458bf6c1`) tem o assunto sem o `(contexto)` que o AGENTS.md pede; não foi reescrito porque há junções depois dele.
+
+### Achados
+
+#### Corrigidos em 20/12 (o usuário precisa saber)
+
+- **Custom:** pedir ao bot o nível de aprovação tirava uma conversa do Custom sem confirmação, e o Desfazer a levava ao nível antigo do bot (por exemplo, Full access). Corrigido no #193 (opção A, escolhida pelo usuário). Mudança de comportamento: se a pessoa mudar o nível de uma conversa depois, o Desfazer responde 409.
+- **Troca de modelo regravava Auto** num bot salvo em "este computador", o que daria computador a quem não tinha. Corrigido no #192.
+- **Textos falsos que o modelo lia** ("no computador em si", "só no app desktop", `retiredPlaceNote`): corrigidos no #192 e no #194.
+
+#### Abertos
+
+- **B1: `publish_page` não funciona no servidor** (mudança 2026-12-16-19, `aberta`). Afeta o que o bot consegue fazer.
+- **GitHub:** fora da caixa, o bot não usa o login GitHub da pessoa para git, e já não usava; só alcança o que a conta do sistema do servidor tiver. Dentro da caixa o login chega pelo broker. Em servidor Windows, o efeito sobre o Credential Manager: NÃO PROVADO.
+- **Sessão sintética admin do `app-settings`** (`server/app-settings/registry.ts:389-391`): quem muda uma configuração pelo nome é respondido com todas as permissões, não com as de quem pediu. Não é resto do modo local. O #193 fecha só o caso do Custom.
+- **`slack-management`:** resto do modo hospedado. O cliente chama a rota, ela está na tabela de permissões e não há handler (o 404 em execução: NÃO PROVADO).
+- **A web não tem exportação de diagnóstico**; o botão só existia no desktop (lacuna anterior).
+- A8 (rotina e webhook agem sem pessoa) está provado por `identity/automation-authorship.e2e`; a 2026-12-14-28 segue `em andamento`.
 
 ### Pendências
 
-(7-C7: o teste do usuário na VM da 2026-12-12-09, pela web; a limpeza da máquina do usuário é o tempo 2, a pedido)
+| Pendência | Situação na `main` medida |
+| --- | --- |
+| Aviso "Sua sessão terminou. Entre de novo." na tela de entrada, aprovado em 19/12 para o 7-C4 | **feita no PR final** |
+| `PairCommandLines` e `src/lib/pair-commands.ts`, que mostravam `dmzbot pair` e não tinham importador na tela | **feita no PR final** |
+| `service install --sentinel` em `docs/sentinel.md:132` | aberta |
+| Comentários e nomes de teste que falam em "local mode" em `server/` e `src/`, e o estado `local` de `IdentityState` (`src/identity/use-identity.ts`) com os ramos que o leem | aberta; não são critério de aceite. Quantos ramos seguem alcançáveis: NÃO CONFERIDO |
+| `/api/seats` sem consumidor na interface | aberta |
+| Org-library, saved-steps, Codex Live, PKCE por loopback, apontados no ledger como sem uso | os arquivos existem e o `index.ts` importa o org-library; uso NÃO CONFERIDO |
+| `localComputerSelectable` e `localComputerDisabledReason` | ainda em `src/` |
+| Catálogo: 3 `chat.cloudGuest.*` e 219 chaves lidas por prefixo dinâmico, que o método do 7-C4 não prova serem órfãs | ficam de propósito |
+| "Conectar" do `HandoffSuggestion` leva a 403 sem `connectors.manage`; `place-view` com um `role` para 5 permissões | aberta por decisão, fora da 14-26 |
+| Windows não verificado (`shared/data-dir-lease`) | aceita (`#windows-fora-do-ci`) |
+
+### O que fica para depois
+
+- **Teste do usuário na VM, pela web:** o passo 7.9 (telas) e a instalação por empresa da 2026-12-12-09 (instalador limpo, certificado real, link do dono de uso único, e-mail por SMTP real, HSTS, lista e limite por IP, assinatura das imagens, backup cifrado e restauração).
+- **Tempo 2:** a limpeza dos dados antigos da máquina do usuário, a pedido, com alvo nomeado e backup conferido.
+- **Mudanças do registro ainda abertas** que nasceram da paridade ou dos achados: 2026-12-16-19, 17-03, 17-04, 17-15, 17-18, 17-20, 17-22, 17-23, 17-40, 17-41; e 2026-12-14-27 (broker). Quais delas, se alguma, são requisito para fechar a 14-26 é decisão a tomar.
+- **Fora desta mudança:** o glossário de "parear" em `docs/localization-pt-br.md` e os textos "a local owner" e "Local computer control" na documentação de segurança publicada.

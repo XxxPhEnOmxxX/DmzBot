@@ -2959,3 +2959,12 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** chave `desktops.browserLocalNetwork` e docs na 2026-12-14-26 (7-C4).
 - **Validade:** até o merge do 7-C4.
 - **Efeito:** a chave sai do registro de ajustes e os docs deixam de dizer que ela ou `egress.allow` abrem algo. O bloqueio não muda; o schema `browserEngine.egress` fica (remoção em dois tempos).
+
+<a id="criterio-1-sem-registros-historicos"></a>
+
+## 2026-12-20 — Emenda do critério 1 (20/12)
+
+- **Citação:** não há; é decisão técnica do orquestrador da 2026-12-14-26, sem pergunta ao usuário.
+- **Escopo:** o critério de aceite 1 da 2026-12-14-26.
+- **Validade:** permanente.
+- **Efeito:** o critério deixa de ler specs, planos, ADRs e registros de execução, que citam os nomes retirados para dizer o que saiu. O texto e o comando estão na [emenda da spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md#emenda-de-2026-12-20-critério-1-não-lê-registros-históricos).

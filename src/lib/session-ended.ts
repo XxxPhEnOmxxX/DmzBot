@@ -36,7 +36,7 @@ export function useSessionEnded(): boolean {
   }, sessionEnded, sessionEnded);
 }
 
-/** This tab saw its session end before it reloaded: the pairing page says so. */
+/** This tab saw its session end before it reloaded: the sign-in screen says so. */
 export function endedBeforeReload(): boolean {
   try { return sessionStorage.getItem(ENDED_KEY) === "1"; } catch { return false; }
 }
