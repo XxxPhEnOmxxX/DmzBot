@@ -13,7 +13,7 @@ describe("a test page at a public address behind the gate", () => {
   const page = createServer((_req, res) => res.end("the test page"));
   let site: PublicSite;
   let gate: EgressGate;
-  const rules: EgressRules = { host: "server", ownPort: () => false, botPort: async () => false, localNetwork: false, allowed: () => false, fixedBlocks: true };
+  const rules: EgressRules = {};
 
   beforeAll(async () => {
     await once(page.listen(0, "127.0.0.1"), "listening");

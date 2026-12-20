@@ -82,7 +82,7 @@ describe("an agent-browser page a person watches in a narrow panel", () => {
     sockets = mkdtempSync(join(posix ? "/tmp" : tmpdir(), "dmz-fill-"));
     mkdirSync(join(home, "tmp"), { recursive: true });
     gate = await openGate({ decide: (destination, addresses) => refusalFor(destination, addresses, {
-      host: "desktop", ownPort: () => false, botPort: async () => false, localNetwork: true, allowed: () => false,
+      released: (target, resolved) => target.port === Number(new URL(base).port) && resolved.every((address) => address === "127.0.0.1" || address === "::1"),
     }) });
     const integration = agentBrowserIntegration({
       binaryPath: browser.binary, session, encryptionKey: randomBytes(32).toString("hex"), persistent: false, egressPort: gate.port,

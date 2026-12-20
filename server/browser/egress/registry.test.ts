@@ -12,16 +12,15 @@ import type { AgentNetwork, AgentNetworkSource } from "../../agent-network/polic
 const noScans = { streamPorts: () => [], devToolsPorts: () => [] };
 
 describe("DmzBot's own listeners", () => {
-  it("lists the default ports everywhere, and a server's edge, Caddy admin and fleet ports on servers", () => {
-    const desktop = staticOwnPorts("desktop", {});
-    for (const port of [8799, 18799, 28799, 8800, 8798, 18798, 28798, 8810, 8811, 8812, 5199, 6080]) expect(desktop.has(port), String(port)).toBe(true);
-    for (const port of [8080, 2019, 8820, 8821]) expect(desktop.has(port), String(port)).toBe(false);
-    const server = staticOwnPorts("server", { DMZ_PORT: "9100", DMZ_WEBHOOK_PORT: "9101", DMZ_COMPANION_PORT: "nope" });
+  it("lists the default ports, a server's edge, Caddy admin and fleet ports, and the ports the environment names", () => {
+    const plain = staticOwnPorts({});
+    for (const port of [8799, 18799, 28799, 8800, 8798, 18798, 28798, 8810, 8811, 8812, 5199, 6080, 8080, 2019, 8820, 8821]) expect(plain.has(port), String(port)).toBe(true);
+    const server = staticOwnPorts({ DMZ_PORT: "9100", DMZ_WEBHOOK_PORT: "9101", DMZ_COMPANION_PORT: "nope" });
     for (const port of [8080, 2019, 8810, 8820, 8821, 9800, 9801, 9100, 9101]) expect(server.has(port), String(port)).toBe(true);
   });
 
   it("includes every port this process listens on, the moment it listens", async () => {
-    const listeners = new OwnListeners("desktop", { env: {}, ...noScans });
+    const listeners = new OwnListeners({ env: {}, ...noScans });
     const server = createServer();
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { port } = server.address() as AddressInfo;
@@ -38,7 +37,7 @@ describe("DmzBot's own listeners", () => {
     let streams = [41000];
     let devTools = [42000];
     let now = 0;
-    const listeners = new OwnListeners("desktop", { env: {}, streamPorts: () => streams, devToolsPorts: () => devTools, now: () => now });
+    const listeners = new OwnListeners({ env: {}, streamPorts: () => streams, devToolsPorts: () => devTools, now: () => now });
     expect(listeners.has(41000)).toBe(true);
     expect(listeners.has(42000)).toBe(true);
     streams = [41001];
@@ -71,7 +70,7 @@ describe("DmzBot's own listeners", () => {
 describe("one gate per browser session", () => {
   const egress = (config = {}) => {
     const value = new BrowserEgress();
-    value.configure({ host: "server", config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }), resolve: async (host) => {
+    value.configure({ config: () => config, listeners: new OwnListeners({ env: {}, ...noScans }), resolve: async (host) => {
       const family = isIP(host);
       return family ? [{ address: host, family }] : [];
     } });
@@ -89,7 +88,8 @@ describe("one gate per browser session", () => {
       expect(await value.open("bot-1")).toBe(first);
       const second = await value.open("bot-2");
       expect(second).not.toBe(first);
-      expect(value.rules().ownPort(first)).toBe(true);
+      // No administrator can release a gate's port (server/host/internal-addresses.ts reads the same listeners).
+      expect(new OwnListeners({ env: {}, ...noScans }).has(first)).toBe(true);
     } finally {
       await value.close();
     }
@@ -98,12 +98,10 @@ describe("one gate per browser session", () => {
   it("turns the fixed blocks on and gives the switch, the allow-list and a bot's ports no effect", async () => {
     const config = { localNetwork: true, allow: ["10.0.0.0/8", "127.0.0.1"] };
     const server = new BrowserEgress();
-    server.configure({ host: "server", config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }) });
+    server.configure({ config: () => config, listeners: new OwnListeners({ env: {}, ...noScans }) });
     const rules = server.rules();
-    expect(rules.fixedBlocks).toBe(true);
-    expect(rules.localNetwork).toBe(false);
-    expect(rules.allowed("10.1.2.3", 80)).toBe(false);
-    expect(await rules.botPort(3000)).toBe(false);
+    // The fixed blocks hold whatever config.json says: the only thing the rules carry is the administrator's release.
+    expect(Object.keys(rules)).toEqual(["released"]);
     expect(await refusalFor({ host: "10.1.2.3", port: 80 }, [{ address: "10.1.2.3" }], rules)).not.toBeNull();
     expect(await refusalFor({ host: "localhost", port: 3000 }, [{ address: "127.0.0.1" }], rules)).not.toBeNull();
     expect(await refusalFor({ host: "127.0.0.1", port: 3000 }, [{ address: "127.0.0.1" }], rules)).not.toBeNull();
@@ -147,12 +145,11 @@ describe("one gate per browser session", () => {
     socket.on("close", () => resolve(received[3] ?? -1));
   }));
 
-  it.each(["server"] as const)("reports why %s blocks a benchmarking address even with a SOCKS5 upstream configured", async (host) => {
+  it("reports why the server blocks a benchmarking address even with a SOCKS5 upstream configured", async () => {
     const value = new BrowserEgress();
     value.configure({
-      host,
       config: () => ({ proxy: "socks5://127.0.0.1:9" }),
-      listeners: new OwnListeners(host, { env: {}, ...noScans }),
+      listeners: new OwnListeners({ env: {}, ...noScans }),
       resolve: async () => [{ address: "198.18.0.7", family: 4 }],
     });
     try {
@@ -187,7 +184,7 @@ describe("the agents' network policy in a bot's browser ", () => {
     };
     const value = new BrowserEgress();
     value.configure({
-      host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }),
+      config: () => ({}), listeners: new OwnListeners({ env: {}, ...noScans }),
       resolve: async () => PUBLIC, ...(setup.who ? { who: setup.who } : {}), agentNetwork: () => source,
     });
     return { value, denied, asked };
@@ -225,7 +222,7 @@ describe("the agents' network policy in a bot's browser ", () => {
 describe("a session's gate once its browser has ended", () => {
   it("closes the listener and opens again on the same port", async () => {
     const egress = new BrowserEgress();
-    egress.configure({ host: "server", config: () => undefined });
+    egress.configure({ config: () => undefined });
     const port = await egress.open("bot-a");
     expect(egress.sessions()).toEqual(["bot-a"]);
     await egress.release("bot-a");
@@ -237,7 +234,7 @@ describe("a session's gate once its browser has ended", () => {
 
   it("takes any free port when its old one was taken meanwhile", async () => {
     const egress = new BrowserEgress();
-    egress.configure({ host: "server", config: () => undefined });
+    egress.configure({ config: () => undefined });
     const port = await egress.open("bot-b");
     await egress.release("bot-b");
     const squatter = createServer().listen(port, "127.0.0.1");
@@ -254,7 +251,7 @@ describe("a session's gate once its browser has ended", () => {
 
   it("forgets cached port and pending notices when released with forget: true", async () => {
     const egress = new BrowserEgress();
-    egress.configure({ host: "server", config: () => undefined });
+    egress.configure({ config: () => undefined });
     try {
       await egress.open("temp:ephemeral-1");
       await egress.release("temp:ephemeral-1", { forget: true });

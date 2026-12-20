@@ -1,5 +1,5 @@
-// What a bot's browser may connect to: every address a destination resolves to gets a class, and the host
-// DmzBot runs on decides which classes pass.
+// What a bot's browser may connect to: every address a destination resolves to gets a class, and only the public
+// internet passes, unless an administrator released the exact site.
 import { BlockList, isIP } from "node:net";
 import { z } from "zod";
 
@@ -7,22 +7,17 @@ import { addressClass, embeddedIPv4, listed, ownAddresses, type AddressClass } f
 
 export { addressClass, ownAddresses, type AddressClass };
 
-/** `desktop`: the app on someone's computer. `server`: self-hosted (Docker, npm). */
-export type EgressHost = "desktop" | "server";
-
-export type Refusal = "dmz" | "this-computer" | "local-network" | "link-local" | "metadata" | "reserved" | "rebinding" | "fakeIp"
+export type Refusal = "this-computer" | "local-network" | "link-local" | "metadata" | "reserved" | "fakeIp"
   | "outside-policy" | "outside-bot-list" | "no-identity" | "no-policy";
 
 /** How a refusal reads in the page-health line. */
 export const REFUSAL_TEXT: Record<Refusal, string> = {
-  dmz: "DmzBot's own service",
   "this-computer": "a service on this computer that no bot started",
   "local-network": "the local network",
   "link-local": "a link-local address",
   metadata: "the cloud metadata service",
   reserved: "a reserved address",
   fakeIp: "a reserved address in 198.18.0.0/15. If Fake-IP DNS supplied it, configure the resolver DmzBot uses to return public IP addresses for this site",
-  rebinding: "a web address that points at this computer",
   "outside-policy": "outside the agents' internet access policy",
   "outside-bot-list": "outside this bot's own list of sites",
   "no-identity": "the bot using this browser could not be told",
@@ -107,25 +102,14 @@ export function allowList(entries: readonly string[] | undefined): (address: str
 }
 
 export interface EgressRules {
-  host: EgressHost;
-  /** A port one of DmzBot's own listeners holds on this machine. */
-  ownPort(port: number): boolean;
-  /** Whether every listener on this loopback port belongs to a bot's processes. */
-  botPort(port: number): Promise<boolean>;
-  /** Desktop: the person's local network. Self-hosted servers: this server's own sites and its local network. */
-  localNetwork: boolean;
-  /** Self-hosted servers: `browserEngine.egress.allow`. */
-  allowed(address: string, port: number): boolean;
-  /** Server mode (always): every address outside the public internet is refused, whatever `localNetwork`,
-   * `allowed` and `botPort` say (server/safe-fetch.ts isFixedBlock). */
-  fixedBlocks?: boolean;
-  /** Server mode: whether an administrator released exactly this host and port with every one of these addresses
+  /** Whether an administrator released exactly this host and port with every one of these addresses
    * (server/internal-addresses.ts), the one thing that opens a fixed block. */
   released?(target: { host: string; port: number }, addresses: readonly string[]): boolean;
 }
 
 /**
- * Why a connection to `host:port`, resolved to `addresses`, is refused, or null when it may go ahead.
+ * Why a connection to `host:port`, resolved to `addresses`, is refused, or null when it may go ahead. The fixed blocks
+ * (server/safe-fetch.ts isFixedBlock): every address outside the public internet is refused.
  * Every address must pass: the gate connects only to addresses checked here.
  */
 export async function refusalFor(
@@ -134,47 +118,13 @@ export async function refusalFor(
   rules: EgressRules,
   own: BlockList = ownAddresses(),
 ): Promise<Refusal | null> {
-  const { host, port } = target;
-  if (rules.fixedBlocks && rules.released?.(target, addresses.map(({ address }) => address))) return null;
+  if (rules.released?.(target, addresses.map(({ address }) => address))) return null;
   for (const { address } of addresses) {
-    let kind = addressClass(address, own);
-    if (kind === "reserved" && rules.host !== "desktop" && isIP(address) === 6 && listed(FAKE_IP, embeddedIPv4(address) ?? address)) return "fakeIp";
-    if (kind === "reserved" && listed(FAKE_IP, address)) {
-      if (rules.host !== "desktop") return "fakeIp";
-      // A desktop proxy can route the address back to this computer, so keep DmzBot's own ports closed.
-      if (rules.ownPort(port)) return "dmz";
-      kind = listed(own, address) ? "this-machine" : "private";
-    }
+    const kind = addressClass(address, own);
+    if (kind === "reserved" && isIP(address) === 6 && listed(FAKE_IP, embeddedIPv4(address) ?? address)) return "fakeIp";
+    if (kind === "reserved" && listed(FAKE_IP, address)) return "fakeIp";
     if (kind === "public") continue;
-    if (rules.fixedBlocks) return kind === "private" ? "local-network" : kind === "loopback" || kind === "this-machine" ? "this-computer" : kind;
-    if (kind === "metadata" || kind === "link-local" || kind === "reserved") return kind;
-    if (kind === "private") {
-      // An entry in the owner's allow list opens a private range, never DmzBot's own ports inside it: the switch
-      // below refuses those, and an entry must not be a wider door than the switch.
-      if (rules.host === "server" && rules.allowed(address, port)) {
-        if (rules.ownPort(port)) return "dmz";
-        continue;
-      }
-      if (rules.host === "desktop" && rules.localNetwork) continue;
-      // The owner's switch opens the local network, but never DmzBot's own ports through it (a Docker host's gateway).
-      if (rules.host === "server" && rules.localNetwork) {
-        if (rules.ownPort(port)) return "dmz";
-        continue;
-      }
-      return "local-network";
-    }
-    if (rules.ownPort(port)) return "dmz";
-    // Desktop dev servers are reached by name or address, never through a public name that points here.
-    if (rules.host === "desktop") {
-      if (namesThisMachine(host)) continue;
-      return "rebinding";
-    }
-    // The owner's switch opens this server's own sites, but a public name pointing at loopback (DNS rebinding) stays
-    // shut: loopback-only services are reached by localhost or an address.
-    if (rules.host === "server" && rules.localNetwork && (kind === "this-machine" || namesThisMachine(host))) continue;
-    if (rules.host === "server" && rules.allowed(address, port)) continue;
-    if (await rules.botPort(port)) continue;
-    return "this-computer";
+    return kind === "private" ? "local-network" : kind === "loopback" || kind === "this-machine" ? "this-computer" : kind;
   }
   return null;
 }

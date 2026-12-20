@@ -18,7 +18,7 @@ const own = (): BlockList => {
 /** The rules the bots' browser runs under: the one `configure` in production (server/host/browser.ts). */
 function browserRules(): EgressRules {
   const egress = new BrowserEgress();
-  egress.configure({ host: "server", config: () => undefined });
+  egress.configure({ config: () => undefined });
   return egress.rules();
 }
 
