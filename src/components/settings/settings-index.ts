@@ -217,7 +217,6 @@ export interface SettingsIndexEntry {
   note?: string;
 }
 
-const hereOnly = (ctx: SettingsContext) => ctx.here;
 const localBackup = (ctx: SettingsContext) => ctx.identity !== true;
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
@@ -287,7 +286,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
 export interface SearchHit {
   entry: SettingsIndexEntry;
   /** the row exists only on another place on the rail */
-  elsewhere: boolean;
   score: number;
   /** only Advanced mode lists it: choosing it shows it in Simple, marked */
   advanced?: boolean;
@@ -312,8 +310,7 @@ function score(query: string, label: string, words: readonly string[], topFor: r
   return 0;
 }
 
-/** Search over pages and rows. Rows that can't exist on this place but can on another place on the rail come back
- * marked `elsewhere`; with one place there are none. */
+/** Search over this place's pages and rows. */
 export function searchSettings(rawQuery: string, ctx: SettingsContext, label: (entry: SettingsIndexEntry) => string,
   pageLabel: (page: SettingsPage) => string): SearchHit[] {
   const query = norm(rawQuery);
@@ -329,7 +326,7 @@ export function searchSettings(rawQuery: string, ctx: SettingsContext, label: (e
     const synonyms = page.id === "transfer" && ctx.identity === true ? ["import", "bring"] : page.synonyms;
     const value = named ? 101 : score(query, pageLabel(page), synonyms, []) - 1;
     if (value > 0) {
-      hits.push({ entry: { id: `page:${page.id}`, page: page.id, labelKey: page.labelKey, ...(named && top?.anchor ? { anchor: top.anchor } : {}) }, elsewhere: false, score: value, advanced: simpleHides(page.id) || undefined });
+      hits.push({ entry: { id: `page:${page.id}`, page: page.id, labelKey: page.labelKey, ...(named && top?.anchor ? { anchor: top.anchor } : {}) }, score: value, advanced: simpleHides(page.id) || undefined });
     }
   }
   for (const listed of SETTINGS_INDEX) {
@@ -340,14 +337,13 @@ export function searchSettings(rawQuery: string, ctx: SettingsContext, label: (e
     const pageHere = pageById(entry.page).when(every);
     const here = pageHere && (entry.when?.(every) ?? true);
     const advanced = !ctx.advanced && (Boolean(entry.advanced) || simpleHides(entry.page));
-    if (here) hits.push({ entry, elsewhere: false, score: value, advanced: advanced || undefined });
-    else if (ctx.places && ctx.desktop && entry.when === hereOnly && !ctx.here) hits.push({ entry, elsewhere: true, score: value });
+    if (here) hits.push({ entry, score: value, advanced: advanced || undefined });
   }
   const seen = new Set<string>();
   return hits
-    .sort((a, b) => Number(a.elsewhere) - Number(b.elsewhere) || b.score - a.score)
+    .sort((a, b) => b.score - a.score)
     .filter((hit) => {
-      const key = `${hit.elsewhere}:${hit.entry.page}:${hit.entry.anchor ?? ""}:${hit.entry.labelKey}`;
+      const key = `${hit.entry.page}:${hit.entry.anchor ?? ""}:${hit.entry.labelKey}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

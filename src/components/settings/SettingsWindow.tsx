@@ -12,7 +12,6 @@ import { useIsTopLayer } from "../Layer";
 import { shortcutLabel } from "../ShortcutHint";
 import { SettingsLook } from "../SettingsPrimitives";
 import { SettingsPageBody } from "./pages/SettingsPageBody";
-import { useSwitchToComputer } from "./inert";
 import { clearProfileDrafts } from "@/identity/profile-draft";
 import { KEY_CATALOG, keyHidden, keyMatches, type KeyEntry } from "../keys/key-catalog";
 import { openKeySettings } from "../keys/key-focus";
@@ -81,12 +80,11 @@ export function SettingsWindow() {
   // An edit of a profile is kept while this window is open, and no longer.
   useEffect(() => clearProfileDrafts, []);
 
-  const hits = useMemo(() => searchSettings(query, ctx, (entry) => hitLabel({ entry, elsewhere: false, score: 0 }, place, ctx.desktop),
+  const hits = useMemo(() => searchSettings(query, ctx, (entry) => hitLabel({ entry, score: 0 }, place, ctx.desktop),
     (candidate) => pageLabel(candidate, place, ctx.desktop)), [query, ctx, place]);
 
   const keyHits = useMemo(() => (ctx.client || !query.trim() ? [] : KEY_CATALOG.filter((entry) => !keyHidden(entry.id, config) && keyMatches(entry, query.trim().toLowerCase(), config)).slice(0, 8)), [ctx.client, query, config]);
   const openKey = (entry: KeyEntry) => { setQuery(""); setNarrowPage(true); dispatch(entry.uses ? openKeySettings(entry.uses, entry.id) : openKeySettings(entry.id)); };
-  const computer = useSwitchToComputer();
   const close = () => dispatch({ type: "toggleAppSettings", open: false });
   const go = (next: SettingsPageId, nextAnchor?: string) => {
     setNarrowPage(true);
@@ -99,7 +97,6 @@ export function SettingsWindow() {
     if (entry.jump === "apps") { close(); dispatch({ type: "togglePlugins", open: true }); return; }
     if (entry.jump === "shortcuts") { close(); dispatch({ type: "toggleShortcuts", open: true }); return; }
     if (entry.jump === "bot") { close(); return; }
-    if (hit.elsewhere) { computer.open?.(); return; }
     go(entry.page, entry.anchor);
   };
   /** Clearing the search puts away an Advanced setting it showed in Simple. */
