@@ -8,6 +8,13 @@ import { setLocale } from "@/lib/i18n";
 import { en, locales } from "@/locales";
 import { StoreProvider } from "@/state/store";
 
+// Signed in as whoever holds every permission.
+vi.mock("@/identity/use-identity", async (original) => {
+  const { PERMISSIONS } = await import("../../shared/identity/permissions");
+  const state = { status: "server", me: { person: { id: "p1", email: "ada@example.com" }, permissions: [...PERMISSIONS] } };
+  return { ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => state, currentIdentity: () => state };
+});
+
 // No DOM here: the screen only asks whether the desktop bridge is there, so an empty window answers as a browser tab
 // does.
 beforeAll(() => {
