@@ -9940,8 +9940,6 @@
       "identity.people.you": "08b041935798fbf6fd6ff51099ffedb140a475889986d14f5559ff8e7fc571dd",
       "identity.people.footnote": "1b810290ee2a47dd8cd4e4d9810b36d1b7c9ee8b9df9b490d0fc73b294487aae",
       "servers.behind.fromSource": "e1c5d00fecc64af91bf6be273b70f7c62880e7900e5e65762fdcf8268d22b359",
-      "pair.command.checkout": "7534b5858087e3690a9ed0699f459941acafca4e0301b264a27b9cf9def0a18e",
-      "pair.command.image": "289c364d66862533aa0a440e318b99f23d68bac1f356ec289478d3ffa1690862",
       "serverError.agents.permission": "48b21f6f25cbca0be164d3627f2bb8d22416bb9fcab9e31d194fa581cc39f0ed",
       "serverError.agents.outsidePolicy": "bd26892f8fd842a7a3e224c9e283718dc6c377dec800bf52e9e78e29cdaeec4d",
       "serverError.agents.invalidDestination": "ad03edc63a07b24bdf4458f091b8e40d15a492751f92e77a3528df5779c9880a",

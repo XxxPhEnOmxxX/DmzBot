@@ -1,7 +1,6 @@
 import { Check, Copy } from "lucide-react";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { PAIR_COMMANDS } from "@/lib/pair-commands";
 
 export function CommandRow({ label, command }: { label: string; command: string }) {
   const { state, copy } = useCopyFeedback(command);
@@ -14,17 +13,6 @@ export function CommandRow({ label, command }: { label: string; command: string 
           {state === "copied" ? <Check size={14} aria-hidden="true" className="text-success" /> : <Copy size={14} aria-hidden="true" />}
         </button>
       </div>
-    </div>
-  );
-}
-
-/** The two ways to make a pairing code on the server, one copyable line each: from a checkout, and in the Docker or Podman image. */
-export function PairCommandLines({ access = "full" }: { access?: keyof typeof PAIR_COMMANDS }) {
-  const commands = PAIR_COMMANDS[access];
-  return (
-    <div data-pair-commands={access} className="flex flex-col gap-2">
-      <CommandRow label={t("pair.command.checkout")} command={commands.checkout} />
-      <CommandRow label={t("pair.command.image")} command={commands.image} />
     </div>
   );
 }

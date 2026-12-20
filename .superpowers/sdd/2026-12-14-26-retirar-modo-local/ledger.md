@@ -3822,3 +3822,8 @@ Provas finais (depois de `c9133bad89`): os sete guardas, `src/locales`, `src/com
 Antes da junção do #193: `src/components` em três partes (7177 casos; 1 falha no `DeviceSignIn`, corrigida; `pdf-viewer.dom.test.ts` não carrega neste worktree, "Denied ID" do Vite para o `pdfjs-dist` atrás do link `node_modules`), `src/state`, `src/identity` e os testes que citavam texto antigo: só o `store.test` falhou, corrigido.
 
 Junção `544a1fdf2f` (origin/main `c333786097`, #192 `retiredPlace`): na recusa do Custom ficou o texto curto; a recusa do "Approve for me" no desktop próprio saiu com a main. Depois dela: recontagem a 0, cT 0, b 0; os sete guardas, `src/locales`, `src/components/settings`, app-settings, rotas e e2e de preferências, `agents-catalog-wire`, `custom-thread-by-chat.e2e`, `src/state`, `src/lib` e `DeviceSignIn`: 5727 verdes e 2 falhas (os dois casos do `SettingsModal.keys.dom.test.ts`), 497 de 499 arquivos; locales válidos (10070); lint limpo; tc 0.
+
+## Sobras para o PR final do 7-C7 (20/12)
+
+- **Aviso de sessão encerrada** (aprovado em 19/12, devido ao 7-C4): a tela de entrada mostra `identity.signIn.ended` quando `endedBeforeReload()` é verdadeiro (`IdentityEntry` → `SignInPage`). Some depois de entrar de novo (`forgetEndedSession`).
+- **Código morto:** saem `PairCommandLines`, `src/lib/pair-commands.ts`, o teste dele e `pair.command.checkout`/`image`, que mostravam `dmzbot pair`, comando que não existe.
