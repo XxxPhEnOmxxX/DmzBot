@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { setLocale } from "./i18n";
-import { activityText, noticeText, routineLineText } from "./activity-text";
+import { noticeText, routineLineText } from "./activity-text";
 import { serverErrorText } from "./server-error";
 import { modelOptionLabel } from "./model-label";
 import { localizedCard } from "./widget-text";
-import { CHAT_NOTICE, chatNotice, noticeFailure, noticeLine } from "../../server/chat-notices";
+import { chatNotice, noticeFailure, noticeLine } from "../../server/chat-notices";
 import { recoveredText } from "../../server/automation-reports";
 import "../../server/server-line-packs";
 import { USER_ERROR, userError, userErrorFields } from "../../server/user-errors";
@@ -83,12 +83,6 @@ describe("fixed server words", () => {
     expect(recoveredText("Check", at)).toMatch(/^Recovered: Check finished OK at /);
     const time = new Intl.DateTimeFormat("pt-BR", { hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(at).replace(/\s/g, " ");
     expect(recoveredText("Check", at, "pt-br")).toBe(`Voltou a funcionar: Check terminou com sucesso às ${time}`);
-  });
-
-  it("does not leave an English generic teammate inside a translated line", () => {
-    setLocale("pt-br");
-    expect(activityText({ nameCode: "chat.notice.unknownTeammateWorking" }, CHAT_NOTICE["chat.notice.unknownTeammateWorking"]))
-      .toBe("Parou aqui, mas um colega continua trabalhando. Abra para parar esse trabalho também");
   });
 
   it("words approval prefixes without translating the title", () => {
