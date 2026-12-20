@@ -285,7 +285,7 @@ describe("in a web browser, whatever the config says about the desktop app", () 
     expect(host.querySelector("[data-browser-page]")).not.toBeNull();
     expect(host.querySelector("[data-native-view-host]")).toBeNull();
     expect(host.textContent).toContain(t("browser.panel.restartBrowser"));
-    expect(host.textContent).not.toContain(t("browser.cookieImport.menu"));
+    expect(host.textContent).not.toContain("Import a sign-in…");
     expect(socket.sent.filter((message) => message.type === "covered")).toEqual([]);
   });
 });
