@@ -1,4 +1,4 @@
-// Who may delete a bot in server mode (2026-12-17-29): whoever holds bots.manage, and its owner while nobody else has
+// Who may delete a bot (2026-12-17-29): whoever holds bots.manage, and its owner while nobody else has
 // anything with it. Security: the route gate lets any person reach the route (`ownerToo`), and this judges again right
 // before the bot goes, so what another person starts meanwhile still keeps it. The refusal names and counts nobody.
 // In doubt it refuses.
@@ -17,7 +17,6 @@ import { memberDeleteRefusal } from "./member-bots.ts";
 import { linePersonKey } from "./thread-person.ts";
 
 export interface BotDeleteRefusalDeps {
-  perPerson: boolean;
   store(): Pick<Store, "bot" | "tasks" | "groups" | "messagesFor">;
   audienceOf(threadId: string): Audience;
   /** The active people who see this room now. */
@@ -70,7 +69,7 @@ export function createBotDeleteRefusal(deps: BotDeleteRefusalDeps) {
   return function deleteRefusal(auth: RequestAuth, botId: string): { error: string } | null {
     const lacking = memberDeleteRefusal(auth);
     if (!lacking) return null;
-    if (!deps.perPerson || auth.kind !== "session" || may(auth, "bots.manage")) return { error: lacking };
+    if (auth.kind !== "session" || may(auth, "bots.manage")) return { error: lacking };
     const bot = deps.store().bot(botId);
     const me = personKey(auth.session);
     if (!bot || botOwner(bot) !== me) return { error: lacking };

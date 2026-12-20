@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { BOT_MANAGERS_KEY } from "../audience.ts";
-import { gitAudience, provideGitAudience } from "../github/git-access.ts";
+import { gitAudience } from "../github/git-access.ts";
 import { personKeyOf } from "../person-key.ts";
 import { createCloudTeamHost } from "./cloud-team-host.ts";
 
@@ -13,7 +13,7 @@ import { createCloudTeamHost } from "./cloud-team-host.ts";
 describe("server mode: memory and folders by audience", () => {
   const ANA = personKeyOf("user-ana"), DIEGO = personKeyOf("user-diego");
   const server = () => createCloudTeamHost({
-    perPerson: true, dataDir: mkdtempSync(join(tmpdir(), "dmz-server-host-")),
+    dataDir: mkdtempSync(join(tmpdir(), "dmz-server-host-")),
     store: { groupByThread: (threadId) => (threadId === "room-chat" ? { id: "launch" } : undefined), botByThread: (threadId) => (threadId === "room-work" || threadId === "orphan" || threadId === "old-main" ? scout : null) },
     starters: new Map([["ana-chat", ANA], ["diego-chat", DIEGO], ["room-work", "nobody"]]), markers: new Set(["nobody"]), nobody: "nobody",
   });
@@ -32,7 +32,7 @@ describe("server mode: memory and folders by audience", () => {
     const host = server();
     host.people.write(ANA, "Ana likes tea");
     for (const thread of ["room-work", "orphan"]) {
-      expect([thread, host.ownerOf(thread), host.ownTurn(thread), host.profileFor(thread, undefined)]).toEqual([thread, null, false, undefined]);
+      expect([thread, host.ownerOf(thread), host.ownTurn(thread), host.profileFor(thread)]).toEqual([thread, null, false, undefined]);
       expect(host.memoryIds("scout", thread)).not.toContain(`scout--member-${ANA}`);
     }
     expect([host.privateTo("room-work"), host.readableFrom("room-work")("room-chat"), host.readableFrom("room-work")("ana-chat")]).toEqual([null, true, false]);
@@ -60,9 +60,9 @@ describe("server mode: memory and folders by audience", () => {
     expect(host.learnAbout(`scout--member-${ANA}`, () => ({ next: "Ana likes tea", count: 1 }))).toBe(1);
     expect(host.learnAbout("scout--room-launch", () => ({ next: "x", count: 1 }))).toBe(0);
     expect(host.learnAbout("scout", () => ({ next: "x", count: 1 }))).toBe(0);
-    expect(host.profileFor("ana-chat", { aboutMe: "the server's" })?.aboutMe).toBe("Ana likes tea");
-    expect(host.profileFor("diego-chat", { aboutMe: "the server's" })?.aboutMe).toBe("");
-    expect(host.profileFor("room-chat", { aboutMe: "the server's" })).toBeUndefined();
+    expect(host.profileFor("ana-chat")?.aboutMe).toBe("Ana likes tea");
+    expect(host.profileFor("diego-chat")?.aboutMe).toBe("");
+    expect(host.profileFor("room-chat")).toBeUndefined();
   });
 
   it("gives each person their own profile, with the address of their claim", () => {
@@ -74,7 +74,7 @@ describe("server mode: memory and folders by audience", () => {
 
   it("keeps no address: reading a profile saves nothing, and a saved one leaves the address to the account", () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-host-"));
-    const host = createCloudTeamHost({ perPerson: true, dataDir, store: { groupByThread: () => undefined }, starters: new Map(), markers: new Set() });
+    const host = createCloudTeamHost({ dataDir, store: { groupByThread: () => undefined }, starters: new Map(), markers: new Set() });
     const session = { id: "user-ana", userId: "user-ana", identityPerson: true as const, email: "ana@acme.test" };
     expect(host.memberProfile(session).email).toBe("ana@acme.test");
     expect(existsSync(join(dataDir, "people"))).toBe(false);
@@ -84,7 +84,7 @@ describe("server mode: memory and folders by audience", () => {
 
   it("takes the name of an identity.db session from the account: a save keeps About you and writes no name", () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-host-"));
-    const host = createCloudTeamHost({ perPerson: true, dataDir, store: { groupByThread: () => undefined }, starters: new Map(), markers: new Set() });
+    const host = createCloudTeamHost({ dataDir, store: { groupByThread: () => undefined }, starters: new Map(), markers: new Set() });
     const session = { id: "user-ana", userId: "user-ana", identityPerson: true as const, email: "ana@acme.test" };
     expect(host.saveMemberProfile(session, { name: "Somebody Else", aboutMe: "Prefers short answers" })).toMatchObject({ name: "", aboutMe: "Prefers short answers" });
     expect(host.people.profile(ANA)).toEqual({});
@@ -108,51 +108,35 @@ describe("server mode: memory and folders by audience", () => {
 
 describe("server mode: folders, git and the consolidation follow the audience", () => {
   const ANA = personKeyOf("user-ana");
-  const build = (perPerson: boolean) => {
+  const build = () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-host-"));
     const engineHomes = { start: vi.fn() }, box = { scopeAudiences: vi.fn() };
     const host = createCloudTeamHost({
-      perPerson, dataDir, engineHomes, box,
+      dataDir, engineHomes, box,
       store: { groupByThread: () => undefined }, starters: new Map([["ana-chat", ANA]]), markers: new Set(["nobody"]),
     });
     return { host, dataDir, engineHomes, box };
   };
 
   it("starts the engines' homes, scopes the box and resolves git by the conversation's person", () => {
-    const { engineHomes, box } = build(true);
+    const { engineHomes, box } = build();
     expect(engineHomes.start).toHaveBeenCalledTimes(1);
     // The provider's sign-in stays the server's, common to everyone.
     expect(engineHomes.start).toHaveBeenCalledWith(expect.objectContaining({ commonSignIns: true }));
     expect(box.scopeAudiences).toHaveBeenCalledTimes(1);
-    build(true);
+    build();
     expect(gitAudience("ana-chat")).toBe(ANA);
     expect(gitAudience("main-chat")).toBeNull();
   });
 
   it("keeps a person's About you in people/<person>/about.json, one file for each", () => {
-    const { host, dataDir } = build(true);
+    const { host, dataDir } = build();
     host.learnAbout(`scout--member-${ANA}`, () => ({ next: "Ana likes tea", count: 1 }));
     expect(existsSync(join(dataDir, "people", ANA, "about.json"))).toBe(true);
     expect(existsSync(join(dataDir, "people", personKeyOf("user-diego"), "about.json"))).toBe(false);
   });
 
-  it("reads nothing across conversations in server mode, and everything otherwise", () => {
-    expect(build(true).host.dreamSources(() => ["a conversation"])).toEqual([]);
-    expect(build(false).host.dreamSources(() => ["a conversation"])).toEqual(["a conversation"]);
-  });
-
-  it("changes nothing in local mode: one layer, the server's profile, the bot's own browser, nothing started", () => {
-    provideGitAudience(null);
-    const { host, engineHomes, box } = build(false);
-    expect(engineHomes.start).not.toHaveBeenCalled();
-    expect(box.scopeAudiences).not.toHaveBeenCalled();
-    expect(gitAudience("ana-chat")).toBe("owner");
-    expect(host.layer("scout", "ana-chat")).toBe("scout");
-    expect(host.learnAbout("scout", () => ({ next: "x", count: 1 }))).toBe(0);
-    expect(host.profileFor("ana-chat", { aboutMe: "mine" })).toEqual({ aboutMe: "mine" });
-    expect(host.sharedNotesPrompt("scout", "ana-chat")).toBe("");
-    expect(host.browserAudience("ana-chat")).toBe("team");
-    expect(host.ownTurn("ana-chat")).toBe(false);
-    expect(host.aboutPerson(`scout--member-${ANA}`)).toBeNull();
+  it("reads nothing across conversations", () => {
+    expect(build().host.dreamSources(() => ["a conversation"])).toEqual([]);
   });
 });

@@ -197,13 +197,9 @@ describe("the account a checked run reads and drafts in", () => {
 });
 
 describe("which connected apps a read-and-draft run keeps (2026-12-17-21)", () => {
-  it("on a server, the person's own and never the company's", () => {
-    const kept = readAndDraftTools(true);
+  it("keeps the person's own and never the company's", () => {
+    const kept = readAndDraftTools();
     expect([...kept].sort()).toEqual(["agents", "composioOwn", "hooks"]);
     expect(kept.has("email"), "the IMAP mailbox stays outside: it can send").toBe(false);
-  });
-
-  it("elsewhere, the place's, as before", () => {
-    expect([...readAndDraftTools(false)].sort()).toEqual(["agents", "composio", "hooks"]);
   });
 });

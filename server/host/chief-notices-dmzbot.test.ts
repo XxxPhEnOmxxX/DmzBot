@@ -67,7 +67,7 @@ describe("a person's DmzBot, when they have no Chief of Staff", () => {
   });
 
   it("acts for that person in the turn actors, which the retry's own line would not", () => {
-    const actors = createTurnActors({ enabled: true, lines: () => [{ id: "retry", role: "user", peerAsk: {} }], root: () => undefined, handedFor: () => undefined });
+    const actors = createTurnActors({ lines: () => [{ id: "retry", role: "user", peerAsk: {} }], root: () => undefined, handedFor: () => undefined });
     actors.directTurn("fox-main", "g2", { generations: new Set(["g2"]), messageId: "retry", origin: asked(ANA) }, {});
     expect(actors.turnActorOf("fox-main", "g2")).toBe(ANA);
   });

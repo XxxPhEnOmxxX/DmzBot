@@ -1,9 +1,9 @@
-// Each person's own GitHub sign-in in server mode (2026-12-17-21): where it is kept, that only they reach it, and that it
+// Each person's own GitHub sign-in (2026-12-17-21): where it is kept, that only they reach it, and that it
 // goes away whole. No call to GitHub: its answer is a double.
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { GhTools } from "./gh-cli.ts";
 import { createGithubSignIn } from "./sign-in.ts";
@@ -23,26 +23,25 @@ beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "dmz-github-person-")); 
 afterEach(() => { rmSync(dataDir, { recursive: true, force: true }); });
 
 function setup() {
-  const vault = { githubToken: vi.fn(() => null), setGithubToken: vi.fn() };
   const remembered: string[] = [];
   const signIn = createGithubSignIn({
-    dataDir, team: true, vault, tools, remember: (token) => remembered.push(token),
+    dataDir, tools, remember: (token) => remembered.push(token),
     fetchImpl: (async () => new Response(JSON.stringify({ login: "ana-fixture" }), { status: 200 })) as typeof fetch,
   });
   const file = join(dataDir, "people-connections", "github", ANA, "token.json");
-  return { signIn, vault, remembered, file };
+  return { signIn, remembered, file };
 }
 
-describe("a person's GitHub sign-in in server mode", () => {
+describe("a person's GitHub sign-in", () => {
   it("is kept in their own folder of people-connections, readable by the server's user alone", async () => {
-    const { signIn, vault, remembered, file } = setup();
+    const { signIn, remembered, file } = setup();
     const status = await signIn.saveToken(ANA, PASTED);
     expect(status).toMatchObject({ state: "signed-in", login: "ana-fixture" });
     expect(JSON.stringify(status)).not.toContain(PASTED);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(statSync(join(file, "..")).mode & 0o777).toBe(0o700);
     expect(readFileSync(file, "utf8")).toContain(PASTED);
-    expect(vault.setGithubToken).not.toHaveBeenCalled();
+    expect(signIn.signedIn(ANA)).toBe(true);
     expect(remembered).toContain(PASTED);
     expect(await signIn.token(ANA)).toBe(PASTED);
   });

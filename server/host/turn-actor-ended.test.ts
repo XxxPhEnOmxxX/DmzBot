@@ -8,7 +8,7 @@ const ANA = "p_anaanaanaanaanaanaanaa", BIA = "p_biabiabiabiabiabiabiab";
 
 describe("an ended turn's asker", () => {
   it("stays that turn's after another person's turn began, and is nobody for a turn never seen", () => {
-    const actors = createTurnActors({ enabled: true, lines: () => [], root: () => undefined, handedFor: () => undefined });
+    const actors = createTurnActors({ lines: () => [], root: () => undefined, handedFor: () => undefined });
     actors.registerTurnActor("room", "first", { kind: "person", person: ANA });
     actors.turnEnded("room", "first", "turn-1");
     actors.registerTurnActor("room", "second", { kind: "person", person: BIA });

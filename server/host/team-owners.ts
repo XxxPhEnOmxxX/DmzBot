@@ -26,7 +26,7 @@ export interface TeamOwnersDeps {
 export function createTeamOwners(deps: TeamOwnersDeps) {
   const serverPeople = deps.serverPeople;
   const keyOf = (owner: string) => (serverPeople ? owner : personKey({ id: "", email: owner }));
-  const routing = createAskRouting({ team: Boolean(serverPeople), audienceOf: deps.audienceOf, bot: (botId) => deps.store().bot(botId) ?? undefined, personKeyOf: keyOf,
+  const routing = createAskRouting({ audienceOf: deps.audienceOf, bot: (botId) => deps.store().bot(botId) ?? undefined, personKeyOf: keyOf,
     gone: (owner) => (serverPeople ? !serverPeople.isActive(owner) : false) });
   /** Whose a session's asks are: its person's, and when nobody owns the bot those of whoever manages bots too. */
   const viewer = (auth: RequestAuth): AskViewer => ({
@@ -52,7 +52,7 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
     /** Server mode's check of a room conversation's owner; undefined anywhere else. */
     threadOwners: serverPeople ? { resolveThreadOwner, threadOwnerChoices: choices } : undefined,
     /** What the Chief notices are told about owners; undefined in local mode. */
-    noticeRouting: routing.team ? {
+    noticeRouting: serverPeople ? {
       askedPerson: routing.askedPerson,
       personOf: (chief: BotRecord) => { const owner = botOwner(chief); return owner ? keyOf(owner) : null; },
       startedBy: (threadId: string) => deps.starters.get(threadId),
@@ -61,7 +61,7 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
       ...(serverPeople ? { privateOf: (person: string, threadId: string) => audienceMember(deps.audienceOf(threadId)) === person } : {}),
       ...(serverPeople ? { reads: (person: string, threadId: string) => { const found = serverPeople.active().find((one) => one.key === person); return Boolean(found && deps.sees(found, threadId)); } } : {}),
     } : undefined,
-    /** Today's and Needs you's question: is this ask the session's person's? Undefined off a team. */
+    /** Today's and Needs you's question: is this ask the session's person's? */
     /** Server mode: the same answer for a person named with no request of theirs (their brief). */
     asksAs: serverPeople ? (ask: AskViewer, botId: string | undefined, threadId: string) => routing.asks(ask, botId, threadId) : undefined,
     asks: serverPeople ? (auth: RequestAuth, botId: string | undefined, threadId: string) => routing.asks(viewer(auth), botId, threadId) : undefined,

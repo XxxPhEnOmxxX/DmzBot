@@ -11,7 +11,6 @@ const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "Fi
 
 function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string> } = {}) {
   return createTurnActors({
-    enabled: true,
     lines: (threadId) => records.threads?.[threadId] ?? [],
     root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
     handedFor: (workId) => records.handed?.[workId],
@@ -76,15 +75,6 @@ describe("the record of a turn", () => {
     for (let i = 0; i <= 20_000; i++) turns.registerTurnActor("t", `g${i}`, { kind: "person", person: ANA });
     expect(turns.turnActorOf("t", "g0")).toBeNull();
     expect(turns.turnActorOf("t", "g1")).toBe(ANA);
-  });
-
-  it("neither records nor reads anything outside server mode", () => {
-    const unread = (): never => { throw new Error("read"); };
-    const turns = createTurnActors({ enabled: false, lines: unread, root: unread, handedFor: unread });
-    turns.registerTurnActor("t", "g1", { kind: "person", person: ANA });
-    turns.directTurn("t", "g2", request("g2", { messageId: "m1" }), { workId: "n1" });
-    turns.roomTurn("t", "g3", { openingMessageId: "m1" }, "n1");
-    for (const generation of ["g1", "g2", "g3"]) expect(turns.turnActorOf("t", generation)).toBeNull();
   });
 });
 

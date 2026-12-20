@@ -20,14 +20,14 @@ const BOTS = [
 ] as unknown as BotRecord[];
 const AUDIENCES: Record<string, Audience> = { "reports-diego": memberAudience(DIEGO), room: roomAudience("r1") };
 
-function owners(options: { active?: string[]; server?: boolean; opened?: Array<[string, string]> } = {}) {
+function owners(options: { active?: string[]; opened?: Array<[string, string]> } = {}) {
   const active = options.active ?? [ANA, DIEGO, MIA];
   const names: Record<string, string> = { [ANA]: "Ana", [DIEGO]: "Diego", [MIA]: "Mia" };
   const people = Object.entries(names).map(([key, name]) => ({ key, id: name.toLowerCase(), name, email: `${name.toLowerCase()}@acme.test` }));
   return createTeamOwners({
     store: () => ({ bots: BOTS, bot: (id: string) => BOTS.find((bot) => bot.id === id) ?? null, patchBot: () => null }) as never,
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", starters: { get: () => undefined, set: (thread, key) => { options.opened?.push([thread, key]); } },
-    serverPeople: options.server === false ? null : { active: () => people.filter((one) => active.includes(one.key)), isActive: (key) => active.includes(key) },
+    serverPeople: { active: () => people.filter((one) => active.includes(one.key)), isActive: (key) => active.includes(key) },
     sees: (one, threadId) => threadId === "launch" && one.key !== MIA,
   });
 }
@@ -77,12 +77,6 @@ describe("whose a bot's question is on a server", () => {
   it("reads a conversation for a Chief's notice only as the person who would get it does", () => {
     const routing = owners().noticeRouting!;
     expect([routing.reads!(ANA, "launch"), routing.reads!(MIA, "launch"), routing.reads!(ANA, "main"), routing.reads!(personKeyOf("gone"), "launch")]).toEqual([true, false, false, false]);
-  });
-
-  it("is everyone's in local mode, with no Chief of their own and no list of people", () => {
-    const host = owners({ server: false });
-    expect(asked(host, "question", "reports", "reports-diego")).toEqual([true, true, true, true]);
-    expect([host.noticeRouting, host.threadOwners]).toEqual([undefined, undefined]);
   });
 });
 

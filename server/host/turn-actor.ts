@@ -1,4 +1,4 @@
-// Who asked for each turn in server mode (ADR 0012), recorded once as the turn begins and read from the server's own
+// Who asked for each turn (ADR 0012), recorded once as the turn begins and read from the server's own
 // records, never from a request's body or a model's text. server/identity/turn-authority.ts decides what the turn may do
 // with it. Not server/host/acting-person.ts, which lends a person's own apps and stops once anyone else's words join the
 // turn: whoever asked for a turn stays the same until it ends, whoever else writes in it or answers its cards.
@@ -36,8 +36,6 @@ export function personOrigin(lines: ReadonlyArray<Line | undefined>): TurnOrigin
 }
 
 export interface TurnRecords {
-  /** Server mode. Off, nothing is recorded and no record is read. */
-  enabled: boolean;
   lines(threadId: string): readonly Line[];
   /** The first turn of the chain this handed-on work belongs to: its generation, and its conversation. */
   root(workId: string): { id: string; threadId: string } | undefined;
@@ -96,7 +94,7 @@ export function createTurnActors(records: TurnRecords) {
   /** Once per turn: whoever asked for it never changes while it runs. */
   function registerTurnActor(threadId: string, generation: string, origin: TurnOrigin): void {
     const key = keyOf(threadId, generation);
-    if (!records.enabled || turns.has(key)) return;
+    if (turns.has(key)) return;
     turns.set(key, origin);
     latest.set(threadId, origin);
     if (turns.size > MAX_TURNS) turns.delete(turns.keys().next().value!);
@@ -115,11 +113,10 @@ export function createTurnActors(records: TurnRecords) {
       (turnId ? ended.get(keyOf(threadId, turnId)) : undefined) ?? null,
     /** Whom this conversation's latest turn acted for; after a restart, whoever wrote its latest line of a person. */
     lastActorOf(threadId: string): string | null {
-      if (!records.enabled) return null;
       return actorOf(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
     },
     /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
-    workActorOf: (workId: string): string | null => (records.enabled ? actorOf(chainOrigin(workId)) : null),
+    workActorOf: (workId: string): string | null => actorOf(chainOrigin(workId)),
     /** A turn a routine, webhook or app event began, however many hand-offs later. */
     byAutomation(threadId: string, generation: string): boolean {
       let origin = turns.get(keyOf(threadId, generation));
@@ -132,12 +129,10 @@ export function createTurnActors(records: TurnRecords) {
     },
     /** A one-on-one turn that has just begun. `joined`: the queued lines it opened with besides its request's own. */
     directTurn(threadId: string, generation: string, request: DirectRequest | undefined, { workId, joined = [] }: { workId?: string; joined?: readonly string[] }): void {
-      if (!records.enabled) return;
       registerTurnActor(threadId, generation, workId ? chainOrigin(workId) : request ? directOrigin(threadId, request, joined) : NOBODY);
     },
     /** A room member's turn that has just begun, for the person's line its run answers or the goal that line set. */
     roomTurn(threadId: string, generation: string, run: { openingMessageId?: string; queuedQueueIds?: readonly string[] } | undefined, workId?: string): void {
-      if (!records.enabled) return;
       if (workId) return registerTurnActor(threadId, generation, chainOrigin(workId));
       if (!run?.openingMessageId) return registerTurnActor(threadId, generation, NOBODY);
       const queued = new Set(run.queuedQueueIds ?? []), lines = records.lines(threadId);

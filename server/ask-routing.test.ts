@@ -15,12 +15,12 @@ const audiences: Record<string, Audience> = {
   "fox-main": "team", "fox-olive": memberAudience(OLIVE), "lead-main": "team", "stray-main": "team", "room-1": roomAudience("r1"),
 };
 
-function routing(team = true, gone: string[] = []) {
-  return createAskRouting({ team, audienceOf: (threadId) => audiences[threadId] ?? "team", bot: (id) => bots[id], personKeyOf: key, gone: (email) => gone.includes(email) });
+function routing(gone: string[] = []) {
+  return createAskRouting({ audienceOf: (threadId) => audiences[threadId] ?? "team", bot: (id) => bots[id], personKeyOf: key, gone: (email) => gone.includes(email) });
 }
 const ada = { person: ADA, admin: true }, bob = { person: BOB, admin: false }, olive = { person: OLIVE, admin: true };
 
-describe("whose a bot's ask is on a Team Cloud", () => {
+describe("whose a bot's ask is", () => {
   it("in a shared chat: the person it reports to, its creator when it names nobody, the Admins when nobody owns it", () => {
     const route = routing();
     expect(route.askedPerson("fox", "fox-main")).toBe(BOB);
@@ -34,7 +34,7 @@ describe("whose a bot's ask is on a Team Cloud", () => {
   });
 
   it("goes to the Admins when the person a bot reports to has left the team", () => {
-    const route = routing(true, ["bob"]);
+    const route = routing(["bob"]);
     expect(route.askedPerson("fox", "fox-main")).toBeNull();
     expect([ada, bob, olive].map((viewer) => route.asks(viewer, "fox", "fox-main"))).toEqual([true, false, true]);
     expect(route.askedPerson("lead", "lead-main")).toBe(ADA);
@@ -62,11 +62,5 @@ describe("whose a bot's ask is on a Team Cloud", () => {
     const tagged = { kind: "mention", botId: "fox", threadId: "fox-main", forPerson: BOB };
     expect([ada, bob, olive].map((viewer) => route.notificationReaches(viewer, tagged))).toEqual([false, true, false]);
     expect(route.notificationReaches({ person: null, admin: true }, tagged)).toBe(false);
-  });
-
-  it("routes nothing off a team: every ask is everyone's who sees it", () => {
-    const route = routing(false);
-    expect([ada, bob, olive].map((viewer) => route.asks(viewer, "fox", "fox-main"))).toEqual([true, true, true]);
-    expect(route.notificationReaches(ada, { kind: "question", botId: "fox", threadId: "fox-olive" })).toBe(true);
   });
 });
