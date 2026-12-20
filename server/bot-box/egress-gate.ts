@@ -39,7 +39,7 @@ export interface EgressGateOptions {
   identify?(token: string): { botId: string | null; threadId: string | null } | null;
   /** Server mode: the agents' network, read at each new connection. Given, a connection whose Proxy-Authorization holds
    * no live process token of a bot is refused before its name is looked up, and every one is refused while this answers
-   * null. Never given in local mode. */
+   * null. Not given by the box's own self-check. */
   agentNetwork?(): BoxAgentNetwork | null;
 }
 

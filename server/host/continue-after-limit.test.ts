@@ -15,7 +15,7 @@ function setup(options: { on?: boolean; ready?: boolean; title?: string | null; 
   const warned: unknown[] = [];
   const limits = {
     clock: {}, routines: { listRoutines: () => [] }, requests: { submit }, engineName: (engine: string) => engine === "helper" ? "Helper Claude" : "Claude",
-    threadTitle: () => options.title === undefined ? "Quarterly report" : options.title, threadEngine: () => "claude",
+    threadTitle: () => options.title === undefined ? "Quarterly report" : options.title, threadEngine: () => "claude", turnPerson: () => null,
   } as unknown as LimitResetRouteDeps;
   const host = createContinueAfterLimit({
     cfg: () => ({ features: { continueAfterLimit: options.on ?? true } }),

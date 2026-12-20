@@ -1,6 +1,6 @@
 // Whose saved secrets a turn and a Settings session reach. On a server a secret a person typed into a card in their own
 // private chat is theirs alone: no other person's chat, shared chat, group chat or routine reaches it, and no admin sees
-// it. In local mode every secret is the install's, as it always was.
+// it.
 import { audienceMember, type Audience } from "../audience.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { TEAM_READER, type VaultReader } from "../vault-store.ts";
@@ -15,7 +15,7 @@ export interface VaultReadersDeps {
 
 export function createVaultReaders(deps: VaultReadersDeps) {
   /** Whose a secret saved from a card in this conversation is: the person it is private to, null for the company's, and
-   * undefined where secrets are nobody's own (local mode). */
+   * undefined where secrets are nobody's own. */
   const keeper = (threadId: string): string | null | undefined => (deps.team ? audienceMember(deps.audienceOf(threadId)) : undefined);
   return {
     keeper,

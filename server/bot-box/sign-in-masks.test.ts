@@ -255,7 +255,7 @@ describe.skipIf(checkoutUnderTmp)("server mode masks the sign-ins of the engines
     }
   });
 
-  it("in local mode none of them is masked, as before", () => {
+  it("with serverMode off (the box's own checks) none of them is masked", () => {
     const local = plan("claudeAgent", false);
     for (const { path } of files) expect(visibleInBox(local, path), path).toBe("rw");
     expect(signInMasks({ home, dataDir, env: { HOME: home }, engine: "qwenAgent" })).toEqual(signInMasks({ home, dataDir, env: { HOME: home }, engine: "qwenAgent", serverMode: false }));

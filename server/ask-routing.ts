@@ -2,7 +2,7 @@
 // failure, or a routine's result. In a member's private chat it is that member's, always: private means private.
 // Anywhere else (the bot's shared chats, a group chat, a routine the team made) it is the bot's owner's, or the Admins'
 // (in server mode, whoever manages bots) when nobody active owns it. Everyone who sees the conversation still sees the
-// card there; this decides only whose Needs you, brief and notifications it reaches. In local mode nothing is routed.
+// card there; this decides only whose Needs you, brief and notifications it reaches.
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import type { NotifyKind } from "../shared/notification.ts";
 import { audienceMember, type Audience } from "./audience.ts";

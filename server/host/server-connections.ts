@@ -67,7 +67,7 @@ export const botUsedOnlyBy = (deps: { bots(): readonly Bot[]; inRoom(botId: stri
 };
 
 /** Whose own connections a bot's page calls apps with: the viewer's, never the bot's creator's, and only where the viewer
- * let them serve that bot. Null in local mode. */
+ * let them serve that bot. Null when the caller is no person. */
 export const pageViewer = (host: Pick<TeamConnectionsHost, "serves">) => (auth: RequestAuth, botId: string): string | null => {
   const person = auth.kind === "session" ? personKey(auth.session) : null;
   return person && host.serves(person, botId) ? person : null;
