@@ -106,9 +106,8 @@ describe("the button's state", () => {
     expect(status({ install: "git", check: git })).toMatchObject({ mode: "command", command: "git pull && pnpm install" });
   });
 
-  it("never shows anything for this computer's app or a Cloud we run", () => {
+  it("never shows anything for a Cloud we run", () => {
     expect(status({ install: "managed" })).toEqual({ mode: "none", current: "0.1.150", latest: "0.1.151", available: true, activeTurns: 2 });
-    expect(status({ install: "desktop" }).mode).toBe("none");
   });
 
   it("shows nothing to press or run for a server whose updates are manual", () => {

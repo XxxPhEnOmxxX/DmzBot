@@ -241,7 +241,6 @@ export function ComputerPanel({
     "join" | "sleep" | "provision" | "vps-replace" | "vm-start" | "vm-create" | "vm-recreate" | "vm-delete" | null
   >(null);
   const [controlPending, setControlPending] = useState(false);
-  const [viewerOpen, setViewerOpen] = useState(false);
   const [error, setError] = useState<Error | string | null>(null);
   const errorText = panelErrorText(error);
   const advanced = useAdvancedMode();
@@ -334,26 +333,6 @@ export function ComputerPanel({
     else if (requestedSignIn.expand) queueMicrotask(() => void takeControlNow.current(true));
     dispatch({ type: "signInFocusConsumed", requestId: requestedSignIn.requestId });
   }, [bot.id, dispatch, requestedSignIn]);
-
-  useEffect(() => {
-    let alive = true;
-    const dv = window.ogb?.desktopViewer;
-    if (dv?.currentState) {
-      void dv
-        .currentState()
-        .then((s) => {
-          if (alive) setViewerOpen(s.open && s.contextId === bot.id);
-        })
-        .catch(() => {});
-    }
-    const off = dv?.onState((viewer) => {
-      if (viewer.contextId === bot.id) setViewerOpen(viewer.open);
-    });
-    return () => {
-      alive = false;
-      off?.();
-    };
-  }, [bot.id]);
 
   useEffect(() => {
     vmReadinessAttempts.current = 0;
@@ -668,7 +647,7 @@ export function ComputerPanel({
   }, [cloudPreviewReady, bot.id, bot.threadId]);
 
   useEffect(() => {
-    if (panelView !== "computer" || !cloudPreviewReady || viewerOpen || liveHere || !pageVisible || pending || controlPending) return;
+    if (panelView !== "computer" || !cloudPreviewReady || liveHere || !pageVisible || pending || controlPending) return;
     let inFlight = false;
     let lastAttemptAt = -Infinity;
     let retryDelay: number | null = null;
@@ -722,10 +701,10 @@ export function ComputerPanel({
     };
     void shoot();
     return () => { if (previewReschedule.current === schedule) previewReschedule.current = null; controller.abort(); scheduler.cancel(); };
-  }, [panelView, cloudPreviewReady, threadPath, cloudBackend, viewerOpen, liveHere, pageVisible, pending, controlPending, previewRetry]);
+  }, [panelView, cloudPreviewReady, threadPath, cloudBackend, liveHere, pageVisible, pending, controlPending, previewRetry]);
 
   useEffect(() => {
-    if (panelView !== "computer" || phase !== "vm" || !computerStatusCurrent || viewerOpen || liveHere || !pageVisible) return;
+    if (panelView !== "computer" || phase !== "vm" || !computerStatusCurrent || liveHere || !pageVisible) return;
     const controller = new AbortController();
     let inFlight = false;
     let lastAttemptAt = -Infinity;
@@ -760,7 +739,7 @@ export function ComputerPanel({
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [panelView, phase, computerStatusCurrent, threadPath, viewerOpen, liveHere, pageVisible, bot.busy, setError, setPreviewError, setVmFrame]);
+  }, [panelView, phase, computerStatusCurrent, threadPath, liveHere, pageVisible, bot.busy, setError, setPreviewError, setVmFrame]);
 
   // The first capture attempt is what makes macOS show the Screen Recording prompt (no reliable pre-grant on macOS
   // 15+), so repeated empty frames mean denied.
@@ -898,7 +877,6 @@ export function ComputerPanel({
   takeControlNow.current = takeControl;
   const handBack = async () => {
     setError(null);
-    void window.ogb?.desktopViewer?.close(bot.id);
     await takeover.handBack().catch((cause) => setError(cause instanceof Error ? cause : String(cause)));
   };
 

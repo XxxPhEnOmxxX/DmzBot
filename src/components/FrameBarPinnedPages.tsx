@@ -7,7 +7,6 @@ import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import type { WebPanel } from "@/lib/web-panels";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
-import { useWindowPlace } from "./WindowPlaceTitle";
 
 /** The frame bar's own button recipe, as WindowFrameBar draws its buttons (kept here so this file does not import
  * the bar it is rendered by). */
@@ -34,8 +33,6 @@ function PageIcon({ panel, size }: { panel: WebPanel; size: number }) {
  * pinned, so the bar reads as the official one until the person keeps a page. */
 export function FrameBarPinnedPages() {
   const panels = useWebPanels();
-  // Main names the place after this page mounts: until it does, the bar has no place name to keep clear of.
-  const place = useWindowPlace();
   const activeId = useStoreSelector((state) => (state.activeView === "web-panel" ? state.webPanelId : undefined));
   const dispatch = useStoreDispatch();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -65,7 +62,7 @@ export function FrameBarPinnedPages() {
     if (placeEl) observer.observe(placeEl);
     observer.observe(measure);
     return () => observer.disconnect();
-  }, [panels, place]);
+  }, [panels]);
 
   if (!panels.length) return null;
   const open = (id: string) => dispatch({ type: "showWebPanel", id });

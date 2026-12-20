@@ -17,7 +17,7 @@ const kimi = (snapshot: InstanceInfo["snapshot"]): InstanceInfo => ({
 });
 const missing = kimi({ state: "unavailable", reason: "`kimi` isn't installed, or isn't on this app's PATH." });
 const signedOut = kimi({ state: "available", authenticated: false, version: "2.4.1" });
-const desktop = { platform: "darwin", openInstallTerminal: vi.fn(async () => true), remoteClient: { active: false } };
+const desktop = { platform: "darwin", remoteClient: { active: false } };
 
 let host: HTMLDivElement;
 let root: Root;
@@ -56,11 +56,4 @@ describe("Kimi on My Cloud, which has no terminal", () => {
     expect(html).toContain("Sign in to Kimi");
     expect(html).not.toContain("kimi login");
   });
-});
-
-it("keeps `kimi login` behind Prefer a terminal? in the desktop app's own window", () => {
-  const html = render(signedOut, desktop);
-  expect(html).toContain('data-device-sign-in="kimi"');
-  expect(html).toContain("Prefer a terminal?");
-  expect(html).toContain("kimi login");
 });

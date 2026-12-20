@@ -53,12 +53,4 @@ describe("EngineUpdateNotice", () => {
     expect(markup).not.toContain("<button");
   });
 
-  it("offers the native Terminal action when the desktop bridge supports it", () => {
-    vi.stubGlobal("window", { ogb: { openInstallTerminal: vi.fn() } });
-
-    const markup = renderToStaticMarkup(createElement(EngineUpdateNotice, { update }));
-
-    expect(markup).toContain('aria-label="Open update in Terminal"');
-    expect(markup).toContain("Terminal");
-  });
 });

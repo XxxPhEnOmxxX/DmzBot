@@ -18,7 +18,8 @@ const FRESH_MS = 5 * 60_000;
 const STALE_MS = 24 * 60 * 60_000;
 
 /** "managed" is a hosted or Cloud server that is updated for its owner. */
-export type InstallKind = "desktop" | "managed" | "docker" | "git" | "unknown";
+export const INSTALL_KINDS = ["managed", "docker", "git", "unknown"] as const;
+export type InstallKind = typeof INSTALL_KINDS[number];
 
 /** `stable` follows the promoted version; `newest` follows every release, as soon as it is published. */
 export type UpdateChannel = "stable" | "newest";
@@ -151,7 +152,7 @@ export function createUpdateChecker(options: {
 
   /** `fresh`: someone pressed Check for updates, so an answer from up to an hour ago is not good enough. */
   return async function check({ fresh = false }: { fresh?: boolean } = {}): Promise<UpdateCheck> {
-    if (options.install === "desktop" || options.install === "managed") return base();
+    if (options.install === "managed") return base();
     if (source.kind === "none") return { current: options.current, install: options.install, available: false, manual: true };
     if (cached && now() - cached.at < (fresh ? FRESH_MS : CACHE_MS)) return cached.result;
     if (fresh && failed && now() - failed.at < FRESH_MS) throw failed.error;

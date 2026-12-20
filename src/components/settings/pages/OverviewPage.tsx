@@ -44,7 +44,6 @@ export function OverviewPage() {
   const dispatch = useStoreDispatch();
   const config = useStoreSelector((state) => state.config);
   const admin = useCan("server.manage") === true;
-  const sandboxShown = useStoreSelector((state) => Boolean(state.config?.botSandbox));
   const engines = useStoreSelector((state) => state.instances.filter((instance) => instance.snapshot.state === "available").length);
   const [note, dismiss] = useGroupedNote();
   const phone = usePhonePlaceState(!ctx.client && ctx.identity !== true);
@@ -60,9 +59,7 @@ export function OverviewPage() {
         </div>
       </SettingsRows>
     )}
-    {place.kind === "server" && !ctx.client && !window.ogb?.updater && <SettingsGroup label={t("settings.updates.title")} block="version"><SettingsRows><ServerUpdateRow title={versionLine()} />{ctx.admin && <BotSandboxRow />}</SettingsRows></SettingsGroup>}
-    {/* Where this app updates itself the Updates group is not shown; an admin still sees the bots' sandbox. */}
-    {place.kind === "server" && !ctx.client && window.ogb?.updater && ctx.admin && sandboxShown && <SettingsGroup label={t("settings.updates.title")} block="version"><SettingsRows><BotSandboxRow /></SettingsRows></SettingsGroup>}
+    {place.kind === "server" && !ctx.client && <SettingsGroup label={t("settings.updates.title")} block="version"><SettingsRows><ServerUpdateRow title={versionLine()} />{ctx.admin && <BotSandboxRow />}</SettingsRows></SettingsGroup>}
     <SettingsGroup label={t("settings.overview.glance")} block="glance">
       <SettingsRows>
         {!ctx.client && (ctx.identity !== true || ctx.can("server.manage")) && <SettingsLinkRow title={t("settings.page.devices")} value={ctx.identity === true ? undefined : phoneValue} onClick={() => go("devices", "phones")} data={{ "data-glance": "devices" }} />}

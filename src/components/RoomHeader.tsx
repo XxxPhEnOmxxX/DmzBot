@@ -150,7 +150,6 @@ export function RoomHeader({
   group,
   members,
   simple,
-  remoteClient,
   findOpen,
   onToggleFind,
   onToggleFolder,
@@ -161,7 +160,6 @@ export function RoomHeader({
   group: Group;
   members: Bot[];
   simple: boolean;
-  remoteClient: boolean;
   findOpen: boolean;
   onToggleFind: () => void;
   onToggleFolder: () => void;
@@ -180,7 +178,7 @@ export function RoomHeader({
       pins={pinnedPreview(group.messages, group.pinnedMessageId, t("room.aBot"), false)}
       triggerClassName="transition-colors hover:bg-ink/[0.06]"
       onJump={(messageId) => dispatch({ type: "focusMessage", threadId: group.threadId, messageId })}
-      onUnpin={remoteClient ? undefined : () => dispatch({ type: "patchGroup", groupId: group.id, patch: { pinnedMessageId: "" } })}
+      onUnpin={() => dispatch({ type: "patchGroup", groupId: group.id, patch: { pinnedMessageId: "" } })}
     />
   );
   const membersLabel = members.length === 1
@@ -280,9 +278,9 @@ export function RoomHeader({
           {!feed && <ConversationTurnLimit group={group} />}
           <RoomHeaderCallButton group={group} members={members} />
           <GroupUsageChip usage={group.usage} />
-          {!remoteClient && !group.dm && <RoomWorkingFolderChip group={group} onToggle={onToggleFolder} />}
-          {!remoteClient && !group.dm && <DefaultResponderSelect group={group} members={members} />}
-          {group.dm || remoteClient ? (
+          {!group.dm && <RoomWorkingFolderChip group={group} onToggle={onToggleFolder} />}
+          {!group.dm && <DefaultResponderSelect group={group} members={members} />}
+          {group.dm ? (
             <span className="flex items-center gap-1.5">{cappedFaces(faces, ADVANCED_FACES)}</span>
           ) : (
             <button

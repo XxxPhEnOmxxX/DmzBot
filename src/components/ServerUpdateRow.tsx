@@ -7,7 +7,6 @@ import { t } from "@/lib/i18n";
 import { serverUpdateConfirmBody, serverUpdateView, type ServerUpdateCheck, type ServerUpdateStatus, type ServerUpdateView } from "@/lib/server-update";
 import { ApiError } from "@/state/api";
 import { api } from "@/state/store";
-import type { AppUpdateAnswer } from "@/types/ogb";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { SettingRow } from "./SettingsPrimitives";
 import { sameFields, useStoreSelector } from "@/state/store-select";
@@ -28,7 +27,6 @@ export function useServerUpdate() {
   const [failed, setFailed] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [appAnswer, setAppAnswer] = useState<AppUpdateAnswer | null>(null);
 
   const readStatus = useCallback(async () => {
     const next = await unlessRefused(STATUS, () => api<ServerUpdateStatus>(STATUS, { timeoutMs: 20_000 }), null);
@@ -43,7 +41,7 @@ export function useServerUpdate() {
     try {
       const next = await api<ServerUpdateCheck>(fresh ? "/api/updates/check?fresh=1" : "/api/updates/check", { timeoutMs: 20_000 });
       setCheck(next);
-      if (next.install !== "desktop" && next.install !== "managed") await readStatus().catch(() => null);
+      if (next.install !== "managed") await readStatus().catch(() => null);
     } catch {
       setFailed(true);
     } finally {
@@ -101,28 +99,19 @@ export function useServerUpdate() {
     }
   }, []);
 
-  const updateApp = useCallback(async () => {
-    try {
-      setAppAnswer(await window.ogb!.appUpdate!.request());
-    } catch {
-      setAppAnswer("failed");
-    }
-  }, []);
-
   const waitedMs = waitingSince === null ? 0 : Math.max(0, now - waitingSince);
-  const view: ServerUpdateView = serverUpdateView({ check, status, app: null, checking, failed, pressed, appAnswer, waitedMs });
-  return { check, status, view: problem ? { ...view, note: problem, noteTone: "danger" as const } : view, load, readStatus, updateServer, updateApp };
+  const view: ServerUpdateView = serverUpdateView({ check, status, checking, failed, pressed, waitedMs });
+  return { check, status, view: problem ? { ...view, note: problem, noteTone: "danger" as const } : view, load, readStatus, updateServer };
 }
 
 const ACTION_LABEL = {
   check: "settings.updates.check",
   "update-server": "serverUpdate.updateServer",
-  "update-app": "serverUpdate.updateApp",
   reload: "settings.simple.updates.reload",
 } as const;
 
-/** Settings → Updates on a server's page: one row for what is behind (the server, this app, or both) and the one action
- * that fixes it. A server updated for its owner (this computer's app, a Cloud we run) gets no button. */
+/** Settings → Updates on a server's page: one row for what is behind (the server) and the one action
+ * that fixes it. A server updated for its owner (a Cloud we run) gets no button. */
 export function ServerUpdateRow({ title }: { title: string }) {
   const update = useServerUpdate();
   const [confirming, setConfirming] = useState(false);
@@ -130,7 +119,6 @@ export function ServerUpdateRow({ title }: { title: string }) {
   const press = () => {
     if (view.action === "check") return void update.load(true);
     if (view.action === "reload") return window.location.reload();
-    if (view.action === "update-app") return void update.updateApp();
     if (view.action === "update-server") {
       void update.readStatus().catch(() => null);
       setConfirming(true);
