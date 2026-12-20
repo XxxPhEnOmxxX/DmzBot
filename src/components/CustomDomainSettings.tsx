@@ -137,7 +137,6 @@ export function CustomDomainSettings() {
     <SettingsGroup label={t("settings.domain.title")} block="address">
       <SettingsRows>
         {busy === "loading" && <SettingsSkeletonRows />}
-        {status && !status.supported && <SettingsEmptyRow>{t("settings.domain.serverOnly")}</SettingsEmptyRow>}
         {status?.supported && <>
           <SettingRow title={t("settings.domain.label")}
             subtitle={connected && status.publicUrl ? <span className="break-all">{status.publicUrl}</span>

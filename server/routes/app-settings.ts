@@ -40,8 +40,8 @@ export function createWindowPrefs(deps: {
     routes,
     read: (id: WindowPrefId) => values.get(id),
     write(id: WindowPrefId, value: unknown): string | null {
-      if (!deps.windowOpen()) return "Open DmzBot on this computer first; this setting lives in the app window.";
-      if (!values.has(id)) return "The open DmzBot window can't change this here. It is changed in DmzBot's desktop app on this computer.";
+      if (!deps.windowOpen()) return "Open DmzBot first; this setting applies in an open page.";
+      if (!values.has(id)) return "The open DmzBot page can't change this here.";
       values.set(id, value);
       deps.broadcast({ kind: "window-pref", id, value }, { permission: "server.manage" });
       return null;

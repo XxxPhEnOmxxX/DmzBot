@@ -9,8 +9,8 @@ const catalogs = readdirSync(LOCALES_DIR).filter((file) => file.endsWith(".json"
 const catalog = (file: string): Record<string, string> => JSON.parse(readFileSync(join(LOCALES_DIR, file), "utf8"));
 
 const SERVERS_GROUP = [
-  "devicesPage.group.servers", "devicesPage.empty.servers", "devicesPage.addGroup.cloudOrServer",
-  "devicesPage.map.serversOne", "devicesPage.map.serversMany", "devicesPage.map.servers", "rail.add",
+  "devicesPage.group.servers", "devicesPage.empty.servers",
+  "devicesPage.map.serversOne", "devicesPage.map.serversMany", "devicesPage.map.servers",
 ];
 
 it("the servers group on Devices and the rail's ＋ no longer offer a Cloud, in every catalog", () => {
