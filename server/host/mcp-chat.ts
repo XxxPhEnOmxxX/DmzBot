@@ -74,8 +74,8 @@ export function createMcpChat(deps: McpChatDeps) {
     changed: () => broadcast({ kind: "mcp.changed" }),
   });
 
-  async function resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer, ownerReview: boolean): Promise<boolean> {
-    const outcome = await mcpRequests.respond(args, ownerReview);
+  async function resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer): Promise<boolean> {
+    const outcome = await mcpRequests.respond(args);
     if (!outcome) return false;
     json(res, outcome.status, outcome.body);
     return true;

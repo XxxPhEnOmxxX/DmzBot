@@ -27,7 +27,7 @@ export interface SkillImportSignIn {
   refused?(): void;
 }
 
-/** A refused audience (`null`) stays anonymous and has no `refused`. `githubToken(null)` is the server sign-in off a Team Cloud. */
+/** A refused audience (`null`) stays anonymous and has no `refused`. `githubToken(null)` answers no token. */
 export function skillImportToken(audience?: string | null): Promise<SkillImportSignIn> {
   if (audience === null) return Promise.resolve({ token: null });
   return githubToken(audience).then((token) => token

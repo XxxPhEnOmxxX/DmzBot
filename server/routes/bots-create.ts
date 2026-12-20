@@ -44,8 +44,8 @@ export interface BotCreateRouteDeps {
   defaultSelection(): Promise<ModelSelection>;
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   wireBot(bot: BotRecord): WireBot;
-  /** The people of server mode: whoever makes a bot is its owner, by their key. Null in local mode. */
-  serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
+  /** Whoever makes a bot is its owner, by their key. */
+  serverPeople: Pick<PeopleDirectory, "isActive">;
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
   /** The Chief of Staff of a scope changed: these bots' flags did. */
@@ -105,8 +105,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
       if (!may(auth, "bots.manage")) {
-        const makes = deps.serverPeople ? may(auth, "bots.create") : false;
-        if (!makes) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
+        if (!may(auth, "bots.create")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
         const field = memberBotCreateViolation(body);
         if (field) return json(res, 403, { error: `forbidden: "${field}" is an admin's to set` });
         // The saved New bot defaults are an admin's choices, some of them an admin's alone to make.
@@ -172,7 +171,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           return json(res, 400, { error: "section must be at most 60 characters" });
         }
       }
-      const creator = auth.kind === "session" && deps.serverPeople ? personKey(auth.session) : undefined;
+      const creator = auth.kind === "session" ? personKey(auth.session) : undefined;
       if (body.reportsTo !== undefined && body.reportsTo !== null) return json(res, 400, userError("serverError.owner.teamOnly"));
       let selection: ModelSelection;
       if (body.modelSelection === undefined) {
@@ -187,10 +186,10 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         return json(res, 409, { error: botLimitRefusal(MAX_WORKSPACE_BOTS) });
       }
       // Apply the audience before creation can announce the bot to members.
-      const created = body.visibility === undefined ? null : parseVisibility(body.visibility, deps.serverPeople ? serverEntries(null, deps.serverPeople) : undefined);
+      const created = body.visibility === undefined ? null : parseVisibility(body.visibility, serverEntries(null, deps.serverPeople));
       if (created && !created.ok) return json(res, 400, { error: created.error });
-      // In server mode nobody reads every bot, so a list that leaves out whoever makes the bot would hide it from them.
-      const audience = created?.ok && deps.serverPeople ? visibilityFromAccess(accessFromVisibility(created.visibility), creator ?? null) : created?.ok ? created.visibility : undefined;
+      // Nobody reads every bot, so a list that leaves out whoever makes the bot would hide it from them.
+      const audience = created?.ok ? visibilityFromAccess(accessFromVisibility(created.visibility), creator ?? null) : undefined;
       // Checked again beside the synchronous write: an await above let another request take the same id.
       if (kept.id && "error" in keptBotIds(kept, store)) return json(res, 409, { error: "a bot with this id already exists here" });
       // A bot moved in from another computer keeps its own look; a new one named no look starts in a fresh one, and one named no finish starts Matte.
@@ -198,7 +197,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, modelSelection: selection,
         avatarId: settings.avatarId, toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody ?? look?.mascotBody,
         mascotMaterial: kept.id || settings.mascotMaterial !== undefined ? undefined : NEW_BOT_FINISH,
-        ...(deps.serverPeople && creator ? { createdBy: creator } : {}),
+        ...(creator ? { createdBy: creator } : {}),
         ...(audience ? { visibility: audience } : {}) }, { ...(kept.id ? { ...kept, seedMessages: false } : {}), settle: (made) => {
         const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;
         store.patchBot(made.id, {

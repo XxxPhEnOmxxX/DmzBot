@@ -4,8 +4,7 @@
 // so everything that reads a bot's own skills (its prompt index, its engine's skill folders, a bot box, a move, a
 // template) reads it with no new path. A bot's copy is brought up to date as its skills are listed, so a bot made later
 // gets it, an update rewrites it and a removal takes it away; the bot's own switch for it stays its own.
-// Whose bots: each person's own, the ones they own (botOwner), with
-// a store of their own (2026-12-17-27). A server several people share without being either has none.
+// Whose bots: each person's own, the ones they own (botOwner), with a store of their own (2026-12-17-27).
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,8 +23,6 @@ export const SKILLS_FOR_ALL_BOTS_DIR = "skills-for-all-bots";
 export type AllBotsBot = OwnedBot & { id: string; home?: unknown };
 
 interface Wiring {
-  /** Server mode: "all my bots" is each person's own. */
-  perPerson?: boolean;
   /** False for a deactivated person, whose skills reach no more bots. */
   active?(person: string): boolean;
   /** Several people sign in to this server: nobody's "all my bots" is known here. */
@@ -55,20 +52,17 @@ export function allBotsUnavailable(): boolean {
 /** Whose each per-person scope is, kept to check it against the key written in its folder. */
 const owners = new Map<string, string>();
 
-export const allBotsPerPerson = (): boolean => wiring?.perPerson === true;
-
-/** A person's scope in server mode: a folder name made from their key. */
+/** A person's scope: a folder name made from their key. */
 export function allBotsScopeOfPerson(person: string): string {
   const scope = `p-${createHash("sha256").update(person).digest("hex").slice(0, 32)}`;
   owners.set(scope, person);
   return scope;
 }
 
-/** Null for a bot that has no all-bots skills: a stand-in, a bot nobody owns in server mode, or any bot of a server
- * several people share. */
+/** Null for a bot that has no all-bots skills: a stand-in, a bot nobody owns, or any bot of a server several people
+ * share. */
 export function allBotsScopeOfBot(bot: AllBotsBot | null | undefined): string | null {
   if (!bot || bot.home || allBotsUnavailable()) return null;
-  if (!allBotsPerPerson()) return "mine";
   const owner = botOwner(bot);
   return owner && isPersonKey(owner) ? allBotsScopeOfPerson(owner) : null;
 }

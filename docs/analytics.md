@@ -105,7 +105,7 @@ Besides the AI providers, apps and servers you connect yourself (their own APIs,
 This build checks for no updates of its own: it names no place to look (`UPDATE_SOURCE` is `none` in
 `shared/update-source.ts`), so a server is updated by hand.
 
-The person's own GitHub CLI, when DmzBot runs it for them, runs with `GH_TELEMETRY=false` and `GH_NO_UPDATE_NOTIFIER=1`.
+DmzBot runs GitHub CLI with `GH_TELEMETRY=false` and `GH_NO_UPDATE_NOTIFIER=1`.
 
 ## What every page event carries
 

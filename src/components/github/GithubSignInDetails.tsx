@@ -21,9 +21,8 @@ export function GithubMark({ className = "size-10", plate = true }: { className?
   return <span aria-hidden="true" className={cn("flex shrink-0 items-center justify-center rounded-[8px] bg-raised text-ink", className)}>{mark}</span>;
 }
 
-const SOURCE: Record<"dmzbot" | "token" | "cli", LocaleKey> = {
+const SOURCE: Record<"dmzbot" | "token", LocaleKey> = {
   dmzbot: "githubSignIn.source.dmzbot",
-  cli: "githubSignIn.source.cli",
   token: "githubSignIn.source.token",
 };
 const LAST: Record<"expired" | "failed" | "cancelled", LocaleKey> = {
@@ -124,7 +123,6 @@ function SignedIn({ status }: { status: Extract<GithubSignInStatus, { state: "si
         {t(SOURCE[status.source])}
         {orgs.length > 0 && <> · {t("githubSignIn.orgs", { orgs: new Intl.ListFormat(intlLocale(), { style: "narrow", type: "conjunction" }).format(orgs) })}</>}
       </p>
-      {status.source === "cli" && <p data-github-cli-reason className={NOTE}>{t("githubSignIn.cliReason")}</p>}
       <a href={githubManageUrl(status.source)} target="_blank" rel="noopener noreferrer" className={LINK}>
         {t("githubSignIn.manage")}
         <ExternalLink size={11} aria-hidden="true" />
@@ -135,7 +133,7 @@ function SignedIn({ status }: { status: Extract<GithubSignInStatus, { state: "si
 }
 
 /** Disconnecting removes this server's copy only; the person revokes it on GitHub. */
-function Revoke({ source }: { source: "dmzbot" | "token" | "cli" }) {
+function Revoke({ source }: { source: "dmzbot" | "token" }) {
   const url = source === "token" ? "https://github.com/settings/personal-access-tokens" : "https://github.com/settings/applications";
   return (
     <p data-github-revoke className={NOTE}>

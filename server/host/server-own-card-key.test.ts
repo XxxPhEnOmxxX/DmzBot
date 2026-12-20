@@ -104,7 +104,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
     /** The person presses "turn on" on the card in their chat. */
   const press = async (threadId = "ada-chat", who = ADA) => {
     const card = rows(threadId).findLast((row) => row.card?.mcpRequest)!;
-    return (await chat.mcpRequests.respond({ botId: bot.id, threadId, requestId: card.card!.requestId!, behavior: "allow", manages: managers.has(who) }, true))!;
+    return (await chat.mcpRequests.respond({ botId: bot.id, threadId, requestId: card.card!.requestId!, behavior: "allow", manages: managers.has(who) }))!;
   };
   return { press, host, config, vaultStore, add, tool, typed, mounted, stored, everything, cards: () => [...threads.values()].flat() };
 }

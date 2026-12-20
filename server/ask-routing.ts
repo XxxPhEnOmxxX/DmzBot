@@ -1,7 +1,7 @@
-// Whose inbox a bot's own asks reach in server mode and on a Team Cloud. An ask is a question or approval card, a sign-in request, a
+// Whose inbox a bot's own asks reach. An ask is a question or approval card, a sign-in request, a
 // failure, or a routine's result. In a member's private chat it is that member's, always: private means private.
 // Anywhere else (the bot's shared chats, a group chat, a routine the team made) it is the bot's owner's, or the Admins'
-// (in server mode, whoever manages bots) when nobody active owns it. Everyone who sees the conversation still sees the
+// (whoever manages bots) when nobody active owns it. Everyone who sees the conversation still sees the
 // card there; this decides only whose Needs you, brief and notifications it reaches.
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import type { NotifyKind } from "../shared/notification.ts";
@@ -17,12 +17,11 @@ export interface AskViewer {
   /** The viewer's person key; null for a session that names nobody. */
   person: string | null;
   admin: boolean;
-  /** Server mode's session-less local service: every notification, as it sees every conversation. */
+  /** The session-less local service: every notification, as it sees every conversation. */
   service?: true;
 }
 
 export interface AskRoutingDeps {
-  team: boolean;
   audienceOf(threadId: string): Audience;
   bot(botId: string): OwnedBot | undefined;
   personKeyOf(email: string): string;
@@ -41,9 +40,8 @@ export function createAskRouting(deps: AskRoutingDeps) {
     return owner && !deps.gone?.(owner) ? deps.personKeyOf(owner) : null;
   }
 
-  /** Whether an ask in this conversation is the viewer's. Off a team every ask is everyone's who sees it. */
+  /** Whether an ask in this conversation is the viewer's. */
   function asks(viewer: AskViewer, botId: string | undefined, threadId: string): boolean {
-    if (!deps.team) return true;
     const person = askedPerson(botId, threadId);
     return person === null ? viewer.admin : person === viewer.person;
   }
@@ -52,12 +50,12 @@ export function createAskRouting(deps: AskRoutingDeps) {
    * whoever sees it. */
   function notificationReaches(viewer: AskViewer, notification: { kind?: unknown; botId?: unknown; threadId?: unknown; forPerson?: unknown }): boolean {
     if (viewer.service) return true;
-    if (deps.team && typeof notification.forPerson === "string") return notification.forPerson === viewer.person;
-    if (!deps.team || typeof notification.threadId !== "string" || !ASK_NOTIFICATIONS.has(notification.kind as NotifyKind)) return true;
+    if (typeof notification.forPerson === "string") return notification.forPerson === viewer.person;
+    if (typeof notification.threadId !== "string" || !ASK_NOTIFICATIONS.has(notification.kind as NotifyKind)) return true;
     return asks(viewer, typeof notification.botId === "string" ? notification.botId : undefined, notification.threadId);
   }
 
-  return { team: deps.team, askedPerson, asks, notificationReaches };
+  return { askedPerson, asks, notificationReaches };
 }
 
 export type AskRouting = ReturnType<typeof createAskRouting>;

@@ -26,7 +26,7 @@ function tempDir(): string {
 /** A server with bot-a in a turn Ana asked for, on thread-1, holding browser session-a. */
 function serverWith(options: { policy?: AgentNetwork; networkAllow?: string[] } = {}) {
   const dataDir = tempDir();
-  const actors = createTurnActors({ enabled: true, lines: () => [{ id: "m1", role: "user", sender: { id: ANA } }], root: () => undefined, handedFor: () => undefined });
+  const actors = createTurnActors({ lines: () => [{ id: "m1", role: "user", sender: { id: ANA } }], root: () => undefined, handedFor: () => undefined });
   actors.directTurn("thread-1", "gen-1", { generations: new Set(), messageId: "m1" }, {});
   const active = new Map([["thread-1", "gen-1"]]);
   const resources = new TurnResources();

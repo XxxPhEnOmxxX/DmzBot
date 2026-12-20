@@ -1,8 +1,6 @@
 // PUT /api/bots/<id>/access { everyone, people }: who may use a bot, set whole (the app's Undo puts the previous one back).
-// In server mode `people` are keys, only who manages bots changes it, and a new person must have an active account. On a
-// Team Cloud they are addresses, whoever can edit the bot changes it, and a new person must be in the team. Security:
-// this handler is the Team Cloud's gate. The bot's visibility follows in the same write so the rest of the server's "who
-// sees it" checks stay true.
+// `people` are keys, only who manages bots changes it, and a new person must have an active account. The bot's visibility
+// follows in the same write so the rest of the server's "who sees it" checks stay true.
 import type { BotAccess } from "../../shared/bot-access.ts";
 import { sameAccess, visibilityFromAccess } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
@@ -19,8 +17,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 const ONE_BOT = /^\/api\/bots\/([\w-]{1,128})\/access$/;
 
 export interface BotAccessRouteDeps {
-  /** The people of server mode; null in local mode. */
-  serverPeople: Pick<PeopleDirectory, "isActive"> | null;
+  serverPeople: Pick<PeopleDirectory, "isActive">;
   store: Pick<Store, "bot" | "patchBot" | "groups" | "sections">;
   wireBot(bot: BotRecord): WireBot;
   publicGroupState(group: GroupRecord): unknown;
@@ -44,7 +41,7 @@ export function settledAccess(bot: BotRecord, next: BotAccess, member: (email: s
   return { ok: true, access: { everyone: next.everyone, people } };
 }
 
-/** Whom a request may give this bot to in server mode: active people, and whoever it was already given to. */
+/** Whom a request may give this bot to: active people, and whoever it was already given to. */
 export const serverEntries = (bot: BotRecord | null | undefined, people: Pick<PeopleDirectory, "isActive">) =>
   peopleHere((key) => people.isActive(key) || Boolean(bot && Object.hasOwn(accessOf(bot).people, key)));
 
@@ -73,7 +70,6 @@ export function createBotAccessRoutes(deps: BotAccessRouteDeps): RouteHandler {
     const one = method === "PUT" ? ONE_BOT.exec(path) : null;
     if (!one) return PASS;
     const { serverPeople, store } = deps;
-    if (!serverPeople) return json(res, 400, { error: "Only a team's bots are shared." });
     const bot = store.bot(one[1]!);
     if (!bot) return json(res, 404, userError("serverError.bot.missing"));
     if (!may(auth, "bots.manage")) return json(res, 403, refusalFor(bot.name, "edit"));

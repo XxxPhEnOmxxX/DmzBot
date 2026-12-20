@@ -73,41 +73,37 @@ describe("cloud preview recovery in the real renderer", () => {
     await evaluate(`location.href = ${JSON.stringify(preview.previewUrl)}; true`);
     await expect.poll(frameVisible, { timeout: 20_000 }).toBe(true);
 
-    // A selected thread's surface and model win over its profile defaults.
-    // Auto uses the server's existing VM, never an inferred host desktop.
+    // The web has no VM surface: a conversation saved on one, or one Auto sends
+    // to one, shows the built-in browser and never captures the VM.
+    const browserSelected = () => evaluate('document.querySelector("[data-tour=computer-browser]")?.getAttribute("aria-selected")');
     for (const scenario of ["vm-pin", "auto-vm"]) {
+      await select("Conversation surface", "off");
+      await expect.poll(browserSelected, { timeout: 5000 }).toBe("false");
       await select("Conversation surface", scenario);
-      await expect.poll(currentFrame, { timeout: 6000 }).toBe(await stat("vmScreenshot"));
-      expect((await stat("paths") as string[]).some((path) => path.endsWith(`/local-computer/screenshot?threadId=fixture-${scenario}`))).toBe(true);
-      expect(await snapshot()).not.toContain("The selected model engine cannot use a Local VM");
+      await expect.poll(browserSelected, { timeout: 6000, message: scenario }).toBe("true");
     }
-    await select("Conversation surface", "off");
-    await expect.poll(currentFrame, { timeout: 5000 }).toBe(null);
-    await select("Screenshot response", "held");
-    await select("Conversation surface", "vm-pin");
-    await expect.poll(() => stat("vmPending"), { timeout: 6000 }).toBe(true);
+    expect((await stat("paths") as string[]).filter((path) => path.includes("/local-computer/screenshot"))).toEqual([]);
     const beforeCloudPin = await stat("paths") as string[];
     const provisions = beforeCloudPin.filter((path) => path.endsWith("/computer/provision")).length;
     await select("Screenshot response", "connected");
     await select("Conversation surface", "cloud-pin");
     await expect.poll(frameVisible, { timeout: 6000 }).toBe(true);
-    await click("Release VM capture");
     await pause(200);
     expect(await currentFrame()).toBe(await stat("screenshot"));
     expect((await stat("paths") as string[]).filter((path) => path.endsWith("/computer/provision"))).toHaveLength(provisions);
     expect((await stat("paths") as string[]).some((path) => path.endsWith("/computer/screenshot?threadId=fixture-cloud-pin"))).toBe(true);
     await evaluate(`document.querySelector('button[aria-label$="live desktop"]')?.click(); true`);
     await expect.poll(() => stat("joining"), { timeout: 3000 }).toBe(true);
-    await select("Conversation surface", "vm-pin");
+    await select("Conversation surface", "off");
     await expect.poll(() => stat("abortedJoins"), { timeout: 3000 }).toBe(1);
-    await expect.poll(currentFrame, { timeout: 6000 }).toBe(await stat("vmScreenshot"));
+    await expect.poll(currentFrame, { timeout: 6000 }).toBe(null);
     await click("Release desktop join");
     expect(await stat("opened")).toBe(0);
     await select("Conversation surface", "browser-pin");
     await expect.poll(() => evaluate('document.querySelector("[data-tour=computer-browser]")?.getAttribute("aria-selected")'), { timeout: 5000 }).toBe("true");
     await clickTab("Browser"); // Save it manually, as a real person can.
-    await select("Conversation surface", "vm-pin");
-    await expect.poll(currentFrame, { timeout: 6000 }).toBe(await stat("vmScreenshot"));
+    await select("Conversation surface", "cloud-pin");
+    await expect.poll(frameVisible, { timeout: 6000 }).toBe(true);
     expect(await evaluate('document.querySelector("[data-tour=computer-tabs] button")?.getAttribute("aria-selected")')).toBe("true");
     await select("Conversation surface", "browser-pin");
     await expect.poll(() => evaluate('document.querySelector("[data-tour=computer-browser]")?.getAttribute("aria-selected")'), { timeout: 5000 }).toBe("true");

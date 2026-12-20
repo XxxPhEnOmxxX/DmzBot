@@ -249,3 +249,20 @@ describe("the credential a conversation's turns carry", () => {
     expect(await agents(lowered)).toBe(401);
   }, 120_000);
 });
+
+describe("a team setup card", () => {
+  it("is approved only by a person allowed to manage bots and change bots' trust, and says so", async () => {
+    expect((await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, { chiefOfStaff: true })).status).toBe(200);
+    const maker = server.cookieFor(["bots.create", "bots.manage"]);
+    const instances = (await server.answer("GET", "/api/instances", owner)).body.instances as { instanceId: string; models: { default: string } }[];
+    const room = await newRoom();
+    const launch = await ask(room, maker, "add a helper");
+    const asked = await call(launch, "POST", "/api/internal/team-setup-requests", { plan: { reason: "Hands", operations: [{ action: "create", key: "a", fields: { name: "Chairkeeper", title: "Helper", soul: "Count chairs.", modelSelection: { instanceId: instances[0]!.instanceId, model: instances[0]!.models.default } } }] } });
+    expect(asked.status, JSON.stringify(asked.body)).toBeLessThan(300);
+    await settle(launch);
+    const shown = await server.answer("GET", `/api/threads/${room.threadId}/messages`, maker);
+    const card = (shown.body.messages as { card?: { requestId?: string; teamSetupRequest?: unknown } }[]).find((message) => message.card?.teamSetupRequest)!.card!;
+    const answered = await server.answer("POST", `/api/threads/${room.threadId}/respond`, maker, {}, { requestId: card.requestId, behavior: "allow" });
+    expect(answered).toMatchObject({ status: 403, body: { error: "Only a person allowed to manage bots and change bots' trust can approve team setup or deletion." } });
+  }, 90_000);
+});

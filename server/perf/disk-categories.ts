@@ -105,7 +105,7 @@ const TOOL_FOLDERS: Readonly<Record<string, StorageCategory>> = {
 
 /** Data folder, first level, files: the rest of the first-level files are settings and state files. */
 const DATA_FILES: Readonly<Record<string, StorageCategory>> = {
-  "perf-timings.json": "logs", "perf-stalls.json": "logs", "launch-timings.json": "logs",
+  "perf-timings.json": "logs", "perf-stalls.json": "logs",
 };
 const CONVERSATION_DB = /^(?:messages|runtime|bursts)\.db(?:-wal|-shm|-journal)?$/;
 
