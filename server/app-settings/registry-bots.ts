@@ -207,10 +207,10 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
       id: "bots.approvalModes", label: "Approval mode", help: "What one or more bots may do without asking you, on every one of their conversations.", where: "bot-settings",
       synonyms: ["permissions", "full access", "approve", "ask", "approval", "autonomy", "approve for me", "auto-accept edits"],
       value: forBot({ mode: z.enum(["ask", "edits", "auto", "full"]) }),
-      allowed: `{${BOT_TARGET},"mode"} with mode ask (Ask for approval), edits (Auto-accept edits), auto (Approve for me) or full (Full access). Custom is chosen only in the desktop app`,
+      allowed: `{${BOT_TARGET},"mode"} with mode ask (Ask for approval), edits (Auto-accept edits), auto (Approve for me) or full (Full access). Custom is set in Settings by a person allowed to change bots' trust`,
       read: everyBot((one) => approvalName(approvalModeFor(one))),
       effect: (one, { mode }) => {
-        if (approvalModeFor(one) === "custom") return { refusal: `${one.name} is on Custom approval, which is changed only in the desktop app, in ${one.name}'s Settings. Tell the user where.` };
+        if (approvalModeFor(one) === "custom") return { refusal: `${one.name} is on Custom approval, which is changed only in Settings, by a person allowed to change bots' trust. Tell the user where.` };
         // The route takes Approve for me on this computer's own desktop only with the warning its Settings dialog shows.
         if (mode === "auto" && one.computer === "local") return { refusal: `Approve for me while ${one.name} uses this computer's own desktop needs a warning only ${one.name}'s Settings shows. Tell the user to choose it there.` };
         return { change: `${APPROVAL[mode].effect(one.name)} (${APPROVAL[mode].label})` };
