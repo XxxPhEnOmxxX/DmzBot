@@ -1,8 +1,7 @@
-import { useState } from "react";
-import { FolderOpen } from "lucide-react";
-
-import { REVEALABLE_PATH, revealBridge, revealHostPath, revealProblemText } from "@/lib/reveal-host-path";
 import { t } from "@/lib/i18n";
+
+/** An absolute path on the computer running the server, which the person can find the file by. */
+const ABSOLUTE_PATH = /^(?:\/(?!\/)|[a-zA-Z]:[\\/])/;
 
 export function OutsideWorkspaceFile({
   filePath,
@@ -15,50 +14,22 @@ export function OutsideWorkspaceFile({
   onOpenOutside?: () => void;
   openOutsideLabel?: string;
 }) {
-  const [problem, setProblem] = useState("");
-  const reveal = revealBridge();
-  const openButton = onOpenOutside ? (
-    <button
-      type="button"
-      onClick={onOpenOutside}
-      className={standalone ? "ui-button touch:min-h-10" : "inline-flex max-w-full min-w-0 items-center gap-1 text-accent underline decoration-accent/40 hover:decoration-accent"}
-    >
-      {openOutsideLabel ?? t("attach.openOutsideFile")}
-    </button>
-  ) : null;
-  if (!reveal || !REVEALABLE_PATH.test(filePath)) {
-    const pathCode = (
-      <code title={t("attach.outsideWorkspacePath")} className="select-all whitespace-pre-wrap break-all text-ink">
-        {filePath}
-      </code>
-    );
-    if (!openButton) return pathCode;
-    return (
-      <>
-        {openButton}
-        {pathCode}
-      </>
-    );
-  }
-  const show = async () => {
-    setProblem("");
-    const result = await revealHostPath(filePath);
-    const text = revealProblemText(result);
-    if (text) setProblem(text);
-  };
+  const pathCode = (
+    <code title={t("attach.outsideWorkspacePath")} className="select-all whitespace-pre-wrap break-all text-ink">
+      {filePath}
+    </code>
+  );
+  if (!onOpenOutside) return pathCode;
   return (
     <>
-      {openButton}
       <button
         type="button"
-        onClick={() => void show()}
-        title={filePath}
+        onClick={onOpenOutside}
         className={standalone ? "ui-button touch:min-h-10" : "inline-flex max-w-full min-w-0 items-center gap-1 text-accent underline decoration-accent/40 hover:decoration-accent"}
       >
-        <FolderOpen size={standalone ? 14 : 12} className="shrink-0" aria-hidden="true" />
-        {t("attach.showInFolder")}
+        {openOutsideLabel ?? t("attach.openOutsideFile")}
       </button>
-      {problem && <span role="alert" className="text-danger">{problem}</span>}
+      {pathCode}
     </>
   );
 }
@@ -69,8 +40,7 @@ export const canOpenOutsideWorkspace = (error: unknown): boolean =>
   refusedAsOutsideWorkspace(error) && (error as { canOpenOutside?: unknown } | null)?.canOpenOutside === true;
 
 export function OutsideWorkspacePreview({ filePath, onOpenOutside }: { filePath: string; onOpenOutside?: () => void }) {
-  const absolute = REVEALABLE_PATH.test(filePath) || /^(?:\\\\|\/\/)/.test(filePath);
-  const revealable = Boolean(revealBridge()) && REVEALABLE_PATH.test(filePath);
+  const absolute = ABSOLUTE_PATH.test(filePath) || /^(?:\\\\|\/\/)/.test(filePath);
   return (
     <div className="p-8 text-center text-sm">
       <p role="alert" className="mb-3 text-ink-secondary">{t("attach.previewOutsideWorkspace")}</p>
@@ -80,10 +50,9 @@ export function OutsideWorkspacePreview({ filePath, onOpenOutside }: { filePath:
         </div>
       )}
       {absolute && <>
-        {!revealable && <p className="mb-1 text-[12px] text-ink-secondary">{t("attach.outsideWorkspacePath")}</p>}
+        <p className="mb-1 text-[12px] text-ink-secondary">{t("attach.outsideWorkspacePath")}</p>
         <div className="flex flex-col items-center gap-2 text-[12px]">
           <OutsideWorkspaceFile filePath={filePath} standalone onOpenOutside={onOpenOutside} />
-          {revealable && <code className="select-all whitespace-pre-wrap break-all text-ink-secondary">{filePath}</code>}
         </div>
       </>}
     </div>

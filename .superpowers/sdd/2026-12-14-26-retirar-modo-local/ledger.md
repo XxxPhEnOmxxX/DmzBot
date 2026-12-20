@@ -3535,3 +3535,13 @@ Desenhos: `orquestracao/7c1d4-etapa1-ui.md` e `-semdono.md`. Aceito pelo Chefe: 
 **Provas:** teste de presença verde no código antigo; depois, 21 arquivos / 84 testes (onboarding Flow e Gate, announcements, catracas), `tsc -b` 0, oxlint limpo, `i18n:check` ok. `BRIDGE_READERS` 36/14 → **34/12**.
 **Chaves órfãs:** nenhuma. **Pontas:** `desktopProfile` e `appInstall` em `types/ogb.d.ts` e a prop `onOpenWindow` (sem chamador) ficam para o PR do fim.
 Commits: e0b53168b0 dc9a5bd6de 
+
+## 7-C1d, grupo "Mostrar na pasta" (20/12; branch `dev/2026-12-14-26-p7c1d2`, sobre a main `8949432d91`)
+
+Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a tela mostra o caminho do arquivo e nunca o botão. **Saiu:** `lib/reveal-host-path.ts` inteiro (o padrão de caminho absoluto virou `ABSOLUTE_PATH` em `OutsideWorkspacePreview.tsx`), o botão "Show in folder" e a mensagem de erro dele, e o parâmetro `code` de `useHtmlPreview` (ninguém passava `false` desde o A1). A catraca (e) caiu de 46/21 para **41/20**.
+
+**Testes (escritos antes e verdes no código antigo, 25/25):** `FilePreviewContent.outside.dom.test` e `FilePreviewPanel.dom.test`: os três casos "asks for … by the link as written and shows it in its folder" passaram ao caminho web ("… and shows its real path"), que continua provando o pedido pelo link como foi escrito. Apagados os três "shows the file in its folder on the desktop" (o caminho web é "says why it can't open…", por tipo).
+
+**Provas:** `tsc -b` 0, oxlint limpo, `i18n:check` ok, testes de prévia, anexos e ChatMarkdown verdes, catracas `no-desktop`, `file-size`, `layer-import` e `comment-history` verdes (8).
+
+**Chaves sem leitor (não apagadas; para a exec-p7c4):** `attach.showInFolder`, `attach.revealMissing`, `attach.revealFailed`. `attach.outsideWorkspacePath` segue lida.
