@@ -11,7 +11,7 @@ import { api, ApiError } from "@/state/api";
 import type { AppState } from "@/state/store";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
 import { PublishedAppCard, type DeleteProblem } from "./PublishedAppCard";
-import { chatOfApp, LocalAppsSection, openAppWindow, SECTION_TITLE } from "./LocalAppsSection";
+import { chatOfApp, LocalAppsSection, SECTION_TITLE } from "./LocalAppsSection";
 import { LocalAppView } from "./LocalAppView";
 import { openLocalApp, useLocalApps, useOpenLocalApp } from "@/lib/local-apps";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -42,8 +42,7 @@ function OpenApp({ id: open }: { id: string }) {
   const dispatch = useStoreDispatch();
   return (
     <LocalAppView key={open} id={open} botOf={(id) => bots.find((bot) => bot.id === id)} onBack={() => openLocalApp(null)}
-      onGoToChat={(app) => { const action = chatOfApp(app, { bots }); return action ? () => { openLocalApp(null); dispatch(action); } : undefined; }}
-      onOpenWindow={openAppWindow(open)} />
+      onGoToChat={(app) => { const action = chatOfApp(app, { bots }); return action ? () => { openLocalApp(null); dispatch(action); } : undefined; }} />
   );
 }
 

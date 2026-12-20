@@ -197,7 +197,6 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                 </>
               )}
               {!open && actions.error && !listed.some((automation) => actions.errorFor?.endsWith(`:${automation.id}`)) && <p role="alert" className="mt-3 text-[12px] text-danger">{actions.error}</p>}
-              <RoutineWakeBar />
             </div>
           </div>
         )}
@@ -257,42 +256,4 @@ function usePauseAll(listed: readonly Automation[], everyAutomation: readonly Au
     toast,
     hideToast: () => showToast(null),
   };
-}
-
-/** While a Mac sleeps no schedule runs: the shell can hold it awake the hour before one is due, plugged in only. */
-function RoutineWakeBar() {
-  const bridge = typeof window !== "undefined" ? window.ogb?.routines : undefined;
-  const [state, setState] = useState<DesktopRoutineWake | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!bridge) return;
-    let cancelled = false;
-    const load = () => bridge.wakeState().then((next) => { if (!cancelled) setState(next); }).catch(() => {});
-    const tick = () => { if (typeof document === "undefined" || document.visibilityState !== "hidden") void load(); };
-    tick();
-    const timer = window.setInterval(tick, 30_000);
-    const onVisibility = () => { if (document.visibilityState === "visible") void load(); };
-    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [bridge]);
-  if (!bridge || !state) return null;
-  return (
-    <div className="mt-6 flex items-center justify-between gap-4 px-1 text-[12px] text-ink-secondary">
-      <span>{t("automations.wake")}{state.keepAwake && state.onBattery ? ` ${t("automations.wakeBattery")}` : ""}</span>
-      <Switch
-        checked={state.keepAwake}
-        disabled={busy}
-        aria-label={t("automations.wake")}
-        onClick={() => {
-          setBusy(true);
-          bridge.keepAwake(!state.keepAwake).then(setState).catch(() => {}).finally(() => setBusy(false));
-        }}
-        className="shrink-0 disabled:cursor-wait disabled:opacity-50"
-      />
-    </div>
-  );
 }
