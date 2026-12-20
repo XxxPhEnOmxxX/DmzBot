@@ -34,8 +34,7 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
   const canCustomizeNewBot = useCanCustomizeNewBot();
   const open = (id: string | null) => {
     if (id !== null && (serverDenies("bots.manage") || stoppedAtBotLimit(store.state()))) return;
-    // A paired device may not read the host's New bot defaults that the review is filled from.
-    if (id !== null && (window.ogb?.remoteClient?.active || serverDenies("server.manage"))) { store.dispatch({ type: "newBot", onCreated: onAdded }); return; }
+    if (id !== null && serverDenies("server.manage")) { store.dispatch({ type: "newBot", onCreated: onAdded }); return; }
     setAdding(id); onDialog(id !== null);
   };
   const visible = READY_BOTS.filter((bot) => (!category || bot.category === category) && matchesReadyBot(bot, search));

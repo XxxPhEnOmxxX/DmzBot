@@ -7,10 +7,8 @@ import { applySkinChoice, readSkinChoice } from "./lib/skins";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
 import { applyChatTextSize, readChatTextSize } from "./lib/chat-text-size";
 import { applyFont, readFont } from "./lib/fonts";
-import { applySoftwareRendering } from "./lib/software-rendering";
 import { loadTheme, startTheme } from "./lib/theme/runtime";
 import { settleInterfaceMode } from "./lib/new-look";
-import { HomeScreen } from "./components/HomeScreen";
 import { PageBoundary } from "./components/PageBoundary";
 import { endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
 import { signInGateShown } from "./lib/sign-in-gate";
@@ -25,7 +23,6 @@ import "./styles.css";
 settleInterfaceMode();
 applySkinChoice(readSkinChoice());
 applyFont(readFont());
-applySoftwareRendering();
 applyChatWidth(readChatWidth());
 applyChatTextSize(readChatTextSize());
 startTheme();
@@ -48,9 +45,7 @@ const serverName = () => serverFetch("/.well-known/dmzbot/environment").then((re
   .then((descriptor) => (typeof descriptor.label === "string" ? descriptor.label : productName()), () => productName());
 
 async function chooseRoot(): Promise<React.ReactNode> {
-  const home = window.ogb?.home;
   await pageLanguage;
-  if (location.pathname === "/home" && home) return <HomeScreen bridge={home} />;
   // A mailed link's page opens before any session is read; /pair is an old bookmark and shows sign in.
   const before = identityLinkKind(location.pathname) !== null || location.pathname === "/pair";
   const session: SessionState = before ? { kind: "unauthenticated", error: "" } : await readSessionState();

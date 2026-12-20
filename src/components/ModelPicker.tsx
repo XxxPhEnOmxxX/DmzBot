@@ -285,12 +285,10 @@ export function ModelPicker({
   const refocusAfterPick = useRefocusAfterPick(menuRef, open, selection, query);
   const instances = withTypedModels(state.instances, selection, query);
   const active = instances.find((instance) => instance.instanceId === selection.instanceId);
-  const remote = window.ogb?.remoteClient?.active === true;
   const pickerInstances = configuredModelInstances(instances, selection.instanceId);
-  // A paired client leaves provider settings on the host, so here the picker must keep every signed-out provider reachable.
-  const simpleInstances = remote ? pickerInstances : pickerModelInstances(instances, selection.instanceId, usedInstances);
+  const simpleInstances = pickerModelInstances(instances, selection.instanceId, usedInstances);
   const hiddenSignedOut = pickerInstances.length - simpleInstances.length;
-  const hiddenSignInForOwn = remote ? new Set<string>() : new Set(simpleInstances
+  const hiddenSignInForOwn = new Set(simpleInstances
     .filter((instance) => hidesSignInForOwn(instance, selection.instanceId, usedInstances))
     .map((instance) => instance.instanceId));
   const selectedVariantLabel = selection.variant === undefined ? undefined : variantLabel(
@@ -521,7 +519,7 @@ export function ModelPicker({
       {t("model.lookingLocal")}
     </div>
   );
-  const canSetUpGlm = advanced && !remote && ownerOrAdmin === true && !state.instances.some(isGlmInstance) && (state.instances.length === 0 || state.instances.some((instance) => !instance.readOnly));
+  const canSetUpGlm = advanced && ownerOrAdmin === true && !state.instances.some(isGlmInstance) && (state.instances.length === 0 || state.instances.some((instance) => !instance.readOnly));
   const setUpGlm = () => { setRailId(GLM_SETUP_ID); setFullView(true); };
   const levels = offeredEffortLevels(active, selection.model);
   const writeEffort = (effort: EffortLevel | undefined) => {
@@ -682,7 +680,7 @@ export function ModelPicker({
       )}
       <div className="flex min-h-0 min-w-0 flex-1">
         {(pickerInstances.length > 0 || canSetUpGlm) && <ModelEngineRail instances={pickerInstances} selectedInstance={railInstance} claudeInstance={claudeRailInstance} openaiInstance={openaiRailInstance} onSelect={selectRail}
-          onAddApiKeys={remote ? undefined : openApiKeys} glmSetup={glmSetup} onSetUpGlm={canSetUpGlm ? setUpGlm : undefined} />}
+          onAddApiKeys={openApiKeys} glmSetup={glmSetup} onSetUpGlm={canSetUpGlm ? setUpGlm : undefined} />}
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
           {glmSetup && canSetUpGlm ? <GlmServer onAdded={(id) => { setRailId(id); setPane("main"); resetList(); }} /> : railInstance ? (
@@ -759,7 +757,7 @@ export function ModelPicker({
                 </div>
               ) : blocked ? (
                 <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1">
-                  <EngineSetup instance={railInstance} intent={pane === "custom" ? "inject" : "cloud"} quiet={!advanced} onHost={remote} />
+                  <EngineSetup instance={railInstance} intent={pane === "custom" ? "inject" : "cloud"} quiet={!advanced} />
                   <p className="mt-2 text-center text-[12px] leading-4 text-ink-tertiary">
                     {railInstance.snapshot.chatgptPlan ? t("engineSetup.chatgpt.modelsAfterSignIn") : pane === "main" && official.length > 0
                       ? official.length === 1
@@ -883,19 +881,17 @@ export function ModelPicker({
           ) : (
             <div className="px-3.5 py-5 text-[13px] leading-[18px] text-ink-secondary">{t("model.noProviders")}</div>
           )}
-          {!remote && (
-            <div className="flex h-9 shrink-0 items-center gap-1 border-t-[0.5px] border-ink/10 px-1.5">
-              <button type="button" onClick={openEngines}
-                className="h-7 min-w-0 flex-1 truncate rounded-md px-2 text-left text-[12px] leading-4 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
-                {t("settings.engines.title")}
-              </button>
-              <button type="button" data-model-add-api-keys onClick={openApiKeys}
-                className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] leading-4 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
-                <KeyRound size={14} aria-hidden="true" />
-                {apiKeysLabel(pickerInstances)}
-              </button>
-            </div>
-          )}
+          <div className="flex h-9 shrink-0 items-center gap-1 border-t-[0.5px] border-ink/10 px-1.5">
+            <button type="button" onClick={openEngines}
+              className="h-7 min-w-0 flex-1 truncate rounded-md px-2 text-left text-[12px] leading-4 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
+              {t("settings.engines.title")}
+            </button>
+            <button type="button" data-model-add-api-keys onClick={openApiKeys}
+              className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] leading-4 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink">
+              <KeyRound size={14} aria-hidden="true" />
+              {apiKeysLabel(pickerInstances)}
+            </button>
+          </div>
         </div>
       </div>
     </>
@@ -951,7 +947,7 @@ export function ModelPicker({
           }}
           onSetUp={openFull}
           onCheckAgain={(instance) => refreshModels(instance.instanceId)}
-          onManage={remote ? undefined : openEngines}
+          onManage={openEngines}
           onResetVariant={resetVariant}
         />
       ) : fullPane}

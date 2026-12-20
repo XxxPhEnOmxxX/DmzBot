@@ -5,6 +5,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Message } from "@/state/store";
 
+// The page's listener, stood in by the bridge this test builds on window.ogb.
+vi.mock("@/lib/speech", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/speech")>(),
+  speechBridge: () => globalThis.window?.ogb,
+}));
+
 const speechStart = vi.fn(async (_options?: unknown) => {});
 const speechStop = vi.fn(async () => {});
 let transcripts: Array<(line: { text?: string; partial?: boolean }) => void> = [];

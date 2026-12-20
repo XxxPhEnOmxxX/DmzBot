@@ -54,7 +54,7 @@ function rowsOf(logins: LoginSummary[], secrets: Array<VaultSecret | LinkedSecre
 
 /** Whether a bot's settings offer its Vault: the same people the Vault page shows anything to, on this server. */
 export function useShowsBotVault(): boolean {
-  return window.ogb?.remoteClient?.active !== true;
+  return true;
 }
 
 /** With `botId`, one bot's view: only what that bot may use, and anything added starts kept to it. */

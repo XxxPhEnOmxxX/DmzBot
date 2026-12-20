@@ -6,11 +6,6 @@ import { productName } from "@/lib/brand";
 import { useLocalApps } from "@/lib/local-apps";
 import { BotEditorStore, initialState, type useStore } from "@/state/store";
 
-/** "Go to chat" from here brings the main window to the app's conversation. */
-function chatLink(threadId: string, botId: string): string {
-  return `dmzbot://thread/${encodeURIComponent(threadId)}?bot=${encodeURIComponent(botId)}`;
-}
-
 export function LocalAppWindow({ id }: { id: string }) {
   const value = useMemo(() => ({
     state: initialState, dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
@@ -18,12 +13,10 @@ export function LocalAppWindow({ id }: { id: string }) {
   const { apps } = useLocalApps();
   const name = apps?.find((app) => app.id === id)?.name;
   useEffect(() => { document.title = name ? `${name} · ${productName()}` : productName(); }, [name]);
-  const openChat = window.ogb?.localApps?.openChat;
   return (
     <BotEditorStore value={value}>
       <div data-local-app-window={id} className="flex h-dvh min-h-0 flex-col bg-app">
-        <LocalAppView id={id}
-          onGoToChat={(app) => (openChat && app.chat ? () => void openChat(chatLink(app.threadId, app.botId)).catch(() => undefined) : undefined)} />
+        <LocalAppView id={id} onGoToChat={() => undefined} />
       </div>
     </BotEditorStore>
   );

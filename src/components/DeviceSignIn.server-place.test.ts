@@ -35,3 +35,14 @@ it("on this computer's own page, it shows no Copy link", async () => {
   expect(host.querySelector("[data-copy-sign-in-link]")).toBeNull();
   expect(host.textContent).toContain("ABCD-12345");
 });
+
+it("in a browser, the sign-in link is the page's own link: its click is left to the browser", () => {
+  vi.stubGlobal("ogb", undefined);
+  flushSync(() => root.render(createElement(DeviceSignInProgress, { auth: waiting })));
+  const link = host.querySelector<HTMLAnchorElement>("a[href='https://auth.openai.com/codex/device']")!;
+  let leftToBrowser: boolean | null = null;
+  // Last in the bubble: reads what the page's own handler did, then keeps the test from navigating.
+  document.addEventListener("click", (event) => { leftToBrowser = !event.defaultPrevented; event.preventDefault(); }, { once: true });
+  link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  expect(leftToBrowser).toBe(true);
+});

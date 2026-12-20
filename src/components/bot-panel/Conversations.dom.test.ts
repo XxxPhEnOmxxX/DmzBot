@@ -269,20 +269,6 @@ describe("a bot's conversations in its panel", () => {
     expect(fixture.api.mock.calls[0]![1]).toEqual({ background: true });
   });
 
-  it("leaves the place out when the threads run on this computer, keeping the second line only for who closed one", () => {
-    const lead = { botId: "lead", name: "Lead", at: now };
-    Object.assign(window, { ogb: { companion: {} } });
-    try {
-      page(research({ tasks: tasks.map((task) => task.threadId === "deck" ? { ...task, closedBy: lead } : task) }));
-      click(toggleOf("ended"));
-      expect(host.querySelector("[data-thread-place]")).toBeNull();
-      expect(row("who").querySelector("[data-thread-meta]")).toBeNull();
-      expect(row("deck").querySelector("[data-thread-meta]")!.textContent).toBe("closed by Lead");
-    } finally {
-      delete (window as { ogb?: unknown }).ogb;
-    }
-  });
-
   it("puts who closed a thread on its second line, beside the place, and drops Archived under the Archived heading", () => {
     const lead = { botId: "lead", name: "Lead", at: now };
     page(research({ tasks: tasks.map((task) => task.threadId === "deck" ? { ...task, closedBy: lead } : task.threadId === "gift" ? { ...task, archivedAt: now - 1000 } : task) }));

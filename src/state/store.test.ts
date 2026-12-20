@@ -9,7 +9,6 @@ import {
   ApiError,
   configStatusFromFrame,
   currentTaskBot,
-  desktopApprovalBridge,
   initialState,
   liveCallFromFrame,
   loadSnapshotBoundary,
@@ -34,7 +33,6 @@ import {
   type Action,
 } from "./store";
 import { LAST_CONVERSATION_KEY } from "@/lib/last-conversation";
-import { cacheDesktopCapabilities, desktopCapabilitiesNow } from "@/lib/desktop";
 import { LAST_BOT_SECTION_KEY } from "@/lib/last-bot-section";
 import { NOTIFICATION_TRAY_PINNED_KEY } from "@/lib/notification-preferences";
 import { transcriptLookups } from "@/lib/transcript-derivations";
@@ -108,25 +106,6 @@ describe("composer thread approval persistence", () => {
     const request = vi.fn();
     await expect(persistTaskApproval("bot", "thread", { approvalMode: "custom" }, undefined, request)).rejects.toThrow("packaged desktop");
     expect(request).not.toHaveBeenCalled();
-  });
-  it("uses the desktop bridge only where it works: the packaged app's own window", () => {
-    const approvals = { setMode: vi.fn() };
-    const packaged = (value: boolean) => {
-      const now = desktopCapabilitiesNow();
-      cacheDesktopCapabilities({ ...now, host: { ...now.host, packaged: value } });
-    };
-    window.ogb = { approvals } as unknown as NonNullable<Window["ogb"]>;
-    try {
-      packaged(false);
-      expect(desktopApprovalBridge()).toBeUndefined();
-      packaged(true);
-      expect(desktopApprovalBridge()).toBe(approvals);
-      delete window.ogb;
-      expect(desktopApprovalBridge()).toBeUndefined();
-    } finally {
-      delete window.ogb;
-      packaged(false);
-    }
   });
   it("propagates failed bridge grants", async () => {
     const request = vi.fn();

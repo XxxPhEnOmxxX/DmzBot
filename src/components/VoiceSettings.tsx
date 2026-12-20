@@ -80,16 +80,15 @@ export function VoiceSettings({
   const voiceSearch = searchable && provider !== "gemini" ? searchedQuery : "";
   const pickedVoice = searchable && provider !== "gemini" ? (bot.voice ?? "") : "";
   const cloudProvider = provider === "cartesia"
-    ? { id: "cartesia" as const, name: "Cartesia", credential: "cartesiaTtsKey" as const, configField: "cartesiaKey" as const,
+    ? { id: "cartesia" as const, name: "Cartesia", configField: "cartesiaKey" as const,
         placeholder: t("voice.cartesia.keyPlaceholder"), keyUrl: "https://play.cartesia.ai/keys" }
     : provider === "gemini"
-    ? { id: "gemini" as const, name: "Gemini", credential: "geminiTtsKey" as const, configField: "geminiKey" as const,
+    ? { id: "gemini" as const, name: "Gemini", configField: "geminiKey" as const,
         placeholder: t("voice.gemini.keyPlaceholder"), keyUrl: "https://aistudio.google.com/api-keys" }
     : provider === "fish"
     ? {
         id: "fish" as const,
         name: "Fish Audio",
-        credential: "fishAudioKey" as const,
         configField: "fishKey" as const,
         placeholder: t("voice.fish.keyPlaceholder"),
         keyUrl: "https://fish.audio/app/api-keys/",
@@ -98,7 +97,6 @@ export function VoiceSettings({
       ? {
           id: "elevenlabs" as const,
           name: "ElevenLabs",
-          credential: "ttsKey" as const,
           configField: "key" as const,
           placeholder: t("voice.elevenlabs.keyPlaceholder"),
           keyUrl: "https://elevenlabs.io/app/settings/api-keys",
@@ -250,12 +248,10 @@ export function VoiceSettings({
     if (!nextKey || !cloudProvider || keyDraft.provider !== cloudProvider.id) return Promise.resolve();
     setSaving(true);
     setError(null);
-    const request = window.ogb?.setCredential
-      ? window.ogb.setCredential(cloudProvider.credential, nextKey)
-      : api("/api/config", {
-          method: "PUT",
-          body: JSON.stringify({ tts: { [cloudProvider.configField]: nextKey } }),
-        });
+    const request = api("/api/config", {
+      method: "PUT",
+      body: JSON.stringify({ tts: { [cloudProvider.configField]: nextKey } }),
+    });
     return request
       .then((status: ConfigStatus) => {
         dispatch({ type: "configStatus", config: status });

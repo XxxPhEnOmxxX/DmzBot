@@ -62,7 +62,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  delete window.ogb;
 });
 
 describe("connecting to a desktop", () => {
@@ -126,7 +125,7 @@ describe("connecting to a desktop", () => {
 describe("pasting into a desktop", () => {
   // The canvas noVNC types from sits inside the screen; its own key listener stands in for noVNC's.
   async function desktop(platform: string, leave = new AbortController()) {
-    window.ogb = { platform } as typeof window.ogb;
+    vi.stubGlobal("navigator", { userAgent: platform === "darwin" ? "Macintosh" : "Windows" });
     const screen = document.createElement("div");
     const canvas = screen.appendChild(document.createElement("canvas"));
     const forwarded: string[] = [];

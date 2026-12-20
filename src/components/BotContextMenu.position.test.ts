@@ -154,15 +154,16 @@ describe("bot actions menu viewport placement", () => {
   it("shows the platform New thread shortcut hint only for the selected bot", () => {
     expect(render()).not.toContain("<kbd");
     fixture.selectedId = bot.id;
-    const win = globalThis.window as unknown as { ogb?: { platform?: string } };
+    const navigatorBefore = globalThis.navigator;
     for (const advanced of [false, true]) {
       fixture.advanced = advanced;
-      for (const [platform, expected] of [["darwin", "⌘ ⇧ N"], ["win32", "Ctrl Shift N"], ["linux", "Ctrl Shift N"]] as const) {
-        win.ogb = { platform };
+      for (const [platform, expected] of [["Macintosh", "⌘ ⇧ N"], ["Windows", "Ctrl Shift N"], ["Linux", "Ctrl Shift N"]] as const) {
+        vi.stubGlobal("navigator", { userAgent: platform });
         const html = render();
         expect(html).toContain("<kbd");
         expect(html).toContain(expected);
       }
     }
+    vi.stubGlobal("navigator", navigatorBefore);
   });
 });

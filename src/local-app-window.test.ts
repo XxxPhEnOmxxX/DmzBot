@@ -44,15 +44,6 @@ describe("an app's own window", () => {
     expect(document.title).toContain("Sales board");
   });
 
-  it("hands Go to chat to the main window as a chat link", async () => {
-    const openChat = vi.fn(async () => true);
-    vi.stubGlobal("ogb", { localApps: { openWindow: vi.fn(), openChat } });
-    await show();
-    const go = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Go to chat"))!;
-    act(() => go.click());
-    expect(openChat).toHaveBeenCalledWith("dmzbot://thread/sales?bot=mira");
-  });
-
   it("offers no chat outside the desktop app", async () => {
     await show();
     expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes("Go to chat"))).toBe(false);

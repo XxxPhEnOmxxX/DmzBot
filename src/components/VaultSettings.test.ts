@@ -335,14 +335,11 @@ describe("Settings → Vault: logins", () => {
     expect(host.querySelector("[data-onepassword]")!.textContent).toContain("Connected to Shared with DMZ");
   });
 
-  it("says this computer in a sentence's own words, and any other place by its name", async () => {
-    (window as { ogb?: unknown }).ogb = { companion: {} };
-    try {
-      fixture.api.mockResolvedValueOnce({ logins: [], onePassword: OFF });
-      await render();
-      await click("Connect 1Password");
-      expect(document.body.querySelector("[data-connect-promises] li:last-child")!.textContent).toBe("The key is kept encrypted on this computer. Remove it any time, here or in 1Password.");
-    } finally { delete (window as { ogb?: unknown }).ogb; }
+  it("names the place the key is kept on by its address in the browser", async () => {
+    fixture.api.mockResolvedValueOnce({ logins: [], onePassword: OFF });
+    await render();
+    await click("Connect 1Password");
+    expect(document.body.querySelector("[data-connect-promises] li:last-child")!.textContent).toBe(`The key is kept encrypted on ${window.location.host}. Remove it any time, here or in 1Password.`);
   });
 
   it("on a Team Cloud, has an admin connect 1Password for the whole team, with the setup to use in one line", async () => {

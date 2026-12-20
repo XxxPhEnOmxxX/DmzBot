@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
-import { Star } from "lucide-react";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { APP_REPOSITORY, appVersion } from "@/lib/app-links";
+import { appVersion } from "@/lib/app-links";
 import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay,
   reportAnnouncement, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
-import { ANNOUNCEMENT_NOTICE, dismissNotice, launchNotice, markLaunchNotice, nextNotice, noticeSeen, SIMPLE_MODE_NOTICE, STAR_NOTICE, usedBefore } from "@/lib/notices";
+import { ANNOUNCEMENT_NOTICE, launchNotice, markLaunchNotice, nextNotice, SIMPLE_MODE_NOTICE, usedBefore } from "@/lib/notices";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { useAdvancedBackDue, useNewLookDue } from "@/lib/new-look";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -16,24 +15,13 @@ import { useSimpleModePromptSeen } from "@/lib/simple-mode-prompt";
 import { welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { useUpdaterState } from "@/lib/updater";
-import { activeLocale, t } from "@/lib/i18n";
+import { activeLocale } from "@/lib/i18n";
 import { AnnouncementCard, announcementPlaceAction } from "./AnnouncementCard";
-import { LinkButton, NoticeCard, NoticeToast, NotNowButton } from "./NoticeCard";
+import { NoticeToast } from "./NoticeCard";
 import { useDesktopNotices, useOtherDialogOpen } from "./notice-dialogs";
-import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { useDmzBotWelcomeDue } from "./DmzBotWelcome";
 import { NewLookNotice, reportNewLook } from "./NewLookNotice";
 import { reportSimpleModePrompt, SimpleModePrompt } from "./SimpleModePrompt";
-
-function StarCard({ onDismiss }: { onDismiss: () => void }) {
-  return <NoticeCard titleId="github-star-title" notice="github-star" icon={Star} title={t("star.title")} onDismiss={onDismiss}>
-    <p className="mb-3 mt-1 text-[13px] text-ink-secondary">{t("star.body")}</p>
-    <div className="flex flex-wrap items-center gap-3">
-      <LinkButton url={APP_REPOSITORY} label={t("star.button")} onOpened={onDismiss} />
-      <NotNowButton onClick={onDismiss} />
-    </div>
-  </NoticeCard>;
-}
 
 export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { quiet?: boolean; viewer?: WelcomeViewer | null; now?: () => number }) {
   const {
@@ -50,10 +38,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   }), sameFields);
   const dispatch = useStoreDispatch();
   const promotions = promotionsEnabled(config);
-  const remote = window.ogb?.remoteClient?.active === true;
-  const local = localDesktopPage();
-  const localDesktop = !remote && local && Boolean(window.ogb);
-  const desktop = remote ? undefined : window.ogb?.desktopNotices;
+  const desktop = window.ogb?.desktopNotices;
   const desktopState = useDesktopNotices(desktop);
   const [organization, setOrganization] = useState<boolean | null>(window.ogb?.organization ? null : false);
   const [closed, setClosed] = useState(false);
@@ -91,7 +76,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // A card from the project's announcements file: never in the launch a welcome or DmzBot's card took, and src/lib/announcements.ts's rules for which card and for whom (once per person, one
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
-  const surface = announcementSurface(local, Boolean(config?.cloudHome || viewer?.cloudHome));
+  const surface = announcementSurface(false, Boolean(config?.cloudHome || viewer?.cloudHome));
   const seenRecord: SeenRecord = { record, desktop: desktopState?.seen ?? [] };
   const picked = remoteCards.length === 0 ? null : pickAnnouncement(remoteCards, {
     facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface, plan: announcementPlan(surface),
@@ -108,12 +93,11 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // After a closed popup only an announcement card may follow in this launch (nextNotice's FOLLOWERS); nothing else does.
   // A first chat's quiet is interrupted by nothing.
   const notice = waits || firstChatQuietNow ? null
-    : localDesktop || simpleDue || announcementNow !== false ? nextNotice({
+    : simpleDue || announcementNow !== false ? nextNotice({
     // Never in the launch whose welcome just finished, nor over DmzBot's first-launch card.
     [SIMPLE_MODE_NOTICE]: !simpleDue || afterWelcome === true ? false : afterWelcome === null || dmzBotFirst || simpleBlocked ? null : true,
     [ANNOUNCEMENT_NOTICE]: announcementNow,
-    [STAR_NOTICE]: !promotions || !localDesktop || brandStatus().source === "file" || !existing ? false : true,
-  }, id => id === STAR_NOTICE ? noticeSeen(record, id) : false, launch, closed) : null;
+  }, () => false, launch, closed) : null;
 
   const shownKey = notice === ANNOUNCEMENT_NOTICE ? `${notice}:${announcement?.id}` : notice;
   useEffect(() => {
@@ -133,11 +117,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     }
   }, [shownKey]);
 
-  const save = (id: string) => {
-    const patch = dismissNotice(record, id);
-    if (patch) void api("/api/config", { method: "PUT", body: JSON.stringify(patch) })
-      .then(config => dispatch({ type: "configStatus", config })).catch(() => {});
-  };
   const close = () => { setClosed(true); };
   if (toast) return <NoticeToast text={toast} onDone={() => setToast(null)} />;
   if (!notice) return null;
@@ -152,6 +131,5 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     };
     return <AnnouncementCard key={announcement.id} card={announcement} onDone={done} open={place => dispatch(announcementPlaceAction(place))} />;
   }
-  if (notice === STAR_NOTICE) return <StarCard onDismiss={() => { close(); save(STAR_NOTICE); }} />;
   return null;
 }

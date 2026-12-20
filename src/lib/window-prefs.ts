@@ -24,7 +24,6 @@ import { onWindowPrefChanged } from "./window-pref-changes";
 import { serverFetch } from "./relay-server";
 
 type Pref<I extends WindowPrefId> = { read(): unknown; write(value: WindowPrefValue<I>): unknown };
-const ogb = () => (typeof window === "undefined" ? undefined : window.ogb);
 const companion = () => (pageIsThisComputer() ? companionBridge() : null);
 const route = (name: CompanionRoute): { read(): unknown; write(on: boolean): unknown } => ({
   read: async () => (await companion()?.state())?.routes?.[name]?.on,
@@ -64,11 +63,9 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
       setWebPanels(next);
     },
   },
-  "appearance.showComputers": {
-    read: async () => { const state = await ogb()?.rail?.state?.(); return state?.available ? !state.hidden : undefined; },
-    write: (on) => ogb()?.rail?.setHidden?.(!on),
-  },
-  "appearance.windowFrame": { read: async () => (await ogb()?.windowFrame?.state())?.on, write: (on) => ogb()?.windowFrame?.set(on) },
+  // The desktop app's own settings are gone with it: nothing here reads or changes them.
+  "appearance.showComputers": { read: () => undefined, write: () => undefined },
+  "appearance.windowFrame": { read: () => undefined, write: () => undefined },
   // The colour of a place belongs to the desktop app, which is gone: nothing here reads or changes it.
   "appearance.sidebarColor": { read: () => undefined, write: () => undefined },
   "general.followUp": { read: () => readFollowUpDefault(), write: (choice) => setFollowUpDefault(choice) },
@@ -80,11 +77,8 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
   "general.notificationFeed": { read: () => notificationFeedEnabled(), write: (on) => setNotificationFeed(on) },
   // The server keeps it too, where this person may change its settings; elsewhere only this page's choice changes.
   "general.analytics": { read: () => usageDataOn(), write: async (on) => { await saveUsageData(on, true).catch(() => null); } },
-  "general.openAtLogin": { read: async () => { const state = await ogb()?.openAtLogin?.state(); return state?.available ? state.on : undefined; }, write: (on) => ogb()?.openAtLogin?.set(on) },
-  "general.talkShortcut": {
-    read: async () => { const state = await ogb()?.talkShortcut?.state(); return state?.available ? { enabled: state.enabled, key: state.key } : undefined; },
-    write: (change) => ogb()?.talkShortcut?.set(change),
-  },
+  "general.openAtLogin": { read: () => undefined, write: () => undefined },
+  "general.talkShortcut": { read: () => undefined, write: () => undefined },
   "remote.wifi": route("wifi"),
   "remote.tailscale": route("tailscale"),
   "remote.keepAwake": { read: async () => (await companion()?.state())?.keepAwake, write: (on) => companion()?.keepAwake(on) },

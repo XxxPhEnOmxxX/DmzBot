@@ -71,13 +71,14 @@ describe("Import", () => {
     } finally { view.unmount(); }
   });
 
-  it("reads a folder the desktop app picks by its path", async () => {
-    (window as { ogb?: unknown }).ogb = { pickFolder: async () => "/Users/sam/quill" };
-    api.mockResolvedValue({ details });
+  it("in a browser, Choose folder opens the browser's own folder picker", () => {
     const view = mount(createElement(ImportDialog, { onClose: vi.fn(), onAdded: vi.fn() }));
+    const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const opened = vi.spyOn(picker, "click");
     try {
       button("Choose folder…")!.click();
-      await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/share/import?preview=1", { method: "POST", body: JSON.stringify({ path: "/Users/sam/quill" }) }));
+      expect(opened).toHaveBeenCalledOnce();
+      expect(api).not.toHaveBeenCalled();
     } finally { view.unmount(); }
   });
 });

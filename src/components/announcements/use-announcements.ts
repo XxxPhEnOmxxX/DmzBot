@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { announcementHistory, announcementsUnread, firstListedVersion, markAnnouncementsRead, useAnnouncementRecord, type HistoryFacts, type HistoryItem, type PersonRecord,
   type RecordWriter } from "@/lib/announcement-history";
 import { announcementConditions, announcementFeedUpdatedAt, announcementPlan, announcementPlatform, announcementSurface, cardsForPerson, providersRestricted,
@@ -9,23 +8,7 @@ import { activeLocale } from "@/lib/i18n";
 import { usedBefore } from "@/lib/notices";
 import type { WelcomeViewer } from "@/lib/onboarding";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { useDesktopNotices } from "../desktop-notices";
-import { localDesktopPage, useWelcomeViewer } from "../onboarding/welcome-viewer";
-
-/** An organization runs this desktop: null while main answers; false in a browser. */
-function useOrganization(): boolean | null {
-  const [organization, setOrganization] = useState<boolean | null>(window.ogb?.organization ? null : false);
-  useEffect(() => {
-    const org = window.ogb?.organization;
-    if (!org) return;
-    let active = true;
-    const read = (next: { status: string; organization?: unknown }) => { if (active) setOrganization(next.status !== "signed-out" && Boolean(next.organization)); };
-    const unsubscribe = org.onState(read);
-    void org.state().then(read, () => { if (active) setOrganization(false); });
-    return () => { active = false; unsubscribe(); };
-  }, []);
-  return organization;
-}
+import { useWelcomeViewer } from "../onboarding/welcome-viewer";
 
 export interface Announcements {
   items: HistoryItem[];
@@ -51,18 +34,14 @@ export function useAnnouncements(now: () => number = Date.now): Announcements {
   const dispatch = useStoreDispatch();
   useAnnouncementRecord();
   const viewer = useWelcomeViewer();
-  const remote = window.ogb?.remoteClient?.active === true;
-  const local = localDesktopPage();
-  const desktop = remote ? undefined : window.ogb?.desktopNotices;
-  const desktopState = useDesktopNotices(desktop);
-  const organization = useOrganization();
+  const organization = false;
   const branded = brandStatus().source === "file";
   const canSave = viewer?.canSave !== false;
   const cloudHome = Boolean(config?.cloudHome || viewer?.cloudHome);
   const facts: HistoryFacts = {
-    branded, organization, remote, canSave,
+    branded, organization, remote: false, canSave,
   };
-  const surface = announcementSurface(local, cloudHome);
+  const surface = announcementSurface(false, cloudHome);
   const cards = cardsForPerson(useAnnouncementCards(!branded), {
     facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface,
       plan: announcementPlan(surface), people: existing ? "existing" : "new", locale: activeLocale(),
@@ -72,9 +51,9 @@ export function useAnnouncements(now: () => number = Date.now): Announcements {
   const releases = useReleaseNotes(!branded);
   const items = announcementHistory({ facts, cards, feedUpdatedAt: announcementFeedUpdatedAt(), now: now(), releases });
   const record = config?.onboarding;
-  const person: PersonRecord = { record, desktopSeen: desktopState?.seen ?? [], firstVersion: firstListedVersion(desktopAppVersion()) };
-  const ready = viewer !== null && organization !== null && (!desktop || desktopState !== null) && config !== null;
-  const writer: RecordWriter = { desktop, saved: config => dispatch({ type: "configStatus", config }) };
+  const person: PersonRecord = { record, desktopSeen: [], firstVersion: firstListedVersion(desktopAppVersion()) };
+  const ready = viewer !== null && config !== null;
+  const writer: RecordWriter = { saved: config => dispatch({ type: "configStatus", config }) };
   return {
     items, unread: ready && announcementsUnread(items, person), person, writer, viewer, branded, organization,
     markRead: () => markAnnouncementsRead(now(), record, writer),

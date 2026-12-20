@@ -48,19 +48,14 @@ const transport = {
   vmScreenshot, paths: [] as string[], vmRequests: 0, vmPending: false, releaseVm: () => {},
 };
 Object.assign(window, { cloudPreviewFixture: transport });
-const viewerListeners = new Set<(state: { open: boolean; contextId: string }) => void>();
-Object.assign(window, { ogb: { desktopViewer: {
-  currentState: async () => ({ open: false, contextId: "" }),
-  onState: (listener: (state: { open: boolean; contextId: string }) => void) => {
-    viewerListeners.add(listener);
-    return () => viewerListeners.delete(listener);
-  },
-  open: async (_url: string, _title: string, contextId: string) => {
-    transport.opened++;
-    for (const listener of viewerListeners) listener({ open: true, contextId });
-    return true;
-  },
-} } });
+// The panel opens the provider's desktop in a tab of its own. A real tab would take the browser driver's focus, so a
+// stand-in tab counts the viewer page it is sent to and never opens.
+const openTab = (url?: string | URL) => {
+  const tab = { opener: null as unknown, closed: false, close: () => { tab.closed = true; }, location: { replace: () => { transport.opened++; } } };
+  if (url) transport.opened++;
+  return tab as unknown as Window;
+};
+window.open = openTab;
 let turnActive = false;
 const originalFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {

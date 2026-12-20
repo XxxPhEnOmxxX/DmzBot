@@ -97,15 +97,8 @@ export function creditShown(name: string | undefined): string | null {
   return trimmed && !NOBODY.has(trimmed.toLowerCase()) ? trimmed : null;
 }
 
-/** Puts the template's folder on this device: a folder the person picks on the desktop app, a .zip download elsewhere.
- * The folder's path when it was written, null when cancelled or downloaded. */
+/** Puts the template's folder on this device as a .zip download. Null: there is no folder path to report. */
 export async function saveTemplateFolder(card: Pick<TemplateCard, "id" | "name">): Promise<string | null> {
-  const pick = window.ogb?.remoteClient?.active ? undefined : window.ogb?.pickFolder;
-  if (pick) {
-    const chosen = await pick();
-    if (!chosen) return null;
-    return (await api<{ path: string }>(`/api/share/${encodeURIComponent(card.id)}/save`, post({ path: chosen }))).path;
-  }
   await downloadTemplate(card);
   return null;
 }

@@ -7,11 +7,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("shortcut hints", () => {
   it.each([
-    ["darwin", "⌘ N", "⌘ /"],
-    ["win32", "Ctrl N", "Ctrl /"],
-    ["linux", "Ctrl N", "Ctrl /"],
+    ["Macintosh", "⌘ N", "⌘ /"],
+    ["Windows", "Ctrl N", "Ctrl /"],
+    ["Linux", "Ctrl N", "Ctrl /"],
   ])("uses the existing bindings on %s", (platform, newBot, help) => {
-    vi.stubGlobal("window", { ogb: { platform } });
+    vi.stubGlobal("navigator", { userAgent: platform });
     expect(shortcutLabel("new-bot")).toBe(newBot);
     expect(shortcutLabel("shortcuts-cheat-sheet")).toBe(help);
     expect(shortcutLabel("close-panel")).toBe("Esc");

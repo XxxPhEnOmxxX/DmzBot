@@ -17,8 +17,6 @@ export interface EngineInstall {
 type Platform = NonNullable<EngineInstall["platform"]>;
 
 function hostPlatform(): Platform {
-  const platform = window.ogb?.platform;
-  if (platform === "darwin" || platform === "win32" || platform === "linux") return platform;
   const userAgent = navigator.userAgent;
   if (userAgent.includes("Mac")) return "darwin";
   if (userAgent.includes("Win")) return "win32";
@@ -26,24 +24,10 @@ function hostPlatform(): Platform {
   return "linux";
 }
 
-/** The person's own terminal, on the computer running this UI — not a remote session or a Cloud home. */
-function localInstallTerminal(): boolean {
-  if (typeof window === "undefined") return false;
-  return Boolean(window.ogb?.openInstallTerminal) && window.ogb?.remoteClient?.active !== true;
-}
-
-/** Installer one-liner for the shell the person will paste into when that is the same OS as the server. */
-function installCommandPlatform(install: EngineInstall | undefined): Platform {
-  const client = hostPlatform();
-  const server = install?.platform;
-  if (localInstallTerminal() && (!server || server === client)) return client;
-  return server ?? client;
-}
-
 /** The command that installs this engine where the server runs, or on this computer when both match. */
 export function installCommandFor(install: EngineInstall | undefined): string | null {
   if (!install?.command) return null;
-  const platform = installCommandPlatform(install);
+  const platform = install.platform ?? hostPlatform();
   return install.command[platform] ?? null;
 }
 

@@ -44,7 +44,7 @@ export function HelperSetup() {
     aiReady,
     ownBots,
     onCloud,
-    remote: typeof window !== "undefined" && window.ogb?.remoteClient?.active === true,
+    remote: false,
   });
   if (!steps.length) return null;
   return (

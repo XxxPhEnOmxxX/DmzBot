@@ -87,18 +87,6 @@ it("still shows a failed install as the error it is", () => {
   expect(host.querySelector("[role=alert]")?.textContent).toBe("Could not reach Google's download server.");
 });
 
-it("says on a server's page that the sign-in opens in this browser and is kept on the server, and opens nothing by itself", async () => {
-  const fetched = vi.fn(async () => json({ auth: { phase: "waiting", flowId: "flow-1", authorizationUrl: "https://claude.ai/oauth/authorize?code=true&state=s", expiresAt: null } }));
-  const { opened } = render(createElement(ClaudeSignIn, { instance: claude }), { fetched });
-  await startClaude();
-  await vi.waitFor(() => expect(host.querySelector("[data-claude-sign-in] input")).not.toBeNull());
-  await vi.waitFor(() => expect(host.querySelector("[data-sign-in-place]")).not.toBeNull());
-  expect(host.querySelector("[data-sign-in-place]")?.textContent).toBe("You'll sign in in this browser. The sign-in is saved on croissant.home.arpa.");
-  expect(host.textContent).toContain("Paste the code Claude shows");
-  expect(host.querySelector("[data-copy-sign-in-link]")).not.toBeNull();
-  expect(opened).not.toHaveBeenCalled();
-});
-
 it("never offers this computer's terminal on a server's page, even where the server would", async () => {
   render(createElement(ClaudeSignIn, { instance: claude }), { claudeSignIn: "terminal" });
   await vi.waitFor(() => expect(host.querySelector("[data-claude-sign-in]")?.getAttribute("data-claude-sign-in")).toBe("in-app"));
@@ -113,11 +101,11 @@ it("offers the terminal on this computer's own page when the server says so", as
   expect(host.querySelector("[data-sign-in-place]")).toBeNull();
 });
 
-it("keeps this computer's own sign-in as it was: no place line, and the page opens", async () => {
+it("opens the provider's page in the browser, with no place line", async () => {
   const fetched = vi.fn(async () => json({ auth: { phase: "waiting", flowId: "flow-1", authorizationUrl: "https://claude.ai/oauth/authorize?code=true&state=s", expiresAt: null } }));
-  const { openExternal } = render(createElement(ClaudeSignIn, { instance: claude }), { place: { local: true, name: "This computer" }, fetched });
+  const { opened } = render(createElement(ClaudeSignIn, { instance: claude }), { place: { local: true, name: "This computer" }, fetched });
   await startClaude();
-  await vi.waitFor(() => expect(openExternal).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
   expect(host.querySelector("[data-sign-in-place]")).toBeNull();
   expect(host.querySelector("[data-copy-sign-in-link]")).toBeNull();
 });
@@ -127,16 +115,4 @@ it("tells a server's page, before Google's sign-in starts, where it is kept and 
   await vi.waitFor(() => expect(host.querySelector("[data-sign-in-place]")?.textContent).toBe("You'll sign in in this browser. The sign-in is saved on croissant.home.arpa."));
   expect(host.textContent).toContain("Then paste the code it shows");
   expect(host.textContent).not.toContain("won’t load");
-});
-
-it("offers Google's link to open or copy on a server's page once the sign-in has one, with when it expires", async () => {
-  const fetched = vi.fn(async () => json({ auth: { phase: "waiting", flowId: "flow-1", authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=s", kind: "pasted-code", expiresAt: new Date(Date.now() + 600_000).toISOString() } }));
-  const { opened } = render(createElement(EngineSetup, { instance: antigravity({ state: "available", authenticated: false, nativeCli: true, version: "1.5.20" }) }), { fetched });
-  await vi.waitFor(() => expect(host.querySelector("[data-sign-in-place]")).not.toBeNull());
-  [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Sign in with Google"))!.click();
-  await vi.waitFor(() => expect(host.querySelector("[data-code-paste]")).not.toBeNull());
-  expect(opened).not.toHaveBeenCalled();
-  expect(host.querySelector("[data-copy-sign-in-link]")).not.toBeNull();
-  expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes("Open Google sign-in"))).toBe(true);
-  expect(host.textContent).toMatch(/Sign-in expires at /u);
 });

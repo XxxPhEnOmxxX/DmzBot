@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { anySidePanel, botPanelFloats, onlyNarrowSidePanels, panelsMovingSidebar, sidebarFoldsForPanel, type OpenSidePanels } from "./sidebar-fold";
 import { SIDEBAR_AND_BOT_PANEL_FIT, SIDEBAR_AND_NARROW_PANEL_FIT, SIDEBAR_AND_PANEL_FIT } from "./use-media-query";
 
-const none: OpenSidePanels = { simple: true, remoteClient: false, bot: false, room: false, inbox: false, inboxWide: false, notifications: false, wide: false };
+const none: OpenSidePanels = { simple: true, bot: false, room: false, inbox: false, inboxWide: false, notifications: false, wide: false };
 const minWidth = (query: string) => Number(/min-width: (\d+)px/.exec(query)![1]);
 /** What the media queries say at a window `width` wide. */
 const fitsAt = (width: number) => ({ wide: width >= minWidth(SIDEBAR_AND_PANEL_FIT), narrow: width >= minWidth(SIDEBAR_AND_NARROW_PANEL_FIT) });
@@ -32,7 +32,6 @@ describe("when the sidebar folds beside a side panel", () => {
 
   it.each([
     ["Advanced's bot panel", { simple: false, bot: true }],
-    ["a remote client's bot panel", { remoteClient: true, bot: true }],
     ["Advanced's inbox", { simple: false, inbox: true }],
     ["a widened inbox", { inbox: true, inboxWide: true }],
     ["Computer, Inspector, Activity or Fork", { wide: true }],
@@ -62,9 +61,8 @@ describe("Simple's bot panel and the sidebar", () => {
     expect(anySidePanel(panelsMovingSidebar({ ...none, bot: true, inbox: true }))).toBe(true);
   });
 
-  it("keeps Advanced's and a remote client's wider bot panels on the old rule", () => {
+  it("keeps Advanced's wider bot panel on the old rule", () => {
     expect(folds({ simple: false, bot: true }, 1100)).toBe(true);
-    expect(folds({ remoteClient: true, bot: true }, 1100)).toBe(true);
     expect(botPanelFloats({ ...none, simple: false, bot: true }, false)).toBe(false);
   });
 });
