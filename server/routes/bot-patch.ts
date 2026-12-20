@@ -39,14 +39,12 @@ import { recordProfileChange } from "../profile-versions.ts";
 import { may, memberBotPatchViolation, pairedDeviceBotPatchViolation, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal, trustRefusal, mayMoveCustom } from "../identity/trust-fields.ts";
 import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
-import type { RoutineManager } from "../routines.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
 import { parseConnectorTools } from "../connector-tools.ts";
 import { sectionKey, type BotRecord, type GroupRecord, type Store, type TaskRecord } from "../store.ts";
 import * as vps from "../vps-computer.ts";
 import { vpsSshAliasForBot } from "../vps-hosts.ts";
 import { refusalBody, userError } from "../user-errors.ts";
-import { localComputerAllowed } from "../local-routing.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
 import type { ModelSelectionCheck } from "./bots-create.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -63,7 +61,6 @@ export interface BotPatchRouteDeps {
   supportsApprovalMode: ReturnType<typeof createApprovalModeSupport>;
   /** Stops the bot's running work when it leaves Custom for Ask, as the desktop's channel does. */
   stopForDowngrade?(botId: string): Promise<void>;
-  routines(): RoutineManager | null;
   activeVpsThreads: { has(botId: string): boolean };
   /** Full access comes only from the workspace policy. */
   broadcast(payload: Record<string, unknown>): void;
@@ -74,15 +71,9 @@ export interface BotPatchRouteDeps {
   requestedTaskBot(botId: string, rawThreadId: unknown): BotRecord;
   threadBusy(botId: string, threadId: string): boolean;
   activeGroupTurnForBot(botId: string): { group: GroupRecord; threadId: string } | null;
-  groupTurnsForBot(botId: string): { group: GroupRecord; threadId: string }[];
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   engineSwitchNeedsAsk(mode: ApprovalMode, from: ModelSelection, to: ModelSelection): boolean;
   currentBrowserSession(botId: string, profile: string | undefined): string;
-  interruptAllDirectThreads(botId: string): Promise<void>;
-  cancelGroupTurnOperations(groupId: string, threadId: string): void;
-  revokeInternalCapabilitiesForThread(threadId: string): void;
-  runningTurnInstance(bot: BotRecord | null | undefined, threadId: string): ReturnType<ProviderRegistry["get"]>;
-  closeOpenApprovals(threadId: string): void;
   assertTeamComputerChangeIdle(before: BotRecord, after: BotRecord): void;
   forgetTemporaryBrowser(botId: string): Promise<void>;
   /** What this session may do with the bot: off a Team Cloud a member chats with every bot they see. */
@@ -105,9 +96,9 @@ export interface BotPatchRouteDeps {
 export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
   const {
     store, cfg, registry, sessions, browserRuntime, browserLive, memoryUpkeep, cacheKeepWarm, supportsApprovalMode, activeVpsThreads,
-    broadcast, wireBot, publicGroupState, audienceChanged, storedAvatarExists, requestedTaskBot, threadBusy, activeGroupTurnForBot, groupTurnsForBot,
-    checkedModelSelection, engineSwitchNeedsAsk, currentBrowserSession, interruptAllDirectThreads, cancelGroupTurnOperations,
-    revokeInternalCapabilitiesForThread, runningTurnInstance, closeOpenApprovals, assertTeamComputerChangeIdle, forgetTemporaryBrowser,
+    broadcast, wireBot, publicGroupState, audienceChanged, storedAvatarExists, requestedTaskBot, threadBusy, activeGroupTurnForBot,
+    checkedModelSelection, engineSwitchNeedsAsk, currentBrowserSession,
+    assertTeamComputerChangeIdle, forgetTemporaryBrowser,
   } = deps;
   const pinnedClientThread = pinnedClientThreadGuard(store);
   const liveOverrideSchema = z.discriminatedUnion("provider", [
@@ -116,7 +107,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
   ]).nullable();
   return async ({ req, res, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
-    const routines = deps.routines();
     const requirePinnedClientThread = pinnedClientThread(auth, req);
     m = path.match(/^\/api\/bots\/([\w-]+)$/);
     if (m && method === "PATCH") {
@@ -621,40 +611,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           return json(res, 400, { error: "Every thread's provider must support this approval level" });
         }
       }
-      // Auto on this Mac hands a bot the user's real session: only the desktop's warning dialog sends
-      // acknowledgeLocalAuto.
-      const wantsComputer = computerSpecified ? requestedComputer : existingBot?.computer;
-      const wantsAuto = requestedApprovalMode === "auto";
-      const alreadyGranted =
-        existingBot?.computer === "local" && approvalModeFor(existingBot) === "auto" &&
-        (body.applyToAllThreads !== true || store.tasks(existingBot.id).every((task) =>
-          approvalModeFor(store.projectBotForTask(existingBot.id, task.threadId) ?? {}) === "auto"));
-      if (wantsComputer === "local" && wantsAuto === true && !alreadyGranted && body.acknowledgeLocalAuto !== true) {
-        return json(res, 400, {
-          error: "Auto mode on this computer requires confirming the warning first (acknowledgeLocalAuto)",
-        });
-      }
-      // Engines with localComputerMcp: "full-access" refuse This computer outside Full access.
-      const modelOrApprovalChanged = normalizedSelection !== undefined
-        || body.approvalMode !== undefined
-        || body.autoApprove !== undefined;
-      if (
-        !computerSpecified
-        && existingBot?.computer === "local"
-        && modelOrApprovalChanged
-        && targetSelection
-      ) {
-        const localCap = registry.get(targetSelection.instanceId)?.adapter.capabilities.localComputerMcp;
-        if (!localComputerAllowed(localCap, requestedApprovalMode)) {
-          patch.computer = undefined;
-        }
-      }
-      if (computerSpecified && requestedComputer === "local" && targetSelection) {
-        const localCap = registry.get(targetSelection.instanceId)?.adapter.capabilities.localComputerMcp;
-        if (!localComputerAllowed(localCap, requestedApprovalMode)) {
-          return json(res, 400, userError("serverError.computer.aiUnsupported"));
-        }
-      }
       if (body.managedSections !== undefined) {
         const parsed = z.array(z.string().trim().max(60)).max(100).safeParse(body.managedSections);
         if (!parsed.success) return json(res, 400, { error: "managedSections must be a list of up to 100 department names (60 characters each)" });
@@ -695,19 +651,6 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           return json(res, 400, userError("serverError.bot.alwaysAllowFull", { max: MAX_ALWAYS_ALLOW }));
         }
         patch.alwaysAllow = alwaysAllow;
-      }
-      if (existingBot?.computer === "local" && computerSpecified && requestedComputer !== "local") {
-        await interruptAllDirectThreads(existingBot.id);
-        const routine = routines!.activeBotRunForBot(existingBot.id);
-        if (routine) await routines!.cancelRun(routine.id);
-        const groupTurns = groupTurnsForBot(existingBot.id);
-        for (const groupTurn of groupTurns) {
-          cancelGroupTurnOperations(groupTurn.group.id, groupTurn.threadId);
-          revokeInternalCapabilitiesForThread(groupTurn.threadId);
-        }
-        await Promise.allSettled(groupTurns.map((groupTurn) =>
-          runningTurnInstance(existingBot, groupTurn.threadId)?.adapter.interruptTurn(groupTurn.threadId)));
-        for (const groupTurn of groupTurns) closeOpenApprovals(groupTurn.threadId);
       }
       const chiefMovedSections =
         Boolean(existingBot?.chiefOfStaff) &&

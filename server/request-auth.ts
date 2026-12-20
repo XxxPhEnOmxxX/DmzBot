@@ -259,9 +259,9 @@ export function clientBotPatchViolation(body: unknown, ownDmzBot = false, teamMe
 
 /** What the owner's paired phone may change on a bot, as on their Cloud: its look, whether it is archived, its approval
  * level, backup AIs and MCP servers. Where it runs, its folder, tools and whom it answers to stay on the host. The
- * handler still refuses Custom approval moves and Auto on This computer without the warning confirmed. */
+ * handler still refuses Custom approval moves. */
 const PAIRED_DEVICE_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
-  ...CLIENT_BOT_PATCH_FIELDS, "hidden", "approvalMode", "acknowledgeLocalAuto", "fallback", "mcpServers",
+  ...CLIENT_BOT_PATCH_FIELDS, "hidden", "approvalMode", "fallback", "mcpServers",
 ]);
 export function pairedDeviceBotPatchViolation(body: unknown): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return "body";
