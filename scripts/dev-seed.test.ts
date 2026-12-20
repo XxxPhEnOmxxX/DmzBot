@@ -37,7 +37,7 @@ const run = (script: string, args: string[], dataDir?: string) => {
 };
 
 describe("server mode in development needs a data folder of its own", () => {
-  // Server mode converts the folder it opens, and ~/.dmzbot would not go back to local mode.
+  // Server mode converts the folder it opens for good, and ~/.dmzbot must not be converted.
   it.each([
     ["pnpm dev:server --server-mode", "server/dev-server.ts", ["--server-mode"]],
     ["pnpm dev:server", "server/dev-server.ts", []],
@@ -46,7 +46,7 @@ describe("server mode in development needs a data folder of its own", () => {
     const refused = run(script, args);
     expect(refused.status, refused.stderr).toBe(1);
     expect(refused.stderr).toMatch(/DMZ_DATA_DIR/);
-    expect(refused.stderr).toMatch(/would not go back to local mode/);
+    expect(refused.stderr).toMatch(/must not be converted/);
     expect(refused.homeFolder).toBe(false);
   }, 30_000);
 

@@ -83,8 +83,7 @@ describe("transcript pages on bot and room frames", () => {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
+        HOME: home, USERPROFILE: home, ...serverModeEnvironment(process.env), DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

@@ -107,7 +107,7 @@ describe("a person's DmzBot, when they have no Chief of Staff", () => {
     }
   });
 
-  it("does not look after itself: its person is told, as in local mode", () => {
+  it("does not look after itself: its person is told instead", () => {
     const f = fixture();
     f.fail({ botId: "dmz", threadId: "dmz-main", requester: asked(ANA) });
     expect(f.turns()).toEqual([]);

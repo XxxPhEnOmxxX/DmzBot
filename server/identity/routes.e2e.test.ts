@@ -255,7 +255,7 @@ describe("the life of an installation", () => {
   it("sets up the owner: password, mail server, code, session", async () => {
     const lines: string[] = [];
     const code = runIdentityCli(["owner", "create", "--email", OWNER, "--data-dir", dataDir], {
-      env: { DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL }, log: (line) => lines.push(line), error: (line) => lines.push(line),
+      env: { DMZ_PUBLIC_URL: PUBLIC_URL }, log: (line) => lines.push(line), error: (line) => lines.push(line),
     });
     expect(code).toBe(0);
     const token = lines.at(-1)!.split("#")[1]!;

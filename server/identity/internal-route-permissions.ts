@@ -1,7 +1,7 @@
 // What a bot's turn needs to call each internal route in server mode (ADR 0012; decided route by route in Q188 to Q203 of
 // 2026-12-13-05). A turn holds what whoever asked for it and the bot's owner both hold (turn-authority.ts). Code that adds
 // an internal route adds its line here, or scripts/testing/internal-route-ratchet.test.ts fails and lists it; the server
-// refuses a route without a line. Local mode never reads this table.
+// refuses a route without a line.
 //
 // Reading a line:
 // - `turn`: one permission, any one of several, or "chat" for what chatting with the bot already allows. "off" is a route

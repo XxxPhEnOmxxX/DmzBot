@@ -9,7 +9,6 @@ import { createSessionShell } from "./identity/session-record.ts";
 const CREDENTIAL = "dmzo_synthetic-credential";
 const sessions = createSessionShell();
 beforeEach(() => {
-  vi.stubEnv("DMZ_MODE", "server");
 });
 afterEach(() => {
   vi.unstubAllEnvs();

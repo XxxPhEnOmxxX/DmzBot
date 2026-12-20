@@ -44,7 +44,6 @@ const cookie = (token: string) => ({ cookie: `__Host-dmz_session=${token}`, orig
 
 describe("server mode: who the gate lets in", () => {
   it("opens a session from the __Host-dmz_session cookie, on the server's own pages only", () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const token = signedIn();
     expect(ask("/api/bots", cookie(token)).auth).toMatchObject({ kind: "session", via: "cookie", });
     expect(ask("/api/bots", { ...cookie(token), origin: "https://elsewhere.example.test", "sec-fetch-site": "cross-site" }).auth).toBeNull();
@@ -53,14 +52,12 @@ describe("server mode: who the gate lets in", () => {
   });
 
   it("says why an ended session stopped working", () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const token = signedIn();
     db.prepare("UPDATE sessions SET ended_at = 1, end_reason = 'session_role_changed'").run();
     expect(ask("/api/bots", cookie(token))).toMatchObject({ auth: null, status: 401, code: "session_role_changed" });
   });
 
   it("holds a session that must change its password to that and to signing out", () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const token = signedIn();
     db.prepare("UPDATE people SET must_change_password = 1").run();
     expect(ask("/api/bots", cookie(token))).toMatchObject({ auth: null, status: 403, errorKey: "serverError.identity.passwordChangeRequired" });
@@ -73,7 +70,6 @@ describe("server mode: who the gate lets in", () => {
   });
 
   it("takes a script token as a bearer only, never as admin", async () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const { createHash } = await import("node:crypto");
     const token = "dmzt_synthetic-token-for-the-test";
     db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at) VALUES ('t1', ?, 'ci', ?, 'dmzt_sy', 0, ?)")
@@ -84,7 +80,6 @@ describe("server mode: who the gate lets in", () => {
   });
 
   it("never lets a script token into an account route, and holds it to the permissions it carries", async () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const { createHash } = await import("node:crypto");
     const token = "dmzt_synthetic-token-for-the-test";
     db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at, permissions) VALUES ('t2', ?, 'ci', ?, 'dmzt_sy', 0, ?, 'routines.create')")
@@ -96,7 +91,6 @@ describe("server mode: who the gate lets in", () => {
   });
 
   it("answers an undeclared route 403 to a person, even the owner", () => {
-    vi.stubEnv("DMZ_MODE", "server");
     const token = createSession(db, { person: activePerson(db, "boss@example.test", "owner"), deviceId: null, verified: true }, Date.now()).token;
     expect(ask("/api/made-up", cookie(token))).toMatchObject({ auth: null, status: 403, refusal: { code: "route_undeclared" } });
   });
@@ -104,7 +98,6 @@ describe("server mode: who the gate lets in", () => {
 
 describe("server mode: this machine is a stranger like any other", () => {
   const CLI_SECRET = "c".repeat(43), DESKTOP_SECRET = "synthetic-desktop-capability";
-  beforeEach(() => vi.stubEnv("DMZ_MODE", "server"));
 
   it("opens no line of the table without a session, ", () => {
     let asked = 0;
@@ -176,7 +169,6 @@ describe("server mode: this machine is a stranger like any other", () => {
 
 describe("server mode: who reaches a bot's internal routes", () => {
   const path = "/api/internal/threads";
-  beforeEach(() => vi.stubEnv("DMZ_MODE", "server"));
 
   it("takes a live turn's bearer, wherever the connection comes from", () => {
     for (const from of [PROXIED, HERE]) {

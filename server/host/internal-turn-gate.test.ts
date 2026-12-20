@@ -90,12 +90,6 @@ describe("a turn's call to an internal route",  () => {
     const turns = gate({ [ANA]: PERMISSIONS, [DIEGO]: PERMISSIONS });
     for (const route of ["POST made-up", "DELETE threads", "POST phone/claim"]) expect([route, await ask(turns, route, { botId: "diegos", actor: ANA })]).toEqual([route, expect.objectContaining({ code: "route_undeclared" })]);
   });
-
-  it("is never judged in local mode, which has no people to ask about", async () => {
-    const local = createInternalTurnGate({ people: null, bot: () => undefined, body: BODY_DEPS });
-    for (const path of ["pages/publish", "made-up", "phone/claim", "vm-exec", "app-settings"]) expect(await local.refusal({ botId: "b", threadId: "t" }, "POST", `/api/internal/${path}`, unread)).toBeNull();
-    expect(local.holds({ botId: "b", threadId: "t" })("server.manage")).toBe(true);
-  });
 });
 
 describe("the bearer of the engine's hooks",  () => {

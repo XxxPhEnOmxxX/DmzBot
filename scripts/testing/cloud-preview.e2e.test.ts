@@ -182,29 +182,11 @@ describe("cloud preview recovery in the real renderer", () => {
     await select("Screenshot response", "connected");
     await expect.poll(frameVisible, { timeout: 15_000 }).toBe(true);
 
-    // Desktop join/control owns the UI while it is pending. Neither panel
-    // should continue issuing screenshot polls into that operation.
-    for (const panel of ["computer", "remote"]) {
-      if (panel === "remote") {
-        await select("Panel", "remote");
-        await expect.poll(frameVisible, { timeout: 5000 }).toBe(true);
-        await select("Screenshot response", "held");
-        await expect.poll(() => stat("capturing"), { timeout: 6000 }).toBe(true);
-        const aborted = await stat("aborted");
-        const requested = await stat("requests");
-        await click("Busy: true");
-        await pause(200);
-        expect(await stat("aborted")).toBe(aborted);
-        expect(await stat("requests")).toBe(requested);
-        await click("Reconnect panel");
-        await expect.poll(() => stat("aborted"), { timeout: 3000 }).toBe(aborted + 1);
-        expect(await snapshot()).not.toContain("Preview unavailable");
-        await select("Screenshot response", "connected");
-        await click("Release held capture");
-        await expect.poll(frameVisible, { timeout: 5000 }).toBe(true);
-        await click("Busy: false");
-      }
+    // Desktop join/control owns the UI while it is pending: the panel must
+    // not keep issuing screenshot polls into that operation.
+    {
       await expect.poll(frameVisible, { timeout: 5000 }).toBe(true);
+      // The computer panel opens the live desktop in a tab of the provider's own.
       const state = await ui("snapshot", "--interactive");
       const target = Object.entries(state.refs as Record<string, { role: string; name: string }>)
         .find(([, entry]) => entry.role === "button" && entry.name.startsWith("Open ") && entry.name.endsWith("live desktop"));
@@ -218,8 +200,7 @@ describe("cloud preview recovery in the real renderer", () => {
       await click("Release desktop join");
       await expect.poll(() => stat("joining")).toBe(false);
     }
-    // Keyboard entry and hand-off, on both panel shapes: the tab row when the
-    // panel has one, otherwise its close button.
+    // Keyboard entry and hand-off, the tab row.
     const entryFocus = () => evaluate(`(() => {
       const active = document.activeElement;
       const tabs = document.querySelector('[data-testid="computer-tabs"]');
@@ -242,10 +223,10 @@ describe("cloud preview recovery in the real renderer", () => {
     };
     expect(await panelIsOpen()).toBe(true);
     await closeFromItsX();
-    for (const panel of ["computer", "remote"]) {
-      await select("Panel", panel);
+    {
+      await select("Panel", "computer");
       await openFromItsButton();
-      await expect.poll(entryFocus, { timeout: 5000 }).toMatchObject(panel === "remote" ? { tab: false, close: true } : { tab: true, close: false });
+      await expect.poll(entryFocus, { timeout: 5000 }).toMatchObject({ tab: true, close: false });
       await closeFromItsX();
       await expect.poll(entryFocus, { timeout: 5000 }).toMatchObject({ opener: true, tab: false, close: false });
     }

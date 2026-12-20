@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Archive,
-  ArrowDownToLine,
   Check,
   Info,
   HelpCircle,
@@ -38,7 +37,6 @@ import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { api, type AppSettingsSection } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { serverCheckPhase, serverUpdateRow, type ServerUpdateCheck, type ServerUpdatePhase } from "@/lib/server-update";
-import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -59,67 +57,16 @@ import {
 export { profileInitials, profileLabel };
 
 
-export type UpdatePhase =
-  | UpdaterState["status"]
-  | "up-to-date"
-  // only a self-hosted server's check reports a release it cannot install itself
-  | "available"
-  // or that it already runs a newer version than this page
-  | "reload";
-
-export function updatePhase(state: UpdaterState | null, upToDate: boolean): UpdatePhase {
-  const status = state?.status ?? "idle";
-  if (status !== "idle") return status;
-  return upToDate ? "up-to-date" : "idle";
-}
-
-export function updateLabel(phase: UpdatePhase, state: UpdaterState | null): string {
-  switch (phase) {
-    case "downloading":
-      return state?.percent == null
-        ? t("sidebar.update.startingDownload")
-        : t("sidebar.update.downloading", { percent: Math.round(state.percent) });
-    case "preparing":
-      return t("sidebar.update.preparing");
-    case "downloaded":
-      return (
-        state?.installMode === "handoff"
-          ? t("sidebar.update.readyInstall", { app: productName(), version: state?.version ?? "" })
-          : t("sidebar.update.ready", { app: productName(), version: state?.version ?? "" })
-      ).replace("  ", " ");
-    case "installing":
-      return (
-        updaterMessage(state) ||
-        (state?.installMode === "handoff"
-          ? t("sidebar.update.openingTerminal")
-          : t("sidebar.update.installing"))
-      );
-    case "checking":
-      return t("sidebar.update.checking");
-    case "handed-off":
-      return t("sidebar.update.handedOff");
-    case "error":
-      return updaterMessage(state)?.trim() || t("sidebar.update.failed");
-    case "up-to-date":
-      return t("sidebar.update.upToDate");
-    default:
-      return t("sidebar.update.check");
-  }
-}
+export type UpdatePhase = ServerUpdatePhase;
 
 export function updateBusy(phase: UpdatePhase, pending = false): boolean {
-  return pending || phase === "checking" || phase === "downloading" || phase === "preparing" || phase === "installing";
+  return pending || phase === "checking";
 }
 
 function UpdateIcon({ phase, pending, size = 18 }: { phase: UpdatePhase; pending: boolean; size?: number }) {
   if (updateBusy(phase, pending)) return <Loader2 size={size} className="animate-spin" />;
   if (phase === "up-to-date") return <Check size={size} />;
-  if (phase === "downloaded") return <ArrowDownToLine size={size} />;
   return <RefreshCw size={size} />;
-}
-
-export function updateHasButton(phase: UpdatePhase): boolean {
-  return phase === "downloading" || phase === "preparing" || phase === "downloaded" || phase === "installing";
 }
 
 export function updateNoteworthy(phase: UpdatePhase, pending = false): boolean {
@@ -131,72 +78,17 @@ interface UpdateEntry {
   phase: UpdatePhase;
   pending: boolean;
   label: string;
-  source?: "desktop" | "server";
-  installMode?: string;
 }
 
-/** The update a Simple account menu raises to its top row: one waiting to be installed, or one that failed. */
-export function simpleUpdateTop(entry: Pick<UpdateEntry, "phase" | "source" | "installMode"> | null): { label: string; action: string } | null {
+/** The update a Simple account menu raises to its top row: the server has a release waiting, or a newer one than this page. */
+export function simpleUpdateTop(entry: Pick<UpdateEntry, "phase"> | null): { label: string; action: string } | null {
   const ready = () => t("sidebar.update.readyShort");
-  if (entry?.source === "desktop") {
-    if (entry.phase === "downloaded") return { label: ready(), action: t(entry.installMode === "handoff" ? "sidebar.update.installAction" : "sidebar.update.restartAction") };
-    if (entry.phase === "error") return { label: t("sidebar.update.failedShort"), action: t("sidebar.update.retryAction") };
-  }
-  if (entry?.source === "server") {
-    if (entry.phase === "available") return { label: ready(), action: t("sidebar.update.installAction") };
-    if (entry.phase === "reload") return { label: ready(), action: t("sidebar.update.restartAction") };
-  }
+  if (entry?.phase === "available") return { label: ready(), action: t("sidebar.update.installAction") };
+  if (entry?.phase === "reload") return { label: ready(), action: t("sidebar.update.restartAction") };
   return null;
 }
 
-export function useUpdateItem(): UpdateEntry | null {
-  const state = useUpdaterState();
-  const updater = window.ogb?.updater;
-  const [pending, setPending] = useState(false);
-  const [checkedAt, setCheckedAt] = useState(0);
-  const status = state?.status ?? "idle";
-
-  useEffect(() => setPending(false), [status]);
-
-  const upToDate = Boolean(checkedAt) && (!state || state.status === "idle") && Date.now() - checkedAt < 3000;
-  useEffect(() => {
-    if (!upToDate) return;
-    const timer = setTimeout(() => setCheckedAt(0), 3000);
-    return () => clearTimeout(timer);
-  }, [upToDate]);
-
-  if (!updater || !state) return null;
-  if (state.status === "manual") return null;
-
-  const phase = updatePhase(state, upToDate);
-  const label = updateLabel(phase, state);
-  return {
-    phase,
-    pending,
-    label,
-    source: "desktop",
-    installMode: state.installMode,
-    item: {
-      key: "update",
-      label,
-      icon: <UpdateIcon phase={phase} pending={pending} />,
-      disabled: updateBusy(phase, pending) || state?.retryable === false,
-      keepOpen: true,
-      attention: phase === "downloaded" || phase === "error",
-      attentionTone: phase === "error" ? "danger" : "accent",
-      onSelect: () => {
-        if (phase === "downloaded") {
-          setPending(true);
-          return void updater.install();
-        }
-        setCheckedAt(Date.now());
-        void updater.check();
-      },
-    },
-  };
-}
-
-/** Without the packaged app's updater the server cannot replace itself, so the row says whether a newer release exists and how to install it. */
+/** The server cannot replace itself, so the row says whether a newer release exists and how to install it. */
 export function useServerUpdateItem(enabled: boolean): UpdateEntry | null {
   const [phase, setPhase] = useState<ServerUpdatePhase>("idle");
   const [check, setCheck] = useState<ServerUpdateCheck | null>(null);
@@ -213,7 +105,6 @@ export function useServerUpdateItem(enabled: boolean): UpdateEntry | null {
     phase,
     pending: false,
     label: row.label,
-    source: "server",
     item: {
       key: "update",
       label: row.label,
@@ -474,12 +365,9 @@ export function useSessionState(): SessionState | null {
   return session;
 }
 
-/** The update row: this app's updater, else the server's own check. */
+/** The update row: the server's own check. */
 export function useUpdateEntry(): UpdateEntry | null {
-  const desktopUpdate = useUpdateItem();
-  const serverUpdate = useServerUpdateItem(true);
-  if (desktopUpdate) return desktopUpdate;
-  return serverUpdate;
+  return useServerUpdateItem(true);
 }
 
 /** `refocus` puts focus back on the button that opened the menu before the shortcuts sheet opens over it. */
@@ -568,7 +456,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   });
   // The rail's Announcements button wears its own dot.
   const newsDot = news.unread;
-  const noteworthy = update && updateNoteworthy(update.phase, update.pending) && !updateHasButton(update.phase);
+  const noteworthy = update && updateNoteworthy(update.phase, update.pending);
   const needsYou = account?.automationsNeedYou === true;
   const initials = profileInitials(profile);
   const nameless = simple && initials === "?" ? <UserRound size={16} aria-hidden /> : undefined;

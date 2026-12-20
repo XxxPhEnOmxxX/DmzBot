@@ -70,7 +70,7 @@ export interface EnginePrestartDeps {
    * mode. Each bot keeps one last launch per owner, so what one person's turn left behind is never what another's
    * conversation is started from, and never takes the other's away. */
   owner(botId: string, threadId: string): string;
-  /** The person a conversation is private to on a server; null for a room, a shared conversation, and in local mode. */
+  /** The person a conversation is private to; null for a room and a shared conversation. */
   person(threadId: string): string | null;
   /** The bot whose conversation this is; null for anything else (a room). */
   botOf(threadId: string): string | null;

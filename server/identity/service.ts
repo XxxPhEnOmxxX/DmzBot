@@ -1,5 +1,5 @@
 // Server mode's identity, as server/index.ts wires it: the database, the services, what runs before the request gate and
-// behind it, and the sessions the rest of the server asks about. Built only with DMZ_MODE=server.
+// behind it, and the sessions the rest of the server asks about. The only identity there is.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { hostname } from "node:os";
 
@@ -153,7 +153,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     onPersonChanged: services.administration.onPersonChanged,
     recordAudit: services.administration.recordAudit,
 
-    /** The registry of local mode answers the server's questions about sessions; here they are identity.db's. */
+    /** The session directory starts as an empty shell (createSessionShell); here identity.db answers the server's questions about sessions. */
     takeOverSessions(registry: SessionDirectory): void {
       registry.isLive = (id) => {
         const found = live(id);

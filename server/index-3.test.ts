@@ -804,7 +804,7 @@ describe("harness HTTP API", () => {
     expectStoppedTestServerCleanly(isolatedChild, isolatedStderr);
   }, 75_000);
 
-  // Retired local-mode cases (2026-12-14-26): agent-browser is off in server mode (server/browser/config.ts agentBrowserOff, through
+  // agent-browser is off in server mode (server/browser/config.ts agentBrowserOff, through
   // browserEngineStatus in server/browser-engine.ts), so there is no install to broadcast, and the cleanup that used to fail on its
   // encryption key or its `state clear` has nothing to clear (server/host/browser.ts cleanupEngine() is null). The person's browser
   // there is Chrome in the bot's box. What stays for them: the install is refused plainly, and deleting a bot or a profile works.

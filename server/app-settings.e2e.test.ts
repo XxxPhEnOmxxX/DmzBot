@@ -1,5 +1,5 @@
 // The owner asks their own bot to change settings, on a real server (2026-12-17-32: the owner configures their
-// own bot by chat; 2026-12-14-26: moved here from local mode). The real injected agents proxy; only the provider's planning
+// own bot by chat). The real injected agents proxy; only the provider's planning
 // is scripted (room-handoff-agent). The bot is on Full access: changes apply at once with Undo, and no card waits on an answer.
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";

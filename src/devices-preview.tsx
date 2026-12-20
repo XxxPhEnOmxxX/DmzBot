@@ -8,7 +8,6 @@
 //  &home=on|off (Always-on home on this computer) &vps=default (a default SSH server too; page=ai&advanced=1 shows the
 //  Self-hosted VPS panel under AI's computers) &e2e=0 (an older phone link: a typed code beside the QR)
 //  &map=0|1 (the picture above the list off or on, whatever SHOW_DEVICE_MAP says)
-//  &updates=1 (this app has an update downloaded)
 //  &team=1 (a Team Cloud's admin: the Office network section) &office=add|install (its Add form; a connector's set-up steps)
 //  &share=open|none (Share this computer opened; with none, no address another device can use) &vpsReach=not-running|asleep|…
 //  (why the Hetzner box can't be reached) &shareLink=1 (a link made, then the access list shows it)
@@ -93,7 +92,6 @@ const statuses = full ? [
   { id: "vps", state: params.get("vpsState") ?? "cantReach", since: now - 40 * MIN, version: "0.1.180", behind: false, install: "docker", cause: "refused", reach: params.get("vpsReach") ?? "not-running" },
   { id: "garage", state: params.get("garageState") ?? (params.get("tunnel") === "down" ? "cantReach" : "connected"), since: now - 40 * MIN, version: params.get("garageVersion") ?? "0.1.180", behind: params.has("garageVersion"), install: "global" },
 ] : [];
-const updates = params.get("updates") === "1";
 const setupShot = params.get("setup");
 const SETUP_STEPS = ["connect", "check", "install", "start", "pair"] as const;
 const stepsAt = (at: number, last: "running" | "failed" | "done" = "running") =>
@@ -142,9 +140,6 @@ const serverInstall = {
 const ogb = {
   platform: "darwin",
   app: { version: "0.1.180" },
-  ...(updates && place === "computer" ? {
-    updater: { check: async () => {}, install: async () => {}, onState: (cb: (state: unknown) => void) => { cb({ status: "downloaded", version: "0.1.182", installMode: "restart" }); return () => {}; } },
-  } : {}),
   ...(place === "computer" ? {
     companion: companionBridge,
     serverInstall,

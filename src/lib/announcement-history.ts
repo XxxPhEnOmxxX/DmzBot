@@ -53,11 +53,11 @@ export const READ_BASELINE = Date.parse("2026-11-11");
 export type HistoryItem =
   | { source: "built-in"; id: string; at: number; entry: BuiltInAnnouncement; ended: boolean }
   | { source: "feed"; id: string; at: number; card: AnnouncementCard }
-  /** What a release brought (announcements/releases.json); `pending` for a downloaded update the file does not list yet. */
-  | { source: "release"; id: string; at: number; release: ReleaseEntry; pending?: true };
+  /** What a release brought (announcements/releases.json). */
+  | { source: "release"; id: string; at: number; release: ReleaseEntry };
 
-const releaseItem = (release: ReleaseEntry, at = Date.parse(release.date)): Extract<HistoryItem, { source: "release" }> =>
-  ({ source: "release", id: `release-${release.version}`, at, release });
+const releaseItem = (release: ReleaseEntry): Extract<HistoryItem, { source: "release" }> =>
+  ({ source: "release", id: `release-${release.version}`, at: Date.parse(release.date), release });
 
 /** Newest first; a feed card is dated by its `starts`, else by when its file last changed, else now; a release by its
  * date. A branded build lists no releases, as it has none of the built-in announcements. */
@@ -70,15 +70,6 @@ export function announcementHistory({ facts, cards, feedUpdatedAt, now, releases
   const feed: HistoryItem[] = cards.map(card => ({ source: "feed", id: card.id, at: card.starts ? Date.parse(card.starts) : feedUpdatedAt ?? now, card }));
   const notes: HistoryItem[] = facts.branded ? [] : releases.map(release => releaseItem(release));
   return [...builtIn, ...feed, ...notes].map((item, order) => ({ item, order })).sort((a, b) => b.item.at - a.item.at || a.order - b.order).map(({ item }) => item);
-}
-
-/** An update downloaded and waiting for a restart: its row, from its own notes (`notes`, as an entry) when the list
- * does not have it yet, goes on top. Nothing in a branded build. */
-export function withDownloadedUpdate(items: readonly HistoryItem[], update: { version: string; notes: ReleaseEntry } | null, branded: boolean,
-  now: number): readonly HistoryItem[] {
-  if (!update || branded || items.some(item => item.source === "release" && item.release.version === update.version)) return items;
-  const top = Math.max(now, ...items.map(item => item.at));
-  return [{ ...releaseItem(update.notes, top), pending: true }, ...items];
 }
 
 // ---- When the person last opened Announcements: this browser, this desktop's record for every page of its window, and
@@ -133,7 +124,7 @@ export function itemSeen(item: HistoryItem, { record, desktopSeen }: PersonRecor
  * downloaded update's own row never does (it is dated now). */
 function releaseCounts(item: HistoryItem, person: PersonRecord): boolean {
   if (item.source !== "release") return true;
-  if (item.pending || !person.firstVersion) return false;
+  if (!person.firstVersion) return false;
   return (compareVersions(item.release.version, person.firstVersion) ?? 0) > 0;
 }
 

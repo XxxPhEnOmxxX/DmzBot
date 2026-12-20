@@ -2918,6 +2918,140 @@ Nenhum item tira algo que quem usa o navegador via. (1) Cartão de estrela: sai 
 **Não rodado.** `shared/`, `server/`, o resto de `src/` sem ligação com os arquivos tocados e o e2e (vão ao CI).
 **Sobras.** 161 leituras em 67 arquivos de produto: ações que só o desktop fazia (`updater`, `localControl`, `windowControls`, `openAtLogin`, `permOpenSettings`, `desktopViewer`, `browserPane`, `androidDevice`, `companion` na tela de Dispositivos, `pickSkillFolder`), `remoteClient: false` passado a componentes cujo prop sai com o dono. Vão ao **7-C1b** (depois do 6.9: `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `updater`, os 6 comuns, `ChatView`/`GroupView` depois do 4b.9) e ao **7-C2** (telas inteiras: `AndroidDevicePanel`, `LocalVmWorkspace`, `LinuxLocalControl`, `MacCuaRecoveryActions`, `LocalScreenPreview`, `DiagnosticsRow`, `AppSettingsRows`, `ComputerPanel`, `place-chat`). Chaves órfãs para o 7-C4: `noEngines.remote.title/body`, `connectors.setupNeededRemote`, `chat.secret.remoteClient`, `phone.pair.localNetworkHint`, `routines.scheduleNote.local`, `room.folder.choose`, `settings.updates.checkFrom`, `app.loading.updating`, a chave do cartão de estrela e, a confirmar, `sidebar.new`.
 
+## 7-C2a, onda I (grupos A, B e C), 19/12, exec-4b-par (branch `dev/2026-12-14-26-p7c2a`, base p7c1a c76f002eb4)
+Decisões do Chefe: ícone do item Devices vira o da página (Network); sinônimos "phone/phones/mobile/tablet/iphone/android/revoke" ficam (só "paired" e "pair again" saem); o ponto verde do celular fica (texto "sessão no celular" se falar de "app", com teste); `?desktop-settings=phone` e `&pair=open` saem. Isso é dos grupos D/E (esperam o 7-B1 e o #171); os 3 NÃO PROVADOS do desenho (botão do celular sem piscar no `loading` da identidade, widget antigo `open_phone_pairing`, resíduo em server/shared) entram como teste antes da retirada neles.
+- **A (Android, painel Computer, controles locais):** saem AndroidDevicePanel, android-device-parts, PhoneScreenPanel, UsbPhoneTakeoverSettings, LocalScreenPreview, Linux/Mac/WindowsLocalControl, phone-stream-client, screen-preview, testing/phone-stream e a prop `onOpenVmWorkspace`; `usbPhoneTakeover` do cliente; a aba "android" cai para "computer". Fica `LocalComputerSection` e a fase `vm`. 391 → 282 casos nos 29 arquivos (−102 em arquivos inteiros que só provavam o removido, −7 em arquivos que ficam).
+- **B (VM nativa, permissão do Mac):** saem LocalVmWorkspace, MacCuaRecoveryActions, mac-cua-permissions; `local-vm-workspace.ts` encolhe (ficam status, `openLocalVmViewer`, `withoutViewerUrl`); os tipos de visão nativa foram para `native-view-obscured.ts`; `ErrorRow` do ChatView sem o ramo do Mac.
+- **C (backup do desktop):** saem WorkspaceBackupRecovery, WorkspaceBackupSettings, workspace-backup-client e testes (34 casos, só do removido); `git grep dmz-pending-workspace-restore` vazio. `BackupAis` fica.
+- **Compartilhados (feitos por mim):** `App.tsx` (estado e tela da VM nativa, `nativeViewOverlayOpen`, wrapper de backup), `lazy-screens.tsx`/teste (preloads 29 → 28), `crash-area.ts`, `words.test.ts`, e `route-permission-ratchet.test.ts` (as linhas `off` de `/api/workspace-backup/*` e `/api/usb-phones/*` ficam na tabela, porque route-gate, request-auth e per-person provam que seguem fechadas, e entram em `OUTSIDE_API`).
+- Provas: `tsc -b` limpo; oxlint de src limpo; `pnpm i18n:check` ok; ratchets e testes dos arquivos tocados verdes. Vermelho que já existe na base: `lazy-screens.test` "the sign-in and home pages leave the app out" (também na p7c1a). `no-desktop-ratchet` (BRIDGE_READERS) só existe na passo-6g: baixar o número quando as duas se juntarem (A removeu leituras de `window.ogb` em LocalVmWorkspace e MacCuaRecoveryActions, além de `desktopWorkspace`, `androidDevice`, `localControl`). `ogb.d.ts` e as chaves de catálogo (`computer.tab.android`, `computer.twoDesktops*`, `computer.mac.permission.*`, `backup.*`, a maior parte de `vm.workspace.*`; ficam `vm.workspace.youHaveControl` e `alreadyControlled`) vão para 7-C1b e 7-C4. `window.ogb?.desktopViewer`/`screenFrame`/`permOpenSettings("screen")`/`isLinux` em ComputerPanel (linhas ~347, 782, 909, 1392) são 7-C1b. Fora de src: `shared/workspace-backup*.ts`, `server/config.ts:213`, `registry.ts:338`.
+### 7-C1b, leva A (19/12): tela inicial, cloud-work, lugares (só o que dependia de `window.ogb`)
+Critério: a web não muda; sai só o que lia a ponte do desktop. `window.ogb` em `src` (fora `.d.ts` e testes): antes 114 leituras em 57 arquivos, depois 101 em 49.
+**Passo 0 (vermelho).** `use-now.test.ts` e `cloud-look.place-initials.test.ts` falharam por import/export inexistente; `LiveConnectionStrip.test.ts` (reconnecting, offline) passou sem ponte, é a prova web da faixa.
+**Movidos.** `useNow` de cloud-work.ts para `src/lib/use-now.ts`; `placeInitials` de places.ts para `src/lib/cloud-look.ts`.
+**Apagados (um por linha).**
+- src/lib/cloud-work.ts: lia `window.ogb.home.operation`; só havia valor no desktop.
+- src/lib/cloud-work.test.ts: testava o módulo apagado.
+- src/components/ChatErrorBanner.cloud-work.test.ts: caso do aviso calmo "operação da nuvem", só-desktop.
+- src/components/LiveConnectionStrip.cloud-work.test.ts: ramo "working" da faixa, só-desktop.
+- src/components/HomeScreen.tsx, HomeScreen.test.ts, HomeScreen.dom.test.ts: tela inicial da janela do desktop (`ogb.home`).
+- src/cloud-work-preview.tsx e cloud-work-preview.html: prévia só da HomeScreen e do aviso.
+- src/lib/places-together.ts, src/lib/place-chat.ts: lugares juntos (`ogb.placesTogether`); `isPlaceId` segue em shared/place-ids.ts e os componentes importam de lá; `placedWords("files")` no Composer virou `t("together.inPlace.files")` (na web `ownServerName` era sempre null, mesma frase).
+- src/lib/place-chat.dom.test.ts, place-chat-live.test.ts: testes do módulo apagado.
+- src/components/PlaceChatKeeper.tsx (+ uso no App.tsx): só fechava bot aberto no lugar.
+- src/lib/places.ts: `usePlaces`/`windowPlaceName` liam `ogb.workspaces`.
+- src/components/WindowPlaceTitle.tsx e .test.ts: título do lugar na barra; na web era `<span aria-hidden>`, que WindowFrameBar agora escreve direto.
+- src/components/PlaceMark.tsx: só restava no ramo colorido de PlaceBadge (na web `place.color` é sempre null).
+- PlaceSwitch (SettingsNav) e src/components/settings/place-switch.dom.test.ts: menu de lugares do desktop; a div que o envolvia ficou (DOM igual).
+**Convertidos.** `useWindowPlace` consumidores com place=null: FrameBarPinnedPages, SignInPlace (`useRemoteSignInPlace` devolve null), settings-place.ts (nome/kind/color null/named false iguais ao que a web recebia). settings-context.ts: `desktop=false`, `home=here`, `places/organization/environments=false` (campos mantidos para o 7-C2b); `useOtherPlaces` devolve lista vazia constante. store.tsx: `keptPlaceBots` e `placeFrames` saíram (sem uso); live-events.ts: `placeFrames/placeFrame` saíram. main.tsx: "/home" sai de PAGES_WITHOUT_THE_APP (comentários em lazy-screens.test.ts e bench-desktop.ts ajustados). ChatErrorBanner perdeu cloudWork/calm/gone e `data-chat-cloud-work`; LiveConnectionStrip perdeu `useCloudWork` e o ramo "working".
+**Tipos.** desktop-bridge.d.ts: saíram CloudSetupStep, HomeView, HomeBridge, RailPlace, RailAddChoices, RailState, CommandsBetween, BotHome, OwnPlace*, PlaceLink, PlaceBotRow, PlacesTogether*, ArrangedBot, NewBotChoice. ogb.d.ts: saíram `placesTogether`, `home`, `rail`, `cloudAdd` e de `workspaces` tudo menos `tailscalePeers` (RemoteAccessCheck). Ficaram PlaceReach, CloudSwatch/Color, ServerStatus/Install, DesktopNotices*.
+**Mantido.** shared/cloud-operation.{mjs,d.mts,node-test.mjs}: electron/cloud-home.mjs ainda importa (some com o electron/).
+**Testes removidos (nome, porquê).**
+- WindowFrameBar.test.ts: "names the place on screen in its middle..." e as 6 linhas de "names %o as it should": título de lugar via `ogb.workspaces`; "names nothing where main says nothing" virou o caso web ("names nothing in its middle"); "spans the window..." ajustado (a coluna do meio não tem mais `data-window-place`).
+- FrameBarPinnedPages.test.ts: "decides again once main names the place, which arrives after the bar draws": o nome do lugar só chegava pela ponte.
+- DeviceSignIn.server-place.test.ts: "on a server's page, ... offers Copy link" e "on this computer's own page, it shows no Copy link": lugar vinha de `ogb.workspaces`; o caso web fica.
+- EngineSetup.server-place.test.ts: "never offers this computer's terminal on a server's page..." e "tells a server's page, before Google's sign-in starts...": idem.
+- settings/SettingsWindow.test.ts: 3 pessoas do it.each ("a person with only this computer", "This computer's rail, with My Cloud", "My Cloud's rail in the desktop window"); "on My Cloud's page in the window: Devices keeps its name..." e "decides This app's rows and the account's place from one home..." (ramos desktop de `home`/`rail`/`workspaces`); asserções desktop em "keeps the rows a Simple person needs" ("Updates, language, notifications and help.") e em Features ("not Saved in").
+- settings/SettingsWindow.peek.dom.test.ts: "opens an old link to Activity at the top of Data in the desktop app": `ogb.platform` ligava o ramo desktop.
+- settings/pages/DevicesPage.dom.test.ts: expectativa do bloco "other-places" saiu do caso "splits Your devices...".
+- pairing-shortcuts.server.dom.test.ts: describe "the way to another place's phones" (2 casos): OtherPlacesSection só tem lista com a ponte `environments`.
+**Falha prévia (também na base 9dcc1ce49b):** SettingsModal.keys.dom.test.ts "lands on its row, focused" (Advanced false e true).
+
+### 7-C1b, leva B1 (19/12): painel remoto, atualizador, askResetBridge, remoteClient, legacyId, InstallKind, catraca
+Critério: a web não muda; sai só o que lia `window.ogb` (indefinido no navegador) ou era do desktop. `window.ogb` em `src` de produção (fora `.d.ts`, `.test.`, `.e2e.`): antes 101 em 49 arquivos (fim da leva A), depois **76 em 37**; catraca `BRIDGE_READERS` baixada de 118/57 (valor velho) para 76/37 (`e2a0e5fc58`).
+**Commits.** `b7685c9d6a` shared/cloud-operation; `9df81c4e7b` painel remoto; `935fd406d7` atualizador; `6f7c6b4e81` (teste, prova web) + `8dbe556603` askResetBridge; `93e8f8f7b0` remoteClient; `f012ca29ef` legacyId/ImportSettings/WorkspaceBackupSettings; `d2db9a2142` (vermelho) + `45d0888ce4` InstallKind; `e2a0e5fc58` catraca.
+**Grupo 0.** Apagados: shared/cloud-operation.mjs, .d.mts e .node-test.mjs (zero importadores depois do electron/; nenhum tipo em src/types o referenciava).
+**Grupo 1 (apagados/convertidos).**
+- src/components/remote-desktop-panel.tsx, .test.ts, .focus.test.ts: painel só montado pela prévia (nenhum importador de produção; só lia `ogb.desktopViewer`).
+- src/components/lazy-screens.tsx: entrada `RemoteDesktopPanel` (e na lista SCREENS); lazy-screens.test.ts: nome da lista e contagem de pré-carga 29 para 28.
+- src/components/touch-actions.test.ts: linha do remote-desktop-panel.
+- src/lib/remote-desktop.ts: saem `remoteScreenshotSource` e `localVmScreenshotSource` (só o painel e seu teste as liam); ficam isRemoteScreenshotContention, isActiveTurnRefusal, cloudEngineOf, boatCapableEngine.
+- scripts/testing/cloud-preview.tsx: sai o stub `ogb.desktopViewer`, a opção "Remote desktop" e o campo `opened`; cloud-preview.e2e.test.ts: saem os ramos "remote" (loop de join, foco) e `opened`; o painel Computer mantém tudo o que provava.
+- src/components/ComputerPanel.tsx: `viewerOpen`, seu estado e efeito, `desktopViewer.close` no handBack; ComputerPanel.takeover.test.ts: stub `desktopViewer` e as duas asserções `open not called` (as de `window.open` ficam).
+- src/types/ogb.d.ts: `desktopViewer`.
+**Grupo 2 (apagados).**
+- src/lib/updater.ts, updater.test.ts; UpdateBanner.tsx, .test.ts, .updated.test.ts; UpdateIndicator.tsx, .test.ts; AutoUpdatesRow.dom.test.ts; SettingsModal.updates.test.ts (só UpdatesRow); SidebarProfileMenu.update.test.ts e .updates.test.ts (só o updater do desktop). Todos liam `ogb.updater` (na web `useUpdaterState` devolve null e o componente renderiza null).
+- Montagens: App.tsx (UpdateBanner, `sidebarShown`), SidebarFooter (2), SidebarFooterNav, SidebarPhoneBar, SidebarSimpleRail, WindowFrameBar (e a prop `sidebarUpdate`).
+- AppSettingsRows: UpdatesRow, AutoUpdatesRow. settings/pages/AppPages: bloco "Updates" (sob `ctx.desktop`, sempre false). OverviewPage: linha do ServerUpdateRow perde `!window.ogb?.updater`; a linha do BotSandboxRow sob updater sai; `sandboxShown` morreu.
+- SettingsNav: ramo "downloaded" de usePlaceSubLine e useAppSubLine. AppNotices e corner-popup (`cornerPopupWaits` perde o parâmetro `updater`).
+- SidebarProfileMenu: `useUpdateItem`, updatePhase, updateLabel, updateHasButton, `source`/`installMode`, ramo desktop de simpleUpdateTop; `UpdatePhase` vira `ServerUpdatePhase`.
+- AnnouncementsPage/ReleaseRow: `downloadedUpdate`, RestartButton, `onRestart`, `ReleaseContext.updater`. Fica `withDownloadedUpdate` em lib/announcement-history.ts (sem chamador de produção agora; só o teste o usa): **sobra para decidir**.
+- Sidebar.tsx: efeito `onPackageInstall` (o ImportDialog por `setImportUrl` fica).
+- EngineSetup: `serverTerminal`, `openInstallTerminal`, estado "opened", props `actionLabel`/`allowTerminal` de CommandRow, o `<details>` "Prefer a terminal?" do login por código (só aparecia com `serverTerminal`); CliUpdates ajustado. A web só mostra Copiar.
+- ServerUpdateRow/lib/server-update.ts: `appUpdate`/`updateApp`/`appAnswer`/`APP_ANSWER_TEXT`/`otherServer`/`AppUpdateAnswer`, ação "update-app", `app` e `newerVersion`. A linha de atualização do servidor fica (server-update.test, SidebarProfileMenu.server-update.test verdes).
+- devices-preview.tsx: stub `updater` e o parâmetro `updates`. ogb.d.ts: `updater`, `appUpdate`, `openInstallTerminal`, `onPackageInstall`, UpdaterState, AppUpdateAnswer.
+- Testes ajustados: AppNotices.test (mock do updater), FrameBarPinnedPages.test (mock), SidebarFooterNav.test e skill-burger/feature-gate.test (mock do UpdateIndicator), announcements/AnnouncementsPage.test, EngineSetup.{grokBuild,kimi,refresh,}.test (sem `openInstallTerminal` nos stubs), SidebarProfileMenu.test (reescritos updateBusy/updateNoteworthy/simpleUpdateTop para o servidor), server-update.test.
+**Testes removidos (nome, porquê).**
+- WindowFrameBar.test: "shows a download arrow in the accent while an update waits...", "in Simple leaves the update to the sidebar's blue button...", "in Simple keeps the bar's arrow while the sidebar is hidden...", "in Advanced keeps the bar's arrow...", "shows no update button anywhere while there is none..." (UpdateIndicator só existia com updater).
+- Sidebar.header.test: "puts the update button after the Connect apps pill in the foot once an update is downloaded", "stacks Connect apps, the update button and the account at the rail's foot" (idem).
+- SidebarProfileMenu.test: describes "updatePhase" (3) e "updateLabel" (6), casos de updateBusy/updateNoteworthy do updater ("handed-off", "downloading"...), "raises a downloaded or failed app update and a newer server" (virou "raises a newer server release, and nothing else").
+- announcements/AnnouncementsPage.test: "Restart to update shows only on a downloaded update's row...", "a downloaded update the list does not have yet gets a row on top..." (updater do desktop).
+- EngineSetup.kimi.test: "keeps `kimi login` behind Prefer a terminal? in the desktop app's own window"; EngineUpdateNotice.test: "offers the native Terminal action when the desktop bridge supports it".
+- server-update.test: describe "the update row for another server the app shows" (3 casos de `otherServer`, um deles em pt-br; sobra um caso web), "in the desktop app, offers the app's own update once the server is newer..." (virou "never offers an app update"), "compares released versions only" (`newerVersion`).
+**Grupo 3 (`6f7c6b4e81` + `8dbe556603`).** Prova web antes: src/state/reset-ask-http.test.ts (setModel com `resetApprovalToAsk` salva por PATCH HTTP no navegador; passou antes e depois). Saíram `askResetBridge` (desktop.ts), seus dois ramos em ai-switch.ts e store.tsx, o tipo `approvals` de ogb.d.ts e o describe "the bridge that resets a switch's approval to Ask" (desktop.test). ai-switch.test: dois casos "on a paired desktop" viraram casos web (sem stub de `ogb`). `remoteClient` do tipo fica (leitores restantes: onboarding, WelcomeFlow, EngineSetup, reveal-host-path, CallView).
+**Grupo 4 (`93e8f8f7b0`).** ChatView (3 leituras: pin, menus, renomear pelo perfil HTTP), GroupView, RoomHeader, RoomBulletin, `simpleRoomHeader` (room-panel.ts) e RoomFeedView perderam `remoteClient`; na web valia sempre false, então ficam os ramos web (`fade` do GlassBar mantido true). Testes: ChatView.simple-only.test ("keeps a paired remote client's chat menu..." e "keeps a paired remote client's full room header" saíram; o caso web ficou), RoomHeader.test ("keeps today's header on a remote client..."), room-panel.test (casos `remoteClient: true`).
+**Grupo 5 (`f012ca29ef`).** drafts.ts: `legacyId` e os dois blocos de migração. Apagados: ImportSettings.tsx, ImportSettings.test.ts, WorkspaceBackupSettings.tsx (zero importadores de produção). WorkspaceBackupSettings.test.ts virou WorkspaceBackupRecovery.test.ts: saíram os 10 casos da tela de Configurações ("shows two rows...", "exports encrypted state by POST...", "recovers a saved export...", "asks for a fresh export...", "keeps the export dialog open...", "uploads a raw file...", "does not offer a replacement...", "reuploads the selected file..."); ficam os casos de recuperação (WorkspaceBackupRecovery e RestartNotice; `relaunch` é do 7-C2). Ajustados: closed-scale.test, lazy-screens.test, mocks de ImportSettings em SettingsModal.search/keys.
+**Grupo 6.** Vermelho `d2db9a2142`: server/update-install-kinds.test.ts (`INSTALL_KINDS` sem "desktop"; `installKind` nunca o devolve; `updateCommand("desktop")` indefinido). Retirada `45d0888ce4`: server/update-check.ts (`INSTALL_KINDS`, `InstallKind` derivado, ramo `desktop || managed` do checker), server/server-update.ts (ramo do status), src/lib/server-update.ts (tipo, serverCheckPhase, serverUpdateRow, serverUpdateView; chave `sidebar.update.howDesktop` vai ao 7-C4), ServerUpdateRow. Testes ajustados: update-check.test (2 loops só com "managed"), server-update.test (caso `install: "desktop"`), routes/update-check.test (fixtures "managed"), src/lib/server-update.test (4 asserções "desktop"). **"desktop-ssh" FICA:** `installKind()` ainda o produz quando DMZ_INSTALLED_BY=desktop-ssh (quem escrevia a unit era o electron/ apagado; nada no repositório o define). Dúvida para o coordenador: retirar também (a web passaria a ver "npm"/"unknown" nesse servidor, sem comando de atualização igual).
+**Falha prévia:** SettingsModal.keys.dom.test.ts "lands on its row, focused" (também na base).
+**Sobras ao 7-C2/7-C4:** chaves de locale `settings.updates.*` (menos title/check), `sidebar.update.*` do updater, `update.*`, `serverUpdate.app*`, `engineSetup.opened/terminal/terminalOpened/...`; `withDownloadedUpdate` + `pending` de releaseItem; `UsbPhoneTakeover`/`relaunch` no WorkspaceBackupRecovery.
+
+### Achado fora da 14-26 (20/12, exec-passo-6)
+
+`src/components/SettingsModal.keys.dom.test.ts`, caso "lands on its row, focused" (com o modo avançado desligado) falha também na base `9dcc1ce49b` da p7c1a, conferido pela leva A num worktree temporário sobre essa base antes de qualquer mudança do 7-C1b, e de novo na ponta da leva B1; antes, no 6.8, já tinha sido visto falhando na main (campo `fishAudio`). Não é da retirada do desktop e não foi alterado aqui.
+
+`DMZ_INSTALLED_BY=desktop-ssh` em `installKind()` (`server/update-check.ts`) ficou: quem definia essa variável era o `electron/` apagado e nada no repositório a define hoje; retirar o valor muda o que um servidor com essa variável mostra (cairia em `npm` ou `unknown`). Pergunta ao Chefe/usuário. `withDownloadedUpdate` em `announcement-history.ts` ficou sem chamador de produção (só teste): decidir no 7-C6.
+
+### 7-C1b, leva C (19/12): withDownloadedUpdate, launch-marks, tipos da ponte, catraca (e) por `\bogb\b`
+
+Commits: `ea3a371ef9` (anúncios), `ef351acf10` (launch-marks, fish-speech, notification-status), e o da catraca logo depois. Web não muda em nenhum.
+
+- `src/lib/announcement-history.ts`: sai `withDownloadedUpdate` (sem chamador de produção, conferido com `git grep`), o campo `pending` do item de release e o ramo `item.pending` de `releaseCounts`; `releaseItem` perde o parâmetro `at`.
+- `src/lib/announcement-history.test.ts`: sai o caso "a downloaded update the list lacks gets a row on top…"; no caso "raise the dot…" saem as duas últimas linhas (`pending`) e o fim do título.
+- `src/lib/launch-marks.ts` (arquivo inteiro): `startDesktopLaunchMarks` começava com `if (!("ogb" in window) …) return`, então na web era no-op; sem ela `startLaunchMarks`/`pageHostKind` ficavam sem chamador. Apagado, com a chamada e o import em `src/main.tsx`.
+- `src/lib/launch-marks.test.ts` (arquivo inteiro, 4 casos de `startLaunchMarks`/`pageHostKind`): saem junto.
+- `src/lib/fish-speech.ts`: `SpeechBridge` deixa de derivar de `Window["ogb"]` e passa a declarar os cinco métodos (só tipo; nada lia `window.ogb` ali).
+- `src/lib/notification-status.ts`: `DesktopNotificationStatus` e o resultado do teste viram tipos próprios (só tipo). **Sobra:** o ramo `desktop` de `notificationStatus` e os `kind` `check`/`asking` e `system` mac/windows só são alcançáveis por teste (`refreshNotificationStatus` fixa `desktop = null`); remover mexe em `NotificationSettingsRows`/`SimpleHelperIntro`, fica como proposta.
+- `src/lib/friendly-activity.ts`: `"ogb"` ali é o nome de um servidor MCP, não a ponte; fica (e conta na catraca).
+- `src/lib/server-update.ts`: já não menciona `ogb`.
+- `remoteClient`/`localDesktopPage`: nada a apagar; todo leitor restante é do 7-B1 (`onboarding.ts` opção, `WelcomeFlow`, `WelcomeGate`, `welcome-viewer`, `DmzBotWelcome`, `FirstConversationTour`, `corner-popup`) ou do 7-C2 (`reveal-host-path.ts`); EngineSetup e CallView já não leem. A chave `chat.secret.remoteClient` vai ao 7-C4.
+- Catraca (e) em `scripts/testing/no-desktop-ratchet.test.ts`: conta `\bogb\b` em produção fora de comentários de linha, `/** */` e previews; `BRIDGE_READERS` = 91 em 41 arquivos. Antes (mesma métrica na ponta `f75845af2b`): 94 em 44; o `window.ogb` literal era 76 em 37.
+
+Leitores vivos que sobram (fora desta leva), por dono:
+- **7-B1:** `lib/use-devices.ts`, `lib/onboarding.ts`, `WelcomeFlow`, `welcome-viewer`, `AppNotices` (`desktopNotices`/`organization`).
+- **7-C2a (CUA/Android/permissões/desktopWorkspace):** `ComputerPanel`, `MacCuaRecoveryActions`, `MacLocalControl`, `WindowsLocalControl`, `LinuxLocalControl`, `LocalScreenPreview`, `LocalVmWorkspace`, `AndroidDevicePanel`, `OpenSystemSettings`, `WorkspaceBackupRecovery`, `RemoteAccessCheck` (tailscalePeers), `DevicesPage`, `lib/devices.ts`.
+- **7-C2b (pasta, cookies, janela, credenciais etc.):** `ChatMarkdown`, `HtmlFilePreview`, `RevealOriginalMenu`, `reveal-host-path`, `DiagnosticsRow`, `OpenAtLoginRow`, `AppPages`, `AccessSection`, `SkillsSection`, `publish-template`, `HandoffSuggestion`, `CookieImportDialog`, `cookie-import`, `BrowserPanel`, `viewer-pill-host`, `WindowCaptionButtons`, `SavedKeysReset`, `key-save`, `key-catalog` (tipo), `TriggersPage`, `LocalAppsSection`, `SettingsWindow`, `lib/desktop.ts`.
+- **Sem dono, só tipo/nome:** `friendly-activity.ts` (nome de servidor MCP).
+
+Sobra de servidor: `POST /api/diagnostics/launch` (`server/routes/perf-diagnostics.ts`, `server/perf/launch-timings.test.ts`) perdeu o único cliente da página; decidir no 7-C6.
+## 4b.10, critérios 1 e 3 (19/12)
+
+Branch `dev/2026-12-14-26-p4b10`, sobre a main com o #165. Escopo combinado com o Chefe: `server/`, `scripts/`, workflows, `deploy/`, docs vivos, `SECURITY.md`, `.oss-scanner`; `src/` é do 7-B1 (exec-passo-7).
+
+**Commits**
+- `e4ce49a2ba` refactor(servidor): o servidor sobe sem `DMZ_MODE`; a chave `serverError.chat.ownerOrAdmin` vira `serverError.chat.notAllowed` (mesmo texto em en e pt-br; `source-hashes` regravado; `ChatErrorBanner.tsx` só troca o nome da chave).
+- `312e8428a0` test(scripts): a catraca `admin-scope-ratchet` sai e os scripts deixam de citar `DMZ_MODE`.
+- `c7d12ebdd6` ci(deploy): compose, instalador, `update.sh` e `docker.yml` sobem sem `DMZ_MODE` (`deploy/e2e/run.sh` passa a conferir `DMZ_PUBLIC_URL`).
+- `f5984bfdd3` docs(servidor): `SECURITY.md`, `.oss-scanner/threat_model.md` e `docs/verification` sem as variáveis retiradas.
+
+**Vermelho antes:** `scripts/server-installer.test.ts:773` (o compose escrito não pode ter `DMZ_MODE`; esperava 1 linha) e `scripts/docker-image.test.ts:548` (o `docker run` do smoke não leva `-e DMZ_MODE`) falharam; os demais testes alterados (`server-mode.e2e` sem a variável, `dev-server-env`, `fixture-default`, `control-dmz`) já passavam, o que prova que o servidor sobe e atende sem ela (a leitura em `safe-fetch.ts` saiu no #165). Instalações antigas com `DMZ_MODE: server` no compose seguem subindo: `server-mode.test` ("still starts an install whose compose file says DMZ_MODE=server").
+
+**Critério 1** (`git grep -nwE "DMZ_MODE|DESKTOP_MANAGED|DMZ_DEV_TRUST_LOCAL_BROWSER|SERVICE_ALLOW|ownerOrAdmin|LOOPBACK_SCOPES"` fora de `docs/history` e `docs/changes`, `docs/contexts`, `docs/architecture`, `docs/superpowers`, `.superpowers`, `src/`): ficam só a recusa e as provas dela.
+- `server/identity/server-mode.ts:10,13,14`: a recusa (comentário, leitura e mensagem).
+- `server/identity/server-mode.test.ts:14-16,19-22`: aceita `DMZ_MODE=server` das instalações antigas e recusa os outros valores com a mensagem.
+- `server/identity/server-mode.e2e.test.ts:188,190`: o processo real sai com `DMZ_MODE=xyz` e `local`.
+- `server/identity/cli.test.ts:48`: o CLI recusa `DMZ_MODE=local`.
+- `scripts/smoke-packaged-server.mjs:264`: o pacote recusa `DMZ_MODE=local` e cita a variável.
+- `server/bot-box/env.test.ts:52`: classificação de "toda variável `DMZ_` que o servidor conhece": o servidor ainda lê o nome na recusa.
+- `server/dev-server-env.test.ts:24`, `server/testing/fixture-default.test.ts:15`, `scripts/docker-image.test.ts:548`, `scripts/server-installer.test.ts:773`: provas de ausência (o ambiente do dev, a fixture, o `docker run` e o compose não têm a variável).
+- `scripts/testing/desktop-removed-ratchet.test.ts`: o nome `DESKTOP_MANAGED` é escrito em duas partes na expressão da catraca, para não casar com o grep.
+- `src/` (nomes locais `ownerOrAdmin` e testes `*.simple`, 7-B1) fica fora desta medição: medida em separado, são as ocorrências que restam em `src/components` e `src/lib`.
+
+**Critério 3:** `scripts/testing/admin-scope-ratchet.test.ts` apagada (`REMAINING` vazio desde o #166).
+
+**Desvio combinado:** `docs/contexts/*/specs` e `*/plans`, `docs/architecture/decisions`, `docs/superpowers/plans` e `.superpowers/sdd/**` ficam fora do grep: são registro histórico, como `docs/history`.
+
+**Verificação:** `tsc` 0; `oxlint` limpo nos arquivos alterados; `i18n:check` ok; 82 arquivos de teste dos alterados em 4 blocos, todos verdes. `server/bot-wire-privacy.e2e.test.ts` deu timeout de 20 s com a VM em carga 13 (mesmo código) e passou com `--testTimeout=90000`: o CI confirma.
+
 ## 7-B1, `scopes` e `loopback` saem do cliente (19/12, base `p7c1a` `340d64afd3`)
 **Desenho aceito pelo Chefe.** Sem campo novo no fio: o cliente já tem as permissões em `/api/identity/me`; cada leitura de `scopes`/`isOwnerOrAdmin` pergunta a permissão que a rota da tela exige. Permissão por ação nos pontos agregados; enquanto o `/me` não chega, o administrativo usa `=== true` (escondido até saber) e `!== false` só para o que todos veem; ver MAIS com perfil parcial, quando a rota já permite, fica; ver MENOS, ou mostrar o que a rota recusa, para o leitor e vai ao Chefe. Auditoria: o `before` de `session.revoke` leva a lista de permissões no lugar de `scopes` (na hora de tirar o campo do fio). `ownerOrAdmin` sai de `src/` (critério 1 da spec), menos `src/locales/*` e a leitura de `serverError.chat.ownerOrAdmin` em `ChatErrorBanner.tsx:70`, da exec-4b0 no 4b.10. Pareamento, celular e acesso (`phone-pairing`, `phone-status`, `server-access`, `access-list`, partes de celular de `devices.ts`) saem no 7-C2a; `session.ts`, `ApprovalCard`, `cloud-guest`, `team-chats` esperam o 4b.9 (#172).
 
@@ -3210,6 +3344,119 @@ Branch `dev/2026-12-14-26-p5c`, a partir da `main` depois do #166, com a `main` 
 - **`desktop-ssh`** (`b18ff10da3`): sem produtor depois do #171 (`electron/server-install-plan.mjs` saiu; `git grep` achou só update-check, server-update e o teste). Saem o valor de `InstallKind`, o ramo de `DMZ_INSTALLED_BY` em `installKind` e o parâmetro `env` dele, que ficou sem uso. Prova: o caso novo ("a marca não vale nada") falhou antes e passa depois; 58 testes verdes em update-check, server-update, src/lib/server-update e SidebarProfileMenu.server-update; typecheck 0 e oxlint limpo.
 - **Para o CI:** 5 testes de bwrap falham só na VM (na primeira rodada eram 6 vermelhos; o sexto era `src/lib/devices.test.ts`, que corrigi), por `listen EACCES` em porta bloqueada, sem relação com a mudança: 4 em `server/bot-box/command-line-paths.linux.test.ts` e 1 em `server/bot-box/retained-upload.linux.test.ts`. Só o CI os confirma. Suíte inteira não rodada na VM.
 - **Sobra para o 7-C1b (exec-passo-6):** o valor `"desktop"` de `InstallKind` (servidor e `src/lib/server-update.ts`) e seus ramos em `serverUpdateStatus` e na linha de atualização da barra lateral: o servidor nunca é "desktop" depois do 6; remover com o resto do desktop.
+
+## 7-C8, textos das ferramentas sem desktop e telefone (20/12, exec-ferramentas)
+
+Branch `dev/2026-12-14-26-p7-ferramentas`, da `origin/main` (a585fe6b0a). O que o bot lê (descrições e resultados de ferramentas, prompt de credencial) ainda falava de desktop, telefone pareado por QR, "My Cloud" e "Local VM"; o bot repetia isso à pessoa. Tabela aceita pelo Chefe de a a k; a etapa 1 completa está em `orquestracao/p7-ferramentas-etapa1.md`.
+
+| # | arquivo | hoje → proposto | caracteres |
+|---|---|---|---|
+| a | `server/drivers/agents-call.ts` (cartão de credencial) | "The desktop app and a freshly QR-paired mobile app show its secure entry card; older mobile pairings explain how to pair again or finish on the computer." → "The app shows its secure entry card." | 252 → 135 |
+| b | idem (cartão do servidor de saída do e-mail) | "...ready in DmzBot, on the computer and on a freshly QR-paired phone." → "...ready in DmzBot." | 131 → 81 |
+| c | idem (cartão da caixa de e-mail) | idem | 113 → 63 |
+| d | idem (cartão de segredo avulso) | "...in this conversation, in the app and on a QR-paired phone, and the person was notified." → "...in this conversation, and the person was notified." | 94 → 57 |
+| e | `server/drivers/agents-catalog.ts` (`request_credential`) | "in the app or a QR-paired phone" → "in the app" | 64 → 43 |
+| f | `agents-call.ts` (1Password) | "in DmzBot, on their computer or in My Cloud, and" → "in DmzBot, and" | 83 → 49 |
+| g | `agents-call.ts` (`SIGN_IN_PLACES`) | saem `local: "this computer"` e `vm: "the Local VM"` | 48 → 0 |
+| h | `server/system-prompt.ts` (`CREDENTIAL_PROMPT`) | "shows in the desktop app or a freshly QR-paired mobile app" → "shows in the app" | 87 → 45 |
+| i | `agents-catalog.ts` (`vm_exec`) | "Local VM or VPS desktop" (2 vezes) → "VPS desktop" | −24 |
+| j | `server/drivers/chat-mcp-tools.ts` (erro de limite de ferramentas) | "Local VM" → "computer" | 8 → 8 |
+| k | idem ("The Local VM listed no tools") | → "The computer listed no tools" | 28 → 28 |
+
+Soma do que o bot lê: 872 + 24 → 473 (só diminui). Os comentários de `chat-mcp-tools.ts` (`OPTIONAL_BUILT_INS` e o de segurança do `mustHave`) saíram no mesmo commit, por decisão do Chefe.
+
+Provas de que são verdade no servidor:
+- QR: `server/identity/route-permissions.ts:410-412` deixa `/api/auth/pair`, `/api/pair` e `/api/auth/pairing/*` em "off". A exec-4b-par confirmou (pelo 7-C2a) que o pareamento sai do cliente e que a página "Devices" fica só com sessões de celular. Nenhum texto novo cita "paired" nem "Settings → Devices".
+- Cartão: é mensagem da conversa (`server/host/secret-cards.ts:411-413`; login em `server/host/handoff-requests.ts:107-112`), que o web mostra; por isso "in the app".
+- g: `request_sign_in` lê `r.place` de `signInPlace` (`server/index.ts:9822-9826`). Em turno, o valor vem de `recordTurnPlace` (`index.ts:6852`, `8492`), e um bot em "vm"/"local" tem `wants` forçado a "off" (`index.ts:6633-6634`), então só chegam `cloud` ou `browser`. Só dado gravado velho passaria por `parseSurface` (`server/surface.ts:20-22`), e o fallback "the place you work" de `agents-call.ts:586` cobre. `surfaceLabel` e `parseSurface` ficam para quem retira o tipo `Surface`.
+- j e k: o descritor `integrations.localComputer` ainda é o servidor MCP do computador (também o cloud), então "Local VM" estava errado; "computer" tem o mesmo tamanho.
+
+Vermelho antes do código: commit `1a8d31ff13` (só testes). Saída: 12 testes falharam (`agents-proxy.test.ts`: lista de ferramentas, resultado do cartão, vm_exec, 1Password, caixa, servidor de saída, lugares do login, segredo avulso; `chat-mcp-tools.test.ts`: 3 testes de a j e k; `system-prompt.test.ts`: h), 487 passaram. Cada frase a-k tem ao menos um teste novo ou ajustado.
+
+Goldens (regenerados com `UPDATE_AGENTS_CATALOG_GOLDENS=1` em `agents-bridge-wire.test.ts` e `agents-catalog-wire.test.ts`): diff explicado.
+- `bridged.tools-list.json`: só a descrição de `request_credential` (e), −21.
+- `full.tools-list.json`: `request_credential` (e), −21, e `vm_exec` (i), −24.
+- `profiles.json` e `bridged.profiles.json`: só `bytes` e `sha256` por perfil (−21 nos perfis sem `vm_exec`, −45 nos que o têm). Nenhuma outra linha mudou.
+
+Orçamento do turno (`server/turn-prompt-budget.test.ts`): `credential` 895 → 853, e os quatro perfis de conversa `claude:` e `codex:` (direct-chat e setup-chat) caem 42 bytes cada (por h). A base já estava 1,9% acima do medido na `main`; com os −42 passou de 2%, então baixei as quatro linhas ao valor medido (8872 e 11268). Só as medidas de h mudaram, conferido medindo antes e depois (script temporário, apagado).
+
+Verde (pela vaga): `agents-bridge-wire`, `agents-catalog-wire`, `agents-proxy`, `chat-mcp-tools`, `system-prompt`, `turn-prompt-budget`, `sign-in-request.e2e`, `app-settings.e2e` e `scripts/testing/comment-history.test.ts` (9 arquivos, 521 testes); `tc` (typecheck) e `pnpm lint`.
+
+## 4b.11a, comentários do "modo local" (19/12)
+
+Branch `dev/2026-12-14-26-p4b11`, empilhada na p4b10 (#177). Etapa 1 (tabela por arquivo:linha): `orquestracao/4b11-etapa1-comentarios-modo-local.md`. Medição: `git grep -n -i -E "local[ -]mode|modo local" -- server scripts ':!server/index.ts'` sem "local model": 148 linhas; 113 classificadas (fora: 13 do 7-C1b, 1 do ratchet da p7c2a). Classes: (a) morto 57, (b) vivo com texto velho 45, (c) fica 11. Nenhum item muda algo para quem usa.
+
+**11a, só texto:** reescritos sem "local mode" e sem crescer os (b), em 37 arquivos (commit `1c9c99a8be`). Os (c) não mudam; os comentários dos (a) saem junto com o código no 4b.11b. Não tocados de propósito: `server/identity/db.ts:1` e `server/routes/github-sign-in-person.test.ts:67` (cruzam com o p7b1-final), `server/host/team-private.ts:18` (dúvida: fica, a conferir no 7-C7), `chief-notices-dmzbot.test.ts:118` e `prestart-person.test.ts:45` (metade morta do teste: saem no 11b). Mensagem de dev `data-dir.ts:66` e o regex de `scripts/dev-seed.test.ts:49` mudaram juntos.
+
+**Prova:** `tsc` 0, oxlint limpo, `comment-history` e `file-size-ratchet` verdes, e os 19 testes dos arquivos tocados: 21 arquivos, 267 verdes.
+
+**A conferir no 7-C7 (ficam):** `server/host/team-private.ts:18` (o `return null` quando `!filtersThreads`), `server/host/limit-resume-access.ts:32` (`!auth.principal`, só em stubs), `server/browser/backends.test.ts:221` (`browserBox` null), `server/routes/config.ts:155` (só confere `if auth.principal`); `trust-fields.test.ts:43` é do 7-C1b.
+
+**Achado (sem mexer agora):** `server/routes/README.md:14` fala de regras de escopo por caminho; a única que sobra é `dmzbotMayReach`/`DMZBOT_ROUTES`, que só dispara com `session.installation` (`request-auth.ts:498`), e nenhum código de produção define `installation` (só o tipo em `identity/session-record.ts`): `dmzbotMayReach` e `session.installation` parecem mortos. Outro achado: `githubAudience`/`createGithubSignInRoutes` têm ramo `team:false` morto (`index.ts` passa `team: true`).
+
+## 4b.11b, ramos mortos do "modo local" (19/12) — primeira passada, sem `server/index.ts`
+
+Branch `dev/2026-12-14-26-p4b11b` sobre a p4b11 (4b.11a). Regra: só sai o que não obriga a editar `server/index.ts` (espera o p7b1-final) nem os 12 arquivos que cruzam com ele. Prova do caminho vivo: em `index.ts`, `identity` (linha ~666) nunca é null, `personEmail`, `turnPerson` e `access` são sempre passados; o teste do caminho vivo já existia em cada caso ou foi escrito antes (abaixo). Nada muda para quem usa.
+
+**Saiu**
+- `routes/limit-resets.ts`: `turnPerson` e `access` obrigatórios; teste novo do caminho vivo (um membro tem release e continue recusados com 403 e, no GET, vê só o que está retido); fixtures de `limit-reset-requests.test` e `continue-after-limit.test` passam as duas deps.
+- `routes/teams.ts`: `serverPeople` obrigatório (sem `| null`, sem os dois ternários); saiu o teste "in local mode names them by address" (o caminho vivo, nomes por chave de pessoa, já tinha teste).
+- `email/cards.ts` e `routes/email.ts`: `people` obrigatório; saíram o ramo `deps.service`, `profileAddress()` sem `people` e o ramo `adminOnly`; `routes/email.test.ts` reescrito com uma pessoa falsa (recusa `serverError.mailbox.ownOnly`).
+- `host/bot-operate.ts`: `people` obrigatório; `host/internal-turn-gate.ts`: `people` obrigatório, sem `!turns`; saiu o teste "is never judged in local mode" (o ramo vivo já tem testes); `host/automation-authority.test.ts`: saiu "is not recorded in local mode" e o parâmetro de `setup` que só ele usava.
+- Testes e comentários mortos: `mcp-http.test.ts` (o teste "local mode: reaches a server on this machine"), `index-7.test.ts:580` (comentário solto), `cloud-computer-lazy.e2e.test.ts` (`owner` sem `| null`), comentários de `config-permissions.ts`, `skills-for-all-bots.ts`, `host/vault-readers.ts`, `host/session-bearer.ts`, `app-settings/host.ts` e `ask-routing.ts`.
+
+**Fica, por depender de `server/index.ts` (até o p7b1-final entrar)**
+- Opções que `index.ts` ainda passa: `perPerson` (cloud-team-host, github host, prestart-person, voice-access, visibility-host, team-routines, uploads), `team` (vault-readers, ask-routing/team-owners, github sign-in), `enabled` (turn-actor/session-bearer), `recheckMs` (`engine-prestart`, costura de teste), `service`/`profileAddress` de `cardMailbox` e `service` de `createEmailRoutes`, e `identity?.`/`?? null` em `serverPeople`.
+- Ramos mortos que dependem delas: `bot-visibility.ts:2` (`!deps.perPerson` em `visibility-host.ts:32`), `github/git-access.ts`, `github/sign-in.ts` (`team:false`), `host/person-github-host.ts`, `host/prestart-person.ts`, `host/cloud-team-host.ts`, `host/team-routines.ts`, `host/vault-readers.ts`, `host/voice-access.ts`, `host/team-owners.ts`, `host/session-bearer.ts`/`turn-actor.ts` e os testes que só os cobrem (`git-actor.test:49`, `person-github-host.test:64`, `cloud-team-host.test:144`, `session-bearer.test:35`).
+- Chave `serverError.mailbox.adminOnly` (`user-errors.ts`) ficou sem uso: sai junto com as chaves de catálogo na passada seguinte.
+
+**Fica, por cruzar com o p7b1-final:** `bot-access.test:128`, `member-uploads.test:68`, `server-connections.test:49` (+`server-connections.ts`), `team-owners.test:82`, `team-private.test:59`, `visibility-host.test:113`, `routes/bot-access.ts`, `bot-patch.ts`, `bots-create.ts` e seus testes.
+
+**Adiado (decisão do Chefe): egress de `server/browser/egress/policy.ts`.** O ramo `fixedBlocks:false` (`policy.ts:119`, `policy.test.ts:263`) é morto (`registry.ts:110` fixa `true`), mas a remoção toca `policy.ts`, `registry.ts`, `registry.test.ts:103`, `public-site.test.ts:16` e quase todo o `describe("what each host lets a bot's browser reach")` (chaves `desktop`, `localNetwork`, `allowed`, `botPort`, `namesThisMachine` e o host `"desktop"` de `EgressHost`). Isso é a limpeza do host `desktop` do egress, maior que "local mode": precisa de decisão (apagar a ramificação `desktop` inteira ou só `fixedBlocks`).
+
+**Prova:** `tsc` 0, oxlint limpo, 13 arquivos de teste dos tocados + `comment-history` e `file-size-ratchet`: 136 verdes.
+
+**Entrada do 7-C3 (egress do browser; decisão do Chefe, nada mexido no 4b.11b):** `fixedBlocks:false` morto; levaria o host `desktop` do egress (`policy.ts`, `registry.ts`, `registry.test`, `public-site.test`, describe "what each host lets a bot's browser reach").
+- Onde: `server/browser/egress/policy.ts:121` (campo `fixedBlocks?`), `:138` (`released` só com `fixedBlocks`), `:149` (recusa fixa por classe) e, abaixo, o ramo sem `fixedBlocks` (`:150-170`, chaves `localNetwork`, `allowed`, `botPort`, `host === "desktop"`); `EgressHost = "desktop" | "server"` em `:11`; `registry.ts:29` (`host === "desktop"`).
+- Prova de que o ramo não chega em modo servidor: o único produtor de regras em produção é `BrowserEgress.rules()` (`registry.ts:110`) e devolve `fixedBlocks: true` fixo, `localNetwork:false`, `allowed:()=>false`, `botPort:async()=>false`; é a única chamada de `refusalFor` fora de testes (`registry.ts:119`). O `BrowserEgress` só é configurado com `host: "server"` (`server/host/browser.ts:198`; `server/index.ts:2001`). `registry.test.ts:103` já afirma `rules.fixedBlocks === true`. Só testes constroem regras sem `fixedBlocks` (`policy.test.ts:264` e o describe "what each host…" que chama `decide` sem a opção).
+- Divergência já registrada no 7-C3: `chrome/launcher.ts:341` (host Chrome `container`/`desktop`) × `host/browser.ts:144` (`container`/`server`); o egress de segurança exige a prova acima antes de qualquer remoção.
+
+### 7-B1: nove testes do #174 que ainda simulavam o modo local ou a posição do estado (19/12)
+O CI do #174 acusou 9 casos em 6 arquivos de teste. O código dos componentes está certo; eram testes que simulavam o que o 7-B1 tirou, e que eu não tinha rodado por não os ter editado. Corrigidos só nos testes:
+- `BrowserPanel.test`, `PlaceChip.test`, `use-announcements.test`: simulavam o administrador por `/api/auth/session` com `scopes` ou pelo modo local; agora simulam o modo servidor com as permissões (`server.manage` no `BrowserPanel`, todas as administrativas nos outros). O caso "quem não pode instalar" do `BrowserPanel` usa permissões vazias.
+- `per-person-browser.dom.test`: o gerente de perfis do navegador pergunta `server.manage` (a rota `/api/browser-sites/*`), e o teste dava só `connectors.manage`; passou a dar as duas, porque o caso de importar o login pede `connectors.manage`.
+- `AccessSection.test` ("Works on"): o assento da pessoa só é "admin" quando ela tem as 5 permissões de `PLACE_ACTION_PERMISSIONS`; o teste dá as 5.
+- `PluginsPanel.navigation.test`: o teste acha os estados por posição, e o `useCan` já não tem o `useState` do `useOwnerOrAdmin`; `SUGGESTIONS` foi de 28 para 27 (`MCP_SERVERS` continua 24).
+Lição: ao tirar um hook que guarda estado, procurar testes que contam estados por posição e testes que simulam `/api/auth/session` com `scopes`. Os 26 arquivos que ainda têm `scopes: [` passam (336 testes).
+
+## 7-C3, egress: só os bloqueios fixos, sem o host desktop (20/12, Chefe 2)
+
+Branch `dev/2026-12-14-26-p7c3-egress`, da `origin/main` (99b95cb20f). PR próprio, sem esperar o resto do 7-C3, por decisão da Chefe. A análise (etapa 1) está em `orquestracao/7c3-egress-etapa1.md`.
+
+Premissa corrigida: `BrowserEgress.rules()` não era o único produtor de regras. `BOX_EGRESS_RULES` (`server/bot-box/egress-gate.ts`) não tinha `fixedBlocks` e decidia sozinho no self-check da caixa (`self-check.ts`, `boot.ts`). Na caixa do bot, o portão (`fixedBlocks:true`) já fechava antes tudo o que não é público. Nenhuma branch aberta tocava esses arquivos (conferido com git diff contra p7c1a*, p7b1*, p7c1b, p7c2a e p4b11c).
+
+Commits:
+- `1117f0b0e7` (teste): `server/browser/egress/refusal-table.test.ts` fixa o motivo de 32 classes de endereço nas duas regras de produção. Verde na main, 34/34. Com o navegador em `fixedBlocks:false` e `localNetwork:true`, 15 falham (prova de que pega afrouxamento).
+- `35ebeeddde`: `BOX_EGRESS_RULES` com `fixedBlocks:true`. Na coluna box, loopback e os endereços do próprio servidor passam de "dmz" para "this-computer" (7 linhas da tabela e `egress-gate.test`). Nada afrouxa; as sondas do self-check (`box-probe.ts`) só exigem 403.
+- `e81975af75`: saem o host "desktop", o ramo sem bloqueios fixos, os campos que só ele lia (`host`, `ownPort`, `botPort`, `localNetwork`, `allowed`, `fixedBlocks`) e os motivos "dmz" e "rebinding". `EgressRules` fica só com `released`. **As linhas da tabela não mudam**: só o helper deixa de passar `host`, e isso prova a equivalência.
+
+Fica, de propósito: `OwnListeners`, `staticOwnPorts`, as listas de portas e o `processPorts`. A liberação pelo admin (`server/host/internal-addresses.ts`, `forbidden` → "dmz") os usa para nunca liberar uma porta do DmzBot. Tirá-los afrouxaria a liberação; isso corrige o item (a) da etapa 1, e a Chefe aceitou. `staticOwnPorts` perde o parâmetro `host` e inclui sempre as portas de servidor.
+
+Testes e scripts que abriam a fixture em loopback pelas regras do desktop agora liberam só a porta da fixture, como um admin libera um site: `scripts/testing/browser-evidence|browser-fill|browser-script.e2e.test.ts`, `scripts/verify-browser-identity.ts` (`withBotBrowser` recebe `pagePort`) e os casos de `gate.test.ts` (`releasedRules`).
+
+Pendente, decisão do usuário (a Chefe leva): a chave "Browser on your local network" (`server/app-settings/registry-config.ts`, `browserEngine.egress.localNetwork`) e `browserEngine.egress.allow` não têm efeito no navegador, mas `docs/browser-packaging.md`, `docs/self-hosting.md` e `docs/verification/browser-live.md` dizem que têm. O schema, `allowList`, `parseAllowEntry`, o comentário "Desktop: …" do schema e o comentário de `server/host/browser.ts` sobre a chave ficam até a decisão.
+
+Provas (pela vaga):
+- `vitest run server/browser/egress/ server/bot-box/egress-gate.test.ts server/bot-box/broker-fixed-blocks.test.ts server/testing/public-site.test.ts server/host/browser.test.ts server/browser/checklist.e2e.test.ts scripts/verify-browser-identity.test.ts server/host/agent-network.test.ts server/postiz/release.test.ts` (com os testes de internal-addresses): 19 arquivos, 330 testes verdes, 19 pulados sem Chrome;
+- com Chrome (`DMZ_UI_E2E=1 DMZ_BROWSER_SANDBOX=0`): browser-evidence, browser-fill e browser-script e2e, 14 verdes; `hostile-pages.e2e` (`DMZ_TEST_CHROME`), 2 verdes (o terceiro só roda no CI); `checklist.e2e` (`DMZ_CDP_CHROME`), 16 verdes;
+- `tc` 0; `pnpm lint` 0; comment-history, file-size-ratchet e no-desktop-ratchet verdes;
+- `server/bot-box/`: as 5 falhas de bubblewrap (`command-line-paths.linux`, `retained-upload.linux`: timeout ou EACCES) são da VM root e falham igual na base 1117f0b0e7.
+
+### 7-C1b, junção da main com o #173 (e #176)
+
+- `scripts/testing/cloud-preview.tsx` e `cloud-preview.e2e.test.ts`: a volta "remote" do laço do painel saiu junto com o `RemoteDesktopPanel` (leva B1); o laço de entrada/saída por teclado fica só com o painel do computador; `opened` volta ao fixture, que a main passou a usar.
+- `src/components/ComputerPanel.simple.test.ts`: `PHASE_OFFSETS.error` 16 → 15. O teste conta os `useState` do painel por posição; o `viewerOpen` (removido na B1) ficava entre `controlPending` e `error`. Falha que a B1 deixou e que só apareceu rodando o arquivo inteiro `ComputerPanel.*` (125 casos verdes agora).
+- `docs/analytics.md` e `analytics.mdx`: ficam sem a linha `remote_client` (a main a tirou) e com a linha `setup_import_applied` da main resolvida contra a retirada do `ImportSettings`; `ChatErrorBanner.tsx`: a chave `serverError.chat.notAllowed` da main, sem o ramo do cloud-work.
 
 ### 7-C2c: testes prontos e decisões da etapa 1 (20/12)
 Etapa 1 em `/root/.claude/projects/-root-DmzBot/orquestracao/7c2c-etapa1.md`. Decisões do Chefe: (D3) as 3 propriedades `paired_devices`, `phone_paired` e `members` saem do `app_snapshot`, com `docs/analytics.md` e o mdx no mesmo commit; `verify-websocket-feed.ts` sai e a receita `docs/verification/websocket-browser.md` passa a apontar para `server/identity/event-socket.e2e.test.ts`; o 7-C2c entra depois do #174, do 7-C2b e da segunda passada do 4b.11b, nunca em paralelo com ela (`server/index.ts`).

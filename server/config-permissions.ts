@@ -1,6 +1,5 @@
 // Which permission each field of a settings change takes (ADR 0010; spec 2026-12-13-autorizacao). Exhaustive by the type:
-// a field added to the settings schema does not compile until it has an owner here. Server mode only; the local mode's
-// admin scope stands for all of them.
+// a field added to the settings schema does not compile until it has an owner here. Server mode only.
 import type { Permission } from "../shared/identity/permissions.ts";
 import type { ConfigPatch } from "./config.ts";
 import { botFieldsNeedTrust } from "./identity/trust-fields.ts";

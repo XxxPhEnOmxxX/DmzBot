@@ -24,7 +24,7 @@ const SECRET_NAME = /"(?:[A-Z0-9]+_)*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|API
 const PLACEHOLDER = /^dmz-bearer-[a-f0-9]{16}-\d{1,3}$/;
 const MOST = 256;
 
-/** A launch's key: the bot and whose launch it is (the conversation's audience on a server, nothing in local mode). */
+/** A launch's key: the bot and whose launch it is (the conversation's audience). */
 export const launchKey = (botId: string, owner: string): string => `${botId}|${owner}`;
 const KEY = /^[\w-]{1,64}\|(?:[\w:-]{1,208})?$/;
 

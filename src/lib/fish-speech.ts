@@ -6,9 +6,14 @@ import { createScreenWake } from "./screen-wake";
 
 /** `maxMs`: the longest one manual recording runs before it is heard; call turns keep their own cap. */
 type StartOptions = { endpointMs?: number; maxMs?: number };
-export type SpeechBridge = Required<
-  Pick<NonNullable<Window["ogb"]>, "speechStop" | "speechFinish" | "onSpeechTranscript" | "onSpeechEnd">
-> & { speechStart(options?: StartOptions): Promise<void> };
+export type SpeechBridge = {
+  speechStart(options?: StartOptions): Promise<void>;
+  speechStop(): Promise<void>;
+  /** Finish capture and emit the final transcript. */
+  speechFinish(): Promise<void>;
+  onSpeechTranscript(cb: (line: { partial?: boolean; text?: string; error?: string }) => void): () => void;
+  onSpeechEnd(cb: (info: { code: number | null; reason?: string; message?: string }) => void): () => void;
+};
 type Line = Parameters<Parameters<SpeechBridge["onSpeechTranscript"]>[0]>[0];
 type End = Parameters<Parameters<SpeechBridge["onSpeechEnd"]>[0]>[0];
 

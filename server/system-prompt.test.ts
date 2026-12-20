@@ -378,6 +378,8 @@ describe("shared sentences", () => {
     expect(TRIGGER_PROMPT).not.toMatch(/pending|explicitly asks/);
     expect(CREDENTIAL_PROMPT).toContain("secure credential request");
     expect(CREDENTIAL_PROMPT).not.toContain("applied immediately");
+    expect(CREDENTIAL_PROMPT).toContain("The secure card shows in the app; never claim it opened");
+    expect(CREDENTIAL_PROMPT).not.toMatch(/desktop|QR|paired/i);
   });
 });
 

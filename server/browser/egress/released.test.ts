@@ -43,7 +43,7 @@ const resolved = (addresses: string[]) => async () => addresses.map((address) =>
 async function browser(options: { policy?: AgentNetwork; botAllow?: string[]; addresses?: string[] } = {}): Promise<{ gate: number; value: BrowserEgress }> {
   const value = new BrowserEgress();
   value.configure({
-    host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }),
+    config: () => ({}), listeners: new OwnListeners({ env: {}, ...noScans }),
     resolve: resolved(options.addresses ?? ["127.0.0.1"]),
     who: () => ({ bot: "bot-a", person: "p_ana" }),
     agentNetwork: () => source(options.policy ?? { mode: "free", destinations: [] }, options.botAllow),

@@ -117,11 +117,6 @@ const __APP_VERSION__: string;
         state(): Promise<{ status: string; organization?: unknown }>;
         onState(callback: (state: { status: string; organization?: unknown }) => void): () => void;
       };
-      /** This computer's page and My Cloud's own page: the other one's bots in this sidebar (electron/places-together.mjs). */
-      placesTogether?: import("./desktop-bridge").PlacesTogetherBridge;
-      /** Settings on the person's own Cloud: the plan, read only. */
-      /** This computer's page, and My Cloud's own page once it is the person's home: the window onto My Cloud. */
-      home?: import("./desktop-bridge").HomeBridge;
       desktopNotices?: import("./desktop-bridge").DesktopNoticesBridge;
       desktopNotifications?: {
         /** Resolves false when main shows nothing (no system support, or not this window's page): the page shows its own. */
@@ -139,44 +134,12 @@ const __APP_VERSION__: string;
       desktopProfile?: { systemName(): Promise<string | null> };
       desktopAnalytics?: import("./desktop-bridge").DesktopAnalyticsBridge;
       desktopLanguage?: import("./desktop-bridge").DesktopLanguageBridge;
-      /** The window's own rail of places: its page at /rail (a sheet of its own covers the window while open; the skin of
-       * the page beside it comes from main), and the button on the page beside it that hides and shows it. */
-      rail?: {
-        state?(): Promise<{ available: boolean; hidden: boolean }>;
-        /** From the person's click. */
-        setHidden?(hidden: boolean): Promise<{ available: boolean; hidden: boolean }>;
-        /** The page beside the rail, each time its look changes. */
-        showLook?(look: { skin: string; paint: Record<string, string> }): void;
-        /** From the person's click on a page beside the rail: This computer opens, with Settings on that page when one is named. */
-        openComputer?(page?: string): Promise<void>;
-      };
       workspaces?: {
-        /** `color`: a saved server's colour name (its owner chose it while setting the Cloud up); `home`: this window's
-         * home is this Cloud, so there is nothing to switch to; `localPath`: a local workspace's folder, absent for This
-         * computer's own; `profile`: this computer's page is a profile of its own (This Mac), by its id, and
-         * `profileName` its own name when it has one (a workspace added from ＋). */
-        state: () => Promise<{ local: boolean; name: string; origin?: string; color?: string; home?: boolean; role?: string; localPath?: string; profile?: string; profileName?: string }>;
-        /** Back to This computer, from a saved server's sign-in page: only from the person's click. Absent on an older app. */
-        thisComputer?: () => Promise<unknown>;
-        /** The rail's circles, for this app's page and a hosted Cloud's only (empty elsewhere, and with fewer than two
-         * places). Absent on an older app. */
-        places?: () => Promise<import("./desktop-bridge").RailState>;
-        /** Opens a circle main listed, by its id, through main's own switch: only from the person's click. */
-        /** Nothing for a place of the account in use; for another account's, how its switch went. */
-        open?: (id: string) => Promise<{ outcome: "switched" | "moving" | "sign-in" | "gone" | "failed"; email?: string } | undefined>;
-      tailscalePeers?: () => Promise<{
-        tailnet: { name: string | null; magicDnsSuffix: string | null } | null;
-        peers: Array<{ id: string; hostName: string; dnsName: string | null; tailnet: string | null; addresses: string[]; os: string | null; online: boolean; active: boolean }>;
-      }>;
-        /** How many places Settings can switch between; never their names. */
-        settingsPlaces?: () => Promise<number>;
-        /** Main's menu of the person's places at the pointer: the one chosen opens, with Settings on `page`. */
-        settingsMenu?: (page: string) => Promise<void>;
-        /** Main's word that the places or the sign-in changed: read them again. */
-        onChanged?: (callback: () => void) => () => void;
+        tailscalePeers?: () => Promise<{
+          tailnet: { name: string | null; magicDnsSuffix: string | null } | null;
+          peers: Array<{ id: string; hostName: string; dnsName: string | null; tailnet: string | null; addresses: string[]; os: string | null; online: boolean; active: boolean }>;
+        }>;
       };
-      /** Opens the Cloud checkout again, from Home. */
-      cloudAdd?: { reopen(): Promise<boolean> };
       /** Saved servers and the active one (desktop Server menu). Present on
        * the local server's UI; a remote server's page sees a reduced bridge. */
       environments?: {
@@ -244,17 +207,6 @@ const __APP_VERSION__: string;
         wakeState(): Promise<DesktopRoutineWake>;
         keepAwake(enabled: boolean): Promise<DesktopRoutineWake>;
       };
-      /** Local-shell-only bridge for trusted approval-mode transitions. It is
-       * absent on remote server pages and in older desktop builds. */
-      approvals?: {
-        setMode(
-          botId: string,
-          mode: import("../../shared/approval-mode").ApprovalMode,
-          options?: { acknowledgeLocalAuto?: boolean; threadId?: string; threadOnly?: boolean; allThreads?: boolean;
-            refreshPermissions?: boolean;
-            modelSelection?: import("../state/store").ModelSelection; updateBotDefault?: boolean },
-        ): Promise<import("../state/store").Bot>;
-      };
       localControl: {
         status(): Promise<LinuxLocalControlStatus>;
         enable(): Promise<LinuxLocalControlStatus>;
@@ -300,9 +252,6 @@ const __APP_VERSION__: string;
       permOpenSettings(pane: "mic" | "screen" | "speech" | "accessibility"): Promise<void>;
       /** Relaunch the local desktop app through its normal shutdown cleanup. */
       relaunch?(): Promise<boolean>;
-      /** Copies an engine install command and opens a blank terminal. False
-       * when no terminal could be launched; the clipboard still has it. */
-      openInstallTerminal?(command: string): Promise<boolean>;
       /** Writes plain text to the system clipboard; false on failure. Absent on older builds. */
       copyText?(text: string): Promise<boolean>;
       /** Opens an http(s) link in the user's default browser. */
@@ -324,8 +273,6 @@ const __APP_VERSION__: string;
         state(): Promise<{ maximized: boolean }>;
         onMaximizedChanged(cb: (maximized: boolean) => void): () => void;
       };
-      /** Receives a GitHub package URL opened through dmzbot://install. */
-      onPackageInstall?(cb: (url: string) => void): () => void;
       /** Receives a chat link (dmzbot://thread/… or dmzbot://bot/…)
        * opened from outside the app. */
       onChatLink?(cb: (link: string) => void): () => void;
@@ -342,15 +289,6 @@ const __APP_VERSION__: string;
       onOpenAppSettings?(cb: (section?: "organization" | "cloud" | "cloud-settings" | "cloud-add" | "cloud-add-howto" | "phone" | import("../state/store").SettingsPageId) => void): () => void;
       /** Updates the native Dock/taskbar unread indicator. */
       setUnreadCount?(count: number): void;
-      /** Opens a live desktop as a sandboxed window owned by DmzBot. */
-      desktopViewer?: {
-        open(url: string, title: string, contextId: string): Promise<boolean>;
-        /** Closes the live-desktop window, but only when it belongs to this bot. */
-        close(contextId: string): Promise<boolean>;
-        /** The current viewer state, for a panel to initialize from on mount. */
-        currentState(): Promise<{ open: boolean; contextId: string | null }>;
-        onState(cb: (state: { open: boolean; contextId: string | null }) => void): () => void;
-      };
       /** Two Local VM viewers embedded in one app window. URLs are accepted
        * only by main-process validation and never return over this bridge. */
       desktopWorkspace?: {
@@ -413,21 +351,6 @@ const __APP_VERSION__: string;
         value: string,
         options?: { everyClaudeBot?: false },
       ): Promise<ConfigStatus>;
-      /** In-app auto-update (packaged app only; dormant in dev). Updates
-       * download by themselves. On this computer's page and the person's own
-       * Cloud page; any other server's page gets no state. onState fires
-       * with the current state, then on transitions. */
-      updater?: {
-        check(): Promise<void>;
-        /** apply the download: quit-and-install, or copy the command and open
-         * a terminal. On a server's page, only from the person's click. */
-        install(): Promise<void>;
-        /** The person saw the line that the app updated itself: it is not shown again. */
-        seen?(): Promise<void>;
-        /** Settings → Updates: whether the app fetches and installs updates by itself. Answers the new state. */
-        setAutomatic?(on: boolean): Promise<UpdaterState>;
-        onState(cb: (s: UpdaterState) => void): () => void;
-      };
       /** DmzBot, the Chrome extension, signing in through this app, this computer's own page only: `connect(id, code)`
        * allows waiting request `id` once `code` is the one DmzBot shows (the server checks it; a few wrong ones deny it),
        * with grants main gathers from the saved places. Absent in older desktop builds and on any other page. */
@@ -467,11 +390,6 @@ const __APP_VERSION__: string;
         /** `ids`: every saved app's id; launchers of any other app are removed. Absent in older desktop builds. */
         cleanup?(ids: string[]): Promise<string[]>;
       };
-      /** On a server's page from the Server menu: asks for this app's own update, from the person's click. The page
-       * learns only what was done; the app asks in its own dialog before it restarts. Absent in older desktop builds. */
-      appUpdate?: {
-        request(): Promise<AppUpdateAnswer>;
-      };
     };
   }
 }
@@ -487,52 +405,6 @@ export interface LinuxLocalControlStatus {
   session?: "x11" | "wayland" | "headless" | "unknown";
   compositor?: "gnome-mutter" | "hyprland";
   warnings?: Array<{ label: string; status: string; message: string; detail?: string }>;
-}
-
-/** What asking for this app's update from a server's page did (electron/updater.mjs `updateForServerPage`). */
-export type AppUpdateAnswer = "installing" | "later" | "downloading" | "current" | "failed" | "unavailable";
-
-export interface UpdaterState {
-  status:
-    | "idle"
-    | "checking"
-    | "downloading"
-    /** downloaded bytes are being staged by the native macOS updater */
-    | "preparing"
-    | "downloaded"
-    | "installing"
-    /** the command is on the clipboard; the user finishes in a terminal */
-    | "handed-off"
-    | "error"
-    /** this build has no update source: new versions are installed by hand */
-    | "manual";
-  version?: string;
-  /** the release's notes as published (HTML or Markdown), when the feed has them */
-  releaseNotes?: string;
-  percent?: number;
-  message?: string;
-  /** `message` as a code the window words in its own language; absent when main has only the updater's own words */
-  messageCode?: "tls" | "integrity" | "disk" | "permission" | "busy" | "feed" | "network" | "prepareTimeout" | "slowRestart" | "unavailable";
-  /** native work may still be running; recovery requires an app restart */
-  retryable?: boolean;
-  /**
-   * How the download gets applied. "restart" quits and installs in place (an
-   * Ubuntu .deb asks for the password once, installs and reopens);
-   * "handoff" copies the install command and opens a terminal so the user
-   * can finish — rpm/pacman builds, and a .deb where no password prompt
-   * can be shown, use this.
-   */
-  installMode?: "restart" | "handoff";
-  /** hand-off only: the install command, already on the clipboard */
-  command?: string;
-  /** hand-off only: whether a terminal was opened to paste it into */
-  terminalOpened?: boolean;
-  /** downloaded only: the app installs it by itself the next time the person is away and nothing is running */
-  installsByItself?: boolean;
-  /** the version the app updated itself to while the person was away, until they have seen it said */
-  updated?: string;
-  /** false once the person turned automatic updates off: nothing is checked, downloaded or installed until they ask */
-  automatic?: boolean;
 }
 
 export type AndroidUsbDevice = {

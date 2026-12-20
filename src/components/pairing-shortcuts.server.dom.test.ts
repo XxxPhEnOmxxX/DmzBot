@@ -10,7 +10,6 @@ import { setLocale } from "@/lib/i18n";
 import { BotEditorStore, initialState, StoreContext, type Message, type useStore } from "@/state/store";
 import type { Permission } from "../../shared/identity/permissions";
 import { parseWidgetInput, type WidgetRoot } from "../../shared/widget";
-import { OtherPlacesSection } from "./devices/PhoneSections";
 import { OverviewPage } from "./settings/pages/OverviewPage";
 import { fullContext, type SettingsContext } from "./settings/settings-index";
 import { SettingsShellContext, type SettingsShell } from "./settings/settings-shell";
@@ -122,24 +121,6 @@ const shellWith = (ctx: SettingsContext, child: ReactNode) => {
   return createElement(StoreContext.Provider, { value: { state, dispatch: vi.fn() } as never },
     createElement(SettingsShellContext.Provider, { value: shell }, child));
 };
-
-describe("the way to another place's phones", () => {
-  beforeEach(() => {
-    (window as unknown as { ogb: unknown }).ogb = { environments: { switch: vi.fn(), state: async () => ({ activeId: "a",
-      environments: [{ id: "a", name: "Here", kind: "remote" }, { id: "b", name: "Home", kind: "local" }] }) } };
-  });
-  const section = (identityOn: boolean) => shellWith(fullContext({ identity: identityOn }), createElement(OtherPlacesSection, { devices: [] }));
-
-  it("is there in the local mode", async () => {
-    await render(section(false));
-    expect($("[data-other-place='b']")).not.toBeNull();
-  });
-
-  it("is not there in server mode", async () => {
-    await render(section(true));
-    expect($("[data-other-place]")).toBeNull();
-  });
-});
 
 describe("the Overview's Devices row", () => {
   const overview = (ctx: SettingsContext) => shellWith(ctx, createElement(OverviewPage));

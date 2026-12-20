@@ -41,7 +41,6 @@ vi.mock("../DecisionModelSettings", () => ({ DecisionModelSettings: marker("rout
 vi.mock("../ImageGenerationSettings", () => ({ ImageGenerationSettings: marker("images") }));
 vi.mock("../VideoGenerationSettings", () => ({ VideoGenerationSettings: marker("videos") }));
 vi.mock("../CustomDomainSettings", () => ({ CustomDomainSettings: () => null }));
-vi.mock("../WindowPlaceTitle", () => ({ useWindowPlace: () => null, windowPlaceName: () => "This computer" }));
 
 const { SettingsModal } = await import("../SettingsModal");
 
@@ -147,17 +146,6 @@ describe("an Advanced setting found from Simple", () => {
     await vi.waitFor(() => expect(body().textContent).toContain("MARKER:routing;"));
     expect(document.querySelector('[data-settings-peek="routing"]')?.textContent).toContain("Advanced setting");
     expect(body().textContent).not.toContain("MARKER:backup-model;");
-    expect(fx.setAdvancedMode).not.toHaveBeenCalled();
-  });
-
-  it("opens an old link to Activity at the top of Data in the desktop app, where only a browser has Activity", async () => {
-    vi.stubGlobal("ogb", { platform: "darwin" });
-    fx.section = "activity";
-    flushSync(() => root.render(createElement(SettingsModal)));
-    await vi.waitFor(() => expect(body().getAttribute("data-settings-page-body")).toBe("data"));
-    expect(body().querySelector('[data-settings-block="storage"]')).not.toBeNull();
-    expect(body().querySelector('[data-settings-block="activity"]')).toBeNull();
-    expect(header().textContent).toContain("Advanced setting");
     expect(fx.setAdvancedMode).not.toHaveBeenCalled();
   });
 

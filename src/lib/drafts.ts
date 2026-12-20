@@ -651,17 +651,9 @@ export function useComposerChannelMode(id: string): [ChannelMode, (next: SetStat
   return [mode, set];
 }
 
-export function useDraft(id: string, legacyId?: string): [string, (next: string) => void] {
+export function useDraft(id: string): [string, (next: string) => void] {
   const store = getStore();
-  const [text, setText] = useState(() => {
-    const current = getDraft(store, id);
-    if (current || !legacyId) return current;
-    const legacy = getDraft(store, legacyId);
-    if (!legacy) return "";
-    setDraft(store, id, legacy);
-    setDraft(store, legacyId, "");
-    return legacy;
-  });
+  const [text, setText] = useState(() => getDraft(store, id));
   const set = useCallback(
     (next: string) => {
       setText(next);
@@ -683,7 +675,6 @@ export function useDraft(id: string, legacyId?: string): [string, (next: string)
 
 export function useComposerDraft(
   id: string,
-  legacyId?: string,
 ): [
   string,
   (next: string) => void,
@@ -691,16 +682,8 @@ export function useComposerDraft(
   (next: SetStateAction<Attachment[]>) => void,
 ] {
   const store = getStore();
-  const [text, setText] = useDraft(id, legacyId);
-  const [attachments, setAttachmentState] = useState(() => {
-    const current = getDraftAttachments(store, id);
-    if (current.length > 0 || !legacyId) return current;
-    const legacy = getDraftAttachments(store, legacyId);
-    if (legacy.length === 0) return [];
-    setDraftAttachments(store, id, legacy);
-    setDraftAttachments(store, legacyId, []);
-    return legacy;
-  });
+  const [text, setText] = useDraft(id);
+  const [attachments, setAttachmentState] = useState(() => getDraftAttachments(store, id));
   useEffect(() => {
     const unsubscribe = subscribeToDraftRestores(id, (draft) => setAttachmentState(draft.attachments));
     setAttachmentState(getDraftAttachments(store, id));

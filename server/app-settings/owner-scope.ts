@@ -1,6 +1,6 @@
 // Whose app_settings call this is, in server mode (2026-12-17-32). The registry writes through the Settings window's own
 // routes as the computer itself, which may do anything, so what an owner may change is checked here, at the write: when
-// the call is made, and again when its card's Undo is clicked. Local mode never sets a scope.
+// the call is made, and again when its card's Undo is clicked. A turn that is not a person's own request sets no scope.
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { botOwner } from "../../shared/bot-owner.ts";

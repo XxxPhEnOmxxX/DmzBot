@@ -21,8 +21,3 @@ it("in server mode names who sees the imported bots by the key of someone active
   expect(await imported(["ana@acme.test"], here)).toContain("is not someone with an active account here");
   expect(await imported([personKeyOf("gone")], here)).toContain("is not someone with an active account here");
 });
-
-it("in local mode names them by address", async () => {
-  expect(await imported(["ana@acme.test"], null)).not.toMatch(/is not (?:an email|someone)/);
-  expect(await imported([ANA], null)).toContain("is not an email address");
-});

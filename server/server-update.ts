@@ -152,7 +152,7 @@ export function serverUpdateStatus(input: {
 }): ServerUpdateStatus {
   const { install, check, facts, pending, version, now } = input;
   const base = { current: version, available: check?.available === true, ...(check?.latest ? { latest: check.latest } : {}), activeTurns: input.activeTurns };
-  if (install === "desktop" || install === "managed" || check?.manual) return { ...base, mode: "none" };
+  if (install === "managed" || check?.manual) return { ...base, mode: "none" };
   const runner = install === "docker" && facts.writable ? facts.runner : null;
   const run = runOf(pending, facts.last, version, now);
   const retryAt = pending && now - pending.at < REQUEST_GAP_MS ? pending.at + REQUEST_GAP_MS : undefined;

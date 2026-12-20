@@ -24,3 +24,10 @@ export function cloudColorFill(value: unknown): string {
 export function cloudNameShown(typed: string, fallback: string): string {
   return typed.trim().replace(/\s+/g, " ") || fallback;
 }
+
+/** A circle's letters: the first of up to two words, so "Client A" is CA and "Acme" is A. */
+export function placeInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const first = (word: string | undefined) => (word ? Array.from(word)[0] ?? "" : "");
+  return (first(words[0]) + (words.length > 1 ? first(words[1]) : "")).toLocaleUpperCase();
+}

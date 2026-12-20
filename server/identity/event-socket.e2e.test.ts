@@ -1,6 +1,6 @@
 // Who gets the event socket in server mode, and what each person is sent over it: only a signed-in browser of the
 // server's own page, each person the config they may read, on the live frame and on the replay alike (2026-12-14-26:
-// what remote-sessions.test.ts proved with local mode's pairing, now with identity.db's sessions).
+// the event socket's access, proved with identity.db's sessions).
 import { once } from "node:events";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";

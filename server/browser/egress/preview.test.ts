@@ -23,7 +23,7 @@ async function gate(preview: ((session: string, port: number) => Promise<Socket 
   const source: AgentNetworkSource = { policy: () => ({ mode: "free", destinations: [] }), botAllow: () => botAllow, record: () => {} };
   const value = new BrowserEgress();
   value.configure({
-    host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }),
+    config: () => ({}), listeners: new OwnListeners({ env: {}, ...noScans }),
     resolve: async (host) => [{ address: isIP(host) ? host : "127.0.0.1", family: isIP(host) || 4 }],
     who: () => ({ bot: "bot-a", person: null }), agentNetwork: () => source,
     ...(preview ? { preview } : {}),

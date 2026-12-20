@@ -50,11 +50,9 @@ export function useRoomPanelShown({ group, state, simple }: {
   return simple && state.activeView === "chat" && group !== undefined && open === group.id;
 }
 
-// A remote client cannot open desktop panels, so it keeps every control in the header.
-export function simpleRoomHeader({ advanced, remoteClient, group }: {
+export function simpleRoomHeader({ advanced, group }: {
   advanced: boolean;
-  remoteClient: boolean;
   group: Pick<Group, "dm">;
 }): boolean {
-  return !advanced && !remoteClient && !group.dm;
+  return !advanced && !group.dm;
 }

@@ -6,7 +6,6 @@
 // person, no other turn has run since, and a resend would carry all of it; otherwise Retry stays theirs to press.
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
-import { askResetBridge } from "@/lib/desktop";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/api";
 import { currentTaskBot, type Action, type Bot, type Message } from "@/state/store";
@@ -176,7 +175,7 @@ function resendable(waiting: Pending, bot: Bot | undefined): Message | undefined
 
 /** A switch that resets Custom approval to Ask, from a client without the trusted desktop bridge: the server refuses it. */
 export function leavesCustomWithoutBridge(action: SetModel, bot: Bot): boolean {
-  if (!action.resetApprovalToAsk || askResetBridge()) return false;
+  if (!action.resetApprovalToAsk) return false;
   const targets = action.updateBotDefault ? [currentTaskBot(bot, action.threadId), bot] : [currentTaskBot(bot, action.threadId)];
   return targets.some((target) => approvalModeFor(target) === "custom");
 }
@@ -185,10 +184,6 @@ export function leavesCustomWithoutBridge(action: SetModel, bot: Bot): boolean {
 async function saveSwitch(action: SetModel): Promise<unknown> {
   const threadId = action.threadId!;
   const { selection: modelSelection, updateBotDefault, resetApprovalToAsk } = action;
-  const askBridge = resetApprovalToAsk ? askResetBridge() : undefined;
-  if (askBridge) {
-    return askBridge.setMode(action.botId, "ask", { threadId, modelSelection, updateBotDefault: Boolean(updateBotDefault) });
-  }
   const body = { modelSelection, ...(updateBotDefault ? { updateBotDefault: true } : {}), ...(resetApprovalToAsk ? { resetApprovalToAsk: true } : {}) };
   const result = await api(`/api/bots/${action.botId}/tasks/${threadId}`, { method: "PATCH", body: JSON.stringify(body) }) as { bot?: unknown } | null;
   return result?.bot;

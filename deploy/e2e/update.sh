@@ -125,7 +125,6 @@ services:
       DMZ_WEBHOOK_PORT: "8800"
       DMZ_PUBLIC_URL: https://${DOMAIN}
       DMZ_TUNNEL_SOCKET: /run/dmzbot/http.sock
-      DMZ_MODE: server
     healthcheck:
       test: ["CMD-SHELL", "curl -sf --max-time 4 --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{\"ok\":true}'"]
       interval: 30s

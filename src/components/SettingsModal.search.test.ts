@@ -24,7 +24,7 @@ vi.mock("./SidebarProfileMenu", async (importOriginal) => ({ ...await importOrig
 for (const [path, name] of [
   ["./EnginesSettings", "EnginesSettings"], ["./PhoneDevicesSection", "PhoneDevicesSection"],
   ["./LocalComputerSection", "LocalComputerSection"], ["./CloudAccountSettings", "CloudAccountSettings"],
-  ["./ActivitySection", "ActivitySection"], ["./UsageSection", "UsageSection"], ["./ImportSettings", "ImportSettings"],
+  ["./ActivitySection", "ActivitySection"], ["./UsageSection", "UsageSection"],
   ["./CustomDomainSettings", "CustomDomainSettings"], ["./VaultSettings", "VaultSettings"], ["./PlanUsage", "PlanUsageSummary"],
 ] as const) vi.doMock(path, async (importOriginal) => ({ ...await importOriginal<Record<string, unknown>>(), [name]: () => null }));
 

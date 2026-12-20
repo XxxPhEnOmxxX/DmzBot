@@ -16,8 +16,8 @@ const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment
 
 describe("a fixture driven from a real browser", () => {
   it("never trusts this machine's browsers: every request carries a person", () => {
-    expect(childEnv({})).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
-    expect(childEnv({ DMZ_DEV_TRUST_LOCAL_BROWSER: "1" })).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
+    expect(childEnv({})).not.toHaveProperty("DMZ_LOOPBACK_TRUST");
+    expect(childEnv({ DMZ_LOOPBACK_TRUST: "1" })).not.toHaveProperty("DMZ_LOOPBACK_TRUST");
   });
 
   it("boots on the bundled model list, never the one published on main", () => {
@@ -34,9 +34,9 @@ describe("a fixture in server mode", () => {
   const BOX_KEY = "k".repeat(32);
 
   it("is chosen by the launcher, never by the parent shell, and leaves the test box hook to the caller", () => {
-    const server = verificationServerEnvironment({ DMZ_MODE: "local", DMZ_PUBLIC_URL: "https://elsewhere.example.test", DMZ_DEV_TRUST_LOCAL_BROWSER: "1" }, join(tmpdir(), "dmz-fixture-env"), 9100);
-    expect(server).toMatchObject({ DMZ_MODE: "server", DMZ_PUBLIC_URL: "https://dmz.example.test", DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9" });
-    expect(server).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
+    const server = verificationServerEnvironment({ DMZ_PUBLIC_URL: "https://elsewhere.example.test", DMZ_LOOPBACK_TRUST: "1" }, join(tmpdir(), "dmz-fixture-env"), 9100);
+        expect(server).toMatchObject({ DMZ_PUBLIC_URL: "https://dmz.example.test", DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9" });
+    expect(server).not.toHaveProperty("DMZ_LOOPBACK_TRUST");
     expect(server).not.toHaveProperty("DMZ_TEST_BOT_BOX_KEY");
     const boxed = (key: string) => verificationServerEnvironment({ DMZ_TEST_BOT_BOX_KEY: key }, join(tmpdir(), "dmz-fixture-env"), 9100);
     expect(boxed(BOX_KEY).DMZ_TEST_BOT_BOX_KEY).toBe(BOX_KEY);
