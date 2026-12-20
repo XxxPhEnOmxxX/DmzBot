@@ -1854,16 +1854,14 @@ export async function persistBotUpdate(
     throw new Error(t("approvalMode.levelNeedsDesktopApp"));
   }
 
-  const trustedOptions = {
-    ...(applyToAllThreads ? { allThreads: true } : {}),
-  };
+  const trustedOptions = applyToAllThreads ? { allThreads: true } : {};
 
   const rejectCancelledTrustedGrant = async () => {
     if (!signal.aborted) return;
     // IPC cannot cancel a grant already at the embedded server: revoke an aborted Full/Custom grant before reporting cancellation.
     if (approvalMode === "full" || approvalMode === "custom") {
       try {
-        await trustedApprovals.setMode(botId, "ask", { ...(applyToAllThreads ? { allThreads: true } : {}) });
+        await trustedApprovals.setMode(botId, "ask", applyToAllThreads ? { allThreads: true } : {});
       } catch (error) {
         throw new Error(t("approvalMode.revokeFailed", {
           mode: t(approvalMode === "full" ? "approvalMode.full.label" : "approvalMode.custom.name"),
