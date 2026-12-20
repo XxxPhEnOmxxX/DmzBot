@@ -42,5 +42,5 @@ export function cardNotInRoom(card: SettingsCard): string {
 }
 
 export function cardElsewhere(card: SettingsCard): string {
-  return `No card shown: ${card.label} is set in the DmzBot desktop app on the computer itself, in ${card.where}. Tell the user that in one line.`;
+  return `No card shown: ${card.label} is set in DmzBot, in ${card.where}. Tell the user that in one line.`;
 }
