@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { setLocale } from "./i18n";
-import { activityText, noticeText, routineLineText } from "./activity-text";
+import { noticeText, routineLineText } from "./activity-text";
 import { serverErrorText } from "./server-error";
 import { modelOptionLabel } from "./model-label";
 import { localizedCard } from "./widget-text";
-import { CHAT_NOTICE, chatNotice, noticeFailure, noticeLine } from "../../server/chat-notices";
+import { chatNotice, noticeFailure, noticeLine } from "../../server/chat-notices";
 import { recoveredText } from "../../server/automation-reports";
 import "../../server/server-line-packs";
 import { USER_ERROR, userError, userErrorFields } from "../../server/user-errors";
@@ -85,35 +85,11 @@ describe("fixed server words", () => {
     expect(recoveredText("Check", at, "pt-br")).toBe(`Voltou a funcionar: Check terminou com sucesso às ${time}`);
   });
 
-  it("does not leave an English generic teammate inside a translated line", () => {
-    setLocale("pt-br");
-    expect(activityText({ nameCode: "chat.notice.unknownTeammateWorking" }, CHAT_NOTICE["chat.notice.unknownTeammateWorking"]))
-      .toBe("Parou aqui, mas um colega continua trabalhando. Abra para parar esse trabalho também");
-  });
-
   it("words approval prefixes without translating the title", () => {
     const line = noticeLine("chat.notice.approve", { what: "Send the draft" });
     expect(line.text).toBe("Approve: Send the draft");
     setLocale("pt-br");
     expect(noticeText(line.textCode, line.text, line.textParams)).toBe("Aprovar: Send the draft");
-  });
-
-  it("words a generic Chief conflict without gendered fallback params", () => {
-    setLocale("pt-br");
-    const body = userError("serverError.owner.unassignedChiefConflict");
-    expect(serverErrorText(body, body.error)).toBe("Essa pessoa já tem um chefe de gabinete. Remova a coroa de um deles primeiro.");
-    const named = userError("serverError.owner.choose", { team: secret });
-    expect(JSON.stringify(named)).not.toContain(secret);
-    expect(serverErrorText(named, named.error)).not.toContain(secret);
-  });
-
-  it("words a recursive backup link refusal while keeping its path as redacted string data", () => {
-    const body = userError("serverError.backup.recursiveLink", { path: "workspaces/ws/project/loop" });
-    expect(body.error).toBe("Cannot back up a symbolic link to the folder that contains it: workspaces/ws/project/loop");
-    expect(serverErrorText(body, body.error)).toBe(body.error);
-    setLocale("pt-br");
-    expect(serverErrorText(body, body.error)).toBe("Não é possível incluir no backup um link simbólico para a pasta que o contém: workspaces/ws/project/loop");
-    expect(JSON.stringify(userError("serverError.backup.recursiveLink", { path: secret }))).not.toContain(secret);
   });
 
   it("adds a code to the exact account schema refusal without changing its English or status", () => {
@@ -219,7 +195,7 @@ describe("inbox reasons on the brief", () => {
 });
 
 describe("exported goal history", () => {
-  it.each(["constructor", "__proto__", "serverError.owner.choose", "chat.notice.approve", "chat.notice.exportedGoal.fake"])("drops the non-goal code %s before re-export", (textCode) => {
+  it.each(["constructor", "__proto__", "serverError.share.notTeammate", "chat.notice.approve", "chat.notice.exportedGoal.fake"])("drops the non-goal code %s before re-export", (textCode) => {
     expect(restoredGoalWords({ role: "bot", text: "Approve: free text", textCode, textParams: { before: "", content: "free text" } })).toEqual({});
   });
 

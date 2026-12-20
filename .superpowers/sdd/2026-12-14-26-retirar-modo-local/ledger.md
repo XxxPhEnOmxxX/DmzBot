@@ -3770,3 +3770,104 @@ Ele gravava `bot.localVm.keepDesktopRunning`, que só servia para o temporizador
 - **Pin em `vm`/`local`:** `effectivePlace` e `personPin` (`src/lib/place.ts`) leem como `browser`, com o navegador ligado ou não, como `server/surface.ts`. Sem texto novo; o dado salvo fica.
 - **Comparação com o lugar do bot:** `PlaceMark` e a nota do pin no Simples comparam o pin com `pinnedPlace(bot.computer)`; sem isso, bot e conversa salvos em `vm` apareciam como lugares diferentes.
 - **Gates:** typecheck, lint, i18n e prévias 42/0; 3 174 testes dependentes de `place.ts` e as catracas passam; falham só os 3 casos já anotados da main na VM.
+
+## 7-C4, catálogo (20/12, exec-p7c4) — PAUSADA a pedido do usuário
+
+Branch `dev/2026-12-14-26-p7c4`, base origin/main 89adafa047, depois juntada com a origin/main a59c2ea0a7 (#183 entrou). Sem push nem PR.
+
+### Feito, com os commits
+
+| commit | o quê | prova |
+|---|---|---|
+| `bc1221b5a5` | 1426 chaves órfãs (1015 a + 384 a-prefixo-em-teste + 27 b, `chat.secret.remoteClient` incluída) saem de en, pt-br e source-hashes; testes ajustados (everyday-words, own-servers-words, pt-br-voice, words, i18n, language-preference, `DESKTOP_ORPHANS` de places.test.ts sai) | `orph2.mjs` no worktree: a 1015, b 27, c 465, cT 384, d 3, igual à etapa 1 (diferença 0); `grep -F` em todos os arquivos versionados fora de locales e docs: nenhum leitor de produção com a chave exata; hashes só com remoções (4278 linhas) |
+| `a079552728` | `server/user-errors-retired.test.ts`: nenhum código de produção produz as 53 `serverError.*` (literal, template, prefixo, inglês de `refusalText`) | verde antes de apagar; falha com um arquivo temporário que produz os códigos (apagado) |
+| `212d1bda35` | 53 linhas fora de `USER_ERROR`, 53 chaves fora do catálogo; testes que as usavam como massa passam a códigos vivos; casos só delas saem | vitest dos arquivos tocados; tc; lint |
+| `c6393bdca4` | apaga `CompanyModels.tsx`, `EngineLiveCheck.tsx`, `lib/cloud-send.ts`, `lib/cloud-extra.ts` (e testes só deles) e as 18 chaves que só eles liam (`engineCheck.*` 4, `organization.*` 10, `cloudSend.*.unclicked` 2, `cloudAccount.keepHere.unclicked`, `cloudBuy.color.slate`) | `git grep` sem importador; recontagem das órfãs = as 18 |
+| `b5a51a263e` | `until`→`time` de `serverErrorText` sai (sem uso depois de `pair.tooMany`) | server-error.test |
+| junção | `Merge origin/main` (a59c2ea0a7, #183), sem conflito | `generate-locale --check` e tc depois da junção |
+| `d0b97e4651` | 37 linhas de `server/chat-notices.ts` sem produtor + 37 chaves `chat.notice.*` (computer* 8, part.computerTools* 3, phone.* 23, teammateWorking, unknownTeammateWorking, webhookHome) saem; `webhookHome` nos testes vira `goalWaiting` | nenhum literal, template nem inglês em produção (a tabela se citava a si mesma); hashes só com remoções |
+| `1ebac11e55` | parte 2 A e B: `sessionExpired` 77→75 en / 84→83 pt, `roleChanged` 68→59 / 78→60, `browserSessionBearer` 76→73 / 86→85; `needsDesktopApp` e `levelNeedsDesktopApp` falam de `bots.trust`; `flowEnded` x2, `settings.domain.noFallback` e `saved`; saem `browserNotSignedIn` + constante `BROWSER_SIGN_IN` e `settings.domain.serverOnly` (+ a linha de `CustomDomainSettings.tsx`; `supported` é sempre true, `index.ts:685`) | tabela em `orquestracao/7c4-parte2-etapa1.md`; hashes: 9 trocados, 2 removidos, ordem preservada |
+| `68c4d0ff00` | parte 2 D: `scripts/mcp-base-url.ts`: 401 sem Authorization → "DmzBot needs a script token. Set DMZBOT_TOKEN to one (Settings, Your account, Script tokens), as described in docs/mcp-server.md." (129 caracteres; os dois textos antigos tinham 213 e 147). 403 com token passa o texto do servidor | teste dos dois ramos em `server/mcp-server.test.ts` (45 verdes) |
+| `d14f511f51` | `team-file.ts:49` e `team-apply.ts:463`: "custom is set in the web app" | `server/headless` verde |
+| `1d458bf6c1` | parte 2 E: docs (connected-servers, server-plan, security/index, mcp-server, byo-vps, headless-cli, voice-mode, SECURITY.md) | `pnpm --filter @dmzbot/docs types:check` e `lint` verdes |
+
+Contagem final: catálogo 12218 → 10682 chaves (−1536: 1426 + 53 + 18 + 37 + 2), en = pt-br = source-hashes. Provas rodadas no tip: `pnpm typecheck` 0 erros, `pnpm lint` limpo, vitest de `src/locales/`, dos testes dos arquivos tocados, de `server/headless`, `server/request-auth`, `server/cli`, `server/activity`, `server/admin-activity`, `server/server-text-redaction`, `activity-text`, `session`.
+
+### Falta
+
+- Parte 1: os guardas finais que não rodei depois da junção: `scripts/testing/comment-history.test.ts`, `file-size-ratchet`, `scripts/server-locale-plugin.test.ts`, gen-settings-places, `scripts/testing/analytics-docs`, `connected-apps-docs`, `verification-docs` e `src/locales/` inteiro depois dos últimos commits (rodar `src/locales/` com `--maxWorkers=2` pela vaga). Depois: nova junção da origin/main só se a Chefe pedir, e mandar a ponta.
+- Parte 2 C (cartão `other-computers`): SÓ depois do #184 (ainda aberto; ponta 4f481f0). Proposta em `orquestracao/7c4-parte2-etapa1.md` seção C: `SETTINGS_CARD_IDS = ["ai-sign-in"]`, entrada de `cards.ts`, `SettingsCard.tsx:15`, `cards.test.ts`, goldens `full.tools-list.json` e `antigravity-cli.tools-list.json` (UPDATE_AGENTS_CATALOG_GOLDENS=1, `BUDGET_BASELINE` só desce). Descrição da ferramenta 231→134 caracteres. Se o #184 não entrar antes do PR, vai num PR pequeno depois.
+- `routines.runsOn.local`: o ramo roda na web (`routine-display.ts:65-78`, padrão); a Chefe pediu a linha (texto de hoje → novo) antes de escrever se o texto visível citar "este computador" ou o app. NÃO conferi o texto visível ainda.
+
+### Pendências para outras frentes (registro, sem tocar)
+
+- **Leva 4 / exec-passo-6:** `AppPages.tsx:51-52,76-80` (`DiagnosticsRow`, `OpenAtLoginRow`) só montam com `ctx.desktop && !ctx.client`, e `ctx.desktop` é `const desktop = false` (`settings-context.ts:23`). Chaves: `settings.diagnostics.elsewhere`, `settings.openAtLogin.title/subtitle/failed`, `settings.simple.openAtLogin`, `settings.app.diagnostics`. O desenho-7c2b não os cita. `closed-scale.test.ts:25,77` cita `DiagnosticsRow.tsx` e `AppPages.tsx`. `computer.problem.localNeedsApp` e `computer.worksOnHintServer` continuam da leva 4. `approvalMode.customLocalOnly(Dot)` (`approval-mode-options.ts:55`) só roda com identidade que não é servidor: não provado, fica.
+- **7-C2b/7-C2c:** `packages/phone-protocol/src/pairing-code.ts` (`PAIRING_INPUT_PROBLEM_TEXT`, `serverError.pair.emailCode|oldCodeDevices|scriptKey|notACode`, teste `shared/pairing-code.test.ts`) não estava nas 53 e fica; `server/routes/seats.ts` ainda conta "pareados" mas `sessions.list()` devolve `[]` (`session-record.ts:90-114`) e a lista vem de `config.signIn` (`index.ts:625-628`); `server/headless/client.ts:211` testa `/paired session token/`, texto que nada mais emite (código morto inofensivo).
+- **Fora desta mudança:** `docs/localization-pt-br.md` (glossário de "parear/dispositivo pareado") e `apps/docs/.../security/index.mdx:7,15` ("a local owner", "Local computer control") para depois do 7-C4.
+- Achados de `dmzbot pair` e serve: `dmzbot pair` sumiu (`server/cli.test.ts:33`); `dmzbot serve` não imprime link (quem imprime é `deploy/install.sh:1384` e `owner create`).
+
+### 7-C4, retomada (20/12, exec-p7c4): junção, rotinas e a chave do navegador
+
+O item C (cartão `other-computers`) **saiu do 7-C4** e vai no #184 (exec-4b-par): nada dele foi tocado aqui. A linha "Falta: parte 2 C" acima fica sem efeito.
+
+| commit | o quê | prova |
+|---|---|---|
+| `f7f71a7677` | junção com a origin/main 8949432d91 (#183, #174, #185); conflito só no ledger, mantidos os dois lados | tc 0, lint limpo |
+| `0dd4676564` | `routines.runsOn.local` (This computer → {app}; 13→5 en, 15→5 pt no template), `team` (35→27, 36→26), `localHint` (32→30, 48→38), `boatHint` (66→69, 90→85) | teste vermelho (3 falhas) antes, verde depois; só a pessoa vê |
+| `a453d84268` | teste vermelho em `host.test.ts`: não há `desktops.browserLocalNetwork` | `get` respondia 200 |
+| `0d8b8c2c12` | sai a entrada `desktops.browserLocalNetwork`; comentários de `allow` e `localNetwork` em `policy.ts` | o modelo via o item em get/find (449 caracteres, tier safe) e a linha em about; agora 404/nada. Fora dos goldens e do BUDGET_BASELINE; sem chave de catálogo |
+| `773289db9a` | docs: `browser-packaging.md`, `self-hosting.md`, `verification/browser-live.md` apontam para Settings → Security → Released internal addresses (API como alternativa) | o passo do browser-live não foi rodado num navegador |
+| `002cc9d2a9` | `docs/changes/decisions.md#chave-navegador-rede-local` | citação repassada pelo CHEFE |
+
+O bloqueio não mudou: `server/browser/egress/registry.test.ts` ("turns the fixed blocks on...") segue verde com `localNetwork: true` e `allow` gravados. Provas: guardas (comment-history, file-size-ratchet, server-locale-plugin, settings-places, analytics-docs, connected-apps-docs, verification-docs, src/locales): 55 de 56 arquivos, a única falha era o teste do `i18n` com o `localHint` antigo, corrigido no `0dd4676564`; app-settings + browser/egress 341 verdes (3 skip); verification-docs, comment-history e ratchet 8 verdes; tc 0 erros; lint limpo.
+
+**Espera o #184 (fila-163, depois do #186 e do #187):** junção; `cardNotInRoom` (`server/app-settings/cards.ts`, tirar " on the computer itself", teste antes); órfãs novas recontadas (186 depois da junção de hoje, mais as que o #184 e as `attach.*` do #187 soltarem), em commit próprio.
+
+### 7-C4, textos que o modelo lê (20/12, exec-p7c4)
+
+Junção `ed04464627` (origin/main com #184, #187 e #188; locales juntados chave a chave, 10681). Testes vermelhos em `8490caf94c` (9 casos). Caracteres contados com o nome "Kiwi" e o cartão AI sign-in.
+
+| onde | antes → depois | caracteres |
+|---|---|---|
+| `cards.ts` `cardNotInRoom` | "in DmzBot on the computer itself, or…" → "in DmzBot, or…" | trecho 36→13 |
+| `cards.ts` `cardElsewhere` | "is set in the DmzBot desktop app on the computer itself, in …" → "is set in DmzBot, in …" | 132→93 |
+| `registry-bots.ts` `allowed` | "Custom is chosen only in the desktop app" → "Custom: in Settings, needs bots' trust" (`e53393a4b8` e o seguinte; forma do CHEFE) | trecho 40→38 |
+| `registry-bots.ts` recusa do Custom | "…is on Custom approval, which is changed only in the desktop app, in Kiwi's Settings. Tell the user where." → "…is on Custom approval; a person with bots' trust permission changes it in Kiwi's Settings. Tell the user where." | 110→116 (aceito pelo CHEFE) |
+| `routes/app-settings.ts` janela fechada | → "Open DmzBot first; this setting applies in an open page." | 73→56 |
+| `routes/app-settings.ts` id não reportado | → "The open DmzBot page can't change this here." | 102→44 |
+| `appearance.universalPins` help e cartões | → "Pinned bots from every group stay at the top." / "Keep every group's pinned bots on top" / "Let the pinned list collapse" | 51→45, 38→37, 33→28 |
+| `appearance.pinnedPages` help | "…in the window frame's bar while…" → "Simple mode hides them; they show in Advanced mode." | trecho 106→51 |
+| `bots.order` help | sai " and on phones" | 55→41 |
+| registro | saem `appearance.showComputers`, `appearance.windowFrame`, `computer.lending`, `data.keepHere` | helps 61, 92, 133, 118 → 0 |
+| lugares | saem `updates`, `your-computers`, `move` (com a `note` sobre o Cloud de Team) e 4 sinônimos de `layout` | → 0 |
+| `HOW_TO_OPEN` | sai "This computer, " | 89→74 (trecho) |
+
+A §6 dos textos (os erros "packaged desktop app", da exec-4b0) segue a mesma forma do Custom. A retirada da `note` de `move` foi aceita.
+
+Também depois do #189, junto de `sidebar-color`/`startup`: retirar o código morto de `settings-index.ts` (`hereOnly`, ramo `elsewhere`, `SettingsNav`), com teste antes, se não tiver leitor.
+
+Espera o #189: `appearance.sidebarColor` e `general.openAtLogin` com as linhas `sidebar-color` e `startup` do índice (tirar a exceção em `web-words.test.ts` e `places.test.ts`; trocar a amostra `general.openAtLogin` em `host.test.ts`); recontagem e remoção das órfãs (com `attach.*`, `browser.cookieImport.*`, `handoff.importSignIn`, `botSettings.simple.importLogin`). Espera o #190: `githubSignIn.source.cli` e `githubSignIn.cliReason`; `server/index.ts` não foi tocado.
+
+Pendências: `hereOnly` e o ramo `elsewhere` de `settings-index.ts` ficaram sem entrada que os use (código morto, com `SettingsNav`). `src/components/SettingsModal.keys.dom.test.ts` ("lists it by name and section…") é instável já na main: falha também na origin/main 3d0bd77f71, rodado sozinho numa cópia limpa (1 ou 2 dos 2 casos).
+
+### 7-C4, parte final (20/12, exec-p7c4): depois do #189, #190 e #193
+
+Junções `8e7e0f7689` (#189, #190; `cardElsewhere` já tinha saído na main) e `c9133bad89` (#193; na recusa do Custom por bot ficou o texto curto, a recusa nova por conversa ficou como veio).
+
+| o quê | commits | prova |
+|---|---|---|
+| saem `appearance.sidebarColor` e `general.openAtLogin`, as linhas `sidebar-color` e `startup` do índice e as palavras "startup"/"login" da página General; sem exceções em `web-words` e `places` | `f27baae66b` (vermelho), `76c40f1c61` | 3 casos vermelhos antes |
+| sai o código morto da busca: `hereOnly`, `elsewhere`, o bloco "outros lugares" de `SettingsNav` (leitores só em `settings-index`, `SettingsNav`, `SettingsWindow`) | `d3a120acc5` (vermelho), `f4fba99898` | 1 caso vermelho antes |
+| 611 órfãs saem de en, pt-br e source-hashes | `f62e36eb7b` (vermelho), `7443ac9aac` | `orph2.mjs` (a 378, cT 214, b 19) e busca por chave: 0 em código de produção; só listas de `everyday-words`, `pt-br-voice` e `vm-confirm`, ajustadas. Recontagem depois de `c9133bad89`: a 0, cT 0, b 0 |
+| asserções que o `1ebac11e55` e a troca do 401 tinham quebrado fora dos guardas | `57526113e8`, `8303b28296` | `create-configured-bot` passava na main; agora verde |
+
+Linhas tocadas em `src/state/store.test.ts` (vizinho do `store.tsx`, proibido): **107 e 512**, só a string esperada ("packaged desktop…" → "server administrator"). Outras: `create-configured-bot.test.ts:162`, `DeviceSignIn.test.ts:42,46`.
+
+Ficaram, de propósito:
+- `localApps.card.openWindow`: espera o 7-C1d (`98ed911964` não está na origin/main).
+- Da lista `chaves-orfas-7c4.md`: 11 chaves ainda lidas (`botSettings.personAccess.saved`, `activity.what`, `chat.reviewNow`, `identity.audit.period`, `brief.inbox.*`), 3 `chat.cloudGuest.*` e 219 da classe c (lidas por prefixo dinâmico; o método não prova que sejam órfãs).
+
+Provas finais (depois de `c9133bad89`): os sete guardas, `src/locales`, `src/components/settings`, app-settings, rotas e e2e de preferências, `agents-catalog-wire`, `store`, `create-configured-bot`, `session`, `i18n`, `DeviceSignIn`: 1051 verdes, 1 falha (`SettingsModal.keys.dom.test.ts`, instável já na main), 76 de 77 arquivos; locales válidos (10070); lint limpo; tc 0.
+Antes da junção do #193: `src/components` em três partes (7177 casos; 1 falha no `DeviceSignIn`, corrigida; `pdf-viewer.dom.test.ts` não carrega neste worktree, "Denied ID" do Vite para o `pdfjs-dist` atrás do link `node_modules`), `src/state`, `src/identity` e os testes que citavam texto antigo: só o `store.test` falhou, corrigido.
+
+Junção `544a1fdf2f` (origin/main `c333786097`, #192 `retiredPlace`): na recusa do Custom ficou o texto curto; a recusa do "Approve for me" no desktop próprio saiu com a main. Depois dela: recontagem a 0, cT 0, b 0; os sete guardas, `src/locales`, `src/components/settings`, app-settings, rotas e e2e de preferências, `agents-catalog-wire`, `custom-thread-by-chat.e2e`, `src/state`, `src/lib` e `DeviceSignIn`: 5727 verdes e 2 falhas (os dois casos do `SettingsModal.keys.dom.test.ts`), 497 de 499 arquivos; locales válidos (10070); lint limpo; tc 0.

@@ -140,8 +140,8 @@ set it uses the server's `LANG`.
 |---|---|---|
 | Public internet | yes | yes |
 | DmzBot's own ports (loopback and this machine's addresses) | no | no |
-| Other ports on this computer | only servers a bot's own processes opened (Linux), or allowed below; with "Open sites on this server" on, yes, by `localhost`, an address or a name that points at this server's own addresses, not a public name that points at loopback | only servers a bot's own processes opened |
-| Local network: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7 | only what `browserEngine.egress.allow` lists, or all of it with "Open sites on this server" on | no |
+| Other ports on this computer | only an exact address an administrator released (below) | only an exact address an administrator released |
+| Local network: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7 | only an exact address an administrator released (below) | no |
 | Link-local and cloud metadata (169.254/16, fe80::/10, `fd00:ec2::254`, 100.100.100.200) | no | no |
 | 0/8 | no | no |
 | 198.18.0.0/15 (benchmarking range also used by Fake-IP DNS) | no | no |
@@ -159,30 +159,15 @@ on, each gate, and agent-browser's stream
 servers and Chrome DevTools ports. Servers add their HTTPS edge (8080),
 Caddy's admin API (2019) and the ports of fleet workspaces.
 
-"A bot's own processes" means a process in the session of an engine running
-a bot's turns, so a dev server the bot started keeps counting after the shell
-that started it exits. Other platforms than Linux cannot tell, so there only
-allowed destinations are reachable.
-
-A self-hosted server opens more with `config.json`:
-
-```json
-{ "browserEngine": { "egress": { "allow": ["192.168.1.0/24", "10.0.0.5:8080", "127.0.0.1:9000"] } } }
-```
-
-Each entry is an address or CIDR range with an optional `:port` (IPv6 in
-brackets for a port: `[fd12::1]:443`). `localhost` resolves to both loopback
-addresses, so `127.0.0.1:9000` also allows `[::1]:9000` and the other way
-round, on that port only. DmzBot's own ports, metadata and
-link-local addresses stay closed whatever it lists, and DmzBot Cloud and shared
-company workspaces ignore it.
-
-Settings > Computer > "Open sites on this server" (`browserEngine.egress.localNetwork: true`, off by default and
-shown only to the server's owner or an admin; not on a shared company workspace, whose network is the operator's) opens this server's own sites and its local network without listing
-them. DmzBot's own ports, metadata and link-local addresses stay closed, also through a private address such as
-a Docker host's gateway, and a public name that resolves to loopback is still refused. It applies to new connections;
-a page already open keeps the ones it has until it closes them. Refused connections show up in the bot's next browser result:
-the first three by name and the rest as a count (up to 20 per result, each destination and reason once):
+Nothing in `config.json` opens these: `browserEngine.egress.allow` and
+`browserEngine.egress.localNetwork`, if present, are read and ignored. Someone
+with the **Manage the agents' network** permission releases one exact address in
+**Settings → Security → Released internal addresses**, under **Sites for the
+bots' browser** (or with `POST /api/agent-addresses`, `use: "browser"`): no path,
+range or wildcard. Cloud metadata, link-local and reserved addresses, the Docker,
+database and Caddy ports and DmzBot's own ports can never be released. Refused
+connections show up in the bot's next browser result: the first three by name and
+the rest as a count (up to 20 per result, each destination and reason once):
 `The page tried to reach "127.0.0.1:8799" (blocked: DmzBot's own service)`.
 
 `agent_browser_read` reads the page open in the browser. Given an address,

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { routineDateTime, routineRunLabel, routineRunTone, routineRunsOn } from "./routine-display";
-import { setLocale } from "./i18n";
+import { loadLocale, setLocale } from "./i18n";
 import type { RoutineRun } from "./routines";
 
 describe("where a routine runs", () => {
@@ -21,15 +21,24 @@ describe("where a routine runs", () => {
     expect(routineRunsOn({ roomGoal: false, computer: "vm", cloudHome: true }).label).toBe("The Cloud");
   });
 
-  it("on a desktop, a routine starts while DmzBot is open there", () => {
+  it("on a server, a routine starts while DmzBot is running, not on the computer that shows the page", () => {
     expect(routineRunsOn({ roomGoal: false, cloudHome: false })).toEqual({
-      label: "This computer", hint: "Starts while DmzBot is open here.",
+      label: "DmzBot", hint: "Starts while DmzBot is running.",
     });
     expect(routineRunsOn({ roomGoal: false, runOn: "cloud", cloudHome: false })).toEqual({
-      label: "Cloud desktop", hint: "Runs the whole job on the bot's cloud desktop while DmzBot is open.",
+      label: "Cloud desktop", hint: "Runs the whole job on the bot's cloud desktop while DmzBot is running.",
     });
-    expect(routineRunsOn({ roomGoal: false, computer: "vm", cloudHome: false }).label).toBe("This computer");
-    expect(routineRunsOn({ roomGoal: true, cloudHome: false }).label).toBe("This computer, with the whole group");
+    expect(routineRunsOn({ roomGoal: false, computer: "vm", cloudHome: false }).label).toBe("DmzBot");
+    expect(routineRunsOn({ roomGoal: true, cloudHome: false }).label).toBe("DmzBot, with the whole group");
+  });
+
+  it("says the same in Portuguese", async () => {
+    await loadLocale("pt-br");
+    setLocale("pt-br");
+    expect(routineRunsOn({ roomGoal: false, cloudHome: false })).toEqual({ label: "DmzBot", hint: "Inicia enquanto o DmzBot estiver no ar." });
+    expect(routineRunsOn({ roomGoal: false, runOn: "cloud", cloudHome: false }).hint).toBe("Executa o trabalho inteiro no desktop na nuvem do bot enquanto o DmzBot estiver no ar.");
+    expect(routineRunsOn({ roomGoal: true, cloudHome: false }).label).toBe("DmzBot, com o grupo inteiro");
+    setLocale("en");
   });
 
   it("never names Boat or a cloud runner", () => {
