@@ -720,6 +720,18 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect(fx.saved).toEqual([{ browserEngine: { egress: { proxy: "socks5://proxy.example:1080" } } }, { browserEngine: { egress: { proxy: "" } } }]);
   });
 
+  // The gate opens nothing from config.json, so there is no setting that says it does (2026-12-14-26, 7-C4).
+  it("offers no switch for bots' browsers on the local network, and keeps the proxy", async () => {
+    const fx = fixture();
+    const refusal = { status: 404, body: { error: 'No setting with id "desktops.browserLocalNetwork". Use action find first.' } };
+    expect(await fx.host.handle({ action: "get", id: "desktops.browserLocalNetwork" }, fx.turn)).toMatchObject(refusal);
+    expect(await fx.set("desktops.browserLocalNetwork", "true")).toMatchObject(refusal);
+    const found = String((await fx.host.handle({ action: "find", query: "local network" }, fx.turn)).body.text);
+    expect(found).not.toContain("desktops.browserLocalNetwork");
+    expect(String((await fx.host.handle({ action: "find", query: "browser proxy" }, fx.turn)).body.text)).toContain("desktops.browserProxy");
+    expect(fx.saved).toEqual([]);
+  });
+
   it("the browser idle timeout accepts 0 (never) and 1-60 minutes, and rejects out-of-range values", async () => {
     const fx = fixture();
     expect((await fx.set("desktops.browserIdleTimeout", "-1")).status).toBe(400);
