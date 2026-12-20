@@ -15,7 +15,7 @@ const PENDING = ["appearance.sidebarColor", "general.openAtLogin"];
 
 describe("the words of the settings registry", () => {
   it("send nobody to the desktop app", () => {
-    const stale = entries.filter((entry) => !PENDING.includes(entry.id) && /desktop app|window frame|on phones|on the rail/i.test(`${entry.label}\n${entry.help}\n${entry.allowed ?? ""}`));
+    const stale = entries.filter((entry) => !PENDING.includes(entry.id) && /desktop app|window frame|on phones|on the rail/i.test(`${entry.label}\n${entry.help}\n${"allowed" in entry ? String(entry.allowed) : ""}`));
     expect(stale.map((entry) => entry.id)).toEqual([]);
   });
 
