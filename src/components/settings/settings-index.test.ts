@@ -227,12 +227,6 @@ describe("search", () => {
     expect(find("parallel threads", fullContext({ advanced: false }))[0]?.advanced).toBe(true);
   });
 
-  it("lists This computer's rows under On your other places on My Cloud's rail, and never with one place", () => {
-    const move = find("move back", PEOPLE["My Cloud's page in the desktop window"]);
-    expect(move.find((hit) => hit.entry.id === "move")?.elsewhere).toBe(true);
-    expect(find("move back", PEOPLE["My Cloud in a browser (owner)"]).some((hit) => hit.entry.id === "move")).toBe(false);
-  });
-
   it("finds nothing for nonsense, and never a row whose page can't show here", () => {
     expect(find("zzqx")).toEqual([]);
     for (const hit of find("people", PEOPLE["local only"])) expect(hit.entry.page).not.toBe("people");

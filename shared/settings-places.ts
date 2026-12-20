@@ -13,7 +13,7 @@ export interface SettingsPlace {
   note?: string;
 }
 
-export const SETTINGS_HOW_TO_OPEN = "Settings opens from the menu under the person's name at the bottom of the sidebar (or Cmd+, on a Mac, Ctrl+, elsewhere). Its first entry is named after the place (This computer, My Cloud, or the server's name).";
+export const SETTINGS_HOW_TO_OPEN = "Settings opens from the menu under the person's name at the bottom of the sidebar (or Cmd+, on a Mac, Ctrl+, elsewhere). Its first entry is named after the place (My Cloud, or the server's name).";
 
 export const SETTINGS_PLACES = [
   {"id":"page:overview","path":"Settings → (the place's own name, at the top)","words":["overview","place","status","version","domain","address","sidebar"]},
@@ -70,15 +70,12 @@ export const SETTINGS_PLACES = [
   {"id":"bring-in","path":"Settings → Import & export → Bring things in","words":["import","move from","bring"]},
   {"id":"backup-export","path":"Settings → Import & export → Take things out → Export full backup","words":["backup","backups","export","full backup","download"]},
   {"id":"take-out","path":"Settings → Import & export → Take things out","words":["export","backup"]},
-  {"id":"move","path":"Settings → Import & export → Move to My Cloud","words":["keep here","move back","bring back","move to cloud"],"only":"the desktop app, on this computer's own page","note":"it is the switch \"Keep this computer's bots on this computer\", shown only with a My Cloud of the person's own; off, this computer's bots move there. A Team plan's Cloud is a team, not My Cloud: there is no one-step move into it, and this computer's bots stay and keep working here. To bring bots from another app into the team, switch to the team's Cloud and use its Settings → Import & export → Bring things in (From your AI apps). Never suggest Import backup on a team's Cloud: it replaces everything there"},
   {"id":"storage","path":"Settings → Data → Storage","words":["attachments","clear attachments","event log","cleanup","retention"],"advanced":true},
   {"id":"addresses","path":"Settings → Security → Released internal addresses","words":["internal address","internal addresses","internal network","private network","release","intranet","local site","postiz","agents network"],"only":"a server in server mode, where people sign in with their own accounts, for admins"},
   {"id":"members","path":"Settings → People → Members","words":["invite","roles","admins"],"only":"a server in server mode, where people sign in with their own accounts, for admins"},
   {"id":"bot-access","path":"Settings → People → Bot access","words":["who can","share","permissions"],"only":"a server in server mode, where people sign in with their own accounts, for admins"},
   {"id":"account","path":"Settings → Your account","words":["sign in","log in","log out","sign out","email","account","dmzbot cloud","lost phone","lost device","sign out other devices"]},
   {"id":"organization","path":"Settings → Your account → Organization","words":["company","organisation","managed"],"only":"a company's managed DmzBot"},
-  {"id":"updates","path":"Settings → This app → Updates","words":["update","version","check for updates","release","automatic updates","auto update","turn off updates","stop updates"],"only":"the desktop app"},
-  {"id":"your-computers","path":"Settings → This app → Your computers","words":["servers","connect to another computer","connect to a server","environments","switch"],"only":"the desktop app"},
   {"id":"help","path":"Settings → This app → Help","words":["help center","feedback","diagnostics","logs","tour","welcome tour"]},
   {"id":"language","path":"Settings → General → Language","words":["language","translate"],"advanced":true,"simplePath":"Settings → This app → Language"},
   {"id":"send-key","path":"Settings → General → Send messages with","words":["enter","return","shift+enter","new line","keyboard"],"advanced":true},
@@ -93,7 +90,7 @@ export const SETTINGS_PLACES = [
   {"id":"theme","path":"Settings → Appearance → Theme","words":["skin","looks","themes"]},
   {"id":"bubbles","path":"Settings → Appearance → Use the bot's color for my messages","words":["message color","my messages","bubbles"]},
   {"id":"tool-calls","path":"Settings → Appearance → Chat","words":["tool calls","this run","chat width","font","typeface","text size","font size","larger text"]},
-  {"id":"layout","path":"Settings → Appearance → Layout","words":["show your computers","rail","window frame","title bar","threads","tools layout","pinned","circles","universal pins","pinned panels"],"advanced":true},
+  {"id":"layout","path":"Settings → Appearance → Layout","words":["threads","tools layout","pinned","circles","universal pins","pinned panels"],"advanced":true},
   {"id":"skill-burger-switch","path":"Settings → Features → Skill Burger","words":["skill burger","skill burgers","burger","saved runs","workflows"]},
   {"id":"thread-tabs","path":"Settings → Features → Thread tabs","words":["tabs","threads"]},
   {"id":"suggested-replies","path":"Settings → Features → Suggested replies","words":["suggestions","autocomplete","next reply","tab"]},
