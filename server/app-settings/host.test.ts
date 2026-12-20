@@ -609,7 +609,7 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect((await fx.set("bots.name", JSON.stringify({ botId: "ghost", name: "Boo" }))).status).toBe(409);
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "custom" }))).status).toBe(400);
     // One rule for Custom, whoever asks: it is set in Settings, by someone allowed to change bots' trust.
-    expect(String((await fx.host.handle({ action: "get", id: "bots.approvalModes" }, fx.turn)).body.text)).toContain("Custom is set in Settings by a person allowed to change bots' trust");
+    expect(String((await fx.host.handle({ action: "get", id: "bots.approvalModes" }, fx.turn)).body.text)).toContain("(Full access). Custom: in Settings, needs bots' trust");
     (fx.bots[1] as { approvalMode?: string }).approvalMode = "custom";
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "ask" }))).body.error).toBe("Clive is on Custom approval; a person with bots' trust permission changes it in Clive's Settings. Tell the user where.");
     delete (fx.bots[1] as { approvalMode?: string }).approvalMode;
