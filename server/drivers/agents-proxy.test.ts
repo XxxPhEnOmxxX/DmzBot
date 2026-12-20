@@ -7,7 +7,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { childEnv } from "../testing/dmz-env.ts";
 import { ToolResults } from "../tool-results.ts";
 import { waitForExit } from "../testing/cleanup.ts";
-import { fullInputSchema } from "./agents-catalog.ts";
+import { availableTools, fullInputSchema } from "./agents-catalog.ts";
+import { catalogProfileFromEnv } from "./agents-catalog-profile.ts";
 
 const PROXY = join(dirname(fileURLToPath(import.meta.url)), "agents-proxy.ts");
 const TOKEN = "test-comms-token";
@@ -61,6 +62,8 @@ let lastCreateRoomBody: unknown = null;
 let lastManageRoomBody: unknown = null;
 let lastCredentialBody: any = null;
 let lastSignInBody: any = null;
+let credentialAnswer: Record<string, unknown> = { messageId: "msg-key", label: "OpenCode API key" };
+let signInAnswer: Record<string, unknown> = { messageId: "msg-sign-in", site: "example.com", place: "browser" };
 let lastFillBody: any = null;
 let fillAnswer: { ok: boolean; text: string } = { ok: true, text: "Filled the username and the password for alice on example.com." };
 let lastRoutineQuery = "";
@@ -338,7 +341,7 @@ beforeAll(async () => {
       req.on("end", () => {
         lastCredentialBody = JSON.parse(data);
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ messageId: "msg-key", label: "OpenCode API key" }));
+        res.end(JSON.stringify(credentialAnswer));
       });
       return;
     }
@@ -348,7 +351,7 @@ beforeAll(async () => {
       req.on("end", () => {
         lastSignInBody = JSON.parse(data);
         res.writeHead(201, { "content-type": "application/json" });
-        res.end(JSON.stringify({ messageId: "msg-sign-in", site: "example.com", place: "browser" }));
+        res.end(JSON.stringify(signInAnswer));
       });
       return;
     }
@@ -724,7 +727,7 @@ describe("agents-proxy MCP surface", () => {
       expect(tool(name).description, name).not.toMatch(/\b(delegate_bot|ask_bot)\b/);
     }
     const credential = tool("request_credential");
-    expect(credential.description).toContain("on a secure card in the app or a QR-paired phone, never in chat");
+    expect(credential.description).toContain("on a secure card in the app, never in chat");
     expect(credential.description).toContain("onePasswordToken: a 1Password service account token");
     expect(credential.description).toContain("You never see the value");
     expect(Object.keys(credential.inputSchema.properties)).toEqual(["credential_id", "address", "label", "reason", "placeholder", "delivery", "replace"]);
@@ -1213,8 +1216,8 @@ describe("agents-proxy MCP surface", () => {
       reason: "The selected model needs it.",
     });
     expect(res.result.content[0].text).toContain("secure OpenCode API key request");
-    expect(res.result.content[0].text).toContain("freshly QR-paired mobile app show its secure entry card");
-    expect(res.result.content[0].text).toContain("older mobile pairings explain how to pair again");
+    expect(res.result.content[0].text).toContain("The app shows its secure entry card. End this turn");
+    expect(res.result.content[0].text).not.toMatch(/desktop|QR|paired|pair again|the computer/i);
     expect(res.result.content[0].text).toContain("End this turn");
     expect(lastCredentialBody).toEqual({
       fromBotId: "bot-asker",
@@ -1260,10 +1263,52 @@ describe("agents-proxy MCP surface", () => {
     expect(lastFillBody).toEqual({ fromBotId: "bot-asker", fromThreadId: "thread-asker-routine" });
   });
 
+  it("describes vm_exec for the VPS desktop only, since no Local VM exists", () => {
+    const vmExec = availableTools(catalogProfileFromEnv({ DMZ_BOT_ID: "bot-asker" })).find((tool) => tool.name === "vm_exec");
+    expect(vmExec?.description).toContain("Run a shell command inside your own VPS desktop (as the desktop user");
+    expect(vmExec?.description).toContain("Only available on a VPS desktop.");
+    expect(vmExec?.description).not.toContain("Local VM");
+  });
+
+  const NOT_DESKTOP_OR_PHONE = /desktop|QR|paired|phone|My Cloud|on the computer|on their computer/i;
+  const secureCardText = async (answer: Record<string, unknown>, args: Record<string, unknown>) => {
+    credentialAnswer = answer;
+    try { return (await callTool("request_credential", args)).result.content[0].text as string; }
+    finally { credentialAnswer = { messageId: "msg-key", label: "OpenCode API key" }; }
+  };
+
+  it("tells the bot where the 1Password card is without naming a computer or My Cloud", async () => {
+    const text = await secureCardText({ messageId: "msg-key", label: "1Password service account token" }, { credential_id: "onePasswordToken" });
+    expect(text).toContain("the person pastes it into its card in DmzBot, and DmzBot checks it with 1Password");
+    expect(text).not.toMatch(NOT_DESKTOP_OR_PHONE);
+  });
+
+  it("tells the bot where the mailbox card is without naming a computer or a paired phone", async () => {
+    const text = await secureCardText({ messageId: "msg-mail" }, { credential_id: "email", address: "a@example.com" });
+    expect(text).toMatch(/^A secure card for the mailbox is ready in DmzBot\. End this turn now/u);
+    expect(text).not.toMatch(NOT_DESKTOP_OR_PHONE);
+  });
+
+  it("tells the bot where the outgoing-server card is without naming a computer or a paired phone", async () => {
+    const text = await secureCardText({ messageId: "msg-mail", outgoing: true }, { credential_id: "email", address: "a@example.com" });
+    expect(text).toMatch(/^A secure card for the mailbox's outgoing server is ready in DmzBot\. End this turn now/u);
+    expect(text).not.toMatch(NOT_DESKTOP_OR_PHONE);
+  });
+
+  it("names only places that exist when it says where the person was asked to sign in", async () => {
+    try {
+      for (const [place, where] of [["browser", "your built-in browser"], ["cloud", "the cloud computer"], ["local", "the place you work"], ["vm", "the place you work"]] as const) {
+        signInAnswer = { messageId: "msg-sign-in", site: "example.com", place };
+        const text = (await callTool("request_sign_in", { site: "example.com" })).result.content[0].text;
+        expect(text, place).toContain(`sign in to example.com on ${where}.`);
+      }
+    } finally { signInAnswer = { messageId: "msg-sign-in", site: "example.com", place: "browser" }; }
+  });
+
   it("asks for any other secret by its name, reason and delivery, never its value", async () => {
     const res = await callTool("request_credential", { label: "Stripe secret key", reason: "To create test charges.", placeholder: "sk_test_…", delivery: "file" });
     expect(res.result.isError).toBeFalsy();
-    expect(res.result.content[0].text).toMatch(/^A secure card for OpenCode API key is now in this conversation, in the app and on a QR-paired phone, and the person was notified\. If they can't find it, tell them it is in this conversation, and the notification opens it\. End this turn now/u);
+    expect(res.result.content[0].text).toMatch(/^A secure card for OpenCode API key is now in this conversation, and the person was notified\. If they can't find it, tell them it is in this conversation, and the notification opens it\. End this turn now/u);
     expect(lastCredentialBody).toEqual({
       fromBotId: "bot-asker",
       fromThreadId: "thread-asker-routine",

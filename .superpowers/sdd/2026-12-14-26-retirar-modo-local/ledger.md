@@ -2777,6 +2777,43 @@ Branch `dev/2026-12-14-26-p5c`, a partir da `main` depois do #166, com a `main` 
 - **Para o CI:** 5 testes de bwrap falham só na VM (na primeira rodada eram 6 vermelhos; o sexto era `src/lib/devices.test.ts`, que corrigi), por `listen EACCES` em porta bloqueada, sem relação com a mudança: 4 em `server/bot-box/command-line-paths.linux.test.ts` e 1 em `server/bot-box/retained-upload.linux.test.ts`. Só o CI os confirma. Suíte inteira não rodada na VM.
 - **Sobra para o 7-C1b (exec-passo-6):** o valor `"desktop"` de `InstallKind` (servidor e `src/lib/server-update.ts`) e seus ramos em `serverUpdateStatus` e na linha de atualização da barra lateral: o servidor nunca é "desktop" depois do 6; remover com o resto do desktop.
 
+## 7-C8, textos das ferramentas sem desktop e telefone (20/12, exec-ferramentas)
+
+Branch `dev/2026-12-14-26-p7-ferramentas`, da `origin/main` (a585fe6b0a). O que o bot lê (descrições e resultados de ferramentas, prompt de credencial) ainda falava de desktop, telefone pareado por QR, "My Cloud" e "Local VM"; o bot repetia isso à pessoa. Tabela aceita pelo Chefe de a a k; a etapa 1 completa está em `orquestracao/p7-ferramentas-etapa1.md`.
+
+| # | arquivo | hoje → proposto | caracteres |
+|---|---|---|---|
+| a | `server/drivers/agents-call.ts` (cartão de credencial) | "The desktop app and a freshly QR-paired mobile app show its secure entry card; older mobile pairings explain how to pair again or finish on the computer." → "The app shows its secure entry card." | 252 → 135 |
+| b | idem (cartão do servidor de saída do e-mail) | "...ready in DmzBot, on the computer and on a freshly QR-paired phone." → "...ready in DmzBot." | 131 → 81 |
+| c | idem (cartão da caixa de e-mail) | idem | 113 → 63 |
+| d | idem (cartão de segredo avulso) | "...in this conversation, in the app and on a QR-paired phone, and the person was notified." → "...in this conversation, and the person was notified." | 94 → 57 |
+| e | `server/drivers/agents-catalog.ts` (`request_credential`) | "in the app or a QR-paired phone" → "in the app" | 64 → 43 |
+| f | `agents-call.ts` (1Password) | "in DmzBot, on their computer or in My Cloud, and" → "in DmzBot, and" | 83 → 49 |
+| g | `agents-call.ts` (`SIGN_IN_PLACES`) | saem `local: "this computer"` e `vm: "the Local VM"` | 48 → 0 |
+| h | `server/system-prompt.ts` (`CREDENTIAL_PROMPT`) | "shows in the desktop app or a freshly QR-paired mobile app" → "shows in the app" | 87 → 45 |
+| i | `agents-catalog.ts` (`vm_exec`) | "Local VM or VPS desktop" (2 vezes) → "VPS desktop" | −24 |
+| j | `server/drivers/chat-mcp-tools.ts` (erro de limite de ferramentas) | "Local VM" → "computer" | 8 → 8 |
+| k | idem ("The Local VM listed no tools") | → "The computer listed no tools" | 28 → 28 |
+
+Soma do que o bot lê: 872 + 24 → 473 (só diminui). Os comentários de `chat-mcp-tools.ts` (`OPTIONAL_BUILT_INS` e o de segurança do `mustHave`) saíram no mesmo commit, por decisão do Chefe.
+
+Provas de que são verdade no servidor:
+- QR: `server/identity/route-permissions.ts:410-412` deixa `/api/auth/pair`, `/api/pair` e `/api/auth/pairing/*` em "off". A exec-4b-par confirmou (pelo 7-C2a) que o pareamento sai do cliente e que a página "Devices" fica só com sessões de celular. Nenhum texto novo cita "paired" nem "Settings → Devices".
+- Cartão: é mensagem da conversa (`server/host/secret-cards.ts:411-413`; login em `server/host/handoff-requests.ts:107-112`), que o web mostra; por isso "in the app".
+- g: `request_sign_in` lê `r.place` de `signInPlace` (`server/index.ts:9822-9826`). Em turno, o valor vem de `recordTurnPlace` (`index.ts:6852`, `8492`), e um bot em "vm"/"local" tem `wants` forçado a "off" (`index.ts:6633-6634`), então só chegam `cloud` ou `browser`. Só dado gravado velho passaria por `parseSurface` (`server/surface.ts:20-22`), e o fallback "the place you work" de `agents-call.ts:586` cobre. `surfaceLabel` e `parseSurface` ficam para quem retira o tipo `Surface`.
+- j e k: o descritor `integrations.localComputer` ainda é o servidor MCP do computador (também o cloud), então "Local VM" estava errado; "computer" tem o mesmo tamanho.
+
+Vermelho antes do código: commit `1a8d31ff13` (só testes). Saída: 12 testes falharam (`agents-proxy.test.ts`: lista de ferramentas, resultado do cartão, vm_exec, 1Password, caixa, servidor de saída, lugares do login, segredo avulso; `chat-mcp-tools.test.ts`: 3 testes de a j e k; `system-prompt.test.ts`: h), 487 passaram. Cada frase a-k tem ao menos um teste novo ou ajustado.
+
+Goldens (regenerados com `UPDATE_AGENTS_CATALOG_GOLDENS=1` em `agents-bridge-wire.test.ts` e `agents-catalog-wire.test.ts`): diff explicado.
+- `bridged.tools-list.json`: só a descrição de `request_credential` (e), −21.
+- `full.tools-list.json`: `request_credential` (e), −21, e `vm_exec` (i), −24.
+- `profiles.json` e `bridged.profiles.json`: só `bytes` e `sha256` por perfil (−21 nos perfis sem `vm_exec`, −45 nos que o têm). Nenhuma outra linha mudou.
+
+Orçamento do turno (`server/turn-prompt-budget.test.ts`): `credential` 895 → 853, e os quatro perfis de conversa `claude:` e `codex:` (direct-chat e setup-chat) caem 42 bytes cada (por h). A base já estava 1,9% acima do medido na `main`; com os −42 passou de 2%, então baixei as quatro linhas ao valor medido (8872 e 11268). Só as medidas de h mudaram, conferido medindo antes e depois (script temporário, apagado).
+
+Verde (pela vaga): `agents-bridge-wire`, `agents-catalog-wire`, `agents-proxy`, `chat-mcp-tools`, `system-prompt`, `turn-prompt-budget`, `sign-in-request.e2e`, `app-settings.e2e` e `scripts/testing/comment-history.test.ts` (9 arquivos, 521 testes); `tc` (typecheck) e `pnpm lint`.
+
 ## 4b.11a, comentários do "modo local" (19/12)
 
 Branch `dev/2026-12-14-26-p4b11`, empilhada na p4b10 (#177). Etapa 1 (tabela por arquivo:linha): `orquestracao/4b11-etapa1-comentarios-modo-local.md`. Medição: `git grep -n -i -E "local[ -]mode|modo local" -- server scripts ':!server/index.ts'` sem "local model": 148 linhas; 113 classificadas (fora: 13 do 7-C1b, 1 do ratchet da p7c2a). Classes: (a) morto 57, (b) vivo com texto velho 45, (c) fica 11. Nenhum item muda algo para quem usa.
