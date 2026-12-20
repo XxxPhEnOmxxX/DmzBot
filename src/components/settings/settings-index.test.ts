@@ -229,6 +229,12 @@ describe("search", () => {
     expect(find("parallel threads", fullContext({ advanced: false }))[0]?.advanced).toBe(true);
   });
 
+  it("lists no row under another place: a search result is a row of this page", () => {
+    const hits = find("language", PEOPLE["My Cloud's page in the desktop window"]);
+    expect(hits.length).toBeGreaterThan(0);
+    for (const hit of hits) expect(hit).not.toHaveProperty("elsewhere");
+  });
+
   it("finds nothing for nonsense, and never a row whose page can't show here", () => {
     expect(find("zzqx")).toEqual([]);
     for (const hit of find("people", PEOPLE["local only"])) expect(hit.entry.page).not.toBe("people");
