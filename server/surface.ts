@@ -52,6 +52,12 @@ export function effectivePlace<T>(saved: T, browserOn: boolean): Exclude<T, "vm"
   return saved === "vm" || saved === "local" ? (browserOn ? "browser" : "off") : saved as Exclude<T, "vm" | "local">;
 }
 
+/** Whether a conversation is Off. The person's Off beats any pin; a saved place that only reads as Off (`vm` or `local`
+ * with no browser) does not take a conversation's pinned computer away. */
+export function isOffPlace(saved: unknown, pinned: unknown, browserOn: boolean): boolean {
+  return saved === "off" || effectivePlace(pinned || saved, browserOn) === "off";
+}
+
 /** One computer per turn, with the built-in browser beside it whenever the browser is on, so one task can use a website
  * and a desktop app at once. A person's pin beats the bot's default (only Off overrides it), an Auto pin yields to a Works on change, and a pin the turn cannot honour is reported, never swapped. */
 export function resolveSurface(input: {
@@ -67,8 +73,10 @@ export function resolveSurface(input: {
 function placeOf(input: { destination: Destination; pinnedSurface?: Surface | null; browserOn: boolean }): SurfacePlan {
   const { browserOn } = input;
   const destination = effectivePlace(input.destination, browserOn);
-  const pin = effectivePlace(input.pinnedSurface ?? null, browserOn);
-  if (destination === "off" || pin === "off") {
+  const read = effectivePlace(input.pinnedSurface ?? null, browserOn);
+  // An Off pin was answered above.
+  const pin = read === "off" ? null : read;
+  if (isOffPlace(input.destination, input.pinnedSurface, browserOn)) {
     return { computer: "off", browser: false, pinned: null, note: OFF_NOTE };
   }
   if (pin === "browser") {

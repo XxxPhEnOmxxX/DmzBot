@@ -7,7 +7,7 @@ import {
   computerSelectionPrompt,
   computerSkippedNote,
   computerToolsRefusal,
-  effectivePlace,
+  effectivePlace, isOffPlace,
   handoffUsesOwnCloud,
   isHandedWork,
   namesHostPath,
@@ -471,6 +471,14 @@ describe("a bot saved on a place no server has", () => {
   it.each(["vm", "local"] as const)("reads a saved %s as the built-in browser when that is on, and as Off when not", (saved) => {
     expect(effectivePlace(saved, true)).toBe("browser");
     expect(effectivePlace(saved, false)).toBe("off");
+  });
+
+  it.each(["vm", "local"] as const)("keeps a conversation pinned to the cloud on a bot saved on %s, browser off: only the person's Off beats a pin", (saved) => {
+    expect(resolveSurface({ destination: saved, pinnedSurface: "cloud", browserOn: false })).toMatchObject({ computer: "cloud", pinned: "cloud", note: "" });
+    expect(isOffPlace(saved, "cloud", false)).toBe(false);
+    expect(isOffPlace(saved, undefined, false)).toBe(true);
+    expect(isOffPlace("off", "cloud", false)).toBe(true);
+    expect(isOffPlace("cloud", saved, false)).toBe(true);
   });
 
   it("leaves every other saved place as it is", () => {
