@@ -3699,6 +3699,12 @@ Branch `dev/2026-12-14-26-p7c1b5` (base 368da75af6). Commits: `1b0b1ee65b` (App 
 
 **Fica:** `window.ogb` no tipo `ogb.d.ts` com o que ainda está declarado e nas prévias/testes que o simulam; token `--color-frame` e `var(--rail-beside)` (sem quem o defina na web).
 
+## Cartões de Ajustes (20/12; branch `dev/2026-12-14-26-p4b11e`, depois do #184)
+
+Desde o #184, o servidor oferece o único cartão (`ai-sign-in`) e nunca sabe se um ajuste está ligado. Saíram `cardElsewhere` (a resposta que mandava ao app desktop), a dependência `cards` de `app-settings/host.ts` (constante nos dois membros), o ramo de cartão que não é ação em `cardShownStatus` e a marca `action`. O caminho vivo segue provado por `cards.test.ts` (a linha do cartão e o texto fixo que o bot recebe, sem mudança). `cardNotInRoom` fica como está.
+- 7-C2c, cliente (20/12): o `app_snapshot` perde `paired_devices`, `phone_paired` e `members` (documentos no mesmo commit) e a página de dispositivos deixa de ler `GET /api/auth/sessions`; saem o leitor, o `Remover` e o acesso e o e-mail da ficha. 10 chaves sem leitor vão para o 7-C4. Ficou sem produtor, fora deste corte: o grupo de telefones (e a entrada de busca `paired`) e o ponto verde de telefone conectado.
+- 7-C2c, decisão A (20/12): saem o grupo "Phones", a entrada de busca `paired` e o ponto verde de telefone, sem produtor desde o 7-C2b. Busca, antes → depois: "phone", "phones" e "mobile" traziam a página Devices aberta no bloco de telefones e a linha "Phones and tablets"; agora trazem só a página Devices, no topo. Os links antigos `phone`, `companion` e `remote` abrem Devices. `shared/settings-places.ts` (lugares que os bots citam) perde a linha `paired`; o resto da busca não muda. `SettingsModal.keys.dom.test.ts` falha 2 casos também na main 3d0bd77f71 limpa (não é deste corte).
+
 ## 4b.11b, segunda passada, e a cadeia do launch (20/12; branch `dev/2026-12-14-26-p4b11c`, com a main `93ddff7d7b` junta)
 
 **Cadeia do launch.** Saíram `POST /api/diagnostics/launch`, `launch-timings.ts`, `launch-report.ts`, a chave `launches` do health e as linhas "App launches" (na web já nasciam vazias), `launchSettled`/`launchServerPart`, a entrada de disco e a linha da rota na catraca `late-body`.
@@ -3737,3 +3743,5 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 ## retiredPlace, parte da interface na barra lateral (20/12, desenho da exec-passo-7)
 
 `Sidebar.tsx` deixa de abrir o aviso do Auto neste computador ao atualizar as permissões de uma conversa: só despacha `refreshTaskPermissions`. Saem `permissionRefresh`, o import e o uso de `LocalComputerAutoWarning`; o componente e os campos de tipo ficam para a exec-passo-7. **Ordem:** `server/routes/tasks.ts:324` ainda exige `acknowledgeLocalAuto` quando o bot está salvo em `local` e a cópia é para Auto; até o `retiredPlace` do servidor entrar, esse caso responde 400.
+
+- 7-C2c, servidor (20/12): saem `GET/DELETE /api/auth/sessions`, `list`/`removeDevice`/`PublicSession` e o argumento de sessões dos assentos (que somava zero pessoas); o `scripts/verify-websocket-feed.ts`, quebrado em modo servidor, sai e a receita aponta para `event-socket.e2e.test.ts`. Sem a rota: quem não entrou segue com 401; quem entrou recebe 403 `route_undeclared`. `/api/seats` fica sem consumidor na interface (relatório final). **Só entra depois do #191**: até o cliente sair da main, `route-permission-ratchet` reprova.
