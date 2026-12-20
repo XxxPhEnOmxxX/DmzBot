@@ -10,8 +10,7 @@ export function DataResultChip({ message }: { message: Message }) {
   const [expanded, setExpanded] = useState(false);
   const queryId = useId();
   const result = message.dataResult;
-  const companion = window.ogb?.remoteClient?.active === true;
-  const available = useStoreSelector((state) => !companion && Boolean(result) && state.bots.some((bot) => bot.id === result!.botId));
+  const available = useStoreSelector((state) => Boolean(result) && state.bots.some((bot) => bot.id === result!.botId));
   if (!result) return null;
   const chart = result.kind === "chart";
   const Icon = chart ? ChartNoAxesCombined : Table2;
@@ -27,7 +26,6 @@ export function DataResultChip({ message }: { message: Message }) {
         <button
           type="button"
           disabled={!available}
-          title={companion ? t("data.openInWorkspace") : undefined}
           onClick={() => dispatch({ type: "openDataResult", botId: result.botId, cardId: result.cardId })}
           className={`ml-auto flex shrink-0 items-center gap-1 text-xs hover:underline disabled:opacity-40 ${chart ? "text-ink-tertiary hover:text-accent" : "text-accent"}`}
         >

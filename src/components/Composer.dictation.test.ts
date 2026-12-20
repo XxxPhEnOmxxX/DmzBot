@@ -18,6 +18,11 @@ vi.mock("@/state/store", async (importOriginal) => {
     dispatch: fixture.dispatch,
   }) };
 });
+// The page's listener, stood in by the bridge each test builds on window.ogb.
+vi.mock("@/lib/speech", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/speech")>(),
+  speechBridge: () => globalThis.window?.ogb,
+}));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 // The model picker in Advanced mode's footer reads a store this file does not build.
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));

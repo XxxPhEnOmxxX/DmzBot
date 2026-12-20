@@ -58,31 +58,6 @@ const render = (section: AppSettingsSection = fixture.section) => { fixture.sect
 const navPages = (html: string) => [...html.matchAll(/data-settings-page="([a-z]+)"/g)].map((match) => match[1]);
 
 describe("the Settings window", () => {
-  it("opens with the place, Your account and This app, each headed by an identity row", () => {
-    fixture.advanced = true;
-    const html = render();
-    expect(navPages(html)).toEqual(["overview", "devices", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "features", "account", "app", "general", "appearance", "privacy"]);
-    expect(html).toContain("This computer");
-    expect(html).toContain("Your account");
-    expect(html).toContain("This app");
-    expect(html).toContain('aria-current="page"');
-  });
-
-  it("titles Overview with the place's name and its status line, never For …", () => {
-    const html = render("overview");
-    expect(html).toMatch(/<h2[^>]*>This computer<\/h2>/);
-    expect(html).toContain("Updates with the app");
-    expect(html).not.toMatch(/data-settings-scope[^>]*>[^<]*For /);
-  });
-
-  it("says which place a place page changes, and that account and app pages stay the same, without “place” for a person with one place", () => {
-    expect(render("devices")).toContain("This computer");
-    const account = render("account");
-    expect(account).toContain("Your DmzBot account");
-    expect(account).not.toContain("Same on every place");
-    expect(render("appearance")).toContain("DmzBot on this device");
-  });
-
   const SIMPLE_NAV = ["overview", "devices", "ai", "vault", "usage", "transfer", "features", "account", "app", "appearance", "privacy"];
   const SIMPLE_PEOPLE: Array<[string, () => void]> = [
     ["a person with only this computer", () => vi.stubGlobal("window", desktopHere({ cloudAccount: { state: () => new Promise(() => {}), onState: () => () => {} } }))],
@@ -169,16 +144,6 @@ describe("the Settings window", () => {
     const toggle = fixture.switches.find((props) => props["aria-labelledby"] === "settings-advanced-mode")!;
     toggle.onClick!({} as never);
     expect(fixture.setAdvancedMode).toHaveBeenCalledWith(true);
-  });
-
-  it("opens an old phone link on Devices, under its title, with the phones and how they reach this computer while they load", () => {
-    vi.stubGlobal("ogb", desktopHere().ogb);
-    const html = render("phone");
-    expect(html).toMatch(/data-settings-page-open="devices"/);
-    expect(html).toMatch(/<h2[^>]*>Devices<\/h2>/);
-    expect(html).toContain('data-settings-block="phones"');
-    const remoteHtml = render("remote");
-    expect(remoteHtml).toContain('data-settings-block="reach"');
   });
 
   it("on My Cloud's page in the window: Devices keeps its name and lists the Cloud's phones, and This app rows it can't reach say so", () => {

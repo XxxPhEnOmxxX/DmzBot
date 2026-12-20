@@ -8,6 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ liveCall: null as AppState["liveCall"], dispatch: vi.fn(), live: {} as Record<string, unknown> }));
+// The page's listener, stood in by the bridge each test builds on window.ogb.
+vi.mock("@/lib/speech", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/speech")>(),
+  speechBridge: () => globalThis.window?.ogb,
+}));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {

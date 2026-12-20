@@ -31,7 +31,6 @@ export interface UsageInput {
   companionDevices: number | null;
   computers: { cloudComputers: unknown; teamComputers: unknown } | null;
   platform: "desktop" | "browser";
-  remoteClient: boolean;
 }
 
 const count = (value: unknown): number | undefined => Number.isInteger(value) && (value as number) >= 0 ? value as number : undefined;
@@ -148,7 +147,6 @@ export function buildUsageSnapshot(input: UsageInput): EventProps {
     onboarded: Boolean(config.onboarding?.completedAt),
     first_turn: Boolean(config.onboarding?.firstTurnAt),
     platform: input.platform,
-    remote_client: input.remoteClient,
   };
   return Object.fromEntries(Object.entries(props).filter((entry): entry is [string, PropValue] => entry[1] !== undefined));
 }
@@ -166,7 +164,6 @@ export interface UsageSources {
   connectedApps(): Promise<{ services: Record<string, ConnectorStatus>; authoritative: boolean }>;
   companion: { state(): Promise<{ devices?: unknown }> } | null;
   platform: "desktop" | "browser";
-  remoteClient: boolean;
 }
 
 export type SnapshotState = Pick<AppState, "config" | "instances" | "bots" | "groups" | "sections" | "routines" | "routinesLoadState" | "webhooks" | "webhookIngress">;
@@ -227,7 +224,6 @@ export async function sendDailySnapshot(state: SnapshotState, sources: UsageSour
       companionDevices: Array.isArray(companionDevices?.devices) ? companionDevices.devices.length : null,
       computers: computers ? { cloudComputers: computers.cloudComputers, teamComputers: computers.teamComputers } : null,
       platform: sources.platform,
-      remoteClient: sources.remoteClient,
     }));
     return true;
   } finally {

@@ -54,15 +54,4 @@ describe("window preferences", () => {
     expect(values).not.toHaveProperty("remote.wifi");
     expect(values).not.toHaveProperty("general.openAtLogin");
   });
-
-  it("reads and switches a remote route through the companion bridge on this computer's page", async () => {
-    const routes = { wifi: { on: false, since: null }, tailscale: { on: true, since: 1 } };
-    const setRoute = vi.fn(async (route: "wifi" | "tailscale", on: boolean) => { routes[route].on = on; return { routes } as never; });
-    const ogb = { companion: { state: async () => ({ routes, keepAwake: false }), setRoute } };
-    vi.stubGlobal("window", { ogb });
-    vi.stubGlobal("ogb", ogb);
-    expect(await windowPrefValues()).toMatchObject({ "remote.wifi": false, "remote.tailscale": true, "remote.keepAwake": false });
-    applyWindowPref({ kind: "window-pref", id: "remote.wifi", value: true });
-    expect(setRoute).toHaveBeenCalledWith("wifi", true);
-  });
 });

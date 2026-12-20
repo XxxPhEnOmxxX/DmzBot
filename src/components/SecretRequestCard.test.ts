@@ -93,30 +93,6 @@ describe("SecretRequestCard superseded requests", () => {
   });
 });
 
-describe("SecretRequestCard on a page reached through a desktop paired to another computer", () => {
-  const remote = (secret: Record<string, unknown>) => {
-    vi.stubGlobal("window", { ogb: { remoteClient: { active: true } } });
-    return view(secret);
-  };
-
-  it("offers the field for a secret the server keeps: a custom one, or a provider key", () => {
-    for (const secret of [
-      { target: "customSecret", label: "Mailbox password", delivery: "ref", placeholder: "", helpUrl: "" },
-      { target: "openaiApiKey", label: "OpenAI API key" },
-    ]) {
-      const html = remote(secret);
-      expect(html, secret.target).toContain('type="password"');
-      expect(html, secret.target).not.toContain("must be saved on the host computer");
-    }
-  });
-
-  it("sends a key the host computer keeps in its own encrypted store to that computer", () => {
-    const html = remote({ target: "boxToken", label: "Boat token" });
-    expect(html).toContain("must be saved on the host computer");
-    expect(html).not.toContain('type="password"');
-  });
-});
-
 describe("SecretRequestCard ask card", () => {
   it("waits as a compact ask card with a masked field", () => {
     const html = view({});
@@ -339,12 +315,10 @@ describe("SecretRequestCard key analytics", () => {
     expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "anthropic", via: "chat_request", result: "unverified" }]]);
   });
 
-  it("sends a provider key typed on a desktop paired to another computer to that computer's server", async () => {
-    const setCredential = vi.fn();
-    vi.stubGlobal("window", { ogb: { setCredential, remoteClient: { active: true } } });
+  it("sends a provider key typed in a browser to the server", async () => {
+    vi.stubGlobal("window", {});
     fixture.api.mockResolvedValueOnce({ anthropic: { configured: true } }).mockResolvedValueOnce({ ok: true });
     await submit("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789");
-    expect(setCredential).not.toHaveBeenCalled();
     expect(fixture.api.mock.calls[0]).toEqual(["/api/config", { method: "PUT", body: JSON.stringify({ anthropic: { key: "sk-ant-ZZtestSECRET0123456789", everyClaudeBot: false } }) }]);
   });
 

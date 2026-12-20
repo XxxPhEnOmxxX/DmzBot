@@ -274,7 +274,7 @@ export function IdentityAccount({ me, advanced }: { me: MeResponse; advanced: bo
     {advanced && <Tokens me={me} ask={ask} />}
     <SettingsGroup block="sign-out">
       <SettingsRows>
-        <SettingRow title={t(window.ogb ? "settings.account.signOutShort" : "settings.account.signOutBrowser")}>
+        <SettingRow title={t("settings.account.signOutBrowser")}>
           <button type="button" data-danger="" className="settings-quiet cursor-pointer" onClick={() => void api("/api/auth/logout", { method: "POST" }).finally(() => location.reload())}>{t("settings.account.signOutShort")}</button>
         </SettingRow>
       </SettingsRows>

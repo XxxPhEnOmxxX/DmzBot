@@ -186,7 +186,7 @@ export function DevicesPage() {
   }, [anchor, devices]);
 
   const networkAction = nextNetworkStep(network, { check: () => void check() },
-    { busy: c.busy, blocked: Boolean(blocked), platform: window.ogb?.platform });
+    { busy: c.busy, blocked: Boolean(blocked) });
   const groups = groupByKind(devices, { all: true }).map((entry) => ({ ...entry, devices: needsFirst(entry.devices) }));
   const needing = groups.flatMap((entry) => entry.devices.filter(needsPerson));
   const networkNeeding = blocked ? null : network;

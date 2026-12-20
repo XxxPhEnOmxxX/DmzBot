@@ -1,4 +1,4 @@
-import { openExternalLink, safeHttpUrl } from "./app-links";
+import { safeHttpUrl } from "./app-links";
 
 export interface PendingAuthorization {
   url: string;
@@ -14,30 +14,19 @@ export function reusableConnectionUrl(page: PendingAuthorization | null | undefi
 
 /** Reserve the tab during the click, before an authorization request consumes the browser's user activation. */
 export function reserveConnectionPage() {
-  const appOpensLinks = Boolean(window.ogb);
   let page: Window | null = null;
   let navigated = false;
   let cancelled = false;
-  if (!appOpensLinks) {
-    try {
-      page = window.open("", "_blank");
-      if (page) page.opener = null;
-    } catch {
-      page?.close();
-      page = null;
-    }
+  try {
+    page = window.open("", "_blank");
+    if (page) page.opener = null;
+  } catch {
+    page?.close();
+    page = null;
   }
   return {
     async open(url: string): Promise<boolean> {
       if (cancelled) return false;
-      if (appOpensLinks) {
-        try {
-          await openExternalLink(url);
-        } catch {
-          return false;
-        }
-        return !cancelled;
-      }
       if (!page || page.closed) return false;
       const target = safeHttpUrl(url);
       if (!target) return false;

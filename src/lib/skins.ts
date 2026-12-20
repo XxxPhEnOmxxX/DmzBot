@@ -93,11 +93,6 @@ function paintSkin(id: SkinId): void {
   changeSkin(id);
   syncBrowserChrome();
   for (const listener of listeners) listener();
-  // On Windows the caption buttons sit in a native overlay the main process paints, out of CSS's reach.
-  try {
-    void window.ogb?.applySkin?.(id)?.catch(() => undefined);
-  } catch {
-  }
 }
 
 function followSystem(follow: boolean): void {

@@ -27,7 +27,7 @@ vi.mock("./Avatar", async original => ({ ...await original<typeof import("./Avat
 vi.mock("@/components/EngineLibrary", () => ({ engineReady: (instance: { snapshot: { state: string; authenticated?: boolean } }) =>
   instance.snapshot.state === "available" && instance.snapshot.authenticated !== false }));
 import { AppNotices } from "./AppNotices";
-import { launchNotice, STAR_NOTICE } from "@/lib/notices";
+import { launchNotice } from "@/lib/notices";
 import { track } from "@/lib/analytics";
 import { ADVANCED_MODE_KEY, setAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_MODE_PROMPT_KEY } from "@/lib/simple-mode-prompt";
@@ -92,22 +92,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setLocale("en"); });
 
-describe("the first conversation after meeting the Chief", () => {
-  it("holds every corner notice until the person has written and had a reply", async () => {
-    const feed = [{ id: "phone-app", kind: "product", label: "New", title: "Title of phone-app", body: "Body.", primary: { label: "Open", action: { open_url: "https://example.com/a" } }, ends: new Date(NOW + 30 * DAY).toISOString() }];
-    const config = vi.mocked(api).getMockImplementation()!;
-    vi.mocked(api).mockImplementation(async (path, init) => path === "/api/announcements" ? { cards: feed } : config(path, init));
-    f.state.config.onboarding.hintsSeen = [...withTourFinished(undefined), MET_CHIEF_HINT];
-    f.state.bots = [{ tasks: [{ threadId: "first", createdAt: 1, usage: { turns: 0 } }] }];
-    expect(await launch()).toBe("");
-    returning();
-    expect(await launch()).toContain("Title of phone-app");
-  });
-});
-
 describe("the launch announcements of the project of origin are gone", () => {
   it("no Product Hunt card, for anyone, new or returning, however many launches", async () => {
-    storage.clear(); launchCardsSeen(); storage.delete(STAR_NOTICE);
+    storage.clear(); launchCardsSeen();
     for (const bots of [structuredClone(FIRST_REPLY), []]) {
       f.state.bots = bots;
       for (const html of [await launch(), await relaunch()]) expect(html).not.toMatch(/Product Hunt|product-hunt/i);
@@ -289,6 +276,14 @@ describe("cards from the announcements file", () => {
     expect(await settle(), "the same page").toBe("");
     expect(await launch(), "the same launch").toBe("");
     expect(await relaunch()).toContain("Title of second-card");
+  });
+
+  it("a card left up keeps the corner: a card that arrives meanwhile waits for it to close", async () => {
+    returning(); feed = [card("first-card")];
+    expect(await launch()).toContain("Title of first-card");
+    feed = [card("first-card"), card("phone-app")]; forgetAnnouncementCards();
+    const still = await settle();
+    expect(still, "the first card took the launch and is still up").toContain("Title of first-card"); expect(still).not.toContain("Title of phone-app");
   });
 
   it("not after another remote card in the same launch, even with a third card due", async () => {

@@ -38,7 +38,6 @@ export function BuiltInBrowserRow() {
   const browser = builtInBrowserEnabled(state.config);
   const desktopBrowser = browserAvailable(state.config);
   const browserInstallable = state.config?.browserEngine?.installable === true;
-  const browserBlockedOnWindows = window.ogb?.platform === "win32" && !desktopBrowser && !browserInstallable;
   const withoutChrome = desktopBrowser && browser && state.config?.browserEngine?.noChrome === true;
   const myChrome = state.config?.browserEngine?.myChrome === true;
   const { saving, error, save } = useConfigSave();
@@ -51,8 +50,6 @@ export function BuiltInBrowserRow() {
         ? browser
         ? withoutChrome ? t("settings.browser.noChrome") : t("settings.ai.ready")
         : t("settings.browser.offShort")
-        : browserBlockedOnWindows
-        ? t("settings.experimental.browserWindows")
         : browserInstallable ? (browser ? t("settings.browser.installsFirst") : t("settings.browser.notInstalledShort"))
         : browserUnavailableReason(state.config)}
     message={withoutChrome || error ? <>

@@ -205,18 +205,22 @@ describe("cloud preview recovery in the real renderer", () => {
         await click("Busy: false");
       }
       await expect.poll(frameVisible, { timeout: 5000 }).toBe(true);
-      const state = await ui("snapshot", "--interactive");
-      const target = Object.entries(state.refs as Record<string, { role: string; name: string }>)
-        .find(([, entry]) => entry.role === "button" && entry.name.startsWith("Open ") && entry.name.endsWith("live desktop"));
-      expect(target).toBeDefined();
-      await ui("click", "--ref", `@${target![0]}`);
-      await expect.poll(() => stat("joining"), { timeout: 5000 }).toBe(true);
-      const before = await stat("requests");
-      await pause(4500);
-      expect(await stat("requests")).toBe(before);
-      expect(await stat("duringJoin")).toBe(0);
-      await click("Release desktop join");
-      await expect.poll(() => stat("joining")).toBe(false);
+      // Only the computer panel opens the live desktop on the web. The remote desktop panel opens it through the app's
+      // viewer window, which the web never has, so its open stops with "unavailable in this build" and is not driven here.
+      if (panel === "computer") {
+        const state = await ui("snapshot", "--interactive");
+        const target = Object.entries(state.refs as Record<string, { role: string; name: string }>)
+          .find(([, entry]) => entry.role === "button" && entry.name.startsWith("Open ") && entry.name.endsWith("live desktop"));
+        expect(target).toBeDefined();
+        await ui("click", "--ref", `@${target![0]}`);
+        await expect.poll(() => stat("joining"), { timeout: 5000 }).toBe(true);
+        const before = await stat("requests");
+        await pause(4500);
+        expect(await stat("requests")).toBe(before);
+        expect(await stat("duringJoin")).toBe(0);
+        await click("Release desktop join");
+        await expect.poll(() => stat("joining")).toBe(false);
+      }
     }
     // Keyboard entry and hand-off, on both panel shapes: the tab row when the
     // panel has one, otherwise its close button.

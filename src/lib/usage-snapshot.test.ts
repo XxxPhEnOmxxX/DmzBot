@@ -52,7 +52,7 @@ const DOCUMENTED = [
   "routines_interval", "routines_cron", "webhooks", "engines", "engine_count", "custom_endpoints", "trial_credit", "apps",
   "apps_connected", "connectors_mode", "local_vm_mode", "vps_configured", "voice", "voice_included", "decider", "decider_included",
   "live_calls", "phones_paired", "paired_devices", "phone_paired", "members", "cloud_home",
-  "org_managed", "onboarded", "first_turn", "platform", "remote_client",
+  "org_managed", "onboarded", "first_turn", "platform",
 ];
 
 const WORDS: Record<string, readonly string[]> = {
@@ -161,7 +161,6 @@ function hostileSources(overrides: Partial<UsageSources> = {}): UsageSources & {
     },
     companion: { state: async () => { calls.push("companion"); return { devices: [{ id: HOSTILE, name: HOSTILE }, { id: "p2", name: "Ada's iPhone" }] }; } },
     platform: "desktop",
-    remoteClient: false,
     ...overrides,
   };
 }
@@ -195,7 +194,7 @@ describe("the daily usage snapshot", () => {
       voice: "fish", voice_included: false, decider: "jev", decider_included: false, live_calls: true,
       phones_paired: 2, paired_devices: 2, phone_paired: true, members: 1,
       cloud_home: false, org_managed: true, onboarded: true, first_turn: true,
-      platform: "desktop", remote_client: false,
+      platform: "desktop",
     });
     expect(Object.keys(sent!).sort()).toEqual([...DOCUMENTED].sort());
     expectOnlyCountsFlagsAndWords(sent!);
@@ -297,7 +296,7 @@ describe("what counts as a key, a computer source and an app", () => {
   const minimal = (config: Partial<ConfigStatus> = {}, input: Partial<UsageInput> = {}): UsageInput => ({
     config: { composio: { configured: false }, box: { configured: false }, vps: { configured: false, sshAlias: "" }, rooms: { turnTimeoutMinutes: 30 }, localVm: { mode: "shared", maxInstances: 1 }, ...config } as ConfigStatus,
     instances: [], bots: [], groups: [], routines: [], webhooks: 0, apps: null, sessions: null, companionDevices: null,
-    computers: null, platform: "browser", remoteClient: false, ...input,
+    computers: null, platform: "browser", ...input,
   });
 
   it("tells an own Boat key from computers included with a Cloud plan", () => {

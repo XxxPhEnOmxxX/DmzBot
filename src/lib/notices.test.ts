@@ -3,7 +3,7 @@ import { EMPTY_ONBOARDING, type OnboardingStatus } from "@/lib/onboarding";
 import { withTourReset } from "@/lib/guided-tour";
 import { TEAM_PERSONAL_HINTS } from "../../shared/cloud-hints";
 import { ANNOUNCEMENT_NOTICE, dismissNotice, FOLLOWERS, launchNotice, markLaunchNotice, MUST_ACT, nextNotice, noticeSeen,
-  NOTICES, SIMPLE_MODE_NOTICE, STAR_NOTICE, usedBefore, type NoticeFacts, type NoticeId } from "./notices";
+  NOTICES, SIMPLE_MODE_NOTICE, usedBefore, type NoticeFacts, type NoticeId } from "./notices";
 
 let storage: Map<string, string>, session: Map<string, string>;
 beforeEach(() => {
@@ -15,11 +15,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 const record = (hintsSeen: string[] = []): OnboardingStatus => ({ ...EMPTY_ONBOARDING, completedAt: "2026-09-01", version: 1, hintsSeen });
 const facts = (over: Partial<NoticeFacts> = {}): NoticeFacts => ({ [SIMPLE_MODE_NOTICE]: false,
-  [ANNOUNCEMENT_NOTICE]: false, [STAR_NOTICE]: false, ...over });
+  [ANNOUNCEMENT_NOTICE]: false, ...over });
 const none = () => false;
 
 it("is one queue, in this order, and a notice whose answer is unknown holds everything lower", () => {
-  expect(NOTICES).toEqual([SIMPLE_MODE_NOTICE, ANNOUNCEMENT_NOTICE, STAR_NOTICE]);
+  expect(NOTICES).toEqual([SIMPLE_MODE_NOTICE, ANNOUNCEMENT_NOTICE]);
   const all = Object.fromEntries(NOTICES.map((id) => [id, true])) as NoticeFacts;
   for (const [index, id] of NOTICES.entries()) {
     const before = new Set<NoticeId>(NOTICES.slice(0, index));
@@ -31,46 +31,45 @@ it("is one queue, in this order, and a notice whose answer is unknown holds ever
 });
 
 it("one notice a launch: only an announcement card follows it", () => {
-  const both = facts({ [SIMPLE_MODE_NOTICE]: true, [STAR_NOTICE]: true });
+  const both = facts({ [SIMPLE_MODE_NOTICE]: true });
   expect(nextNotice(both, none)).toBe(SIMPLE_MODE_NOTICE);
   expect(nextNotice(both, (id) => id === SIMPLE_MODE_NOTICE, SIMPLE_MODE_NOTICE), "closed: nothing else this launch").toBeNull();
   expect(nextNotice(both, none, SIMPLE_MODE_NOTICE), "a reload while it is up shows it again").toBe(SIMPLE_MODE_NOTICE);
-  expect(nextNotice(both, (id) => id === SIMPLE_MODE_NOTICE), "the next launch").toBe(STAR_NOTICE);
   expect([...FOLLOWERS]).toEqual([ANNOUNCEMENT_NOTICE]);
   expect([...MUST_ACT]).toEqual([]);
-  const card = facts({ [SIMPLE_MODE_NOTICE]: true, [ANNOUNCEMENT_NOTICE]: true, [STAR_NOTICE]: true });
+  const card = facts({ [SIMPLE_MODE_NOTICE]: true, [ANNOUNCEMENT_NOTICE]: true });
   expect(nextNotice(card, (id) => id === SIMPLE_MODE_NOTICE, SIMPLE_MODE_NOTICE, true), "follows a closed popup").toBe(ANNOUNCEMENT_NOTICE);
 });
 
 it("a launch keeps the notice it showed first for the window's session; storage that throws keeps it for the page", () => {
   expect(launchNotice()).toBeNull();
-  markLaunchNotice(SIMPLE_MODE_NOTICE); markLaunchNotice(STAR_NOTICE);
+  markLaunchNotice(SIMPLE_MODE_NOTICE); markLaunchNotice(ANNOUNCEMENT_NOTICE);
   expect(launchNotice()).toBe(SIMPLE_MODE_NOTICE);
   expect(session.get("dmz.launch.notice")).toBe(SIMPLE_MODE_NOTICE);
   session.set("dmz.launch.notice", "something-else");
   expect(launchNotice(), "only a notice of the list").toBeNull();
   vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } });
-  markLaunchNotice(STAR_NOTICE);
-  expect(launchNotice()).toBe(STAR_NOTICE);
+  markLaunchNotice(ANNOUNCEMENT_NOTICE);
+  expect(launchNotice()).toBe(ANNOUNCEMENT_NOTICE);
 });
 
 it("a dismissal holds on this device at once and in the workspace record for good", () => {
   const seen = record(["tour.done"]);
-  expect(dismissNotice(seen, STAR_NOTICE)).toEqual({ onboarding: { hintsSeen: ["tour.done", STAR_NOTICE] } });
-  expect(storage.get(STAR_NOTICE)).toBe("1");
-  expect(noticeSeen(record(), STAR_NOTICE)).toBe(true);
+  expect(dismissNotice(seen, ANNOUNCEMENT_NOTICE)).toEqual({ onboarding: { hintsSeen: ["tour.done", ANNOUNCEMENT_NOTICE] } });
+  expect(storage.get(ANNOUNCEMENT_NOTICE)).toBe("1");
+  expect(noticeSeen(record(), ANNOUNCEMENT_NOTICE)).toBe(true);
   storage.clear();
-  expect(noticeSeen(record(), STAR_NOTICE)).toBe(false);
-  expect(noticeSeen(record([STAR_NOTICE]), STAR_NOTICE)).toBe(true);
-  expect(dismissNotice(record([STAR_NOTICE]), STAR_NOTICE)).toBeNull();
-  expect(withTourReset(record([STAR_NOTICE, "tour.done"]))).toEqual([STAR_NOTICE]);
+  expect(noticeSeen(record(), ANNOUNCEMENT_NOTICE)).toBe(false);
+  expect(noticeSeen(record([ANNOUNCEMENT_NOTICE]), ANNOUNCEMENT_NOTICE)).toBe(true);
+  expect(dismissNotice(record([ANNOUNCEMENT_NOTICE]), ANNOUNCEMENT_NOTICE)).toBeNull();
+  expect(withTourReset(record([ANNOUNCEMENT_NOTICE, "tour.done"]))).toEqual([ANNOUNCEMENT_NOTICE]);
 });
 
 it("browser storage that throws still leaves the workspace record in charge", () => {
   vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } });
-  expect(noticeSeen(record(), STAR_NOTICE)).toBe(false);
-  expect(noticeSeen(record([STAR_NOTICE]), STAR_NOTICE)).toBe(true);
-  expect(dismissNotice(record(), STAR_NOTICE)).toEqual({ onboarding: { hintsSeen: [STAR_NOTICE] } });
+  expect(noticeSeen(record(), ANNOUNCEMENT_NOTICE)).toBe(false);
+  expect(noticeSeen(record([ANNOUNCEMENT_NOTICE]), ANNOUNCEMENT_NOTICE)).toBe(true);
+  expect(dismissNotice(record(), ANNOUNCEMENT_NOTICE)).toEqual({ onboarding: { hintsSeen: [ANNOUNCEMENT_NOTICE] } });
 });
 
 it("someone has used the app before when a conversation from before this launch has had a reply", () => {

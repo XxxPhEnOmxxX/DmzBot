@@ -2,8 +2,6 @@
 export interface OpenSidePanels {
   /** Simple mode: the inbox is 320 wide and the bot panel 370; Advanced draws them wider. */
   simple: boolean;
-  /** A remote client's bot panel is 400 wide. */
-  remoteClient: boolean;
   /** The bot panel (Simple 370, Advanced up to 420). */
   bot: boolean;
   /** A room's panel, 320 in both modes. */
@@ -30,9 +28,9 @@ export function onlyNarrowSidePanels(panels: OpenSidePanels): boolean {
   return true;
 }
 
-/** Simple's own bot panel (not a remote client's): the one panel that never moves the sidebar. */
+/** Simple's own bot panel: the one panel that never moves the sidebar. */
 function simpleBotPanel(panels: OpenSidePanels): boolean {
-  return panels.bot && panels.simple && !panels.remoteClient;
+  return panels.bot && panels.simple;
 }
 
 /** The open panels that make room for themselves out of the sidebar. Simple's bot panel is not one: opening or closing

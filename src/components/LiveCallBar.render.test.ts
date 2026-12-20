@@ -126,7 +126,8 @@ describe("LiveCallBar", () => {
   });
 
   it("names the keyboard chords on the mute and hang-up buttons", () => {
-    vi.stubGlobal("window", { ogb: { platform: "darwin", speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("navigator", { userAgent: "Macintosh" });
     configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
     void startLiveCall({ botId: bot.id, threadId: bot.threadId });
     const markup = render(createElement(LiveCallBar, { bot }));

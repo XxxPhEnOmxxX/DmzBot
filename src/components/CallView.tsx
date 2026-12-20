@@ -4,8 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AudioLines, Check, ChevronDown, Phone, PhoneOff } from "lucide-react";
 
-import { useShowThreads } from "@/lib/thread-preferences";
-import { openBot, visibleMessages, type Bot } from "@/state/store";
+import { visibleMessages, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { isNewChatThread } from "@/state/new-chat";
 import { cn } from "@/lib/cn";
@@ -33,7 +32,6 @@ import { onCallStartRequest } from "@/lib/call-start-request";
 import { CALL_ENDPOINT_MS, callSpeechEndFix, callSpeechEndNote, listenKeyId, missingListenKey, speechBridge } from "@/lib/speech";
 import { openKeySettings } from "./keys/key-focus";
 import { VoiceSetupDialog } from "./lazy-screens";
-import { openBotSettings } from "./bot-panel/panel-link";
 import { MENU_SHEET } from "./menu-recipe";
 import { TurnsCallBar } from "./TurnsCallBar";
 import type { KeyId } from "./keys/key-catalog";
@@ -112,7 +110,6 @@ export function CallTargetButton({
 }) {
   const { config, liveCall } = useStoreSelector((state) => ({ config: state.config, liveCall: state.liveCall }), sameFields);
   const { dispatch, flushBotPatches } = useStoreActions();
-  const showThreads = useShowThreads();
   const { capabilities, ready: capabilitiesReady } = useDesktopCapabilities();
   const media = useLiveMedia();
   const liveThreadId = liveCapable ? threadId : undefined;
@@ -123,7 +120,6 @@ export function CallTargetButton({
   const liveElsewhere = liveRunning && media.botId !== targetId;
   const onCall = useOnCall() === targetId;
   const active = onCall || onLiveCall;
-  const remoteClient = globalThis.window?.ogb?.remoteClient?.active === true;
   const missingKey = capabilitiesReady ? missingListenKey(capabilities, config) : null;
   const capabilityHelp = capabilitiesReady
     ? callCapabilityHelp(capabilities, Boolean(speechBridge(config)?.speechStart), missingKey)
@@ -423,15 +419,10 @@ export function CallTargetButton({
           {voiceSetupRequired && setupBot && (
             <button
               type="button"
-              aria-haspopup={remoteClient ? undefined : "dialog"}
+              aria-haspopup="dialog"
               data-voice-setup-open
               onClick={() => {
                 setHelpOpen(false);
-                if (remoteClient) {
-                  if (setupBot.id !== targetId) openBot(dispatch, setupBot, showThreads);
-                  openBotSettings(dispatch, "voice");
-                  return;
-                }
                 setVoiceSetupOpen(true);
               }}
               className="mt-2.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:brightness-110"

@@ -6,7 +6,6 @@ export const SIMPLE_MODE_NOTICE = "simple-mode-prompt";
 export const CLOUD_INTRO = "cloud-trial-intro-v1";
 export const CLOUD_TRIAL_NOTICE = "cloud-trial-notice";
 export const CLOUD_NOTICE = "cloud-notice";
-export const STAR_NOTICE = "github-star-dismissed";
 /** The DmzBot Cloud popup (src/lib/cloud-offer-popup.ts): once per desktop, to someone on this computer's page with no Cloud
  * plan, the first time the window is quiet after this update, ahead of every other offer. Get DmzBot Cloud,
  * Not now, the X and Escape count it seen; a new id shows it once more. */
@@ -23,7 +22,6 @@ export const ANNOUNCEMENT_NOTICE = "announcement";
 export const NOTICES = [
   SIMPLE_MODE_NOTICE,
   ANNOUNCEMENT_NOTICE,
-  STAR_NOTICE,
 ] as const;
 
 export type NoticeId = (typeof NOTICES)[number];
