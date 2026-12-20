@@ -388,7 +388,7 @@ Na VM, sobre a junção da `main` `9d5953670d` com as sobras, em 20/12:
 | `pnpm i18n:check` | 10065 textos, `pt-br` 100% |
 | `vitest run` nas catracas, `scripts/ci-scope.test.ts`, `src/locales`, `identity-root.dom`, `SignInPage.dom`, `session-ended` e os testes de `components/devices`, `--maxWorkers=2` | 45 arquivos, 347 testes passam, 3 `todo` |
 
-CI (`full-ci`, `pnpm docs:build` no `docs.yml`, link da execução com commit e jobs): **a preencher quando o PR existir**.
+CI do #197: execução [50636754313](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/50636754313) (`full-ci`), commit `51536b6f74`, 22 de 22 jobs verdes, sem reexecução. As execuções `50636666299` e `50636638975`, do commit anterior `0bc2ae49ca`, foram canceladas pela concorrência quando entrou o commit seguinte; não são falhas. O `docs.yml` não roda: o #197 não toca `apps/docs/**`, `docs/screenshots/**` nem `public/app-icon.svg`. Merge `9fca59fa19` em 20/12, 14:43 UTC, pela fila (ADR 0006).
 
 ### Conferência
 
