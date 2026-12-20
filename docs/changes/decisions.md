@@ -2968,3 +2968,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** o critério de aceite 1 da 2026-12-14-26.
 - **Validade:** permanente.
 - **Efeito:** o critério deixa de ler specs, planos, ADRs e registros de execução, que citam os nomes retirados para dizer o que saiu. O texto e o comando estão na [emenda da spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md#emenda-de-2026-12-20-critério-1-não-lê-registros-históricos).
+
+<a id="sobras-da-14-26-em-20-12"></a>
+
+## 2026-12-20 — Sobras da 2026-12-14-26 achadas na análise de 20/12
+
+- **Pergunta:** a análise completa da 2026-12-14-26 pedida pelo usuário terminou com três achados e a proposta de registrar uma correção para os achados 1 e 2 e outra para o achado 3 (feita pelo orquestrador, CHEFE, na sessão dele).
+- **Citação:** “Pode orquestrar a execução e verificação de todas essas correções, pode utilizar sessões separadas de agentes sonnet 5.5 medium em paralelo onde for possível e seguro sem conflito” e “Após realizar as correções realize todas as verificações necessárias”; e, durante a execução, “Qualquer sessão que for aberta sempre com o remote desktop ativo”.
+- **Escopo:** 2026-12-20-01 e 2026-12-20-02.
+- **Validade:** até o merge das duas.
+- **Efeito:**
+  - os planos curtos das duas, escritos pelas executoras e aceitos pelo orquestrador, valem como aprovados (trilha correção nas duas; o achado 3 é correção porque diverge do que o 7-B1 prometeu);
+  - as executoras são sessões separadas, Sonnet 5.5 em esforço médio, com Remote Control ligado desde a abertura, uma por parte sem arquivos em comum; os catálogos de locale da 2026-12-20-01 ficam com uma só executora por arquivo, e a junção é do orquestrador;
+  - a verificação inclui o gate local, o CI completo do PR e a conferência na tela pela fixture isolada (dono e uma pessoa comum).
