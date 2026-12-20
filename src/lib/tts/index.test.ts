@@ -212,10 +212,10 @@ describe("coded voice refusals", () => {
     setLocale("pt-br");
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => String(input).endsWith("/prepare") && phase === "speak"
       ? json({ ready: true, utterances: ["Hello there."] })
-      : Response.json(userError("serverError.owner.choose", { team: "Aurora" }), { status: 400 })));
+      : Response.json(userError("serverError.share.notTeammate", { name: "Aurora" }), { status: 400 })));
     const speaker = new Speaker();
     await speaker.speak("Hello there.");
-    expect(speaker.state.error).toBe("Escolha alguém de Aurora.");
+    expect(speaker.state.error).toBe("Aurora não faz parte desta equipe.");
   });
 
   it.each([undefined, "activity.tool.team.decide", "serverError.future.voice"])("keeps the raw diagnostic for unsupported error key %s", async (errorKey) => {

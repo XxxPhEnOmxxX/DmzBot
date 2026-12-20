@@ -66,7 +66,7 @@ describe("app_settings show_card", () => {
   it("in a room, where no control is drawn, posts nothing and tells the bot where the person finds it", async () => {
     const { show, messages } = fixture({ group: true });
     const answer = await show("ai-sign-in");
-    expect(answer).toEqual({ status: 200, body: { text: "No card shown: a settings control is not drawn in a room. Tell the user in one line to open Settings → AI → Providers in DmzBot on the computer itself, or to ask you in your own chat, where you can show it." } });
+    expect(answer).toEqual({ status: 200, body: { text: "No card shown: a settings control is not drawn in a room. Tell the user in one line to open Settings → AI → Providers in DmzBot, or to ask you in your own chat, where you can show it." } });
     expect(messages).toEqual([]);
   });
 

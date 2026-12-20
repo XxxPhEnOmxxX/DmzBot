@@ -252,9 +252,8 @@ function AdvancedModeFooter({ narrow, onChange }: { narrow: boolean; onChange: (
 function SearchResults({ ctx, place, hits, keyHits, onKey, query, onHit }: {
   ctx: SettingsContext; place: SettingsPlace; hits: SearchHit[]; keyHits: KeyEntry[]; onKey: (entry: KeyEntry) => void; query: string; onHit: (hit: SearchHit) => void;
 }) {
-  const here = hits.filter((hit) => !hit.elsewhere).slice(0, 8);
-  const elsewhere = hits.filter((hit) => hit.elsewhere).slice(0, 8);
-  if (here.length === 0 && elsewhere.length === 0 && keyHits.length === 0) {
+  const here = hits.slice(0, 8);
+  if (here.length === 0 && keyHits.length === 0) {
     return (
       <div data-settings-no-match="" className="flex flex-col items-center gap-1 px-2 py-6 text-center">
         <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.noMatch", { query: query.trim() })}</p>
@@ -272,12 +271,6 @@ function SearchResults({ ctx, place, hits, keyHits, onKey, query, onHit }: {
           <span className="truncate text-[12px] leading-4 text-ink-secondary">{[place.name, t("settings.group.ai"), t(keySection(entry).titleKey)].join(" › ")}</span>
         </button>
       ))}
-      {elsewhere.length > 0 && (
-        <>
-          <div className="px-2 pb-1 pt-3 text-[12px] leading-4 text-ink-secondary">{t("settings.search.otherPlaces")}</div>
-          {elsewhere.map((hit) => <HitRow key={`e:${hit.entry.id}`} ctx={ctx} place={place} hit={hit} query={query} onHit={onHit} />)}
-        </>
-      )}
     </div>
   );
 }
@@ -346,7 +339,7 @@ export function searchWhere(hit: SearchHit, place: SettingsPlace, ctx: SettingsC
   if (entry.jump) return { owner: searchLocation(hit, place, ctx) };
   if (entry.id.startsWith("page:") && (entry.page === "overview" || entry.page === "account" || entry.page === "app")) return null;
   const owner = PAGE_OWNER[entry.page];
-  const ownerName = hit.elsewhere ? t("rail.thisComputer") : owner === "place" ? place.name : ownerLabel(owner, place, ctx.desktop);
+  const ownerName = owner === "place" ? place.name : ownerLabel(owner, place, ctx.desktop);
   const pageKey = PAGE_KEY[entry.page];
   return { owner: ownerName, ...(pageKey && !entry.id.startsWith("page:") ? { page: t(pageKey) } : {}) };
 }
@@ -359,7 +352,7 @@ export function searchLocation(hit: SearchHit, place: SettingsPlace, ctx: Settin
   if (entry.jump === "shortcuts") return t("settings.search.opensShortcuts");
   const owner = PAGE_OWNER[entry.page];
   // Every location starts with its owner (the place, Your account, This app), so the path reads the same everywhere.
-  const ownerName = hit.elsewhere ? t("rail.thisComputer") : owner === "place" ? place.name : ownerLabel(owner, place, ctx.desktop);
+  const ownerName = owner === "place" ? place.name : ownerLabel(owner, place, ctx.desktop);
   const pageKey = PAGE_KEY[entry.page];
   const parts: string[] = [ownerName];
   if (pageKey && !entry.id.startsWith("page:")) parts.push(t(pageKey));

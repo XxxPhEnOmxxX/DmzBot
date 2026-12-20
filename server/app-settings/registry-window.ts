@@ -1,15 +1,14 @@
 // More preferences the app window keeps, or reaches through the desktop app's bridge, each applied with Undo on a card
 // saying what it does. A window that can't apply one (a browser has no desktop bridge) refuses it.
-import { PLACE_SWATCHES, type WindowPrefId } from "../../shared/app-settings.ts";
+import type { WindowPrefId } from "../../shared/app-settings.ts";
 import { personOnly, type SettingEntry, type WindowPref } from "./registry.ts";
 
 const turn = (on: boolean, yes: string, no: string) => (on ? yes : no);
 
 /** `read` is the window's last report of its preferences. */
 export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) => unknown): SettingEntry[] {
-  /** Simple mode keeps its own layout for this one (unless `shown`): the change is saved all the same, and its card says
-   * where it shows. */
-  const inAdvanced = (shown = () => false) => (line: string) => (read("appearance.advanced") === false && !shown() ? `${line} (shows in Advanced mode)` : line);
+  /** Simple mode keeps its own layout for this one: the change is saved all the same, and its card says where it shows. */
+  const inAdvanced = (line: string) => (read("appearance.advanced") === false ? `${line} (shows in Advanced mode)` : line);
   const flag = (id: Parameters<WindowPref>[0], label: string, help: string, where: Parameters<WindowPref>[3], synonyms: string[], yes: string, no: string, shows = (line: string) => line) =>
     windowPref(id, label, help, where, synonyms, "true or false", { says: (on: boolean) => shows(turn(on, yes, no)) });
   return [
@@ -18,21 +17,15 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
     flag("appearance.showThreads", "Threads in the sidebar", "List each bot's conversations under it in the sidebar; Simple mode lists them under each bot row, not under the tiles at the top.", "layout", ["threads", "conversations", "sidebar"],
       "List each bot's threads in the sidebar", "Hide threads from the sidebar"),
     windowPref("appearance.toolsLayout", "Sidebar tools layout", "How the sidebar shows its tools: rows, or a toolbar of icons. Simple mode's sidebar has no tools list, so it shows in Advanced mode.", "layout", ["tools layout", "toolbar", "rows"], "rows or toolbar",
-      { says: (layout: "rows" | "toolbar") => inAdvanced()(layout === "rows" ? "Show the sidebar's tools as rows" : "Show the sidebar's tools as a toolbar of icons") }),
+      { says: (layout: "rows" | "toolbar") => inAdvanced(layout === "rows" ? "Show the sidebar's tools as rows" : "Show the sidebar's tools as a toolbar of icons") }),
     flag("appearance.pinnedCircles", "Pinned bots as circles", "Pinned bots show as a row of circles at the top of the sidebar. Simple mode keeps pinned bots as tiles in a wide window, so it shows in Advanced mode there.", "layout", ["pinned", "circles", "pins"],
-      "Show pinned bots as circles", "Show pinned bots as rows", inAdvanced()),
-    flag("appearance.universalPins", "Universal pins", "Pinned bots stay pinned in every place on the rail.", "layout", ["universal pins", "pins everywhere"],
-      "Keep pinned bots pinned in every place", "Pin bots in each place on its own"),
-    windowPref("appearance.pinnedPages", "Pinned pages", "Web pages pinned beside the chat. Send the full list; chat pages pinned from a conversation stay. Simple mode shows them in the window frame's bar while the window frame is on, otherwise in Advanced mode.", "layout",
+      "Show pinned bots as circles", "Show pinned bots as rows", inAdvanced),
+    flag("appearance.universalPins", "Universal pins", "Pinned bots from every group stay at the top.", "layout", ["universal pins", "pins everywhere"],
+      "Keep every group's pinned bots on top", "Let the pinned list collapse"),
+    windowPref("appearance.pinnedPages", "Pinned pages", "Web pages pinned beside the chat. Send the full list; chat pages pinned from a conversation stay. Simple mode hides them; they show in Advanced mode.", "layout",
       ["pinned panels", "pinned pages", "web panel", "side page"], 'a list of up to 6 {"name","url"} with http(s) addresses; an empty list unpins every web page',
-      { says: (pages: Array<{ name: string; url: string }>) => inAdvanced(() => read("appearance.windowFrame") === true)(pages.length
+      { says: (pages: Array<{ name: string; url: string }>) => inAdvanced(pages.length
         ? `Pin these pages beside the chat: ${pages.map((page) => `${page.name} (${page.url})`).join(", ")}` : "Unpin every web page beside the chat") }),
-    flag("appearance.showComputers", "Show your computers", "The rail of places down the side of the window (desktop app).", "layout", ["rail", "show your computers", "places"],
-      "Show the rail of your computers and Clouds", "Hide the rail of your computers and Clouds"),
-    flag("appearance.windowFrame", "Window frame", "Draw the system's own title bar around the window (desktop app; on Windows after a restart).", "layout", ["window frame", "title bar"],
-      "Draw the system title bar around the window", "Draw the window without the system title bar"),
-    windowPref("appearance.sidebarColor", "Sidebar colour", "This place's colour, tinting its sidebar and its circle on the rail (desktop app).", "sidebar-color", ["sidebar color", "sidebar colour", "tint", "cloud color", "place color"],
-      `${PLACE_SWATCHES.join(", ")} or none`, { says: (swatch: string) => (swatch === "none" ? "Take the colour off this place's sidebar" : `Tint this place's sidebar ${swatch}`) }),
     windowPref("general.followUp", "Follow-up while a bot works", "What sending does while a bot is busy: steer its current run, or queue the message.", "send-key", ["follow up", "steer", "queue"], "steer or queue",
       { says: (choice: "steer" | "queue") => (choice === "steer" ? "Send follow-ups into the bot's current run" : "Queue follow-ups until the bot's run ends") }),
     flag("general.finishedNotifications", "Notifications on this device", "A system notification when a bot finishes or needs you; turning it on asks the system first.", "notifications", ["notify", "system notifications", "desktop notifications"],
@@ -43,7 +36,5 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
     windowPref("general.analytics", "Share usage data and fetch website icons", "This version sends no usage data. With this off, DmzBot loads no website icons and asks Gemini CLI, Qwen Code and Kimi CLI to turn off their own telemetry.", "analytics",
       ["analytics", "telemetry", "privacy", "tracking", "usage data", "website icons", "favicons"], "false (turning it on is done by the person, in Settings)",
       { says: () => "Stop sharing usage data: website icons turn off too", refusal: (on: boolean) => (on ? personOnly("Turning on Share usage data and fetch website icons", "analytics") : null) }),
-    flag("general.openAtLogin", "Open at login", "Start DmzBot when you log in to this computer (desktop app).", "startup", ["startup", "launch", "login", "open at login"],
-      "Open DmzBot when you log in", "Don't open DmzBot at login"),
   ];
 }

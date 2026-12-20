@@ -49,8 +49,8 @@ describe("server notices", () => {
 
   it("word a bot's fixed line, and leave its other lines as written", () => {
     setLocale("pt-br");
-    expect(botLineText({ text: "English", textCode: "chat.notice.webhookHome", textParams: { name: "Orders" } }))
-      .toBe("Voltei para este computador, então meu webhook “Orders” tem um endereço aqui novamente. Abra “Automações”, escolha “Copiar endereço” em “Orders” e cole no app que envia para ele.");
+    expect(botLineText({ text: "English", textCode: "chat.notice.goalWaiting", textParams: { name: "Orders" } }))
+      .toBe("Orders está terminando o que está fazendo. Este objetivo continuará quando o bot estiver livre.");
     expect(botLineText({ text: "Hello" })).toBe("Hello");
   });
 });
@@ -125,8 +125,8 @@ describe("a routine skipped at a usage cap", () => {
 describe("data that looks like a catalog key", () => {
   it("is shown as written: only the params a line declares as references are looked up", () => {
     setLocale("pt-br");
-    expect(botLineText({ text: "x", textCode: "chat.notice.webhookHome", textParams: { name: "chat.notice.part.switchAccount" } }))
-      .toContain("meu webhook “chat.notice.part.switchAccount”");
+    expect(botLineText({ text: "x", textCode: "chat.notice.goalWaiting", textParams: { name: "chat.notice.part.switchAccount" } }))
+      .toContain("chat.notice.part.switchAccount está terminando");
     expect(activityText({ nameCode: "chat.notice.claudeLimitSaid", nameParams: { limit: "chat.notice.part.weeklyLimit", meanwhile: "chat.notice.part.chooseModel", said: "chat.notice.part.switchAccount" } }, "x"))
       .toBe("Esta conta do Claude atingiu o limite semanal (o Claude diz: “chat.notice.part.switchAccount”). Por enquanto, escolha outro modelo para este bot.");
     expect(routineLineText("routines.server.waitingToStart", "Waiting to start: routines.server.part.stalled", { failure: "routines.server.part.stalled" }))
@@ -140,7 +140,7 @@ describe("what a reader is shown of a stored line", () => {
   it("never holds a secret its params were scrubbed of", () => {
     setLocale("pt-br");
     const textParams = redactParams({ name: SECRET });
-    expect(botLineText({ text: "x", textCode: "chat.notice.webhookHome", textParams })).not.toContain(SECRET);
+    expect(botLineText({ text: "x", textCode: "chat.notice.goalWaiting", textParams })).not.toContain(SECRET);
     expect(activityText({ nameCode: "chat.notice.goalWaiting", nameParams: redactParams({ name: SECRET }) }, "x")).not.toContain(SECRET);
   });
 

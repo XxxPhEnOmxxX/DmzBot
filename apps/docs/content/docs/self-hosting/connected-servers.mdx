@@ -98,10 +98,10 @@ cd /opt/dmzbot && sudo docker compose exec -T dmz sh -c 'umask 077; cat > "$DMZ_
 
 ## Signing in does not go through DmzBot
 
-People sign in to your server with your server's own sign-in: a pairing code you make on the server, or a code emailed to an address on your sign-in list. Neither passes through the connector, the Admin or DmzBot.
+People sign in to your server with its own accounts: an email and a password, plus a code emailed to them where their profile asks for one (always for anyone who administers the server). Neither passes through the connector, the Admin or DmzBot.
 
-- **Pairing codes** work with DmzBot unreachable.
-- **Emailed codes** go through a mail server of your own, set with `DMZ_SIGNIN_SMTP_URL`, so they work with DmzBot unreachable. Without one, signing in by emailed code is off and pairing codes remain.
+- **Accounts and passwords** live on your server, so they work with DmzBot unreachable.
+- **Emailed codes and invitations** go through a mail server of your own, set with `DMZ_SIGNIN_SMTP_URL` or by the owner at `https://<domain>/configurar`, so they work with DmzBot unreachable. Without one, no code or invitation can be sent.
 - Sessions already open keep working either way.
 
 ## Your log, your rules, your switch
@@ -136,7 +136,7 @@ People sign in to your server with your server's own sign-in: a pairing code you
 | Every 30 seconds | Those facts, plus total disk, available memory, load, uptime, clock difference and each server check as an id and a pass or fail; the server's state, image and version, and whether its bots' sandbox is on or off; the connector's version and image; the mode; whether you paused; the seat count; the server's own id (`environmentId`, a random identifier it made when it was installed); and the licence state as the server judges it: whether it is valid, the plan, the seats, the expiry date, the days of grace left once expired, and whether it was read from `license.key`, `DMZ_LICENSE_KEY` or the server's kept copy |
 | After each job | The result: the server's state, image and version, or the id and time of a backup. A failure is a fixed code and a fixed sentence |
 
-The seat count is the number of people who can sign in: the addresses on your sign-in list, plus any other address that has signed in, plus you when you signed in with a pairing code and no admin address is on the list. It is a number. No address, name or role is sent.
+The seat count is the number of people who can sign in: the addresses on your sign-in list, plus any other address that has signed in. It is a number. No address, name or role is sent.
 
 The licence state never includes the licence, the name it was issued to, or its feature list. The server's own id lets DmzBot issue a licence for this server.
 

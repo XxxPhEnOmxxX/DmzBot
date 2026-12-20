@@ -229,10 +229,10 @@ describe("search", () => {
     expect(find("parallel threads", fullContext({ advanced: false }))[0]?.advanced).toBe(true);
   });
 
-  it("lists This computer's rows under On your other places on My Cloud's rail, and never with one place", () => {
-    const move = find("move back", PEOPLE["My Cloud's page in the desktop window"]);
-    expect(move.find((hit) => hit.entry.id === "move")?.elsewhere).toBe(true);
-    expect(find("move back", PEOPLE["My Cloud in a browser (owner)"]).some((hit) => hit.entry.id === "move")).toBe(false);
+  it("lists no row under another place: a search result is a row of this page", () => {
+    const hits = find("language", PEOPLE["My Cloud's page in the desktop window"]);
+    expect(hits.length).toBeGreaterThan(0);
+    for (const hit of hits) expect(hit).not.toHaveProperty("elsewhere");
   });
 
   it("finds nothing for nonsense, and never a row whose page can't show here", () => {

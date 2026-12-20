@@ -40,8 +40,6 @@ declare global {
   };
 }
 
-/** The Admin's six colour swatches. */
-export type CloudSwatch = "blue" | "green" | "amber" | "rose" | "violet" | "slate";
 
 export type CloudColor = "blue" | "teal" | "purple" | "orange" | "red" | "yellow";
 

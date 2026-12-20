@@ -25,11 +25,9 @@ host. To move the whole server to a VPS, use [Deploy on a VPS](deploy-vps.md).
   a ready container by default; an off-by-default **Start VPS automatically** switch lets that bot prepare
   or wake its managed container when needed. Scheduled and manually triggered routine runs always start it,
   and never fall back to this computer's own desktop when the VPS cannot be reached.
-- Interactive **Take control** locally or from a paired desktop client: the Computer panel's picture becomes the
+- Interactive **Take control** from the web app: the Computer panel's picture becomes the
   live desktop. The host binds noVNC only to a random `127.0.0.1` port, closes the tunnel soon after you hand control
-  back, and never publishes VNC on the VPS. A paired client
-  receives a short-lived, device-scoped relay through your own HTTPS address or Tailscale only after **Cloud desktop
-  access** is enabled for that device on the host.
+  back, and never publishes VNC on the VPS.
 
 ## Prerequisites
 
@@ -183,8 +181,8 @@ internet, so firewall the machine: its SSH and Docker ports should accept connec
   port open, so anything else open is pure attack surface.
 - **Nothing sensitive is stored.** The only thing DmzBot persists is the alias name itself
   (`~/.dmzbot/config.json`, plus a bot's own alias in `bots.json` when it has one); keys, passphrases,
-  and agent state stay with SSH. Aliases are also kept out of the settings and bot records that paired phones
-  and members of a shared workspace receive — they get configured-or-not, never the name. An SSH or Docker
+  and agent state stay with SSH. Aliases are also kept out of the settings and bot records that
+  members of a shared workspace receive — they get configured-or-not, never the name. An SSH or Docker
   error that a bot reports in its conversation can still quote a server's name.
 - The container itself runs hardened: capabilities dropped, private network/IPC/cgroup namespaces, no host
   mounts or devices, and no automatic removal. Ownership, pinned-image and isolation checks still apply
