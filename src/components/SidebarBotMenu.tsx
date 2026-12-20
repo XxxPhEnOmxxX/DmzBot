@@ -104,7 +104,7 @@ export function BotContextMenu({
   const showThreads = useShowThreads();
   const admin = useCan("bots.manage");
   const canCustomizeNewBot = useCanCustomizeNewBot();
-  const member = admin === false;
+  const member = admin !== true;
   const mayPause = useCan("server.manage");
   const mayMove = useMayMoveBots();
   const clearThreads = useDeleteAllThreads(simpleMenu);

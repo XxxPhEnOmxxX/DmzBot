@@ -129,7 +129,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
     ...apps.apps.filter((app) => app.scope !== null).map((app) => app.label),
     ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id).map((server) => server.name) : []),
   ];
-  const manages = !bot.defaultBot && canManageBots !== false;
+  const manages = !bot.defaultBot && canManageBots === true;
   const ownDelete = offersOwnDelete(bot, useTeamPeople());
 
   const finishInstructions = () => {

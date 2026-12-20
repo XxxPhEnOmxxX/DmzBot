@@ -79,7 +79,7 @@ function NameForm({ me }: { me: MeResponse }) {
     setBusy(false);
     if (!result.ok) { setError(refusalText(result.refusal)); return; }
     setOpen(false);
-    void reloadIdentity({ keepServer: true });
+    void reloadIdentity();
   }
   return (
     <SettingRow title={t("identity.field.name")} subtitle={<span dir="auto" data-account-name="">{me.person.name}</span>}>

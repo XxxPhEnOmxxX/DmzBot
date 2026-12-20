@@ -34,7 +34,7 @@ vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   useMcpServers: () => ({ servers: fixture.servers, error: fixture.mcpError, refresh: vi.fn() }),
 }));
 
-vi.mock("@/identity/use-identity", () => ({ useIdentity: () => (fixture.permissions ? { status: "server", me: { permissions: fixture.permissions } } : { status: "local" }), currentIdentity: () => ({ status: "local" }) }));
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => (fixture.permissions ? { status: "server", me: { permissions: fixture.permissions } } : { status: "loading" }), currentIdentity: () => ({ status: "loading" }) }));
 
 const { AccessSection } = await import("./AccessSection");
 
@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.stubGlobal("window", {});
   fixture.dispatch.mockReset();
   fixture.mcpError = false;
-  fixture.permissions = null;
+  fixture.permissions = ["bots.manage"];
   fixture.servers = null;
   fixture.config = null;
   fixture.instances = [];

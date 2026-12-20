@@ -33,7 +33,13 @@ vi.mock("@/state/store", async (original) => {
 });
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fx.advanced, setAdvancedMode: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn(), track: vi.fn() }));
-vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => null }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
+// Signed in as whoever holds every permission.
+vi.mock("@/identity/use-identity", async (original) => {
+  const { PERMISSIONS } = await import("../../shared/identity/permissions");
+  const state = { status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: [...PERMISSIONS] } };
+  return { ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => state, currentIdentity: () => state };
+});
 vi.mock("./EnginesSettings", () => ({ EnginesSettings: marker("engines") }));
 vi.mock("./DecisionModelSettings", () => ({ DecisionModelSettings: marker("decisionModel") }));
 vi.mock("./CustomDomainSettings", () => ({ CustomDomainSettings: () => null }));

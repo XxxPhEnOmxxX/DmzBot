@@ -79,7 +79,7 @@ describe("a page the person has no access to", () => {
     document.body.append(host);
     const root = createRoot(host);
     act(() => root.render(createElement(SettingsPageHeader, {
-      page: pageById("overview"), ctx: fullContext({ identity: true, advanced: false }), place: { name: "Acme", kind: "cloud", color: null, named: true }, narrow: false,
+      page: pageById("overview"), ctx: fullContext({ advanced: false }), place: { name: "Acme", kind: "cloud", color: null, named: true }, narrow: false,
       missing: "Audit", denied,
     })));
     const text = host.querySelector("[role=status]")?.textContent;

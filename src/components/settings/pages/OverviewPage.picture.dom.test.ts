@@ -11,7 +11,7 @@ vi.mock("@/lib/place-banner", async (original) => ({
   prepareBanner: async (file: Blob) => ({ ok: true, blob: file }), uploadBanner: banner.upload, removeBanner: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock("../settings-shell", () => ({ useSettingsShell: () => ({
-  ctx: { desktop: false, advanced: true, client: false, home: false, here: true, cloud: false, admin: banner.can, identity: true, can: () => banner.can },
+  ctx: { desktop: false, advanced: true, client: false, home: false, here: true, cloud: false, admin: banner.can, can: () => banner.can },
   place: { kind: "server", name: "hetzner-1", color: null, named: true }, go: vi.fn(),
 }) }));
 vi.mock("../settings-place", () => ({ useSettingsPlace: () => ({ kind: "server", name: "hetzner-1", color: null, named: true }) }));

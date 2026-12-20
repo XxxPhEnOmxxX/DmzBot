@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ADMINISTRATIVE_PERMISSIONS, type Permission } from "../../../shared/identity/permissions";
 import { setLocale, t } from "@/lib/i18n";
-import { ADVANCED_PAGES, deniedByPermission, fullContext, resolveSettingsTarget, searchSettings, visiblePages, type SettingsContext, type SettingsPageId } from "./settings-index";
+import { ADVANCED_PAGES, deniedByPermission, fullContext, resolveSettingsTarget, searchSettings, SETTINGS_INDEX, visiblePages, type SettingsContext, type SettingsPageId } from "./settings-index";
 import { SETTINGS_PAGE_IDS } from "./settings-pages";
 
 beforeEach(() => setLocale("en"));
 
 /** A server-mode person who holds exactly these permissions. */
 const person = (held: Permission[], over: Partial<SettingsContext> = {}): SettingsContext => fullContext({
-  desktop: false, here: false, environments: false, identity: true, storage: true,
+  desktop: false, here: false, environments: false, storage: true,
   can: (permission) => held.includes(permission), ...over,
 });
 const ids = (ctx: SettingsContext): SettingsPageId[] => visiblePages(ctx).map((page) => page.id);
@@ -115,10 +115,6 @@ describe("a missing page is called no access only when a permission is what is m
     expect(deniedByPermission("app", person([]))).toBe(false);
     expect(deniedByPermission("storage", person(["server.manage"], { storage: false }))).toBe(false);
   });
-  it("never in the local mode", () => {
-    expect(deniedByPermission("audit", fullContext())).toBe(false);
-    expect(deniedByPermission("ai", fullContext({ can: () => false }))).toBe(false);
-  });
 });
 
 describe("the Devices page, in server mode", () => {
@@ -128,19 +124,26 @@ describe("the Devices page, in server mode", () => {
   it.each(["devices", "phone", "companion", "remote"] as const)("answers the %s link with no access", (link) => {
     expect(resolveSettingsTarget(link, person([]))).toEqual({ page: "overview", missing: "devices" });
   });
-  it("stays on every place of the local mode, admin or not", () => {
-    expect(ids(fullContext({ can: () => false }))).toContain("devices");
-    expect(ids(fullContext({ client: true }))).not.toContain("devices");
-  });
 });
 
-describe("the local mode", () => {
-  it("shows the same pages as before, by the old admin rule", () => {
-    expect(ids(fullContext())).toEqual(["overview", "devices", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "features", "account", "app", "general", "appearance", "privacy"]);
-    expect(ids(fullContext({ can: () => false }))).toContain("ai");
+describe("a search row follows the permission of what it opens", () => {
+  const ROWS: [string, Permission[]][] = [
+    ["domain", ["server.manage"]], ["new-bots", ["server.manage"]], ["early", ["server.manage"]],
+    ["parallel", ["server.manage"]], ["group-turns", ["server.manage"]], ["remote-teammates", ["connectors.manage"]],
+    ["teammate-skills", ["bots.manage", "server.manage"]],
+    ["limits", ["server.manage"]], ["limits", ["connectors.manage"]], ["limits", ["providers.manage"]],
+  ];
+  const lists = (id: string, held: Permission[]) => {
+    const entry = SETTINGS_INDEX.find((each) => each.id === id)!;
+    return searchSettings(t(entry.labelKey), person(held), (each) => t(each.labelKey), (page) => t(page.labelKey))
+      .some((hit) => hit.entry.id === id);
+  };
+
+  it.each(ROWS)("lists %s for who holds %s", (id, held) => {
+    expect(lists(id, held)).toBe(true);
   });
-  it("never shows Profiles or Audit", () => {
-    expect(ids(fullContext({ desktop: false, here: false }))).not.toEqual(expect.arrayContaining(["profiles"]));
-    expect(ids(fullContext({ desktop: false, here: false }))).not.toContain("audit");
+
+  it.each([...new Set(ROWS.map(([id]) => id))])("keeps %s from a person with no permission", (id) => {
+    expect(lists(id, [])).toBe(false);
   });
 });

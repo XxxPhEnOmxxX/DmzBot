@@ -698,7 +698,7 @@ describe("pressing", () => {
 describe("a stored widget with open_phone_pairing", () => {
   const READINGS: Array<[string, unknown]> = [
     ["loading", { status: "loading" }],
-    ["local", { status: "local" }],
+    ["unread", { status: "loading" }],
     ["server", { status: "server", me: { permissions: ["server.manage"] } }],
   ];
   afterEach(() => { identity.state = undefined; });

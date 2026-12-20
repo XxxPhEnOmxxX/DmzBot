@@ -287,6 +287,7 @@ describe("Set as main thread, for the conversation on screen", () => {
 describe("Publish's choices", () => {
   const choices = () => menuOf(createElement(ChatMoreMenu, { bot })).items.find((item) => item.key === "publish")!.submenu!.map((item) => item.key);
   it("offers no Save folder… in the browser", () => {
+    fixture.canManageBots = true;
     expect(choices()).toEqual(["publish:community", "publish:repo", "publish:download"]);
   });
 });

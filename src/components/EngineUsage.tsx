@@ -13,7 +13,6 @@ import {
 } from "@/lib/limit-resets";
 import type { Routine } from "@/lib/routines";
 import { api, currentTaskBot, type InstanceInfo, type Message } from "@/state/store";
-import { useIdentity } from "@/identity/use-identity";
 import { useServerGrants } from "@/lib/use-permission";
 import { failedTurnNotice } from "@/lib/failed-turn";
 import { codexUsageLimitReached } from "../../shared/codex-usage-limit";
@@ -159,9 +158,8 @@ function unavailableUsage(instances: readonly InstanceInfo[], limits: readonly E
 export function UsageRows({ limit }: { limit: EngineLimit }) {
   const [checking, setChecking] = useState(false);
   const dispatch = useStoreDispatch();
-  // In server mode, without providers.manage, the server ends a hold only from one's own conversation on that AI.
-  const inServerMode = useIdentity().status === "server", managesProviders = useServerGrants("providers.manage");
-  const member = inServerMode && !managesProviders;
+  // Without providers.manage, the server ends a hold only from one's own conversation on that AI.
+  const member = !useServerGrants("providers.manage");
   const shownThread = useStoreSelector((state) => {
     const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
     return bot && currentTaskBot(bot).modelSelection.instanceId === limit.engine ? `${bot.id} ${bot.threadId}` : "";

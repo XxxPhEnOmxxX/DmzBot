@@ -109,6 +109,7 @@ describe("a department's Share", () => {
   });
 
   it("publishes to the person's own repository as a pull request, or says to connect GitHub in Apps first", async () => {
+    place.admin = true;
     let connected = false;
     api.mockImplementation(async (path: string) => path === "/api/share/export" ? card
       : path === "/api/share/github" ? (connected ? { connected: true } : { connected: false, reason: "not_connected", error: "Connect GitHub in Apps first." })
@@ -138,6 +139,7 @@ describe("a department's Share", () => {
   });
 
   it("shows the server's own sentence when GitHub is refused here, with no Open Apps", async () => {
+    place.admin = true;
     api.mockImplementation(async (path: string) => path === "/api/share/export" ? card
       : { connected: false, reason: "refused", error: "Acme's rules turn GitHub off." });
     const view = mount(createElement(ShareTemplateDialog, { target: { department: "Sales desk" }, onClose: vi.fn() }));

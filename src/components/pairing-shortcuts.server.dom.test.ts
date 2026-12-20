@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Who sees a way to Devices outside its own page: the account menu's row and the Overview's row follow the identity
-// (local: always; server: only with server.manage). Neither says anything of phones.
+// (only with server.manage). Neither says anything of phones.
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,19 +12,19 @@ import { OverviewPage } from "./settings/pages/OverviewPage";
 import { fullContext, type SettingsContext } from "./settings/settings-index";
 import { SettingsShellContext, type SettingsShell } from "./settings/settings-shell";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const local = () => { identity.state = { status: "local" }; };
+const unread = () => { identity.state = { status: "loading" }; };
 const serverAs = (...permissions: Permission[]) => { identity.state = { status: "server", me: { permissions } }; };
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   setLocale("en");
-  local();
+  unread();
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
   host = document.createElement("div");
   document.body.append(host);
@@ -51,9 +51,8 @@ const openMenu = async () => {
 };
 
 describe("the account menu's Devices row", () => {
-  it("is there in the local mode, plain", async () => {
-    const row = await openMenu();
-    expect(row?.textContent).toBe("Devices");
+  it("is not there while /me has not answered", async () => {
+    expect(await openMenu()).toBeNull();
   });
 
   it("is there in server mode for who manages the server, plain", async () => {
@@ -77,7 +76,7 @@ const shellWith = (ctx: SettingsContext, child: ReactNode) => {
 describe("the Overview's Devices row", () => {
   const overview = (ctx: SettingsContext) => shellWith(ctx, createElement(OverviewPage));
   const server = (...permissions: Permission[]) =>
-    fullContext({ desktop: false, here: false, identity: true, can: (p) => permissions.includes(p) });
+    fullContext({ desktop: false, here: false, can: (p) => permissions.includes(p) });
 
   it("is not there for who has no Devices page", async () => {
     await render(overview(server("providers.manage")));

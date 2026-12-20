@@ -8,7 +8,7 @@ const failure = (cause: unknown) => (cause instanceof Error ? cause.message : St
 /** Whether this person may move bots, from a menu or by dragging: into or out of a department, or to another place in
  * a list. */
 export function useMayMoveBots(): boolean {
-  return useCan("bots.manage") !== false;
+  return useCan("bots.manage") === true;
 }
 
 /** Every department in use, in the order the workspace lists them. */

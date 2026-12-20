@@ -17,7 +17,7 @@ import { fullContext, type SettingsContext } from "./settings/settings-index";
 import { SettingsShellContext, type SettingsShell } from "./settings/settings-shell";
 import { SidebarFooter } from "./SidebarFooter";
 
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 vi.mock("@/lib/session", async (original) => ({ ...await original<typeof import("@/lib/session")>(), readSessionState: async () => ({ kind: "loopback" }) }));
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => true }));
@@ -27,7 +27,7 @@ vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof 
 type Case = { name: string; state: unknown; manage: boolean };
 const CASES: Case[] = [
   { name: "loading", state: { status: "loading" }, manage: false },
-  { name: "local", state: { status: "local" }, manage: false },
+  { name: "unread", state: { status: "loading" }, manage: false },
   { name: "server with server.manage", state: { status: "server", me: { permissions: ["server.manage"] } }, manage: true },
   { name: "server without it", state: { status: "server", me: { permissions: [] } }, manage: false },
 ];
@@ -104,7 +104,7 @@ describe.each(CASES)("the Overview's Devices row with the identity $name", ({ st
   it("says nothing of phones", async () => {
     identity.state = state;
     const permissions: Permission[] = ["server.manage"];
-    const ctx = fullContext({ desktop: false, here: false, identity: (state as { status: string }).status === "server", can: (p) => permissions.includes(p) });
+    const ctx = fullContext({ desktop: false, here: false, can: (p) => permissions.includes(p) });
     await render(createElement(SettingsShellContext.Provider, { value: shell(ctx) }, createElement(OverviewPage)));
     const row = $("[data-glance='devices']");
     expect(row).not.toBeNull();

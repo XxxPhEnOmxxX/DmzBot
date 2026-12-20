@@ -18,7 +18,7 @@ vi.mock("../../shared/default-bot", async (original) => {
   const real = await original<typeof import("../../shared/default-bot")>();
   return { ...real, defaultBotPerson: (bot: Parameters<typeof real.defaultBotPerson>[0]) => (shared.keepsKeys ? bot.defaultBot?.person?.trim() ?? "" : real.defaultBotPerson(bot)) };
 });
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 vi.mock("./api", () => ({ api: vi.fn(async (path: string) => (path === "/api/auth/session" ? { email: "Bia@acme.test" } : {})) }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => false }));

@@ -70,7 +70,7 @@ describe("useCan with more than one permission", () => {
 });
 
 describe("serverDenies, for code outside React", () => {
-  it("is true only in server mode and only for what the profile lacks", async () => {
+  it("is true only once the server has said who this is, and only for what the profile lacks", async () => {
     const { serverDenies } = await import("./use-permission");
     const { reloadIdentity } = await import("@/identity/use-identity");
     forgetIdentity();
@@ -81,7 +81,7 @@ describe("serverDenies, for code outside React", () => {
     expect(serverDenies("usage.manage")).toBe(false);
     scriptFetch([{ match: /identity\/me$/, status: 404, body: {} }]);
     await reloadIdentity();
-    expect(serverDenies("server.manage")).toBe(false);
+    expect(serverDenies("server.manage"), "a later read that fails keeps what was known").toBe(true);
   });
 });
 

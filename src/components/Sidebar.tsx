@@ -1,5 +1,4 @@
 import { groupDisplayName } from "@/lib/group-name";
-import { useIdentity } from "@/identity/use-identity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
 import { useCan, useNewBotMenus, useServerGrants } from "@/lib/use-permission";
@@ -233,9 +232,9 @@ export function RoomContextMenu({
   const shown = motion.value;
   const dispatch = useStoreDispatch(), store = useStoreRef();
   const group = useStoreSelector((s) => shown ? s.groups.find((g) => g.id === shown.groupId) : undefined);
-  // Server mode lets its creator, or server.manage, delete a room; the server refuses anyone else either way.
-  const inServerMode = useIdentity().status === "server", managesServer = useServerGrants("server.manage");
-  const mayDelete = !inServerMode || managesServer || group?.createdByMe === true;
+  // The room's creator, or server.manage, may delete it; the server refuses anyone else either way.
+  const managesServer = useServerGrants("server.manage");
+  const mayDelete = managesServer || group?.createdByMe === true;
   const [renaming, setRenaming] = useState(false);
   const [describing, setDescribing] = useState(false);
   const [draft, setDraft] = useState(group?.name ?? "");

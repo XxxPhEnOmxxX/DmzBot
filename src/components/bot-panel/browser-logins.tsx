@@ -33,7 +33,7 @@ export function BrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
       ) : (
         <>
           {/* Security: reading and clearing a browser's sign-ins is the owner's or an admin's; the server refuses anyone else. */}
-          {canManageConnectors !== false && (profileId === "" || profile) && (
+          {canManageConnectors === true && (profileId === "" || profile) && (
             <ColRow>
               <SignedInSites bare key={`${bot.id}:${profileId}`} target={{ bot: bot.id }} sharedBy={sharedBy} disabled={Boolean(bot.busy)} />
             </ColRow>

@@ -1,4 +1,3 @@
-import { useIdentity } from "@/identity/use-identity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
@@ -146,8 +145,6 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
   const [cardFailure, setCardFailure] = useState<{ id: HostedMcpAppId; message: string } | null>(null);
   const [keys, setKeys] = useState<Partial<Record<HostedMcpAppId, string>>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Server mode's choice, server by server: the company's connection, or each person's own.
-  const onServer = useIdentity().status === "server";
   const loadGeneration = useRef(0);
   const mounted = useRef(true);
   const hostedOf = (server: McpServerListing) => isRemoteMcpListing(server) ? hostedMcpApp(server) : undefined;
@@ -739,7 +736,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
               const result = probe[server.name];
               const auth = isRemoteMcpListing(server) ? server.auth : undefined;
               // A server each person connects has no company sign-in to make or end here.
-              const eachPerson = onServer && server.scope === "person";
+              const eachPerson = server.scope === "person";
               const canSignIn = !eachPerson && isRemoteMcpListing(server) && !server.runsOn
                 && (auth === "needs-sign-in" || result?.auth === "required" || ((Boolean(hosted) || Boolean(server.oauth)) && auth !== "signed-in"));
               return (
@@ -808,7 +805,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
                       <div className="mt-2 flex flex-wrap gap-2">{(bots ?? []).filter((bot) => !bot.hidden).map((bot) => <button key={bot.id} type="button" onClick={() => { dispatch({ type: "togglePlugins", open: false }); openBotSettings(dispatch, "access", { botId: bot.id, page: "mcp" }); }} className="rounded-lg bg-control px-2.5 py-1.5 text-ink hover:bg-raised-hover">{t("hostedMcp.botSettings", { name: bot.name })}</button>)}</div>
                     </details>
                   </div>}
-                  {onServer && server.scope && isRemoteMcpListing(server) && !server.runsOn && (
+                  {server.scope && isRemoteMcpListing(server) && !server.runsOn && (
                     <div data-mcp-each-person className="mt-3 flex items-start justify-between gap-3">
                       <div className="min-w-0 text-[12px] leading-4">
                         <span className="block font-medium text-ink">{t("mcp.each.label")}</span>

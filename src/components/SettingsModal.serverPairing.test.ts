@@ -5,6 +5,13 @@ import type { AppSettingsSection } from "@/state/store";
 import { SettingsModal } from "./SettingsModal";
 import { preloadSettingsPage } from "./settings/pages/SettingsPageBody";
 
+// Signed in as whoever holds every permission.
+vi.mock("@/identity/use-identity", async (original) => {
+  const { PERMISSIONS } = await import("../../shared/identity/permissions");
+  const state = { status: "server", me: { person: { id: "p1", email: "ada@example.com" }, permissions: [...PERMISSIONS] } };
+  return { ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => state, currentIdentity: () => state };
+});
+
 beforeAll(() => preloadSettingsPage("devices"));
 
 // These pin the card as always offered; the server decides who may act.

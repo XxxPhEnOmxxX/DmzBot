@@ -44,7 +44,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 
 const show = async () => {
   await act(async () => { root.render(createElement(RichMessageRow, { botId: "kiwi", botName: "Kiwi", threadId: "t-kiwi", message: card })); });
-  await vi.waitFor(() => expect(container.querySelector("[data-ai-sign-in], [data-admin-only], [data-settings-card]:not(:empty)")).not.toBeNull(), { timeout: 5000 }).catch(() => {});
+  await vi.waitFor(() => expect(container.querySelector("[data-ai-sign-in], [data-settings-card]:not(:empty)")).not.toBeNull(), { timeout: 5000 }).catch(() => {});
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
 };
 const rows = () => [...container.querySelectorAll("[data-simple-engine]")].map((row) => row.getAttribute("data-simple-engine"));
@@ -59,14 +59,10 @@ describe("the AI sign-in card in chat", () => {
     expect(container.querySelector("[data-hidden-engine]")).toBeNull();
   });
 
-  it("shows no sign-in to someone who is not an owner or admin: the admin note, or nothing on a team", async () => {
-    fixture.admin = false;
+  it.each([["who is not an owner or admin", false], ["before /me answers", null]] as const)("shows no sign-in to someone %s", async (_who, admin) => {
+    fixture.admin = admin;
     await show();
     expect(rows()).toEqual([]);
-    expect(container.querySelector("[data-admin-only]")?.textContent).toBe("Only an admin of this installation can change this.");
-    fixture.team = {};
-    await show();
-    expect(rows()).toEqual([]);
-    expect(container.querySelector("[data-admin-only]")).toBeNull();
+    expect(container.querySelector("[data-ai-sign-in]")).toBeNull();
   });
 });

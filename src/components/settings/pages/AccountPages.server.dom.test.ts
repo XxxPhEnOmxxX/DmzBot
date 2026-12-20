@@ -57,7 +57,7 @@ afterEach(() => {
 const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 
 async function render(permissions: Permission[] = [], over: Partial<SettingsShell["ctx"]> = {}) {
-  const ctx = fullContext({ desktop: true, here: false, home: true, advanced: false, identity: true, can: (permission) => permissions.includes(permission), ...over });
+  const ctx = fullContext({ desktop: true, here: false, home: true, advanced: false, can: (permission) => permissions.includes(permission), ...over });
   const shell: SettingsShell = { ctx, place: { name: "Fixture office", kind: "server", color: null, named: true }, page: "account", anchor: null, go: vi.fn() };
   const state = { ...initialState, config: { profile: { name, email: "ada@example.test", aboutMe: "" } } as never, bots: [] as never };
   act(() => root.render(createElement(StoreContext.Provider, { value: { state, dispatch: vi.fn() } as never },
@@ -106,5 +106,22 @@ describe("Your account on the desktop, in server mode", () => {
     await render(["usage.manage"], { desktop: false });
     expect(host.querySelector("[data-plan-spent]")).toBeNull();
     expect(buttonText(host, t("identity.account.changeName"))).not.toBeNull();
+  });
+});
+
+describe("Your account while /me has not answered", () => {
+  it("still ends this browser's session, and offers nothing that asks who this is", async () => {
+    const answered = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      const path = new URL(input, "http://127.0.0.1").pathname;
+      if (path === "/api/identity/me") return Response.json({}, { status: 500 });
+      if (path === "/api/auth/session") return Response.json({ kind: "session", id: "s1", label: "", email: "ada@example.test", permissions: [] });
+      return answered(input, init);
+    }));
+    await render([], { desktop: false });
+    expect(buttonText(host, t("settings.account.signOutShort"))).not.toBeNull();
+    expect(buttonText(host, t("identity.account.changePassword"))).toBeNull();
+    expect(host.querySelector("[data-account-name-row]")).toBeNull();
+    expect(host.querySelector("[data-plan-spent]")).toBeNull();
   });
 });

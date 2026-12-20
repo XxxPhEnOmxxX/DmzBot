@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PERMISSIONS } from "../../../shared/identity/permissions";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { readSharedSessionState } from "@/lib/shared-session";
 import type { Action, AppState } from "@/state/store";
@@ -34,6 +35,7 @@ const answers: Record<string, unknown> = {
   "/api/instances": { instances: [] },
   "/api/config": CONFIG,
   "/api/auth/session": SESSION,
+  "/api/identity/me": { person: { id: "p1", email: "ada@example.com", name: "Ada" }, permissions: [...PERMISSIONS] },
   "/api/routines": { routines: [], runs: [] },
   "/api/webhooks": { webhooks: [], attempts: [] },
   "/api/bots": { bots: [], groups: [] },

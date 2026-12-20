@@ -17,6 +17,12 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 const { Sidebar } = await import("./Sidebar");
 const { BotEditorStore, initialState } = await import("@/state/store");
 const { setLocale } = await import("@/lib/i18n");
+// Signed in as whoever holds every permission.
+vi.mock("@/identity/use-identity", async (original) => {
+  const { PERMISSIONS } = await import("../../shared/identity/permissions");
+  const state = { status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: [...PERMISSIONS] } };
+  return { ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => state, currentIdentity: () => state };
+});
 const BOT_TYPE = "application/x-dmzbot-sidebar-bot";
 
 const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({

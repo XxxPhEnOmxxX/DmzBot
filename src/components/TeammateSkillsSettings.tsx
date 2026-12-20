@@ -24,7 +24,7 @@ export function TeammateSkillsSettings() {
   const inFlight = useRef(false);
   const current = state.config?.teammateSkills;
   // An older server says nothing about it; a member never sees it.
-  if (!current || admin === false) return null;
+  if (!current || admin !== true) return null;
   const save = async (teammateSkills: Mode) => {
     if (inFlight.current || teammateSkills === current) return;
     inFlight.current = true;

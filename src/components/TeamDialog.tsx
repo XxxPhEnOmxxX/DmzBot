@@ -34,7 +34,7 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
   const moving = section !== undefined && !rename;
   const title = rename ? t("team.rename") : managing ? t(initialMembers.current.size ? "team.manageBots" : "team.addBots") : moving ? t("team.moveTo", { name: section || t("settings.section.general") }) : t("team.create");
   // A Lead, who may not manage bots, moves only the bots they can edit, by the route that checks it (/api/sidebar-sections/bots).
-  const lead = useCan("bots.manage") === false;
+  const lead = useCan("bots.manage") !== true;
   const canCustomizeNewBot = useCanCustomizeNewBot();
   const candidates = state.bots.filter((bot) => !bot.hidden && !bot.defaultBot?.person && (managing || !moving || (bot.section?.trim() ?? "") !== section) && (!lead || !managing || bot.yourAccess === "edit"));
   const addBotIds = [...picked].filter(id => !initialMembers.current.has(id));

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Settings in server mode: Your account, People, Security and the reauthentication dialog. The local mode's pages stay as they were.
+// Settings: Your account, People, Security and the reauthentication dialog.
 import { createElement, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -13,6 +13,7 @@ import { buttonText, byLabel, scriptFetch, settle, typeInto } from "@/testing/id
 import type { MeResponse } from "../../shared/identity/types";
 import { IdentityAccount } from "./IdentityAccount";
 import { IdentityPeople } from "./IdentityPeople";
+import { forgetIdentity } from "./use-identity";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -33,7 +34,7 @@ beforeEach(() => {
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
 describe("which pages show", () => {
-  const server = (over: object) => fullContext({ desktop: false, here: false, identity: true, environments: false, ...over });
+  const server = (over: object) => fullContext({ desktop: false, here: false, environments: false, ...over });
   const ids = (ctx: ReturnType<typeof fullContext>) => visiblePages(ctx).map((page) => page.id);
   it("offers Security and People to an admin, in Simple too", () => {
     expect(ids({ ...server({}), advanced: false })).toEqual(expect.arrayContaining(["security", "people"]));
@@ -41,10 +42,6 @@ describe("which pages show", () => {
   it("offers neither to a member", () => {
     expect(ids(server({ can: () => false }))).not.toContain("security");
     expect(ids(server({ can: () => false }))).not.toContain("people");
-  });
-  it("never shows Security outside the server mode", () => {
-    expect(ids(fullContext())).not.toContain("security");
-    expect(ids(fullContext({ desktop: false, here: false }))).not.toContain("security");
   });
 });
 
@@ -131,15 +128,17 @@ describe("People", () => {
 });
 
 describe("Security", () => {
+  const signedIn = { match: "/api/identity/me", body: { ...me("owner"), permissions: ["security.manage"] } };
+  beforeEach(() => forgetIdentity());
   const smtp = (source: "env" | "settings") => ({ configured: true, source, settings: { preset: "custom", host: "smtp.example.test", port: 587, security: "starttls", user: "u", from: "a@example.test", passwordConfigured: true }, lastSentAt: null, lastError: null });
   it("leaves the mail fields read only when the environment decides", async () => {
-    scriptFetch([{ match: "/api/identity/policy", body: { inviteDomain: null } }, { match: "/api/identity/smtp", body: smtp("env") }]);
+    scriptFetch([signedIn, { match: "/api/identity/policy", body: { inviteDomain: null } }, { match: "/api/identity/smtp", body: smtp("env") }]);
     await mount(createElement(SecurityPage));
     expect(host.textContent).toContain("comes from the server's environment");
     expect(host.querySelector<HTMLInputElement>('input[name="host"]')!.disabled).toBe(true);
   });
   it("saves the invite domain through the policy route", async () => {
-    const { sent } = scriptFetch([{ match: "/api/identity/policy", method: "GET", body: { inviteDomain: null } }, { match: "/api/identity/policy", method: "PATCH", body: { inviteDomain: "example.test" } }, { match: "/api/identity/smtp", body: smtp("settings") }]);
+    const { sent } = scriptFetch([signedIn, { match: "/api/identity/policy", method: "GET", body: { inviteDomain: null } }, { match: "/api/identity/policy", method: "PATCH", body: { inviteDomain: "example.test" } }, { match: "/api/identity/smtp", body: smtp("settings") }]);
     await mount(createElement(SecurityPage));
     typeInto(host.querySelector<HTMLInputElement>("form input")!, "example.test");
     flushSync(() => host.querySelector("form")!.requestSubmit());

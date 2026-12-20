@@ -21,10 +21,10 @@ vi.mock("@/lib/session", () => ({
 }));
 const openExternalLink = vi.fn(async (_url: string) => {});
 vi.mock("@/lib/app-links", () => ({ openExternalLink: (url: string) => openExternalLink(url) }));
-const identity: { permissions: string[] | null } = { permissions: null };
+const identity: { permissions: string[] | null } = { permissions: ["bots.manage"] };
 vi.mock("@/identity/use-identity", () => ({
-  useIdentity: () => (identity.permissions ? { status: "server", me: { permissions: identity.permissions } } : { status: "local" }),
-  currentIdentity: () => ({ status: "local" }),
+  useIdentity: () => (identity.permissions ? { status: "server", me: { permissions: identity.permissions } } : { status: "loading" }),
+  currentIdentity: () => ({ status: "loading" }),
 }));
 const { TemplateChatCard, TemplateDetailsBody } = await import("./TemplateCard");
 
@@ -49,7 +49,7 @@ const button = (container: HTMLElement, label: string) => [...container.querySel
 afterEach(() => { vi.clearAllMocks(); place.state = {}; place.own = true; document.body.innerHTML = ""; });
 
 describe("a template's chat card in server mode", () => {
-  afterEach(() => { identity.permissions = null; });
+  afterEach(() => { identity.permissions = ["bots.manage"]; });
   it("offers nothing to do without the permissions its routes ask for", () => {
     identity.permissions = [];
     const words = shown(draft);

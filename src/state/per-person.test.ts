@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useEffect: (effect: () => void) => { effect(); } }));
 vi.mock("./api", () => ({ api: vi.fn() }));
 vi.mock("@/lib/session", () => ({ readSessionState: vi.fn(async () => ({ kind: "session", id: "s1", label: "Bia", scopes: ["admin", "client"], expiresAt: 9 })) }));
-const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 
 import { useViewerEmail } from "@/lib/default-bot";
@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.mocked(api).mockImplementation(async (path: string) => (path === "/api/team/people" ? { people: PEOPLE } : { items: [] }) as never);
 });
 afterEach(() => {
-  identity.state = { status: "local" };
+  identity.state = { status: "loading" };
   setTeamPeople(null);
   setTeamChats(null);
   vi.mocked(api).mockReset();
@@ -62,7 +62,7 @@ describe("the people in server mode", () => {
     expect((await load()).admin).toBe(true);
   });
 
-  it("loads nothing in the local mode off a team", async () => {
+  it("loads nothing while /me has not answered off a team", async () => {
     useTeamPeopleLoader({}, "v1");
     await flush();
     expect(currentTeamPeople()).toBeNull();

@@ -192,7 +192,7 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
   const listRef = useRef<HTMLDivElement>(null);
   const lines: Record<SettingsOwner, { badge: ReactNode; name: string; line: string; page: SettingsPageId }> = {
     place: { badge: <PlaceBadge place={place} size={24} />, name: place.name, line: placeLine, page: "overview" },
-    account: { badge: <YouAvatar size={24} />, name: t("settings.page.account"), line: accountLine({ browser: !ctx.desktop || ctx.identity === true, place: place.name }), page: "account" },
+    account: { badge: <YouAvatar size={24} />, name: t("settings.page.account"), line: accountLine({ browser: true, place: place.name }), page: "account" },
     app: { badge: <AppIcon size={24} />, name: ctx.desktop ? t("settings.page.app") : t("settings.page.browser"), line: appLine, page: "app" },
   };
   const dot = (page: SettingsPageId) => (page === "devices" ? devicesMark : null);

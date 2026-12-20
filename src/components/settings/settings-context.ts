@@ -20,21 +20,20 @@ export function useSettingsContext(): SettingsContext {
   const desktop = false;
   const here = false;
   const home = false;
-  const placesShown = false;
   const organization = false;
   const environments = false;
   const installations = workspacesAvailable(config);
   const skills = skillsLibraryEnabled(config), savedSteps = savedStepsHere(config);
   const state = useIdentity();
-  const identity = state.status === "server";
+  // Pages and rows go by permission: until /me answers, `can` refuses every one.
   const permissions = state.status === "server" ? state.me.permissions : null;
   const can = useMemo(() => {
     const held = permissions ? effectivePermissions(new Set(permissions)) : null;
     return (permission: Permission) => held ? held.has(permission) : false;
   }, [permissions]);
   const storage = useStorageReport({ enabled: can("server.manage") }).status === "ready";
-  return useMemo(() => ({ desktop, here, home, cloud, client, places: placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can }),
-    [desktop, here, home, cloud, client, placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can]);
+  return useMemo(() => ({ desktop, here, home, cloud, client, organization, environments, installations, skills, advanced, storage, savedSteps, can }),
+    [desktop, here, home, cloud, client, organization, environments, installations, skills, advanced, storage, savedSteps, can]);
 }
 
 export interface OtherPlace {
