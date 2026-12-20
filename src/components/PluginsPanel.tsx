@@ -42,7 +42,6 @@ import { mergeCompleteConnectorStatus, mergeCurrentConnectorStatus, onlyLatestCo
 import { openBotSettings } from "./bot-panel/panel-link";
 import { openKeySettings } from "./keys/key-focus";
 import { lacksAdminScope } from "@/lib/admin-scope";
-import { SavedKeysReset } from "./SavedKeysReset";
 import { botAppScope } from "@/lib/bot-app-access";
 import { AppGrantPrompt, botsForApps, useAppGrants } from "./AppGrantPrompt";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -630,14 +629,9 @@ export function PluginsPanel() {
           {stale ? (
             <div className="mb-3 flex items-start gap-2 rounded-xl bg-warning/10 px-3 py-2 text-[13px] text-warning">
               <TriangleAlert size={14} className="mt-px shrink-0" />
-              <span>
-                {t("connectors.stale")}
-                <SavedKeysReset />
-              </span>
+              <span>{t("connectors.stale")}</span>
             </div>
-          ) : (
-            <SavedKeysReset notice />
-          )}
+          ) : null}
           <ComposioDashboardBanner active={configured && mode === "self-hosted" && filter !== "mcp"} onSwitched={() => loadConnectionInventory(true)} nameOf={appName} />
           {setupNotice && filter !== "mcp" && (
             <div
