@@ -183,7 +183,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       current: () => cfg().language ?? "", write: config((language: string) => ({ language })),
     }),
     writable({
-      id: "bots.order", label: "Bot order", help: "The order bots are listed in the sidebar and on phones. Send bot ids from list_bots; bots you leave out keep their places.", where: "sidebar",
+      id: "bots.order", label: "Bot order", help: "The order bots are listed in the sidebar. Send bot ids from list_bots; bots you leave out keep their places.", where: "sidebar",
       synonyms: ["reorder", "sidebar order", "sort bots", "move bot", "arrange"], value: z.array(z.string().regex(/^[\w-]+$/)).min(1).max(100), allowed: "an array of bot ids in the wanted order",
       current: () => deps.bots().map((bot) => bot.id), read: () => names(deps.bots().map((bot) => bot.id)), write: (botIds: string[]) => deps.reorderBots(botIds),
     }),
