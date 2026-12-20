@@ -3529,3 +3529,9 @@ Desenhos: `orquestracao/7c1d4-etapa1-ui.md` e `-semdono.md`. Aceito pelo Chefe: 
 **Chaves sem leitor (não apagadas):** `browser.cookieImport.*` (24), `handoff.importSignIn`, `botSettings.simple.importLogin`.
 
 **Pontas que ficam:** atributos `data-native-view-overlay` sem leitor (`Select.tsx`, `Sidebar.tsx`, `SidebarNewChatPanel.tsx`); `SkillFolderUpload`/`SkillFolderProblem`/`PickedSkillFolder` (`shared/skill-import.ts`) e os tipos da ponte em `types/*.d.ts` (PR do fim); no servidor, `browserPaneWanted`, `surface`/`paneIdentity` no schema, o tratamento de `covered` em `stream-v2.ts` e `browser/cookies/importer.ts`.
+
+### 7-C1d5 (20/12; branch `dev/2026-12-14-26-p7c1d5`, sobre `a984b0e559`, sem push)
+**Saiu:** `nameFromComputer` (`WelcomeFlow`), `localDesktopPage` e o re-export em `WelcomeGate`, os dois casos de janela do desktop em `WelcomeGate.test` e o dublê `ogb` de `local-apps-preview` (com o `&desktop=1` do cabeçalho). Nenhum ramo era alcançável na web: nada em produção atribui `window.ogb` (só prévias e `call-bar-preview`), então `localDesktopPage()` era sempre falso; o caso da página remota aberta pelo desktop acabou com o app.
+**Provas:** teste de presença verde no código antigo; depois, 21 arquivos / 84 testes (onboarding Flow e Gate, announcements, catracas), `tsc -b` 0, oxlint limpo, `i18n:check` ok. `BRIDGE_READERS` 36/14 → **34/12**.
+**Chaves órfãs:** nenhuma. **Pontas:** `desktopProfile` e `appInstall` em `types/ogb.d.ts` e a prop `onOpenWindow` (sem chamador) ficam para o PR do fim.
+Commits: e0b53168b0 dc9a5bd6de 
