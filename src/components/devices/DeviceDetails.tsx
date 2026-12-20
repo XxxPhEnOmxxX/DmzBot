@@ -6,7 +6,6 @@ import { lastSeen } from "@/lib/pairing-time";
 import type { Device, DeviceAction } from "@/lib/devices";
 import { vpsServerId } from "../../../shared/bot-computers";
 import { VpsServerEditor } from "../keys/VpsServerEditor";
-import { PlaceConnectionCheck } from "../RemoteAccessCheck";
 import { updateCommand } from "@/lib/update-command";
 import { needOf, useBotsOn } from "./device-parts";
 import { CommandRow } from "./CommandRow";
@@ -27,18 +26,13 @@ export function actionLabel(action: DeviceAction, device?: Device): string {
   }
 }
 
-export interface DeviceExtra {
-  facts?: ReactNode;
-  controls?: ReactNode;
-}
-
 /** A server bots reach over SSH: the id its editor takes. */
 export const vpsOf = (device: Device): string | null => {
   const source = device.sources.find((one) => one.type === "vps");
   return source ? vpsServerId(source.id) : null;
 };
 
-export function Detail({ label, children }: { label: string; children: ReactNode }) {
+function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5 @min-[440px]/rows:flex-row @min-[440px]/rows:items-baseline @min-[440px]/rows:gap-3">
       <dt className="shrink-0 text-[12px] leading-4 text-ink-tertiary @min-[440px]/rows:w-24">{label}</dt>
@@ -105,10 +99,8 @@ function BotsDetail({ device }: { device: Device }) {
  * A device's details, open under its row: what it is, how it connects and which bots work on it; the update command when
  * it needs one; the lend switch or a server's own editor; then its other actions. Pair again opens its form right here.
  */
-export function DeviceDetails({ device, onAction, onRemoved, now, extra }: {
+export function DeviceDetails({ device, onAction, onRemoved, now }: {
   device: Device; onAction: (device: Device, action: DeviceAction) => void; onRemoved: (notice: string | null) => void; now: number;
-  /** What only the page knows of it: more facts for the list, and its own controls (a paired phone's). */
-  extra?: DeviceExtra;
 }) {
   const need = needOf(device);
   const update = device.actions.find((action) => action.type === "copy-update");
@@ -126,14 +118,9 @@ export function DeviceDetails({ device, onAction, onRemoved, now, extra }: {
         {device.lastSeen && device.status !== "online" && <Detail label={t("devicesPage.detail.lastSeen")}>{lastSeen(device.lastSeen, now)}</Detail>}
         {device.access && <Detail label={t("devicesPage.detail.access")}>{t(device.access === "full" ? "remote.serverPairing.scope.admin" : "remote.serverPairing.scope.client")}</Detail>}
         {device.email && <Detail label={t("devicesPage.detail.email")}><span className="select-text">{device.email}</span></Detail>}
-        {extra?.facts}
         <Detail label={t("devicesPage.detail.bots")}><BotsDetail device={device} /></Detail>
       </dl>
-      {device.tailnetMismatch && <p data-device-tailnet-mismatch="" className="text-[13px] leading-[18px] text-warning">{t("devicesPage.detail.tailnetMismatchLine", { name: device.name, target: device.tailnetMismatch.targetTailnet, active: device.tailnetMismatch.activeTailnet })}</p>}
-      {device.reach && device.reach !== "needs-update" && !device.tailnetMismatch
-        ? <PlaceConnectionCheck device={device} />
-        : device.note === "unreachable" && !device.tailnetMismatch && <p data-device-unreachable="" className="text-[13px] leading-[18px] text-ink-secondary">{t("devicesPage.detail.unreachableLine", { name: device.name })}</p>}
-      {extra?.controls}
+      {device.note === "unreachable" && <p data-device-unreachable="" className="text-[13px] leading-[18px] text-ink-secondary">{t("devicesPage.detail.unreachableLine", { name: device.name })}</p>}
       {update?.type === "copy-update" && (() => {
         const command = updateCommand(update.install);
         return (
