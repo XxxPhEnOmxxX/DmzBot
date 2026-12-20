@@ -25,7 +25,7 @@ export const routeOf = (device: Device): string | null => {
 
 /** What the mark shows: a device that can't be reached or needs a step is marked as needing the person, even while away. */
 const PASSING: ReadonlySet<Device["note"]> = new Set(["reconnecting", "connecting"]);
-export const markOf = (device: Device): Device["status"] => (device.tailnetMismatch || (device.note && !PASSING.has(device.note)) ? "attention" : device.status);
+export const markOf = (device: Device): Device["status"] => (device.note && !PASSING.has(device.note) ? "attention" : device.status);
 
 export const needsPerson = (device: Device) => markOf(device) === "attention";
 /** The devices that need the person first; the rest keep their order. */

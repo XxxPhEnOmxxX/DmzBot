@@ -20,7 +20,7 @@ const OUTSIDE_API = new Set([
   // No route: the command line that polled it is gone (2026-12-14-26, step 5); the line stays so server mode keeps it closed.
   "/api/auth/cli-login/*",
   // No client names them any more (2026-12-14-26, 7-C2a): the lines stay so server mode keeps the routes closed (route-gate and per-person tests).
-  "/api/workspace-backup/*", "/api/usb-phones/*",
+  "/api/workspace-backup/*", "/api/usb-phones/*", "/api/phones/*",
 ]);
 
 const server = serverApiRoutes();

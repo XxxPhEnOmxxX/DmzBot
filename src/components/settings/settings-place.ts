@@ -1,4 +1,3 @@
-import { pageIsThisComputer } from "@/lib/companion-bridge";
 import { t } from "@/lib/i18n";
 import { useStoreSelector } from "@/state/store-select";
 
@@ -16,9 +15,6 @@ export interface SettingsPlace {
 export function useSettingsPlace(): SettingsPlace {
   const config = useStoreSelector((state) => state.config);
   const team = config?.team?.name;
-  if (pageIsThisComputer()) {
-    return { name: t("rail.thisComputer"), kind: "computer", color: null, named: false };
-  }
   if (config?.cloudHome) {
     return { name: team || t("cloudSetup.myCloud"), kind: team ? "team" : "cloud", color: null, named: true };
   }

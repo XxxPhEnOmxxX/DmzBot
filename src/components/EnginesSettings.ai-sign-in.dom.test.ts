@@ -15,7 +15,6 @@ vi.mock("@/state/store", async (original) => ({
 }));
 vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useTeamPeople: () => fixture.team, useCloudTeamPeople: () => fixture.team }));
-vi.mock("@/lib/companion-bridge", () => ({ pageIsThisComputer: () => true }));
 
 const { RichMessageRow } = await import("./RichMessageRow");
 

@@ -11,7 +11,6 @@ import { PlacePicture } from "../../PlacePicture";
 import { ServerUpdateRow } from "../../ServerUpdateRow";
 import { SettingsGroup, SettingsLinkRow, SettingsRows } from "../../SettingsPrimitives";
 import { AdvancedSection } from "../AdvancedSection";
-import { usePhonePlaceState } from "../phone-status";
 import { versionLine } from "../settings-context";
 import { useSettingsShell } from "../settings-shell";
 
@@ -46,9 +45,6 @@ export function OverviewPage() {
   const admin = useCan("server.manage") === true;
   const engines = useStoreSelector((state) => state.instances.filter((instance) => instance.snapshot.state === "available").length);
   const [note, dismiss] = useGroupedNote();
-  const phone = usePhonePlaceState(!ctx.client && ctx.identity !== true);
-  const phoneValue = phone.kind === "paired" || phone.kind === "attention" ? t("settings.glance.phonePaired", { count: phone.count })
-    : phone.kind === "none" ? t("settings.glance.notSetUp") : undefined;
   const apps = useConnectedAppCount();
   return <>
     {note && (
@@ -62,7 +58,7 @@ export function OverviewPage() {
     {place.kind === "server" && !ctx.client && <SettingsGroup label={t("settings.updates.title")} block="version"><SettingsRows><ServerUpdateRow title={versionLine()} />{ctx.can("server.manage") && <BotSandboxRow />}</SettingsRows></SettingsGroup>}
     <SettingsGroup label={t("settings.overview.glance")} block="glance">
       <SettingsRows>
-        {!ctx.client && (ctx.identity !== true || ctx.can("server.manage")) && <SettingsLinkRow title={t("settings.page.devices")} value={ctx.identity === true ? undefined : phoneValue} onClick={() => go("devices", "phones")} data={{ "data-glance": "devices" }} />}
+        {!ctx.client && (ctx.identity !== true || ctx.can("server.manage")) && <SettingsLinkRow title={t("settings.page.devices")} onClick={() => go("devices", "phones")} data={{ "data-glance": "devices" }} />}
         {!ctx.client && (ctx.identity !== true || ctx.can("providers.manage")) && <SettingsLinkRow title={t("settings.group.ai")} onClick={() => go("ai", "providers")} data={{ "data-glance": "ai" }}
           value={ctx.identity === true ? engines > 0 ? t("settings.glance.aiReady", { count: engines }) : t("settings.glance.aiStart") : t("settings.glance.aiAdmin")} />}
         {/* Simple's sidebar footer has Connect apps right beside the avatar, so Simple's Overview leaves the jump out and

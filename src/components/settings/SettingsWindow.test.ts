@@ -17,7 +17,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(() => new Promise(() => {})),
-  useStore: () => ({ state: { appSettingsSection: fixture.section, appSettingsPhonePairing: 0, appSettingsCloudLink: 0, instances: [], bots: [], config: fixture.config, activeView: "chat" }, dispatch: fixture.dispatch }),
+  useStore: () => ({ state: { appSettingsSection: fixture.section, appSettingsCloudLink: 0, instances: [], bots: [], config: fixture.config, activeView: "chat" }, dispatch: fixture.dispatch }),
 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: fixture.setAdvancedMode }));
 const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
@@ -162,7 +162,7 @@ describe("the Settings window", () => {
 
   it("opens an old page's link on its new page", () => {
     expect(render("decisionModel")).toMatch(/data-settings-page-open="ai"/);
-    expect(render("companion")).toMatch(/data-settings-page-open="devices"/);
+    expect(render("phone")).toMatch(/data-settings-page-open="devices"/);
     expect(render("logins")).toMatch(/data-settings-page-open="vault"/);
   });
 
@@ -173,14 +173,14 @@ describe("the Settings window", () => {
 
 describe("the outer menu", () => {
   const items = (simple: boolean) => profileMenuItems({
-    phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} },
+    phone: { key: "phone-devices", label: "Devices", onSelect: () => {} },
     update: null,
     header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
     ...(simple ? { simple: { tools: [{ key: "automations", label: "Automations", onSelect: () => {} }] } } : {}),
     onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
   }).map((item) => item.key);
 
-  it("puts your account first, then Phone & devices and Settings, in both modes", () => {
+  it("puts your account first, then Devices and Settings, in both modes", () => {
     expect(items(false)).toEqual(["account", "phone-devices", "settings", "support"]);
     expect(items(true)).toEqual(["account", "phone-devices", "settings", "automations", "support"]);
   });

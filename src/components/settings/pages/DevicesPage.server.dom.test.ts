@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
-// The Devices page on a server in server mode: pairing, lent computers and Cloud phones are off there, so the page
-// offers none of them and never asks for their routes. The session list and its removal stay.
+// The Devices page on a server in server mode: lent computers and Cloud phones are off there, so the page offers none
+// of them and never asks for their routes, and nothing in it pairs a device. The session list and its removal stay.
 import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
-import { takePhonePairingRequest, takePairOnOpen } from "@/lib/phone-pairing";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
 import type { Permission } from "../../../../shared/identity/permissions";
@@ -49,7 +48,6 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   document.body.innerHTML = "";
-  delete (window as unknown as { ogb?: unknown }).ogb;
   vi.unstubAllGlobals();
 });
 
@@ -66,9 +64,9 @@ function WithHeader({ shell }: { shell: SettingsShell }) {
   return createElement(SettingsShellContext.Provider, { value: { ...shell, setHeaderAction: setAction } },
     createElement("header", { "data-settings-header": "" }, action), createElement(DevicesPage));
 }
-async function render(ctx = server(), pairRequest = 0) {
+async function render(ctx = server()) {
   const shell: SettingsShell = { ctx, place: { name: "Fixture office", kind: "server", color: null, named: true }, page: "devices", anchor: null, go: vi.fn() };
-  const state = { ...initialState, config: { membership: { authority: "local", pairingCodes: true } } as never, bots: [] as never, appSettingsPhonePairing: pairRequest };
+  const state = { ...initialState, config: { membership: { authority: "local", pairingCodes: true } } as never, bots: [] as never };
   act(() => root.render(createElement(StoreContext.Provider, { value: { state, dispatch: vi.fn() } as never }, createElement(WithHeader, { shell }))));
   await settle();
 }
@@ -121,37 +119,6 @@ describe("the Devices page on a server in server mode", () => {
     scopes = ["client"];
     await render();
     expect($("[data-device-row='session:s-phone']")).not.toBeNull();
-  });
-
-  it("offers no sharing on this computer's tab, and reads its access list without the pairing route", async () => {
-    (window as unknown as { ogb: unknown }).ogb = { environments: { state: async () => ({ activeId: "local", environments: [] }), status: async () => [] } };
-    sessions = [{ ...phone, id: "s-laptop", label: "Ada’s MacBook", platform: "macos" }];
-    await render({ ...server(), desktop: true, here: true, home: true, environments: true });
-    await click("[data-devices-tab=this-computer]");
-    expect($("[data-access-id='s-laptop']")).not.toBeNull();
-    expect($(PAIRING)).toBeNull();
-    expect(requests.filter((request) => OFF.test(request))).toEqual([]);
-  });
-
-  it("offers to pair no saved server again", async () => {
-    (window as unknown as { ogb: unknown }).ogb = { environments: {
-      state: async () => ({ activeId: "local", environments: [{ id: "box", kind: "remote", name: "Box", origin: "https://box.example.test" }] }),
-      status: async () => [{ id: "box", state: "signedOut", since: NOW }],
-    } };
-    await render({ ...server(), desktop: true, here: true, home: true, environments: true });
-    expect($("[data-device-row='place:box']")).not.toBeNull();
-    expect($("[data-row-action=pair-again]")).toBeNull();
-    await click("[data-device-node='place:box']");
-    expect($(PAIRING)).toBeNull();
-  });
-
-  it("uses up a pairing request from a link without opening anything or leaving the page empty", async () => {
-    window.history.replaceState(null, "", "/?desktop-settings=phone&pair=open");
-    takePhonePairingRequest(window.location.href, true);
-    await render(server(), 1);
-    expect($("[data-device-row='session:s-phone']")).not.toBeNull();
-    expect($("[data-add-panel], [data-add-back]")).toBeNull();
-    expect(takePairOnOpen()).toBe(false);
   });
 
   it("leaves adding and pairing out of the search", () => {
