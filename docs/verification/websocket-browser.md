@@ -12,8 +12,8 @@ keeps on the event stream, such as one that is not paired)
 switches to the event stream for the rest of the page's life. A browser whose
 socket has worked before switches after three failed handshakes in a row.
 
-The server authorization, heartbeat and revocation check:
+The server authorization and revocation check (a signed-out session closes its feed and is refused on reconnect):
 
 ```sh
-DMZ_CDP_CHROME=/usr/bin/chromium node scripts/verify-websocket-feed.ts
+pnpm vitest run server/identity/event-socket.e2e.test.ts
 ```
