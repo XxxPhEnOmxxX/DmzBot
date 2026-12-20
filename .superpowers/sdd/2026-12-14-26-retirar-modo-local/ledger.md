@@ -3508,3 +3508,20 @@ Contagem final: catálogo 12218 → 10682 chaves (−1536: 1426 + 53 + 18 + 37 +
 - **7-C2b/7-C2c:** `packages/phone-protocol/src/pairing-code.ts` (`PAIRING_INPUT_PROBLEM_TEXT`, `serverError.pair.emailCode|oldCodeDevices|scriptKey|notACode`, teste `shared/pairing-code.test.ts`) não estava nas 53 e fica; `server/routes/seats.ts` ainda conta "pareados" mas `sessions.list()` devolve `[]` (`session-record.ts:90-114`) e a lista vem de `config.signIn` (`index.ts:625-628`); `server/headless/client.ts:211` testa `/paired session token/`, texto que nada mais emite (código morto inofensivo).
 - **Fora desta mudança:** `docs/localization-pt-br.md` (glossário de "parear/dispositivo pareado") e `apps/docs/.../security/index.mdx:7,15` ("a local owner", "Local computer control") para depois do 7-C4.
 - Achados de `dmzbot pair` e serve: `dmzbot pair` sumiu (`server/cli.test.ts:33`); `dmzbot serve` não imprime link (quem imprime é `deploy/install.sh:1384` e `owner create`).
+
+### 7-C4, retomada (20/12, exec-p7c4): junção, rotinas e a chave do navegador
+
+O item C (cartão `other-computers`) **saiu do 7-C4** e vai no #184 (exec-4b-par): nada dele foi tocado aqui. A linha "Falta: parte 2 C" acima fica sem efeito.
+
+| commit | o quê | prova |
+|---|---|---|
+| `f7f71a7677` | junção com a origin/main 8949432d91 (#183, #174, #185); conflito só no ledger, mantidos os dois lados | tc 0, lint limpo |
+| `0dd4676564` | `routines.runsOn.local` (This computer → {app}; 13→5 en, 15→5 pt no template), `team` (35→27, 36→26), `localHint` (32→30, 48→38), `boatHint` (66→69, 90→85) | teste vermelho (3 falhas) antes, verde depois; só a pessoa vê |
+| `a453d84268` | teste vermelho em `host.test.ts`: não há `desktops.browserLocalNetwork` | `get` respondia 200 |
+| `0d8b8c2c12` | sai a entrada `desktops.browserLocalNetwork`; comentários de `allow` e `localNetwork` em `policy.ts` | o modelo via o item em get/find (449 caracteres, tier safe) e a linha em about; agora 404/nada. Fora dos goldens e do BUDGET_BASELINE; sem chave de catálogo |
+| `773289db9a` | docs: `browser-packaging.md`, `self-hosting.md`, `verification/browser-live.md` apontam para Settings → Security → Released internal addresses (API como alternativa) | o passo do browser-live não foi rodado num navegador |
+| `002cc9d2a9` | `docs/changes/decisions.md#chave-navegador-rede-local` | citação repassada pelo CHEFE |
+
+O bloqueio não mudou: `server/browser/egress/registry.test.ts` ("turns the fixed blocks on...") segue verde com `localNetwork: true` e `allow` gravados. Provas: guardas (comment-history, file-size-ratchet, server-locale-plugin, settings-places, analytics-docs, connected-apps-docs, verification-docs, src/locales): 55 de 56 arquivos, a única falha era o teste do `i18n` com o `localHint` antigo, corrigido no `0dd4676564`; app-settings + browser/egress 341 verdes (3 skip); verification-docs, comment-history e ratchet 8 verdes; tc 0 erros; lint limpo.
+
+**Espera o #184 (fila-163, depois do #186 e do #187):** junção; `cardNotInRoom` (`server/app-settings/cards.ts`, tirar " on the computer itself", teste antes); órfãs novas recontadas (186 depois da junção de hoje, mais as que o #184 e as `attach.*` do #187 soltarem), em commit próprio.
