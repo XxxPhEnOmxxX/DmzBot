@@ -1,5 +1,5 @@
 // A Bot API key never acts as its owner on a server: no key is marked, and the mark route answers 403 (Q355: the
-// "acts as the owner" key leaves the product in 4b.4; the local-mode case that ran a marked key was dropped with it).
+// "acts as the owner" key leaves the product in 4b.4).
 import { afterEach, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";

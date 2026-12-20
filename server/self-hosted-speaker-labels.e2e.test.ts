@@ -1,6 +1,6 @@
 // On a server several people use, each person's script key answers /api/auth/session with that person's own reactor and
 // speaker key, which the chat uses to name their lines for the others. (A person's browser session is answered by
-// routes/identity-me.ts without them; the local owner's "loopback" speaker left with local mode.)
+// routes/identity-me.ts without them; there is no "loopback" owner speaker.)
 import { describe, expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";

@@ -2813,3 +2813,42 @@ Goldens (regenerados com `UPDATE_AGENTS_CATALOG_GOLDENS=1` em `agents-bridge-wir
 Orçamento do turno (`server/turn-prompt-budget.test.ts`): `credential` 895 → 853, e os quatro perfis de conversa `claude:` e `codex:` (direct-chat e setup-chat) caem 42 bytes cada (por h). A base já estava 1,9% acima do medido na `main`; com os −42 passou de 2%, então baixei as quatro linhas ao valor medido (8872 e 11268). Só as medidas de h mudaram, conferido medindo antes e depois (script temporário, apagado).
 
 Verde (pela vaga): `agents-bridge-wire`, `agents-catalog-wire`, `agents-proxy`, `chat-mcp-tools`, `system-prompt`, `turn-prompt-budget`, `sign-in-request.e2e`, `app-settings.e2e` e `scripts/testing/comment-history.test.ts` (9 arquivos, 521 testes); `tc` (typecheck) e `pnpm lint`.
+
+## 4b.11a, comentários do "modo local" (19/12)
+
+Branch `dev/2026-12-14-26-p4b11`, empilhada na p4b10 (#177). Etapa 1 (tabela por arquivo:linha): `orquestracao/4b11-etapa1-comentarios-modo-local.md`. Medição: `git grep -n -i -E "local[ -]mode|modo local" -- server scripts ':!server/index.ts'` sem "local model": 148 linhas; 113 classificadas (fora: 13 do 7-C1b, 1 do ratchet da p7c2a). Classes: (a) morto 57, (b) vivo com texto velho 45, (c) fica 11. Nenhum item muda algo para quem usa.
+
+**11a, só texto:** reescritos sem "local mode" e sem crescer os (b), em 37 arquivos (commit `1c9c99a8be`). Os (c) não mudam; os comentários dos (a) saem junto com o código no 4b.11b. Não tocados de propósito: `server/identity/db.ts:1` e `server/routes/github-sign-in-person.test.ts:67` (cruzam com o p7b1-final), `server/host/team-private.ts:18` (dúvida: fica, a conferir no 7-C7), `chief-notices-dmzbot.test.ts:118` e `prestart-person.test.ts:45` (metade morta do teste: saem no 11b). Mensagem de dev `data-dir.ts:66` e o regex de `scripts/dev-seed.test.ts:49` mudaram juntos.
+
+**Prova:** `tsc` 0, oxlint limpo, `comment-history` e `file-size-ratchet` verdes, e os 19 testes dos arquivos tocados: 21 arquivos, 267 verdes.
+
+**A conferir no 7-C7 (ficam):** `server/host/team-private.ts:18` (o `return null` quando `!filtersThreads`), `server/host/limit-resume-access.ts:32` (`!auth.principal`, só em stubs), `server/browser/backends.test.ts:221` (`browserBox` null), `server/routes/config.ts:155` (só confere `if auth.principal`); `trust-fields.test.ts:43` é do 7-C1b.
+
+**Achado (sem mexer agora):** `server/routes/README.md:14` fala de regras de escopo por caminho; a única que sobra é `dmzbotMayReach`/`DMZBOT_ROUTES`, que só dispara com `session.installation` (`request-auth.ts:498`), e nenhum código de produção define `installation` (só o tipo em `identity/session-record.ts`): `dmzbotMayReach` e `session.installation` parecem mortos. Outro achado: `githubAudience`/`createGithubSignInRoutes` têm ramo `team:false` morto (`index.ts` passa `team: true`).
+
+## 4b.11b, ramos mortos do "modo local" (19/12) — primeira passada, sem `server/index.ts`
+
+Branch `dev/2026-12-14-26-p4b11b` sobre a p4b11 (4b.11a). Regra: só sai o que não obriga a editar `server/index.ts` (espera o p7b1-final) nem os 12 arquivos que cruzam com ele. Prova do caminho vivo: em `index.ts`, `identity` (linha ~666) nunca é null, `personEmail`, `turnPerson` e `access` são sempre passados; o teste do caminho vivo já existia em cada caso ou foi escrito antes (abaixo). Nada muda para quem usa.
+
+**Saiu**
+- `routes/limit-resets.ts`: `turnPerson` e `access` obrigatórios; teste novo do caminho vivo (um membro tem release e continue recusados com 403 e, no GET, vê só o que está retido); fixtures de `limit-reset-requests.test` e `continue-after-limit.test` passam as duas deps.
+- `routes/teams.ts`: `serverPeople` obrigatório (sem `| null`, sem os dois ternários); saiu o teste "in local mode names them by address" (o caminho vivo, nomes por chave de pessoa, já tinha teste).
+- `email/cards.ts` e `routes/email.ts`: `people` obrigatório; saíram o ramo `deps.service`, `profileAddress()` sem `people` e o ramo `adminOnly`; `routes/email.test.ts` reescrito com uma pessoa falsa (recusa `serverError.mailbox.ownOnly`).
+- `host/bot-operate.ts`: `people` obrigatório; `host/internal-turn-gate.ts`: `people` obrigatório, sem `!turns`; saiu o teste "is never judged in local mode" (o ramo vivo já tem testes); `host/automation-authority.test.ts`: saiu "is not recorded in local mode" e o parâmetro de `setup` que só ele usava.
+- Testes e comentários mortos: `mcp-http.test.ts` (o teste "local mode: reaches a server on this machine"), `index-7.test.ts:580` (comentário solto), `cloud-computer-lazy.e2e.test.ts` (`owner` sem `| null`), comentários de `config-permissions.ts`, `skills-for-all-bots.ts`, `host/vault-readers.ts`, `host/session-bearer.ts`, `app-settings/host.ts` e `ask-routing.ts`.
+
+**Fica, por depender de `server/index.ts` (até o p7b1-final entrar)**
+- Opções que `index.ts` ainda passa: `perPerson` (cloud-team-host, github host, prestart-person, voice-access, visibility-host, team-routines, uploads), `team` (vault-readers, ask-routing/team-owners, github sign-in), `enabled` (turn-actor/session-bearer), `recheckMs` (`engine-prestart`, costura de teste), `service`/`profileAddress` de `cardMailbox` e `service` de `createEmailRoutes`, e `identity?.`/`?? null` em `serverPeople`.
+- Ramos mortos que dependem delas: `bot-visibility.ts:2` (`!deps.perPerson` em `visibility-host.ts:32`), `github/git-access.ts`, `github/sign-in.ts` (`team:false`), `host/person-github-host.ts`, `host/prestart-person.ts`, `host/cloud-team-host.ts`, `host/team-routines.ts`, `host/vault-readers.ts`, `host/voice-access.ts`, `host/team-owners.ts`, `host/session-bearer.ts`/`turn-actor.ts` e os testes que só os cobrem (`git-actor.test:49`, `person-github-host.test:64`, `cloud-team-host.test:144`, `session-bearer.test:35`).
+- Chave `serverError.mailbox.adminOnly` (`user-errors.ts`) ficou sem uso: sai junto com as chaves de catálogo na passada seguinte.
+
+**Fica, por cruzar com o p7b1-final:** `bot-access.test:128`, `member-uploads.test:68`, `server-connections.test:49` (+`server-connections.ts`), `team-owners.test:82`, `team-private.test:59`, `visibility-host.test:113`, `routes/bot-access.ts`, `bot-patch.ts`, `bots-create.ts` e seus testes.
+
+**Adiado (decisão do Chefe): egress de `server/browser/egress/policy.ts`.** O ramo `fixedBlocks:false` (`policy.ts:119`, `policy.test.ts:263`) é morto (`registry.ts:110` fixa `true`), mas a remoção toca `policy.ts`, `registry.ts`, `registry.test.ts:103`, `public-site.test.ts:16` e quase todo o `describe("what each host lets a bot's browser reach")` (chaves `desktop`, `localNetwork`, `allowed`, `botPort`, `namesThisMachine` e o host `"desktop"` de `EgressHost`). Isso é a limpeza do host `desktop` do egress, maior que "local mode": precisa de decisão (apagar a ramificação `desktop` inteira ou só `fixedBlocks`).
+
+**Prova:** `tsc` 0, oxlint limpo, 13 arquivos de teste dos tocados + `comment-history` e `file-size-ratchet`: 136 verdes.
+
+**Entrada do 7-C3 (egress do browser; decisão do Chefe, nada mexido no 4b.11b):** `fixedBlocks:false` morto; levaria o host `desktop` do egress (`policy.ts`, `registry.ts`, `registry.test`, `public-site.test`, describe "what each host lets a bot's browser reach").
+- Onde: `server/browser/egress/policy.ts:121` (campo `fixedBlocks?`), `:138` (`released` só com `fixedBlocks`), `:149` (recusa fixa por classe) e, abaixo, o ramo sem `fixedBlocks` (`:150-170`, chaves `localNetwork`, `allowed`, `botPort`, `host === "desktop"`); `EgressHost = "desktop" | "server"` em `:11`; `registry.ts:29` (`host === "desktop"`).
+- Prova de que o ramo não chega em modo servidor: o único produtor de regras em produção é `BrowserEgress.rules()` (`registry.ts:110`) e devolve `fixedBlocks: true` fixo, `localNetwork:false`, `allowed:()=>false`, `botPort:async()=>false`; é a única chamada de `refusalFor` fora de testes (`registry.ts:119`). O `BrowserEgress` só é configurado com `host: "server"` (`server/host/browser.ts:198`; `server/index.ts:2001`). `registry.test.ts:103` já afirma `rules.fixedBlocks === true`. Só testes constroem regras sem `fixedBlocks` (`policy.test.ts:264` e o describe "what each host…" que chama `decide` sem a opção).
+- Divergência já registrada no 7-C3: `chrome/launcher.ts:341` (host Chrome `container`/`desktop`) × `host/browser.ts:144` (`container`/`server`); o egress de segurança exige a prova acima antes de qualquer remoção.
