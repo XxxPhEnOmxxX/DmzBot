@@ -28,7 +28,7 @@ describe("where a routine runs", () => {
     expect(routineRunsOn({ roomGoal: false, runOn: "cloud", cloudHome: false })).toEqual({
       label: "Cloud desktop", hint: "Runs the whole job on the bot's cloud desktop while DmzBot is open.",
     });
-    expect(routineRunsOn({ roomGoal: false, computer: "vm", cloudHome: false }).label).toBe("The bot's private desktop");
+    expect(routineRunsOn({ roomGoal: false, computer: "vm", cloudHome: false }).label).toBe("This computer");
     expect(routineRunsOn({ roomGoal: true, cloudHome: false }).label).toBe("This computer, with the whole group");
   });
 
@@ -86,14 +86,19 @@ describe("a run's status", () => {
 });
 
 describe("a routine that keeps its chat's computer", () => {
+  const hint = "Set for this routine: a run that starts a new conversation uses it, one that continues a conversation keeps that conversation's computer. Change it in Edit.";
+  const kept = (computer: "local" | "vm" | "cloud" | "browser", browser = true, cloudHome = false) =>
+    routineRunsOn({ roomGoal: false, computer: "cloud", kept: computer, bot: {}, config: { features: { browser } }, cloudHome });
+
   it("shows that computer, over the bot's Works on setting, and says it is set for the routine", () => {
-    const kept = (computer: "local" | "vm" | "cloud" | "browser", cloudHome = false) => routineRunsOn({ roomGoal: false, computer: "cloud", kept: computer, cloudHome });
-    const hint = "Set for this routine: a run that starts a new conversation uses it, one that continues a conversation keeps that conversation's computer. Change it in Edit.";
-    expect(kept("vm")).toEqual({ label: "The bot's private desktop", hint });
-    expect(kept("local")).toEqual({ label: "This computer", hint });
     expect(kept("browser")).toEqual({ label: "The built-in browser", hint });
-    expect(kept("cloud", true)).toEqual({ label: "The bot's cloud desktop", hint });
-    expect(kept("vm", true)).toEqual({ label: "The bot's private desktop", hint });
-    expect(routineRunsOn({ roomGoal: false, runOn: "cloud", kept: "vm", cloudHome: false }).label).toBe("Cloud desktop");
+    expect(kept("cloud", true, true)).toEqual({ label: "The bot's cloud desktop", hint });
+  });
+
+  it.each(["local", "vm"] as const)("shows one saved on %s as the browser its runs get, or as off without one", (computer) => {
+    expect(kept(computer)).toEqual({ label: "The built-in browser", hint });
+    expect(kept(computer, false)).toEqual({ label: "Off", hint });
+    expect(routineRunsOn({ roomGoal: false, kept: computer, bot: { browser: false }, config: { features: { browser: true } }, cloudHome: false }).label).toBe("Off");
+    expect(routineRunsOn({ roomGoal: false, runOn: "cloud", kept: computer, cloudHome: false }).label).toBe("Cloud desktop");
   });
 });
