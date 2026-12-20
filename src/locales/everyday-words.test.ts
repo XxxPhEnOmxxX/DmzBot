@@ -17,7 +17,7 @@ const EVERYDAY_PREFIXES: Record<string, readonly string[]> = {
   ],
   "the Screen panel and where a bot works": [
     "place.", "computer.tab.", "computer.simple.", "computer.phase.", "computer.cloud.", "computer.badge.", "computer.problem.",
-    "computer.screen.", "vm.cloud.", "browser.",
+    "vm.cloud.", "browser.",
   ],
   "DmzBot Cloud: buying it, setting it up, moving to it and sharing with it": [
     "cloudBuy.", "cloudSetup.", "cloudSignIn.", "cloudAccount.", "botLimit.",
@@ -29,7 +29,7 @@ const EVERYDAY_PREFIXES: Record<string, readonly string[]> = {
   "updating an AI's own app": ["engineSetup.cliUpdate."],
   "the Settings pages Simple mode shows": ["settings.section.", "settings.group.", "settings.mcpCalls.", "settings.logins."],
   "Settings's pages, its search and Devices": [
-    "settings.page.", "settings.scope.", "settings.place.", "settings.glance.", "settings.overview.", "settings.search.", "phone.pair.", "phone.reach.",
+    "settings.page.", "settings.scope.", "settings.place.", "settings.glance.", "settings.overview.", "settings.search.",
     "devicesPage.",
   ],
   "the Usage page and its traces": ["trace.", "usage.page."],
@@ -37,11 +37,11 @@ const EVERYDAY_PREFIXES: Record<string, readonly string[]> = {
 
 const EVERYDAY_KEYS: Record<string, readonly string[]> = {
   "the Screen panel": [
-    "computer.close", "computer.sleepTitle", "computer.capturingVm", "computer.capturingLocal", "computer.chooseCloudWake",
-    "computer.chooseCloudOpen", "computer.chooseCloudManage", "computer.autoChooseCloudOpen", "computer.createVm", "computer.replaceVm",
-    "computer.openVmSetup", "computer.confirm.replaceVm", "computer.err.emptyFrame", "computer.err.frameTimeout", "computer.err.noDesktopLink",
-    "computer.err.vmNotReady", "computer.err.vmEngine", "computer.err.localEngine", "computer.err.vmOpenSettings", "computer.worksOnHint",
-    "computer.worksOnHintCloudHome", "computer.linux.waylandAfter", "vm.dest.vm", "vm.setup.start", "vm.setup.starting", "vm.stopped.detail",
+    "computer.close", "computer.sleepTitle", "computer.chooseCloudWake",
+    "computer.chooseCloudOpen", "computer.chooseCloudManage", "computer.autoChooseCloudOpen",
+    "computer.err.emptyFrame", "computer.err.frameTimeout", "computer.err.noDesktopLink",
+    "computer.worksOnHint",
+    "computer.worksOnHintCloudHome", "vm.dest.vm", "vm.setup.start", "vm.stopped.detail",
     "vm.stopped.idle",
   ],
   "the bot panel": [
@@ -58,8 +58,8 @@ const EVERYDAY_KEYS: Record<string, readonly string[]> = {
     "engineSetup.sameMachine", "engineSetup.invalidStatus", "engines.trialCredit", "engines.trialCreditEnded",
   ],
   "the Settings pages Simple mode shows": [
-    "settings.diagnostics.subtitle", "settings.diagnostics.elsewhere", "settings.profiles.temporaryHint",
-    "settings.profiles.myChromeUnavailable", "remote.serverPairing.error",
+    "settings.profiles.temporaryHint",
+    "settings.profiles.myChromeUnavailable",
   ],
 };
 
