@@ -3698,3 +3698,10 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 **Chaves sem leitor (para o 7-C4):** `githubSignIn.source.cli`, `githubSignIn.cliReason`.
 
 **Não provado:** num servidor Windows, se o `gh auth login --insecure-storage` toca entradas do Credential Manager do host (a guarda antiga só valia fora de equipe, então já não rodava no servidor).
+
+## Correção do CI do #189 (20/12)
+
+- **Defeito da (c):** no Auto, o painel do computador recebia cru o lugar que o servidor devolve; com `vm`, caía no caminho da caixa na nuvem. Agora passa por `shownPlace` (`ComputerPanel.tsx`). O cartão Works on de um bot ainda não criado também (`AccessSection.tsx`); salvo em local/VM, nenhum cartão ficava marcado.
+- **`cloud-preview.e2e`:** saem os passos que capturavam a VM local (quadro da VM, resposta retida da VM) porque a web não oferece mais VM; entra a regra: conversa em VM, fixada ou escolhida pelo Auto, mostra o navegador e não chama `/local-computer/screenshot`. As demais trocas de conversa do roteiro usam `off` ou `cloud-pin`. Vermelho no `auto-vm` antes do conserto, verde depois.
+- **`AccessSection.test`:** os três casos esperavam o cartão "This computer".
+- **`room-authorship.e2e`:** 5/5 na VM; a (c) não toca no caminho. Falha do CI tratada como instável.
