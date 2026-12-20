@@ -3768,3 +3768,5 @@ Ele gravava `bot.localVm.keepDesktopRunning`, que só servia para o temporizador
 - **`acknowledgeLocalAuto`:** restava só o campo no tipo de `refreshTaskPermissions` (`store.tsx`); o corpo já não o mandava.
 - **`LocalComputerAutoWarning`:** apagado. Prova: depois do #192 o nome só aparecia na própria definição; `scripts/testing/local-auto-removed-ratchet.test.ts` cobre os dois nomes em `src/`. Chaves órfãs para o 7-C4: `permissions.localAuto.title` e `permissions.localAuto.body`.
 - **Pin em `vm`/`local`:** `effectivePlace` e `personPin` (`src/lib/place.ts`) leem como `browser`, com o navegador ligado ou não, como `server/surface.ts`. Sem texto novo; o dado salvo fica.
+- **Comparação com o lugar do bot:** `PlaceMark` e a nota do pin no Simples comparam o pin com `pinnedPlace(bot.computer)`; sem isso, bot e conversa salvos em `vm` apareciam como lugares diferentes.
+- **Gates:** typecheck, lint, i18n e prévias 42/0; 3 174 testes dependentes de `place.ts` e as catracas passam; falham só os 3 casos já anotados da main na VM.
