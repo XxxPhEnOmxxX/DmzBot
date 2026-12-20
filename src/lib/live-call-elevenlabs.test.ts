@@ -308,7 +308,7 @@ describe("an ElevenLabs Live call on screen", () => {
   const transport: LiveElevenLabsTransport = { type: "elevenlabs", session: SESSION, relayToken: "relay-token" };
 
   beforeEach(() => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     resetLiveMedia();
   });
   afterEach(() => { resetLiveMedia(); vi.unstubAllGlobals(); });

@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
 
 const fixture = vi.hoisted(() => {
-  vi.stubGlobal("window", { ogb: { speechStart: () => {} } });
+  vi.stubGlobal("window", {});
   return { advanced: true };
 });
 // Node and happy-dom have no secure context or microphone, so stand in for a page that may record.

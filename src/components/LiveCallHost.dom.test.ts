@@ -52,7 +52,6 @@ async function onACall() {
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  (window as { ogb?: unknown }).ogb = { speechStop: vi.fn(async () => {}) };
   resetLiveMedia();
   store.dispatch.mockReset();
   track = { enabled: true, stop: vi.fn() };
