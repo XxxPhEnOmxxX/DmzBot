@@ -33,7 +33,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  delete (window as unknown as { ogb?: unknown }).ogb;
   vi.unstubAllGlobals();
 });
 

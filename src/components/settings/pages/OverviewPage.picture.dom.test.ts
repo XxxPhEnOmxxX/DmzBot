@@ -33,7 +33,7 @@ const { OverviewPage } = await import("./OverviewPage");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root | null = null;
-beforeEach(() => { setLocale("en"); host = document.createElement("div"); document.body.append(host); vi.clearAllMocks(); banner.can = true; banner.config = { workspaceBanner: null }; delete (window as { ogb?: unknown }).ogb; });
+beforeEach(() => { setLocale("en"); host = document.createElement("div"); document.body.append(host); vi.clearAllMocks(); banner.can = true; banner.config = { workspaceBanner: null }; });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); });
 const mount = async () => {
   root = createRoot(host);

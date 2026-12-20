@@ -49,7 +49,6 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   document.body.innerHTML = "";
-  delete (window as unknown as { ogb?: unknown }).ogb;
   vi.unstubAllGlobals();
 });
 
@@ -143,12 +142,7 @@ describe("Settings sends the old phone address to Devices", () => {
 });
 
 describe("what is left of the page", () => {
-  it("offers no private network, tabs, sharing or pairing, and asks no route that is off, even where a desktop bridge is present", async () => {
-    (window as unknown as { ogb: unknown }).ogb = {
-      platform: "darwin",
-      environments: { state: async () => ({ activeId: "local", environments: [{ id: "box", kind: "remote", name: "Box", origin: "https://box.example.test" }] }), status: async () => [] },
-      companion: { state: async () => ({ enabled: true, devices: [], routes: {} }) },
-    };
+  it("offers no private network, tabs, sharing or pairing, and asks no route that is off", async () => {
     await render({ here: true, advanced: true, identity: true, can: () => true });
     expect($("[data-private-network], [data-devices-tab], [data-share-open], [data-add-device], [data-phone-pairing-action], [data-computer-name], [data-settings-block=reach], [data-settings-block=access]")).toBeNull();
     expect($("[data-device-row='place:box']")).toBeNull();
