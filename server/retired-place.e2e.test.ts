@@ -40,4 +40,26 @@ describe("a bot saved on a place no server has", () => {
       await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
     }
   }, 120_000);
+
+  // What a team file, an older script or saved defaults still send: taken as written, and given no computer.
+  it("keeps taking it as written, from a new bot, saved defaults and a conversation's own place", async () => {
+    const made: string[] = [];
+    const create = async (body: object) => {
+      const reply = await api("POST", "/api/bots", body);
+      expect(reply.status, JSON.stringify(reply.body)).toBe(201);
+      made.push(reply.body.bot.id as string);
+      return reply.body.bot as { id: string; computer?: string; threadId: string };
+    };
+    try {
+      expect((await create({ settings: { computer: "local", approvalMode: "auto" } })).computer).toBe("local");
+      expect((await api("PATCH", "/api/config", { newBotDefaults: { profile: { computer: "vm" } } })).status).toBe(200);
+      const bot = await create({});
+      expect(bot.computer).toBe("vm");
+      const pinned = await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { surface: "local" });
+      expect(pinned.status, JSON.stringify(pinned.body)).toBe(200);
+    } finally {
+      await api("PATCH", "/api/config", { newBotDefaults: {} }).catch(() => undefined);
+      for (const id of made) await api("DELETE", `/api/bots/${id}`).catch(() => undefined);
+    }
+  });
 });
