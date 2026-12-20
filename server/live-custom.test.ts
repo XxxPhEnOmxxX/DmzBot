@@ -4,7 +4,6 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "./config.ts";
-import { LIVE_CUSTOM_REFUSAL, liveScopeRefusal } from "./live-access.ts";
 import {
   createLiveSession,
   customLiveApiBase,
@@ -161,11 +160,5 @@ describe("a custom endpoint from the environment", () => {
     expect(liveConfigWithEnv(undefined, env)).toEqual({ provider: "custom", customEndpoint: GATEWAY, customModel: "m", key: "gw", keyFor });
     expect(liveConfigWithEnv({ keyFor: "nowhere" }, env).keyFor).toBe("nowhere");
     expect(liveSettingEnv(custom)).toEqual(expect.arrayContaining([[GATEWAY, "DMZ_CUSTOM_LIVE_ENDPOINT"], ["gpt-live-1", "DMZ_CUSTOM_LIVE_MODEL"]]));
-  });
-});
-
-describe("who may call through a custom endpoint", () => {
-  it("names the custom endpoint to a caller without the admin scope", () => {
-    expect(liveScopeRefusal({ live: custom }, "POST", "/api/live/session")).toBe(LIVE_CUSTOM_REFUSAL);
   });
 });

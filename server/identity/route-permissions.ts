@@ -413,7 +413,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/auth/email/*", "the old code sign-in is local mode"),
   off("/api/auth/member-code", "the old code sign-in is local mode"),
   off("/api/auth/cli-login/*", "the pairing of a command line is local mode"),
-  off("/api/browser/extension-link/*", "the Chrome extension's link rides on its pairing"),
   off("/api/cloud/*", "no route here: the server names the DmzBot service's own /api/cloud calls (pages token, community submissions)"),
   off("/api/shared-computers/*", "local mode: computers lent to a place of the person's own, 2026-12-14-26"),
   off("/api/boat/*", "cloud desktops: signing in to the person's own Boat account (boat-sign-in-host.ts)"),
