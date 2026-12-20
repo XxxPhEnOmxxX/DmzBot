@@ -120,13 +120,13 @@ describe("handoffs and team relay bodies", () => {
   });
 });
 
-it("rerenders an engine-check timeout and setup/approval refusals from the stored English", () => {
+it("rerenders an engine-check timeout and setup refusals from the stored English", () => {
   const body = userError("serverError.engineCheck.timeout", { name: "Grok", seconds: "90" });
   const render = () => renderToStaticMarkup(createElement(EngineCheckLine, { name: "Grok", check: { state: "failed", ...body }, onRetry() {} }));
   expect(render()).toContain("Grok didn&#x27;t answer within 90 seconds.");
   setLocale("pt-br");
   expect(render()).toContain("Grok não respondeu em 90 segundos.");
-  for (const key of ["serverError.setup.noTools", "serverError.setup.missingConversation", "serverError.setup.stopOwner", "serverError.setup.hasInstructions", "serverError.setup.started", "serverError.setup.someoneElse", "serverError.approval.allThreads", "serverError.approval.pending", "serverError.approval.provider"] as const) {
+  for (const key of ["serverError.setup.noTools", "serverError.setup.missingConversation", "serverError.setup.stopOwner", "serverError.setup.hasInstructions", "serverError.setup.started", "serverError.setup.someoneElse"] as const) {
     const refusal = userError(key);
     expect(serverErrorText(refusal, refusal.error)).not.toBe(refusal.error);
     setLocale("en");

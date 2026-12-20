@@ -769,9 +769,9 @@ describe("POST /api/bots/:id/messages with widgetAction", () => {
 
 describe("a typed answer to a card the server refuses", () => {
   it("returns the refusal with its language-pack key, like a pressed card's", async () => {
-    const error = USER_ERROR["serverError.card.cloudOwnerOnly"];
+    const error = USER_ERROR["serverError.mailbox.ownOnly"];
     const { threadId, post, sent } = await fixture({ typedCardAnswer: async () => ({ status: 403, error }) });
-    expect(await post({ threadId, text: "allow" })).toEqual({ status: 403, body: { error, errorKey: "serverError.card.cloudOwnerOnly" } });
+    expect(await post({ threadId, text: "allow" })).toEqual({ status: 403, body: { error, errorKey: "serverError.mailbox.ownOnly" } });
     expect(sent()).toEqual([]);
   });
 });

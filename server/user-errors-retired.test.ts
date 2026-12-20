@@ -125,6 +125,10 @@ describe("the refusals the retired modes sent", () => {
     expect(producers).toEqual([]);
   });
 
+  it("no longer have a line in the table, so nothing can send them again", () => {
+    expect(RETIRED_CODES.filter((code) => Object.hasOwn(USER_ERROR, code))).toEqual([]);
+  });
+
   it("are not worded in English by a module that refusalText would match to its code", () => {
     const english = RETIRED_CODES.flatMap((code) => (Object.hasOwn(USER_ERROR, code) ? [[code, USER_ERROR[code as keyof typeof USER_ERROR] as string] as const] : []));
     const worded = (text: string, line: string) => [`"${line}"`, `'${line}'`, `\`${line}\``, JSON.stringify(line)].some((quoted) => text.includes(quoted));
