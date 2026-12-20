@@ -7,9 +7,12 @@ export type Place = "cloud" | "vm" | "local" | "browser";
 export const PLACES: readonly Place[] = ["cloud", "vm", "local", "browser"];
 export type EffectivePlace = Place | "auto" | "off";
 
+/** A conversation pinned to a VM or to this computer is pinned to the built-in browser: a server has neither. */
+const pinOf = (surface: Place | undefined): Place | undefined => surface === "vm" || surface === "local" ? "browser" : surface;
+
 export function effectivePlace(bot: Pick<Bot, "computer">, task?: Pick<Task, "surface"> | null): EffectivePlace {
   if (bot.computer === "off") return "off";
-  return task?.surface ?? bot.computer ?? "auto";
+  return pinOf(task?.surface) ?? bot.computer ?? "auto";
 }
 
 /** A saved "local" or "vm" names a computer a server does not have: the turn runs with the bot's browser when that is
@@ -21,7 +24,7 @@ export function shownPlace<P extends EffectivePlace | undefined>(place: P, bot: 
 
 /** The place the person pinned this conversation to; a place Auto picked and recorded for it is not their pin. */
 export function personPin(task?: Pick<Task, "surface" | "surfaceAuto"> | null): Place | undefined {
-  return task?.surfaceAuto ? undefined : task?.surface;
+  return task?.surfaceAuto ? undefined : pinOf(task?.surface);
 }
 
 export function isComputerPlace(place: EffectivePlace): place is "cloud" | "vm" | "local" {
