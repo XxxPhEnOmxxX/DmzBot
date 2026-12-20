@@ -78,11 +78,11 @@ describe("createLiveSession", () => {
     expect(azureSession).not.toHaveProperty("idle_timeout_s");
   });
 
-  it("tells the voice it runs on the user's own computer", async () => {
+  it("tells the voice it runs on the organization's server", async () => {
     const fetchImpl = okFetch();
     await createLiveSession({ key: "k", sdp: OFFER, bot: BOT, history: [], fetchImpl });
     const [computer] = fetchImpl.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).session.instructions as string);
-    expect(computer).toContain("runs in DmzBot on the user's own computer.");
+    expect(computer).toContain("runs on your organization's DmzBot server.");
     expect(computer).not.toContain("My Cloud");
   });
 
@@ -173,7 +173,7 @@ describe("live startup context", () => {
 
   it("writes one-line instructions from the bot's own profile", () => {
     const text = liveInstructions({ name: "  Rigel\n", title: "QA", description: "Line one\nline two" });
-    expect(text.split("\n")[0]).toBe("You are Rigel, QA, an AI agent that runs in DmzBot on the user's own computer. Line one line two");
+    expect(text.split("\n")[0]).toBe("You are Rigel, QA, an AI agent that runs on your organization's DmzBot server. Line one line two");
     expect(text).toContain("Never answer it yourself.");
   });
 
@@ -190,7 +190,8 @@ describe("live startup context", () => {
 
   it("makes the voice the bot itself: first person, no backend talk, no asking to check", () => {
     const text = liveInstructions({ name: "CFO", title: "Chief Financial Officer" });
-    expect(text.split("\n")[0]).toBe("You are CFO, Chief Financial Officer, an AI agent that runs in DmzBot on the user's own computer.");
+    expect(text.split("\n")[0]).toBe("You are CFO, Chief Financial Officer, an AI agent that runs on your organization's DmzBot server.");
+    expect(text).not.toContain("own computer");
     expect(text).not.toContain("only the voice");
     expect(text).not.toContain("voice of");
     expect(text).toContain("Never mention a backend, delegation, a voice layer, or another system or model doing the work");

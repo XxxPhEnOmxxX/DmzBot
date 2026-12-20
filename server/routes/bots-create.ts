@@ -123,9 +123,9 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const preset = resolvedPreset && presetOffered(resolvedPreset.row, orgInstallStatuses()) ? resolvedPreset : null;
       if (body.preset !== undefined && !preset) return json(res, 404, { error: PRESET_UNAVAILABLE_MESSAGE });
       body = { ...body, ...settings, name: settings.name };
-      // Custom comes only through the desktop's private channel.
+      // Custom is never set at creation.
       if (settings.approvalMode === "custom") {
-        return json(res, 403, { error: "Custom approval requires the desktop permission flow. Use the bot creation dialog or choose another level for API creation." });
+        return json(res, 403, { error: "Custom approval can't be set when creating a bot. Choose another level." });
       }
       if (settings.avatarUrl && !storedAvatarExists(settings.avatarUrl)) {
         return json(res, 400, { error: "avatarUrl must reference an existing stored image" });

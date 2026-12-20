@@ -138,7 +138,8 @@ it("leaves the person's own computer to the existing manual handoff", async () =
   const h = await replay("localComputer");
   const paused = await h.run();
   expect(paused).toMatchObject({ status: "needs_input", requiresInput: { step: "s1", type: "ai_step" } });
-  expect(paused.requiresInput?.prompt).toContain("person's own computer");
+  expect(paused.requiresInput?.prompt).toContain("Do this step yourself: ");
+  expect(paused.requiresInput?.prompt).not.toContain("own computer");
   expect(h.sent).toEqual([]);
   expect(h.commands).toEqual([]);
   expect(existsSync(join(h.root, "complete.txt"))).toBe(false);

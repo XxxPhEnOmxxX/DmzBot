@@ -3,6 +3,7 @@ import type { Routine } from "./routines.ts";
 import type { RoutineRequestSchedule } from "../shared/routine-request.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
 import { cronScheduleLabel } from "../shared/cron-label.ts";
+import { effectivePlace } from "./surface.ts";
 
 export interface BotOverview {
   who: { name: string; title: string; blurb: string; soulLead: string };
@@ -213,14 +214,17 @@ export function grantsSummary(connectorTools: BotRecord["connectorTools"]): BotO
     .sort((a, b) => (a.slug < b.slug ? -1 : 1));
 }
 
-function computerReach(computer: BotRecord["computer"]): string | null {
+/** The bot's place as a turn reads it: a saved `vm` or `local` is the browser, or Off without one. */
+function savedPlace(facts: OverviewFacts) {
+  return effectivePlace(facts.bot.computer, hasBrowser(facts));
+}
+
+const hasBrowser = (facts: OverviewFacts) => Boolean(facts.browserEnabled && facts.engine?.browserMcp) && facts.bot.browser !== false;
+
+function computerReach(computer: ReturnType<typeof savedPlace>): string | null {
   switch (computer) {
     case "cloud":
       return "Computer preference: cloud computer.";
-    case "vm":
-      return "Computer preference: Local VM.";
-    case "local":
-      return "Computer preference: this computer.";
     case "browser":
       return "Computer preference: browser only.";
     case "off":
@@ -232,7 +236,7 @@ function computerReach(computer: BotRecord["computer"]): string | null {
 
 function reachesLines(facts: OverviewFacts): string[] {
   const lines: string[] = [];
-  const computer = computerReach(facts.bot.computer);
+  const computer = computerReach(savedPlace(facts));
   if (computer) lines.push(computer);
   lines.push(facts.bot.cwd ? `Works in ${facts.bot.cwd}.` : "Works in its private workspace.");
   const apps = facts.connectedApps;
@@ -242,7 +246,7 @@ function reachesLines(facts: OverviewFacts): string[] {
   } else if (couldUseApps(facts) && !apps.authoritative) {
     lines.push("Connected apps could not be checked.");
   }
-  if (facts.browserEnabled && facts.engine?.browserMcp && facts.bot.browser !== false && facts.bot.computer !== "off") lines.push("Has the built-in browser.");
+  if (hasBrowser(facts) && facts.bot.computer !== "off") lines.push("Has the built-in browser.");
   const peers = facts.sectionPeers;
   const rule = facts.departmentRule;
   if (facts.engine?.agentsMcp && rule) {
@@ -266,7 +270,7 @@ function wontLines(facts: OverviewFacts): string[] {
   if (!couldUseApps(facts) || (facts.connectedApps.authoritative && facts.connectedApps.services.length === 0)) {
     lines.push("Has no connected apps.");
   }
-  if (facts.bot.computer === "off") lines.push("Can't use a computer.");
+  if (savedPlace(facts) === "off") lines.push("Can't use a computer.");
   if (!facts.routines.some((routine) => routine.enabled)) lines.push("Won't act on a schedule.");
   if (mode !== "full") lines.push("Profile proposal cards require your approval.");
   return lines;

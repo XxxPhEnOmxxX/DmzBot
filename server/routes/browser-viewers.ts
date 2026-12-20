@@ -211,7 +211,7 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
       if (typeof body?.held !== "boolean" || typeof body.tab !== "string" || !TAB_ID.test(body.tab)) return json(res, 400, { error: "Pass held and the tab, as t1." });
       if (!isCurrent()) return json(res, 409, { error: "This browser session changed. Reopen the browser panel." });
       const tab = deps.viewers.hold?.(browser, body.tab, body.held) ?? null;
-      if (!tab) return json(res, 409, { error: "Only a browser shown in the desktop app's panel can be held." });
+      if (!tab) return json(res, 409, { error: "This browser tab cannot be held." });
       return json(res, 200, { tab, held: body.held });
     }
 

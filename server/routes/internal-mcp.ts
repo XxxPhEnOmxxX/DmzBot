@@ -523,7 +523,7 @@ function sharedWith(others: readonly string[]): { text: string; lines: Line[] } 
 }
 
 function folderText(deps: Deps, server: StoredMcpServer, moved: ReadonlyArray<{ to: string }>): string {
-  const elsewhere = server.runsOn ? ` It runs on ${server.runsOn.label}, the person's own computer, and its tools reach you through it while it is online.` : "";
+  const elsewhere = server.runsOn ? ` It is set to run on ${server.runsOn.label}, a computer this server does not reach.` : "";
   if (isRemoteMcpServer(server)) return elsewhere;
   return elsewhere + (server.bot ? " It uses files in your own folder, so it works only for you, not for other bots." : "")
     + (moved.length ? ` Its files were in this conversation's temporary folder, so they were copied to ${moved.map(({ to }) => relative(deps.ownCwd(), to)).join(", ")} in your own folder, and it runs from there: change them there.` : "");

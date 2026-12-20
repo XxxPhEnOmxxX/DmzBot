@@ -8,7 +8,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { redactSecretsInText } from "../shared/redact.ts";
 import type { TemplateCard } from "../shared/share-card.ts";
 import { readShareFolder } from "../shared/share-folder.ts";
-import { createShareToolRoute, importSource, type ShareToolContext } from "./routes/share.ts";
+import { createShareToolRoute, importSource, type ShareToolContext, readImport } from "./routes/share.ts";
 import { GithubTemplateError } from "./share-github.ts";
 import { createCommunityPublisher, type CommunityResult } from "./share-publish.ts";
 import type { ExportablePackageSkill } from "./package-export.ts";
@@ -413,6 +413,13 @@ describe("reading a folder from disk", () => {
     writeFileSync(join(folder, "helper", "bot.md"), Buffer.alloc(6 * 1024 * 1024));
     expect(() => readFolderFromDisk(folder)).toThrow(/larger than 4 MB/);
     expect(() => readFolderFromDisk(join(folder, "missing"))).toThrow(/can't be opened/);
+  });
+});
+
+describe("a server that reads no folder from disk", () => {
+  it("refuses a path without naming a desktop app", async () => {
+    await expect(readImport({ path: "/x" }, { localFolders: false, fetchTemplate: async () => { throw new Error("not reached"); } }))
+      .rejects.toThrow("This server can't import a folder from disk.");
   });
 });
 
