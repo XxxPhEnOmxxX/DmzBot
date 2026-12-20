@@ -61,6 +61,7 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gr
     },
     bots: () => (options.emptyRegistryBots ? [] : bots),
     sections: () => ["Sales"],
+    restoreThreadMode: () => {},
     reorderBots: async (botIds) => { bots.sort((a, b) => botIds.indexOf(a.id) - botIds.indexOf(b.id)); return null; },
     patchBot: async (botId, body) => { const refusal = options.patchRefusal ?? options.patchRefusalFor?.(botId); if (refusal) return refusal; botPatches.push({ botId, body }); Object.assign(bots.find((bot) => bot.id === botId)!, body); return null; },
     call: async (route, method, path, body) => { routeCalls.push({ route, method, path, body }); return null; },

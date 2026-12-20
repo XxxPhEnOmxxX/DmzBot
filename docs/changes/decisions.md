@@ -2939,6 +2939,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - subagentes podem alterar arquivos, desde que os arquivos de cada um não se cruzem; os arquivos comuns (por exemplo `server/index.ts`, catálogos de locale, catracas, ledger e relatório) ficam com um só agente;
   - os testes continuam pela trava de no máximo três ao mesmo tempo; commits, push e PR seguem com a executora e o orquestrador.
 
+<a id="custom-nao-sai-por-pedido-ao-bot"></a>
+
+## 2026-12-20 — Pedir o nível de aprovação ao bot não tira conversa de Custom
+
+- **Pergunta:** “Posso corrigir pela opção A?” (feita pelo orquestrador, na sessão dele, depois da prova da falha; a resposta chegou à executora por mensagem dele).
+- **Citação:** “Sim”
+- **Escopo:** correção fora da 2026-12-14-26, na ferramenta `app_settings` (`bots.approvalModes`).
+- **Validade:** permanente.
+- **Efeito:**
+  - o pedido é recusado quando alguma conversa do bot está em Custom, e o bot diz onde a pessoa muda;
+  - o Desfazer devolve cada conversa ao nível que ela tinha, não só o do bot, e é recusado se a pessoa mudou o nível de uma conversa depois.
+
 <a id="chave-navegador-rede-local"></a>
 
 ## 2026-12-20 — Sai a chave “Browser on your local network”
