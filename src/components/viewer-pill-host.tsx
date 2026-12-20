@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { signInWaits } from "../../shared/sign-in-request";
 import type { ComputerHelpRef } from "../../shared/wire";
@@ -33,34 +33,8 @@ function useDone(help: ComputerHelpRef | null, onCollapse: () => void) {
   return { busy, done };
 }
 
-/**
- * The person's hold on the tab the desktop app's native pane shows: while held, the bot may only read it. Taken and
- * handed back through the app, which names the tab; a hold this view took goes back when the view goes.
- */
-export function usePaneHold(botId: string, threadId: string | null, enabled: boolean, requestOpen = false) {
-  const [held, setHeld] = useState(false);
-  const mine = useRef(false);
-  const wasOpen = useRef(requestOpen);
-  const set = useCallback((want: boolean) => {
-    const bridge = window.ogb?.browserPane;
-    if (!enabled || !bridge?.hold) return;
-    void bridge.hold({ botId, threadId, held: want }).then((answer) => { mine.current = answer.held; setHeld(answer.held); }, () => { mine.current = false; setHeld(false); });
-  }, [botId, threadId, enabled]);
-  useEffect(() => () => {
-    if (mine.current) void window.ogb?.browserPane?.hold?.({ botId, threadId, held: false }).catch(() => undefined);
-    mine.current = false;
-  }, [botId, threadId]);
-  // However the request ended (on the card, Skip, expiry, an answer in the chat, Connect), the bot gets its tab back.
-  useEffect(() => {
-    if (wasOpen.current && !requestOpen && mine.current) set(false);
-    wasOpen.current = requestOpen;
-  }, [requestOpen, set]);
-  return { held: enabled && held, set };
-}
-
-/** Under a full-size browser: the one pill, centred. It sits below the page rather than over it, since the desktop app's
- * native pane draws above anything laid over the page; the browser's own Restore folds the viewer. */
-export function BrowserViewerPill({ bot, you, pending, onTake, onStop, onCollapse, onDone }: {
+/** Under a full-size browser: the one pill, centred, below the page; the browser's own Restore folds the viewer. */
+export function BrowserViewerPill({ bot, you, pending, onTake, onStop, onCollapse }: {
   bot: Pick<Bot, "id">;
   /** This person drives the browser now. */
   you: boolean;
@@ -69,11 +43,9 @@ export function BrowserViewerPill({ bot, you, pending, onTake, onStop, onCollaps
   onTake: () => void;
   onStop: () => void;
   onCollapse: () => void;
-  /** After I'm done answered the request, before the viewer folds. */
-  onDone?: () => void;
 }) {
   const help = useWaitingHelp(bot.id, true);
-  const { busy, done } = useDone(help, () => { onDone?.(); onCollapse(); });
+  const { busy, done } = useDone(help, onCollapse);
   return (
     <div data-viewer-pill-row="" className="relative flex shrink-0 items-center justify-center border-t border-hairline/30 px-4 py-2.5">
       <ViewerPill state={viewerPillState({ inControl: you, requestPending: help !== null })} busy={busy || pending} onTake={onTake} onStop={onStop} onDone={done} />

@@ -92,6 +92,13 @@ describe("a new install with an AI working", () => {
     expect(saved()).toEqual([{ onboarding: expect.objectContaining({ version: WELCOME_VERSION, hintsSeen: [MET_CHIEF_HINT] }) }]);
   });
 
+  it("leaves the name to Settings in a browser: nothing names the person after a computer account", async () => {
+    await show();
+    await act(async () => {});
+    expect(saved().filter((body) => "profile" in body)).toEqual([]);
+    expect(f.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "configStatus", config: expect.objectContaining({ profile: expect.anything() }) }));
+  });
+
   it("makes DmzBot the Chief where there is none, and puts it back in the sidebar", async () => {
     f.state = { ...f.state, bots: [{ ...maus, chiefOfStaff: false, sidebarHidden: true }] };
     await show();

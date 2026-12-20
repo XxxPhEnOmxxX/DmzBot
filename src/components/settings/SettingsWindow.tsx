@@ -77,7 +77,6 @@ export function SettingsWindow() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [anchor, target.page, arrived]);
-  useEffect(() => window.ogb?.onOpenAppSettings?.(() => setQuery("")), []);
   useEffect(markOpened, []);
   // An edit of a profile is kept while this window is open, and no longer.
   useEffect(() => clearProfileDrafts, []);

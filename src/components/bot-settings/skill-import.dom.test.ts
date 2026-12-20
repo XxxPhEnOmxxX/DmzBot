@@ -22,7 +22,7 @@ it("discards a pending import when the selected bot changes", async () => {
     let finish!: () => void;
     request.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ imported: [] }); }));
     let pending!: Promise<void>;
-    await act(async () => { pending = hook.submit("url"); });
+    await act(async () => { pending = hook.submit(); });
     await act(async () => root.render(createElement(Probe, { id: "second" })));
     await act(async () => { finish(); await pending; });
     expect(refresh).not.toHaveBeenCalled();
