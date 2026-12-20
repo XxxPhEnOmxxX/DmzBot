@@ -93,8 +93,6 @@ export const readMark = (at: number) => `announcements-read-${Math.floor(at)}`;
 
 export interface PersonRecord {
   record: OnboardingStatus | undefined;
-  /** Marks kept outside the workspace record; the page passes none. */
-  desktopSeen: readonly string[];
   /** The app version this browser first listed announcements on (firstListedVersion): only releases after it are new. */
   firstVersion?: string | null;
 }
@@ -108,16 +106,16 @@ export function firstListedVersion(current: string): string {
   return current;
 }
 
-export function announcementsReadAt({ record, desktopSeen }: PersonRecord): number {
+export function announcementsReadAt({ record }: PersonRecord): number {
   const local = Number(stored(READ_KEY));
-  const marks = [Number.isSafeInteger(local) && local > 0 ? local : null, readMarkOf(record?.hintsSeen ?? []), readMarkOf(desktopSeen)].filter((at): at is number => at !== null);
+  const marks = [Number.isSafeInteger(local) && local > 0 ? local : null, readMarkOf(record?.hintsSeen ?? [])].filter((at): at is number => at !== null);
   return marks.length ? Math.max(...marks) : READ_BASELINE;
 }
 
-export function itemSeen(item: HistoryItem, { record, desktopSeen }: PersonRecord): boolean {
+export function itemSeen(item: HistoryItem, { record }: PersonRecord): boolean {
   if (item.source === "release") return false;
   const key = item.source === "feed" ? `announcement:${item.id}` : item.id;
-  return noticeSeen(record, key) || desktopSeen.includes(key);
+  return noticeSeen(record, key);
 }
 
 /** A release counts for the dot only when it is after the version this browser first listed announcements on; a

@@ -36,7 +36,7 @@ describe("the built-in announcements", () => {
     const items = announcementHistory({ facts: desktopHere, cards: [], feedUpdatedAt: null, now: NOW });
     for (const id of gone) expect(items.map(item => item.id)).not.toContain(id);
     for (const id of gone) storage.set(id, "1");
-    const kept: PersonRecord = { record: record([...gone, readMark(NOW)]), desktopSeen: gone };
+    const kept: PersonRecord = { record: record([...gone, readMark(NOW)]) };
     expect(announcementsUnread(items, kept)).toBe(false);
   });
 
@@ -49,7 +49,7 @@ describe("the built-in announcements", () => {
 
 describe("the red dot", () => {
   const items = (cards: AnnouncementCard[] = []) => announcementHistory({ facts: desktopHere, cards, feedUpdatedAt: null, now: NOW });
-  const person = (hints: string[] = [], desktopSeen: string[] = []): PersonRecord => ({ record: record(hints), desktopSeen });
+  const person = (hints: string[] = []): PersonRecord => ({ record: record(hints) });
 
   it("first run: everything up to the newest announcement here counts as read, so someone who used the app before has no dot", () => {
     expect(READ_BASELINE).toBe(Date.parse("2026-11-11"));
@@ -67,7 +67,6 @@ describe("the red dot", () => {
 
   it("the newest of the browser's, the desktop's and the place's record counts", () => {
     storage.set("dmz.announcements.read-at", String(Date.parse("2026-11-19T00:00:00Z")));
-    expect(announcementsReadAt(person([readMark(Date.parse("2026-11-18T00:00:00Z"))], [readMark(Date.parse("2026-11-21T00:00:00Z"))]))).toBe(Date.parse("2026-11-21T00:00:00Z"));
     expect(announcementsReadAt(person([readMark(Date.parse("2026-11-22T00:00:00Z"))]))).toBe(Date.parse("2026-11-22T00:00:00Z"));
   });
 
@@ -82,7 +81,7 @@ describe("releases", () => {
   const release = (version: string, date: string): ReleaseEntry => ({ version, date, sections: [{ title: "Fixes", items: ["Faster."] }] });
   const releases = [release("0.1.175", "2026-11-21T05:17:00Z"), release("0.1.173", "2026-11-19T23:52:37Z"), release("0.1.155", "2026-11-13T11:33:22Z")];
   const listed = (facts: HistoryFacts) => announcementHistory({ facts, cards: [card("later", { starts: "2026-11-20T00:00:00Z" })], feedUpdatedAt: null, now: NOW, releases });
-  const read = (firstVersion: string | null, hints: string[] = [TEAMS_NOTICE]): PersonRecord => ({ record: record(hints), desktopSeen: [], firstVersion });
+  const read = (firstVersion: string | null, hints: string[] = [TEAMS_NOTICE]): PersonRecord => ({ record: record(hints), firstVersion });
 
   it("sit in the same newest-first timeline by their dates; a branded build lists none", () => {
     const order = listed(desktopHere).map(item => item.id);
@@ -122,7 +121,7 @@ describe("opening Announcements and seeing a popup", () => {
     expect(desktop.seen).toHaveBeenCalledWith(readMark(NOW));
     expect(vi.mocked(api).mock.calls).toEqual([["/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen: ["tour-finished", readMark(NOW)] } }) }]]);
     expect(saved).toHaveBeenCalledWith({ saved: true });
-    expect(announcementsReadAt({ record: undefined, desktopSeen: [] })).toBe(NOW);
+    expect(announcementsReadAt({ record: undefined })).toBe(NOW);
   });
 
   it("a failed save leaves the browser's record, and nothing throws", async () => {

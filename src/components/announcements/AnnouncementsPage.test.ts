@@ -24,7 +24,7 @@ const card: AnnouncementCard = { id: "phone-app-2026-11", kind: "product", title
 const markRead = vi.fn();
 const found = (facts: HistoryFacts, extra: Partial<Announcements> = {}): Announcements => ({
   items: announcementHistory({ facts, cards: [card], feedUpdatedAt: null, now: NOW }), unread: false, markRead,
-  person: { record: undefined, desktopSeen: [] }, writer: { saved: vi.fn() }, viewer: { hosted: false, canSave: true }, branded: false, organization: false, ...extra,
+  person: { record: undefined }, writer: { saved: vi.fn() }, viewer: { hosted: false, canSave: true }, branded: false, organization: false, ...extra,
 });
 
 let host: HTMLDivElement, root: Root | null = null;
