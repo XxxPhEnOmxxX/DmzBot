@@ -9936,8 +9936,6 @@
       "identity.people.you": "08b041935798fbf6fd6ff51099ffedb140a475889986d14f5559ff8e7fc571dd",
       "identity.people.footnote": "1b810290ee2a47dd8cd4e4d9810b36d1b7c9ee8b9df9b490d0fc73b294487aae",
       "servers.behind.fromSource": "e1c5d00fecc64af91bf6be273b70f7c62880e7900e5e65762fdcf8268d22b359",
-      "pair.command.checkout": "7534b5858087e3690a9ed0699f459941acafca4e0301b264a27b9cf9def0a18e",
-      "pair.command.image": "289c364d66862533aa0a440e318b99f23d68bac1f356ec289478d3ffa1690862",
       "serverError.agents.permission": "48b21f6f25cbca0be164d3627f2bb8d22416bb9fcab9e31d194fa581cc39f0ed",
       "serverError.agents.outsidePolicy": "bd26892f8fd842a7a3e224c9e283718dc6c377dec800bf52e9e78e29cdaeec4d",
       "serverError.agents.invalidDestination": "ad03edc63a07b24bdf4458f091b8e40d15a492751f92e77a3528df5779c9880a",
@@ -10067,7 +10065,8 @@
       "settings.addresses.rowLabel": "95fe5124f17c3a3d4e4675271fc911f4669c905411b09870daa5ef2fdaf7bdbd",
       "settings.addresses.agentPolicyHint": "24a7de50e14628ecc48a1cd17aea539e007da84466729f61ce832e3e480dc22f",
       "settings.addresses.checked": "2b5eb824ae92882805e03d2fb0f7b53de9d769441dbc203aba128ed1aa62de43",
-      "settings.addresses.example": "713e7ef0a3ea2946239190b9e1a6523c946b1cdfddd8036d23f7324de7715101"
+      "settings.addresses.example": "713e7ef0a3ea2946239190b9e1a6523c946b1cdfddd8036d23f7324de7715101",
+      "identity.signIn.ended": "c7847b1f544e1b5dd474dca7baabc45e31e9375d122b22257e8f7d9d91516dd7"
     }
   }
 }

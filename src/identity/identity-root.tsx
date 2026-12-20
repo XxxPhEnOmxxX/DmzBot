@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import type { LinkCheckResponse, LinkKind } from "../../shared/identity/types";
 import type { SessionState } from "@/lib/session";
+import { endedBeforeReload } from "@/lib/session-ended";
 import { CodePage } from "./CodePage";
 import { ForgotPage } from "./ForgotPage";
 import { identityPost, takeLinkToken } from "./identity-api";
@@ -22,9 +23,10 @@ const toSignIn = (): void => location.replace("/");
 /** Sign in, then the code, or the forgotten password. */
 export function IdentityEntry({ serverName }: { serverName: string }) {
   const [view, setView] = useState<{ at: "sign-in" } | { at: "forgot" } | ({ at: "code" } & CodeChallenge)>({ at: "sign-in" });
+  const [ended] = useState(endedBeforeReload);
   if (view.at === "forgot") return <ForgotPage serverName={serverName} onBack={() => setView({ at: "sign-in" })} />;
   if (view.at === "code") return <CodePage challengeId={view.challengeId} email={view.email} onDone={enterApp} onBack={() => setView({ at: "sign-in" })} />;
-  return <SignInPage serverName={serverName} onDone={enterApp} onCode={(challenge) => setView({ at: "code", ...challenge })} onForgot={() => setView({ at: "forgot" })} />;
+  return <SignInPage serverName={serverName} ended={ended} onDone={enterApp} onCode={(challenge) => setView({ at: "code", ...challenge })} onForgot={() => setView({ at: "forgot" })} />;
 }
 
 /** A mailed link: checked first, without spending it, then the screen its kind opens. */

@@ -3892,3 +3892,8 @@ Junção `544a1fdf2f` (origin/main `c333786097`, #192 `retiredPlace`): na recusa
 - **Merge com o #194:** conflito só em `routine-display.test.ts`; fica o texto de servidor do #194 (`DmzBot`) e o lugar mostrado do (d) para `vm`/`local`. `routines.runsOn.botVm` fica órfã (junto de `permissions.localAuto.title` e `.body`, para o fim do 7-C1d).
 - **CI, shard 12/12:** `theme/hooks.test` pedia `data-look="window"`, o cartão da janela emoldurada do desktop que o (d) tirou e que a web nunca aplicava. O gancho saiu de `THEME_HOOKS` e do exemplo do guia (`shared/theme.ts`).
 - **Sobre a `p7c1b5` `30715a1659` (#195, com o #194):** junções locais; conflitos no ledger, em `routine-display.test.ts` (um bot salvo em `vm` responde "DmzBot", como a fonte junta) e nas duas exclusões do #194 (`cloud-extra.ts`, `CompanyModels.test.ts`), com o `CloudSwatch` sem leitor saindo de `app.ts`. Sai também a órfã `routines.runsOn.botVm`.
+
+## Sobras para o PR final do 7-C7 (20/12)
+
+- **Aviso de sessão encerrada** (aprovado em 19/12, devido ao 7-C4): a tela de entrada mostra `identity.signIn.ended` quando `endedBeforeReload()` é verdadeiro (`IdentityEntry` → `SignInPage`). Some depois de entrar de novo (`forgetEndedSession`).
+- **Código morto:** saem `PairCommandLines`, `src/lib/pair-commands.ts`, o teste dele e `pair.command.checkout`/`image`, que mostravam `dmzbot pair`, comando que não existe.
