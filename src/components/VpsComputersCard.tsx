@@ -8,7 +8,7 @@ import {
   vpsComputerInventoryStateKind,
   vpsComputerShortId,
   type VpsComputerInventoryInstance,
-} from "./LocalComputerSection";
+} from "./HostedDesktopsSection";
 
 /** Settings' list of DmzBot-managed VPS computers, across every server in play. */
 export function VpsComputersCard({

@@ -41,8 +41,7 @@ const EVERYDAY_KEYS: Record<string, readonly string[]> = {
     "computer.chooseCloudOpen", "computer.chooseCloudManage", "computer.autoChooseCloudOpen",
     "computer.err.emptyFrame", "computer.err.frameTimeout", "computer.err.noDesktopLink",
     "computer.worksOnHint",
-    "computer.worksOnHintCloudHome", "vm.dest.vm", "vm.setup.start", "vm.stopped.detail",
-    "vm.stopped.idle",
+    "computer.worksOnHintCloudHome", "vm.dest.vm",
   ],
   "the bot panel": [
     "botOverview.line.computer", "botOverview.line.privateWorkspace", "botOverview.preference.cloud", "botOverview.preference.vm",

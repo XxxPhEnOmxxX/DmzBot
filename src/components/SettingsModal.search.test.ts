@@ -22,7 +22,7 @@ vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOrig
 vi.mock("./SidebarProfileMenu", async (importOriginal) => ({ ...await importOriginal<typeof import("./SidebarProfileMenu")>(), useServerUpdateItem: () => null }));
 for (const [path, name] of [
   ["./EnginesSettings", "EnginesSettings"],
-  ["./LocalComputerSection", "LocalComputerSection"], ["./CloudAccountSettings", "CloudAccountSettings"],
+  ["./HostedDesktopsSection", "HostedDesktopsSection"], ["./CloudAccountSettings", "CloudAccountSettings"],
   ["./ActivitySection", "ActivitySection"], ["./UsageSection", "UsageSection"],
   ["./CustomDomainSettings", "CustomDomainSettings"], ["./VaultSettings", "VaultSettings"], ["./PlanUsage", "PlanUsageSummary"],
 ] as const) vi.doMock(path, async (importOriginal) => ({ ...await importOriginal<Record<string, unknown>>(), [name]: () => null }));
