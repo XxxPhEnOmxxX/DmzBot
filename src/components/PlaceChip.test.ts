@@ -85,15 +85,15 @@ describe("the menu's first row", () => {
     expect(menu[0]).toEqual({ checked: true, text: "Auto Picks the right place for each task" });
     expect(html).not.toContain("Follow this bot");
     expect(html).toContain('aria-label="Where this conversation works: Auto"');
-    expect(menu).toHaveLength(4);
+    expect(menu).toHaveLength(3);
     expect(menu.filter((row) => row.text.startsWith("Auto"))).toHaveLength(1);
   });
 
   it("stays Auto, unchecked, when the conversation is pinned elsewhere", () => {
-    const { html, rows: menu } = rows({ bot: { ...bot, computer: undefined }, task: { surface: "vm" } });
+    const { html, rows: menu } = rows({ bot: { ...bot, computer: undefined }, task: { surface: "browser" } });
     expect(menu[0]).toEqual({ checked: false, text: "Auto Picks the right place for each task" });
-    expect(menu.find((row) => row.checked)?.text).toBe("Private desktop Sandboxed, can't see your files");
-    expect(html).toContain('aria-label="Where this conversation works: Private desktop"');
+    expect(menu.find((row) => row.checked)?.text).toMatch(/^Browser /);
+    expect(html).toContain('aria-label="Where this conversation works: Browser"');
   });
 
   it("keeps Auto checked for the place Auto picked, which is no pin of the person's", () => {
@@ -137,14 +137,17 @@ describe("a browser's page", () => {
     return items.map((item) => item.label);
   };
 
-  it("leaves This computer out of the chip menu and the phone submenu", () => {
+  it.each([true, false])("leaves This computer and the private desktop out of both menus, browser %s", (browser) => {
+    fixture.config = { features: { browser }, browserEngine: { kind: "engine" } };
     fixture.menuOpen = true;
     const html = renderToStaticMarkup(createElement(PlaceChip, { bot: { ...bot, computer: undefined }, live: false, onPin: () => {} }));
     const rows = html.split('role="menuitemradio"').slice(1);
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(3);
     expect(html).not.toContain("This computer");
-    expect(submenu(bot)).toHaveLength(4);
+    expect(html).not.toContain("Private desktop");
+    expect(submenu(bot)).toHaveLength(3);
     expect(submenu(bot)).not.toContain("This computer");
+    expect(submenu(bot)).not.toContain("Private desktop");
   });
 
   it.each(["local", "vm"] as const)("shows a bot saved on %s as Browser while its browser is on", (computer) => {
@@ -161,12 +164,11 @@ describe("a browser's page", () => {
 });
 
 describe("the places a conversation can be pinned to", () => {
-  it("reaches the cloud desktop and the Local VM card, with no entry for this computer", () => {
+  it("reaches the cloud desktop and the browser, with no entry for this computer or a Local VM", () => {
     let seen: ReturnType<typeof usePlaceAvailability> | undefined;
     function Probe() { seen = usePlaceAvailability(bot); return null; }
     renderToStaticMarkup(createElement(Probe));
-    expect(seen).toMatchObject({ cloud: true, vm: true });
-    expect(seen).not.toHaveProperty("local");
+    expect(Object.keys(seen!)).toEqual(["cloud", "browser"]);
   });
 });
 
