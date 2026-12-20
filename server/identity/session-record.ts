@@ -30,24 +30,6 @@ export interface SessionRecord {
   identityPerson?: true;
 }
 
-/** What the UI may see: never the hash. */
-export interface PublicSession {
-  id: string;
-  label: string;
-  createdAt: number;
-  lastSeenAt: number;
-  expiresAt: number;
-  email?: string;
-  owner?: string;
-  teamRole?: TeamRole;
-  token?: true;
-  /** Who this device belongs to, when the server can tell and it is not just the device's own label. */
-  person?: string;
-  deviceKind?: SessionDeviceKind;
-  audience?: "own" | "guest";
-  pairedAgainAt?: number;
-}
-
 /** What the listeners hear about a session just opened. */
 export type IssuedSession = Pick<SessionRecord, "id" | "email" | "teamRole" | "membershipAuthority"> & { pairingLabel: string };
 
@@ -63,7 +45,6 @@ export interface SessionDirectory {
   sessionEnd(token: string): SessionEndCode;
   renew(sessionId: string): boolean;
   isLive(sessionId: string): boolean;
-  list(personName?: (record: SessionRecord) => string): PublicSession[];
   hasGuests(): boolean;
   hasOtherPeople(): boolean;
   hasChatOnlyAccess(): boolean;
@@ -75,7 +56,6 @@ export interface SessionDirectory {
   revalidateEmailSessions(): void;
   issueStreamTicket(sessionId: string): { ticket: string; expiresAt: number };
   revoke(id: string, reason?: SessionEndReason): boolean;
-  removeDevice(sessionId: string): boolean;
   close(): void;
 }
 
@@ -87,7 +67,6 @@ export function createSessionShell(): SessionDirectory {
     sessionEnd: () => "session_unknown",
     renew: () => false,
     isLive: () => false,
-    list: () => [],
     hasGuests: () => false,
     hasOtherPeople: () => false,
     hasChatOnlyAccess: () => false,
@@ -101,7 +80,6 @@ export function createSessionShell(): SessionDirectory {
       throw new Error("no session to give a stream ticket to");
     },
     revoke: () => false,
-    removeDevice: () => false,
     close: () => {},
   };
 }

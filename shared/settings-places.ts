@@ -37,7 +37,6 @@ export const SETTINGS_PLACES = [
   {"id":"page:general","path":"Settings → General","words":["general","language","typing","send","enter","notifications","sounds","startup","login"],"advanced":true},
   {"id":"page:appearance","path":"Settings → Appearance","words":["appearance","theme","skin","looks","dark mode","light mode","font","chat width","layout","threads","pins"]},
   {"id":"page:privacy","path":"Settings → Privacy","words":["privacy","off the grid","stealth","analytics","usage analytics","usage data","telemetry","tracking","website icons","favicons","check-in"]},
-  {"id":"paired","path":"Settings → Devices → Phones and tablets","words":["phones"]},
   {"id":"domain","path":"Settings → (the place's own name, at the top) → Address","words":["domain","dns","https","custom domain"],"advanced":true,"only":"a Cloud's or server's own page"},
   {"id":"sidebar-color","path":"Settings → (the place's own name, at the top) → In the sidebar → Sidebar color","words":["color","colour","tint","cloud color"]},
   {"id":"sidebar-picture","path":"Settings → (the place's own name, at the top) → In the sidebar → Sidebar picture","words":["wallpaper","background","sidebar image","picture","banner","image"]},

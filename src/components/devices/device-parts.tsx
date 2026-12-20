@@ -85,7 +85,7 @@ export const botsLabel = (bots: ReturnType<typeof useBotsOn>) => (bots.length ? 
  * the details that show it. */
 const NEED: Partial<Record<NonNullable<Device["note"]>, ReadonlyArray<DeviceAction["type"]>>> = {
   update: ["copy-update"],
-  unreachable: ["retry", "reconnect"], reconnecting: ["reconnect"], "no-way-in": ["turn-on-way"],
+  unreachable: ["retry", "reconnect"], reconnecting: ["reconnect"],
 };
 export const needOf = (device: Device) => {
   const types = device.note && NEED[device.note];
