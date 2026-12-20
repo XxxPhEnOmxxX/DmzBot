@@ -21,7 +21,7 @@ describe("the places bots cite", () => {
     const place = (id: string) => (SETTINGS_PLACES as readonly SettingsPlace[]).find((one) => one.id === id);
     expect(place("keys")).toMatchObject({ path: "Settings → AI → Other services" });
     expect(place("other-computers")).toBeUndefined();
-    expect(place("members")).toMatchObject({ path: "Settings → People → Members", only: "a self-hosted server's Settings, for admins" });
+    expect(place("members")).toMatchObject({ path: "Settings → People → Members", only: "a server in server mode, where people sign in with their own accounts, for admins" });
     expect(place("language")).toMatchObject({ path: "Settings → General → Language", advanced: true, simplePath: "Settings → This app → Language" });
     expect(place("apps")?.path).toMatch(/^the Apps panel/);
   });
