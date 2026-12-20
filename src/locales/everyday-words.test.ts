@@ -20,9 +20,7 @@ const EVERYDAY_PREFIXES: Record<string, readonly string[]> = {
     "computer.screen.", "vm.cloud.", "browser.",
   ],
   "DmzBot Cloud: buying it, setting it up, moving to it and sharing with it": [
-    "cloudBuy.", "cloudSetup.", "cloudIntent.", "cloudHowTo.", "whatsNew.",
-    "cloudSignIn.", "cloudAdd.", "cloudHome.", "cloudAccount.", "pro.", "lending.",
-    "files.", "usageMeter.", "botLimit.",
+    "cloudBuy.", "cloudSetup.", "cloudSignIn.", "cloudAccount.", "botLimit.",
   ],
   "routines and automations": ["routines.", "automations."],
   "the team map": ["canvas.", "mapComputer.", "canvasComputers."],
@@ -58,10 +56,9 @@ const EVERYDAY_KEYS: Record<string, readonly string[]> = {
     "engineSetup.grokBuild.security", "engineSetup.grokBuild.connectedAccount", "engineSetup.grokBuild.failed",
     "engineSetup.serverInstall", "engineSetup.serverUpdate", "engineSetup.serverInstalling", "engineSetup.sendRedirect",
     "engineSetup.sameMachine", "engineSetup.invalidStatus", "engines.trialCredit", "engines.trialCreditEnded",
-    "keys.cerebras.desc", "keys.groq.desc", "keys.meta.desc",
   ],
   "the Settings pages Simple mode shows": [
-    "settings.diagnostics.subtitle", "settings.diagnostics.elsewhere", "settings.import.appsSubtitle", "settings.profiles.temporaryHint",
+    "settings.diagnostics.subtitle", "settings.diagnostics.elsewhere", "settings.profiles.temporaryHint",
     "settings.profiles.myChromeUnavailable", "remote.serverPairing.error",
   ],
 };
@@ -87,15 +84,8 @@ const PENDING_WORDS: readonly Word[] = [
 ];
 
 const ALLOWED: Record<string, string> = {
-  "sidebar.servers": "the switcher's own Servers list, renamed with the one-workspace switcher",
-  "sidebar.switchServer": "the switcher's own Servers list, renamed with the one-workspace switcher",
-  "sidebar.switchServerError": "points at the app menu's Server menu",
-  "sidebar.update.howOther": "a server added from the app menu's Server menu: its update is for whoever runs it, not this app",
-  "sidebar.update.howOtherRestart": "a server added from the app menu's Server menu: its update is for whoever runs it, not this app",
   "botAccess.tools.syntax": "the tool names people type, such as mcp:SERVER:NAME",
   "chat.notice.modelServerStoppedAnswering": "the person's model server at a named host, not the app's internal server",
-  "rail.local": "the owner's own name for the ＋ choice that adds a workspace of this computer's own",
-  "rail.localNumbered": "a new workspace's first name, which the person may change, in the owner's word for it",
   "connectors.composioDashboard.title": "shown only with the person's own Composio key: their account on composio.dev, by its name",
   "connectors.composioDashboard.hint": "shown only with the person's own Composio key: their account on composio.dev, by its name",
   "connectors.composioPersonal.using": "shown only with the person's own personal Composio key: Composio For You is that service's own name",

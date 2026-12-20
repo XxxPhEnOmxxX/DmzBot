@@ -71,13 +71,13 @@ describe("app language preference", () => {
     expect(preference.languageChoice()).toBe("de");
   });
 
-  it("starts the pairing and sign-in pages in the saved language, not the browser's", async () => {
+  it("starts the sign-in pages in the saved language, not the browser's", async () => {
     local.setItem("dmz-language", "pt-br");
     const preference = await import("./language-preference");
     expect(preference.startupLocaleTag("en-US")).toBe("pt-br");
     const { loadLocale, setLocale, t } = await import("./i18n");
     expect(await loadLocale(preference.startupLocaleTag("en-US"))).toBe("pt-br");
-    expect(t("pair.signIn")).toBe("Entrar");
+    expect(t("browser.auth.signIn")).toBe("Entrar");
     setLocale("en");
   });
 

@@ -19,18 +19,11 @@ const STEP_BESIDE: Record<string, string> = {
   "publishedApps.loadFailed": "a Try again button under it",
   "localApps.loadFailed": "a Try again button beside it",
   "localApps.view.loadFailed": "a Try again button beside it",
-  "homeScreen.offline": "a title: homeScreen.offlineBack and a retry button follow it",
-  "homeScreen.offlineNamed": "a title: homeScreen.offlineBack and a retry button follow it",
   "attach.imageFailed": "a Try again button under it",
   "computerAsk.state.failed": "computerAsk.reason.* follows it",
   "settings.state.unreachable": "a Try again button beside it",
   "changes.failed": "a Try again button under it",
   "room.feed.loadFailed": "a Try again button beside it",
-  "serverSetup.fail.resolve": "serverSetup.next.* follows it",
-  "serverSetup.fail.unreachable": "serverSetup.next.* follows it",
-  "serverSetup.fail.ssh": "serverSetup.next.* follows it",
-  "serverSetup.fail.folder": "serverSetup.next.* follows it",
-  "serverSetup.fail.tunnel": "serverSetup.next.* follows it",
 };
 
 /** A window title, a variable's legend or a counter, where the dash separates two parts instead of joining clauses. */
