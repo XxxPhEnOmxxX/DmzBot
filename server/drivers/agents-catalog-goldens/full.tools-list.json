@@ -2610,7 +2610,7 @@
           },
           "command": {
             "type": "string",
-            "description": "A local executable on the person's computer."
+            "description": "A local executable on the DmzBot server."
           },
           "args": {
             "type": "array",

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveCallState } from "../shared/wire.ts";
 import {
   ATTACH_TIMEOUT_MS, CLOSE_TIMEOUT_MS, CONSENT_SETTLE_MS, DELEGATION_SETTLE_MS, FISH_ATTACH_TIMEOUT_MS, GOODBYE_MS, IDLE_CHECK_MS, PROGRESS_INTERVAL_MS,
-  LIVE_FISH_NEEDS_APP, LIVE_ELEVENLABS_NEEDS_APP, LIVE_GEMINI_NEEDS_APP, LiveCallBusyError, LiveCallController, LiveCallSignedOutError, type LiveActivity, type LiveCallDeps, type LiveSocket,
+  LiveCallBusyError, LiveCallController, LiveCallSignedOutError, type LiveActivity, type LiveCallDeps, type LiveSocket,
 } from "./live-call-controller.ts";
 import { rmSync } from "node:fs";
 import { LIVE_COPY } from "../shared/live-approval.ts";
@@ -332,14 +332,6 @@ describe("LiveCallController lifecycle", () => {
       expect(t.logs.join("\n")).toContain("[live] call refused bot=bot1 client=web provider=fish");
     });
 
-    it("sends a phone to the desktop app or a browser", async () => {
-      for (const client of ["ios", "android"] as const) {
-        const t = fish();
-        await expect(t.controller.start({ auth: owner, ...BOT, client })).rejects.toMatchObject({ status: 400, message: LIVE_FISH_NEEDS_APP });
-        expect(t.deps.createSession).not.toHaveBeenCalled();
-      }
-    });
-
     it("never calls Fish with a key saved for another provider", async () => {
       const t = fish();
       t.settings.endpoint = ENDPOINT;
@@ -642,15 +634,7 @@ describe("LiveCallController lifecycle", () => {
       expect(t.deps.createSession).not.toHaveBeenCalled();
     });
 
-    it("sends a phone to the desktop app or a browser", async () => {
-      for (const client of ["ios", "android"] as const) {
-        const t = gemini();
-        await expect(t.controller.start({ auth: owner, ...BOT, client })).rejects.toMatchObject({ status: 400, message: LIVE_GEMINI_NEEDS_APP });
-        expect(t.deps.createSession).not.toHaveBeenCalled();
-      }
-    });
-
-    it("lets a phone app that runs Gemini's session itself start the call", async () => {
+    it("starts a call for any client kind", async () => {
       for (const client of ["ios", "android"] as const) {
         const t = gemini();
         const started = await t.controller.start({ auth: owner, ...BOT, client, relays: ["gemini"] });
@@ -834,14 +818,6 @@ describe("LiveCallController lifecycle", () => {
       const t = elevenlabs({ elevenlabsRefusal: () => "not you" });
       await expect(t.controller.start({ auth: owner, ...BOT, client: "web" })).rejects.toMatchObject({ status: 403, message: "not you" });
       expect(t.deps.createSession).not.toHaveBeenCalled();
-    });
-
-    it("sends a phone to the desktop app or a browser", async () => {
-      for (const client of ["ios", "android"] as const) {
-        const t = elevenlabs();
-        await expect(t.controller.start({ auth: owner, ...BOT, client })).rejects.toMatchObject({ status: 400, message: LIVE_ELEVENLABS_NEEDS_APP });
-        expect(t.deps.createSession).not.toHaveBeenCalled();
-      }
     });
 
     it("never calls ElevenLabs with a key saved for another provider", async () => {

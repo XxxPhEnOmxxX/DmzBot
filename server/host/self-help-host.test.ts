@@ -43,7 +43,6 @@ function fixture(over: Partial<SelfHelpHostDeps> & { features?: AppConfig["featu
   mkdirSync(join(dataDir, "events"));
   mkdirSync(join(dataDir, "native"));
   writeFileSync(join(dataDir, "events", "t-1.ndjson.tmp-1-1"), "half a save");
-  const computerTurns: string[] = [];
   const snapshots: Record<string, ProviderSnapshot> = {
     claude: { state: "available", authenticated: true },
     codex: { state: "unavailable", reason: `rejected key ${SECRET}`, authenticated: false },
@@ -59,11 +58,9 @@ function fixture(over: Partial<SelfHelpHostDeps> & { features?: AppConfig["featu
     latest: async () => ({ current: "0.1.195", install: "git", latest: "0.1.195", available: false }),
     guide: () => "---\nname: dmzbot-docs\n---\n# DmzBot, documented\n\nRead config.json.\n\n## Where a question goes\n\n| Memory | `memory.md` |",
     owner: (turn) => turn.threadId === "owner-thread",
-    computers: (turn) => { computerTurns.push(turn.threadId); return turn.threadId === "owner-thread" ? [{ name: "Studio Mac", online: true, lent: true }] : []; },
-    places: () => [{ name: "My Cloud", kind: "cloud", seen: Date.parse("2026-12-04T23:00:00Z") }],
     ...over,
   });
-  return { host, dataDir, computerTurns };
+  return { host, dataDir };
 }
 
 const ownerTurn = { botId: "kiwi", threadId: "owner-thread", generation: "g1" };
@@ -101,11 +98,10 @@ describe("app_settings about and doctor on this server", () => {
     expect(text).toContain("Codex: can't run: rejected key [hidden]");
   });
 
-  it("tells a member only about their own bot, and asks for the computers of that turn only", async () => {
-    const { host, computerTurns } = fixture();
+  it("tells a member only about their own bot, and names no one else's", async () => {
+    const { host } = fixture();
     const text = await host.doctor(memberTurn);
-    expect(computerTurns).toEqual(["member-thread"]);
-    expect(text).not.toMatch(/Studio Mac|Rex|Codex|My Cloud|GB free|OPENAI_COMPAT_URL|Data folder:/);
+    expect(text).not.toMatch(/Rex|Codex|GB free|OPENAI_COMPAT_URL|Data folder:/);
     expect(text).toContain("Claude: ready, signed in.");
   });
 

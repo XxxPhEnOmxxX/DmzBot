@@ -631,6 +631,6 @@ describe("the person's hold on a desktop pane tab", () => {
     expect((await fetch(`http://${fixture.origin}/api/bots/pepper/browser/hold`)).status).toBe(405);
     const refused = await post(fixture, { held: true, tab: "t1" });
     expect(refused.status).toBe(409);
-    expect((await refused.json() as { error: string }).error).toContain("desktop app");
+    expect((await refused.json() as { error: string }).error).toBe("This browser tab cannot be held.");
   });
 });

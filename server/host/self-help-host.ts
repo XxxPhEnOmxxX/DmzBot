@@ -6,7 +6,7 @@ import { type AppConfig, skillAuthoringEnabled } from "../config.ts";
 import type { ProviderSnapshot } from "../contracts.ts";
 import { defaultChecks, runDoctor } from "../doctor/run.ts";
 import { doctorSummary } from "../doctor/start.ts";
-import { runSelfDoctor, selfReportText, type SelfComputer, type SelfDoctorFacts, type SelfPlace, type Viewer } from "../self-doctor.ts";
+import { runSelfDoctor, selfReportText, type SelfDoctorFacts, type Viewer } from "../self-doctor.ts";
 import { guideRoutes, routePage, selfHelpAbout } from "../self-help.ts";
 import { selfHelpFeatureLines } from "../self-help-features.ts";
 import { skillsLibraryEnabled } from "../skill-library.ts";
@@ -51,8 +51,6 @@ export interface SelfHelpHostDeps {
   docsDir?: string;
   /** The turn is the owner's own; any other turn sees only its own things. */
   owner(turn: Turn): boolean;
-  computers(turn: Turn): readonly SelfComputer[];
-  places(): readonly SelfPlace[];
 }
 
 export function createSelfHelpHost(deps: SelfHelpHostDeps) {
@@ -80,8 +78,6 @@ export function createSelfHelpHost(deps: SelfHelpHostDeps) {
       const found = await deps.latest();
       return found.latest ? { latest: found.latest, available: found.available, ...(found.command ? { command: found.command } : {}) } : null;
     },
-    computers: () => [...deps.computers(turn)],
-    places: () => [...deps.places()],
     disk: () => {
       try {
         const stats = statfsSync(deps.dataDir);

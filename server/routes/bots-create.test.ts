@@ -93,6 +93,12 @@ describe("who makes a bot on a server", () => {
     expect(JSON.stringify(bot)).not.toContain("@acme.test");
   });
 
+  it("refuses Custom approval without naming a desktop app", async () => {
+    const refused = await server().post({ name: "Reports", settings: { approvalMode: "custom" } });
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(refused)).toContain("Custom approval can't be set when creating a bot. Choose another level.");
+  });
+
   it("a member cannot say who uses it, nor make one without bots.create", async () => {
     const fx = server();
     for (const body of [{ visibility: "everyone" }, { settings: { visibility: "everyone" } }, { access: { everyone: "chat", people: {} } }, { reportsTo: MIA }]) {

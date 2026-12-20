@@ -50,7 +50,7 @@ describe("thread targets of a signed-in client", () => {
     for (const [method, suffix, body] of actions) {
       const result = await act(method, `/api/bots/${bot.id}${suffix}`, body);
       expect(result.status, `${method} ${suffix}`).toBe(409);
-      expect(result.body.error).toMatch(/Update the DmzBot app on this device.*choose a thread/);
+      expect(result.body.error).toMatch(/Reload the page.*choose a thread/);
     }
     const legacyPhone = await act("POST", `/api/bots/${bot.id}/read`, undefined, { "x-dmzbot-companion": "1", "x-dmzbot-companion-device": "fixture-phone" });
     expect(legacyPhone.status).toBe(409);

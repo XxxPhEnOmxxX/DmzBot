@@ -185,8 +185,6 @@ function liveCalls() {
       expect(saved.status).toBe(200);
       expect(await saved.json()).toMatchObject({ bot: { liveOverride: { provider: "fish", fishAgentId: "agent_selected" } } });
       expect((await patchWorkspace("gemini")).status).toBe(200);
-      const denied = await post("/api/live/session", { botId: fishBot.id, client: "android", sdp: SDP });
-      expect(denied.status).toBe(400);
       const started = await post("/api/live/session", { botId: fishBot.id, client: "web" });
       expect(started).toMatchObject({ status: 201, body: { transport: { type: "fish" } } });
       expect(fishRequests).toEqual([{ path: "/v1/agent/sessions", key: "Bearer fixture-fish-key", agent: "agent_selected" }]);
@@ -200,7 +198,6 @@ function liveCalls() {
       await live.waitForAttach(session.id);
       expect((await post("/api/live/call/end", { callId: call.callId })).status).toBe(200);
       expect((await patchBot(openAiBot.id, { liveOverride: null })).status).toBe(200);
-      expect((await post("/api/live/session", { botId: openAiBot.id, client: "android", sdp: SDP })).status).toBe(400);
     } finally {
       const { call } = await (await web(`${base}/api/live/call`)).json() as { call: LiveCallState | null };
       if (call) await post("/api/live/call/end", { callId: call.callId });
@@ -216,7 +213,7 @@ function liveCalls() {
       expect(JSON.stringify(started.body)).not.toContain(LIVE_KEY);
       expect(call).toMatchObject({ botId: bot.id, threadId: bot.threadId, client: "desktop" });
       expect(session.body).toMatchObject({ session: { client: { data_channel: { allowed_client_events: ["session.close"] } } } });
-      expect((session.body.session as { instructions: string }).instructions).toContain("runs in DmzBot on the user's own computer.");
+      expect((session.body.session as { instructions: string }).instructions).toContain("runs on your organization's DmzBot server.");
       await live.waitForAttach(session.id);
       await sse.until((frame) => frame.kind === "live.call" && frame.call?.callId === call.callId && frame.call?.status === "live");
 

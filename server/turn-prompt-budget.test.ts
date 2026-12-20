@@ -12,7 +12,7 @@ import { computerSelectionPrompt } from "./surface.ts";
 import { memoryRulesPrompt, workspaceDir } from "./workspace.ts";
 import {
   AGENTS_TOOL_BRIDGE_PROMPT, CREDENTIAL_PROMPT, PROFILE_PROMPT, SIGN_IN_PROMPT, TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, botPersona, buildSystemPrompt,
-  computerPrompt, longCommandsPrompt, type ComputerPromptKind, type PromptPart,
+  computerPrompt, LONG_COMMANDS_PROMPT, type ComputerPromptKind, type PromptPart,
 } from "./system-prompt.ts";
 
 const BOT = { id: "bot-budget", name: "Kiwi" };
@@ -31,7 +31,7 @@ function directChatParts(setup: boolean): PromptPart[] {
   ];
 }
 
-const KINDS: ComputerPromptKind[] = ["vm-private", "vm-shared", "box", "vps", "local"];
+const KINDS: ComputerPromptKind[] = ["box", "vps"];
 
 async function measured(): Promise<Record<string, number>> {
   const bytes = (text: string) => Buffer.byteLength(text, "utf8");
@@ -52,7 +52,7 @@ async function measured(): Promise<Record<string, number>> {
     // The bot's own memory paths vary with the data folder, so they count as empty strings here.
     "memory-rules": bytes(memoryRulesPrompt(BOT.id, { managedWrites: true }).replaceAll(JSON.stringify(workspaceDir(BOT.id)).slice(0, -1), "\"")),
     ...Object.fromEntries(directChatParts(true).map((part) => [part.id, bytes(part.text)])),
-    ...Object.fromEntries(KINDS.map((kind) => [`computer:${kind}`, bytes(computerPrompt(kind) + longCommandsPrompt(kind))])),
+    ...Object.fromEntries(KINDS.map((kind) => [`computer:${kind}`, bytes(computerPrompt(kind) + LONG_COMMANDS_PROMPT)])),
     "claude:direct-chat": bytes(chat.stable),
     "claude:setup-chat": bytes(setup.stable),
     "claude:volatile-note": bytes(withVolatileNote("", "x", true)) - 1,
@@ -83,12 +83,8 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "routine": 2932,
   "profile": 931,
   "team-memory": 286,
-  // Both sandbox kinds carry +130 bytes on purpose: the person's own files (C:\Users\…, /Users/…, Desktop) are reached only on This computer.
-  "computer:vm-private": 5565,
-  "computer:vm-shared": 5560,
   "computer:box": 4034,
   "computer:vps": 4678,
-  "computer:local": 4987,
   "claude:direct-chat": 8872,
   "claude:setup-chat": 11268,
   "claude:volatile-note": 178,
