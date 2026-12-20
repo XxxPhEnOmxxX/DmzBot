@@ -634,7 +634,7 @@ describe("BoxRunner.wrap: the process's token in the proxy address", () => {
       const engine = runner.wrap({ ...spawn, engine: "claudeAgent" });
       expect(previewBoxes.has("b9", "p1", null)).toBe(true);
       expect(engine.args).toContain("--relay=/run/dmz/relay.sock");
-      // Neither a server a bot configured, nor another conversation, nor local mode.
+      // Neither a server a bot configured, nor another conversation, nor a runner outside server mode.
       const other = runner.wrap({ ...spawn, cwd: join(dataDir, "task-workspaces", "b9", "p2") });
       const local = new BoxRunner({ ...options, broker: broker() }).wrap({ ...spawn, cwd: join(dataDir, "task-workspaces", "b9", "p3"), engine: "claudeAgent" });
       for (const wrapped of [other, local]) expect(wrapped.args.join(" ")).not.toContain("--relay");
@@ -648,7 +648,7 @@ describe("BoxRunner.wrap: the process's token in the proxy address", () => {
     }
   });
 
-  it("local mode: the proxy address carries no credential", () => {
+  it("outside server mode (the box's own checks): the proxy address carries no credential", () => {
     const runner = new BoxRunner({ bwrap: "/usr/bin/bwrap", bridge, setup, denyEnv: new Set(), broker: broker() });
     const wrapped = runner.wrap({ command: "/usr/bin/sh", args: ["-c", "true"], cwd: "/data/.dmzbot/task-workspaces/b1/t1", env: { PATH: "/usr/bin", HOME: "/data" } });
     for (const name of PROXY_NAMES) expect(wrapped.env[name]).toBe(`http://127.0.0.1:${BOX_EGRESS_PORT}`);

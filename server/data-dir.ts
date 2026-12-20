@@ -63,5 +63,5 @@ export function defaultDataDir(env: Env = process.env, under: () => string = dat
 export function devServerModeDataDir(env: Env, command: string): string {
   const dir = env.DMZ_DATA_DIR?.trim();
   if (dir) return dir;
-  throw new Error(`${command} needs DMZ_DATA_DIR set to a data folder of its own, such as a temp folder: server mode converts the folder it opens, and the default ~/.dmzbot would not go back to local mode. Give pnpm dev:server, pnpm dev:seed and pnpm dev the same DMZ_DATA_DIR.`);
+  throw new Error(`${command} needs DMZ_DATA_DIR set to a data folder of its own, such as a temp folder: server mode converts the folder it opens for good, and the default ~/.dmzbot must not be converted. Give pnpm dev:server, pnpm dev:seed and pnpm dev the same DMZ_DATA_DIR.`);
 }

@@ -51,15 +51,14 @@ describe("a cloud computer starts only when the bot uses it", () => {
   /** Boat ids in Boat's own alphabet, one per computer created. */
   const boxId = (n: number) => `bx_${"23456789abcdefgh"[n]}3456789`;
 
-  /** Null on the local-mode server of the last case. */
-  let owner: FixtureOwner | null;
+  let owner: FixtureOwner;
   let relayUrl = "";
   const api = async (method: string, path: string, body?: unknown) => {
     const request = {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     };
-    const response = owner ? await fixtureFetch(base + path, request, owner.auth) : await fetch(base + path, request);
+    const response = await fixtureFetch(base + path, request, owner.auth);
     return { status: response.status, body: await response.json().catch(() => null) as any };
   };
   const apiOk = async (method: string, path: string, body?: unknown) => {
@@ -190,7 +189,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
     // turn of its own on Claude: its dump would stand in for the turn under test. Stepped down, each dump is the test's own.
     const seeded = (await apiOk("GET", "/api/bots?messages=0")).bots.find((bot: any) => bot.chiefOfStaff);
     await apiOk("PATCH", `/api/bots/${seeded.id}`, { chiefOfStaff: false });
-    events = await openSse(`${base}/api/events`, {}, owner ? { as: owner.auth } : {});
+    events = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     await events.until(frame => frame.kind === "hello");
   }
 

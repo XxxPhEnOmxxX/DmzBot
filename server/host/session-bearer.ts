@@ -3,7 +3,7 @@
 // Security invariant: in server mode whoever asked for the turn (turn-actor.ts) is part of what it grants, so what one
 // person's turn left running never calls with the permissions of the person whose turn came next: its bearer is refused.
 // The conversation holds one bearer per slot, so a person asking again after someone else gets a new one, and the engine
-// starts again whenever the person asking changes. Local mode names nobody, and one bearer serves every turn.
+// starts again whenever the person asking changes.
 import { bearerForGrants, type SessionCredentials } from "../engine-prestart.ts";
 
 export type BearerCapability = {
