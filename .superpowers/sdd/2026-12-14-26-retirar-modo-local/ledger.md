@@ -3594,3 +3594,4 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 **Chaves sem leitor (para o 7-C4):** `githubSignIn.source.cli`, `githubSignIn.cliReason`.
 
 **Não provado:** num servidor Windows, se o `gh auth login --insecure-storage` toca entradas do Credential Manager do host (a guarda antiga só valia fora de equipe, então já não rodava no servidor).
+- 7-C2c, servidor (20/12): saem `GET/DELETE /api/auth/sessions`, `list`/`removeDevice`/`PublicSession` e o argumento de sessões dos assentos (que somava zero pessoas); o `scripts/verify-websocket-feed.ts`, quebrado em modo servidor, sai e a receita aponta para `event-socket.e2e.test.ts`. Sem a rota: quem não entrou segue com 401; quem entrou recebe 403 `route_undeclared`. `/api/seats` fica sem consumidor na interface (relatório final). **Só entra depois do #191**: até o cliente sair da main, `route-permission-ratchet` reprova.
