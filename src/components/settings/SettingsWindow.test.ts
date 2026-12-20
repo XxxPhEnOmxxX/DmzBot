@@ -23,7 +23,7 @@ vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced
 const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
 const server = { status: "server", me: { person: { id: "u1", email: "bia@acme.test", name: "Bia" }, permissions: [] } };
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => identity.state, currentIdentity: () => identity.state }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.admin }));
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn(), track: vi.fn() }));
 vi.mock("../DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { host: { platform: "darwin" } } }), windowFramed: () => false }));
 vi.mock("../SettingsPrimitives", async (importOriginal) => {

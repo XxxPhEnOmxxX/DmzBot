@@ -21,7 +21,7 @@ vi.mock("../../shared/default-bot", async (original) => {
 const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 vi.mock("./api", () => ({ api: vi.fn(async (path: string) => (path === "/api/auth/session" ? { email: "Bia@acme.test" } : {})) }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => false }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => false }));
 
 import { inboxBotOf } from "@/components/SidebarPeople";
 import { OwnerPicker } from "@/components/TeamOwner";

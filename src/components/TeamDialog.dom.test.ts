@@ -16,7 +16,7 @@ vi.mock("@/identity/use-identity", () => {
   const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: ["bots.create", "bots.manage"] } });
   return { useIdentity: state, currentIdentity: state };
 });
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("@/lib/new-bot", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/new-bot")>(),
   setNewBotNameAsker: (ask: typeof fixture.ask) => { fixture.ask = ask; },

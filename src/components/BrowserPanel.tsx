@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCan } from "@/lib/use-permission";
 import { Globe, Hand, Loader2, LockKeyhole, Moon, X } from "lucide-react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
@@ -542,8 +543,7 @@ export function BrowserPanel({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn
   const engine = config?.browserEngine;
   const [requested, setRequested] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [admin, setAdmin] = useState<boolean | null>(null);
-  useEffect(() => { let active = true; void api("/api/auth/session").then((session) => { if (active) setAdmin(session.scopes.includes("admin")); }).catch(() => { if (active) setAdmin(false); }); return () => { active = false; }; }, []);
+  const admin = useCan("server.manage");
   const installing = requested || engine?.installing === true;
   const install = async () => {
     setError(null); setRequested(true);

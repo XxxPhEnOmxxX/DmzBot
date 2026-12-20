@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_ONBOARDING, LOCAL_VIEWER, WELCOME_VERSION, type WelcomeViewer } from "@/lib/onboarding";
 import { setLocale } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[] }));
+const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[], canSave: false as boolean | null }));
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useState: (initial: unknown) => {
@@ -20,6 +20,7 @@ vi.mock("react", async (original) => ({
 }));
 const store = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: vi.fn(), api: vi.fn() }));
 vi.mock("@/state/store", () => ({ api: store.api, useStore: () => ({ state: store.state, dispatch: store.dispatch }) }));
+vi.mock("@/lib/use-permission", () => ({ useCan: () => fixture.canSave }));
 vi.mock("@/lib/analytics", () => ({ emailGateDone: () => false }));
 // The gate's job is choosing; the flow itself has its own recipe.
 vi.mock("./WelcomeFlow", () => ({ WelcomeFlow: () => null }));
@@ -62,6 +63,7 @@ beforeEach(() => {
   fixture.values = [];
   fixture.index = 0;
   fixture.effects = [];
+  fixture.canSave = false;
   store.dispatch.mockReset();
   store.api.mockReset();
   store.state = { config: fresh, welcomeOpen: false, appSettingsOpen: false, appSettingsSection: "general", bots: [] };
@@ -206,7 +208,7 @@ describe("useWelcomeViewer", () => {
 
   it("asks the server from a hosted page the desktop app opened, whose bridge is reduced", async () => {
     vi.stubGlobal("window", REMOTE_PAGE);
-    store.api.mockResolvedValueOnce({ kind: "session", scopes: ["client"], hosted: true });
+    store.api.mockResolvedValueOnce({ kind: "session", hosted: true });
     expect(viewer()).toBeNull();
     for (const effect of fixture.effects) effect();
     await flush();
@@ -214,13 +216,24 @@ describe("useWelcomeViewer", () => {
     expect(viewer()).toEqual({ hosted: true, canSave: false });
   });
 
-  it("asks a browser's server once and reads hosted and scope from the answer", async () => {
-    store.api.mockResolvedValueOnce({ kind: "session", scopes: ["client"], hosted: true });
+  it("asks a browser's server once, and reads hosted from the answer and what it may save from server.manage", async () => {
+    store.api.mockResolvedValueOnce({ kind: "session", hosted: true });
     expect(viewer()).toBeNull();
     for (const effect of fixture.effects) effect();
     await flush();
     expect(store.api).toHaveBeenCalledExactlyOnceWith("/api/auth/session", { timeoutMs: 10_000 });
     expect(viewer()).toEqual({ hosted: true, canSave: false });
+  });
+
+  it("is not known while the person's permissions have not come, and then follows server.manage", async () => {
+    fixture.canSave = null;
+    store.api.mockResolvedValueOnce({ kind: "session", hosted: true });
+    viewer();
+    for (const effect of fixture.effects) effect();
+    await flush();
+    expect(viewer()).toBeNull();
+    fixture.canSave = true;
+    expect(viewer()).toEqual({ hosted: true, canSave: true });
   });
 
   it("keeps today's behaviour when the answer does not come", async () => {

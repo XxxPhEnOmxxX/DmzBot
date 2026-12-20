@@ -55,14 +55,14 @@ const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
 };
 
 it("shows nothing to a member, or off a Team Cloud, and asks the server nothing", async () => {
-  await render({ team: true, admin: false });
-  await render({ team: false, admin: true });
+  await render({ team: true, can: () => false });
+  await render({ team: false });
   expect(host.textContent).toBe("");
   expect(requests).toEqual([]);
 });
 
 it("lists a team admin's connectors, adds one with its one-time command, and removes one only once confirmed", async () => {
-  await render({ team: true, admin: true });
+  await render({ team: true });
   expect(host.querySelector("[data-office-connector=nc_head-office01]")?.textContent).toContain("Online");
 
   await act(async () => button("Add connector").click());

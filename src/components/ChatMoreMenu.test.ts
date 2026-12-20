@@ -15,14 +15,14 @@ const fixture = vi.hoisted(() => {
     inspectorOpen: false,
     find: vi.fn(),
     team: false,
-    ownerOrAdmin: null as boolean | null,
+    canManageBots: null as boolean | null,
   };
 });
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, inspectorOpen: fixture.inspectorOpen, ...(fixture.team ? { config: { ...original.initialState.config, team: { id: "acme", name: "Acme" } } } : {}) }, dispatch: fixture.dispatch }) };
 });
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.ownerOrAdmin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.canManageBots }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: vi.fn() }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => fixture.advanced && fixture.threadsChosen }));
 vi.mock("@/lib/chat-find", async (importOriginal) => ({
@@ -71,7 +71,7 @@ beforeEach(() => {
   fixture.threadsChosen = true;
   fixture.inspectorOpen = false;
   fixture.team = false;
-  fixture.ownerOrAdmin = null;
+  fixture.canManageBots = null;
   fixture.dispatch.mockClear();
   fixture.find.mockClear();
 });
@@ -251,7 +251,7 @@ describe("Set as main thread, for the conversation on screen", () => {
     menuOf(createElement(menu, { bot: item })).items.find((one) => one.key === "set-main");
 
   it("makes the open conversation the bot's main thread, in Simple and Advanced", () => {
-    fixture.ownerOrAdmin = true;
+    fixture.canManageBots = true;
     for (const advanced of [false, true]) {
       fixture.advanced = advanced;
       fixture.dispatch.mockClear();
@@ -263,12 +263,12 @@ describe("Set as main thread, for the conversation on screen", () => {
   });
 
   it("stays shown but off on the main thread, saying why", () => {
-    fixture.ownerOrAdmin = true;
+    fixture.canManageBots = true;
     expect(setMain({ ...bot, mainThreadId: "side" })).toMatchObject({ disabled: true, title: "This is already the main thread" });
   });
 
   it("is left out for automation runs, private, archived and bot-opened threads, and for a blank new chat", () => {
-    fixture.ownerOrAdmin = true;
+    fixture.canManageBots = true;
     expect(setMain(withSide({ routineRunId: "run-2" }))).toBeUndefined();
     expect(setMain(withSide({ private: true }))).toBeUndefined();
     expect(setMain(withSide({ archivedAt: 1 }))).toBeUndefined();
@@ -278,7 +278,7 @@ describe("Set as main thread, for the conversation on screen", () => {
 
   it("is only for the owner or an admin, as the sidebar's item is", () => {
     for (const allowed of [false, null]) {
-      fixture.ownerOrAdmin = allowed;
+      fixture.canManageBots = allowed;
       expect(setMain(bot)).toBeUndefined();
     }
   });
