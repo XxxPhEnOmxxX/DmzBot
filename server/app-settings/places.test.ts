@@ -19,7 +19,7 @@ describe("places", () => {
   });
 
   it("name no place only the desktop app draws", () => {
-    // "startup" leaves with general.openAtLogin, after #189.
+    // "startup" is still the place of general.openAtLogin, so it stays while that setting does.
     expect((SETTINGS_PLACES as readonly SettingsPlace[]).filter((place) => place.only?.startsWith("the desktop app") && place.id !== "startup")).toEqual([]);
     for (const id of ["updates", "your-computers", "move"]) expect(SETTINGS_PLACES.map((place) => place.id)).not.toContain(id);
     expect(placesList()).not.toContain("This computer, My Cloud");

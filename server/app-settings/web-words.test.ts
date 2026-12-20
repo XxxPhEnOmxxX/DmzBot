@@ -10,7 +10,7 @@ const entries = createSettingsRegistry({
   pinBot: nothing, patchBot: nothing, call: nothing, read: nothing, credentials: () => ({}) as never, window: { read: () => undefined, write: () => null },
   engines: () => [], addEngine: nothing, removeEngine: nothing,
 });
-/** These two leave with their rows in the settings index, after #189. */
+/** Each is still tied to a row of the settings index, so they stay while those rows do. */
 const PENDING = ["appearance.sidebarColor", "general.openAtLogin"];
 
 describe("the words of the settings registry", () => {
