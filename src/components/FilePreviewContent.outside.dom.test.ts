@@ -21,7 +21,6 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
-  Reflect.deleteProperty(window, "ogb");
   setLocale("en");
 });
 
@@ -50,17 +49,6 @@ describe("a previewed file outside the chat's folders", () => {
       expect(host.textContent).toContain("Find this file at this path on the computer running");
       expect(host.querySelector("code")?.textContent).toBe(`${onDisk}${extension}`);
       expect(fetch).toHaveBeenCalledTimes(1);
-    });
-
-    it(`${kind}: shows the file in its folder on the desktop`, async () => {
-      const revealInFolder = vi.fn(async () => "shown");
-      Object.assign(window, { ogb: { revealInFolder } });
-      await show(kind, extension, outside);
-      expect(buttons()).toEqual(["Show in folder"]);
-      expect(host.textContent).not.toContain("Find this file at this path");
-      expect(host.querySelector("code")?.textContent).toBe(`${onDisk}${extension}`);
-      await act(async () => host.querySelector("button")!.click());
-      expect(revealInFolder).toHaveBeenCalledWith(`${onDisk}${extension}`);
     });
   }
 
@@ -97,31 +85,28 @@ describe("a previewed file outside the chat's folders", () => {
 describe("a linked file outside the chat's folders, opened from the chat", () => {
   async function openFrom(element: ReturnType<typeof createElement>, label: string) {
     const fetch = vi.fn(async (_url: string, _init?: RequestInit) => outside());
-    const revealInFolder = vi.fn(async () => "shown");
     vi.stubGlobal("fetch", fetch);
-    Object.assign(window, { ogb: { revealInFolder } });
     await act(async () => root.render(element));
     await act(async () => document.body.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
-    const show = await vi.waitFor(() => {
-      const button = [...document.body.querySelectorAll("button")].find((candidate) => candidate.textContent === "Show in folder");
-      expect(button).toBeDefined();
-      return button!;
+    const path = await vi.waitFor(() => {
+      const code = document.body.querySelector("[role=alert] ~ div code");
+      expect(code).not.toBeNull();
+      return code!.textContent;
     }, { timeout: 5_000 });
-    await act(async () => show.click());
     const asked = JSON.parse(String(fetch.mock.calls[0]![1]!.body)) as { path: string };
-    return { asked: asked.path, revealed: revealInFolder.mock.calls[0] };
+    return { asked: asked.path, shown: path };
   }
 
-  it("asks for a table by the link as written and shows it in its folder by its real path", async () => {
+  it("asks for a table by the link as written and shows its real path", async () => {
     const opened = await openFrom(createElement(ChatMarkdown, { text: `Report: [Q3 report.csv](${linked}.csv)`, message }), "Preview table: Q3 report.csv");
     expect(opened.asked).toBe(`${linked}.csv`);
-    expect(opened.revealed).toEqual([`${onDisk}.csv`]);
+    expect(opened.shown).toBe(`${onDisk}.csv`);
   });
 
-  it("shows a file:// link listed as a file chip, as the Library lists a message's links, in its folder by its real path", async () => {
+  it("shows a file:// link listed as a file chip, as the Library lists a message's links, with its real path", async () => {
     const [file] = collectMessageFiles(`Report: [Q3](file://${linked}.md)`);
     const opened = await openFrom(createElement(AttachedFileChip, { file: file!, linked: true, message }), "Preview: Q3 report.md");
     expect(opened.asked).toBe(`file://${linked}.md`);
-    expect(opened.revealed).toEqual([`${onDisk}.md`]);
+    expect(opened.shown).toBe(`${onDisk}.md`);
   });
 });

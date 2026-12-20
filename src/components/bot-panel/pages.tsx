@@ -153,7 +153,7 @@ export function SkillsPage({ bot }: PageContext) {
   const { request: api } = useBotEditor();
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const skills = useManagedSkills(bot);
-  const { source, setSource, importing, imported, submit, canPick } = useSkillImport(bot.id, skills, t("botPanel.skills.importFailed"));
+  const { source, setSource, importing, imported, submit } = useSkillImport(bot.id, skills, t("botPanel.skills.importFailed"));
   const libraryOn = skillsLibraryEnabled(state.config), skillBurger = useFeature("skillBurger");
   const own = skills.skills.filter((skill) => skill.origin !== "project" && !isBurgerSource(skill.source));
   const project = skills.skills.filter((skill) => skill.origin === "project");
@@ -229,16 +229,11 @@ export function SkillsPage({ bot }: PageContext) {
           value={source}
           placeholder={t("botPanel.skills.importPlaceholder")}
           label={t("skills.import.label")}
-          action={t(importing === "url" ? "skills.import.importing" : "common.add")}
+          action={t(importing ? "skills.import.importing" : "common.add")}
           disabled={Boolean(importing)}
           onChange={setSource}
-          onSubmit={() => void submit("url")}
+          onSubmit={() => void submit()}
         />
-        {canPick && (
-          <LinkRow data-panel-link="choose-skill-folder" icon={FolderOpen} disabled={Boolean(importing)} onClick={() => void submit("folder")}>
-            {t(importing === "folder" ? "skills.import.importing" : "templateImport.chooseFolder")}
-          </LinkRow>
-        )}
         {imported?.map((line) => <NoteRow key={line}>{line}</NoteRow>)}
         <LinkRow data-panel-link="browse-skills" onClick={browse}>{t("botPanel.skills.browse")}</LinkRow>
       </Card>

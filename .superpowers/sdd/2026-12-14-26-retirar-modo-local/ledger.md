@@ -3496,3 +3496,52 @@ Os usos de `ogb` sem dono (`orquestracao/7c1d-etapa1.md`): `window.ogb` é sempr
 A main já tinha o #183 (7-C2a); a junção conflitou só em `no-desktop-ratchet.test.ts` (a main em 68/32, a minha em 68/29). Contagem real depois da junção: **`BRIDGE_READERS = { occurrences: 46, files: 21 }`** (era 90/40 antes da 7-C1d). Provas pós-junção: `tsc -b` 0, `i18n:check` ok, catracas `no-desktop`, `file-size`, `layer-import`, `store-read`, `route-permission` (12 testes) verdes, `oxlint` limpo, 67 arquivos de teste focados (1055 testes) verdes.
 
 **Parada limpa.** Os grupos C, D e A1 estão feitos e juntados com a main. Nada em andamento; árvore limpa; sem push. Falta da 7-C1d (para quem retomar): A2 (`ComputerPanel.tsx`, 3 usos; a 7-C2a já está na main, a leva 4 ainda não), B (navegador do bot: `BrowserPanel`, `viewer-pill-host`, `HandoffSuggestion`, `CookieImportDialog`, `cookie-import`, `browser-logins`, `HandoffCard`; depois do `p7b1` final), um grupo para `reveal-host-path.revealBridge` + `OutsideWorkspacePreview` + `FilePreviewContent.outside.dom.test`/`FilePreviewPanel.dom.test` (5+ testes "shows the file in its folder on the desktop"), `SkillsSection`/`bot-panel/pages.tsx` (`canPick`) com `BotSettingsDialog.simple.test` (da p7b1), `SettingsWindow:80` e seus testes (p7b1), `WindowCaptionButtons` (leva 4), e o PR do fim (~79 mocks `window.ogb`, `ogb.d.ts`, `desktop-bridge.d.ts`, a linha `BRIDGE_READERS`). A **segunda passada do 4b.11b** (branch `dev/2026-12-14-26-p4b11c`, em `89adafa047`) continua esperando o `p7b1-final` e tem prioridade; o desenho está em `orquestracao/4b11b-segunda-passada-etapa1-index.md` e `4b11b-cadeia-launch-etapa1.md`.
+
+## 7-C1d, grupo "pasta de skill pelo desktop" (20/12; branch `dev/2026-12-14-26-p7c1d3`, sobre a main `8949432d91`)
+
+Na web `window.ogb.pickSkillFolder` não existe, então o botão "escolher pasta" nunca aparecia. **Saiu:** o botão em `SkillsSection` e em `bot-panel/pages`, `canPick` e o envio `?from=folder` de `useSkillImport` (`submit()` sem argumento), e `SKILL_FOLDER_PROBLEM`.
+
+**Teste:** `BotSettingsDialog.simple.test` passou a afirmar que o botão `choose-skill-folder` não aparece (verde no código antigo, 145/145), e o envio por URL/`owner/repo` segue provado no mesmo caso. Apagado "passes the desktop picker's skill files…".
+
+**Provas:** `tsc -b` 0, oxlint limpo, `i18n:check` ok, 56 arquivos / 510 testes (BotSettingsDialog, bot-settings, bot-panel, SkillBurger, catracas). `BRIDGE_READERS` 46/21 → **45/20**.
+
+**Chaves sem leitor (para a exec-p7c4, não apagadas):** `skills.import.folder.{missing,tooLarge,tooMany,unreadable}`. `templateImport.chooseFolder` segue lida por `ImportDialog`.
+
+**Fica para decidir:** a rota `POST /api/bots/:id/skills?from=folder` (`server/routes/bot-skills.ts:88`) ficou sem chamador na tela; tem testes próprios e um caso em `upload-session.e2e`. Não tocada.
+
+**Cruzamento:** a `p7c1b4` tem mudança não commitada em `BotSettingsDialog.simple.test.ts`, em trechos diferentes (linhas ~325 e ~1306-1370; aqui ~1545-1590).
+
+## 7-C1d4: etapa 1 aceita (20/12, exec-4b-par; branch `dev/2026-12-14-26-p7c1d4`, empilhada na p7c1d3, um PR só)
+Desenhos: `orquestracao/7c1d4-etapa1-ui.md` e `-semdono.md`. Aceito pelo Chefe: apagar `CookieImportDialog`, `cookie-import`, `lib/native-view-obscured`, `lib/follow-bounds` e os 4 testes deles (nenhum ramo é alcançável na web), com os testes de presença antes; `SettingsWindow` sem `onOpenAppSettings`; a rota `POST /api/bots/:id/skills?from=folder` sai, com teste vermelho antes. Código só depois do #186.
+- **Ressalva para o report:** `?from=folder` não tinha chamador em tela, CLI, headless, scripts, docs nem skill do bot; um script de terceiro com token poderia chamá-la (não é documentada).
+- **Sem dono:** (a) `dmzbotMayReach`/`session.installation` (`request-auth.ts:240-258,498-510`, ninguém grava o campo) vai para a segunda passada do 4b.11b (exec-4b0). (b) **Achado para o report:** a sessão sintética admin do `app-settings` (`registry.ts:386-393`) não é resto do modo local. (c) **Achado para o report:** `slack-management` é resto do modo hospedado; o cliente chama, não há handler (404).
+- **Achado (20/12, PROVADO com e2e vermelho em `dev/2026-12-14-26-achado-custom`, commits 3f3de3196c e 81962fb076; o Desfazer leva a conversa a Full access), ligado a (b):** `app_settings set bots.approvalModes` usa o principal sintético (`mayMoveCustom` verdadeiro); a guarda de `registry-bots.ts:213` olha só o nível do bot, e `applyToAllThreads: true` passa por `bot-patch.ts:617`: uma conversa em Custom sai de Custom com o bot fora dele, e o Desfazer só restaura o nível do bot. Enviado ao Chefe.
+
+### 7-C1d4: feito (20/12; branch `dev/2026-12-14-26-p7c1d4`, sem push)
+**Saiu:** `onOpenAppSettings` em `SettingsWindow`; no navegador do bot, os ramos de `browserPane`/`browserCookies` (`BrowserPanel`, `viewer-pill-host`/`usePaneHold`, `HandoffSuggestion`/`useSignInImport`, `HandoffCard`, `browser-logins`, `MoreMenu`), os campos `pane`/`cookieImport` de `config-status`, `CookieImportDialog` (e o nome em `crash-area`), `cookie-import`, `lib/native-view-obscured`, `lib/follow-bounds` e os 4 testes deles; a rota `POST /api/bots/:id/skills?from=folder` com os 3 casos de `bot-skills.test` e a linha "a skill folder" de `upload-session.e2e`. Nenhum ramo era alcançável na web.
+
+**Provas:** testes de presença verdes no código antigo; o da rota vermelho antes (201 em vez de 400). Depois: `pnpm typecheck` 0, `oxlint --deny-warnings` 0, `i18n:check` ok, 54 arquivos de teste dos tocados e de quem os importa mais 5 catracas (786 passam, 2 falham, abaixo), `bot-skills` + `upload-session.e2e` + todas as `*ratchet*` (133 passam, 4 puladas). `BRIDGE_READERS` 45/20 → **36/14**.
+
+**Falha anterior:** `SettingsModal.keys.dom.test.ts` ("lists it by name and section…") falha também na base `85c2b8328e` intocada (1 ou 2 casos, varia).
+
+**Ressalva:** `?from=folder` não tinha chamador; um script de terceiro com token poderia chamá-la (não era documentada). Agora cai no ramo JSON e responde 400.
+
+**Chaves sem leitor (não apagadas):** `browser.cookieImport.*` (24), `handoff.importSignIn`, `botSettings.simple.importLogin`.
+
+**Pontas que ficam:** atributos `data-native-view-overlay` sem leitor (`Select.tsx`, `Sidebar.tsx`, `SidebarNewChatPanel.tsx`); `SkillFolderUpload`/`SkillFolderProblem`/`PickedSkillFolder` (`shared/skill-import.ts`) e os tipos da ponte em `types/*.d.ts` (PR do fim); no servidor, `browserPaneWanted`, `surface`/`paneIdentity` no schema, o tratamento de `covered` em `stream-v2.ts` e `browser/cookies/importer.ts`.
+
+### 7-C1d5 (20/12; branch `dev/2026-12-14-26-p7c1d5`, sobre `a984b0e559`, sem push)
+**Saiu:** `nameFromComputer` (`WelcomeFlow`), `localDesktopPage` e o re-export em `WelcomeGate`, os dois casos de janela do desktop em `WelcomeGate.test` e o dublê `ogb` de `local-apps-preview` (com o `&desktop=1` do cabeçalho). Nenhum ramo era alcançável na web: nada em produção atribui `window.ogb` (só prévias e `call-bar-preview`), então `localDesktopPage()` era sempre falso; o caso da página remota aberta pelo desktop acabou com o app.
+**Provas:** teste de presença verde no código antigo; depois, 21 arquivos / 84 testes (onboarding Flow e Gate, announcements, catracas), `tsc -b` 0, oxlint limpo, `i18n:check` ok. `BRIDGE_READERS` 36/14 → **34/12**.
+**Chaves órfãs:** nenhuma. **Pontas:** `desktopProfile` e `appInstall` em `types/ogb.d.ts` e a prop `onOpenWindow` (sem chamador) ficam para o PR do fim.
+Commits: e0b53168b0 dc9a5bd6de 
+
+## 7-C1d, grupo "Mostrar na pasta" (20/12; branch `dev/2026-12-14-26-p7c1d2`, sobre a main `8949432d91`)
+
+Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a tela mostra o caminho do arquivo e nunca o botão. **Saiu:** `lib/reveal-host-path.ts` inteiro (o padrão de caminho absoluto virou `ABSOLUTE_PATH` em `OutsideWorkspacePreview.tsx`), o botão "Show in folder" e a mensagem de erro dele, e o parâmetro `code` de `useHtmlPreview` (ninguém passava `false` desde o A1). A catraca (e) caiu de 46/21 para **41/20**.
+
+**Testes (escritos antes e verdes no código antigo, 25/25):** `FilePreviewContent.outside.dom.test` e `FilePreviewPanel.dom.test`: os três casos "asks for … by the link as written and shows it in its folder" passaram ao caminho web ("… and shows its real path"), que continua provando o pedido pelo link como foi escrito. Apagados os três "shows the file in its folder on the desktop" (o caminho web é "says why it can't open…", por tipo).
+
+**Provas:** `tsc -b` 0, oxlint limpo, `i18n:check` ok, testes de prévia, anexos e ChatMarkdown verdes, catracas `no-desktop`, `file-size`, `layer-import` e `comment-history` verdes (8).
+
+**Chaves sem leitor (não apagadas; para a exec-p7c4):** `attach.showInFolder`, `attach.revealMissing`, `attach.revealFailed`. `attach.outsideWorkspacePath` segue lida.

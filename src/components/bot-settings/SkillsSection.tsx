@@ -1,9 +1,8 @@
-import { BookOpen, FolderOpen, Trash2, Users } from "lucide-react";
+import { BookOpen, Trash2, Users } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { joinSkillScanWarnings } from "@/lib/skill-scan-warning";
 import { skillImportLines } from "@/lib/skill-import";
-import type { SkillFolderProblem, SkillImportSummary } from "../../../shared/skill-import";
-import type { LocaleKey } from "@/locales";
+import type { SkillImportSummary } from "../../../shared/skill-import";
 import { useEffect, useRef, useState } from "react";
 
 import { type Bot } from "@/state/store";
@@ -331,61 +330,43 @@ export function SkillReviewDialog({
   );
 }
 
-const SKILL_FOLDER_PROBLEM: Record<SkillFolderProblem, LocaleKey> = {
-  missing: "skills.import.folder.missing",
-  "too-large": "skills.import.folder.tooLarge",
-  "too-many": "skills.import.folder.tooMany",
-  unreadable: "skills.import.folder.unreadable",
-};
-
 export function useSkillImport(botId: string, { refresh, setError }: Pick<ReturnType<typeof useManagedSkills>, "refresh" | "setError">, failure: string) {
-  const { request: api, draft } = useBotEditor();
-  const bridge = globalThis.window?.ogb;
-  const pick = draft ? undefined : bridge?.pickSkillFolder;
+  const { request: api } = useBotEditor();
   const [source, setSource] = useState("");
-  const [importing, setImporting] = useState<"url" | "folder" | null>(null);
+  const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<string[] | null>(null);
 
   const selection = useRef(botId);
   useEffect(() => {
     selection.current = botId;
-    setImporting(null);
+    setImporting(false);
     setImported(null);
     setSource("");
     return () => { selection.current = ""; };
   }, [botId]);
-  const submit = async (from: "url" | "folder") => {
+  const submit = async () => {
     const trimmed = source.trim();
-    if (importing || (from === "folder" ? !pick : !trimmed)) return;
-    setImporting(from);
+    if (importing || !trimmed) return;
+    setImporting(true);
     try {
-      const picked = from === "folder" ? await pick?.() : null;
-      if (selection.current !== botId || (from === "folder" && !picked)) return;
       setError("");
       setImported(null);
-      if (picked && "error" in picked) throw new Error(t(SKILL_FOLDER_PROBLEM[picked.error] ?? "skills.import.folder.unreadable"));
-      const result = await api<{ imported?: SkillImportSummary[] }>(`/api/bots/${botId}/skills${picked ? "?from=folder" : ""}`, {
+      const result = await api<{ imported?: SkillImportSummary[] }>(`/api/bots/${botId}/skills`, {
         method: "POST",
-        ...(picked ? { redirect: "error" } : {}),
-        body: JSON.stringify(picked ? { files: picked.files } : { source: trimmed }),
+        body: JSON.stringify({ source: trimmed }),
       });
       if (selection.current !== botId) return;
-      const summaries = result.imported ?? [];
-      setImported(skillImportLines(picked ? summaries.map((summary) => ({
-        ...summary,
-        skipped: [...picked.skipped, ...summary.skipped],
-        skippedCount: picked.skippedCount + summary.skippedCount,
-      })) : summaries));
-      if (!picked) setSource("");
+      setImported(skillImportLines(result.imported ?? []));
+      setSource("");
       await refresh(() => selection.current !== botId);
     } catch (cause) {
       if (selection.current === botId) setError(cause instanceof Error && cause.message ? cause.message : failure);
     } finally {
-      if (selection.current === botId) setImporting(null);
+      if (selection.current === botId) setImporting(false);
     }
   };
 
-  return { source, setSource, importing, imported, submit, canPick: Boolean(pick) };
+  return { source, setSource, importing, imported, submit };
 }
 
 export function SkillsSection({ bot }: { bot: Bot }) {
@@ -398,7 +379,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
     libraryPool, addFromLibrary, setAddFromLibrary, assignmentBusy, addToBot,
   } = useManagedSkills(bot);
   const [viewing, setViewing] = useState<{ name: string; text: string } | null>(null);
-  const { source, setSource, importing, imported, submit, canPick } = useSkillImport(bot.id, { refresh, setError }, t("skills.error.import"));
+  const { source, setSource, importing, imported, submit } = useSkillImport(bot.id, { refresh, setError }, t("skills.error.import"));
   const skillDialogRef = useRef<HTMLDivElement>(null);
   const skillDialogOpen = Boolean(viewing);
 
@@ -541,7 +522,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
             className="mt-3 flex items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              void submit("url");
+              void submit();
             }}
           >
             <input
@@ -556,14 +537,9 @@ export function SkillsSection({ bot }: { bot: Bot }) {
               disabled={Boolean(importing) || !source.trim()}
               className="shrink-0 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
             >
-              {t(importing === "url" ? "skills.import.importing" : "skills.import.button")}
+              {t(importing ? "skills.import.importing" : "skills.import.button")}
             </button>
           </form>
-        )}
-        {canPick && (
-          <button type="button" className="ui-button ui-button-md mt-2" disabled={Boolean(importing)} onClick={() => void submit("folder")}>
-            <FolderOpen size={14} aria-hidden="true" />{t(importing === "folder" ? "skills.import.importing" : "templateImport.chooseFolder")}
-          </button>
         )}
         {imported && <div role="status" className="mt-1 text-[12px] text-ink-secondary">{[...imported, t("skills.import.reviewBelow")].join(" ")}</div>}
 
