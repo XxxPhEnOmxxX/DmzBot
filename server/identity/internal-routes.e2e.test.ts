@@ -257,7 +257,7 @@ describe("a team setup card", () => {
     const instances = (await server.answer("GET", "/api/instances", owner)).body.instances as { instanceId: string; models: { default: string } }[];
     const room = await newRoom();
     const launch = await ask(room, maker, "add a helper");
-    const asked = await call(launch, "POST", "/api/internal/team-setup-requests", { plan: { reason: "Hands", operations: [{ action: "create", key: "a", fields: { name: "Atlas", title: "Helper", soul: "Count chairs.", modelSelection: { instanceId: instances[0]!.instanceId, model: instances[0]!.models.default } } }] } });
+    const asked = await call(launch, "POST", "/api/internal/team-setup-requests", { plan: { reason: "Hands", operations: [{ action: "create", key: "a", fields: { name: "Chairkeeper", title: "Helper", soul: "Count chairs.", modelSelection: { instanceId: instances[0]!.instanceId, model: instances[0]!.models.default } } }] } });
     expect(asked.status, JSON.stringify(asked.body)).toBeLessThan(300);
     await settle(launch);
     const shown = await server.answer("GET", `/api/threads/${room.threadId}/messages`, maker);
