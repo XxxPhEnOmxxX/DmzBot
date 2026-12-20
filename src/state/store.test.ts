@@ -104,7 +104,7 @@ describe("composer thread approval persistence", () => {
   });
   it("never falls back to HTTP for Custom", async () => {
     const request = vi.fn();
-    await expect(persistTaskApproval("bot", "thread", { approvalMode: "custom" }, undefined, request)).rejects.toThrow("packaged desktop");
+    await expect(persistTaskApproval("bot", "thread", { approvalMode: "custom" }, undefined, request)).rejects.toThrow("server administrator");
     expect(request).not.toHaveBeenCalled();
   });
   it("propagates failed bridge grants", async () => {
@@ -509,7 +509,7 @@ describe("trusted approval-mode persistence", () => {
       new AbortController().signal,
       request,
       undefined,
-    )).rejects.toThrow("packaged desktop app");
+    )).rejects.toThrow("server administrator");
     expect(request).not.toHaveBeenCalled();
   });
 

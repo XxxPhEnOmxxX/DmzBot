@@ -159,7 +159,7 @@ describe("configured bot creation", () => {
 
   it("still refuses Custom without the desktop bridge and removes the half-made bot", async () => {
     const f = fixture("custom");
-    await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("packaged desktop app");
+    await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("server administrator");
     expect(f.events).toEqual(["POST /api/bots", "DELETE /api/bots/created"]);
   });
 
