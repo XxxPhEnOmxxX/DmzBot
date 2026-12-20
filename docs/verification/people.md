@@ -18,7 +18,7 @@
 ## Driving it
 
 ```sh
-pnpm exec vitest run server/identity/routes.e2e.test.ts server/identity/authorization.e2e.test.ts src/components/PeopleSection.test.ts src/lib/session.test.ts
+pnpm exec vitest run server/identity/routes.e2e.test.ts server/identity/authorization.e2e.test.ts src/lib/session.test.ts
 ```
 
 `server/identity/routes.e2e.test.ts` ("lets an invited person create the account and enter") and

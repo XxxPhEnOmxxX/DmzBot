@@ -9,8 +9,7 @@ import type { CompanionState } from "./companion-types";
 import { withBots } from "./device-bots";
 import { buildDevices, type Device, type DeviceSources, type LentDevice, type SignedInDevice } from "./devices";
 import type { PublicPhone } from "./phones";
-import { isOwnerOrAdmin } from "./session";
-import { readSharedSessionState } from "./shared-session";
+import { serverGrants } from "./use-permission";
 
 /** How often the page reads its sources again while it is open and shown. */
 export const DEVICES_POLL_MS = 5_000;
@@ -52,20 +51,19 @@ export function useDevices({ here, client, name, kind, serverSessions }: { here:
     if (client) { setAnswered(true); return; }
     const environments = here ? window.ogb?.environments : undefined;
     const bridge = here ? companionBridge() : null;
-    const session = await readSharedSessionState().catch(() => null);
-    const admin = isOwnerOrAdmin(session);
+    const canSeeSessions = serverGrants("server.manage"), canSeeBotComputers = serverGrants("bots.trust");
     const server = serverSessions !== undefined;
     await Promise.allSettled([
       environments?.state().then((next) => { if (alive.current) setPlaces(next); }),
       environments?.status?.().then((next) => { if (alive.current) setStatuses(next); }),
       (here ? window.ogb?.computerSharing?.servers?.() : undefined)?.then((next) => { if (alive.current) setLending(next); }),
       bridge?.state().then((next) => { if (alive.current) setCompanion(next); }),
-      // Phone apps and signed-in devices are admin routes: anyone else is never asked for them (a refusal every few seconds).
-      admin && !server ? api<{ phones?: PublicPhone[] }>("/api/phones", { background: true }).then((body) => { if (alive.current) setPhoneApps(body.phones ?? []); }) : undefined,
-      (serverSessions ?? admin) ? api<{ sessions?: SignedInDevice[]; current?: string | null }>("/api/auth/sessions", { background: true })
+      // Phone apps and signed-in devices need `server.manage`: anyone else is never asked for them (a refusal every few seconds).
+      canSeeSessions && !server ? api<{ phones?: PublicPhone[] }>("/api/phones", { background: true }).then((body) => { if (alive.current) setPhoneApps(body.phones ?? []); }) : undefined,
+      (serverSessions ?? canSeeSessions) ? api<{ sessions?: SignedInDevice[]; current?: string | null }>("/api/auth/sessions", { background: true })
         .then((body) => { if (alive.current) setSessions({ sessions: Array.isArray(body.sessions) ? body.sessions : [], current: typeof body.current === "string" ? body.current : null }); }) : undefined,
-      // Which computer each bot works on: an admin route too, read in the background so a sleeping Cloud stays asleep.
-      admin ? fetchBotComputers({ background: true })
+      // Which computer each bot works on: `bots.trust`, read in the background so a sleeping Cloud stays asleep.
+      canSeeBotComputers ? fetchBotComputers({ background: true })
         .then((body) => { if (alive.current) setBotRows(Array.isArray(body.rows) ? body.rows : null); }, () => { if (alive.current) setBotRows(null); }) : undefined,
       // A 404 is a place that lends no computers (the family is off for this request).
       server ? undefined : api<{ known?: LentDevice[] }>("/api/shared-computers", { background: true })

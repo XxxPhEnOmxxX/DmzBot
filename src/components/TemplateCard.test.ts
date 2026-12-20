@@ -9,12 +9,11 @@ import type { Message } from "@/state/store";
 
 const dispatch = vi.fn();
 const api = vi.fn(async (_path: string, _init?: RequestInit): Promise<unknown> => ({ ok: true }));
-const place: { state: { config?: { team?: { id: string; name: string }; profile?: { name?: string } } }; admin: boolean | null; own: boolean } = { state: {}, admin: null, own: true };
+const place: { state: { config?: { team?: { id: string; name: string }; profile?: { name?: string } } }; own: boolean } = { state: {}, own: true };
 vi.mock("@/state/store", async () => {
   const { createContext } = await import("react");
   return { StoreContext: createContext(null), useStore: () => ({ state: place.state, dispatch }), api: (path: string, init?: RequestInit) => api(path, init) };
 });
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => place.admin }));
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => dispatch, useStoreSelector: <T,>(select: (state: never) => T) => select(place.state as never) }));
 vi.mock("@/lib/session", () => ({
   readSessionState: async () => ({ kind: "loopback" }),
@@ -47,7 +46,7 @@ function render(card: TemplateCard) {
 }
 const button = (container: HTMLElement, label: string) => [...container.querySelectorAll("button")].find((each) => each.textContent?.trim() === label);
 
-afterEach(() => { vi.clearAllMocks(); delete (window as { ogb?: unknown }).ogb; place.state = {}; place.admin = null; place.own = true; document.body.innerHTML = ""; });
+afterEach(() => { vi.clearAllMocks(); delete (window as { ogb?: unknown }).ogb; place.state = {}; place.own = true; document.body.innerHTML = ""; });
 
 describe("a template's chat card in server mode", () => {
   afterEach(() => { identity.permissions = null; });
