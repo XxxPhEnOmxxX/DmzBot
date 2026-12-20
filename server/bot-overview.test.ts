@@ -253,10 +253,19 @@ describe("buildBotOverview", () => {
     expect(overview.wont).not.toContain("Won't contact other bots without asking.");
   });
 
+  it.each(["local", "vm"] as const)("reads a saved %s as the turn does: the browser when the bot has one, Off when not", (saved) => {
+    const bot = { ...baseFacts().bot, computer: saved };
+    const on = buildBotOverview(baseFacts({ bot, browserEnabled: true, engine: { browserMcp: true } }));
+    expect(on.reaches[0]).toBe("Computer preference: browser only.");
+    expect(on.wont).not.toContain("Can't use a computer.");
+    const off = buildBotOverview(baseFacts({ bot, browserEnabled: false, engine: { browserMcp: true } }));
+    expect(off.reaches.join(" ")).not.toContain("Computer preference");
+    expect(off.wont).toContain("Can't use a computer.");
+    expect([...on.reaches, ...off.reaches].join(" ")).not.toMatch(/Local VM|this computer/);
+  });
+
   it("names the bot's computer preference", () => {
     const reach = (computer: OverviewFacts["bot"]["computer"]) => buildBotOverview(baseFacts({ bot: { ...baseFacts().bot, computer } })).reaches[0];
-    expect(reach("local")).toBe("Computer preference: this computer.");
-    expect(reach("vm")).toBe("Computer preference: Local VM.");
     expect(reach("cloud")).toBe("Computer preference: cloud computer.");
     expect(reach("browser")).toBe("Computer preference: browser only.");
     expect(reach(undefined)).toBe("Computer preference: Auto; availability is checked when a task starts.");

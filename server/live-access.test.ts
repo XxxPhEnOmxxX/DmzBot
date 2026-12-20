@@ -148,5 +148,6 @@ describe("an ElevenLabs Live call", () => {
 describe("the Codex Live call", () => {
   it("is refused to everyone: it needed this machine's own desktop app, which the server does not have", () => {
     expect(codexLiveCallRefusal()).toBe(LIVE_CODEX_REFUSAL);
+    expect(LIVE_CODEX_REFUSAL).not.toContain("desktop app");
   });
 });

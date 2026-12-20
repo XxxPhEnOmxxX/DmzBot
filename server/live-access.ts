@@ -2,7 +2,7 @@
 // limited; on the relayed providers the harness hears the call only through its client's own reports (FishRelay in live-fish.ts).
 import { may, type RequestAuth } from "./request-auth.ts";
 
-export const LIVE_CODEX_REFUSAL = "Codex Live calls require the local desktop app on macOS or Windows with Codex set up in Settings → AI.";
+export const LIVE_CODEX_REFUSAL = "Codex Live calls are not available on this server. Choose another Live call provider in Settings.";
 export const LIVE_AZURE_REFUSAL = "Live calls here go through Azure OpenAI, so only an admin or the owner of this server can start one. Ask an admin if you need a call.";
 export const LIVE_CUSTOM_REFUSAL = "Live calls here go through a custom endpoint, so only an admin or the owner of this server can start one. Ask an admin if you need a call.";
 export const LIVE_FISH_REFUSAL = "Live calls here go through Fish Audio, so only an admin or the owner of this server can start one. Ask an admin if you need a call.";
@@ -34,7 +34,7 @@ export function elevenLabsLiveCallRefusal(auth: RequestAuth): string | null {
   return relayedLiveCallRefusal(auth, LIVE_ELEVENLABS_REFUSAL);
 }
 
-/** Codex Live calls ran only from the desktop app's own window, which this server no longer has: always refused. */
+/** Codex Live calls have no window to run from on this server: always refused. */
 export function codexLiveCallRefusal(): string {
   return LIVE_CODEX_REFUSAL;
 }

@@ -19,8 +19,6 @@ function facts(over: Partial<SelfDoctorFacts> = {}): SelfDoctorFacts {
       { id: "codex", name: "Codex", state: "unavailable", reason: "Not signed in", signedIn: false },
     ],
     latest: async () => ({ latest: "0.1.195", available: false }),
-    computers: () => [{ name: "Studio Mac", online: true, lent: true }],
-    places: () => [],
     disk: () => ({ free: 50 * GB, total: 500 * GB }),
     data: () => data,
     dataAtStart: () => [],
@@ -42,11 +40,15 @@ describe("the doctor in chat", () => {
     expect(selfReportText("0.1.195", report)).toMatch(/^Setup check of DmzBot 0\.1\.195\. It only looked: nothing was changed\./);
   });
 
-  it("carries one line for each check, linked computers too when none are linked, and asks for each to be told", async () => {
-    const text = selfReportText("0.1.195", await runSelfDoctor(facts({ engines: () => [{ id: "claude", name: "Claude", state: "available", signedIn: true }], bots: () => [{ id: "kiwi", name: "Kiwi", instanceId: "claude" }], computers: () => [] }), { owner: true }));
-    expect(text).toContain("[ok] Linked computers: No linked computers.");
+  it("carries one line for each check and asks for each to be told", async () => {
+    const text = selfReportText("0.1.195", await runSelfDoctor(facts({ engines: () => [{ id: "claude", name: "Claude", state: "available", signedIn: true }], bots: () => [{ id: "kiwi", name: "Kiwi", instanceId: "claude" }] }), { owner: true }));
     expect(text.split("\n").filter((line) => line.startsWith("["))).toHaveLength(selfChecks().length);
     expect(text).toMatch(/Nothing wrong found\. Tell the person in plain words, one short line for each check above\.$/);
+  });
+
+  it("says nothing of linked computers or other places, which the server no longer has", async () => {
+    const text = selfReportText("0.1.195", await runSelfDoctor(facts(), { owner: true }));
+    expect(text).not.toMatch(/Linked computers|Other places|desktop app/);
   });
 
   it("calls no setup broken while the only engine is still being checked", async () => {
@@ -56,11 +58,11 @@ describe("the doctor in chat", () => {
     expect(down.checks.find((check) => check.id === "engines")!.status).toBe("problem");
   });
 
-  it("tells a member only about their own bot, engine and computers, and runs no server-wide check", async () => {
+  it("tells a member only about their own bot and engine, and runs no server-wide check", async () => {
     const report = await runSelfDoctor(facts({ contradictions: () => ["Skill review is on, but bots may not draft skills."] }), { owner: false, botId: "kiwi" });
     const text = selfReportText("0.1.195", report);
-    expect(report.checks.map((check) => check.id)).not.toEqual(expect.arrayContaining(["disk", "data", "places"]));
-    expect(report.skipped).toEqual(["Other places", "Disk", "Data folder"]);
+    expect(report.checks.map((check) => check.id)).not.toEqual(expect.arrayContaining(["disk", "data"]));
+    expect(report.skipped).toEqual(["Disk", "Data folder"]);
     expect(text).toContain("Claude: ready, signed in.");
     expect(text).not.toMatch(/Codex|Rex|Skill review|GB free/);
     expect(text).toMatch(/only the owner sees those/);
@@ -113,16 +115,9 @@ describe("the doctor in chat", () => {
     expect(report.checks.find((check) => check.id === "version")!.status).toBe("ok");
   });
 
-  it("flags low disk, an offline linked computer and a place not reached lately", async () => {
-    const report = await runSelfDoctor(facts({
-      disk: () => ({ free: 1 * GB, total: 500 * GB }),
-      computers: () => [{ name: "Studio Mac", online: false, lent: true, lastSeenAt: NOW - 3 * 3_600_000 }],
-      places: () => [{ name: "My Cloud", kind: "cloud", seen: NOW - 30 * 3_600_000 }],
-    }), { owner: true });
-    const by = (id: string) => report.checks.find((check) => check.id === id)!;
-    expect(by("disk").status).toBe("problem");
-    expect(by("computers").lines).toEqual(["Studio Mac: not connected, last seen 3 hours ago."]);
-    expect(by("places").lines).toEqual(["My Cloud (cloud): last reached 30 hours ago."]);
+  it("flags low disk", async () => {
+    const report = await runSelfDoctor(facts({ disk: () => ({ free: 1 * GB, total: 500 * GB }) }), { owner: true });
+    expect(report.checks.find((check) => check.id === "disk")!.status).toBe("problem");
   });
 
   it("keeps going when one check throws, and says that check failed", async () => {

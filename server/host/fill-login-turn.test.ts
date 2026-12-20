@@ -19,7 +19,7 @@ function harness(over: Partial<FillLoginTurnDeps> & { at?: Surface | null } = {}
   const moveToBrowser = vi.fn(over.moveToBrowser ?? (() => true));
   const target = vi.fn(over.target ?? (async () => null));
   const deps: FillLoginTurnDeps = {
-    place: () => (over.at === undefined ? "local" : over.at),
+    place: () => (over.at === undefined ? "cloud" : over.at),
     current: (b) => b,
     builtInBrowserOn: () => true,
     browserSelectable: () => true,
@@ -40,7 +40,7 @@ function harness(over: Partial<FillLoginTurnDeps> & { at?: Surface | null } = {}
 }
 
 describe("fill_login outside the bot's own browser", () => {
-  it.each(["local", "vm", "cloud"] as const)("moves a request on %s to the bot's browser and tells the bot to end the turn", async (at) => {
+  it.each(["cloud"] as const)("moves a request on %s to the bot's browser and tells the bot to end the turn", async (at) => {
     const { fill, moveToBrowser, target } = harness({ at });
     const answer = await fill(bot, turn, undefined, undefined);
     expect(moveToBrowser).toHaveBeenCalledWith(turn);
@@ -59,7 +59,7 @@ describe("fill_login outside the bot's own browser", () => {
   ] as const)("says plainly why a saved login is not filled on a screen when the run %s", async (_case, over) => {
     const { fill } = harness(over);
     const answer = await fill(bot, turn, undefined, undefined);
-    expect(answer.text).toMatch(/^Saved logins are filled only in your own browser, the one your browser tools drive, where DmzBot checks the page's site before it types a password\. On the screen of this computer it cannot prove which site a box belongs to, so it never types one there[,.]/);
+    expect(answer.text).toMatch(/^Saved logins are filled only in your own browser, the one your browser tools drive, where DmzBot checks the page's site before it types a password\. On the screen of the cloud computer it cannot prove which site a box belongs to, so it never types one there[,.]/);
   });
 
   it("names the person's own Chrome when the bot's profile is My Chrome", async () => {
@@ -72,7 +72,7 @@ describe("fill_login outside the bot's own browser", () => {
     const answer = await fill(bot, turn, undefined, undefined);
     expect(moveToBrowser).toHaveBeenCalledOnce();
     expect(answer.text).toContain("this run cannot move to your browser");
-    expect(answer.text).toContain("Call request_sign_in so the person signs in on this computer.");
+    expect(answer.text).toContain("Call request_sign_in so the person signs in on the cloud computer.");
   });
 
   it("never moves when the bot has no login to fill, and says 1Password could not be read", async () => {
@@ -82,7 +82,7 @@ describe("fill_login outside the bot's own browser", () => {
     });
     const answer = await fill(bot, turn, undefined, undefined);
     expect(moveToBrowser).not.toHaveBeenCalled();
-    expect(answer.text).toBe("You have no saved logins to fill (1Password could not be read just now: Could not reach 1Password. Check the internet connection and try again.). Call request_sign_in so the person signs in on this computer.");
+    expect(answer.text).toBe("You have no saved logins to fill (1Password could not be read just now: Could not reach 1Password. Check the internet connection and try again.). Call request_sign_in so the person signs in on the cloud computer.");
   });
 
   it("never moves when the bot's browser cannot be its place, and says why", async () => {
@@ -147,7 +147,7 @@ describe("fill_login and a login kept to some bots on a shared browser", () => {
     const { fill, moveToBrowser } = harness({ logins: logins([{ id: "b1", browserProfile: "bank" }, { id: "b2", browserProfile: "bank" }]) });
     const answer = await fill(bot, turn, undefined, undefined);
     expect(moveToBrowser).not.toHaveBeenCalled();
-    expect(answer.text).toBe("You have no saved logins to fill. Call request_sign_in so the person signs in on this computer.");
+    expect(answer.text).toBe("You have no saved logins to fill. Call request_sign_in so the person signs in on the cloud computer.");
   });
 
   it("goes on to fill when the bot is alone on the profile", async () => {

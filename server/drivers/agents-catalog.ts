@@ -823,7 +823,7 @@ const TOOL_DEFINITIONS = [
           enum: ["list", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out", "remove"],
         },
         name: { type: "string", minLength: 1, maxLength: 32, description: "Lowercase letters, digits, _ or -, starting with a letter; at most 32." },
-        command: { type: "string", minLength: 1, maxLength: 1024, description: "A local executable on the person's computer." },
+        command: { type: "string", minLength: 1, maxLength: 1024, description: "A local executable on the DmzBot server." },
         args: { type: "array", maxItems: 64, items: { type: "string", maxLength: 4096 } },
         env: { type: "object", additionalProperties: { type: "string", maxLength: 16384 }, description: "Names to values; a secret as its secretRef." },
         url: { type: "string", minLength: 1, maxLength: 2048, description: "Remote http(s) address; credentials go in headers." },

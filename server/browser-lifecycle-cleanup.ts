@@ -114,7 +114,7 @@ export function requireBrowserCleanupAcknowledged(ok: boolean, target: string): 
   if (ok) return;
   const error = Object.assign(new Error(
     `${target} was removed, but DmzBot could not confirm its local browser data was erased. `
-    + "Restart the desktop app before reusing it; cleanup will retry automatically.",
+    + "Restart DmzBot before reusing it; cleanup will retry automatically.",
   ), { status: 503 });
   throw error;
 }
