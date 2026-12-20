@@ -20,7 +20,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => false }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => false }));
 vi.mock("./CallView", () => ({ CallButton: () => null }));
 vi.mock("@/lib/attach-notice", () => ({
   intakeFilesWithNotice: () => new Promise((resolve) => {

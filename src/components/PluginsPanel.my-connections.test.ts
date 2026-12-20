@@ -21,7 +21,7 @@ vi.mock("@/state/store", () => ({
   useStore: () => ({ state: fixture.state, dispatch: () => {} }),
 }));
 vi.mock("./ServiceIcon", () => ({ ServiceIcon: () => null }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 vi.mock("@/lib/connected-apps", () => ({
   preloadConnectedApps: vi.fn(async () => ({ services: {}, authoritative: true })),
   connectorStatusMemory: () => null,

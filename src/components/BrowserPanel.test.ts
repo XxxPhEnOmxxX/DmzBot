@@ -7,6 +7,9 @@ import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { BROWSER_HELD_ELSEWHERE } from "../../shared/browser-held";
 
+// Server mode, signed in as someone who holds every administrative permission.
+const identity = vi.hoisted(() => ({ state: { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: ["server.manage", "bots.manage", "bots.trust", "usage.manage", "people.manage", "connectors.manage", "bots.create", "providers.manage"] } } as unknown }));
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 const fixture = vi.hoisted(() => ({
   api: vi.fn(),
   state: { config: { browserProfiles: [], browserEngine: { kind: "engine", engine: "chrome" } }, computerControl: {} } as Record<string, any>,
@@ -548,15 +551,16 @@ describe("closing the last tab", () => {
 });
 
 describe("the browser panel before the browser is installed", () => {
-  async function renderUninstalled(scopes: string[]) {
+  async function renderUninstalled(permissions: string[]) {
+    identity.state = { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions } };
     fixture.state = { config: { browserProfiles: [], browserEngine: { kind: "unavailable", installable: true } }, computerControl: {} };
-    fixture.api.mockImplementation(async (path: string) => path === "/api/auth/session" ? { scopes } : { ok: true });
+    fixture.api.mockImplementation(async () => ({ ok: true }));
     await act(async () => root.render(createElement(BrowserPanel, { bot })));
     await flush();
   }
 
   it("offers the install here instead of sending an admin to the panel they are on", async () => {
-    await renderUninstalled(["admin"]);
+    await renderUninstalled(["server.manage"]);
     expect(host.textContent).toContain(t("browser.panel.engineNotInstalledHelp", { name: "Pepper" }));
     expect(host.textContent).not.toContain(t("browser.notInstalled"));
     expect(button(t("browser.panel.installEngine")).disabled).toBe(false);

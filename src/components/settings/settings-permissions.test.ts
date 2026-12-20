@@ -7,10 +7,10 @@ import { SETTINGS_PAGE_IDS } from "./settings-pages";
 
 beforeEach(() => setLocale("en"));
 
-/** A server-mode person who holds exactly these permissions; `admin` is the old scope, which only the full set gives. */
+/** A server-mode person who holds exactly these permissions. */
 const person = (held: Permission[], over: Partial<SettingsContext> = {}): SettingsContext => fullContext({
   desktop: false, here: false, environments: false, identity: true, storage: true,
-  admin: ADMINISTRATIVE_PERMISSIONS.every((p) => held.includes(p)), can: (permission) => held.includes(permission), ...over,
+  can: (permission) => held.includes(permission), ...over,
 });
 const ids = (ctx: SettingsContext): SettingsPageId[] => visiblePages(ctx).map((page) => page.id);
 
@@ -65,7 +65,7 @@ describe("the pages by permission, in server mode", () => {
   });
 
   it("counts a permission the profile gained, not the scope", () => {
-    expect(ids(person(["audit.view"], { admin: false }))).toContain("audit");
+    expect(ids(person(["audit.view"]))).toContain("audit");
   });
 });
 
@@ -117,7 +117,7 @@ describe("a missing page is called no access only when a permission is what is m
   });
   it("never in the local mode", () => {
     expect(deniedByPermission("audit", fullContext())).toBe(false);
-    expect(deniedByPermission("ai", fullContext({ admin: false }))).toBe(false);
+    expect(deniedByPermission("ai", fullContext({ can: () => false }))).toBe(false);
   });
 });
 
@@ -129,7 +129,7 @@ describe("the Devices page, in server mode", () => {
     expect(resolveSettingsTarget(link, person([]))).toEqual({ page: "overview", missing: "devices" });
   });
   it("stays on every place of the local mode, admin or not", () => {
-    expect(ids(fullContext({ admin: false }))).toContain("devices");
+    expect(ids(fullContext({ can: () => false }))).toContain("devices");
     expect(ids(fullContext({ client: true }))).not.toContain("devices");
   });
 });
@@ -140,7 +140,7 @@ describe("the local mode", () => {
     expect(ids(fullContext({ can: () => false }))).toContain("ai");
   });
   it("never shows Profiles or Audit", () => {
-    expect(ids(fullContext({ desktop: false, here: false, admin: true }))).not.toEqual(expect.arrayContaining(["profiles"]));
-    expect(ids(fullContext({ desktop: false, here: false, admin: true }))).not.toContain("audit");
+    expect(ids(fullContext({ desktop: false, here: false }))).not.toEqual(expect.arrayContaining(["profiles"]));
+    expect(ids(fullContext({ desktop: false, here: false }))).not.toContain("audit");
   });
 });

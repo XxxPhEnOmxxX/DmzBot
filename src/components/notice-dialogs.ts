@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import { NEW_LOOK_NOTICE } from "./NewLookNotice";
 import { SIMPLE_MODE_PROMPT } from "./SimpleModePrompt";
 
-export { useDesktopNotices } from "./desktop-notices";
-
 const OTHER_DIALOGS = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [data-tour-card], [data-cloud-setup-ready]';
 const QUEUE_POPUPS = [SIMPLE_MODE_PROMPT, NEW_LOOK_NOTICE].join(", ");
 /** A first run's own screens on a Cloud: its welcome, its first ask and a team's welcome to a new member. */

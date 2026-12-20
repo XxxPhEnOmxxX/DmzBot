@@ -4,6 +4,9 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo } from "@/state/store";
 
 vi.stubGlobal("window", {});
+// Server mode, signed in as someone who holds every administrative permission.
+const identity = vi.hoisted(() => ({ state: { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: ["server.manage", "bots.manage", "bots.trust", "usage.manage", "people.manage", "connectors.manage", "bots.create", "providers.manage"] } } as unknown }));
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 const fixture = vi.hoisted(() => ({ config: null as unknown, menuOpen: false, computerMcp: true, localReason: undefined as string | undefined }));
 // Static markup never runs the click that opens the menu; this renders it open.
 vi.mock("./MenuMotion", async (importOriginal) => ({

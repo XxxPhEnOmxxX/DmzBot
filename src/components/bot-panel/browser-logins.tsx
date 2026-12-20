@@ -17,7 +17,7 @@ export function BrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
 }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const [importing, setImporting] = useState(false);
-  const ownerOrAdmin = useCan("connectors.manage");
+  const canManageConnectors = useCan("connectors.manage");
   const profileId = bot.browserProfile ?? "";
   const profile = (state.config?.browserProfiles ?? []).find((candidate) => candidate.id === profileId);
   const temporary = profileId === "guest";
@@ -37,14 +37,14 @@ export function BrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
       ) : (
         <>
           {/* Security: reading and clearing a browser's sign-ins is the owner's or an admin's; the server refuses anyone else. */}
-          {ownerOrAdmin !== false && (profileId === "" || profile) && (
+          {canManageConnectors !== false && (profileId === "" || profile) && (
             <ColRow>
               <SignedInSites bare key={`${bot.id}:${profileId}`} target={{ bot: bot.id }} sharedBy={sharedBy} disabled={Boolean(bot.busy)} />
             </ColRow>
           )}
           <NoteRow>{t("botSettings.simple.loginsHint", { name: bot.name })}</NoteRow>
           <LinkRow data-panel-action="add-login" icon={Plus} onClick={onOpenBrowser}>{t("botSettings.simple.addLogin")}</LinkRow>
-          {cookieImportAvailable(state.config) && ownerOrAdmin !== false ? (
+          {cookieImportAvailable(state.config) && canManageConnectors !== false ? (
             <>
               <LinkRow data-panel-action="import-login" icon={LogIn} onClick={() => setImporting(true)}>{t("botSettings.simple.importLogin")}</LinkRow>
               <CookieImportDialog open={importing} botId={bot.id} botName={bot.name} threadId={browserScope(bot.threadId).threadId ?? null} site="" onClose={() => setImporting(false)} />

@@ -21,7 +21,7 @@ vi.mock("@/lib/interface-mode", async (importOriginal) => ({
   useAdvancedMode: () => fixture.advanced,
   readAdvancedMode: () => fixture.advanced,
 }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 
 const { setLocale } = await import("@/lib/i18n");
 const { MemoryModelSetting } = await import("./MemoryModelSetting");

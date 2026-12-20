@@ -13,7 +13,7 @@ const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
 }));
 const owner = vi.hoisted(() => ({ value: true as boolean | null }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => owner.value }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => owner.value }));
 vi.mock("@/state/store", () => ({
   api: fixture.api,
   useStore: () => ({ state: { config: fixture.config }, dispatch: fixture.dispatch }),
