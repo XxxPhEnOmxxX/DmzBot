@@ -20,7 +20,6 @@ import { SkinPicker } from "../../SkinPicker";
 import { useSkinChoice, ThemeRow } from "../../ThemeRow";
 import { resolveSkin, SKINS } from "@/lib/skins";
 import { useSettingsShell } from "../settings-shell";
-import { PlaceBadge } from "../SettingsNav";
 import { AdvancedPagePart, AdvancedSection } from "../AdvancedSection";
 
 export function AppPage() {
@@ -87,7 +86,7 @@ function ThemePickerRow({ open, onToggle }: { open: boolean; onToggle: () => voi
 }
 
 export function AppearancePage() {
-  const { ctx, place, go, anchor } = useSettingsShell();
+  const { ctx, anchor } = useSettingsShell();
   const motion = useMotionPreference();
   const [themes, setThemes] = useState(anchor === "themes");
   return <>
@@ -104,7 +103,6 @@ export function AppearancePage() {
           </Select>
         </SettingRow>
         <ColorUserBubblesRow simple />
-        {!ctx.client && <SettingsLinkRow title={t("placeLook.sidebarColor")} value={place.name} badge={<PlaceBadge place={place} size={14} />} onClick={() => go("overview", "sidebar")} data={{ "data-settings-door": "sidebar-color" }} />}
       </SettingsRows>
     </SettingsGroup>
     <CustomThemesSettings />

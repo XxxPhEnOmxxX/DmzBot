@@ -64,7 +64,7 @@ describe("the pages", () => {
   });
 
   it.each(["color", "colour", "tint", "sidebar color", "cloud color"])("never offers a Sidebar color row for %s: the web has no control for it", (query) => {
-    expect(find(query).map((hit) => hit.entry.id)).not.toContain("sidebar-color");
+    expect(find(query, PEOPLE["My Cloud in a browser (owner)"]).map((hit) => hit.entry.id)).not.toContain("sidebar-color");
   });
 
   it("finds every Advanced-only row from Simple, marked Advanced; Simple's own homes win for moved rows", () => {
