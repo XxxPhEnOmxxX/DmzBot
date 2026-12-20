@@ -112,16 +112,12 @@ describe("releases", () => {
 });
 
 describe("opening Announcements and seeing a popup", () => {
-  const desktop = { seen: vi.fn(async () => {}) };
-  beforeEach(() => desktop.seen.mockClear());
-
-  it("on a page of one's own: the place's record keeps one read mark, the newest, beside its other hints, and the desktop's record keeps it too", async () => {
+  it("on a page of one's own: the place's record keeps one read mark, the newest, beside its other hints", async () => {
     vi.mocked(api).mockResolvedValue({ saved: true });
     const saved = vi.fn();
-    markAnnouncementsRead(NOW, record(["tour-finished", readMark(1)]), { desktop, saved });
+    markAnnouncementsRead(NOW, record(["tour-finished", readMark(1)]), { saved });
     await Promise.resolve(); await Promise.resolve();
     expect(storage.get("dmz.announcements.read-at")).toBe(String(NOW));
-    expect(desktop.seen).toHaveBeenCalledWith(readMark(NOW));
     expect(vi.mocked(api).mock.calls).toEqual([["/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen: ["tour-finished", readMark(NOW)] } }) }]]);
     expect(saved).toHaveBeenCalledWith({ saved: true });
     expect(announcementsReadAt({ record: undefined })).toBe(NOW);
