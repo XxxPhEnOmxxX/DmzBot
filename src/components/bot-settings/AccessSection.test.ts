@@ -25,6 +25,10 @@ vi.mock("./useBotApps", async (importOriginal) => ({
   ...await importOriginal<typeof import("./useBotApps")>(),
   useBotApps: () => fixture.apps,
 }));
+vi.mock("@/lib/interface-mode", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/interface-mode")>(),
+  useAdvancedMode: () => true,
+}));
 vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/mcp-servers")>(),
   useMcpServers: () => ({ servers: fixture.servers, error: fixture.mcpError, refresh: vi.fn() }),
@@ -291,6 +295,11 @@ describe("AccessSection Works on", () => {
     const pressed = [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>(.*?)<\/button>/g)].map((match) => match[1]);
     expect(pressed).toHaveLength(1);
     expect(pressed[0]).toContain(`<span>${card}</span>`);
+  });
+
+  it("offers no switch to keep a Local VM running, which a server does not have", () => {
+    fixture.config = { localVm: { mode: "per-bot", maxInstances: 2 } } as Partial<ConfigStatus>;
+    expect(render(makeBot({ computer: "vm" }))).not.toContain("keep-desktop-running");
   });
 
   it("hides the Boat or VPS choice on My Cloud, whose cloud computers are the plan's", () => {
