@@ -3,11 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo } from "@/state/store";
 
-vi.stubGlobal("window", {});
+vi.stubGlobal("window", { isSecureContext: true });
 // Server mode, signed in as someone who holds every administrative permission.
 const identity = vi.hoisted(() => ({ state: { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: ["server.manage", "bots.manage", "bots.trust", "usage.manage", "people.manage", "connectors.manage", "bots.create", "providers.manage"] } } as unknown }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
-const fixture = vi.hoisted(() => ({ config: null as unknown, menuOpen: false, computerMcp: true, localReason: undefined as string | undefined }));
+const fixture = vi.hoisted(() => ({ config: null as unknown, menuOpen: false, computerMcp: true }));
 // Static markup never runs the click that opens the menu; this renders it open.
 vi.mock("./MenuMotion", async (importOriginal) => ({
   ...await importOriginal<typeof import("./MenuMotion")>(),
@@ -33,20 +33,6 @@ vi.mock("@/state/store", async (importOriginal) => {
     }),
   };
 });
-vi.mock("./DesktopCapabilities", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({
-    capabilities: {
-      dictation: { available: false },
-      host: { packaged: true, platform: "darwin" },
-      localComputer: fixture.localReason
-        ? { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: fixture.localReason }
-        : { available: true, support: "supported", enabled: true, status: "enabled" },
-    },
-    ready: true,
-  }),
-}));
-
 const { PlaceChip, usePlaceAvailability, usePlaceMenuItem } = await import("./PlaceChip");
 afterAll(() => vi.unstubAllGlobals());
 
@@ -73,9 +59,9 @@ describe("PlaceChip composer trigger", () => {
       onPin: () => {},
     } satisfies ComponentProps<typeof PlaceChip>));
     expect(html).toContain('data-testid="place-chip"');
-    expect(html).toContain('aria-label="Where this conversation works: This computer"');
-    expect(html).toContain("This computer — From this bot&#x27;s Works on setting");
-    expect(html).not.toMatch(/<span class="truncate">This computer<\/span>/);
+    expect(html).toContain('aria-label="Where this conversation works: Off"');
+    expect(html).toContain("Off — From this bot&#x27;s Works on setting");
+    expect(html).not.toContain("disabled");
   });
 });
 
@@ -99,7 +85,7 @@ describe("the menu's first row", () => {
     expect(menu[0]).toEqual({ checked: true, text: "Auto Picks the right place for each task" });
     expect(html).not.toContain("Follow this bot");
     expect(html).toContain('aria-label="Where this conversation works: Auto"');
-    expect(menu).toHaveLength(5);
+    expect(menu).toHaveLength(4);
     expect(menu.filter((row) => row.text.startsWith("Auto"))).toHaveLength(1);
   });
 
@@ -121,7 +107,7 @@ describe("the menu's first row", () => {
 
   it("keeps following the bot's setting when the bot works on a specific place", () => {
     const { html, rows: menu } = rows({ bot: { ...bot, computer: "local" } });
-    expect(menu[0]).toEqual({ checked: true, text: "Follow this bot's setting Currently This computer" });
+    expect(menu[0]).toEqual({ checked: true, text: "Follow this bot's setting Currently Off" });
     expect(html).not.toContain("Picks the right place for each task");
   });
 });
@@ -142,44 +128,45 @@ describe("the phone's place menu", () => {
   });
 });
 
-describe("another server's page", () => {
-  afterEach(() => { fixture.menuOpen = false; fixture.localReason = undefined; });
-  const labels = (items: { label: unknown }[]) => items.map((item) => item.label);
+describe("a browser's page", () => {
+  afterEach(() => { fixture.menuOpen = false; fixture.config = null; });
+  const submenu = (of: Bot) => {
+    let items: { label: unknown }[] = [];
+    function Probe() { items = usePlaceMenuItem({ bot: of, onPin: () => {} }).submenu ?? []; return null; }
+    renderToStaticMarkup(createElement(Probe));
+    return items.map((item) => item.label);
+  };
 
   it("leaves This computer out of the chip menu and the phone submenu", () => {
-    fixture.localReason = "remote-server";
     fixture.menuOpen = true;
     const html = renderToStaticMarkup(createElement(PlaceChip, { bot: { ...bot, computer: undefined }, live: false, onPin: () => {} }));
     const rows = html.split('role="menuitemradio"').slice(1);
     expect(rows).toHaveLength(4);
-    expect(rows.some((row) => row.includes("This computer"))).toBe(false);
-
-    let submenu: { label: unknown }[] = [];
-    function Probe() { submenu = usePlaceMenuItem({ bot, onPin: () => {} }).submenu ?? []; return null; }
-    renderToStaticMarkup(createElement(Probe));
-    expect(labels(submenu)).not.toContain("This computer");
-    expect(submenu).toHaveLength(4);
+    expect(html).not.toContain("This computer");
+    expect(submenu(bot)).toHaveLength(4);
+    expect(submenu(bot)).not.toContain("This computer");
   });
 
-  it("still lists This computer on a desktop", () => {
-    let submenu: { label: unknown }[] = [];
-    function Probe() { submenu = usePlaceMenuItem({ bot, onPin: () => {} }).submenu ?? []; return null; }
-    renderToStaticMarkup(createElement(Probe));
-    expect(labels(submenu)).toContain("This computer");
+  it.each(["local", "vm"] as const)("shows a bot saved on %s as Browser while its browser is on", (computer) => {
+    fixture.config = { features: { browser: true }, browserEngine: { kind: "engine" } };
+    const html = renderToStaticMarkup(createElement(PlaceChip, { bot: { ...bot, computer }, live: false, onPin: () => {} }));
+    expect(html).toContain('aria-label="Where this conversation works: Browser"');
+  });
+
+  it("shows it as Off once the bot's browser is off", () => {
+    fixture.config = { features: { browser: true }, browserEngine: { kind: "engine" } };
+    const html = renderToStaticMarkup(createElement(PlaceChip, { bot: { ...bot, browser: false }, live: false, onPin: () => {} }));
+    expect(html).toContain('aria-label="Where this conversation works: Off"');
   });
 });
 
 describe("the places a conversation can be pinned to", () => {
-  const availability = () => {
+  it("reaches the cloud desktop and the Local VM card, with no entry for this computer", () => {
     let seen: ReturnType<typeof usePlaceAvailability> | undefined;
     function Probe() { seen = usePlaceAvailability(bot); return null; }
     renderToStaticMarkup(createElement(Probe));
-    return seen!;
-  };
-  afterEach(() => { fixture.config = null; });
-
-  it("reaches this computer and a Local VM on a desktop or self-hosted server", () => {
-    expect(availability()).toMatchObject({ cloud: true, vm: true, local: true });
+    expect(seen).toMatchObject({ cloud: true, vm: true });
+    expect(seen).not.toHaveProperty("local");
   });
 });
 

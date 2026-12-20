@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectivePlace, isComputerPlace, placeLabelKey, liveScreenPlace, toolPlace } from "./place";
+import { effectivePlace, isComputerPlace, placeLabelKey, liveScreenPlace, shownPlace, toolPlace } from "./place";
 import { toolSurfaceKind } from "../../shared/tool-surface";
 
 describe("where a conversation works", () => {
@@ -59,5 +59,24 @@ describe("where a conversation works", () => {
     expect(toolSurfaceKind("hotkey")).toBe("computer");
     expect(toolSurfaceKind("Bash")).toBeNull();
     expect(toolSurfaceKind("mcp__agents__list_bots")).toBeNull();
+  });
+});
+
+describe("a saved place a server does not have", () => {
+  const on = { features: { browser: true } };
+
+  it.each(["local", "vm"] as const)("shows %s as the browser when the bot's browser is on", (place) => {
+    expect(shownPlace(place, {}, on)).toBe("browser");
+    expect(shownPlace(place, { browser: true }, on)).toBe("browser");
+  });
+
+  it.each(["local", "vm"] as const)("shows %s as Off when the browser is off for the bot or the server", (place) => {
+    expect(shownPlace(place, { browser: false }, on)).toBe("off");
+    expect(shownPlace(place, {}, { features: { browser: false } })).toBe("off");
+    expect(shownPlace(place, {}, null)).toBe("off");
+  });
+
+  it("leaves every other place as it is saved", () => {
+    for (const place of ["cloud", "browser", "off", "auto", undefined] as const) expect(shownPlace(place, {}, on)).toBe(place);
   });
 });

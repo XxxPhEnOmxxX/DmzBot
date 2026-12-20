@@ -1,22 +1,23 @@
 import { describe, expect, it } from "vitest";
+import { browserCapabilities } from "@/lib/browser-capabilities";
 import { t } from "@/lib/i18n";
-import { worksOnChoices, worksOnHintKey } from "./WorksOnGrid";
+import { worksOnChoices, worksOnHintKey, worksOnSelected } from "./WorksOnGrid";
 
-const remote = { host: { platform: "linux" }, localComputer: { available: false, reasonCode: "remote-server" } } as DesktopCapabilities;
-const desktop = { host: { platform: "darwin" }, localComputer: { available: true } } as DesktopCapabilities;
+const web = browserCapabilities();
 
-describe("worksOnHintKey", () => {
-  it("says how a shared computer is used when the list has no This computer", () => {
-    expect(worksOnChoices(remote).some(([mode]) => mode === "local")).toBe(false);
-    expect(t(worksOnHintKey(null, remote))).toMatch(/desktop app isn't picked here: just ask the bot to use it\.$/);
+describe("the Works on cards in a browser", () => {
+  it("offers no card for a computer of the person's own", () => {
+    expect(worksOnChoices(web).map(([mode]) => mode)).toEqual([null, "cloud", "vm", "browser", "off"]);
   });
 
-  it("keeps the plain line where This computer is offered", () => {
-    expect(worksOnChoices(desktop).some(([mode]) => mode === "local")).toBe(true);
-    expect(t(worksOnHintKey(null, desktop))).toBe("Choose where this bot works.");
+  it("says where the bot works, without sending the person to another app", () => {
+    expect(t(worksOnHintKey(null, web))).toBe("Choose where this bot works.");
+    expect(t(worksOnHintKey({ cloudHome: true }, web))).toMatch(/It can also use your computer whenever .+ is open on it\.$/);
   });
 
-  it("keeps the Cloud line on a Cloud", () => {
-    expect(t(worksOnHintKey({ cloudHome: true }, remote))).toMatch(/It can also use your computer whenever .+ is open on it\.$/);
+  it("checks Auto for a bot with no setting and the named card otherwise", () => {
+    expect(worksOnSelected(null, undefined)).toBe(true);
+    expect(worksOnSelected("browser", "browser")).toBe(true);
+    expect(worksOnSelected(null, "off")).toBe(false);
   });
 });
