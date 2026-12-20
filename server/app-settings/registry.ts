@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { credentialIsConfigured, CREDENTIAL_TARGETS, PROVIDER_CREDENTIAL_TARGETS, type CredentialConfig, type CredentialTargetId } from "../../shared/credential-request.ts";
 import { COMPOSER_BUTTONS, WINDOW_PREFS, type WindowPrefId } from "../../shared/app-settings.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "../bot-thread-limits.ts";
@@ -83,6 +84,8 @@ export interface RegistryDeps {
   pinBot(botId: string, pinned: boolean): Promise<string | null>;
   /** PATCH /api/bots/:id as the bot's Settings panel does; a refusal comes back as its text. */
   patchBot(botId: string, body: Record<string, unknown>): Promise<string | null>;
+  /** One conversation's approval level, set back by Undo after its bot's own was. */
+  restoreThreadMode(botId: string, threadId: string, mode: ApprovalMode): void;
   /** Another of the Settings window's routes, called as the window calls it. */
   call(route: AppRoute, method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: Record<string, unknown>): Promise<string | null>;
   /** GET on one of those routes, as the window reads it; null when it answers with an error. */
@@ -372,7 +375,7 @@ export function findSettings(entries: readonly SettingEntry[], query: string, li
 /** The registry over the Settings window's own routes, called as the window calls them. */
 export function routeBackedRegistry(deps: {
   cfg(): AppConfig;
-  store: Pick<Store, "bots" | "sections">;
+  store: Pick<Store, "bots" | "sections" | "patchTask">;
   routes: { config: RouteHandler; botOrder: RouteHandler; botPatch: RouteHandler; sections: RouteHandler; instances: RouteHandler } & Record<AppRoute, RouteHandler>;
   providers: Pick<ProviderRegistry, "instances" | "lastSnapshot">;
   credentials(): CredentialConfig;
@@ -405,6 +408,7 @@ export function routeBackedRegistry(deps: {
     reorderBots: (botIds) => refusal(callRoute(deps.routes.botOrder, { method: "PUT", path: "/api/bots/order", body: { botIds }, auth })),
     pinBot: (botId, pinned) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { pinned }, auth })),
     patchBot: (botId, body) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body, auth })),
+    restoreThreadMode: (botId, threadId, mode) => { deps.store.patchTask(botId, threadId, { approvalMode: mode, autoApprove: mode === "auto" }); },
     call: (route, method, path, body) => refusal(callRoute(deps.routes[route], { method, path, ...(body ? { body } : {}), auth })),
     read: async (route, path) => {
       const reply = await callRoute(deps.routes[route], { method: "GET", path, auth }).catch(() => null);
