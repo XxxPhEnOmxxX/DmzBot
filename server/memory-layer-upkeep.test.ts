@@ -135,11 +135,11 @@ describe("the daily tidy-up of a bot's layers", () => {
     for (const [id, word] of WORDS) expect(notebook(id)).toContain(`${word} errand`);
   });
 
-  it.each([[true, 0], [false, 1]])("never consolidates across conversations in server mode (perPerson %s)", async (perPerson, dreams) => {
-    const teamHost = createCloudTeamHost({ perPerson, dataDir: DATA_DIR, store: { groupByThread: () => undefined }, starters: { get: () => undefined }, markers: new Set() });
+  it("never consolidates across conversations", async () => {
+    const teamHost = createCloudTeamHost({ dataDir: DATA_DIR, store: { groupByThread: () => undefined }, starters: { get: () => undefined }, markers: new Set() });
     const chats = ["cello", "beekeeping"].map((word) => ({ threadId: word, lines: [{ by: "person" as const, text: `I talked about ${word}` }] }));
     await tick(loop({ dreamer: () => BOT.id, conversations: () => teamHost.dreamSources(() => chats) }));
-    expect(prompts.filter((prompt) => prompt.includes(DREAM_MARKER))).toHaveLength(dreams);
+    expect(prompts.filter((prompt) => prompt.includes(DREAM_MARKER))).toHaveLength(0);
   });
 
   it("sends nothing while the spend limit is reached, and tidies the next day once it is lifted", async () => {

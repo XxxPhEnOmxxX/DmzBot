@@ -27,7 +27,7 @@ function ready(patch: Partial<AppState> = {}): AppState {
     connected: true,
     hydrated: true,
     routinesLoadState: "ready",
-    config: { box: { configured: false }, composio: { configured: false }, vps: { configured: false, sshAlias: "" }, rooms: { turnTimeoutMinutes: 30 }, localVm: { mode: "shared", maxInstances: 1 } } as ConfigStatus,
+    config: { box: { configured: true }, composio: { configured: false }, vps: { configured: false, sshAlias: "" }, rooms: { turnTimeoutMinutes: 30 }, localVm: { mode: "shared", maxInstances: 1 } } as ConfigStatus,
     instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", snapshot: { state: "available", authenticated: true }, models: { default: "", options: [] } } as InstanceInfo],
     webhookIngress: { available: true, baseUrl: "http://127.0.0.1:8800" },
     ...patch,
@@ -58,7 +58,7 @@ beforeEach(async () => {
   });
   fixture.owner = true;
   fixture.track.mockReset();
-  fixture.api.mockReset().mockResolvedValue({ sessions: [], current: null });
+  fixture.api.mockReset().mockResolvedValue({ cloudComputers: 0, teamComputers: 0 });
   fixture.connectedApps.mockReset().mockResolvedValue({ services: {}, authoritative: true });
   vi.resetModules();
   store = await import("@/state/store");
@@ -76,7 +76,7 @@ describe("useUsageSnapshot", () => {
     await draw(ready());
     expect(sent()).toHaveLength(1);
     expect(sent()[0]![1]).toMatchObject({ bots: 0, engines: ["claude"], platform: "browser" });
-    // Its reads are background reads: nobody is using a Cloud home when the day's snapshot goes (src/state/api.ts).
+    // Its reads (the Cloud computers count) are background reads: nobody is using a Cloud home when the day's snapshot goes (src/state/api.ts).
     expect(fixture.api.mock.calls.length).toBeGreaterThan(0);
     expect(fixture.api.mock.calls.every(([, init]) => (init as { background?: boolean } | undefined)?.background === true)).toBe(true);
     expect(fixture.connectedApps).toHaveBeenCalledWith(false, true);

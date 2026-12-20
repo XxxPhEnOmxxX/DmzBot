@@ -5,41 +5,35 @@ import { useMenuMotion } from "./MenuMotion";
 import { useMenuPress } from "./menu-press";
 import { MENU_HEADING, MENU_SHEET } from "./menu-recipe";
 import { t } from "@/lib/i18n";
-import { instanceSupportsLocalComputer, localComputerDisabledReason, localComputerSelectable, pageOnRemoteServer } from "@/lib/local-computer";
-import { effectivePlace, personPin, PLACES, placeLabelKey, type Place } from "@/lib/place";
+import { effectivePlace, personPin, placeLabelKey, shownPlace, type Place } from "@/lib/place";
 import { placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat } from "@/lib/place-view";
 import { type Bot, type Task } from "@/state/store";
 import type { PlaceView } from "../../shared/place-view";
-import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { PlaceIcon } from "./PlaceIcon";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 
-export type PlaceAvailability = Record<Place, boolean>;
+/** The places a person can pick: never a computer of their own or a Local VM, which a server does not have. */
+const PICKABLE = ["cloud", "browser"] as const satisfies readonly Place[];
+type PickablePlace = (typeof PICKABLE)[number];
+export type PlaceAvailability = Record<PickablePlace, boolean>;
 
-export function usePlaceViews(bot: Bot): Record<Place, { view: PlaceView; reachable: boolean; policy: boolean; listed: boolean }> {
+export function usePlaceViews(bot: Bot): Record<PickablePlace, { view: PlaceView; reachable: boolean; policy: boolean }> {
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances }), sameFields);
-  const { capabilities } = useDesktopCapabilities();
-  const seat = usePlaceSeat(state.config, capabilities);
+  const seat = usePlaceSeat(state.config);
   const backend = bot.cloudBackend === "vps" ? "vps" : "box";
   const allowed = state.config?.managedPolicy?.computers ?? { thisComputer: true, localVm: true, box: true, vps: true };
-  const providerSupportsLocal = instanceSupportsLocalComputer(state.instances, bot);
-  const local = {
-    ready: localComputerSelectable({ capabilities, providerSupportsLocal }),
-    reason: localComputerDisabledReason({ capabilities, providerSupportsLocal }) ?? t("computer.unavailableLocal"),
+  const entry = (place: PickablePlace) => {
+    const view = placeViewFor(placeFacts({ bot, place, seat, config: state.config, instances: state.instances }));
+    const policy = place === "cloud" ? allowed[backend] : true;
+    return { view, policy, reachable: policy && !placeBlocked(view) };
   };
-  const entry = (place: Place) => {
-    const view = placeViewFor(placeFacts({ bot, place, seat, config: state.config, instances: state.instances, local }));
-    const policy = place === "cloud" ? allowed[backend] : place === "vm" ? allowed.localVm : place === "local" ? allowed.thisComputer : true;
-    const listed = !(place === "local" && pageOnRemoteServer(capabilities));
-    return { view, policy, listed, reachable: policy && !placeBlocked(view) };
-  };
-  return { cloud: entry("cloud"), vm: entry("vm"), local: entry("local"), browser: entry("browser") };
+  return { cloud: entry("cloud"), browser: entry("browser") };
 }
 
 export function usePlaceAvailability(bot: Bot): PlaceAvailability {
   const views = usePlaceViews(bot);
-  return { cloud: views.cloud.reachable, vm: views.vm.reachable, local: views.local.reachable, browser: views.browser.reachable };
+  return { cloud: views.cloud.reachable, browser: views.browser.reachable };
 }
 
 /** The place chip as one + menu entry with the same choices, for a phone composer that has no room for the chip. */
@@ -50,11 +44,14 @@ export function usePlaceMenuItem({ bot, task, disabled = false, onPin }: {
   onPin: (surface: Place | null) => void;
 }): SidebarMenuItem {
   const places = usePlaceViews(bot);
-  const effective = effectivePlace(bot, task);
+  const config = useStoreSelector((s) => s.config);
+  const saved = effectivePlace(bot, task);
+  const effective = shownPlace(saved, bot, config);
   const pin = personPin(task);
+  const shownPin = pin && shownPlace(pin, bot, config);
   const pinned = Boolean(pin);
-  const off = effective === "off";
-  const botDefault = bot.computer ?? "auto";
+  const off = saved === "off";
+  const botDefault = shownPlace(bot.computer, bot, config) ?? "auto";
   const followsAuto = botDefault === "auto";
   const check = <Check size={14} className="text-accent" aria-hidden="true" />;
   const choose = (surface: Place | null) => { if (surface !== (pin ?? null)) onPin(surface); };
@@ -75,15 +72,15 @@ export function usePlaceMenuItem({ bot, task, disabled = false, onPin }: {
         trailing: !pinned ? check : undefined,
         onSelect: () => choose(null),
       },
-      ...PLACES.filter((place) => places[place].listed).map((place): SidebarMenuItem => {
+      ...PICKABLE.map((place): SidebarMenuItem => {
         const { view, reachable, policy } = places[place];
         return {
           key: `place:${place}`,
           label: t(placeLabelKey(place)),
           note: !policy ? t("place.unavailable") : placeHasIssue(view) ? view.short : t(DESCRIPTION[place]),
           icon: <PlaceIcon place={place} size={16} aria-hidden="true" />,
-          active: pin === place,
-          trailing: pin === place ? check : undefined,
+          active: shownPin === place,
+          trailing: shownPin === place ? check : undefined,
           disabled: !reachable,
           onSelect: () => choose(place),
         };
@@ -92,15 +89,17 @@ export function usePlaceMenuItem({ bot, task, disabled = false, onPin }: {
   };
 }
 
-const DESCRIPTION: Record<Place, "computer.dest.cloudDesc" | "computer.dest.vmDesc" | "computer.dest.localDesc" | "computer.dest.browserDesc"> = {
-  cloud: "computer.dest.cloudDesc", vm: "computer.dest.vmDesc", local: "computer.dest.localDesc", browser: "computer.dest.browserDesc",
+const DESCRIPTION: Record<PickablePlace, "computer.dest.cloudDesc" | "computer.dest.browserDesc"> = {
+  cloud: "computer.dest.cloudDesc", browser: "computer.dest.browserDesc",
 };
 
 /** Simple mode's read-only mark for a conversation that works somewhere other than its bot: the place is chosen in
  * Advanced mode, so here it only shows, beside the +. Nothing when the conversation follows its bot. */
-export function PlaceMark({ bot, task }: { bot: Pick<Bot, "computer">; task?: Pick<Task, "surface" | "surfaceAuto"> | null }) {
-  const pin = personPin(task);
-  if (!pin || bot.computer === "off" || pin === bot.computer) return null;
+export function PlaceMark({ bot, task }: { bot: Pick<Bot, "computer" | "browser">; task?: Pick<Task, "surface" | "surfaceAuto"> | null }) {
+  const config = useStoreSelector((s) => s.config);
+  const saved = personPin(task);
+  if (!saved || bot.computer === "off" || saved === bot.computer) return null;
+  const pin = shownPlace(saved, bot, config);
   const label = t("place.chipAria", { place: t(placeLabelKey(pin)) });
   return (
     <span role="img" aria-label={label} title={label} data-testid="place-mark" className="flex size-7 shrink-0 items-center justify-center text-accent">
@@ -121,10 +120,13 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
   const press = useMenuPress(() => setOpen((value) => !value));
   const wrapperRef = useRef<HTMLDivElement>(null);
   const places = usePlaceViews(bot);
-  const effective = effectivePlace(bot, task);
+  const config = useStoreSelector((s) => s.config);
+  const saved = effectivePlace(bot, task);
+  const effective = shownPlace(saved, bot, config);
   const pin = personPin(task);
+  const shownPin = pin && shownPlace(pin, bot, config);
   const pinned = Boolean(pin);
-  const off = effective === "off";
+  const off = saved === "off";
   const label = t(placeLabelKey(effective));
   const showLive = live && effective !== "off" && effective !== "auto";
   const title = off ? t("place.offHint") : disabled ? t("place.busy") : pinned ? t("place.pinnedHere") : t("place.fromBot");
@@ -139,7 +141,7 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
   }, [open]);
 
   const choose = (surface: Place | null) => { setOpen(false); if (surface !== (pin ?? null)) onPin(surface); };
-  const botDefault = bot.computer ?? "auto";
+  const botDefault = shownPlace(bot.computer, bot, config) ?? "auto";
   const followsAuto = botDefault === "auto";
 
   return (
@@ -182,8 +184,8 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
               </span>
               {!pinned && <Check size={14} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />}
             </button>
-            {PLACES.filter((place) => places[place].listed).map((place) => {
-              const selected = pin === place;
+            {PICKABLE.map((place) => {
+              const selected = shownPin === place;
               const { view, reachable, policy } = places[place];
               const detail = !policy ? t("place.unavailable") : placeHasIssue(view) ? view.short : t(DESCRIPTION[place]);
               return (

@@ -30,13 +30,11 @@ import {
   markMemoryReviewed,
 } from "@/lib/memory";
 import { localizedRelativeTime } from "@/lib/relative-time";
-import { shortPath } from "@/lib/short-path";
 import { activeLocale, t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { roomMemoryCaptureEnabled } from "@/lib/feature-flags";
 import { api, ApiError, type Bot, type ConfigStatus } from "@/state/store";
 import { Switch } from "../SettingsPrimitives";
-import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { inputCls } from "./field";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useMinuteTick } from "@/lib/minute-tick";
@@ -112,7 +110,6 @@ export function LendingReviewNotice({ changed, stale, busy, onReviewed }: { chan
 }
 
 export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; active?: boolean; onToggle: (enabled: boolean) => void }) {
-  const { capabilities } = useDesktopCapabilities();
   // A fine-grained choice: Advanced only. Every bot learns into About me unless this bot's switch says otherwise.
   const advanced = useAdvancedMode();
   const [overview, setOverview] = useState<MemoryOverview | null>(null);
@@ -294,7 +291,6 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     }
   };
 
-  const home = capabilities.host.homeDir;
 
   return (
     <div className="flex flex-col gap-4">
@@ -314,7 +310,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
         {overview && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-secondary" title={overview.workspacePath}>
-              {shortPath(overview.workspacePath, home)}
+              {overview.workspacePath}
             </span>
             <button type="button" className={buttonCls} onClick={() => void openLocation("obsidian")}>
               {t("memory.openObsidian")}

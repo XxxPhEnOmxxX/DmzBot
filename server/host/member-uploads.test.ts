@@ -16,7 +16,7 @@ afterEach(() => {
 function uploads() {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-member-uploads-"));
   made.push(dataDir);
-  return uploadsFor(createUploadOwners(dataDir), { perPerson: false });
+  return uploadsFor(createUploadOwners(dataDir));
 }
 
 const local: RequestAuth = { kind: "turn" };
@@ -42,32 +42,25 @@ describe("who may discard an uploaded file", () => {
   });
 });
 
-describe("uploads remembered by person in server mode", () => {
+describe("uploads remembered by person", () => {
   const person = (userId: string, identityPerson = true): RequestAuth => ({
     kind: "session", via: "bearer",
     session: { id: `sess-${userId}`, label: userId, userId, ...(identityPerson ? { identityPerson: true } : {}), createdAt: 0, lastSeenAt: 0, expiresAt: Number.MAX_SAFE_INTEGER } as unknown as SessionRecord,
   });
   const dir = () => { const dataDir = mkdtempSync(join(tmpdir(), "dmz-member-uploads-")); made.push(dataDir); return dataDir; };
-  const serverMode = { perPerson: true };
 
   it("keeps Ana's upload in her people folder, hers after a restart and not Diego's", () => {
     const dataDir = dir(), ANA = personKeyOf("user-ana");
-    uploadsFor(createUploadOwners(dataDir), serverMode).note(person("user-ana"), "a.png");
+    uploadsFor(createUploadOwners(dataDir)).note(person("user-ana"), "a.png");
     expect(existsSync(join(dataDir, "people", ANA, "uploads.json"))).toBe(true);
-    const restarted = uploadsFor(createUploadOwners(dataDir), serverMode);
+    const restarted = uploadsFor(createUploadOwners(dataDir));
     expect(restarted.owns(person("user-ana"), "a.png")).toBe(true);
     expect(restarted.owns(person("user-diego"), "a.png")).toBe(false);
   });
 
   it("writes nothing for a session that is not a person of the identity database", () => {
     const dataDir = dir();
-    uploadsFor(createUploadOwners(dataDir), serverMode).note(person("user-ana", false), "a.png");
-    expect(existsSync(join(dataDir, "people"))).toBe(false);
-  });
-
-  it("writes nothing in local mode", () => {
-    const dataDir = dir();
-    uploadsFor(createUploadOwners(dataDir), { perPerson: false }).note(person("user-ana"), "a.png");
+    uploadsFor(createUploadOwners(dataDir)).note(person("user-ana", false), "a.png");
     expect(existsSync(join(dataDir, "people"))).toBe(false);
   });
 });

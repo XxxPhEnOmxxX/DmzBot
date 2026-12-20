@@ -27,7 +27,6 @@ export interface UsageInput {
   /** null while webhooks are not loaded. */
   webhooks: number | null;
   apps: { services: Record<string, ConnectorStatus>; authoritative: boolean } | null;
-  sessions: { sessions: ReadonlyArray<{ id?: unknown; email?: unknown }>; current: unknown } | null;
   companionDevices: number | null;
   computers: { cloudComputers: unknown; teamComputers: unknown } | null;
   platform: "desktop" | "browser";
@@ -87,21 +86,6 @@ function appFacts(apps: UsageInput["apps"]): Record<string, PropValue> {
   return { apps: [...new Set(active.map(([slug]) => allow(slug, APP)))].sort(), apps_connected: active.length };
 }
 
-const emailOf = (session: { email?: unknown }) => typeof session.email === "string" && session.email ? session.email.toLowerCase() : null;
-
-function deviceFacts(sessions: UsageInput["sessions"], companionDevices: number | null): Record<string, PropValue | undefined> {
-  const phones = count(companionDevices);
-  const others = sessions?.sessions.filter((session) => session.id !== sessions.current);
-  const mine = emailOf(sessions?.sessions.find((session) => session.id === sessions.current) ?? {});
-  const paired = others && tally(others, (session) => emailOf(session) === null);
-  return {
-    phones_paired: phones,
-    paired_devices: paired,
-    members: others && new Set(others.map(emailOf).filter((email) => email !== null && email !== mine)).size,
-    phone_paired: phones === undefined && paired === undefined ? undefined : (phones ?? 0) + (paired ?? 0) > 0,
-  };
-}
-
 export function buildUsageSnapshot(input: UsageInput): EventProps {
   const { config, groups, instances } = input;
   const bots = input.bots.filter((bot) => bot.hidden !== true);
@@ -141,7 +125,7 @@ export function buildUsageSnapshot(input: UsageInput): EventProps {
     decider: config.decider?.enabled ? allow(config.decider.provider, DECIDER) : "off",
     decider_included: config.decider?.included === true,
     live_calls: config.live?.configured === true,
-    ...deviceFacts(input.sessions, input.companionDevices),
+    phones_paired: count(input.companionDevices),
     cloud_home: config.cloudHome === true,
     org_managed: Boolean(config.managedPolicy),
     onboarded: Boolean(config.onboarding?.completedAt),
@@ -201,9 +185,8 @@ export async function sendDailySnapshot(state: SnapshotState, sources: UsageSour
   try {
     const config = state.config;
     const { companion } = sources;
-    const [apps, sessions, companionDevices, computers] = await Promise.all([
+    const [apps, companionDevices, computers] = await Promise.all([
       settle(() => sources.connectedApps()),
-      settle(() => sources.request<{ sessions?: unknown; current?: unknown }>("/api/auth/sessions")),
       companion ? settle(() => companion.state()) : null,
       config.box?.configured
         ? settle(() => sources.request<{ cloudComputers?: unknown; teamComputers?: unknown }>("/api/computers/usage"))
@@ -218,9 +201,6 @@ export async function sendDailySnapshot(state: SnapshotState, sources: UsageSour
       routines: state.routinesLoadState === "ready" ? state.routines : null,
       webhooks: state.webhookIngress ? state.webhooks.length : null,
       apps,
-      sessions: Array.isArray(sessions?.sessions)
-        ? { sessions: sessions.sessions.filter((session) => session !== null && typeof session === "object"), current: sessions.current }
-        : null,
       companionDevices: Array.isArray(companionDevices?.devices) ? companionDevices.devices.length : null,
       computers: computers ? { cloudComputers: computers.cloudComputers, teamComputers: computers.teamComputers } : null,
       platform: sources.platform,

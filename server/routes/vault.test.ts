@@ -33,8 +33,8 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** `team`: a Team Cloud, where each call says who makes it (`as`: "admin" or "member", and their person key). */
-async function serve(onePasswordToken: string | null = null, team = false) {
+/** A call may say who makes it (`as`: "admin" or "member", and their person key); otherwise it is the owner. */
+async function serve(onePasswordToken: string | null = null) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-vault-routes-"));
   dirs.push(dir);
   const store = new VaultStore({ dataDir: dir });
@@ -45,7 +45,7 @@ async function serve(onePasswordToken: string | null = null, team = false) {
   await onePassword.refresh();
   const botLogins = new BotLogins(store, onePassword);
   const logins = botLogins.routes((id) => ["pepper", "quill"].includes(id));
-  const readers = createVaultReaders({ team, audienceOf: () => "team", personOf: (auth) => auth.session.id });
+  const readers = createVaultReaders({ audienceOf: () => "team", personOf: (auth) => auth.session.id });
   const routes = [createLoginRoutes(logins), createVaultRoutes({ logins, secrets: store, linked: () => botLogins.linkedSecrets(), keys: { usedBy: (item) => store.serversUsingKey(item) }, reader: readers.viewer })];
   const answers: string[] = [];
   const server = createServer(async (req, res) => {
@@ -149,9 +149,9 @@ describe("the Vault routes", () => {
     for (const answer of answers) expect(answer).not.toContain(LINKED_VALUE);
   });
 
-  it("on a Team Cloud show a member only the secrets of their own, which they may delete, and an admin never those", async () => {
+  it("show a member only the secrets of their own, which they may delete, and an admin never those", async () => {
     const ADA = "p_ada0000000000000000000", BEN = "p_ben0000000000000000000", ARI = "p_ari0000000000000000000";
-    const { store, call, answers } = await serve(null, true);
+    const { store, call, answers } = await serve();
     const as = (who: string) => (method: string, path: string, body?: unknown) => call(method, path, body, "application/json", who);
     const ada = as(`member:${ADA}`), ben = as(`member:${BEN}`), ari = as(`admin:${ARI}`);
     const team = (await ari("POST", "/api/vault/secrets", { name: "Team key", value: VALUE })).body.secret;
@@ -181,7 +181,7 @@ describe("the Vault routes", () => {
     }
   });
 
-  it("off a Team Cloud show a session without admin nothing, and a member's own never exist there", async () => {
+  it("show a member nothing of what an admin saves in Settings", async () => {
     const { call } = await serve();
     await call("POST", "/api/vault/secrets", { name: "Stripe secret key", value: VALUE });
     expect((await call("GET", "/api/vault", undefined, "application/json", "member:p_phone000000000000000000")).body).toEqual({ logins: [], secrets: [], onePassword: { connected: false } });

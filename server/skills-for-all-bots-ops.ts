@@ -8,7 +8,7 @@ import { installLibrarySkill, readLibrarySkillFile, readSkillLibraryIndex, retir
 import { librarySkillFiles, ownSkillFiles } from "./skill-side-files.ts";
 import { installSkill, listSkills, readManifest, readSkillFile, removeSkill, setSharedSkillMark, setSharedSkills, setSkillEnabled } from "./skills.ts";
 import {
-  allBotsDeliversTo, allBotsPerPerson, allBotsRoot, allBotsScopeOfBot, allBotsStore, botsInAllBotsScope, ensureAllBotsStore, entryKey, forgetAllBotsStore, sharedMarkCurrent,
+  allBotsDeliversTo, allBotsRoot, allBotsScopeOfBot, allBotsStore, botsInAllBotsScope, ensureAllBotsStore, entryKey, forgetAllBotsStore, sharedMarkCurrent,
   wireSkillsForAllBots, type AllBotsBot,
 } from "./skills-for-all-bots.ts";
 
@@ -45,14 +45,14 @@ const syncing = new Set<string>();
 /** Own copies already found to differ from the person's, so a listing does not read them again. */
 const differs = new Set<string>();
 
-/** `asked`: the bot the change was asked through. In server mode a copy the security check flagged arrives off on every
+/** `asked`: the bot the change was asked through. A copy the security check flagged arrives off on every
  * other bot, one made later too, until the person turns it on there. */
 function installCopy(botId: string, scope: string, store: string, name: string, enabled: boolean, adopted?: true, asked?: boolean): boolean {
   const copy = sharedCopy(scope, name), entry = allBotsStore(scope).entries[name];
   if (!copy || !entry) return false;
   const installed = installSkill(botId, copy.source, [{ path: "SKILL.md", content: copy.skillMd }, ...copy.files]);
   if ("error" in installed) return false;
-  const held = allBotsPerPerson() && !asked && installed.warnings.length > 0;
+  const held = !asked && installed.warnings.length > 0;
   if (enabled && !held && "error" in setSkillEnabled(botId, name, true)) return false;
   setSharedSkillMark(botId, name, { store, sha256: entryKey(entry), ...(adopted ? { adopted } : {}) });
   return true;
@@ -116,7 +116,7 @@ export interface Fanned {
   kept: string[];
   /** Bots that could not be brought in step yet; their next listing tries again. */
   failed: string[];
-  /** Server mode: bots where a flagged skill arrived turned off. */
+  /** Bots where a flagged skill arrived turned off. */
   off?: string[];
 }
 
@@ -127,7 +127,7 @@ function fanOut(scope: string, name: string, askedBy?: string): Fanned {
     if (syncInScope(bot.id, scope, bot.id === askedBy ? name : undefined).includes(name)) failed.push(bot.id);
     const entry = readManifest(bot.id)[name];
     if (store.entries[name] && entry && entry.allBots?.store !== store.id) kept.push(bot.id);
-    else if (allBotsPerPerson() && bot.id !== askedBy && entry && !entry.enabled && entry.warnings.length) off.push(bot.id);
+    else if (bot.id !== askedBy && entry && !entry.enabled && entry.warnings.length) off.push(bot.id);
   }
   return { kept, failed, ...(off.length ? { off } : {}) };
 }

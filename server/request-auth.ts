@@ -235,23 +235,6 @@ export function clearSessionCookie(name: string): string {
   return `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
-// Security: a session of DmzBot, the Chrome extension (one bound to a copy's installation), never reaches more than what
-// any signed-in person reaches (the table's `base` lines) and its own routes below, whatever role its session records, and
-// never a route that makes a key or a sign-in, so nothing it opens outlives "remove DmzBot".
-/** DmzBot's own routes beyond a signed-in person's base: its browser link in the person's Chrome (whose handlers decide who
- * may link). */
-const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
-  { methods: ["POST"], path: /^\/api\/browser\/extension-link\/ticket$/ },
-  { methods: ["GET"], path: /^\/api\/browser\/extension-link$/ },
-];
-/** A bot's API key: a credential of its own that would outlive removing DmzBot. */
-const DMZBOT_NEVER: readonly RegExp[] = [/^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/];
-
-export function dmzbotMayReach(method: string, path: string): boolean {
-  if (DMZBOT_ROUTES.some((rule) => rule.methods.includes(method.toUpperCase()) && rule.path.test(path))) return true;
-  return !DMZBOT_NEVER.some((never) => never.test(path)) && findRoute(method, path)?.rule === "base";
-}
-
 /** A client may change how a bot looks, never what it may do. */
 const CLIENT_BOT_PATCH_FIELDS = new Set([
   "unread", "pinned", "pinnedMessageId", "color", "mascotExpression", "mascotBody", "mascotFaceColor", "mascotBodyColor", "mascotMaterial",
@@ -384,8 +367,6 @@ export interface ResolveOptions {
   features?: { sharedComputers?: boolean; perBotLocalVm?: boolean };
   /** Why a session made for one task may not make this request (a Team Cloud's sign-in that moves one bot in), else null. */
   restricted?(session: SessionRecord, method: string, path: string, url: URL): string | null;
-  /** The sentence a person reads when their session lacks the scope for this request; null keeps the bare refusal. */
-  scopeRefusal?(method: string, path: string): string | null;
   /** Server mode: whether an Authorization header is a live turn's bearer, for the internal routes of a bot. Absent: none is. */
   turnBearer?(header: string | string[] | undefined, method: string, path: string): boolean;
 }
@@ -492,9 +473,6 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     }
     const narrowed = options.restricted?.(session, method, path, options.url) ?? null;
     if (narrowed) return deny(403, narrowed);
-    if (session.installation && !dmzbotMayReach(method, path)) {
-      return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: "admin" }));
-    }
     {
       // The table of permissions decides, before any handler runs. A session without a principal holds nothing.
       const verdict = judgeRoute(method, path, {

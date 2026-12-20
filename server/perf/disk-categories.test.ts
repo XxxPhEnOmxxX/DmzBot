@@ -41,7 +41,7 @@ describe("storage categories", () => {
       ["tools/bitwarden/account/data.json", "settings"], ["tools/bitwarden/notes", "other"], ["tools/something-new/x", "other"], ["tools/npm-home/.npmrc", "settings"],
       ["scrcpy/scrcpy-server-v3", "engine_clis"], ["tools/npm-home/cache/_cacache/x", "packages"],
       ["logs/service.log", "logs"], ["evidence/thread/1.png", "attachments"], ["decisions.ndjson", "settings"], ["decisions.ndjson.1", "settings"], ["decisions/2026-11.ndjson", "settings"], ["decider-log/x", "logs"], ["engine-runs/tag/pid", "logs"], ["perf-timings.json", "logs"],
-      ["perf-stalls.json", "logs"], ["launch-timings.json", "logs"], ["server.log", "logs"],
+      ["perf-stalls.json", "logs"], ["server.log", "logs"],
       ["cache/node-compile/x", "caches"], ["duckdb-extensions/v1/x", "caches"], ["org-library/blobs/abc", "caches"], ["org-library/catalog.json", "settings"],
       ["tmp/dmz-cline-mcp-1/x", "temp"], ["tunnel-runtime/x", "temp"], ["tools/.npm-staging-1/x", "temp"], ["tools/.npm-aside-1/x", "temp"],
       ["bots/bot1/data-tmp/spill", "temp"], ["config.json.123.0f8fad5b-d9cb-469f-a165-70867728950e.tmp", "temp"], ["notes.tmp", "settings"],

@@ -122,7 +122,7 @@ describe("server mode: this machine is a stranger like any other", () => {
   });
 
   it("gives the CLI's shortcut no scope, with its header or without", () => {
-    for (const [method, path] of [["GET", "/api/auth/pairing"], ["POST", "/api/auth/pairing"], ["GET", "/api/auth/sessions"]] as const) {
+    for (const [method, path] of [["GET", "/api/auth/pairing"], ["POST", "/api/auth/pairing"]] as const) {
       for (const headers of [{}, { "x-dmzbot-cli-owner": CLI_SECRET }] as Record<string, string>[]) {
         expect(ask(path, headers, { method, from: HERE })).toMatchObject({ auth: null });
       }
@@ -136,13 +136,6 @@ describe("server mode: this machine is a stranger like any other", () => {
     ] as Record<string, string>[]) {
       expect(ask("/api/bots", headers, { from: HERE })).toMatchObject({ auth: null, status: 401 });
     }
-  });
-
-  it("answers 401 to the git credential an unboxed bot's helper asks, which has no session: only a signed-in admin reaches the route, and its handler refuses a session", () => {
-    const path = "/api/github/git-credential", helper = { "x-dmz-git-credential": "synthetic-helper-secret" };
-    expect(ask(path, helper, { from: HERE })).toMatchObject({ auth: null, status: 401 });
-    expect(ask(path, { ...helper, ...cookie(signedIn("member")) })).toMatchObject({ auth: null, status: 403 });
-    expect(ask(path, { ...helper, ...cookie(signedIn("admin")) }).auth).toMatchObject({ kind: "session" });
   });
 
   it("reads an encoded slash as the slash a handler will decode, so a name cannot hide the run list or the fix route", () => {

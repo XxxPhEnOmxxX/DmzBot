@@ -4,7 +4,7 @@ import { createElement, useReducer, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppState, Bot, Group } from "@/state/store";
+import type { AppState, Bot } from "@/state/store";
 
 type Desktop = { capabilities: DesktopCapabilities; ready: boolean };
 const fixture = vi.hoisted(() => ({ desktop: null as Desktop | null }));
@@ -34,7 +34,6 @@ const storage = {
 vi.stubGlobal("localStorage", storage);
 
 const { CallButton } = await import("./CallView");
-const { GroupCallButton } = await import("./GroupCallView");
 const { LiveCallBar } = await import("./LiveCallBar");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");
 const { callMode, setCallMode } = await import("@/lib/call-mode");
@@ -103,16 +102,11 @@ const ada: Bot = {
   notifications: true, unread: false, messages: [], voice: "voice-1",
   modelSelection: { instanceId: "claude", model: "m" },
 };
-const room = {
-  id: "room", threadId: "thread-room", name: "Standup", memberIds: ["ada"], defaultResponder: "everyone",
-  bulletin: "", unread: false, createdAt: 1, messages: [],
-} as unknown as Group;
 const noKey = { configured: false, voice: "marin", readTypedReplies: true, idleMinutes: 5 };
 const CLOUD = { cloudHome: true, tts: { configured: true, ready: true, voice: "preset" }, live: noKey } as AppState["config"];
 const SERVER = { tts: { configured: true, ready: true, voice: "preset" }, live: noKey } as AppState["config"];
 const THIS_COMPUTER = { tts: { configured: true, ready: true, voice: "voice-1" }, live: noKey } as AppState["config"];
 const KEY_NEEDED = "Live calls use your own OpenAI key. Add it in Settings → AI → Other services.";
-const APP_REFUSED = "The app didn't let this page use the microphone. Open it in your web browser to make the Live call.";
 
 let pageState: AppState;
 function Page({ config, children }: { config: AppState["config"]; children: ReactNode }) {
@@ -141,9 +135,6 @@ function chat(config: AppState["config"]) {
       createElement(LiveCallBar, { key: "bar", bot: ada }),
     ],
   })));
-}
-function roomHeader(config: AppState["config"]) {
-  flushSync(() => root.render(createElement(Page, { config, children: createElement(GroupCallButton, { group: room, members: [ada] }) })));
 }
 const callButton = () => container.querySelector<HTMLButtonElement>("[data-call-button]");
 const press = (element: Element | null) => {
@@ -177,35 +168,6 @@ async function firstLiveCall() {
   expect(text()).not.toContain("Choose This computer");
   expect(requests.filter(({ path }) => path === "/api/config")).toEqual([]);
   expect(invoked.map(({ channel }) => channel)).not.toContain("credential:set");
-}
-
-function expectTurnsDisabled(reason: string) {
-  press(container.querySelector('[aria-label="Call mode"]'));
-  const [turns, live] = menuItems();
-  expect(turns?.textContent).toContain("Take turns");
-  expect(turns?.getAttribute("aria-disabled")).toBe("true");
-  expect(turns?.textContent).toContain(reason);
-  expect(turns?.getAttribute("aria-checked")).toBe("false");
-  expect(live?.textContent).toContain("Live");
-  expect(live?.hasAttribute("aria-disabled")).toBe(false);
-  expect(live?.getAttribute("aria-checked")).toBe("true");
-  expect(text()).not.toContain("Choose This computer");
-  expect(document.activeElement).toBe(live);
-  const key = (name: string) => flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })));
-  key("ArrowUp");
-  expect(document.activeElement).toBe(turns);
-  key("ArrowDown");
-  expect(document.activeElement).toBe(live);
-  key("Home");
-  expect(document.activeElement).toBe(turns);
-  const mode = callMode();
-  press(turns);
-  expect(menuItems()).toHaveLength(2);
-  expect(callMode()).toBe(mode);
-  expect(currentCall()).toBeNull();
-  expect(getUserMedia).not.toHaveBeenCalled();
-  press(container.querySelector('[aria-label="Call mode"]'));
-  expect(menuItems()).toHaveLength(0);
 }
 
 beforeEach(() => {
@@ -259,20 +221,6 @@ describe("calling a bot off the Mac", () => {
       .toEqual(["POST /api/live/session", "POST /api/live/session"]);
   });
 
-  it("on My Cloud in the Mac app, the call is Live, and Take turns says it works on This computer", async () => {
-    open(desktopApp("darwin", "my-cloud"));
-    chat(CLOUD);
-    expectTurnsDisabled("Calls where you take turns work with bots on this Mac. They listen with your Mac's own speech recognition, which only bots on this Mac can use.");
-    await firstLiveCall();
-  });
-
-  it.each(["win32", "linux"] as const)("on My Cloud in the %s app, the call is Live, and Take turns says it works on This computer", async (platform) => {
-    open(desktopApp(platform, "my-cloud"));
-    chat(CLOUD);
-    expectTurnsDisabled("Calls where you take turns work with bots on this computer. They listen from this computer's own window, so only bots on this computer can use them.");
-    await firstLiveCall();
-  });
-
   it("on This computer in the linux app with no Fish Audio key, the call stays Take turns and says what's missing, with one button to the key", () => {
     open(desktopApp("linux", "this-computer"));
     chat(THIS_COMPUTER);
@@ -306,16 +254,6 @@ describe("calling a bot off the Mac", () => {
     expect(callButton()?.getAttribute("aria-label")).toBe("Live call with Ada");
   });
 
-  it("on This computer in the win32 app with no key, Take turns is on and listening stays on this computer", () => {
-    open(desktopApp("win32", "this-computer"));
-    chat(THIS_COMPUTER);
-    expect(callButton()?.getAttribute("aria-label")).toBe("Call Ada");
-    press(container.querySelector('[aria-label="Call mode"]'));
-    const [turns] = menuItems();
-    expect(turns?.hasAttribute("aria-disabled")).toBe(false);
-    expect(turns?.textContent).toContain("Listening stays on this computer.");
-  });
-
   it.each(["win32", "linux"] as const)("on This computer in the %s app with a Fish Audio key, Take turns is on and says where the voice goes", (platform) => {
     open(desktopApp(platform, "this-computer"));
     chat({ ...THIS_COMPUTER, savedKeys: { fishAudioKey: { configured: true } } } as AppState["config"]);
@@ -324,25 +262,6 @@ describe("calling a bot off the Mac", () => {
     const [turns] = menuItems();
     expect(turns?.hasAttribute("aria-disabled")).toBe(false);
     expect(turns?.textContent).toContain("Fish Audio (or ElevenLabs, if that's the key you saved) turns what you say into text, so your voice goes there.");
-  });
-
-  it.each([
-    ["My Cloud in a Mac app that doesn't say", "darwin", CLOUD, undefined],
-    ["My Cloud in a Windows app that refused it", "win32", CLOUD, "refused"],
-    ["another server in the Linux app", "linux", SERVER, "refused"],
-  ] as const)("on %s, a refused microphone says so with Open in browser, and no key is asked for", async (_where, platform, config, answer) => {
-    microphone = "refused";
-    pageMic = answer;
-    open(desktopApp(platform, "my-cloud"));
-    chat(config);
-    press(callButton());
-    await vi.waitFor(() => expect(text()).toContain(APP_REFUSED));
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
-    expect(Array.from(container.querySelectorAll("button"), (button) => button.textContent?.trim())).toContain("Open in browser");
-    expect(text()).not.toContain(KEY_NEEDED);
-    expect(container.querySelector('input[aria-label="OpenAI API key for Live calls"]')).toBeNull();
-    expect(requests.filter((request) => request.method !== "GET")).toEqual([]);
-    expect(invoked.map(({ channel }) => channel)).not.toContain("credential:set");
   });
 
   it("in a browser with no microphone support, says how to make the call, and no key is asked for", async () => {
@@ -354,50 +273,5 @@ describe("calling a bot off the Mac", () => {
     expect(text()).not.toContain("WebRTC");
     expect(text()).not.toContain(KEY_NEEDED);
     expect(requests.filter((request) => request.method !== "GET")).toEqual([]);
-  });
-
-  it("on This computer in the Mac app, Take turns stays the default and a picked mode is kept", () => {
-    open(desktopApp("darwin", "this-computer"));
-    chat(THIS_COMPUTER);
-    expect(callButton()?.getAttribute("aria-label")).toBe("Call Ada");
-    press(container.querySelector('[aria-label="Call mode"]'));
-    expect(menuItems().map((item) => [item.getAttribute("aria-disabled"), item.getAttribute("aria-checked")])).toEqual([[null, "true"], [null, "false"]]);
-    press(container.querySelector('[aria-label="Call mode"]'));
-
-    press(callButton());
-    expect(currentCall()).toBe("ada");
-    expect(liveMedia().phase).toBe("idle");
-    endCall();
-
-    setCallMode("live");
-    chat(THIS_COMPUTER);
-    expect(callButton()?.getAttribute("aria-label")).toBe("Live call with Ada");
-    setCallMode("turns");
-    chat(THIS_COMPUTER);
-    expect(callButton()?.getAttribute("aria-label")).toBe("Call Ada");
-  });
-
-  it("shows a room's call button only on this computer's own page, and asks for a Fish Audio key on Linux", () => {
-    roomHeader(CLOUD);
-    expect(callButton()).toBeNull();
-    for (const platform of ["darwin", "win32", "linux"] as const) {
-      open(desktopApp(platform, "my-cloud"));
-      roomHeader(CLOUD);
-      expect(callButton(), `${platform} on My Cloud`).toBeNull();
-    }
-    for (const platform of ["win32", "linux"] as const) {
-      open(desktopApp(platform, "this-computer"));
-      flushSync(() => root.render(null));
-      roomHeader(THIS_COMPUTER);
-      expect(callButton()?.getAttribute("aria-label"), `${platform} on This computer`)
-        .toBe(platform === "win32" ? "Call Standup" : "Add a Fish Audio or ElevenLabs key to take turns on calls");
-      flushSync(() => root.render(null));
-      roomHeader({ ...THIS_COMPUTER, savedKeys: { fishAudioKey: { configured: true } } } as AppState["config"]);
-      expect(callButton()?.getAttribute("aria-label"), `${platform} with a key`).toBe("Call Standup");
-    }
-
-    open(desktopApp("darwin", "this-computer"));
-    roomHeader(THIS_COMPUTER);
-    expect(callButton()?.getAttribute("aria-label")).toBe("Call Standup");
   });
 });

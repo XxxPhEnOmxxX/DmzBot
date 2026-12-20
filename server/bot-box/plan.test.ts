@@ -307,20 +307,20 @@ linuxBox("the box plan", () => {
   });
 
   it("never shows a GitHub sign-in's folder (its token, gh's config and HOME), whatever the turn asks", () => {
-    const owner = githubFolders(dataDir, "owner"), member = githubFolders(dataDir, `p_${"a".repeat(22)}`);
-    const files = [join(owner.config, "hosts.yml"), join(owner.home, ".gitconfig"), join(member.config, "hosts.yml"), join(dataDir, "github")];
+    const other = githubFolders(dataDir, `p_${"b".repeat(22)}`), member = githubFolders(dataDir, `p_${"a".repeat(22)}`);
+    const files = [join(other.config, "hosts.yml"), join(other.home, ".gitconfig"), join(member.config, "hosts.yml"), join(dataDir, "github")];
     const memberHome = join(dataDir, "engine-homes", "member-aaaaaaaaaaaaaaaa");
     const plans = [
       turn(),
       planBox(setup(), { command: "opencode", args: ["acp"], cwd, env: { HOME: home }, botThreads: true }),
       planBox(setup(), { command: "/usr/local/bin/claude", args: [], cwd, env: { HOME: memberHome }, home: memberHome }),
       // A command line or a configured server's environment naming the folder is not a grant.
-      planBox(setup(), { command: "/usr/bin/gh", args: ["auth", "token", join(owner.config, "hosts.yml")], cwd, env: { HOME: home }, botId: "bot-a" }),
-      planBox(setup(), { command: "sh", args: [], cwd, env: { XDG_CONFIG_HOME: owner.home, XDG_CACHE_HOME: join(dataDir, "github") }, botId: "bot-a", configured: true }),
+      planBox(setup(), { command: "/usr/bin/gh", args: ["auth", "token", join(other.config, "hosts.yml")], cwd, env: { HOME: home }, botId: "bot-a" }),
+      planBox(setup(), { command: "sh", args: [], cwd, env: { XDG_CONFIG_HOME: other.home, XDG_CACHE_HOME: join(dataDir, "github") }, botId: "bot-a", configured: true }),
     ];
     for (const plan of plans) for (const file of files) expect(visibleInBox(plan, file), file).toBe("none");
     // The check bites: with the data folder bound, the token file is there.
-    expect(visibleInBox(turn(["bind-data"]), join(owner.config, "hosts.yml"))).toBe("rw");
+    expect(visibleInBox(turn(["bind-data"]), join(other.config, "hosts.yml"))).toBe("rw");
   });
 
   it("each mutation opens exactly the hole it names", () => {

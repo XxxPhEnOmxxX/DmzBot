@@ -109,7 +109,7 @@ Besides the AI providers, apps and servers you connect yourself (their own APIs,
 This build checks for no updates of its own: it names no place to look (`UPDATE_SOURCE` is `none` in
 `shared/update-source.ts`), so a server is updated by hand.
 
-The person's own GitHub CLI, when DmzBot runs it for them, runs with `GH_TELEMETRY=false` and `GH_NO_UPDATE_NOTIFIER=1`.
+DmzBot runs GitHub CLI with `GH_TELEMETRY=false` and `GH_NO_UPDATE_NOTIFIER=1`.
 
 ## What every page event carries
 
@@ -167,8 +167,8 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 
 - Only the owner or an admin sends it. A member and a Cloud guest never do.
 - The app checks once it has loaded, then every hour, and sends at most once per UTC day for each app page.
-- It counts what the app has already loaded. It also asks, once: this server for its signed-in sessions (counted, never
-  listed) and its connected-app inventory; and, when a Boat account is set, this server for the number of cloud computers. To answer that, the server
+- It counts what the app has already loaded. It also asks, once: this server for its connected-app
+  inventory; and, when a Boat account is set, this server for the number of cloud computers. To answer that, the server
   lists the computers once at boat.dev with your Boat key, or at DmzBot Cloud's relay for computers included with a
   plan. That listing only reads: it never changes a computer.
 - When a source fails, its properties are left out and the rest is sent.
@@ -206,9 +206,6 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `decider_included` | true/false | The decision model comes with a Cloud plan |
 | `live_calls` | true/false | Live calls are set up |
 | `phones_paired` | count | Left out: only the retired desktop app could count its paired phones, and a browser page cannot |
-| `paired_devices` | count | Sessions signed in to this server without an email, other than this one |
-| `phone_paired` | true/false | `paired_devices` is more than zero |
-| `members` | count | People signed in to this server with an email, other than you |
 | `cloud_home` | true/false | This server is a DmzBot Cloud |
 | `org_managed` | true/false | An organisation manages this server |
 | `onboarded` | true/false | The first-run tour was finished |

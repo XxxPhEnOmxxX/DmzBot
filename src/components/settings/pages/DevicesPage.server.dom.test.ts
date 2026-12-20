@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The Devices page on a server in server mode: lent computers and Cloud phones are off there, so the page offers none
-// of them and never asks for their routes, and nothing in it pairs a device. The session list and its removal stay.
+// of them and never asks for their routes, and nothing in it pairs a device.
 import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,23 +18,14 @@ const NOW = Date.now();
 let host: HTMLDivElement;
 let root: Root;
 let requests: string[];
-let scopes: string[];
-let sessions: Array<Record<string, unknown>>;
-
-const phone = { id: "s-phone", label: "Ada’s iPhone", scopes: ["client"], lastSeenAt: NOW, platform: "ios" };
 
 beforeEach(() => {
   setLocale("en");
   forgetSharedSession();
   requests = [];
-  sessions = [phone];
-  scopes = ["admin", "client"];
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     const path = new URL(input, "http://127.0.0.1").pathname;
     requests.push(`${init?.method ?? "GET"} ${path}`);
-    if (path === "/api/auth/session") return Response.json({ kind: "session", id: "me", scopes, label: "ada@example.test" });
-    if (path === "/api/auth/sessions") return Response.json({ sessions, current: null });
-    if (path.startsWith("/api/auth/sessions/")) { sessions = []; return Response.json({}); }
     if (path === "/api/computers/bots") return Response.json({ now: NOW, rows: [] });
     if (path === "/api/config") return Response.json({ membership: { authority: "local", pairingCodes: true } });
     return Response.json({ error: "no route" }, { status: 404 });
@@ -53,7 +44,6 @@ afterEach(() => {
 
 const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 const $ = <T extends Element = HTMLElement>(selector: string) => document.body.querySelector<T & HTMLElement>(selector);
-const click = async (selector: string) => { await act(async () => $(selector)!.click()); await settle(); };
 
 const held = (...permissions: Permission[]) => (permission: Permission) => permissions.includes(permission);
 const server = (can = held("server.manage", "connectors.manage")) =>
@@ -75,50 +65,12 @@ const OFF = /\/api\/(phones|shared-computers|auth\/pairing)/;
 const PAIRING = "[data-add-device], [data-add-group], [data-add-empty], [data-share-open], [data-phone-pairing-action], [data-row-action=pair-again], [data-device-action=pair-again]";
 
 describe("the Devices page on a server in server mode", () => {
-  it("offers no control to add, pair or share, and asks no route that is off there", async () => {
-    await render();
-    expect($("[data-device-row='session:s-phone']")).not.toBeNull();
-    expect($(PAIRING)).toBeNull();
-    expect($("[data-devices-empty]")).toBeNull();
-    expect(requests).toContain("GET /api/auth/sessions");
-    expect(requests.filter((request) => OFF.test(request))).toEqual([]);
-  });
-
-  it("shows a member no way to add a device and no route of the add flow, only their own device row", async () => {
-    scopes = ["client"];
-    sessions = [{ ...phone, id: "me", label: "Bob’s laptop" }];
-    await render(server(held()));
-    expect($(PAIRING)).toBeNull();
-    expect($("[data-add-panel], [data-add-back], [data-pair-blocked]")).toBeNull();
-    expect($("[data-device-row='session:s-phone']")).toBeNull();
-    expect($("[data-devices-page]")?.textContent ?? document.body.textContent).not.toMatch(/desktop app|Add your own server/i);
-    expect(requests.filter((request) => OFF.test(request))).toEqual([]);
-  });
-
-  it("shows an administrator the signed-in devices and no other way to add one, with no text that sends them elsewhere", async () => {
+  it("offers no control to add, pair or share, with no text that sends the person elsewhere, and asks no route that is off there", async () => {
     await render();
     expect($(PAIRING)).toBeNull();
-    expect($("[data-add-panel], [data-add-back], [data-pair-blocked]")).toBeNull();
+    expect($("[data-add-panel], [data-add-back], [data-pair-blocked], [data-devices-empty]")).toBeNull();
     expect(document.body.textContent).not.toMatch(/desktop app|Add your own server|Add a device/i);
-  });
-
-  it("removes a signed-in device, and says so though its group goes with it", async () => {
-    await render();
-    await click("[data-device-node='session:s-phone']");
-    await click("[data-device-details='session:s-phone'] [data-device-action=remove]");
-    expect(requests).toContain("DELETE /api/auth/sessions/s-phone");
-    expect($("[data-devices-notice]")?.textContent).toContain("Ada’s iPhone");
-  });
-
-  it("asks for the signed-in devices only of someone who may manage the server", async () => {
-    await render(server(held("connectors.manage")));
-    expect(requests).not.toContain("GET /api/auth/sessions");
-  });
-
-  it("lists them for a profile that manages the server without the admin scope", async () => {
-    scopes = ["client"];
-    await render();
-    expect($("[data-device-row='session:s-phone']")).not.toBeNull();
+    expect(requests.filter((request) => OFF.test(request))).toEqual([]);
   });
 
   it("leaves adding and pairing out of the search", () => {

@@ -1,4 +1,4 @@
-/** Device shape on Settings → Devices for a signed-in session (`GET /api/auth/sessions`). */
+/** Device shape of a signed-in session. */
 export type SessionDeviceKind = "phone" | "laptop" | "desktop";
 
 /** Client OS at pairing time; from the companion or cloud sign-in body when present. */

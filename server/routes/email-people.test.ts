@@ -35,7 +35,7 @@ function setup(box = true) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-people-"));
   dirs.push(dataDir);
   const people = createPersonEmail({ dataDir, available: () => box, active: () => true, service: FAKES });
-  const route = createEmailRoutes({ service: createEmailService({ dataDir, ...FAKES }), people });
+  const route = createEmailRoutes({ people });
   const call = async (auth: RequestAuth, method: string, path = "/api/email", body: unknown = {}) => {
     let answer: { status: number; body: Record<string, unknown> } | undefined;
     await route({

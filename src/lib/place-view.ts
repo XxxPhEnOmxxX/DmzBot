@@ -3,8 +3,8 @@ import { engineSignedOut } from "@/lib/failed-turn";
 import { browserAvailable, builtInBrowserEnabled, type FeatureFlagConfig } from "@/lib/feature-flags";
 import { askComputerPanelView } from "@/lib/computer-panel-focus";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { pageOnRemoteServer } from "@/lib/local-computer";
 import { useCan } from "@/lib/use-permission";
+import { shownPlace } from "@/lib/place";
 import type { Permission } from "../../shared/identity/permissions";
 import { openBotSettings } from "@/components/bot-panel/panel-link";
 import { openKeySettings } from "@/components/keys/key-focus";
@@ -32,11 +32,8 @@ export interface PlaceSeat {
   mode: "simple" | "advanced";
 }
 
-export function serverKind(config: Pick<ConfigStatus, "cloudHome"> | null | undefined, capabilities: DesktopCapabilities): ServerKind {
-  if (config?.cloudHome) return "my-cloud";
-  if (pageOnRemoteServer(capabilities)) return "remote";
-  const { platform } = capabilities.host;
-  return platform === "darwin" ? "mac" : platform === "win32" ? "pc" : "linux";
+export function serverKind(config: Pick<ConfigStatus, "cloudHome"> | null | undefined): ServerKind {
+  return config?.cloudHome ? "my-cloud" : "linux";
 }
 
 function engineFacts(instance: InstanceInfo | undefined, model: string | undefined): PlaceFacts["engine"] {
@@ -51,7 +48,7 @@ function engineFacts(instance: InstanceInfo | undefined, model: string | undefin
 }
 
 export function placeFacts(input: {
-  bot: Pick<Bot, "name" | "modelSelection" | "toolScope" | "cloudBackend">;
+  bot: Pick<Bot, "name" | "modelSelection" | "toolScope" | "cloudBackend" | "browser">;
   place: PlaceFacts["place"];
   seat: PlaceSeat;
   config: (FeatureFlagConfig & Pick<ConfigStatus, "box">) | null | undefined;
@@ -63,7 +60,7 @@ export function placeFacts(input: {
   const { bot, config, seat } = input;
   const instance = input.instances.find((candidate) => candidate.instanceId === bot.modelSelection.instanceId);
   return {
-    place: input.place,
+    place: shownPlace(input.place, bot, config),
     server: seat.server,
     bot: bot.name,
     plan: seat.plan,
@@ -103,10 +100,10 @@ export function placeHasIssue(view: PlaceView): boolean {
  * and Boat key, and the plan. The seat is an Admin's only where all of them are held. */
 const PLACE_ACTION_PERMISSIONS: readonly Permission[] = ["providers.manage", "bots.trust", "bots.manage", "server.manage", "usage.manage"];
 
-export function usePlaceSeat(config: Pick<ConfigStatus, "cloudHome"> | null | undefined, capabilities: DesktopCapabilities): PlaceSeat {
+export function usePlaceSeat(config: Pick<ConfigStatus, "cloudHome"> | null | undefined, _capabilities?: DesktopCapabilities): PlaceSeat {
   const holdsAll = useCan(...PLACE_ACTION_PERMISSIONS);
   const advanced = useAdvancedMode();
-  return { server: serverKind(config, capabilities), plan: false, role: holdsAll === true ? "admin" : "user", mode: advanced ? "advanced" : "simple" };
+  return { server: serverKind(config), plan: false, role: holdsAll === true ? "admin" : "user", mode: advanced ? "advanced" : "simple" };
 }
 
 export function openPlaceAction(
@@ -159,7 +156,6 @@ export const SIMPLE_PLACE_LABEL = {
   off: "vm.dest.off",
 } as const satisfies Record<string, LocaleKey>;
 
-export function worksOnSimpleLabel(computer: Bot["computer"], platform: DesktopCapabilities["host"]["platform"]): string {
-  if (computer === "local") return t(platform === "darwin" ? "computer.simple.dest.thisMac" : "computer.simple.dest.thisPc");
+export function worksOnSimpleLabel(computer: keyof typeof SIMPLE_PLACE_LABEL | undefined): string {
   return t(SIMPLE_PLACE_LABEL[computer ?? "auto"]);
 }

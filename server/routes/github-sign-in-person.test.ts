@@ -1,4 +1,4 @@
-// The GitHub sign-in routes in server mode (2026-12-17-21): each signed-in person reaches their own and nothing else, and
+// The GitHub sign-in routes (2026-12-17-21): each signed-in person reaches their own and nothing else, and
 // nothing is taken where the server cannot hold a person's credential.
 import { mkdtempSync, rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -25,7 +25,7 @@ async function call(auth: RequestAuth, method: string, path: string, available =
   const seen: Array<[string, string]> = [];
   const note = (action: string) => vi.fn(async (audience: string) => { seen.push([action, audience]); return { state: "signed-out" as const, download: false }; });
   const signIn: Pick<GithubSignIn, "status" | "start" | "cancel" | "saveToken" | "signOut"> = { status: note("status"), start: note("start"), cancel: note("cancel"), saveToken: note("token"), signOut: note("sign-out") };
-  const route = createGithubSignInRoutes({ signIn, team: true, available: () => available });
+  const route = createGithubSignInRoutes({ signIn, available: () => available });
   const answers: Array<{ status: number; body: { error?: string } }> = [];
   await route({
     req: { headers: { host: "127.0.0.1:8799" }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage, res: { setHeader: () => {} } as unknown as ServerResponse,
@@ -35,7 +35,7 @@ async function call(auth: RequestAuth, method: string, path: string, available =
   return { answer: answers[0]!, seen };
 }
 
-describe("GitHub sign-in routes in server mode", () => {
+describe("each person's GitHub sign-in routes", () => {
   it("reach the signed-in person's own sign-in, an administrator's included", async () => {
     for (const [auth, id] of [[ANA, "ana"], [ADMIN, "root"]] as const) {
       const { answer, seen } = await call(auth, "POST", "/api/github/sign-in/token");
@@ -64,7 +64,7 @@ describe("GitHub sign-in routes in server mode", () => {
     expect((await call(ANA, "POST", "/api/github/sign-in/sign-out", false)).seen).toEqual([["sign-out", personKeyOf("ana")]]);
   });
 
-  it("tells the screen it is the person's own, and when nothing can be connected here; local mode says neither", async () => {
+  it("tells the screen it is the person's own, and when nothing can be connected here", async () => {
     expect((await call(ANA, "GET", "/api/github/sign-in")).answer.body).toEqual({ state: "signed-out", download: false, personal: true });
     expect((await call(ANA, "GET", "/api/github/sign-in", false)).answer.body).toEqual({ state: "signed-out", download: false, personal: true, unavailable: true });
   });
@@ -72,9 +72,8 @@ describe("GitHub sign-in routes in server mode", () => {
   it("a member connecting theirs changes neither another person's sign-in nor the server's", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-github-route-"));
     try {
-      const vault = { githubToken: vi.fn((audience: string) => (audience === "owner" ? { token: "ghp_server_kept_from_before_0000000000", login: "root" } : null)), setGithubToken: vi.fn() };
-      const real = createGithubSignIn({ dataDir, team: true, vault, tools: {} as GhTools, fetchImpl: (async () => new Response(JSON.stringify({ login: "ana-fixture" }), { status: 200 })) as typeof fetch });
-      const route = createGithubSignInRoutes({ signIn: real, team: true });
+      const real = createGithubSignIn({ dataDir, tools: {} as GhTools, fetchImpl: (async () => new Response(JSON.stringify({ login: "ana-fixture" }), { status: 200 })) as typeof fetch });
+      const route = createGithubSignInRoutes({ signIn: real });
       await route({
         req: { headers: { host: "127.0.0.1:8799" }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage, res: { setHeader: () => {} } as unknown as ServerResponse,
         url: new URL("http://127.0.0.1:8799/api/github/sign-in/token"), path: "/api/github/sign-in/token", method: "POST", auth: ANA,
@@ -83,7 +82,6 @@ describe("GitHub sign-in routes in server mode", () => {
       expect(await real.token(personKeyOf("ana"))).toBe(PASTED);
       expect(await real.token(personKeyOf("root"))).toBeNull();
       expect(await real.token("owner")).toBeNull();
-      expect(vault.setGithubToken).not.toHaveBeenCalled();
     } finally {
       rmSync(dataDir, { recursive: true, force: true });
     }

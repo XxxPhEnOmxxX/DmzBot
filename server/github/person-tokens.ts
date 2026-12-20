@@ -5,12 +5,16 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
-import type { VaultStore } from "../vault-store.ts";
 
 const saved = z.object({ token: z.string().min(1), login: z.string().min(1) });
 
-/** The same shape the vault gives sign-in.ts. `folderOf` accepts only a person's own key. */
-export function personTokens(folderOf: (person: string) => string): Pick<VaultStore, "githubToken" | "setGithubToken"> {
+export interface PersonTokens {
+  githubToken(person: string): { token: string; login: string } | null;
+  setGithubToken(person: string, value: { token: string; login: string } | null): void;
+}
+
+/** `folderOf` accepts only a person's own key. */
+export function personTokens(folderOf: (person: string) => string): PersonTokens {
   const fileOf = (person: string) => join(folderOf(person), "token.json");
   return {
     githubToken(person) {

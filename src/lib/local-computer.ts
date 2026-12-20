@@ -13,50 +13,13 @@ export function instanceSupportsLocalComputer(
   return capabilities?.computerMcp === true;
 }
 
-export function pageOnRemoteServer(capabilities: DesktopCapabilities): boolean {
-  return capabilities.localComputer?.reasonCode === "remote-server";
+// A server has no computer of the person's own to offer; AccessSection still asks, until its own cleanup.
+export function localComputerSelectable(_input: { capabilities: DesktopCapabilities; providerSupportsLocal: boolean }): boolean {
+  return false;
 }
 
-export function localComputerSelectable({
-  capabilities,
-  providerSupportsLocal,
-}: {
-  capabilities: DesktopCapabilities;
-  providerSupportsLocal: boolean;
-}): boolean {
-  if (!providerSupportsLocal) return false;
-  if (capabilities.localComputer.available) return true;
-  if (pageOnRemoteServer(capabilities)) return false;
-  if (capabilities.localComputer.reasonCode === "macos-version-unsupported") return false;
-  return capabilities.host.platform === "darwin" || capabilities.host.platform === "win32";
-}
-
-/** Why a bot can't use this computer, in words for the person: what to do, never the parts underneath. */
-export function localComputerDisabledReason({
-  capabilities,
-  providerSupportsLocal,
-}: {
-  capabilities: DesktopCapabilities;
-  providerSupportsLocal: boolean;
-}): string | null {
-  if (!providerSupportsLocal) return t("computer.problem.localAiCannot");
-  if (capabilities.localComputer.available) return null;
-  if (pageOnRemoteServer(capabilities)) return t("computer.problem.lendRemoteServer");
-  if (capabilities.host.platform === "linux") {
-    if (capabilities.localComputer.reasonCode === "linux-wayland-seat-safety-blocked") {
-      return t(capabilities.localComputer.ubuntuDesktop === false
-        ? "computer.problem.localWaylandBlockedOther"
-        : "computer.problem.localWaylandBlocked");
-    }
-    if (capabilities.localComputer.reasonCode === "wayland-compositor-unsupported") return t("computer.problem.localWaylandDesktop");
-    if (capabilities.localComputer.reasonCode === "linux-hyprland-plugin-required") return t("computer.problem.localHyprlandPlugin");
-    if (!capabilities.localComputer.enabled) return t("computer.problem.localTurnOn");
-    return capabilities.localComputer.message ?? t("computer.problem.localNotReady");
-  }
-  if (capabilities.host.label === "Browser") return t("computer.problem.localNeedsApp");
-  if (capabilities.host.platform === "win32") return t("computer.problem.localWindows");
-  if (capabilities.localComputer.reasonCode === "macos-version-unsupported") return t("computer.problem.localMacTooOld");
-  return t("computer.problem.localMac");
+export function localComputerDisabledReason({ providerSupportsLocal }: { capabilities: DesktopCapabilities; providerSupportsLocal: boolean }): string | null {
+  return providerSupportsLocal ? null : t("computer.problem.localAiCannot");
 }
 
 export type BoatPanelAction =
@@ -68,7 +31,6 @@ export type BoatPanelAction =
   | "show-ready-boat"
   | "show-sleeping-boat"
   | "show-pending-boat"
-  | "local"
   | "unconfigured"
   | "auto-unavailable";
 
@@ -85,7 +47,6 @@ export function resolveBoatPanelAction({
   configured,
   boatState,
   canUseCloud,
-  autoLocal,
   teamComputer = false,
   busy = false,
 }: {
@@ -93,7 +54,6 @@ export function resolveBoatPanelAction({
   configured: boolean;
   boatState: string | null;
   canUseCloud: boolean;
-  autoLocal: boolean;
   teamComputer?: boolean;
   busy?: boolean;
 }): BoatPanelAction {
@@ -102,7 +62,7 @@ export function resolveBoatPanelAction({
 
   if (!configured) {
     if (explicitCloud) return "unconfigured";
-    return autoLocal ? "local" : "auto-unavailable";
+    return "auto-unavailable";
   }
   if (explicitCloud) {
     if (!canUseCloud) return "auto-unavailable";
@@ -115,7 +75,7 @@ export function resolveBoatPanelAction({
     if (SLEEPING_BOAT_STATES.has(boatState)) return "show-sleeping-boat";
     return "show-pending-boat";
   }
-  return autoLocal ? "local" : "auto-unavailable";
+  return "auto-unavailable";
 }
 
 export function busyBoatView(boatState: string | null, busy: boolean): {
@@ -166,18 +126,4 @@ export function persistedComputerSelectionMatches({
 }): boolean {
   return persistedBot.computer === computer
     && (persistedBot.cloudBackend ?? "box") === cloudBackend;
-}
-
-export function autoSelectsLocalComputer({
-  platform,
-  computer,
-  capabilitiesReady,
-  localSelectable,
-}: {
-  platform: DesktopCapabilities["host"]["platform"];
-  computer: Bot["computer"];
-  capabilitiesReady: boolean;
-  localSelectable: boolean;
-}): boolean {
-  return platform !== "linux" && computer !== "cloud" && capabilitiesReady && localSelectable;
 }

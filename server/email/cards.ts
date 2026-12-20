@@ -2,11 +2,8 @@
 // posted only in their own turn, on a bot they allow.
 import type { EmailConnectAnswer, EmailConnectRequest, EmailOutgoingAnswer, EmailOutgoingFields } from "../../shared/email.ts";
 import type { PersonEmail } from "./people.ts";
-import type { EmailService } from "./service.ts";
 
 export interface CardMailboxDeps {
-  /** No longer read; server/index.ts still passes it and drops it with its own change. */
-  service?: EmailService;
   people: PersonEmail;
   /** The person a conversation is private to, or null. */
   keeper(threadId: string): string | null | undefined;
@@ -14,8 +11,6 @@ export interface CardMailboxDeps {
   turnPerson(threadId: string, botId: string): string | null;
   /** The address a person signs in with, to fill the card in. */
   addressOf(person: string): string | undefined;
-  /** No longer read; server/index.ts still passes it and drops it with its own change. */
-  profileAddress?(): string | undefined;
 }
 
 const NOT_YOURS = "Each person connects their own mailbox here, in their own private chat with a bot they allow (Apps, My connections). No card was shown.";

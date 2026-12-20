@@ -350,7 +350,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/page-files/*"),
   need("server.manage", "/api/owner-page-files/*"),
   need("server.manage", "/api/local-app-files/*"),
-  need("server.manage", "/api/github/*"),
   need("server.manage", "/api/vault/*"),
   need("server.manage", "/api/skill-burgers/*"),
   need("server.manage", "/api/skill-burger-draft"),
@@ -365,7 +364,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // Whoever created a room deletes it (2026-12-17-10).
   { ...row(["DELETE"], "/api/groups/:id", "server.manage"), ownerToo: true },
   need("server.manage", "/api/tts/*"),
-  need("server.manage", "/api/auth/sessions/*"),
   need("server.manage", "/api/files", ["GET", "PUT", "PATCH", "DELETE"]),
   need("server.manage", "/api/me/*"),
   // A bot's own setup, which its owner makes too (2026-12-17-09).
@@ -413,7 +411,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/auth/email/*", "the old code sign-in is local mode"),
   off("/api/auth/member-code", "the old code sign-in is local mode"),
   off("/api/auth/cli-login/*", "the pairing of a command line is local mode"),
-  off("/api/browser/extension-link/*", "the Chrome extension's link rides on its pairing"),
   off("/api/cloud/*", "no route here: the server names the DmzBot service's own /api/cloud calls (pages token, community submissions)"),
   off("/api/shared-computers/*", "local mode: computers lent to a place of the person's own, 2026-12-14-26"),
   off("/api/boat/*", "cloud desktops: signing in to the person's own Boat account (boat-sign-in-host.ts)"),

@@ -135,13 +135,6 @@ describe("PATCH /api/bots/:id who sees the bot", () => {
     expect(store.bot(bot.id)!.access).toBeUndefined();
   });
 
-  it("in local mode keeps addresses and writes no levels", async () => {
-    const { store, bot, patch } = fixture();
-    expect((await patch(bot.id, { visibility: { people: ["ana@acme.test"] } })).status).toBe(200);
-    expect(store.bot(bot.id)).toMatchObject({ visibility: { people: ["ana@acme.test"] } });
-    expect(store.bot(bot.id)!.access).toBeUndefined();
-    expect((await patch(bot.id, { visibility: { people: [ANA] } })).status).toBe(400);
-  });
 });
 
 describe("PATCH /api/bots/:id memory model", () => {

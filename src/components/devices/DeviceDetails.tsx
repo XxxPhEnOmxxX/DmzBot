@@ -18,11 +18,8 @@ export function actionLabel(action: DeviceAction): string {
     case "copy-address": return t("servers.copyAddress");
     case "copy-update": return t("devicesPage.action.howToUpdate");
     case "manage": return t("devicesPage.action.manage");
-    case "turn-on-way": return t("devicesPage.action.turnOnWay");
     case "reconnect": return t("serverSetup.reconnect");
     case "uninstall": return t("serverSetup.uninstall");
-    case "remove":
-      return t("remote.devices.removeShort");
   }
 }
 
@@ -43,13 +40,13 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 
 export function ActionButton({ device, action, onAction, main = false }: { device: Device; action: DeviceAction; onAction: (device: Device, action: DeviceAction) => void; main?: boolean }) {
   return (
-    <button type="button" data-device-action={action.type} data-danger={action.type === "remove" ? "" : undefined} onClick={() => onAction(device, action)}
+    <button type="button" data-device-action={action.type} onClick={() => onAction(device, action)}
       aria-label={`${actionLabel(action)}: ${device.name}`}
-      className={action.type === "remove" ? "ui-button ms-auto shrink-0 text-danger!" : main ? "ui-button ui-button-primary shrink-0" : "ui-button shrink-0"}>{actionLabel(action)}</button>
+      className={main ? "ui-button ui-button-primary shrink-0" : "ui-button shrink-0"}>{actionLabel(action)}</button>
   );
 }
 
-/** "Over the internet", then the sign-in this computer also holds for it, with the quiet way to end it and what that does. */
+/** The ways it reaches this place. */
 function ConnectedBy({ device }: { device: Device }) {
   return (
     <Detail label={t("devicesPage.detail.connectedBy")}>
@@ -57,17 +54,11 @@ function ConnectedBy({ device }: { device: Device }) {
     </Detail>
   );
 }
-type RemoveAction = Extract<DeviceAction, { type: "remove" }>;
-const removesOf = (device: Device) => device.actions.filter((action): action is RemoveAction => action.type === "remove");
-
-/** What it needs first, then the harmless actions, then one Remove (a phone's takes its pairing and its app). */
-function orderActions(device: Device): { lead: DeviceAction[]; remove: RemoveAction | undefined } {
+/** What it needs first, then the other actions. */
+function orderActions(device: Device): DeviceAction[] {
   const need = needOf(device);
-  const rest = device.actions.filter((action) => action.type !== "remove" && action !== need);
-  return { lead: [...(need ? [need] : []), ...rest], remove: removesOf(device)[0] };
+  return [...(need ? [need] : []), ...device.actions.filter((action) => action !== need)];
 }
-
-const actionKey = (action: DeviceAction) => `${action.type}:${"source" in action ? action.source.id : ""}`;
 
 /** The bots that work on it by face and name; with none, what bots can do with it. */
 function BotsDetail({ device }: { device: Device }) {
@@ -89,8 +80,7 @@ export function DeviceDetails({ device, onAction, onRemoved, now }: {
 }) {
   const need = needOf(device);
   const update = device.actions.find((action) => action.type === "copy-update");
-  const { lead, remove } = orderActions(device);
-  const actions = lead.filter((action) => action.type !== "copy-update");
+  const actions = orderActions(device).filter((action) => action.type !== "copy-update");
   const vps = vpsOf(device);
   return (
     <div className="flex flex-col gap-4">
@@ -100,8 +90,6 @@ export function DeviceDetails({ device, onAction, onRemoved, now }: {
         {device.address && <Detail label={t("devicesPage.detail.address")}><span className="select-text break-all font-mono text-[12px]">{device.address}</span></Detail>}
         {device.version && <Detail label={t("devicesPage.detail.version")}>{device.version}</Detail>}
         {device.lastSeen && device.status !== "online" && <Detail label={t("devicesPage.detail.lastSeen")}>{lastSeen(device.lastSeen, now)}</Detail>}
-        {device.access && <Detail label={t("devicesPage.detail.access")}>{t(device.access === "full" ? "remote.serverPairing.scope.admin" : "remote.serverPairing.scope.client")}</Detail>}
-        {device.email && <Detail label={t("devicesPage.detail.email")}><span className="select-text">{device.email}</span></Detail>}
         <Detail label={t("devicesPage.detail.bots")}><BotsDetail device={device} /></Detail>
       </dl>
       {device.note === "unreachable" && <p data-device-unreachable="" className="text-[13px] leading-[18px] text-ink-secondary">{t("devicesPage.detail.unreachableLine", { name: device.name })}</p>}
@@ -116,9 +104,8 @@ export function DeviceDetails({ device, onAction, onRemoved, now }: {
       })()}
       {device.usesThisComputer && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("servers.share.on", { name: device.name })}</p>}
       {vps && <div data-device-ssh-editor=""><VpsServerEditor serverId={vps} onRemoved={onRemoved} /></div>}
-      {(actions.length > 0 || remove) && <div data-device-actions="" className="flex flex-wrap items-center gap-2">
-          {actions.map((action) => <ActionButton key={actionKey(action)} device={device} action={action} main={action === need} onAction={onAction} />)}
-          {remove && <ActionButton device={device} action={remove} onAction={onAction} />}
+      {actions.length > 0 && <div data-device-actions="" className="flex flex-wrap items-center gap-2">
+          {actions.map((action) => <ActionButton key={action.type} device={device} action={action} main={action === need} onAction={onAction} />)}
         </div>}
     </div>
   );

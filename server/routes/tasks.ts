@@ -311,12 +311,12 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         if (!profile) return json(res, 404, { error: "no such bot" });
         if (profile.approvalGrant) return json(res, 409, { error: "the bot's approval mode is still being confirmed" });
         const nextMode = approvalModeFor({ ...profile, approvalGrant: undefined });
-        // Custom never travels over the bot-reachable HTTP surface; only the desktop's private channel copies it.
+        // Custom never travels over the bot-reachable HTTP surface; only a person with bots.trust copies it.
         if (nextMode === "custom" && !mayMoveCustom(auth)) {
-          return json(res, 403, { error: "Refresh Custom access from the packaged desktop app" });
+          return json(res, 403, { error: "Needs a person allowed to change bots' trust." });
         }
         if (approvalModeFor(current) === "custom" && !mayMoveCustom(auth)) {
-          return json(res, 403, { error: "Leaving Custom approval requires the packaged desktop app" });
+          return json(res, 403, { error: "Needs a person allowed to change bots' trust." });
         }
         if (!supportsApprovalMode(current.modelSelection, nextMode)) {
           return json(res, 400, { error: "This provider does not support the selected approval level" });
@@ -386,9 +386,9 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         if (body.autoApprove !== undefined && typeof body.autoApprove !== "boolean") return json(res, 400, { error: "autoApprove must be a boolean" });
         const mode: unknown = body.approvalMode ?? (body.autoApprove ? "auto" : "ask");
         if (!isApprovalMode(mode)) return json(res, 400, { error: "approvalMode must be ask, edits, auto, full, or custom" });
-        // A thread PATCH cannot manufacture Custom: it needs the trusted desktop transition.
-        if (mode === "custom" && !mayMoveCustom(auth)) return json(res, 403, { error: "Custom access requires trusted desktop confirmation" });
-        if (approvalModeFor(current) === "custom" && !mayMoveCustom(auth)) return json(res, 403, { error: "Leaving Custom approval requires confirmation in the packaged desktop app" });
+        // A thread PATCH cannot manufacture Custom: it needs a person with bots.trust.
+        if (mode === "custom" && !mayMoveCustom(auth)) return json(res, 403, { error: "Needs a person allowed to change bots' trust." });
+        if (approvalModeFor(current) === "custom" && !mayMoveCustom(auth)) return json(res, 403, { error: "Needs a person allowed to change bots' trust." });
         if (!supportsApprovalMode(patch.modelSelection ?? current.modelSelection, mode)) {
           return json(res, 400, { error: "This provider does not support the selected approval level" });
         }

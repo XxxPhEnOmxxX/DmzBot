@@ -51,7 +51,7 @@ describe("who a routine on a shared bot is shown to", () => {
 describe("which routines a bot's turn knows of on a server", () => {
   const private_: Record<string, string> = { "bia-chat": "bia", "carla-chat": "carla", "boss-chat": "boss" };
   const team = createTeamRoutines({
-    team: false, perPerson: true, privateTo: (threadId: string) => private_[threadId] ?? null, managesBots: (person: string) => person === "boss",
+    team: false, privateTo: (threadId: string) => private_[threadId] ?? null, managesBots: (person: string) => person === "boss",
     task: () => undefined, routines: () => null, authors: null,
   } as never);
   const known = (routine: object) => ["bia-chat", "carla-chat", "boss-chat", "hall"].filter((threadId) => team.inTurn(routine as never, threadId));

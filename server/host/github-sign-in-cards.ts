@@ -13,7 +13,6 @@ import { serverLine } from "../server-lines.ts";
 
 /** The card's slug: never an app's, so nothing that settles an app's connect cards touches it. */
 export const GITHUB_CARD_SLUG = "github-sign-in";
-const OWNER = "owner";
 /** After a card is shown or set aside, no other is shown to that person for this long, in any chat. */
 export const GITHUB_CARD_COOLDOWN_MS = 60 * 60_000;
 /** owner/repo as GitHub allows it: the text is the bot's, so nothing else reaches the card. */
@@ -30,8 +29,8 @@ export interface GithubSignInFailure {
 
 export type GithubCardRaised =
   | { posted: true; messageId: string }
-  /** signed-in: the failure was not for want of a sign-in. signing-in: the person is already at it. no-person: a Team
-   * Cloud chat that is not one member's alone. open: this chat already shows one, which stays. */
+  /** signed-in: the failure was not for want of a sign-in. signing-in: the person is already at it. no-person: a chat
+   * that is not one person's alone. open: this chat already shows one, which stays. */
   | { posted: false; reason: "invalid-repo" | "invalid-operation" | "no-person" | "cooldown" | "signed-in" | "signing-in" | "open"; messageId?: string };
 
 interface CardStore {
@@ -43,9 +42,7 @@ interface CardStore {
 export interface GithubSignInCardDeps {
   store: CardStore;
   signIn: Pick<GithubSignIn, "status" | "reportAuthFailure">;
-  /** A Team Cloud: each member signs in for themselves. */
-  team: boolean;
-  /** On a Team Cloud, the member a chat's turns act for, in their own private chat; null anywhere else. */
+  /** The person a chat's turns act for, in their own private chat; null anywhere else. */
   turnPerson(threadId: string, generation?: string): string | null;
   language(threadId: string): string | undefined;
   threadVisible(auth: RequestAuth, threadId: string): boolean;
@@ -69,9 +66,8 @@ export function createGithubSignInCards(deps: GithubSignInCardDeps) {
   const now = deps.now ?? Date.now;
   /** When each person was last shown a card, or set one aside. */
   const lastShown = new Map<string, number>();
-  const audienceOf = (threadId: string, generation?: string): string | null => (deps.team ? deps.turnPerson(threadId, generation) : OWNER);
   /** Whose sign-in a card asks for: the person it was raised for, never whoever the chat's turns act for now. */
-  const cardAudience = (card: GithubCard): string | null => (deps.team ? card.connector.person ?? null : OWNER);
+  const cardAudience = (card: GithubCard): string | null => card.connector.person ?? null;
   const open = (threadId: string, botId: string | undefined) => store.messagesFor(threadId).find((message): message is GithubCard =>
     isGithubSignInCard(message) && (message.from?.botId ?? null) === (botId ?? null)
     && !message.connector.dismissed && !message.connector.stopped && message.connector.status !== "connected");
@@ -82,7 +78,7 @@ export function createGithubSignInCards(deps: GithubSignInCardDeps) {
     async raise(at: { bot: { id: string; name: string }; threadId: string; generation?: string; from?: Message["from"] }, failure: GithubSignInFailure): Promise<GithubCardRaised> {
       if (!Object.hasOwn(LINE, failure.operation)) return { posted: false, reason: "invalid-operation" };
       if (typeof failure.repo !== "string" || !REPO.test(failure.repo)) return { posted: false, reason: "invalid-repo" };
-      const audience = audienceOf(at.threadId, at.generation);
+      const audience = deps.turnPerson(at.threadId, at.generation);
       if (!audience) return { posted: false, reason: "no-person" };
       if (failure.refused) deps.signIn.reportAuthFailure(audience);
       const shown = open(at.threadId, at.from?.botId);
@@ -102,15 +98,15 @@ export function createGithubSignInCards(deps: GithubSignInCardDeps) {
         ...(at.from ? { from: at.from } : {}),
         connector: {
           source: "github", slug: GITHUB_CARD_SLUG, label: "GitHub", status: "required", resumeKey: `github-${randomUUID()}`,
-          ...(deps.team ? { person: audience } : {}),
+          person: audience,
           description: serverLine(language, "server.github.card.description", { bot: at.bot.name }),
         },
       });
       return { posted: true, messageId: message.id };
     },
 
-    /** The connector-card routes for this card. Its own person only: on a Team Cloud another member's sign-in is never
-     * read or reported here. */
+    /** The connector-card routes for this card. Its own person only: another person's sign-in is never read or reported
+     * here. */
     async route(action: string, method: string, at: { auth: RequestAuth; threadId: string; message: Message }): Promise<Reply> {
       const card = at.message;
       if (!isGithubSignInCard(card) || !deps.threadVisible(at.auth, at.threadId)) return { status: 404, body: { error: "no such connection request" } };
@@ -125,7 +121,7 @@ export function createGithubSignInCards(deps: GithubSignInCardDeps) {
       if (action === "resume" && method === "POST") return { status: 409, body: { error: "nothing waits on this card" } };
       if (action !== "status" || method !== "GET") return { status: 405, body: { error: "method not allowed" } };
       const audience = cardAudience(card);
-      if (!audience || githubAudience(at.auth, deps.team) !== audience) return { status: 403, body: { error: "This GitHub sign-in is someone else's." } };
+      if (!audience || githubAudience(at.auth) !== audience) return { status: 403, body: { error: "This GitHub sign-in is someone else's." } };
       const signIn = await deps.signIn.status(audience);
       const connected = signIn.state === "signed-in";
       if (connected && card.connector.status !== "connected") {

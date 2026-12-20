@@ -3,7 +3,7 @@
 // owner-only setting is only explained.
 import { randomUUID } from "node:crypto";
 
-import { isSettingsCardId, SETTINGS_CARD_IDS, type AppSettingRequest, type SettingsCardId } from "../../shared/app-settings.ts";
+import { isSettingsCardId, SETTINGS_CARD_IDS, type AppSettingRequest } from "../../shared/app-settings.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
@@ -11,7 +11,7 @@ import type { ServerTurn, ServerTurnRefusal } from "../host/server-turn.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { ThemeTool } from "../themes/tool.ts";
-import { cardElsewhere, cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
+import { cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
 import { settingsAs, type SettingsAs } from "./owner-scope.ts";
 import { OWNER_SETTINGS, SELF_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
 import type { TakenPicture } from "./picture-file.ts";
@@ -89,8 +89,6 @@ export interface AppSettingsDeps {
   themes?: ThemeTool;
   /** For a setting that takes a picture file: stores the file the bot names, or says why not. */
   pictures?: { take(turn: Turn, path: string): Promise<TakenPicture>; discard(avatarUrl: string): void };
-  /** Settings cards: whether a card's control exists on this server's own computer, and whether its setting is known to be on (null when the server cannot tell). Absent: no cards here. */
-  cards?: { here(id: SettingsCardId): boolean; on(id: SettingsCardId): true | null };
   /** about (this version's docs and the built-in guide) and doctor (a read-only setup check). Absent: neither here. */
   selfHelp?: { about(topic?: string, settings?: readonly string[]): string; doctor(turn: Turn): Promise<string> };
 }
@@ -268,12 +266,11 @@ export function createAppSettings(deps: AppSettingsDeps) {
       const refused = notOwner === "shared" ? "Bots can't show settings cards on this server." : "A settings card shows only in the owner's own conversation, when they asked.";
       return refuse(403, `${refused} Nothing was shown. ${whyNotOwners(notOwner, "Settings")}`);
     }
-    if (!deps.cards?.here(body.card)) return reply(200, { text: cardElsewhere(card) });
     if (deps.connectorThread(bot.id, turn.threadId)?.group) return reply(200, { text: cardNotInRoom(card) });
     const budget = spendWrite(turn);
     if (budget) return refuse(429, budget);
     store.appendMessage(turn.threadId, { role: "bot", kind: "text", text: card.text, settingsCard: { id: body.card } });
-    return reply(200, { text: cardShownStatus(card, deps.cards.on(body.card)) });
+    return reply(200, { text: cardShownStatus(card) });
   }
 
   /** What the app itself says about a topic: each matching setting's help and where it is, then matching places. */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Mic, MicOff, PhoneOff, RotateCcw, Settings, X } from "lucide-react";
+import { Mic, MicOff, PhoneOff, RotateCcw, Settings, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -128,9 +128,7 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
   const frame = "pointer-events-auto mx-5 mb-2 flex items-center rounded-xl border bg-panel px-3 py-2 text-[13px] text-ink";
 
   if (view.kind === "notice") {
-    const action = view.action === "open-in-browser"
-      ? { label: t("call.live.openInBrowser"), Icon: ExternalLink }
-      : view.action === "retry" ? { label: t("call.live.tryAgain"), Icon: RotateCcw } : null;
+    const action = view.action === "retry" ? { label: t("call.live.tryAgain"), Icon: RotateCcw } : null;
     return (
       <div role="status" className={cn(frame, "gap-2 border-hairline/60")}>
         <span className="min-w-0 flex-1 truncate" title={view.text}>{view.text}</span>

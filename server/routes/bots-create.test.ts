@@ -25,7 +25,7 @@ beforeEach(() => {
 
 function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"]; cfg?: Partial<AppConfig>; serverPeople?: BotCreateRouteDeps["serverPeople"] } = {}) {
   const store = new Store(() => sonnet);
-  if (options.serverPeople) store.newBotSharing = privateUntilShared;
+  store.newBotSharing = privateUntilShared;
   const asked: ModelSelection[] = [];
   const deps = {
     store,
@@ -42,7 +42,7 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
     checkedModelSelection: (raw: unknown) => ({ ok: true, selection: raw as ModelSelection }),
     cloudOwnerSession: () => false,
     wireBot: (record: BotRecord) => record as unknown as WireBot,
-    serverPeople: options.serverPeople ?? null,
+    serverPeople: options.serverPeople ?? { isActive: () => true },
     ...(options.newBotComputer ? { newBotComputer: (selection: ModelSelection) => { asked.push(selection); return options.newBotComputer!(selection); } } : {}),
   } as unknown as BotCreateRouteDeps;
   const handler = createBotCreateRoutes(deps);
@@ -113,14 +113,6 @@ describe("who makes a bot on a server", () => {
     for (const people of [["ana@acme.test"], [GONE]]) expect((await fx.post({ name: "Nobody", visibility: { people } }, mia)).status).toBe(400);
   });
 
-  it("local mode is as it was: everyone's bot, nobody's name on it, and no bot from a client session", async () => {
-    const fx = fixture();
-    const bot = await fx.create({ name: "Ada" });
-    expect([bot.createdBy, bot.access, bot.visibility]).toEqual([undefined, undefined, undefined]);
-    expect((await fx.create({ name: "Bea", visibility: { people: ["ana@acme.test"] } })).visibility).toEqual({ people: ["ana@acme.test"] });
-    const client = { kind: "session", via: "cookie", session: { id: "s1", email: "ana@acme.test" } } as unknown as RequestAuth;
-    expect((await fx.post({ name: "Cy" }, client)).status).toBe(403);
-  });
 });
 
 describe("where a new bot works", () => {

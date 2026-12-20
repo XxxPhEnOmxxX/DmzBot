@@ -21,7 +21,7 @@ const ADA = personKey({ id: "", email: "ada@example.com" });
 const SIGNED_OUT: GithubSignInStatus = { state: "signed-out", download: false };
 const SIGNED_IN: GithubSignInStatus = { state: "signed-in", login: "octo", source: "dmzbot", scopes: ["repo"], checkedAt: 1 };
 
-function setup(options: { team?: boolean; status?: GithubSignInStatus; person?: string | null } = {}) {
+function setup(options: { status?: GithubSignInStatus; person?: string | null } = {}) {
   const messages: Message[] = [];
   let status = options.status ?? SIGNED_OUT;
   const asked: string[] = [];
@@ -38,7 +38,6 @@ function setup(options: { team?: boolean; status?: GithubSignInStatus; person?: 
   const make = (turnPerson: () => string | null) => createGithubSignInCards({
     store, now: () => clock.at,
     signIn: { status: vi.fn(async (audience: string) => { asked.push(audience); return status; }), reportAuthFailure: (audience) => { reported.push(String(audience)); } },
-    team: options.team ?? false,
     turnPerson,
     language: () => undefined,
     threadVisible: () => true,
@@ -64,13 +63,13 @@ describe("the Connect GitHub card in a chat", () => {
     const { cards, messages, asked, clock } = setup();
     const raised = await cards.raise(chief, { operation: "push", repo: "acme/site" });
     expect(raised).toEqual({ posted: true, messageId: "m1" });
-    expect(asked).toEqual(["owner"]);
+    expect(asked).toEqual([ADA]);
     const card = messages[0]!;
     expect(isGithubSignInCard(card)).toBe(true);
     expect(card).toMatchObject({ role: "bot", kind: "connector", text: "Chief couldn't push to acme/site: GitHub isn't connected.", from: chief.from });
     expect(card.connector).toMatchObject({ source: "github", slug: GITHUB_CARD_SLUG, label: "GitHub", status: "required" });
     expect(card.connector!.resumeKey).toMatch(/^github-[\w-]{8,}$/);
-    expect(card.connector!.person).toBeUndefined();
+    expect(card.connector!.person).toBe(ADA);
     clock.at += 61 * 60_000;
     await cards.raise({ ...chief, threadId: "t2", from: undefined }, { operation: "clone", repo: "acme/other.repo" });
     expect(messages[1]!.text).toBe("Chief couldn't clone acme/other.repo: GitHub isn't connected.");
@@ -88,7 +87,7 @@ describe("the Connect GitHub card in a chat", () => {
   it("asks GitHub again first when GitHub refused the saved sign-in, and then shows it for a sign-in that stopped working", async () => {
     const { cards, reported, messages } = setup({ status: { state: "invalid", login: "octo", source: "dmzbot", reason: "revoked" } });
     await cards.raise(chief, { operation: "push", repo: "acme/site", refused: true });
-    expect(reported).toEqual(["owner"]);
+    expect(reported).toEqual([ADA]);
     expect(messages).toHaveLength(1);
   });
 
@@ -114,11 +113,11 @@ describe("the Connect GitHub card in a chat", () => {
     expect((await cards.raise({ ...chief, threadId: "t9" }, { operation: "push", repo: "acme/site" })).posted).toBe(true);
   });
 
-  it("on a Team Cloud the hour is each person's own", async () => {
+  it("counts the hour for each person on their own", async () => {
     let person = ADA;
-    const { cards, messages } = setup({ team: true });
+    const { cards, messages } = setup();
     const other = createGithubSignInCards({ store: { messagesFor: () => [], appendMessage: (_t, m) => ({ ...m, id: "x", at: 1 }) as Message, patchMessage: () => {} },
-      signIn: { status: async () => SIGNED_OUT, reportAuthFailure: () => {} }, team: true, turnPerson: () => person, language: () => undefined,
+      signIn: { status: async () => SIGNED_OUT, reportAuthFailure: () => {} }, turnPerson: () => person, language: () => undefined,
       threadVisible: () => true, resume: () => {}, release: () => {} });
     expect((await other.raise(chief, { operation: "push", repo: "acme/site" })).posted).toBe(true);
     person = personKey({ id: "", email: "bo@example.com" });
@@ -136,8 +135,8 @@ describe("the Connect GitHub card in a chat", () => {
     expect(messages).toEqual([]);
   });
 
-  it("on a Team Cloud keeps whose card it is, so its member can still settle it after a restart", async () => {
-    const { cards, restarted, messages, set, resumed } = setup({ team: true });
+  it("keeps whose card it is, so its member can still settle it after a restart", async () => {
+    const { cards, restarted, messages, set, resumed } = setup();
     await cards.raise(chief, { operation: "push", repo: "acme/site" });
     expect(messages[0]!.connector!.person).toBe(ADA);
     const after = restarted();
@@ -157,18 +156,18 @@ describe("the Connect GitHub card in a chat", () => {
     expect(messages).toEqual([]);
   });
 
-  it("on a Team Cloud is the chat's own member's, and shows nothing in a chat that isn't one person's", async () => {
-    const mine = setup({ team: true });
+  it("is the chat's own member's, and shows nothing in a chat that isn't one person's", async () => {
+    const mine = setup();
     await mine.cards.raise(chief, { operation: "push", repo: "acme/site" });
     expect(mine.asked).toEqual([ADA]);
-    const room = setup({ team: true, person: null });
+    const room = setup({ person: null });
     expect(await room.cards.raise(chief, { operation: "push", repo: "acme/site" })).toEqual({ posted: false, reason: "no-person" });
     expect(room.asked).toEqual([]);
     expect(room.messages).toEqual([]);
   });
 
   it("settles when GitHub is connected, for its own person only; refuses an app authorize; can be set aside", async () => {
-    const { cards, messages, set, resumed, released } = setup({ team: true });
+    const { cards, messages, set, resumed, released } = setup();
     await cards.raise(chief, { operation: "push", repo: "acme/site" });
     const at = (auth: RequestAuth) => ({ auth, threadId: "t1", message: messages[0]! });
     expect((await cards.route("authorize", "POST", at(member("ada@example.com")))).status).toBe(409);
@@ -186,10 +185,6 @@ describe("the Connect GitHub card in a chat", () => {
     expect((await cards.route("dismiss", "POST", at(member("ada@example.com")))).status).toBe(200);
     expect(messages[0]!.connector!.dismissed).toBe(true);
     expect(released).toEqual(["t1 m1"]);
-
-    const solo = setup();
-    await solo.cards.raise(chief, { operation: "push", repo: "acme/site" });
-    expect((await solo.cards.route("status", "GET", { auth: OWNER, threadId: "t1", message: solo.messages[0]! })).status).toBe(200);
   });
 
   it("raises through the one exported call once the server provides the cards, and nothing before", async () => {

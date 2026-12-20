@@ -23,7 +23,6 @@ describe("the owner's delete of their own bot", () => {
     const ana = session("ana@example.test"), bia = session("bia@example.test");
     const owner = personKey((ana as { session: SessionRecord }).session);
     const refusal = createBotDeleteRefusal({
-      perPerson: true,
       store: () => ({ bot: () => ({ id: botId, threadId: "t-own", createdBy: owner }), tasks: () => [], groups: [], messagesFor: () => [] }) as never,
       audienceOf: () => memberAudience(owner),
       roomViewers: () => [],

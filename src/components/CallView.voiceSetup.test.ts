@@ -11,7 +11,7 @@ const fixture = vi.hoisted(() => ({
   own: 0,
   onCall: null as string | null,
   dictation: { available: true } as Record<string, unknown>,
-  config: { tts: { configured: false } } as Record<string, unknown> | null,
+  config: { tts: { configured: false }, hearing: true } as Record<string, unknown> | null,
   bots: [] as unknown[],
   dispatch: vi.fn(),
   startCall: vi.fn(),
@@ -118,7 +118,7 @@ beforeEach(() => {
   fixture.own = 0;
   fixture.onCall = null;
   fixture.dictation = { available: true };
-  fixture.config = { tts: { configured: false } };
+  fixture.config = { tts: { configured: false }, hearing: true };
   fixture.bots = [pepper, basil];
   fixture.dispatch.mockClear();
   fixture.startCall.mockClear();
@@ -169,7 +169,7 @@ describe("setting up a voice from the call button", () => {
   it("tells the pop-up when a voice is ready, and starts the call the way the button does", () => {
     openVoiceSetup();
     expect(fixture.dialog!.ready).toBe(false);
-    fixture.config = { tts: { configured: true, ready: true } };
+    fixture.config = { tts: { configured: true, ready: true }, hearing: true };
     const ready = render();
     expect(ready.html).toContain('data-voice-setup-stub="pepper"');
     expect(fixture.dialog!.ready).toBe(true);
@@ -189,7 +189,7 @@ describe("setting up a voice from the call button", () => {
       requireExplicitVoices: true,
       onStart: () => fixture.track("group_call_started", { memberCount: 2 }),
     };
-    fixture.config = { tts: { configured: true, ready: true } };
+    fixture.config = { tts: { configured: true, ready: true }, hearing: true };
     const opened = openVoiceSetup(room);
     expect(String(find(opened, "data-call-button").props.className).split(" ")).toContain("size-9");
     expect(fixture.dialog).toMatchObject({ bot: pepper, callName: "Standup", ready: false });

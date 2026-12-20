@@ -33,7 +33,7 @@ afterEach(() => { page?.close(); page = null; });
 function setup() {
   const store = new VaultStore({ dataDir: mkdtempSync(join(tmpdir(), "dmz-fill-person-")) });
   const logins = new BotLogins(store, onePassword, () => [bot]);
-  const readers = createVaultReaders({ team: true, audienceOf: (threadId) => THREADS[threadId]!.audience, personOf: () => "", actorOf: (threadId) => THREADS[threadId]!.actor });
+  const readers = createVaultReaders({ audienceOf: (threadId) => THREADS[threadId]!.audience, personOf: () => "", actorOf: (threadId) => THREADS[threadId]!.actor });
   const save = (username: string, password: string, person?: string) => store.create({ ...loginPlace("bank.test"), username, password, source: person ? "card" : "settings", bots: ["b1"], ...(person ? { person } : {}) });
   const fill = async (threadId: string, username?: string) => {
     page?.close();

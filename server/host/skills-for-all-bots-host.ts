@@ -23,7 +23,7 @@ import { parseSkillManageReferences } from "../skill-request-card.ts";
 import { listSkills, preparedLearnedSkill, STAGED_GIST_MAX, STAGED_SKILL_FILE_MAX_BYTES } from "../skills.ts";
 import { ownedSkillRefusal } from "../skills-owner-view.ts";
 import { isOwnedSkill } from "../skills-owned.ts";
-import { allBotsPerPerson, allBotsScopeOfBot, allBotsScopeOfPerson, allBotsUnavailable, NOT_YOUR_BOTS, SHARED_WITHOUT_TEAM, SKILLS_FOR_ALL_BOTS_DIR } from "../skills-for-all-bots.ts";
+import { allBotsScopeOfBot, allBotsScopeOfPerson, allBotsUnavailable, NOT_YOUR_BOTS, SHARED_WITHOUT_TEAM, SKILLS_FOR_ALL_BOTS_DIR } from "../skills-for-all-bots.ts";
 import { copyDigest, ownCopy, putOnAllBots, removeFromAllBots, restoreSwitches, sharedCopy, type SkillCopy } from "../skills-for-all-bots-ops.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 
@@ -136,7 +136,7 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
   const offLine = (language: string | undefined, ids: readonly string[] | undefined) =>
     ids?.length ? `\n\n${serverLine(language, "server.allBotsSkill.offBody", { names: botNames(ids).join(", ") })}` : "";
   /** The record is still of the person this bot belongs to. */
-  const stillTheirs = (record: SkillRecord, botId: string) => !allBotsPerPerson() || allBotsScopeOfBot(store.bot(botId)) === record.scope;
+  const stillTheirs = (record: SkillRecord, botId: string) => allBotsScopeOfBot(store.bot(botId)) === record.scope;
 
   /** Applies a recorded change through `botId`; what Undo needs goes back into the record. */
   function apply(record: SkillRecord, botId: string): { ok: true; record: SkillRecord; kept: string[]; failed: string[]; off?: string[] } | { error: string } {
@@ -175,13 +175,13 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
   /** Null when the call is about the bot's own skill; then the usual paths take it. */
   async function stage(from: BotRecord, threadId: string, received: Record<string, unknown>, direct: () => DirectApply | null,
     withImport: (body: Record<string, unknown>) => Promise<Record<string, unknown> | { importError: string }>, active: () => boolean,
-    /** Server mode: the person this turn acts for. */ actor?: string | null): Promise<Result | null> {
+    /** The person this turn acts for. */ actor?: string | null): Promise<Result | null> {
     const claim = claimed(from, received);
     if (!claim) return null;
     if (allBotsUnavailable()) return { status: 422, body: { error: SHARED_WITHOUT_TEAM } };
     const live = store.bot(from.id), scope = allBotsScopeOfBot(live);
     if (!scope) return { status: 422, body: { error: "This bot belongs to no one on this team, so it has no \"all my bots\". Ask the person to have their own Chief of Staff do it, or add the skill to this bot alone without all_bots." } };
-    if (allBotsPerPerson() && (!actor || !live || botOwner(live) !== actor)) return { status: 403, body: { error: NOT_YOUR_BOTS } };
+    if (!actor || !live || botOwner(live) !== actor) return { status: 403, body: { error: NOT_YOUR_BOTS } };
     const body = claim.action === "create" ? await withImport(received) : received;
     if ("importError" in body) return { status: 422, body: { error: body.importError } };
     if (claim.action === "create" && body.owner !== undefined) return { status: 422, body: { error: ownedSkillRefusal(claim.name || String(body.skill_name ?? "this skill")) } };
@@ -201,9 +201,9 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
       record = { scope, action: claim.action, name: change.name, digest: current ? copyDigest(current) : "", copy: stored(change.copy) };
       ({ gist, warnings } = change); preview = change.copy.skillMd; source = change.copy.source;
     }
-    // In a room, the existing card: never on the strength of what a teammate wrote there. In server mode, one the security
+    // In a room, the existing card: never on the strength of what a teammate wrote there. One the security
     // check flagged waits on the card too.
-    const applies = store.groupByThread(threadId) || (allBotsPerPerson() && warnings.length) ? null : direct();
+    const applies = store.groupByThread(threadId) || warnings.length ? null : direct();
     const persistence = deps.persistence(from.id, threadId, !applies);
     if (!persistence.ok) return { status: persistence.status, body: { error: persistence.error } };
     if (applies) {
@@ -307,10 +307,9 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     return { claimed: true, state: "undone" };
   }
 
-  /** Server mode: why `person` may not answer or undo this card, or null. Its bot's owner alone does, and only while the
+  /** Why `person` may not answer or undo this card, or null. Its bot's owner alone does, and only while the
    * bot is still theirs; other cards are not this one's to judge. */
   function cardRefusal(threadId: string, requestId: string, person: string | null): string | null {
-    if (!allBotsPerPerson()) return null;
     const request = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card?.skillRequest;
     if (!request?.allBots) return null;
     const bot = store.bot(request.botId), owner = bot ? botOwner(bot) : null;
