@@ -19,12 +19,11 @@ describe("places", () => {
   });
 
   it("name no place only the desktop app draws", () => {
-    // "startup" is still the place of general.openAtLogin, so it stays while that setting does.
-    expect((SETTINGS_PLACES as readonly SettingsPlace[]).filter((place) => place.only?.startsWith("the desktop app") && place.id !== "startup")).toEqual([]);
-    for (const id of ["updates", "your-computers", "move"]) expect(SETTINGS_PLACES.map((place) => place.id)).not.toContain(id);
+    expect((SETTINGS_PLACES as readonly SettingsPlace[]).filter((place) => place.only?.startsWith("the desktop app"))).toEqual([]);
+    for (const id of ["updates", "your-computers", "move", "sidebar-color", "startup"]) expect(SETTINGS_PLACES.map((place) => place.id)).not.toContain(id);
     expect(placesList()).not.toContain("This computer, My Cloud");
     const words = (SETTINGS_PLACES as readonly SettingsPlace[]).flatMap((place) => place.words ?? []);
-    for (const word of ["show your computers", "rail", "window frame", "title bar"]) expect(words).not.toContain(word);
+    for (const word of ["show your computers", "rail", "window frame", "title bar", "startup", "login"]) expect(words).not.toContain(word);
   });
 
   it("find a place by the person's words", () => {
