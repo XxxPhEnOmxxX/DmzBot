@@ -4,7 +4,7 @@ import { soulSystemPrompt } from "./bot-folder.ts";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser-engine.ts";
 import {
   botPersona,
-  longCommandsPrompt,
+  LONG_COMMANDS_PROMPT,
   buildSystemPrompt,
   CONVERSATIONAL_STYLE_PROMPT,
   userProfileSystemPrompt,
@@ -52,12 +52,9 @@ describe("the stable half", () => {
 describe("resolveComputerPromptKind", () => {
   // Rows the mounts already refuse are pinned here because no dispatchable engine in the test fleet lacks the capability.
   it.each([
-    [{ kind: "vm", vmPrivate: false }, "vm-shared"],
-    [{ kind: "vm", vmPrivate: true }, "vm-private"],
-    [{ kind: "box", vmPrivate: false }, "box"],
-    [{ kind: "vps", vmPrivate: false }, "vps"],
-    [{ kind: "local", vmPrivate: false }, "local"],
-    [{ kind: null, vmPrivate: true }, null],
+    [{ kind: "box" }, "box"],
+    [{ kind: "vps" }, "vps"],
+    [{ kind: null }, null],
   ] as const)("resolves %j to %s", (input, expected) => {
     expect(resolveComputerPromptKind(input)).toBe(expected);
   });
@@ -67,11 +64,8 @@ describe("computerPrompt", () => {
   it("gives every kind its own paragraph plus the sign-in policy, and silence to none", () => {
     expect(computerPrompt(null)).toBe("");
     const paragraphs: Record<string, string> = {
-      "vm-private": "your own isolated Cua sandbox",
-      "vm-shared": "shared, isolated Cua sandbox",
       box: "You control the assigned cloud computer",
       vps: "This is the user's own VPS",
-      local: "act on the user's computer",
     };
     for (const [kind, distinct] of Object.entries(paragraphs)) {
       const prompt = computerPrompt(kind as ComputerPromptKind);
@@ -215,24 +209,10 @@ describe("buildSystemPrompt", () => {
 });
 
 describe("computerPrompt", () => {
-  it("distinguishes background window control from foreground desktop input", () => {
-    const prompt = computerPrompt("local");
-    expect(prompt).toContain("background delivery");
-    expect(prompt).toContain("do not bring DmzBot");
-    expect(prompt).toContain("dedicated browser tools");
-    expect(prompt).toContain("keeping the user's intended browser profile/account");
-    expect(prompt).toContain("Do not silently retry a background refusal");
-    expect(prompt).toContain("including through shell scripts, AppleScript/System Events");
-    expect(prompt).toContain("If a background action unexpectedly changes focus");
-    expect(computerPrompt("vm-private")).not.toContain("user asked for foreground control");
-  });
-  it("tells sandbox desktops, and never the user's own computer, to send keys in the foreground", () => {
-    for (const kind of ["vm-private", "vm-shared", "vps"] as const) {
-      expect(computerPrompt(kind)).toContain(SANDBOX_DESKTOP_INPUT);
-      expect(computerPrompt(kind).indexOf(SANDBOX_DESKTOP_INPUT)).toBeLessThan(computerPrompt(kind).indexOf(SIGN_IN_PROMPT));
-    }
+  it("tells the sandbox desktop to send keys in the foreground", () => {
+    expect(computerPrompt("vps")).toContain(SANDBOX_DESKTOP_INPUT);
+    expect(computerPrompt("vps").indexOf(SANDBOX_DESKTOP_INPUT)).toBeLessThan(computerPrompt("vps").indexOf(SIGN_IN_PROMPT));
     expect(SANDBOX_DESKTOP_INPUT).toContain('delivery_mode "foreground" for keys, typing, scrolling and pixel clicks');
-    expect(computerPrompt("local")).not.toContain(SANDBOX_DESKTOP_INPUT);
     expect(computerPrompt("box")).not.toContain(SANDBOX_DESKTOP_INPUT);
   });
   it("is empty with no computer", () => {
@@ -240,12 +220,9 @@ describe("computerPrompt", () => {
   });
 
   it("shares the authorized sign-in policy across every computer and browser surface", () => {
-    expect(computerPrompt("vm-private")).toContain("your own isolated Cua sandbox");
-    expect(computerPrompt("vm-shared")).toContain("a shared, isolated Cua sandbox");
     expect(computerPrompt("box")).toContain("You control the assigned cloud computer");
     expect(computerPrompt("vps")).toContain("self-hosted remote Linux computer");
-    expect(computerPrompt("local")).toContain("act on the user's computer");
-    for (const kind of ["vm-private", "vm-shared", "box", "vps", "local"] as const) {
+    for (const kind of ["box", "vps"] as const) {
       expect(computerPrompt(kind).endsWith(SIGN_IN_PROMPT)).toBe(true);
       expect(computerPrompt(kind, { signIn: false })).not.toContain(SIGN_IN_PROMPT);
       expect(computerPrompt(kind).startsWith(" ")).toBe(true);
@@ -264,7 +241,7 @@ describe("computerPrompt", () => {
     expect(SIGN_IN_PROMPT).toContain("call request_sign_in with one specific instruction and its kind, only when really blocked, for the smallest step");
     expect(SIGN_IN_PROMPT).toContain("When resumed, re-read the page to check it was done");
     expect(SIGN_IN_PROMPT).toContain("never to send you the password or code");
-    for (const prompt of [computerPrompt("local"), BUILT_IN_BROWSER_SYSTEM_PROMPT]) {
+    for (const prompt of [computerPrompt("vps"), BUILT_IN_BROWSER_SYSTEM_PROMPT]) {
       expect(prompt).not.toContain("At a sign-in, password");
       expect(prompt).not.toMatch(/never type (?:their|the user's) (?:password|credentials)/i);
     }
@@ -282,7 +259,7 @@ describe("computerPrompt", () => {
     // An inbox code no longer sends the person in; only a code the bot cannot read does.
     expect(SIGN_IN_PROMPT).not.toMatch(/\bMFA\b/u);
     expect(SIGN_IN_PROMPT.indexOf("type the code into that site yourself")).toBeLessThan(SIGN_IN_PROMPT.indexOf("call request_sign_in"));
-    for (const prompt of [computerPrompt("local"), computerPrompt("box"), BUILT_IN_BROWSER_SYSTEM_PROMPT]) expect(prompt).toContain("type the code into that site yourself");
+    for (const prompt of [computerPrompt("vps"), computerPrompt("box"), BUILT_IN_BROWSER_SYSTEM_PROMPT]) expect(prompt).toContain("type the code into that site yourself");
   });
 
   it("prefers connected apps for Google and Microsoft data without refusing an asked-for Google or Microsoft sign-in", () => {
@@ -422,38 +399,25 @@ describe("composioSystemPrompt", () => {
   });
 });
 
-describe("longCommandsPrompt", () => {
-  it("names Bash's limit everywhere and vm_exec's own limit only with a Local VM", () => {
-    for (const kind of [null, "local", "vps", "box"] as const) {
-      const text = longCommandsPrompt(kind);
-      expect(text).toContain("pass `timeout` in milliseconds, up to 86400000, which is 1440 minutes, unless a lower limit is set here");
-      expect(text).toContain("Never wait inside a command for CI, a deploy or any other job to finish (no sleep loops or polls): check once");
-      expect(text).toContain("tell the person what you made, with links. Only on a turn the person started in their own chat, set check_back (a time) or wait_until (a condition) and end your turn");
-      expect(text).toContain("When the person writes while you work, answer them first.");
-      expect(text).not.toContain("vm_exec");
-    }
-    for (const kind of ["vm-private", "vm-shared"] as const) {
-      expect(longCommandsPrompt(kind)).toContain("vm_exec takes `timeout_seconds` instead (default 60, at most 300)");
-    }
+describe("LONG_COMMANDS_PROMPT", () => {
+  it("names Bash's limit, and no Local VM", () => {
+    const text = LONG_COMMANDS_PROMPT;
+    expect(text).toContain("pass `timeout` in milliseconds, up to 86400000, which is 1440 minutes, unless a lower limit is set here");
+    expect(text).toContain("Never wait inside a command for CI, a deploy or any other job to finish (no sleep loops or polls): check once");
+    expect(text).toContain("tell the person what you made, with links. Only on a turn the person started in their own chat, set check_back (a time) or wait_until (a condition) and end your turn");
+    expect(text).toContain("When the person writes while you work, answer them first.");
+    expect(text).not.toMatch(/vm_exec|Local VM/);
   });
 
   it("keeps a long command in the foreground, and trusts only its own fresh exit code", () => {
-    for (const kind of [null, "local", "vps", "box"] as const) {
-      const text = longCommandsPrompt(kind);
-      expect(text).toContain("stay in the foreground until it exits");
-      expect(text).toContain("split work that cannot finish within that");
-      expect(text).toContain("A detached job may die when the call ends");
-      expect(text).not.toContain("nohup");
-      expect(text).toContain("trust only the command's own fresh exit code and output");
-      expect(text).toContain("cannot set a wait, so finish in this turn");
-      expect(text).toContain("work a bot handed you for the person's own request may set one wait_until (not a trigger), cannot cancel it");
-    }
-  });
-
-  it("keeps the Local VM's own detached path, where the container outlives the call", () => {
-    for (const kind of ["vm-private", "vm-shared"] as const) {
-      expect(longCommandsPrompt(kind)).toContain("may start detached inside it (`nohup <command> > /tmp/<job>.log 2>&1 &`)");
-    }
+    const text = LONG_COMMANDS_PROMPT;
+    expect(text).toContain("stay in the foreground until it exits");
+    expect(text).toContain("split work that cannot finish within that");
+    expect(text).toContain("A detached job may die when the call ends");
+    expect(text).not.toContain("nohup");
+    expect(text).toContain("trust only the command's own fresh exit code and output");
+    expect(text).toContain("cannot set a wait, so finish in this turn");
+    expect(text).toContain("work a bot handed you for the person's own request may set one wait_until (not a trigger), cannot cancel it");
   });
 });
 
@@ -602,7 +566,7 @@ describe("a browser bot's stable half across its messages", () => {
   // (engine-prestart.ts), so nothing a message decides may reach it.
   it("is the same bytes for two messages: the browser and computer sections depend on the bot, what varies is volatile", () => {
     const forMessage = (n: number) => buildSystemPrompt(botPersona({ name: "Scout" }), "", [
-      { id: "computer", label: "Computer", text: computerPrompt("local") },
+      { id: "computer", label: "Computer", text: computerPrompt("box") },
       { id: "browser", label: "Browser", text: BUILT_IN_BROWSER_SYSTEM_PROMPT },
       { id: "recent", label: "Recent", text: `message ${n} arrived` },
       { id: "plan", label: "Surface", text: `plan for message ${n}` },
@@ -611,7 +575,7 @@ describe("a browser bot's stable half across its messages", () => {
     const [first, second] = [forMessage(1), forMessage(2)];
     expect(second.stable).toBe(first.stable);
     expect(first.stable).toContain(BUILT_IN_BROWSER_SYSTEM_PROMPT);
-    expect(first.stable).toContain(computerPrompt("local"));
+    expect(first.stable).toContain(computerPrompt("box"));
     expect(second.volatile).not.toBe(first.volatile);
   });
 });
