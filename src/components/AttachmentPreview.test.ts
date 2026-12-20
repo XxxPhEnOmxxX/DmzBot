@@ -242,30 +242,11 @@ describe("attachment preview surfaces", () => {
   });
 });
 
-describe("Show in folder for a file outside the workspace", () => {
+describe("a file outside the workspace", () => {
   const render = (filePath: string) => renderToStaticMarkup(createElement(OutsideWorkspaceFile, { filePath }));
 
-  it("offers the reveal only for an absolute local path, and only in the local desktop app", () => {
-    vi.stubGlobal("window", { ogb: { revealInFolder: vi.fn(), remoteClient: { active: false } } });
-    try {
-      expect(render("/Users/maus/_draft/ollama-gen.js")).toContain("Show in folder");
-      expect(render("C:\\Users\\Maus\\_draft\\ollama-gen.js")).toContain("Show in folder");
-      for (const filePath of ["_draft/ollama-gen.js", "\\\\server\\share\\ollama-gen.js"]) {
-        expect(render(filePath)).not.toContain("Show in folder");
-        expect(render(filePath)).toContain(`>${filePath}</code>`);
-      }
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("gives a remote client the path, since the file is not on its computer", () => {
-    vi.stubGlobal("window", { ogb: { revealInFolder: vi.fn(), remoteClient: { active: true } } });
-    try {
-      expect(render("/Users/maus/_draft/ollama-gen.js")).toContain(">/Users/maus/_draft/ollama-gen.js</code>");
-    } finally {
-      vi.unstubAllGlobals();
-    }
+  it("gives the path in the browser, since the file is not on its computer", () => {
+    expect(render("/Users/maus/_draft/ollama-gen.js")).toContain(">/Users/maus/_draft/ollama-gen.js</code>");
   });
 });
 
@@ -337,45 +318,12 @@ describe("a folder linked in a message", () => {
     return result;
   }
 
-  it("opens in the file manager once the route authorized it, with no listing", async () => {
-    const openFolder = vi.fn(async () => "opened");
-    vi.stubGlobal("ogb", { openFolder, remoteClient: { active: false } });
-    try {
-      expect(await clickLink(authorized)).toEqual({ state: "idle", folder: null });
-      expect(openFolder).toHaveBeenCalledWith(folderPath);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+  it("shows the listing once the route authorized it", async () => {
+    expect(await clickLink(authorized)).toEqual({ state: "idle", folder: listing });
   });
 
-  it("shows the listing when the desktop would not open it", async () => {
-    const openFolder = vi.fn(async () => "not-folder");
-    vi.stubGlobal("ogb", { openFolder, remoteClient: { active: false } });
-    try {
-      expect(await clickLink(authorized)).toEqual({ state: "idle", folder: listing });
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("shows the listing where there is no desktop bridge", async () => {
-    vi.stubGlobal("ogb", undefined);
-    try {
-      expect(await clickLink(authorized)).toEqual({ state: "idle", folder: listing });
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it("never reaches the desktop when the route refuses the link", async () => {
-    const openFolder = vi.fn(async () => "opened");
-    vi.stubGlobal("ogb", { openFolder, remoteClient: { active: false } });
-    try {
-      expect(await clickLink(refused)).toEqual({ state: "failed", folder: null });
-      expect(openFolder).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+  it("shows no listing when the route refuses the link", async () => {
+    expect(await clickLink(refused)).toEqual({ state: "failed", folder: null });
   });
 });
 

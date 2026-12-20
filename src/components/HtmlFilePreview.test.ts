@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AttachedFileChip } from "./AttachmentPreview";
-import { HtmlPreviewFrame, OpenInBrowserButton, htmlPreviewDocument, isHtmlFile, isPdfFile } from "./HtmlFilePreview";
+import { HtmlPreviewFrame, htmlPreviewDocument, isHtmlFile, isPdfFile } from "./HtmlFilePreview";
 import { PREVIEW_MAX_BYTES } from "../../shared/upload-limits";
 import { readTableResponse } from "./TableFilePreview";
 
@@ -96,21 +96,6 @@ describe("PDF file chip", () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-});
-
-describe("OpenInBrowserButton", () => {
-  afterEach(() => vi.unstubAllGlobals());
-  const button = () => renderToStaticMarkup(createElement(OpenInBrowserButton, { source: "<p>hi</p>", name: "report.html", onError: () => undefined }));
-
-  it("shows on the desktop app that holds the file", () => {
-    vi.stubGlobal("window", { ogb: { openHtmlInBrowser: async () => true } });
-    expect(button()).toContain('aria-label="Open report.html in your browser"');
-  });
-
-  it("is hidden in a web browser", () => {
-    vi.stubGlobal("window", {});
-    expect(button()).toBe("");
   });
 });
 

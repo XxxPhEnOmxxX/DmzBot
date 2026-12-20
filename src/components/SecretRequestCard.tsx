@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useStoreDispatch } from "@/state/store-select";
 import { ExternalLink, KeyRound, Loader2, LockKeyhole, RefreshCw, X } from "lucide-react";
 
-import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, credentialSaveRequest, desktopCredentialSlot, isConfigCredentialTarget } from "../../shared/credential-request";
+import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, credentialSaveRequest, isConfigCredentialTarget } from "../../shared/credential-request";
 import { credentialProvider } from "@/lib/analytics-allowlist";
 import { safeHttpUrl } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
@@ -15,7 +15,6 @@ import { EmailOutgoingRequestForm, EmailRequestSettled } from "./EmailRequestCar
 import type { EmailConnectRequest, EmailOutgoingFields } from "../../shared/email";
 import { productName } from "@/lib/brand";
 import { VaultChoices } from "./VaultChoices";
-import { desktopStore } from "./keys/key-save";
 
 // Security: the value goes straight to the host's settings, never into the chat.
 
@@ -158,11 +157,8 @@ export function SecretRequestCard({
         const target = secret.target;
         // The 1Password token goes to this server's Logins, which checks it with 1Password first, never the settings file.
         const request = credentialSaveRequest(target, next);
-        const store = desktopStore(desktopCredentialSlot(target));
         if (isConfigCredentialTarget(target)) {
-          const status: ConfigStatus = store
-            ? await store(next, target === "anthropicApiKey" ? { everyClaudeBot: false } : undefined)
-            : await api(request.path, { method: request.method, body: JSON.stringify(request.body) });
+          const status: ConfigStatus = await api(request.path, { method: request.method, body: JSON.stringify(request.body) });
           dispatch({ type: "configStatus", config: status });
         } else await api(request.path, { method: request.method, body: JSON.stringify(request.body) });
         saved = true;

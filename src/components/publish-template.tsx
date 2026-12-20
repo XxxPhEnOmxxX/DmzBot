@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ReactNode } from "react";
-import { Download, FolderDown, Github, Globe, Upload } from "lucide-react";
+import { Download, Github, Globe, Upload } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
@@ -35,11 +35,9 @@ export function usePublishChoices(): (bot: Pick<Bot, "id" | "name" | "yourAccess
   const repo = useRepoPublishOffered();
   return (bot) => {
     if (bot.yourAccess === "view") return [];
-    const desktop = Boolean(window.ogb?.pickFolder);
     const choices: Array<Omit<PublishChoice, "onSelect">> = [
       { key: "community", label: t("template.publishToCommunity"), icon: <Globe size={16} /> },
       ...(repo ? [{ key: "repo" as const, label: t("template.publishToRepo"), icon: <Github size={16} /> }] : []),
-      ...(desktop ? [{ key: "save" as const, label: t("template.saveFolder"), icon: <FolderDown size={16} /> }] : []),
       { key: "download", label: t("template.download"), icon: <Download size={16} /> },
     ];
     return choices.map((choice) => ({ ...choice, onSelect: () => openPublish({ botId: bot.id, name: bot.name, action: choice.key }) }));
