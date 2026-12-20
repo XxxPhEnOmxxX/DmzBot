@@ -52,7 +52,7 @@ afterEach(() => { flushSync(() => root?.unmount()); root = null; });
 
 describe("the bot's browser in server mode", () => {
   const thread = "thread-scout";
-  beforeEach(() => { identity.state = { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: ["connectors.manage"] } }; });
+  beforeEach(() => { identity.state = { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: ["server.manage", "connectors.manage"] } }; });
 
   it("streams the panel's page for the conversation shown", () => {
     root = createRoot(document.body.appendChild(document.createElement("div")));
