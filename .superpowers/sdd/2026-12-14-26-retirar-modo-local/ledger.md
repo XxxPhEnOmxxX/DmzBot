@@ -3762,3 +3762,9 @@ Ele gravava `bot.localVm.keepDesktopRunning`, que só servia para o temporizador
 
 ## Falha do Custom: corrigida (20/12; branch `dev/2026-12-14-26-custom-guarda`, sem push)
 `app_settings set bots.approvalModes` age com o principal sintético, que pode sair de Custom; a guarda olhava só o nível do bot, e o Desfazer levava as conversas ao nível antigo do bot. Agora recusa com conversa em Custom; o Desfazer devolve cada conversa (`restoreThreadMode` em `registry.ts`) e fica obsoleto se a pessoa mudou uma conversa depois. Decisão: `decisions.md#custom-nao-sai-por-pedido-ao-bot`. Prova: `server/identity/custom-thread-by-chat.e2e.test.ts` (3 casos).
+
+## Fecho da etapa (d), depois do #192 (20/12)
+
+- **`acknowledgeLocalAuto`:** restava só o campo no tipo de `refreshTaskPermissions` (`store.tsx`); o corpo já não o mandava.
+- **`LocalComputerAutoWarning`:** apagado. Prova: depois do #192 o nome só aparecia na própria definição; `scripts/testing/local-auto-removed-ratchet.test.ts` cobre os dois nomes em `src/`. Chaves órfãs para o 7-C4: `permissions.localAuto.title` e `permissions.localAuto.body`.
+- **Pin em `vm`/`local`:** `effectivePlace` e `personPin` (`src/lib/place.ts`) leem como `browser`, com o navegador ligado ou não, como `server/surface.ts`. Sem texto novo; o dado salvo fica.
