@@ -39,32 +39,62 @@ describe("changing a bot's approval mode by chat", () => {
       .filter((entry) => entry.step).map((entry) => entry.response.result.content[0]!.text)
     : [];
 
-  it("leaves a conversation on Custom where it is", async () => {
-    const made = (await server.answer("POST", "/api/bots", owner, {}, { name: "Ledger" })).body.bot as Bot;
-    const task = (await server.answer("POST", `/api/bots/${made.id}/tasks`, owner, {}, { title: "Careful" })).body.task as Task;
+  const newBot = async (name: string) => (await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as Bot;
+  /** A conversation of the bot on Codex, the engine here that has Custom, moved to a level by the person. */
+  const conversation = async (made: Bot, approvalMode: string) => {
+    const task = (await server.answer("POST", `/api/bots/${made.id}/tasks`, owner, {}, { title: approvalMode })).body.task as Task;
     const instances = (await server.answer("GET", "/api/instances", owner)).body.instances as { instanceId: string; models: { default: string } }[];
     const codex = instances.find((instance) => instance.instanceId === "codex")!;
     const moved = await server.answer("PATCH", `/api/bots/${made.id}/tasks/${task.threadId}`, owner, {}, { modelSelection: { instanceId: "codex", model: codex.models.default } });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
-    const custom = await server.answer("PATCH", `/api/bots/${made.id}/tasks/${task.threadId}`, owner, {}, { approvalMode: "custom" });
-    expect(custom.status, JSON.stringify(custom.body)).toBe(200);
-    const mine = async () => (await bot(made.id)).tasks!.find((one) => one.threadId === task.threadId)!.approvalMode;
-    expect(await mine()).toBe("custom");
-    expect((await bot(made.id)).approvalMode).not.toBe("custom");
-
-    const before = answers().length;
+    await level(made, task, approvalMode);
+    return task;
+  };
+  const level = async (made: Bot, task: Task, approvalMode: string) => {
+    const set = await server.answer("PATCH", `/api/bots/${made.id}/tasks/${task.threadId}`, owner, {}, { approvalMode });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+  };
+  const modeOf = async (made: Bot, task: Task) => (await bot(made.id)).tasks!.find((one) => one.threadId === task.threadId)!.approvalMode;
+  /** Asks the bot, in its main conversation, to change its own approval mode; the tool's answer. */
+  const ask = async (made: Bot, mode: string) => {
+    const before = answers().length, mark = `[go-${before}]`;
     writeFileSync(plan, JSON.stringify({ [made.id]: { script: [
-      { key: "go", match: ["[go]"], steps: [{ tool: "app_settings", arguments: { action: "set", id: "bots.approvalModes", value: JSON.stringify({ botId: made.id, mode: "ask" }) } }], reply: "Done." },
+      { key: mark, match: [mark], steps: [{ tool: "app_settings", arguments: { action: "set", id: "bots.approvalModes", value: JSON.stringify({ botId: made.id, mode }) } }], reply: "Done." },
       { key: "plain", repeat: true, match: [], steps: [], reply: "Done." }] } }));
-    const sent = await server.answer("POST", `/api/bots/${made.id}/messages`, owner, {}, { text: "Ask me before acting [go]", threadId: made.threadId, sendId: randomUUID(), followUp: "queue" });
+    const sent = await server.answer("POST", `/api/bots/${made.id}/messages`, owner, {}, { text: `Change your approval mode ${mark}`, threadId: made.threadId, sendId: randomUUID(), followUp: "queue" });
     expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
     await expect.poll(() => answers().length, { timeout: 60_000 }).toBe(before + 1);
-    const after = await mine();
+    return answers()[before]!;
+  };
+  const undo = async (made: Bot) => {
     const card = ((await server.answer("GET", `/api/threads/${made.threadId}/messages`, owner)).body.messages as Array<{ card?: { requestId: string; appSettingRequest?: unknown } }>)
-      .flatMap((line) => (line.card?.appSettingRequest ? [line.card] : [])).at(-1);
-    const undone = card && await server.answer("POST", `/api/threads/${made.threadId}/undo`, owner, {}, { requestId: card.requestId });
-    console.log("tool:", answers()[before], "| thread after set:", after, "| undo:", undone?.status, "| thread after undo:", await mine(), "| bot after undo:", (await bot(made.id)).approvalMode);
+      .flatMap((line) => (line.card?.appSettingRequest ? [line.card] : [])).at(-1)!;
+    return server.answer("POST", `/api/threads/${made.threadId}/undo`, owner, {}, { requestId: card.requestId });
+  };
 
-    expect([after, await mine()]).toEqual(["custom", "custom"]);
+  it("leaves a conversation on Custom where it is, and says why", async () => {
+    const made = await newBot("Ledger");
+    const task = await conversation(made, "custom");
+    expect((await bot(made.id)).approvalMode).not.toBe("custom");
+    expect(await ask(made, "ask")).toMatch(/on Custom approval.*approval menu/s);
+    expect(await modeOf(made, task)).toBe("custom");
+  }, 150_000);
+
+  it("undoes back to each conversation's own level", async () => {
+    const made = await newBot("Mixed");
+    const careful = await conversation(made, "ask");
+    const was = (await bot(made.id)).approvalMode;
+    expect(await ask(made, "auto")).toContain("Done");
+    expect(await modeOf(made, careful)).toBe("auto");
+    expect((await undo(made)).status).toBe(200);
+    expect([(await bot(made.id)).approvalMode, await modeOf(made, careful)]).toEqual([was, "ask"]);
+  }, 150_000);
+
+  it("refuses to undo once the person has put a conversation on Custom", async () => {
+    const made = await newBot("Later");
+    expect(await ask(made, "ask")).toContain("Done");
+    const later = await conversation(made, "custom");
+    expect((await undo(made)).status).toBe(409);
+    expect([(await bot(made.id)).approvalMode, await modeOf(made, later)]).toEqual(["ask", "custom"]);
   }, 150_000);
 });

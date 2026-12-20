@@ -3713,3 +3713,6 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 - **`room-authorship.e2e`:** 5/5 na VM; a (c) não toca no caminho. Falha do CI tratada como instável.
 
 - 7-C2c, servidor (20/12): saem `GET/DELETE /api/auth/sessions`, `list`/`removeDevice`/`PublicSession` e o argumento de sessões dos assentos (que somava zero pessoas); o `scripts/verify-websocket-feed.ts`, quebrado em modo servidor, sai e a receita aponta para `event-socket.e2e.test.ts`. Sem a rota: quem não entrou segue com 401; quem entrou recebe 403 `route_undeclared`. `/api/seats` fica sem consumidor na interface (relatório final). **Só entra depois do #191**: até o cliente sair da main, `route-permission-ratchet` reprova.
+
+## Falha do Custom: corrigida (20/12; branch `dev/2026-12-14-26-custom-guarda`, sem push)
+`app_settings set bots.approvalModes` age com o principal sintético, que pode sair de Custom; a guarda olhava só o nível do bot, e o Desfazer levava as conversas ao nível antigo do bot. Agora recusa com conversa em Custom; o Desfazer devolve cada conversa (`restoreThreadMode` em `registry.ts`) e fica obsoleto se a pessoa mudou uma conversa depois. Decisão: `decisions.md#custom-nao-sai-por-pedido-ao-bot`. Prova: `server/identity/custom-thread-by-chat.e2e.test.ts` (3 casos).
