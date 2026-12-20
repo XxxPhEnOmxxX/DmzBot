@@ -18,7 +18,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { owner?: boolean; shared?: boolean; group?: boolean; here?: boolean; on?: true | null; cards?: false } = {}) {
+function fixture(options: { owner?: boolean; shared?: boolean; group?: boolean } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "settings-cards-"));
   dirs.push(dataDir);
   const messages: Array<Message & { threadId: string }> = [];
@@ -39,7 +39,6 @@ function fixture(options: { owner?: boolean; shared?: boolean; group?: boolean; 
     requestCredential: async () => ({ status: 500, body: {} }),
     connectorThread: () => (options.group ? { group: { id: "g", name: "Room" } as never } : null),
     language: () => "en",
-    ...(options.cards === false ? {} : { cards: { here: () => options.here !== false, on: () => options.on ?? null } }),
   });
   const show = (card: unknown, generation = "g1") => host.handle({ action: "show_card", card }, { botId: "kiwi", threadId: "t-kiwi", generation });
   return { show, messages };
@@ -57,7 +56,7 @@ describe("app_settings show_card", () => {
   });
 
   it("posts a row that names the setting only, and tells the bot one fixed status, saying nothing about on or off", async () => {
-    const { show, messages } = fixture({ on: null });
+    const { show, messages } = fixture();
     const answer = await show("ai-sign-in");
     expect(answer.status).toBe(200);
     expect(messages).toEqual([{ id: "m1", threadId: "t-kiwi", role: "bot", kind: "text", text: SETTINGS_CARDS["ai-sign-in"].text, settingsCard: { id: "ai-sign-in" } }]);
@@ -65,21 +64,19 @@ describe("app_settings show_card", () => {
   });
 
   it("in a room, where no control is drawn, posts nothing and tells the bot where the person finds it", async () => {
-    const { show, messages } = fixture({ group: true, on: true });
+    const { show, messages } = fixture({ group: true });
     const answer = await show("ai-sign-in");
     expect(answer).toEqual({ status: 200, body: { text: "No card shown: a settings control is not drawn in a room. Tell the user in one line to open Settings → AI → Providers in DmzBot on the computer itself, or to ask you in your own chat, where you can show it." } });
     expect(messages).toEqual([]);
   });
 
   it("never puts a code, a link or an address in the reply, the row or the transcript the engine reads", async () => {
-    for (const on of [true, null] as const) {
-      const { show, messages } = fixture({ on });
-      const answer = await show("ai-sign-in");
-      const row = messages[0]!;
-      const seen = [JSON.stringify(answer.body), JSON.stringify(row), transcriptText(row, new Map())];
-      for (const text of seen) for (const secret of SECRETS) expect(text, secret).not.toContain(secret);
-      expect(Object.keys(row).sort()).toEqual(["id", "kind", "role", "settingsCard", "text", "threadId"]);
-    }
+    const { show, messages } = fixture();
+    const answer = await show("ai-sign-in");
+    const row = messages[0]!;
+    const seen = [JSON.stringify(answer.body), JSON.stringify(row), transcriptText(row, new Map())];
+    for (const text of seen) for (const secret of SECRETS) expect(text, secret).not.toContain(secret);
+    expect(Object.keys(row).sort()).toEqual(["id", "kind", "role", "settingsCard", "text", "threadId"]);
   });
 
   it("replays to the engine as the app's own card, with the fixed text only", () => {
@@ -87,15 +84,6 @@ describe("app_settings show_card", () => {
     const replayed = transcriptText(row, new Map());
     expect(replayed).toMatch(/^\[Records from a settings control DmzBot \(the app\) showed to the person in this chat because you asked for it; the person works it themselves, and nothing it shows is sent to you/);
     expect(replayed).toContain(SETTINGS_CARDS["ai-sign-in"].text);
-  });
-
-  it("where the server offers no cards, shows none and says where it is set", async () => {
-    for (const options of [{ here: false }, { cards: false as const }]) {
-      const { show, messages } = fixture(options);
-      const answer = await show("ai-sign-in");
-      expect(answer).toEqual({ status: 200, body: { text: "No card shown: AI sign-in is set in the DmzBot desktop app on the computer itself, in Settings → AI. Tell the user that in one line." } });
-      expect(messages).toEqual([]);
-    }
   });
 
   it("shows only in a turn the server counts as the owner's own (turnOwner)", async () => {

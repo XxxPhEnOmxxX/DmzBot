@@ -3560,3 +3560,7 @@ Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a t
 **Provas:** `tsc -b` 0, oxlint limpo, `i18n:check` ok, testes de prévia, anexos e ChatMarkdown verdes, catracas `no-desktop`, `file-size`, `layer-import` e `comment-history` verdes (8).
 
 **Chaves sem leitor (não apagadas; para a exec-p7c4):** `attach.showInFolder`, `attach.revealMissing`, `attach.revealFailed`. `attach.outsideWorkspacePath` segue lida.
+
+## Cartões de Ajustes (20/12; branch `dev/2026-12-14-26-p4b11e`, depois do #184)
+
+Desde o #184, o servidor oferece o único cartão (`ai-sign-in`) e nunca sabe se um ajuste está ligado. Saíram `cardElsewhere` (a resposta que mandava ao app desktop), a dependência `cards` de `app-settings/host.ts` (constante nos dois membros), o ramo de cartão que não é ação em `cardShownStatus` e a marca `action`. O caminho vivo segue provado por `cards.test.ts` (a linha do cartão e o texto fixo que o bot recebe, sem mudança). `cardNotInRoom` fica como está.
