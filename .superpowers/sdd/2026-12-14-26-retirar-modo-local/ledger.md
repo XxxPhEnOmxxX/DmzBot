@@ -3795,3 +3795,23 @@ Também depois do #189, junto de `sidebar-color`/`startup`: retirar o código mo
 Espera o #189: `appearance.sidebarColor` e `general.openAtLogin` com as linhas `sidebar-color` e `startup` do índice (tirar a exceção em `web-words.test.ts` e `places.test.ts`; trocar a amostra `general.openAtLogin` em `host.test.ts`); recontagem e remoção das órfãs (com `attach.*`, `browser.cookieImport.*`, `handoff.importSignIn`, `botSettings.simple.importLogin`). Espera o #190: `githubSignIn.source.cli` e `githubSignIn.cliReason`; `server/index.ts` não foi tocado.
 
 Pendências: `hereOnly` e o ramo `elsewhere` de `settings-index.ts` ficaram sem entrada que os use (código morto, com `SettingsNav`). `src/components/SettingsModal.keys.dom.test.ts` ("lists it by name and section…") é instável já na main: falha também na origin/main 3d0bd77f71, rodado sozinho numa cópia limpa (1 ou 2 dos 2 casos).
+
+### 7-C4, parte final (20/12, exec-p7c4): depois do #189, #190 e #193
+
+Junções `8e7e0f7689` (#189, #190; `cardElsewhere` já tinha saído na main) e `c9133bad89` (#193; na recusa do Custom por bot ficou o texto curto, a recusa nova por conversa ficou como veio).
+
+| o quê | commits | prova |
+|---|---|---|
+| saem `appearance.sidebarColor` e `general.openAtLogin`, as linhas `sidebar-color` e `startup` do índice e as palavras "startup"/"login" da página General; sem exceções em `web-words` e `places` | `f27baae66b` (vermelho), `76c40f1c61` | 3 casos vermelhos antes |
+| sai o código morto da busca: `hereOnly`, `elsewhere`, o bloco "outros lugares" de `SettingsNav` (leitores só em `settings-index`, `SettingsNav`, `SettingsWindow`) | `d3a120acc5` (vermelho), `f4fba99898` | 1 caso vermelho antes |
+| 611 órfãs saem de en, pt-br e source-hashes | `f62e36eb7b` (vermelho), `7443ac9aac` | `orph2.mjs` (a 378, cT 214, b 19) e busca por chave: 0 em código de produção; só listas de `everyday-words`, `pt-br-voice` e `vm-confirm`, ajustadas. Recontagem depois de `c9133bad89`: a 0, cT 0, b 0 |
+| asserções que o `1ebac11e55` e a troca do 401 tinham quebrado fora dos guardas | `57526113e8`, `8303b28296` | `create-configured-bot` passava na main; agora verde |
+
+Linhas tocadas em `src/state/store.test.ts` (vizinho do `store.tsx`, proibido): **107 e 512**, só a string esperada ("packaged desktop…" → "server administrator"). Outras: `create-configured-bot.test.ts:162`, `DeviceSignIn.test.ts:42,46`.
+
+Ficaram, de propósito:
+- `localApps.card.openWindow`: espera o 7-C1d (`98ed911964` não está na origin/main).
+- Da lista `chaves-orfas-7c4.md`: 11 chaves ainda lidas (`botSettings.personAccess.saved`, `activity.what`, `chat.reviewNow`, `identity.audit.period`, `brief.inbox.*`), 3 `chat.cloudGuest.*` e 219 da classe c (lidas por prefixo dinâmico; o método não prova que sejam órfãs).
+
+Provas finais (depois de `c9133bad89`): os sete guardas, `src/locales`, `src/components/settings`, app-settings, rotas e e2e de preferências, `agents-catalog-wire`, `store`, `create-configured-bot`, `session`, `i18n`, `DeviceSignIn`: 1051 verdes, 1 falha (`SettingsModal.keys.dom.test.ts`, instável já na main), 76 de 77 arquivos; locales válidos (10070); lint limpo; tc 0.
+Antes da junção do #193: `src/components` em três partes (7177 casos; 1 falha no `DeviceSignIn`, corrigida; `pdf-viewer.dom.test.ts` não carrega neste worktree, "Denied ID" do Vite para o `pdfjs-dist` atrás do link `node_modules`), `src/state`, `src/identity` e os testes que citavam texto antigo: só o `store.test` falhou, corrigido.
