@@ -7,7 +7,7 @@ import { RoutineComputerChoice } from "./RoutineComputerChoice";
 
 const offered = (value: RoutineComputer | null, browser = true) => {
   const html = renderToStaticMarkup(createElement(RoutineComputerChoice, {
-    value, bot: {}, config: { features: { browser } }, cloudHome: false, onChange: () => {},
+    value, bot: {}, config: { features: { browser } }, onChange: () => {},
   }));
   const options = [...html.matchAll(/<option value="[^"]*"( selected="")?>([^<]*)<\/option>/g)];
   return {
