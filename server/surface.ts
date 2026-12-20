@@ -41,15 +41,15 @@ const NO_BROWSER_NOTE =
 const OFF_NOTE =
   " This bot's \"Works on\" setting is Off, so no computer and no built-in browser are mounted this turn: you cannot open a page, click, or type on any screen. If the user asks for something that needs one, tell them Works on is Off in this bot's settings — never claim you are opening a browser you do not have.";
 
-/** A bot still set to work on a Local VM or on This computer: neither exists on a server, so the turn goes on without a computer and says why. */
-export function retiredPlaceNote(place: "vm" | "local"): string {
-  const which = place === "vm" ? "its Private desktop on this server" : "the computer of the person who runs this server";
-  return ` This bot is set to work on ${which}, and bots can't use this computer on this system, so no computer is mounted this turn. Work that needs no screen can go ahead. If the request needs that computer, do not claim to have used it: say in one sentence that it is unavailable and that the person can choose another place for this bot to work.`;
-}
-
 export function computerSkippedNote(cause: string): string {
   const why = cause.trim().replace(/[\s.]+$/, "");
   return ` This turn answers a Team incidents report and your computer could not be prepared for it (${why}), so no computer is mounted: you cannot open, click or check anything on it this turn. Act through your teammates, or tell the person what only they can fix — never claim to have checked that computer yourself.`;
+}
+
+/** A saved `vm` or `local` names a place no server has: it reads as the built-in browser when that is on for the bot,
+ * and as Off when not. Read on every use; the record is never rewritten. */
+export function effectivePlace<T>(saved: T, browserOn: boolean): Exclude<T, "vm" | "local"> | "browser" | "off" {
+  return saved === "vm" || saved === "local" ? (browserOn ? "browser" : "off") : saved as Exclude<T, "vm" | "local">;
 }
 
 /** One computer per turn, with the built-in browser beside it whenever the browser is on, so one task can use a website
@@ -65,11 +65,12 @@ export function resolveSurface(input: {
 }
 
 function placeOf(input: { destination: Destination; pinnedSurface?: Surface | null; browserOn: boolean }): SurfacePlan {
-  const { destination, browserOn } = input;
-  if (destination === "off") {
+  const { browserOn } = input;
+  const destination = effectivePlace(input.destination, browserOn);
+  const pin = effectivePlace(input.pinnedSurface ?? null, browserOn);
+  if (destination === "off" || pin === "off") {
     return { computer: "off", browser: false, pinned: null, note: OFF_NOTE };
   }
-  const pin = input.pinnedSurface ?? null;
   if (pin === "browser") {
     if (browserOn) return { computer: "off", browser: true, pinned: "browser", note: "" };
     // A missing browser is not permission to act on the host instead.
