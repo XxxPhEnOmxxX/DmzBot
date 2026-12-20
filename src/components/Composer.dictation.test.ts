@@ -20,10 +20,11 @@ vi.mock("@/state/store", async (importOriginal) => {
     dispatch: fixture.dispatch,
   }) };
 });
-// The page's listener, stood in by the bridge each test builds on window.ogb.
+// The page's listener: each test says what stands in for it.
+const page = vi.hoisted(() => ({ listener: undefined as unknown }));
 vi.mock("@/lib/speech", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/speech")>(),
-  speechBridge: () => globalThis.window?.ogb,
+  speechBridge: () => page.listener,
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 // The model picker in Advanced mode's footer reads a store this file does not build.
@@ -62,11 +63,11 @@ describe("native dictation in the real composer", () => {
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
     speechStop = vi.fn().mockResolvedValue(undefined);
     speechStart = vi.fn().mockResolvedValue(undefined);
-    window.ogb = {
+    page.listener = {
       speechStart, speechStop,
       onSpeechTranscript: (cb: typeof transcript) => { transcript = cb; return vi.fn(); },
       onSpeechEnd: (cb: typeof end) => { end = cb; return vi.fn(); },
-    } as unknown as typeof window.ogb;
+    };
     restoreComposerDraft(draftId, { text: "", attachments: [] });
     container = document.createElement("div");
     document.body.append(container);
@@ -81,7 +82,7 @@ describe("native dictation in the real composer", () => {
     container.remove();
     restoreComposerDraft(draftId, { text: "", attachments: [] });
     restoreComposerDraft(`bot:${bot.id}:other-thread`, { text: "", attachments: [] });
-    delete window.ogb;
+    page.listener = undefined;
     vi.clearAllMocks();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

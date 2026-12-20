@@ -8,7 +8,7 @@ import { setLocale } from "@/lib/i18n";
 import { ApiError } from "@/state/api";
 import type { Message } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ api: vi.fn(), openExternal: vi.fn(async (_url: string) => {}) }));
+const fixture = vi.hoisted(() => ({ api: vi.fn(), tab: { opener: null as unknown, closed: false, close: vi.fn(), location: { replace: vi.fn() } } }));
 vi.mock("@/state/store", async () => ({
   api: fixture.api,
   StoreContext: (await import("react")).createContext(null),
@@ -41,7 +41,7 @@ const links = () => [...host.querySelectorAll("a")].map((link) => link.getAttrib
 
 beforeEach(() => {
   setLocale("en");
-  (window as { ogb?: unknown }).ogb = { openExternal: fixture.openExternal };
+  vi.spyOn(window, "open").mockReturnValue(fixture.tab as unknown as Window);
   fixture.api.mockRejectedValue(new ApiError(SENTENCE, 409, { error: SENTENCE, url: AUTH_URL }));
   host = document.createElement("div");
   document.body.append(host);
@@ -50,8 +50,8 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
-  delete (window as { ogb?: unknown }).ogb;
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe("ConnectorCard authorize refusal", () => {
@@ -64,7 +64,10 @@ describe("ConnectorCard authorize refusal", () => {
     expect(host.textContent).not.toContain(AUTH_URL);
     expect(host.innerHTML).not.toContain("mcp.linear.app");
     expect(links()).toEqual([]);
-    expect(fixture.openExternal).not.toHaveBeenCalled();
+    // The tab reserved on the click stays blank and is closed: nothing is opened in it, or anywhere else.
+    await vi.waitFor(() => expect(fixture.tab.close).toHaveBeenCalled());
+    expect(vi.mocked(window.open).mock.calls).toEqual([["", "_blank"]]);
+    expect(fixture.tab.location.replace).not.toHaveBeenCalled();
   });
 
   it("keeps a Composio app's 409 as the card's error", async () => {

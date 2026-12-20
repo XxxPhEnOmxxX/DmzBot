@@ -4,7 +4,7 @@ import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => ({
   values: [] as unknown[], index: 0, effects: [] as (() => (() => void) | undefined)[],
-  api: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(), openExternal: vi.fn(), track: vi.fn(),
+  api: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(), open: vi.fn(), track: vi.fn(),
 }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   fixture.values = [];
   setLocale("en");
-  vi.stubGlobal("window", { setTimeout, clearTimeout, ogb: { openExternal: fixture.openExternal } });
+  vi.stubGlobal("window", { setTimeout, clearTimeout, open: fixture.open });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -59,7 +59,7 @@ it("starts only on request on Grok Build's own route, and never opens a page on 
   await button().props.onClick!();
   await flush();
   expect(fixture.api).toHaveBeenCalledWith("/api/instances/grokBuild/auth/start", { method: "POST" });
-  expect(fixture.openExternal).not.toHaveBeenCalled();
+  expect(fixture.open).not.toHaveBeenCalled();
   expect(fixture.values[0]).toMatchObject({ phase: "waiting", flowId: "grok-flow" });
   render();
   const cleanup = fixture.effects[0]!();
