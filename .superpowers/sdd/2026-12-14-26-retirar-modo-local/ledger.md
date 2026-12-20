@@ -3670,3 +3670,31 @@ Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a t
 - `no-desktop-ratchet.test.ts`: `BRIDGE_READERS` 17/7 (contagem medida depois da junção; a leva tinha 55/27 e a main 29/11).
 - `use-composer-dictation.ts`: fica o lado da leva (c): os ditados da web só terminam com `code` 1 e sem os motivos do app desktop (`speech-not-authorized` etc.), que caíam no mesmo `composer.dictation.failed`.
 - `LiveCallBar.render.test.ts`: fica o caso web; o par `refused`/`allowed` da main injetava `capabilities` e `pageMicrophone`, que a leva retirou.
+
+### 7-C1b, leva 4, etapa (d): moldura de janela, ponte e sobras (20/12)
+
+Branch `dev/2026-12-14-26-p7c1b5` (base 368da75af6). Commits: `1b0b1ee65b` (App e barra lateral), `d688a186c7` (vermelho) e `9a11f52fd1` (rascunho do Works on e pasta), `f1f2f83765` (DesktopCapabilities, lib/desktop, ponte), `9c75710262` (CSS), `82f3ddaab7` (native-view-overlay), `2dd0685fda` (vermelho) e `868659d294` (computador da rotina), `24fcc0d44c` (vermelho) e `c4acb971ed` (manter VM ativa), mais o commit da catraca e deste ledger.
+
+**Saiu do código, por arquivo**
+- `App.tsx`: barra da moldura, `framed`/`bg-frame`, `WindowDragStrip`, o `span` invisível `data-drawer-button-no-drag` (só existia para o arrasto) e o provider. Os dois `div className="contents"` ficam (DOM da web).
+- `Sidebar.tsx`: `lights`, `data-traffic-light-space`, linha "corner" do Simples, estilos de arrasto, `MAC_TRAFFIC_LIGHT_CENTER_Y`. `SidebarSimpleTop`: `sidebarCorner`, `SIMPLE_CORNER_BUTTON`, prop `corner`. `SidebarTiles`: `tilesClearCorner`, `useBesideCorner`, `data-beside-corner`. `SidebarRailTop`, `SidebarResizeHandle`, `SidebarNewChatPanel`: prop `style`. `NotificationsPanel`: prop `bar` do sino.
+- `AccessSection`: `DraftWorksOn` marca o cartão por `shownPlace` (bot salvo em local/vm: Browser ou Off, sem regravar), entrada `local` de `placeFacts`, `canPick`/`pick` da pasta (a web já mostrava o campo de texto com Save). `bot-panel/pages.tsx`: idem. `lib/local-computer`: os dois tocos e `instanceSupportsLocalComputer` (sem leitor). `WorksOnGrid`/`usePlaceSeat`: parâmetro `capabilities`.
+- Consumidores (`CallView`, `ComposerPlusMenu`, `GroupCallView`, `SettingsPage`, `use-composer-dictation`): `browserCapabilities()` no render; `ready` era sempre verdadeiro. `ComputerPanel`: espera por `ready`. `NoEngines`: faixa de arrasto. `glass-popup`: `glassPopupTopInset` (sempre 24) e `GLASS_POPUP_CHROME_TOP`. `types/ogb.d.ts`: `windowChrome`, `windowFrame`, `homeDir`, `getCapabilities`, `onCapabilitiesChanged`, `windowControls`, `pickFolder`. Prévias: provider (e a ponte `getCapabilities`/`platform` da `call-bar-preview`).
+- `styles.css`: bloco "Window drag regions", `-webkit-app-region` da faixa de abas, linha "corner", as duas regras de `data-window-card`. `CommandAllowlistDialog`: `no-drag` inline.
+- `data-native-view-overlay` em `Select`, `Sidebar`, `SidebarNewChatPanel`.
+- Rotina: o seletor oferece só o ajuste do bot, Cloud desktop e Browser; rotina salva em local/vm aparece como Browser, ou "Off" (opção extra só nesse caso, chave `place.off` já existente) sem navegador. O mesmo nos detalhes do calendário. Bot em `vm` sem computador próprio da rotina deixa de dizer "private desktop". O servidor roda essas rotinas sem computador, com aviso ao modelo, e com o navegador quando ligado (`resolveSurface` + `retiredPlace` em `server/index.ts`); `shared/routines.ts` intacto.
+- Manter a VM local ativa: nenhum código do servidor lê `keepDesktopRunning`; saíram componente, teste, chave `localVm` do patch e o campo no `Bot` do cliente. O tipo em `phone-protocol/wire.ts` fica.
+
+**Arquivos apagados:** `DesktopCapabilities.tsx`, `WindowFrameBar.tsx`/`.test`, `FrameBarPinnedPages.tsx`/`.test`, `WindowCaptionButtons.tsx`, `KeepDesktopRunning.tsx`/`.test`, `window-drag-regions.test`, `lib/desktop.ts`/`.test`, `lib/short-path.ts`/`.test` (só encurtava por `homeDir`). As páginas fixadas continuam no rodapé da barra lateral; a lista na barra da moldura nunca apareceu na web.
+
+**Casos de teste removidos ou reescritos (só desktop)**
+- `WindowFrameBar.test` (10), `FrameBarPinnedPages.test` (5), `window-drag-regions.test` (todos), `desktop.test` (3; o ditado fica em `browser-capabilities.test`), `KeepDesktopRunning.test` (2), `short-path.test` (3).
+- `Sidebar.header.test`: os casos mac/win/moldura viraram três casos web, sem mock de capacidades.
+- `browser-capabilities.test`: o caso do provider. `local-computer.test`: os dois casos das funções apagadas. `CallView.composer`: página de servidor nos apps. `CallView.journeys`: os casos de app viraram casos de navegador. `BotSettingsDialog.simple`: seletor nativo de pasta. `AccessSection.test`: "leaves This computer out..." trocado pelos quatro de local/vm (três casos deste arquivo já falhavam na base desde a etapa (c)).
+- Cerca de 130 arquivos: saiu o mock de `DesktopCapabilities`; os que precisavam de ditado passam a simular `browserCanRecord`.
+
+**Chaves sem leitor (para o 7-C4):** `call.turns.{checking,checkingReason}`, `computer.{problem.localAiCannot,unavailableLocal}`, `routines.runsOn.botVm`, `botAccess.keepDesktop.{title,description}`, `botAccess.folder.{choose,clear,private}`, `webPanels.bar.label`, `window.{minimize,maximize,restore,close}`.
+
+**Catracas:** `no-desktop-ratchet` `BRIDGE_READERS` em {0,0}, e o teste aceita. `update-runner.test.ts` falha em 2 casos nesta VM (roda como root; arquivo e `deploy/` não tocados).
+
+**Fica:** `window.ogb` no tipo `ogb.d.ts` com o que ainda está declarado e nas prévias/testes que o simulam; token `--color-frame` e `var(--rail-beside)` (sem quem o defina na web).
