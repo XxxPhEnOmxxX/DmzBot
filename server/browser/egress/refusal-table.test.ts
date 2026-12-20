@@ -25,19 +25,19 @@ function browserRules(): EgressRules {
 type Row = [label: string, target: string, addresses: string[], browser: string | null, box: string | null];
 
 // box: the self-check's gate (server/bot-box/self-check.ts), where boxRefusal decides alone. A bot's own box closes
-// every non-public address before boxRefusal is asked (egress-gate.ts, fixedBlocks).
+// every non-public address before boxRefusal is asked (egress-gate.ts, fixedBlocks). Both run under the fixed blocks.
 const ROWS: Row[] = [
   ["public", "example.com:443", ["93.184.215.14"], null, null],
   ["public IPv6", "example.com:443", ["2606:2800:220:1::1"], null, null],
   ["cloud metadata", "169.254.169.254:80", ["169.254.169.254"], "metadata", "metadata"],
   ["cloud metadata, IPv6", "[fd00:ec2::254]:80", ["fd00:ec2::254"], "metadata", "metadata"],
   ["cloud metadata, Alibaba", "100.100.100.200:80", ["100.100.100.200"], "metadata", "metadata"],
-  ["loopback by name", "localhost:3000", ["127.0.0.1"], "this-computer", "dmz"],
-  ["loopback by address", "127.0.0.1:3000", ["127.0.0.1"], "this-computer", "dmz"],
-  ["loopback, IPv6", "[::1]:3000", ["::1"], "this-computer", "dmz"],
-  ["DmzBot's own port", "localhost:8799", ["127.0.0.1"], "this-computer", "dmz"],
-  ["a public name pointing at loopback", "rebind.example:3000", ["127.0.0.1"], "this-computer", "dmz"],
-  ["this server's own address", `${OWN_ADDRESS}:3000`, [OWN_ADDRESS], "this-computer", "dmz"],
+  ["loopback by name", "localhost:3000", ["127.0.0.1"], "this-computer", "this-computer"],
+  ["loopback by address", "127.0.0.1:3000", ["127.0.0.1"], "this-computer", "this-computer"],
+  ["loopback, IPv6", "[::1]:3000", ["::1"], "this-computer", "this-computer"],
+  ["DmzBot's own port", "localhost:8799", ["127.0.0.1"], "this-computer", "this-computer"],
+  ["a public name pointing at loopback", "rebind.example:3000", ["127.0.0.1"], "this-computer", "this-computer"],
+  ["this server's own address", `${OWN_ADDRESS}:3000`, [OWN_ADDRESS], "this-computer", "this-computer"],
   ["private 10/8", "10.0.0.5:443", ["10.0.0.5"], "local-network", "local-network"],
   ["private 172.16/12", "172.16.0.1:443", ["172.16.0.1"], "local-network", "local-network"],
   ["private 192.168/16", "nas.local:443", ["192.168.1.20"], "local-network", "local-network"],
@@ -56,7 +56,7 @@ const ROWS: Row[] = [
   ["Fake-IP, IPv4-mapped", "github.com:443", ["::ffff:198.18.1.2"], "fakeIp", "fakeIp"],
   ["NAT64 carrying a private address", "[64:ff9b::a00:1]:80", ["64:ff9b::a00:1"], "local-network", "local-network"],
   ["6to4 carrying a private address", "[2002:a00:1::1]:80", ["2002:a00:1::1"], "local-network", "local-network"],
-  ["IPv4-mapped loopback", "[::ffff:127.0.0.1]:3000", ["::ffff:127.0.0.1"], "this-computer", "dmz"],
+  ["IPv4-mapped loopback", "[::ffff:127.0.0.1]:3000", ["::ffff:127.0.0.1"], "this-computer", "this-computer"],
   ["NAT64 carrying metadata", "[64:ff9b::a9fe:a9fe]:80", ["64:ff9b::a9fe:a9fe"], "metadata", "metadata"],
   ["a public name with one private answer", "mixed.example:443", ["93.184.215.14", "10.0.0.9"], "local-network", "local-network"],
 ];

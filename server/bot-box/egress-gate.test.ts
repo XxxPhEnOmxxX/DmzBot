@@ -61,12 +61,12 @@ linuxBox("the box's egress gate", () => {
   it("refuses this machine, the local network, link-local, the metadata service and reserved addresses by their resolved addresses", async () => {
     const refused: string[] = [];
     const opened = await gate({ resolve: async (host) => [{ address: host, family: 4 }], onRefusal: (_target, reason) => refused.push(reason) });
-    expect(await connectVia(opened.socketPath, "127.0.0.1:8799")).toEqual({ status: "403", blocked: "dmz" });
+    expect(await connectVia(opened.socketPath, "127.0.0.1:8799")).toEqual({ status: "403", blocked: "this-computer" });
     expect(await connectVia(opened.socketPath, "10.0.0.5:443")).toEqual({ status: "403", blocked: "local-network" });
     expect(await connectVia(opened.socketPath, "192.168.1.1:80")).toEqual({ status: "403", blocked: "local-network" });
     expect(await connectVia(opened.socketPath, "169.254.169.254:80")).toEqual({ status: "403", blocked: "metadata" });
     expect(await connectVia(opened.socketPath, "0.0.0.0:80")).toEqual({ status: "403", blocked: "reserved" });
-    expect(refused).toEqual(["dmz", "local-network", "local-network", "metadata", "reserved"]);
+    expect(refused).toEqual(["this-computer", "local-network", "local-network", "metadata", "reserved"]);
     expect(opened.refused).toBe(5);
   });
 
@@ -152,7 +152,7 @@ linuxBox("the box's egress gate", () => {
 
   it("with the real policy a public address passes the decision and a loopback one does not", async () => {
     expect(await boxRefusal({ host: "example.com", port: 443 }, [PUBLIC])).toBeNull();
-    expect(await boxRefusal({ host: "localhost", port: 8799 }, [{ address: "127.0.0.1", family: 4 }])).toBe("dmz");
+    expect(await boxRefusal({ host: "localhost", port: 8799 }, [{ address: "127.0.0.1", family: 4 }])).toBe("this-computer");
     expect(await boxRefusal({ host: "x", port: 443 }, [{ address: "fd12::1", family: 6 }])).toBe("local-network");
     expect(BOX_EGRESS_RULES.host).toBe("server");
     expect(await BOX_EGRESS_RULES.botPort(3000)).toBe(false);

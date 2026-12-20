@@ -67,13 +67,15 @@ export interface BoxEgressGate {
   close(): Promise<void>;
 }
 
-/** The box's rules: nothing on this machine, nothing private, nothing reserved; only the public internet. */
+/** The box's rules: nothing on this machine, nothing private, nothing reserved; only the public internet. The fixed
+ * blocks, as the bots' browser has them, also where the box's own self-check asks these rules alone. */
 export const BOX_EGRESS_RULES: EgressRules = {
   host: "server",
   ownPort: () => true,
   botPort: async () => false,
   localNetwork: false,
   allowed: () => false,
+  fixedBlocks: true,
 };
 
 export const boxRefusal = (target: { host: string; port: number }, addresses: readonly ResolvedAddress[]) => refusalFor(target, addresses, BOX_EGRESS_RULES);
