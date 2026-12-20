@@ -30,7 +30,7 @@ vi.mock("@/state/api", async (original) => ({ ...await original<typeof import("@
   return { people: reading.people };
 }) }));
 vi.mock("@/lib/session", async (original) => ({ ...await original<typeof import("@/lib/session")>(), readSessionState: async () => ({ kind: "loopback" }) }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => false }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => false }));
 
 const { setTeamPeople, retryTeamPeople } = await import("@/state/team-people");
 const { PersonAccessSection, useShowsPersonAccess } = await import("./PersonAccessSection");

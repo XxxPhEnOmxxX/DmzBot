@@ -32,7 +32,7 @@ vi.mock("@/identity/use-identity", () => {
   const state = () => ({ status: "server", me: { person: { id: "p1", email: "me@example.com" }, permissions: fixture.owner ? ["bots.create", "bots.manage"] : [] } });
   return { useIdentity: state, currentIdentity: state };
 });
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.owner }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.owner }));
 vi.mock("./MenuMotion", () => ({
   useMenuMotion: (open: boolean) => ({ shown: open, closing: false, className: "", exitProps: {} }),
   useHeldMenuMotion: (value: unknown) => ({ shown: value !== null, value, closing: false, className: "", exitProps: {} }),

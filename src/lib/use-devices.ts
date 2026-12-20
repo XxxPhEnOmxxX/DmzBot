@@ -5,8 +5,7 @@ import { desktopAppVersion } from "./app-links";
 import { fetchBotComputers, type BotComputerRow } from "./bot-computers";
 import { withBots } from "./device-bots";
 import { buildDevices, type Device, type DeviceSources, type SignedInDevice } from "./devices";
-import { isOwnerOrAdmin } from "./session";
-import { readSharedSessionState } from "./shared-session";
+import { serverGrants } from "./use-permission";
 
 /** How often the page reads its sources again while it is open and shown. */
 export const DEVICES_POLL_MS = 5_000;
@@ -32,14 +31,13 @@ export function useDevices({ client, name, kind, serverSessions }: { client: boo
 
   const read = useCallback(async () => {
     if (client) { setAnswered(true); return; }
-    const session = await readSharedSessionState().catch(() => null);
-    const admin = isOwnerOrAdmin(session);
+    const canSeeSessions = serverGrants("server.manage"), canSeeBotComputers = serverGrants("bots.trust");
     await Promise.allSettled([
-      // Signed-in devices are an admin route: anyone else is never asked for them (a refusal every few seconds).
-      (serverSessions ?? admin) ? api<{ sessions?: SignedInDevice[]; current?: string | null }>("/api/auth/sessions", { background: true })
+      // Signed-in devices need `server.manage`: anyone else is never asked for them (a refusal every few seconds).
+      (serverSessions ?? canSeeSessions) ? api<{ sessions?: SignedInDevice[]; current?: string | null }>("/api/auth/sessions", { background: true })
         .then((body) => { if (alive.current) setSessions({ sessions: Array.isArray(body.sessions) ? body.sessions : [], current: typeof body.current === "string" ? body.current : null }); }) : undefined,
-      // Which computer each bot works on: an admin route too, read in the background so a sleeping Cloud stays asleep.
-      admin ? fetchBotComputers({ background: true })
+      // Which computer each bot works on: `bots.trust`, read in the background so a sleeping Cloud stays asleep.
+      canSeeBotComputers ? fetchBotComputers({ background: true })
         .then((body) => { if (alive.current) setBotRows(Array.isArray(body.rows) ? body.rows : null); }, () => { if (alive.current) setBotRows(null); }) : undefined,
     ]);
     if (alive.current) setAnswered(true);

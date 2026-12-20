@@ -23,8 +23,7 @@ export interface SettingsContext {
   cloud: boolean;
   /** this app drives another computer (paired-client mode) */
   client: boolean;
-  admin: boolean;
-  /** Whether the person may use what `permission` opens: in server mode by their profile, otherwise by `admin`. */
+  /** Whether the person may use what `permission` opens, by their profile; false until /api/identity/me has answered. */
   can: (permission: Permission) => boolean;
   /** the window has a rail, or the app knows two places or more */
   places: boolean;
@@ -52,7 +51,6 @@ export interface SettingsPage {
 }
 
 const notClient = (ctx: SettingsContext) => !ctx.client;
-const browserAdmin = (ctx: SettingsContext) => !ctx.desktop && ctx.admin;
 /** What only an admin can use (the installation's AI, desktops, spending, data); in the local mode everyone here is one. */
 const adminPage = (ctx: SettingsContext) => !ctx.client;
 /** What a permission opens: in server mode a page follows it, and everywhere else the old rule `local` stands. */
@@ -90,7 +88,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "data", owner: "place", labelKey: "settings.page.data", icon: Archive, when: advancedOnly(byPermission("server.manage", adminPage)),
     synonyms: ["data", "storage", "attachments", "activity", "audit"] },
   { id: "people", owner: "place", labelKey: "settings.section.people", icon: Users,
-    when: (ctx) => ctx.identity === true ? !ctx.client && ctx.can("people.manage") : !ctx.client && ctx.admin && !ctx.desktop && !ctx.cloud,
+    when: (ctx) => ctx.identity === true && !ctx.client && ctx.can("people.manage"),
     synonyms: ["people", "members", "invite", "roles", "bot access", "sharing", "team"] },
   { id: "security", owner: "place", labelKey: "identity.security.page", icon: ShieldCheck,
     when: (ctx) => ctx.identity === true && (ctx.can("security.manage") || ctx.can("agents.network")) && !ctx.client,
@@ -161,7 +159,7 @@ export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>
   logins: () => ({ page: "vault" }),
   botAccess: () => ({ page: "people", anchor: "bot-access" }),
   // Server mode keeps Activity on Audit. Elsewhere only an admin in a browser has it; anyone else lands at the top of Data.
-  activity: (ctx) => (ctx.identity === true ? { page: "audit" } : browserAdmin(ctx) ? { page: "data", anchor: "activity" } : { page: "data" }),
+  activity: (ctx) => (ctx.identity === true ? { page: "audit" } : { page: "data" }),
   backups: () => ({ page: "transfer", anchor: "take-out" }),
   workspaces: () => ({ page: "installations" }),
   skills: (ctx) => (ctx.skills ? { page: "bots", anchor: "skills" } : { page: "bots" }),
@@ -193,9 +191,9 @@ export function resolveSettingsTarget(requested: AppSettingsSection, ctx: Settin
 
 /** A context with every page showing (Advanced mode), for tests and previews to narrow down. */
 export const fullContext = (over: Partial<SettingsContext> = {}): SettingsContext => ({
-  desktop: true, here: true, home: true, cloud: false, client: false, admin: true, places: false,
+  desktop: true, here: true, home: true, cloud: false, client: false, places: false,
   organization: false, environments: true, installations: false, skills: false, advanced: true, savedSteps: true,
-  can: () => over.admin ?? true, ...over,
+  can: () => true, ...over,
 });
 
 /** One row, section or page search can open. `label` beats `labelKey` where the name is not a string of the app's. */
@@ -260,7 +258,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "move", page: "transfer", anchor: "move", labelKey: "settings.data.move", when: hereOnly, topFor: ["keep here", "move back", "bring back", "move to cloud"],
     note: "it is the switch \"Keep this computer's bots on this computer\", shown only with a My Cloud of the person's own; off, this computer's bots move there. A Team plan's Cloud is a team, not My Cloud: there is no one-step move into it, and this computer's bots stay and keep working here. To bring bots from another app into the team, switch to the team's Cloud and use its Settings → Import & export → Bring things in (From your AI apps). Never suggest Import backup on a team's Cloud: it replaces everything there" },
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
-  { id: "activity", page: "data", anchor: "activity", labelKey: "settings.section.activity", when: (ctx) => browserAdmin(ctx) && ctx.identity !== true, topFor: ["activity", "audit", "audit log"], synonyms: ["history", "who did what"] },
   { id: "addresses", page: "security", anchor: "addresses", labelKey: "settings.addresses.title", when: (ctx) => ctx.identity === true && ctx.can("agents.network"),
     synonyms: ["internal address", "internal addresses", "internal network", "private network", "release", "intranet", "local site", "postiz", "agents network"] },
   { id: "members", page: "people", anchor: "members", labelKey: "settings.people.members", synonyms: ["invite", "roles", "admins"] },
@@ -280,7 +277,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     synonyms: ["privacy", "usage data", "tracking", "website icons", "favicons", "icons"] },
   { id: "off-the-grid", page: "privacy", anchor: "privacy", labelKey: "settings.privacy.offTheGrid.title", topFor: ["off the grid", "stealth"],
     synonyms: ["privacy", "telemetry", "tracking", "analytics", "stealth", "send nothing"] },
-  { id: "daily-checkin", page: "privacy", anchor: "privacy", labelKey: "settings.privacy.checkin.title", when: (ctx) => ctx.admin, synonyms: ["check-in", "daily check-in", "active installs", "install id"] },
+  { id: "daily-checkin", page: "privacy", anchor: "privacy", labelKey: "settings.privacy.checkin.title", when: (ctx) => ctx.can("server.manage"), synonyms: ["check-in", "daily check-in", "active installs", "install id"] },
   { id: "light-dark", page: "appearance", anchor: "look", labelKey: "settings.theme.lightOrDark", topFor: ["dark mode", "night mode", "light mode"], synonyms: ["dark", "light", "system"] },
   { id: "theme", page: "appearance", anchor: "look", labelKey: "settings.theme.title", synonyms: ["skin", "looks", "themes"] },
   { id: "bubbles", page: "appearance", anchor: "look", labelKey: "settings.userBubbles.simpleTitle", synonyms: ["message color", "my messages", "bubbles"] },

@@ -36,7 +36,7 @@ export function sharedSessionRead(read: () => Promise<SessionState>, now: () => 
   if (reading) return reading;
   const asked = generation;
   const request = read().then((state) => {
-    if (asked === generation && (state.kind === "session" || state.kind === "loopback")) kept = { state, at: now() };
+    if (asked === generation && state.kind === "session") kept = { state, at: now() };
     return state;
   }).finally(() => { if (reading === request) reading = null; });
   reading = request;

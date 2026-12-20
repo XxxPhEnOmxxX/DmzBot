@@ -1,6 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useServerGrants } from "@/lib/use-permission";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -15,7 +14,6 @@ export type ApprovalChoice = ComponentProps<typeof ApprovalModeSelector>;
  * choice can open: the warning before Auto on this computer, and the command allowlist. */
 export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoice | undefined; dialogs: ReactNode } {
   const dispatch = useStoreDispatch(), instances = useStoreSelector((state) => state.instances);
-  const ownerOrAdmin = useOwnerOrAdmin();
   const [warning, setWarning] = useState<{ botId: string; threadId: string } | null>(null);
   const [allowlist, setAllowlist] = useState<{ botId: string; botName: string; threadId: string } | null>(null);
   const engine = bot ? instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId) : undefined;
@@ -37,7 +35,7 @@ export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoic
     onSelect,
     busy: Boolean(bot.busy),
     trustedModesAvailable: trusted,
-    onManageCommandAllowlist: ownerOrAdmin === true ? () => setAllowlist({ botId: bot.id, botName: bot.name, threadId: bot.threadId }) : undefined,
+    onManageCommandAllowlist: trusted ? () => setAllowlist({ botId: bot.id, botName: bot.name, threadId: bot.threadId }) : undefined,
   } : undefined;
   const dialogs = (
     <>

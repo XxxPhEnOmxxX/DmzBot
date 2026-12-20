@@ -12,6 +12,9 @@ import { SettingsShellContext, type SettingsShell } from "../settings-shell";
 import { DevicesPage } from "./DevicesPage";
 import { overrideDeviceMap, SHOW_DEVICE_MAP } from "../../devices/DeviceMap";
 
+// The routes the page reads in the background (server.manage, bots.trust) are asked of whoever holds them.
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), serverGrants: () => true }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = Date.now();
 

@@ -225,7 +225,7 @@ export function ModelPicker({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const advanced = useAdvancedMode();
   const starred = useFavoriteModels();
-  const ownerOrAdmin = useCan("providers.manage");
+  const canManageProviders = useCan("providers.manage");
   const [fullView, setFullView] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState<{ botId: string; threadId: string;
     selection: ModelSelection; updateBotDefault: boolean; name: string } | null>(null);
@@ -519,7 +519,7 @@ export function ModelPicker({
       {t("model.lookingLocal")}
     </div>
   );
-  const canSetUpGlm = advanced && ownerOrAdmin === true && !state.instances.some(isGlmInstance) && (state.instances.length === 0 || state.instances.some((instance) => !instance.readOnly));
+  const canSetUpGlm = advanced && canManageProviders === true && !state.instances.some(isGlmInstance) && (state.instances.length === 0 || state.instances.some((instance) => !instance.readOnly));
   const setUpGlm = () => { setRailId(GLM_SETUP_ID); setFullView(true); };
   const levels = offeredEffortLevels(active, selection.model);
   const writeEffort = (effort: EffortLevel | undefined) => {

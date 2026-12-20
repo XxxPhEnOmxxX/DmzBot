@@ -3,7 +3,7 @@ import { Bug, Copy, Cpu, Download, Gauge, GraduationCap, ListChecks, MessagesSqu
 import { currentTaskBot, openBotThread, visibleMessages, type Bot } from "@/state/store";
 import { skillReviewEnabled } from "@/lib/feature-flags";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { requestChatFind, useChatFindOpen } from "@/lib/chat-find";
 import { usageSummary } from "@/lib/chat-usage-summary";
@@ -54,8 +54,8 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   const transcript = () => conversationTranscript({ threadId: bot.threadId, hasMore: bot.hasMore, activeLeafId: bot.activeLeafId, title: bot.name, messages, botName: bot.name, isGroup: false });
   const threads = showThreads ? [] : mainThreadFirst(orderedThreadList((profile.tasks ?? []).filter((task) => !task.routineRunId)), profile.mainThreadId);
   const openTask = profile.tasks?.find((task) => task.threadId === bot.threadId);
-  const ownerOrAdmin = useOwnerOrAdmin();
-  const canSetMain = ownerOrAdmin === true && openTask !== undefined
+  const canManageBots = useCan("bots.manage");
+  const canSetMain = canManageBots === true && openTask !== undefined
     && !openTask.routineRunId && !openTask.private && !openTask.openedBy && !isArchived(openTask);
   const isMain = bot.threadId === profile.mainThreadId;
   const publish = usePublishItem(profile);

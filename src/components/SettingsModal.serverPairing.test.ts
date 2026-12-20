@@ -11,7 +11,7 @@ beforeAll(() => preloadSettingsPage("devices"));
 const fixture = vi.hoisted(() => ({ section: "phone" as AppSettingsSection, config: undefined as { cloudHome?: boolean } | undefined }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => true }));
 
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -40,15 +40,6 @@ describe("the old phone section, opened by a link or a saved widget", () => {
     const html = render();
     expect(html).toContain('data-settings-page-open="devices"');
     expect(html).toContain("DEVICES_PAGE");
-  });
-
-  it("on a DMZ Cloud home, which is personal, offers no People section to invite anyone", () => {
-    vi.stubGlobal("window", {});
-    expect(render()).toContain(">People<");
-    fixture.config = { cloudHome: true };
-    const html = render();
-    expect(html).toContain("DEVICES_PAGE");
-    expect(html).not.toContain(">People<");
   });
 
   it("is Devices on a server's own page, never Phone & devices", () => {

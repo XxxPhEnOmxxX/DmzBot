@@ -27,8 +27,9 @@ const CONFIG = {
   browserProfiles: [], managedPolicy: null,
   signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true }, cloudHome: true,
 };
-const session = (scopes: string[]) => ({ kind: "session", id: "s1", label: "Chrome on Mac", email: "ada@example.com", scopes, expiresAt: 0 });
-const ADMIN = session(["admin", "client"]);
+const SESSION = { kind: "session", id: "s1", label: "Chrome on Mac", email: "ada@example.com", expiresAt: 0 };
+const meWith = (permissions: string[]) => ({ person: { id: "p1", email: "ada@example.com", name: "Ada", profile: { id: "x", kind: "custom", name: "X" } }, permissions });
+const MANAGER = meWith(["server.manage"]);
 const REPORT = { storage: storageReport(), now: { totalBytes: 100 * GB, freeBytes: 15 * GB, usedBytes: 85 * GB }, measureInS: 0, server: "env-a" };
 
 let root: Root | null = null;
@@ -45,16 +46,16 @@ afterEach(() => {
 });
 
 /** Settings opened on `section`, with the server answering `storage` (a status code for a refusal) to the storage route. */
-async function openSettings({ storage, sessionAnswer = ADMIN, config = CONFIG, section = "overview", bots = [{ id: "chief", name: "Chief", threadId: "t1" }], me }: {
-  storage: unknown; sessionAnswer?: object; config?: object; section?: string; bots?: object[]; me?: object;
+async function openSettings({ storage, config = CONFIG, section = "overview", bots = [{ id: "chief", name: "Chief", threadId: "t1" }], me = MANAGER }: {
+  storage: unknown; config?: object; section?: string; bots?: object[]; me?: object;
 }) {
   vi.resetModules();
   requests.length = 0;
   FixtureEventSource.opened = [];
   const answers: Record<string, unknown> = {
-    "/api/instances": { instances: [] }, "/api/config": config, "/api/auth/session": sessionAnswer,
+    "/api/instances": { instances: [] }, "/api/config": config, "/api/auth/session": SESSION,
     "/api/auth/sessions": { sessions: [{ id: "s1" }], current: "s1" }, "/api/routines": { routines: [], runs: [] },
-    "/api/webhooks": { webhooks: [], attempts: [] }, "/api/bots": { bots, groups: [] }, ...(me ? { "/api/identity/me": me } : {}),
+    "/api/webhooks": { webhooks: [], attempts: [] }, "/api/bots": { bots, groups: [] }, "/api/identity/me": me,
   };
   vi.stubGlobal("EventSource", FixtureEventSource);
   vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) => {
@@ -108,17 +109,10 @@ describe("who gets Settings → Storage", () => {
 
 
   it("a team member who is not an admin: no Storage page, and the route is never asked", async () => {
-    await openSettings({ storage: REPORT, sessionAnswer: session(["client"]), config: { ...CONFIG, team: { id: "team-1", name: "Acme" } } });
+    await openSettings({ storage: REPORT, config: { ...CONFIG, team: { id: "team-1", name: "Acme" } }, me: meWith([]) });
     expect(document.querySelector("[data-settings-page-body]")).not.toBeNull();
     expect(storageInNav()).toBeNull();
     expect(storageReads()).toBe(0);
-  });
-
-  it("server mode: whoever holds server.manage reads it, without the whole admin scope", async () => {
-    await openSettings({ storage: REPORT, section: "storage", sessionAnswer: session(["client"]),
-      me: { person: { id: "p1", email: "ada@example.com", name: "Ada", profile: { id: "x", kind: "custom", name: "X" } }, permissions: ["server.manage"] } });
-    expect(storageInNav()).not.toBeNull();
-    expect(document.querySelector("[data-storage-summary]")).not.toBeNull();
   });
 
   it.each([

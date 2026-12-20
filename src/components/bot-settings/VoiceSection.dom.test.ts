@@ -12,7 +12,7 @@ import { VoiceSection } from "./VoiceSection";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 
 let admin = false;
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => admin }));
 let advanced = true;
 vi.mock("@/lib/interface-mode", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => advanced }));
 

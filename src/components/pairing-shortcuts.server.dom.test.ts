@@ -78,7 +78,7 @@ const shellWith = (ctx: SettingsContext, child: ReactNode) => {
 describe("the Overview's Devices row", () => {
   const overview = (ctx: SettingsContext) => shellWith(ctx, createElement(OverviewPage));
   const server = (...permissions: Permission[]) =>
-    fullContext({ desktop: false, here: false, identity: true, admin: false, can: (p) => permissions.includes(p) });
+    fullContext({ desktop: false, here: false, identity: true, can: (p) => permissions.includes(p) });
 
   it("is not there for who has no Devices page", async () => {
     await render(overview(server("providers.manage")));

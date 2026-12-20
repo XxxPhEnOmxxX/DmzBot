@@ -9,7 +9,7 @@ import { placeRowText, type PlaceRow } from "../../shared/place-view";
 const fixture = vi.hoisted(() => {
   vi.stubGlobal("window", {});
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
-  return { dispatch: vi.fn(), advanced: false, ownerOrAdmin: null as boolean | null, bots: [] as Bot[], config: {} as Record<string, unknown> };
+  return { dispatch: vi.fn(), advanced: false, canUse: true as boolean | null, bots: [] as Bot[], config: {} as Record<string, unknown> };
 });
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -27,7 +27,7 @@ vi.mock("@/lib/interface-mode", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/interface-mode")>(),
   useAdvancedMode: () => fixture.advanced,
 }));
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.ownerOrAdmin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.canUse }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { FailedTurnRow } = await import("./ChatView");
@@ -46,7 +46,7 @@ function show(tool: NonNullable<Message["tool"]>, onRetry?: () => void) {
 beforeEach(() => {
   fixture.dispatch = vi.fn();
   fixture.advanced = false;
-  fixture.ownerOrAdmin = null;
+  fixture.canUse = true;
   fixture.config = {};
   fixture.bots = [{ id: "scout", name: "Scout", computer: "cloud", modelSelection: { instanceId: "claude", model: "m" } } as Bot];
 });
@@ -75,8 +75,8 @@ describe("J11: a failed place's row", () => {
     expect(show(pinned).buttons[0]).toContain("Clear this conversation&#x27;s place");
   });
 
-  it("gives a User no button that changes a setting, and says who can", () => {
-    fixture.ownerOrAdmin = false;
+  it.each([false, null])("gives no button that changes a setting until the person is known to hold its permissions (%s), and says who can", (canUse) => {
+    fixture.canUse = canUse;
     const { html, buttons } = show(stored(hours), vi.fn());
     expect(html).toContain("They come back on 1 November. Ask an Admin to change it.");
     expect(buttons).toHaveLength(0);

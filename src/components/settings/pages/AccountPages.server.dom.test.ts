@@ -59,7 +59,7 @@ afterEach(() => {
 const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 
 async function render(permissions: Permission[] = [], over: Partial<SettingsShell["ctx"]> = {}) {
-  const ctx = fullContext({ desktop: true, here: false, home: true, admin: false, advanced: false, identity: true, can: (permission) => permissions.includes(permission), ...over });
+  const ctx = fullContext({ desktop: true, here: false, home: true, advanced: false, identity: true, can: (permission) => permissions.includes(permission), ...over });
   const shell: SettingsShell = { ctx, place: { name: "Fixture office", kind: "server", color: null, named: true }, page: "account", anchor: null, go: vi.fn() };
   const state = { ...initialState, config: { profile: { name, email: "ada@example.test", aboutMe: "" } } as never, bots: [] as never };
   act(() => root.render(createElement(StoreContext.Provider, { value: { state, dispatch: vi.fn() } as never },

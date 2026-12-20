@@ -57,7 +57,7 @@ const click = async (selector: string) => { await act(async () => $(selector)!.c
 
 const held = (...permissions: Permission[]) => (permission: Permission) => permissions.includes(permission);
 const server = (can = held("server.manage", "connectors.manage")) =>
-  fullContext({ desktop: false, here: false, home: false, admin: false, environments: false, advanced: true, identity: true, can });
+  fullContext({ desktop: false, here: false, home: false, environments: false, advanced: true, identity: true, can });
 
 function WithHeader({ shell }: { shell: SettingsShell }) {
   const [action, setAction] = useState<ReactNode | null>(null);

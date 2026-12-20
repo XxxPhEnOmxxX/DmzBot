@@ -67,7 +67,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const storedCallMode = useCallMode();
   const slackUrl = useSlackManagementUrl(bot.id);
   const showsPersonAccess = useShowsPersonAccess();
-  const ownerOrAdmin = useCan("bots.manage");
+  const canManageBots = useCan("bots.manage");
   const actions = useBotActions(bot);
   const thread = useShownThread(bot);
   const openComputer = useOpenComputer(bot);
@@ -129,7 +129,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
     ...apps.apps.filter((app) => app.scope !== null).map((app) => app.label),
     ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id).map((server) => server.name) : []),
   ];
-  const manages = !bot.defaultBot && ownerOrAdmin !== false;
+  const manages = !bot.defaultBot && canManageBots !== false;
   const ownDelete = offersOwnDelete(bot, useTeamPeople());
 
   const finishInstructions = () => {

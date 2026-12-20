@@ -24,7 +24,7 @@ vi.mock("@/state/store-select", async () => {
   };
 });
 let admin = true;
-vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => admin }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => admin }));
 const save = vi.fn();
 vi.mock("@/lib/department-api", () => ({
   saveDepartmentCoordination: (...args: unknown[]) => save(...args),

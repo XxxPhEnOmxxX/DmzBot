@@ -33,7 +33,7 @@ export function PermissionsSection({
   const { patch, engine, canCoordinate, approvalMode, trustedModesAvailable, sectionName, currentChief } = derived;
   const team = useCloudTeamPeople();
   const teams = useStoreSelector((s) => ["", ...(s.sections ?? []), ...[...s.bots, ...s.groups].map(member => member.section?.trim() || "")], sameItems), dispatch = useStoreDispatch();
-  const ownerOrAdmin = useCan("bots.trust");
+  const canTrust = useCan("bots.trust");
   const { draft } = useBotEditor();
   const displaySectionName = sectionName === "General" ? t("botAccess.teams.general") : sectionName;
   const [localAutoWarning, setLocalAutoWarning] = useState<string | null>(null);
@@ -127,7 +127,7 @@ export function PermissionsSection({
             wide
             busy={Boolean(bot.busy)}
             trustedModesAvailable={trustedModesAvailable}
-            onManageCommandAllowlist={!draft && ownerOrAdmin === true ? () => setCommandAllowlistTarget({ botId: bot.id, botName: bot.name }) : undefined}
+            onManageCommandAllowlist={!draft && canTrust === true ? () => setCommandAllowlistTarget({ botId: bot.id, botName: bot.name }) : undefined}
           />
         </div>
         {!draft && approvalMode === "full" && <button
@@ -135,7 +135,7 @@ export function PermissionsSection({
           className="mt-3 text-[13px] text-accent hover:underline disabled:opacity-40"
           onClick={() => applyEverywhere("full")}
         >{t("permissions.approval.applyFull")}</button>}
-        {!draft && ownerOrAdmin === true && <button
+        {!draft && canTrust === true && <button
           type="button"
           className="mt-3 block text-[13px] text-accent hover:underline"
           onClick={() => setCommandAllowlistTarget({ botId: bot.id, botName: bot.name })}
