@@ -288,7 +288,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("publish.create", "/api/threads/:id/messages/:id/app/publish", ["POST"], "putting an app on the web"),
   need("bots.trust", "/api/bots/:id/computer/*", ALL, "a bot's own computer is trust in a bot, not everyday use"),
   need("bots.trust", "/api/desktop-viewer/*", ALL, "the screen of a bot's computer"),
-  need("bots.trust", "/api/local-computer/*"),
   need("bots.trust", "/api/bots/:id/command-allowlist/*", ALL),
   need("bots.trust", "/api/computers/*"),
   need("bots.trust", "/api/team-computers/*"),

@@ -176,9 +176,7 @@ export function surfaceLabel(surface: Surface): string {
     case "cloud":
       return "the cloud computer";
     case "vm":
-      return "the Local VM";
     case "local":
-      return "this computer";
     case "browser":
       return "the built-in browser";
   }

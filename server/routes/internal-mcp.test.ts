@@ -455,7 +455,8 @@ describe("internal mcp_server route, Full access", () => {
     const { post, stored, card, respond, chat } = fixture({ full: false, testElsewhere, lender: "cloud-home", place });
     const added = await post({ action: "add", name: "local", type: "http", url: "http://127.0.0.1:19501/mcp" });
     expect(added.status).toBe(201);
-    expect(added.body.text).toContain("It runs on Ada's Mac, the person's own computer, and its tools reach you through it while it is online.");
+    expect(added.body.text).toContain("It is set to run on Ada's Mac, a computer this server does not reach.");
+    expect(added.body.text).not.toContain("own computer");
     expect(place).toHaveBeenCalledWith(expect.objectContaining({ url: "http://127.0.0.1:19501/mcp" }), undefined);
     expect(stored("local")).toMatchObject({ url: "http://127.0.0.1:19501/mcp", enabled: false, runsOn: MAC });
     expect(card()?.subtitle).toBe("http://127.0.0.1:19501/mcp\nRuns on Ada's Mac.");

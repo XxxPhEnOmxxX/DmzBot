@@ -97,7 +97,7 @@ async function readLink(url: string, readers: ImportReaders): Promise<ShareFolde
 export async function readImport(source: ImportSource, readers: ImportReaders): Promise<ShareFolder> {
   if ("url" in source) return readLink(source.url, readers);
   if ("path" in source) {
-    if (!readers.localFolders) throw new ShareError("Folders on this computer can only be imported in the desktop app.", 403);
+    if (!readers.localFolders) throw new ShareError("This server can't import a folder from disk.", 403);
     return readShareFolder(readFolderFromDisk(source.path));
   }
   return readShareFolder(source.files);
@@ -226,7 +226,7 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
         return json(res, 200, await publishRepo(host, id, connection, target));
       }
       if (method === "POST" && m[2] === "/save") {
-        if (!deps.localFolders) return json(res, 403, { error: "Saving to a folder works in the desktop app. Download the template instead." });
+        if (!deps.localFolders) return json(res, 403, { error: "Saving to a folder is not available on this server. Download the template instead." });
         const body = await readBody(req) as Record<string, unknown>;
         if (typeof body?.path !== "string") return json(res, 400, { error: "Choose a folder to save the template in." });
         return json(res, 200, { path: host.saveTo(id, body.path) });

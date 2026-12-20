@@ -3,7 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import { expect, it, vi } from "vitest";
 import type { CliOptions } from "./cli.ts";
 import { serveUntilStopped } from "./cli.ts";
-import { CRASH_BACKOFF_MS, CRASH_EXIT_CODE, crashed, RESTART_EXIT_CODE, restartPolicy, STABLE_RUN_MS } from "./restart.ts";
+import { CRASH_BACKOFF_MS, CRASH_EXIT_CODE, crashed, RESTART_EXIT_CODE, restartLine, restartPolicy, STABLE_RUN_MS } from "./restart.ts";
 import { superviseServer } from "./server-launcher.ts";
 
 it("one policy counts for every launcher: again only on 75, not while stopping, at most five in a row, and a run that stayed up starts the count again", () => {
@@ -173,4 +173,8 @@ it("`serve` waits before each start after a crash, and gives up after a crash lo
     expect(await done).toBe(CRASH_EXIT_CODE);
     expect(runs).toBe(CRASH_BACKOFF_MS.length + 1);
   } finally { log.mockRestore(); vi.useRealTimers(); }
+});
+
+it("says why it starts again without naming an app that is gone", () => {
+  expect(restartLine(RESTART_EXIT_CODE, 0)).toBe("DmzBot is starting again, as the server asked…");
 });

@@ -234,7 +234,7 @@ function handedPrompt(step: WorkflowStep, type: HandedType, missing?: { decide: 
   if (type === "missing_case") return `The run reached the "${missing!.case}" case of "${step.label}", which has no saved steps yet. Do that part yourself, by judgement, then resume the run with a one-line note of what you did.`;
   if (step.kind === "decide") return `${step.prompt ?? `Decide: ${step.label}`} Answer with exactly one of: ${step.cases.map((one) => JSON.stringify(one)).join(", ")}.`;
   if (step.kind === "ai") return `${step.prompt} Resume the run with what you wrote as the response.`;
-  const where = step.where === "yourComputer" ? " on the person's own computer" : step.where === "vm" ? " on the cloud computer" : "";
+  const where = step.where === "vm" ? " on the cloud computer" : "";
   return `Do this step yourself${where}: ${step.label}. Look before acting, then resume the run with a one-line note of what you did.`;
 }
 

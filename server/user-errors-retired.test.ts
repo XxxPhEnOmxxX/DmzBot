@@ -11,6 +11,12 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Refusals the pairing, desktop-app and local-computer modes used to send. The product is the server and the web now, and
  * no production code of the server produces them, by key, by template or by the English a module words by itself (2026-12-14-26, 7-C4). */
 const RETIRED_CODES = [
+  "serverError.computer.desktopOnly",
+  "serverError.computer.permissionsThenRestart",
+  "serverError.computer.notReadyDetail",
+  "serverError.computer.notReadyMacPermission",
+  "serverError.computer.systemUnsupported",
+  "serverError.computer.aiUnsupported",
   "serverError.auth.invalidCompanion",
   "serverError.auth.desktopOrPaired",
   "serverError.auth.sharedServerServiceOnly",

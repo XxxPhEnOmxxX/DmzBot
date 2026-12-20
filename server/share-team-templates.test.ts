@@ -203,3 +203,12 @@ describe("which GitHub connection", () => {
     expect(await none(null)).toMatchObject({ ok: false, reason: "not_connected" });
   });
 });
+
+describe("saving a template to a folder", () => {
+  it("is refused without naming a desktop app where the server keeps no folders", async () => {
+    const fx = setup();
+    const made = await fx.made();
+    const answer = await fx.request(ADMIN, "POST", `/api/share/${made.card.id}/save`, { path: "/x" });
+    expect(answer).toEqual({ status: 403, body: { error: "Saving to a folder is not available on this server. Download the template instead." } });
+  });
+});

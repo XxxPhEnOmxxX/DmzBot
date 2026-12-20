@@ -77,6 +77,7 @@ describe("durable browser lifecycle cleanup", () => {
     expect(acknowledged).toBe(false);
     expect(() => requireBrowserCleanupAcknowledged(acknowledged, "The browser profile"))
       .toThrow(expect.objectContaining({ status: 503 }));
+    expect(() => requireBrowserCleanupAcknowledged(acknowledged, "The browser profile")).toThrow("Restart DmzBot before reusing it");
     expect(coordinator.hasPendingProfile("client_1")).toBe(true);
 
     const afterRestart = new BrowserCleanupCoordinator({

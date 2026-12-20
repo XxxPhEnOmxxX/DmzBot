@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
+import { surfaceLabel,
   browserIsThePlace,
   chosenPin,
   cloudPlaceRefusal,
@@ -432,6 +432,12 @@ describe("a connected app before any screen", () => {
   });
   it("is not said where nothing on a screen can be done", () => {
     expect(surfacePrompt({ computer: null, browser: false })).not.toContain(RULE);
+  });
+});
+
+describe("the label of a place", () => {
+  it.each(["vm", "local"] as const)("reads a %s pin as the built-in browser, which is what it is", (pin) => {
+    expect(surfaceLabel(pin)).toBe("the built-in browser");
   });
 });
 

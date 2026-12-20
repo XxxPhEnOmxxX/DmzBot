@@ -98,7 +98,7 @@ export function createBoatSignInHost(deps: BoatSignInHostDeps): BoatSignInHost {
     },
     routes: async ({ res, path, method, auth, json }) => {
       if (!path.startsWith("/api/boat/sign-in")) return PASS;
-      if (!enabled || auth.kind !== "session") return json(res, 403, { error: "Sign in with your Boat account from the desktop app on this computer; elsewhere, paste a Boat API key." });
+      if (!enabled || auth.kind !== "session") return json(res, 403, { error: "Signing in with a Boat account is not available on this server; paste a Boat API key." });
       if (method === "POST" && path === "/api/boat/sign-in/start") {
         try {
           return json(res, 200, { url: signIn.start("owner", deps.port).url });
