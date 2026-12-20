@@ -31,7 +31,7 @@ function teamCloud() {
   const store = Object.assign(new Store(() => sonnet), { newBotSharing: privateUntilShared });
   const handler = createBotCreateRoutes({
     store, cfg: {} as AppConfig, presetStore: { resolve: () => null }, orgInstallStatuses: () => new Map(),
-    maxWorkspaceBots: 100, paused: () => false,
+    maxWorkspaceBots: 100, paused: () => false, serverPeople: { isActive: () => true },
     cloudOwnerKey: null, cloudRoutineAuthors: null, routines: () => null, storedAvatarExists: () => false,
     defaultSelection: async () => sonnet, checkedModelSelection: (raw: unknown) => ({ ok: true, selection: raw as ModelSelection }),
     cloudOwnerSession: () => false, wireBot: (record: BotRecord) => record as unknown as WireBot,

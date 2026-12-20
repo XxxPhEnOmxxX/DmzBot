@@ -68,10 +68,10 @@ export interface ChannelRouteDeps {
   groupSpeakers: ReadonlyMap<string, { botId: string }>;
   groupTurnOperations: ReadonlyMap<string, ReadonlySet<{ threadId: string; cancelled: boolean }>>;
   lastReply: Pick<Map<string, string>, "delete">;
-  /** Resolves a thread owner pick against the team's people list when on Team Cloud. */
-  resolveThreadOwner?(input: { id: string; name?: string; email?: string }): RoomThreadOwner | null;
-  /** A Team Cloud: the people who can see a room thread, the only ones who may own it. */
-  threadOwnerChoices?(threadId: string): Array<{ key: string; email: string; name: string }>;
+  /** Resolves a thread owner pick against the server's people. */
+  resolveThreadOwner(input: { id: string; name?: string; email?: string }): RoomThreadOwner | null;
+  /** The people who can see a room thread, the only ones who may own it. */
+  threadOwnerChoices(threadId: string): Array<{ key: string; email: string; name: string }>;
   /** A Team Cloud: a thread's owner or closed state changed; tells whoever it concerns (team-messages.ts threadChanged). */
   threadChanged?(actor: ResolvedSender | undefined, threadId: string, before: { owner?: RoomThreadOwner; closedAt?: number }, after: { owner?: RoomThreadOwner; closedAt?: number }): void;
   messageSender(auth: RequestAuth): ResolvedSender | undefined;
@@ -232,7 +232,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     if (m && method === "GET") {
       const group = store.group(m[1]);
       if (!group || group.dm || !store.groupTaskByThread(group.id, m[2])) return json(res, 404, { error: "no such channel task" });
-      return json(res, 200, { people: (deps.threadOwnerChoices?.(m[2]) ?? []).map(({ email, name }) => ({ email, name })) });
+      return json(res, 200, { people: deps.threadOwnerChoices(m[2]).map(({ email, name }) => ({ email, name })) });
     }
 
     m = path.match(/^\/api\/groups\/([\w-]+)\/tasks\/([\w-]+)$/);
@@ -292,10 +292,9 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
           const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 120) : "";
           const email = typeof raw.email === "string" ? raw.email.trim().slice(0, 254) : undefined;
           if (!id) return json(res, 400, { error: "owner.id must be a non-empty string" });
-          const checked = deps.resolveThreadOwner ? deps.resolveThreadOwner({ id, name: name || undefined, email }) : (name ? { id, name, ...(email ? { email } : {}) } : null);
+          const checked = deps.resolveThreadOwner({ id, name: name || undefined, email });
           if (!checked) return json(res, 400, { error: "unknown thread owner" });
-          const choices = deps.threadOwnerChoices?.(m[2]);
-          if (choices && !choices.some((one) => one.key === checked.id)) return json(res, 400, { error: `${checked.name} can't see this thread, so they can't own it. Pick someone who can.` });
+          if (!deps.threadOwnerChoices(m[2]).some((one) => one.key === checked.id)) return json(res, 400, { error: `${checked.name} can't see this thread, so they can't own it. Pick someone who can.` });
           resolvedOwner = checked;
         } else {
           return json(res, 400, { error: "owner must be an object or null" });

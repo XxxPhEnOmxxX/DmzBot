@@ -88,7 +88,7 @@ export interface BotPatchRouteDeps {
   /** What this session may do with the bot: off a Team Cloud a member chats with every bot they see. */
   levelOf(auth: RequestAuth, botId: string): "none" | "view" | "chat" | "edit";
   /** The people of server mode, where a bot's visibility follows its sharing by key; null in local mode. */
-  serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
+  serverPeople: Pick<PeopleDirectory, "isActive">;
   /** The bot's conversations the main-thread resolver may pick: a Team Cloud keeps only team-visible ones. */
   mainThreadTasks(botId: string): readonly TaskRecord[];
   /** A Team Cloud: marks a bot's shared conversation read or unread for this person alone; false for a private chat. */
@@ -675,8 +675,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.chiefOfStaff === false) patch.managedSections = [];
       // "everyone" (default), "admins" or { people: [...] }; members' PATCHes never get here.
       if (Object.hasOwn(body, "visibility")) {
-        const shared = deps.serverPeople ? store.bot(m[1]) : null;
-        const parsed = parseVisibility(body.visibility, deps.serverPeople ? serverEntries(shared, deps.serverPeople) : undefined);
+        const shared = store.bot(m[1]);
+        const parsed = parseVisibility(body.visibility, serverEntries(shared, deps.serverPeople));
         if (!parsed.ok) return json(res, 400, { error: parsed.error });
         patch.visibility = parsed.visibility;
         if (shared) {
