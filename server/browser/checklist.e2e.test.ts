@@ -237,7 +237,7 @@ suite("a bot's browser behind its egress gate on real Chrome", () => {
     const egress = new BrowserEgress();
     // The server's gate: a free agents' network policy, so only the fixed blocks (the metadata service) refuse here.
     egress.configure({
-      host: "server", config: () => undefined, who: () => ({ bot: "bot-a", person: null }),
+      config: () => undefined, who: () => ({ bot: "bot-a", person: null }),
       agentNetwork: () => ({ policy: () => ({ mode: "free", destinations: [] }), botAllow: () => undefined, record: () => {} }),
     });
     const real = await startService({ egressPort: (key) => egress.open(key), egressNotice: (key) => egress.takeNotice(key) });

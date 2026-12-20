@@ -3235,6 +3235,29 @@ Branch `dev/2026-12-14-26-p4b11b` sobre a p4b11 (4b.11a). Regra: só sai o que n
 - Prova de que o ramo não chega em modo servidor: o único produtor de regras em produção é `BrowserEgress.rules()` (`registry.ts:110`) e devolve `fixedBlocks: true` fixo, `localNetwork:false`, `allowed:()=>false`, `botPort:async()=>false`; é a única chamada de `refusalFor` fora de testes (`registry.ts:119`). O `BrowserEgress` só é configurado com `host: "server"` (`server/host/browser.ts:198`; `server/index.ts:2001`). `registry.test.ts:103` já afirma `rules.fixedBlocks === true`. Só testes constroem regras sem `fixedBlocks` (`policy.test.ts:264` e o describe "what each host…" que chama `decide` sem a opção).
 - Divergência já registrada no 7-C3: `chrome/launcher.ts:341` (host Chrome `container`/`desktop`) × `host/browser.ts:144` (`container`/`server`); o egress de segurança exige a prova acima antes de qualquer remoção.
 
+## 7-C3, egress: só os bloqueios fixos, sem o host desktop (20/12, Chefe 2)
+
+Branch `dev/2026-12-14-26-p7c3-egress`, da `origin/main` (99b95cb20f). PR próprio, sem esperar o resto do 7-C3, por decisão da Chefe. A análise (etapa 1) está em `orquestracao/7c3-egress-etapa1.md`.
+
+Premissa corrigida: `BrowserEgress.rules()` não era o único produtor de regras. `BOX_EGRESS_RULES` (`server/bot-box/egress-gate.ts`) não tinha `fixedBlocks` e decidia sozinho no self-check da caixa (`self-check.ts`, `boot.ts`). Na caixa do bot, o portão (`fixedBlocks:true`) já fechava antes tudo o que não é público. Nenhuma branch aberta tocava esses arquivos (conferido com git diff contra p7c1a*, p7b1*, p7c1b, p7c2a e p4b11c).
+
+Commits:
+- `1117f0b0e7` (teste): `server/browser/egress/refusal-table.test.ts` fixa o motivo de 32 classes de endereço nas duas regras de produção. Verde na main, 34/34. Com o navegador em `fixedBlocks:false` e `localNetwork:true`, 15 falham (prova de que pega afrouxamento).
+- `35ebeeddde`: `BOX_EGRESS_RULES` com `fixedBlocks:true`. Na coluna box, loopback e os endereços do próprio servidor passam de "dmz" para "this-computer" (7 linhas da tabela e `egress-gate.test`). Nada afrouxa; as sondas do self-check (`box-probe.ts`) só exigem 403.
+- `e81975af75`: saem o host "desktop", o ramo sem bloqueios fixos, os campos que só ele lia (`host`, `ownPort`, `botPort`, `localNetwork`, `allowed`, `fixedBlocks`) e os motivos "dmz" e "rebinding". `EgressRules` fica só com `released`. **As linhas da tabela não mudam**: só o helper deixa de passar `host`, e isso prova a equivalência.
+
+Fica, de propósito: `OwnListeners`, `staticOwnPorts`, as listas de portas e o `processPorts`. A liberação pelo admin (`server/host/internal-addresses.ts`, `forbidden` → "dmz") os usa para nunca liberar uma porta do DmzBot. Tirá-los afrouxaria a liberação; isso corrige o item (a) da etapa 1, e a Chefe aceitou. `staticOwnPorts` perde o parâmetro `host` e inclui sempre as portas de servidor.
+
+Testes e scripts que abriam a fixture em loopback pelas regras do desktop agora liberam só a porta da fixture, como um admin libera um site: `scripts/testing/browser-evidence|browser-fill|browser-script.e2e.test.ts`, `scripts/verify-browser-identity.ts` (`withBotBrowser` recebe `pagePort`) e os casos de `gate.test.ts` (`releasedRules`).
+
+Pendente, decisão do usuário (a Chefe leva): a chave "Browser on your local network" (`server/app-settings/registry-config.ts`, `browserEngine.egress.localNetwork`) e `browserEngine.egress.allow` não têm efeito no navegador, mas `docs/browser-packaging.md`, `docs/self-hosting.md` e `docs/verification/browser-live.md` dizem que têm. O schema, `allowList`, `parseAllowEntry`, o comentário "Desktop: …" do schema e o comentário de `server/host/browser.ts` sobre a chave ficam até a decisão.
+
+Provas (pela vaga):
+- `vitest run server/browser/egress/ server/bot-box/egress-gate.test.ts server/bot-box/broker-fixed-blocks.test.ts server/testing/public-site.test.ts server/host/browser.test.ts server/browser/checklist.e2e.test.ts scripts/verify-browser-identity.test.ts server/host/agent-network.test.ts server/postiz/release.test.ts` (com os testes de internal-addresses): 19 arquivos, 330 testes verdes, 19 pulados sem Chrome;
+- com Chrome (`DMZ_UI_E2E=1 DMZ_BROWSER_SANDBOX=0`): browser-evidence, browser-fill e browser-script e2e, 14 verdes; `hostile-pages.e2e` (`DMZ_TEST_CHROME`), 2 verdes (o terceiro só roda no CI); `checklist.e2e` (`DMZ_CDP_CHROME`), 16 verdes;
+- `tc` 0; `pnpm lint` 0; comment-history, file-size-ratchet e no-desktop-ratchet verdes;
+- `server/bot-box/`: as 5 falhas de bubblewrap (`command-line-paths.linux`, `retained-upload.linux`: timeout ou EACCES) são da VM root e falham igual na base 1117f0b0e7.
+
 ### 7-C1b, junção da main com o #173 (e #176)
 
 - `scripts/testing/cloud-preview.tsx` e `cloud-preview.e2e.test.ts`: a volta "remote" do laço do painel saiu junto com o `RemoteDesktopPanel` (leva B1); o laço de entrada/saída por teclado fica só com o painel do computador; `opened` volta ao fixture, que a main passou a usar.

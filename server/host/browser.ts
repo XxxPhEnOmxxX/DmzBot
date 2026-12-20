@@ -195,7 +195,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const browserAudience = (threadId: string | undefined): Audience => (threadId && deps.audienceOf ? deps.audienceOf(threadId) : "team");
     // Self-hosted servers only: the owner's switch for this server's own sites and its local network.
   const network = deps.agentNetwork;
-  browserEgress.configure({ host: "server", config: () => cfg.browserEngine?.egress, ...(network ? { agentNetwork: network.agentNetwork, who: (session: string) => network.who(session, browserRuntime.driver(session)),
+  browserEgress.configure({ config: () => cfg.browserEngine?.egress, ...(network ? { agentNetwork: network.agentNetwork, who: (session: string) => network.who(session, browserRuntime.driver(session)),
     preview: async (session: string, port: number) => {
       const who = network.who(session, browserRuntime.driver(session));
       if (!who?.threadId) return null;
