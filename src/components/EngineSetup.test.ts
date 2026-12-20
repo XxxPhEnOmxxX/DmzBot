@@ -10,17 +10,13 @@ import { StoreSourceContext, type StoreSource } from "@/state/store-context";
 afterEach(() => vi.unstubAllGlobals());
 
 it("chooses the server installer when the client OS differs (remote or browser)", () => {
-  vi.stubGlobal("window", { ogb: { platform: "win32", remoteClient: { active: true } } });
-  expect(installCommandFor({ platform: "linux", command: { linux: "linux-install", win32: "windows-install" } })).toBe("linux-install");
-  vi.stubGlobal("window", { ogb: { platform: "win32" } });
+  vi.stubGlobal("window", {});
   expect(installCommandFor({ platform: "linux", command: { linux: "linux-install", win32: "windows-install" } })).toBe("linux-install");
   expect(installCommandFor({ platform: "linux", command: { win32: "windows-only" } })).toBeNull();
 });
 
-it("chooses the Windows installer on a local Windows desktop when the server is Windows too", () => {
-  vi.stubGlobal("window", {
-    ogb: { platform: "win32", remoteClient: { active: false } },
-  });
+it("chooses the Windows installer when the server is Windows", () => {
+  vi.stubGlobal("window", {});
   expect(installCommandFor({
     platform: "win32",
     command: {
@@ -77,7 +73,7 @@ describe("managed engine setup errors", () => {
   }
 
   function render(engine: InstanceInfo): string {
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    vi.stubGlobal("window", {});
     return renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine })));
   }
 
@@ -109,7 +105,7 @@ describe("managed engine setup errors", () => {
 
 describe("engines set up with a key in Settings", () => {
   it("opens Settings → API keys instead of offering a terminal command", () => {
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    vi.stubGlobal("window", {});
     const engine: InstanceInfo = {
       ...instance({ state: "unavailable", reason: "No API key — open Settings → API keys." }),
       instanceId: "openaiCompat",
@@ -125,7 +121,7 @@ describe("engines set up with a key in Settings", () => {
   });
 
   it("still offers the install when a key engine's own CLI is missing, and the key once it is installed", () => {
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    vi.stubGlobal("window", {});
     const dsh = (snapshot: InstanceInfo["snapshot"]): InstanceInfo => ({
       ...instance(snapshot),
       instanceId: "deepseek",
@@ -163,7 +159,7 @@ describe("install from Settings on the server", () => {
     };
   }
   function render(engine: InstanceInfo): string {
-    vi.stubGlobal("window", { ogb: { platform: "linux" } });
+    vi.stubGlobal("window", {});
     return renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine })));
   }
 
@@ -177,7 +173,7 @@ describe("install from Settings on the server", () => {
   });
 
   it("keeps a quiet setup's probe reason behind Details, in plain grey, never as an alert", () => {
-    vi.stubGlobal("window", { ogb: { platform: "linux" } });
+    vi.stubGlobal("window", {});
     const reason = "`kimi` isn't installed, or isn't on this app's PATH.";
     const engine = npmEngine({ state: "unavailable", reason });
     const quiet = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine, quiet: true })));
@@ -256,7 +252,7 @@ describe("install from Settings on the server", () => {
 
   it("turns the update notice into a button when the server can update", () => {
     const update = { title: "Kimi update available", message: "Newer models need it.", command: "npm install -g kimi-fixture@latest" };
-    vi.stubGlobal("window", { ogb: { platform: "linux" } });
+    vi.stubGlobal("window", {});
     const withServer = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineUpdateNotice, { update, instance: npmEngine({ state: "available", authenticated: true }) })));
     expect(withServer).toContain("Update Kimi here");
     expect(withServer).toContain("Prefer a terminal?");
@@ -268,7 +264,7 @@ describe("install from Settings on the server", () => {
 
 describe("server device-code sign-in", () => {
   it("offers the distinct ChatGPT plan connection without the legacy Codex command", () => {
-    vi.stubGlobal("window", { ogb: { platform: "linux" } });
+    vi.stubGlobal("window", {});
     const engine: InstanceInfo = {
       ...instance({ state: "available", authenticated: false, chatgptPlan: true }),
       instanceId: "chatgpt", displayName: "ChatGPT plan", driverKind: "codex",
@@ -282,7 +278,7 @@ describe("server device-code sign-in", () => {
   });
 
   it("explains unavailable hosted plan auth without offering a broken login or install", () => {
-    vi.stubGlobal("window", { ogb: { platform: "linux" } });
+    vi.stubGlobal("window", {});
     const engine: InstanceInfo = {
       ...instance({ state: "unavailable", authenticated: false, chatgptPlan: true, authenticationUnavailableReason: "Hosted ChatGPT plan access requires approval." }),
       instanceId: "chatgpt", displayName: "ChatGPT plan", driverKind: "codex",
@@ -296,7 +292,7 @@ describe("server device-code sign-in", () => {
   });
 
   it("uses the supported browser sign-in flow instead of asking a remote user to run a command", () => {
-    vi.stubGlobal("window", { ogb: { platform: "linux" } });
+    vi.stubGlobal("window", {});
     const engine: InstanceInfo = {
       ...instance({ state: "available", authenticated: false }),
       instanceId: "codex",
@@ -312,7 +308,7 @@ describe("server device-code sign-in", () => {
   });
 
   it("does not ask to sign in when installing a CLI for local-model injection", () => {
-    vi.stubGlobal("window", { ogb: { platform: "linux" } });
+    vi.stubGlobal("window", {});
     const engine: InstanceInfo = {
       ...instance({ state: "available", authenticated: false }),
       authentication: { method: "device-code" },
@@ -328,8 +324,8 @@ describe("API-key engine setup", () => {
   function keyEngine(driverKind: string, snapshot: InstanceInfo["snapshot"]): InstanceInfo {
     return { ...instance(snapshot), instanceId: driverKind, driverKind, displayName: "Grok (API)", access: "api", install: { docsUrl: "https://console.x.ai" } };
   }
-  const render = (engine: InstanceInfo, ogb: Record<string, unknown> = { platform: "darwin" }) => {
-    vi.stubGlobal("window", { ogb });
+  const render = (engine: InstanceInfo) => {
+    vi.stubGlobal("window", {});
     return renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine })));
   };
 
@@ -363,7 +359,7 @@ describe("API-key engine setup", () => {
 
 describe("Ollama setup", () => {
   it("says why Ollama can't answer instead of asking for an API key", () => {
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    vi.stubGlobal("window", {});
     const reason = "Ollama isn't running at http://127.0.0.1:11434. Open the Ollama app or run `ollama serve`.";
     const ollama: InstanceInfo = {
       instanceId: "openaiCompat", driverKind: "openai-compat", displayName: "Ollama", access: "api", serverKind: "ollama",
@@ -376,7 +372,7 @@ describe("Ollama setup", () => {
   });
 
   it("says it in the app's own words when the engine names the problem, with the command to run", () => {
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    vi.stubGlobal("window", {});
     const ollama: InstanceInfo = {
       instanceId: "openaiCompat", driverKind: "openai-compat", displayName: "Ollama", access: "api", serverKind: "ollama",
       models: { default: "", options: [] },
@@ -397,7 +393,7 @@ describe("Claude's sign-in card", () => {
     install: { command: { darwin: "x", linux: "x", win32: "x" }, signInCommand: "claude /login" }, ...extra,
   } as InstanceInfo);
   function render(engine: InstanceInfo, claudeSignIn?: "terminal" | "in-app"): string {
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
+    vi.stubGlobal("window", {});
     const source: StoreSource = {
       getState: () => ({ claudeSignIn } as AppState), subscribe: () => () => {}, dispatch: () => {},
       refreshInstances: async () => {}, refreshModels: async () => {}, flushBotPatches: async () => null,
