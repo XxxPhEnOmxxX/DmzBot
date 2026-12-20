@@ -8,7 +8,7 @@ const fixture = vi.hoisted(() => ({
   dictation: true,
   host: "darwin" as "darwin" | "win32",
   serverPage: false,
-  config: { tts: { configured: true, ready: true } } as Record<string, unknown> | null,
+  config: { tts: { configured: true, ready: true }, hearing: true } as Record<string, unknown> | null,
   bots: [] as unknown[],
   helpShown: false,
   dispatch: vi.fn(),
@@ -90,7 +90,7 @@ beforeEach(() => {
   fixture.dictation = true;
   fixture.host = "darwin";
   fixture.serverPage = false;
-  fixture.config = { tts: { configured: true, ready: true } };
+  fixture.config = { tts: { configured: true, ready: true }, hearing: true };
   fixture.bots = [bot];
   fixture.helpShown = false;
   fixture.startCall.mockClear();
@@ -145,7 +145,7 @@ describe("composer call button", () => {
   });
 
   it("explains missing voice setup in a help popover that opens upward, instead of calling", () => {
-    fixture.config = { tts: { configured: false } };
+    fixture.config = { tts: { configured: false }, hearing: true };
     fixture.helpShown = true;
     const { html, button } = render();
     expect(button.props["aria-label"]).toBe("Set up a voice in an agent profile to make calls");
@@ -221,7 +221,7 @@ describe("composer call button", () => {
 
   it("leaves the header placement (rooms) as it was", () => {
     fixture.helpShown = true;
-    fixture.config = { tts: { configured: false } };
+    fixture.config = { tts: { configured: false }, hearing: true };
     const { html, button } = render("header");
     expect(String(button.props.className).split(" ")).toContain("size-9");
     expect(html).toContain("lucide-phone");

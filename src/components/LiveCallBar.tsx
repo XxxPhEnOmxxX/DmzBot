@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Mic, MicOff, PhoneOff, RotateCcw, Settings, X } from "lucide-react";
+import { Mic, MicOff, PhoneOff, RotateCcw, Settings, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -13,12 +13,11 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import type { LiveCallState, LiveClient } from "../../shared/wire";
 import { LiveCallSettings } from "./LiveCallSettings";
-import { OpenSystemSettings } from "./OpenSystemSettings";
 
 export type LiveCallBarView =
   | { kind: "local"; title: string; caption: string; heard: string; muted: boolean; ending: boolean; hint: string | null }
   | { kind: "remote"; title: string; callId: string }
-  | { kind: "notice"; text: string; action: LiveCallAction | null; micSettings?: boolean };
+  | { kind: "notice"; text: string; action: LiveCallAction | null };
 
 const DEVICE_KEY = {
   ios: "call.live.device.ios",
@@ -40,7 +39,7 @@ export function liveCallBarView({ bot, media, server, now }: {
 }): LiveCallBarView | null {
   const here = media.botId === bot.id && media.threadId === bot.threadId;
   if (here && (media.phase === "failed" || media.phase === "ended") && media.notice) {
-    return { kind: "notice", text: media.notice, action: media.phase === "failed" ? media.action : null, ...(media.micSettings ? { micSettings: true } : {}) };
+    return { kind: "notice", text: media.notice, action: media.phase === "failed" ? media.action : null };
   }
   if (here && isLiveCallRunning(media.phase)) {
     const when = media.startedAt !== null ? clock(now - media.startedAt) : t("call.live.connecting");
@@ -129,13 +128,10 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
   const frame = "pointer-events-auto mx-5 mb-2 flex items-center rounded-xl border bg-panel px-3 py-2 text-[13px] text-ink";
 
   if (view.kind === "notice") {
-    const action = view.action === "open-in-browser"
-      ? { label: t("call.live.openInBrowser"), Icon: ExternalLink }
-      : view.action === "retry" ? { label: t("call.live.tryAgain"), Icon: RotateCcw } : null;
+    const action = view.action === "retry" ? { label: t("call.live.tryAgain"), Icon: RotateCcw } : null;
     return (
       <div role="status" className={cn(frame, "gap-2 border-hairline/60")}>
         <span className="min-w-0 flex-1 truncate" title={view.text}>{view.text}</span>
-        {view.micSettings && <OpenSystemSettings pane="mic" />}
         {action && (
           <button type="button" aria-label={action.label} className={cn(button, "bg-raised hover:bg-raised-hover")} onClick={takeLiveCallAction}>
             <action.Icon className="size-3.5" /> <span className="hidden sm:inline">{action.label}</span>

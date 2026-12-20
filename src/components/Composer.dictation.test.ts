@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({ dispatch: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({
-    state: { ...original.initialState, bots: [bot], instances: [{
+    state: { ...original.initialState, config: { hearing: true }, bots: [bot], instances: [{
       instanceId: "fake", driverKind: "claude", displayName: "Fake", capabilities: {},
     }] },
     dispatch: fixture.dispatch,
@@ -33,7 +33,7 @@ vi.mock("./CallView", () => ({ CallButton: () => null }));
 // host.platform.
 vi.mock("./DesktopCapabilities", async () => {
   const { initialDesktopCapabilities } = await import("@/lib/desktop");
-  const capabilities = { ...initialDesktopCapabilities(), dictation: { available: true, engine: "apple-speech", onDevice: true } };
+  const capabilities = { ...initialDesktopCapabilities(), dictation: { available: true, engine: "fish-audio", onDevice: false } };
   return { useDesktopCapabilities: () => ({ capabilities, ready: true }) };
 });
 
@@ -187,12 +187,6 @@ describe("native dictation in the real composer", () => {
     expect(speechStart).toHaveBeenCalledOnce();
     flushSync(() => root.render(createElement(Composer, { bot })));
     await expect.poll(() => input().value).toBe("元スレッドの文章。");
-  });
-
-  it("says Windows has no recognizer for the language instead of asking to try again", () => {
-    flushSync(() => end({ code: 1, reason: "speech-language-missing" }));
-    expect(container.textContent).toContain(t("composer.dictation.languageMissing"));
-    expect(container.textContent).not.toContain(t("composer.dictation.failed"));
   });
 
   it("still asks to try again for other helper failures", () => {

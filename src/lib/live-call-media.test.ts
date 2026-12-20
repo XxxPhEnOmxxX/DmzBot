@@ -736,33 +736,22 @@ describe("waiting for a Live call's audio to connect", () => {
 });
 
 describe("a blocked microphone", () => {
-  const APP_REFUSED = "The app didn't let this page use the microphone. Open it in your web browser to make the Live call.";
   const BROWSER = "The microphone is blocked. Allow it for this site in your browser, then try again.";
-  const blockedIn = ({ reason = "NotAllowedError", pageMic }: { reason?: string; pageMic?: "allowed" | "refused" } = {}) => configureLiveMedia({
+  const blockedIn = (reason = "NotAllowedError") => configureLiveMedia({
     getUserMedia: async () => { throw new DOMException("denied", reason); },
     createPeer: () => peer as unknown as RTCPeerConnection,
     request: request as never,
     iceTimeoutMs: 50,
-    pageMicrophone: async () => pageMic,
   });
 
-  it("refused by the page, sends the call to the web browser", async () => {
-    blockedIn({ pageMic: "refused" });
-    await startLiveCall({ botId: "b1", threadId: "t1" });
-    expect(liveMedia()).toMatchObject({ phase: "failed", notice: APP_REFUSED, action: "open-in-browser" });
-  });
-
-  it("on a plain-http server's page, which has no microphone at all, offers no web browser", async () => {
-    const pageMicrophone = vi.fn(async () => "refused" as const);
+  it("on a plain-http server's page, which has no microphone at all, offers no action", async () => {
     configureLiveMedia({
       createPeer: () => peer as unknown as RTCPeerConnection,
       request: request as never,
-      pageMicrophone,
     });
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: "Live calls need a microphone, and this window can't use one. Open DmzBot at a secure https address to make the call.", action: null });
     expect(liveMedia().notice).not.toMatch(/browser/i);
-    expect(pageMicrophone).not.toHaveBeenCalled();
   });
 
   it("in a web browser, points at the site's microphone permission, then Try again", async () => {
@@ -772,7 +761,7 @@ describe("a blocked microphone", () => {
   });
 
   it("with no microphone at all, asks for one, then Try again", async () => {
-    blockedIn({ reason: "NotFoundError", pageMic: "refused" });
+    blockedIn("NotFoundError");
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: "No microphone was found. Connect one, then try again.", action: "retry" });
   });
@@ -790,33 +779,5 @@ describe("a blocked microphone", () => {
     takeLiveCallAction();
     await vi.waitFor(() => expect(liveMedia()).toMatchObject({ phase: "starting", callId: "c1", botId: "b1", threadId: "t1", notice: null }));
     expect(request).toHaveBeenCalledWith("/api/live/session", expect.objectContaining({ method: "POST" }));
-  });
-
-  it("Open in browser opens this very page in the web browser", async () => {
-    vi.stubGlobal("location", { href: "https://dmz-u-0123456789ab.fly.dev/?bot=b1" });
-    const openInBrowser = vi.fn();
-    configureLiveMedia({
-      getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); },
-      pageMicrophone: async () => "refused",
-      openInBrowser,
-    });
-    await startLiveCall({ botId: "b1", threadId: "t1" });
-    takeLiveCallAction();
-    expect(openInBrowser).toHaveBeenCalledExactlyOnceWith("https://dmz-u-0123456789ab.fly.dev/?bot=b1");
-    expect(request).not.toHaveBeenCalledWith("/api/live/session", expect.anything());
-  });
-
-  it("a call hung up while the app is asked about its microphone stays hung up", async () => {
-    let answer!: (pageMic: "refused") => void;
-    configureLiveMedia({
-      getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); },
-      pageMicrophone: () => new Promise((resolve) => { answer = resolve; }),
-    });
-    const starting = startLiveCall({ botId: "b1", threadId: "t1" });
-    await vi.waitFor(() => expect(answer).toBeDefined());
-    await hangUpLiveCall();
-    answer("refused");
-    await starting;
-    expect(liveMedia()).toMatchObject({ phase: "idle", notice: null, action: null });
   });
 });

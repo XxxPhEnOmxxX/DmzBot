@@ -403,7 +403,7 @@ describe("a Fish Audio Live call on screen", () => {
 
   it("explains a microphone Fish was refused, and retries as a Fish call", async () => {
     startFish.mockRejectedValueOnce(Object.assign(new Error("denied"), { code: "mic_permission_denied" }));
-    configureLiveMedia({ request: request as never, startFish: startFish as never, pageMicrophone: async () => "allowed" });
+    configureLiveMedia({ request: request as never, startFish: startFish as never });
     await startLiveCall({ botId: "b1", threadId: "t1", provider: "fish" });
     expect(liveMedia()).toMatchObject({ phase: "failed", action: "retry", provider: "fish" });
     expect(request).toHaveBeenCalledWith("/api/live/call/end", expect.anything());

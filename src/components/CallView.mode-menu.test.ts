@@ -20,7 +20,7 @@ vi.mock("@/state/store", async (importOriginal) => {
         ...original.initialState,
         liveCall: fixture.liveCall,
         config: {
-          tts: { configured: true, ready: true, voice: "v" },
+          tts: { configured: true, ready: true, voice: "v" }, hearing: true,
           live: { configured: fixture.liveConfigured, voice: "marin", readTypedReplies: true, idleMinutes: 5 },
           cloudHome: fixture.cloudHome,
         } as AppState["config"],
@@ -30,7 +30,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   };
 });
 vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: true, engine: "apple-speech", onDevice: true } }, ready: true }),
+  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: true, engine: "fish-audio", onDevice: false } }, ready: true }),
 }));
 
 import { CallModeMenu, CallTargetButton } from "./CallView";
@@ -148,25 +148,6 @@ describe("the call button", () => {
     for (const mode of ["turns", "live"] as const) {
       setCallMode(mode);
       expect(renderButton()).toContain('aria-label="Hang up on Atlas"');
-    }
-  });
-
-  it("tells a blocked microphone on a server's page who blocked it, whatever the page's config says", async () => {
-    for (const [pageMic, notice] of [
-      ["refused", "Open it in your web browser to make the Live call."],
-    ] as const) {
-      for (const cloudHome of [true, false]) {
-        resetLiveMedia();
-        fixture.cloudHome = cloudHome;
-        configureLiveMedia({
-          getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); },
-          pageMicrophone: async () => pageMic,
-        });
-        setCallMode("live");
-        pressPhone(vi.fn());
-        await vi.waitFor(() => expect(liveMedia().phase).toBe("failed"));
-        expect(liveMedia().notice, `${pageMic} cloudHome=${cloudHome}`).toContain(notice);
-      }
     }
   });
 

@@ -311,7 +311,7 @@ describe("Computer panel tabs", () => {
     expect(rendered.html).toContain("notes.md");
     expect(rendered.html).toContain("report.md");
     expect(rendered.html).not.toContain("old.txt");
-    expect(rendered.html).toContain("~/work");
+    expect(rendered.html).toContain("/Users/me/work");
     expect(rendered.html).toContain("Scout&#x27;s private folder");
   });
 
@@ -328,7 +328,7 @@ describe("Computer panel tabs", () => {
       ],
     }));
     expect(rendered.html).toContain('title="/Users/me/original-project"');
-    expect(rendered.html).toContain("~/original-project");
+    expect(rendered.html).toContain("/Users/me/original-project");
     expect(rendered.html).not.toContain("/workspace/new-project");
     expect(rendered.html).not.toContain("/workspace/other-project");
     expect(rendered.html).toContain("Change default");
@@ -340,7 +340,7 @@ describe("Computer panel tabs", () => {
       { threadId: "thread-scout", title: "Existing chat", createdAt: 1, cwd: "/Users/me/.dmzbot/task-workspaces/scout/thread-scout" },
     ] }));
     expect(rendered.html).toContain('title="/Users/me/.dmzbot/task-workspaces/scout/thread-scout"');
-    expect(rendered.html).toContain("~/.dmzbot/task-workspaces/scout/thread-scout");
+    expect(rendered.html).toContain("/Users/me/.dmzbot/task-workspaces/scout/thread-scout");
     expect(rendered.html).not.toContain("Scout&#x27;s private folder");
   });
 
@@ -359,7 +359,7 @@ describe("Computer panel tabs", () => {
     for (const tasks of [undefined, [{ threadId: "thread-scout", title: "New chat", createdAt: 1 }]]) {
       const rendered = renderOn("files", makeBot({ cwd: "/Users/me/new-project", tasks }));
       expect(rendered.html).toContain('title="/Users/me/new-project"');
-      expect(rendered.html).toContain("~/new-project");
+      expect(rendered.html).toContain("/Users/me/new-project");
       expect(rendered.html).not.toContain("This chat keeps its current folder.");
       expect(rendered.html).not.toContain("Change default");
     }

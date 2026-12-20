@@ -9,8 +9,6 @@ import { CALL_ENDPOINT_MS, callSpeechEndFix, callSpeechEndNote, listenKeyId, fis
 const withDictation = (dictation: DesktopCapabilities["dictation"]): DesktopCapabilities =>
   ({ ...browserCapabilities(), dictation });
 const FISH = { available: true, engine: "fish-audio", onDevice: false } as const;
-const APPLE = { available: true, engine: "apple-speech", onDevice: true } as const;
-const WINDOWS = { available: true, engine: "windows-speech", onDevice: true } as const;
 const savedFish = { savedKeys: { fishAudioKey: { configured: true } } } as unknown as ConfigStatus;
 
 afterEach(() => {
@@ -36,23 +34,6 @@ describe("speechBridge", () => {
   });
 });
 
-describe("Windows dictation", () => {
-  it("needs no key when none is saved", () => {
-    expect(missingListenKey(withDictation(WINDOWS), null)).toBeNull();
-    expect(listensHere(withDictation(WINDOWS), null)).toBe(true);
-  });
-
-  it("keeps hearing through a saved Fish Audio key, as before", () => {
-    expect(listensHere(withDictation(WINDOWS), savedFish)).toBe(true);
-  });
-
-  it("still asks for the DeepSeek key while DeepSeek is the voice", () => {
-    const deepseekVoice = { tts: { provider: "deepseek" } } as unknown as ConfigStatus;
-    expect(missingListenKey(withDictation(WINDOWS), deepseekVoice)).toBe("deepseek");
-    expect(listensHere(withDictation(WINDOWS), deepseekVoice)).toBe(false);
-  });
-});
-
 describe("DeepSeek listening", () => {
   const deepseek = { tts: { provider: "deepseek" }, savedKeys: { fishAudioKey: { configured: true } } } as unknown as ConfigStatus;
   const deepseekSaved = { ...deepseek, deepseek: { configured: true } } as unknown as ConfigStatus;
@@ -65,11 +46,10 @@ describe("DeepSeek listening", () => {
   });
 
   it("needs the DeepSeek key, not a Fish key, and still nothing where dictation is unavailable", () => {
-    expect(listensHere(withDictation(APPLE), deepseek)).toBe(false);
-    expect(missingListenKey(withDictation(APPLE), deepseek)).toBe("deepseek");
-    expect(missingListenKey(withDictation(FISH), deepseek)).toBe("deepseek");
+    expect(listensHere(withDictation(FISH), deepseek)).toBe(false);
+    expect(missingListenKey(deepseek)).toBe("deepseek");
     expect(listensHere(withDictation(FISH), deepseekSaved)).toBe(true);
-    expect(missingListenKey(withDictation(FISH), null)).toBe("fish");
+    expect(missingListenKey(null)).toBe("fish");
     expect(listensHere(withDictation({ available: false, engine: "none", onDevice: false }), deepseekSaved)).toBe(false);
     vi.stubGlobal("window", {});
     expect(speechBridge(deepseekSaved)).toBeUndefined();
@@ -96,7 +76,7 @@ describe("listening readiness", () => {
     expect(fishListeningReady({ hearing: true } as unknown as ConfigStatus)).toBe(true);
     expect(fishListeningReady({ hearing: false, savedKeys: { fishAudioKey: { configured: true } } } as unknown as ConfigStatus)).toBe(false);
     expect(listensHere(withDictation(FISH), { hearing: true } as unknown as ConfigStatus)).toBe(true);
-    expect(missingListenKey(withDictation(FISH), { hearing: false } as unknown as ConfigStatus)).toBe("fish");
+    expect(missingListenKey({ hearing: false } as unknown as ConfigStatus)).toBe("fish");
   });
 
   it("needs a saved Fish Audio key to listen through Fish Audio", () => {
@@ -114,8 +94,7 @@ describe("listening readiness", () => {
     expect(fishListeningReady(includedEleven)).toBe(false);
   });
 
-  it("needs no key for the Mac's own recognizer, and nothing where dictation is unavailable", () => {
-    expect(listensHere(withDictation(APPLE), null)).toBe(true);
+  it("is nothing where dictation is unavailable, key or not", () => {
     expect(listensHere(withDictation({ available: false, engine: "none", onDevice: false }), savedFish)).toBe(false);
   });
 });
@@ -129,8 +108,8 @@ describe("hearing through ElevenLabs Scribe by choice", () => {
     expect(speechBridge(chosen)).toBe(fishSpeech);
     expect(speechBridge(deepseekToo)).toBe(fishSpeech);
     expect(scribeChosen(deepseekToo)).toBe(true);
-    expect(listensHere(withDictation(APPLE), deepseekToo)).toBe(true);
-    expect(missingListenKey(withDictation(APPLE), deepseekToo)).toBeNull();
+    expect(listensHere(withDictation(FISH), deepseekToo)).toBe(true);
+    expect(missingListenKey(deepseekToo)).toBeNull();
   });
 
   it("changes nothing without the choice, or with only the plan's included voice", () => {

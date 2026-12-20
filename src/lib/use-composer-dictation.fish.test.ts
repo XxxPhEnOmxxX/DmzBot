@@ -20,6 +20,8 @@ const fish = vi.hoisted(() => {
   };
 });
 vi.mock("./fish-speech", () => ({ fishSpeech: fish }));
+// happy-dom offers no secure context or microphone, so stand in for a page that may record.
+vi.mock("./listening", async (original) => ({ ...await original<typeof import("./listening")>(), browserCanRecord: () => true }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: fixture.config } }) }));
 vi.mock("@/components/DesktopCapabilities", async () => {
   const { initialDesktopCapabilities } = await import("./desktop");

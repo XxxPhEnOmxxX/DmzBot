@@ -2,10 +2,8 @@ import { FileText, FolderOpen } from "lucide-react";
 import { useStoreDispatch } from "@/state/store-select";
 import { useMemo } from "react";
 import { visibleMessages, type Bot } from "@/state/store";
-import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { collectMessageFiles, fileIdentity, splitMessageAttachments, type GalleryFile } from "./AttachmentGallery";
 import { AttachedFileChip, type MessageAttachmentContext } from "./AttachmentPreview";
-import { shortPath } from "@/lib/short-path";
 import { t } from "@/lib/i18n";
 import { openBotSettings } from "./bot-panel/panel-link";
 
@@ -79,8 +77,6 @@ function splitPath(path: string): { name: string; folder: string } {
 
 export function ComputerFilesPane({ bot }: { bot: Bot }) {
   const dispatch = useStoreDispatch();
-  const { capabilities } = useDesktopCapabilities();
-  const home = capabilities.host.homeDir;
   const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
   const pinned = task?.cwd;
   const cwd = pinned === undefined ? bot.cwd : pinned;
@@ -93,7 +89,7 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
         <div className="mt-2 flex items-center gap-2">
           <FolderOpen size={15} className="shrink-0 text-ink-secondary" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink" title={cwd ?? undefined}>
-            {cwd ? shortPath(cwd, home) : cwd === null ? t("computer.files.homeFolder") : t("computer.files.privateFolder", { name: bot.name })}
+            {cwd ? cwd : cwd === null ? t("computer.files.homeFolder") : t("computer.files.privateFolder", { name: bot.name })}
           </span>
           <button
             type="button"
@@ -134,7 +130,7 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
                       <span className="shrink-0 text-[11px] text-ink-tertiary">{t("computer.files.notShared")}</span>
                     </div>
                   )}
-                  {folder && <div className="mt-1 truncate px-2.5 text-[11px] text-ink-tertiary">{shortPath(folder, home)}</div>}
+                  {folder && <div className="mt-1 truncate px-2.5 text-[11px] text-ink-tertiary">{folder}</div>}
                 </li>
               );
             })}

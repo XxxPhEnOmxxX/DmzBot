@@ -3,16 +3,12 @@ import { Folder } from "lucide-react";
 import { api, type Group } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { shortPath } from "@/lib/short-path";
-import { useDesktopCapabilities } from "./DesktopCapabilities";
 
 /**
  * PATCHed directly, not via patchGroup: the server validates the path, and a rejected folder must not stick in local
  * state.
  */
 export function RoomWorkingFolder({ group, heading = true }: { group: Group; heading?: boolean }) {
-  const { capabilities } = useDesktopCapabilities();
-  const home = capabilities.host.homeDir;
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -42,7 +38,7 @@ export function RoomWorkingFolder({ group, heading = true }: { group: Group; hea
       {locked ? (
         <div className={cn(heading && "mt-3")}>
           <div className="truncate rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink" title={shownCwd}>
-            {shownCwd ? shortPath(shownCwd, home) : <span className="text-ink-secondary">{t("room.folder.own")}</span>}
+            {shownCwd ? shownCwd : <span className="text-ink-secondary">{t("room.folder.own")}</span>}
           </div>
           <div className="mt-2 text-[12px] text-ink-secondary">
             {t("room.folder.locked")}

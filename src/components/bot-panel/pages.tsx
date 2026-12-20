@@ -8,9 +8,7 @@ import { t } from "@/lib/i18n";
 import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
 import { MEMORY_INDEX, ownMemoryHistory, saveMemoryDoc } from "@/lib/memory";
 import { openExternalLink } from "@/lib/app-links";
-import { shortPath } from "@/lib/short-path";
 import type { Bot } from "@/state/store";
-import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { connectAppFromBot } from "../AppGrantPrompt";
 import { ServiceIcon } from "../ServiceIcon";
 import { useWorkingFolder } from "../bot-settings/AccessSection";
@@ -257,8 +255,6 @@ export function SkillsPage({ bot }: PageContext) {
 }
 
 export function FolderPage({ bot }: PageContext) {
-  const { capabilities } = useDesktopCapabilities();
-  const home = capabilities.host?.homeDir;
   const { draft, setDraft, error, saving, canPick, save, pick } = useWorkingFolder(bot);
   const [choosing, setChoosing] = useState(false);
   const chosen = Boolean(bot.cwd) || choosing;
@@ -299,7 +295,7 @@ export function FolderPage({ bot }: PageContext) {
           {canPick ? (
             <div className={rowCls}>
               <div className="min-w-0 flex-1 truncate rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink" title={bot.cwd}>
-                {bot.cwd ? shortPath(bot.cwd, home) : <span className="text-ink-secondary">{t("botAccess.folder.private")}</span>}
+                {bot.cwd ? bot.cwd : <span className="text-ink-secondary">{t("botAccess.folder.private")}</span>}
               </div>
               <button type="button" data-panel-action="pick-folder" disabled={saving} onClick={() => void pick()} className={buttonCls}>
                 <FolderOpen size={14} aria-hidden="true" />

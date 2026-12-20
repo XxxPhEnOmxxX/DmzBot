@@ -94,19 +94,12 @@ describe("LiveCallBar", () => {
     expect(markup).toMatch(/^<div role="region"[^>]* class="pointer-events-auto /);
   });
 
-  it.each([
-    ["refused", "The app didn&#x27;t let this page use the microphone. Open it in your web browser to make the Live call.", "Open in browser", "Try again"],
-  ] as const)("shows a microphone the app %s with its one action", async (pageMic, text, action, other) => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
-    configureLiveMedia({
-      getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); },
-      pageMicrophone: async () => pageMic,
-    });
+  it("shows a blocked microphone with its one action", async () => {
+    configureLiveMedia({ getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); } });
     await startLiveCall({ botId: bot.id, threadId: bot.threadId });
     const markup = render(createElement(LiveCallBar, { bot }));
-    expect(markup).toContain(text);
-    expect(markup).toContain(`aria-label="${action}"`);
-    expect(markup).not.toContain(`aria-label="${other}"`);
+    expect(markup).toContain("The microphone is blocked. Allow it for this site in your browser, then try again.");
+    expect(markup).toContain('aria-label="Try again"');
   });
 
   it("names the keyboard chords on the mute and hang-up buttons", () => {

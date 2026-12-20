@@ -2,7 +2,6 @@
 import { useSyncExternalStore } from "react";
 import type { LiveCallState, LiveElevenLabsSession, LiveElevenLabsTransport, LiveEndReason, LiveFishTransport, LiveGeminiSession, LiveGeminiTransport, LiveProvider } from "../../shared/wire";
 import { api, ApiError } from "@/state/store";
-import { openExternalLink } from "./app-links";
 import { endCall, startCall } from "./call";
 import { FishCall, isFishMicDenied, startFishAgentSession, type FishCallHooks, type FishSessionStarter } from "./live-call-fish";
 import { startElevenLabsLiveSession } from "./live-call-elevenlabs";
@@ -14,7 +13,7 @@ import { t } from "./i18n";
 
 export type LiveMediaPhase = "idle" | "starting" | "live" | "ending" | "ended" | "failed";
 
-export type LiveCallAction = "retry" | "open-in-browser";
+export type LiveCallAction = "retry";
 
 export function isLiveCallRunning(phase: LiveMediaPhase): boolean {
   return phase === "starting" || phase === "live" || phase === "ending";
@@ -35,8 +34,6 @@ export interface LiveMediaState {
   busyWith: LiveCallState | null;
   action: LiveCallAction | null;
   hangingUp: boolean;
-  /** The notice is the computer refusing the microphone: it comes with Open System Settings. */
-  micSettings?: boolean;
   /** The call only hears; the bot's replies are read aloud word for word. */
   verbatim?: boolean;
 }
@@ -48,8 +45,6 @@ export interface LiveMediaDeps {
   playRemote(track: MediaStreamTrack): Promise<void> | void;
   stopRemote(): void;
   iceTimeoutMs: number;
-  pageMicrophone(): Promise<"allowed" | "refused" | undefined>;
-  openInBrowser(url: string): void;
   startFish: FishSessionStarter;
   startGemini: FishSessionStarter<LiveGeminiSession>;
   startElevenLabs: FishSessionStarter<LiveElevenLabsSession>;
@@ -88,8 +83,6 @@ const defaults: LiveMediaDeps = {
     if (audio) audio.srcObject = null;
   },
   iceTimeoutMs: 10_000,
-  pageMicrophone: async () => undefined,
-  openInBrowser: (url) => void openExternalLink(url).catch(() => undefined),
   startFish: startFishAgentSession,
   startGemini: startGeminiLiveSession,
   startElevenLabs: startElevenLabsLiveSession,
@@ -171,11 +164,6 @@ export function endNotice(reason: LiveEndReason | undefined): { text: string; dr
     case "error": return { text: t("call.live.dropped"), dropped: true };
     default: return { text: t("call.live.ended"), dropped: false };
   }
-}
-
-function micBlocked(pageMic: "allowed" | "refused" | undefined): { notice: string; action: LiveCallAction } {
-  if (pageMic === "refused") return { notice: t("call.live.micAppRefused"), action: "open-in-browser" };
-  return { notice: t("call.live.micBlockedBrowser"), action: "retry" };
 }
 
 /** A Gemini call that only hears, and the bot's read-aloud voice that then speaks it. */
@@ -271,9 +259,7 @@ export async function startLiveCall(target: { botId: string; threadId: string; p
     const failed = { ...IDLE, phase: "failed" as const, ...where };
     if (error instanceof DOMException && error.name === "NotFoundError") return set({ ...failed, notice: t("call.live.micMissing"), action: "retry" });
     if ((error instanceof DOMException && error.name === "NotAllowedError") || isFishMicDenied(error)) {
-      const pageMic = await deps.pageMicrophone();
-      if (mine !== generation) return;
-      return set({ ...failed, ...micBlocked(pageMic) });
+      return set({ ...failed, notice: t("call.live.micBlockedBrowser"), action: "retry" });
     }
     const hopeless = error instanceof LiveUnsupportedError || (error instanceof ApiError && (error.status === 401 || error.status === 403));
     set({ ...failed, action: hopeless ? null : "retry", notice: error instanceof Error ? error.message : String(error) });
@@ -408,7 +394,6 @@ export function takeLiveCallAction(): void {
   const { action, botId, threadId, phase, provider } = state;
   if (phase !== "failed") return;
   if (action === "retry" && botId && threadId) void startLiveCall({ botId, threadId, provider, ...(verbatimWish ? { verbatim: verbatimWish } : {}) });
-  else if (action === "open-in-browser" && globalThis.location?.href) deps.openInBrowser(globalThis.location.href);
 }
 
 export function dismissLiveNotice(): void {
