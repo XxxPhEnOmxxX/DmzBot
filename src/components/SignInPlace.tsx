@@ -2,14 +2,12 @@ import { Check, Copy, X } from "lucide-react";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useWindowPlace, windowPlaceName } from "./WindowPlaceTitle";
 
 /** The place whose page the desktop app shows when it is not this computer: an engine signed in here is signed in
  * there, while the provider's page opens in this computer's browser. Null on this computer's own page, in a browser,
  * and until main says which place the window shows. */
 export function useRemoteSignInPlace(): string | null {
-  const place = useWindowPlace();
-  return place && !place.local ? windowPlaceName(place, undefined) : null;
+  return null;
 }
 
 /** Whether a link can still be opened once the click that asked for it is over: in a browser it can. */

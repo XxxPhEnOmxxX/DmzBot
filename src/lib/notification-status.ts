@@ -1,9 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { requestNotificationPermission } from "./notify";
 
-type DesktopBridge = NonNullable<NonNullable<Window["ogb"]>["desktopNotifications"]>;
-export type DesktopNotificationStatus = NonNullable<Awaited<ReturnType<NonNullable<DesktopBridge["status"]>>>>;
-type DesktopNotificationTest = NonNullable<Awaited<ReturnType<NonNullable<DesktopBridge["test"]>>>>;
+export type DesktopNotificationStatus = { state: "on" | "blocked" | "unasked" | "asking" | "unsupported"; settings: boolean };
+type DesktopNotificationTest = DesktopNotificationStatus & { tested: "shown" | "failed" | "unknown"; detail?: string };
 
 export type BrowserNotificationPermission = NotificationPermission | "unsupported";
 

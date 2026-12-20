@@ -113,7 +113,7 @@ export function CliUpdateLine({ row, start, className }: { row: CliUpdateRow; st
         {row.state === "failed" ? t("engineSetup.cliUpdate.failed", { name: row.name })
           : `${t("engineSetup.cliUpdate.versions", { latest: row.latest, current: row.current })} ${t("engineSetup.cliUpdate.manual", { name: row.name })}`}
       </p>
-      <CommandRow command={row.command} actionLabel={t("engineSetup.openUpdate")} compact />
+      <CommandRow command={row.command} compact />
     </div>;
   }
   return <div data-cli-update={row.key} data-state="available" className={cn(box, "flex items-center gap-3")}>

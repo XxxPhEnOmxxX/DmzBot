@@ -114,7 +114,7 @@ describe("update check route", () => {
     let busy = 1;
     const hold = createRestartHold({ busy: () => busy, log: () => {} });
     const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => {}, activeTurns: () => busy };
-    const check = async (): Promise<UpdateCheck> => ({ current: "0.1.195", install: "desktop", available: true, latest: "0.1.196" });
+    const check = async (): Promise<UpdateCheck> => ({ current: "0.1.195", install: "managed", available: true, latest: "0.1.196" });
     const send = (base: string, method: string, by: unknown = "update-all") => fetch(`${base}/api/updates/hold`, { method, body: JSON.stringify({ by }) });
     const guest = testSession();
     for (const auth of [guest]) {
@@ -148,7 +148,7 @@ describe("update check route", () => {
       start: async (key) => { started.push(key); return key === row.key ? { ...row, state: "updating" } : key === "geminiAgent-bun" ? "manual" : null; },
       settled: async () => {},
     };
-    const check = async (): Promise<UpdateCheck> => ({ current: "0.1.198", install: "desktop", available: false });
+    const check = async (): Promise<UpdateCheck> => ({ current: "0.1.198", install: "managed", available: false });
     const engines: EngineUpdatesDeps = { rows: async () => [], running: () => false, update: () => {}, activeTurns: () => 0 };
     const guest = testSession();
     const admin = ownerTestSession();

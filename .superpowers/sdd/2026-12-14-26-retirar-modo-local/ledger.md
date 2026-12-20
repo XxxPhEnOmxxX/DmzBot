@@ -2918,6 +2918,104 @@ Nenhum item tira algo que quem usa o navegador via. (1) Cartão de estrela: sai 
 **Não rodado.** `shared/`, `server/`, o resto de `src/` sem ligação com os arquivos tocados e o e2e (vão ao CI).
 **Sobras.** 161 leituras em 67 arquivos de produto: ações que só o desktop fazia (`updater`, `localControl`, `windowControls`, `openAtLogin`, `permOpenSettings`, `desktopViewer`, `browserPane`, `androidDevice`, `companion` na tela de Dispositivos, `pickSkillFolder`), `remoteClient: false` passado a componentes cujo prop sai com o dono. Vão ao **7-C1b** (depois do 6.9: `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `updater`, os 6 comuns, `ChatView`/`GroupView` depois do 4b.9) e ao **7-C2** (telas inteiras: `AndroidDevicePanel`, `LocalVmWorkspace`, `LinuxLocalControl`, `MacCuaRecoveryActions`, `LocalScreenPreview`, `DiagnosticsRow`, `AppSettingsRows`, `ComputerPanel`, `place-chat`). Chaves órfãs para o 7-C4: `noEngines.remote.title/body`, `connectors.setupNeededRemote`, `chat.secret.remoteClient`, `phone.pair.localNetworkHint`, `routines.scheduleNote.local`, `room.folder.choose`, `settings.updates.checkFrom`, `app.loading.updating`, a chave do cartão de estrela e, a confirmar, `sidebar.new`.
 
+### 7-C1b, leva A (19/12): tela inicial, cloud-work, lugares (só o que dependia de `window.ogb`)
+Critério: a web não muda; sai só o que lia a ponte do desktop. `window.ogb` em `src` (fora `.d.ts` e testes): antes 114 leituras em 57 arquivos, depois 101 em 49.
+**Passo 0 (vermelho).** `use-now.test.ts` e `cloud-look.place-initials.test.ts` falharam por import/export inexistente; `LiveConnectionStrip.test.ts` (reconnecting, offline) passou sem ponte, é a prova web da faixa.
+**Movidos.** `useNow` de cloud-work.ts para `src/lib/use-now.ts`; `placeInitials` de places.ts para `src/lib/cloud-look.ts`.
+**Apagados (um por linha).**
+- src/lib/cloud-work.ts: lia `window.ogb.home.operation`; só havia valor no desktop.
+- src/lib/cloud-work.test.ts: testava o módulo apagado.
+- src/components/ChatErrorBanner.cloud-work.test.ts: caso do aviso calmo "operação da nuvem", só-desktop.
+- src/components/LiveConnectionStrip.cloud-work.test.ts: ramo "working" da faixa, só-desktop.
+- src/components/HomeScreen.tsx, HomeScreen.test.ts, HomeScreen.dom.test.ts: tela inicial da janela do desktop (`ogb.home`).
+- src/cloud-work-preview.tsx e cloud-work-preview.html: prévia só da HomeScreen e do aviso.
+- src/lib/places-together.ts, src/lib/place-chat.ts: lugares juntos (`ogb.placesTogether`); `isPlaceId` segue em shared/place-ids.ts e os componentes importam de lá; `placedWords("files")` no Composer virou `t("together.inPlace.files")` (na web `ownServerName` era sempre null, mesma frase).
+- src/lib/place-chat.dom.test.ts, place-chat-live.test.ts: testes do módulo apagado.
+- src/components/PlaceChatKeeper.tsx (+ uso no App.tsx): só fechava bot aberto no lugar.
+- src/lib/places.ts: `usePlaces`/`windowPlaceName` liam `ogb.workspaces`.
+- src/components/WindowPlaceTitle.tsx e .test.ts: título do lugar na barra; na web era `<span aria-hidden>`, que WindowFrameBar agora escreve direto.
+- src/components/PlaceMark.tsx: só restava no ramo colorido de PlaceBadge (na web `place.color` é sempre null).
+- PlaceSwitch (SettingsNav) e src/components/settings/place-switch.dom.test.ts: menu de lugares do desktop; a div que o envolvia ficou (DOM igual).
+**Convertidos.** `useWindowPlace` consumidores com place=null: FrameBarPinnedPages, SignInPlace (`useRemoteSignInPlace` devolve null), settings-place.ts (nome/kind/color null/named false iguais ao que a web recebia). settings-context.ts: `desktop=false`, `home=here`, `places/organization/environments=false` (campos mantidos para o 7-C2b); `useOtherPlaces` devolve lista vazia constante. store.tsx: `keptPlaceBots` e `placeFrames` saíram (sem uso); live-events.ts: `placeFrames/placeFrame` saíram. main.tsx: "/home" sai de PAGES_WITHOUT_THE_APP (comentários em lazy-screens.test.ts e bench-desktop.ts ajustados). ChatErrorBanner perdeu cloudWork/calm/gone e `data-chat-cloud-work`; LiveConnectionStrip perdeu `useCloudWork` e o ramo "working".
+**Tipos.** desktop-bridge.d.ts: saíram CloudSetupStep, HomeView, HomeBridge, RailPlace, RailAddChoices, RailState, CommandsBetween, BotHome, OwnPlace*, PlaceLink, PlaceBotRow, PlacesTogether*, ArrangedBot, NewBotChoice. ogb.d.ts: saíram `placesTogether`, `home`, `rail`, `cloudAdd` e de `workspaces` tudo menos `tailscalePeers` (RemoteAccessCheck). Ficaram PlaceReach, CloudSwatch/Color, ServerStatus/Install, DesktopNotices*.
+**Mantido.** shared/cloud-operation.{mjs,d.mts,node-test.mjs}: electron/cloud-home.mjs ainda importa (some com o electron/).
+**Testes removidos (nome, porquê).**
+- WindowFrameBar.test.ts: "names the place on screen in its middle..." e as 6 linhas de "names %o as it should": título de lugar via `ogb.workspaces`; "names nothing where main says nothing" virou o caso web ("names nothing in its middle"); "spans the window..." ajustado (a coluna do meio não tem mais `data-window-place`).
+- FrameBarPinnedPages.test.ts: "decides again once main names the place, which arrives after the bar draws": o nome do lugar só chegava pela ponte.
+- DeviceSignIn.server-place.test.ts: "on a server's page, ... offers Copy link" e "on this computer's own page, it shows no Copy link": lugar vinha de `ogb.workspaces`; o caso web fica.
+- EngineSetup.server-place.test.ts: "never offers this computer's terminal on a server's page..." e "tells a server's page, before Google's sign-in starts...": idem.
+- settings/SettingsWindow.test.ts: 3 pessoas do it.each ("a person with only this computer", "This computer's rail, with My Cloud", "My Cloud's rail in the desktop window"); "on My Cloud's page in the window: Devices keeps its name..." e "decides This app's rows and the account's place from one home..." (ramos desktop de `home`/`rail`/`workspaces`); asserções desktop em "keeps the rows a Simple person needs" ("Updates, language, notifications and help.") e em Features ("not Saved in").
+- settings/SettingsWindow.peek.dom.test.ts: "opens an old link to Activity at the top of Data in the desktop app": `ogb.platform` ligava o ramo desktop.
+- settings/pages/DevicesPage.dom.test.ts: expectativa do bloco "other-places" saiu do caso "splits Your devices...".
+- pairing-shortcuts.server.dom.test.ts: describe "the way to another place's phones" (2 casos): OtherPlacesSection só tem lista com a ponte `environments`.
+**Falha prévia (também na base 9dcc1ce49b):** SettingsModal.keys.dom.test.ts "lands on its row, focused" (Advanced false e true).
+
+### 7-C1b, leva B1 (19/12): painel remoto, atualizador, askResetBridge, remoteClient, legacyId, InstallKind, catraca
+Critério: a web não muda; sai só o que lia `window.ogb` (indefinido no navegador) ou era do desktop. `window.ogb` em `src` de produção (fora `.d.ts`, `.test.`, `.e2e.`): antes 101 em 49 arquivos (fim da leva A), depois **76 em 37**; catraca `BRIDGE_READERS` baixada de 118/57 (valor velho) para 76/37 (`e2a0e5fc58`).
+**Commits.** `b7685c9d6a` shared/cloud-operation; `9df81c4e7b` painel remoto; `935fd406d7` atualizador; `6f7c6b4e81` (teste, prova web) + `8dbe556603` askResetBridge; `93e8f8f7b0` remoteClient; `f012ca29ef` legacyId/ImportSettings/WorkspaceBackupSettings; `d2db9a2142` (vermelho) + `45d0888ce4` InstallKind; `e2a0e5fc58` catraca.
+**Grupo 0.** Apagados: shared/cloud-operation.mjs, .d.mts e .node-test.mjs (zero importadores depois do electron/; nenhum tipo em src/types o referenciava).
+**Grupo 1 (apagados/convertidos).**
+- src/components/remote-desktop-panel.tsx, .test.ts, .focus.test.ts: painel só montado pela prévia (nenhum importador de produção; só lia `ogb.desktopViewer`).
+- src/components/lazy-screens.tsx: entrada `RemoteDesktopPanel` (e na lista SCREENS); lazy-screens.test.ts: nome da lista e contagem de pré-carga 29 para 28.
+- src/components/touch-actions.test.ts: linha do remote-desktop-panel.
+- src/lib/remote-desktop.ts: saem `remoteScreenshotSource` e `localVmScreenshotSource` (só o painel e seu teste as liam); ficam isRemoteScreenshotContention, isActiveTurnRefusal, cloudEngineOf, boatCapableEngine.
+- scripts/testing/cloud-preview.tsx: sai o stub `ogb.desktopViewer`, a opção "Remote desktop" e o campo `opened`; cloud-preview.e2e.test.ts: saem os ramos "remote" (loop de join, foco) e `opened`; o painel Computer mantém tudo o que provava.
+- src/components/ComputerPanel.tsx: `viewerOpen`, seu estado e efeito, `desktopViewer.close` no handBack; ComputerPanel.takeover.test.ts: stub `desktopViewer` e as duas asserções `open not called` (as de `window.open` ficam).
+- src/types/ogb.d.ts: `desktopViewer`.
+**Grupo 2 (apagados).**
+- src/lib/updater.ts, updater.test.ts; UpdateBanner.tsx, .test.ts, .updated.test.ts; UpdateIndicator.tsx, .test.ts; AutoUpdatesRow.dom.test.ts; SettingsModal.updates.test.ts (só UpdatesRow); SidebarProfileMenu.update.test.ts e .updates.test.ts (só o updater do desktop). Todos liam `ogb.updater` (na web `useUpdaterState` devolve null e o componente renderiza null).
+- Montagens: App.tsx (UpdateBanner, `sidebarShown`), SidebarFooter (2), SidebarFooterNav, SidebarPhoneBar, SidebarSimpleRail, WindowFrameBar (e a prop `sidebarUpdate`).
+- AppSettingsRows: UpdatesRow, AutoUpdatesRow. settings/pages/AppPages: bloco "Updates" (sob `ctx.desktop`, sempre false). OverviewPage: linha do ServerUpdateRow perde `!window.ogb?.updater`; a linha do BotSandboxRow sob updater sai; `sandboxShown` morreu.
+- SettingsNav: ramo "downloaded" de usePlaceSubLine e useAppSubLine. AppNotices e corner-popup (`cornerPopupWaits` perde o parâmetro `updater`).
+- SidebarProfileMenu: `useUpdateItem`, updatePhase, updateLabel, updateHasButton, `source`/`installMode`, ramo desktop de simpleUpdateTop; `UpdatePhase` vira `ServerUpdatePhase`.
+- AnnouncementsPage/ReleaseRow: `downloadedUpdate`, RestartButton, `onRestart`, `ReleaseContext.updater`. Fica `withDownloadedUpdate` em lib/announcement-history.ts (sem chamador de produção agora; só o teste o usa): **sobra para decidir**.
+- Sidebar.tsx: efeito `onPackageInstall` (o ImportDialog por `setImportUrl` fica).
+- EngineSetup: `serverTerminal`, `openInstallTerminal`, estado "opened", props `actionLabel`/`allowTerminal` de CommandRow, o `<details>` "Prefer a terminal?" do login por código (só aparecia com `serverTerminal`); CliUpdates ajustado. A web só mostra Copiar.
+- ServerUpdateRow/lib/server-update.ts: `appUpdate`/`updateApp`/`appAnswer`/`APP_ANSWER_TEXT`/`otherServer`/`AppUpdateAnswer`, ação "update-app", `app` e `newerVersion`. A linha de atualização do servidor fica (server-update.test, SidebarProfileMenu.server-update.test verdes).
+- devices-preview.tsx: stub `updater` e o parâmetro `updates`. ogb.d.ts: `updater`, `appUpdate`, `openInstallTerminal`, `onPackageInstall`, UpdaterState, AppUpdateAnswer.
+- Testes ajustados: AppNotices.test (mock do updater), FrameBarPinnedPages.test (mock), SidebarFooterNav.test e skill-burger/feature-gate.test (mock do UpdateIndicator), announcements/AnnouncementsPage.test, EngineSetup.{grokBuild,kimi,refresh,}.test (sem `openInstallTerminal` nos stubs), SidebarProfileMenu.test (reescritos updateBusy/updateNoteworthy/simpleUpdateTop para o servidor), server-update.test.
+**Testes removidos (nome, porquê).**
+- WindowFrameBar.test: "shows a download arrow in the accent while an update waits...", "in Simple leaves the update to the sidebar's blue button...", "in Simple keeps the bar's arrow while the sidebar is hidden...", "in Advanced keeps the bar's arrow...", "shows no update button anywhere while there is none..." (UpdateIndicator só existia com updater).
+- Sidebar.header.test: "puts the update button after the Connect apps pill in the foot once an update is downloaded", "stacks Connect apps, the update button and the account at the rail's foot" (idem).
+- SidebarProfileMenu.test: describes "updatePhase" (3) e "updateLabel" (6), casos de updateBusy/updateNoteworthy do updater ("handed-off", "downloading"...), "raises a downloaded or failed app update and a newer server" (virou "raises a newer server release, and nothing else").
+- announcements/AnnouncementsPage.test: "Restart to update shows only on a downloaded update's row...", "a downloaded update the list does not have yet gets a row on top..." (updater do desktop).
+- EngineSetup.kimi.test: "keeps `kimi login` behind Prefer a terminal? in the desktop app's own window"; EngineUpdateNotice.test: "offers the native Terminal action when the desktop bridge supports it".
+- server-update.test: describe "the update row for another server the app shows" (3 casos de `otherServer`, um deles em pt-br; sobra um caso web), "in the desktop app, offers the app's own update once the server is newer..." (virou "never offers an app update"), "compares released versions only" (`newerVersion`).
+**Grupo 3 (`6f7c6b4e81` + `8dbe556603`).** Prova web antes: src/state/reset-ask-http.test.ts (setModel com `resetApprovalToAsk` salva por PATCH HTTP no navegador; passou antes e depois). Saíram `askResetBridge` (desktop.ts), seus dois ramos em ai-switch.ts e store.tsx, o tipo `approvals` de ogb.d.ts e o describe "the bridge that resets a switch's approval to Ask" (desktop.test). ai-switch.test: dois casos "on a paired desktop" viraram casos web (sem stub de `ogb`). `remoteClient` do tipo fica (leitores restantes: onboarding, WelcomeFlow, EngineSetup, reveal-host-path, CallView).
+**Grupo 4 (`93e8f8f7b0`).** ChatView (3 leituras: pin, menus, renomear pelo perfil HTTP), GroupView, RoomHeader, RoomBulletin, `simpleRoomHeader` (room-panel.ts) e RoomFeedView perderam `remoteClient`; na web valia sempre false, então ficam os ramos web (`fade` do GlassBar mantido true). Testes: ChatView.simple-only.test ("keeps a paired remote client's chat menu..." e "keeps a paired remote client's full room header" saíram; o caso web ficou), RoomHeader.test ("keeps today's header on a remote client..."), room-panel.test (casos `remoteClient: true`).
+**Grupo 5 (`f012ca29ef`).** drafts.ts: `legacyId` e os dois blocos de migração. Apagados: ImportSettings.tsx, ImportSettings.test.ts, WorkspaceBackupSettings.tsx (zero importadores de produção). WorkspaceBackupSettings.test.ts virou WorkspaceBackupRecovery.test.ts: saíram os 10 casos da tela de Configurações ("shows two rows...", "exports encrypted state by POST...", "recovers a saved export...", "asks for a fresh export...", "keeps the export dialog open...", "uploads a raw file...", "does not offer a replacement...", "reuploads the selected file..."); ficam os casos de recuperação (WorkspaceBackupRecovery e RestartNotice; `relaunch` é do 7-C2). Ajustados: closed-scale.test, lazy-screens.test, mocks de ImportSettings em SettingsModal.search/keys.
+**Grupo 6.** Vermelho `d2db9a2142`: server/update-install-kinds.test.ts (`INSTALL_KINDS` sem "desktop"; `installKind` nunca o devolve; `updateCommand("desktop")` indefinido). Retirada `45d0888ce4`: server/update-check.ts (`INSTALL_KINDS`, `InstallKind` derivado, ramo `desktop || managed` do checker), server/server-update.ts (ramo do status), src/lib/server-update.ts (tipo, serverCheckPhase, serverUpdateRow, serverUpdateView; chave `sidebar.update.howDesktop` vai ao 7-C4), ServerUpdateRow. Testes ajustados: update-check.test (2 loops só com "managed"), server-update.test (caso `install: "desktop"`), routes/update-check.test (fixtures "managed"), src/lib/server-update.test (4 asserções "desktop"). **"desktop-ssh" FICA:** `installKind()` ainda o produz quando DMZ_INSTALLED_BY=desktop-ssh (quem escrevia a unit era o electron/ apagado; nada no repositório o define). Dúvida para o coordenador: retirar também (a web passaria a ver "npm"/"unknown" nesse servidor, sem comando de atualização igual).
+**Falha prévia:** SettingsModal.keys.dom.test.ts "lands on its row, focused" (também na base).
+**Sobras ao 7-C2/7-C4:** chaves de locale `settings.updates.*` (menos title/check), `sidebar.update.*` do updater, `update.*`, `serverUpdate.app*`, `engineSetup.opened/terminal/terminalOpened/...`; `withDownloadedUpdate` + `pending` de releaseItem; `UsbPhoneTakeover`/`relaunch` no WorkspaceBackupRecovery.
+
+### Achado fora da 14-26 (20/12, exec-passo-6)
+
+`src/components/SettingsModal.keys.dom.test.ts`, caso "lands on its row, focused" (com o modo avançado desligado) falha também na base `9dcc1ce49b` da p7c1a, conferido pela leva A num worktree temporário sobre essa base antes de qualquer mudança do 7-C1b, e de novo na ponta da leva B1; antes, no 6.8, já tinha sido visto falhando na main (campo `fishAudio`). Não é da retirada do desktop e não foi alterado aqui.
+
+`DMZ_INSTALLED_BY=desktop-ssh` em `installKind()` (`server/update-check.ts`) ficou: quem definia essa variável era o `electron/` apagado e nada no repositório a define hoje; retirar o valor muda o que um servidor com essa variável mostra (cairia em `npm` ou `unknown`). Pergunta ao Chefe/usuário. `withDownloadedUpdate` em `announcement-history.ts` ficou sem chamador de produção (só teste): decidir no 7-C6.
+
+### 7-C1b, leva C (19/12): withDownloadedUpdate, launch-marks, tipos da ponte, catraca (e) por `\bogb\b`
+
+Commits: `ea3a371ef9` (anúncios), `ef351acf10` (launch-marks, fish-speech, notification-status), e o da catraca logo depois. Web não muda em nenhum.
+
+- `src/lib/announcement-history.ts`: sai `withDownloadedUpdate` (sem chamador de produção, conferido com `git grep`), o campo `pending` do item de release e o ramo `item.pending` de `releaseCounts`; `releaseItem` perde o parâmetro `at`.
+- `src/lib/announcement-history.test.ts`: sai o caso "a downloaded update the list lacks gets a row on top…"; no caso "raise the dot…" saem as duas últimas linhas (`pending`) e o fim do título.
+- `src/lib/launch-marks.ts` (arquivo inteiro): `startDesktopLaunchMarks` começava com `if (!("ogb" in window) …) return`, então na web era no-op; sem ela `startLaunchMarks`/`pageHostKind` ficavam sem chamador. Apagado, com a chamada e o import em `src/main.tsx`.
+- `src/lib/launch-marks.test.ts` (arquivo inteiro, 4 casos de `startLaunchMarks`/`pageHostKind`): saem junto.
+- `src/lib/fish-speech.ts`: `SpeechBridge` deixa de derivar de `Window["ogb"]` e passa a declarar os cinco métodos (só tipo; nada lia `window.ogb` ali).
+- `src/lib/notification-status.ts`: `DesktopNotificationStatus` e o resultado do teste viram tipos próprios (só tipo). **Sobra:** o ramo `desktop` de `notificationStatus` e os `kind` `check`/`asking` e `system` mac/windows só são alcançáveis por teste (`refreshNotificationStatus` fixa `desktop = null`); remover mexe em `NotificationSettingsRows`/`SimpleHelperIntro`, fica como proposta.
+- `src/lib/friendly-activity.ts`: `"ogb"` ali é o nome de um servidor MCP, não a ponte; fica (e conta na catraca).
+- `src/lib/server-update.ts`: já não menciona `ogb`.
+- `remoteClient`/`localDesktopPage`: nada a apagar; todo leitor restante é do 7-B1 (`onboarding.ts` opção, `WelcomeFlow`, `WelcomeGate`, `welcome-viewer`, `DmzBotWelcome`, `FirstConversationTour`, `corner-popup`) ou do 7-C2 (`reveal-host-path.ts`); EngineSetup e CallView já não leem. A chave `chat.secret.remoteClient` vai ao 7-C4.
+- Catraca (e) em `scripts/testing/no-desktop-ratchet.test.ts`: conta `\bogb\b` em produção fora de comentários de linha, `/** */` e previews; `BRIDGE_READERS` = 91 em 41 arquivos. Antes (mesma métrica na ponta `f75845af2b`): 94 em 44; o `window.ogb` literal era 76 em 37.
+
+Leitores vivos que sobram (fora desta leva), por dono:
+- **7-B1:** `lib/use-devices.ts`, `lib/onboarding.ts`, `WelcomeFlow`, `welcome-viewer`, `AppNotices` (`desktopNotices`/`organization`).
+- **7-C2a (CUA/Android/permissões/desktopWorkspace):** `ComputerPanel`, `MacCuaRecoveryActions`, `MacLocalControl`, `WindowsLocalControl`, `LinuxLocalControl`, `LocalScreenPreview`, `LocalVmWorkspace`, `AndroidDevicePanel`, `OpenSystemSettings`, `WorkspaceBackupRecovery`, `RemoteAccessCheck` (tailscalePeers), `DevicesPage`, `lib/devices.ts`.
+- **7-C2b (pasta, cookies, janela, credenciais etc.):** `ChatMarkdown`, `HtmlFilePreview`, `RevealOriginalMenu`, `reveal-host-path`, `DiagnosticsRow`, `OpenAtLoginRow`, `AppPages`, `AccessSection`, `SkillsSection`, `publish-template`, `HandoffSuggestion`, `CookieImportDialog`, `cookie-import`, `BrowserPanel`, `viewer-pill-host`, `WindowCaptionButtons`, `SavedKeysReset`, `key-save`, `key-catalog` (tipo), `TriggersPage`, `LocalAppsSection`, `SettingsWindow`, `lib/desktop.ts`.
+- **Sem dono, só tipo/nome:** `friendly-activity.ts` (nome de servidor MCP).
+
+Sobra de servidor: `POST /api/diagnostics/launch` (`server/routes/perf-diagnostics.ts`, `server/perf/launch-timings.test.ts`) perdeu o único cliente da página; decidir no 7-C6.
 ## 4b.10, critérios 1 e 3 (19/12)
 
 Branch `dev/2026-12-14-26-p4b10`, sobre a main com o #165. Escopo combinado com o Chefe: `server/`, `scripts/`, workflows, `deploy/`, docs vivos, `SECURITY.md`, `.oss-scanner`; `src/` é do 7-B1 (exec-passo-7).
@@ -3152,3 +3250,9 @@ Provas (pela vaga):
 - com Chrome (`DMZ_UI_E2E=1 DMZ_BROWSER_SANDBOX=0`): browser-evidence, browser-fill e browser-script e2e, 14 verdes; `hostile-pages.e2e` (`DMZ_TEST_CHROME`), 2 verdes (o terceiro só roda no CI); `checklist.e2e` (`DMZ_CDP_CHROME`), 16 verdes;
 - `tc` 0; `pnpm lint` 0; comment-history, file-size-ratchet e no-desktop-ratchet verdes;
 - `server/bot-box/`: as 5 falhas de bubblewrap (`command-line-paths.linux`, `retained-upload.linux`: timeout ou EACCES) são da VM root e falham igual na base 1117f0b0e7.
+
+### 7-C1b, junção da main com o #173 (e #176)
+
+- `scripts/testing/cloud-preview.tsx` e `cloud-preview.e2e.test.ts`: a volta "remote" do laço do painel saiu junto com o `RemoteDesktopPanel` (leva B1); o laço de entrada/saída por teclado fica só com o painel do computador; `opened` volta ao fixture, que a main passou a usar.
+- `src/components/ComputerPanel.simple.test.ts`: `PHASE_OFFSETS.error` 16 → 15. O teste conta os `useState` do painel por posição; o `viewerOpen` (removido na B1) ficava entre `controlPending` e `error`. Falha que a B1 deixou e que só apareceu rodando o arquivo inteiro `ComputerPanel.*` (125 casos verdes agora).
+- `docs/analytics.md` e `analytics.mdx`: ficam sem a linha `remote_client` (a main a tirou) e com a linha `setup_import_applied` da main resolvida contra a retirada do `ImportSettings`; `ChatErrorBanner.tsx`: a chave `serverError.chat.notAllowed` da main, sem o ramo do cloud-work.

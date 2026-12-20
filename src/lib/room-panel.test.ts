@@ -36,14 +36,13 @@ afterEach(() => {
 
 describe("which rooms get the calm header", () => {
   const room = { dm: false };
-  it("is a normal room on this desktop in Simple mode", () => {
-    expect(simpleRoomHeader({ advanced: false, remoteClient: false, group: room })).toBe(true);
+  it("is a normal room in Simple mode", () => {
+    expect(simpleRoomHeader({ advanced: false, group: room })).toBe(true);
   });
 
-  it("keeps today's header in Advanced mode, on a remote client and in a DM", () => {
-    expect(simpleRoomHeader({ advanced: true, remoteClient: false, group: room })).toBe(false);
-    expect(simpleRoomHeader({ advanced: false, remoteClient: true, group: room })).toBe(false);
-    expect(simpleRoomHeader({ advanced: false, remoteClient: false, group: { dm: true } })).toBe(false);
+  it("keeps today's header in Advanced mode and in a DM", () => {
+    expect(simpleRoomHeader({ advanced: true, group: room })).toBe(false);
+    expect(simpleRoomHeader({ advanced: false, group: { dm: true } })).toBe(false);
   });
 });
 

@@ -17,25 +17,6 @@ let root: Root;
 beforeEach(() => { setLocale("en"); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
-function render(place: object) {
-  const remote = (place as { local?: boolean }).local === false;
-  vi.stubGlobal("ogb", { platform: "darwin", ...(remote ? {} : { openExternal: vi.fn(async () => {}) }), workspaces: { state: async () => place } });
-  flushSync(() => root.render(createElement(DeviceSignInProgress, { auth: waiting })));
-}
-
-it("on a server's page, a device sign-in offers Copy link for another browser beside the button that opens this one", async () => {
-  render({ local: false, name: "croissant.home.arpa", origin: "http://croissant.home.arpa:3001" });
-  await vi.waitFor(() => expect(host.querySelector("[data-copy-sign-in-link]")).not.toBeNull());
-  expect(host.querySelector("a[href='https://auth.openai.com/codex/device']")).not.toBeNull();
-});
-
-it("on this computer's own page, it shows no Copy link", async () => {
-  render({ local: true, name: "This computer" });
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(host.querySelector("[data-copy-sign-in-link]")).toBeNull();
-  expect(host.textContent).toContain("ABCD-12345");
-});
-
 it("in a browser, the sign-in link is the page's own link: its click is left to the browser", () => {
   vi.stubGlobal("ogb", undefined);
   flushSync(() => root.render(createElement(DeviceSignInProgress, { auth: waiting })));

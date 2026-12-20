@@ -10,7 +10,7 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import type { Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { settingFix } from "../../shared/setting-fixes";
-import { ModelPicker } from "./ModelPicker"; import { isPlaceId } from "@/lib/place-chat";
+import { ModelPicker } from "./ModelPicker"; import { isPlaceId } from "../../shared/place-ids";
 
 export type FailedTurnAction = { label: string; onClick: () => void };
 

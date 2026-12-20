@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, TerminalSquare, X } from "lucide-react";
+import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, X } from "lucide-react";
 import { api, ApiError, type InstanceInfo } from "@/state/store";
 import { useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
@@ -42,40 +42,17 @@ export function needsCli(instance: InstanceInfo | undefined): boolean {
   return instance?.snapshot.state !== "available";
 }
 
-export function serverTerminal(cloudHome: boolean): boolean {
-  return Boolean(window.ogb?.openInstallTerminal) && !cloudHome;
-}
-
-export function CommandRow({
-  command,
-  actionLabel,
-  compact = false,
-  allowTerminal = true,
-}: {
-  command: string;
-  actionLabel: string;
-  compact?: boolean;
-  allowTerminal?: boolean;
-}) {
-  const [status, setStatus] = useState<"copied" | "failed" | "opened" | null>(null);
-  const canOpen = typeof window !== "undefined" && allowTerminal && serverTerminal(false);
-
-  const settle = (next: "copied" | "failed" | "opened") => {
-    setStatus(next);
-    window.setTimeout(() => setStatus(null), 2200);
-  };
+export function CommandRow({ command, compact = false }: { command: string; compact?: boolean }) {
+  const [status, setStatus] = useState<"copied" | "failed" | null>(null);
 
   const copy = async () => {
     const result = await copyText(command);
-    if (result !== "empty") settle(result);
+    if (result === "empty") return;
+    setStatus(result);
+    window.setTimeout(() => setStatus(null), 2200);
   };
   const copyIcon = (size: number) => status === "copied" ? <Check size={size} className="text-success" />
     : status === "failed" ? <X size={size} className="text-danger" /> : <Copy size={size} />;
-
-  const openTerminal = async () => {
-    const opened = await window.ogb!.openInstallTerminal!(command);
-    settle(opened ? "opened" : "copied");
-  };
 
   if (compact) {
     return (
@@ -93,21 +70,6 @@ export function CommandRow({
           {copyIcon(12)}
           {t(status === "copied" ? "engineSetup.copied" : status === "failed" ? "common.copyFailed" : "engineSetup.copy")}
         </button>
-        {canOpen && (
-          <button
-            type="button"
-            onClick={() => void openTerminal()}
-            aria-label={actionLabel}
-            title={actionLabel}
-            className="flex shrink-0 items-center gap-1 rounded-md bg-accent px-2 py-1 text-[11px] font-semibold text-white hover:brightness-110"
-          >
-            {status === "opened" ? <Check size={12} /> : <TerminalSquare size={12} />}
-            {status === "opened" ? t("engineSetup.opened") : t("engineSetup.terminal")}
-          </button>
-        )}
-        <span aria-live="polite" className="sr-only">
-          {status === "opened" ? t("engineSetup.openedHint") : ""}
-        </span>
       </div>
     );
   }
@@ -118,50 +80,21 @@ export function CommandRow({
         <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-secondary" title={command}>
           {command}
         </code>
-        {canOpen && (
-          <button
-            type="button"
-            onClick={() => void copy()}
-            aria-label={t("engineSetup.copyCommand")}
-            title={t("engineSetup.copyCommand")}
-            className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[12px] font-medium text-ink-secondary hover:bg-control hover:text-ink"
-          >
-            {copyIcon(12)}
-            {t(status === "copied" ? "engineSetup.copied" : status === "failed" ? "common.copyFailed" : "engineSetup.copy")}
-          </button>
-        )}
       </div>
 
-      {canOpen ? (
-        <>
-          <button
-            type="button"
-            onClick={() => void openTerminal()}
-            className="mt-2 flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110"
-          >
-            {status === "opened" ? <Check size={14} /> : <TerminalSquare size={14} />}
-            {status === "opened" ? t("engineSetup.terminalOpened") : actionLabel}
-          </button>
-          <p aria-live="polite" className="mt-1.5 text-center text-[11px] text-ink-tertiary">
-            {status === "opened" ? t("engineSetup.pasteHint") : t("engineSetup.copyOnOpenHint")}
-          </p>
-        </>
-      ) : (
-        <button
-          type="button"
-          onClick={() => void copy()}
-          className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-control px-3 py-2 text-[13px] font-semibold text-ink hover:bg-raised-hover"
-        >
-          {copyIcon(14)}
-          {t(status === "copied" ? "engineSetup.commandCopied" : status === "failed" ? "common.copyFailed" : "engineSetup.copyCommand")}
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => void copy()}
+        className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-control px-3 py-2 text-[13px] font-semibold text-ink hover:bg-raised-hover"
+      >
+        {copyIcon(14)}
+        {t(status === "copied" ? "engineSetup.commandCopied" : status === "failed" ? "common.copyFailed" : "engineSetup.copyCommand")}
+      </button>
     </div>
   );
 }
 
 function ServerEngineInstall({ instance, mode, command, quiet = false }: { instance: InstanceInfo; mode: "install" | "update"; command: string | null; quiet?: boolean }) {
-  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
   const dispatch = useStoreDispatch();
   const { refreshModels } = useStoreActions();
   const [busy, setBusy] = useState(false);
@@ -221,7 +154,7 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
       {terminalCommand && (
         <details className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
           <summary className="cursor-pointer select-none">{t("engineSetup.preferTerminal")}</summary>
-          <CommandRow command={terminalCommand} actionLabel={t(mode === "update" ? "engineSetup.openUpdate" : "engineSetup.openInstall")} compact allowTerminal={!cloudHome} />
+          <CommandRow command={terminalCommand} compact />
         </details>
       )}
     </div>
@@ -254,7 +187,7 @@ export function EngineUpdateNotice({
       </div>
       {update.command && (instance?.install?.server && update.serverInstall !== false
         ? <ServerEngineInstall instance={instance} mode="update" command={update.command} quiet={quiet} />
-        : <CommandRow command={update.command} actionLabel={t("engineSetup.openUpdate")} compact />)}
+        : <CommandRow command={update.command} compact />)}
     </div>
   );
 }
@@ -805,12 +738,6 @@ export function EngineSetup({
       ) : deviceSignIn || browserSignIn ? (
         <>
           <DeviceSignIn key={instance.instanceId} instanceId={instance.instanceId} browserPkce={browserSignIn} provider={provider} onStart={signInStarted} />
-          {deviceSignIn && provider !== "codex" && signInCommand && serverTerminal(cloudHome) && (
-            <details className="mt-2 rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
-              <summary className="cursor-pointer select-none">{t("engineSetup.preferTerminal")}</summary>
-              <CommandRow command={signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
-            </details>
-          )}
         </>
       ) : claudeSignIn ? (
         <ClaudeSignIn key={instance.instanceId} instance={instance} own={instance.ownSignIn === true} onStart={signInStarted} />
@@ -824,11 +751,7 @@ export function EngineSetup({
           {t("engineSetup.cloudCantInstall", { name: instance.displayName })}
         </p>
       ) : command ? (
-        <CommandRow
-          command={command}
-          actionLabel={signInOnly ? t("engineSetup.openSignIn") : t("engineSetup.openInstall")}
-          allowTerminal={!cloudHome}
-        />
+        <CommandRow command={command} />
       ) : (
         <p className="mt-3 rounded-lg bg-inset px-2.5 py-2 text-[12px] leading-relaxed text-ink-secondary">
           {t("engineSetup.noInstaller")}

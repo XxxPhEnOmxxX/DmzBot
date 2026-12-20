@@ -10,7 +10,6 @@ import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from ".
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { StorageNotice } from "./StorageNotice";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
-import { UpdateIndicator } from "./UpdateIndicator";
 
 function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
   const account = useSimpleAccount(owner, archived);
@@ -20,7 +19,6 @@ function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archiv
       <div className="flex items-center gap-2 not-first:mt-2">
         <SidebarProfileMenu simple={account} />
         <SidebarConnectApps />
-        <UpdateIndicator />
       </div>
     </div>
   );
@@ -68,7 +66,6 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
         <>
           <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
           <div className="flex flex-col items-center justify-center gap-1">
-            <UpdateIndicator />
             <SidebarProfileMenu iconOnly />
           </div>
         </>
