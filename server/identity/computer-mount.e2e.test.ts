@@ -215,10 +215,13 @@ describe.skipIf(process.platform === "win32")("the computer tool of a turn in se
     expect(instances.body.claudeSignIn).toBe("in-app");
   });
 
-  it.each(["local", "vm"])("runs without the tool, and says so, for a bot set to the %s computer", async (computer) => {
+  it.each(["local", "vm"])("is the built-in browser, with no computer tool, for a bot saved on the %s computer, which no server has", async (computer) => {
     const bot = await newBot(`Lia ${computer}`, { computer });
     const { prompt, mcpServers } = await turn(`/api/bots/${bot.id}/messages`, bot.threadId);
     expect(mcpServers).not.toHaveProperty("computer");
-    expect(prompt).toContain("bots can't use this computer on this system");
+    expect(mcpServers).toHaveProperty("browser");
+    // The browser is on here, so there is nothing to explain: no Off note and no word of the saved place.
+    expect(prompt).not.toContain("setting is Off");
+    expect(prompt).not.toContain("this computer on this system");
   }, 90_000);
 });

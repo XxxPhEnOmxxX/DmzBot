@@ -61,12 +61,10 @@ function fixture(extra: Partial<BotPatchRouteDeps> = {}) {
     broadcast: () => {},
     audienceChanged: () => {},
     assertTeamComputerChangeIdle: () => {},
-    routines: () => null,
     // A member's session may chat with this bot: the level that still can't move it or change what it may do.
     levelOf: () => "chat",
     mainThreadTasks: (botId: string) => store.tasks(botId).filter((task) => !privateThreads.has(task.threadId)),
     activeGroupTurnForBot: () => null,
-    groupTurnsForBot: () => [],
     ...extra,
   } as unknown as BotPatchRouteDeps;
   const handler = createBotPatchRoutes(deps);
@@ -757,21 +755,7 @@ describe("PATCH /api/bots/:id This computer vs AI that needs Full access", () =>
     return { ok: true, selection: { instanceId: row.instanceId, model: row.model } };
   };
 
-  it("clears a sticky This computer when switching to Grok Build under Ask", async () => {
-    const { store, bot, patch } = fixture({
-      registry: engines,
-      checkedModelSelection: chosen,
-      supportsApprovalMode: () => true,
-    } as unknown as Partial<BotPatchRouteDeps>);
-    store.patchBot(bot.id, { computer: "local", approvalMode: "ask", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
-
-    const result = await patch(bot.id, { modelSelection: { instanceId: "grok-build", model: "grok-code" } });
-    expect(result.status).toBe(200);
-    expect(store.bot(bot.id)?.computer).toBeUndefined();
-    expect(store.bot(bot.id)?.modelSelection).toEqual({ instanceId: "grok-build", model: "grok-code" });
-  });
-
-  it("keeps This computer when Grok Build is on Full access", async () => {
+  it("keeps a saved This computer through a model or level change, so it is never moved to Auto", async () => {
     const { store, bot, patch } = fixture({
       registry: engines,
       checkedModelSelection: chosen,
@@ -779,38 +763,12 @@ describe("PATCH /api/bots/:id This computer vs AI that needs Full access", () =>
     } as unknown as Partial<BotPatchRouteDeps>);
     store.patchBot(bot.id, { computer: "local", approvalMode: "full", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
 
-    const result = await patch(bot.id, { modelSelection: { instanceId: "grok-build", model: "grok-code" } });
-    expect(result.status).toBe(200);
+    expect((await patch(bot.id, { modelSelection: { instanceId: "grok-build", model: "grok-code" } })).status).toBe(200);
+    expect((await patch(bot.id, { approvalMode: "ask" })).status).toBe(200);
     expect(store.bot(bot.id)?.computer).toBe("local");
+    expect((await patch(bot.id, { computer: "local" })).status, "still accepted as written").toBe(200);
   });
 
-  it("clears This computer when leaving Full access on a Full-access-only AI", async () => {
-    const { store, bot, patch } = fixture({
-      registry: engines,
-      checkedModelSelection: chosen,
-      supportsApprovalMode: () => true,
-    } as unknown as Partial<BotPatchRouteDeps>);
-    store.patchBot(bot.id, { computer: "local", approvalMode: "full", modelSelection: { instanceId: "grok-build", model: "grok-code" } });
-
-    const result = await patch(bot.id, { approvalMode: "ask" });
-    expect(result.status).toBe(200);
-    expect(store.bot(bot.id)?.computer).toBeUndefined();
-    expect(store.bot(bot.id)?.approvalMode).toBe("ask");
-  });
-
-  it("refuses an explicit This computer pick for Grok Build under Ask", async () => {
-    const { store, bot, patch } = fixture({
-      registry: engines,
-      checkedModelSelection: chosen,
-      supportsApprovalMode: () => true,
-    } as unknown as Partial<BotPatchRouteDeps>);
-    store.patchBot(bot.id, { approvalMode: "ask", modelSelection: { instanceId: "grok-build", model: "grok-code" } });
-
-    const result = await patch(bot.id, { computer: "local" });
-    expect(result.status).toBe(400);
-    expect(result.body).toMatchObject({ error: expect.stringMatching(/can't use this computer/i) });
-    expect(store.bot(bot.id)?.computer).toBeUndefined();
-  });
 });
 
 describe("PATCH /api/bots/:id from the owner's paired phone", () => {
@@ -831,12 +789,11 @@ describe("PATCH /api/bots/:id from the owner's paired phone", () => {
     expect(store.bot(bot.id)?.hidden).toBe(true);
   });
 
-  it("still needs the Auto warning confirmed for This computer", async () => {
+  it("needs no warning for Auto on a saved This computer", async () => {
     const { store, bot, patch } = setup();
     store.patchBot(bot.id, { computer: "local", approvalMode: "ask" });
 
-    expect((await patch(bot.id, { approvalMode: "auto" }, phone)).status).toBe(400);
-    expect((await patch(bot.id, { approvalMode: "auto", acknowledgeLocalAuto: true }, phone)).status).toBe(200);
+    expect((await patch(bot.id, { approvalMode: "auto" }, phone)).status).toBe(200);
     expect(store.bot(bot.id)?.approvalMode).toBe("auto");
   });
 

@@ -28,8 +28,7 @@ const APPROVAL: Record<Exclude<ApprovalMode, "custom">, { label: string; effect:
 const approvalName = (mode: ApprovalMode) => (mode === "custom" ? "Custom" : APPROVAL[mode].label);
 
 const COMPUTER = {
-  auto: "pick its own computer", cloud: "use a cloud desktop", vm: "use a private desktop on this computer",
-  local: "use this computer's own desktop, as you", browser: "use only the built-in browser", off: "use no computer",
+  auto: "pick its own computer", cloud: "use a cloud desktop", browser: "use only the built-in browser", off: "use no computer",
 } as const;
 /** Each conversation's level, the bot's where it keeps none of its own. */
 const threadModes = (one: BotRecord) => (one.tasks ?? []).map((task) => ({ threadId: task.threadId,
@@ -62,7 +61,7 @@ const OTHER = {
   parkDirectMessages: { label: "holding direct messages behind delegated work", value: z.boolean(), shown: onOff, was: (one: BotRecord) => set(one.parkDirectMessages) },
   cacheKeepWarm: { label: "keeping its cache warm", value: z.boolean().nullable(), shown: onOff, was: (one: BotRecord) => one.cacheKeepWarm ?? null },
   autoStartVps: { label: "starting its own server", value: z.boolean(), shown: onOff, was: (one: BotRecord) => set(one.autoStartVps) },
-  computer: { label: "computer", value: z.enum(["auto", "cloud", "vm", "local", "browser", "off"]), shown: (kind: unknown) => COMPUTER[kind as keyof typeof COMPUTER], was: (one: BotRecord) => one.computer ?? "auto" },
+  computer: { label: "computer", value: z.enum(["auto", "cloud", "browser", "off"]), shown: (kind: unknown) => COMPUTER[kind as keyof typeof COMPUTER], was: (one: BotRecord) => one.computer ?? "auto" },
   avatarId: { label: "avatar", value: z.enum(avatarIds), shown: String, was: (one: BotRecord) => resolveAvatarId(one.avatarId, one.mascotBody) },
   mascotBody: { label: "mascot body", value: botBodySchema, shown: String, was: (one: BotRecord) => botBodyId(one.mascotBody) },
   mascotFaceColor: { label: "mascot face colour", value: mascotFaceColorSchema.nullable(), shown: (color: unknown) => (color === null ? "the default" : String(color)), was: (one: BotRecord) => one.mascotFaceColor ?? null },
@@ -224,8 +223,6 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
       effect: (one, { mode }) => {
         if (approvalModeFor(one) !== "custom" && onCustom(one).length) return { refusal: `A conversation of ${one.name} is on Custom approval, which only the person changes, in that conversation's approval menu. Tell them.` };
         if (approvalModeFor(one) === "custom") return { refusal: `${one.name} is on Custom approval; a person with bots' trust permission changes it in ${one.name}'s Settings. Tell the user where.` };
-        // The route takes Approve for me on this computer's own desktop only with the warning its Settings dialog shows.
-        if (mode === "auto" && one.computer === "local") return { refusal: `Approve for me while ${one.name} uses this computer's own desktop needs a warning only ${one.name}'s Settings shows. Tell the user to choose it there.` };
         return { change: `${APPROVAL[mode].effect(one.name)} (${APPROVAL[mode].label})` };
       },
       bulkEffect: (bots, { mode }) => `Set approval mode to ${APPROVAL[mode].label} for ${formatBots(bots)}`,

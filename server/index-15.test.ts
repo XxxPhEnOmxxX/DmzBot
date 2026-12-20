@@ -905,7 +905,8 @@ describe("bot memory API", () => {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       })).status).toBe(200);
       const withComputer = await api("GET", `/api/bots/${bot.id}/system-prompt`);
-      expect(withComputer.body.sections.find((section: { id: string }) => section.id === "plan").text).toContain("bots can't use this computer on this system");
+      // A saved Local VM with no browser for the bot is read as Off: the plan says nothing is mounted, and why.
+      expect(withComputer.body.sections.find((section: { id: string }) => section.id === "plan").text).toContain("setting is Off, so no computer and no built-in browser are mounted");
       expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", cloudBackend: "vps" })).status).toBe(200);
       const onCloud = await api("GET", `/api/bots/${bot.id}/system-prompt`);
       expect(onCloud.body.sections.find((section: { id: string }) => section.id === "plan").text).not.toContain("bots can't use this computer");

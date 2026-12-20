@@ -1,5 +1,4 @@
-// Where a new bot works when nothing names a place: the route takes the place newBotComputer gives (This computer on the
-// desktop app), while a request, the New bot defaults, Approve for me, or a server without it keep their own.
+// The route that makes a bot: where it works, its MCP servers, its finish and how it is saved.
 import { rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,10 +22,9 @@ beforeEach(() => {
   rmSync(DATA_DIR, { recursive: true, force: true });
 });
 
-function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"]; cfg?: Partial<AppConfig>; serverPeople?: BotCreateRouteDeps["serverPeople"] } = {}) {
+function fixture(options: { cfg?: Partial<AppConfig>; serverPeople?: BotCreateRouteDeps["serverPeople"] } = {}) {
   const store = new Store(() => sonnet);
   store.newBotSharing = privateUntilShared;
-  const asked: ModelSelection[] = [];
   const deps = {
     store,
     cfg: { ...options.cfg } as AppConfig,
@@ -43,7 +41,6 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
     cloudOwnerSession: () => false,
     wireBot: (record: BotRecord) => record as unknown as WireBot,
     serverPeople: options.serverPeople ?? { isActive: () => true },
-    ...(options.newBotComputer ? { newBotComputer: (selection: ModelSelection) => { asked.push(selection); return options.newBotComputer!(selection); } } : {}),
   } as unknown as BotCreateRouteDeps;
   const handler = createBotCreateRoutes(deps);
   const post = async (body: Record<string, unknown>, auth: RequestAuth = ownerTestSession()) => {
@@ -67,7 +64,7 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
     expect(sent.status, JSON.stringify(sent.body)).toBe(201);
     return store.bot(sent.body.bot.id)!;
   };
-  return { create, post, asked, store };
+  return { create, post, store };
 }
 
 it("Ipê validates before creation and publishes the chosen identity in the first frame", async () => {
@@ -116,27 +113,13 @@ describe("who makes a bot on a server", () => {
 });
 
 describe("where a new bot works", () => {
-  it("is This computer on the desktop app when nothing names a place, asked for the bot's own model", async () => {
-    const fx = fixture({ newBotComputer: () => "local" });
-    expect((await fx.create({ name: "Ada" })).computer).toBe("local");
-    const other: ModelSelection = { instanceId: "openai-compat", model: "fixture-model" };
-    expect((await fx.create({ name: "Bea", modelSelection: other })).computer).toBe("local");
-    expect(fx.asked).toEqual([sonnet, other]);
-  });
-
-  it("keeps the place a request or the New bot defaults name, Auto included", async () => {
-    const fx = fixture({ newBotComputer: () => "local" });
+  it("keeps the place a request or the New bot defaults name, Auto included, and is Auto when neither does", async () => {
+    const fx = fixture();
     expect((await fx.create({ name: "Ada", useDefaults: false, settings: { computer: "vm" } })).computer).toBe("vm");
     expect((await fx.create({ name: "Bea", useDefaults: false, settings: { computer: null } })).computer).toBeUndefined();
-    const saved = fixture({ newBotComputer: () => "local", cfg: { newBotDefaults: { profile: { computer: "browser" }, memory: {}, skills: [], routines: [] } } as Partial<AppConfig> });
-    expect((await saved.create({ name: "Cy" })).computer).toBe("browser");
-  });
-
-  it("stays Auto with Approve for me, and wherever newBotComputer names no place (a Cloud, a server, Linux)", async () => {
-    const fx = fixture({ newBotComputer: () => "local" });
-    expect((await fx.create({ name: "Ada", useDefaults: false, settings: { approvalMode: "auto" } })).computer).toBeUndefined();
-    expect((await fixture({ newBotComputer: () => undefined }).create({ name: "Bea" })).computer).toBeUndefined();
-    expect((await fixture().create({ name: "Cy" })).computer).toBeUndefined();
+    expect((await fx.create({ name: "Cy" })).computer).toBeUndefined();
+    const saved = fixture({ cfg: { newBotDefaults: { profile: { computer: "browser" }, memory: {}, skills: [], routines: [] } } as Partial<AppConfig> });
+    expect((await saved.create({ name: "Di" })).computer).toBe("browser");
   });
 });
 
@@ -144,7 +127,7 @@ describe("a new bot's MCP servers", () => {
   const names = (count: number) => Array.from({ length: count }, (_, i) => `server${i}`);
 
   it("keeps more than 20, up to as many as the install holds", async () => {
-    const fx = fixture({ newBotComputer: () => "local" });
+    const fx = fixture();
     expect((await fx.create({ name: "Ada", useDefaults: false, settings: { mcpServers: names(30) } })).mcpServers).toHaveLength(30);
     await expect(fx.post({ name: "Bea", useDefaults: false, settings: { mcpServers: names(101) } })).rejects.toThrow("mcpServers is not valid");
   });
@@ -162,7 +145,7 @@ describe("saving a new bot", () => {
   };
 
   it("writes bots.json once for the POST and not again for a PATCH that changes nothing", async () => {
-    const fx = fixture({ newBotComputer: () => "local" });
+    const fx = fixture();
     await fx.create({ name: "Warm" });
     let bot = await fx.create({ name: "Other" });
     expect(await botsFileWrites(async () => { bot = await fx.create({ name: "Ada", modelSelection: sonnet, requireAvailableModel: true, useDefaults: false }); })).toBe(1);
@@ -172,7 +155,7 @@ describe("saving a new bot", () => {
 
 
   it("writes bots.json once, with the request's settings already in it", async () => {
-    const fx = fixture({ newBotComputer: () => "local" });
+    const fx = fixture();
     await fx.create({ name: "Warm" });
     const write = vi.spyOn(OwnedFile.prototype, "write");
     try {

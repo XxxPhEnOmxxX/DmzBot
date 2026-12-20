@@ -66,7 +66,6 @@ export async function createConfiguredBot(
       }
       const granted = await persistTaskApproval(bot.id, bot.threadId, {
         approvalMode: profile.approvalMode,
-        acknowledgeLocalAuto: draft.consent.acknowledgeLocalAuto === true,
       }, approvals, request);
       if (granted.approvalMode !== profile.approvalMode) {
         throw new Error(t("newBot.threadApprovalNotGranted"));
