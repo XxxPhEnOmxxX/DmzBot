@@ -52,24 +52,24 @@ describe("DmzBot's identity is its mark, never its name", () => {
 describe("what DmzBot offers to set up", () => {
   const fresh = { aiReady: false, ownBots: 0, onCloud: false, remote: false };
 
-  it("in Advanced mode, as on a new install before: an AI, bots, apps, and the phone", () => {
-    expect(setupSteps(fresh)).toEqual(["ai", "bots", "apps", "phone"]);
-    expect(setupSteps({ ...fresh, aiReady: true, onCloud: true })).toEqual(["bots", "apps", "phone"]);
+  it("in Advanced mode, as on a new install before: an AI, bots and apps", () => {
+    expect(setupSteps(fresh)).toEqual(["ai", "bots", "apps"]);
+    expect(setupSteps({ ...fresh, aiReady: true, onCloud: true })).toEqual(["bots", "apps"]);
     expect(setupSteps({ ...fresh, ownBots: 3 })).toEqual(["ai"]);
   });
 
-  it("in Simple mode, chips for only what its look around found missing, in order: AI, apps, skills, phone", () => {
-    expect(introChips(fresh)).toEqual(["ai", "apps", "phone"]);
-    expect(introChips({ ...fresh, aiReady: true, importFound: true })).toEqual(["apps", "import", "phone"]);
-    expect(introChips({ ...fresh, aiReady: true, appsConnected: true, phonePaired: true })).toEqual([]);
-    expect(introChips({ ...fresh, aiReady: true, remote: true })).toEqual(["apps", "phone"]);
-    expect(introChips({ ...fresh, aiReady: true, onCloud: true, importFound: false })).toEqual(["apps", "phone"]);
+  it("in Simple mode, chips for only what its look around found missing, in order: AI, apps, skills", () => {
+    expect(introChips(fresh)).toEqual(["ai", "apps"]);
+    expect(introChips({ ...fresh, aiReady: true, importFound: true })).toEqual(["apps", "import"]);
+    expect(introChips({ ...fresh, aiReady: true, appsConnected: true })).toEqual([]);
+    expect(introChips({ ...fresh, aiReady: true, remote: true })).toEqual(["apps"]);
+    expect(introChips({ ...fresh, aiReady: true, onCloud: true, importFound: false })).toEqual(["apps"]);
     expect(INTRO_CHIPS).toBe(3);
   });
 
-  it("offers to turn notifications on only where they are known to be off, after the phone", () => {
-    expect(introChips({ ...fresh, aiReady: true, notificationsOff: true })).toEqual(["apps", "phone", "notify"]);
-    expect(introChips({ ...fresh, aiReady: true, appsConnected: true, phonePaired: true, notificationsOff: true })).toEqual(["notify"]);
+  it("offers to turn notifications on only where they are known to be off, after the apps", () => {
+    expect(introChips({ ...fresh, aiReady: true, notificationsOff: true })).toEqual(["apps", "notify"]);
+    expect(introChips({ ...fresh, aiReady: true, appsConnected: true, notificationsOff: true })).toEqual(["notify"]);
     expect(introChips({ ...fresh, aiReady: true, notificationsOff: false })).not.toContain("notify");
     expect(introChips({ ...fresh, aiReady: true })).not.toContain("notify");
     expect(introChips({ ...fresh, aiReady: true, ownBots: 2, notificationsOff: true })).toEqual([]);

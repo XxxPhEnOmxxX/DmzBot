@@ -1,27 +1,11 @@
 import type { LocaleKey } from "@/locales";
+import type { PlaceReach } from "../types/desktop-bridge";
 import { productName } from "./brand";
 import type { Device } from "./devices";
 import { t } from "./i18n";
 import type { RemoteAccessDiagnosis, RemoteAccessStep, RemoteAccessStepResult } from "./remote-access-diagnosis";
 
-export type PlaceReach = NonNullable<Device["reach"]>;
-
-/** The few words on its row, the rail's tooltip and the page's notice. */
-export const REACH_SHORT: Record<PlaceReach, LocaleKey> = {
-  "not-running": "devices.reach.short.notRunning",
-  "access-removed": "devices.reach.short.accessRemoved",
-  "needs-update": "devicesPage.note.updateReady",
-  "other-network": "devices.reach.short.otherNetwork",
-  "tailscale-off": "devices.reach.short.tailscaleOff",
-  "this-machine-only": "devices.reach.short.thisMachineOnly",
-  asleep: "devices.reach.short.asleep",
-  "not-answering": "devices.reach.short.notAnswering",
-  "address-unknown": "devices.reach.short.addressUnknown",
-  certificate: "devices.reach.short.certificate",
-  "something-else": "devices.reach.short.somethingElse",
-  insecure: "devicesPage.note.insecure",
-  unreachable: "devicesPage.note.unreachable",
-};
+export type { PlaceReach };
 
 type Problem = { step: StepId; reason: LocaleKey; next: LocaleKey[] };
 type StepId = "network" | "reach" | "app" | "signin" | "version";
@@ -56,7 +40,7 @@ const OK: Record<Exclude<StepId, "network">, LocaleKey> = {
 /** The Connection check's steps for a saved computer or server, from what this computer's own checks saw. Steps after the
  * one that failed weren't reached; the private network is a step only when it is what failed, since nothing here
  * checks it otherwise. */
-export function placeDiagnosis(device: Pick<Device, "name" | "address" | "reach" | "status" | "version"> & Partial<Pick<Device, "route">>, appVersion?: string | null): RemoteAccessDiagnosis | null {
+export function placeDiagnosis(device: Pick<Device, "name" | "status"> & Partial<Pick<Device, "address" | "route" | "version">> & { reach?: PlaceReach }, appVersion?: string | null): RemoteAccessDiagnosis | null {
   const reach = device.reach;
   if (!reach) return null;
   const problem = PROBLEM[reach];

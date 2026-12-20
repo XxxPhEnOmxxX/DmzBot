@@ -154,7 +154,7 @@ export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>
   engines: () => ({ page: "ai", anchor: "providers" }),
   phone: () => ({ page: "devices", anchor: "phones" }),
   companion: () => ({ page: "devices", anchor: "phones" }),
-  remote: (ctx) => (ctx.client ? { page: "app", anchor: "your-computers" } : { page: "devices", anchor: ctx.here ? "reach" : "phones" }),
+  remote: (ctx) => (ctx.client ? { page: "app", anchor: "your-computers" } : { page: "devices", anchor: "phones" }),
   computer: () => ({ page: "desktops" }),
   logins: () => ({ page: "vault" }),
   botAccess: () => ({ page: "people", anchor: "bot-access" }),
@@ -210,7 +210,7 @@ export interface SettingsIndexEntry {
   advanced?: boolean;
   when?: (ctx: SettingsContext) => boolean;
   /** opens something outside Settings instead of a row */
-  jump?: "apps" | "automations" | "shortcuts" | "bot";
+  jump?: "apps" | "shortcuts" | "bot";
   /** where Simple mode shows this row, when that is another page than Advanced's (General's language on This app) */
   simple?: { page: SettingsPageId; anchor?: string };
   /** for bots only, in English: what the row is and the state it depends on, when its path alone would mislead */
@@ -222,10 +222,7 @@ const hereOnly = (ctx: SettingsContext) => ctx.here;
 const localBackup = (ctx: SettingsContext) => ctx.identity !== true;
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
-  { id: "paired", page: "devices", anchor: "phones", labelKey: "devicesPage.group.phonesTablets", synonyms: ["paired", "phones", "remove", "revoke", "pair again"] },
-  { id: "wake-automations", page: "devices", labelKey: "settings.search.wakeAutomations", jump: "automations", when: hereOnly, topFor: ["sleep", "overnight", "scheduled"], synonyms: ["awake"] },
-  { id: "other-computers", page: "devices", anchor: "network", labelKey: "devices.computers.title", sectionKey: "devicesPage.network.title", when: hereOnly, topFor: ["tailscale", "other computers", "another computer", "other computer", "my other computer"],
-    synonyms: ["your other computers", "computer", "computers", "laptop", "desktop", "mac", "pc", "share", "tailnet", "connect to another computer", "connect to a server"] },
+  { id: "paired", page: "devices", anchor: "phones", labelKey: "devicesPage.group.phonesTablets", synonyms: ["phones"] },
   { id: "domain", page: "overview", anchor: "address", labelKey: "settings.overview.address", advanced: true, when: (ctx) => !ctx.here && !ctx.client, synonyms: ["domain", "dns", "https", "custom domain"] },
   { id: "sidebar-color", page: "overview", anchor: "sidebar", labelKey: "placeLook.sidebarColor", sectionKey: "settings.overview.sidebar", synonyms: ["color", "colour", "tint", "cloud color"] },
   { id: "sidebar-picture", page: "overview", anchor: "sidebar", labelKey: "placeLook.sidebarPicture", sectionKey: "settings.overview.sidebar", topFor: ["wallpaper", "background", "sidebar image"], synonyms: ["picture", "banner", "image"] },

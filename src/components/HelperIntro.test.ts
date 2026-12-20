@@ -12,13 +12,12 @@ import type { HelperFollowupFacts } from "../../shared/helper-followup";
 
 const f = vi.hoisted(() => ({
   state: {} as Record<string, unknown>, dispatch: vi.fn(), advanced: false, local: false, reduced: false,
-  services: {} as Record<string, { connected: boolean }>, phones: [] as unknown[], found: null as unknown, detect: vi.fn(),
+  services: {} as Record<string, { connected: boolean }>, found: null as unknown, detect: vi.fn(),
   followups: [] as unknown[], saves: true, bots: 0, routines: 0,
 }));
 vi.mock("@/state/store", () => ({
   useStore: () => ({ state: f.state, dispatch: f.dispatch }),
   api: async (path: string, init?: { body?: string }) => {
-    if (path === "/api/phones") return { phones: f.phones };
     if (path.endsWith("/helper-followup")) {
       const body = JSON.parse(init?.body ?? "{}");
       f.followups.push(body);
@@ -82,7 +81,6 @@ beforeEach(() => {
   f.local = false;
   f.reduced = false;
   f.services = {};
-  f.phones = [];
   f.found = null;
   f.followups = [];
   f.saves = true;
@@ -144,8 +142,8 @@ describe("in the chat (Simple mode)", () => {
     const first = host.querySelector<HTMLElement>('[data-helper-line="0"]')!;
     expect(first.dataset.chatBubble, "the chat's own Simple bubble").toBe("simple");
     expect(first.className).toContain(SIMPLE_BOT_BUBBLE);
-    expect(chips()).toEqual(["apps", "phone"]);
-    expect([...host.querySelectorAll("[data-helper-step]")].map((node) => node.textContent)).toEqual(["Connect email & calendar", "Connect your phone"]);
+    expect(chips()).toEqual(["apps"]);
+    expect([...host.querySelectorAll("[data-helper-step]")].map((node) => node.textContent)).toEqual(["Connect email & calendar"]);
     expect(f.followups, "only a first run asks for a follow-up").toEqual([]);
   });
 
@@ -166,13 +164,15 @@ describe("in the chat (Simple mode)", () => {
     setTeamPeople(null);
   });
 
-  it("shows three chips at most, AI first, and one tapped makes room for the next", async () => {
+  it("shows AI first, and a chip that was tapped leaves", async () => {
     f.state = { ...f.state, instances: [claude(false)] };
+    f.local = true;
+    f.found = { skills: [{ name: "pdf", source: "claudeCode" }], tools: [] };
     await show();
     expect(lines()[3]).toBe(t("helperIntro.followup.noAi"));
-    expect(chips()).toEqual(["ai", "apps", "phone"]);
-    await act(async () => { host.querySelector<HTMLElement>('[data-helper-step="phone"]')!.click(); });
-    expect(f.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "toggleAppSettings", section: "phone" }));
+    expect(chips()).toEqual(["ai", "apps", "import"]);
+    await act(async () => { host.querySelector<HTMLElement>('[data-helper-step="import"]')!.click(); });
+    expect(f.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "toggleAppSettings", section: "import" }));
     expect(chips()).toEqual(["ai", "apps"]);
   });
 
@@ -196,7 +196,7 @@ describe("in the chat (Simple mode)", () => {
     f.local = true;
     f.found = { skills: [{ name: "pdf", source: "claudeCode" }], tools: [] };
     await show();
-    expect(chips()).toEqual(["apps", "import", "phone"]);
+    expect(chips()).toEqual(["apps", "import"]);
     expect(chipAction("import")).toEqual({ type: "toggleAppSettings", open: true, section: "import" });
   });
 
@@ -210,7 +210,6 @@ describe("in the chat (Simple mode)", () => {
 
   it("opens the app's own flow for each chip", () => {
     expect(chipAction("apps")).toEqual({ type: "togglePlugins", open: true, surface: "apps" });
-    expect(chipAction("phone")).toMatchObject({ type: "toggleAppSettings", section: "phone", phonePairing: true });
   });
 
   it("says nothing while the Chief step still introduces DmzBot", async () => {
@@ -244,7 +243,7 @@ describe("as a first run lands in the chat", () => {
     expect(host.querySelector("[data-helper-typing]")).toBeNull();
     expect(chips()).toEqual([]);
     await tick(INTRO_TIMING.chips);
-    expect(chips()).toEqual(["apps", "phone"]);
+    expect(chips()).toEqual(["apps"]);
     await show();
     expect(f.followups, "never asked twice").toHaveLength(1);
   });
@@ -294,7 +293,7 @@ describe("as a first run lands in the chat", () => {
     await show();
     expect(f.followups).toHaveLength(1);
     expect(lines()).toHaveLength(4);
-    expect(chips()).toEqual(["apps", "phone"]);
+    expect(chips()).toEqual(["apps"]);
   });
 });
 
@@ -306,7 +305,7 @@ describe("in Advanced mode", () => {
     expect(host.textContent).toContain(t("helperIntro.title", { name: "DmzBot" }));
     expect(host.textContent).toContain(t("helperIntro.chief"));
     expect(host.querySelector('[data-helper-ask="helperIntro.ask.overview"]')).not.toBeNull();
-    expect(chips()).toEqual(["bots", "apps", "phone"]);
+    expect(chips()).toEqual(["bots", "apps"]);
     expect(host.querySelector("[data-helper-line]"), "no Simple bubbles").toBeNull();
     expect(f.followups).toEqual([]);
   });
@@ -322,6 +321,5 @@ describe("in Advanced mode", () => {
     expect(setupAction("ai")).toEqual({ type: "toggleAppSettings", open: true, section: "engines" });
     expect(setupAction("bots")).toEqual({ type: "newBot" });
     expect(setupAction("apps")).toEqual({ type: "togglePlugins", open: true, surface: "apps" });
-    expect(setupAction("phone")).toMatchObject({ type: "toggleAppSettings", section: "phone", phonePairing: true });
   });
 });

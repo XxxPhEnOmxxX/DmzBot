@@ -10,7 +10,7 @@ import en from "./en.json";
 const SETTINGS_DIR = "src/components/settings";
 const SHARED = [
   "SettingsPrimitives.tsx", "NotificationSettingsRows.tsx", "AppSettingsRows.tsx", "PrivacyRows.tsx", "OpenAtLoginRow.tsx",
-  "SidebarProfileMenu.tsx", "DefaultBotControls.tsx", "PhoneDevicesSection.tsx",
+  "SidebarProfileMenu.tsx", "DefaultBotControls.tsx",
 ].map((file) => `src/components/${file}`);
 
 function files(): string[] {

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -64,5 +66,16 @@ describe("devicesDot", () => {
     expect(devicesDot({ place: "x", needsYou: true, phoneConnected: false })).toBe("warning");
     expect(devicesDot({ place: "x", needsYou: false, phoneConnected: true })).toBe("success");
     expect(devicesDot({ place: "x", needsYou: false, phoneConnected: false })).toBeNull();
+  });
+});
+
+describe("the words of the green mark", () => {
+  // 2026-12-14-26, 7-C2b: the mark says "phone", never "app": nothing in DmzBot is a phone app any more.
+  it.each(["en", "pt-br"])("name a phone, not an app, in %s", (locale) => {
+    const words = JSON.parse(readFileSync(join(import.meta.dirname, "../../locales", `${locale}.json`), "utf8")) as Record<string, string>;
+    for (const key of ["settings.nav.phoneConnected", "settings.nav.phoneConnectedAllClear"]) {
+      expect(words[key], key).toEqual(expect.any(String));
+      expect(words[key]).not.toMatch(/\bapp\b/i);
+    }
   });
 });

@@ -13,6 +13,13 @@ import { WIDGET_SAMPLES } from "../../../shared/widget-samples";
 import { parseWidgetInput, widgetActions, type WidgetPayload, type WidgetRoot } from "../../../shared/widget";
 import { WidgetMessage } from "./WidgetMessage";
 
+// The identity is the real one unless a case sets it: the phone-pairing cases below run under each reading.
+const identity = vi.hoisted(() => ({ state: undefined as unknown }));
+vi.mock("@/identity/use-identity", async (original) => {
+  const real = await original<typeof import("@/identity/use-identity")>();
+  return { ...real, useIdentity: () => (identity.state ?? real.useIdentity()) as ReturnType<typeof real.useIdentity> };
+});
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function sample(name: string): WidgetRoot {
@@ -683,6 +690,40 @@ describe("pressing", () => {
     await press(button("More")!);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(posted(1).body.widgetAction.ref).toBe(widgetActions(parsed.value).find((entry) => entry.label === "More")!.ref);
+  });
+});
+
+// 2026-12-14-26, 7-C2b: an old widget may still carry open_phone_pairing. Nothing offers phone pairing any more, so its
+// button is never drawn, whatever the identity reads; a row with it still opens Settings on Devices and never answers the bot.
+describe("a stored widget with open_phone_pairing", () => {
+  const READINGS: Array<[string, unknown]> = [
+    ["loading", { status: "loading" }],
+    ["local", { status: "local" }],
+    ["server", { status: "server", me: { permissions: ["server.manage"] } }],
+  ];
+  afterEach(() => { identity.state = undefined; });
+
+  it.each(READINGS)("never draws its button with the identity %s", (_name, state) => {
+    identity.state = state;
+    const parsed = parseWidgetInput({ type: "Card", title: "Phone", children: [{ type: "Button", label: "Pair my phone", onClickAction: { type: "open_phone_pairing" } }] });
+    if (!parsed.ok) throw new Error(parsed.error);
+    mount(row(parsed.value));
+    expect(find('[data-widget="w1"]')).not.toBeNull();
+    expect(button("Pair my phone")).toBeUndefined();
+    expect(host.textContent).not.toContain("Pair my phone");
+  });
+
+  it.each(READINGS)("opens Settings on Devices from a row, with the identity %s, and sends nothing to the bot", async (_name, state) => {
+    identity.state = state;
+    const parsed = parseWidgetInput({ type: "ListView", children: [{ type: "ListViewItem", onClickAction: { type: "open_phone_pairing" }, children: [{ type: "Text", value: "Pair my phone" }] }] });
+    if (!parsed.ok) throw new Error(parsed.error);
+    mount(row(parsed.value));
+    const dispatch = vi.mocked(store.dispatch);
+    dispatch.mockClear();
+    await press(find(`[data-widget-ref="${widgetActions(parsed.value)[0]!.ref}"]`)!);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "devices" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

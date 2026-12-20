@@ -23,7 +23,6 @@ vi.mock("@/state/store-select", () => ({
 }));
 vi.mock("@/lib/use-permission", () => ({ useCan: () => banner.can }));
 vi.mock("@/lib/connected-apps", () => ({ preloadConnectedApps: async () => ({ services: {} }) }));
-vi.mock("../phone-status", () => ({ usePhonePlaceState: () => ({ kind: "none" }) }));
 vi.mock("../../BotSandboxRow", () => ({ BotSandboxRow: () => null }));
 vi.mock("../../CustomDomainSettings", () => ({ CustomDomainSettings: () => null }));
 vi.mock("../../DefaultBotControls", () => ({ DefaultBotSidebarRow: () => null }));

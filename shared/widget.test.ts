@@ -195,6 +195,21 @@ describe("widget actions", () => {
     expect(widgetActionByLabel(sample("sources"), "ChatKit widgets guide")).toBeUndefined();
   });
 
+  it("keeps a stored open_phone_pairing valid and on the device, on a button and on a row", () => {
+    // 2026-12-14-26, 7-C2b: the web client stops offering phone pairing; an old widget must still parse and stay a client action.
+    const button = parsed({ type: "Card", children: [{ type: "Button", label: "Pair my phone", onClickAction: { type: "open_phone_pairing" } }] });
+    const item = parsed({ type: "ListView", children: [{ type: "ListViewItem", onClickAction: { type: "open_phone_pairing" }, children: [{ type: "Text", value: "Pair a phone" }] }] });
+    for (const root of [button, item]) expect(widgetActions(root).map((entry) => [entry.action.type, entry.client])).toEqual([["open_phone_pairing", true]]);
+  });
+
+  it("never sends a press on open_phone_pairing to the bot as an answer", () => {
+    const old = { v: 1 as const, root: parsed({ type: "Card", children: [{ type: "Button", label: "Pair my phone", onClickAction: { type: "open_phone_pairing" } }] }) };
+    const ref = widgetActions(old.root)[0].ref;
+    const result = resolveWidgetAction(old, ref, {});
+    expect(result).toMatchObject({ ok: false, status: 400 });
+    expect((result as { error: string }).error).toContain("opens on the device");
+  });
+
   it("collects fields from the nearest form, or the whole widget", () => {
     const sink = sample("kitchenSink");
     const submit = widgetActions(sink).find((entry) => entry.tone === "submit")!;
