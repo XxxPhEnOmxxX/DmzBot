@@ -554,7 +554,7 @@ describe("the browser panel before the browser is installed", () => {
   async function renderUninstalled(permissions: string[]) {
     identity.state = { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions } };
     fixture.state = { config: { browserProfiles: [], browserEngine: { kind: "unavailable", installable: true } }, computerControl: {} };
-    fixture.api.mockImplementation(async (path: string) => { ok: true });
+    fixture.api.mockImplementation(async () => ({ ok: true }));
     await act(async () => root.render(createElement(BrowserPanel, { bot })));
     await flush();
   }
