@@ -10,7 +10,7 @@ const person = (permissions: string[]) => ({
 
 describe("fields that need trust in a bot", () => {
   it("names the first one", () => {
-    for (const field of ["computer", "cwd", "localVm", "cloudBackend", "vpsAlias", "autoStartVps", "acknowledgeLocalAuto"]) {
+    for (const field of ["computer", "cwd", "localVm", "cloudBackend", "vpsAlias", "autoStartVps"]) {
       expect(botFieldsNeedTrust({ name: "x", [field]: "y" })).toBe(field);
     }
     expect(botFieldsNeedTrust({ approvalMode: "full" })).toBe("approvalMode");

@@ -95,8 +95,7 @@ export function botComputerRows(deps: BotComputersRouteDeps, visible: ReturnType
         vps: { serverId: vpsServerId(alias), alias, container },
       };
     }
-    // A bot still set to "vm" or "local" has no computer: neither exists on a server.
-    return { kind, computerId: null, name: null, state: kind === "off" || kind === "vm" || kind === "local" ? "none" : "unknown", stateAt: null };
+    return { kind, computerId: null, name: null, state: kind === "off" ? "none" : "unknown", stateAt: null };
   };
 
   /** Auto's own order (computerPreviewSurface), resolved only where no step would have to look at a computer. */

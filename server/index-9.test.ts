@@ -129,14 +129,15 @@ describe("harness HTTP API", () => {
       expect(boatRouteCalls).toEqual([]);
       await api("POST", `/api/bots/${bot.id}/interrupt`, {}); await idle();
 
-      // A conversation pinned to the Local VM, which no longer exists: the turn runs without a computer and says so, never on the host or Box.
+      // A conversation pinned to the Local VM, which no server has, is a browser pin: with the browser off here it says it cannot be honoured, never on the host or Box.
       await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
       await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { surface: "vm" });
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "Open Chrome on the Local VM" })).status).toBe(202);
       const retired = await readJsonFileWhenReady<Dump>(fakeClaudeDump, 10_000);
       expect(retired.mcpConfig.mcpServers.computer).toBeUndefined();
-      expect(retired.systemPrompt).toContain("bots can't use this computer on this system");
+      expect(retired.systemPrompt).toContain("This conversation is pinned to the built-in browser, but its tools are unavailable");
+      expect(retired.systemPrompt).not.toContain("setting is Off");
       expect(boatPromptBodies).toHaveLength(0);
       await api("POST", `/api/bots/${bot.id}/interrupt`, {}); await idle();
 

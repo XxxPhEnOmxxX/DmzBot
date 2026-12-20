@@ -18,7 +18,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
-function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; automated?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null } } = {}) {
+function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; group?: boolean; window?: boolean; pictureRefusal?: string; patchRefusal?: string; patchRefusalFor?: (botId: string) => string | null; emptyRegistryBots?: boolean; tts?: AppConfig["tts"]; server?: { refusal: string | null; asker: string | null } } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "app-settings-"));
   dirs.push(dataDir);
   const bots: BotRecord[] = [
@@ -88,7 +88,6 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gr
     turnOwner: () => (options.owner === false ? null : "owner"),
     ownerRefusal: () => (options.owner === false ? (options.ownerRefusal ?? null) : null),
     ...(options.server ? { server: { refusal: () => options.server!.refusal, asker: () => options.server!.asker, shows: () => true, decidedBy: () => undefined, ownBot: () => null, person: () => options.server!.asker } as never } : {}),
-    automated: () => options.automated === true,
     requestCredential: async (_bot, _threadId, body) => { credentialCards.push(body); return { status: 201, body: { messageId: "secret-1", label: "OpenAI API key" } }; },
     connectorThread: () => ({ group: options.group ? { id: "g", name: "Room" } as never : undefined }),
     language: () => undefined,
@@ -612,13 +611,11 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect(fx.botPatches).toEqual([{ botId: "clive", body: { approvalMode: "full", applyToAllThreads: true } }, { botId: "clive", body: { approvalMode: "ask", applyToAllThreads: true } }]);
   });
 
-  it("refuses an unknown bot, an invalid mode, Custom, and Approve for me on this computer's own desktop", async () => {
+  it("refuses an unknown bot, an invalid mode and Custom", async () => {
     const fx = fixture();
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "ghost", mode: "ask" })))).toMatchObject({ status: 409, body: { error: "No bot has the id ghost. Use list_bots for the ids." } });
     expect((await fx.set("bots.name", JSON.stringify({ botId: "ghost", name: "Boo" }))).status).toBe(409);
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "custom" }))).status).toBe(400);
-    (fx.bots[1] as { computer?: string }).computer = "local";
-    expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "auto" }))).body.error).toMatch(/needs a warning only Clive's Settings shows/);
     expect((await fx.set("bots.model", JSON.stringify({ botId: "clive", instanceId: "nowhere", model: "x" }))).body.error).toContain("No engine has the id nowhere");
     expect(fx.cards()).toEqual([]);
     expect(fx.botPatches).toEqual([]);
@@ -675,23 +672,20 @@ describe("every other setting applies at once with Undo, Full access or not", ()
 
   it("other bot settings name each change, and Undo restores each field as the bot ran on it", async () => {
     const fx = fixture();
-    await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", memoryEnabled: false, computer: "local" }));
-    expect(fx.cards()[0]!.card.subtitle).toBe("Kiwi: memory off; computer use this computer's own desktop, as you");
+    await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", memoryEnabled: false, computer: "browser" }));
+    expect(fx.cards()[0]!.card.subtitle).toBe("Kiwi: memory off; computer use only the built-in browser");
     expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
-    expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { memoryEnabled: false, computer: "local" } }, { botId: "kiwi", body: { memoryEnabled: true, computer: null } }]);
+    expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { memoryEnabled: false, computer: "browser" } }, { botId: "kiwi", body: { memoryEnabled: true, computer: null } }]);
   });
 
-  it("never keeps a bot on this computer from a routine or other automation, the owner's own included", async () => {
-    const fx = fixture({ automated: true });
-    const refused = await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer: "local" }));
-    expect(refused.status).toBe(403);
-    expect(String(refused.body.error)).toContain("A routine or automation can't keep a bot on this computer. Nothing changed");
-    expect(String(refused.body.error)).toContain("This computer under “Where Kiwi works” in Bot's screen");
+  it("no longer offers this computer or a private desktop, and Undo still sets an older bot's saved one back", async () => {
+    const fx = fixture();
+    for (const computer of ["local", "vm"]) expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer }))).status, computer).toBe(400);
     expect(fx.botPatches).toEqual([]);
-    expect(fx.cards()).toEqual([]);
-    // Other settings, and another place, still change from an automation as before.
-    expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer: "vm" }))).status).toBe(200);
-    expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { computer: "vm" } }]);
+    (fx.bots[0] as { computer?: string }).computer = "local";
+    expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer: "browser" }))).status).toBe(200);
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { computer: "local" } });
   });
 
   it("turns one bot's tool groups off and on by name, keeps the rest as they were, and Undo puts the list back", async () => {
@@ -825,10 +819,7 @@ describe("bulk bot settings (botIds)", () => {
     const leak = await fx.set("bots.settings", JSON.stringify({ botIds: "all", apiKey: OPENAI_KEY }));
     expect(leak.status).toBe(400);
     expect(leak.body.error).toContain("Never put a key or token in the value");
-
-    const autoFx = fixture({ automated: true });
-    expect((await autoFx.set("bots.settings", JSON.stringify({ botIds: "all", computer: "local" }))).status).toBe(403);
-    expect([fx.cards(), fx.botPatches, autoFx.cards(), autoFx.botPatches]).toEqual([[], [], [], []]);
+    expect([fx.cards(), fx.botPatches]).toEqual([[], []]);
   });
 
   it("refuses unknown explicit botIds, empty all-targets, or total effect refusals without spending budget", async () => {
@@ -1114,7 +1105,7 @@ describe("what a call takes on a server", () => {
   it("reads a value as set does, text included, to see whether it lets a bot reach further", () => {
     const { host } = fixture();
     for (const value of [{ botId: "kiwi", mode: "full" }, JSON.stringify({ botId: "kiwi", mode: "full" })]) expect(host.needs({ action: "set", id: "bots.approvalModes", value })).toEqual(["bots.manage", "bots.trust"]);
-    expect(host.needs({ action: "set", id: "bots.settings", value: JSON.stringify({ botId: "kiwi", computer: "local" }) })).toEqual(["bots.manage", "bots.trust"]);
+    expect(host.needs({ action: "set", id: "bots.settings", value: JSON.stringify({ botId: "kiwi", computer: "cloud" }) })).toEqual(["bots.manage", "bots.trust"]);
     expect(host.needs({ action: "set", id: "bots.approvalModes", value: "full" })).toEqual(["bots.manage"]);
   });
 
