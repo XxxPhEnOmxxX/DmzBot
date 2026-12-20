@@ -2,7 +2,7 @@ import { DEEPSEEK_RECORDING_MAX_MS } from "../../shared/deepseek-voice";
 import { keyEntry, savedState, type KeyId } from "@/components/keys/key-catalog";
 import type { LocaleKey } from "@/locales";
 import type { ConfigStatus } from "@/state/store";
-import { desktopCapabilitiesNow } from "./desktop";
+import { browserCapabilities } from "./browser-capabilities";
 import { fishSpeech, type SpeechBridge } from "./fish-speech";
 
 /** Quiet after speech that ends the person's turn in a call, through the Mac's helper or Fish Audio alike: long enough
@@ -27,27 +27,13 @@ export function ownElevenLabsKey(config: ConfigStatus | null | undefined): boole
 export const scribeChosen = (config: ConfigStatus | null | undefined) =>
   config?.tts?.hearWith === "elevenlabs" && ownElevenLabsKey(config);
 
-/** Windows hears for free on the computer, until the person saves a key the server can hear with: then that key, as
- * before Windows had its own helper. */
-const windowsKeyHears = (capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined) =>
-  capabilities.dictation.engine === "windows-speech" && fishListeningReady(config);
-
-/** The page records and the server hears, rather than the desktop app's own helper. */
-export const pageRecords = (capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined) =>
-  capabilities.dictation.engine === "fish-audio" || windowsKeyHears(capabilities, config);
-
-function serverHears(capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined): boolean {
-  return pageRecords(capabilities, config)
-    || (capabilities.dictation.available && (deepseekHears(config) || scribeChosen(config)));
-}
-
 /** The speech bridge this computer listens through: the page's own recorder (heard by the harness through DeepSeek,
  * Fish Audio or ElevenLabs), or none. */
 export function speechBridge(config: ConfigStatus | null | undefined): SpeechBridge | undefined {
-  const capabilities = desktopCapabilitiesNow();
-  if (capabilities.dictation.available && scribeChosen(config)) return fishSpeech;
-  if (capabilities.dictation.available && deepseekHears(config)) return deepseekSpeech;
-  return capabilities.dictation.available && pageRecords(capabilities, config) ? fishSpeech : undefined;
+  if (!browserCapabilities().dictation.available) return undefined;
+  if (scribeChosen(config)) return fishSpeech;
+  if (deepseekHears(config)) return deepseekSpeech;
+  return fishSpeech;
 }
 
 /** The page's recorder hears a clip only at its end, so stopping the mic must finish it. */
@@ -70,8 +56,8 @@ export function fishListeningReady(config: ConfigStatus | null | undefined): boo
 }
 
 /** The key this computer still needs before the server can hear it, if any. */
-export function missingListenKey(capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined): "fish" | "deepseek" | null {
-  if (!serverHears(capabilities, config) || fishListeningReady(config)) return null;
+export function missingListenKey(config: ConfigStatus | null | undefined): "fish" | "deepseek" | null {
+  if (fishListeningReady(config)) return null;
   return deepseekHears(config) ? "deepseek" : "fish";
 }
 
@@ -80,7 +66,7 @@ export const listenKeyId = (missing: "fish" | "deepseek"): KeyId => (missing ===
 
 /** Whether speech can be heard here: the engine is there and, through the server, so is a saved key. */
 export function listensHere(capabilities: DesktopCapabilities, config: ConfigStatus | null | undefined): boolean {
-  return capabilities.dictation.available && missingListenKey(capabilities, config) === null;
+  return capabilities.dictation.available && missingListenKey(config) === null;
 }
 
 /** The note a call shows when the desktop helper stops listening with an error. A call has no text field, so a

@@ -1,3 +1,4 @@
+import { builtInBrowserEnabled, type FeatureFlagConfig } from "@/lib/feature-flags";
 import { toolSurfaceKind } from "../../shared/tool-surface";
 import type { Bot, Task } from "@/state/store";
 import type { LocaleKey } from "@/locales";
@@ -9,6 +10,13 @@ export type EffectivePlace = Place | "auto" | "off";
 export function effectivePlace(bot: Pick<Bot, "computer">, task?: Pick<Task, "surface"> | null): EffectivePlace {
   if (bot.computer === "off") return "off";
   return task?.surface ?? bot.computer ?? "auto";
+}
+
+/** A saved "local" or "vm" names a computer a server does not have: the turn runs with the bot's browser when that is
+ * on, and with nothing otherwise. This is what to show for it; the saved value stays. */
+export function shownPlace<P extends EffectivePlace | undefined>(place: P, bot: Pick<Bot, "browser">, config: FeatureFlagConfig | null | undefined): Exclude<P, "local" | "vm"> | "browser" | "off" {
+  if (place !== "local" && place !== "vm") return place as Exclude<P, "local" | "vm">;
+  return builtInBrowserEnabled(config) && bot.browser !== false ? "browser" : "off";
 }
 
 /** The place the person pinned this conversation to; a place Auto picked and recorded for it is not their pin. */

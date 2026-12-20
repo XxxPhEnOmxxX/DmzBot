@@ -120,7 +120,7 @@ export function CallTargetButton({
   const liveElsewhere = liveRunning && media.botId !== targetId;
   const onCall = useOnCall() === targetId;
   const active = onCall || onLiveCall;
-  const missingKey = capabilitiesReady ? missingListenKey(capabilities, config) : null;
+  const missingKey = capabilitiesReady ? missingListenKey(config) : null;
   const capabilityHelp = capabilitiesReady
     ? callCapabilityHelp(capabilities, Boolean(speechBridge(config)?.speechStart), missingKey)
     : null;
@@ -182,7 +182,7 @@ export function CallTargetButton({
     : capabilityHelp
       ? capabilityHelp.reason
         : !configured
-          ? t(capabilities.host.platform === "win32" ? "call.turns.setUpVoiceReasonWindows" : "call.turns.setUpVoiceReason")
+          ? t("call.turns.setUpVoiceReason")
           : !voiceReady
             ? voices.length > 1
               ? t("call.turns.groupVoicesReason")

@@ -14,6 +14,7 @@ import { placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, ty
 import { shortPath } from "@/lib/short-path";
 import { isOwnThreadFolder } from "../../../shared/thread-folder";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
+import { shownPlace } from "@/lib/place";
 import { CloudBackendPicker } from "../CloudBackendPicker";
 import { placeManagedBy, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
 import { Switch } from "../SettingsPrimitives";
@@ -612,7 +613,7 @@ function DraftWorksOn({ bot, patch, seat }: { bot: Bot; patch: ReturnType<typeof
     const managedBy = placeManagedBy(mode, bot.cloudBackend, state.config?.managedPolicy);
     return {
       mode, labelKey, descriptionKey, Icon, view, managedBy,
-      selected: worksOnSelected(mode, bot.computer, capabilities),
+      selected: worksOnSelected(mode, shownPlace(bot.computer, bot, state.config), capabilities),
       disabled: Boolean(managedBy) || placeBlocked(view),
       issue: !managedBy && placeHasIssue(view),
       note: placeHasIssue(view) ? view.line : mode === "local" ? localReason ?? undefined : undefined,

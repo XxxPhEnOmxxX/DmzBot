@@ -2,7 +2,6 @@ import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, t
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 
-import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { useAppPreview } from "@/lib/app-preview";
 import { cn } from "@/lib/cn";
 import { closeFilePreview, dockFilePreview, forgetFilePreviews, moveFilePreview, setBesideBlocked, setFilePreviewFull, undockFilePreview, useFilePreview, useMediaDockable, type FilePreview } from "@/lib/file-preview";
@@ -125,7 +124,6 @@ function FilePane({ preview, onMediaSlots }: {
   /** Media: the pane is an empty frame (header and body) that the media tab fills. */
   onMediaSlots?: (slots: { header: HTMLElement | null; body: HTMLElement | null }) => void;
 }) {
-  const { dragProps } = useCaptionChrome();
   const { panelWidth, maxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
   const closeButton = useRef<HTMLButtonElement>(null);
   const aside = useRef<HTMLElement>(null);
@@ -169,7 +167,7 @@ function FilePane({ preview, onMediaSlots }: {
         onPointerCancel={(event) => { setDragging(false); onResizeEnd(event); }}
         className="absolute inset-y-0 start-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
       />
-      <header {...dragProps} ref={header} className="ms-1.5 flex items-center gap-1 py-2.5 ps-2.5 pe-3">
+      <header ref={header} className="ms-1.5 flex items-center gap-1 py-2.5 ps-2.5 pe-3">
         {!media && <>
           <h2 dir="auto" title={preview.name} className="min-w-0 flex-1 truncate text-[17px] font-semibold text-ink">{preview.kind === "changes" ? t("changes.title", { name: preview.name }) : preview.name}</h2>
           <button ref={closeButton} type="button" className="ui-icon-button shrink-0" aria-label={t("attach.besideClose")} title={t("attach.besideClose")} onClick={dismiss}><X size={16} /></button>

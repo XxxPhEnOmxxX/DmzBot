@@ -11,7 +11,6 @@ import type { LocaleKey } from "@/locales";
 import type { Bot, Group } from "@/state/store";
 import { sameItems, useStoreSelector } from "@/state/store-select";
 import { BotAvatar } from "../Avatar";
-import { useCaptionChrome } from "../DesktopCapabilities";
 import { ManageMembersPanel } from "../ManageMembersPanel";
 import { useBulletinEditor } from "../RoomBulletin";
 import { RoomMoreMenu } from "../RoomMoreMenu";
@@ -118,7 +117,6 @@ function InstructionsRow({ group }: { group: Group }) {
 }
 
 export function RoomPanel({ group, overlay = false }: { group: Group; overlay?: boolean }) {
-  const { dragProps } = useCaptionChrome();
   const [page, setPage] = useState<RoomPage | null>(null);
   const [membersOpen, setMembersOpen] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
@@ -189,7 +187,7 @@ export function RoomPanel({ group, overlay = false }: { group: Group; overlay?: 
         onKeyDown={onKeyDown}
         className={sidePanelCls(overlay, "room")}
       >
-        <div {...dragProps} className="flex h-[52px] shrink-0 items-center justify-end gap-2 px-3.5">
+        <div className="flex h-[52px] shrink-0 items-center justify-end gap-2 px-3.5">
           {page === null ? <>
             <RoomMoreMenu group={group} />
             {closeButton}

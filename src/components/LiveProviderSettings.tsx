@@ -1,6 +1,5 @@
 import { useState } from "react";
 
-import { desktopCapabilitiesNow } from "@/lib/desktop";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -18,8 +17,6 @@ export function LiveProviderSettings({ locked = false, onSaving }: { locked?: bo
   const dispatch = useStoreDispatch();
   const live: LiveSettings = config?.live ?? { configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 };
   const provider: LiveProvider = live.provider ?? "openai";
-  const desktop = desktopCapabilitiesNow();
-  const offerCodex = (desktop.host.platform === "darwin" || desktop.host.platform === "win32") && desktop.dictation.reasonCode !== "remote-server" && !config?.cloudHome;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,7 +47,7 @@ export function LiveProviderSettings({ locked = false, onSaving }: { locked?: bo
           onChange={(event) => void save({ provider: event.target.value as LiveProvider })}
         >
           <option value="openai">{t("call.live.provider.openai")}</option>
-          {(offerCodex || provider === "codex") && <option value="codex">{t("call.live.provider.codex")}</option>}
+          {provider === "codex" && <option value="codex">{t("call.live.provider.codex")}</option>}
           <option value="azure">{t("call.live.provider.azure")}</option>
           <option value="fish">{t("call.live.provider.fish")}</option>
           <option value="gemini">{t("call.live.provider.gemini")}</option>

@@ -21,7 +21,7 @@ vi.mock("@/state/store", async (importOriginal) => {
       state: {
         ...original.initialState,
         config: {
-          tts: { configured: true, ready: true, voice: "v" },
+          tts: { configured: true, ready: true, voice: "v" }, hearing: true,
           live: { configured: true, voice: "marin", readTypedReplies: true, idleMinutes: 5, ...fixture.live },
         } as AppState["config"],
         liveCall: fixture.liveCall,
@@ -31,7 +31,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   };
 });
 vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: true, engine: "apple-speech", onDevice: true } }, ready: true }),
+  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: true, engine: "fish-audio", onDevice: false } }, ready: true }),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 

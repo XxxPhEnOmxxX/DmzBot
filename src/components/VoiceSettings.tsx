@@ -7,7 +7,6 @@ import { Check, Loader2, Volume2 } from "lucide-react";
 
 import { api, type Bot, type ConfigStatus } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { speaker } from "@/lib/tts";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import {
@@ -68,7 +67,6 @@ export function VoiceSettings({
   const [voiceQuery, setVoiceQuery] = useState("");
   const [searchedQuery, setSearchedQuery] = useState("");
 
-  const { capabilities } = useDesktopCapabilities();
   const speech = useSpeech();
   const preparingSample = speech.status === "preparing" && speech.botId === bot.id && !speech.messageId;
   const localMacClient = workspaceConfigurationLocked && localSystemVoicesAvailable();
@@ -112,9 +110,7 @@ export function VoiceSettings({
         : provider === "openai" ? t("voice.hostLabel", { provider: "OpenAI" })
           : provider === "deepseek" ? t("voice.hostLabel", { provider: "DeepSeek" })
           : provider === "xai" ? t("voice.grok.host") : t("voice.host");
-  const windowsVoices = capabilities.host.platform === "win32";
-  const systemVoicesAvailable = capabilities.host.platform === "darwin" || windowsVoices;
-  const builtInLabel = t(windowsVoices ? "voice.windowsBuiltIn" : "voice.macBuiltIn");
+  const builtInLabel = t("voice.macBuiltIn");
   const hostConfigured = Boolean(tts?.configured);
   const included = Boolean(tts?.included);
   const configured = usesLocalSystem || hostConfigured;
@@ -220,7 +216,7 @@ export function VoiceSettings({
   };
 
   const setProvider = (next: NonNullable<NonNullable<ConfigStatus["tts"]>["provider"]>) => {
-    if (next === provider || switching || (next === "system" && !systemVoicesAvailable)) return;
+    if (next === provider || switching || next === "system") return;
     setSwitching(true);
     setKeyDraft({ provider: null, value: "" });
     setError(null);
@@ -305,9 +301,7 @@ export function VoiceSettings({
             ? t("voice.agentChoice")
             : <>{t("voice.description")}
               {provider === "system"
-                ? systemVoicesAvailable
-                  ? ` ${t(windowsVoices ? "voice.windowsInstalled" : "voice.macInstalled")}`
-                  : ` ${t("voice.macUnavailable")}`
+                ? ` ${t("voice.macUnavailable")}`
                 : provider === "xai"
                   ? ` ${t("voice.grok.sharedKey")}`
                 : provider === "deepseek"
@@ -355,7 +349,7 @@ export function VoiceSettings({
               { value: "openai", label: "OpenAI", available: true, span: "col-span-1" },
               { value: "xai", label: t("voice.grok.label"), available: true, span: "col-span-1" },
               { value: "gemini", label: "Gemini", available: true, span: "col-span-1" },
-              { value: "system", label: builtInLabel, available: systemVoicesAvailable, span: "col-span-1" },
+              { value: "system", label: builtInLabel, available: false, span: "col-span-1" },
               { value: "chatterbox", label: t("voice.chatterboxLocal"), available: true, span: "col-span-1" },
               { value: "deepseek", label: "DeepSeek", available: true, span: "col-span-1" },
               { value: "cartesia", label: "Cartesia", available: true, span: "col-span-1" },

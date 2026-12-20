@@ -81,9 +81,9 @@ describe("Computer panel Works on", () => {
     try { return render(config); } finally { fixture.view.current = "browser"; }
   };
 
-  it("lists this computer and a private desktop on a desktop or self-hosted server", () => {
+  it("offers the cloud desktop and the browser, and no computer of the person's own", () => {
     const markup = computerTab({});
-    expect(places(markup)).toEqual(["Auto", "Cloud desktop", "Private desktop", "This computer", "Browser", "Off"]);
+    expect(places(markup)).toEqual(["Auto", "Cloud desktop", "Browser", "Off"]);
     expect(markup).toContain("Choose where this bot works.</p>");
   });
 });

@@ -9,9 +9,9 @@ import type { Place } from "@/lib/place";
 import { placeHasIssue, worksOnSimpleLabel } from "@/lib/place-view";
 import type { Bot } from "@/state/store";
 import { BotAvatar } from "../Avatar";
-import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { LocalComputerAutoWarning } from "../LocalComputerAutoWarning";
 import { usePlaceViews } from "../PlaceChip";
+import { shownPlace } from "@/lib/place";
 import { screenFramePreview } from "../ScreenFrame";
 import { CloudPreference } from "../bot-settings/AccessSection";
 import type { BotPatch, useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
@@ -44,28 +44,24 @@ export function useOpenComputer(bot: Pick<Bot, "id">) {
 
 export function usePlaceChoices(bot: Bot) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  const { capabilities } = useDesktopCapabilities();
-  const platform = capabilities.host?.platform ?? "other";
   const placeViews = usePlaceViews(bot);
-  const current: PlaceChoice = bot.computer ?? "auto";
+  const current: PlaceChoice = shownPlace(bot.computer, bot, state.config) ?? "auto";
   const myChrome = state.config?.browserEngine?.myChrome === true
     && (state.config?.browserProfiles ?? []).some((profile) => profile.id === bot.browserProfile && profile.browser === "chrome");
-  const placeLabel = (place: Place) => (place === "browser" && myChrome ? t("settings.profiles.myChrome") : worksOnSimpleLabel(place, platform));
-  const choice = (place: Place): PlaceOption => {
+  const placeLabel = (place: Exclude<Place, "local" | "vm">) => (place === "browser" && myChrome ? t("settings.profiles.myChrome") : worksOnSimpleLabel(place));
+  const choice = (place: Exclude<Place, "local" | "vm">): PlaceOption => {
     const { view, reachable } = placeViews[place];
     return { value: place, label: placeLabel(place), disabled: !reachable, hint: !reachable || placeHasIssue(view) ? view.line : undefined };
   };
   const options: PlaceOption[] = [
     { value: "auto", label: t("computer.simple.dest.letItChoose") },
-    ...(placeViews.local.policy ? [choice("local")] : []),
     ...(placeViews.browser.policy || current === "browser" ? [choice("browser")] : []),
     ...(placeViews.cloud.policy ? [choice("cloud")] : []),
-    // Offered as in the Screen panel and the composer, so a bot can be kept on the private desktop from here too.
-    ...(placeViews.vm.policy || current === "vm" ? [choice("vm")] : []),
     ...(current === "off" ? [{ value: current, label: OFF_LABEL(), disabled: true }] : []),
   ];
-  const liveSurface = bot.tasks?.find((task) => task.threadId === bot.threadId)?.surface;
-  const usingNow = liveSurface && liveSurface !== current ? placeLabel(liveSurface) : null;
+  const surface = bot.tasks?.find((task) => task.threadId === bot.threadId)?.surface;
+  const liveSurface = surface && shownPlace(surface, bot, state.config);
+  const usingNow = liveSurface && liveSurface !== current ? (liveSurface === "off" ? OFF_LABEL() : placeLabel(liveSurface)) : null;
   return { options, current, usingNow };
 }
 
