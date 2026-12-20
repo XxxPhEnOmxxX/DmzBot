@@ -1,26 +1,26 @@
 # One browser engine: agent-browser
 
 **Decision (Sep 6, 2026):** the bots' browser is [agent-browser](https://github.com/vercel-labs/agent-browser)
-(Vercel Labs, Apache-2.0), pinned, on every platform: macOS, Windows and Linux
-desktop, and headless servers. It replaces the Electron browser surface. The
+(Vercel Labs, Apache-2.0), pinned, on every platform. It replaced the Electron
+browser surface (the Electron desktop app has since been removed from the
+repository, so the engine now serves the server and its web interface). The
 comparison behind the decision (Playwright MCP, Chrome DevTools MCP, Steel,
 Stagehand, browser-use, browserless, Lightpanda) is summarised at the end.
 
 ## Why
 
-- **Windows has no browser today.** The Electron surface needs the renderer
-  sandbox, and Electron 43 exits before ready with it on Windows
+- **Windows had no browser.** The Electron surface needed the renderer
+  sandbox, and Electron 43 exited before ready with it on Windows
   (electron/electron#51761). A browser that is its own Chrome process, driven
   over CDP, does not depend on that.
-- **Servers have no browser today.** `dmzbot serve` and the Docker stack
-  run without Electron, so `availableBrowserConnection()` is null and the
-  toggle is greyed.
+- **Servers had no browser.** `dmzbot serve` and the Docker stack
+  run without Electron, so `availableBrowserConnection()` was null and the
+  toggle was greyed.
 - **One engine, one contract.** A skill written on a Mac runs on a VPS.
 - **The login wall.** Every shipping agent product (ChatGPT agent, Browserbase
   Live View, Cloudflare Browser Run) hands the browser to the human at a
   sign-in or CAPTCHA and resumes. agent-browser's stream carries screencast
-  frames out and mouse/keyboard in, so we get watch-and-take-over on desktop
-  and server for the price of a canvas.
+  frames out and mouse/keyboard in, so we get watch-and-take-over on the server's web interface for the price of a canvas.
 
 ## What agent-browser gives us
 
@@ -28,7 +28,7 @@ Stagehand, browser-use, browserless, Lightpanda) is summarised at the end.
   `agent-browser install` (existing Chrome/Chromium/Brave detected).
 - Isolated, parallel **sessions** (`--session <id>`), with `--restore`
   auto-saving cookies and localStorage under a stable key; persistent
-  profiles; reuse of the user's own Chrome profile on a desktop; auth state
+  profiles; reuse of the user's own Chrome profile; auth state
   import/export; an encrypted auth vault (`AGENT_BROWSER_ENCRYPTION_KEY`).
 - An MCP stdio server (`agent-browser mcp --tools core`) whose verbs match our
   17 `browser_*` tools almost one to one.
@@ -57,23 +57,23 @@ capability. Native session identity and encryption keys stay in the server.
   `server/browser-engine-release.ts` (same pattern as `antigravity-release.ts`
   and `prepare-cloudflared.mjs`); ensure Chrome with `agent-browser install`;
   report `unavailable` with the reason rather than degrading silently.
-- `browserIntegration()`: when no desktop connection exists and the engine is
-  available, return `{command: <binary>, args: ["mcp", "--tools", "core",
+- `browserIntegration()`: when the engine is available, return `{command: <binary>, args: ["mcp", "--tools", "core",
   "--no-webmcp"], env: {AGENT_BROWSER_SESSION, AGENT_BROWSER_RESTORE: <stable-key>,
   AGENT_BROWSER_ENCRYPTION_KEY, AGENT_BROWSER_HEADLESS: "1"}}`. Session id =
   the bot's browser profile partition, or the bot id (own session).
 - Encryption key: generated once into `$DMZ_DATA_DIR/browser-engine-key`
   (0600), like the tunnel credentials.
 - Capability: the environment descriptor gains `capabilities.browser:
-  "desktop" | "headless" | "unavailable"` (+ reason), and the Settings toggle
-  and the per-bot switch key off it instead of `window.ogb.browser`.
+  "headless" | "unavailable"` (+ reason; this step also had a `"desktop"` value
+  for the Electron surface, now gone), and the Settings toggle
+  and the per-bot switch key off it.
 - Docker: `npm install -g agent-browser@<pinned>` and `agent-browser install
   --with-deps` at build time, as root, before `USER maus`.
 - Tests: resolver and download pinning (stub server), the integration spec
   (mutation-check the guards), an e2e turn against a fake `agent-browser`
   binary that speaks MCP.
 
-### 2. Desktop, all three platforms — shipped
+### 2. Desktop, all three platforms — shipped (the desktop app itself was removed later)
 
 - The same engine and spec on the desktop; the Electron surface
   (`electron/browser-surface.cjs`, `browser-host.cjs`, `browser-platform.cjs`,
@@ -103,7 +103,7 @@ capability. Native session identity and encryption keys stay in the server.
   closes the native session before recovery; it keeps saved logins. It is
   refused while bots sharing that browser are working.
 - Owner/admin-only endpoints use existing authentication, CSRF and session
-  revocation checks on desktop and self-hosting alike. Browser frames never
+  revocation checks on every server alike. Browser frames never
   enter the client-readable global events feed. Native stream ports remain
   loopback-only. Other viewers are hidden during human control.
 - Own, shared, and temporary profiles work on the web too. Temporary browsers
@@ -148,29 +148,13 @@ system prompt teaches them. No adapter.
   `chrome://inspect/#remote-debugging` (Chrome 144+); Chrome asks before it
   accepts the connection. Switching a profile's browser closes its open one
   (which saves a built-in browser's logins) and waits for its bots' turns.
-- **Where it applies.** The desktop app, where the bots run on the person's
-  computer, and My Cloud (a personal Cloud home, never a Team Cloud) once a
-  Mac or PC lends its Chrome. That computer lends Chrome only by its own
-  **Your Chrome** switch in Settings → DmzBot Cloud, which is off by default,
-  never part of the default grant, and dropped when lending is turned off.
-  Chrome travels over the device link that carries the internet connection:
-  agent-browser on My Cloud attaches through a loopback door per browser
-  session (`server/browser/lent-chrome.ts`), My Cloud asks the link for a
-  Chrome stream without naming a host or port, and the computer connects only
-  to the DevTools port it finds itself in Chrome's `DevToolsActivePort`
-  (`electron/device-chrome.mjs`). It is used only in the person's own
-  conversations and routines: a conversation someone else wrote in gets
-  "Someone else wrote in this conversation, so it can't use your Chrome. Start
-  a new conversation to use it." When that computer is offline or Chrome can't
-  be reached, the call says why and never falls back to the built-in browser.
-  The Browser picker says which computer the profile uses and whether it is
-  online, or how to lend one. A self-hosted server or a Team Cloud has no
-  Chrome of the person's, so the option is shown as unavailable and every
-  profile there stays built-in. `browserEngine.attachCdpUrl` in config.json
-  is now where My Chrome is when it cannot be found by itself (another port or
-  machine); setting it also makes My Chrome available on a server. It no
-  longer attaches every bot. Details of the lent Chrome:
-  DmzBot Cloud.
+- **Where it applies.** Only where a Chrome of the person's can be reached
+  by the server: `browserEngine.attachCdpUrl` (or a profile's `cdpUrl`) in
+  config.json names where My Chrome is (another port or machine), and setting
+  it makes My Chrome available on a server. Earlier versions also lent a
+  Mac or PC's Chrome to My Cloud through the desktop app (the **Your Chrome**
+  switch); that path left with the desktop app. Without a reachable Chrome the
+  option is shown as unavailable and every profile stays built-in.
 - **Why My Chrome and not a headed built-in browser.** Measured Oct 12 with
   agent-browser 0.37.0 and Chrome 154 on macOS, entering an account that
   does not exist at accounts.google.com: the headless built-in browser and a

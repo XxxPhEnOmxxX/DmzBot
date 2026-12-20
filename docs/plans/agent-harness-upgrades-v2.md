@@ -15,7 +15,7 @@ drivers (tool deadlines), one is speculative (generation fencing), and one
 missing Round-1 item was hiding in the open questions (per-bot `cwd`).
 
 **Tech Stack:** TypeScript (`--experimental-strip-types`), vitest, pnpm,
-Electron + Vite. Tests: `pnpm vitest run <file>`; typecheck: `pnpm typecheck`.
+Vite. Tests: `pnpm vitest run <file>`; typecheck: `pnpm typecheck`.
 
 **Spec:** `docs/plans/agent-harness-upgrades.md` (v1). This document
 supersedes its ordering and scope; v1's **Verified findings**, **Design**
@@ -82,7 +82,7 @@ The smallest item in the plan: every driver already accepts `turn.cwd`
 and defaults to `homedir()`. Add `cwd?: string` to `BotRecord`
 (`server/store.ts`), pass it at dispatch in `server/index.ts` next to the
 existing `integrations` wiring, expose it in the bot profile UI with a
-folder picker (Electron dialog), and show the active folder in the chat
+folder picker, and show the active folder in the chat
 header. Done when a bot pointed at a project folder runs its shell tools
 there on every driver.
 

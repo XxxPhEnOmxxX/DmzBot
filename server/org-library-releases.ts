@@ -103,7 +103,7 @@ export function applyUpdates(context: ReleaseContext): string[] {
   return updated;
 }
 
-/** The parts the update writes; the others stay as they were added (see docs/org-library.md). */
+/** The parts the update writes; the others stay as they were added. */
 const AGENT_UPDATED = ["name", "title", "description", "soul", "playbooks"] as const satisfies readonly AgentPart[];
 const ROOM_UPDATED = ["name", "bulletin"] as const satisfies readonly RoomPart[];
 const ROUTINE_UPDATED = ["name", "prompt", "schedule"] as const satisfies readonly RoutinePart[];

@@ -24,4 +24,4 @@ does not leave the run stuck. Read the console and retain screenshots plus the
 fixture log. Stop the foreground launcher with Ctrl-C for scoped cleanup.
 
 This proves the renderer/harness workflow with scripted native events, not
-authenticated model behavior or activation in the installed desktop app.
+authenticated model behavior or activation on a real server.

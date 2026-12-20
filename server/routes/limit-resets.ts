@@ -23,10 +23,10 @@ export interface LimitResetRouteDeps {
   /** The engine this conversation runs on now. */
   threadEngine(botId: string, threadId: string): string | undefined;
   engineName(engine: string): string;
-  /** Server mode: the person of the turn that stopped here, or of the chain `workId` belongs to; absent in local mode. */
-  turnPerson?(threadId: string, workId?: string): string | null;
-  /** Server mode: who may continue or release, and what a member is told; absent in local mode. */
-  access?: LimitResumeAccess;
+  /** The person of the turn that stopped here, or of the chain `workId` belongs to. */
+  turnPerson(threadId: string, workId?: string): string | null;
+  /** Who may continue or release, and what a member is told. */
+  access: LimitResumeAccess;
   /** The automation made, for whoever's it is (a Cloud home's authors); no auth when the setting made it. */
   created?(routineId: string, auth?: RequestAuth): void;
 }
@@ -80,7 +80,7 @@ export async function continueAfterReset(deps: LimitResetRouteDeps, botId: strin
     ? { name: `Pick up “${short}”`.slice(0, 80), instructions: pickUpInstructions(short, wait.who, deps.engineName(engine)) }
     : { name: `Continue “${short}”`.slice(0, 80), instructions: continueInstructions(short, deps.engineName(engine)) };
   try {
-    const by = deps.turnPerson && continuationEditor(deps.turnPerson(threadId, workId) ?? undefined);
+    const by = continuationEditor(deps.turnPerson(threadId, workId) ?? undefined);
     const submitted = await deps.requests.submit({ botId, threadId, proposal: { action: "create", routine: { ...routine, schedule } }, ...(by ? { by } : {}) });
     const routineId = submitted.result?.resultId;
     const made = routineId ? deps.routines.listRoutines().find((candidate) => candidate.id === routineId) : undefined;
@@ -98,15 +98,15 @@ export function createLimitResetRoutes(deps: LimitResetRouteDeps): RouteHandler 
       res.setHeader("cache-control", "no-store");
       const fresh = deps.clock.ensureFresh();
       // Only who manages providers makes the server read every account's usage again.
-      if ((url.searchParams.get("refresh") === "1" && !deps.access?.member(auth)) || deps.clock.report().checkedAt === 0) await fresh;
-      return json(res, 200, deps.access?.report(auth, deps.clock.report()) ?? deps.clock.report());
+      if ((url.searchParams.get("refresh") === "1" && !deps.access.member(auth)) || deps.clock.report().checkedAt === 0) await fresh;
+      return json(res, 200, deps.access.report(auth, deps.clock.report()));
     }
     if (path === "/api/limit-resets/release" && method === "POST") {
       const body = await readBody(req, 4096) as Record<string, unknown> | null;
       const engine = exactId(body?.engine);
       if (!engine) return json(res, 400, { error: "engine is required" });
       // The hold is the server's: a member ends it only from a conversation of theirs that runs on that engine.
-      if (deps.access?.member(auth)) {
+      if (deps.access.member(auth)) {
         const botId = exactId(body?.botId), threadId = exactId(body?.threadId);
         if (!botId || !threadId) return json(res, 403, { error: "Try again from your own conversation on this AI." });
         const refused = deps.access.refusal(auth, botId, threadId);
@@ -114,13 +114,13 @@ export function createLimitResetRoutes(deps: LimitResetRouteDeps): RouteHandler 
         if (deps.threadTitle(botId, threadId) === null || deps.threadEngine(botId, threadId) !== engine) return json(res, 403, { error: "That conversation does not run on this AI." });
       }
       deps.clock.release(engine);
-      return json(res, 200, deps.access?.report(auth, deps.clock.report()) ?? deps.clock.report());
+      return json(res, 200, deps.access.report(auth, deps.clock.report()));
     }
     if (path === "/api/limit-resets/continue" && method === "POST") {
       const body = await readBody(req, 4096) as Record<string, unknown> | null;
       const botId = exactId(body?.botId), threadId = exactId(body?.threadId);
       if (!botId || !threadId) return json(res, 400, { error: "botId and threadId are required" });
-      const refused = deps.access?.refusal(auth, botId, threadId);
+      const refused = deps.access.refusal(auth, botId, threadId);
       if (refused) return json(res, refused.status, { error: refused.error });
       const made = await continueAfterReset(deps, botId, threadId, auth);
       return json(res, made.status, made.ok ? { routine: made.routine, ...(made.messageId ? { messageId: made.messageId } : {}) } : { error: made.error });

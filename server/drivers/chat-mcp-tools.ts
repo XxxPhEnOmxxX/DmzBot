@@ -95,7 +95,7 @@ const STARTUP_TIMED_OUT = "MCP startup timed out";
 const REQUEST_TIMED_OUT = "MCP request timed out; execution outcome may be uncertain";
 /** How much of a server's stderr is kept, and how much of its last line is ever shown. */
 const STDERR_TAIL_CHARS = 4_000, STDERR_LINE_CHARS = 300;
-/** Built-ins a turn can go on without, saying so. A turn can't run without the agents server, nor without a Local VM it
+/** Built-ins a turn can go on without, saying so. A turn can't run without the agents server, nor without the computer it
  * was given (mountChatTools `mustHave`). */
 const OPTIONAL_BUILT_INS: ReadonlySet<string> = new Set(["computer", "browser", "composio", OWN_APPS_SERVER, "data", "email"]);
 /** Built-ins always listed up front: what a computer-use turn acts through, and the connected apps' own search and run tools. */
@@ -540,8 +540,8 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
   if (integrations?.email && eligible("email")) servers.push(["email", integrations.email]);
   // A failed mount of an optional built-in is skipped like a configured server's, which the model is told about, so one
   // dead helper can't fail every later turn. (CLI engines already drop them and go on.)
-  // Safety: a turn never runs without the agents server, or without a Local VM it was given (any computer but this
-  // desktop's own): without the VM's tools the model would do the work some other way, outside the VM. Such a server that
+  // Safety: a turn never runs without the agents server, or without the computer it was given: without that computer's
+  // tools the model would do the work some other way, outside it. Such a server that
   // can't start, lists no tools, or fails during the turn ends the turn, as every server did before.
   const mustHave = (descriptor: Server) => descriptor === agentsServer || descriptor === integrations?.localComputer;
   const startupMs = options.startupMs ?? mcpStartupMs();
@@ -660,7 +660,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
     for (const [index, { origin, tools: offered }] of offeredTools.entries()) {
       const tools = offered.slice(0, menu.listed[index]);
       if (!tools.length && offered.length && limit !== null && origin.required && scope === undefined) {
-        throw new Error(`The model's ${limit}-tool limit leaves no tools for the ${origin.server === "agents" ? "agents server" : "Local VM"}`);
+        throw new Error(`The model's ${limit}-tool limit leaves no tools for the ${origin.server === "agents" ? "agents server" : "computer"}`);
       }
       if (tools.length < offered.length) {
         trimmed.push({ server: origin.server, listed: tools.length, of: offered.length });
@@ -771,7 +771,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       const recordInclude = seenForCache ? (tool: unknown) => { seenForCache.push(tool); return include(tool); } : include;
       const tools = await client.tools(signal, recordInclude, budgetMs, observers.get(name));
       if (lazyKey && seenForCache && seenForCache.length) builtInLazyCatalog.set(lazyKey, seenForCache);
-      if (!tools.length && scope === undefined && descriptor === integrations?.localComputer) throw new Error("The Local VM listed no tools");
+      if (!tools.length && scope === undefined && descriptor === integrations?.localComputer) throw new Error("The computer listed no tools");
       // Harness mounts are known by descriptor, never by a name a configured server could claim. A grant
       // hashes the descriptor (no credential kept); machine bridges mint a bearer per turn, so theirs last a turn.
       const launch = createHash("sha256").update(JSON.stringify(descriptor)).digest("hex");

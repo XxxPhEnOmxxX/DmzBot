@@ -130,8 +130,8 @@ The test retains its before/after receipts and dark/light screenshots beside
 the fixture log as `*.team-canvas.json` and `*.team-canvas-*.png`. Its injected
 pointer events exercise renderer gesture handlers against the isolated API;
 they do not prove native pointer capture or physical mouse/touch behavior.
-Native input and narrow-window appearance need separate fixture browser or
-Electron verification. Never use the running desktop app for those checks.
+Native input and narrow-window appearance need separate fixture browser
+verification. Never use a running production server for those checks.
 
 The owner API keeps the existing `/api/sidebar-sections` name for older clients:
 

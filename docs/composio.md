@@ -2,7 +2,7 @@
 
 DmzBot uses one Composio key and one reusable Composio Session: a project key (`ak_`), or your personal key (`uak_`) for the apps you see on composio.dev (see [Your personal key](#your-personal-key-the-same-apps-as-on-composiodev)). That key is the only Composio credential users need to provide. The Session enables Composio's multi-account mode with explicit account selection, so one DmzBot installation can keep several Slack, Gmail, Calendar, or other accounts connected without silently replacing the first one.
 
-## Packaged desktop app
+## Connect from the web interface
 
 1. Open your project's [API Keys page](https://dashboard.composio.dev/~/project/settings/api-keys) in the Composio Dashboard (sign in or create a project first if asked).
 2. Create a project key there if the project has none, then copy it (it begins with `ak_`). The `ck_` key on the personal **Sessions & API Key** page is a different key and won't work.
@@ -12,7 +12,7 @@ DmzBot uses one Composio key and one reusable Composio Session: a project key (`
 
 The Connected tab lists every account separately. **Disconnect** revokes only the account named on that row. DmzBot asks for a label for every new account and configures Composio to require explicit selection when more than one account could run a tool; a new OAuth flow never silently becomes the default for an existing connection.
 
-The desktop app validates the key before saving it. The key is encrypted using Electron's operating-system-backed `safeStorage`; the local JSON configuration stores only the non-secret Composio user and Session identifiers.
+DmzBot validates the key before saving it. The key is kept in the server's `config.json` (readable by your account only); it stores the key beside the non-secret Composio user and Session identifiers.
 
 ## App events
 
@@ -80,7 +80,7 @@ What you then get:
 - Your bots use those apps the same way as with a project key: every bot whose apps are not limited to a list can use them, with nothing to connect again. Bots still can't delete your accounts themselves.
 - Settings says which store is in use. A project's apps and your For You apps are kept apart by Composio and can't be merged: with a personal key in use, apps in a Composio project are not shown, and the other way round. To switch, save the other key.
 
-The personal key is kept exactly where the project key is: the desktop app's encrypted key store, or `config.json` (readable by your account only) on a server. As with every key DmzBot saves, a bot with full access to this computer can read it, and with it reach your For You apps directly.
+The personal key is kept exactly where the project key is: `config.json` on the server (readable by your account only). As with every key DmzBot saves, a bot with full access to this computer can read it, and with it reach your For You apps directly.
 
 Composio marks the resolve route internal: it is in their guide and CLI but not in the public API reference, so it may change.
 
@@ -146,7 +146,7 @@ DmzBot uses your project's own auth config for an app automatically, in place of
 
 Composio runs app tools on its own servers, so a tool that takes a file (Google Drive's `GOOGLEDRIVE_UPLOAD_FILE` with `file_to_upload`, a Gmail attachment) reads it from Composio's file storage by `s3key`, never from this computer. A bot gives such a field the full path of a file (`C:\Users\…\report.pdf`, `/Users/…/report.pdf`, or that path as the `s3key` of a `{ name, mimetype, s3key }` object), and the harness (`server/connector-files.ts`) uploads it:
 
-- **Which files.** Only a file in the bot's working folder or Local VM folder, or one attached to this conversation (by its exact path: never the attachment store as a whole, which holds every conversation's and every team member's files). Never a file in a hidden folder (`.ssh`, `.aws`, `.config`, any dotfile) below the bot's folder or the home folder, nor in the app's own data (`DATA_DIR`, the desktop app's data folder) unless the bot's own folder is inside it, as its workspace is. Such a file is refused with the reason and the call does not go out.
+- **Which files.** Only a file in the bot's working folder or Local VM folder, or one attached to this conversation (by its exact path: never the attachment store as a whole, which holds every conversation's and every team member's files). Never a file in a hidden folder (`.ssh`, `.aws`, `.config`, any dotfile) below the bot's folder or the home folder, nor in the app's own data (`DATA_DIR`, the server's data folder) unless the bot's own folder is inside it, as its workspace is. Such a file is refused with the reason and the call does not go out.
 - **Anything else goes as it is.** A value that is not an existing file in those folders (a Dropbox path such as `/Apps/report.pdf`, `/images/logo.png`, text that starts with `/`, anything with a line break) is sent unchanged, with no refusal.
 - **When.** The files are read before the call's checks and listed in full (name, path, size) on a "Send on your behalf?" card, ahead of the arguments it cuts at 400 characters. They are uploaded only after the last check before sending, so a call refused there, or whose permission or turn ended meanwhile, uploads nothing.
 - **Where.** The harness asks Composio for an upload link (`POST /files/upload/request` with your own project key). It puts the bytes only to an HTTPS link on Composio's storage (`*.composio.dev`, AWS S3, or Cloudflare R2; with `DMZ_COMPOSIO_API`, that backend's origin), never following a redirect. The call then carries `{ name, mimetype, s3key }`.
@@ -201,7 +201,7 @@ retried once and then answered with the last list the connection service gave.
 
 ## Renderer-neutral connection inventory
 
-Desktop, web, and mobile clients can load the complete account inventory in one request:
+Web and other clients can load the complete account inventory in one request:
 
 ```http
 GET /api/connectors/connected
@@ -229,7 +229,7 @@ The existing scoped `GET /api/connectors?services=gmail,slack` operation remains
 
 ## Per-bot tool grants
 
-The workspace-level connections above say which accounts exist. A second, per-bot layer says which of an app's **tools** each bot may actually call. Open a bot's settings on the desktop, and under **Connected apps** each service can be set to:
+The workspace-level connections above say which accounts exist. A second, per-bot layer says which of an app's **tools** each bot may actually call. Open a bot's settings, and under **Connected apps** each service can be set to:
 
 - **All tools** — every tool the service offers (the wildcard grant).
 - **An exact list** — only the named tools, such as GMAIL_SEND_EMAIL, shown as the granted count.

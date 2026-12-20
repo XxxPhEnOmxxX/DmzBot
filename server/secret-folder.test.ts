@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { skipped } from "../electron/cloud-sync-rules.mjs";
 import { uploadableFiles } from "./browser-upload.ts";
 import { listMessageFolder, openMessageFile } from "./message-file.ts";
 import { botFileSource, readPageBundle } from "./pages/bundle.ts";
@@ -27,10 +26,6 @@ beforeEach(() => {
 afterEach(() => rmSync(data, { recursive: true, force: true }));
 
 describe("a bot's private secret files", () => {
-  it("never go into Cloud Files", () => {
-    expect(skipped(SECRET_FOLDER, true)).toBe(true);
-  });
-
   it("cannot be opened or listed through a chat link, which attach_file uses too", async () => {
     await expect(openMessageFile(pathToFileURL(secret).href, [workspace])).rejects.toMatchObject({ status: 403, message: SECRET_FILE_REFUSAL });
     await expect(openMessageFile(`${SECRET_FOLDER}/thread-1/card-1`, [workspace])).rejects.toMatchObject({ status: 403 });

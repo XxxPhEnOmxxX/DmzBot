@@ -3,7 +3,7 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 export interface StreamAuthority {
   /** The `admin` scope: the admin form of every frame, and the owner's own window. */
   admin: boolean;
-  /** What this person's permissions allow (server mode); in local mode the admin scope answers for all. */
+  /** What this person's permissions allow. */
   may: (permission: Permission) => boolean;
 }
 

@@ -9,6 +9,9 @@ const good = { DMZ_PUBLIC_URL: "https://dmz.example.test" };
 describe("the start of a server", () => {
   it("starts with a public https address and nothing else asked", () => {
     expect(startRefusal(good)).toBeNull();
+  });
+
+  it("still starts an install whose compose file says DMZ_MODE=server, spaces and all", () => {
     expect(startRefusal({ ...good, DMZ_MODE: "server" })).toBeNull();
     expect(startRefusal({ ...good, DMZ_MODE: " server\n" })).toBeNull();
   });
@@ -38,7 +41,7 @@ describe("the start of a server", () => {
     expect(startRefusal({})).toContain("DMZ_PUBLIC_URL");
   });
 
-  it("covers every way of remote access local mode had", () => {
+  it("refuses every path that would open a remote-access session (pairing, email, member code, CLI login)", () => {
     expect(remoteAccessPaths().filter((path) => findRoute("POST", path)?.rule !== "off")).toEqual([]);
   });
 });

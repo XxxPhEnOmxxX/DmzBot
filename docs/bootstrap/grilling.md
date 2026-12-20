@@ -7,7 +7,7 @@ A adoção do Dev Workflow 1.0.0 corresponde ao [ADR 0001](../architecture/decis
 ## Fatos levantados
 
 - Base OpenMausBot 0.1.200 importada em um commit na `main`, sem tags locais.
-- Node 24+, pnpm 10.33.0, TypeScript, React, Vite, Electron, SQLite, Vitest e Oxlint. O servidor Node já usa contratos compartilhados, drivers e um barramento de eventos.
+- Node 24+, pnpm 10.33.0, TypeScript, React, Vite, SQLite, Vitest e Oxlint. O servidor Node já usa contratos compartilhados, drivers e um barramento de eventos.
 - GitHub Actions seleciona jobs por área. O projeto dispõe de fakes de provedores, testes unitários e de integração, verificação com fixture, regras de UI e política de comentários.
 - As skills obrigatórias e Impeccable estavam disponíveis. A identidade Git existente difere da identidade confirmada para os commits futuros.
 

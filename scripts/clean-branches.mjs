@@ -16,7 +16,7 @@ const REGISTRY = "docs/changes/README.md";
 const MAIN = "refs/remotes/origin/main";
 const STATES = new Set(["aberta", "em andamento", "entregue", "verificada", "descartada"]);
 /** What an install or a build makes again. `release/` is left out: it can hold installers. */
-const RECREATABLE = new Set(["node_modules", "dist", "dist-server", "dist-native", "dist-electron", "dist-companion"]);
+const RECREATABLE = new Set(["node_modules", "dist", "dist-server", "dist-native", "dist-companion"]);
 const IN_PROGRESS = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply", "sequencer"];
 const PAGE = 100;
 const MINUTE = 60_000;

@@ -58,7 +58,7 @@ Expected:
 - One notification with `"kind": "wait"` and `"title": "Pepper's wait is over"`.
 - The last `messages` still shows one fired line.
 
-**What it does not prove:** the desktop card's Cancel button and its ended lines (the
+**What it does not prove:** the card's Cancel button and its ended lines (the
 card test and the e2e undo call cover them), phones, a Cloud home, a real page on the
 internet, and what a real model does with the follow-up (the fake engine replies
 `hello from fake claude` regardless of the prompt).

@@ -6,9 +6,9 @@ icon: Cloud
 
 ## Boat cloud computer
 
-Add a Boat API key in App Settings to provision an isolated hosted Linux desktop. The computer can sleep and wake, and supported sessions provide a live viewer for temporary human control. Trial accounts automatically retry creation with the provider's shorter auto-stop ceiling when required.
+Select **Connect Boat** in the bot's computer panel and add a Boat API key to provision an isolated hosted Linux desktop. The computer can sleep and wake, and supported sessions provide a live viewer for temporary human control. Trial accounts automatically retry creation with the provider's shorter auto-stop ceiling when required.
 
-Boat is a third-party paid service after its trial. DmzBot stores the configured credential locally and does not expose it to the renderer.
+Boat is a third-party paid service after its trial. DmzBot stores the configured credential on the server and does not expose it to the browser.
 
 A Boat bills while it is on, so DmzBot turns it on and off by itself. It goes to sleep once nothing has used it for 10 minutes: no bot turn or routine run on it, nobody watching its screen or holding its desktop, and, for a team's shared computer, nobody on that team working. A computer stays on when a routine that uses it runs within the next 30 minutes. The next time a bot needs it, or you wake or open it, it starts again in a few seconds with its files and installed apps as they were. After DmzBot restarts, any computer it left on gets the same 10 minutes. This works the same with your own Boat key and with the cloud computers included in a Cloud plan. A VPS is your own server and is never stopped.
 
@@ -37,7 +37,7 @@ Browsers that run in the cloud don't open Reddit: a Boat's browser won't open a
 Reddit link a bot asks for, and a DmzBot Cloud's built-in browser doesn't open
 Reddit at all. Reddit blocks bots that browse from cloud computers and can ban
 the account, so the bot is told to use the Reddit connected app or ask you to do
-it on your own computer.
+it yourself.
 
 A bot's `exec` call waits for its command to finish, so a long one (a big
 download, a build, a data job) can run out of time while it keeps going on the
@@ -53,7 +53,7 @@ your own Boat key and with the cloud computers included in a Cloud plan.
 
 Follow [Your own VPS (BYO)](/docs/computers/byo-vps) for the setup steps, where to select the backend, and the existing-bot workaround for 0.1.151 and 0.1.152. This keeps the agent on the DmzBot host; [deploying the whole server](/docs/self-hosting/deploy-vps) is a different setup.
 
-DmzBot can control Docker on an x86_64 Linux server through an SSH config alias. The agent process stays on your local machine; only Docker commands and the managed desktop container run on the VPS.
+DmzBot can control Docker on an x86_64 Linux server through an SSH config alias. The agent process stays on the machine that runs the DmzBot server; only Docker commands and the managed desktop container run on the VPS.
 
 Your SSH alias should include connection multiplexing, keepalives, and a connect timeout. Connect manually once to approve the host key, then verify:
 
@@ -62,20 +62,18 @@ ssh my-vps true
 docker -H ssh://my-vps info
 ```
 
-Install the Docker client on your own computer; the daemon stays on the VPS:
+Install the Docker client on the machine that runs the DmzBot server; the daemon stays on the VPS:
 
 ```bash
-brew install docker                     # macOS
-winget install -e --id Docker.DockerCLI # Windows 10 or 11
 sudo apt install docker-ce-cli          # Debian or Ubuntu, Docker's apt repository
 ```
 
-Windows 10 1809 and later include the OpenSSH client this needs. Podman cannot replace the Docker CLI here: the VPS backend runs `docker -H ssh://<alias>` itself.
+Podman cannot replace the Docker CLI here: the VPS backend runs `docker -H ssh://<alias>` itself.
 
 The SSH user needs Docker access, which is root-equivalent on that server. Use a dedicated VPS and firewall inbound traffic to SSH only.
 
 The managed container publishes no ports, has no host mounts, and is checked before every attach. Its filesystem should be treated as disposable; move important results out before deleting or upgrading the container.
 
-**Take control** opens the VPS desktop inside DmzBot through a temporary SSH tunnel. noVNC remains on the container's private bridge network; only a random loopback port is opened on your computer, and the tunnel closes with the viewer.
+**Take control** opens the VPS desktop inside DmzBot through a temporary SSH tunnel. noVNC remains on the container's private bridge network; only a random loopback port is opened on the server, and the tunnel closes with the viewer.
 
-Auto reuses an already-ready VPS without changing its lifecycle. To let Auto create or wake this bot's managed container, enable **Start VPS automatically** for that bot. This permission is off by default. When neither the VPS nor a local fallback is available, DmzBot shows the exact VPS failure instead of silently omitting computer tools.
+Auto reuses an already-ready VPS without changing its lifecycle. To let Auto create or wake this bot's managed container, enable **Start VPS automatically** for that bot. This permission is off by default. When the VPS is not available, DmzBot shows the exact VPS failure instead of silently omitting computer tools.

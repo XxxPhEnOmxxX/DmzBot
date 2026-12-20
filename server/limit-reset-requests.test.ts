@@ -11,6 +11,8 @@ import { LimitResetClock } from "./limit-resets.ts";
 import { RoutineRequestService, type RoutineRequestMessage, type RoutineRequestOptionCard, type RoutineRequestStore } from "./routine-requests.ts";
 import { RoutineManager } from "./routines.ts";
 import { continueAfterReset, continueInstructions, createLimitResetRoutes, pickUpInstructions } from "./routes/limit-resets.ts";
+import { createLimitResumeAccess } from "./host/limit-resume-access.ts";
+import type { RequestAuth } from "./request-auth.ts";
 import { PASS, type RouteContext } from "./routes/table.ts";
 
 const NOW = Date.parse("2026-10-19T10:00:00Z");
@@ -139,12 +141,13 @@ describe("the limit-reset routes", () => {
     const handler = createLimitResetRoutes({
       clock: h.clock, now: () => NOW, routines: h.routines, requests: h.service, engineName: (engine) => engine === "claude" ? "Claude" : engine,
       threadTitle: (botId, threadId) => botId === "scout" && threadId === "thread-1" ? "Quarterly report" : null,
-      threadEngine: () => "claude", created,
+      threadEngine: () => "claude", created, turnPerson: () => null,
+      access: createLimitResumeAccess({ visibleFor: () => ({ bot: () => true, thread: () => true }), bot: () => undefined, turnPerson: () => "ana", privateTo: () => null }),
     });
-    const call = async (method: string, path: string, body?: unknown) => {
+    const call = async (method: string, path: string, body?: unknown, as: RequestAuth = holding("providers.manage")) => {
       let status = 0, payload: any;
       const ctx = {
-        req: {}, res: { setHeader: () => {} }, url: new URL(`http://x${path}`), path: path.split("?")[0], method, auth: holding(),
+        req: {}, res: { setHeader: () => {} }, url: new URL(`http://x${path}`), path: path.split("?")[0], method, auth: as,
         json: (_res: unknown, code: number, value: unknown) => { status = code; payload = value; },
         readBody: async () => body ?? null,
       } as unknown as RouteContext;
@@ -162,6 +165,17 @@ describe("the limit-reset routes", () => {
     expect(response).toMatchObject({ status: 200, body: { engines: expect.any(Array) } });
     expect(clock.blockedUntil("claude")).toBeNull();
     expect(await call("POST", "/api/limit-resets/release", {})).toMatchObject({ status: 400 });
+  });
+
+  it("a member without providers.manage may continue or release only a conversation of theirs, and sees only what is held", async () => {
+    const { call, clock } = routes();
+    clock.noteRefusal("claude", NOW + 5 * HOUR);
+    const member = holding();
+    expect(await call("POST", "/api/limit-resets/release", { engine: "claude" }, member)).toMatchObject({ status: 403 });
+    expect(clock.blockedUntil("claude")).not.toBeNull();
+    expect(await call("POST", "/api/limit-resets/continue", { botId: "scout", threadId: "thread-1" }, member)).toMatchObject({ status: 403 });
+    const report = await call("GET", "/api/limit-resets", undefined, member);
+    expect(report!.body.engines.every((limit: { blocked: boolean }) => limit.blocked)).toBe(true);
   });
 
   it("Continue creates a one-time limit-reset automation in that same conversation, told the turn hit the limit", async () => {
@@ -202,7 +216,8 @@ describe("the limit-reset routes", () => {
     const deps = {
       clock: h.clock, now: () => NOW, routines: h.routines, requests: h.service, engineName: (engine: string) => engine === "claude" ? "Claude" : "Helper Claude",
       threadTitle: (botId: string, threadId: string) => botId === "scout" && threadId === "thread-1" ? "Quarterly report" : null,
-      threadEngine: () => "claude",
+      threadEngine: () => "claude", turnPerson: () => null,
+      access: createLimitResumeAccess({ visibleFor: () => ({ bot: () => true, thread: () => true }), bot: () => undefined, turnPerson: () => null, privateTo: () => null }),
     };
     const pick = await continueAfterReset(deps, "scout", "thread-1", undefined, { engine: "helper", who: "Builder" });
     expect(pick).toMatchObject({ ok: true, status: 201, routine: {

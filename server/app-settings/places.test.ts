@@ -49,7 +49,7 @@ const REAL = [...new Set((SETTINGS_PLACES as readonly SettingsPlace[]).flatMap((
 /** Another app's settings named in our text: the system's, ChatGPT's, a provider's own site. */
 const OTHER_APP = /(?:System|ChatGPT|Postiz (?:→|under)|Windows|macOS|iOS|Android|phone's|Chrome|Bot|bot's) $/;
 /** Where people and bots read our words: code, skills, and the English catalog (its translations follow it). */
-const SCANNED = ["server", "shared", "packages/phone-protocol/src", "skills", "electron", "src"];
+const SCANNED = ["server", "shared", "packages/phone-protocol/src", "skills", "src"];
 const SOURCE = /\.(?:ts|tsx|mjs|md)$|(?:^|\/)en\.json$/;
 const TEST = /\.(?:test|node-test|dom\.test|e2e\.test)\.[cm]?[jt]sx?$|\/testing\/|\.test\.tsx?$/;
 /** The ways our text draws a menu path. */
@@ -63,7 +63,7 @@ function* sources(dir: string): Generator<string> {
 }
 
 /** Desktop-app strings no web screen or server reads; they cite the old "Add a device" and leave with the catalog cleanup. */
-const DESKTOP_ORPHANS = ["connect.otherComputerDevices", "native.connect.oldCodeDevices", "native.connect.desktopAppDevices", "native.connect.desktopAppTailnetDevices"];
+const DESKTOP_ORPHANS = ["connect.otherComputerDevices"];
 const readable = (path: string) => readFileSync(path, "utf8").split("\n").filter((line) => !DESKTOP_ORPHANS.some((key) => line.trimStart().startsWith(`"${key}":`))).join("\n");
 
 /** A "Settings → …" (or "›", ">", "->") in text a bot or a person reads whose whole path is no real place. A `{name}`

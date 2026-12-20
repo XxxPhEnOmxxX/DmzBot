@@ -190,7 +190,7 @@ beforeAll(async () => {
   member = invited!.token;
   memberCookie = invited!.cookie;
   await startServer();
-  // A new bot is its creator's alone in server mode: these are everyone's, as they were in local mode.
+  // A new bot is its creator's alone: make these everyone's.
   for (const made of [fullBot, draftBot, draftHelper, outboundPolicyBot, noRuleBot, sandboxBot]) expect((await api("PATCH", `/api/bots/${made.id}`, { visibility: "everyone" })).status).toBe(200);
 }, 40_000);
 

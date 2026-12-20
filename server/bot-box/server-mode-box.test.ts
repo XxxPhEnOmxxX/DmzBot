@@ -5,7 +5,7 @@ import { serverModeBoxEnv, serverModeBoxRefusal } from "./server-mode-box.ts";
 
 const tools = (found: Record<string, string>) => (name: string) => found[name] ?? null;
 const BOX_ON: BoxDetection = { box: "bwrap", reason: null, tools: { bwrap: "/usr/bin/bwrap", socat: "/usr/bin/socat" } };
-const SERVER = { DMZ_MODE: "server" };
+const SERVER = {};
 
 /** Every condition met unless the case says otherwise; the detection is injected, never the machine's. */
 function options(over: Partial<Parameters<typeof serverModeBoxRefusal>[0]> = {}) {
@@ -96,7 +96,7 @@ describe("server mode starts only with the box and the broker", () => {
   });
 
   it.each([
-    ["Podman", { ...SERVER, container: "podman", DMZ_PODMAN_SERVICE: "/srv/dmz", DMZ_SERVER_IMAGE: "1" }],
+    ["Podman", { ...SERVER, container: "podman", DMZ_SERVER_IMAGE: "1" }],
     ["Node", { ...SERVER }],
     ["Node with DMZ_BOT_BOX=required", { ...SERVER, DMZ_BOT_BOX: "required" }],
   ])("lets %s on Linux with a working bwrap start", async (_name, env) => {

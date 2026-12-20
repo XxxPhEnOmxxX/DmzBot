@@ -448,7 +448,7 @@ describe("the new engine in the bot box (server mode)", () => {
     dirs.push(dataDir);
     const chrome = join(dataDir, "chrome");
     writeFileSync(chrome, "", { mode: 0o755 });
-    const value = new ChromeEngine({ dataDir, host: "server", env: { DMZ_MODE: "server", DMZ_CHROME_PATH: chrome }, platform: "linux", egressPort: async () => 0, idleMs: () => 180_000, egressNotice: () => null, ...(browserBox ? { browserBox } : {}), ...extra });
+    const value = new ChromeEngine({ dataDir, host: "server", env: { DMZ_CHROME_PATH: chrome }, platform: "linux", egressPort: async () => 0, idleMs: () => 180_000, egressNotice: () => null, ...(browserBox ? { browserBox } : {}), ...extra });
     made.push(value);
     return { value, dataDir };
   }

@@ -6,7 +6,7 @@ Start the isolated renderer fixture directly in a terminal:
 node --experimental-strip-types scripts/verify-cloud-preview.ts
 ```
 
-Open the printed `previewUrl` in a browser or an isolated Electron window.
+Open the printed `previewUrl` in a browser.
 The fixture starts the standard fake-engine harness in a temporary home,
 creates its own test bot through the mapped control command, and mounts the
 real `ComputerPanel`. Only the cloud transport is simulated. It never needs

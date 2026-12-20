@@ -59,8 +59,7 @@ box's own gates are never reached, 64 connections at most per box, and a box wit
 `server/bot-box/detect.ts`: on by default on a Cloud home (`DMZ_CLOUD_ROLE=home` or `team`), tried by default in the
 self-hosted server image (`DMZ_SERVER_IMAGE=1`, set by the Dockerfile's `server` target; not `DMZ_IMAGE`, which an
 install's `.env` uses for the image's name; builds from before the rename said `DMZ_IMAGE=server`, which still counts),
-off everywhere else (the desktop
-app, a server run from source) unless `DMZ_BOT_BOX=1`; `DMZ_BOT_BOX=0` turns it off. It is never on without a working
+off everywhere else (a server run from source) unless `DMZ_BOT_BOX=1`; `DMZ_BOT_BOX=0` turns it off. It is never on without a working
 unprivileged bubblewrap: if the kernel refuses user namespaces or the image has no `bwrap`, the box reports `off` with
 the reason, and the Admin shows it. Both images install `bubblewrap` and `socat` (the in-box bridges; without socat a
 bundled Node bridge does the same).
@@ -76,7 +75,7 @@ With `required`, three more things refuse every spawn rather than let it run in 
 reason in the log and in Settings, until the server starts again without it:
 
 - the box was found but could not open its gates (`start-failed`): the server keeps serving instead of crash-looping.
-  The server image does the same without `required`. Everywhere else (a Cloud home, a desktop with `DMZ_BOT_BOX=1`) the
+  The server image does the same without `required`. Everywhere else (a Cloud home, a server run from source with `DMZ_BOT_BOX=1`) the
   error stops the server's start, as it always did, so no bot runs unconfined where the box was meant to hold;
 - the self-check the server runs a few seconds after start fails a check that must pass, or gives no answer
   (`self-check-failed`). The checks that only warn (`BOX_WARN_ONLY_CHECKS` in `shared/bot-sandbox.ts`, the same list as
@@ -94,8 +93,7 @@ Cost on Fly (measured, T0 build notes): about 5 ms and 3 MB per box, plus one so
 
 ## Tool caches
 
-`server/bot-box/tool-caches.ts`, behind `DMZ_CACHE_ROOT` (default off; `1`/`on` turns it on, only on a Cloud home, never
-on a desktop). With it on, the box gives each process the tools' own cache variables, so what a bot's tools download
+`server/bot-box/tool-caches.ts`, behind `DMZ_CACHE_ROOT` (default off; `1`/`on` turns it on, only on a Cloud home). With it on, the box gives each process the tools' own cache variables, so what a bot's tools download
 lands in one folder, `cache` in the box's HOME, instead of all over it:
 
 | Variable | Folder under `<box HOME>/cache` | Was | It beats (config files) |
@@ -230,8 +228,6 @@ planted there: Codex's account and catalog reads name OpenAI's provider (a plant
 `codex app-server`'s model list), and a background Claude call is isolated wherever the box is on or required, whatever
 `DMZ_CLAUDE_INHERIT_USER_CONFIG` says (a call that loads the person's settings runs their `apiKeyHelper` and hooks).
 `server/drivers/planted-home-config.test.ts`, with `DMZ_REAL_ENGINE_CHECKS=1`, runs the real CLIs against a planted HOME.
-
-- **Local VM (Docker) computer use.** The computer MCP talks to the Local VM over the host's Docker socket. The box does not expose that socket (mounting it would be root-equivalent on the host), so with the bot box on a Local VM turn fails early with a clear message instead of "MCP server exited". Use this computer, a Cloud computer, or turn the box off for Local VM work.
 
 - The engine's own subscription login is in its box, because the engine runs there and refreshes it; any program the
   bot runs in that box can read it. API keys stay in the environment until the credential broker (T0b) replaces them

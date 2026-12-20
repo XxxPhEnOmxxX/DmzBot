@@ -90,7 +90,7 @@ export interface CredentialBrokerOptions {
   now?: () => number;
   /** Test seam: the upstream request function. */
   request?: typeof httpRequest;
-  /** Server mode (DMZ_MODE=server): a grant's recorded upstream is resolved, every address checked against the fixed
+  /** Server mode (always): a grant's recorded upstream is resolved, every address checked against the fixed
    * blocks, and the connection made to the checked address; one on loopback, a private network or the metadata service
    * is refused. */
   fixedBlocks?: boolean;
@@ -191,7 +191,7 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
   const requestFn = options.request;
   const resolve = options.resolve ?? resolveTarget;
   const blocked = options.blocked ?? ((address: string) => isFixedBlock(address));
-  /** The addresses the request may connect to, or why it may not: null outside the fixed blocks (local mode). */
+  /** The addresses the request may connect to, or why it may not: null when opened without fixedBlocks (the box's own self-check). */
   const checkedUpstream = async (upstream: URL, connector: Connector | undefined): Promise<ResolvedAddress[] | "blocked" | "unresolved" | null> => {
     if (!options.fixedBlocks) return null;
     const addresses = await resolve(upstream.hostname.replace(/^\[|\]$/g, ""));

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
 
 import {
   CLOUDFLARED_ASSETS,
@@ -107,7 +106,6 @@ const PINNED_ASSETS = {
   },
 };
 
-const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 function executableFixture(target) {
   const bytes = Buffer.alloc(128);
@@ -162,15 +160,6 @@ describe("pinned cloudflared packaging", () => {
     expect(parsePrepareCloudflaredArgs(["--current", "--root", "/srv/dmz"])).toEqual({ current: true, root: "/srv/dmz" });
     expect(() => parsePrepareCloudflaredArgs(["--root"])).toThrow(/Usage:/);
     expect(() => parsePrepareCloudflaredArgs(["--root", "/a", "--root", "/b"])).toThrow(/Usage:/);
-  });
-
-  it("stages the current target for development without narrowing package preparation", () => {
-    expect(packageJson.scripts["dev:desktop"]).toBe(
-      "node scripts/prepare-cloudflared.mjs --current && electron .",
-    );
-    expect(packageJson.scripts["build:cloudflared"]).toBe(
-      "node scripts/prepare-cloudflared.mjs",
-    );
   });
 
   it("pins a complete release asset and digest for every supported target", () => {

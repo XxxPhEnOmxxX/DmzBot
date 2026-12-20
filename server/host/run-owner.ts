@@ -3,7 +3,7 @@
 // steers the run, never stops it and never cuts it short to be answered first: it waits in the queue, which everyone
 // there sees, and runs after as its own turn. Only the asker, or whoever manages bots, stops it. A run no person asked for (a
 // bot's own work, an app's or the API's line) is nobody's: anyone who may chat there stops it, and a person's line waits
-// only until it ends. A private chat, local mode and a My Cloud have one person, so nothing here applies there.
+// only until it ends. A private chat has one person, so nothing here applies there.
 import type { ResolvedSender, WireTask } from "../../shared/wire.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { shownPersonName } from "../../shared/bot-owner.ts";
