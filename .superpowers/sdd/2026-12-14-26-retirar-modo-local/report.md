@@ -292,11 +292,11 @@ Substitui o esqueleto de 19/12. As seções acima, por passo, não se repetem aq
 
 [Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md) · [Ledger](ledger.md) · [Grilling](grilling.md) · [ADR 0016](../../../docs/architecture/decisions/0016-somente-modo-servidor.md)
 
-Base medida: `origin/main` = `15c6d7c68c` (merge do #194), em 20/12 às 13:36 UTC. O #195 (`30715a1659`) e o #196 (`fd46f5879d`) estavam abertos; o que depende deles está marcado.
+Base medida: `origin/main` = `9d5953670d` (merge do #196), mais as duas sobras do PR final (`fb29b37f7d`), em 20/12 às 14:13 UTC. As tabelas de 20/12 trazem o CI final de cada PR.
 
 ### Resultado
 
-O produto passa a ser só servidor e web ([decisão](../../../docs/changes/decisions.md#sem-desktop-e-celular)). Na `main` medida estão os passos 1 a 6 e o passo 7 até o 7-C4. Faltam entrar o #195 (leva 4, etapa d), o #196 (fim do 7-C1d, empilhado no #195) e o PR final do 7-C7 (emenda da spec, este relatório, `decisions.md` e o registro).
+O produto passa a ser só servidor e web ([decisão](../../../docs/changes/decisions.md#sem-desktop-e-celular)). Os passos 1 a 7 estão na `main`, do #54 ao #196. O PR final do 7-C7 leva a emenda da spec, este relatório, as duas sobras, `decisions.md` e o registro.
 
 ### PRs por passo
 
@@ -312,8 +312,8 @@ Fonte: `gh pr list --search "2026-12-14-26"` e `gh pr view` em 20/12.
 | 4b (testes, PR 1, loopback, SSRF, descritor, convidado, `DMZ_MODE`, 4b.11) | #143, #156, #160, #165, #166, #172, #177, #179, #190 |
 | 5 (CLI e deploy) | #151, #162, #167, #176 |
 | 6 (sem desktop) | #150, #157, #158, #159, #161, #163, #168, #171, #175 |
-| 7 mesclados | #152, #153, #164, #170, #173, #174, #178, #180, #181, #182, #183, #184, #185, #186, #187, #188, #189, #191, #192, #193, #194 |
-| 7 abertos na medição | #195, #196 |
+| 7 mesclados | #152, #153, #164, #170, #173, #174, #178, #180, #181, #182, #183, #184, #185, #186, #187, #188, #189, #191, #192, #193, #194, #195, #196 |
+| 7-C7 | o PR final |
 | Planos, decisões, CI | #123, #128, #149, #154 |
 
 As correções de paridade saíram como mudanças próprias (2026-12-16-07 a 2026-12-19-01), no [registro](../../../docs/changes/README.md), fora desta tabela.
@@ -336,21 +336,22 @@ As correções de paridade saíram como mudanças próprias (2026-12-16-07 a 202
 | #193 (`6c9a561a03`), correção do Custom | Pedir o nível de aprovação ao bot não tira conversa do Custom; o Desfazer devolve cada conversa | e2e vermelho antes, 3 casos; 31 arquivos, 270 testes; CI 23 verdes |
 | #192 (`c333786097`), retiredPlace | Bot salvo em "este computador" ou VM local trabalha no navegador ou como Off, sem regravar o dado | `retired-place.e2e` falha 4/4 na main anterior; 642 testes; CI 23 verdes |
 | #194 (`15c6d7c68c`), 7-C4 final | Textos e catálogo sem modo local e sem desktop; 611 chaves órfãs (12218 para 10070) | 497 arquivos, 5727 testes; CI 23 verdes |
-| #195 (aberto), 7-C1b (d) | Moldura de janela, "este computador" nas rotinas, aviso do Auto; ponte 7/3 para 0 | 3174 testes dependentes, prévias 42/0; CI ainda em curso na medição |
-| #196 (aberto), fim do 7-C1d | `ogb.d.ts`, `desktop-bridge.d.ts`, `desktopSeen`; a catraca da ponte vira proibição total; quatro chaves órfãs | 116 arquivos, 1215 testes; CI ainda em curso na medição |
+| #195 (`aa68dd05b4`), 7-C1b (d) | Moldura de janela, "este computador" nas rotinas, aviso do Auto; ponte 7/3 para 0 | 3174 testes dependentes, prévias 42/0; CI 23 verdes |
+| #196 (`9d5953670d`), fim do 7-C1d | `ogb.d.ts`, `desktop-bridge.d.ts`, `desktopSeen`; a catraca da ponte vira proibição total; quatro chaves órfãs | 116 arquivos, 1215 testes; CI 23 verdes |
+| PR final, 7-C7 | A tela de entrada diz que a sessão terminou (`identity.signIn.ended`); saem `PairCommandLines`, `lib/pair-commands` e duas chaves | testes vermelhos antes; ver "Gate do PR final" |
 
 ### Critérios de aceite
 
 Os critérios são os da spec com as emendas de [19/12](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md#emenda-de-2026-12-19-sem-desktop-critérios-5-e-6-substituídos) (5 e 6 viram um) e de 20/12 (o 1 não lê registros históricos; está nesta branch, ainda fora da `main`). Medidos por `git grep`, `git ls-tree` e `git show` sobre a ref, sem rodar testes.
 
-| # | Critério | `main` `15c6d7c68c` | Ponta do #196 `fd46f5879d` |
-| --- | --- | --- | --- |
-| 1 | As seis palavras só na recusa, nos charters que a descrevem e nas provas | **cumprido**: 21 linhas em 12 arquivos, todos da lista da emenda | igual |
-| 2 | Nenhum `kind: "loopback"` em `server/` | **cumprido**: 0 (3 linhas em testes de `src/`, fora do critério) | igual |
-| 3 | `admin-scope-ratchet` e `fixture-mode-ratchet` não existem | **cumprido** | igual |
-| 4 | `git ls-files companion deploy/podman deploy/local` vazio | **cumprido** | igual |
-| 5 (19/12) | Sem arquivos do desktop, sem importador de `electron/`, `package.json` e workflows sem o empacotamento, sem chave `native.*` | **cumprido** nessas cinco partes (0 em todas) | igual |
-| 5 (19/12) | `window.ogb` só na lista da catraca, levada a zero | **falta**: `BRIDGE_READERS` 7 em 3 arquivos (`src/lib/desktop.ts`, `WindowCaptionButtons.tsx`, `AccessSection.tsx`) | **cumprido**: proibição total; sobra só `friendly-activity.ts` (nome de servidor MCP, exceção da catraca) |
+| # | Critério | Medido na base acima |
+| --- | --- | --- |
+| 1 | As seis palavras só na recusa, nos charters que a descrevem e nas provas | **cumprido**: 21 linhas em 12 arquivos, todos da lista da emenda |
+| 2 | Nenhum `kind: "loopback"` em `server/` | **cumprido**: 0 (3 linhas em testes de `src/`, fora do critério) |
+| 3 | `admin-scope-ratchet` e `fixture-mode-ratchet` não existem | **cumprido** |
+| 4 | `git ls-files companion deploy/podman deploy/local` vazio | **cumprido** |
+| 5 (19/12) | Sem arquivos do desktop, sem importador de `electron/`, `package.json` e workflows sem o empacotamento, sem chave `native.*` | **cumprido** (0 nas cinco) |
+| 5 (19/12) | `window.ogb` só na lista da catraca, levada a zero | **cumprido**: a lista acabou e a catraca é proibição total em `src`. Fica a exceção `friendly-activity.ts` (nome de servidor MCP) |
 
 ### Testes e gate
 
@@ -376,7 +377,18 @@ Falharam só na VM:
 | `HtmlFilePreview.dom` (prévia de PDF) | VM |
 | `pdf-viewer.dom.test.ts` não carrega numa worktree com `node_modules` por link (o Vite nega o worker do `pdfjs-dist`) | VM, worktrees |
 
-**Gate do PR final: a preencher** (lint, typecheck, `i18n:check`, testes focados, `full-ci`, `pnpm docs:build` no `docs.yml`, link da execução do CI com commit e jobs).
+#### Gate do PR final
+
+Na VM, sobre a junção da `main` `9d5953670d` com as sobras, em 20/12:
+
+| Comando | Resultado |
+| --- | --- |
+| `pnpm typecheck` | 0 erros |
+| `pnpm lint` | limpo |
+| `pnpm i18n:check` | 10065 textos, `pt-br` 100% |
+| `vitest run` nas catracas, `scripts/ci-scope.test.ts`, `src/locales`, `identity-root.dom`, `SignInPage.dom`, `session-ended` e os testes de `components/devices`, `--maxWorkers=2` | 45 arquivos, 347 testes passam, 3 `todo` |
+
+CI (`full-ci`, `pnpm docs:build` no `docs.yml`, link da execução com commit e jobs): **a preencher quando o PR existir**.
 
 ### Conferência
 
@@ -422,8 +434,8 @@ Valem os das seções acima (passos 1, 2 e 3a). Acrescentam-se, com quem decidiu
 
 | Pendência | Situação na `main` medida |
 | --- | --- |
-| Aviso "Sua sessão terminou. Entre de novo." na tela de entrada, aprovado em 19/12 para o 7-C4 e ausente na base medida | **feita no PR final** (`dev/2026-12-14-26-p7c7-sobras`) |
-| `PairCommandLines` e `src/lib/pair-commands.ts`, que mostravam `dmzbot pair` e não tinham importador na tela | **feita no PR final** (`dev/2026-12-14-26-p7c7-sobras`) |
+| Aviso "Sua sessão terminou. Entre de novo." na tela de entrada, aprovado em 19/12 para o 7-C4 | **feita no PR final** |
+| `PairCommandLines` e `src/lib/pair-commands.ts`, que mostravam `dmzbot pair` e não tinham importador na tela | **feita no PR final** |
 | `service install --sentinel` em `docs/sentinel.md:132` | aberta |
 | Comentários e nomes de teste que falam em "local mode" em `server/` e `src/`, e o estado `local` de `IdentityState` (`src/identity/use-identity.ts`) com os ramos que o leem | aberta; não são critério de aceite. Quantos ramos seguem alcançáveis: NÃO CONFERIDO |
 | `/api/seats` sem consumidor na interface | aberta |

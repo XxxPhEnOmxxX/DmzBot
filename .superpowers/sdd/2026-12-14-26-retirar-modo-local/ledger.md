@@ -3897,3 +3897,10 @@ Junção `544a1fdf2f` (origin/main `c333786097`, #192 `retiredPlace`): na recusa
 
 - **Aviso de sessão encerrada** (aprovado em 19/12, devido ao 7-C4): a tela de entrada mostra `identity.signIn.ended` quando `endedBeforeReload()` é verdadeiro (`IdentityEntry` → `SignInPage`). Some depois de entrar de novo (`forgetEndedSession`).
 - **Código morto:** saem `PairCommandLines`, `src/lib/pair-commands.ts`, o teste dele e `pair.command.checkout`/`image`, que mostravam `dmzbot pair`, comando que não existe.
+
+## Fechamento (20/12, exec-4b-par)
+
+- **Na `main`:** passos 1 a 7, do #54 ao #196 (`9d5953670d`). O PR final do 7-C7 leva a emenda do critério 1, o [relatório](report.md), o aviso de sessão terminada, a saída de `PairCommandLines`/`pair-commands`, `decisions.md#criterio-1-sem-registros-historicos` e a linha `entregue` no registro.
+- **Critérios de aceite:** 1 a 5 cumpridos na junção da `main` `9d5953670d` com as sobras (tabela no relatório).
+- **Gate na VM:** typecheck 0, lint limpo, `i18n:check` 10065, catracas, ci-scope e testes das sobras: 45 arquivos, 347 verdes. O CI do PR final falta.
+- **Fica para depois:** o que o relatório lista em "Pendências" e "O que fica para depois", e a conferência do usuário na VM (passo 7.9 e instalação por empresa).
