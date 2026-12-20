@@ -62,4 +62,19 @@ describe("a bot saved on a place no server has", () => {
       for (const id of made) await api("DELETE", `/api/bots/${id}`).catch(() => undefined);
     }
   });
+
+  it("moves a conversation of a bot saved on This computer to Auto with no warning, on one or on all", async () => {
+    const bot = (await api("POST", "/api/bots", { name: "Retired auto", settings: { computer: "local", approvalMode: "ask" } })).body.bot as { id: string; threadId: string };
+    try {
+      const other = (await api("POST", `/api/bots/${bot.id}/tasks`)).body.task as { threadId: string };
+      const one = await api("PATCH", `/api/bots/${bot.id}/tasks/${other.threadId}`, { approvalMode: "auto" });
+      expect(one.status, JSON.stringify(one.body)).toBe(200);
+      const all = await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "auto", applyToAllThreads: true });
+      expect(all.status, JSON.stringify(all.body)).toBe(200);
+      const again = await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { refreshPermissions: true });
+      expect(again.status, JSON.stringify(again.body)).toBe(200);
+    } finally {
+      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
+    }
+  });
 });
