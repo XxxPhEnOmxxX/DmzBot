@@ -35,8 +35,8 @@ it("lets an admin's session turn an MCP card on while another bot is busy", asyn
     cardAnswerRefusal: () => null,
     answeringCardAs: async (_auth: RequestAuth, _threadId: string, _requestId: string, work: () => Promise<unknown>) => { await work(); },
     resolveAndSendTrust: () => false,
-    resolveAndSendMcp: async (res: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[0], args: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[1], ownerReview: boolean) => {
-      const outcome = await cards.respond(args, ownerReview);
+    resolveAndSendMcp: async (res: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[0], args: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[1]) => {
+      const outcome = await cards.respond(args);
       if (!outcome) return false;
       json(res, outcome.status, outcome.body);
       return true;
@@ -84,8 +84,8 @@ it.each(["a private chat", "a room"] as const)("lets a company server's card in 
     requestBehavior: (value: unknown) => (value === "allow" || value === "deny" || value === "answer" ? value : null),
     answeredIn: (id: string) => id, cardAnswerRefusal: () => null, resolveAndSendTrust: () => false,
     answeringCardAs: async (_auth: RequestAuth, _threadId: string, _requestId: string, work: () => Promise<unknown>) => { await work(); },
-    resolveAndSendMcp: async (res: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[0], args: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[1], ownerReview: boolean) => {
-      const outcome = await cards.respond(args, ownerReview);
+    resolveAndSendMcp: async (res: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[0], args: Parameters<BotMessageRouteDeps["resolveAndSendMcp"]>[1]) => {
+      const outcome = await cards.respond(args);
       if (!outcome) return false;
       json(res, outcome.status, outcome.body);
       return true;
@@ -130,6 +130,6 @@ it("lets anyone who may answer the card turn it down", async () => {
   const apply = vi.fn();
   const cards = new McpRequestService({ store, apply, answer: () => true, decide: () => {}, needsManager: () => true });
   const { requestId } = cards.propose({ botId: kiwi.id, threadId: kiwi.threadId, action: "enable", name: "linear", targetHash: "0".repeat(64) }, "https://mcp.linear.app/mcp");
-  expect(await cards.respond({ botId: kiwi.id, threadId: kiwi.threadId, requestId, behavior: "deny", manages: false }, true)).toMatchObject({ status: 200 });
+  expect(await cards.respond({ botId: kiwi.id, threadId: kiwi.threadId, requestId, behavior: "deny", manages: false })).toMatchObject({ status: 200 });
   expect(apply).not.toHaveBeenCalled();
 });

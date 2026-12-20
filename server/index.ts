@@ -2187,7 +2187,7 @@ function checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefau
   for (const target of updateBotDefault ? [current, profile] : [current]) {
     const mode = approvalModeFor(target);
     if (resetApprovalToAsk && mode === "custom" && !trusted) {
-      return { ok: false as const, status: 403, error: "Leaving Custom approval requires confirmation in the packaged desktop app" };
+      return { ok: false as const, status: 403, error: "Needs a person allowed to change bots' trust." };
     }
     if (!resetApprovalToAsk && modelSwitchNeedsAsk(mode,
       registry.cliTarget(target.modelSelection.instanceId)?.driverKind,
@@ -7673,7 +7673,7 @@ const teamSetupRequests = new TeamSetupRequestService({
 async function resolveAndSendTeamSetup(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean> {
   const card = store.messagesFor(args.threadId).find((item) => item.card?.requestId === args.requestId && item.card.teamSetupRequest)?.card;
   if (!card) return false;
-  if (args.behavior === "allow" && !ownerReview) { json(res, 403, { error: "Approve team setup or deletion from the desktop app or a paired Full-access device. In a local browser, wait until every bot is idle." }); return true; }
+  if (args.behavior === "allow" && !ownerReview) { json(res, 403, { error: "Only a person allowed to manage bots and change bots' trust can approve team setup or deletion." }); return true; }
   if (args.behavior === "allow" && !card.answered && !card.dismissed && !card.expired) {
     for (const operation of card.teamSetupRequest!.operations) {
       const before = store.bot(operation.botId);

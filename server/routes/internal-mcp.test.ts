@@ -156,7 +156,7 @@ function fixture(options: Options = {}) {
   };
   const setBusy = (value: boolean) => { busy = value; };
   const card = () => chat.at(-1)?.card;
-  const respond = (behavior: "allow" | "deny") => cards.respond({ botId: BOT, threadId: THREAD, requestId: card()!.requestId!, behavior }, true);
+  const respond = (behavior: "allow" | "deny") => cards.respond({ botId: BOT, threadId: THREAD, requestId: card()!.requestId!, behavior });
   const later = (ms: number) => { clock += ms; };
   /** A fresh request service over the same chat, as after DmzBot restarts. */
   const restart = () => { cards = service(); };

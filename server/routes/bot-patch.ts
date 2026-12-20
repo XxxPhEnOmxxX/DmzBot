@@ -594,14 +594,14 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           error: "This provider does not support the selected approval level, or changing providers requires choosing Ask first",
         });
       }
-      // Full access applies from any client that can reach this API; Custom moves only through the
-      // desktop's private channel because it holds restrictions the person wrote.
+      // Full access applies from any client that can reach this API; Custom moves only for a person with
+      // bots.trust because it holds restrictions someone wrote.
       const requiresPrivateApprovalTransition =
         (requestedApprovalMode === "custom" && currentApprovalMode !== "custom") ||
         (currentApprovalMode === "custom" && requestedApprovalMode !== "custom");
       if (requiresPrivateApprovalTransition && !mayMoveCustom(auth)) {
         return json(res, 403, {
-          error: "This approval-level change can only be made from the packaged desktop app",
+          error: "Only a person allowed to change bots' trust can make this approval change",
         });
       }
       // Read before the patch: a turn running under Custom would finish with its rules.
@@ -615,7 +615,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.applyToAllThreads === true && existingBot) {
         const threads = store.tasks(existingBot.id);
         if (!mayMoveCustom(auth) && threads.some((task) => approvalModeFor(store.projectBotForTask(existingBot.id, task.threadId) ?? {}) === "custom")) {
-          return json(res, 403, { error: "A thread on Custom approval can only leave it from the packaged desktop app" });
+          return json(res, 403, { error: "Only a person allowed to change bots' trust can take a thread off Custom" });
         }
         if (threads.some((task) => !supportsApprovalMode(task.modelSelection ?? targetSelection, requestedApprovalMode))) {
           return json(res, 400, { error: "Every thread's provider must support this approval level" });

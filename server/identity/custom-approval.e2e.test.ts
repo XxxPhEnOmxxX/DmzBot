@@ -54,6 +54,8 @@ const threadLevel = async (id: string, threadId: string) => (await shownBot(id))
 const threadLevelFor = async (cookie: string, id: string, threadId: string) =>
   ((await server.answer("GET", "/api/bots", cookie)).body.bots as Shown[]).find((bot) => bot.id === id)!.tasks?.find((task) => task.threadId === threadId)?.approvalMode;
 
+const LEAVE = "Needs a person allowed to change bots' trust.";
+
 describe("the Custom approval level", () => {
   it("is a bot's only for who holds bots.trust, both into it and out of it, and is in the admin log", async () => {
     const bot = await codexBot("Bot level");
@@ -63,7 +65,7 @@ describe("the Custom approval level", () => {
     expect((await set(manager, "custom")).status).toBe(403);
     expect((await set(admin, "custom")).status).toBe(200);
     expect((await shownBot(bot.id)).approvalMode).toBe("custom");
-    expect((await set(manager, "ask")).status).toBe(403);
+    expect((await set(manager, "ask"))).toMatchObject({ status: 403, body: { error: "Only a person allowed to change bots' trust can make this approval change" } });
     expect((await set(member, "ask")).status).toBe(403);
     expect((await shownBot(bot.id)).approvalMode).toBe("custom");
     expect((await set(admin, "ask")).status).toBe(200);
@@ -77,7 +79,7 @@ describe("the Custom approval level", () => {
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     const threadId = (made.body.task as { threadId: string }).threadId;
     const set = (cookie: string, approvalMode: string) => server.answer("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, cookie, {}, { approvalMode });
-    expect((await set(manager, "custom")).status).toBe(403);
+    expect(await set(manager, "custom")).toMatchObject({ status: 403, body: { error: LEAVE } });
     // The manager's conversation is not the admin's to see, so the admin uses one of their own.
     expect((await set(admin, "custom")).status).toBe(404);
     const own = ((await server.answer("POST", `/api/bots/${bot.id}/tasks`, admin, {}, {})).body.task as { threadId: string }).threadId;
@@ -106,13 +108,19 @@ describe("the Custom approval level", () => {
     expect(await threadLevelFor(manager, bot.id, theirs)).toBe("custom");
     const refused = await switchModel(manager, theirs);
     expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    expect(refused.body.error).toBe(LEAVE);
+    const thread = (body: object) => server.answer("PATCH", `/api/bots/${bot.id}/tasks/${theirs}`, manager, {}, body);
+    expect(await thread({ approvalMode: "ask" })).toMatchObject({ status: 403, body: { error: LEAVE } });
+    expect(await thread({ refreshPermissions: true })).toMatchObject({ status: 403, body: { error: LEAVE } });
     expect(await threadLevelFor(manager, bot.id, theirs)).toBe("custom");
     const switched = await switchModel(admin, mine);
     expect(switched.status, JSON.stringify(switched.body)).toBe(200);
     expect(await threadLevel(bot.id, mine)).toBe("ask");
 
     const all = (cookie: string) => server.answer("PATCH", `/api/bots/${bot.id}`, cookie, {}, { approvalMode: "ask", applyToAllThreads: true });
-    expect((await all(manager)).status).toBe(403);
+    // With the bot itself off Custom, what still holds a level on Custom is the manager's thread.
+    expect((await server.answer("PATCH", `/api/bots/${bot.id}`, admin, {}, { approvalMode: "ask" })).status).toBe(200);
+    expect(await all(manager)).toMatchObject({ status: 403, body: { error: "Only a person allowed to change bots' trust can take a thread off Custom" } });
     expect(await threadLevelFor(manager, bot.id, theirs)).toBe("custom");
     const applied = await all(admin);
     expect(applied.status, JSON.stringify(applied.body)).toBe(200);
