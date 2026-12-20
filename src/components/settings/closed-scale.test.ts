@@ -22,7 +22,6 @@ const FILES = [
   "src/components/CacheKeepWarmSettings.tsx",
   "src/components/CustomDomainSettings.tsx",
   "src/components/DecisionModelSettings.tsx",
-  "src/components/DiagnosticsRow.tsx",
   "src/components/EnginesSettings.tsx",
   "src/components/EveryBotRules.tsx",
   "src/components/HiddenProviders.tsx",

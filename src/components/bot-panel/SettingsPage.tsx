@@ -100,7 +100,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
 
   const turnsCanRun = !ready || capabilities.dictation.available;
   const callMode = effectiveCallMode(storedCallMode, { turnsCanRun, canLive: true });
-  const turnsHelp = !ready || listensHere(capabilities, state.config) ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(state.config)?.speechStart), missingListenKey(capabilities, state.config));
+  const turnsHelp = !ready || listensHere(capabilities, state.config) ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(state.config)?.speechStart), missingListenKey(state.config));
   const callOptions: SegmentOption<CallMode>[] = CALL_MODES.map((entry) => ({
     value: entry.id,
     label: t(entry.label),

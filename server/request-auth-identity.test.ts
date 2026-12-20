@@ -122,7 +122,7 @@ describe("server mode: this machine is a stranger like any other", () => {
   });
 
   it("gives the CLI's shortcut no scope, with its header or without", () => {
-    for (const [method, path] of [["GET", "/api/auth/pairing"], ["POST", "/api/auth/pairing"], ["GET", "/api/auth/sessions"]] as const) {
+    for (const [method, path] of [["GET", "/api/auth/pairing"], ["POST", "/api/auth/pairing"]] as const) {
       for (const headers of [{}, { "x-dmzbot-cli-owner": CLI_SECRET }] as Record<string, string>[]) {
         expect(ask(path, headers, { method, from: HERE })).toMatchObject({ auth: null });
       }

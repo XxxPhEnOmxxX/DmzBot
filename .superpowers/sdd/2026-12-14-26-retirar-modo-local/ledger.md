@@ -3458,6 +3458,110 @@ Provas (pela vaga):
 - `src/components/ComputerPanel.simple.test.ts`: `PHASE_OFFSETS.error` 16 → 15. O teste conta os `useState` do painel por posição; o `viewerOpen` (removido na B1) ficava entre `controlPending` e `error`. Falha que a B1 deixou e que só apareceu rodando o arquivo inteiro `ComputerPanel.*` (125 casos verdes agora).
 - `docs/analytics.md` e `analytics.mdx`: ficam sem a linha `remote_client` (a main a tirou) e com a linha `setup_import_applied` da main resolvida contra a retirada do `ImportSettings`; `ChatErrorBanner.tsx`: a chave `serverError.chat.notAllowed` da main, sem o ramo do cloud-work.
 
+### 7-C1b, leva 4, etapa (a): libs que liam a capacidade global (20/12)
+
+Branch `dev/2026-12-14-26-p7c1b4`. `desktopCapabilitiesNow()`/`initialDesktopCapabilities()` viram `browserCapabilities()` (na web é sempre ela: sem `window.ogb`). A web não muda; só sai o que depende de capacidade que ela nunca tem. Prova do ramo web: `browser-capabilities.test.ts` mais os casos web de cada arquivo (agora com `window.isSecureContext`/`navigator.mediaDevices` stubados).
+
+Commits: `4e79e73706` speech, `f7491ec6a3` call-mode, `9389cded3c` live-call-media, `9e31f69fab` glass-popup, `36ff54776b` LiveProviderSettings, e `02c92bb890` (CallView.journeys + este ledger).
+
+**Saiu do código**
+- `speech.ts` `speechBridge`: os três `capabilities.dictation.available &&` e a chamada a `pageRecords` (sempre verdadeira com engine fish-audio). Fica: `available` por `browserCanRecord()`, Scribe → fishSpeech, DeepSeek → deepseekSpeech, resto → fishSpeech. `pageRecords`, `missingListenKey`, `listensHere` e `windowsKeyHears` não mudaram de assinatura (etapa c).
+- `call-mode.ts` `callModeHint`: o ramo `pageRecords ? turnsHintFish : turnsHint` (sempre Fish na web). A chave `call.mode.turnsHint` fica sem uso aqui (7-C4).
+- `live-call-media.ts`: o dep `capabilities` (tipo, default e `DesktopCapabilities` do import); `inWebBrowser`; `liveClient` (`client` é sempre `"web"`); em `micBlocked`, o ramo `remote-server` e o `micSettings: true` com `call.live.micBlocked` (o texto de "privacidade do computador"). O ramo `pageMic === "refused"` fica (o dep `pageMicrophone` segue injetável; o default devolve `undefined`).
+- `glass-popup.ts`: o default `initialDesktopCapabilities().windowChrome` vira `"native"`; a assinatura fica.
+- `LiveProviderSettings.tsx`: `desktopCapabilitiesNow`, `desktop`, `offerCodex`; a opção Codex só aparece quando `provider === "codex"` (já salvo).
+
+**Testes apagados (um a um)**
+- `speech.test.ts`: caso "is the page's own Fish Audio listener where the engine is fish-audio" (injetava engine; o caso do navegador que grava cobre); em "keeps hearing through a saved Fish Audio key" saíram o `cacheDesktopCapabilities(WINDOWS)` e o `speechBridge(savedFish)`; em "DeepSeek listening" a linha `speechBridge(savedFish)` com APPLE → `undefined` virou o caso web (→ fishSpeech); os dois casos de Scribe com APPLE foram reescritos para a web (um navegador que grava; `notChosen`/`included` → fishSpeech; DeepSeek+incluído → não é fishSpeech). Os casos que passam `withDictation(APPLE|WINDOWS)` como parâmetro a `listensHere/missingListenKey` ficam (funções da etapa c).
+- `call-mode.test.ts`: o trecho apple-speech de "says, where Live is chosen..."; "says the voice leaves this computer..." reescrito para a web (grava/não grava); apagado "says listening stays on a Windows computer unless a saved Fish Audio key does the hearing".
+- `live-call-media.test.ts`: o `windowIs`; "sends the offer as a desktop call" virou "web call" (`client: "web"`); `it.each` por onde se chama, apagadas as 3 linhas desktop (Mac, My Cloud no app desktop `remote-server`, Windows) e a linha "web" ficou como "from a web browser, starts a web call" (junta com o antigo "web browser that can record"); `it.each` do 409, apagada a linha "desktop app's own window"; "blocked microphone": apagados "older desktop app that does not say" (remote-server), "allowed by this app on the person's Cloud" (remote-server), o `it.each` "the Mac app / the Windows app / an older Mac app" (COMPUTER) e as linhas "another server's page" e "the Windows app" do `it.each` NotFoundError (virou um caso só); saiu a constante `COMPUTER`; os casos que ficam perderam o argumento `dictation`/`capabilities`.
+- `CallView.mode-menu.test.ts`: a linha `["allowed", ...privacy settings]` do laço "blocked microphone"; saiu o `capabilities` injetado.
+- `LiveCallBar.click.test.ts`: saiu `onServerPage` (injeção de `remote-server`). `LiveCallBar.render.test.ts`: a linha `allowed` do `it.each` e o caso "offers Open System Settings with a microphone this computer refused" (o `micSettings` nunca mais é posto).
+- `LiveProviderSettings.codex.dom.test.ts`: reescrito; apagados darwin/win32/linux/`remote-server`/`cloudHome` (o mock de `desktopCapabilitiesNow` saiu). Casos novos: não oferece Codex sem o salvo; mantém quando salvo.
+- `CallView.journeys.test.ts`: apagados "on This computer in the win32 app with no key, Take turns is on and listening stays on this computer" (texto do windows-speech) e o `it.each` "a refused microphone says so with Open in browser" nas 3 linhas (a `pageMic` vinha da ponte `perm:status`); saiu a constante `APP_REFUSED`. O resto do arquivo (desktop mac/win/linux e `remote`) é das etapas b/c.
+- `glass-surface.test.ts`: caso novo `glassPopupTopInset()` → 24 (o default).
+
+**Sobras (para outras etapas)**: `micSettings` no estado do `LiveCallBar` e `OpenSystemSettings pane="mic"` (nunca mais verdadeiro; componente, etapa c); `pageMicrophone`/`openInBrowser` só são injetados por testes; chaves `call.mode.turnsHint`, `call.live.micBlocked` (ainda usada por `fish-speech.ts`), `call.live.provider.codex` (ainda usada) ao 7-C4.
+
+### 7-C1b, leva 4, etapa (b): windowChrome nos componentes (20/12)
+
+Na web `useCaptionChrome()` devolve sempre `{dragProps:{}, noDragStyle:undefined}`, `windowFramed` é falso e `windowChrome` nunca é `mac-inset`: o DOM e as classes não mudam. Saiu a chamada do hook, o spread `{...dragProps}`, `style={noDragStyle}`, `macInset` e o import sem uso.
+
+**Arquivos feitos (um a um)**
+- `ActivityPanel.tsx`, `BotSettingsDialog.tsx`, `InspectorPanel.tsx`, `RemoteAgentSettingsPanel.tsx`, `FilePreviewPanel.tsx`, `TeamMapPage.tsx`, `ComputerPanel.tsx` (só o `useCaptionChrome`; `useDesktopCapabilities` fica para dictation/localComputer/host, etapa c), `bot-panel/PanelShell.tsx`, `published-apps/AppPreviewPanel.tsx`, `room-panel/RoomPanel.tsx`: `dragProps` e import.
+- `ChatView.tsx`: `headerDragProps`/`headerNoDragStyle` (cabeçalho, linha de atividade, identidade). `useDesktopCapabilities` fica (usePlaceSeat, host.platform).
+- `RoomHeader.tsx`: `headerDragProps`/`headerNoDragStyle` (3 cabeçalhos e 3 botões).
+- `HandoffExchange.tsx`: `dragProps` e 2 `noDragStyle`.
+- `FullScreenButton.tsx`, `LiveDesktop.tsx`: hook, `macInset` (`pl-[86px]`), `noDragStyle`; `useDesktopCapabilities` saiu (sem outro uso); `cn(...)` de um argumento virou string.
+- `ToolPageShell.tsx`: `useMacInset`, `DRAG`/`NO_DRAG`, `windowFramed`, ramo `pl-[86px]`; sobra `pl-12 md:pl-4` / `pl-4`; `cn` saiu do import.
+- `NoEngines.tsx`: não lê windowChrome (nada a fazer). `lib/window-prefs.ts`: não lê windowChrome; o que sobra são as rotas `companion`, do 7-C2b (não tocado).
+
+**Casos de teste apagados**
+- `BotSettingsDialog.caption.test.ts`: "keeps the header flush on %s" (win32/darwin, via `window.ogb`) virou um caso web sem stub; apagado "makes the header a window drag region on %s" (3 linhas).
+- `LiveDesktop.test.ts`: "full screen opts the live screen out of the window drag regions beneath it" (checava só a regra de `styles.css`, que fica até o (d)); saíram o mock de `useCaptionChrome`/`useDesktopCapabilities` e `noDragSelector`.
+- `RoomHeader.test.ts`: "cuts both buttons out of the window's drag region"; saíram `fixture.chrome` e o mock de `useCaptionChrome`.
+- `window-drag-regions.test.ts`: "is a drag region with every control cut out on %s" (mac-inset, win-caption, em chat e room, 4 casos) e "keeps the right-hand controls level on Windows too" (2 casos); sai `cutOut`, `CONTROLS`, `rowSelector`. Ficam os casos de `DesktopCapabilities`/`WindowDragStrip`/CSS e "leaves Linux's native title bar alone" (ramo web), do (d).
+
+**Provas**: typecheck, oxlint dos arquivos tocados, vitest (10 arquivos tocados/diretos, 102 casos; ComputerPanel.tabs, ChatView.controls, GroupView.message-actions, 71 casos) e `check-previews` (43 entradas, 0 falhas).
+
+**Ainda não feito da etapa (b)**: nada de windowChrome nos 17 arquivos da lista; a leitura completa dos ~90 testes que citam esses componentes foi interrompida pela pausa (rodada ampla cancelada), fica ao CI.
+
+### 7-C1b, leva 4: onde parou (pausa pedida pelo usuário, orquestração passa a outro agente)
+
+Branch `dev/2026-12-14-26-p7c1b4` (de `p7c2a` 84f43ef52a, main do #183 juntada). Feitas: teste vermelho `src/lib/browser-capabilities.test.ts` + módulo `browser-capabilities.ts`; etapa (a) (libs); etapa (b) (`windowChrome`, commit `6d268752e4`). Verificado na ponta: typecheck 0, lint limpo, esbuild das prévias 43/0 falhas, `no-desktop-ratchet` e testes dos arquivos tocados verdes. Não verificado: a rodada ampla dos outros testes que montam os painéis da (b) (vai ao CI).
+
+Falta, na ordem combinada com o Chefe:
+- **(c)** `dictation`/`localComputer`/`host`/`screenPreview` nos consumidores (CallView, ChatView, ComposerPlusMenu, ComputerFilesPane, ComputerPanel, GroupCallView, PlaceChip, RoomWorkingFolder, VoiceSettings, bot-panel/{ComputerTab,Keeps,SettingsPage,pages}, bot-settings/MemorySection, use-composer-dictation) e nas libs com `capabilities` por parâmetro (call-capability, local-computer, place-view, speech `pageRecords/missingListenKey/listensHere`). Começa pelo teste vermelho: na web nenhum seletor lista "This computer" e nenhum texto manda abrir app. Decisões do Chefe: opção A (o cartão "This computer" sai do grid e do PlaceChip; dica `computer.worksOnHint`); um bot salvo com `"local"`/`"vm"` aparece como o cartão do navegador se o navegador embutido está ligado e como "sem computador" (off) se não, por UMA função testada nos dois estados, sem regravar o dado (o servidor passa a ler assim; a retirada de `retiredPlace*` e da cadeia `acknowledgeLocalAuto` é da exec-passo-7). Saem com as leitoras: `localNeedsApp`, `lendRemoteServer`, `worksOnHintServer`, `localMac*`/`localWindows*`/`localTurnOn*` (chaves ficam nos locales para o 7-C4). Também no (c): ramo `pageMic === "refused"` de `micBlocked` e `micSettings` do LiveCallBar (mortos na web); DiagnosticsRow, OpenAtLoginRow e as partes desktop de AppPages (grupo `desk` e grupo "startup"), a entrada "startup" de `settings-index.ts` (regenerar `shared/settings-places.ts`), `window-prefs` "general.openAtLogin", tipos no `ogb.d.ts`, `closed-scale.test`; chaves `settings.diagnostics.elsewhere` e `settings.openAtLogin.*` ficam nos locales, listadas aqui. **A web não tem exportação de diagnóstico** (a linha "Export diagnostics" só montava com `ctx.desktop`, que é const false): lacuna anterior à 14-26, não criada aqui (confirmado pelo Chefe).
+- **(d)** em commit próprio, DEPOIS do 7-C2b: `App.tsx`, `Sidebar.tsx`, `bot-settings/AccessSection.tsx`, `WindowFrameBar`, `WindowCaptionButtons`, `FrameBarPinnedPages`, `DesktopCapabilities.tsx`, `desktop.ts`, `styles.css` (regras `-webkit-app-region`), `window-drag-regions.test`, prévias (`onboarding-preview`, `testing/mentions`), `getCapabilities`/`onCapabilitiesChanged` e o tipo em `ogb.d.ts`.
+
+### 7-C1b, leva 4, etapa (c): capacidades do desktop nos consumidores (20/12)
+
+Commits: `bbcda288b8` e `9a408d085b` (vermelho: seletores sem este computador nem VM), `9d8f30dcb4` (seletores e painel), `2cd1892d77` (ditado, chamada, pastas), `fcf8d16f32` (ajustes).
+
+**Ramos removidos**
+- `WorksOnGrid`, `PlaceChip`/`usePlaceViews`, `bot-panel/ComputerTab`: cartões "This computer" e "VM local" (o segundo por decisão do orquestrador, que substitui o brief).
+- `lib/place.shownPlace`: `local`/`vm` salvos aparecem como navegador (`builtInBrowserEnabled` e `bot.browser !== false`) ou `off`; o dado não é regravado. Usam: grade, chip, ComputerPanel, ComputerTab, ChatView (`PlaceFailedRow`), RoomHeader, `placeFacts`.
+- `ComputerPanel`: captura da tela deste computador (fases `local`/`local-unavailable`) e toda a tela da VM local (status, captura, ações, fases `vm`/`vm-unavailable`); as rotas do servidor já não existem.
+- `lib/local-computer`: `pageOnRemoteServer`, `autoSelectsLocalComputer`, ação `local` do Boat. `localComputerSelectable` e `localComputerDisabledReason` ficam como tocos para o `AccessSection` (limpeza no (d)).
+- `lib/place-view`: ramos mac/windows/linux do nome do computador.
+- `lib/call-capability`: `remote-server`, `desktop-app-required`, `unsupported-platform` e o padrão. `lib/speech`: `windowsKeyHears`, `pageRecords`, `serverHears`. `CallView`: aviso próprio do Windows.
+- `use-composer-dictation`: `code === 2`, `speech-not-authorized`, `dictation-disabled`, `speech-language-missing`.
+- `live-call-media`/`LiveCallBar`: `pageMic === "refused"`, `open-in-browser`, `micSettings`, deps `pageMicrophone`/`openInBrowser`.
+- `VoiceSettings`: vozes do sistema (o botão "Mac built-in" continua desabilitado, como já aparecia na web).
+- `ComputerFilesPane`, `RoomWorkingFolder`, `Keeps`, `pages`, `MemorySection`: encurtar caminho por `homeDir` (a web não tem; o caminho já saía inteiro).
+- `AppPages`: linha de diagnóstico e grupo "Startup"; `ogb.d.ts`: `exportDiagnostics`, `openLogsFolder`, `openAtLogin`; `devices-preview` sem os dois mocks.
+
+**Arquivos apagados**
+- `DiagnosticsRow.tsx` e `.test.ts`.
+- `OpenAtLoginRow.tsx`.
+- `OpenSystemSettings.tsx` e `.test.ts` (sem leitor depois do ditado e da barra da chamada).
+
+**Casos de teste removidos (só desktop)**
+- `local-computer.test`: macOS antes do CUA; nunca em página de outro servidor; Windows antes do driver; Linux Auto; Wayland; Fedora; macOS anterior ao 15; recuo local pronto; recuo local com Boat inútil; "plain words" (trocado por caso web).
+- `BotSettingsDialog.simple`: aviso antes de usar este computador. `ComputerPanel.simple`: This PC fora do Mac; página de outro servidor (2); This Mac como Auto; aviso de auto-aprovação; link de ajustes da VM; apagar VM. `ComputerPanel.takeover`: linha "Local VM" do `it.each`; "another viewer has paused the bots" (só VM).
+- `CallView.availability`: 4 casos de app/servidor remoto. `CallView.journeys`: My Cloud no app (Mac; win32/linux), This computer no Mac, botão de sala só neste computador. `CallView.mode-menu`: microfone recusado pelo app.
+- `Composer.dictation`: idioma sem reconhecedor do Windows. `speech.test`: 3 casos do Windows; reconhecedor do Mac sem chave. `VoiceSettings`: vozes do Windows.
+- `live-call-media`: recusado pela página; "Open in browser"; desligar durante a pergunta ao app. `LiveCallBar.click`: "Open in browser". `OpenSystemSettings.test`: 2. `DiagnosticsRow.test`: 3.
+- `PlaceChip`/`WorksOnGrid`: os casos "no desktop ainda lista" deram lugar aos casos web.
+
+**Fixtures corrigidas**: testes que fingiam `apple-speech` passam a `fish-audio` com `hearing: true`. `use-composer-dictation.fish.test` já falhava antes da etapa (desde `4e79e73706`, `speechBridge` olha a página, e o happy-dom não grava): agora simula `browserCanRecord`.
+
+**Fica, e por quê**
+- `window-prefs` "general.openAtLogin" e a entrada `startup` de `settings-index.ts`/`settings-places.ts`: `server/app-settings/registry-window.ts:46` cita as duas (o typecheck recusa o lugar sem a entrada).
+- `AccessSection.tsx` (não editado): a grade do rascunho (`DraftWorksOn`) passa `bot.computer` cru a `worksOnSelected`, então um rascunho salvo em `local`/`vm` fica sem cartão marcado. Os cartões e o título "Works on" herdam. Correção no (d): passar `shownPlace(bot.computer, bot, state.config)`.
+- `RoutineComputerChoice` ainda oferece `local`/`vm` (`ROUTINE_COMPUTERS` em `packages/phone-protocol`), com `routines.runsOn.local*`.
+- `KeepDesktopRunning` (`bot.computer === "vm"`) e a linha "this computer" do resumo do servidor.
+- `speech.callSpeechEndNote`/`callSpeechEndFix`: motivos do auxiliar de desktop.
+- Cadeia `acknowledgeLocalAuto`/`LocalComputerAutoWarning`: da exec-passo-7.
+- **A web não tem exportação de diagnóstico** (lacuna anterior, não criada aqui).
+
+**Chaves sem leitor (para o 7-C4)**: `call.capability.{turnsNeedDesktop,turnsNeedDesktopReason,turnsOnThisComputer*,unavailable,unavailableReason}`, `call.live.{micAppRefused,openInBrowser}`, `call.turns.setUpVoiceReasonWindows`, `composer.dictation.{languageMissing,macOnly,permission}`, `computer.{badge.local,capturingLocal,capturingVm,confirm.deleteVm,confirm.replaceVm,createVm,deleteVm,deleteVmBlocked,deleteVmTitle,dest.localDesc,dest.vmDesc,err.localEngine,err.vmEngine,err.vmNotReady,err.vmOpenSettings,linuxReady,needsScreenPerm,openSettings,openVmSetup,phase.localUnavailable,phase.vmStopped,phase.vmUnavailable,simple.dest.thisMac,simple.dest.thisPc,watchOnly,worksOnHintServer}`, `computer.problem.{lendRemoteServer,localHyprlandPlugin,localMac,localMacTooOld,localNeedsApp,localNotReady,localTurnOn,localWaylandBlocked,localWaylandBlockedOther,localWaylandDesktop,localWindows}`, `permissions.openSystemSettings`, `settings.app.diagnostics`, `settings.diagnostics.*`, `settings.openAtLogin.{failed,subtitle,title}`, `settings.simple.{diagnostics,openAtLogin}`, `vm.setup.starting`, `voice.{macInstalled,windowsBuiltIn,windowsInstalled}`.
+
+**Provas**: typecheck 0, oxlint limpo, `check-previews` 43/0, `i18n:check`, 22 arquivos de catracas e auditorias (273 casos; `BRIDGE_READERS` baixou de 68/32 para 55/27), testes tocados e citantes verdes por grupo. A suíte ampla fica ao CI.
+
+- `AppPages.tsx`: a linha "Sidebar color" (porta `data-settings-door="sidebar-color"`) saiu; levava à Visão geral, onde a web não tem controle de cor. A entrada `sidebar-color` de `settings-index.ts` FICA com `when: desk` (fora da busca na web), porque `server/app-settings/registry-window.ts:34` cita o lugar e sem ele o typecheck quebra; sai junto com a ferramenta (p7c4). Chaves `placeLook.sidebarColor` ficam nos locales. Telas conferidas nos temas claro e escuro. Testes: `SettingsWindow.test.ts` (Simple e Advanced) e `settings-index.test.ts` (color, colour, tint, sidebar color, cloud color).
+- Pendências do (d), além do já listado: `AccessSection` `DraftWorksOn` não marca cartão para bot salvo em local/vm (usar `shownPlace` em `worksOnSelected`); tocos `localComputerSelectable`/`localComputerDisabledReason`; atributo `data-native-view-overlay` sem leitor depois do #188 (`Select`, `Sidebar`, `SidebarNewChatPanel`, `CookieImportDialog`; conferir CSS e testes).
+- `SettingsModal.keys.dom.test.ts` "lands on its row, focused": falha intermitente (falhou também em `481465dac4`, passou na rodada ampla seguinte); não é da 14-26.
 ## 7-C2b, onda II (celular, pareamento, Tailnet), 20/12, exec-4b-par (branch `dev/2026-12-14-26-p7c2b`, base p7c2a 6a496dcfac)
 Desenho: scratchpad `desenho-7c2b.md`. Decisões do Chefe: D1 a casca de sessões FICA (grupo "Phones & tablets", ponto verde, leitura de `/api/auth/sessions`); rota e `sessions.list()` saem num 7-C2c, depois do p7b1-final e da segunda passada do 4b.11b, com um teste antes de que a auditoria e os assentos não mudam. D2 o item de widget `open_phone_pairing` abre Settings → Devices, o protocolo fica e o botão fica sempre oculto. "revoke" e "remove" saem dos sinônimos (a sessão nunca existe em servidor).
 - **T0 (4271c72262):** provas antes da retirada: botão do celular sem piscar no `loading`, widget antigo, catraca `off-routes-ratchet`, ponto verde sem "app".
@@ -3561,6 +3665,18 @@ Era o grupo recuado da 7-C1d. Na web `revealBridge()` é sempre `undefined`: a t
 
 **Chaves sem leitor (não apagadas; para a exec-p7c4):** `attach.showInFolder`, `attach.revealMissing`, `attach.revealFailed`. `attach.outsideWorkspacePath` segue lida.
 
+### 7-C1b, leva 4: junção da main com o #188
+
+- `no-desktop-ratchet.test.ts`: `BRIDGE_READERS` 17/7 (contagem medida depois da junção; a leva tinha 55/27 e a main 29/11).
+- `use-composer-dictation.ts`: fica o lado da leva (c): os ditados da web só terminam com `code` 1 e sem os motivos do app desktop (`speech-not-authorized` etc.), que caíam no mesmo `composer.dictation.failed`.
+- `LiveCallBar.render.test.ts`: fica o caso web; o par `refused`/`allowed` da main injetava `capabilities` e `pageMicrophone`, que a leva retirou.
+
+## Cartões de Ajustes (20/12; branch `dev/2026-12-14-26-p4b11e`, depois do #184)
+
+Desde o #184, o servidor oferece o único cartão (`ai-sign-in`) e nunca sabe se um ajuste está ligado. Saíram `cardElsewhere` (a resposta que mandava ao app desktop), a dependência `cards` de `app-settings/host.ts` (constante nos dois membros), o ramo de cartão que não é ação em `cardShownStatus` e a marca `action`. O caminho vivo segue provado por `cards.test.ts` (a linha do cartão e o texto fixo que o bot recebe, sem mudança). `cardNotInRoom` fica como está.
+- 7-C2c, cliente (20/12): o `app_snapshot` perde `paired_devices`, `phone_paired` e `members` (documentos no mesmo commit) e a página de dispositivos deixa de ler `GET /api/auth/sessions`; saem o leitor, o `Remover` e o acesso e o e-mail da ficha. 10 chaves sem leitor vão para o 7-C4. Ficou sem produtor, fora deste corte: o grupo de telefones (e a entrada de busca `paired`) e o ponto verde de telefone conectado.
+- 7-C2c, decisão A (20/12): saem o grupo "Phones", a entrada de busca `paired` e o ponto verde de telefone, sem produtor desde o 7-C2b. Busca, antes → depois: "phone", "phones" e "mobile" traziam a página Devices aberta no bloco de telefones e a linha "Phones and tablets"; agora trazem só a página Devices, no topo. Os links antigos `phone`, `companion` e `remote` abrem Devices. `shared/settings-places.ts` (lugares que os bots citam) perde a linha `paired`; o resto da busca não muda. `SettingsModal.keys.dom.test.ts` falha 2 casos também na main 3d0bd77f71 limpa (não é deste corte).
+
 ## 4b.11b, segunda passada, e a cadeia do launch (20/12; branch `dev/2026-12-14-26-p4b11c`, com a main `93ddff7d7b` junta)
 
 **Cadeia do launch.** Saíram `POST /api/diagnostics/launch`, `launch-timings.ts`, `launch-report.ts`, a chave `launches` do health e as linhas "App launches" (na web já nasciam vazias), `launchSettled`/`launchServerPart`, a entrada de disco e a linha da rota na catraca `late-body`.
@@ -3590,3 +3706,13 @@ Quatro commits: o `gh` da máquina (`personal-hosts.ts` e o que só ele usava em
 **Não provado:** num servidor Windows, se o `gh auth login --insecure-storage` toca entradas do Credential Manager do host (a guarda antiga só valia fora de equipe, então já não rodava no servidor).
 - retiredPlace, servidor (20/12): `effectivePlace` (surface.ts) lê `vm`/`local` salvos como o navegador, ou como Off com ele desligado, sem regravar; saem a nota de lugar aposentado, o aviso do Auto neste computador (`acknowledgeLocalAuto`), o ramo que regravava `local` como Auto na troca de modelo, `POST /api/local-computer/interrupt`, `server/local-routing.ts` e a VM e este computador do enum de `bots.settings`. `server/retired-place.e2e.test.ts` prova o turno inteiro (falha na main, passa aqui). O cliente ainda manda `acknowledgeLocalAuto`: sai neste mesmo PR.
 - retiredPlace, cliente parte 1 (20/12): o aviso do Auto neste computador sai da criação, do time, das permissões e da conversa, com os envios de `acknowledgeLocalAuto` do store. Faltam `ComputerPanel`/`ComputerTab` (depois do #189), o trecho do `Sidebar` (vai no (d) da leva 4) e, por último, os campos de tipo e o componente `LocalComputerAutoWarning`. Saiu também o gancho `newBotComputer` da criação, que já não tinha quem o passasse.
+
+## Correção do CI do #189 (20/12)
+
+- **Defeito da (c):** no Auto, o painel do computador recebia cru o lugar que o servidor devolve; com `vm`, caía no caminho da caixa na nuvem. Agora passa por `shownPlace` (`ComputerPanel.tsx`). O cartão Works on de um bot ainda não criado também (`AccessSection.tsx`); salvo em local/VM, nenhum cartão ficava marcado.
+- **`cloud-preview.e2e`:** saem os passos que capturavam a VM local (quadro da VM, resposta retida da VM) porque a web não oferece mais VM; entra a regra: conversa em VM, fixada ou escolhida pelo Auto, mostra o navegador e não chama `/local-computer/screenshot`. As demais trocas de conversa do roteiro usam `off` ou `cloud-pin`. Vermelho no `auto-vm` antes do conserto, verde depois.
+- **`AccessSection.test`:** os três casos esperavam o cartão "This computer".
+- **`room-authorship.e2e`:** 5/5 na VM; a (c) não toca no caminho. Falha do CI tratada como instável.
+
+- 7-C2c, servidor (20/12): saem `GET/DELETE /api/auth/sessions`, `list`/`removeDevice`/`PublicSession` e o argumento de sessões dos assentos (que somava zero pessoas); o `scripts/verify-websocket-feed.ts`, quebrado em modo servidor, sai e a receita aponta para `event-socket.e2e.test.ts`. Sem a rota: quem não entrou segue com 401; quem entrou recebe 403 `route_undeclared`. `/api/seats` fica sem consumidor na interface (relatório final). **Só entra depois do #191**: até o cliente sair da main, `route-permission-ratchet` reprova.
+- retiredPlace, cliente parte 2 (20/12, main 58a6c8ed8d junta): `ComputerPanel` e `ComputerTab` perdem o ramo do aviso (o painel já não oferece VM nem este computador) e saem os campos de tipo de `acknowledgeLocalAuto`. Ficam para o (d) da leva 4: o trecho do `Sidebar`, o campo da ação `refreshTaskPermissions` que ele preenche e o componente `LocalComputerAutoWarning`.

@@ -17,13 +17,13 @@ vi.mock("@/state/store", async (importOriginal) => {
   return {
     ...original,
     useStore: () => ({
-      state: { ...original.initialState, config: { tts: { configured: true, ready: true, voice: "v" } } as AppState["config"] },
+      state: { ...original.initialState, config: { tts: { configured: true, ready: true, voice: "v" }, hearing: true } as AppState["config"] },
       dispatch: vi.fn(),
     }),
   };
 });
 vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: true, engine: "apple-speech", onDevice: true } }, ready: true }),
+  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: true, engine: "fish-audio", onDevice: false } }, ready: true }),
 }));
 const track = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/analytics", () => ({ track }));

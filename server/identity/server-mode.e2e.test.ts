@@ -122,7 +122,7 @@ describe("a server in server mode", () => {
 
   it("gives this machine no scope, and `dmzbot owner` still works, for it never asks the server", async () => {
     for (const method of ["GET", "POST"]) expect(await here(method, "/api/auth/pairing")).toMatchObject({ status: 404, body: { code: "server_mode" } });
-    expect((await here("GET", "/api/auth/sessions")).status).toBe(401);
+    expect((await here("GET", "/api/bots")).status).toBe(401);
     expect((await here("GET", "/api/config")).status).toBe(401);
     const lines: string[] = [];
     const io = { env: { DMZ_PUBLIC_URL: PUBLIC_URL }, log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) };

@@ -1,7 +1,5 @@
-// What the old session list never did on a server in server mode: nothing it listed or ended, and no seat it counted.
-// `GET/DELETE /api/auth/sessions` answer from an empty directory (identity.db holds the sessions, the directory holds
-// none), so ending a session is the identity service's (its audit is proved in admin-activity.e2e.test.ts), and a seat is an address on the
-// sign-in list. These hold the same with the route and the directory's list gone.
+// Ending a session is the identity service's (its audit is proved in admin-activity.e2e.test.ts): nothing under
+// `/api/auth/sessions` ends one, and a seat is an address on the sign-in list, not a person who is signed in.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";

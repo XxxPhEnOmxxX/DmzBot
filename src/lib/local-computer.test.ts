@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { browserCapabilities } from "@/lib/browser-capabilities";
 import en from "@/locales/en.json";
 import type { Bot, InstanceInfo } from "@/state/store";
 import {
-  autoSelectsLocalComputer,
   busyBoatView,
   instanceSupportsLocalComputer,
   localComputerDisabledReason,
@@ -57,134 +57,17 @@ describe("local computer UI eligibility", () => {
     ).toBe(true);
   });
 
-  it("keeps This computer selectable on macOS before CUA is granted", () => {
-    const capabilities = {
-      host: { platform: "darwin" as const },
-      localComputer: { available: false },
-    } as DesktopCapabilities;
-    expect(localComputerSelectable({ capabilities, providerSupportsLocal: true })).toBe(true);
-    expect(localComputerSelectable({ capabilities, providerSupportsLocal: false })).toBe(false);
-    expect(
-      localComputerSelectable({
-        capabilities: {
-          host: { platform: "linux" as const },
-          localComputer: { available: false },
-        } as DesktopCapabilities,
-        providerSupportsLocal: true,
-      }),
-    ).toBe(false);
-  });
-
-  it("never offers This computer on another server's page, whatever the platform", () => {
-    for (const platform of ["darwin", "win32", "linux"] as const) {
-      const capabilities = {
-        host: { platform },
-        localComputer: { available: false, reasonCode: "remote-server" },
-      } as DesktopCapabilities;
-      expect(localComputerSelectable({ capabilities, providerSupportsLocal: true })).toBe(false);
-      expect(localComputerDisabledReason({ capabilities, providerSupportsLocal: true })).toBe(en["computer.problem.lendRemoteServer"]);
-    }
-  });
-
-  it("keeps This computer selectable on Windows before the driver is live", () => {
-    const capabilities = {
-      host: { platform: "win32" as const, label: "Windows" },
-      localComputer: { available: false, enabled: false, status: "unavailable" },
-    } as DesktopCapabilities;
-    expect(localComputerSelectable({ capabilities, providerSupportsLocal: true })).toBe(true);
-    expect(localComputerSelectable({ capabilities, providerSupportsLocal: false })).toBe(false);
-    expect(localComputerDisabledReason({ capabilities, providerSupportsLocal: true })).toBe(
-      "Bots can't use this PC right now. Restart DmzBot, and if that doesn't help, open Settings → This app → Help.",
-    );
-  });
-
-  it("states that Linux Auto never selects this computer", () => {
-    expect(
-      autoSelectsLocalComputer({
-        platform: "linux",
-        computer: undefined,
-        capabilitiesReady: true,
-        localSelectable: true,
-      }),
-    ).toBe(false);
-  });
-
-  it("explains the Wayland seat-safety block and names the supported session", () => {
-    const capabilities = {
-      host: { platform: "linux" as const },
-      localComputer: {
-        available: false,
-        enabled: false,
-        reasonCode: "linux-wayland-seat-safety-blocked",
-      },
-    } as DesktopCapabilities;
-
-    expect(
-      localComputerDisabledReason({ capabilities, providerSupportsLocal: true }),
-    ).toBe(
-      "Bots can't use this computer in this kind of desktop session yet. Sign out, choose “Ubuntu on Xorg” on the sign-in screen, and sign back in.",
-    );
-  });
-
-  it("doesn't send Fedora and other non-Ubuntu Wayland desktops to Ubuntu on Xorg", () => {
-    const capabilities = {
-      host: { platform: "linux" as const },
-      localComputer: {
-        available: false,
-        enabled: false,
-        reasonCode: "linux-wayland-seat-safety-blocked",
-        ubuntuDesktop: false,
-      },
-    } as DesktopCapabilities;
-
-    expect(
-      localComputerDisabledReason({ capabilities, providerSupportsLocal: true }),
-    ).toBe(
-      "Bots can't use this computer in this kind of desktop session yet. If your sign-in screen offers an Xorg session, sign out and choose it. On a desktop without one, such as Fedora, use Cloud desktop or Private desktop instead.",
-    );
-  });
-
-  it("tells a Mac older than macOS 15 to update, not to grant permissions", () => {
-    const capabilities = {
-      host: { platform: "darwin" as const, label: "Mac" },
-      localComputer: { available: false, enabled: false, status: "unavailable", reasonCode: "macos-version-unsupported" },
-    } as DesktopCapabilities;
-    expect(localComputerDisabledReason({ capabilities, providerSupportsLocal: true })).toBe(
-      "Bots can't use this Mac: local desktop control needs macOS 15 Sequoia or later. Update macOS to use it.",
-    );
-    expect(localComputerSelectable({ capabilities, providerSupportsLocal: true })).toBe(false);
-  });
-
-  it("preserves the ready local fallback on supported non-Linux hosts", () => {
-    expect(
-      autoSelectsLocalComputer({
-        platform: "darwin",
-        computer: undefined,
-        capabilitiesReady: true,
-        localSelectable: true,
-      }),
-    ).toBe(true);
-    expect(
-      autoSelectsLocalComputer({
-        platform: "darwin",
-        computer: "cloud",
-        capabilitiesReady: true,
-        localSelectable: true,
-      }),
-    ).toBe(false);
-  });
-
   it("reports an inherited team Boat without choosing a private Boat or local fallback", () => {
     for (const configured of [false, true]) {
       for (const boatState of [null, "idle", "archived", "provisioning"]) {
         for (const canUseCloud of [false, true]) {
           expect(resolveBoatPanelAction({ computer: undefined, configured, boatState, canUseCloud,
-            autoLocal: true, teamComputer: true })).toBe("team-boat");
+           teamComputer: true })).toBe("team-boat");
         }
       }
     }
     expect(resolveBoatPanelAction({ computer: "cloud", configured: true, boatState: "idle",
-      canUseCloud: true, autoLocal: true, teamComputer: true })).toBe("attach-ready-boat");
+      canUseCloud: true,teamComputer: true })).toBe("attach-ready-boat");
   });
 
   it("never creates a missing Boat merely because an Auto panel opened", () => {
@@ -194,16 +77,6 @@ describe("local computer UI eligibility", () => {
         configured: true,
         boatState: null,
         canUseCloud: true,
-        autoLocal: true,
-      }),
-    ).toBe("local");
-    expect(
-      resolveBoatPanelAction({
-        computer: undefined,
-        configured: true,
-        boatState: null,
-        canUseCloud: true,
-        autoLocal: false,
       }),
     ).toBe("auto-unavailable");
   });
@@ -212,7 +85,6 @@ describe("local computer UI eligibility", () => {
     const base = {
       configured: true,
       canUseCloud: true,
-      autoLocal: true,
       computer: undefined,
     };
     for (const boatState of ["idle", "ready", "running"]) {
@@ -227,7 +99,7 @@ describe("local computer UI eligibility", () => {
   });
 
   it("never creates or wakes a Boat because Cloud computer was chosen or the panel opened", () => {
-    const cloud = { computer: "cloud" as const, configured: true, canUseCloud: true, autoLocal: true };
+    const cloud = { computer: "cloud" as const, configured: true, canUseCloud: true,};
     expect(resolveBoatPanelAction({ ...cloud, boatState: null })).toBe("cloud-new");
     for (const boatState of ["archived", "stopped"]) {
       expect(resolveBoatPanelAction({ ...cloud, boatState })).toBe("cloud-asleep");
@@ -239,7 +111,7 @@ describe("local computer UI eligibility", () => {
   });
 
   it("watches instead of provisioning while a turn owns the box", () => {
-    const cloud = { computer: "cloud" as const, configured: true, canUseCloud: true, autoLocal: true, busy: true };
+    const cloud = { computer: "cloud" as const, configured: true, canUseCloud: true,busy: true };
     for (const boatState of ["ready", "idle", "running"]) {
       expect(resolveBoatPanelAction({ ...cloud, boatState })).toBe("attach-ready-boat");
     }
@@ -248,7 +120,7 @@ describe("local computer UI eligibility", () => {
     }
     expect(resolveBoatPanelAction({ ...cloud, boatState: "ready", canUseCloud: false })).toBe("auto-unavailable");
     expect(resolveBoatPanelAction({ ...cloud, computer: undefined, boatState: "ready" })).toBe("show-ready-boat");
-    expect(resolveBoatPanelAction({ ...cloud, computer: undefined, boatState: null, autoLocal: false })).toBe("auto-unavailable");
+    expect(resolveBoatPanelAction({ ...cloud, computer: undefined, boatState: null })).toBe("auto-unavailable");
   });
 
   it("while it watches, spins only for a cloud computer that is really starting", () => {
@@ -268,27 +140,13 @@ describe("local computer UI eligibility", () => {
       configured: true,
       boatState: null,
       canUseCloud: true,
-      autoLocal: false,
     })).toBe("auto-unavailable");
     expect(resolveBoatPanelAction({
       computer: undefined,
       configured: true,
       boatState: "archived",
       canUseCloud: true,
-      autoLocal: false,
     })).toBe("show-sleeping-boat");
-  });
-
-  it("falls back locally when the selected engine cannot use an existing Boat", () => {
-    expect(
-      resolveBoatPanelAction({
-        computer: undefined,
-        configured: true,
-        boatState: "running",
-        canUseCloud: false,
-        autoLocal: true,
-      }),
-    ).toBe("local");
   });
 
   it("refuses cloud preview polling when a stale ready phase belongs to Auto or another destination", () => {
@@ -332,23 +190,12 @@ describe("local computer UI eligibility", () => {
 });
 
 describe("what the person reads about using this computer", () => {
-  const JARGON = /DevTools|CDP|profile[- ]access|grant\b|bind to|attach|endpoint|driver|\bCUA\b|Cua\b|Boat key|ACP|provider|Wayland|descriptor/i;
-  const host = (platform: DesktopCapabilities["host"]["platform"], label = "Desktop") => ({ platform, label }) as DesktopCapabilities["host"];
-  const reasons = [
-    localComputerDisabledReason({ capabilities: { host: host("darwin"), localComputer: { available: false } } as DesktopCapabilities, providerSupportsLocal: false }),
-    localComputerDisabledReason({ capabilities: { host: host("darwin"), localComputer: { available: false } } as DesktopCapabilities, providerSupportsLocal: true }),
-    localComputerDisabledReason({ capabilities: { host: host("win32"), localComputer: { available: false } } as DesktopCapabilities, providerSupportsLocal: true }),
-    localComputerDisabledReason({ capabilities: { host: host("other", "Browser"), localComputer: { available: false } } as DesktopCapabilities, providerSupportsLocal: true }),
-    ...["linux-wayland-seat-safety-blocked", "wayland-compositor-unsupported", "linux-hyprland-plugin-required", undefined].map((reasonCode) =>
-      localComputerDisabledReason({ capabilities: { host: host("linux"), localComputer: { available: false, enabled: reasonCode !== undefined, reasonCode } } as DesktopCapabilities, providerSupportsLocal: true })),
-    localComputerDisabledReason({ capabilities: { host: host("linux"), localComputer: { available: false, enabled: true } } as DesktopCapabilities, providerSupportsLocal: true }),
-  ];
+  const capabilities = browserCapabilities();
 
-  it("says what to do in plain words, never the parts underneath", () => {
-    expect(reasons.every((reason) => typeof reason === "string" && reason.length > 0)).toBe(true);
-    for (const reason of reasons) expect(reason, reason!).not.toMatch(JARGON);
-    expect(reasons[3]).toBe("Only the DmzBot app on this computer can let a bot use it. Open the app here to use it.");
-    expect(reasons[6]).toBe("Bots can use this computer on Omarchy once its Hyprland add-on is installed and turned on. Open Local control for the steps.");
+  it("offers it to no bot, and never sends the person to an app", () => {
+    expect(localComputerSelectable({ capabilities, providerSupportsLocal: true })).toBe(false);
+    expect(localComputerDisabledReason({ capabilities, providerSupportsLocal: true })).toBeNull();
+    expect(localComputerDisabledReason({ capabilities, providerSupportsLocal: false })).toBe(en["computer.problem.localAiCannot"]);
   });
 
   it("keeps the same plain words in the questions and the place lines the app shows", () => {

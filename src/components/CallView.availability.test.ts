@@ -34,57 +34,6 @@ describe("call capability guidance", () => {
     }), true, null)).toBeNull();
   });
 
-  it("says where taking turns works on a server's page in the Mac app, with no trip there", () => {
-    const help = callCapabilityHelp(capabilities({
-      available: false,
-      engine: "none",
-      onDevice: false,
-      reasonCode: "remote-server",
-    }), false, null);
-    expect(help).toEqual({
-      label: "Calls where you take turns work with bots on this Mac",
-      reason: "They listen with your Mac's own speech recognition, which only bots on this Mac can use.",
-    });
-    expect(help).not.toHaveProperty("action");
-  });
-
-  it.each(["win32", "linux"] as const)("says taking turns works with bots on this computer from a server's page on %s", (platform) => {
-    const help = callCapabilityHelp(capabilities({
-      available: false,
-      engine: "none",
-      onDevice: false,
-      reasonCode: "remote-server",
-    }, platform), false, null);
-    expect(help).toEqual({
-      label: "Calls where you take turns work with bots on this computer",
-      reason: "They listen from this computer's own window, so only bots on this computer can use them.",
-    });
-  });
-
-  it("tells a browser user only taking turns needs the desktop app", () => {
-    const help = callCapabilityHelp(capabilities({
-      available: false,
-      engine: "none",
-      onDevice: false,
-      reasonCode: "desktop-app-required",
-    }, "other"), false, null);
-    expect(help).toEqual({
-      label: "Calls where you take turns need the desktop app",
-      reason: "They listen from this computer, so they need DmzBot on a Mac, Windows or Linux computer.",
-    });
-  });
-
-  it("says only taking turns needs the desktop app where the platform has none", () => {
-    const help = callCapabilityHelp(capabilities({
-      available: false,
-      engine: "none",
-      onDevice: false,
-      reasonCode: "unsupported-platform",
-    }, "win32"), false, null);
-    expect(help?.label).toBe("Calls where you take turns need the desktop app");
-    expect(help).not.toHaveProperty("action");
-  });
-
   it("keeps Take turns off on Windows until a Fish Audio key is saved, and says where to add one", () => {
     const fish = capabilities({ available: true, engine: "fish-audio", onDevice: false }, "win32");
     expect(callCapabilityHelp(fish, true, "fish")).toEqual({

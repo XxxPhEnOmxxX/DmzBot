@@ -326,9 +326,6 @@ const __APP_VERSION__: string;
       pickFolder?(current?: string): Promise<string | null>;
       /** Picks one local skill folder and returns bounded file contents, or null on cancel. */
       pickSkillFolder?(): Promise<import("../../shared/skill-import").PickedSkillFolder | null>;
-      /** Writes the redacted diagnostics report to a user-chosen file;
-       * resolves the path, or null when cancelled. */
-      exportDiagnostics?(): Promise<string | null>;
       /** Desktop only: opens HTML this page already showed in the default browser, from a temp copy main writes. */
       openHtmlInBrowser?(source: string, name: string): Promise<unknown>;
       /** Points this computer's file manager at a file a bot linked outside
@@ -336,10 +333,6 @@ const __APP_VERSION__: string;
       revealInFolder?(filePath: string): Promise<"shown" | "missing" | "invalid">;
       /** Opens a folder (never a file) in Finder or Explorer; "not-folder" means keep the page's own handling. */
       openFolder?(folderPath: string): Promise<"opened" | "not-folder" | "missing" | "invalid" | "failed">;
-      /** Opens this app's logs folder in Explorer or Finder and says where it is. */
-      openLogsFolder?(): Promise<{ folder: string; opened: boolean; error?: string }>;
-      /** This app's own login item, which opens the window. `available`: false in a build that cannot add one. */
-      openAtLogin?: { state(): Promise<{ available: boolean; on: boolean }>; set(on: boolean): Promise<{ available: boolean; on: boolean }> };
       /** Saved keys this launch could not read (this app's own page only). `reset` asks the person, moves the unreadable
        * file aside and restarts; it resolves "cancelled" when they say no, "quitting" (doing nothing) when the app began
        * to quit while they decided, "failed" (after telling them) when the file could not be moved, and "readable"

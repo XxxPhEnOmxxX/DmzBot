@@ -79,14 +79,14 @@ describe("what drops the kept session", () => {
   const respond = (status: number) => vi.stubGlobal("fetch", () => Promise.resolve(new Response("{}", { status })));
   const dropped = async () => { const before = reads; await shared(); return reads === before + 1; };
 
-  it("any write through api(), such as a sign-out or a removed device, and not a read", async () => {
+  it("any write through api(), such as a sign-out or a deleted bot, and not a read", async () => {
     respond(200);
     await shared();
     await api("/api/bots");
     expect(await dropped()).toBe(false);
     await api("/api/auth/logout", { method: "POST" });
     expect(await dropped()).toBe(true);
-    await api("/api/auth/sessions/s9", { method: "DELETE" });
+    await api("/api/bots/b9", { method: "DELETE" });
     expect(await dropped()).toBe(true);
     await api("/api/config", { method: "PUT", body: JSON.stringify({ signIn: { admins: [], members: [] } }) });
     expect(await dropped()).toBe(true);

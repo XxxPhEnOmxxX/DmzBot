@@ -116,12 +116,12 @@ export function DevicesNotice({ text, onDismiss }: { text: string; onDismiss: ()
 }
 
 /** One group of devices by what a person calls them, with a line while it has none. */
-export function GroupSection({ group, devices, opened, onAction, now, block = `group-${group}`, notice }: {
+export function GroupSection({ group, devices, opened, onAction, now, notice }: {
   group: DeviceGroup; devices: readonly Device[]; opened: Opened;
-  onAction: (device: Device, action: DeviceAction) => void; now: number; block?: string; notice?: ReactNode;
+  onAction: (device: Device, action: DeviceAction) => void; now: number; notice?: ReactNode;
 }) {
   return (
-    <SettingsGroup label={groupLabel(group)} block={block}>
+    <SettingsGroup label={groupLabel(group)} block={`group-${group}`}>
       {notice}
       <SettingsRows icons>
         {devices.length
@@ -136,4 +136,4 @@ export function GroupSection({ group, devices, opened, onAction, now, block = `g
   );
 }
 
-const EMPTY = { phones: "devicesPage.empty.phones", computers: "devicesPage.empty.computers", servers: "devicesPage.empty.servers" } as const;
+const EMPTY = { computers: "devicesPage.empty.computers", servers: "devicesPage.empty.servers" } as const;

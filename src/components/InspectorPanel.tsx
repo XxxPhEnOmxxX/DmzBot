@@ -3,7 +3,6 @@ import { useStoreDispatch } from "@/state/store-select";
 import { Bug, ChevronDown, ChevronRight, RefreshCw, X } from "lucide-react";
 import { visibleMessages, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { formatTime, toRows, type InspectorPage, type InspectorRow } from "@/lib/inspector";
 import { listenLiveFrames } from "@/lib/live-events";
 import type { RuntimeEvent } from "../../shared/runtime-events";
@@ -25,7 +24,6 @@ type Lens = "run" | "events" | "raw";
  */
 export function InspectorPanel({ bot }: { bot: Bot }) {
   const dispatch = useStoreDispatch();
-  const { dragProps } = useCaptionChrome();
   const threadId = bot.threadId;
   const [lens, setLens] = useState<Lens>("run");
   const activity = useMemo(() => timelineEvents(visibleMessages(bot), bot), [bot]);
@@ -167,7 +165,7 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
 
   return (
     <aside aria-label={t("inspector.title")} className="animate-panel-in absolute inset-0 z-40 flex h-full min-w-0 flex-col border-l border-hairline/40 bg-panel md:static md:z-auto md:w-[min(460px,45vw)] md:shrink-0">
-      <div {...dragProps} className="flex items-center justify-between px-4 py-3">
+      <div className="flex items-center justify-between px-4 py-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
           <Bug size={16} className="text-ink-secondary" /> {t("inspector.title")}
         </span>

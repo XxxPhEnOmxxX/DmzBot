@@ -1,34 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEEPSEEK_RECORDING_MAX_MS } from "../../shared/deepseek-voice";
 import type { ConfigStatus } from "@/state/store";
-import { cacheDesktopCapabilities, initialDesktopCapabilities } from "./desktop";
+import { browserCapabilities } from "./browser-capabilities";
 import { createEndpointer, fishSpeech } from "./fish-speech";
 import { t } from "./i18n";
 import { CALL_ENDPOINT_MS, callSpeechEndFix, callSpeechEndNote, listenKeyId, fishListeningReady, listensHere, missingListenKey, recordsClips, scribeChosen, speechBridge, stopListening } from "./speech";
 
 const withDictation = (dictation: DesktopCapabilities["dictation"]): DesktopCapabilities =>
-  ({ ...initialDesktopCapabilities(), dictation });
+  ({ ...browserCapabilities(), dictation });
 const FISH = { available: true, engine: "fish-audio", onDevice: false } as const;
-const APPLE = { available: true, engine: "apple-speech", onDevice: true } as const;
-const WINDOWS = { available: true, engine: "windows-speech", onDevice: true } as const;
 const savedFish = { savedKeys: { fishAudioKey: { configured: true } } } as unknown as ConfigStatus;
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  cacheDesktopCapabilities(initialDesktopCapabilities());
 });
 
-describe("speechBridge", () => {
-  it("is the page's own Fish Audio listener where the engine is fish-audio", () => {
-    vi.stubGlobal("window", {});
-    cacheDesktopCapabilities(withDictation(FISH));
-    expect(speechBridge(null)).toBe(fishSpeech);
-  });
+function pageThatMayRecord() {
+  vi.stubGlobal("window", { isSecureContext: true });
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => {} } });
+}
 
+describe("speechBridge", () => {
   it("is the page's own listener in a browser that can record, and nothing where it cannot", () => {
-    vi.stubGlobal("window", { isSecureContext: true });
-    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => {} } });
-    cacheDesktopCapabilities(initialDesktopCapabilities());
+    pageThatMayRecord();
     expect(speechBridge(null)).toBe(fishSpeech);
     expect(recordsClips(speechBridge(null))).toBe(true);
     expect(() => stopListening()).not.toThrow();
@@ -40,43 +34,22 @@ describe("speechBridge", () => {
   });
 });
 
-describe("Windows dictation", () => {
-  it("needs no key when none is saved", () => {
-    expect(missingListenKey(withDictation(WINDOWS), null)).toBeNull();
-    expect(listensHere(withDictation(WINDOWS), null)).toBe(true);
-  });
-
-  it("keeps hearing through a saved Fish Audio key, as before", () => {
-    vi.stubGlobal("window", {});
-    cacheDesktopCapabilities(withDictation(WINDOWS));
-    expect(listensHere(withDictation(WINDOWS), savedFish)).toBe(true);
-    expect(speechBridge(savedFish)).toBe(fishSpeech);
-  });
-
-  it("still asks for the DeepSeek key while DeepSeek is the voice", () => {
-    const deepseekVoice = { tts: { provider: "deepseek" } } as unknown as ConfigStatus;
-    expect(missingListenKey(withDictation(WINDOWS), deepseekVoice)).toBe("deepseek");
-    expect(listensHere(withDictation(WINDOWS), deepseekVoice)).toBe(false);
-  });
-});
-
 describe("DeepSeek listening", () => {
   const deepseek = { tts: { provider: "deepseek" }, savedKeys: { fishAudioKey: { configured: true } } } as unknown as ConfigStatus;
   const deepseekSaved = { ...deepseek, deepseek: { configured: true } } as unknown as ConfigStatus;
 
-  it("records in the page on the Mac too, instead of the native recognizer, while DeepSeek is the voice", () => {
-    vi.stubGlobal("window", {});
-    cacheDesktopCapabilities(withDictation(APPLE));
+  it("records in the page while DeepSeek is the voice, and only DeepSeek's bridge is not the Fish Audio one", () => {
+    pageThatMayRecord();
     expect(recordsClips(speechBridge(deepseekSaved))).toBe(true);
-    expect(speechBridge(savedFish)).toBeUndefined();
+    expect(speechBridge(deepseekSaved)).not.toBe(fishSpeech);
+    expect(speechBridge(savedFish)).toBe(fishSpeech);
   });
 
   it("needs the DeepSeek key, not a Fish key, and still nothing where dictation is unavailable", () => {
-    expect(listensHere(withDictation(APPLE), deepseek)).toBe(false);
-    expect(missingListenKey(withDictation(APPLE), deepseek)).toBe("deepseek");
-    expect(missingListenKey(withDictation(FISH), deepseek)).toBe("deepseek");
+    expect(listensHere(withDictation(FISH), deepseek)).toBe(false);
+    expect(missingListenKey(deepseek)).toBe("deepseek");
     expect(listensHere(withDictation(FISH), deepseekSaved)).toBe(true);
-    expect(missingListenKey(withDictation(FISH), null)).toBe("fish");
+    expect(missingListenKey(null)).toBe("fish");
     expect(listensHere(withDictation({ available: false, engine: "none", onDevice: false }), deepseekSaved)).toBe(false);
     vi.stubGlobal("window", {});
     expect(speechBridge(deepseekSaved)).toBeUndefined();
@@ -103,7 +76,7 @@ describe("listening readiness", () => {
     expect(fishListeningReady({ hearing: true } as unknown as ConfigStatus)).toBe(true);
     expect(fishListeningReady({ hearing: false, savedKeys: { fishAudioKey: { configured: true } } } as unknown as ConfigStatus)).toBe(false);
     expect(listensHere(withDictation(FISH), { hearing: true } as unknown as ConfigStatus)).toBe(true);
-    expect(missingListenKey(withDictation(FISH), { hearing: false } as unknown as ConfigStatus)).toBe("fish");
+    expect(missingListenKey({ hearing: false } as unknown as ConfigStatus)).toBe("fish");
   });
 
   it("needs a saved Fish Audio key to listen through Fish Audio", () => {
@@ -121,8 +94,7 @@ describe("listening readiness", () => {
     expect(fishListeningReady(includedEleven)).toBe(false);
   });
 
-  it("needs no key for the Mac's own recognizer, and nothing where dictation is unavailable", () => {
-    expect(listensHere(withDictation(APPLE), null)).toBe(true);
+  it("is nothing where dictation is unavailable, key or not", () => {
     expect(listensHere(withDictation({ available: false, engine: "none", onDevice: false }), savedFish)).toBe(false);
   });
 });
@@ -130,24 +102,24 @@ describe("listening readiness", () => {
 describe("hearing through ElevenLabs Scribe by choice", () => {
   const chosen = { tts: { hearWith: "elevenlabs" }, savedKeys: { ttsKey: { configured: true } } } as unknown as ConfigStatus;
 
-  it("records in the page on the Mac too, over DeepSeek, once the person picks ElevenLabs with their own key", () => {
-    vi.stubGlobal("window", {});
-    cacheDesktopCapabilities(withDictation(APPLE));
+  it("records in the page over DeepSeek once the person picks ElevenLabs with their own key", () => {
+    pageThatMayRecord();
     const deepseekToo = { ...chosen, tts: { provider: "deepseek", hearWith: "elevenlabs" } } as unknown as ConfigStatus;
     expect(speechBridge(chosen)).toBe(fishSpeech);
     expect(speechBridge(deepseekToo)).toBe(fishSpeech);
     expect(scribeChosen(deepseekToo)).toBe(true);
-    expect(listensHere(withDictation(APPLE), deepseekToo)).toBe(true);
-    expect(missingListenKey(withDictation(APPLE), deepseekToo)).toBeNull();
+    expect(listensHere(withDictation(FISH), deepseekToo)).toBe(true);
+    expect(missingListenKey(deepseekToo)).toBeNull();
   });
 
   it("changes nothing without the choice, or with only the plan's included voice", () => {
-    vi.stubGlobal("window", {});
-    cacheDesktopCapabilities(withDictation(APPLE));
+    pageThatMayRecord();
     const notChosen = { savedKeys: { ttsKey: { configured: true } } } as unknown as ConfigStatus;
     const included = { ...chosen, tts: { hearWith: "elevenlabs", included: true } } as unknown as ConfigStatus;
-    expect(speechBridge(notChosen)).toBeUndefined();
-    expect(speechBridge(included)).toBeUndefined();
+    const deepseekIncluded = { ...included, tts: { provider: "deepseek", hearWith: "elevenlabs", included: true } } as unknown as ConfigStatus;
+    expect(speechBridge(notChosen)).toBe(fishSpeech);
+    expect(speechBridge(included)).toBe(fishSpeech);
+    expect(speechBridge(deepseekIncluded)).not.toBe(fishSpeech);
     expect(scribeChosen(included)).toBe(false);
   });
 });

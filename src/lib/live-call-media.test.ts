@@ -70,17 +70,14 @@ const fakes = () => ({
   stopRemote: () => {},
   iceTimeoutMs: 50,
 });
-const windowIs = (dictation: Partial<DesktopCapabilities["dictation"]>) => () =>
-  ({ dictation: { available: false, engine: "none", onDevice: false, ...dictation } }) as DesktopCapabilities;
 afterEach(() => { resetLiveMedia(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("live call media", () => {
-  it("sends the offer as a desktop call and applies the answer", async () => {
-    configureLiveMedia({ ...fakes(), capabilities: windowIs({ available: true, engine: "apple-speech", onDevice: true }) });
+  it("sends the offer as a web call and applies the answer", async () => {
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(request).toHaveBeenCalledWith("/api/live/session", expect.objectContaining({ method: "POST" }));
     const body = JSON.parse(String(request.mock.calls[0][1].body));
-    expect(body).toEqual({ botId: "b1", threadId: "t1", sdp: "v=0\r\noffer\r\n", client: "desktop" });
+    expect(body).toEqual({ botId: "b1", threadId: "t1", sdp: "v=0\r\noffer\r\n", client: "web" });
     expect(peer.remote).toBe("answer");
     expect(liveMedia()).toMatchObject({ phase: "starting", callId: "c1", botId: "b1" });
     expect(currentCall()).toBe("b1");
@@ -106,19 +103,7 @@ describe("live call media", () => {
     expect(peer.channel.sent).toHaveLength(1);
   });
 
-  it.each([
-    ["the Mac app's own page", "desktop", { available: true, engine: "apple-speech", onDevice: true }],
-    ["My Cloud in the desktop app", "desktop", { reasonCode: "remote-server" }],
-    ["the Windows app", "desktop", { reasonCode: "unsupported-platform" }],
-    ["a web browser", "web", { reasonCode: "desktop-app-required" }],
-  ] as const)("from %s, starts a %s call", async (_where, client, dictation) => {
-    configureLiveMedia({ ...fakes(), capabilities: windowIs(dictation) });
-    await startLiveCall({ botId: "b1", threadId: "t1" });
-    expect(JSON.parse(String(request.mock.calls[0][1].body)).client).toBe(client);
-  });
-
-  it("from a web browser that can record, still starts a web call", async () => {
-    configureLiveMedia({ ...fakes(), capabilities: () => ({ host: { label: "Browser" }, dictation: { available: true, engine: "fish-audio", onDevice: false } }) as DesktopCapabilities });
+  it("from a web browser, starts a web call", async () => {
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(JSON.parse(String(request.mock.calls[0][1].body)).client).toBe("web");
   });
@@ -157,11 +142,7 @@ describe("live call media", () => {
     expect(liveMedia().notice).toBe("Another Live call is running in a web browser. Hang up there first.");
   });
 
-  it.each([
-    ["the desktop app's own window", { available: true, engine: "apple-speech", onDevice: true }],
-    ["a web browser on another machine", { reasonCode: "desktop-app-required" }],
-  ] as const)("in %s, says a desktop app's call is running in the desktop app", async (_where, dictation) => {
-    configureLiveMedia({ ...fakes(), capabilities: windowIs(dictation) });
+  it("in a web browser on another machine, says a desktop app's call is running in the desktop app", async () => {
     request.mockRejectedValueOnce(new ApiError("A Live call is already running.", 409, { activeCall: { ...call, callId: "c0", client: "desktop", status: "live" } }));
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia().notice).toBe("Another Live call is running in the desktop app. Hang up there first.");
@@ -755,81 +736,38 @@ describe("waiting for a Live call's audio to connect", () => {
 });
 
 describe("a blocked microphone", () => {
-  const APP_REFUSED = "The app didn't let this page use the microphone. Open it in your web browser to make the Live call.";
-  const COMPUTER = "The microphone is blocked. Allow microphone access for this app in your computer's privacy settings, then try again.";
   const BROWSER = "The microphone is blocked. Allow it for this site in your browser, then try again.";
-  const blockedIn = (
-    dictation: Partial<DesktopCapabilities["dictation"]>,
-    { reason = "NotAllowedError", pageMic }: { reason?: string; pageMic?: "allowed" | "refused" } = {},
-  ) => configureLiveMedia({
+  const blockedIn = (reason = "NotAllowedError") => configureLiveMedia({
     getUserMedia: async () => { throw new DOMException("denied", reason); },
     createPeer: () => peer as unknown as RTCPeerConnection,
     request: request as never,
     iceTimeoutMs: 50,
-    capabilities: windowIs(dictation),
-    pageMicrophone: async () => pageMic,
   });
 
-  it("refused by this app on a server's page, sends the call to the web browser", async () => {
-    blockedIn({ reasonCode: "remote-server" }, { pageMic: "refused" });
-    await startLiveCall({ botId: "b1", threadId: "t1" });
-    expect(liveMedia()).toMatchObject({ phase: "failed", notice: APP_REFUSED, action: "open-in-browser" });
-  });
-
-  it("on a server's page in an older desktop app that does not say, sends the call to the web browser", async () => {
-    blockedIn({ reasonCode: "remote-server" });
-    await startLiveCall({ botId: "b1", threadId: "t1" });
-    expect(liveMedia()).toMatchObject({ phase: "failed", notice: APP_REFUSED, action: "open-in-browser" });
-  });
-
-  it("on a plain-http server's page, which has no microphone at all, offers no web browser", async () => {
-    const pageMicrophone = vi.fn(async () => "refused" as const);
+  it("on a plain-http server's page, which has no microphone at all, offers no action", async () => {
     configureLiveMedia({
       createPeer: () => peer as unknown as RTCPeerConnection,
       request: request as never,
-      capabilities: () => ({ dictation: { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } }) as DesktopCapabilities,
-      pageMicrophone,
     });
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: "Live calls need a microphone, and this window can't use one. Open DmzBot at a secure https address to make the call.", action: null });
     expect(liveMedia().notice).not.toMatch(/browser/i);
-    expect(pageMicrophone).not.toHaveBeenCalled();
-  });
-
-  it("allowed by this app on the person's Cloud, points at the computer's settings, then Try again", async () => {
-    blockedIn({ reasonCode: "remote-server" }, { pageMic: "allowed" });
-    await startLiveCall({ botId: "b1", threadId: "t1" });
-    expect(liveMedia()).toMatchObject({ phase: "failed", notice: COMPUTER, action: "retry" });
   });
 
   it("in a web browser, points at the site's microphone permission, then Try again", async () => {
-    blockedIn({ reasonCode: "desktop-app-required" });
+    blockedIn();
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: BROWSER, action: "retry" });
   });
 
-  it.each([
-    ["the Mac app", { available: true, engine: "apple-speech", onDevice: true }, "allowed"],
-    ["the Windows app", { reasonCode: "unsupported-platform" }, "allowed"],
-    ["an older Mac app", { available: true, engine: "apple-speech", onDevice: true }, undefined],
-  ] as const)("in %s's own window, points at the computer's settings, then Try again", async (_where, dictation, pageMic) => {
-    blockedIn(dictation, { pageMic });
-    await startLiveCall({ botId: "b1", threadId: "t1" });
-    expect(liveMedia()).toMatchObject({ phase: "failed", notice: COMPUTER, action: "retry" });
-  });
-
-  it.each([
-    ["another server's page", { reasonCode: "remote-server" }],
-    ["a web browser", { reasonCode: "desktop-app-required" }],
-    ["the Windows app", { reasonCode: "unsupported-platform" }],
-  ] as const)("with no microphone at all, in %s, asks for one, then Try again", async (_where, dictation) => {
-    blockedIn(dictation, { reason: "NotFoundError", pageMic: "refused" });
+  it("with no microphone at all, asks for one, then Try again", async () => {
+    blockedIn("NotFoundError");
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia()).toMatchObject({ phase: "failed", notice: "No microphone was found. Connect one, then try again.", action: "retry" });
   });
 
   it("Try again starts the call again", async () => {
-    blockedIn({ reasonCode: "desktop-app-required" });
+    blockedIn();
     await startLiveCall({ botId: "b1", threadId: "t1" });
     expect(liveMedia().action).toBe("retry");
     configureLiveMedia({
@@ -841,35 +779,5 @@ describe("a blocked microphone", () => {
     takeLiveCallAction();
     await vi.waitFor(() => expect(liveMedia()).toMatchObject({ phase: "starting", callId: "c1", botId: "b1", threadId: "t1", notice: null }));
     expect(request).toHaveBeenCalledWith("/api/live/session", expect.objectContaining({ method: "POST" }));
-  });
-
-  it("Open in browser opens this very page in the web browser", async () => {
-    vi.stubGlobal("location", { href: "https://dmz-u-0123456789ab.fly.dev/?bot=b1" });
-    const openInBrowser = vi.fn();
-    configureLiveMedia({
-      getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); },
-      capabilities: () => ({ dictation: { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } }) as DesktopCapabilities,
-      pageMicrophone: async () => "refused",
-      openInBrowser,
-    });
-    await startLiveCall({ botId: "b1", threadId: "t1" });
-    takeLiveCallAction();
-    expect(openInBrowser).toHaveBeenCalledExactlyOnceWith("https://dmz-u-0123456789ab.fly.dev/?bot=b1");
-    expect(request).not.toHaveBeenCalledWith("/api/live/session", expect.anything());
-  });
-
-  it("a call hung up while the app is asked about its microphone stays hung up", async () => {
-    let answer!: (pageMic: "refused") => void;
-    configureLiveMedia({
-      getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); },
-      capabilities: () => ({ dictation: { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } }) as DesktopCapabilities,
-      pageMicrophone: () => new Promise((resolve) => { answer = resolve; }),
-    });
-    const starting = startLiveCall({ botId: "b1", threadId: "t1" });
-    await vi.waitFor(() => expect(answer).toBeDefined());
-    await hangUpLiveCall();
-    answer("refused");
-    await starting;
-    expect(liveMedia()).toMatchObject({ phase: "idle", notice: null, action: null });
   });
 });

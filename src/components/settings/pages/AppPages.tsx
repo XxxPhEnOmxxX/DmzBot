@@ -13,24 +13,19 @@ import {
   ToolCallsRow, UniversalPinsRow,
 } from "../../AppSettingsRows";
 import { CustomThemesSettings } from "../../CustomThemesSettings";
-import { DiagnosticsRow } from "../../DiagnosticsRow";
 import { NotificationRows } from "../../NotificationSettingsRows";
-import { OpenAtLoginRow } from "../../OpenAtLoginRow";
 import { PinnedPanelsSettings } from "../../PinnedPanelsSettings";
-import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows, Switch } from "../../SettingsPrimitives";
+import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "../../SettingsPrimitives";
 import { SkinPicker } from "../../SkinPicker";
 import { useSkinChoice, ThemeRow } from "../../ThemeRow";
 import { resolveSkin, SKINS } from "@/lib/skins";
 import { useSettingsShell } from "../settings-shell";
-import { PlaceBadge } from "../SettingsNav";
-import { InertRow } from "../inert";
 import { AdvancedPagePart, AdvancedSection } from "../AdvancedSection";
 
 export function AppPage() {
   const { ctx } = useSettingsShell();
   const dispatch = useStoreDispatch();
   const [about, setAbout] = useState(false);
-  const desk = ctx.desktop && !ctx.client;
   return <>
     {/* Simple keeps language and notifications here, since General is an Advanced page. */}
     {!ctx.advanced && (
@@ -44,12 +39,10 @@ export function AppPage() {
     <SettingsGroup label={t("sidebar.menu.helpShort")} block="help">
       <SettingsRows>
         <SettingsLinkRow title={t("sidebar.menu.help")} external onClick={() => void openExternalLink(HELP_CENTER_URL)} />
-        {/* Simple keeps the Help card short (feedback and shortcuts are in the outer menu's Help too), with the file for support. */}
+        {/* Simple keeps the Help card short: feedback and shortcuts are in the outer menu's Help too. */}
         {ctx.advanced && <SettingsLinkRow title={t("sidebar.menu.feedback")} external onClick={() => void openExternalLink(FEEDBACK_URL)} />}
         {ctx.advanced && <SettingsLinkRow title={t("sidebar.menu.shortcuts")} onClick={() => { dispatch({ type: "toggleAppSettings", open: false }); dispatch({ type: "toggleShortcuts", open: true }); }} />}
         {ctx.advanced && !ctx.client && <ReplayTourRow />}
-        {desk && (window.ogb?.exportDiagnostics ? <DiagnosticsRow simple /> : ctx.advanced && <InertRow title={t("settings.app.diagnostics")}
-          control={<button type="button" className="ui-button" tabIndex={-1}>{t("settings.diagnostics.export")}</button>} />)}
         <div data-settings-block="about" className="contents">
           <SettingsLinkRow title={t("settings.app.about", { app: productName() })} onClick={() => setAbout(true)} />
         </div>
@@ -73,11 +66,6 @@ export function GeneralPage() {
       footnote={!ctx.client && <>{t("settings.general.awayEmails")}{" "}<button type="button" className="cursor-pointer text-accent-text hover:underline" onClick={() => go("bots", "about-you")}>{`${place.name} › ${t("settings.page.bots")}`}</button></>}>
       <SettingsRows><NotificationRows simple advanced /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>
-    {ctx.desktop && !ctx.client && (
-      <AdvancedPagePart anchor="startup"><SettingsGroup label={t("settings.general.startup")} block="startup">
-        <SettingsRows>{window.ogb?.openAtLogin ? <OpenAtLoginRow simple /> : <InertRow title={t("settings.openAtLogin.title")} control={<Switch checked={false} tabIndex={-1} aria-label={t("settings.openAtLogin.title")} />} />}</SettingsRows>
-      </SettingsGroup></AdvancedPagePart>
-    )}
   </>;
 }
 
@@ -98,7 +86,7 @@ function ThemePickerRow({ open, onToggle }: { open: boolean; onToggle: () => voi
 }
 
 export function AppearancePage() {
-  const { ctx, place, go, anchor } = useSettingsShell();
+  const { ctx, anchor } = useSettingsShell();
   const motion = useMotionPreference();
   const [themes, setThemes] = useState(anchor === "themes");
   return <>
@@ -115,7 +103,6 @@ export function AppearancePage() {
           </Select>
         </SettingRow>
         <ColorUserBubblesRow simple />
-        {!ctx.client && <SettingsLinkRow title={t("placeLook.sidebarColor")} value={place.name} badge={<PlaceBadge place={place} size={14} />} onClick={() => go("overview", "sidebar")} data={{ "data-settings-door": "sidebar-color" }} />}
       </SettingsRows>
     </SettingsGroup>
     <CustomThemesSettings />

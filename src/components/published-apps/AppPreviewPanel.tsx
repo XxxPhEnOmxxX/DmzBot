@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, RotateCw, X } from "lucide-react";
 
-import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { openExternalLink } from "@/lib/app-links";
 import { closeAppPreview, useAppPreview } from "@/lib/app-preview";
 import { t } from "@/lib/i18n";
@@ -27,7 +26,6 @@ export function AppPreviewPanel() {
 }
 
 function PreviewPanel({ url, title, loginOnly }: { url: string; title: string; loginOnly: boolean }) {
-  const { dragProps } = useCaptionChrome();
   const { panelWidth, maxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
   const [attempt, setAttempt] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -50,7 +48,7 @@ function PreviewPanel({ url, title, loginOnly }: { url: string; title: string; l
         onPointerCancel={(event) => { setDragging(false); onResizeEnd(event); }}
         className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
       />
-      <header {...dragProps} className="ml-1.5 flex items-center gap-1 py-2.5 pl-2.5 pr-3">
+      <header className="ml-1.5 flex items-center gap-1 py-2.5 pl-2.5 pr-3">
         <div className="min-w-0 flex-1">
           <h2 dir="auto" className="truncate text-[14px] font-semibold text-ink">{title}</h2>
           <p dir="ltr" className="truncate text-[12px] text-ink-secondary" title={url}>{new URL(url).host}</p>

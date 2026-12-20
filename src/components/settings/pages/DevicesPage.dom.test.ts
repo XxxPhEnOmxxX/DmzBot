@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { forgetSharedSession } from "@/lib/session-reuse";
 import { initialState, StoreContext } from "@/state/store";
-import { fullContext, resolveSettingsTarget, searchSettings } from "../settings-index";
+import { fullContext, resolveSettingsTarget } from "../settings-index";
 import { SettingsShellContext, type SettingsShell } from "../settings-shell";
 import { DevicesPage } from "./DevicesPage";
 import { overrideDeviceMap, SHOW_DEVICE_MAP } from "../../devices/DeviceMap";
@@ -20,8 +20,6 @@ const NOW = Date.now();
 
 let host: HTMLDivElement;
 let root: Root;
-let session: unknown;
-let sessions: Array<{ id: string; label: string; lastSeenAt: number } & Record<string, unknown>>;
 let requests: string[];
 let botRows: unknown[] | "forbidden";
 let config: Record<string, unknown>;
@@ -31,15 +29,11 @@ beforeEach(() => {
   setLocale("en");
   forgetSharedSession();
   requests = [];
-  session = { kind: "session", id: "s0", label: "Ada's Mac", expiresAt: 0 };
-  sessions = [];
   botRows = [];
   config = { profile: { email: "ada@example.com" }, managedPolicy: null };
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     const path = new URL(input, "http://127.0.0.1").pathname;
     requests.push(`${init?.method ?? "GET"} ${path}`);
-    if (path === "/api/auth/session") return Response.json(session);
-    if (path === "/api/auth/sessions") return Response.json({ sessions, current: null });
     if (path === "/api/computers/bots") return botRows === "forbidden" ? Response.json({ error: "admin only" }, { status: 403 }) : Response.json({ now: NOW, rows: botRows });
     if (path === "/api/config" && init?.method === "PUT") return Response.json({ notice: "GPU box is no longer used. Its desktops stay on it.", vps: { configured: false, sshAlias: "", servers: [] } });
     if (path === "/api/config") return Response.json({ membership: { authority: "local", pairingCodes: true } });
@@ -140,17 +134,11 @@ describe("the Devices page", () => {
 });
 
 
-describe("Settings sends the old phone address to its block on Devices", () => {
-  const ctx = fullContext({ advanced: false });
-  it("the old section phone opens Devices at phones, and that block is on the page", async () => {
-    expect(resolveSettingsTarget("phone", ctx)).toMatchObject({ page: "devices", anchor: "phones" });
-    await render({}, { anchor: "phones" });
-    expect($("[data-settings-block=phones]")).not.toBeNull();
-  });
-
-  it("search for phone lands on Devices at phones first", () => {
-    const [first] = searchSettings("phone", ctx, (entry) => entry.id, (page) => page.id);
-    expect(first?.entry).toMatchObject({ page: "devices", anchor: "phones" });
+describe("Settings sends the old phone address to Devices", () => {
+  it("opens the page, which has no phones block", async () => {
+    expect(resolveSettingsTarget("phone", fullContext({ advanced: false }))).toEqual({ page: "devices" });
+    await render();
+    expect($("[data-settings-block=phones], [data-settings-block=group-phones]")).toBeNull();
   });
 });
 

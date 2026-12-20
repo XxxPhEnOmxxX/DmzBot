@@ -1,10 +1,9 @@
-import { Box, Check, Cloud, Globe, Monitor, Power, Sparkles } from "lucide-react";
+import { Check, Cloud, Globe, Power, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Bot, ConfigStatus } from "@/state/store";
 import type { PlaceView } from "../../shared/place-view";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { pageOnRemoteServer } from "@/lib/local-computer";
 import type { Place } from "@/lib/place";
 import type { LocaleKey } from "@/locales";
 
@@ -13,24 +12,21 @@ export type WorksOnMode = Place | "off" | null;
 const WORKS_ON_CHOICES = [
   [null, "vm.dest.auto", "computer.dest.autoDesc", Sparkles],
   ["cloud", "place.cloud", "computer.dest.cloudDesc", Cloud],
-  ["vm", "vm.dest.vm", "computer.dest.vmDesc", Box],
-  ["local", "vm.dest.local", "computer.dest.localDesc", Monitor],
   ["browser", "vm.dest.browser", "computer.dest.browserDesc", Globe],
   ["off", "vm.dest.off", "computer.dest.offDesc", Power],
 ] as const satisfies ReadonlyArray<readonly [WorksOnMode, LocaleKey, LocaleKey, LucideIcon]>;
 
-export function worksOnChoices(capabilities: DesktopCapabilities) {
-  return WORKS_ON_CHOICES.filter(([mode]) => mode !== "local" || !pageOnRemoteServer(capabilities));
+// AccessSection still hands these the window's capabilities, which change nothing on a page a server serves.
+export function worksOnChoices(_capabilities?: DesktopCapabilities): ReadonlyArray<readonly [WorksOnMode, LocaleKey, LocaleKey, LucideIcon]> {
+  return WORKS_ON_CHOICES;
 }
 
-/** A page on a remote server can't offer the desktop's own computer, so its line says how a shared one is used instead. */
-export function worksOnHintKey(config: Pick<ConfigStatus, "cloudHome"> | null | undefined, capabilities: DesktopCapabilities): LocaleKey {
-  if (config?.cloudHome) return "computer.worksOnHintCloudHome";
-  return pageOnRemoteServer(capabilities) ? "computer.worksOnHintServer" : "computer.worksOnHint";
+export function worksOnHintKey(config: Pick<ConfigStatus, "cloudHome"> | null | undefined, _capabilities?: DesktopCapabilities): LocaleKey {
+  return config?.cloudHome ? "computer.worksOnHintCloudHome" : "computer.worksOnHint";
 }
 
-export function worksOnSelected(mode: WorksOnMode, computer: Bot["computer"], capabilities: DesktopCapabilities): boolean {
-  return mode === null ? !computer || (computer === "local" && pageOnRemoteServer(capabilities)) : computer === mode;
+export function worksOnSelected(mode: WorksOnMode, computer: Bot["computer"], _capabilities?: DesktopCapabilities): boolean {
+  return mode === null ? !computer : computer === mode;
 }
 
 export function placeManagedBy(mode: WorksOnMode, cloudBackend: Bot["cloudBackend"], policy: ConfigStatus["managedPolicy"]): string | undefined {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { useStoreSelector } from "@/state/store-select";
 import { useOnCall } from "./call";
@@ -18,7 +18,7 @@ export function useComposerDictation({ draftId, text, onText }: {
   const configNow = useRef(config);
   configNow.current = config;
   const [recording, setRecording] = useState(false);
-  const [speechError, setSpeechError] = useState<ReactNode>(null);
+  const [speechError, setSpeechError] = useState<string | null>(null);
   const draft = useRef({ id: draftId, text });
   draft.current = { id: draftId, text };
   const session = useRef({ draftId: "", base: "" });
@@ -60,17 +60,11 @@ export function useComposerDictation({ draftId, text, onText }: {
       draft.current.text = lastText;
       onText(lastText);
     });
-    const offEnd = bridge.onSpeechEnd(({ code, reason, message }) => {
+    const offEnd = bridge.onSpeechEnd(({ code, message }) => {
       if (!active || draft.current.id !== draftId) return;
       active = false;
       setRecording(false);
-      if (code === 2) {
-        setSpeechError(t("composer.dictation.macOnly"));
-      } else if (code === 1) {
-        setSpeechError(message ?? (reason === "speech-not-authorized" ? t("composer.dictation.permission")
-          : t(reason === "dictation-disabled" ? "composer.dictation.disabled"
-            : reason === "speech-language-missing" ? "composer.dictation.languageMissing" : "composer.dictation.failed")));
-      }
+      if (code === 1) setSpeechError(message ?? t("composer.dictation.failed"));
     });
     void bridge.speechStart().catch(() => {
       if (!active) return;

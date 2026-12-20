@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { vpsServerId, type BotComputerRow } from "../../shared/bot-computers";
 import { withBots } from "./device-bots";
-import { buildDevices, groupByKind, kindFromLabel, nameKey, type DeviceSources } from "./devices";
+import { buildDevices, groupByKind, type DeviceSources } from "./devices";
 import { setLocale } from "./i18n";
 
 const NOW = 1_800_000_000_000;
 const here = { name: "This computer", kind: "computer" as const, version: "0.1.180" };
-const build = (over: Partial<DeviceSources>) => buildDevices({ here, now: NOW, ...over });
+const build = (over: Partial<DeviceSources>) => buildDevices({ here, ...over });
 
 describe("the device list", () => {
   it("is this place alone when nothing else is connected", () => {
@@ -16,80 +16,6 @@ describe("the device list", () => {
     expect(buildDevices({ here: { name: "My Cloud", kind: "cloud" } })[0]).toMatchObject({ kind: "cloud", canHostComputer: false });
   });
 
-  it("joins a signed-in device and a server bots reach over SSH when they carry one name", () => {
-    const devices = build({
-      sessions: { current: null, sessions: [{ id: "s1", label: "Studio Mini", scopes: ["admin", "client"], lastSeenAt: NOW - 30_000 }] },
-      vps: [{ alias: "studio", name: "Studio mini" }],
-    });
-    expect(devices.map((device) => device.id)).toEqual(["here", "session:s1"]);
-    expect(devices[1]).toMatchObject({ status: "online", routes: ["local", "ssh"], canHostComputer: true, sources: [{ type: "session", id: "s1" }, { type: "vps", id: "studio" }] });
-  });
-
-  it("keeps two sessions with one label apart, and never joins a phone to a computer", () => {
-    const sessions = [
-      { id: "s1", label: "Chrome on Mac", scopes: ["admin"], lastSeenAt: NOW - 1_000 },
-      { id: "s2", label: "Chrome on Mac", scopes: ["admin"], lastSeenAt: NOW - 86_400_000 },
-      { id: "s3", label: "Pixel 9", scopes: ["admin"], lastSeenAt: NOW },
-    ];
-    const devices = build({ sessions: { current: null, sessions }, vps: [{ alias: "pixel", name: "Pixel 9" }] });
-    expect(devices.map((device) => device.id)).toEqual(["here", "session:s1", "session:s2", "session:s3", "vps:pixel"]);
-    expect(devices[1]).toMatchObject({ status: "online", kind: "laptop" });
-    expect(devices[2]).toMatchObject({ status: "offline" });
-    expect(devices[3]).toMatchObject({ kind: "phone" });
-  });
-
-  it("shows a copy of DmzBot's sessions as one device with one Remove", () => {
-    const installation = "mbx_" + "A".repeat(22);
-    const sessions = [
-      { id: "m1", label: "DmzBot (Chrome)", scopes: ["admin", "client"], lastSeenAt: NOW - 86_400_000, installation },
-      { id: "laptop", label: "Chrome on Mac", scopes: ["admin"], lastSeenAt: NOW },
-      { id: "m2", label: "DmzBot (Chrome)", scopes: ["admin", "client"], lastSeenAt: NOW - 1_000, installation },
-    ];
-    const devices = build({ sessions: { current: null, sessions } });
-    expect(devices.map((device) => device.id)).toEqual(["here", `dmzbot:${installation}`, "session:laptop"]);
-    expect(devices[1]).toMatchObject({ name: "DmzBot (Chrome)", status: "online", sources: [{ type: "session", id: "m1" }, { type: "session", id: "m2" }] });
-    expect(devices[1]!.actions).toEqual([{ type: "remove", source: { type: "session", id: "m1" } }]);
-  });
-
-  it("leaves out this browser, script tokens and, on a Cloud, chat-only sessions", () => {
-    const sessions = [
-      { id: "me", label: "Chrome on Mac", scopes: ["admin"], lastSeenAt: NOW },
-      { id: "cli", label: "Script", scopes: ["admin"], lastSeenAt: NOW, token: true as const },
-      { id: "mate", label: "Safari on iPhone", scopes: ["client"], lastSeenAt: NOW },
-      { id: "mine", label: "Safari on iPad", scopes: ["admin", "client"], lastSeenAt: NOW - 600_000 },
-    ];
-    const cloud = buildDevices({ here: { name: "My Cloud", kind: "cloud" }, now: NOW, sessions: { current: "me", sessions } });
-    expect(cloud.map((device) => device.id)).toEqual(["here", "session:mine"]);
-    expect(cloud[1]).toMatchObject({ route: "cloud", kind: "phone", status: "offline" });
-    const server = buildDevices({ here: { name: "box", kind: "server" }, now: NOW, sessions: { current: "me", sessions } });
-    expect(server.map((device) => device.id)).toEqual(["here", "session:mate", "session:mine"]);
-    expect(server[1]!.route).toBe("internet");
-  });
-
-  it("groups a signed-in phone by stored deviceKind when the label is only a model code", () => {
-    const handset = buildDevices({
-      here: { name: "box", kind: "server" },
-      now: NOW,
-      sessions: {
-        current: null,
-        sessions: [{ id: "handset", label: "22081212UG", deviceKind: "phone", scopes: ["client"], lastSeenAt: NOW - 6 * 60_000 }],
-      },
-    });
-    expect(groupByKind(handset)).toEqual([{ group: "phones", devices: [expect.objectContaining({ name: "22081212UG", kind: "phone", route: "internet" })] }]);
-  });
-
-  it("keeps an arbitrary computer name in Computers when deviceKind says laptop", () => {
-    const devices = buildDevices({
-      here: { name: "box", kind: "server" },
-      now: NOW,
-      sessions: {
-        current: null,
-        sessions: [{ id: "pc", label: "Office-PC", deviceKind: "laptop", scopes: ["admin"], lastSeenAt: NOW }],
-      },
-    });
-    expect(groupByKind(devices)).toEqual([{ group: "computers", devices: [expect.objectContaining({ kind: "laptop", name: "Office-PC" })] }]);
-  });
-
   it("reads servers bots reach over SSH as computers bots can use, once each", () => {
     const devices = build({ vps: [{ alias: "my-vps" }, { alias: "my-vps", name: "Again" }, { alias: "gpu", name: "GPU box" }] });
     expect(devices.map((device) => device.id)).toEqual(["here", vpsServerId("my-vps"), vpsServerId("gpu")]);
@@ -97,14 +23,8 @@ describe("the device list", () => {
     expect(devices[1]).toMatchObject({ kind: "server", route: "ssh", status: "unknown", canHostComputer: true, actions: [] });
   });
 
-  it("groups the map by what each device is, in one fixed order, this place apart", () => {
-    const devices = build({
-      sessions: { current: null, sessions: [{ id: "p", label: "Safari on iPhone", scopes: ["admin"], lastSeenAt: NOW }, { id: "c", label: "Chrome on Mac", scopes: ["admin"], lastSeenAt: NOW }] },
-      vps: [{ alias: "gpu" }],
-    });
-    expect(groupByKind(devices).map((group) => [group.group, group.devices.map((device) => device.id)])).toEqual([
-      ["phones", ["session:p"]], ["computers", ["session:c"]], ["servers", ["vps:gpu"]],
-    ]);
+  it("groups the map by what each device is, this place apart", () => {
+    expect(groupByKind(build({ vps: [{ alias: "gpu" }] })).map((group) => [group.group, group.devices.map((device) => device.id)])).toEqual([["servers", ["vps:gpu"]]]);
     expect(groupByKind(build({}))).toEqual([]);
   });
 });
@@ -141,18 +61,5 @@ describe("the bots on each device", () => {
   it("draws nothing extra when the list is empty, refused or missing", () => {
     expect(withBots(devices(), [], "computer", named)).toEqual(devices());
     expect(withBots(devices(), null, "computer", named)).toEqual(devices());
-  });
-});
-
-describe("names", () => {
-  it("compare without case, punctuation or a .local suffix", () => {
-    expect(nameKey("Ada’s MacBook-Pro.local")).toBe(nameKey("ads macbook pro".replace("ads", "adas")));
-    expect(kindFromLabel("Safari on iPhone")).toBe("phone");
-    expect(kindFromLabel("22081212UG")).toBe("phone");
-    expect(kindFromLabel("SM-S918B")).toBe("phone");
-    expect(kindFromLabel("Studio Mac mini")).toBe("desktop");
-    expect(kindFromLabel("Custom-Desktop")).toBe("desktop");
-    expect(kindFromLabel("Office-PC")).toBe("laptop");
-    expect(kindFromLabel("Chrome on Windows")).toBe("laptop");
   });
 });

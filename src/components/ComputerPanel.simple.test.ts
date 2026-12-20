@@ -17,7 +17,7 @@ const fixture = vi.hoisted(() => {
     advanced: false,
     view,
     ogb,
-    platform: "darwin" as "darwin" | "win32" | "linux",
+    platform: "other" as const,
     localComputer: {} as Record<string, unknown>,
     values: [] as unknown[],
     index: 0,
@@ -33,7 +33,7 @@ const fixture = vi.hoisted(() => {
 });
 
 // The panel's useState calls in source order, counted from `phase`; keep in step with ComputerPanel.tsx.
-const PHASE_OFFSETS = { phase: 0, resolved: 2, vmStatus: 10, error: 15 } as const;
+const PHASE_OFFSETS = { phase: 0, resolved: 2, error: 12 } as const;
 let phaseIndex = -1;
 
 vi.mock("react", async (original) => ({
@@ -75,7 +75,6 @@ vi.mock("./DesktopCapabilities", () => ({
 vi.mock("./BrowserPanel", () => ({ BrowserPanel: () => createElement("div", null, "BROWSER-PANEL") }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
-vi.mock("./LocalComputerAutoWarning", () => ({ LocalComputerAutoWarning: () => null }));
 vi.mock("./bot-settings/RoutinesSection", () => ({ RoutinesSection: () => null }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -100,7 +99,6 @@ const { ComputerFilesPane } = await import("./ComputerFilesPane");
 const { CloudBackendPicker } = await import("./CloudBackendPicker");
 const { PanelBotSettingsButton, SimplePanelHeading, SimplePanelLinks } = await import("./ComputerPanelHeading");
 const { SimpleVpsChoices } = await import("./SimpleVpsChoices");
-const { LocalComputerAutoWarning } = await import("./LocalComputerAutoWarning");
 const { KeyRow } = await import("./keys/KeyRow");
 const { askComputerPanelView } = await import("@/lib/computer-panel-focus");
 
@@ -191,8 +189,7 @@ const grid = (rendered: ReturnType<typeof render>) => {
 beforeEach(() => {
   fixture.advanced = false;
   fixture.view.current = "computer";
-  fixture.platform = "darwin";
-  fixture.localComputer = { available: true, support: "supported", enabled: true, status: "ready" };
+  fixture.localComputer = { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "desktop-app-required" };
   fixture.values = [];
   fixture.index = 0;
   fixture.own = 0;
@@ -313,7 +310,7 @@ describe("Computer panel tabs", () => {
     expect(rendered.html).toContain("notes.md");
     expect(rendered.html).toContain("report.md");
     expect(rendered.html).not.toContain("old.txt");
-    expect(rendered.html).toContain("~/work");
+    expect(rendered.html).toContain("/Users/me/work");
     expect(rendered.html).toContain("Scout&#x27;s private folder");
   });
 
@@ -330,7 +327,7 @@ describe("Computer panel tabs", () => {
       ],
     }));
     expect(rendered.html).toContain('title="/Users/me/original-project"');
-    expect(rendered.html).toContain("~/original-project");
+    expect(rendered.html).toContain("/Users/me/original-project");
     expect(rendered.html).not.toContain("/workspace/new-project");
     expect(rendered.html).not.toContain("/workspace/other-project");
     expect(rendered.html).toContain("Change default");
@@ -342,7 +339,7 @@ describe("Computer panel tabs", () => {
       { threadId: "thread-scout", title: "Existing chat", createdAt: 1, cwd: "/Users/me/.dmzbot/task-workspaces/scout/thread-scout" },
     ] }));
     expect(rendered.html).toContain('title="/Users/me/.dmzbot/task-workspaces/scout/thread-scout"');
-    expect(rendered.html).toContain("~/.dmzbot/task-workspaces/scout/thread-scout");
+    expect(rendered.html).toContain("/Users/me/.dmzbot/task-workspaces/scout/thread-scout");
     expect(rendered.html).not.toContain("Scout&#x27;s private folder");
   });
 
@@ -361,7 +358,7 @@ describe("Computer panel tabs", () => {
     for (const tasks of [undefined, [{ threadId: "thread-scout", title: "New chat", createdAt: 1 }]]) {
       const rendered = renderOn("files", makeBot({ cwd: "/Users/me/new-project", tasks }));
       expect(rendered.html).toContain('title="/Users/me/new-project"');
-      expect(rendered.html).toContain("~/new-project");
+      expect(rendered.html).toContain("/Users/me/new-project");
       expect(rendered.html).not.toContain("This chat keeps its current folder.");
       expect(rendered.html).not.toContain("Change default");
     }
@@ -421,35 +418,22 @@ function browserSwitch(rendered: ReturnType<typeof render>) {
 }
 
 describe("Where the bot works", () => {
-  it("offers six places in a 3-column grid with plain names", () => {
+  it("offers four places in a 3-column grid with plain names", () => {
     const rendered = render(makeBot());
     const card = rendered.nodes.find((node) => node.props["data-testid"] === "where-works")!;
     expect(rendered.html).toContain("Where Scout works");
     expect(nodes(card.props.children).find((node) => node.props.role === "group")!.props.className).toContain("grid-cols-3");
-    expect(grid(rendered).map((node) => text(node.props.children))).toEqual(["Auto", "Cloud desktop", "Private desktop", "This Mac", "Browser", "Off"]);
-    expect(placeLine(rendered)).toBe("Uses the built-in browser, a private desktop on this computer, or this computer's screen, whichever the task needs.");
-  });
-
-  it("says This PC off a Mac, and never names a Local VM in Auto's line there", () => {
-    fixture.platform = "win32";
-    const rendered = render(makeBot());
-    expect(grid(rendered).map((node) => text(node.props.children))).toContain("This PC");
-    expect(placeLine(rendered)).not.toMatch(/Local VM|Boat|cloud box/i);
-  });
-
-  it("leaves This Mac out on another server's page, where this computer can never be a bot's place", () => {
-    fixture.localComputer = { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "remote-server" };
-    const rendered = render(makeBot());
-    expect(grid(rendered).map((node) => text(node.props.children))).toEqual(["Auto", "Cloud desktop", "Private desktop", "Browser", "Off"]);
+    expect(grid(rendered).map((node) => text(node.props.children))).toEqual(["Auto", "Cloud desktop", "Browser", "Off"]);
     expect(placeLine(rendered)).toBe("Uses the built-in browser, or a running private desktop when a task needs one.");
   });
 
-  it("shows a bot set to This Mac as Auto on another server's page, without changing its setting", () => {
-    fixture.localComputer = { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "remote-server" };
-    const pressed = grid(render(makeBot({ computer: "local" }))).filter((node) => node.props["aria-pressed"]).map((node) => text(node.props.children));
-    expect(pressed).toEqual(["Auto"]);
-    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "updateBot" }));
-  });
+  it.each([["local", true, "Browser"], ["vm", true, "Browser"], ["local", false, "Off"], ["vm", false, "Off"]] as const)(
+    "shows a bot saved on %s (browser on: %s) as %s, without changing its setting", (computer, browser, card) => {
+      const rendered = render(makeBot({ computer, browser }));
+      expect(grid(rendered).filter((node) => node.props["aria-pressed"]).map((node) => text(node.props.children))).toEqual([card]);
+      expect(rendered.html).not.toMatch(/DmzBot app|This Mac|This PC|Private desktop/);
+      expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "updateBot" }));
+    });
 
   it("says what Auto does on My Cloud, where it starts a cloud computer by itself", () => {
     fixture.config = { ...fixture.config, cloudHome: true };
@@ -530,8 +514,6 @@ describe("Where the bot works", () => {
     const expected = [
       { computer: null },
       { computer: "cloud" },
-      { computer: "vm" },
-      { computer: "local" },
       { computer: "browser", browser: true },
       { computer: "off" },
     ];
@@ -553,18 +535,6 @@ describe("Where the bot works", () => {
     }
   });
 
-  it("asks before letting an auto-approving bot use this Mac", () => {
-    const start = makeBot({ computer: "off", approvalMode: "auto" } as Partial<Bot>);
-    const rendered = render(start);
-    (grid(rendered).find((node) => text(node.props.children) === "This Mac")!.props.onClick as () => void)();
-    expect(fixture.dispatch).not.toHaveBeenCalled();
-    const warning = render(start).nodes.find((node) => node.type === LocalComputerAutoWarning)!;
-    expect(warning.props.open).toBe(true);
-    (warning.props.onConfirm as () => void)();
-    expect(fixture.dispatch).toHaveBeenCalledWith({
-      type: "updateBot", botId: "scout", patch: { computer: "local", acknowledgeLocalAuto: true },
-    });
-  });
 });
 
 describe("A chat pinned to a place", () => {
@@ -594,20 +564,11 @@ describe("A chat pinned to a place", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateTask", botId: "scout", threadId: "thread-scout", patch: { surface: null } });
 
     fresh();
-    expect(text(unpin(render(pinnedOn("local")))!.props.children)).toBe("Use This Mac");
+    expect(text(unpin(render(pinnedOn("local")))!.props.children)).toBe("Use Browser");
 
     fixture.advanced = true;
     fresh();
     expect(unpin(render(pinned()))).toBeUndefined();
-  });
-
-  it("saves Auto too when Use Auto stands in for This Mac on another server's page", () => {
-    fixture.localComputer = { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "remote-server" };
-    const button = unpin(render(pinnedOn("local")))!;
-    expect(text(button.props.children)).toBe("Use Auto");
-    (button.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "scout", patch: { computer: null } });
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateTask", botId: "scout", threadId: "thread-scout", patch: { surface: null } });
   });
 
   it("waits out a running turn, as the server refuses a busy chat's place change", () => {
@@ -654,13 +615,6 @@ describe("Technical controls", () => {
     expect(advanced.buttons.some((node) => text(node.props.children).startsWith("Routines"))).toBe(true);
   });
 
-  it("hides the VM settings link in Simple", () => {
-    expect(render(makeBot({ computer: "vm" })).html).not.toContain("Private desktop settings");
-    fixture.advanced = true;
-    fixture.values = [];
-    expect(render(makeBot({ computer: "vm" })).html).toContain("Private desktop settings");
-  });
-
   it("shows Take control, Full screen and Sleep under a ready cloud screen", () => {
     fixture.seed = { phase: "ready", resolved: { botId: "scout", threadId: "thread-scout", computer: "cloud", cloudBackend: "box" } };
     const simple = render(cloud());
@@ -675,26 +629,6 @@ describe("Technical controls", () => {
     expect(advanced.nodes.some((node) => node.props["data-testid"] === "computer-actions")).toBe(false);
     expect(advanced.button("Take control")).toBeDefined();
     expect(advanced.button("Full screen")).toBeUndefined();
-  });
-
-  it("hides Delete VM in Simple, keeps it in Advanced", () => {
-    fixture.seed = {
-      phase: "vm",
-      resolved: { botId: "scout", threadId: "thread-scout", computer: "vm", cloudBackend: "box" },
-      vmStatus: { mode: "per-bot", container: "running", ready: true, viewer_url: "http://127.0.0.1/viewer", target_key: `bot:${"a".repeat(64)}` },
-    };
-    const vm = () => makeBot({ computer: "vm" });
-    const simple = render(vm());
-    expect(simple.html).not.toContain("Delete this bot");
-    const row = simple.nodes.find((node) => node.props["data-testid"] === "computer-actions")!;
-    expect(actionLabels(row))
-      .toEqual(["Take control", "Full screen"]);
-
-    fixture.advanced = true;
-    fixture.values = [];
-    phaseIndex = -1;
-    const advanced = render(vm());
-    expect(advanced.buttons.some((node) => node.props.title === "Delete Scout's VM" || /Delete/.test(text(node.props.children)))).toBe(true);
   });
 
   it("turns VPS setup into one friendly line, its start button and the cloud computer choice", () => {

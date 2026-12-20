@@ -153,6 +153,13 @@ describe("the Settings window", () => {
     expect(render("appearance")).not.toContain("Window frame");
   });
 
+  it.each([false, true])("offers no Sidebar color door: the web has no colour control to lead to (advanced: %s)", (advanced) => {
+    fixture.advanced = advanced;
+    const html = render("appearance");
+    expect(html).not.toContain("Sidebar color");
+    expect(html).not.toContain('data-settings-door="sidebar-color"');
+  });
+
   it("opens an old page's link on its new page", () => {
     expect(render("decisionModel")).toMatch(/data-settings-page-open="ai"/);
     expect(render("phone")).toMatch(/data-settings-page-open="devices"/);

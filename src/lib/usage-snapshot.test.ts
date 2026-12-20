@@ -51,7 +51,7 @@ const DOCUMENTED = [
   "teams", "routines", "routines_enabled", "routines_cloud", "routines_room_goal", "routines_once", "routines_daily",
   "routines_interval", "routines_cron", "webhooks", "engines", "engine_count", "custom_endpoints", "trial_credit", "apps",
   "apps_connected", "connectors_mode", "local_vm_mode", "vps_configured", "voice", "voice_included", "decider", "decider_included",
-  "live_calls", "phones_paired", "paired_devices", "phone_paired", "members", "cloud_home",
+  "live_calls", "phones_paired", "cloud_home",
   "org_managed", "onboarded", "first_turn", "platform",
 ];
 
@@ -129,20 +129,6 @@ function hostileSources(overrides: Partial<UsageSources> = {}): UsageSources & {
     calls,
     request: async <T,>(path: string) => {
       calls.push(path);
-      if (path === "/api/auth/sessions") {
-        return {
-          current: "this-session",
-          sessions: [
-            { id: "this-session", label: HOSTILE, email: "Owner@Example.com" },
-            { id: HOSTILE, label: HOSTILE },
-            { id: "s3", label: HOSTILE, email: `${HOSTILE}@example.com` },
-            { id: "s4", label: HOSTILE, email: "owner@example.com" },
-            { id: "s5", label: HOSTILE, email: `${HOSTILE}@example.com` },
-            { id: "s6", label: `${HOSTILE}'s iPhone` },
-            null,
-          ],
-        } as T;
-      }
       if (path === "/api/computers/usage") return { cloudComputers: 3, teamComputers: 1 } as T;
       throw new Error(`unexpected ${path}`);
     },
@@ -192,7 +178,7 @@ describe("the daily usage snapshot", () => {
       webhooks: 1, engines: ["claude", "openai_compat", "other"], engine_count: 4, custom_endpoints: 1, trial_credit: "used_up",
       apps: ["gmail", "other"], apps_connected: 4, connectors_mode: "self_hosted", local_vm_mode: "per_bot", vps_configured: true,
       voice: "fish", voice_included: false, decider: "jev", decider_included: false, live_calls: true,
-      phones_paired: 2, paired_devices: 2, phone_paired: true, members: 1,
+      phones_paired: 2,
       cloud_home: false, org_managed: true, onboarded: true, first_turn: true,
       platform: "desktop",
     });
@@ -259,7 +245,7 @@ describe("the daily usage snapshot", () => {
       request: fail, connectedApps: fail, companion: { state: fail },
     }), DAY);
     const [sent] = snapshots();
-    for (const key of ["cloud_computers", "team_computers", "apps", "apps_connected", "phones_paired", "paired_devices", "phone_paired", "members"]) {
+    for (const key of ["cloud_computers", "team_computers", "apps", "apps_connected", "phones_paired"]) {
       expect(sent, key).not.toHaveProperty(key);
     }
     expect(sent).toMatchObject({ bots: 9, key_count: 9 });
@@ -295,7 +281,7 @@ describe("an opted-out install", () => {
 describe("what counts as a key, a computer source and an app", () => {
   const minimal = (config: Partial<ConfigStatus> = {}, input: Partial<UsageInput> = {}): UsageInput => ({
     config: { composio: { configured: false }, box: { configured: false }, vps: { configured: false, sshAlias: "" }, rooms: { turnTimeoutMinutes: 30 }, localVm: { mode: "shared", maxInstances: 1 }, ...config } as ConfigStatus,
-    instances: [], bots: [], groups: [], routines: [], webhooks: 0, apps: null, sessions: null, companionDevices: null,
+    instances: [], bots: [], groups: [], routines: [], webhooks: 0, apps: null, companionDevices: null,
     computers: null, platform: "browser", ...input,
   });
 

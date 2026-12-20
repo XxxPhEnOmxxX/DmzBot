@@ -22,7 +22,6 @@ const bot: Bot = {
   messages: [],
 };
 const call = { callId: "c1", botId: bot.id, threadId: bot.threadId, client: "desktop", voice: "marin", startedAt: 5, status: "connecting" } as const;
-const onServerPage = () => ({ dictation: { available: false, engine: "none", onDevice: false, reasonCode: "remote-server" } }) as DesktopCapabilities;
 const blocked = async (): Promise<MediaStream> => { throw new DOMException("denied", "NotAllowedError"); };
 const track = { enabled: true, stop: () => {} };
 const microphone = async () => ({ getTracks: () => [track], getAudioTracks: () => [track] }) as unknown as MediaStream;
@@ -57,34 +56,17 @@ afterEach(() => {
 });
 
 describe("LiveCallBar's notice button", () => {
-  it("Open in browser opens this page in the web browser", async () => {
-    const openInBrowser = vi.fn();
-    const request = vi.fn();
-    configureLiveMedia({ getUserMedia: blocked, capabilities: onServerPage, pageMicrophone: async () => "refused", openInBrowser, request: request as never });
-    await startLiveCall({ botId: bot.id, threadId: bot.threadId });
-    render();
-    const open = button("Open in browser");
-    expect(open).not.toBeNull();
-    open!.click();
-    expect(openInBrowser).toHaveBeenCalledExactlyOnceWith(location.href);
-    expect(request).not.toHaveBeenCalled();
-  });
-
   it("Try again starts the call again", async () => {
     let allowed = false;
     const request = vi.fn(async (path: string) => {
       if (path === "/api/live/session") return { call, transport: { type: "webrtc", sdp: "answer" } };
       throw new Error(`unexpected ${path}`);
     });
-    const openInBrowser = vi.fn();
     configureLiveMedia({
       getUserMedia: () => (allowed ? microphone() : blocked()),
       createPeer: peer,
       request: request as never,
       iceTimeoutMs: 50,
-      capabilities: onServerPage,
-      pageMicrophone: async () => "allowed",
-      openInBrowser,
     });
     await startLiveCall({ botId: bot.id, threadId: bot.threadId });
     render();
@@ -93,6 +75,5 @@ describe("LiveCallBar's notice button", () => {
     allowed = true;
     retry!.click();
     await vi.waitFor(() => expect(request).toHaveBeenCalledWith("/api/live/session", expect.objectContaining({ method: "POST" })));
-    expect(openInBrowser).not.toHaveBeenCalled();
   });
 });

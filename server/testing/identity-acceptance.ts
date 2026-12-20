@@ -132,7 +132,7 @@ async function main(): Promise<number> {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     step("the lock is mailed to the member", mailbox.sent.some((one) => one.to === "member@example.test" && /unlock|desbloque|locked|bloque/i.test(one.data)));
 
-    const bare = await Promise.all(["/api/bots", "/api/config", "/api/identity/people", "/api/auth/sessions"].map((path) => call("GET", path)));
+    const bare = await Promise.all(["/api/bots", "/api/config", "/api/identity/people"].map((path) => call("GET", path)));
     step("a request without a session gets 401 on routes outside the public list", bare.every((answer) => answer.status === 401), bare.map((answer) => answer.status).join(","));
 
     const verified = cli("identity", "audit", "verify");

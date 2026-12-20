@@ -5,7 +5,6 @@ import { deviceGroup, groupByKind, type Device, type DeviceAction, type DeviceGr
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { useDevices } from "@/lib/use-devices";
-import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
 import { Segmented } from "../../bot-panel/rows";
 import { withinPage } from "../../devices/page-input";
@@ -25,8 +24,7 @@ export function DevicesPage() {
   const config = useStoreSelector((state) => state.config);
   // A server in server mode has no lent computers or Cloud phones: the page offers none and asks none of them.
   const server = ctx.identity === true;
-  const { devices, loaded, refresh } = useDevices({ client: ctx.client, name: place.name, kind: place.kind,
-    serverSessions: server ? ctx.can("server.manage") : undefined });
+  const { devices, loaded, refresh } = useDevices({ client: ctx.client, name: place.name, kind: place.kind });
   const [view, setView] = useState<DevicesView>(() => (anchor === "map" ? "map" : "list"));
   const [open, setOpen] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -41,7 +39,7 @@ export function DevicesPage() {
     lastAnchor.current = anchor;
     if (!anchor) return;
     if (anchor === "map") setView("map");
-    else if (anchor === "phones" || anchor === "office-network" || sshAliasOfAnchor(anchor)) setView("list");
+    else if (anchor === "office-network" || sshAliasOfAnchor(anchor)) setView("list");
   }, [anchor]);
 
   const openRow = (id: string) => {
@@ -72,8 +70,7 @@ export function DevicesPage() {
   const needing = groups.flatMap((entry) => entry.devices.filter(needsPerson));
   const signalPlace = devicesPlaceKey(place);
   const needsYou = needing.length > 0;
-  const phoneConnected = devices.some((device) => device.kind === "phone" && device.status === "online");
-  useEffect(() => { if (loaded) setDevicesSignal({ place: signalPlace, needsYou, phoneConnected }); }, [loaded, signalPlace, needsYou, phoneConnected]);
+  useEffect(() => { if (loaded) setDevicesSignal({ place: signalPlace, needsYou }); }, [loaded, signalPlace, needsYou]);
 
   const act = async (device: Device, action: DeviceAction) => {
     setFailure(null);
@@ -82,12 +79,6 @@ export function DevicesPage() {
         case "copy-address": await copyText(action.address); return;
         case "copy-update": setOpen(device.id); return;
         case "manage": go(action.page, action.anchor); return;
-        case "remove": {
-          if (action.source.type === "session") await api(`/api/auth/sessions/${encodeURIComponent(action.source.id)}`, { method: "DELETE" });
-          if (open === device.id) setOpen(null);
-          setNotice({ text: t("devicesPage.removed", { name: device.name }), group: deviceGroup(device) });
-          break;
-        }
       }
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
@@ -159,8 +150,7 @@ export function DevicesPage() {
       <>
         <HereSection device={here} mark={mark} opened={opened} onAction={onAction} now={now} titled />
         {groups.filter((entry) => !server || entry.devices.length > 0 || notice?.group === entry.group).map((entry) => (
-          <GroupSection key={entry.group} group={entry.group} devices={entry.devices} opened={opened} onAction={onAction} now={now}
-            block={entry.group === "phones" ? "phones" : undefined} notice={notice?.group === entry.group ? noticeLine : undefined} />
+          <GroupSection key={entry.group} group={entry.group} devices={entry.devices} opened={opened} onAction={onAction} now={now} notice={notice?.group === entry.group ? noticeLine : undefined} />
         ))}
         <OfficeNetworkSection team={Boolean(config?.team)} />
       </>
