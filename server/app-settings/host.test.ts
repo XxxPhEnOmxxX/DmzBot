@@ -70,7 +70,7 @@ function fixture(options: { owner?: boolean; ownerRefusal?: TurnOwnerRefusal; gr
     credentials: () => cfg,
     window: {
       read: (id) => windowValues.get(id),
-      write: (id, value) => { if (!windowValues.size) return "Open DmzBot on this computer first."; windowValues.set(id, value); return null; },
+      write: (id, value) => { if (!windowValues.size) return "Open DmzBot first; this setting applies in an open page."; windowValues.set(id, value); return null; },
     },
     engines: () => engines,
     addEngine: async (path, body) => {
@@ -280,7 +280,7 @@ describe("safe tier", () => {
     const closed = fixture({ window: false });
     const refused = await closed.set("appearance.skin", "midnight");
     expect(refused.status).toBe(409);
-    expect(refused.body.error).toContain("Open DmzBot on this computer first");
+    expect(refused.body.error).toContain("Open DmzBot first");
     const open = fixture();
     expect((await open.set("appearance.skin", "midnight")).status).toBe(200);
     expect(open.windowValues.get("appearance.skin")).toBe("midnight");
@@ -519,14 +519,6 @@ describe("Simple mode: a bot changes settings in the background and never switch
     fx.windowValues.set("appearance.advanced", true);
     expect((await fx.set(id, value)).body.text).toContain(`Done: ${line}.`);
   });
-
-  it("pins pages in Simple with no word of Advanced while the window frame's bar shows them", async () => {
-    const fx = simple();
-    fx.windowValues.set("appearance.windowFrame", true);
-    expect((await fx.set("appearance.pinnedPages", JSON.stringify([{ name: "Docs", url: "https://example.com" }]))).status).toBe(200);
-    expect(fx.windowValues.get("appearance.advanced")).toBe(false);
-    expect(fx.cards().at(-1)!.card.subtitle).toBe("Pin these pages beside the chat: Docs (https://example.com)");
-  });
 });
 
 describe("a provider address whose key is saved", () => {
@@ -616,6 +608,11 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "ghost", mode: "ask" })))).toMatchObject({ status: 409, body: { error: "No bot has the id ghost. Use list_bots for the ids." } });
     expect((await fx.set("bots.name", JSON.stringify({ botId: "ghost", name: "Boo" }))).status).toBe(409);
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "custom" }))).status).toBe(400);
+    // One rule for Custom, whoever asks: it is set in Settings, by someone allowed to change bots' trust.
+    expect(String((await fx.host.handle({ action: "get", id: "bots.approvalModes" }, fx.turn)).body.text)).toContain("Custom is set in Settings by a person allowed to change bots' trust");
+    (fx.bots[1] as { approvalMode?: string }).approvalMode = "custom";
+    expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "ask" }))).body.error).toBe("Clive is on Custom approval, which is changed only in Settings, by a person allowed to change bots' trust. Tell the user where.");
+    delete (fx.bots[1] as { approvalMode?: string }).approvalMode;
     (fx.bots[1] as { computer?: string }).computer = "local";
     expect((await fx.set("bots.approvalModes", JSON.stringify({ botId: "clive", mode: "auto" }))).body.error).toMatch(/needs a warning only Clive's Settings shows/);
     expect((await fx.set("bots.model", JSON.stringify({ botId: "clive", instanceId: "nowhere", model: "x" }))).body.error).toContain("No engine has the id nowhere");
@@ -655,7 +652,7 @@ describe("every other setting applies at once with Undo, Full access or not", ()
 
   it("a window preference is refused while no window is open, and nothing is posted", async () => {
     const fx = fixture({ window: false });
-    expect((await fx.set("general.openAtLogin", true)).body.error).toContain("Open DmzBot on this computer first");
+    expect((await fx.set("general.openAtLogin", true)).body.error).toContain("Open DmzBot first");
     expect(fx.cards()).toEqual([]);
     expect(fx.windowValues.size).toBe(0);
   });

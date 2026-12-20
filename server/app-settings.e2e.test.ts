@@ -263,7 +263,7 @@ it("a window preference changes only while the app window's stream is open: refu
   };
   await api("PUT", "/api/window-prefs", { values: { "appearance.skin": "daylight" } });
   await start("WINDOW-NONE", [step({ action: "set", id: "appearance.skin", value: "midnight" }, true)]);
-  expect(results(await finished("WINDOW-NONE"))).toEqual([expect.objectContaining({ isError: true, text: "Open DmzBot on this computer first; this setting lives in the app window." })]);
+  expect(results(await finished("WINDOW-NONE"))).toEqual([expect.objectContaining({ isError: true, text: "Open DmzBot first; this setting applies in an open page." })]);
 
   const window = await openWindow();
   await start("WINDOW-OPEN", [step({ action: "set", id: "appearance.skin", value: "midnight" })]);
@@ -275,7 +275,7 @@ it("a window preference changes only while the app window's stream is open: refu
     const key = `WINDOW-CLOSED-${Date.now()}`;
     await start(key, [step({ action: "set", id: "appearance.skin", value: "daylight" }, true)]);
     return results(await finished(key))[0]?.text;
-  }, { timeout: 30_000, message: "the closed window's stream is gone" }).toBe("Open DmzBot on this computer first; this setting lives in the app window.");
+  }, { timeout: 30_000, message: "the closed window's stream is gone" }).toBe("Open DmzBot first; this setting applies in an open page.");
 
   const reopened = await openWindow();
   await start("WINDOW-REOPENED", [step({ action: "set", id: "appearance.skin", value: "daylight" })]);
