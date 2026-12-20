@@ -125,9 +125,6 @@ const ROUTES: Row[] = [
   { what: "the workspace banner", method: "PUT", path: () => "/api/workspace/banner", type: "image/png", body: () => PNG, needs: ["server.manage"], loses: "profile", state: stored },
   { what: "a team to import", path: () => "/api/teams/import", body: () => json(team()), needs: ["server.manage"], loses: "profile", state: bots },
   { what: "a shared bot to import", path: () => "/api/share/import", body: () => json({ files: { "team.dmzbot.json": JSON.stringify(team()) } }), needs: ["bots.create"], loses: "profile", state: bots },
-  { what: "a skill folder", path: () => `/api/bots/${botId}/skills?from=folder`, needs: ["bots.manage"], loses: "profile",
-    body: () => json({ files: [{ path: "SKILL.md", base64: Buffer.from(`---\nname: folder-${++n}\ndescription: A fixture skill.\n---\nDo it.\n`).toString("base64"), executable: false }] }),
-    state: () => get(`/api/bots/${botId}/skills`) },
   { what: "a theme to import", path: () => "/api/themes/import", body: () => json(theme(`Imported ${++n}`)), needs: ["server.manage"], loses: "profile", state: () => get("/api/themes") },
   { what: "a saved theme", method: "PUT", path: () => `/api/themes/${themeId}`, body: () => json({ theme: theme(`Saved ${++n}`).theme }), needs: ["server.manage"], loses: "profile", state: () => get(`/api/themes/${themeId}`) },
 ];

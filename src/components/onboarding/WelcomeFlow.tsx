@@ -9,21 +9,6 @@ import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { aiReadyForChat, FirstAiScreen } from "./FirstAiScreen";
-import { localDesktopPage } from "./welcome-viewer";
-
-/** A genuine first run on this computer's own page names the person after its account, where their profile has none
- * (never on a Cloud or a remote page). The name stays theirs to change in Settings. */
-async function nameFromComputer(config: ConfigStatus | null, done: (config: ConfigStatus) => void): Promise<void> {
-  const bridge = window.ogb;
-  if (!config || config.onboarding?.completedAt || config.profile?.name?.trim() || config.cloudHome) return;
-  if (!localDesktopPage() || bridge?.remoteClient?.active) return;
-  const name = await bridge?.desktopProfile?.systemName().catch(() => null);
-  if (!name) return;
-  try {
-    done(await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ profile: { name } }), signal: AbortSignal.timeout(10_000) }));
-  } catch {
-  }
-}
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -66,10 +51,6 @@ export function WelcomeFlow({ onDone, embedded = false, hosted = false }: {
 
   // A Cloud sheet opened over the welcome never switches the window away from it (CloudAddDialog).
   useEffect(() => (embedded ? undefined : showWelcome()), [embedded]);
-  useEffect(() => {
-    if (!embedded && !hosted) void nameFromComputer(state.config, (config) => dispatch({ type: "configStatus", config }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   useEffect(() => {
     if (screen === "connect") track("onboarding_step", { step: "meet", replay: false });
   }, [screen]);

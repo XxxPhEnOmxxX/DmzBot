@@ -13,7 +13,7 @@ import { MoreMenu } from "./browser/MoreMenu";
 import { PasskeyNotice } from "./browser/PasskeyNotice";
 import { useBrowserPageSize } from "./browser/page-size";
 import { StreamSurface, type StreamSurfaceHandle, type SurfaceConnect } from "./browser/StreamSurface";
-import { BrowserViewerPill, usePaneHold } from "./viewer-pill-host";
+import { BrowserViewerPill } from "./viewer-pill-host";
 import { createBrowserControl, startsInteraction, streamTransport, type BrowserControl, type BrowserTakeStatus } from "@/lib/browser-control";
 import { resolveAddressBarInput } from "@/lib/browser-address";
 import { closeBrowserPictureInPicture, openBrowserPictureInPicture, supportsBrowserPictureInPicture, useBrowserPictureInPicture } from "@/lib/browser-pip";
@@ -22,9 +22,6 @@ import { createLiveStreamClient, type LiveResume, type LiveStreamClient } from "
 import { BROWSER_HELD_ELSEWHERE } from "../../shared/browser-held";
 import { passkeyWallAt } from "../../shared/passkey-wall";
 import { browserScope, withBrowserScope } from "@/lib/team-browser";
-import { followBounds } from "@/lib/follow-bounds";
-import { useNativeViewObscured } from "@/lib/native-view-obscured";
-import { CookieImportDialog, cookieImportAvailable, siteOfAddress } from "./browser/cookie-import";
 import { AnnotateLayer } from "./browser/AnnotateLayer";
 import { givePick, pagePickFrom, useAnnotationTarget } from "./browser/annotation-target";
 import { randomUuid } from "@/lib/random-uuid";
@@ -64,12 +61,10 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
   const stream = config?.browserEngine?.engine === "chrome" && !fallback;
   const [noDesktop, setNoDesktop] = useState(false);
   const desktopView = stream && config?.browserEngine?.desktopView === true && !noDesktop;
-  // The desktop app shows this browser natively over the page area; the stream underneath shows through any overlay.
-  const paneMode = stream && config?.browserEngine?.pane === true && Boolean(window.ogb?.browserPane);
-  // The page shows as a remote desktop or a native pane, not from the stream's pictures: the stream's tab list, which comes
-  // once the browser runs, ends the starting state rather than a first picture.
+  // The page shows as a remote desktop, not from the stream's pictures: the stream's tab list, which comes once the
+  // browser runs, ends the starting state rather than a first picture.
   const pageNotFromFrames = useRef(false);
-  pageNotFromFrames.current = desktopView || paneMode;
+  pageNotFromFrames.current = desktopView;
   const [attempt, setAttempt] = useState(0);
   const [connected, setConnected] = useState(false);
   const [control, setControl] = useState<PreviewStreamControl | null>(null);
@@ -87,7 +82,6 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
   const [kept, setKept] = useState(false);
   const [showProfiles, setShowProfiles] = useState(false);
   const [showTyping, setShowTyping] = useState(false);
-  const [showImport, setShowImport] = useState(false);
   const annotation = useAnnotationTarget(bot.id, bot.threadId);
   const [masked, setMasked] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -265,9 +259,8 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
     if (!clientRef.current?.send({ type: "pick", id, x, y, element })) answer(null);
   }), []);
   useEffect(() => { browserControl.current?.keep(kept || signInOpen); }, [kept, signInOpen]);
-  const paneHold = usePaneHold(bot.id, scopedThread ?? null, paneMode, signInOpen);
-  const takeControl = () => { if (controlRef.current?.canOperate === false) return; setKept(true); browserControl.current?.keep(true); browserControl.current?.takeControl(); paneHold.set(true); };
-  const handBack = () => { setKept(false); browserControl.current?.handBack(); paneHold.set(false); };
+  const takeControl = () => { if (controlRef.current?.canOperate === false) return; setKept(true); browserControl.current?.keep(true); browserControl.current?.takeControl(); };
+  const handBack = () => { setKept(false); browserControl.current?.handBack(); };
   const openSignInPage = () => {
     const url = signInPage.current;
     if (!url || pageNow.current === null) return;
@@ -364,50 +357,7 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
     setError("");
   }, [shown]);
   const typingReady = connected && you;
-  const obscured = useNativeViewObscured(showProfiles || showTyping || showImport, paneMode);
-  const profile = config?.browserProfiles?.find((candidate) => candidate.id === bot.browserProfile);
   const annotatable = shown && connected && !pageNotFromFrames.current && !asleep && !gone && !starting && !heldElsewhere;
-  const importable = !watchOnly && cookieImportAvailable(config) && bot.browserProfile !== "guest"
-    && !(profile?.browser === "chrome" && config?.browserEngine?.myChrome === true);
-  // A page's alert, confirm or prompt is answered in the panel's own card, under where the native pane would be.
-  const paneVisible = paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog;
-  const paneShown = useRef(paneVisible);
-  const placePane = useRef<() => void>(() => {});
-  // While the app shows the pane, the stream underneath sends no frames; it resumes as soon as the pane hides.
-  const [paneUp, setPaneUp] = useState(false);
-  const covered = paneVisible && paneUp;
-  const coveredSent = useRef(false);
-  useEffect(() => {
-    if (!stream || (!covered && !coveredSent.current)) return;
-    clientRef.current?.send({ type: "covered", covered });
-    coveredSent.current = covered;
-  }, [stream, covered, connected]);
-  paneShown.current = paneVisible;
-  useEffect(() => {
-    const bridge = window.ogb?.browserPane;
-    if (!paneMode || !bridge) return;
-    const threadId = scopedThread ?? null;
-    const profile = bot.browserProfile ?? null;
-    let placed = 0;
-    const place = () => {
-      const rect = pageArea.current?.getBoundingClientRect();
-      const bounds = rect && rect.width >= 1 && rect.height >= 1
-        ? { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) } : null;
-      const visible = paneShown.current && bounds !== null;
-      const asked = ++placed;
-      void bridge.show({ botId: bot.id, threadId, profile, bounds, visible }).then((answer) => { if (asked === placed) setPaneUp(visible && answer?.shown === true); }, () => { if (asked === placed) setPaneUp(false); });
-    };
-    placePane.current = place;
-    const stop = pageArea.current ? followBounds(pageArea.current, place) : () => {};
-    return () => {
-      placePane.current = () => {};
-      stop();
-      setPaneUp(false);
-      void bridge.show({ botId: bot.id, threadId, profile, bounds: null, visible: false }).catch(() => undefined);
-    };
-  }, [paneMode, bot.id, bot.browserProfile, scopedThread]);
-  // A pane the app makes after the panel asked (as after a server restart) is shown once its tab is listed.
-  useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, tabs]);
   const pipSupported = stream && supportsBrowserPictureInPicture();
   const passkeyWall = passkeyWallAt(nav.url);
   // A My Chrome profile stays on agent-browser even when the Chrome engine is on: one with its own Chrome address, or any
@@ -422,7 +372,7 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
     {takeStatus === "stale" && <div role="status" className="shrink-0 border-b border-hairline/30 px-3 py-1.5 text-[12px] text-accent-text">{t("browser.control.stale", { name: bot.name })}</div>}
     {passkeyWall && passkeyDismissed !== nav.url && <PasskeyNotice wall={passkeyWall} botName={bot.name} onDismiss={() => setPasskeyDismissed(nav.url)} />}
     <div ref={pageSize.ref} className="flex min-h-0 flex-1 items-center justify-center bg-inset/40">
-    <div ref={pageArea} data-browser-page {...(paneMode ? { "data-native-view-host": "" } : {})} style={pageSize.size ?? undefined} className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden ${pageSize.size ? "" : "size-full"}`}>
+    <div ref={pageArea} data-browser-page style={pageSize.size ?? undefined} className={`relative flex min-h-0 min-w-0 flex-col overflow-hidden ${pageSize.size ? "" : "size-full"}`}>
       {shown ? (
         <StreamSurface
           key={`${attempt}:${stream ? "stream" : "live"}:${bot.browserProfile ?? ""}${desktopView ? ":desktop" : ""}`}
@@ -511,20 +461,18 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
         onPip={togglePip}
         onType={() => { setMasked(false); setShowTyping(true); }}
         onSecret={() => { setMasked(true); setShowTyping(true); }}
-        {...(importable ? { onImport: () => setShowImport(true) } : {})}
         {...(annotatable ? { onAnnotate: annotation.open } : {})}
         onReconnect={reconnect}
         onRestart={restart}
       /></>}
     />
     </div>
-    {maximized && !watchOnly && <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />}
+    {maximized && !watchOnly && <BrowserViewerPill bot={bot} you={you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onCollapse={() => setMaximized(false)} />}
     <dialog ref={profilesDialog} onClose={() => setShowProfiles(false)} onClick={(e) => { if (e.target === e.currentTarget) setShowProfiles(false); }} className="m-auto w-[min(420px,calc(100%-32px))] max-h-[80vh] overflow-auto rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
       <div className="mb-4 flex items-center justify-between"><h2 className="text-[15px] font-medium">{t("browser.panel.profiles")}</h2><button className={button} aria-label={t("browser.panel.closeProfiles")} onClick={() => setShowProfiles(false)}><X size={16} /></button></div>
       {(heldElsewhere || (you && takeStatus !== "")) && <p className="mb-3 text-[12px] text-ink-secondary">{t(heldElsewhere ? "browser.profiles.heldElsewhere" : "browser.profiles.busy")}</p>}
       <BrowserProfilesManager bot={bot} disabled={heldElsewhere || takeStatus === "pending" || takeStatus === "slow"} onProfileChanged={() => { setShowProfiles(false); reconnect(); }} />
     </dialog>
-    {importable ? <CookieImportDialog open={showImport} botId={bot.id} botName={bot.name} threadId={scopedThread ?? null} site={siteOfAddress(nav.url)} onClose={() => setShowImport(false)} /> : null}
     {/* Security: a password or code typed here goes only to the page's focused field; it is never held in state, logged or shown. */}
     <dialog ref={typingDialog} onClose={() => { const field = typingDialog.current?.querySelector("input"); if (field) field.value = ""; setShowTyping(false); }} className="m-auto w-[min(420px,calc(100%-32px))] rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
       <div className="mb-3 flex items-center justify-between"><h2 className="text-[14px] font-medium">{masked ? t("browser.typeSecret.title") : t("browser.panel.typeTextTitle")}</h2><button className={button} aria-label={t("browser.panel.closeTyping")} onClick={() => setShowTyping(false)}><X size={16} /></button></div>
