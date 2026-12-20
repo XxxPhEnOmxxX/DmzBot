@@ -17,7 +17,7 @@ const grokBuild = (snapshot: InstanceInfo["snapshot"]): InstanceInfo => ({
 const signedOut = grokBuild({ state: "available", authenticated: false, version: "1.5.3" });
 const missing = grokBuild({ state: "unavailable", reason: "Grok Build's engine files are missing from this install. Reinstall DmzBot." });
 
-const desktop = { platform: "darwin", openInstallTerminal: vi.fn(async () => true), remoteClient: { active: false } };
+const desktop = { platform: "darwin", remoteClient: { active: false } };
 const pairedDesktop = { ...desktop, remoteClient: { active: true } };
 
 let host: HTMLDivElement;

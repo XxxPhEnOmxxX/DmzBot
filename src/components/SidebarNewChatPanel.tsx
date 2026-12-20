@@ -1,4 +1,4 @@
-import { isPlaceId } from "@/lib/place-chat";
+import { isPlaceId } from "../../shared/place-ids";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Plus, Users, X } from "lucide-react";
 import { openBot, type Bot } from "@/state/store";

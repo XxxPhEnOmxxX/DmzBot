@@ -1,4 +1,4 @@
-import { isPlaceId } from "@/lib/place-chat";
+import { isPlaceId } from "../../shared/place-ids";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { awakeCandidates, showBotLimit } from "@/lib/bot-limit";

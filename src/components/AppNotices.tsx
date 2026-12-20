@@ -14,7 +14,6 @@ import { promotionsEnabled } from "@/lib/feature-flags";
 import { useSimpleModePromptSeen } from "@/lib/simple-mode-prompt";
 import { welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
-import { useUpdaterState } from "@/lib/updater";
 import { activeLocale } from "@/lib/i18n";
 import { AnnouncementCard, announcementPlaceAction } from "./AnnouncementCard";
 import { NoticeToast } from "./NoticeCard";
@@ -45,7 +44,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const [toast, setToast] = useState<string | null>(null);
   const [simpleShown, setSimpleShown] = useState(false);
   const [announcementShown, setAnnouncementShown] = useState<string | null>(null);
-  const updater = useUpdaterState();
   const dmzBot = useDmzBotWelcomeDue(viewer);
   useEffect(() => {
     const org = window.ogb?.organization;
@@ -66,7 +64,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const simpleDue = SIMPLE_ONLY ? newLookDue : advancedBack || !promptSeen;
   const simpleBlocked = useOtherDialogOpen(simpleDue) || liveCall;
 
-  const waits = useStoreSelector((s) => cornerPopupWaits(s, updater, { quiet, idle: true, viewer, duringFirstChat: true }));
+  const waits = useStoreSelector((s) => cornerPopupWaits(s, { quiet, idle: true, viewer, duringFirstChat: true }));
   // Promotions never land on a new install's first chat: they wait for its first reply, and the Simple mode popup
   // also for a launch after the one whose welcome just finished. Account and billing notices keep their own rules.
   // Unknown (null) until the bots have loaded, so nothing lower in the queue flashes up before them.

@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { LocalComputerSection } from "../../src/components/LocalComputerSection";
 import { ComputerPanel } from "../../src/components/ComputerPanel";
 import { BotSettingsDialog } from "../../src/components/BotSettingsDialog";
-import { RemoteDesktopPanel } from "../../src/components/remote-desktop-panel";
 import { StoreProvider, useStore, type Bot } from "../../src/state/store";
 import { rememberComputerPanelOpen } from "../../src/lib/computer-panel-focus";
 import { applySkin, readSkin } from "../../src/lib/skins";
@@ -185,7 +184,7 @@ function Fixture() {
         {["connected", "slow", "held", "contended", "failed", "unconfigured", "corrupt", "timeout"].map((value) => <option key={value}>{value}</option>)}
       </select></label>
       <label>Panel<select aria-label="Panel" value={panel} onChange={(event) => setPanel(event.target.value)}>
-        <option value="computer">Computer</option><option value="remote">Remote desktop</option><option value="settings">VM settings</option>
+        <option value="computer">Computer</option><option value="settings">VM settings</option>
       </select></label>
       {/* Stays mounted while the panel is up, like the chat header's own button. */}
       <button onClick={(event) => {
@@ -216,7 +215,7 @@ function Fixture() {
     {state.computerOpen && fixtureBot && (panel === "computer"
       ? <ComputerPanel key={generation} bot={fixtureBot} />
       : panel === "settings" ? <div className="w-[720px] overflow-y-auto"><LocalComputerSection /></div>
-      : <RemoteDesktopPanel key={generation} bot={fixtureBot} />)}
+      : null)}
   </div>;
 }
 applySkin(readSkin());

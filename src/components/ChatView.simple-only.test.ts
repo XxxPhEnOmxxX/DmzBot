@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// The real mode with the switch to Simple as the only mode turned on, as it can be again: a paired remote client keeps
-// the controls its "advanced || remoteClient" branches gave it.
+// The real mode with the switch to Simple as the only mode turned on, as it can be again.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -65,20 +64,14 @@ describe("Simple as the only mode", () => {
     expect(readAdvancedMode()).toBe(false);
   });
 
-  it("keeps a paired remote client's chat menu and other-activity picker, which this computer's Simple chat leaves out", async () => {
+  it("leaves the chat menu and the other-activity picker out of the Simple chat", async () => {
     await draw();
     expect(head().querySelector('[data-testid="chat-more"]')).toBeNull();
     expect(document.querySelector("[data-background-activity]")).toBeNull();
-
-    window.ogb = { remoteClient: { active: true } } as NonNullable<Window["ogb"]>;
-    await draw();
-    expect(head().querySelector('[data-testid="chat-more"]')).not.toBeNull();
-    expect(document.querySelector("[data-background-activity]")).not.toBeNull();
   });
 
-  it("keeps a paired remote client's full room header", () => {
+  it("gives a normal room the calm header", () => {
     const room = { advanced: readAdvancedMode(), group: { dm: false } };
-    expect(simpleRoomHeader({ ...room, remoteClient: false })).toBe(true);
-    expect(simpleRoomHeader({ ...room, remoteClient: true })).toBe(false);
+    expect(simpleRoomHeader(room)).toBe(true);
   });
 });

@@ -3,7 +3,7 @@ import type { Bot } from "@/state/store";
 import { teamBotName, useTeamPeople } from "@/state/team-people";
 import { BotAvatar } from "./Avatar";
 import { cn } from "@/lib/cn";
-import { isPlaceId } from "@/lib/place-chat";
+import { isPlaceId } from "../../shared/place-ids";
 
 export function BotPickerList({
   bots: offered,

@@ -4,7 +4,7 @@ import { CheckCircle2, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { hiddenFromSidebar } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
-import { isPlaceId } from "@/lib/place-chat";
+import { isPlaceId } from "../../shared/place-ids";
 import { threadRowCloser } from "@/lib/room-thread-close";
 import { localizedTaskTitle } from "@/lib/task-title";
 import type { AppState, Bot, Group } from "@/state/store";
