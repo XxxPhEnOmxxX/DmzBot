@@ -1,14 +1,10 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Trash2, X } from "lucide-react";
 import type { CommandAllowRule, CommandAllowlistResponse } from "../../shared/command-allowlist";
 import { api } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
-
-// Electron collects -webkit-app-region from layout boxes and ignores z-index, so the chat header's drag strip swallows
-// clicks on top of it.
-const overlayStyle = { WebkitAppRegion: "no-drag" } as CSSProperties;
 
 /**
  * Mounted for one captured bot and thread, so switching conversations cannot redirect an in-flight save or reuse
@@ -103,12 +99,12 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose }: {
     }
   };
 
-  // Portaled so the overlay comes after every drag region and is not trapped in the composer dock (pointer-events none,
+  // Portaled so the overlay is not trapped in the composer dock (pointer-events none,
   // z-index 2).
   const overlay = (
     <div
       data-thread-overlay
-      style={overlayStyle}
+     
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
       onMouseDown={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
       onKeyDown={(event) => {
