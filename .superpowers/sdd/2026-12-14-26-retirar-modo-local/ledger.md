@@ -3612,3 +3612,26 @@ O item C (cartão `other-computers`) **saiu do 7-C4** e vai no #184 (exec-4b-par
 O bloqueio não mudou: `server/browser/egress/registry.test.ts` ("turns the fixed blocks on...") segue verde com `localNetwork: true` e `allow` gravados. Provas: guardas (comment-history, file-size-ratchet, server-locale-plugin, settings-places, analytics-docs, connected-apps-docs, verification-docs, src/locales): 55 de 56 arquivos, a única falha era o teste do `i18n` com o `localHint` antigo, corrigido no `0dd4676564`; app-settings + browser/egress 341 verdes (3 skip); verification-docs, comment-history e ratchet 8 verdes; tc 0 erros; lint limpo.
 
 **Espera o #184 (fila-163, depois do #186 e do #187):** junção; `cardNotInRoom` (`server/app-settings/cards.ts`, tirar " on the computer itself", teste antes); órfãs novas recontadas (186 depois da junção de hoje, mais as que o #184 e as `attach.*` do #187 soltarem), em commit próprio.
+
+### 7-C4, textos que o modelo lê (20/12, exec-p7c4)
+
+Junção `ed04464627` (origin/main com #184, #187 e #188; locales juntados chave a chave, 10681). Testes vermelhos em `8490caf94c` (9 casos). Caracteres contados com o nome "Kiwi" e o cartão AI sign-in.
+
+| onde | antes → depois | caracteres |
+|---|---|---|
+| `cards.ts` `cardNotInRoom` | "in DmzBot on the computer itself, or…" → "in DmzBot, or…" | trecho 36→13 |
+| `cards.ts` `cardElsewhere` | "is set in the DmzBot desktop app on the computer itself, in …" → "is set in DmzBot, in …" | 132→93 |
+| `registry-bots.ts` `allowed` | "Custom is chosen only in the desktop app" → "Custom is set in Settings by a person allowed to change bots' trust" | trecho 40→67 (**cresce**, redação da Chefe) |
+| `registry-bots.ts` recusa do Custom | "changed only in the desktop app, in Kiwi's Settings" → "changed only in Settings, by a person allowed to change bots' trust" | 110→125 (**cresce**, idem) |
+| `routes/app-settings.ts` janela fechada | → "Open DmzBot first; this setting applies in an open page." | 73→56 |
+| `routes/app-settings.ts` id não reportado | → "The open DmzBot page can't change this here." | 102→44 |
+| `appearance.universalPins` help e cartões | → "Pinned bots from every group stay at the top." / "Keep every group's pinned bots on top" / "Let the pinned list collapse" | 51→45, 38→37, 33→28 |
+| `appearance.pinnedPages` help | "…in the window frame's bar while…" → "Simple mode hides them; they show in Advanced mode." | trecho 106→51 |
+| `bots.order` help | sai " and on phones" | 55→41 |
+| registro | saem `appearance.showComputers`, `appearance.windowFrame`, `computer.lending`, `data.keepHere` | helps 61, 92, 133, 118 → 0 |
+| lugares | saem `updates`, `your-computers`, `move` (com a `note` sobre o Cloud de Team) e 4 sinônimos de `layout` | → 0 |
+| `HOW_TO_OPEN` | sai "This computer, " | 89→74 (trecho) |
+
+Espera o #189: `appearance.sidebarColor` e `general.openAtLogin` com as linhas `sidebar-color` e `startup` do índice (tirar a exceção em `web-words.test.ts` e `places.test.ts`; trocar a amostra `general.openAtLogin` em `host.test.ts`); recontagem e remoção das órfãs (com `attach.*`, `browser.cookieImport.*`, `handoff.importSignIn`, `botSettings.simple.importLogin`). Espera o #190: `githubSignIn.source.cli` e `githubSignIn.cliReason`; `server/index.ts` não foi tocado.
+
+Pendências: `hereOnly` e o ramo `elsewhere` de `settings-index.ts` ficaram sem entrada que os use (código morto, com `SettingsNav`). `src/components/SettingsModal.keys.dom.test.ts` ("lists it by name and section…") falha também na origin/main 3d0bd77f71, rodado sozinho numa cópia limpa.
