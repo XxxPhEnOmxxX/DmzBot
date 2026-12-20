@@ -422,8 +422,8 @@ Valem os das seções acima (passos 1, 2 e 3a). Acrescentam-se, com quem decidiu
 
 | Pendência | Situação na `main` medida |
 | --- | --- |
-| Aviso "Sua sessão terminou. Entre de novo." na tela de entrada, previsto no ledger para o 7-C4 | **não feito**: não há o texto no catálogo; `endedBeforeReload` só alimenta a analítica (`src/main.tsx`) |
-| `PairCommandLines` (`src/components/devices/CommandRow.tsx`) e `src/lib/pair-commands.ts` mostram `dmzbot pair`, que não existe | sem importador na tela: código morto |
+| Aviso "Sua sessão terminou. Entre de novo." na tela de entrada, aprovado em 19/12 para o 7-C4 e ausente na base medida | **feita no PR final** (`dev/2026-12-14-26-p7c7-sobras`) |
+| `PairCommandLines` e `src/lib/pair-commands.ts`, que mostravam `dmzbot pair` e não tinham importador na tela | **feita no PR final** (`dev/2026-12-14-26-p7c7-sobras`) |
 | `service install --sentinel` em `docs/sentinel.md:132` | aberta |
 | Comentários e nomes de teste que falam em "local mode" em `server/` e `src/`, e o estado `local` de `IdentityState` (`src/identity/use-identity.ts`) com os ramos que o leem | aberta; não são critério de aceite. Quantos ramos seguem alcançáveis: NÃO CONFERIDO |
 | `/api/seats` sem consumidor na interface | aberta |
