@@ -259,9 +259,7 @@ describe("AccessSection Works on", () => {
     renderToStaticMarkup(createElement(StoreProvider, null, createElement(Picker)));
     const grid = nodes(rendered).find((node) => (node.type as { name?: string }).name === "WorksOnGrid")!;
     const options = grid.props.options as Array<{ mode: string | null; disabled: boolean; view: { line: string } }>;
-    const local = options.find((option) => option.mode === "local")!;
-    expect(local.disabled).toBe(true);
-    expect(renderToStaticMarkup(grid).replaceAll("&#x27;", "'")).toContain(local.view.line);
+    expect(options.map((option) => option.mode)).toEqual([null, "cloud", "browser", "off"]);
 
     const select = grid.props.onSelect as (mode: string | null) => void;
     select("browser");
@@ -273,7 +271,6 @@ describe("AccessSection Works on", () => {
     fixture.permissions = ["providers.manage", "bots.trust", "bots.manage", "server.manage", "usage.manage"];
     fixture.config = { box: { configured: true } } as Partial<ConfigStatus>;
     fixture.instances = [{ instanceId: "local", capabilities: { computerMcp: true } }];
-    fixture.capabilities.host = { homeDir: undefined, platform: "darwin" };
     let tree!: ReturnType<typeof AccessSection>;
     function Capture() { tree = AccessSection({ bot, derived: makeDerived() }); return tree; }
     const bot = makeBot({ name: "", toolScope: { deny: ["mcp:computer:*"] } } as Partial<Bot>);
@@ -286,21 +283,23 @@ describe("AccessSection Works on", () => {
     const options = grid.props.options as Array<{ mode: string | null; disabled: boolean; note?: string }>;
     const of = (mode: string) => options.find((option) => option.mode === mode)!;
     expect(of("cloud")).toMatchObject({ disabled: false, note: "What New bot can use doesn't include a desktop." });
-    expect(of("local").disabled).toBe(false);
-    expect(of("local").note).toBeTruthy();
     const html = renderToStaticMarkup(grid).replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
     expect(html).toContain(of("cloud").note);
-    expect(html).toContain(of("local").note);
   });
 
 
-  it("leaves This computer out of a bot not made yet on another server's page, and shows Auto in its place", () => {
-    fixture.capabilities.localComputer = { available: false, reasonCode: "remote-server" };
-    let tree!: ReturnType<typeof AccessSection>;
-    function Capture() { tree = AccessSection({ bot: makeBot({ computer: "local" }), derived: makeDerived() }); return tree; }
+  it.each([
+    ["local", true, "Browser"],
+    ["vm", true, "Browser"],
+    ["local", false, "Off"],
+    ["vm", false, "Off"],
+  ] as const)("marks the card a bot not made yet saved on %s works as (browser on: %s): %s", (computer, browser, card) => {
+    fixture.config = { features: { browser } } as Partial<ConfigStatus>;
+    function Capture() { return AccessSection({ bot: makeBot({ computer }), derived: makeDerived() }); }
     const html = renderToStaticMarkup(createElement(StoreProvider, null, createElement(BotEditorContext.Provider, { value: { request: api, draft: true } }, createElement(Capture))));
-    expect(html).not.toContain("This computer");
-    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>(?:(?!<\/button>).)*?Auto/);
+    const pressed = [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>(.*?)<\/button>/g)].map((match) => match[1]);
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]).toContain(`<span>${card}</span>`);
   });
 
   it("hides the Boat or VPS choice on My Cloud, whose cloud computers are the plan's", () => {
