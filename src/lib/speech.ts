@@ -2,7 +2,7 @@ import { DEEPSEEK_RECORDING_MAX_MS } from "../../shared/deepseek-voice";
 import { keyEntry, savedState, type KeyId } from "@/components/keys/key-catalog";
 import type { LocaleKey } from "@/locales";
 import type { ConfigStatus } from "@/state/store";
-import { desktopCapabilitiesNow } from "./desktop";
+import { browserCapabilities } from "./browser-capabilities";
 import { fishSpeech, type SpeechBridge } from "./fish-speech";
 
 /** Quiet after speech that ends the person's turn in a call, through the Mac's helper or Fish Audio alike: long enough
@@ -44,10 +44,10 @@ function serverHears(capabilities: DesktopCapabilities, config: ConfigStatus | n
 /** The speech bridge this computer listens through: the page's own recorder (heard by the harness through DeepSeek,
  * Fish Audio or ElevenLabs), or none. */
 export function speechBridge(config: ConfigStatus | null | undefined): SpeechBridge | undefined {
-  const capabilities = desktopCapabilitiesNow();
-  if (capabilities.dictation.available && scribeChosen(config)) return fishSpeech;
-  if (capabilities.dictation.available && deepseekHears(config)) return deepseekSpeech;
-  return capabilities.dictation.available && pageRecords(capabilities, config) ? fishSpeech : undefined;
+  if (!browserCapabilities().dictation.available) return undefined;
+  if (scribeChosen(config)) return fishSpeech;
+  if (deepseekHears(config)) return deepseekSpeech;
+  return fishSpeech;
 }
 
 /** The page's recorder hears a clip only at its end, so stopping the mic must finish it. */
