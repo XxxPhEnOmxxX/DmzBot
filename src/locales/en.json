@@ -6973,7 +6973,6 @@
   "chat.emailDraft.edit": "Edit",
   "chat.emailDraft.openInGmail": "Open in Gmail",
   "chat.emailDraft.sending": "Sending…",
-  "chat.settingsCard.elsewhereDevices": "This is set on the computer itself: open DmzBot there, then Settings → Devices → Private network → Let my other computers connect.",
   "chat.helperSuggestion.about": "A helper key lets a small model sort your mail without using your main AI. Jev (typesafe.ai) and Cloudflare Workers AI both offer one.",
   "chat.helperSuggestion.addKey": "Add key",
   "chat.helperSuggestion.notNow": "Not now",

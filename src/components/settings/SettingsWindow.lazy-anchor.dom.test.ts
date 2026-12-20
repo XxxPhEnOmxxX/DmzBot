@@ -31,7 +31,7 @@ const CONFIG = {
   browserProfiles: [], managedPolicy: null,
   signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true },
 };
-const ADMIN = { kind: "session", id: "s1", label: "Chrome on Mac", email: "ada@example.com", scopes: ["admin", "client"], expiresAt: 0 };
+const ADMIN = { kind: "session", id: "s1", label: "Chrome on Mac", email: "ada@example.com", expiresAt: 0 };
 
 let root: Root | null = null;
 const task = () => new Promise((resolve) => setTimeout(resolve, 0));

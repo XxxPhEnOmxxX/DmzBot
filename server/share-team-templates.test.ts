@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 const helper = { id: "bot-1", name: "Reporter", title: "Weekly reports", color: "blue" } as BotRecord;
-const ADMIN = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s1", email: "olive@acme.test" } } as unknown as RequestAuth;
+const ADMIN = { kind: "session", via: "bearer", session: { id: "s1", email: "olive@acme.test" } } as unknown as RequestAuth;
 
 function setup(options: { github?: GithubConnection; fetchTemplate?: () => Promise<never> } = {}) {
   const dataDir = scratch(), botFolder = scratch();

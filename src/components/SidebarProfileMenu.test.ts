@@ -3,10 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  connectPhoneItem,
   helpMenuItems,
-  phoneDevicesItem,
-  phoneDevicesSubtitle,
+  devicesMenuItem,
   planUsageSummary,
   profileInitials,
   profileMenuItems,
@@ -22,7 +20,6 @@ import {
 } from "./SidebarProfileMenu";
 import { DOCS_URL, FEEDBACK_URL, HELP_CENTER_URL, platformLabel } from "@/lib/app-links";
 import { profileForSession } from "@/lib/session";
-import { PhoneAppDialog, type PhoneAppConnect } from "./PhoneAppDialog";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 import { InitialsAvatar } from "./Avatar";
 
@@ -56,6 +53,7 @@ describe("the sidebar profile for a signed-in visitor", () => {
     const visible = profileForSession(
       { name: "Owner", email: "owner@example.test", avatarUrl: "/owner.png" },
       null,
+      true,
     );
     expect(profileLabel(visible)).toBe("You");
     expect(profileInitials(visible)).toBe("?");
@@ -65,7 +63,8 @@ describe("the sidebar profile for a signed-in visitor", () => {
   it("shows the verified email and initials without the configured owner's name or avatar", () => {
     const visible = profileForSession(
       { name: "Owner", email: "owner@example.test", avatarUrl: "/owner.png" },
-      { kind: "session", id: "s", label: "Ada's iPad", email: "ada@example.test", scopes: ["client"], expiresAt: 1 },
+      { kind: "session", id: "s", label: "Ada's iPad", email: "ada@example.test", expiresAt: 1 },
+      false,
     );
     expect(profileLabel(visible)).toBe("ada@example.test");
     expect(profileInitials(visible)).toBe("A");
@@ -126,84 +125,29 @@ describe("outward links", () => {
 });
 
 describe("the Devices row", () => {
-  const sub = (state: Parameters<typeof phoneDevicesSubtitle>[0], place = "This computer") => phoneDevicesSubtitle(state, place);
-
-  it("names the place the phone joins, and how it is doing there", () => {
-    expect(sub({ kind: "none" })).toBe("Not set up on This computer");
-    expect(sub({ kind: "checking" }, "My Cloud")).toBe("Not set up on My Cloud");
-    expect(sub({ kind: "paired", count: 2, connected: false })).toBe("2 paired with This computer");
-    expect(sub({ kind: "attention", count: 1 })).toBe("Needs attention on This computer");
-  });
-
-  it("says each blocked state in a few words", () => {
-    expect(sub({ kind: "managed", organization: "Acme" }, "Acme team")).toBe("Managed by Acme");
-    expect(sub({ kind: "chat-only" }, "studio.example.com")).toBe("Chat and approvals only");
-    expect(sub({ kind: "portal" }, "studio.example.com")).toBe("Signed in through your organization");
-  });
-
-  it("is one row, dotted green while a phone is connected, that opens Devices", () => {
+  it("is one plain row with the page's own icon, that opens Devices", () => {
     const open = vi.fn();
-    const row = phoneDevicesItem({ kind: "paired", count: 1, connected: true }, "This computer", open);
+    const row = devicesMenuItem(open);
     expect([row.key, row.label]).toEqual(["phone-devices", "Devices"]);
-    expect(row.trailing).toBeTruthy();
-    expect(phoneDevicesItem({ kind: "none" }, "This computer", open).trailing).toBeUndefined();
+    expect(row.subtitle).toBeUndefined();
+    expect(row.trailing).toBeUndefined();
+    expect(renderToStaticMarkup(createElement("div", null, row.icon))).toContain("lucide-network");
     row.onSelect();
     expect(open).toHaveBeenCalledOnce();
-  });
-
-  it("offers Connect your phone wherever a phone can pair, and not where it can't", () => {
-    const open = vi.fn();
-    const row = connectPhoneItem({ kind: "paired", count: 12, connected: true }, open)!;
-    expect([row.key, row.label]).toEqual(["connect-phone", "Connect your phone"]);
-    row.onSelect();
-    expect(open).toHaveBeenCalledOnce();
-    expect(connectPhoneItem({ kind: "none" }, open)).not.toBeNull();
-    for (const kind of ["chat-only", "portal"] as const) expect(connectPhoneItem({ kind }, open)).toBeNull();
-    expect(connectPhoneItem({ kind: "managed", organization: "Acme" }, open)).toBeNull();
-  });
-});
-
-describe("the Connect your phone choice", () => {
-  const render = (connect?: PhoneAppConnect[]) => {
-    vi.stubGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} });
-    try {
-      return renderToStaticMarkup(createElement(PhoneAppDialog, { open: true, onClose: () => {}, connect }));
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  };
-  const to = (key: string, subtitle: string): PhoneAppConnect => ({ key, subtitle, onSelect: () => {} });
-
-  it("offers only places to pair with: no store link, download or code", () => {
-    const html = render([to("cloud", "to the Cloud (always on)"), to("here", "to this computer")]);
-    expect(html).toContain("Connect your phone");
-    expect(html).toContain("to this computer");
-    expect(html).not.toMatch(/App Store|Google Play|apps\.apple\.com|play\.google\.com|\.apk|<svg|<a /);
-    expect(render([])).not.toContain("data-phone-app-connect");
-  });
-
-  it("offers every destination the menu does, in the same order", () => {
-    const html = render([to("cloud", "to the Cloud (always on)"), to("here", "to this computer")]);
-    expect(html.indexOf('data-phone-app-connect="cloud"')).toBeGreaterThan(-1);
-    expect(html.indexOf('data-phone-app-connect="cloud"')).toBeLessThan(html.indexOf('data-phone-app-connect="here"'));
-  });
-
-  it("is not drawn while closed", () => {
-    expect(renderToStaticMarkup(createElement(PhoneAppDialog, { open: false, onClose: () => {} }))).toBe("");
   });
 });
 
 describe("profileMenuItems", () => {
   const noop = () => {};
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
-    phone: { key: "phone-devices", label: "Phone & devices", onSelect: noop },
+    phone: { key: "phone-devices", label: "Devices", onSelect: noop },
     update: null,
     header: { name: "Ada Lovelace", line: "Pro · ada@example.com", avatar: null, onOpen: noop },
     onSettings: noop, onShortcuts: noop, onAbout: noop, onHelp: noop, onFeedback: noop,
     ...patch,
   });
 
-  it("starts with your account, then Phone & devices, and Settings, then Help after a divider", () => {
+  it("starts with your account, then Devices and Settings, then Help after a divider", () => {
     const items = build();
     expect(items.map((item) => item.key)).toEqual(["account", "phone-devices", "settings", "support"]);
     expect(items.filter((item) => item.separatorBefore).map((item) => item.key)).toEqual(["phone-devices", "support"]);
@@ -211,12 +155,7 @@ describe("profileMenuItems", () => {
     expect(items[0]).toMatchObject({ label: "Ada Lovelace", subtitle: "Pro · ada@example.com", large: true, chevron: true });
   });
 
-  it("puts Connect your phone right under Devices", () => {
-    expect(build({ connectPhone: { key: "connect-phone", label: "Connect your phone", onSelect: noop } }).map((item) => item.key))
-      .toEqual(["account", "phone-devices", "connect-phone", "settings", "support"]);
-  });
-
-  it("only offers what this window has: no Phone & devices for a paired client", () => {
+  it("only offers what this window has: no Devices for who has no Devices page", () => {
     expect(build({ phone: null }).map((item) => item.key)).toEqual(["account", "settings", "support"]);
   });
 
@@ -240,7 +179,7 @@ describe("profileMenuItems", () => {
 describe("Announcements in the profile menu", () => {
   const noop = () => {};
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
-    phone: { key: "phone-devices", label: "Phone & devices", onSelect: noop },
+    phone: { key: "phone-devices", label: "Devices", onSelect: noop },
     update: null,
     header: { name: "Ada", line: "Not signed in", avatar: null, onOpen: noop },
     onSettings: noop, onShortcuts: noop, onAbout: noop, onHelp: noop, onFeedback: noop,
@@ -281,7 +220,7 @@ describe("Simple mode's account menu", () => {
   const noop = () => {};
   const tools = toolMenuItems({ activeView: "routines", automationsNeedYou: true, onAutomations: noop, onTeamMap: noop });
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
-    phone: { key: "phone-devices", label: "Phone & devices", onSelect: noop },
+    phone: { key: "phone-devices", label: "Devices", onSelect: noop },
     update: { key: "update", label: "Check for updates", onSelect: noop },
     header: { name: "Ada", line: "Not signed in", avatar: null, onOpen: noop },
     simple: { tools },

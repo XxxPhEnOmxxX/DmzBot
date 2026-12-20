@@ -12,8 +12,8 @@ import { Store, type BotRecord } from "../store.ts";
 import { createOwnDmzBot } from "./own-dmzbot.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
-const session = (id: string, email: string, identityPerson = true as const) => ({ id: `s-${id}-${email}`, userId: id, email, identityPerson, scopes: ["client"] });
-const asSession = (id: string, email: string, identityPerson = true) => ({ kind: "session", session: { ...session(id, email), identityPerson }, via: "cookie", scopes: ["client"] }) as unknown as RequestAuth;
+const session = (id: string, email: string, identityPerson = true as const) => ({ id: `s-${id}-${email}`, userId: id, email, identityPerson, });
+const asSession = (id: string, email: string, identityPerson = true) => ({ kind: "session", session: { ...session(id, email), identityPerson }, via: "cookie", }) as unknown as RequestAuth;
 const dmzBots = (store: Store) => store.bots.filter((bot) => bot.defaultBot);
 
 describe("a server person's own DmzBot, made on their first request", () => {

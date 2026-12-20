@@ -28,7 +28,7 @@ function manualClock() {
 }
 
 
-const session = (email: string, extra: Partial<SessionRecord> = {}): SessionRecord => ({ id: `s-${email}`, tokenHash: "x".repeat(64), label: "", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt: Infinity,
+const session = (email: string, extra: Partial<SessionRecord> = {}): SessionRecord => ({ id: `s-${email}`, tokenHash: "x".repeat(64), label: "", createdAt: 0, lastSeenAt: 0, expiresAt: Infinity,
   email, membershipAuthority: "team", teamRole: "member", ...extra });
 
 /** A team with a bot's shared chat, Ada's private chat with it, Ada's own DmzBot, a group chat with it and one Ben may
@@ -44,7 +44,7 @@ function setup() {
   const stream = (name: string, person?: SessionRecord): PresenceStream & { name: string } => ({
     name, person, send: (_kind, json) => { sent.push({ to: name, frame: JSON.parse(json) }); return true; },
   });
-  const streams = [stream(ADA, session(ADA)), stream(BEN, session(BEN, { teamRole: "admin", scopes: ["admin", "client"] })),
+  const streams = [stream(ADA, session(ADA)), stream(BEN, session(BEN, { teamRole: "admin", })),
     stream("move-in", session("mover@acme.test", { moveIn: "b1" })), stream("server")];
   const { clock } = manualClock();
   const host = createTeamPresenceHost<PresenceStream & { name: string }>({
@@ -56,7 +56,7 @@ function setup() {
   });
   const post = async (email: string | null, body: unknown, extra: Partial<SessionRecord> = {}) => {
     const answers: Array<[number, unknown]> = [];
-    const auth: RequestAuth = email ? { kind: "session", session: session(email, extra), via: "bearer", scopes: ["client"] } as RequestAuth : { kind: "turn" };
+    const auth: RequestAuth = email ? { kind: "session", session: session(email, extra), via: "bearer", } as RequestAuth : { kind: "turn" };
     await host.routes({ req: {} as never, res: {} as never, url: new URL("http://x/api/presence/here"), path: "/api/presence/here", method: "POST", auth,
       json: ((_res: unknown, status: number, value: unknown) => { answers.push([status, value]); }) as never, readBody: (async () => body) as never });
     return answers[0];
@@ -84,7 +84,7 @@ describe("the presence host in server mode", () => {
   const BIA = { key: personKeyOf("p-bia"), id: "p-bia", name: "Bia", email: "bia@acme.test" };
   const GIL = { key: personKeyOf("p-gil"), id: "p-gil", name: "Gil", email: "gil@acme.test" };
   /** A person of identity.db: no membershipAuthority, and the account's id, not the address, is who they are. */
-  const account = (one: { id: string; email: string }): SessionRecord => ({ id: `s-${one.id}`, tokenHash: "x".repeat(64), label: "", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt: 0, userId: one.id, identityPerson: true, email: one.email });
+  const account = (one: { id: string; email: string }): SessionRecord => ({ id: `s-${one.id}`, tokenHash: "x".repeat(64), label: "", createdAt: 0, lastSeenAt: 0, expiresAt: 0, userId: one.id, identityPerson: true, email: one.email });
 
   function server(active = [ANA, BIA, GIL]) {
     const { clock, advance } = manualClock();
@@ -98,7 +98,7 @@ describe("the presence host in server mode", () => {
       visibleTo: (viewer: Viewer) => ({ thread: () => !(viewer.kind === "member" && viewer.person === GIL.key) }),
     });
     const post = async (one: { id: string; email: string }, threadId: string, tab = "t1") => {
-      const auth = { kind: "session", session: account(one), via: "cookie", scopes: ["client"] } as RequestAuth;
+      const auth = { kind: "session", session: account(one), via: "cookie", } as RequestAuth;
       const answers: unknown[] = [];
       await host.routes({ req: {} as never, res: {} as never, url: new URL("http://x/api/presence/here"), path: "/api/presence/here", method: "POST", auth,
         json: ((_res: unknown, status: number) => { answers.push(status); }) as never, readBody: (async () => ({ tab, threadId })) as never });

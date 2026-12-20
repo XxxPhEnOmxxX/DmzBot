@@ -55,7 +55,7 @@ import { isStartFreshShortcut, startFreshRefusal } from "@/lib/start-fresh";
 import { useThreadCycleKeys } from "@/components/thread-cycle";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { botUnreadCount, showBrowserUnread } from "@/lib/bot-unread";
-import { phonePairingSettingsAction, takePhonePairingRequest } from "@/lib/phone-pairing"; import { useConnectLink } from "@/lib/use-connect-link";
+import { useConnectLink } from "@/lib/use-connect-link";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useSwitchHold } from "@/hooks/use-switch-hold";
 import { usePrefetchedSwitch, useReadAhead } from "@/state/use-thread-prefetch";
@@ -74,7 +74,6 @@ import { useSessionEnded } from "@/lib/session-ended";
 import { AppPreviewPanel } from "@/components/published-apps/AppPreviewPanel";
 import { FilePreviewPanel } from "@/components/FilePreviewPanel";
 import { refreshPublishedApps } from "@/lib/own-published-apps";
-import { replaceUrl } from "@/lib/replace-url";
 import { api } from "@/state/api";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
@@ -134,12 +133,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     if (!sidebarInline && forkPanel) dispatch({ type: "closeForkPanel" });
   }, [sidebarInline, forkPanel, dispatch]);
   useRememberedSidePanel({ activeView, computerOpen, inspectorOpen, appSettingsOpen }, dispatch, { enabled: sidebarInline, inspector: true });
-  useEffect(() => {
-    const rest = takePhonePairingRequest(window.location.href);
-    if (rest === null) return;
-    replaceUrl(rest);
-    dispatch(phonePairingSettingsAction());
-  }, [dispatch]);
   useConnectLink(dispatch);
   useExternalChatLinks({ hydrated, read: store.state }, dispatch);
   usePresence({ hydrated, language: config?.language, read: store.state }, dispatch);

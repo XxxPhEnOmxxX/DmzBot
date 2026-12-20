@@ -21,8 +21,8 @@ function uploads() {
 
 const local: RequestAuth = { kind: "turn" };
 const session = (id: string): RequestAuth => ({
-  kind: "session", via: "bearer", scopes: ["admin", "client"],
-  session: { id, label: id, scopes: ["admin", "client"], createdAt: 0, lastSeenAt: 0, expiresAt: Number.MAX_SAFE_INTEGER } as unknown as SessionRecord,
+  kind: "session", via: "bearer",
+  session: { id, label: id, createdAt: 0, lastSeenAt: 0, expiresAt: Number.MAX_SAFE_INTEGER } as unknown as SessionRecord,
 });
 
 describe("who may discard an uploaded file", () => {
@@ -44,8 +44,8 @@ describe("who may discard an uploaded file", () => {
 
 describe("uploads remembered by person in server mode", () => {
   const person = (userId: string, identityPerson = true): RequestAuth => ({
-    kind: "session", via: "bearer", scopes: ["client"],
-    session: { id: `sess-${userId}`, label: userId, scopes: ["client"], userId, ...(identityPerson ? { identityPerson: true } : {}), createdAt: 0, lastSeenAt: 0, expiresAt: Number.MAX_SAFE_INTEGER } as unknown as SessionRecord,
+    kind: "session", via: "bearer",
+    session: { id: `sess-${userId}`, label: userId, userId, ...(identityPerson ? { identityPerson: true } : {}), createdAt: 0, lastSeenAt: 0, expiresAt: Number.MAX_SAFE_INTEGER } as unknown as SessionRecord,
   });
   const dir = () => { const dataDir = mkdtempSync(join(tmpdir(), "dmz-member-uploads-")); made.push(dataDir); return dataDir; };
   const serverMode = { perPerson: true };

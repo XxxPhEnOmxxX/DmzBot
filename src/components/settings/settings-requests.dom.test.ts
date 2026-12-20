@@ -19,6 +19,8 @@ class FixtureEventSource {
   send(frame: object, id?: string) { this.onmessage?.({ data: JSON.stringify(frame), lastEventId: id }); }
 }
 
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), serverGrants: () => true }));
+
 const CONFIG = {
   composio: { configured: false }, box: { configured: false }, vps: { configured: false, sshAlias: "" },
   rooms: { turnTimeoutMinutes: 10 }, localVm: { mode: "shared", maxInstances: 1 },
@@ -27,7 +29,7 @@ const CONFIG = {
   browserProfiles: [], managedPolicy: null,
   signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true },
 };
-const SESSION = { kind: "session", id: "s1", label: "Chrome on Mac", email: "ada@example.com", scopes: ["admin", "client"], expiresAt: 0 };
+const SESSION = { kind: "session", id: "s1", label: "Chrome on Mac", email: "ada@example.com", expiresAt: 0 };
 const answers: Record<string, unknown> = {
   "/api/instances": { instances: [] },
   "/api/config": CONFIG,
@@ -88,13 +90,13 @@ const close = async () => {
 };
 
 describe("opening Settings on Overview", () => {
-  it("asks for the session once, and once each for what the phone row needs", async () => {
+  it("asks for the session once, and once each for what Overview needs", async () => {
     expect(seen.config, "the store holds the config before Settings opens").not.toBeNull();
     await open();
     expect(gets("/api/auth/session")).toBe(1);
-    expect(gets("/api/auth/sessions")).toBe(1);
-    expect(gets("/api/config")).toBe(1);
-    expect(document.querySelector("[data-glance='devices']")?.textContent).toContain("Not set up");
+    expect(gets("/api/auth/sessions"), "the Devices row no longer reads the sessions").toBe(0);
+    expect(gets("/api/config"), "the config is already in the store, and no row needs it again").toBe(0);
+    expect(document.querySelector("[data-glance='devices']")?.textContent).not.toContain("Not set up");
     await close();
   });
 
@@ -104,8 +106,8 @@ describe("opening Settings on Overview", () => {
     await readSharedSessionState();
     expect(gets("/api/auth/session"), "kept for the moment").toBe(0);
     await api("/api/auth/logout", { method: "POST" });
-    answers["/api/auth/session"] = { kind: "session", id: "s2", label: "Chrome on Mac", email: "bo@example.com", scopes: ["client"], expiresAt: 0 };
-    expect(await readSharedSessionState()).toMatchObject({ id: "s2", scopes: ["client"] });
+    answers["/api/auth/session"] = { kind: "session", id: "s2", label: "Chrome on Mac", email: "bo@example.com", expiresAt: 0 };
+    expect(await readSharedSessionState()).toMatchObject({ id: "s2" });
     expect(gets("/api/auth/session")).toBe(1);
   });
 });

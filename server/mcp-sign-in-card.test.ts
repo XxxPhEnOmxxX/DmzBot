@@ -21,7 +21,7 @@ import { personKey } from "./person-key.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { createInternalMcpRoutes, type InternalMcpDeps } from "./routes/internal-mcp.ts";
 import type { RouteContext } from "./routes/table.ts";
-import type { Scope, SessionRecord } from "./identity/session-record.ts";
+import type { SessionRecord } from "./identity/session-record.ts";
 import { startFakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuth } from "./testing/fake-oauth-server.ts";
 import { startFakePostiz, type FakePostiz } from "./testing/fake-postiz.ts";
@@ -46,12 +46,12 @@ const ON_THE_MAC = { host: "127.0.0.1:8799" };
 const NOT_SIGNED_IN = "The person didn't sign in. The server stays on but signed out.";
 
 /** An admin of the installation holds connectors.manage; anyone else the everyday permissions. */
-const session = (email: string, scopes: Scope[] = ["client"]): RequestAuth => {
-  const base = testSession({ email, via: "bearer", permissions: scopes.includes("admin") ? "all" : "everyday" });
-  return { ...base, session: { id: `session-${email}`, email, scopes } as unknown as SessionRecord } as RequestAuth;
+const session = (email: string, admin = false): RequestAuth => {
+  const base = testSession({ email, via: "bearer", permissions: admin ? "all" : "everyday" });
+  return { ...base, session: { id: `session-${email}`, email } as unknown as SessionRecord } as RequestAuth;
 };
 
-const DESKTOP: RequestAuth = session("olive@acme.test", ["admin", "client"]);
+const DESKTOP: RequestAuth = session("olive@acme.test", true);
 
 const fixtures: Array<{ close(): Promise<void> }> = [];
 afterEach(async () => {
@@ -274,7 +274,7 @@ describe("the Sign in card", () => {
     const f = await setup({ origins: ["https://dmz.example.com"] });
     const { card } = await f.signIn();
     const away = { host: "dmz.example.com", origin: "https://dmz.example.com", "x-forwarded-proto": "https" };
-    const authorized = await f.authorize(card, session("olive@acme.test", ["admin", "client"]), away);
+    const authorized = await f.authorize(card, session("olive@acme.test", true), away);
     const link = new URL(authorized.body.url as string);
     expect(link.searchParams.get("redirect_uri")).toBe("https://dmz.example.com/mcp-oauth/callback");
     expect(await f.approve(link.href)).toBe(200);
@@ -284,7 +284,7 @@ describe("the Sign in card", () => {
   it("a flow that would need paste-back is refused with \"Finish this sign-in in Apps → MCP servers.\"", async () => {
     const f = await setup();
     const { card } = await f.signIn();
-    const olive = session("olive@acme.test", ["admin", "client"]);
+    const olive = session("olive@acme.test", true);
     const noVouchedOrigin = { host: "dmz.example.com", "x-forwarded-proto": "https" };
     expect(await f.authorize(card, olive, noVouchedOrigin)).toEqual({ status: 409, body: { error: "Finish this sign-in in Apps → MCP servers." } });
     expect(f.provider.counts.register, "decided before any client is registered").toBe(0);
@@ -308,7 +308,7 @@ describe("the Sign in card", () => {
     const onTheMac = new URL((await f.authorize(card)).body.url as string);
     expect(onTheMac.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\//);
     const away = { host: "dmz.example.com", origin: "https://dmz.example.com", "x-forwarded-proto": "https" };
-    const fromThePhone = new URL((await f.authorize(card, session("olive@acme.test", ["admin", "client"]), away)).body.url as string);
+    const fromThePhone = new URL((await f.authorize(card, session("olive@acme.test", true), away)).body.url as string);
     expect(fromThePhone.searchParams.get("redirect_uri")).toBe("https://dmz.example.com/mcp-oauth/callback");
     expect(f.current(card).connector).toMatchObject({ status: "authorizing" });
     expect(await f.approve(onTheMac.href).catch(() => "listener closed")).toBe("listener closed");

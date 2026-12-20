@@ -37,11 +37,11 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 /** A signed-in person of identity.db, as server mode's gate makes their session (identity/sessions.ts). */
-const signedIn = (id: string, scopes: Array<"admin" | "client"> = ["client"]): RequestAuth => ({ kind: "session", via: "cookie", scopes, session: {
-  id: `s-${id}`, tokenHash: "0".repeat(64), label: id, scopes, createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
+const signedIn = (id: string): RequestAuth => ({ kind: "session", via: "cookie", session: {
+  id: `s-${id}`, tokenHash: "0".repeat(64), label: id, createdAt: 1, lastSeenAt: 1, expiresAt: 9_000_000_000_000,
   email: `${id}@acme.test`, userId: id, identityPerson: true,
 } });
-const ada = () => signedIn("id-ada"), ben = () => signedIn("id-ben"), admin = () => signedIn("id-admin", ["admin", "client"]);
+const ada = () => signedIn("id-ada"), ben = () => signedIn("id-ben"), admin = () => signedIn("id-admin");
 
 function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-routes-"));

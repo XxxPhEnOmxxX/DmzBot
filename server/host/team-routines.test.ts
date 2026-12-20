@@ -9,7 +9,7 @@ import { createTeamRoutines, NO_SUCH_TRIGGER, type TeamRoutinesDeps } from "./te
 
 const BOB = "bob@acme.test", bob = personKey({ id: "", email: BOB });
 const OLIVE = "olive@acme.test", olive = personKey({ id: "", email: OLIVE });
-const session = (email: string) => ({ kind: "session", scopes: ["client"], session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
+const session = (email: string) => ({ kind: "session", session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
 
 function fixture(team = true, perPerson = false) {
   const starters = new Map<string, string>([["bob-chat", bob], ["bob-old-results", bob]]);

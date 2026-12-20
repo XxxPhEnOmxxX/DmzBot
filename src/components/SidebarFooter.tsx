@@ -3,11 +3,9 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
-import { useStoreDispatch } from "@/state/store-select";
 
 import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
-import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { StorageNotice } from "./StorageNotice";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
 
@@ -53,7 +51,6 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
   toolsCollapsed: boolean;
   onToggleTools?: () => void;
 }) {
-  const dispatch = useStoreDispatch();
   const automationsNeedYou = useAutomationsNeedYou();
   if (simple) return <SimpleSidebarFooter owner={owner} archived={archived} />;
   const icons = density === "icons";
@@ -64,7 +61,6 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
       {toolsOpen && <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />}
       {icons ? (
         <>
-          <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
           <div className="flex flex-col items-center justify-center gap-1">
             <SidebarProfileMenu iconOnly />
           </div>

@@ -38,7 +38,7 @@ export function createMyIdentityRoutes(
     if (route === "GET /api/auth/session") {
       const me = person(personId)!;
       return json(res, 200, {
-        kind: "session", id: sessionId, label: auth.session.label, scopes: auth.scopes, expiresAt: auth.session.expiresAt, via: auth.via,
+        kind: "session", id: sessionId, label: auth.session.label, expiresAt: auth.session.expiresAt, via: auth.via,
         environmentId, email: me.email, person: { id: me.id, email: me.email, name: me.name, profile: account.me(personId, sessionId).person.profile },
       });
     }

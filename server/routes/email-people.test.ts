@@ -22,7 +22,7 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 const session = (id: string, permissions: string[]): RequestAuth => ({
-  kind: "session", via: "cookie", scopes: ["client"],
+  kind: "session", via: "cookie",
   session: { id: `s-${id}`, userId: id, identityPerson: true, email: `${id}@acme.test` },
   principal: { permissions: new Set(permissions) },
 }) as unknown as RequestAuth;

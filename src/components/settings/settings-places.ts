@@ -9,7 +9,6 @@ const HOW_TO_OPEN = "Settings opens from the menu under the person's name at the
 const ARROW = " → ";
 const JUMPS: Record<NonNullable<SettingsIndexEntry["jump"]>, string> = {
   apps: "the Apps panel (Connect apps, at the bottom of the sidebar)",
-  automations: "Automations, in the sidebar",
   bot: "a bot's own Settings (click the bot's name at the top of its chat)",
   shortcuts: "the keyboard shortcut list (the menu under the person's name → Keyboard shortcuts)",
 };

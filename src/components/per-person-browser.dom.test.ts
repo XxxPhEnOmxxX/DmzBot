@@ -31,11 +31,6 @@ vi.mock("./browser/StreamSurface", () => ({ StreamSurface: (props: { connect: ty
 const live = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/browser-stream-v1", async (original) => ({ ...await original<typeof import("@/lib/browser-stream-v1")>(), createLiveStreamClient: live }));
 vi.mock("./SignedInSites", () => ({ SignedInSites: (props: { scope?: object }) => createElement("i", { "data-sites": JSON.stringify(props.scope ?? {}) }) }));
-vi.mock("./browser/cookie-import", async (original) => ({
-  ...await original<typeof import("./browser/cookie-import")>(),
-  cookieImportAvailable: () => true,
-  CookieImportDialog: (props: { threadId: string | null }) => createElement("i", { "data-import": String(props.threadId) }),
-}));
 
 const { LiveBrowser } = await import("./BrowserPanel");
 const { BrowserProfilesManager } = await import("./BrowserProfilesManager");
@@ -66,8 +61,9 @@ describe("the bot's browser in server mode", () => {
     expect(html).toContain(`data-sites="{&quot;threadId&quot;:&quot;${thread}&quot;}"`);
   });
 
-  it("imports a sign-in into the conversation's browser", () => {
+  it("offers Add login and no import from the person's own browser, whatever the config says", () => {
     const html = renderToStaticMarkup(createElement(BrowserLogins, { bot, browserEnabled: true, onOpenBrowser: () => {} }));
-    expect(html).toContain(`data-import="${thread}"`);
+    expect(html).toContain('data-panel-action="add-login"');
+    expect(html).not.toContain("import-login");
   });
 });

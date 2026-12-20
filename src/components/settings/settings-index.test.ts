@@ -76,17 +76,11 @@ describe("the pages", () => {
     expect(find("backups", simple)[0]).toMatchObject({ entry: { page: "transfer" }, advanced: undefined });
   });
 
-  it("finds Let my other computers connect without Advanced mode, on this computer only", () => {
-    for (const advanced of [false, true]) {
-      for (const query of ["other computers", "another computer", "tailscale", "your other", "let my other", "laptop"]) {
-        const hit = find(query, fullContext({ advanced })).find((found) => found.entry.id === "other-computers");
-        expect(hit, query).toMatchObject({ entry: { page: "devices", anchor: "network" }, elsewhere: false });
-        expect(hit!.advanced, query).toBeUndefined();
-      }
-      expect(find("tailscale", fullContext({ advanced }))[0]?.entry.id).toBe("other-computers");
-    }
-    const cloud = find("other computers", fullContext({ desktop: false, here: false, cloud: true, environments: false }));
-    expect(cloud.filter((found) => found.entry.id === "other-computers")).toEqual([]);
+  it("has no Let my other computers connect or keep-awake row: the Private network section is gone", () => {
+    const rows = SETTINGS_INDEX.map((entry) => entry.id);
+    expect(rows).not.toContain("other-computers");
+    expect(rows).not.toContain("wake-automations");
+    expect(find("tailscale", fullContext()).filter((found) => found.entry.page === "devices" && found.entry.anchor === "network")).toEqual([]);
   });
 
   it("names Devices the same on every place, phones included: there is no Phone & devices or This server page", () => {
@@ -124,7 +118,7 @@ describe("old links", () => {
     const where = (id: AppSettingsSection) => resolveSettingsTarget(id, ctx);
     expect(where("phone")).toEqual({ page: "devices", anchor: "phones" });
     expect(where("companion")).toEqual({ page: "devices", anchor: "phones" });
-    expect(where("remote")).toEqual({ page: "devices", anchor: "reach" });
+    expect(where("remote")).toEqual({ page: "devices", anchor: "phones" });
     expect(resolveSettingsTarget("remote", fullContext({ here: false, cloud: true }))).toEqual({ page: "devices", anchor: "phones" });
     expect(resolveSettingsTarget("remote", fullContext({ client: true }))).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("engines")).toEqual({ page: "ai", anchor: "providers" });
@@ -171,6 +165,10 @@ describe("search", () => {
     expect(SETTINGS_INDEX.map((entry) => entry.id).filter((id) => gone.includes(id))).toEqual([]);
     const words = new Set(SETTINGS_PAGES.flatMap((page) => page.synonyms));
     for (const word of ["add a device", "pair", "pairing", "qr", "wifi", "tailscale", "private network", "talk"]) expect(words.has(word), word).toBe(false);
+  });
+  it("keeps the phone search words but not the pairing ones", () => {
+    const paired = SETTINGS_INDEX.find((entry) => entry.id === "paired");
+    expect(paired?.synonyms).toEqual(["phones"]);
   });
   it("puts All bots on You and your bots", () => expect(first("all bots")?.page).toBe("bots"));
   it.each(["kimi", "hidden providers", "unhide"])("puts AI › Providers first for “%s”", (query) => expect(first(query)?.id).toBe("providers"));

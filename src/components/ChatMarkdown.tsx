@@ -383,7 +383,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
 // which calls shell.openExternal without main's containment check.
 function LocalFileLink({ filePath, shownPath, shownName, name, children, message }: { filePath: string; shownPath: string; shownName: string; name?: string; children?: ReactNode; message?: MessageAttachmentContext }) {
   const save = useLocalFileSave(filePath, name, message);
-  const preview = useHtmlPreview(filePath, shownName, message, shownPath, true, true);
+  const preview = useHtmlPreview(filePath, shownName, message, shownPath, true);
   if (!message) {
     return <span title={t("chat.file.legacy")} className="max-w-full min-w-0 break-all [overflow-wrap:anywhere] text-ink-secondary">{children}</span>;
   }

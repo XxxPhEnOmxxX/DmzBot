@@ -77,7 +77,6 @@ export function SettingsWindow() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [anchor, target.page, arrived]);
-  useEffect(() => window.ogb?.onOpenAppSettings?.(() => setQuery("")), []);
   useEffect(markOpened, []);
   // An edit of a profile is kept while this window is open, and no longer.
   useEffect(() => clearProfileDrafts, []);
@@ -98,7 +97,6 @@ export function SettingsWindow() {
   const openHit = (hit: SearchHit) => {
     const entry = hit.entry;
     if (entry.jump === "apps") { close(); dispatch({ type: "togglePlugins", open: true }); return; }
-    if (entry.jump === "automations") { close(); dispatch({ type: "showRoutines", view: "list" }); return; }
     if (entry.jump === "shortcuts") { close(); dispatch({ type: "toggleShortcuts", open: true }); return; }
     if (entry.jump === "bot") { close(); return; }
     if (hit.elsewhere) { computer.open?.(); return; }

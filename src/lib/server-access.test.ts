@@ -1,21 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { canPairDevices, pairingBlockedReason } from "./server-access";
+const fixture = vi.hoisted(() => ({ manages: false }));
+vi.mock("./use-permission", () => ({ serverGrants: () => fixture.manages }));
+
+const { canPairDevices } = await import("./server-access");
+
+const session = { kind: "session" as const, id: "s", label: "Her iPad", expiresAt: 1 };
+
+beforeEach(() => { fixture.manages = false; });
 
 describe("who may manage sign-in and pairing on a server", () => {
-  it("is offered to the owner on the box and to admin sessions, never to chat-only sessions", () => {
-    expect(canPairDevices({ kind: "loopback" })).toBe(true);
-    expect(canPairDevices({ kind: "loopback", trust: "service" })).toBe(false);
-    expect(canPairDevices({ kind: "session", id: "s", label: "Her iPad", scopes: ["admin", "client"], expiresAt: 1 })).toBe(true);
-    expect(canPairDevices({ kind: "session", id: "s", label: "Staff phone", scopes: ["client"], expiresAt: 1 })).toBe(false);
+  it("is offered to a signed-in person who manages the server, never to anyone else", () => {
+    fixture.manages = true;
+    expect(canPairDevices(session)).toBe(true);
+    fixture.manages = false;
+    expect(canPairDevices(session)).toBe(false);
+    fixture.manages = true;
     expect(canPairDevices({ kind: "unauthenticated", error: "pair" })).toBe(false);
     expect(canPairDevices(null)).toBe(false);
-  });
-
-  it("names a chat-only connection instead of showing nothing", () => {
-    const chatOnly = { kind: "session" as const, id: "s", label: "Mac Studio", scopes: ["client"], expiresAt: 1 };
-    expect(pairingBlockedReason(chatOnly)).toBe("chat-only");
-    expect(pairingBlockedReason({ kind: "loopback" })).toBeNull();
-    expect(pairingBlockedReason({ kind: "unauthenticated", error: "pair" })).toBeNull();
   });
 });

@@ -43,7 +43,7 @@ async function fixture(extra: Partial<ChatAppRouteDeps> = {}) {
       // A test names a paired person with x-session ("none": a caller without a session); otherwise the request is the owner's.
       const person = req.headers["x-session"];
       const auth = (person === "none" ? { kind: "turn" } : typeof person === "string"
-        ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", scopes: ["client"] }
+        ? { kind: "session", session: { id: person, email: `${person}@example.com` }, via: "bearer", }
         : ownerTestSession()) as RequestAuth;
       if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, { from: "inline routes" });
     } catch (error) {

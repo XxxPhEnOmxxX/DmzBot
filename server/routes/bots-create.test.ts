@@ -85,7 +85,7 @@ it("Ipê validates before creation and publishes the chosen identity in the firs
 describe("who makes a bot on a server", () => {
   const ANA = personKeyOf("ana"), MIA = personKeyOf("mia"), GONE = personKeyOf("gone");
   const person = (userId: string, permissions: string[]) => ({
-    kind: "session", via: "cookie", scopes: ["client"], session: { id: `s-${userId}`, userId, identityPerson: true, email: `${userId}@acme.test` }, principal: { permissions: new Set(permissions) },
+    kind: "session", via: "cookie", session: { id: `s-${userId}`, userId, identityPerson: true, email: `${userId}@acme.test` }, principal: { permissions: new Set(permissions) },
   }) as unknown as RequestAuth;
   const ana = person("ana", ["bots.create"]), mia = person("mia", ["bots.create", "bots.manage"]);
   const server = () => fixture({ serverPeople: { isActive: (key) => key === ANA || key === MIA } });
@@ -118,7 +118,7 @@ describe("who makes a bot on a server", () => {
     const bot = await fx.create({ name: "Ada" });
     expect([bot.createdBy, bot.access, bot.visibility]).toEqual([undefined, undefined, undefined]);
     expect((await fx.create({ name: "Bea", visibility: { people: ["ana@acme.test"] } })).visibility).toEqual({ people: ["ana@acme.test"] });
-    const client = { kind: "session", via: "cookie", scopes: ["client"], session: { id: "s1", email: "ana@acme.test" } } as unknown as RequestAuth;
+    const client = { kind: "session", via: "cookie", session: { id: "s1", email: "ana@acme.test" } } as unknown as RequestAuth;
     expect((await fx.post({ name: "Cy" }, client)).status).toBe(403);
   });
 });

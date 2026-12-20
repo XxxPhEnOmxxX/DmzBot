@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { SENSITIVE_ACTIONS, blockedAfterRecovery } from "./sensitive-actions.ts";
-import { scopesForPermissions, PERMISSIONS } from "./permissions.ts";
 import { codeRequestSchema, createTokenRequestSchema, inviteRequestSchema, personPatchSchema, policyPatchSchema, roleSchema, signInRequestSchema } from "./types.ts";
 
 describe("identity contracts", () => {
-  it("knows the three factory kinds and gives the admin scope to all the permissions only", () => {
+  it("knows the three factory kinds", () => {
     expect(roleSchema.options).toEqual(["owner", "admin", "member"]);
-    expect(scopesForPermissions(new Set(PERMISSIONS))).toEqual(["admin", "client"]);
-    expect(scopesForPermissions(new Set(PERMISSIONS.slice(5)))).toEqual(["client"]);
   });
 
   it("never invites or changes someone into the owner", () => {

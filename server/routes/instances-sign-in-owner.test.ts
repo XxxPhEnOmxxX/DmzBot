@@ -24,7 +24,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-const sessionAuth = (id: string) => ({ kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id, scopes: ["admin", "client"] } }) as unknown as RequestAuth;
+const sessionAuth = (id: string) => ({ kind: "session", via: "cookie", session: { id, } }) as unknown as RequestAuth;
 
 async function serve() {
   const fake = makeFakeDriver();

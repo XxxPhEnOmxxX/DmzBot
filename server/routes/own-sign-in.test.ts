@@ -13,7 +13,7 @@ import { PASS } from "./table.ts";
 import type { RouteContext } from "./pass.ts";
 
 let root = "", home = "";
-const member = { kind: "session", via: "cookie", scopes: ["client"], session: { id: "sess-bob", email: "bob@example.com", scopes: ["client"] } } as unknown as RequestAuth;
+const member = { kind: "session", via: "cookie", session: { id: "sess-bob", email: "bob@example.com", } } as unknown as RequestAuth;
 const bob = personKey({ id: "", email: "bob@example.com" });
 
 function ctx(method: string, path: string, auth: RequestAuth = member, body: unknown = {}) {

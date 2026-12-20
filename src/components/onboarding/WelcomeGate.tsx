@@ -6,7 +6,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 import { SharedWorkspaceHint } from "./SharedWorkspaceHint";
 import { WelcomeFlow } from "./WelcomeFlow";
 
-export { localDesktopPage, useWelcomeViewer } from "./welcome-viewer";
+export { useWelcomeViewer } from "./welcome-viewer";
 
 export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
   const state = useStoreSelector((s) => ({
