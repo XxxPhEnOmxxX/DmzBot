@@ -16,10 +16,9 @@ You'll get a response as soon as possible, normally within a few days.
   public mutations require a paired session (the desktop app was retired by change 2026-12-14-26, step 6);
   built-in agent integrations use narrower per-turn capabilities. Anything that makes it reachable
   from off-machine without a paired session, lets one bot reuse another turn's capability, or lets
-  a local *unprivileged other user* drive it is a vulnerability. On a hosted or shared workspace
-  (service loopback trust, see `docs/self-hosting.md`) a session-less loopback caller — which
-  includes every bot's shell — may use only the routes in `SERVICE_ALLOW`
-  (`server/request-auth.ts`); reaching an admin route or approving a card that way is a
+  a local *unprivileged other user* drive it is a vulnerability. A session-less caller on
+  loopback — which includes every bot's shell — is a stranger to every route that asks for a person
+  (`server/identity/route-gate.ts`); reaching an admin route or approving a card that way is a
   vulnerability. Known and documented, not yet closed: that caller keeps the Slack worker's
   guarded routes, so a bot's shell can post into an existing Full-access thread, or open one while
   shared Full access is on, and get Full-access work done without a card. A worker-only relay token

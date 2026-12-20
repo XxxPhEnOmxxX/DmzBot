@@ -283,7 +283,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
   ];
 
   return {
-    /** What a call takes of a turn on a server; the local mode never asks. `find` takes nothing and leaves out what
+    /** What a call takes of a turn on a server. `find` takes nothing and leaves out what
      * `mayRead` refuses; places and the guide say where things are, never a value. */
     needs(body: Record<string, unknown>, turn?: Turn): Permission[] {
       if (body.action === "find" || body.action === "places" || body.action === "about") return [];

@@ -82,8 +82,7 @@ describe("paged conversation lists", () => {
       env: {
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
+        HOME: home, USERPROFILE: home, ...serverModeEnvironment(process.env), DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

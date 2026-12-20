@@ -36,7 +36,7 @@ export const newBotOwner = (profile: { createdBy?: string; reportsTo?: string })
 };
 
 /** The person behind a request, recorded as the one who made what it makes: by key in server mode, a Team Cloud member
- * by email; nothing in local mode. */
+ * by email; nothing when the request names no person. */
 export function teamCreator(auth: RequestAuth): { createdBy?: string } {
   if (auth.kind === "session" && auth.session.identityPerson) return { createdBy: personKey(auth.session) };
   const email = auth.kind === "session" && auth.session.membershipAuthority === "team" ? auth.session.email : undefined;

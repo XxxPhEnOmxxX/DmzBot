@@ -31,7 +31,7 @@ export function createVoiceAccess(deps: VoiceAccessDeps) {
     }
   }
   return {
-    /** Whose call it is: each person runs one of their own. "" is the server's one, as in local mode. */
+    /** Whose call it is: each person runs one of their own. "" is the server's one, for a request with no session. */
     owner: (auth: RequestAuth): string => (deps.perPerson && auth.kind === "session" ? personKey(auth.session) : ""),
     mayStillUse(auth: RequestAuth, threadId: string): boolean {
       if (!deps.perPerson) return true;

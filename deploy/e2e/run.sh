@@ -486,7 +486,7 @@ for file in update.sh update-runner.sh backup.sh restore.sh lib/verify.sh lib/ca
   sudo cmp "$STAGE/deploy/$file" "$DIR/$file" || fail "$file was not placed as the package has it"
 done
 sudo cmp "$STAGE/deploy/caddy/Caddyfile.template" "$DIR/Caddyfile.template" || fail "the Caddyfile template was not placed as the package has it"
-sudo grep -qx "DMZ_MODE=server" "$DIR/.env" || sudo grep -q "DMZ_MODE: server" "$DIR/compose.yaml" || fail "the server is not in server mode"
+sudo grep -qx "DMZ_PUBLIC_URL=https:.*" "$DIR/.env" || sudo grep -q "DMZ_PUBLIC_URL:" "$DIR/compose.yaml" || fail "the server has no public address"
 echo "the install's folder 755, its files 644 and 755, .env and install.env 600, data 700"
 
 step "the Update server button: systemd watches for the server's request, which only the server's own folder takes"

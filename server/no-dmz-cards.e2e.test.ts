@@ -53,7 +53,7 @@ beforeAll(async () => {
   fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const port = Number(new URL(fixture.info.url).port);
   for (const name of ["Full Chief", "Auto Chief", "Full Mate", "Auto Mate"]) {
-    // Open to everyone, as every bot was in local mode: a private bot's team shares no memory.
+    // Open to everyone: a private bot's team shares no memory.
     const created = await api("POST", "/api/bots", { name, section: name.startsWith("Full") ? "Full team" : "Auto team", visibility: "everyone" });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
   }

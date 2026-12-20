@@ -32,7 +32,7 @@ const env = { HOME: root, USERPROFILE: root, AGENT_BROWSER_SESSION: "bot-a", AGE
 const spec = { command: binary, args: ["mcp"], env };
 
 describe("agent-browser in server mode", () => {
-  beforeEach(() => { vi.stubEnv("DMZ_MODE", "server"); spawn.mockClear(); execFile.mockClear(); });
+  beforeEach(() => { spawn.mockClear(); execFile.mockClear(); });
   afterEach(() => { vi.unstubAllEnvs(); });
 
   it("is not ready, says why, and offers no install, even where DMZ_AGENT_BROWSER_PATH names one", () => {

@@ -74,8 +74,7 @@ async function journey() {
       XDG_CONFIG_HOME: join(dataDir, ".config"), XDG_CACHE_HOME: join(dataDir, ".cache"),
       XDG_DATA_HOME: join(dataDir, ".local", "share"), HERMES_HOME: join(dataDir, ".hermes"),
       TEMP: join(dataDir, "tmp"), TMP: join(dataDir, "tmp"), TMPDIR: join(dataDir, "tmp"),
-      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-      DMZ_PORT: new URL(url).port, DMZ_WEBHOOK_PORT: String(Number(new URL(url).port) + 1), PATH: dirname(process.execPath),
+      ...serverModeEnvironment(process.env), DMZ_PORT: new URL(url).port, DMZ_WEBHOOK_PORT: String(Number(new URL(url).port) + 1), PATH: dirname(process.execPath),
       FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: fixture.fixtureDumpPath,
     });
     const log = openSync(logPath, "a", 0o600);

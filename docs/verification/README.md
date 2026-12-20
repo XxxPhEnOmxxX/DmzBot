@@ -51,7 +51,7 @@ person.
 **In a test.** `launchVerificationServer`, `launchRestartableServer` and
 `useIndexServer` take no mode option. The fixture:
 
-- runs with `DMZ_MODE=server`, the public address `https://dmz.example.test`
+- runs as a company server, with the public address `https://dmz.example.test`
   (nothing resolves it) and a sign-in mail server nobody listens on. The
   parent shell never picks the mode;
 - seeds its owner straight into the fixture's `identity.db`

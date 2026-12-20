@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-- A server started with `DMZ_MODE=server` stops trusting the machine it runs on:
+- A server never trusts the machine it runs on:
   every request needs a person's session, and `identity.db` holds the people,
   passwords, devices, sessions, script tokens, codes, links and the audit chain.
 - The first owner is made on the server itself with `dmzbot owner create --email
@@ -131,7 +131,7 @@ in the gallery `people-preview.html`.
 browser. `server/testing/identity-server.ts` is the fixture they share.
 
 To drive it by hand, start an isolated server with
-the server-mode variables the script uses (`DMZ_MODE=server`, `DMZ_PUBLIC_URL`,
+the server-mode variables the script uses (`DMZ_PUBLIC_URL`,
 `DMZ_SERVER_NAME`, `DMZ_SIGNIN_SMTP_URL`, `DMZ_SIGNIN_SMTP_FROM`, see
 `verificationServerEnvironment` in `scripts/control-dmz.ts`), run `dmzbot owner
 create --email ADDRESS --data-dir DIR` against the fixture's data directory, and

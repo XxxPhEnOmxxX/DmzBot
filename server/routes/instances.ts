@@ -83,7 +83,7 @@ export interface InstanceRouteDeps {
 }
 
 /** GET /api/health/engines: how many engines could start a bot now, never which. The check an update makes that the new
- * version still can (deploy/update.sh), from a local caller without a session: SERVICE_ALLOW in local mode, anyone in server
+ * version still can (deploy/update.sh), from a local caller without a session: anyone, in server
  * mode. Where the bots' sandbox is required and did not start, none can: an update that leads there is rolled back. */
 export async function countEngines(describe: () => Promise<unknown>, refusing: () => boolean = () => botBox.refusing()): Promise<{ app: "dmzbot"; engines: number; sandbox?: "refusing" }> {
   if (refusing()) return { app: "dmzbot", engines: 0, sandbox: "refusing" };
@@ -117,8 +117,8 @@ const PAIRED_DEVICE_REFUSAL = {
  * http only to this computer itself. */
 const phoneMayName = (url: string): boolean => keySafeUrl(url, "") !== null;
 
-/** The Claude sign-in a viewer is offered: always the page's own two steps. The Terminal way left with the local mode
- * (ADR 0016), so no viewer reaches a terminal from here. */
+/** The Claude sign-in a viewer is offered: always the page's own two steps. The Terminal way is gone (ADR 0016),
+ * so no viewer reaches a terminal from here. */
 const CLAUDE_SIGN_IN = "in-app" as const;
 
 export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {

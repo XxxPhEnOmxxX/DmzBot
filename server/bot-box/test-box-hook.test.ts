@@ -9,7 +9,7 @@ import { RELEASE_BUILD_DEFINE, TEST_BOX_HOOK_ENV, isTestBuild, testBoxHook } fro
 
 /** Synthetic, high-entropy, and only ever in this file. */
 const KEY = "TestOnly_bot-box-hook_0123456789abcdefABCDEF";
-const SERVER = { DMZ_MODE: "server", [TEST_BOX_HOOK_ENV]: KEY };
+const SERVER = { [TEST_BOX_HOOK_ENV]: KEY };
 const quiet = () => {};
 
 /** An environment that fails the test if anything reads it. */
@@ -37,7 +37,7 @@ describe("the test build's fake box and broker", () => {
 
   it("refuses from source without the key, and with a short or malformed one", () => {
     const log = vi.fn();
-    expect(testBoxHook({ DMZ_MODE: "server" }, { test: true }, log)).toBeNull();
+    expect(testBoxHook({}, { test: true }, log)).toBeNull();
     expect(testBoxHook({ ...SERVER, [TEST_BOX_HOOK_ENV]: "" }, { test: true }, log)).toBeNull();
     expect(testBoxHook({ ...SERVER, [TEST_BOX_HOOK_ENV]: "1" }, { test: true }, log)).toBeNull();
     expect(testBoxHook({ ...SERVER, [TEST_BOX_HOOK_ENV]: KEY.slice(0, 31) }, { test: true }, log)).toBeNull();

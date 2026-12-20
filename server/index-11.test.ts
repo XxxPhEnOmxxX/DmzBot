@@ -587,7 +587,7 @@ describe("harness HTTP API", () => {
     }
   });
 
-  // The local-mode twin also asserted the agent-browser calls a removal made (browser-calls.jsonl): agent-browser is off in server mode
+  // A removal makes no agent-browser calls to assert (browser-calls.jsonl): agent-browser is off in server mode
   // (server/browser-engine.ts browserEngineStatus), where the browser is Chrome in the bot's box. What stays is the reference.
   it("clears bot references when a named browser profile is removed", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;

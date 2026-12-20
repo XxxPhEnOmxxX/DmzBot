@@ -51,15 +51,14 @@ describe("a cloud computer starts only when the bot uses it", () => {
   /** Boat ids in Boat's own alphabet, one per computer created. */
   const boxId = (n: number) => `bx_${"23456789abcdefgh"[n]}3456789`;
 
-  /** Null on the local-mode server of the last case. */
-  let owner: FixtureOwner | null;
+  let owner: FixtureOwner;
   let relayUrl = "";
   const api = async (method: string, path: string, body?: unknown) => {
     const request = {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     };
-    const response = owner ? await fixtureFetch(base + path, request, owner.auth) : await fetch(base + path, request);
+    const response = await fixtureFetch(base + path, request, owner.auth);
     return { status: response.status, body: await response.json().catch(() => null) as any };
   };
   const apiOk = async (method: string, path: string, body?: unknown) => {
@@ -165,8 +164,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
-        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
-        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
+        ...serverModeEnvironment(process.env), DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
         // An own key would go here; nothing may use it.
         DMZ_BOAT_API: relayUrl,
         // The host's container daemon is not this test's subject: a hung
@@ -191,7 +189,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
     // turn of its own on Claude: its dump would stand in for the turn under test. Stepped down, each dump is the test's own.
     const seeded = (await apiOk("GET", "/api/bots?messages=0")).bots.find((bot: any) => bot.chiefOfStaff);
     await apiOk("PATCH", `/api/bots/${seeded.id}`, { chiefOfStaff: false });
-    events = await openSse(`${base}/api/events`, {}, owner ? { as: owner.auth } : {});
+    events = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     await events.until(frame => frame.kind === "hello");
   }
 

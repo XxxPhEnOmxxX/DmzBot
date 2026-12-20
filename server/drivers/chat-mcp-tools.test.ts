@@ -408,7 +408,7 @@ describe("Chat MCP session", () => {
 
   describe("a server the turn must not run without", () => {
     const broken = `if (message.method === "tools/list") { process.stdout.write('{"result":1}\\n'); continue; }`;
-    it("fails setup, naming it, when a Local VM can't start, and leaves no server running", async () => {
+    it("fails setup, naming it, when the computer server can't start, and leaves no server running", async () => {
       const vm = fixture(broken), other = fixture();
       await expect(mountChatTools({ localComputer: vm.server, data: other.server } as SendTurnInput["integrations"], vm.controller.signal, true))
         .rejects.toThrow(/^MCP server "computer" didn't start: MCP/);
@@ -417,7 +417,7 @@ describe("Chat MCP session", () => {
     });
 
     it.each([
-      ["a Local VM", "computer", (server: Record<string, unknown>) => ({ localComputer: server })],
+      ["the computer server", "computer", (server: Record<string, unknown>) => ({ localComputer: server })],
       ["the agents server", "agents", (server: Record<string, unknown>) => ({ agents: server })],
     ] as const)("ends the turn's session when %s fails during a call, instead of going on without it", async (_label, name, integrationsOf) => {
       const failing = fixture(`if (message.method === "tools/call") { process.exit(3); }`), other = fixture();
@@ -679,20 +679,20 @@ describe("Chat MCP session", () => {
     warn.mockRestore();
   });
 
-  it("fails setup when the Local VM lists no tools, but not when the owner's selection leaves none", async () => {
+  it("fails setup when the computer lists no tools, but not when the owner's selection leaves none", async () => {
     const empty = fixture(`if(message.method === "tools/list") { reply(message,{tools:[]}); continue; }`);
-    await expect(empty.mount(true, true)).rejects.toThrow("The Local VM listed no tools");
+    await expect(empty.mount(true, true)).rejects.toThrow("The computer listed no tools");
     expect(alive(empty.read().pid)).toBe(false);
     expect((await empty.mount(false)).definitions).toEqual([]);
     expect((await fixture().mount(true, true, { allow: ["mcp:computer:screenshot"] })).definitions).toEqual([]);
   });
 
-  it("fails setup when the model's tool limit leaves the Local VM no tools, and mounts when its first tool fits", async () => {
+  it("fails setup when the model's tool limit leaves the computer no tools, and mounts when its first tool fits", async () => {
     const agents = fixture(twoToolBody), vm = fixture();
     const mount = (toolLimit: number) => mountChatTools({ agents: agents.server, localComputer: vm.server } as SendTurnInput["integrations"],
       agents.controller.signal, true, undefined, undefined, undefined, undefined, undefined, toolLimit);
-    // One tool is the runtime's own; the agents server's two take the room before the Local VM's share.
-    await expect(mount(3)).rejects.toThrow("The model's 3-tool limit leaves no tools for the Local VM");
+    // One tool is the runtime's own; the agents server's two take the room before the computer's share.
+    await expect(mount(3)).rejects.toThrow("The model's 3-tool limit leaves no tools for the computer");
     expect(alive(vm.read().pid)).toBe(false);
     expect(alive(agents.read().pid)).toBe(false);
     const session = await mount(4);
@@ -711,7 +711,7 @@ describe("Chat MCP session", () => {
       refitAgents.controller.signal, true, undefined, undefined, undefined, undefined, undefined, 10);
     sessions.push(session);
     await expect(refitChatTools(session, new Error("Invalid value for 'tools': maximum number of items is 2."), "refit-required-servers", []))
-      .rejects.toThrow("The model's 2-tool limit leaves no tools for the Local VM");
+      .rejects.toThrow("The model's 2-tool limit leaves no tools for the computer");
   });
 
   it("advertises only name, description and parameters, never outputSchema or other MCP tool fields", async () => {

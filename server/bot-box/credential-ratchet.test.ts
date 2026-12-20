@@ -304,7 +304,7 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
       for (const file of files) expect(shown(boxed.plan, file), `server mode, ${file}`).toBe(false);
       expect(leaks(boxed, files)).toEqual([]);
       const local = fixture.runner({ serverMode: false }).wrap(request);
-      for (const file of files) expect(shown(local.plan, file), `local mode, ${file}`).toBe(true);
+      for (const file of files) expect(shown(local.plan, file), `serverMode off, ${file}`).toBe(true);
     }
     // Only hidden: their presence refuses no Claude instance (Task 16's loginFilePresent).
     expect(signInFilePresent("claudeAgent", fixture.home)).toBe(false);
@@ -315,7 +315,7 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
     expect(() => assertProcessPlanIsBrokered({ plan: local.plan, env: {} }, { home: bare.home, dataDir: bare.dataDir })).toThrow(join(".claude", "settings.json"));
   });
 
-  it("local mode: no refusal, and the sign-ins outside ENGINE_FOLDERS stay as they were", () => {
+  it("serverMode off (the box's own checks): no refusal, and the sign-ins outside ENGINE_FOLDERS stay as they were", () => {
     const local = signedIn.runner({ serverMode: false });
     const wrapped = local.wrap(signedIn.request({ env: { XAI_API_KEY: SERVER_ENV.XAI_API_KEY!, DMZ_PHONE_TOKEN: "phone" }, allowEnv: ["XAI_API_KEY"] }));
     expect(wrapped.env.XAI_API_KEY).toBe(SERVER_ENV.XAI_API_KEY);

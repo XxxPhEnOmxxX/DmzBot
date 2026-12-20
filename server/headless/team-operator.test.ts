@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await removeTempDir(dir); });
 
-const env = (extra: Rec = {}) => ({ DMZ_MODE: "server", DMZ_DATA_DIR: dataDir, DMZ_PORT: "8799", DMZ_PUBLIC_URL: "https://dmz.example.test", ...extra });
+const env = (extra: Rec = {}) => ({ DMZ_DATA_DIR: dataDir, DMZ_PORT: "8799", DMZ_PUBLIC_URL: "https://dmz.example.test", ...extra });
 
 function capture(stdin = "") {
   const out: string[] = [];

@@ -30,7 +30,7 @@ export interface EgressGateOptions {
   connectTimeoutMs?: number;
   /** The team's own network, for the sites its admins listed; null for every other site. Never asked with `fixedBlocks`. */
   upstream?(target: { host: string; port: number }): NetworkRoute | null;
-  /** Server mode (DMZ_MODE=server): every resolved address is checked against the fixed blocks before `decide`, so no
+  /** Server mode (always): every resolved address is checked against the fixed blocks before `decide`, so no
    * decision opens them, and the network connectors are never asked. */
   fixedBlocks?: boolean;
   /** Which addresses the fixed blocks close: isFixedBlock unless a test passes its own. */
@@ -39,7 +39,7 @@ export interface EgressGateOptions {
   identify?(token: string): { botId: string | null; threadId: string | null } | null;
   /** Server mode: the agents' network, read at each new connection. Given, a connection whose Proxy-Authorization holds
    * no live process token of a bot is refused before its name is looked up, and every one is refused while this answers
-   * null. Never given in local mode. */
+   * null. Not given by the box's own self-check. */
   agentNetwork?(): BoxAgentNetwork | null;
 }
 

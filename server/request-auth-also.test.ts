@@ -14,7 +14,6 @@ afterAll(() => { vi.unstubAllEnvs(); close(); });
 
 describe("a permission a route asks for besides its own", () => {
   it.each(["bots.manage", "connections.own"] as const)("is refused when %s is taken while the body arrives", (taken) => {
-    vi.stubEnv("DMZ_MODE", "server");
     const profile = createProfile(db, "cli", { name: `Without ${taken}`, requiresCode: false, permissions: ["connections.own", "bots.manage"] });
     const person = activePerson(db, `${taken}@example.test`, profile.id);
     const token = createSession(db, { person, deviceId: null, verified: true }, Date.now()).token;

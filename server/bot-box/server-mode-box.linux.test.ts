@@ -12,7 +12,7 @@ import { detectBox } from "./detect.ts";
 import { runBoxSelfCheck } from "./self-check.ts";
 import { serverModeBoxEnv, serverModeBoxRefusal } from "./server-mode-box.ts";
 
-const env: NodeJS.ProcessEnv = { ...process.env, DMZ_MODE: "server" };
+const env: NodeJS.ProcessEnv = { ...process.env };
 delete env.DMZ_BOT_BOX;
 const detection = detectBox({ env: serverModeBoxEnv(env) });
 const available = detection.box === "bwrap" && detection.tools !== null;

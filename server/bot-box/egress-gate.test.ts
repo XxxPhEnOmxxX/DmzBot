@@ -402,7 +402,7 @@ describe("the box's egress gate under the agents' network policy (server mode)",
     expect(seen).not.toContain(Buffer.from(`dmz:${TOKEN}`).toString("base64"));
   });
 
-  it("local mode, without the policy, asks for no identity and never consults it", async () => {
+  it("without the policy (the self-check's gate), asks for no identity and never consults it", async () => {
     const { httpPort } = await upstreams();
     let asked = 0;
     const { opened } = await gate({ identify: () => { asked += 1; return null; } });

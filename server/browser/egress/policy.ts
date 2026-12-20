@@ -116,7 +116,7 @@ export interface EgressRules {
   localNetwork: boolean;
   /** Self-hosted servers: `browserEngine.egress.allow`. */
   allowed(address: string, port: number): boolean;
-  /** Server mode (DMZ_MODE=server): every address outside the public internet is refused, whatever `localNetwork`,
+  /** Server mode (always): every address outside the public internet is refused, whatever `localNetwork`,
    * `allowed` and `botPort` say (server/safe-fetch.ts isFixedBlock). */
   fixedBlocks?: boolean;
   /** Server mode: whether an administrator released exactly this host and port with every one of these addresses

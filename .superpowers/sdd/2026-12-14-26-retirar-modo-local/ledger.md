@@ -2918,6 +2918,35 @@ Nenhum item tira algo que quem usa o navegador via. (1) Cartão de estrela: sai 
 **Não rodado.** `shared/`, `server/`, o resto de `src/` sem ligação com os arquivos tocados e o e2e (vão ao CI).
 **Sobras.** 161 leituras em 67 arquivos de produto: ações que só o desktop fazia (`updater`, `localControl`, `windowControls`, `openAtLogin`, `permOpenSettings`, `desktopViewer`, `browserPane`, `androidDevice`, `companion` na tela de Dispositivos, `pickSkillFolder`), `remoteClient: false` passado a componentes cujo prop sai com o dono. Vão ao **7-C1b** (depois do 6.9: `ogb.d.ts`, `desktop-bridge.d.ts`, `desktop.ts`, `remote-desktop.ts`, `updater`, os 6 comuns, `ChatView`/`GroupView` depois do 4b.9) e ao **7-C2** (telas inteiras: `AndroidDevicePanel`, `LocalVmWorkspace`, `LinuxLocalControl`, `MacCuaRecoveryActions`, `LocalScreenPreview`, `DiagnosticsRow`, `AppSettingsRows`, `ComputerPanel`, `place-chat`). Chaves órfãs para o 7-C4: `noEngines.remote.title/body`, `connectors.setupNeededRemote`, `chat.secret.remoteClient`, `phone.pair.localNetworkHint`, `routines.scheduleNote.local`, `room.folder.choose`, `settings.updates.checkFrom`, `app.loading.updating`, a chave do cartão de estrela e, a confirmar, `sidebar.new`.
 
+## 4b.10, critérios 1 e 3 (19/12)
+
+Branch `dev/2026-12-14-26-p4b10`, sobre a main com o #165. Escopo combinado com o Chefe: `server/`, `scripts/`, workflows, `deploy/`, docs vivos, `SECURITY.md`, `.oss-scanner`; `src/` é do 7-B1 (exec-passo-7).
+
+**Commits**
+- `e4ce49a2ba` refactor(servidor): o servidor sobe sem `DMZ_MODE`; a chave `serverError.chat.ownerOrAdmin` vira `serverError.chat.notAllowed` (mesmo texto em en e pt-br; `source-hashes` regravado; `ChatErrorBanner.tsx` só troca o nome da chave).
+- `312e8428a0` test(scripts): a catraca `admin-scope-ratchet` sai e os scripts deixam de citar `DMZ_MODE`.
+- `c7d12ebdd6` ci(deploy): compose, instalador, `update.sh` e `docker.yml` sobem sem `DMZ_MODE` (`deploy/e2e/run.sh` passa a conferir `DMZ_PUBLIC_URL`).
+- `f5984bfdd3` docs(servidor): `SECURITY.md`, `.oss-scanner/threat_model.md` e `docs/verification` sem as variáveis retiradas.
+
+**Vermelho antes:** `scripts/server-installer.test.ts:773` (o compose escrito não pode ter `DMZ_MODE`; esperava 1 linha) e `scripts/docker-image.test.ts:548` (o `docker run` do smoke não leva `-e DMZ_MODE`) falharam; os demais testes alterados (`server-mode.e2e` sem a variável, `dev-server-env`, `fixture-default`, `control-dmz`) já passavam, o que prova que o servidor sobe e atende sem ela (a leitura em `safe-fetch.ts` saiu no #165). Instalações antigas com `DMZ_MODE: server` no compose seguem subindo: `server-mode.test` ("still starts an install whose compose file says DMZ_MODE=server").
+
+**Critério 1** (`git grep -nwE "DMZ_MODE|DESKTOP_MANAGED|DMZ_DEV_TRUST_LOCAL_BROWSER|SERVICE_ALLOW|ownerOrAdmin|LOOPBACK_SCOPES"` fora de `docs/history` e `docs/changes`, `docs/contexts`, `docs/architecture`, `docs/superpowers`, `.superpowers`, `src/`): ficam só a recusa e as provas dela.
+- `server/identity/server-mode.ts:10,13,14`: a recusa (comentário, leitura e mensagem).
+- `server/identity/server-mode.test.ts:14-16,19-22`: aceita `DMZ_MODE=server` das instalações antigas e recusa os outros valores com a mensagem.
+- `server/identity/server-mode.e2e.test.ts:188,190`: o processo real sai com `DMZ_MODE=xyz` e `local`.
+- `server/identity/cli.test.ts:48`: o CLI recusa `DMZ_MODE=local`.
+- `scripts/smoke-packaged-server.mjs:264`: o pacote recusa `DMZ_MODE=local` e cita a variável.
+- `server/bot-box/env.test.ts:52`: classificação de "toda variável `DMZ_` que o servidor conhece": o servidor ainda lê o nome na recusa.
+- `server/dev-server-env.test.ts:24`, `server/testing/fixture-default.test.ts:15`, `scripts/docker-image.test.ts:548`, `scripts/server-installer.test.ts:773`: provas de ausência (o ambiente do dev, a fixture, o `docker run` e o compose não têm a variável).
+- `scripts/testing/desktop-removed-ratchet.test.ts`: o nome `DESKTOP_MANAGED` é escrito em duas partes na expressão da catraca, para não casar com o grep.
+- `src/` (nomes locais `ownerOrAdmin` e testes `*.simple`, 7-B1) fica fora desta medição: medida em separado, são as ocorrências que restam em `src/components` e `src/lib`.
+
+**Critério 3:** `scripts/testing/admin-scope-ratchet.test.ts` apagada (`REMAINING` vazio desde o #166).
+
+**Desvio combinado:** `docs/contexts/*/specs` e `*/plans`, `docs/architecture/decisions`, `docs/superpowers/plans` e `.superpowers/sdd/**` ficam fora do grep: são registro histórico, como `docs/history`.
+
+**Verificação:** `tsc` 0; `oxlint` limpo nos arquivos alterados; `i18n:check` ok; 82 arquivos de teste dos alterados em 4 blocos, todos verdes. `server/bot-wire-privacy.e2e.test.ts` deu timeout de 20 s com a VM em carga 13 (mesmo código) e passou com `--testTimeout=90000`: o CI confirma.
+
 ## 7-B1, `scopes` e `loopback` saem do cliente (19/12, base `p7c1a` `340d64afd3`)
 **Desenho aceito pelo Chefe.** Sem campo novo no fio: o cliente já tem as permissões em `/api/identity/me`; cada leitura de `scopes`/`isOwnerOrAdmin` pergunta a permissão que a rota da tela exige. Permissão por ação nos pontos agregados; enquanto o `/me` não chega, o administrativo usa `=== true` (escondido até saber) e `!== false` só para o que todos veem; ver MAIS com perfil parcial, quando a rota já permite, fica; ver MENOS, ou mostrar o que a rota recusa, para o leitor e vai ao Chefe. Auditoria: o `before` de `session.revoke` leva a lista de permissões no lugar de `scopes` (na hora de tirar o campo do fio). `ownerOrAdmin` sai de `src/` (critério 1 da spec), menos `src/locales/*` e a leitura de `serverError.chat.ownerOrAdmin` em `ChatErrorBanner.tsx:70`, da exec-4b0 no 4b.10. Pareamento, celular e acesso (`phone-pairing`, `phone-status`, `server-access`, `access-list`, partes de celular de `devices.ts`) saem no 7-C2a; `session.ts`, `ApprovalCard`, `cloud-guest`, `team-chats` esperam o 4b.9 (#172).
 
@@ -3200,3 +3229,79 @@ Branch `dev/2026-12-14-26-p5c`, a partir da `main` depois do #166, com a `main` 
 - **`desktop-ssh`** (`b18ff10da3`): sem produtor depois do #171 (`electron/server-install-plan.mjs` saiu; `git grep` achou só update-check, server-update e o teste). Saem o valor de `InstallKind`, o ramo de `DMZ_INSTALLED_BY` em `installKind` e o parâmetro `env` dele, que ficou sem uso. Prova: o caso novo ("a marca não vale nada") falhou antes e passa depois; 58 testes verdes em update-check, server-update, src/lib/server-update e SidebarProfileMenu.server-update; typecheck 0 e oxlint limpo.
 - **Para o CI:** 5 testes de bwrap falham só na VM (na primeira rodada eram 6 vermelhos; o sexto era `src/lib/devices.test.ts`, que corrigi), por `listen EACCES` em porta bloqueada, sem relação com a mudança: 4 em `server/bot-box/command-line-paths.linux.test.ts` e 1 em `server/bot-box/retained-upload.linux.test.ts`. Só o CI os confirma. Suíte inteira não rodada na VM.
 - **Sobra para o 7-C1b (exec-passo-6):** o valor `"desktop"` de `InstallKind` (servidor e `src/lib/server-update.ts`) e seus ramos em `serverUpdateStatus` e na linha de atualização da barra lateral: o servidor nunca é "desktop" depois do 6; remover com o resto do desktop.
+
+## 7-C8, textos das ferramentas sem desktop e telefone (20/12, exec-ferramentas)
+
+Branch `dev/2026-12-14-26-p7-ferramentas`, da `origin/main` (a585fe6b0a). O que o bot lê (descrições e resultados de ferramentas, prompt de credencial) ainda falava de desktop, telefone pareado por QR, "My Cloud" e "Local VM"; o bot repetia isso à pessoa. Tabela aceita pelo Chefe de a a k; a etapa 1 completa está em `orquestracao/p7-ferramentas-etapa1.md`.
+
+| # | arquivo | hoje → proposto | caracteres |
+|---|---|---|---|
+| a | `server/drivers/agents-call.ts` (cartão de credencial) | "The desktop app and a freshly QR-paired mobile app show its secure entry card; older mobile pairings explain how to pair again or finish on the computer." → "The app shows its secure entry card." | 252 → 135 |
+| b | idem (cartão do servidor de saída do e-mail) | "...ready in DmzBot, on the computer and on a freshly QR-paired phone." → "...ready in DmzBot." | 131 → 81 |
+| c | idem (cartão da caixa de e-mail) | idem | 113 → 63 |
+| d | idem (cartão de segredo avulso) | "...in this conversation, in the app and on a QR-paired phone, and the person was notified." → "...in this conversation, and the person was notified." | 94 → 57 |
+| e | `server/drivers/agents-catalog.ts` (`request_credential`) | "in the app or a QR-paired phone" → "in the app" | 64 → 43 |
+| f | `agents-call.ts` (1Password) | "in DmzBot, on their computer or in My Cloud, and" → "in DmzBot, and" | 83 → 49 |
+| g | `agents-call.ts` (`SIGN_IN_PLACES`) | saem `local: "this computer"` e `vm: "the Local VM"` | 48 → 0 |
+| h | `server/system-prompt.ts` (`CREDENTIAL_PROMPT`) | "shows in the desktop app or a freshly QR-paired mobile app" → "shows in the app" | 87 → 45 |
+| i | `agents-catalog.ts` (`vm_exec`) | "Local VM or VPS desktop" (2 vezes) → "VPS desktop" | −24 |
+| j | `server/drivers/chat-mcp-tools.ts` (erro de limite de ferramentas) | "Local VM" → "computer" | 8 → 8 |
+| k | idem ("The Local VM listed no tools") | → "The computer listed no tools" | 28 → 28 |
+
+Soma do que o bot lê: 872 + 24 → 473 (só diminui). Os comentários de `chat-mcp-tools.ts` (`OPTIONAL_BUILT_INS` e o de segurança do `mustHave`) saíram no mesmo commit, por decisão do Chefe.
+
+Provas de que são verdade no servidor:
+- QR: `server/identity/route-permissions.ts:410-412` deixa `/api/auth/pair`, `/api/pair` e `/api/auth/pairing/*` em "off". A exec-4b-par confirmou (pelo 7-C2a) que o pareamento sai do cliente e que a página "Devices" fica só com sessões de celular. Nenhum texto novo cita "paired" nem "Settings → Devices".
+- Cartão: é mensagem da conversa (`server/host/secret-cards.ts:411-413`; login em `server/host/handoff-requests.ts:107-112`), que o web mostra; por isso "in the app".
+- g: `request_sign_in` lê `r.place` de `signInPlace` (`server/index.ts:9822-9826`). Em turno, o valor vem de `recordTurnPlace` (`index.ts:6852`, `8492`), e um bot em "vm"/"local" tem `wants` forçado a "off" (`index.ts:6633-6634`), então só chegam `cloud` ou `browser`. Só dado gravado velho passaria por `parseSurface` (`server/surface.ts:20-22`), e o fallback "the place you work" de `agents-call.ts:586` cobre. `surfaceLabel` e `parseSurface` ficam para quem retira o tipo `Surface`.
+- j e k: o descritor `integrations.localComputer` ainda é o servidor MCP do computador (também o cloud), então "Local VM" estava errado; "computer" tem o mesmo tamanho.
+
+Vermelho antes do código: commit `1a8d31ff13` (só testes). Saída: 12 testes falharam (`agents-proxy.test.ts`: lista de ferramentas, resultado do cartão, vm_exec, 1Password, caixa, servidor de saída, lugares do login, segredo avulso; `chat-mcp-tools.test.ts`: 3 testes de a j e k; `system-prompt.test.ts`: h), 487 passaram. Cada frase a-k tem ao menos um teste novo ou ajustado.
+
+Goldens (regenerados com `UPDATE_AGENTS_CATALOG_GOLDENS=1` em `agents-bridge-wire.test.ts` e `agents-catalog-wire.test.ts`): diff explicado.
+- `bridged.tools-list.json`: só a descrição de `request_credential` (e), −21.
+- `full.tools-list.json`: `request_credential` (e), −21, e `vm_exec` (i), −24.
+- `profiles.json` e `bridged.profiles.json`: só `bytes` e `sha256` por perfil (−21 nos perfis sem `vm_exec`, −45 nos que o têm). Nenhuma outra linha mudou.
+
+Orçamento do turno (`server/turn-prompt-budget.test.ts`): `credential` 895 → 853, e os quatro perfis de conversa `claude:` e `codex:` (direct-chat e setup-chat) caem 42 bytes cada (por h). A base já estava 1,9% acima do medido na `main`; com os −42 passou de 2%, então baixei as quatro linhas ao valor medido (8872 e 11268). Só as medidas de h mudaram, conferido medindo antes e depois (script temporário, apagado).
+
+Verde (pela vaga): `agents-bridge-wire`, `agents-catalog-wire`, `agents-proxy`, `chat-mcp-tools`, `system-prompt`, `turn-prompt-budget`, `sign-in-request.e2e`, `app-settings.e2e` e `scripts/testing/comment-history.test.ts` (9 arquivos, 521 testes); `tc` (typecheck) e `pnpm lint`.
+
+## 4b.11a, comentários do "modo local" (19/12)
+
+Branch `dev/2026-12-14-26-p4b11`, empilhada na p4b10 (#177). Etapa 1 (tabela por arquivo:linha): `orquestracao/4b11-etapa1-comentarios-modo-local.md`. Medição: `git grep -n -i -E "local[ -]mode|modo local" -- server scripts ':!server/index.ts'` sem "local model": 148 linhas; 113 classificadas (fora: 13 do 7-C1b, 1 do ratchet da p7c2a). Classes: (a) morto 57, (b) vivo com texto velho 45, (c) fica 11. Nenhum item muda algo para quem usa.
+
+**11a, só texto:** reescritos sem "local mode" e sem crescer os (b), em 37 arquivos (commit `1c9c99a8be`). Os (c) não mudam; os comentários dos (a) saem junto com o código no 4b.11b. Não tocados de propósito: `server/identity/db.ts:1` e `server/routes/github-sign-in-person.test.ts:67` (cruzam com o p7b1-final), `server/host/team-private.ts:18` (dúvida: fica, a conferir no 7-C7), `chief-notices-dmzbot.test.ts:118` e `prestart-person.test.ts:45` (metade morta do teste: saem no 11b). Mensagem de dev `data-dir.ts:66` e o regex de `scripts/dev-seed.test.ts:49` mudaram juntos.
+
+**Prova:** `tsc` 0, oxlint limpo, `comment-history` e `file-size-ratchet` verdes, e os 19 testes dos arquivos tocados: 21 arquivos, 267 verdes.
+
+**A conferir no 7-C7 (ficam):** `server/host/team-private.ts:18` (o `return null` quando `!filtersThreads`), `server/host/limit-resume-access.ts:32` (`!auth.principal`, só em stubs), `server/browser/backends.test.ts:221` (`browserBox` null), `server/routes/config.ts:155` (só confere `if auth.principal`); `trust-fields.test.ts:43` é do 7-C1b.
+
+**Achado (sem mexer agora):** `server/routes/README.md:14` fala de regras de escopo por caminho; a única que sobra é `dmzbotMayReach`/`DMZBOT_ROUTES`, que só dispara com `session.installation` (`request-auth.ts:498`), e nenhum código de produção define `installation` (só o tipo em `identity/session-record.ts`): `dmzbotMayReach` e `session.installation` parecem mortos. Outro achado: `githubAudience`/`createGithubSignInRoutes` têm ramo `team:false` morto (`index.ts` passa `team: true`).
+
+## 4b.11b, ramos mortos do "modo local" (19/12) — primeira passada, sem `server/index.ts`
+
+Branch `dev/2026-12-14-26-p4b11b` sobre a p4b11 (4b.11a). Regra: só sai o que não obriga a editar `server/index.ts` (espera o p7b1-final) nem os 12 arquivos que cruzam com ele. Prova do caminho vivo: em `index.ts`, `identity` (linha ~666) nunca é null, `personEmail`, `turnPerson` e `access` são sempre passados; o teste do caminho vivo já existia em cada caso ou foi escrito antes (abaixo). Nada muda para quem usa.
+
+**Saiu**
+- `routes/limit-resets.ts`: `turnPerson` e `access` obrigatórios; teste novo do caminho vivo (um membro tem release e continue recusados com 403 e, no GET, vê só o que está retido); fixtures de `limit-reset-requests.test` e `continue-after-limit.test` passam as duas deps.
+- `routes/teams.ts`: `serverPeople` obrigatório (sem `| null`, sem os dois ternários); saiu o teste "in local mode names them by address" (o caminho vivo, nomes por chave de pessoa, já tinha teste).
+- `email/cards.ts` e `routes/email.ts`: `people` obrigatório; saíram o ramo `deps.service`, `profileAddress()` sem `people` e o ramo `adminOnly`; `routes/email.test.ts` reescrito com uma pessoa falsa (recusa `serverError.mailbox.ownOnly`).
+- `host/bot-operate.ts`: `people` obrigatório; `host/internal-turn-gate.ts`: `people` obrigatório, sem `!turns`; saiu o teste "is never judged in local mode" (o ramo vivo já tem testes); `host/automation-authority.test.ts`: saiu "is not recorded in local mode" e o parâmetro de `setup` que só ele usava.
+- Testes e comentários mortos: `mcp-http.test.ts` (o teste "local mode: reaches a server on this machine"), `index-7.test.ts:580` (comentário solto), `cloud-computer-lazy.e2e.test.ts` (`owner` sem `| null`), comentários de `config-permissions.ts`, `skills-for-all-bots.ts`, `host/vault-readers.ts`, `host/session-bearer.ts`, `app-settings/host.ts` e `ask-routing.ts`.
+
+**Fica, por depender de `server/index.ts` (até o p7b1-final entrar)**
+- Opções que `index.ts` ainda passa: `perPerson` (cloud-team-host, github host, prestart-person, voice-access, visibility-host, team-routines, uploads), `team` (vault-readers, ask-routing/team-owners, github sign-in), `enabled` (turn-actor/session-bearer), `recheckMs` (`engine-prestart`, costura de teste), `service`/`profileAddress` de `cardMailbox` e `service` de `createEmailRoutes`, e `identity?.`/`?? null` em `serverPeople`.
+- Ramos mortos que dependem delas: `bot-visibility.ts:2` (`!deps.perPerson` em `visibility-host.ts:32`), `github/git-access.ts`, `github/sign-in.ts` (`team:false`), `host/person-github-host.ts`, `host/prestart-person.ts`, `host/cloud-team-host.ts`, `host/team-routines.ts`, `host/vault-readers.ts`, `host/voice-access.ts`, `host/team-owners.ts`, `host/session-bearer.ts`/`turn-actor.ts` e os testes que só os cobrem (`git-actor.test:49`, `person-github-host.test:64`, `cloud-team-host.test:144`, `session-bearer.test:35`).
+- Chave `serverError.mailbox.adminOnly` (`user-errors.ts`) ficou sem uso: sai junto com as chaves de catálogo na passada seguinte.
+
+**Fica, por cruzar com o p7b1-final:** `bot-access.test:128`, `member-uploads.test:68`, `server-connections.test:49` (+`server-connections.ts`), `team-owners.test:82`, `team-private.test:59`, `visibility-host.test:113`, `routes/bot-access.ts`, `bot-patch.ts`, `bots-create.ts` e seus testes.
+
+**Adiado (decisão do Chefe): egress de `server/browser/egress/policy.ts`.** O ramo `fixedBlocks:false` (`policy.ts:119`, `policy.test.ts:263`) é morto (`registry.ts:110` fixa `true`), mas a remoção toca `policy.ts`, `registry.ts`, `registry.test.ts:103`, `public-site.test.ts:16` e quase todo o `describe("what each host lets a bot's browser reach")` (chaves `desktop`, `localNetwork`, `allowed`, `botPort`, `namesThisMachine` e o host `"desktop"` de `EgressHost`). Isso é a limpeza do host `desktop` do egress, maior que "local mode": precisa de decisão (apagar a ramificação `desktop` inteira ou só `fixedBlocks`).
+
+**Prova:** `tsc` 0, oxlint limpo, 13 arquivos de teste dos tocados + `comment-history` e `file-size-ratchet`: 136 verdes.
+
+**Entrada do 7-C3 (egress do browser; decisão do Chefe, nada mexido no 4b.11b):** `fixedBlocks:false` morto; levaria o host `desktop` do egress (`policy.ts`, `registry.ts`, `registry.test`, `public-site.test`, describe "what each host lets a bot's browser reach").
+- Onde: `server/browser/egress/policy.ts:121` (campo `fixedBlocks?`), `:138` (`released` só com `fixedBlocks`), `:149` (recusa fixa por classe) e, abaixo, o ramo sem `fixedBlocks` (`:150-170`, chaves `localNetwork`, `allowed`, `botPort`, `host === "desktop"`); `EgressHost = "desktop" | "server"` em `:11`; `registry.ts:29` (`host === "desktop"`).
+- Prova de que o ramo não chega em modo servidor: o único produtor de regras em produção é `BrowserEgress.rules()` (`registry.ts:110`) e devolve `fixedBlocks: true` fixo, `localNetwork:false`, `allowed:()=>false`, `botPort:async()=>false`; é a única chamada de `refusalFor` fora de testes (`registry.ts:119`). O `BrowserEgress` só é configurado com `host: "server"` (`server/host/browser.ts:198`; `server/index.ts:2001`). `registry.test.ts:103` já afirma `rules.fixedBlocks === true`. Só testes constroem regras sem `fixedBlocks` (`policy.test.ts:264` e o describe "what each host…" que chama `decide` sem a opção).
+- Divergência já registrada no 7-C3: `chrome/launcher.ts:341` (host Chrome `container`/`desktop`) × `host/browser.ts:144` (`container`/`server`); o egress de segurança exige a prova acima antes de qualquer remoção.

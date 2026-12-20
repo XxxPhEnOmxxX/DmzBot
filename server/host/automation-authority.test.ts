@@ -17,9 +17,9 @@ const folder = mkdtempSync(join(tmpdir(), "dmz-authority-"));
 afterAll(async () => { await removeTempDir(folder); });
 
 let files = 0;
-function setup(serverMode = true) {
+function setup() {
   const people = { permissionsOf: () => new Set(["routines.create", "webhooks.create"] as const) };
-  const authority = serverMode ? createAutomationAuthority({ people }) : undefined;
+  const authority = createAutomationAuthority({ people });
   const file = join(folder, `routines-${++files}.json`);
   const routines = new RoutineManager({ file, authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} });
   const webhooks = new WebhookManager({ file: join(folder, `webhooks-${files}.json`), authority, botState: () => "ready", enqueue: () => ({ id: "run" }) });
@@ -44,12 +44,6 @@ describe("the author of an automation on a server", () => {
     routines.create(input, undefined, { person: DIEGO });
     const again = new RoutineManager({ file, authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} });
     expect(again.listRoutines()[0]!.createdBy).toBe(DIEGO);
-  });
-
-  it("is not recorded in local mode", () => {
-    const { routines, webhooks } = setup(false);
-    expect(routines.create(input, undefined, { person: DIEGO }).createdBy).toBeUndefined();
-    expect(webhooks.create(hook, { person: DIEGO }).webhook.createdBy).toBeUndefined();
   });
 });
 
