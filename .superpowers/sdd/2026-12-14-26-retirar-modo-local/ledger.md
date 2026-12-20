@@ -3634,4 +3634,4 @@ Junção `ed04464627` (origin/main com #184, #187 e #188; locales juntados chave
 
 Espera o #189: `appearance.sidebarColor` e `general.openAtLogin` com as linhas `sidebar-color` e `startup` do índice (tirar a exceção em `web-words.test.ts` e `places.test.ts`; trocar a amostra `general.openAtLogin` em `host.test.ts`); recontagem e remoção das órfãs (com `attach.*`, `browser.cookieImport.*`, `handoff.importSignIn`, `botSettings.simple.importLogin`). Espera o #190: `githubSignIn.source.cli` e `githubSignIn.cliReason`; `server/index.ts` não foi tocado.
 
-Pendências: `hereOnly` e o ramo `elsewhere` de `settings-index.ts` ficaram sem entrada que os use (código morto, com `SettingsNav`). `src/components/SettingsModal.keys.dom.test.ts` ("lists it by name and section…") falha também na origin/main 3d0bd77f71, rodado sozinho numa cópia limpa.
+Pendências: `hereOnly` e o ramo `elsewhere` de `settings-index.ts` ficaram sem entrada que os use (código morto, com `SettingsNav`). `src/components/SettingsModal.keys.dom.test.ts` ("lists it by name and section…") é instável já na main: falha também na origin/main 3d0bd77f71, rodado sozinho numa cópia limpa (1 ou 2 dos 2 casos).
