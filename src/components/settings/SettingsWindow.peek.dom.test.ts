@@ -68,7 +68,6 @@ beforeEach(() => {
     if (action.type === "toggleAppSettings" && action.section) fx.section = action.section;
     for (const listener of Array.from(fx.listeners)) listener();
   });
-  vi.stubGlobal("ogb", undefined);
   vi.stubGlobal("fetch", () => new Promise(() => {}));
   host = document.createElement("div");
   document.body.append(host);

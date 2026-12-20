@@ -66,7 +66,6 @@ beforeEach(() => {
   f.dispatch.mockReset(); f.config = {}; f.brand = "default"; f.opened = [];
   vi.mocked(track).mockClear();
   f.fail = false;
-  vi.stubGlobal("ogb", undefined);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

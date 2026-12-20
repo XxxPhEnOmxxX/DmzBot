@@ -36,9 +36,6 @@ import { profileMenuItems } from "../SidebarProfileMenu";
 
 beforeAll(() => preloadSettingsPages());
 
-const COMPANION = { state: () => new Promise(() => {}) };
-const desktopHere = (extra: Record<string, unknown> = {}) => ({ ogb: { platform: "darwin", companion: COMPANION, environments: { state: () => new Promise(() => {}) }, ...extra } });
-
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.section = "overview";
@@ -46,7 +43,7 @@ beforeEach(() => {
   fixture.admin = true;
   fixture.config = {};
   fixture.switches = [];
-  vi.stubGlobal("window", desktopHere());
+  vi.stubGlobal("window", {});
   vi.stubGlobal("document", { documentElement: { dataset: {} } });
   vi.stubGlobal("location", { host: "studio.example.com" });
   setLocale("en");

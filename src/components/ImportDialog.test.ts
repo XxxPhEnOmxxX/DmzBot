@@ -37,7 +37,7 @@ const typeInto = (input: HTMLInputElement, value: string) => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-afterEach(() => { vi.clearAllMocks(); delete (window as { ogb?: unknown }).ogb; document.body.innerHTML = ""; place.state = {}; place.admin = null; });
+afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = ""; place.state = {}; place.admin = null; });
 
 describe("Import", () => {
   it("previews a pasted GitHub link, then adds it and says how many apps to connect", async () => {

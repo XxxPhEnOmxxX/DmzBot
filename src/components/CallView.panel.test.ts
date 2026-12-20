@@ -7,12 +7,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot } from "@/state/store";
 
-// The page's listener, stood in by the bridge each test builds on window.ogb.
 // Node and happy-dom have no secure context or microphone, so stand in for a page that may record.
 vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => true }));
+// The page's listener: each test says what stands in for it.
+const page = vi.hoisted(() => ({ listener: undefined as unknown }));
 vi.mock("@/lib/speech", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/speech")>(),
-  speechBridge: () => globalThis.window?.ogb,
+  speechBridge: () => page.listener,
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -42,7 +43,7 @@ const composerStarts = vi.fn();
 
 beforeEach(() => {
   setCallMode("turns");
-  window.ogb = { speechStart: vi.fn(), speechStop: vi.fn(async () => {}) } as unknown as NonNullable<Window["ogb"]>;
+  page.listener = { speechStart: vi.fn(), speechStop: vi.fn(async () => {}) };
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -53,7 +54,7 @@ afterEach(() => {
   endCall();
   composerStarts.mockReset();
   track.mockReset();
-  delete window.ogb;
+  page.listener = undefined;
 });
 
 const panelButton = () => host.querySelector<HTMLButtonElement>('[data-call-button="panel"]')!;

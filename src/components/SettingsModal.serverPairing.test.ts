@@ -34,7 +34,7 @@ afterEach(() => {
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
 
 describe("the old phone section, opened by a link or a saved widget", () => {
-  it("opens Devices on a hosted server reached from a browser (no window.ogb), with no pairing card of its own", () => {
+  it("opens Devices on a hosted server reached from a browser, with no pairing card of its own", () => {
     vi.stubGlobal("window", {});
     const html = render();
     expect(html).toContain('data-settings-page-open="devices"');

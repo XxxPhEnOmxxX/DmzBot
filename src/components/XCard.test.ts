@@ -85,7 +85,6 @@ beforeEach(() => {
   fixture.dispatch.mockReset();
   fixture.track.mockReset();
   onConnection = vi.fn<(connected: boolean | null) => void>();
-  (window as unknown as { ogb?: unknown }).ogb = undefined;
 });
 afterEach(() => {
   act(() => root.unmount());

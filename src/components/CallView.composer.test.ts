@@ -15,12 +15,13 @@ const fixture = vi.hoisted(() => ({
   track: vi.fn(),
 }));
 
-// The page's listener, stood in by the bridge each test builds on window.ogb.
 // Node and happy-dom have no secure context or microphone, so stand in for a page that may record.
 vi.mock("@/lib/listening", async (original) => ({ ...await original<typeof import("@/lib/listening")>(), browserCanRecord: () => fixture.dictation }));
+// The page's listener: each test says what stands in for it.
+const page = vi.hoisted(() => ({ listener: undefined as unknown }));
 vi.mock("@/lib/speech", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/speech")>(),
-  speechBridge: () => globalThis.window?.ogb,
+  speechBridge: () => page.listener,
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
@@ -83,7 +84,8 @@ beforeEach(() => {
   fixture.endCall.mockClear();
   fixture.track.mockClear();
   fixture.dispatch.mockClear();
-  vi.stubGlobal("window", { ogb: { speechStart: () => {} } });
+  page.listener = { speechStart: () => {} };
+  vi.stubGlobal("window", {});
 });
 afterEach(() => {
   resetLiveMedia();

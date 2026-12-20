@@ -39,7 +39,7 @@ import { RunRow } from "./UsageSection";
 import { TeamMapPage } from "./TeamMapPage";
 import { BotInstructionsDialog } from "./BotInstructionsDialog";
 const render = (component: Parameters<typeof renderToStaticMarkup>[0]) => {
-  vi.stubGlobal("window", { ogb: undefined });
+  vi.stubGlobal("window", {});
   vi.stubGlobal("document", { body: {} });
   return renderToStaticMarkup(component);
 };

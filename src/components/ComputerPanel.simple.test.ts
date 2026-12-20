@@ -9,14 +9,12 @@ import type { FeatureFlagConfig } from "@/lib/feature-flags";
 // tree. `seed` presets what the resolve effect would have reached.
 const fixture = vi.hoisted(() => {
   const view = { current: "computer" as string };
-  const ogb: Record<string, unknown> = {};
-  vi.stubGlobal("window", { ogb });
+  vi.stubGlobal("window", {});
   vi.stubGlobal("document", { visibilityState: "visible" });
   vi.stubGlobal("localStorage", { getItem: (key: string) => key.startsWith("dmz-computer-panel-view") ? view.current : null, setItem: () => {} });
   return {
     advanced: false,
     view,
-    ogb,
     values: [] as unknown[],
     index: 0,
     own: 0,
@@ -185,7 +183,6 @@ beforeEach(() => {
   fixture.api = vi.fn(() => Promise.resolve({ features: { browser: true } }));
   fixture.setAdvancedMode = vi.fn();
   fixture.canUse = true;
-  for (const key of Object.keys(fixture.ogb)) delete fixture.ogb[key];
 });
 
 describe("Computer panel tabs", () => {

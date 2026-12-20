@@ -331,7 +331,7 @@ describe("a Fish Audio Live call on screen", () => {
   let getUserMedia: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
+    vi.stubGlobal("window", {});
     relay = fakeRelay();
     session = null;
     request = vi.fn(async (path: string, init?: RequestInit) => {

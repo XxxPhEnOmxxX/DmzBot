@@ -83,7 +83,6 @@ const chatButton = () => {
 };
 
 beforeAll(() => {
-  vi.stubGlobal("ogb", undefined);
 });
 beforeEach(() => {
   const saved = new Map<string, string>();

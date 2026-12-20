@@ -319,7 +319,6 @@ beforeEach(() => {
   fixture.places = {
     cloud: [true, true, "Cloud desktop"], browser: [true, true, "Web pages only"],
   };
-  (window as unknown as { ogb?: unknown }).ogb = undefined;
 });
 
 describe("the bot panel in Simple mode", () => {

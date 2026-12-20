@@ -17,12 +17,10 @@ const kimi = (snapshot: InstanceInfo["snapshot"]): InstanceInfo => ({
 });
 const missing = kimi({ state: "unavailable", reason: "`kimi` isn't installed, or isn't on this app's PATH." });
 const signedOut = kimi({ state: "available", authenticated: false, version: "2.4.1" });
-const desktop = { platform: "darwin", remoteClient: { active: false } };
 
 let host: HTMLDivElement;
 let root: Root;
-function render(engine: InstanceInfo, ogb: object | undefined, cloudHome = false): string {
-  vi.stubGlobal("ogb", ogb);
+function render(engine: InstanceInfo, cloudHome = false): string {
   const store = { state: { config: cloudHome ? { cloudHome: true } : {} }, dispatch: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn() } as unknown as ReturnType<typeof useStore>;
   flushSync(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(EngineSetup, { instance: engine }) })));
   return host.innerHTML;
@@ -42,7 +40,7 @@ afterEach(() => {
 
 describe("Kimi on My Cloud, which has no terminal", () => {
   it("installs from Settings, with Moonshot's command only to copy", () => {
-    const html = render(missing, desktop, true);
+    const html = render(missing, true);
     expect(html).toContain("Install Kimi here");
     expect(html).toContain("Prefer a terminal?");
     expect(html).toContain(CURL);
@@ -50,7 +48,7 @@ describe("Kimi on My Cloud, which has no terminal", () => {
   });
 
   it("signs in with Kimi's code on the server's page, with no terminal command", () => {
-    const html = render(signedOut, desktop, true);
+    const html = render(signedOut, true);
     expect(html).toContain('data-device-sign-in="kimi"');
     expect(html).toContain("Sign in with your Kimi Code membership so your bots can use Kimi");
     expect(html).toContain("Sign in to Kimi");
