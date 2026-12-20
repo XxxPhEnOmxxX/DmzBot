@@ -422,7 +422,7 @@ describe("resolveRequestAuth in server mode: sessions come from identity.db", ()
       .toMatchObject({ auth: null, status: 401, code: "session_revoked" });
     const never = resolve({ ...ownPage, cookie: cookieOf(`dmz_sess_${"x".repeat(43)}`) });
     expect(never).toMatchObject({ status: 401, code: "session_unknown", errorKey: "serverError.auth.sessionExpired" });
-    expect(never.error).toMatch(/pair this device again/);
+    expect(never.error).toMatch(/sign in again, or make a new script token/);
     expect(resolve({ host: HOST }, "/api/events?ticket=dmz_tick_gone").code).toBeUndefined();
   });
 

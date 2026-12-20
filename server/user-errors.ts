@@ -4,11 +4,9 @@ import { formatServerText, type ServerErrorBody, type ServerTextParams } from ".
 
 /** The client translates by key and falls back to this English, which the server keeps sending for older clients. */
 export const USER_ERROR = {
-  "serverError.auth.browserNotSignedIn":
-    "unauthorized: this browser is not signed in. Open the sign-in link that dmzbot serve or dmzbot pair prints on this computer, or pair it with a code from Settings → Devices",
-  "serverError.auth.sessionExpired": "unauthorized: this session has expired or was revoked; pair this device again",
+  "serverError.auth.sessionExpired": "unauthorized: this session ended; sign in again, or make a new script token",
   "serverError.auth.sessionRevoked": "unauthorized: this session has expired or was revoked",
-  "serverError.auth.roleChanged": "unauthorized: your role in this team changed; pair this device again",
+  "serverError.auth.roleChanged": "unauthorized: your role in this team changed; sign in again",
   "serverError.identity.passwordChangeRequired": "forbidden: change your password to go on",
   "serverError.identity.refused": "that did not work; check what you typed and try again",
   "serverError.identity.expired": "that code has expired; start again",
@@ -45,8 +43,7 @@ export const USER_ERROR = {
   "serverError.agents.invalidDestination": "{destination} is not a public internet destination. Use a name like api.example.com, *.example.com or a public address.",
   "serverError.auth.installationRemoved": "unauthorized: this copy of DmzBot was removed from this place; connect it again from the app",
   "serverError.auth.crossOrigin": "forbidden: cross-origin request",
-  "serverError.auth.browserSessionBearer":
-    "unauthorized: this session belongs to a browser; sign in with a pairing code",
+  "serverError.auth.browserSessionBearer": "unauthorized: this is a browser session, not a token; make a script token",
   "serverError.auth.browserSessionOwnPage": "forbidden: this browser's session makes changes only from its own page",
   "serverError.auth.teamLeft": "unauthorized: you are no longer in this team",
   "serverError.auth.lacksScope": "forbidden: this session lacks the {scope} scope",

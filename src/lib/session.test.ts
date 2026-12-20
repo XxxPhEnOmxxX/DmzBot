@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import ptBrPack from "@/locales/pt-br.json";
-import { BROWSER_SIGN_IN } from "../../server/request-auth.ts";
+import { USER_ERROR } from "../../server/user-errors.ts";
 import { isOwnerOrAdmin, profileForSession, readSessionState, type SessionState } from "./session";
 
 afterEach(() => {
@@ -109,13 +109,13 @@ describe("a session read that the server refuses with a language key", () => {
   it("shows the active pack while the English error stays on the wire", async () => {
     setLocale("pt-br");
     const server = (async () => new Response(JSON.stringify({
-      error: BROWSER_SIGN_IN,
-      errorKey: "serverError.auth.browserNotSignedIn",
+      error: USER_ERROR["serverError.identity.signIn"],
+      errorKey: "serverError.identity.signIn",
     }), { status: 401 })) as unknown as typeof fetch;
     expect(await readSessionState(server)).toEqual({
       kind: "unauthenticated",
-      error: ptBrPack["serverError.auth.browserNotSignedIn"],
-      errorKey: "serverError.auth.browserNotSignedIn",
+      error: ptBrPack["serverError.identity.signIn"],
+      errorKey: "serverError.identity.signIn",
     });
   });
 });
