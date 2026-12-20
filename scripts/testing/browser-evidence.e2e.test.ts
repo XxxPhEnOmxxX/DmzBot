@@ -91,9 +91,9 @@ describe("page health and browser steps on the real engine", () => {
     // Unix socket paths must stay short (macOS temp paths are long).
     sockets = mkdtempSync(join(posix ? "/tmp" : tmpdir(), "dmz-ev-"));
     mkdirSync(join(home, "tmp"), { recursive: true });
-    // Desktop rules: the fixture page is a local dev server.
+    // The server's fixed blocks, with only the fixture page's port released, as an administrator releases a site.
     gate = await openGate({ decide: (destination, addresses) => refusalFor(destination, addresses, {
-      host: "desktop", ownPort: () => false, botPort: async () => false, localNetwork: true, allowed: () => false,
+      released: (target, resolved) => target.port === Number(new URL(base).port) && resolved.every((address) => address === "127.0.0.1" || address === "::1"),
     }) });
     const integration = agentBrowserIntegration({
       binaryPath: browser.binary, session, encryptionKey: randomBytes(32).toString("hex"), persistent: false, egressPort: gate.port,

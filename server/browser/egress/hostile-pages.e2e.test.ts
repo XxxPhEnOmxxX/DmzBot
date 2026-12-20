@@ -100,7 +100,7 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
    * box, behind the preview, not on this machine's loopback). */
   async function underServer(targets: string[], extra: (page: ChromePage) => Promise<void> = async () => {}) {
     const egress = new BrowserEgress();
-    egress.configure({ host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
+    egress.configure({ config: () => ({}), listeners: new OwnListeners({ env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
     const refusals: Array<{ host: string; port: number; reason: string }> = [];
     const gate = await openGate({
       decide: async (target, addresses) => target.host === "127.0.0.1" && target.port === sitePort ? null : refusalFor(target, addresses, egress.rules()),
@@ -176,7 +176,7 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
     const egress = new BrowserEgress();
     // A free agents' network policy, so only the fixed blocks refuse here.
     egress.configure({
-      host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }),
+      config: () => ({}), listeners: new OwnListeners({ env: {}, streamPorts: () => [], devToolsPorts: () => [] }),
       who: () => ({ bot: "bot-a", person: null }),
       agentNetwork: () => ({ policy: () => ({ mode: "free", destinations: [] }), botAllow: () => undefined, record: () => {} }),
     });

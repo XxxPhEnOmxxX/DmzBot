@@ -18,7 +18,9 @@ const interfaces = (): NodeJS.Dict<NetworkInterfaceInfo[]> => ({
   "dmz-test": [{ address: OWN_PUBLIC_IPV4, netmask: "255.255.255.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: false, cidr: `${OWN_PUBLIC_IPV4}/24` }],
 });
 
-const serverRules: EgressRules = { host: "server", ownPort: () => false, botPort: async () => false, localNetwork: false, allowed: () => false };
+const serverRules: EgressRules = {};
+/** A destination an administrator released (server/internal-addresses.ts): how these tests reach a local listener. */
+const releasedRules: EgressRules = { released: () => true };
 
 const gates: EgressGate[] = [];
 afterEach(async () => {
@@ -164,7 +166,7 @@ describe("egress gate", () => {
     await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", resolve));
     const echoPort = (echo.address() as NodeNet.AddressInfo).port;
     try {
-      const { port } = await gate({ ...serverRules, host: "desktop" });
+      const { port } = await gate(releasedRules);
       const socket = NodeNet.connect(port, "127.0.0.1");
       socket.on("error", () => {});
       const reply = new Promise<Buffer>((resolve) => {
@@ -191,12 +193,12 @@ describe("egress gate", () => {
     // First answer public, then loopback: a rebinding name. The gate resolves once and checks what it connects to.
     const resolve = async () => (++lookups === 1 ? [{ address: "127.0.0.1", family: 4 }] : [{ address: "93.184.215.14", family: 4 }]);
     const refusals: Array<[GateTarget, string]> = [];
-    const { port } = await gate({ ...serverRules, host: "desktop" }, refusals, resolve);
+    const { port } = await gate(serverRules, refusals, resolve);
     const { code, socket } = await connectThrough(port, domainTarget("rebind.example", 8799));
     socket.destroy();
     expect(code).toBe(2);
     expect(lookups).toBe(1);
-    expect(refusals).toEqual([[{ host: "rebind.example", port: 8799 }, "rebinding" satisfies Refusal]]);
+    expect(refusals).toEqual([[{ host: "rebind.example", port: 8799 }, "this-computer" satisfies Refusal]]);
   });
 
   it("routes allowed public destinations through the configured SOCKS5 upstream using the checked IP", async () => {
@@ -407,7 +409,7 @@ describe("egress gate", () => {
     await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
     const closedPort = (closed.address() as NodeNet.AddressInfo).port;
     await new Promise<void>((resolve) => closed.close(() => resolve()));
-    const { port } = await gate({ ...serverRules, host: "desktop" });
+    const { port } = await gate(releasedRules);
     const { code, socket } = await connectThrough(port, ipv4Target("127.0.0.1", closedPort));
     socket.destroy();
     expect(code).toBe(5);
@@ -420,13 +422,12 @@ describe("egress gate", () => {
     const reachablePort = (reachable.address() as NodeNet.AddressInfo).port;
     // A mixed list is what a public name usually resolves to. The first address fails (nothing listens on ::1 at this
     // port, or the host has no IPv6 at all), with no network needed; the second is the local listener the gate must
-    // reach anyway. The name is this machine's own, as in the test above, so the loopback answer is a place to
-    // connect to, not a rebinding.
+    // reach anyway. The destination stands released, so the loopback answer is a place to connect to.
     const resolve = async () => [
       { address: "::1", family: 6 },
       { address: "127.0.0.1", family: 4 },
     ];
-    const { port } = await gate({ ...serverRules, host: "desktop" }, [], resolve);
+    const { port } = await gate(releasedRules, [], resolve);
     const { code, socket } = await connectThrough(port, domainTarget("localhost", reachablePort));
     socket.write("hello");
     const answer = await new Promise<Buffer>((resolveAnswer, decline) => {
@@ -503,13 +504,11 @@ describe("egress gate", () => {
 });
 
 describe("egress gate with an admission step (the agents' network policy in server mode)", () => {
-  const desktopRules: EgressRules = { ...serverRules, host: "desktop" };
-
   it("refuses what the admission refuses, after the policy and before connecting, and reports the reason", async () => {
     const refusals: Array<[GateTarget, string]> = [];
     const admitted: GateTarget[] = [];
     const opened = await openGate({
-      decide: (target, addresses) => refusalFor(target, addresses, desktopRules, ownAddresses(interfaces())),
+      decide: (target, addresses) => refusalFor(target, addresses, releasedRules, ownAddresses(interfaces())),
       onRefusal: (target, reason) => refusals.push([target, reason]),
       admit: (target) => { admitted.push(target); return { refused: "outside-policy" }; },
     });
@@ -544,7 +543,7 @@ describe("egress gate with an admission step (the agents' network policy in serv
     const reached: number[] = [];
     try {
       const opened = await openGate({
-        decide: (target, addresses) => refusalFor(target, addresses, desktopRules, ownAddresses(interfaces())),
+        decide: (target, addresses) => refusalFor(target, addresses, releasedRules, ownAddresses(interfaces())),
         admit: (target) => ({ reached: () => reached.push(target.port) }),
       });
       gates.push(opened);
@@ -574,7 +573,7 @@ describe("egress gate with an admission step (the agents' network policy in serv
     const source: AgentNetworkSource = { policy: () => policy, botAllow: () => undefined, record: fail, denied: fail };
     try {
       const opened = await openGate({
-        decide: (target, addresses) => refusalFor(target, addresses, desktopRules, ownAddresses(interfaces())),
+        decide: (target, addresses) => refusalFor(target, addresses, releasedRules, ownAddresses(interfaces())),
         admit: (target) => {
           const verdict = checkAgentConnection(target, { bot: "bot-a", person: "p_ana" }, source);
           return verdict.allow ? { reached: verdict.reached } : { refused: verdict.reason };
@@ -620,7 +619,7 @@ describe("egress gate with the person's own computer as the way out", () => {
     const refusals: Array<[GateTarget, string]> = [];
     const opened = await openGate({
       refuseName: (target) => (target.host.endsWith("reddit.com") ? "reddit" : null),
-      decide: (target, addresses) => refusalFor(target, addresses, { host: "server", ownPort: (port) => port === 8799, botPort: async () => false, localNetwork: false, allowed: () => false }, ownAddresses(interfaces())),
+      decide: (target, addresses) => refusalFor(target, addresses, serverRules, ownAddresses(interfaces())),
       onRefusal: (target, reason) => refusals.push([target, reason]),
       upstream: () => way,
       own: () => ownAddresses(interfaces()),
@@ -662,7 +661,7 @@ describe("egress gate with the person's own computer as the way out", () => {
       expect(code).toBe(2);
     }
     expect(way.asked, "nothing private is ever asked of the person's computer").toEqual([]);
-    expect(refusals.map(([, reason]) => reason)).toEqual(["dmz", "dmz", "local-network", "metadata", "local-network", "local-network", "this-computer"]);
+    expect(refusals.map(([, reason]) => reason)).toEqual(["this-computer", "this-computer", "local-network", "metadata", "local-network", "local-network", "this-computer"]);
   });
 
   it("refuses Reddit before anything else, and never asks the person's computer for it", async () => {
