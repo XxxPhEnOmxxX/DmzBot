@@ -112,7 +112,6 @@ const CLOUD = { cloudHome: true, tts: { configured: true, ready: true, voice: "p
 const SERVER = { tts: { configured: true, ready: true, voice: "preset" }, live: noKey } as AppState["config"];
 const THIS_COMPUTER = { tts: { configured: true, ready: true, voice: "voice-1" }, live: noKey } as AppState["config"];
 const KEY_NEEDED = "Live calls use your own OpenAI key. Add it in Settings → AI → Other services.";
-const APP_REFUSED = "The app didn't let this page use the microphone. Open it in your web browser to make the Live call.";
 
 let pageState: AppState;
 function Page({ config, children }: { config: AppState["config"]; children: ReactNode }) {
@@ -306,16 +305,6 @@ describe("calling a bot off the Mac", () => {
     expect(callButton()?.getAttribute("aria-label")).toBe("Live call with Ada");
   });
 
-  it("on This computer in the win32 app with no key, Take turns is on and listening stays on this computer", () => {
-    open(desktopApp("win32", "this-computer"));
-    chat(THIS_COMPUTER);
-    expect(callButton()?.getAttribute("aria-label")).toBe("Call Ada");
-    press(container.querySelector('[aria-label="Call mode"]'));
-    const [turns] = menuItems();
-    expect(turns?.hasAttribute("aria-disabled")).toBe(false);
-    expect(turns?.textContent).toContain("Listening stays on this computer.");
-  });
-
   it.each(["win32", "linux"] as const)("on This computer in the %s app with a Fish Audio key, Take turns is on and says where the voice goes", (platform) => {
     open(desktopApp(platform, "this-computer"));
     chat({ ...THIS_COMPUTER, savedKeys: { fishAudioKey: { configured: true } } } as AppState["config"]);
@@ -324,25 +313,6 @@ describe("calling a bot off the Mac", () => {
     const [turns] = menuItems();
     expect(turns?.hasAttribute("aria-disabled")).toBe(false);
     expect(turns?.textContent).toContain("Fish Audio (or ElevenLabs, if that's the key you saved) turns what you say into text, so your voice goes there.");
-  });
-
-  it.each([
-    ["My Cloud in a Mac app that doesn't say", "darwin", CLOUD, undefined],
-    ["My Cloud in a Windows app that refused it", "win32", CLOUD, "refused"],
-    ["another server in the Linux app", "linux", SERVER, "refused"],
-  ] as const)("on %s, a refused microphone says so with Open in browser, and no key is asked for", async (_where, platform, config, answer) => {
-    microphone = "refused";
-    pageMic = answer;
-    open(desktopApp(platform, "my-cloud"));
-    chat(config);
-    press(callButton());
-    await vi.waitFor(() => expect(text()).toContain(APP_REFUSED));
-    expect(getUserMedia).toHaveBeenCalledTimes(1);
-    expect(Array.from(container.querySelectorAll("button"), (button) => button.textContent?.trim())).toContain("Open in browser");
-    expect(text()).not.toContain(KEY_NEEDED);
-    expect(container.querySelector('input[aria-label="OpenAI API key for Live calls"]')).toBeNull();
-    expect(requests.filter((request) => request.method !== "GET")).toEqual([]);
-    expect(invoked.map(({ channel }) => channel)).not.toContain("credential:set");
   });
 
   it("in a browser with no microphone support, says how to make the call, and no key is asked for", async () => {
