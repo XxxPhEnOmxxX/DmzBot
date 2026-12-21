@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PublishedPageCard } from "../../shared/published-page.ts";
 import { FAKE_DESKTOP_TOKEN, FAKE_TOKEN_URL, fakePagesService } from "../testing/fake-pages.ts";
-import { applyIncludedPagesMessage } from "./access.ts";
+import type { PagesAccess } from "./access.ts";
 import { PageBundleError, readPageBundle, skippedNote } from "./bundle.ts";
 import * as bundle from "./bundle.ts";
 import { PagesStore, PublishedPagesStore } from "./store.ts";
@@ -17,7 +17,7 @@ let dir: string;
 
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dmz-pages-")); });
 afterEach(() => {
-  applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: null });
+  access = null;
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -28,7 +28,8 @@ function writeSite(folder: string, files: Record<string, string> = SITE) {
   }
   return folder;
 }
-const signIn = () => applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: { url: FAKE_TOKEN_URL, token: FAKE_DESKTOP_TOKEN } });
+let access: PagesAccess | null = null;
+const signIn = () => { access = { url: FAKE_TOKEN_URL, token: FAKE_DESKTOP_TOKEN }; };
 
 function deferred() {
   let resolve!: () => void;
@@ -36,13 +37,13 @@ function deferred() {
   return { promise, resolve };
 }
 
-function setup(options: { quota?: number; selfHosted?: boolean; liveRoots?: (botId: string, threadId: string) => readonly string[] | null; paused?: () => boolean } = {}) {
+function setup(options: { quota?: number; liveRoots?: (botId: string, threadId: string) => readonly string[] | null; paused?: () => boolean } = {}) {
   const service = fakePagesService({ quota: options.quota });
   const work = join(dir, "work"), data = join(dir, "data");
   mkdirSync(work, { recursive: true });
   const cards: Array<{ threadId: string; id: string; text: string; card: PublishedPageCard }> = [];
   let ids = 0;
-  const pages = createPublishedPages({ dataDir: data, selfHosted: options.selfHosted, fetch: (input, init) => service.fetch(input, init),
+  const pages = createPublishedPages({ dataDir: data, access: () => access, fetch: (input, init) => service.fetch(input, init),
     pageOrigin: () => "https://cloud.example.test",
     ...(options.liveRoots ? { liveRoots: options.liveRoots } : {}), ...(options.paused ? { paused: options.paused } : {}),
     patch: (threadId, messageId, text, card) => { const shown = cards.find((each) => each.id === messageId && each.threadId === threadId); if (shown) Object.assign(shown, { text, card }); } });
@@ -57,34 +58,13 @@ function setup(options: { quota?: number; selfHosted?: boolean; liveRoots?: (bot
 const ownerUrl = (pageId: string) => `https://cloud.example.test/api/published-pages/${pageId}/`;
 
 describe("publishing a page", () => {
-  it("asks the person to sign in to DmzBot when this app has no account, and publishes nothing", async () => {
+  it("says public links aren't offered by this server yet, never \"sign in\" or an app's Settings, and publishes nothing", async () => {
     const f = setup();
     writeSite(join(f.work, "site"));
     const outcome = await f.publish({ path: "site" });
-    expect(outcome).toEqual({ status: 403, text: "Publishing a page needs a DmzBot account. Sign in to DmzBot in the app's Settings, then ask again." });
+    expect(outcome).toEqual({ status: 503, text: "Public links aren't offered by this server yet. Pages are published for you alone." });
     expect(f.service.minted).toEqual([]);
     expect(f.cards).toEqual([]);
-  });
-
-  it("says publishing isn't available on a self-hosted server, never \"sign in\", since it has no Settings sign-in to hand over", async () => {
-    const f = setup({ selfHosted: true });
-    writeSite(join(f.work, "site"));
-    const outcome = await f.publish({ path: "site" });
-    expect(outcome).toEqual({ status: 503, text: "Publishing pages isn't available on self-hosted servers yet." });
-    expect(f.service.minted).toEqual([]);
-    expect(f.cards).toEqual([]);
-  });
-
-  it("says publishing isn't turned on yet, never \"sign in\", when this signed-in desktop's Admin offers no pages", async () => {
-    const f = setup();
-    applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: null, offered: false });
-    writeSite(join(f.work, "site"));
-    const outcome = await f.publish({ path: "site" });
-    expect(outcome.text).toBe("Publishing pages isn't turned on for this account yet.");
-    expect(f.service.minted).toEqual([]);
-    expect(f.cards).toEqual([]);
-    applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: null });
-    expect((await f.publish({ path: "site" })).text).toMatch(/^Publishing a page needs a DmzBot account/u);
   });
 
   it("publishes a folder to a new link with a card showing the link and the usage, and remembers it", async () => {
@@ -442,7 +422,7 @@ describe("pages stored before the visibility setting", () => {
     const service = fakePagesService();
     service.pages.set(pageId, { title: "Old report", files: new Map() });
     signIn();
-    const pages = createPublishedPages({ dataDir: data, fetch: (input, init) => service.fetch(input, init),
+    const pages = createPublishedPages({ dataDir: data, access: () => access, fetch: (input, init) => service.fetch(input, init),
       pageOrigin: () => "https://cloud.example.test", patch: () => {} });
     const outcome = await pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: join(dir, "legacy-work", "site"), title: "Old report",
       roots: [join(dir, "legacy-work")], post: () => "m1" });
@@ -811,14 +791,6 @@ describe("sharing a chat page from its card", () => {
   });
 });
 
-describe("pages access", () => {
-  it("takes only a well-formed pages token for the Admin over https from the desktop", () => {
-    expect(applyIncludedPagesMessage({ type: "dmzbot:included-x", access: null })).toBe(false);
-    expect(() => applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: { url: "http://cloud.example.test/x", token: FAKE_DESKTOP_TOKEN } })).toThrow();
-    expect(() => applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: { url: FAKE_TOKEN_URL, token: "dmz_xd_short" } })).toThrow();
-    expect(applyIncludedPagesMessage({ type: "dmzbot:included-pages", access: { url: FAKE_TOKEN_URL, token: FAKE_DESKTOP_TOKEN } })).toBe(true);
-  });
-});
 
 describe("a live published page", () => {
   const publishLive = (f: ReturnType<typeof setup>, live?: boolean) => f.pages.publisher.publish({
@@ -912,4 +884,3 @@ describe("a live published page", () => {
     expect(f.service.minted.map((call) => call.action)).toEqual(["create", "update"]);
   });
 });
-

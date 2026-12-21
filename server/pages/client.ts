@@ -4,9 +4,9 @@ import { pagesAuthHeaders, type PagesAccess } from "./access.ts";
 export interface PageUsage { pages: number; limit: number }
 export type PagesFailure = {
   ok: false;
-  /** sign_in: no DmzBot account here, or its sign-in ended. limit: the plan's pages are used up. gone: the page to update
-   * or unpublish no longer exists (unpublished or taken down). refused: the page itself was refused (too big, a file type). */
-  reason: "sign_in" | "limit" | "rate_limited" | "gone" | "refused" | "unavailable";
+  /** limit: the plan's pages are used up. gone: the page to update or unpublish no longer exists (unpublished or taken
+   * down). refused: the page itself was refused (too big, a file type). */
+  reason: "limit" | "rate_limited" | "gone" | "refused" | "unavailable";
   message: string;
   usage?: PageUsage;
   upgrade?: boolean;
@@ -28,11 +28,9 @@ interface Minted {
   plan?: string;
 }
 
-export const SIGN_IN_MESSAGE = "Publishing a page needs a DmzBot account. Sign in to DmzBot in the app's Settings, then ask again.";
+export const PUBLIC_LINKS_MESSAGE = "Public links aren't offered by this server yet. Pages are published for you alone.";
 const UNAVAILABLE = "Publishing isn't available right now. Try again in a few minutes.";
 const NOT_TURNED_ON = "Publishing pages isn't turned on for this account yet.";
-/** A server with no desktop app to sign in through and no Cloud home (`dmzbot serve`): no Settings sign-in can help. */
-export const SELF_HOSTED_MESSAGE = "Publishing pages isn't available on self-hosted servers yet.";
 const TOKEN_TIMEOUT_MS = 15_000, UPLOAD_TIMEOUT_MS = 60_000;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -62,15 +60,12 @@ const readJson = async (response: Response): Promise<Record<string, unknown>> =>
 const callSignal = (call: PagesCall, ms: number) => call.signal ? AbortSignal.any([call.signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
 const said = (body: Record<string, unknown>, fallback: string) => typeof body.message === "string" && body.message.trim() ? body.message.trim().slice(0, 500) : fallback;
 
-export function createPagesClient(options: { access: () => PagesAccess | null; notOffered?: () => boolean; selfHosted?: boolean; fetch?: typeof fetch }) {
+export function createPagesClient(options: { access: () => PagesAccess | null; fetch?: typeof fetch }) {
   const http = options.fetch ?? fetch;
 
   const mint = async (action: "create" | "update" | "delete", call: PagesCall, pageId?: string): Promise<Minted | PagesFailure> => {
     const access = options.access();
-    if (!access) {
-      if (options.notOffered?.()) return fail("unavailable", NOT_TURNED_ON);
-      return options.selfHosted ? fail("unavailable", SELF_HOSTED_MESSAGE) : fail("sign_in", SIGN_IN_MESSAGE);
-    }
+    if (!access) return fail("unavailable", PUBLIC_LINKS_MESSAGE);
     const body = JSON.stringify(pageId ? { action, pageId } : { action });
     let response: Response;
     call.assertActive?.();
@@ -81,7 +76,6 @@ export function createPagesClient(options: { access: () => PagesAccess | null; n
       return fail("unavailable", UNAVAILABLE);
     }
     const answer = await readJson(response);
-    if (response.status === 401) return fail("sign_in", access.kind === "desktop" ? "Your DmzBot sign-in has ended. Sign in to DmzBot again in the app's Settings, then ask again." : UNAVAILABLE);
     if (response.status === 402) {
       const usage = usageOf(answer.usage);
       return fail("limit", said(answer, "This account's pages are used up."), { ...(usage ? { usage } : {}), upgrade: answer.upgrade === true,

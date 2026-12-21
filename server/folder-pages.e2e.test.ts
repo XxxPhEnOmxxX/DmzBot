@@ -1,44 +1,17 @@
 // End-to-end on the fakes: a scripted bot shows a dashboard folder (index.html, a script and a Parquet file) inline,
 // its frame's files load through the token route with no sign-in, another bot can't show that folder, and publishing the
-// folder gives the same card its link. One loopback stub stands in for the pages service; no model is called.
-// Publishing uses the DmzBot account the desktop is signed in to (server/pages/access.ts), which a company server has no
-// way to hold (finding B1): a server's publish_page makes a page for its owner alone (server/pages/owner-links), never
-// a public link, and never asks the stubbed Worker. The public link is open as 2026-12-16-19; the server refuses it today
-// with "Publishing pages isn't available on self-hosted servers yet." (server/pages/client.ts:68-72, proven in
-// server/chat-pages.e2e.test.ts through the card's publish route and server/published-pages.e2e.test.ts).
+// folder gives the same card its link. No model is called.
+// A server's publish_page makes a page for its owner alone (server/pages/owner-links); it offers no public link
+// (proven in server/chat-pages.e2e.test.ts through the card's publish route).
 import { randomBytes } from "node:crypto";
-import { createServer, type Server } from "node:http";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { FAKE_DESKTOP_TOKEN, fakePagesService } from "./testing/fake-pages.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-let stub: { server: Server; url: string; service: ReturnType<typeof fakePagesService> };
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 const PARQUET = Buffer.concat([Buffer.from("PAR1"), randomBytes(2_048), Buffer.from("PAR1")]);
-
-async function serveStub() {
-  let service!: ReturnType<typeof fakePagesService>;
-  const server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", async () => {
-      const body = Buffer.concat(chunks);
-      const answer = await service.fetch(new Request(`${url}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>,
-        ...(body.length ? { body } : {}) })).catch(() => new Response("{}", { status: 404 }));
-      res.writeHead(answer.status, { "content-type": "application/json" });
-      res.end(Buffer.from(await answer.arrayBuffer()));
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("no stub port");
-  const url = `http://127.0.0.1:${address.port}`;
-  service = fakePagesService({ admin: url, upload: url });
-  return { server, url, service };
-}
 
 describe("server mode", () => {
   // The person's requests go through the proxy; the frame's own carry no session.
@@ -47,17 +20,14 @@ describe("server mode", () => {
   const verbs = () => ({ env: fixture.auth!.env });
 
   beforeAll(async () => {
-    stub = await serveStub();
-    fixture = await launchVerificationServer({ ...process.env,
-      DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
+    fixture = await launchVerificationServer({ ...process.env },
       undefined, undefined, undefined, { scripted: true });
   }, 90_000);
   afterAll(async () => {
-    stub?.server.close();
     await fixture?.close();
   });
 
-  it("shows a dashboard folder inline, serves its Parquet to the frame by token only, keeps other bots out, and is told publishing isn't available on a server", async () => {
+  it("shows a dashboard folder inline, serves its Parquet to the frame by token only, keeps other bots out, and publishes it for its owner alone", async () => {
     const cli = (...args: string[]) => runControlDmz(args, verbs()) as Promise<any>;
     const api = async (path: string, init: RequestInit = {}) => {
       const response = await asPerson(path, { ...init, headers: { "content-type": "application/json" } });
@@ -115,7 +85,6 @@ describe("server mode", () => {
     const url = /Published “Sales dashboard” for you only: (\S+)/.exec(published!)?.[1];
     expect(url, published).toBeTruthy();
     expect(published).toContain("Left out regions.kml (pages can't carry .kml files).");
-    expect(stub.service.pages.size, "a server publishes for its owner alone and never asks the pages Worker").toBe(0);
     const rows = (await api(`/api/threads/${analyst.activeTaskId}/messages?limit=50`)).body.messages as any[];
     expect(rows.filter((message) => message.kind === "app").map((message) => [message.id, message.publishedPage?.state, message.publishedPage?.url]))
       .toEqual([[appId, "live", url]]);
