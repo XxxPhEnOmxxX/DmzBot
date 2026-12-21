@@ -27,6 +27,8 @@ export interface StepEvent {
   type: "item.started" | "item.completed";
   itemId: string;
   title?: string;
+  /** The row's name for the usage record: its title can quote typed text. */
+  toolName?: string;
   input?: string;
   ok?: boolean;
   output?: string;
@@ -64,7 +66,7 @@ function stepEvents(turn: BurgerTurn, open: Map<string, Set<string>>): RunDeps["
     open.set(run, seen);
     if (seen.has(step.id)) return;
     seen.add(step.id);
-    turn.publish({ type: "item.started", itemId: itemId(run, step), title: step.label, input: JSON.stringify({ [RUN_STEP_MARK]: run, name, step: step.id }) });
+    turn.publish({ type: "item.started", itemId: itemId(run, step), title: step.label, toolName: step.kind, input: JSON.stringify({ [RUN_STEP_MARK]: run, name, step: step.id }) });
   };
   return {
     started: start,
@@ -74,7 +76,7 @@ function stepEvents(turn: BurgerTurn, open: Map<string, Set<string>>): RunDeps["
       open.set(run, seen);
       if ("line" in update || !seen.has(id)) {
         seen.add(id);
-        turn.publish({ type: "item.started", itemId: id, title: "line" in update ? update.line : step.label, input: JSON.stringify({ [RUN_STEP_MARK]: run, name, step: step.id, action: index }) });
+        turn.publish({ type: "item.started", itemId: id, title: "line" in update ? update.line : step.label, toolName: (step.kind === "computer" ? step.actions[index]?.tool : undefined) ?? step.kind, input: JSON.stringify({ [RUN_STEP_MARK]: run, name, step: step.id, action: index }) });
       }
       if (!("line" in update)) turn.publish({ type: "item.completed", itemId: id, ok: update.ok, output: JSON.stringify({ state: update.ok ? "done" : "failed", ...(update.ok ? {} : { error: update.output }) }) });
     },

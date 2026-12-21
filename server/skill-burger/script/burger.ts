@@ -20,7 +20,7 @@ export interface ScriptTurn {
   botId: string;
   threadId: string;
   exec: StepExecutors;
-  publish(event: { type: "item.started" | "item.completed"; itemId: string; title?: string; input?: string; ok?: boolean; output?: string }): void;
+  publish(event: { type: "item.started" | "item.completed"; itemId: string; title?: string; toolName?: string; input?: string; ok?: boolean; output?: string }): void;
   signal: AbortSignal;
 }
 
@@ -39,7 +39,7 @@ function rows(turn: ScriptTurn, run: string, name: string): ScriptEvents {
   const itemId = (call: string) => `burger-${run}-${call}`;
   return {
     started(step, kind, call) {
-      turn.publish({ type: "item.started", itemId: itemId(call), title: `${step} (${kind})`, input: JSON.stringify({ [RUN_STEP_MARK]: run, name, step: call }) });
+      turn.publish({ type: "item.started", itemId: itemId(call), title: `${step} (${kind})`, toolName: kind, input: JSON.stringify({ [RUN_STEP_MARK]: run, name, step: call }) });
     },
     ended(_step, _kind, call, ok, error) {
       turn.publish({ type: "item.completed", itemId: itemId(call), ok, output: JSON.stringify({ state: ok ? "done" : "failed", ...(error ? { error: clip(redactSecretsInText(error), ERROR_MAX) } : {}) }) });

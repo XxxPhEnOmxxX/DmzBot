@@ -1,5 +1,6 @@
 import { extractMcpImages, isOwnScreenToolName } from "../../mcp-tool-images.ts";
 import { toolDetailPreview } from "../../tool-summary.ts";
+import { loadsSkill } from "../../usage-trace/detail.ts";
 
 export type AcpToolEndEvent = { type: "item.completed" } & (
   | { itemType: "tool"; itemId: string | undefined; ok: boolean; output?: string }
@@ -7,13 +8,35 @@ export type AcpToolEndEvent = { type: "item.completed" } & (
   | { itemType: "assistant_image"; data: string; alt: string }
 );
 
-/** "shell" for a call that runs a command line, whose title then carries that line; undefined for any other call. */
-export function acpShellToolName(call: { title?: unknown; kind?: unknown; rawInput?: unknown }): "shell" | undefined {
-  if (typeof call.title === "string" && call.title.startsWith("mcp__")) return undefined;
-  if (call.kind === "execute") return "shell";
-  if (call.kind !== undefined && call.kind !== "other") return undefined;
+const ACP_KINDS = new Set(["read", "edit", "delete", "move", "search", "execute", "think", "fetch", "switch_mode"]);
+const MCP_TITLE = /^mcp__[\w-]+__[\w.-]+$/;
+/** A tool's own name: one lowercase token, so no sentence and no path. */
+const TOOL_ID = /^[a-z][a-z0-9_-]{0,63}$/;
+
+type AcpToolCall = { title?: unknown; kind?: unknown; rawInput?: unknown };
+
+function runsCommandLine(call: AcpToolCall): boolean {
+  if (typeof call.title === "string" && call.title.startsWith("mcp__")) return false;
+  if (call.kind === "execute") return true;
+  if (call.kind !== undefined && call.kind !== "other") return false;
   const input = call.rawInput as { command?: unknown; CommandLine?: unknown } | null | undefined;
-  return input?.command || input?.CommandLine ? "shell" : undefined;
+  return !!(input?.command || input?.CommandLine);
+}
+
+/**
+ * The name a call's span takes in the usage record: the tool's, never its free title, which carries command lines, paths
+ * and queries. A title that is itself a tool's name stays, else the call's ACP kind, else "tool".
+ */
+export function acpToolName(call: AcpToolCall): string {
+  const title = typeof call.title === "string" ? call.title : "";
+  if (MCP_TITLE.test(title)) return title;
+  if (runsCommandLine(call)) return "shell";
+  if (TOOL_ID.test(title) || loadsSkill(title)) return title;
+  // Grok Build titles an MCP call "server.tool" and names both in its input.
+  const mcp = call.rawInput as { providerIdentifier?: unknown; toolName?: unknown } | null | undefined;
+  if (typeof mcp?.providerIdentifier === "string" && typeof mcp.toolName === "string" && title === `${mcp.providerIdentifier}.${mcp.toolName}`
+    && TOOL_ID.test(mcp.providerIdentifier) && TOOL_ID.test(mcp.toolName)) return title;
+  return typeof call.kind === "string" && ACP_KINDS.has(call.kind) ? call.kind : "tool";
 }
 
 /**

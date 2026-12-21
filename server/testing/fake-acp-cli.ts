@@ -159,7 +159,7 @@ if (process.env.FAKE_ACP_START_FAILURE) {
 
 // The scripted replies every fake plays (FAKE_STREAM_SCRIPT, FAKE_STREAM_CADENCE); inlined, since tests copy this fake
 // out of the repo.
-type StreamStep = { say?: string; think?: string; tool?: string; fail?: string };
+type StreamStep = { say?: string; think?: string; tool?: string; fail?: string; call?: Record<string, unknown> };
 type StreamScript = { steps: StreamStep[]; chars: number; ms: number };
 function streamScript(prompt: string): StreamScript | null {
   if (!process.env.FAKE_STREAM_SCRIPT) return null;
@@ -1572,7 +1572,7 @@ function handle(msg: any) {
           end: (step) => {
             if (step.tool === undefined) return;
             const id = `script-tool-${++tools}`;
-            update({ sessionUpdate: "tool_call", toolCallId: id, title: step.tool, rawInput: { command: step.tool } });
+            update({ sessionUpdate: "tool_call", toolCallId: id, title: step.tool, rawInput: { command: step.tool }, ...step.call });
             update({ sessionUpdate: "tool_call_update", toolCallId: id, status: "completed" });
           },
           done: (failure) => {

@@ -121,6 +121,8 @@ describe("run_workflow with a script skill", () => {
     // Each step shows in the chat as a row of this run, so a finished run is never offered as a new burger.
     expect(events.filter((event) => event.type === "item.started").map((event) => JSON.parse(event.input!) as Record<string, unknown>))
       .toEqual([{ [RUN_STEP_MARK]: run, name: "triage", step: "fetch#1" }, { [RUN_STEP_MARK]: run, name: "triage", step: "ticket#1" }]);
+    // The usage record names each row after its step's function, not after the name the program gave the step.
+    expect(events.filter((event) => event.type === "item.started").map((event) => event.toolName)).toEqual(["app", "app"]);
   });
 
   it("never resumes a paused run once the bot no longer has the skill", async () => {
