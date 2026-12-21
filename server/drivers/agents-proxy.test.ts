@@ -455,7 +455,7 @@ beforeAll(async () => {
       const query = new URL(req.url, "http://x").searchParams;
       const found = query.get("name") !== "nope";
       res.writeHead(found ? 200 : 404, { "content-type": "application/json" });
-      return res.end(JSON.stringify(found ? { text: `GUIDE ${[query.get("name"), query.get("file")].filter(Boolean).join(" ")}` } : { error: "No built-in skill" }));
+      return res.end(JSON.stringify(found ? { text: `GUIDE ${[query.get("name"), query.get("file")].filter(Boolean).join(" ")}` } : { error: "No built-in skill \"nope\" here. Built-in skills: data-dashboards." }));
     }
     if (req.method === "GET" && req.url?.startsWith("/api/internal/skills?")) {
       lastSkillQuery = req.url;
@@ -2257,7 +2257,7 @@ describe("agents-proxy MCP surface", () => {
     const guide = await callTool("skill_read", { name: "data-dashboards" });
     expect(guide.result.content[0].text).toBe("GUIDE data-dashboards");
     expect((await callTool("skill_read", { name: "data-dashboards", file: "dashboard.html" })).result.content[0].text).toBe("GUIDE data-dashboards dashboard.html");
-    expect((await callTool("skill_read", { name: "nope" })).result).toMatchObject({ isError: true });
+    expect((await callTool("skill_read", { name: "nope" })).result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Built-in skills: data-dashboards.") }] });
     expect((await callTool("skill_read", {})).result).toMatchObject({ isError: true });
   });
 
