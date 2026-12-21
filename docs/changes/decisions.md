@@ -3038,3 +3038,19 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - Quem conecta um provedor: "Entenda que o provedor de LLM quem conecta é o owner ou administrador e depois definirmos quais recursos os demais usuários vão ter".
   - "Essas mudanças eu quero que fiquem somente abertas mas sem executar ainda": a 2026-12-21-03, a 2026-12-21-04, a 2026-12-21-05 e a 2026-12-21-07 ficam abertas, sem execução, até o usuário pedir.
 
+
+<a id="varredura-de-tokens"></a>
+
+## 2026-12-21 — Consumo de tokens, frentes de economia e catálogo de capacidades (Q381–Q396)
+
+- **Pedido:** analisar como o DmzBot gasta tokens, as lacunas e os fluxos mais caros, e avaliar de forma crítica a proposta do usuário de um catálogo que defina por bot, equipe ou departamento as ferramentas, skills e ambiente dos bots, conferindo conflito com as mudanças abertas. Citação completa no [grilling](../../.superpowers/sdd/2026-12-16-03-catalogo-de-capacidades/grilling.md).
+- **Autorizações:** varreduras em sessões separadas com Sonnet 5.5, esforço médio e Remote Control, pedidas pelo usuário; leitura dos registros de uso do ambiente funcional, só leitura: "Pode ler sim" (21/12).
+- **Citações:** "Todas opções recomendadas" (Q381–Q391) e "Todas recomendações" (Q392–Q396), em 21/12.
+- **Escopo:** 2026-12-16-03, 2026-12-16-04 e as mudanças 2026-12-21-08 a 2026-12-21-15.
+- **Efeito:**
+  - a 2026-12-16-03 passa a ser o catálogo de **capacidades** (ferramenta, texto do prompt, skills e MCP juntos), que só recorta e nunca concede, estável por bot, sem desligar o pré-arranque nem a ponte, e com unidade como segunda fase depois da 2026-12-13-11; perde a dependência da 2026-12-16-02, descartada (Q383–Q386, Q395);
+  - "ambiente" fica fora do catálogo (Q385); a 2026-12-13-12 não muda (Q384);
+  - abertas: 2026-12-21-08 (skills, ajuste), 2026-12-21-09 (prompt coerente com a seleção, correção), 2026-12-21-10 (medição, ajuste), 2026-12-21-11 (diretório de departamentos, ajuste), 2026-12-21-12 (reaproveitar conversa nas delegações, trilha no plano curto), 2026-12-21-13 (loops, feature), 2026-12-21-14 (modelo e esforço por tipo de turno, feature) e 2026-12-21-15 (referência de qualidade, ajuste);
+  - a 2026-12-16-04 executa logo depois deste registro (Q390);
+  - ordem (Q396): este registro; em paralelo 2026-12-21-09, 2026-12-21-08, 2026-12-21-11 e 2026-12-16-04; 2026-12-21-10 e um dia de uso real no funcional; 2026-12-21-15; 2026-12-21-13 e 2026-12-21-14, com grilling próprio; 2026-12-21-12; 2026-12-16-03;
+  - cada mudança ainda leva o próprio plano curto (ou grilling, spec e plano, se feature) ao usuário; a referência de qualidade usa modelo real só com autorização a cada rodada (Q394).
