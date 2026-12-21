@@ -225,3 +225,15 @@ Rodada 1: passou; ferramentas: mcp__agents__use_tool, skill_read, Bash, Bash, Wr
 
 
 Para repetir só o que mudou, nas duas versões: `run --only atd-ferramenta-negada,atd-skill-troca,atd-skill-sem-gatilho,chefe-delega,chefe-sala-passagem,dev-continuacao,dev-skill-ponte --repeat 3`
+
+## Anexo: dev-corrige-bug reescrito
+
+A linha de `dev-corrige-bug` na tabela acima é da tarefa antiga, que falhava nas duas versões porque o runner nega o Bash. Depois de reescrita para se resolver lendo e editando (`a908832a92`), ela rodou uma vez em cada versão (`*-dev.json`), com teto de US$ 0,60.
+
+| versão | resultado | quem chamou o quê | turnos | passos | tokens novos/escritos/lidos/saída | latência | custo |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| base-7e2254ab46 | passou | dev: Read, Edit | 2 | 3 | 899/14832/50911/334 | 15,4s | US$ 0,071 |
+| main | passou | dev: Read, Edit | 2 | 3 | 897/22788/44994/311 | 15,1s | US$ 0,102 |
+
+Nenhum pediu cartão de aprovação. A main custou mais por escrever mais no cache; uma rodada por versão não diz se isso é da versão ou do estado do cache.
+

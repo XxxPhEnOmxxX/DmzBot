@@ -17,4 +17,4 @@ Claude Sonnet 5.5 pelo login de assinatura, uma rodada por caso, base `7e2254ab4
 
 ## Depois da comparação
 
-`sala-passagem-3x.md` repete `chefe-sala-passagem` 3 vezes por versão (`*-sala-3x.json`). O `dev-corrige-bug` foi reescrito depois destes relatórios e ainda não foi medido: os números dele acima são da tarefa antiga.
+`sala-passagem-3x.md` repete `chefe-sala-passagem` 3 vezes por versão (`*-sala-3x.json`). O `dev-corrige-bug` foi reescrito depois da primeira comparação; a medida da tarefa nova (`*-dev.json`) está no anexo de `comparacao-base-x-main.md`.
