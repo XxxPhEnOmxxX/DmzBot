@@ -6,13 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Permission } from "../../../../shared/identity/permissions";
 
-const held = vi.hoisted(() => ({ permissions: [] as string[] }));
+const held = vi.hoisted(() => ({ permissions: [] as string[], config: {} as Record<string, unknown> }));
 vi.mock("@/identity/use-identity", () => {
   const state = () => ({ status: "server", me: { person: { id: "p1", email: "ana@acme.test" }, permissions: held.permissions } });
   return { useIdentity: state, currentIdentity: state };
 });
 vi.mock("@/state/store-select", () => ({
-  useStoreSelector: (select: (state: unknown) => unknown) => select({ config: {}, instances: [] }),
+  useStoreSelector: (select: (state: unknown) => unknown) => select({ config: held.config, instances: [] }),
   useStoreDispatch: () => vi.fn(),
 }));
 const marker = vi.hoisted(() => (name: string) => () => `MARKER:${name};`);
@@ -23,6 +23,7 @@ vi.mock("../../RoomTurnTimeoutSettings", () => ({ RoomTurnTimeoutSettings: marke
 vi.mock("../../McpCallTimeoutSettings", () => ({ McpCallTimeoutSettings: marker("tool-time") }));
 vi.mock("../../ThreadConcurrencySettings", () => ({ ThreadConcurrencySettings: marker("parallel") }));
 vi.mock("../../CacheKeepWarmSettings", () => ({ CacheKeepWarmSettings: marker("keep-warm") }));
+vi.mock("../../SkillsSection", () => ({ SkillsSection: marker("skills") }));
 vi.mock("../../TeammateSkillsSettings", () => ({ TeammateSkillsSettings: () => null }));
 vi.mock("../../ProfileSettings", () => ({ ProfileFields: () => null }));
 vi.mock("../../AwayEmailsSetting", () => ({ AwayEmailsSetting: () => null }));
@@ -44,7 +45,7 @@ const { setLocale, t } = await import("@/lib/i18n");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
 let host: HTMLDivElement;
-beforeEach(() => { setLocale("en"); host = document.createElement("div"); root = createRoot(host); vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))); });
+beforeEach(() => { held.config = {}; setLocale("en"); host = document.createElement("div"); root = createRoot(host); vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))); });
 afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals(); });
 
 const draw = (page: typeof BotsPage, permissions: Permission[]) => {
@@ -67,6 +68,15 @@ describe("You and your bots", () => {
   ] as const)("shows who holds %s the rows its routes take, and no others", (permission, rows) => {
     const text = draw(BotsPage, [permission]);
     expect([...text.matchAll(/MARKER:([a-z-]+);/g)].map((match) => match[1])).toEqual(rows);
+  });
+});
+
+describe("the Skills section, with the skills library on", () => {
+  it("is only for who manages the server, whose routes it calls", () => {
+    held.config = { features: { skillsLibrary: true } };
+    expect(draw(BotsPage, [])).not.toContain("MARKER:skills;");
+    expect(draw(BotsPage, ["bots.manage", "connectors.manage", "providers.manage"])).not.toContain("MARKER:skills;");
+    expect(draw(BotsPage, ["server.manage"])).toContain("MARKER:skills;");
   });
 });
 

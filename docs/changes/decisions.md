@@ -2997,4 +2997,9 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - "Sidebar picture" para a pessoa comum: "Esconder a linha" (entra na 2026-12-21-01).
   - O bot e o backup do servidor: "Deixar sem".
   - Link público de páginas: "Deixar uma mudança aberta para em breve publicar com link público pelo próprio servidor" (2026-12-21-03, feature aberta); a 2026-12-16-19 segue como correção do resíduo.
+- **Decisões do usuário em 21/12, depois das perguntas do CHEFE:**
+  - Codex Live: "Esperar a 14-27"; depois, "Não quero funções de voz agora". A 2026-12-21-04 fica aberta, sem experimento.
+  - Login Boat: as perguntas do grilling ficaram sem resposta.
+  - Quem conecta um provedor: "Entenda que o provedor de LLM quem conecta é o owner ou administrador e depois definirmos quais recursos os demais usuários vão ter".
+  - "Essas mudanças eu quero que fiquem somente abertas mas sem executar ainda": a 2026-12-21-03, a 2026-12-21-04, a 2026-12-21-05 e a 2026-12-21-07 ficam abertas, sem execução, até o usuário pedir.
 

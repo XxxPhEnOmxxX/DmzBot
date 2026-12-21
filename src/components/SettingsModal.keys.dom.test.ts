@@ -2,7 +2,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { AppSettingsSection } from "@/state/store";
 
@@ -51,6 +51,10 @@ vi.mock("./VaultSettings", () => ({ VaultSettings: marker("logins") }));
 vi.mock("./BrowserSettingsRows", () => ({ BuiltInBrowserRow: marker("browser"), BrowserIdleTimeoutRow: () => null, BrowserProxyRow: () => null }));
 
 const { SettingsModal } = await import("./SettingsModal");
+
+// The AI page is a lazy chunk (SettingsPageBody): the first import transforms its whole tree, which takes seconds on a
+// cold or busy machine and used to be raced against waitFor's 1 s. Wait for the chunk here, outside any assertion.
+beforeAll(async () => { await import("./settings/pages/AiPage"); });
 
 let host: HTMLDivElement;
 let root: Root;

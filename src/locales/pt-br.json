@@ -612,7 +612,6 @@
   "placeLook.changeImage": "Mudar imagem",
   "placeLook.removeImage": "Remover",
   "placeLook.currentImage": "Imagem atual",
-  "placeLook.imageAdmins": "Só os administradores podem mudar a imagem.",
   "placeLook.imageFormat": "Use uma imagem PNG, JPEG ou WebP.",
   "placeLook.imageRead": "Não foi possível ler essa imagem. Tente outra.",
   "placeLook.imageSize": "Essa imagem é grande demais. Tente uma menor.",
