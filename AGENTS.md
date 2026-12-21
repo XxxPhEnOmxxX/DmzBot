@@ -16,15 +16,15 @@ Não escolha fallbacks. Se algo falhar, interrompa o trabalho dependente, aprese
 
 Nível do projeto: `delegado` (desde 2026-12-21, [decisão](docs/changes/decisions.md#nivel-delegado)). No `conservador`, todo plano espera aprovação. No `delegado`, o agente aprova os próprios planos de correção e ajuste, executa e reporta ao entregar; feature, remoção e tudo o que a seção anterior lista continuam exigindo aprovação.
 
-Delegações temporárias do usuário ("pode decidir", "todas as recomendações", "finalize as pendências") são registradas em `docs/changes/decisions.md` com data, citação literal, escopo e validade, e expiram quando o escopo termina. Marcar mudanças como `verificada` em lote exige entrada com citação; dispensa de teste não é teste aprovado.
+Delegações temporárias do usuário ("pode decidir", "todas as recomendações", "finalize as pendências") são registradas no arquivo da mudança ou em `docs/changes/decisions/<data>-<slug>.md`, com data, citação literal, escopo e validade, e expiram quando o escopo termina. Marcar mudanças como `verificada` em lote exige entrada com citação; dispensa de teste não é teste aprovado.
 
 ## Documentação
 
-Com contexto limpo, leia: este arquivo, `ROADMAP.md`, `docs/changes/README.md`, `docs/contexts/README.md` e o `context.md` de cada contexto tocado; em feature ou remoção, também as ADRs, a spec e o plano dela. `docs/history/` é arquivo, sem leitura obrigatória.
+Com contexto limpo, leia: este arquivo, `ROADMAP.md`, o que está aberto no registro (`node scripts/changes.mjs`), `docs/contexts/README.md` e o `context.md` de cada contexto tocado; em feature ou remoção, também as ADRs, a spec e o plano dela. `docs/history/` é arquivo, sem leitura obrigatória.
 
 O charter (`context.md`) é a verdade do estado atual e muda só quando muda o que ele descreve. Specs e planos ficam em `docs/contexts/<contexto>/`; decisões transversais ou duradouras exigem ADR em `docs/architecture/decisions/`. ADR aceita que altere o presente atualiza o charter na mesma mudança. Feature fora dos contextos do roadmap exige ADR e contexto novo antes de qualquer código. Divergência documental bloqueia implementação.
 
-O índice `docs/changes/README.md` só tem a tabela; decisões de ordem e delegações vão para `docs/changes/decisions.md`. Em `.superpowers/sdd/<mudança>/` versionam-se só `grilling.md`, `ledger.md` e `report.md`; o resto é scratch.
+Cada mudança tem um arquivo, `docs/changes/registro/<id>.md`, com o estado e as decisões dela; decisão que não é de uma mudança vai para `docs/changes/decisions/`. A tabela de `docs/changes/README.md` e o `docs/changes/decisions.md` são o histórico até 2026-12-21 e não recebem entrada nova (ADR 0019). Em `.superpowers/sdd/<mudança>/` versionam-se só `grilling.md`, `ledger.md` e `report.md`; o resto é scratch.
 
 ## Skills
 
@@ -51,9 +51,9 @@ Teste primeiro: o teste falha antes da implementação. Nenhuma conclusão sem r
 
 ## Fase do projeto
 
-Os contextos do `ROADMAP.md` estão `complete`, exceto os registrados como `planned`. A unidade de trabalho é a **mudança**, ligada ao contexto que toca e registrada em `docs/changes/README.md`; não há contexto `active` nem ordem sequencial. Ao receber um pedido ou achado, registre-o como `aberta` e proponha a trilha; o usuário confirma e escolhe a ordem.
+Os contextos do `ROADMAP.md` estão `complete`, exceto os registrados como `planned`. A unidade de trabalho é a **mudança**, ligada ao contexto que toca e registrada em `docs/changes/registro/<id>.md`; não há contexto `active` nem ordem sequencial. Ao receber um pedido ou achado, registre-o como `aberta` e proponha a trilha; o usuário confirma e escolhe a ordem.
 
-Estados: `aberta`, `em andamento` (plano aprovado, até o merge), `entregue` (merge na `main`; a linha é marcada na branch, antes do PR pronto) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
+Estados: `aberta`, `em andamento` (plano aprovado, até o merge), `entregue` (merge na `main`; o estado é marcado na branch, antes do PR pronto) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
 
 ## Stack oficial
 
@@ -85,7 +85,7 @@ Preserve credenciais como entradas de escrita no mecanismo existente. Exponha ap
 
 Uma mudança, uma branch `dev/<id-da-mudança>-<slug>` num worktree próprio, e um pull request; o fluxo está em [`docs/changes/pull-requests.md`](docs/changes/pull-requests.md). Commits previstos no plano seguem `tipo(contexto): resumo (id-da-mudança)`, com autoria de Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria automática.
 
-Com o plano aprovado, são liberados: push da branch, abrir o PR em rascunho, aplicar o label `full-ci` e marcá-lo pronto uma vez, com o gate local verde e a `main` atual na branch. Marcar pronto pede a execução completa do CI. O merge é do agente, que o faz sem novo pedido (`gh pr merge <n> --merge`) quando o PR cumpre todos os requisitos da mudança: CI verde em todos os workflows, `main` atual na branch, linha `entregue`, ledger e relatório commitados e nenhuma revisão aberta (ADR 0006). Nenhum workflow faz o merge. Se algum requisito falta, não faça o merge e diga o que falta.
+Com o plano aprovado, são liberados: push da branch, abrir o PR em rascunho, aplicar o label `full-ci` e marcá-lo pronto uma vez, com o gate local verde e a `main` atual na branch. Marcar pronto pede a execução completa do CI. O merge é do agente, que o faz sem novo pedido (`gh pr merge <n> --merge`) quando o PR cumpre todos os requisitos da mudança: CI verde em todos os workflows, `node scripts/pr-needs-main.mjs <branch>` com código de saída 0, estado `entregue`, ledger e relatório commitados e nenhuma revisão aberta (ADRs 0006 e 0019). O script diz se a branch precisa juntar a `main` e rodar de novo e se a `main` está verde; com a `main` vermelha ou sem leitura, só entra o PR que a corrige ou reverte. Nenhum workflow faz o merge. Se algum requisito falta, não faça o merge e diga o que falta.
 
 Auto-fix é obrigatório: ligue-o ao abrir o PR, antes de marcá-lo pronto. Em CI vermelho, conflito ou revisão, corrija com teste e empurre até ficar verde; falha anterior à mudança só se classifica.
 
@@ -93,7 +93,7 @@ Re-execução única: com o CI vermelho só em testes que a mudança não toca (
 
 Limpeza automática: `scripts/clean-branches.mjs` apaga, sem pedido, só as branches e os worktrees aprovados em todas as suas validações (ADR 0004). Rode-o ao publicar uma mudança `verificada` e nunca o contorne: o que ele mantém, fica, com o motivo informado.
 
-Exigem pedido explícito: merge fora dos requisitos da ADR 0006, push na `main`, push forçado, qualquer outra exclusão de branch ou worktree, voltar a marcar pronto, re-executar workflow fora da re-execução única, disparar workflow, criar labels, mudar configurações do repositório e qualquer outra publicação. Hook opcional desativado.
+Exigem pedido explícito: merge fora dos requisitos das ADRs 0006 e 0019, push na `main`, push forçado, qualquer outra exclusão de branch ou worktree, voltar a marcar pronto, re-executar workflow fora da re-execução única, disparar workflow, criar labels, mudar configurações do repositório e qualquer outra publicação. Hook opcional desativado.
 
 ## Frontend
 

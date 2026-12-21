@@ -9,12 +9,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CHANGES, parseChange, STATES, TABLE } from "./changes.mjs";
+
 /** The name of a change's branch: dev/<id>-<slug>. */
 export const CHANGE_BRANCH = /^dev\/\d{4}-\d{2}-\d{2}-\d{2}-[a-z0-9-]+$/;
 
-const REGISTRY = "docs/changes/README.md";
 const MAIN = "refs/remotes/origin/main";
-const STATES = new Set(["aberta", "em andamento", "entregue", "verificada", "descartada"]);
 /** What an install or a build makes again. `release/` is left out: it can hold installers. */
 const RECREATABLE = new Set(["node_modules", "dist", "dist-server", "dist-native", "dist-companion"]);
 const IN_PROGRESS = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply", "sequencer"];
@@ -45,13 +45,16 @@ export function gitRunner(env) {
   };
 }
 
-/** The state of a change's row in the registry. */
+const knownState = (state) => {
+  if (!STATES.includes(state)) throw new Keep(`estado desconhecido no registro da main: ${state || "vazio"}`);
+  return state;
+};
+
+/** The state of a change's row in the table, for a change with no file of its own. */
 export function registryState(text, id) {
   const rows = text.split(/\r?\n/).map((line) => line.split(/(?<!\\)\|/).map((cell) => cell.trim())).filter((cells) => cells[1] === id);
   if (rows.length !== 1) throw new Keep(`${rows.length} linhas da mudança no registro da main`);
-  const state = rows[0][5] ?? "";
-  if (!STATES.has(state)) throw new Keep(`estado desconhecido no registro da main: ${state || "vazio"}`);
-  return state;
+  return knownState(rows[0][5] ?? "");
 }
 
 /** Whether a command line names a folder or something in it, in either slash style or as Git Bash writes it. */
@@ -189,14 +192,18 @@ export async function cleanBranches({
     if (!CHANGE_BRANCH.test(branch)) throw new Keep("o nome não é de uma mudança (dev/<id>-<slug>)");
     fetchOrigin();
     const sha = commitOf(ref);
-    const own = pulls("--head", branch, "all").filter((pull) => !pull.isCrossRepository);
-    const open = [...own.filter((pull) => pull.state === "OPEN"), ...pulls("--base", branch, "open")];
+    const ownPulls = pulls("--head", branch, "all").filter((pull) => !pull.isCrossRepository);
+    const open = [...ownPulls.filter((pull) => pull.state === "OPEN"), ...pulls("--base", branch, "open")];
     if (open.length) throw new Keep(`PR aberto usa a branch: ${open.map((pull) => `#${pull.number}`).join(", ")}`);
-    if (!own.some((pull) => pull.state === "MERGED" && pull.baseRefName === "main")) throw new Keep("nenhum PR com merge na main");
+    if (!ownPulls.some((pull) => pull.state === "MERGED" && pull.baseRefName === "main")) throw new Keep("nenhum PR com merge na main");
     const { status, stderr } = run(cwd, ["merge-base", "--is-ancestor", sha, MAIN]);
     if (status === 1) throw new Keep("a branch tem commits fora da main");
     if (status !== 0) throw new Error(`git merge-base falhou: ${stderr.trim()}`);
-    const state = registryState(git("show", `${MAIN}:${REGISTRY}`), branch.slice("dev/".length, "dev/0000-00-00-00".length));
+    const id = branch.slice("dev/".length, "dev/0000-00-00-00".length);
+    const own = `${CHANGES}/${id}.md`;
+    const state = git("ls-tree", "--name-only", MAIN, "--", `:/${own}`).trim()
+      ? knownState(parseChange(git("show", `${MAIN}:${own}`)).state)
+      : registryState(git("show", `${MAIN}:${TABLE}`), id);
     if (state === "descartada") throw new Keep("a mudança está descartada");
     return { sha, state };
   };

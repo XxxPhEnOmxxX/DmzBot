@@ -25,6 +25,8 @@ Fica fora: a lógica de runtime que consome limites ([Servidor e conversas](../s
 
 - **Gate:** o job agregador `CI` em `.github/workflows/ci.yml` exige que os jobs selecionados passem e os demais tenham sido pulados.
 - **Escopo de CI:** seleção de jobs pelos arquivos alterados (`scripts/ci-scope.mjs`; `scripts/ci-scope.test.ts` mantém as listas iguais ao repositório; detalhes em [docs/ci.md](../../ci.md)).
+- **CI da `main`:** cada merge roda na `main` a lane main inteira no Linux; `scripts/pr-needs-main.mjs` diz se um PR verde precisa juntar a `main` antes do merge e se a `main` está verde ([ADR 0019](../../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md)).
+- **Registro de mudanças:** um arquivo por mudança em `docs/changes/registro/`, lido por `scripts/changes.mjs`.
 - **Catraca (ratchet):** teste que só deixa um número melhorar: tamanho de arquivo, rotas em `server/index.ts`, imports entre camadas e leituras do store (`scripts/testing/*ratchet*`).
 - **Release:** rascunho de pré-lançamento `v<versão>` montado por disparo manual a partir de um commit, com o CI do Linux verde, a imagem do servidor testada, o pacote de provisionamento assinado e as notas de `docs/releases/<versão>.md`; quem publica é uma pessoa, no GitHub ([ADR 0009](../../architecture/decisions/0009-release-manual-em-rascunho.md), `.github/workflows/release.yml`, `scripts/release-ci.mjs`, [guia](../../releasing.md)).
 - **Publicação da imagem:** `docker.yml` publica `ghcr.io/xxxphenomxxx/dmzbot` (`linux/amd64`, tags `v<versão>` e `sha-<commit>`) só quando a release é publicada e só com o repositório privado; o push na `main` não publica.
