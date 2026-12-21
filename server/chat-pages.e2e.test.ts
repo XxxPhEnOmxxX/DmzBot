@@ -1,18 +1,15 @@
 // End-to-end on the fakes: a scripted bot on a real server and a real agents proxy shows a React page, the person
 // points at part of it and asks for a change, the bot replaces it with update_html, and the person shares it from the
-// page's card. One loopback stub stands in for the Admin's token route and the pages Worker; no model is called and
+// page's card. No model is called and
 // no external service is reached.
-import { createServer, type Server } from "node:http";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { BOT_HTML_CSP } from "../shared/app-frame/csp.ts";
 import { CSP_META_PREFIX } from "../shared/app-frame/document.ts";
-import { FAKE_DESKTOP_TOKEN, fakePagesService } from "./testing/fake-pages.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
-let stub: { server: Server; url: string; service: ReturnType<typeof fakePagesService> };
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
 const PRICING = `import { useState } from "react";
@@ -27,43 +24,12 @@ export default function Pricing() {
 }`;
 const PRICING_V2 = PRICING.replace("rounded-2xl border p-5", "rounded-2xl border p-5 data-[plan=Pro]:ring-2").replace("<section key={plan.name}", "<section key={plan.name} data-plan={plan.name}");
 
-async function serveStub() {
-  let service!: ReturnType<typeof fakePagesService>;
-  const server = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", async () => {
-      const body = Buffer.concat(chunks);
-      const answer = await service.fetch(new Request(`${url}${req.url}`, { method: req.method, headers: req.headers as Record<string, string>,
-        ...(body.length ? { body } : {}) })).catch(() => new Response("{}", { status: 404 }));
-      res.writeHead(answer.status, { "content-type": "application/json" });
-      res.end(Buffer.from(await answer.arrayBuffer()));
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("no stub port");
-  const url = `http://127.0.0.1:${address.port}`;
-  service = fakePagesService({ admin: url, upload: url });
-  return { server, url, service };
-}
-
-beforeAll(async () => {
-  stub = await serveStub();
-}, 90_000);
 afterEach(async () => { await fixture?.close(); });
-afterAll(() => {
-  stub?.server.close();
-});
 
-/** The page's whole life, in server mode. A page is published with the desktop app's access; a server holds none and
- * answers that publishing isn't available (server/pages/client.ts:68-72, selfHosted set at server/index.ts without the
- * desktop's parent port). Open as 2026-12-16-19 (publish_page on a server): the publish step below asserts today's
- * refusal, and changes to the publish itself when that lands. The loopback stub still answers a Worker token route, so
- * "nothing reached the Worker" is checked against something that would have answered. */
+/** The page's whole life, in server mode. The card's publish with no visibility asks for a public link, which this server
+ * refuses (server/pages/client.ts). */
 async function pageJourney() {
-  fixture = await launchVerificationServer({ ...process.env,
-    DMZ_TEST_DESKTOP_PAGES_ACCESS: JSON.stringify({ url: `${stub.url}/api/cloud/pages/token`, token: FAKE_DESKTOP_TOKEN }) },
+  fixture = await launchVerificationServer({ ...process.env },
   undefined, undefined, undefined, { scripted: true }, []);
   const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (path: string, init: RequestInit = {}) => {
@@ -125,11 +91,10 @@ async function pageJourney() {
 
   const published = await api(`/api/threads/${threadId}/messages/${appId}/app/publish`, { method: "POST", body: JSON.stringify({ rev: 1 }) });
   expect(published.status).toBe(503);
-  expect(JSON.stringify(published.body)).toContain("Publishing pages isn't available on self-hosted servers yet.");
-  expect(stub.service.pages.size).toBe(0);
+  expect(JSON.stringify(published.body)).toContain("Public links aren't offered by this server yet. Pages are published for you alone.");
   expect((await transcript()).filter((message) => message.publishedPage)).toEqual([]);
 }
 
-it("shows a jsx page, takes what the person pointed at to the bot as records, replaces the page, and is told publishing isn't available on a server", async () => {
+it("shows a jsx page, takes what the person pointed at to the bot as records, replaces the page, and is told public links aren't offered yet", async () => {
   await pageJourney();
 }, 120_000);
