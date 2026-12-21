@@ -3152,3 +3152,11 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Citação:** "Todas recomendações", em 21/12, às Q424, Q425 e Q426.
 - **Fato:** regressão do #209, achada pelo CI do #213: no turno de sala, `bundledSkillParts` recebe a capacidade `skillAuthoring` pela permissão de escrita do turno (`roomSkillsTurn(...).writes`), e o índice "bundled-skills", que é estável, inclui ou omite `create-verification-skill` (89 bytes) entre turnos do mesmo membro; o Claude relança ("spawn contract changed: system") e os motores com prompt dividido reenviam o prompt. Passa em 57ad38d99b e falha desde b2382922af.
 - **Decisão (opção B):** o índice estável lista só as skills sem capacidade exigida; as que exigem vão numa seção volátil, só quando o turno tem a capacidade. Mantém o aprovado na Q397 e na Q398 (só vê a skill quem pode concluí-la). Correção dentro da 2026-12-21-08, que segue entregue.
+
+<a id="smoke-porta-443"></a>
+
+## 2026-12-21 — 2026-12-21-21: o smoke da imagem trata o runner com a porta 443 tomada (Q429)
+
+- **Citação:** "Todas recomendações", em 21/12, à Q429.
+- **Fato:** no #215 (run 50786991189), o job "build image + boot smoke" (`.github/workflows/docker.yml`) falhou com o Caddy em "listen tcp :443: bind: address already in use": o runner tinha o proxy de saída na 443, o mesmo caso que a 2026-12-21-18 tratou no e2e do instalador ([e2e-porta-443-religada](#e2e-porta-443-religada), [porta-443-no-ci](#porta-443-no-ci)). Uma reexecução passou.
+- **Decisão:** correção só no workflow ou no script do smoke, sem mudar a imagem nem o compose de produção: em runner do GitHub com a 443 tomada, o smoke sobe sem disputar a porta do host (ou pula só o que depende dela), com aviso no log; em runner com a porta livre, o smoke segue igual.
