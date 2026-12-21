@@ -39,14 +39,14 @@ const said = (body: Record<string, unknown>, fallback: string) =>
 /** The GitHub repository a published template lands in: DmzBot has none, so Publish is never offered. */
 export const COMMUNITY_REPOSITORY: string | null = null;
 
-export function createCommunityPublisher(options: { access: () => PagesAccess | null; repository?: string | null; notOffered?: () => boolean; selfHosted?: boolean; fetch?: typeof fetch }) {
+export function createCommunityPublisher(options: { access: () => PagesAccess | null; repository?: string | null; selfHosted?: boolean; fetch?: typeof fetch }) {
   const http = options.fetch ?? fetch;
   const repository = options.repository === undefined ? COMMUNITY_REPOSITORY : options.repository;
   /** Why Publish can't be offered here, before trying; null when it can. */
   const availability = (): "sign_in" | "unavailable" | null => {
     if (!repository) return "unavailable";
     if (options.access()) return null;
-    return options.selfHosted || options.notOffered?.() ? "unavailable" : "sign_in";
+    return options.selfHosted ? "unavailable" : "sign_in";
   };
   return {
     availability,
