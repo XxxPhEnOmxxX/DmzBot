@@ -116,7 +116,8 @@ export function renderRoomDelta(lines: ReadonlyArray<DeltaLine>): string {
   ].join("\n");
 }
 
-const lineHash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+// A line is known by its whole text: the window cuts a long line once it no longer starts the turn, and the session holds it whole.
+const lineHash = (line: RoomLine) => createHash("sha256").update(line.uncut ?? line.text).digest("hex").slice(0, 16);
 
 export function createRoomSessions(deps: RoomSessionsDeps): RoomSessions {
   const now = deps.now ?? Date.now;
@@ -241,7 +242,7 @@ export function createRoomSessions(deps: RoomSessionsDeps): RoomSessions {
     const lines: DeltaLine[] = [];
     const shown = new Map<string, string>();
     for (const line of window) {
-      const hash = lineHash(line.text);
+      const hash = lineHash(line);
       const earlier = unseen.get(line.id);
       const known = texts.get(line.id);
       if (earlier === undefined && known === OWN) {
@@ -297,7 +298,7 @@ export function createRoomSessions(deps: RoomSessionsDeps): RoomSessions {
       inFlight.set(threadId, {
         botId, instanceId: instance.instanceId, adapter: instance.adapter, claimId: input.claimId, since: at,
         ...(cursor === undefined ? {} : { cursor }),
-        window: new Map(window.lines.map((line) => [line.id, lineHash(line.text)])), delta,
+        window: new Map(window.lines.map((line) => [line.id, lineHash(line)])), delta,
       });
     };
 
