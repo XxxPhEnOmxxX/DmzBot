@@ -3258,6 +3258,26 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Simulação:** a regra do desenho pediria a junção em 40 dos 50 casos, e em 5 dos 11 de 21/12. Com o script final são 39 e 5, porque uma mudança global deixa de contar quando o outro lado só tem documentos; a simulação não mede conflito de texto.
 - **Aprovação:** desenho aprovado pelo orquestrador em 21/12, no nível delegado, com 10 merges ou 24 horas como limite da base e o corte do registro em 2026-12-22. A decisão completa e as alternativas descartadas (ligar a variável, só o mesmo arquivo, grafo de imports, segurar merges, `merge=union`, índice gerado) estão na [ADR 0019](../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md).
 
+<a id="plano-da-16-25"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-16-25: consulta de uso sem reler o mês inteiro (Q454)
+
+- **Citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12, às Q454 a Q462.
+- **Problema:** a consulta de uso feita por um bot (`server/routes/bot-usage.ts`) lê o registro do mês inteiro a cada chamada, mesmo quando o período pedido é "hoje".
+- **Passos:** (1) medir primeiro, com um registro sintético de um mês cheio, o tempo da consulta de "hoje" e de "mês"; (2) a consulta de "hoje" lê só o intervalo de hoje; (3) a de "mês" reaproveita a leitura enquanto o arquivo não muda, invalidada quando entra registro novo.
+- **Arquivos:** `server/routes/bot-usage.ts`, `server/usage-ledger.ts` só se a leitura por intervalo precisar de apoio ali, e os testes.
+- **Critério:** respostas idênticas às de hoje nos mesmos dados, e o tempo medido cai. Se a medida mostrar custo desprezível hoje, a execução para e a mudança é descartada, em vez de acrescentar código sem ganho.
+- **Efeitos externos:** nenhum; sem migração e sem dependência nova.
+- **Medida e causa real (21/12):** o passo 3 já existia: `server/usage-ledger.ts` guarda a leitura do mês enquanto o arquivo não muda. O custo vinha de cada registro novo invalidar essa leitura, e a consulta seguinte reler o mês inteiro, igual para "hoje" e para "mês". Tempo da rota, "hoje" / "mês", com linhas sintéticas de cerca de 1,26 KB e a VM sob carga (vale a ordem de grandeza):
+
+  | Linhas no mês | Arquivo parado, antes | Após registro novo, antes | Após registro novo, depois |
+  | --- | --- | --- | --- |
+  | 3.000 (mês cheio no ritmo de 15 a 21/12) | 1,4 / 0,8 ms | 73 / 66 ms | 1,0 / 1,0 ms |
+  | 30.000 (10x) | 12 / 7 ms | 817 / 883 ms | 9 / 11 ms |
+  | 300.000 (100x) | 128 / 130 ms | 11,5 / 10,2 s | 154 / 179 ms |
+
+- **Desvios aceitos pelo orquestrador em 21/12, dentro do mesmo objetivo e critério:** no lugar dos passos 2 e 3, a leitura do mês interpreta só as linhas acrescentadas ao arquivo. (1) A mudança fica em `server/usage-ledger.ts`, e `server/routes/bot-usage.ts` não muda. (2) A leitura é compartilhada, então a página de Uso também ganha, com as mesmas linhas. (3) O teste que exigia uma releitura inteira depois de um registro do próprio servidor passa a exigir nenhuma. (4) Um arquivo editado no lugar e também aumentado, com o mesmo inode, só é percebido se a edição alcança o último 1 KB já lido; nada no código reescreve esses arquivos. Se o arquivo encolheu, foi substituído, teve o horário recuado ou não confere nesse trecho, a leitura recomeça do zero.
+
 <a id="plano-da-17-23"></a>
 
 ## 2026-12-21 — Plano curto da 2026-12-17-23: porta tomada deixa o servidor vivo e mudo
