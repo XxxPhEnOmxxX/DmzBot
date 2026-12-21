@@ -5577,6 +5577,8 @@
   "botAccess.tools.syntax": "Use os nomes originais: native:NAME ou mcp:SERVER:NAME. native:* e mcp:SERVER:* incluem todas as ferramentas daquele grupo. “Excluir” tem prioridade.",
   "botAccess.tools.nativeUnsupported": "Esta IA não consegue limitar ferramentas nativas. Mantenha native:* em “Permitir” sem excluir ferramentas nativas, ou escolha uma IA compatível. Com esta seleção, a execução será interrompida antes de enviar um prompt.",
   "botAccess.tools.unsupported": "Esta IA não permite selecionar ferramentas. Com esta seleção, a execução será interrompida antes de enviar um prompt. Escolha uma IA compatível.",
+  "botAccess.tools.unknownNative": "O Claude não tem ferramenta nativa com este nome: {names}. Os nomes diferenciam maiúsculas de minúsculas; confira a grafia. Mesmo assim, é possível salvar.",
+  "botAccess.tools.claude": "O ToolSearch continua disponível, a menos que você exclua native:ToolSearch: é ele que permite ao Claude carregar as ferramentas MCP só quando precisa. Para economizar mais, permita só as ferramentas nativas que o bot usa; excluir uma que o Claude já carrega sob demanda não economiza quase nada.",
   "botAccess.tools.saving": "Salvando a seleção de ferramentas…",
   "botAccess.tools.save": "Salvar seleção de ferramentas",
   "botAccess.tools.examples": "Exemplos e compatibilidade das IAs",

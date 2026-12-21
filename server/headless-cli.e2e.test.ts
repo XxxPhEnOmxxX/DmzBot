@@ -217,13 +217,12 @@ rooms:
     expect(bots.find((bot) => bot.name === "Marcus Lee")?.id).toBe(marcus.id);
     expect((await team(["apply", next, "--check"])).code).toBe(0);
 
-    const before = JSON.stringify(await botsNow());
     const native = join(dir, "native.yaml");
     writeFileSync(native, readFileSync(next, "utf8").replace('tools: { deny: ["mcp:mail:*"] }', 'tools: { deny: ["native:Bash"] }'));
-    const refused = await team(["apply", native]);
-    expect(refused.code).toBe(1);
-    expect(refused.stderr).toContain('bot "Priya": claudeAgent: native tool selection is not supported by this engine');
-    expect(JSON.stringify(await botsNow())).toBe(before);
+    const limited = await team(["apply", native]);
+    expect(limited.code, limited.stderr).toBe(0);
+    expect((await team(["apply", native, "--check"])).code).toBe(0);
+    expect((await team(["apply", next, "--check"])).code).toBe(6);
   }, 120_000);
 
   it("stops a job whose teammate hangs when its time runs out, the teammate included", async () => {

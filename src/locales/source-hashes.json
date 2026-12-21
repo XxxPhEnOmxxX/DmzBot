@@ -9940,7 +9940,9 @@
       "settings.addresses.checked": "2b5eb824ae92882805e03d2fb0f7b53de9d769441dbc203aba128ed1aa62de43",
       "settings.addresses.example": "713e7ef0a3ea2946239190b9e1a6523c946b1cdfddd8036d23f7324de7715101",
       "identity.signIn.ended": "c7847b1f544e1b5dd474dca7baabc45e31e9375d122b22257e8f7d9d91516dd7",
-      "settings.desktops.detailsLine": "5c9d9639e35cb558aa39bca874139c2499ed04dc8db7a13ea5d39312f10ab061"
+      "settings.desktops.detailsLine": "5c9d9639e35cb558aa39bca874139c2499ed04dc8db7a13ea5d39312f10ab061",
+      "botAccess.tools.unknownNative": "7773baf2b0be5e20ad9d7a431a0fbd669b3216a7fe3a372784e87ca5c11b663c",
+      "botAccess.tools.claude": "c63db15f3844883d4689dc0f4cf6f12e81135659ee47212b4c91aaeab0ad958b"
     }
   }
 }

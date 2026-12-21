@@ -79,8 +79,8 @@ checked against what it does.
 
 | Engines | Available selection |
 | --- | --- |
-| Pi, Grok API, OpenAI compatible, Mistral, MiniMax | Native and app-supplied MCP tools |
-| Claude, Codex, Grok Build, Gemini, Kimi, Droid, OpenCode Go, Qwen, Hermes, Custom ACP, Antigravity | App-supplied MCP tools; keep `native:*` in Allow and do not exclude native tools |
+| Claude, Pi, Grok API, OpenAI compatible, Mistral, MiniMax | Native and app-supplied MCP tools |
+| Codex, Grok Build, Gemini, Kimi, Droid, OpenCode Go, Qwen, Hermes, Custom ACP, Antigravity | App-supplied MCP tools; keep `native:*` in Allow and do not exclude native tools |
 | Boat native | Meaningful tool restrictions are unsupported |
 
 Grok Build takes MCP-level selection only. A scoped Grok Build turn loads none
@@ -96,6 +96,42 @@ setup error. The settings warning is deliberate: it does not claim an engine
 can enforce a restriction that its contract does not support. Native selection
 for the other CLI engines remains a later contribution requiring verified
 provider contracts.
+
+## Claude's native tools
+
+Native names are Claude Code's own, such as `native:Read`, `native:Edit`,
+`native:Bash` or `native:WebSearch`. Excluding one passes it to the CLI as a
+denied tool. Listing native tools in Allow, or excluding `native:*`, limits the
+built-in tools the CLI offers to the listed ones; MCP tools stay. The selection
+only narrows: a guest's turn and an account's own tool list still apply. A name
+Claude Code does not have is warned about in the settings, and can be saved.
+
+**`ToolSearch` stays** in that limited list unless you exclude
+`native:ToolSearch`. It is how Claude loads MCP tools only when it needs them;
+without it every MCP tool definition is sent with each model call. A guest's
+turn and an account list that leaves it out stay without it.
+
+To save the most, **allow only the native tools the bot uses**, for example:
+
+```text
+native:Read
+native:Edit
+mcp:agents:*
+```
+
+Excluding a tool Claude already loads on demand, such as `WebSearch`, saves
+almost nothing. Measured with Claude Code 2.1.353 and the first request of a bot
+with the app's agents, browser and data servers, in bytes (about four per
+token):
+
+| Selection | Request |
+| --- | --- |
+| None | 56,551 |
+| Exclude `native:WebSearch` | 56,540 |
+| Allow `native:Read`, `Edit`, `Write`, `Bash` (with `ToolSearch`) | 47,941 |
+| Allow `native:Read` (with `ToolSearch`) | 42,430 |
+| Exclude `native:*` (only `ToolSearch`) | 40,391 |
+| Allow `native:Read`, excluding `ToolSearch` | 99,818 |
 
 ## Approvals and access
 
