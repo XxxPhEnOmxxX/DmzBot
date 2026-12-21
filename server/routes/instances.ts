@@ -53,6 +53,7 @@ import type { Store } from "../store.ts";
 import type { BusyFlag, ConfigStatus } from "./config.ts";
 import { ownSignInRoute, withOwnStatus, type OwnSignInRouteDeps } from "./own-sign-in.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { lightModelRefusals } from "../host/light-model-refusals.ts";
 
 export interface InstanceRouteDeps {
   store: Pick<Store, "bots" | "tasks">;
@@ -90,6 +91,16 @@ export async function countEngines(describe: () => Promise<unknown>, refusing: (
   return { app: "dmzbot", engines: Array.isArray(described) ? described.filter((instance) => Object(Object(instance).snapshot).state === "available").length : 0 };
 }
 
+/** Each instance's light model (ADR 0018), and whether the instance refused it. */
+function withLightModel(described: unknown, configs: InstanceConfigMap): unknown {
+  if (!Array.isArray(described)) return described;
+  return described.map((instance: Record<string, unknown>) => {
+    const lightModel = configs[String(instance.instanceId)]?.lightModel;
+    if (!lightModel) return instance;
+    return { ...instance, lightModel, ...(lightModelRefusals().refused(String(instance.instanceId)) ? { lightModelRefused: true } : {}) };
+  });
+}
+
 /** The engines as a member (a client-scope session) sees them: names, models and capabilities, never the signed-in
  * account, CLI paths, sign-in commands or a server's address. */
 function memberInstances(described: unknown): unknown[] {
@@ -113,7 +124,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     botForThread, activeGroupTurnForBot,
   } = deps;
   const detectModels = deps.endpointModelsReadable ?? endpointModelsReadable;
-  const describeInstances = async () => withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
+  const describeInstances = async () => withLightModel(withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
   const providerInUse = (instanceId: string): boolean => cfg.defaultModelSelection?.instanceId === instanceId || store.bots.some((bot) =>
     bot.modelSelection.instanceId === instanceId || bot.fallback?.some(candidate => candidate.instanceId === instanceId) || store.tasks(bot.id).some((task) => task.modelSelection?.instanceId === instanceId)) ||
@@ -609,6 +620,14 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           }
           entry.config = models.length ? { ...rest, managedModels: models } : rest;
         }
+        if (body.lightModel !== undefined) {
+          if (!may(auth, "providers.manage")) return json(res, 403, permissionRefusal("providers.manage"));
+          if (body.lightModel !== null && !registry.get(instanceId)?.models.options.some((option) => option.id === body.lightModel)) {
+            return json(res, 400, { error: `"${body.lightModel}" is not one of this account's models.` });
+          }
+          if (body.lightModel === null) delete entry.lightModel;
+          else entry.lightModel = body.lightModel;
+        }
         if (body.displayName !== undefined) entry.displayName = body.displayName;
         if (body.configDir !== undefined) {
           let previousDir: string | undefined;
@@ -622,6 +641,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           }
         }
         await persistProviderInstance(instanceId, instances);
+        if (body.lightModel !== undefined) lightModelRefusals().clear(instanceId);
         if (!detect) return json(res, 200, { instances: await describeInstances() });
       } finally {
         providerInstancesChanging.delete(instanceId);

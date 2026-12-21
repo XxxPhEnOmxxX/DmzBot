@@ -12,4 +12,5 @@ Escopo (Q448): T1–T7, T10 e T11; T8 e T9 (telas) saíram para a 2026-12-21-22.
 
 | Tarefa | Commit | Teste que falhou primeiro |
 | --- | --- | --- |
-| T1 | (este) | `server/routes/bot-patch.test.ts` › `PATCH /api/bots/:id lightPeerTurns`: `expected undefined to be true` |
+| T1 | `6c8e54821e` | `server/routes/bot-patch.test.ts` › `PATCH /api/bots/:id lightPeerTurns`: `expected undefined to be true` |
+| T2 | (este) | `server/routes/instances.test.ts` › `an instance's light model`: `PATCH /api/instances/a: expected 400 to be 200`; `server/host/light-model-refusals.test.ts`: módulo ausente |
