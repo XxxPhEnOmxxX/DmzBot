@@ -272,7 +272,8 @@ them, but a red part makes the run red.
   until it is in both, and `duration-sequencer.test.ts` fails unless the parts
   together run every file of the job exactly once.
 
-Refresh the times from a few finished runs when the parts drift apart:
+Refresh the times from a few finished runs when the parts drift apart (`gh`
+needs a default repository, or `GH_REPO`):
 
 ```sh
 node scripts/testing/update-shard-weights.mjs --ui-smoke --run <run id> --run <run id> --run <run id>
