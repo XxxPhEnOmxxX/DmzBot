@@ -3253,3 +3253,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Plano curto:** (1) reproduzir em pasta de dados temporária e porta temporária, com as duas partidas, e provar a causa; (2) teste que falha antes; (3) nas duas situações o servidor registra o erro com a porta e sai com código diferente de zero em tempo curto, para o supervisor (systemd, Docker) reiniciar ou acusar; (4) medir o tempo até sair antes e depois.
 - **Arquivos:** a partida do servidor e o teste dela; descobertos no diagnóstico. `server/index.ts` não cresce.
 - **Efeitos externos:** nenhum; nada no ambiente funcional.
+- **Causa:** o `listen` falha com um evento `error` sem ouvinte, que lança. Na primeira partida, a semeadura (`store.needsSeed()`) espera I/O, e o `listen` acontece num retorno comum do laço: o guarda de queda (`server/crash-guard.ts`) registra e sai com 70. Da segunda em diante não há essa espera: a avaliação do `server/index.ts` vai até o `listen` numa única volta do laço, dentro de uma tarefa do V8 (`PerIsolatePlatformData::FlushForegroundTasksInternal`, visto na pilha nativa), e o Node 24.24.0 perde ali a exceção, sem emitir `uncaughtException`. Os cerca de 11 s são a partida inteira, não uma espera: do `listen` à saída passa cerca de 0,1 s.
+- **Experimentos (segunda partida, sem mudar o código):** (A) ceder uma volta do laço antes do `listen`: o erro é registrado e sai com 70; (B) ouvinte de `error` no servidor: recebe o `EADDRINUSE`; (C) uma exceção qualquer num `nextTick` antes do `listen` some, e o `EADDRINUSE` seguinte é registrado.
+- **Correção (B, aprovada pelo orquestrador em 21/12):** `server/listen-failure.ts` ouve o `error` até o servidor escutar e o relança noutra volta do laço, onde o guarda de queda registra a porta, para os motores, solta a pasta e sai com 70. A porta não é sondada antes: a carga dos módulos vem primeiro, e a sonda abriria uma corrida.
+- **Medida (porta tomada, pasta temporária, motor falso; tempo total até sair):**
+
+  | Partida | Antes | Depois |
+  | --- | --- | --- |
+  | Código-fonte, 1ª | 70 em 10,6 a 11,0 s (18,9 s com a VM carregada) | 70 em 10,5 s |
+  | Código-fonte, 2ª e 3ª | viva e muda ao fim de 45 s | 70 em 7,9 s e 7,4 s |
+  | Bundle (`dist-server`), 1ª | 70 em 6,9 s | 70 em 6,1 s |
+  | Bundle, 2ª e 3ª | viva e muda 10 s depois da última linha da partida | 70 em 2,2 s |
+
+  Linha do log: `crash guard: uncaught exception outside any turn [EADDRINUSE]: Error: listen EADDRINUSE: address already in use 127.0.0.1:<porta>`. Com o `server-launcher` do bundle, o servidor caiu duas vezes na porta tomada, foi iniciado de novo após 1 s e 2 s e subiu quando a porta foi solta.
+- **Limites:** não se sabe qual tarefa do V8 abre essa volta, e casos mínimos em Node puro não reproduziram a perda. O caso C fica fora e virou a 2026-12-21-27. O bundle foi medido na VM, não dentro da imagem Docker.
