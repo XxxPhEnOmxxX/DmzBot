@@ -2309,6 +2309,25 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   7. gate local e CI verdes.
 - **Execução:** depois do merge da 2026-12-16-01, que toca `server/drivers/claude.ts`; Sonnet 5.5 em sessão separada, teste primeiro, branch `dev/2026-12-16-04-nativas-no-claude`, um PR; o agente principal planeja, revisa, mede e faz o merge.
 
+<a id="toolsearch-na-16-04"></a>
+
+## 2026-12-21 — 2026-12-16-04: o ToolSearch fica na seleção de nativas (Q399)
+
+- **Citação:** "Aprovo", em 2026-12-21, à opção B: o ToolSearch é o carregador, não uma capacidade.
+- **Decisão:** o driver do Claude mantém o `ToolSearch` em `--tools` sempre que a seleção listar nativas ou excluir `native:*`; ele só sai com `native:ToolSearch` excluída explicitamente; a lista de um turno de convidado e a da conta ficam como hoje. A tela e `docs/tool-selection.md` explicam que o `ToolSearch` fica e por quê, e que o ganho vem de permitir só as nativas usadas.
+- **Fato medido:** Claude Code 2.1.353 contra servidor falso local, primeiro pedido de um bot com os servidores agents, browser e data, em bytes. Sem `ToolSearch` em `--tools`, a CLI envia todas as ferramentas MCP.
+
+| Seleção | Pedido | Ferramentas |
+| --- | --- | --- |
+| nenhuma (como antes) | 56.551 | 11 (16.523) |
+| excluir `native:WebSearch` | 56.540 | 11 (16.523) |
+| `--tools Bash,Read,Edit,Write`, sem `ToolSearch` | 105.329 | 59 (69.091) |
+| `--tools Read`, sem `ToolSearch` | 99.818 | 56 (64.223) |
+| `--tools ""` | 97.779 | 55 (62.184) |
+| `--tools Read,ToolSearch` | 42.430 | 6 (5.204) |
+
+- **Critério 1 emendado:** com `native:WebSearch` excluída, o CLI a recebe como negada; com só `native:Read` permitida, recebe `Read` e `ToolSearch`; com `native:*` excluída, só o `ToolSearch`; as ferramentas MCP permitidas continuam, adiadas.
+
 <a id="descarte-da-16-02"></a>
 
 ## 2026-12-16 — 2026-12-16-02 descartada
@@ -3117,6 +3136,14 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - no Claude ela fica no conjunto não adiado (`agents-claude-defer.ts`), para carregar a skill sem `ToolSearch`;
   - índice estável no lugar do corpo em todo motor com o agents; motor sem o agents e sem arquivo mantém o comportamento atual e fica registrado;
   - continua ajuste.
+
+<a id="e2e-porta-443-religada"></a>
+
+## 2026-12-21 — 2026-12-21-18: o e2e do instalador decide pela porta na hora da checagem (Q424)
+
+- **Citação:** "Todas recomendações", em 21/12, às Q424, Q425 e Q426.
+- **Fato:** em runners com `egress-outbound-proxy` em `127.0.0.2:443`, o `deploy/e2e/run.sh` para o serviço, vê a rede cair, religa e passa a exigir dois FIX (DNS e porta); na checagem, ~13 s depois, o instalador viu "ports 80 and 443: free" (#209 e #211, três vezes). O instalador está certo: na VM, um serviço em `127.0.0.2` impede abrir a mesma porta em `0.0.0.0` e `::`, e `ss "sport = :443"` acha qualquer endereço.
+- **Decisão:** correção só no `deploy/e2e/run.sh`: exige o FIX da porta só se o `ss` mostrar a porta ocupada no momento da checagem; senão, só o do DNS; nesse runner continua sem instalar. O instalador não muda (complementa [porta-443-no-ci](#porta-443-no-ci)).
 
 <a id="span-de-shell-sem-comando"></a>
 

@@ -39,7 +39,8 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; co
     }
     if (url.pathname === "/api/bot-defaults") return { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } };
     if (url.pathname === "/api/instances") return { instances: [{ instanceId: "claude", driverKind: "claudeAgent", snapshot: { state: "available" }, capabilities: { effortLevels: ["low", "medium", "high"] },
-      models: { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5" }, { id: "claude-haiku-5", effortLevels: [] }] } }] };
+      models: { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5" }, { id: "claude-haiku-5", effortLevels: [] }] } },
+      { instanceId: "gpt", driverKind: "codex", snapshot: { state: "available" }, capabilities: {}, models: { default: "gpt-6", options: [{ id: "gpt-6" }] } }] };
     if (url.pathname === "/api/sidebar-sections") {
       if (method === "POST") state.sections.push(body.name);
       return { sections: state.sections };
@@ -247,11 +248,10 @@ describe("team apply", () => {
 
   it("refuses a tool selection the bot's engine cannot hold, before anything is written", async () => {
     const { client, writes } = workspace();
-    // Claude limits MCP tools only: a built-in one in the selection would stop every turn it runs
-    for (const visitor of [{ ...priya, tools: { deny: ["native:Bash"] } }, { ...priya, model: { instanceId: "claude", model: "claude-haiku-5" }, tools: { deny: ["native:Bash"] } }]) {
-      await expect(reconcile(client, file({ bots: [lead, visitor] }), options({ apply: false })))
-        .rejects.toThrow('bot "Priya": claudeAgent: native tool selection is not supported by this engine');
-    }
+    // Codex limits MCP tools only: a built-in one in the selection would stop every turn it runs
+    const visitor = { ...priya, model: { instanceId: "gpt", model: "gpt-6" }, tools: { deny: ["native:Bash"] } };
+    await expect(reconcile(client, file({ bots: [lead, visitor] }), options({ apply: false })))
+      .rejects.toThrow('bot "Priya": codex: native tool selection is not supported by this engine');
     expect(writes).toEqual([]);
     expect((await reconcile(client, file(), options({ apply: false }))).created).toBe(4);
   });
