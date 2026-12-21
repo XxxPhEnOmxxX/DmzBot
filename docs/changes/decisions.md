@@ -2991,4 +2991,9 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **A que se refere:** às pendências fora do escopo listadas pelo CHEFE no relatório final das 2026-12-20-01 a 2026-12-20-04 (20/12): o corte em 390 px do cabeçalho do mapa do time e do título das Configurações; "Sidebar picture" desabilitado para a pessoa comum; a página Skills sem guarda; a página Account que leva por sinônimo a uma linha que nem sempre existe; o bot que não sabe explicar o backup do servidor; o código morto do Meu Chrome emprestado, do login da Boat, do Codex Live, da cadeia `vmHome`, do cabeçalho `x-dmzbot-companion`, do `viaBridge` e o comentário "local mode"; o `publish_page` quebrado no modo servidor (2026-12-16-19); os testes de tela apagados de org-library, own-home e setup-import; o teste intermitente de `SettingsModal.keys.dom.test`. Fica de fora a prova na VM real da empresa, que é do usuário.
 - **Escopo:** as mudanças abertas a partir desta entrada, cada uma com a sua linha no índice. O plano curto de cada uma é aprovado pelo CHEFE dentro desta delegação; desvio relevante e decisão de produto voltam ao usuário.
 - **Validade:** até o merge da última delas.
+- **Decisões do usuário em 21/12, depois das perguntas do CHEFE:**
+  - Codex Live: "Esperar a 14-27"; depois, "Não quero funções de voz agora". A 2026-12-21-04 fica aberta, sem experimento.
+  - Login Boat: as perguntas do grilling ficaram sem resposta.
+  - Quem conecta um provedor: "Entenda que o provedor de LLM quem conecta é o owner ou administrador e depois definirmos quais recursos os demais usuários vão ter".
+  - "Essas mudanças eu quero que fiquem somente abertas mas sem executar ainda": a 2026-12-21-03, a 2026-12-21-04, a 2026-12-21-05 e a 2026-12-21-07 ficam abertas, sem execução, até o usuário pedir.
 
