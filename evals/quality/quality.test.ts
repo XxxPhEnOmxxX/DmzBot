@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, onTestFinished } from "vitest";
 
 import { evaluateChecks, type Evidence } from "./checks.ts";
 import { compareReports, renderComparison } from "./compare.ts";
@@ -9,6 +9,12 @@ import { forecast, loadQualityConfig } from "./forecast.ts";
 import { aggregate } from "./report.ts";
 import { loadCases, runQualityMain } from "./run-quality.ts";
 import type { CaseResult, QualityReport, RunResult } from "./types.ts";
+
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
 
 const evidence = (over: Partial<Evidence> = {}): Evidence => ({
   replies: {}, storeCalls: [], turnsBy: {}, readFile: () => null, runsScript: () => false, ...over,
@@ -140,7 +146,7 @@ describe("gate and budget", () => {
   });
 
   it("stops at the ceiling, reports what did not run and keeps what did", async () => {
-    const out = mkdtempSync(join(tmpdir(), "quality-out-"));
+    const out = tempDir("quality-out-");
     const runCase = vi.fn(async () => run({ costUsd: 0.4, passed: true }));
     const code = await runQualityMain(["run", "--budget-usd", "1", "--out", out, "--label", "teto"],
       { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: () => {} });
@@ -153,7 +159,7 @@ describe("gate and budget", () => {
   });
 
   it("repeats only the named cases", async () => {
-    const out = mkdtempSync(join(tmpdir(), "quality-out-"));
+    const out = tempDir("quality-out-");
     const runCase = vi.fn(async () => run({ costUsd: 0 }));
     await runQualityMain(["run", "--only", "atd-consulta-pedido", "--repeat", "3", "--out", out, "--label", "r"],
       { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: () => {} });
@@ -161,7 +167,7 @@ describe("gate and budget", () => {
   });
 
   it("compare exits 1 on a regression and needs no gate", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "quality-cmp-"));
+    const dir = tempDir("quality-cmp-");
     writeFileSync(join(dir, "a.json"), JSON.stringify(report("a", [aggregate("x", [run()])])));
     writeFileSync(join(dir, "b.json"), JSON.stringify(report("b", [aggregate("x", [run({ passed: false })])])));
     const lines: string[] = [];

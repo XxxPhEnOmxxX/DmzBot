@@ -1,9 +1,9 @@
 // The whole path offline: the live tier's server, with the fake Claude CLI replaying a script in the model's place.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import type { LiveInstance } from "../live/types.ts";
 import { compareReports } from "./compare.ts";
@@ -13,12 +13,18 @@ import { loadCases } from "./run-quality.ts";
 import type { QualityReport, RunResult } from "./types.ts";
 import { runCase } from "./world.ts";
 
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
 const FAKE_CLI = fileURLToPath(new URL("../../server/testing/fake-claude-cli.ts", import.meta.url));
 const config = { ...loadQualityConfig(), quietMs: 800, turnTimeoutMs: 30_000 };
 const cases = loadCases();
 
 function scripted(id: string, plan: (ids: Record<string, string>) => Record<string, unknown>,
-  planPath = join(mkdtempSync(join(tmpdir(), "quality-plan-")), "plan.json")): Promise<RunResult> {
+  planPath = join(tempDir("quality-plan-"), "plan.json")): Promise<RunResult> {
   writeFileSync(planPath, "{}");
   const instance: LiveInstance = {
     instanceId: "claude", driver: "claudeAgent", model: "claude-sonnet-5-5",
@@ -64,7 +70,7 @@ describe("a quality case, offline", () => {
   }, 120_000);
 
   it("developer: loads the skill through find_tool / use_tool and writes the file in the project", async () => {
-    const planPath = join(mkdtempSync(join(tmpdir(), "quality-plan-")), "plan.json");
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
     const result = await scripted("dev-skill-ponte", (ids) => ({
       [ids.dev!]: { turns: [{
         steps: [
@@ -123,7 +129,7 @@ describe("a quality case, offline", () => {
   }, 120_000);
 
   it("runs the judge without full access, which the CLI refuses as root, and reads its verdict", async () => {
-    const planPath = join(mkdtempSync(join(tmpdir(), "quality-plan-")), "plan.json");
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
     const result = await scripted("chefe-plano", (ids) => ({
       [ids.chefe!]: { turns: [{ reply: "Financeiro: verba. Marketing: textos." }] },
       ...(ids.juiz ? { [ids.juiz]: { turns: [{ reply: '{"score":1,"pass":true,"reasons":["ok"]}' }] } } : {}),

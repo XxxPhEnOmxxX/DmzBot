@@ -1,9 +1,15 @@
-import { appendFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { rowMetrics, toolNames } from "./metrics.ts";
+
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
 
 describe("run metrics", () => {
   it("splits input into new, written and read tokens, and keeps the helper's jobs out of the turns", () => {
@@ -15,7 +21,7 @@ describe("run metrics", () => {
   });
 
   it("lists the tools in the order they started, one per span id", () => {
-    const dir = mkdtempSync(join(tmpdir(), "quality-metrics-"));
+    const dir = tempDir("quality-metrics-");
     mkdirSync(join(dir, "usage", "spans"), { recursive: true });
     const span = (id: string, name: string, startedAt: number) => JSON.stringify({ id, kind: "tool", name, startedAt }) + "\n";
     appendFileSync(join(dir, "usage", "spans", "2026-12-21.jsonl"),
