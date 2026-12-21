@@ -3202,3 +3202,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q439:** `context.roomSessions` continua desligado por padrão nesta mudança; ligar por padrão decide-se depois da 2026-12-21-17, que corrige a janela duplicada no mesmo caminho.
 - **Validação:** TDD (mensagem acima de 8 KB, janela acima de 48 KB, mensagem do turno preservada, linha de omissão, sessão de sala não reinicia por causa do corte); e2e de sala com motor falso; medida de bytes antes e depois; depois do merge, comparação da 2026-12-21-15 com autorização própria.
 - **Efeitos externos:** nenhum; sem migração e sem dependência nova.
+
+<a id="nivel-delegado"></a>
+
+## 2026-12-21 — Nível `delegado`, verba diária de qualidade e outras medidas para acelerar (Q465–Q469)
+
+- **Citação:** "Pode prosseguir com as decisões recomendadas desde que atenda os nossos principais critérios, que inclusive tem que estar escrito na memória, que é basicamente economia de custos de tokens, qualidade das respostas e latência. Devemos manter o equilíbrio disso aí.", em 21/12, às Q465 a Q470.
+- **Critério permanente do usuário:** toda recomendação e toda decisão delegada pesa juntos a economia de tokens e de custo, a qualidade das respostas e a latência; nenhum corte entra só porque economiza.
+- **Q465:** o nível do projeto passa a `delegado`: o agente aprova os próprios planos de correção e de ajuste, executa e reporta ao entregar. Feature, remoção, dependência ou versão nova, migração, mudança de fronteira, exclusão de dados, provider ou serviço real, subagentes e desvio de produto continuam com o usuário. Reversível a pedido.
+- **Q466:** verba de até US$ 10 por dia para rodadas da referência de qualidade (2026-12-21-15) com modelo real, pelo login de assinatura da VM, em ambiente isolado; o agente reporta o gasto registrado a cada rodada e volta a perguntar acima do teto. Substitui a autorização a cada rodada (Q394, Q431, Q446) só dentro desse teto.
+- **Q467:** aceita, mas NÃO executada: reavaliada antes de começar, não cumpre o critério. Um arquivo de decisão por mudança tiraria o conflito de texto no registro, mas a regra "`main` atual na branch" continua pedindo a junção e a execução inteira do CI a cada merge, que é o custo real. Volta ao usuário como alternativa (fila de merge do GitHub).
+- **Q468:** a trava de testes pesados da VM passa de 3 para 4 vagas; volta a 3 se aparecerem falhas por tempo.
+- **Q469:** segunda re-execução sem pedido só para falha com assinatura de defeito do executor do GitHub já diagnosticado ([porta-443-no-ci](#porta-443-no-ci), `apt` com 403); regra escrita no `AGENTS.md`.
+- **Q470:** autorizada a rodada de qualidade da 2026-12-21-17 (dois casos de sala, 3 vezes em cada versão, previsão de US$ 4,04).
