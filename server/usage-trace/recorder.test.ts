@@ -67,6 +67,19 @@ describe("trace recorder", () => {
     });
   });
 
+  it("names the skill a turn loaded and keeps nothing of the skill's text", async () => {
+    const dir = dataDir();
+    const recorder = createTraceRecorder({ dataDir: dir });
+    recorder.observe(started("skill", "t1", 0));
+    recorder.observe(tool("skill", "t1", 100, "toolu_1", "mcp__agents__skill_read", { name: "dashboards" }));
+    recorder.observe(done("skill", "t1", 200, "toolu_1", true, "title: PRIVATE SKILL BODY"));
+    recorder.observe(completed("skill", "t1", 300));
+    await flushSpans(dir);
+    const spans = (await readSpans(dir, daysBetween(T0, T0 + 1_000), new Set(["skill:t1"]))).get("skill:t1")!;
+    expect(spans.find((span) => span.kind === "tool")).toMatchObject({ detail: "dashboards" });
+    expect(JSON.stringify(spans)).not.toContain("PRIVATE");
+  });
+
   it("books only the cache write the engine reports, never one guessed from the context size", () => {
     const recorder = createTraceRecorder({ dataDir: dataDir() });
     recorder.observe(started("chat", "t1", 0));
