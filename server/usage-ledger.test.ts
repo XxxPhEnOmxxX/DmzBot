@@ -162,13 +162,13 @@ describe("usage ledger reads", () => {
     })).toBe(0);
   });
 
-  it("reads again after the server's own append", async () => {
+  it("parses only what the server's own append added", async () => {
     await seed();
     readUsage(dataDir, september);
     appendUsage(dataDir, row({ at: "2026-09-21T00:00:00.000Z", botId: "b4" }));
     await flushUsageLedger(dataDir);
     let rows: UsageRow[] = [];
-    expect(parsesDuring(() => { rows = readUsage(dataDir, september); })).toBe(1);
+    expect(parsesDuring(() => { rows = readUsage(dataDir, september); })).toBe(0);
     expect(rows.map((r) => r.botId)).toEqual(["b1", "b2", "b4"]);
     expect(rows).toEqual(parsedAfresh(september));
   });
@@ -191,6 +191,86 @@ describe("usage ledger reads", () => {
     rmSync(file());
     expect(readUsage(dataDir, september)).toEqual([]);
     expect(readUsage(dataDir, both).map((r) => r.botId)).toEqual(["b3"]);
+  });
+
+  describe("a file that changed since the last read", () => {
+    const line = (at: string, botId: string, extra: Partial<UsageRow> = {}) => JSON.stringify({ ...row({ botId, ...extra }), at }) + "\n";
+    const october = () => usageFileFor(dataDir, new Date("2026-10-15T00:00:00Z"));
+    const accented = Buffer.from(line("2026-09-22T00:00:00.000Z", "b5", { botName: "Ação 🐭" }));
+    const cut = accented.indexOf(Buffer.from("🐭")) + 2;
+    const unended = line("2026-09-22T00:00:00.000Z", "b5").slice(0, -1);
+    const inPlace = (text: string) => writeFileSync(file(), text);
+
+    /** Each step changes the files; `whole` is how many whole-file parses the read after it may cost. */
+    const cases: Array<{ name: string; steps: Array<{ change(): void; whole: number }> }> = [
+      { name: "whole lines appended, one of them invalid and one blank", steps: [
+        { change: () => appendFileSync(file(), line("2026-09-22T00:00:00.000Z", "b5") + "not json\n\n{}\n"), whole: 0 },
+        { change: () => appendFileSync(file(), line("2026-09-23T00:00:00.000Z", "b6")), whole: 0 },
+      ] },
+      { name: "a last line with no line break, ended later", steps: [
+        { change: () => appendFileSync(file(), unended), whole: 0 },
+        { change: () => appendFileSync(file(), "\n" + line("2026-09-23T00:00:00.000Z", "b6")), whole: 0 },
+      ] },
+      { name: "a last line with no line break, spoiled by the next append", steps: [
+        { change: () => appendFileSync(file(), unended), whole: 0 },
+        { change: () => appendFileSync(file(), line("2026-09-23T00:00:00.000Z", "b6")), whole: 0 },
+        { change: () => appendFileSync(file(), line("2026-09-24T00:00:00.000Z", "b7")), whole: 0 },
+      ] },
+      { name: "an append seen in the middle of a character", steps: [
+        { change: () => appendFileSync(file(), accented.subarray(0, cut)), whole: 0 },
+        { change: () => appendFileSync(file(), accented.subarray(cut)), whole: 0 },
+      ] },
+      { name: "rows out of date order", steps: [
+        { change: () => appendFileSync(file(), line("2026-09-29T00:00:00.000Z", "b5") + line("2026-09-02T00:00:00.000Z", "b6")), whole: 0 },
+      ] },
+      { name: "midnight, then the next month's file", steps: [
+        { change: () => appendFileSync(file(), line("2026-09-29T23:59:59.999Z", "b5") + line("2026-09-30T00:00:00.000Z", "b6")), whole: 0 },
+        { change: () => appendFileSync(october(), line("2026-10-01T00:00:00.001Z", "b7")), whole: 0 },
+        { change: () => { appendFileSync(file(), line("2026-09-30T00:00:01.000Z", "b8")); appendFileSync(october(), line("2026-10-02T00:00:00.000Z", "b9")); }, whole: 0 },
+      ] },
+      { name: "a shorter file", steps: [
+        { change: () => inPlace(line("2026-09-04T00:00:00.000Z", "b5")), whole: 1 },
+        { change: () => appendFileSync(file(), line("2026-09-05T00:00:00.000Z", "b6")), whole: 0 },
+      ] },
+      { name: "an emptied file that fills again", steps: [
+        { change: () => inPlace(""), whole: 1 },
+        { change: () => appendFileSync(file(), line("2026-09-05T00:00:00.000Z", "b6")), whole: 0 },
+      ] },
+      { name: "a longer file with other rows, written over the old one", steps: [
+        { change: () => inPlace(["b5", "b6", "b7", "b8"].map((id) => line("2026-09-04T00:00:00.000Z", id)).join("")), whole: 1 },
+      ] },
+      { name: "a longer file in its place", steps: [
+        { change: () => { writeFileSync(`${file()}.next`, readFileSync(file(), "utf8") + line("2026-09-22T00:00:00.000Z", "b5")); renameSync(`${file()}.next`, file()); }, whole: 1 },
+      ] },
+      { name: "a longer file with an older time", steps: [
+        { change: () => { appendFileSync(file(), line("2026-09-22T00:00:00.000Z", "b5")); utimesSync(file(), new Date("2026-01-01T00:00:00Z"), new Date("2026-01-01T00:00:00Z")); }, whole: 1 },
+      ] },
+    ];
+
+    it.each(cases)("reads the same rows as a plain parse: $name", async ({ steps }) => {
+      await seed();
+      readUsage(dataDir, both);
+      const lastDay = { from: new Date("2026-09-30T00:00:00Z"), to: september.to };
+      for (const { change, whole } of steps) {
+        change();
+        let rows: UsageRow[] = [];
+        expect(parsesDuring(() => { rows = readUsage(dataDir, both); })).toBe(whole);
+        expect(rows).toEqual(parsedAfresh(both));
+        for (const range of [september, lastDay]) expect(readUsage(dataDir, range)).toEqual(parsedAfresh(range));
+      }
+    });
+
+    it("reads the same rows as a plain parse wherever an append is cut", async () => {
+      await seed();
+      const added = Buffer.concat([accented, Buffer.from("broken\n"), Buffer.from(line("2026-09-01T00:00:00.000Z", "b6"))]);
+      readUsage(dataDir, september);
+      expect(parsesDuring(() => {
+        for (let at = 0; at < added.length; at += 7) {
+          appendFileSync(file(), added.subarray(at, at + 7));
+          expect(readUsage(dataDir, september)).toEqual(parsedAfresh(september));
+        }
+      })).toBe(0);
+    });
   });
 
   it("hands every reader the same row objects, which no summary changes", async () => {

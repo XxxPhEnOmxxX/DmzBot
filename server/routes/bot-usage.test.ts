@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { mayRead, type Audience } from "../audience.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { appendUsage, type UsageRow } from "../usage-ledger.ts";
+import { appendUsage, usageLedgerParses, type UsageRow } from "../usage-ledger.ts";
 import { createBotUsageRoute, readsExactCaps } from "./bot-usage.ts";
 
 const now = new Date("2026-11-18T14:00:00Z");
@@ -141,4 +141,32 @@ it("reports a failed month read without claiming zero usage or full headroom", a
   const failed = await query("", { caps });
   expect(failed.status).toBe(503);
   expect(failed.result).toBeNull();
+});
+
+it("answers after each new row as a first read would, without parsing the month again", async () => {
+  await appendUsage(dataDir, row({ at: "2026-10-31T23:59:59Z", contextTokens: 5, contextWindow: 120 }));
+  await appendUsage(dataDir, row({ at: "2026-11-17T23:59:59.999Z", costUsd: 0.02 }));
+  const added = [
+    row({ contextTokens: 30, contextWindow: 120 }), row({ at: "2026-11-02T00:00:00Z", threadId: "older" }), row({ threadId: "private" }),
+    row({ at: "2026-11-18T23:59:59Z" }), row({ at: "2026-11-19T00:00:00Z", contextTokens: 40, contextWindow: 120 }), row({ at: "2026-12-01T00:00:00Z" }),
+  ];
+  const clocks = ["2026-11-18T14:00:00Z", "2026-11-19T00:00:01Z", "2026-12-01T00:00:01Z"].map((at) => () => new Date(at));
+  const answers = async (dir: string) => {
+    const bodies: unknown[] = [];
+    for (const clock of clocks) for (const args of ["", "?period=month", "?period=month&thread=this"]) bodies.push((await query(args, { dataDir: dir, now: clock })).result);
+    return bodies;
+  };
+  await answers(dataDir);
+  for (const [index, entry] of added.entries()) {
+    await appendUsage(dataDir, entry);
+    const before = usageLedgerParses();
+    const warm = await answers(dataDir);
+    // The last row opens December's file, which nobody has read yet.
+    expect(usageLedgerParses() - before).toBe(index === added.length - 1 ? 1 : 0);
+    const copy = mkdtempSync(join(tmpdir(), "dmz-bot-usage-copy-"));
+    try {
+      cpSync(dataDir, copy, { recursive: true });
+      expect(warm).toEqual(await answers(copy));
+    } finally { await removeTempDir(copy); }
+  }
 });
