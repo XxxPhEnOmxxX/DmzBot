@@ -12,10 +12,10 @@ Os casos estão em `cases.json`; `risk` diz o corte que cada um vigia. Quem deci
 
 ## Rodar a passada real
 
-**Só com autorização do usuário a cada rodada**, na VM, nunca no CI nem no ambiente funcional. A credencial entra por nome (`environmentFrom`), nunca escrita no JSON ou no comando.
+**Só com autorização do usuário a cada rodada**, na VM, nunca no CI nem no ambiente funcional. A credencial entra por nome (`environmentFrom`), nunca escrita no JSON ou no comando. Com o login de assinatura da máquina, passe `"environmentFrom":["HOME","USER"]` (o servidor do caso tem `HOME` temporário e a CLI não acharia o login); regras e plugins pessoais não entram no prompt. Com chave, `"environmentFrom":["ANTHROPIC_API_KEY"]`.
 
 ```sh
-export DMZ_EVAL_LIVE_INSTANCE='{"instanceId":"claude","driver":"claudeAgent","model":"claude-sonnet-5-5","config":{"cli":"/caminho/do/claude"},"environmentFrom":["ANTHROPIC_API_KEY"]}'
+export DMZ_EVAL_LIVE_INSTANCE='{"instanceId":"claude","driver":"claudeAgent","model":"claude-sonnet-5-5","config":{"cli":"/caminho/do/claude"},"environmentFrom":["HOME","USER"]}'
 Q="node --experimental-strip-types evals/quality/run-quality.ts"
 ```
 
@@ -57,7 +57,7 @@ Numa assinatura, o custo registrado é o equivalente em preço de API.
 
 ## Aprovações
 
-O runner responde aos cartões como a pessoa: permite a loja e as ferramentas do app, recusa o resto. Os casos `dev` de código negam `native:Bash`; quem roda o teste do projeto é o runner, com o modelo de permissões do Node (só leitura da pasta do projeto) e o arquivo de teste original restaurado.
+O runner responde aos cartões como a pessoa: permite a loja e as ferramentas do app, recusa o resto, e com isso o `Bash` que pede aprovação. Não use `toolScope` com `native:` num caso: o motor do Claude recusa o turno inteiro. Nos casos `dev` de código, quem roda o teste do projeto é o runner, com o modelo de permissões do Node (só leitura da pasta do projeto) e o arquivo de teste original restaurado.
 
 ## Testes
 

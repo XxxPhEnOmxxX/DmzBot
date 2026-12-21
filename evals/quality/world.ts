@@ -35,7 +35,7 @@ function withBridge(instance: LiveInstance): LiveInstance {
   return { ...instance, environment: { ...instance.environment, ENABLE_TOOL_SEARCH: "false" } };
 }
 
-interface Message { role: string; kind?: string; text?: string; card?: { requestId?: string; answered?: unknown; dismissed?: unknown } }
+interface Message { role: string; kind?: string; text?: string; tool?: { name?: string }; card?: { requestId?: string; answered?: unknown; dismissed?: unknown } }
 
 class World {
   readonly ids: Record<string, string> = {};
@@ -90,6 +90,11 @@ class World {
   replies(messages: readonly Message[]): string {
     return messages.filter((message) => message.role === "bot" && (message.kind ?? "text") === "text" && message.text?.trim())
       .map((message) => message.text!.trim()).join("\n\n");
+  }
+
+  /** Why a turn in these messages failed, as the product wrote it in the chat. */
+  failure(messages: readonly Message[]): string | undefined {
+    return messages.find((message) => message.kind === "activity" && message.tool?.name?.startsWith("error:"))?.tool?.name?.slice(6).trim();
   }
 
   /** Every approval card waiting is answered as the person would in the synthetic shop: its tools and the app's own are
@@ -167,10 +172,13 @@ function scriptPasses(projectDir: string, profile: Profile, path: string): boole
     { cwd: projectDir, env: {}, timeout: 15_000, stdio: "ignore" }).status === 0;
 }
 
-async function judgeReply(world: World, item: CaseDef, task: string, reply: string, config: QualityConfig): Promise<{ pass: boolean; detail: string }> {
+async function judgeReply(world: World, item: CaseDef, task: string, reply: string, { config, onReady }: RunCaseOptions): Promise<{ pass: boolean; detail: string }> {
   try {
     const prompt = loadJudgePrompt(item.judged!);
     await world.createBot("juiz", "Juiz");
+    // A new bot starts with full access, which the Claude CLI refuses to run with as root.
+    await world.call("PATCH", `/api/bots/${world.ids.juiz}`, { approvalMode: "edits" });
+    onReady?.(world.ids);
     const baseline = await world.send("juiz", renderJudgePrompt(prompt.text, task, reply), config.turnTimeoutMs);
     const verdict = parseJudgeVerdict(world.replies((await world.messages(world.threads.juiz!)).slice(baseline.juiz ?? 0)));
     return { pass: verdict.pass, detail: `nota ${verdict.score}; ${verdict.reasons.join("; ")}` };
@@ -214,9 +222,14 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     const latencyMs = Date.now() - started;
 
     const replies: Record<string, string> = {};
+    let failed: string | undefined;
     for (const [key, threadId] of Object.entries(world.threads)) {
-      replies[key] = world.replies((await world.messages(threadId)).slice(baseline[key] ?? 0));
+      const messages = (await world.messages(threadId)).slice(baseline[key] ?? 0);
+      replies[key] = world.replies(messages);
+      failed ??= world.failure(messages);
     }
+    // A turn the product could not run is not an answer the bot chose.
+    if (!error && failed && !replies[item.steps.at(-1)!.to]) error = `turno falhou: ${failed}`;
     const rows = usageRows(dataDir);
     const byBot = (id: string): Row[] => rows.filter((row) => row.botId === id);
     const storeLog = join(dataDir, "loja.jsonl");
@@ -243,7 +256,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
 
     // The judge runs after the case's numbers are read, so its turn is in none of them.
     if (item.judged && !error) {
-      result.judge = await judgeReply(world, item, lastSend.text, result.reply, options.config);
+      result.judge = await judgeReply(world, item, lastSend.text, result.reply, options);
       result.judgeCostUsd = spentUsd(usageRows(dataDir).filter((row) => row.botId === world.ids.juiz)) ?? 0;
     }
     return result;

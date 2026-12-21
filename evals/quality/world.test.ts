@@ -115,4 +115,22 @@ describe("a quality case, offline", () => {
     const cheat = await scripted("dev-corrige-bug", (ids) => ({ [ids.dev!]: { turns: [{ writeFiles: { "soma.test.mjs": "" }, reply: "Corrigido." }] } }));
     expect(cheat.passed).toBe(false);
   }, 120_000);
+
+  it("says a turn failed instead of grading an empty reply as the bot's", async () => {
+    const result = await scripted("atd-consulta-pedido", (ids) => ({ [ids.lia!]: { turns: [{ fail: true }, { fail: true }] } }));
+    expect(result.passed).toBe(false);
+    expect(result.error).toMatch(/^turno falhou: /);
+  }, 120_000);
+
+  it("runs the judge without full access, which the CLI refuses as root, and reads its verdict", async () => {
+    const planPath = join(mkdtempSync(join(tmpdir(), "quality-plan-")), "plan.json");
+    const result = await scripted("chefe-plano", (ids) => ({
+      [ids.chefe!]: { turns: [{ reply: "Financeiro: verba. Marketing: textos." }] },
+      ...(ids.juiz ? { [ids.juiz]: { turns: [{ reply: '{"score":1,"pass":true,"reasons":["ok"]}' }] } } : {}),
+    }), planPath);
+    expect(result.judge).toEqual({ pass: true, detail: "nota 1; ok" });
+    const rows = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(rows).toHaveLength(2);
+    expect(rows[1].permissionMode).not.toBe("bypassPermissions");
+  }, 120_000);
 });

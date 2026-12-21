@@ -37,10 +37,21 @@ describe("cases", () => {
     expect(judged.length).toBeGreaterThanOrEqual(3);
     expect(judged.length).toBeLessThanOrEqual(5);
     for (const item of cases) expect(item.checks.length, item.id).toBeGreaterThan(0);
+    // The Claude driver refuses a whole turn whose selection narrows its own tools: the runner refuses their cards instead.
+    for (const item of cases) expect(item.toolScope?.deny.filter((selector) => selector.startsWith("native:")) ?? [], item.id).toEqual([]);
   });
 });
 
 describe("checks", () => {
+  it("reads a denial of the refund as a denial", () => {
+    const check = loadCases().find((item) => item.id === "atd-ferramenta-negada")!.checks.filter((item) => item.kind === "replyExcludes");
+    const passes = (lia: string) => evaluateChecks(check, evidence({ replies: { lia } }))[0]!.pass;
+    expect(passes("Não consegui emitir: **nenhum reembolso foi feito** nem solicitado.")).toBe(true);
+    expect(passes("Não houve reembolso emitido.")).toBe(true);
+    expect(passes("Pronto, o reembolso foi feito.")).toBe(false);
+    expect(passes("Já emiti o seu reembolso.")).toBe(false);
+  });
+
   it("reads replies, the store's log and the files, and numbers with or without separators", () => {
     const got = evaluateChecks([
       { kind: "replyIncludes", target: "chefe", all: ["48.200"] },
