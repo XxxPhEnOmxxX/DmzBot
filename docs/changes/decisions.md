@@ -3243,3 +3243,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q464, plano revisto:** retenção de 500 por pessoa, mais um grupo comum de 500 para salas e avisos sem pessoa. A notificação de conversa privada passa a gravar a pessoa dela em `for_person`, coluna que já existe; a consulta traz só as da pessoa e as do grupo comum, e a regra de acesso continua depois, intacta. Sem índice, coluna ou esquema novo. Citação: "Prossiga com as recomendações", em 21/12.
 - **Medida depois (50 pessoas, mediana):** com 10 mil linhas, leitura de 3,6 ms (200 linhas trazidas) e gravação de 1,3 ms; com 25 mil, o teto dessas 50 pessoas, leitura de 10,3 ms (500 trazidas) e gravação de 3,9 ms. No cenário da perda, a pessoa mantém as 20.
 - **Limite que fica:** o grupo comum segue disputado por todas as salas, e as linhas gravadas antes desta mudança ficam nele.
+
+<a id="plano-da-17-23"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-17-23: porta tomada deixa o servidor vivo e mudo
+
+- **Aprovação:** nível `delegado` ([nivel-delegado](#nivel-delegado)); o usuário pediu em 21/12 para executar em paralelo o que for seguro ("alguma demanda que podemos executar em paralelo. Executar em paralelo.").
+- **Defeito registrado:** com a porta principal tomada, a partir da segunda partida na mesma pasta o servidor fica vivo e mudo, sem registrar `EADDRINUSE` nem sair; na primeira, avisa e sai em cerca de 11 s. Causa não investigada.
+- **Plano curto:** (1) reproduzir em pasta de dados temporária e porta temporária, com as duas partidas, e provar a causa; (2) teste que falha antes; (3) nas duas situações o servidor registra o erro com a porta e sai com código diferente de zero em tempo curto, para o supervisor (systemd, Docker) reiniciar ou acusar; (4) medir o tempo até sair antes e depois.
+- **Arquivos:** a partida do servidor e o teste dela; descobertos no diagnóstico. `server/index.ts` não cresce.
+- **Efeitos externos:** nenhum; nada no ambiente funcional.
