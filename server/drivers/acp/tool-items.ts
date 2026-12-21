@@ -32,7 +32,7 @@ export function acpToolName(call: AcpToolCall): string {
   if (MCP_TITLE.test(title)) return title;
   if (runsCommandLine(call)) return "shell";
   if (TOOL_ID.test(title) || loadsSkill(title)) return title;
-  // Grok Build titles an MCP call "server.tool" and names both in its input.
+  // Grok Build titles an MCP call <server>.<tool> and names both in its input.
   const mcp = call.rawInput as { providerIdentifier?: unknown; toolName?: unknown } | null | undefined;
   if (typeof mcp?.providerIdentifier === "string" && typeof mcp.toolName === "string" && title === `${mcp.providerIdentifier}.${mcp.toolName}`
     && TOOL_ID.test(mcp.providerIdentifier) && TOOL_ID.test(mcp.toolName)) return title;
