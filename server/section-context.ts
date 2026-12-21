@@ -415,12 +415,15 @@ export function sectionContextSystemPrompt(section?: string | null): string {
   );
 }
 
+/** The department wall's rule for this bot. Unlike the directory below it is part of what an engine process is keyed on,
+ * so a warm process never keeps a rule the team has since changed. */
+export const departmentRulePrompt = (rule: string): string => (rule ? `\n\n${rule}` : "");
+
 /** Department roster & inter-department directory prompt injected into a bot's system prompt when departments have people or cross-department coordination is active. */
 export function departmentDirectoryPrompt(
   bot: { id: string; section?: string; chiefOfStaff?: boolean; defaultBot?: unknown },
   reachableBots: ReadonlyArray<{ id: string; name: string; title?: string; section?: string; chiefOfStaff?: boolean; hidden?: boolean; defaultBot?: unknown }>,
   allSections: readonly string[],
-  departmentRule = "",
 ): string {
   const meta = readDepartmentMeta();
   const ownSection = sectionContextKey(bot.section);
@@ -455,16 +458,15 @@ export function departmentDirectoryPrompt(
     const linked = meta.coordination.enabled && departmentsLinked(meta.coordination, ownSection, dept);
     // Only expose another department if the bot can actually reach at least one bot in it, or if coordination links them.
     if (deptPeers.length === 0 && !linked) continue;
-    const peerLabel = deptPeers.length > 0
-      ? `bots: ${deptPeers.map((p) => `${p.name}${p.chiefOfStaff ? " [Chief]" : ""}${p.title ? ` (${p.title})` : ""}`).join(", ")}`
-      : "no reachable bots";
-    const peopleLabel = deptPeople.length > 0 ? `people: ${deptPeople.map(formatPerson).join(", ")}` : "";
-    const detail = [peopleLabel, peerLabel].filter(Boolean).join("; ");
+    const chiefs = deptPeers.filter((p) => p.chiefOfStaff).map((p) => p.name);
+    const leads = deptPeople.filter((p) => p.lead).map((p) => p.name);
+    const count = deptPeers.length === 0 ? "no reachable bots" : `${deptPeers.length} ${deptPeers.length === 1 ? "bot" : "bots"}`;
+    const detail = [chiefs.length && `Chief ${chiefs.join(", ")}`, count, leads.length && `Lead ${leads.join(", ")}`].filter(Boolean).join("; ");
     otherSummaries.push(`- ${dept}: ${detail}`);
   }
 
   if (otherSummaries.length > 0) {
-    lines.push("Other departments you can coordinate with (use coordinate_bots with the exact bot id from list_bots when work spans departments):");
+    lines.push("Other departments you can coordinate with (list_bots gives their bots' names and ids; use coordinate_bots with the exact bot id when work spans departments):");
     lines.push(...otherSummaries);
     if (meta.coordination.enabled && ownSection) {
       const canBridge = reachableBots.some((peer) => canCoordinateAcrossDepartments(bot, peer, meta.coordination));
@@ -474,7 +476,6 @@ export function departmentDirectoryPrompt(
     }
   }
 
-  if (departmentRule) lines.push(departmentRule);
   if (lines.length === 0) return "";
   return `\n\nDepartment & inter-department directory (user-managed reference):\n${lines.join("\n")}`;
 }

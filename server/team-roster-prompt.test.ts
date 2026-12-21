@@ -50,6 +50,24 @@ describe("who is on the team and the engine process a conversation keeps", () =>
     expect(teamRosterPart("").text).toBe("");
   });
 
+  it("keys no engine process on the department directory, which reaches a warm one with the roster", () => {
+    const built = (directory: string) => {
+      const prompt = peerRosterPrompt(team, bot("self"));
+      return buildSystemPrompt("You are Kiwi.", "", [
+        { id: "coordination", label: "Team and who is speaking", text: ` ${prompt.rules}` },
+        teamRosterPart(prompt.roster, directory),
+      ]);
+    };
+    const [before, after] = [built("\n\n- Design: Chief Ana; 2 bots"), built("\n\n- Design: Chief Bia; 2 bots")];
+    const key = (prompt: typeof before) => keyedStable({ systemStable: prompt.stable, systemRoster: prompt.roster });
+    expect(key(after)).toBe(key(before));
+    expect(after.stable).toContain("Chief Bia");
+    expect(withRosterNote("hello", after.roster, before.roster)).toContain("Chief Bia");
+    // The directory keeps its place, right before the roster; a bot with a directory and no roster still gets it.
+    expect(after.stable).toContain("Chief Bia; 2 bots\n[TEAM ROSTER]");
+    expect(teamRosterPart("", "\n\n- Design: 1 bot").text).toBe("\n\n- Design: 1 bot");
+  });
+
   it("tells a warm process the roster once it changed, and nothing while it has not", () => {
     const roster = "\n[TEAM ROSTER]\nBot c [id: c]\n[/TEAM ROSTER]";
     expect(withRosterNote("hello", roster, roster)).toBe("hello");
