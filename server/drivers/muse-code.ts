@@ -156,7 +156,7 @@ function parseArgs(args: string | undefined): Record<string, unknown> | undefine
   }
 }
 
-export function museToolStart(item: MuseItem): { title: string; summary?: string; input?: string } {
+export function museToolStart(item: MuseItem): { title: string; toolName?: string; summary?: string; input?: string } {
   const args = parseArgs(item.args);
   const title = item.kind === "subagent" ? item.objective || item.role || "Muse agent"
     : item.kind === "webSearch" ? "web_search"
@@ -164,7 +164,8 @@ export function museToolStart(item: MuseItem): { title: string; summary?: string
   const command = item.commandText ?? (typeof args?.command === "string" ? args.command : typeof args?.cmd === "string" ? args.cmd : undefined);
   const summary = command ? commandSummary({ command }) : undefined;
   const input = toolDetailPreview(args ?? item.args);
-  return { title, ...(summary ? { summary } : {}), ...(input ? { input } : {}) };
+  // A subagent's title is its objective: the usage record names it after the tool.
+  return { title, ...(item.kind === "subagent" ? { toolName: "subagent" } : {}), ...(summary ? { summary } : {}), ...(input ? { input } : {}) };
 }
 
 export function museToolOutput(item: MuseItem): { ok: boolean; output?: string } {

@@ -20,7 +20,7 @@ export interface UsageState {
 export interface SessionReport {
   context?: { contextTokens: number; contextWindow?: number };
   /** One finished tool step to show. */
-  step?: { title: string; input?: string };
+  step?: { title: string; toolName: string; input?: string };
 }
 
 /** Hermes sends `used` and `size` flat; opencode 1.18 sends `used` flat or under `usage`. */
@@ -125,7 +125,7 @@ export function readSessionReport(
       const line = planLine(update.entries);
       if (line === null || line === reported.planLine) return {};
       reported.planLine = line;
-      return { step: { title: line, input: toolDetailPreview(planChecklist(update.entries) ?? update.entries) } };
+      return { step: { title: line, toolName: "update_plan", input: toolDetailPreview(planChecklist(update.entries) ?? update.entries) } };
     }
     default:
       return {};

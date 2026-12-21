@@ -3168,3 +3168,12 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Citação:** "Todas recomendações", em 21/12, à Q429.
 - **Fato:** no #215 (run 50786991189), o job "build image + boot smoke" (`.github/workflows/docker.yml`) falhou com o Caddy em "listen tcp :443: bind: address already in use": o runner tinha o proxy de saída na 443, o mesmo caso que a 2026-12-21-18 tratou no e2e do instalador ([e2e-porta-443-religada](#e2e-porta-443-religada), [porta-443-no-ci](#porta-443-no-ci)). Uma reexecução passou.
 - **Decisão:** correção só no workflow ou no script do smoke, sem mudar a imagem nem o compose de produção: em runner do GitHub com a 443 tomada, o smoke sobe sem disputar a porta do host (ou pula só o que depende dela), com aviso no log; em runner com a porta livre, o smoke segue igual.
+
+<a id="nome-de-span-sem-argumento"></a>
+
+## 2026-12-21 — 2026-12-21-20: nome de span sem argumento; detalhe de shell mantido (Q427 e Q428)
+
+- **Citação:** "Todas recomendações", em 21/12, às Q427 e Q428.
+- **Q427:** o detalhe do span de shell continua com o trecho do comando em todos os motores (a tela de traço de consumo mostra "Bash · pnpm test"); a 2026-12-21-19 só alinhou o nome no Codex e nos ACP. Se segredo em comando preocupar, o caminho é mascarar em todos os motores, numa mudança própria.
+- **Q428, fatos (achados na 2026-12-21-19):** argumento vira nome de span no registro de uso em três casos que não são shell: (1) título de ferramenta não shell dos ACP, que pode trazer caminho; (2) subagente do Muse, que usa o objetivo como nome; (3) passos de computador roteirizados, cujo `actionLine` traz o texto digitado entre aspas.
+- **Decisão:** uma correção, 2026-12-21-20: nos três casos o nome do span é o da ferramenta; a tela (passos ao vivo, conversa, atividade) não muda. Começa depois do merge da 2026-12-21-19, que toca os mesmos arquivos.

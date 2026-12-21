@@ -208,7 +208,7 @@ describe("readSessionReport: plan", () => {
   it("gives one step each time the plan reads differently, with the list as a checklist for its input", () => {
     const session = live();
     expect(readSessionReport(plan(["in_progress", "Read the brief"], ["pending", "Ship it"]), undefined, turn(), session, on)).toEqual({
-      step: { title: "Plan: 0 of 2 done — Read the brief", input: "- [~] Read the brief\n- [ ] Ship it" },
+      step: { title: "Plan: 0 of 2 done — Read the brief", toolName: "update_plan", input: "- [~] Read the brief\n- [ ] Ship it" },
     });
     // the same line again, in this turn or a later one, says nothing new
     expect(readSessionReport(plan(["in_progress", "Read the brief"], ["pending", "Ship it on Friday"]), undefined, turn(), session, on)).toEqual({});
