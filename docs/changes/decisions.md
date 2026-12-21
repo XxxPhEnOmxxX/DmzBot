@@ -3054,3 +3054,27 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a 2026-12-16-04 executa logo depois deste registro (Q390);
   - ordem (Q396): este registro; em paralelo 2026-12-21-09, 2026-12-21-08, 2026-12-21-11 e 2026-12-16-04; 2026-12-21-10 e um dia de uso real no funcional; 2026-12-21-15; 2026-12-21-13 e 2026-12-21-14, com grilling próprio; 2026-12-21-12; 2026-12-16-03;
   - cada mudança ainda leva o próprio plano curto (ou grilling, spec e plano, se feature) ao usuário; a referência de qualidade usa modelo real só com autorização a cada rodada (Q394).
+
+<a id="planos-da-21-08-09-11"></a>
+
+## 2026-12-21 — Planos curtos da 2026-12-21-08, da 2026-12-21-09 e da 2026-12-21-11 (Q397)
+
+- **Citação:** "Todas recomendações", em 21/12, aos três planos e à Q397 (A).
+- **Execução:** em paralelo com a 2026-12-16-04 ([plano](#plano-da-16-04)), cada uma numa executora própria (Sonnet 5.5, esforço médio, Remote Control), branch e worktree próprios, um PR; testes pela trava, no máximo três ao mesmo tempo; `server/index.ts` não cresce; o CHEFE revisa, faz push, PR e merge, juntando a `main` entre os merges.
+- **2026-12-21-09 (correção), prompt coerente com a seleção:**
+  - o prompt estável e o "When to use tools" (`tool-cues`) montam o texto só para as ferramentas que o `toolScope` deixa, como já fazem com o `toolsOff`, no turno direto e no de sala;
+  - um módulo novo (`server/tool-scope-prompt.ts`) liga cada trecho do prompt às ferramentas que ele ensina; mexe em `server/agents-catalog-profile.ts`, `server/email/host.ts`, `server/system-prompt.ts`; `server/index.ts` só repassa a seleção;
+  - teste que falha antes: bot com `trigger` e `memory_update` negadas recebe prompt sem o texto delas; o mesmo com lista `allow`;
+  - critérios: bot sem seleção recebe prompt byte a byte igual ao de hoje (golden); negadas somem do turno direto e do de sala; `tool-cues` sem as negadas;
+  - fora: avisar o bot de que a ferramenta foi tirada (grilling da 2026-12-16-03).
+- **2026-12-21-11 (ajuste), diretório de departamentos:**
+  - `departmentDirectoryPrompt` (`server/section-context.ts`) mantém o próprio departamento inteiro e resume cada outro numa linha (nome, Chefe, número de bots, Lead se houver); os nomes vêm sob demanda por `list_bots`;
+  - o diretório sai da chave do processo como o roster (`keyedStable`, `withRosterNote` em `server/drivers/prompt-split.ts`): mudança com o processo vivo vira nota de atualização, sem relançar;
+  - teste que falha antes: renomear um bot de outro departamento não muda a chave do processo; 10 departamentos × 25 bots cabem em menos de 1,5 KB (hoje 12,5 KB);
+  - critérios: próprio departamento idêntico ao de hoje; outros em uma linha cada; sem relançamento; a nota chega no turno seguinte.
+- **2026-12-21-08 (ajuste), skills embutidas sob demanda (Q397 A):**
+  - as skills embutidas deixam de ser injetadas por palavra-gatilho: um índice curto e estável (uma linha por skill: nome e descrição) entra na parte estável, e o bot carrega o corpo pela ferramenta de skills quando a tarefa pede, como as skills da biblioteca e as nativas do Claude;
+  - mexe em `server/skill-library.ts`, no ponto de montagem em `server/index.ts` (sem crescer; turno direto e sala) e na leitura de skills;
+  - teste que falha antes: o turno de "faça um dashboard" leva o índice, não o corpo, e o bot consegue carregar a skill;
+  - critérios: nenhum corpo de skill embutida no prompt sem o bot pedir; o índice é igual entre turnos; depois de compactação o bot pode recarregá-la; as skills nativas e da biblioteca não mudam;
+  - risco aceito: o modelo não carregar a skill quando deveria; a 2026-12-21-15 mede.
