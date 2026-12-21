@@ -12,6 +12,7 @@ export const DEFER_TOOLS_ENV = "DMZ_AGENTS_DEFER_TOOLS";
  * them, and one ToolSearch loads one when it is needed. */
 export const CLAUDE_ALWAYS_LOADED_TOOL_NAMES: ReadonlySet<string> = new Set([
   "tool_result_read",
+  "skill_read",
   "list_bots",
   "message_person",
   "create_options_card",

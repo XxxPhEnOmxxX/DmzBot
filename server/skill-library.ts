@@ -10,8 +10,10 @@ import { DATA_DIR, type AppConfig } from "./config.ts";
 import { githubSkillOriginSchema, skillFolderDigest, skillFolderRecordSchema, writeSkillFolder } from "./skill-folder.ts";
 import { entryExistsWithoutFollowing } from "./skill-storage.ts";
 import type { GitHubSkillOrigin } from "../shared/skill-import.ts";
+import { allowsTool } from "../shared/tool-scope.ts";
 import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../shared/skill-md.ts";
 import type { SkillPackageStamp } from "./skills.ts";
+import type { PromptPart } from "./system-prompt.ts";
 import { replaySkillRenameRecovery, skillRenameRecoveryPending, writeSkillRenameRecovery, type RenameRecoveryBot, type SkillRenameRecovery } from "./skill-rename-recovery.ts";
 import { DEPARTMENT_SKILLS_FILE, parseDepartmentAssignments, readDepartmentSkills, setSkillDepartments, type DepartmentSkills } from "./department-skills.ts";
 
@@ -151,6 +153,63 @@ export function renderSkillInstructions(
   return selected.map(({ manifest, instructions, directory }) =>
     `\n\n<dmzbot-skill id=${JSON.stringify(manifest.id)} version=${JSON.stringify(manifest.version)}${includeRoot ? ` root=${JSON.stringify(directory)}` : ""}>\n${instructions}\n</dmzbot-skill>`,
   ).join("");
+}
+
+const offeredSkills = (skills: readonly BundledSkill[], capabilities: Iterable<string>): BundledSkill[] => {
+  const available = new Set(capabilities);
+  return skills.filter(({ manifest }) =>
+    manifest.defaultEnabled && manifest.requiredCapabilities.every((capability) => available.has(capability)));
+};
+
+const BUNDLED_INDEX_INTRO = "\n\nBuilt-in skills. Before starting a task one of these covers, load it with skill_read and follow it:\n";
+
+/** A turn's built-in skills: the index the bot loads them from with skill_read, or, where it cannot call that tool, the
+ * bodies the words of the turn name. Always both parts, one of them empty. */
+export function bundledSkillParts({ agents, toolScope, skills, capabilities, texts, botNames, includeRoot }: {
+  agents: boolean;
+  toolScope: unknown;
+  skills: readonly BundledSkill[];
+  capabilities: readonly string[];
+  /** The words that trigger a skill; only the last one's turn has `capabilities`. */
+  texts: readonly string[];
+  botNames: readonly string[];
+  includeRoot: boolean;
+}): PromptPart[] {
+  const loads = agents && allowsTool(toolScope, { kind: "mcp", server: "agents", name: "skill_read" });
+  const offered = loads ? offeredSkills(skills, capabilities) : [];
+  const injected = loads ? [] : texts
+    .map((text, at) => selectBundledSkills(text, at === texts.length - 1 ? capabilities : [], skills, botNames))
+    .reduce((all, selected) => mergeSkills(all, selected), []);
+  return [
+    { id: "bundled-skills", label: "Built-in skills", text: offered.length ? BUNDLED_INDEX_INTRO + offered.map(({ manifest }) => `- ${manifest.id}: ${manifest.description}`).join("\n") : "" },
+    { id: "skill-instructions", label: "Skill instructions", text: renderSkillInstructions(injected, { includeRoot }) },
+  ];
+}
+
+/** Regular files beside SKILL.md; a link is never followed. */
+function skillSideFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name !== "SKILL.md" && entry.name !== "manifest.json")
+    .map((entry) => entry.name)
+    .sort();
+}
+
+export function readBundledSkill(
+  skills: readonly BundledSkill[],
+  name: string,
+  file: string | undefined,
+  capabilities: Iterable<string>,
+): { ok: true; text: string } | { ok: false; error: string } {
+  const offered = offeredSkills(skills, capabilities);
+  const skill = offered.find(({ manifest }) => manifest.id === name);
+  if (!skill) return { ok: false, error: `No built-in skill ${JSON.stringify(name)} here. Built-in skills: ${offered.map(({ manifest }) => manifest.id).join(", ")}.` };
+  const files = skillSideFiles(skill.directory);
+  if (file !== undefined) {
+    if (!files.includes(file)) return { ok: false, error: `Skill ${name} has no file ${JSON.stringify(file)}. Its files: ${files.join(", ") || "none"}.` };
+    return { ok: true, text: readFileSync(join(skill.directory, file), "utf8") };
+  }
+  const listed = files.length ? `\nOther files there (read one with skill_read file): ${files.join(", ")}.` : "";
+  return { ok: true, text: `${skill.instructions}\n\nThis skill's folder (root): ${JSON.stringify(skill.directory)}${listed}` };
 }
 
 export type LibraryReviewState = "approved" | "disabled";

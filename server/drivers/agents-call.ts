@@ -227,6 +227,12 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
       ? `Read more with tool_result_read id "${args.id}" and offset ${r.nextOffset}.`
       : `End of retained result.${r.truncated ? " The original tail exceeded the storage limit and was omitted." : ""}`}]` };
   }
+  if (name === "skill_read") {
+    if (typeof args.name !== "string" || !args.name) return { text: "skill_read needs name: a skill from your instructions' built-in list.", isError: true };
+    const query = new URLSearchParams({ name: args.name, ...(typeof args.file === "string" && args.file ? { file: args.file } : {}) });
+    const r = await api(`/api/internal/skill-read?${query.toString()}`);
+    return { text: String(r.text ?? "") };
+  }
   if (name === "list_room_targets") {
     const r = await api("/api/internal/room-targets");
     return { text: JSON.stringify(r), ...(r.error ? { isError: true } : {}) };

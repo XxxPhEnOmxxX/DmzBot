@@ -145,6 +145,7 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   show_widget: "activity.tool.team.showWidget",
   show_draft: "activity.tool.team.showDraft",
   skill_manage: "activity.tool.team.skillManage",
+  skill_read: "activity.tool.team.skillRead",
   skills_list: "activity.tool.team.skillsList",
   run_workflow: "activity.tool.team.runWorkflow",
   workflow_edit: "activity.tool.team.workflowEdit",
