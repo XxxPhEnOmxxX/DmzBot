@@ -3229,6 +3229,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q461 (opção B), citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12.
 - **Decisão (Q461):** `context.roomSessions` passa a valer ligado por padrão, e quem administra pode desligar (`"roomSessions": false`). A Q439 passa de "desligado por padrão" a "ligado por padrão". O turno que continua efêmero (opção desligada, CLI sem retomada estrita ou sem o canal de hooks) não reaproveita o processo e parte frio.
 - **Trava antes do merge:** a comparação pela referência de qualidade com modelo real, com autorização própria do usuário.
+- **Q470, autorização da rodada:** "Pode prosseguir com as decisões recomendadas desde que atenda os nossos principais critérios...", em 21/12, com teto de US$ 3 por versão.
+- **Resultado da trava (21/12):** main `3b6260bdc3` contra a branch em `12be15b2a2`, Claude Sonnet 5.5, 3 rodadas por caso; as 12 passaram, sem regressão, por US$ 2,28 (US$ 1,18 e US$ 1,10).
+
+  | Caso | Main | Branch | Custo médio por rodada |
+  | --- | --- | --- | --- |
+  | `chefe-sala-seguida` (o mesmo bot em seguida, o caminho que muda) | 3 de 3 | 3 de 3 | US$ 0,080 e US$ 0,077 |
+  | `chefe-sala-passagem` (os bots se alternam) | 3 de 3 | 3 de 3 | US$ 0,312 e US$ 0,290 (a 1ª rodada da main pagou o cache frio) |
+
+  Limites: a amostra é pequena; as falas são curtas, então o ganho de custo atribuível à mudança é de 1 a 2%; o ganho com falas longas e a latência até a primeira resposta só foram medidos contra o servidor falso. Relatórios em `evals/quality/reports/`.
+- **Fica de fora:** depois de a CLI compactar a sessão, ou com o contexto acima de 80% do ponto de compactação, a janela inteira ainda entra na sessão quente, como antes.
 - **Arquivos a mais:** `server/room-context-settings.ts`, os testes de sala e do driver, `docs/verification/context-compaction.md` e um caso novo em `evals/quality` (`chefe-sala-seguida`: o mesmo bot em três falas seguidas na sala).
 
 <a id="plano-da-21-23"></a>
