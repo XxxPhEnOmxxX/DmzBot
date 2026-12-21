@@ -21,3 +21,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0014](0014-modelo-da-organizacao.md), proposta, define o modelo da organização no modo servidor.
 - A [0016](0016-somente-modo-servidor.md), aceita em 2026-12-14, retira o modo local: o DmzBot passa a ter só o modo servidor, e o desktop vira cliente (emendada pelo passo 6 da 2026-12-14-26: não há aplicativo de desktop, só o servidor com a interface web).
 - A [0017](0017-assinaturas-pelo-broker.md), aceita em 2026-12-15, emenda a `0012` (§4 e §5.1): assinaturas e demais provedores pelo broker, com a credencial atual a cada requisição, renovada pelo servidor, e o modelo interno só pelo broker.
+- A [0018](0018-modelo-leve-por-instancia.md), proposta, complementa a `0017` (§6): modelo leve por instância, usado só na consulta e no aviso que um bot recebe de outro, numa conversa própria, quando o bot o liga.
