@@ -3178,6 +3178,19 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q428, fatos (achados na 2026-12-21-19):** argumento vira nome de span no registro de uso em três casos que não são shell: (1) título de ferramenta não shell dos ACP, que pode trazer caminho; (2) subagente do Muse, que usa o objetivo como nome; (3) passos de computador roteirizados, cujo `actionLine` traz o texto digitado entre aspas.
 - **Decisão:** uma correção, 2026-12-21-20: nos três casos o nome do span é o da ferramenta; a tela (passos ao vivo, conversa, atividade) não muda. Começa depois do merge da 2026-12-21-19, que toca os mesmos arquivos.
 
+<a id="plano-da-21-16"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-21-16: o DeepSeek grava 0 tokens (Q440)
+
+- **Citação:** "Prossiga com as opções recomendadas, lembrando que o foco é sempre o custo-benefício, economia de tokens, qualidade das respostas e boa latência. Temos que ter esse equilíbrio.", em 21/12, às Q438, Q439 e Q440.
+- **Causa provável, não provada:** a VM tem o `dsh` 0.3.0-rc.2; o leitor (`server/drivers/acp/deepseek-usage.ts`) foi escrito para 0.2.1-rc.2 a 0.2.3-alpha.3 e devolve `null` em silêncio em vários pontos.
+- **Passos:** (1) reproduzir e achar o ponto exato em que a leitura falha; (2) corrigir o leitor para o formato atual, com teste que falha antes, sem quebrar as versões já suportadas; (3) a falha de leitura deixa de ser silenciosa: aviso no log do servidor e registro de uso marcado como não medido em vez de 0.
+- **Reprodução (Q440 A):** leitura, sem alterar nada, de logs de sessão do DeepSeek já existentes no ambiente funcional (`/srv/dmzbot-teste`, incluindo o backup de dados), só estrutura e campos de uso; nenhum conteúdo de conversa vai para commit, relatório, log ou mensagem. Turno real do DeepSeek em ambiente isolado (opção B) só com nova autorização, se a leitura não bastar.
+- **Arquivos:** `server/drivers/acp/deepseek-usage.ts`, o ponto que grava o uso e os testes; fixture de teste sintética, nunca cópia de log real.
+- **Efeitos externos:** só a leitura autorizada acima.
+- **Causa provada (21/12):** não é o formato do dsh 0.3.0-rc.2, que o leitor lê inteiro; o leitor procurava o log no HOME do servidor, e o motor grava na casa do público (`engineHomes.forSpawn`). Os arquivos da correção passam a ser `server/engine-homes/engine-homes.ts` (`envFor`), `server/drivers/acp/core.ts` (o `promptTokens` recebe o env que o motor vê) e os testes; os leitores (`deepseek-usage.ts` e `kimi-usage.ts`) só ganham o aviso no log do servidor, e o do DeepSeek, o comentário de versões.
+- **Q441:** "Todas recomendações", em 21/12: o Kimi tem o mesmo defeito (`kimiDataRoot` parte do mesmo HOME) e entra nesta mudança, corrigido no ponto comum, com teste para cada motor.
+
 <a id="plano-da-21-14"></a>
 
 ## 2026-12-21 — 2026-12-21-14: spec, plano e ADR 0018 do modelo leve entre bots (Q442–Q446)

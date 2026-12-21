@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ensureDirs } from "../../config.ts";
 import type { ProviderInstance } from "../../contracts.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
+import { engineHomes } from "../../engine-homes/engine-homes.ts";
 import { recordEvents } from "../../testing/events.ts";
 import { DeepSeekAgentDriver } from "./deepseek.ts";
 import { deepseekStepUsage, sumDeepSeekSteps, watchDeepSeekPromptTokens, zstdFrames } from "./deepseek-usage.ts";
@@ -161,6 +162,51 @@ describe("watchDeepSeekPromptTokens", () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
+  it("reads the log of dsh 0.3.0-rc.2, whose records carry seq and time and whose usage lists zero caches and a total", async () => {
+    const log = sessionLog("main");
+    const stamp = (record: { type: string; data?: object }, seq: number) => ({ ...record, seq, time: 1_700_000_000_000 + seq });
+    writeFileSync(log, Buffer.concat([
+      frame({ type: "session", version: 4, id: "main", createdAt: 1_700_000_000_000, cwd: "/work", isSeeded: false, delegationDepth: 0 }),
+      frame(stamp({ type: "model/selection", data: { model: "deepseek-v4-flash", provider: "deepseek-official", reasoningEffort: "high" } }, 1)),
+    ]));
+    const check = await watchDeepSeekPromptTokens(root, "main", FAST);
+    const usage = (inputTokens: number, outputTokens: number, cacheReadTokens: number) =>
+      ({ inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens: 0, totalTokens: inputTokens + outputTokens + cacheReadTokens });
+    appendFileSync(log, Buffer.concat([
+      frame(stamp(start(1), 2), stamp({ type: "step/start", data: { step: 1, turn: 1 } }, 3),
+        stamp({ type: "request/context", data: { contextWindow: 1_000_000, model: "deepseek-v4-flash", provider: "deepseek-official" } }, 4)),
+      frame(stamp({ type: "assistant/message", data: { step: 1, turn: 1, stream: [], message: { id: "m1", role: "assistant", content: [] }, usage: usage(300, 20, 4000) } }, 5),
+        stamp({ type: "tool/call", data: { arguments: "{}", callId: "c1", name: "read", step: 1, turn: 1 } }, 6),
+        stamp({ type: "session-log-deepseek/delivery-accepted", data: { sessionFormatVersion: 4, sessionId: "main", throughSeq: 6 } }, 7)),
+      frame(stamp({ type: "assistant/message", data: { step: 2, turn: 1, stream: [], message: { id: "m2", role: "assistant", content: [] }, usage: usage(50, 30, 4300) } }, 8),
+        stamp(end(1), 9)),
+    ]));
+    expect(await check({})).toEqual({ input: 8650, output: 50, cachedInput: 8300, contextTokens: 4380 });
+  });
+
+  it("says in the server log why a turn has no tokens, without the log's path or content", async () => {
+    const reasons: string[] = [];
+    const warn = (reason: string) => { reasons.push(reason); };
+    expect(await (await watchDeepSeekPromptTokens(root, "../main", FAST, warn))({})).toBeNull();
+    expect(await (await watchDeepSeekPromptTokens(root, "missing", FAST, warn))({})).toBeNull();
+    const log = sessionLog("torn");
+    writeFileSync(log, frame(header("torn")));
+    const torn = await watchDeepSeekPromptTokens(root, "torn", FAST, warn);
+    appendFileSync(log, frame(start(1), step(1, 20), end(1)).subarray(0, -1));
+    expect(await torn({})).toBeNull();
+    writeFileSync(sessionLog("empty"), frame(header("empty")));
+    const empty = await watchDeepSeekPromptTokens(root, "empty", FAST, warn);
+    appendFileSync(join(root, "sessions", "wd-abc", "empty", "session.v4.jsonl.zstd"), frame(start(1), step(1, 0, 0), end(1)));
+    expect(await empty({})).toBeNull();
+    expect(reasons).toEqual([
+      "the session id is not one dsh writes",
+      "no session log under the engine's dsh home",
+      "the session log could not be read",
+      "the session log has no token usage for this turn",
+    ]);
+    expect(reasons.join(" ")).not.toContain(root);
+  });
+
   // A file link needs a privilege Windows runners lack.
   it.skipIf(process.platform === "win32")("never reads a log through a link", async () => {
     const log = sessionLog("main"), outside = join(root, "outside.zstd");
@@ -184,7 +230,8 @@ describe("DeepSeek turns", () => {
     instance = undefined;
   });
 
-  const run = async (environment: Record<string, string>, answered?: (driver: ProviderInstance, recorder: ReturnType<typeof recordEvents>) => Promise<void>) => {
+  const run = async (environment: Record<string, string>, answered?: (driver: ProviderInstance, recorder: ReturnType<typeof recordEvents>) => Promise<void>,
+    around: <T>(send: () => Promise<T>) => Promise<T> = (send) => send()) => {
     const steps = join(root, "steps.json"), sub = join(root, "sub.json");
     writeFileSync(steps, JSON.stringify([
       { inputTokens: 800, outputTokens: 60, cacheReadTokens: 12000 },
@@ -202,7 +249,7 @@ describe("DeepSeek turns", () => {
       config: { cli: FAKE_CLI, fullAuto: false, workspace: root },
     });
     const recorder = recordEvents(instance.adapter);
-    await instance.adapter.sendTurn({ threadId: "t-dsh-usage", text: "hi", model });
+    await around(() => instance!.adapter.sendTurn({ threadId: "t-dsh-usage", text: "hi", model }));
     await answered?.(instance, recorder);
     const completed = await recorder.until((event) => event.type === "turn.completed");
     recorder.stop();
@@ -222,6 +269,16 @@ describe("DeepSeek turns", () => {
   it("uses the main session's last call for the meter when dsh sent no usage_update", async () => {
     const { usage } = await run({ FAKE_ACP_DSH_USAGE_UPDATE: "0" });
     expect(usage.at(-1)).toMatchObject({ input: 26020, output: 155, cachedInput: 24800, contextTokens: 13290 });
+  });
+
+  it("reads the log in the conversation's engine home on a Team Cloud, where dsh runs with another HOME than the server", async () => {
+    engineHomes.start({ dataDir: join(root, "data"), serverHome: root, audienceOf: () => "team", threads: () => [], log: () => {} });
+    try {
+      const { usage } = await run({ DSH_HOME: join(root, ".dsh") }, undefined, (send) => engineHomes.within("t-dsh-usage", send));
+      expect(usage.at(-1)).toMatchObject({ input: 26020, output: 155, cachedInput: 24800 });
+    } finally {
+      engineHomes.stop();
+    }
   });
 
   it("books nothing after a turn stopped while its log was being read", async () => {

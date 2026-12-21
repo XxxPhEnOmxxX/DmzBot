@@ -1,8 +1,9 @@
-// DeepSeek Harness (dsh 0.2.1-rc.2 to 0.2.3-alpha.3) answers session/prompt with only a stopReason. Its usage_update
-// carries the context size. Each session has a log at <dsh home>/sessions/<workspace>/<session>/session.v4.jsonl.zstd.
-// The header and each batch of JSONL events occupy independent, checksummed zstd frames. Each assistant/message
-// records the model call's usage, and turn/end can land after the answer. Subagents have sibling logs naming their
-// parentSession. A seeded log copies the parent's history up to session/end-seed.
+// DeepSeek Harness (dsh 0.2.1-rc.2 to 0.3.0-rc.2) answers session/prompt with only a stopReason. Its usage_update
+// carries the context size. Each session has a log at <dsh home>/sessions/<workspace>/<session>/session.v4.jsonl.zstd,
+// under the home dsh ran in: on a Team Cloud the conversation's engine home, not the server's. The header and each batch
+// of JSONL events occupy independent, checksummed zstd frames. Each assistant/message records the model call's usage,
+// and turn/end can land after the answer. Subagents have sibling logs naming their parentSession. A seeded log copies
+// the parent's history up to session/end-seed.
 import { lstat, open, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { constants, zstdDecompressSync } from "node:zlib";
@@ -18,7 +19,6 @@ const DEFAULT_WAIT = { times: 40, ms: 50 };
 
 type DeepSeekPromptTokens = PromptTokenUsage & { contextTokens?: number };
 type DeepSeekPromptTokensCheck = (result: unknown) => Promise<DeepSeekPromptTokens | null>;
-const none: DeepSeekPromptTokensCheck = async () => null;
 
 type LogRecord = { type?: string; data?: { turn?: number; usage?: Record<string, unknown> } } | null;
 interface StepUsage {
@@ -239,25 +239,31 @@ async function subagentSteps(workspace: string, sessionId: string, before: Map<s
   return steps;
 }
 
-export async function watchDeepSeekPromptTokens(dshHome: string, sessionId: string, wait = DEFAULT_WAIT): Promise<DeepSeekPromptTokensCheck> {
+const warnInServerLog = (reason: string) => console.warn(`[deepseek] this turn's tokens were not measured: ${reason}`);
+
+/** Null, with the reason told to `warn`, when the turn's tokens cannot be read: the usage ledger then books the turn as
+ * unavailable. Reasons never carry a path or the log's content. */
+export async function watchDeepSeekPromptTokens(dshHome: string, sessionId: string, wait = DEFAULT_WAIT,
+  warn: (reason: string) => void = warnInServerLog): Promise<DeepSeekPromptTokensCheck> {
+  const unmeasured = (reason: string): null => { warn(reason); return null; };
+  if (!NATIVE_SESSION_ID.test(sessionId)) return async () => unmeasured("the session id is not one dsh writes");
   try {
-    if (!NATIVE_SESSION_ID.test(sessionId)) return none;
     const sessions = join(await realpath(dshHome), "sessions");
     const workspace = await sessionWorkspace(sessions, sessionId);
     const before = workspace ? await logSizes(workspace) : new Map<string, number>();
     return async () => {
       try {
         const found = workspace ?? await sessionWorkspace(sessions, sessionId);
-        if (!found) return null;
+        if (!found) return unmeasured("no session log under the engine's dsh home");
         const main = await mainSteps(join(found, sessionId, LOG), before.get(sessionId) ?? 0, wait);
-        if (!main) return null;
+        if (!main) return unmeasured("the session log could not be read");
         const subagents = await subagentSteps(found, sessionId, before);
-        return sumDeepSeekSteps([...main, ...subagents], main.at(-1));
+        return sumDeepSeekSteps([...main, ...subagents], main.at(-1)) ?? unmeasured("the session log has no token usage for this turn");
       } catch {
-        return null;
+        return unmeasured("the session log could not be read");
       }
     };
   } catch {
-    return none;
+    return async () => unmeasured("no session log under the engine's dsh home");
   }
 }
