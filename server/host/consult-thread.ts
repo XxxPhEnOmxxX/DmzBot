@@ -11,7 +11,7 @@ const sameSelection = (a: ModelSelection | undefined, b: ModelSelection): boolea
 
 const live = (task: TaskRecord): boolean => task.openedBy?.kind === "consult" && !task.closedBy && task.archivedAt === undefined;
 
-function close(store: ConsultStore, botId: string, task: TaskRecord, now: number): void {
+export function closeConsultThread(store: Pick<Store, "setTaskClosedBy">, botId: string, task: TaskRecord, now: number): void {
   const opener = task.openedBy!;
   store.setTaskClosedBy(botId, task.threadId, { botId: opener.botId, name: opener.name, at: now });
 }
@@ -24,12 +24,12 @@ export function consultThreadFor(store: ConsultStore, input: { recipientId: stri
   for (const task of store.tasks(input.recipientId)) {
     if (!live(task) || task.openedBy!.botId !== input.senderId || !input.sameAudience(task)) continue;
     if (!found && sameSelection(task.modelSelection, input.selection)) found = task;
-    else close(store, input.recipientId, task, input.now);
+    else closeConsultThread(store, input.recipientId, task, input.now);
   }
   return found;
 }
 
 /** Closes every live consult conversation of `botId`: its light model, its instance or its own choice changed. */
 export function closeConsultThreads(store: ConsultStore, botId: string, now: number): void {
-  for (const task of store.tasks(botId)) if (live(task)) close(store, botId, task, now);
+  for (const task of store.tasks(botId)) if (live(task)) closeConsultThread(store, botId, task, now);
 }

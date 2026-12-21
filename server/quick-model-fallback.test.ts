@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ModelCatalog, ProviderInstance, RuntimeEvent, RuntimeEventListener, SendTurnInput } from "./contracts.ts";
+import { TurnUsageLimitRefusedError, type ModelCatalog, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener, type SendTurnInput } from "./contracts.ts";
 import { EventBus } from "./harness/bus.ts";
 import { QuickModelFallback, refusesModel, type QuickRoute } from "./quick-model-fallback.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -12,7 +12,7 @@ import { routeDirectTurn } from "./turn-route.ts";
 const CHATGPT_REFUSAL = 'unexpected status 400 Bad Request: {"type":"invalid_request_error","message":"The \'gpt-5.4-mini\' model is not supported when using Codex with a ChatGPT account."}';
 
 type Emit = (type: string, extra?: Record<string, unknown>) => void;
-type Play = (emit: Emit) => void;
+type Play = ((emit: Emit) => void) | Error;
 
 /** An engine whose nth sendTurn plays the nth script, after sendTurn has answered, as real adapters do. */
 function engine(scripts: Play[]) {
@@ -26,6 +26,7 @@ function engine(scripts: Play[]) {
       sent.push(input);
       const turnId = `turn-${sent.length}`;
       const play = scripts[sent.length - 1];
+      if (play instanceof Error) throw play;
       const emit: Emit = (type, extra = {}) => {
         for (const listener of listeners) {
           listener({ eventId: `${turnId}-${type}`, provider: "codex", threadId: input.threadId, turnId, createdAt: "2026-10-23T00:00:00Z", type, ...extra } as RuntimeEvent);
@@ -203,6 +204,111 @@ describe("QuickModelFallback", () => {
     await settled();
 
     expect(delivered.map(({ event }) => event.type)).toEqual(["turn.started", "session.started", "runtime.error", "turn.completed"]);
+    expect(sent).toHaveLength(1);
+  });
+
+  describe("a light model's turn (ADR 0018)", () => {
+    const light = (onFallback = vi.fn()) => ({ ...quick(onFallback), reason: "light" as const });
+    const limited = (limit: "model" | "engine" | "credits", before: Play = () => {}): Play => (emit) => {
+      emit("turn.started");
+      if (typeof before === "function") before(emit);
+      emit("runtime.error", { message: "You've hit your limit", limit, limitResetsAt: 1_800_000_000_000 });
+      emit("turn.completed", { ok: false, stopReason: "quota", cost: null });
+    };
+    const kinds = () => delivered.map(({ event }) => event.type);
+
+    it("runs a refused turn again on the bot's own model, says why, and leaves the quick models alone", async () => {
+      const { instance, sent } = engine([refusedQuickTurn, answered]);
+      bus.attach([instance]);
+      const route = light();
+      await fallback.sendTurn(instance, input, route);
+      await settled();
+      expect(sent.map(({ model }) => model)).toEqual(["gpt-5.4-mini", "gpt-6-luna"]);
+      expect(route.onFallback).toHaveBeenCalledExactlyOnceWith({ kind: "refused" });
+      expect([...fallback.refused("codex")]).toEqual([]);
+      // What the turn cost, and what held or worked, is the own model's.
+      expect(delivered.at(-1)).toMatchObject({ event: { type: "turn.completed", ok: true, turnId: "turn-1" }, routed: "gpt-6-luna" });
+      expect(fallback.routedModel("t")).toBeUndefined();
+    });
+
+    it("runs a turn its model's own limit stopped again, with the reset, and never shows the error", async () => {
+      const { instance, sent } = engine([limited("model"), answered]);
+      bus.attach([instance]);
+      const route = light();
+      await fallback.sendTurn(instance, input, route);
+      await settled();
+      expect(sent.map(({ model }) => model)).toEqual(["gpt-5.4-mini", "gpt-6-luna"]);
+      expect(route.onFallback).toHaveBeenCalledExactlyOnceWith({ kind: "limit", resetsAt: 1_800_000_000_000 });
+      expect(kinds()).toEqual(["turn.started", "item.completed", "turn.completed"]);
+    });
+
+    it("does the same when the engine rejects the turn for that limit before it starts", async () => {
+      const { instance, sent } = engine([new TurnUsageLimitRefusedError("turn-1", "limit", 1_800_000_000_000, "model"), answered]);
+      bus.attach([instance]);
+      const route = light();
+      await expect(fallback.sendTurn(instance, input, route)).resolves.toEqual({ turnId: "turn-2" });
+      await settled();
+      expect(sent[1]).toMatchObject({ model: "gpt-6-luna", effort: "high", variant: "v" });
+      expect(route.onFallback).toHaveBeenCalledExactlyOnceWith({ kind: "limit", resetsAt: 1_800_000_000_000, turnId: "turn-1" });
+      expect(delivered.at(-1)).toMatchObject({ event: { turnId: "turn-2", ok: true }, routed: "gpt-6-luna" });
+      expect(fallback.routedModel("t")).toBeUndefined();
+    });
+
+    it("never switches models for the account's limit or its credits, sent or rejected", async () => {
+      for (const scope of ["engine", "credits"] as const) {
+        const { instance, sent } = engine([limited(scope), answered]);
+        bus.attach([instance]);
+        delivered = [];
+        const route = light();
+        await fallback.sendTurn(instance, input, route);
+        await settled();
+        expect(sent).toHaveLength(1);
+        expect(kinds()).toEqual(["turn.started", "runtime.error", "turn.completed"]);
+        bus.detachAll();
+        const rejecting = engine([new TurnUsageLimitRefusedError("turn-1", "limit", undefined, scope), answered]);
+        await expect(fallback.sendTurn(rejecting.instance, input, route)).rejects.toThrow("limit");
+        expect(rejecting.sent).toHaveLength(1);
+        expect(route.onFallback).not.toHaveBeenCalled();
+      }
+    });
+
+    it("does not repeat a turn that already answered or acted when the limit came", async () => {
+      const { instance, sent } = engine([limited("model", (emit) => emit("item.completed", { itemType: "assistant_text", text: "Half" })), answered]);
+      bus.attach([instance]);
+      const route = light();
+      await fallback.sendTurn(instance, input, route);
+      await settled();
+      expect(sent).toHaveLength(1);
+      expect(kinds()).toEqual(["turn.started", "item.completed", "runtime.error", "turn.completed"]);
+      expect(route.onFallback).not.toHaveBeenCalled();
+    });
+
+    it("falls back once: a failure on the bot's own model ends the turn", async () => {
+      const { instance, sent } = engine([limited("model"), limited("model"), answered]);
+      bus.attach([instance]);
+      const route = light();
+      await fallback.sendTurn(instance, input, route);
+      await settled();
+      expect(sent).toHaveLength(2);
+      expect(delivered.at(-1)).toMatchObject({ event: { type: "turn.completed", ok: false, turnId: "turn-1" } });
+      expect(route.onFallback).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not run again once the person stopped it", async () => {
+      const { instance, sent } = engine([new TurnUsageLimitRefusedError("turn-1", "limit", undefined, "model"), answered]);
+      stopped = true;
+      const route = light();
+      await expect(fallback.sendTurn(instance, input, route)).rejects.toThrow("limit");
+      expect(sent).toHaveLength(1);
+      expect(route.onFallback).not.toHaveBeenCalled();
+    });
+  });
+
+  it("leaves a quick turn stopped by a limit as it is", async () => {
+    const { instance, sent } = engine([(emit) => { emit("turn.started"); emit("runtime.error", { message: "limit", limit: "model" }); emit("turn.completed", { ok: false, stopReason: "quota", cost: null }); }, answered]);
+    bus.attach([instance]);
+    await fallback.sendTurn(instance, input, quick());
+    await settled();
     expect(sent).toHaveLength(1);
   });
 });

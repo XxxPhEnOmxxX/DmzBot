@@ -54,9 +54,10 @@ import type { BusyFlag, ConfigStatus } from "./config.ts";
 import { ownSignInRoute, withOwnStatus, type OwnSignInRouteDeps } from "./own-sign-in.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { lightModelRefusals } from "../host/light-model-refusals.ts";
+import { closeConsultThreads } from "../host/consult-thread.ts";
 
 export interface InstanceRouteDeps {
-  store: Pick<Store, "bots" | "tasks">;
+  store: Pick<Store, "bots" | "tasks" | "setTaskClosedBy">;
   cfg: AppConfig;
   registry: Pick<ProviderRegistry, "get" | "refreshModels" | "installRuntime" | "cliTarget" | "forgetSnapshots" | "onWrongCli">;
   sessions: Pick<SessionDirectory, "isLive">;
@@ -641,7 +642,10 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           }
         }
         await persistProviderInstance(instanceId, instances);
-        if (body.lightModel !== undefined) lightModelRefusals().clear(instanceId);
+        if (body.lightModel !== undefined) {
+          lightModelRefusals().clear(instanceId);
+          for (const bot of store.bots) if (bot.modelSelection.instanceId === instanceId) closeConsultThreads(store, bot.id, Date.now());
+        }
         if (!detect) return json(res, 200, { instances: await describeInstances() });
       } finally {
         providerInstancesChanging.delete(instanceId);

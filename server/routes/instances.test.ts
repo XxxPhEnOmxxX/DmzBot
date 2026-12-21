@@ -557,6 +557,22 @@ describe("an instance's light model", () => {
     expect(lightModelRefusals().refused("a")).toBe(false);
     expect(await row()).not.toHaveProperty("lightModelRefused");
   });
+
+  it("closes the live consult conversations of the bots on the instance when its light model changes", async () => {
+    const cfg = { instances: { a: { driver: "fake" } } };
+    const consult = { threadId: "t-consult", openedBy: { botId: "writer", name: "Redatora", kind: "consult" } };
+    const closed: Array<[string, string, unknown]> = [];
+    const bots = [{ id: "counter", modelSelection: { instanceId: "a", model: "fake-1" } }, { id: "elsewhere", modelSelection: { instanceId: "b", model: "m" } }];
+    const { call } = await serve({
+      cfg: cfg as unknown as AppConfig,
+      store: { bots, tasks: () => [consult], setTaskClosedBy: (botId: string, threadId: string, by: unknown) => { closed.push([botId, threadId, by]); return null; } } as never,
+      persistProviderInstance: async (_id: string, instances: unknown) => { (cfg as { instances: unknown }).instances = instances; },
+    });
+    await call("PATCH", "/api/instances/a", { hidden: false });
+    expect(closed).toEqual([]);
+    await call("PATCH", "/api/instances/a", { lightModel: "fake-1" });
+    expect(closed).toEqual([["counter", "t-consult", expect.objectContaining({ botId: "writer", name: "Redatora" })]]);
+  });
 });
 
 describe("hiding a provider", () => {

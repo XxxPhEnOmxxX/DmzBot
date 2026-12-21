@@ -477,6 +477,23 @@ describe("PATCH /api/bots/:id lightPeerTurns", () => {
     expect((await patch(bot.id, { lightPeerTurns: false })).status).toBe(200);
     expect(store.bot(bot.id)?.lightPeerTurns).toBe(false);
   });
+
+  it("closes the bot's live consult conversations when its choice or its instance changes, and only then", async () => {
+    const { store, bot, patch } = fixture({ threadBusy: () => false, requestedTaskBot: (id: string) => store.bot(id), checkedModelSelection: (selection: ModelSelection) => ({ ok: true, selection }) } as never);
+    const peer = store.createBot({ name: "Redatora" });
+    const consult = () => store.createTask(bot.id, "@Redatora · consult", false, undefined,
+      { botId: peer.id, name: peer.name, threadId: "peer-chat", kind: "consult", at: 1 }, undefined, { instanceId: "claude", model: "claude-haiku-5-5" })!;
+    const closed = (threadId: string) => store.taskByThread(bot.id, threadId)?.closedBy;
+    await patch(bot.id, { lightPeerTurns: true });
+    const kept = consult();
+    expect((await patch(bot.id, { lightPeerTurns: true, name: "Contador" })).status).toBe(200);
+    expect(closed(kept.threadId)).toBeUndefined();
+    await patch(bot.id, { lightPeerTurns: false });
+    expect(closed(kept.threadId)).toMatchObject({ botId: peer.id });
+    const onOther = consult();
+    expect((await patch(bot.id, { threadId: bot.threadId, modelSelection: { instanceId: "codex", model: "gpt-5.5" } })).status).toBe(200);
+    expect(closed(onOther.threadId)).toMatchObject({ botId: peer.id });
+  });
 });
 
 describe("PATCH /api/bots/:id voicePlaybackRate", () => {
