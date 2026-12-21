@@ -1,0 +1,85 @@
+// What a bot's tool selection takes out of its system prompt, so it is never told to use a tool it was denied. Each
+// stretch of harness text is tied to the tools it teaches. A person's own words are never rewritten, and with no
+// selection every byte stays as it was.
+import { allowsTool, canUseMcpServer, type ToolScope } from "../shared/tool-scope.ts";
+import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
+import { toolCues } from "./drivers/agents-tool-cues.ts";
+import { CORE_TOOLS, OWN_SWITCH_TOOLS, TOOL_GROUP_MEMBERS } from "./drivers/agents-tool-groups.ts";
+import { HANDOFF_BROWSER_NOTE } from "./host/handoff-browser.ts";
+import { PROVENANCE_PROMPT } from "./provenance-label.ts";
+import { computerSelectionPrompt } from "./surface.ts";
+import {
+  AUTOMATION_COMPLETION_PROMPT, CREDENTIAL_PROMPT, LEARN_PROMPT, LEARN_RULES_PROMPT, PROFILE_PROMPT, ROOM_CLOSE_PROMPT,
+  TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, WIDGET_CARDS_PROMPT, type PromptPart,
+} from "./system-prompt.ts";
+import { SESSION_SEARCH_SYSTEM_PROMPT } from "./workspace.ts";
+
+/** Stretches that make no sense without all of their tools: they leave whole. */
+const STRETCHES: ReadonlyArray<{ text(): string; needs: readonly string[] }> = [
+  { text: () => CREDENTIAL_PROMPT, needs: ["request_credential"] },
+  { text: () => TRIGGER_PROMPT, needs: ["trigger"] },
+  { text: () => AUTOMATION_COMPLETION_PROMPT, needs: ["trigger", "trigger_info"] },
+  { text: () => WIDGET_CARDS_PROMPT, needs: ["show_widget"] },
+  { text: () => PROFILE_PROMPT, needs: ["propose_profile"] },
+  // LEARN_PROMPT first: it starts with the rules alone.
+  { text: () => LEARN_PROMPT, needs: ["skill_manage"] },
+  { text: () => LEARN_RULES_PROMPT, needs: ["skill_manage"] },
+  { text: () => TEAM_MEMORY_PROMPT, needs: ["propose_team_memory"] },
+  { text: () => SESSION_SEARCH_SYSTEM_PROMPT, needs: ["session_search"] },
+  { text: () => ROOM_CLOSE_PROMPT, needs: ["close_thread"] },
+  { text: computerSelectionPrompt, needs: ["select_computer"] },
+  { text: () => HANDOFF_BROWSER_NOTE, needs: ["select_computer"] },
+];
+
+/** Every built-in tool whose name can only mean the tool. The one-word names are ordinary words in a sentence. */
+const NAMED_TOOLS = [...CORE_TOOLS, ...OWN_SWITCH_TOOLS.memory, ...OWN_SWITCH_TOOLS.research,
+  ...Object.values(TOOL_GROUP_MEMBERS).flatMap((group) => [...group.tools])].filter((name) => name.includes("_"));
+const ONE_WORD_CALLS: ReadonlyArray<[tool: string, call: RegExp]> = [["trigger", /trigger action=/], ["burst", /use burst\b/]];
+
+/** Parts that are all harness text, where a sentence naming a denied tool can leave on its own. */
+const SENTENCE_PARTS = new Set(["setup", "files", "shell", "computer", "computer-selection", "plan", "composio", "browser", "data",
+  "meetings", "assignment", "credential", "recall", "routine", "routine-execution", "profile", "learn", "images"]);
+/** Parts about working with other bots, empty for one that cannot hand work on. */
+const TEAM_PARTS = new Set(["roster", "availability", "mentions"]);
+const SERVER_PARTS: Readonly<Record<string, string>> = { composio: "composio", browser: "browser", data: "data" };
+
+export function toolScopePrompt(scope: ToolScope | undefined) {
+  const allows = (name: string) => allowsTool(scope, { kind: "mcp", server: "agents", name });
+  const uses = (server: string) => canUseMcpServer(scope, server);
+  const denied = scope === undefined ? [] : [
+    ...NAMED_TOOLS.filter((name) => !allows(name)).map((name) => new RegExp(`\\b${name}\\b`)),
+    ...ONE_WORD_CALLS.filter(([name]) => !allows(name)).map(([, call]) => call),
+    // Connected apps' own tools, which a setup turn names.
+    ...(uses("composio") ? [] : [/\bCOMPOSIO_/]),
+  ];
+  const namesDenied = (text: string) => denied.some((call) => call.test(text));
+  const whole = (text: string) => scope === undefined ? text : STRETCHES.reduce((out, { text: stretch, needs }) =>
+    needs.every(allows) ? out : out.replaceAll(stretch(), "").replaceAll(stretch().trim(), ""), text);
+  /** Harness text as this selection leaves it. */
+  const say = (text: string) => whole(text).split(/(?<=[.!?;])(?=\s)/).filter((sentence) => !namesDenied(sentence)).join("");
+
+  const partText = ({ id, text }: PromptPart): string => {
+    if (SERVER_PARTS[id] && !uses(SERVER_PARTS[id])) return "";
+    if (TEAM_PARTS.has(id) && !allows("coordinate_bots")) return "";
+    if (id === "coordination") {
+      if (!allows("coordinate_bots")) return text.includes(PROVENANCE_PROMPT) ? PROVENANCE_PROMPT : "";
+      // One rule per line.
+      return text.split("\n").filter((line) => !namesDenied(line)).join("\n");
+    }
+    // Previews of the person's own automations: never rewritten, only left out.
+    if (id === "active-routines") return allows("trigger_info") ? text : "";
+    // The team's own notes ride in front of the rule about saving to them.
+    if (id === "team-memory") return whole(text);
+    return SENTENCE_PARTS.has(id) ? say(text) : text;
+  };
+
+  return {
+    allows,
+    uses,
+    say,
+    parts: (parts: PromptPart[]): PromptPart[] => scope === undefined ? parts : parts.map((part) => ({ ...part, text: partText(part) })),
+    /** "When to use tools", cueing only what is left. */
+    cues: (env: NodeJS.ProcessEnv) => toolCues(availableTools(catalogProfileFromEnv(env)).filter((tool) => allows(tool.name))),
+    memory: <T extends object>(opts: T): T & { noWrites?: true } => allows("memory_update") ? opts : { ...opts, noWrites: true },
+  };
+}
