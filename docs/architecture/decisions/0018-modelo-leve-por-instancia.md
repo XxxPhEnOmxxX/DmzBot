@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted (Q447, 2026-12-21) |
 | Data | 2026-12-21 |
 | Escopo | plataforma (Provedores e ferramentas, Servidor e conversas, Interface e desktop) |
 | Mudança | 2026-12-21-14 |

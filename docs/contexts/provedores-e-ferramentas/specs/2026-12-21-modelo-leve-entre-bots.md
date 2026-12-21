@@ -24,7 +24,7 @@ Incluído:
 - parâmetro `model_tier` (`light` | `default`) em `coordinate_bots`;
 - conversa de consulta: uma por destinatário, remetente e audiência de origem, com `openedBy.kind: "consult"`;
 - queda para o modelo do bot, com aviso, quando o modelo leve é recusado ou bate no limite de escopo `model`;
-- os dois controles na interface (tela do motor e configuração do bot), com i18n.
+- os dois controles na interface (tela do motor e configuração do bot), com i18n: saíram para a 2026-12-21-22 (Q448); até lá a função se liga pela API.
 
 Fora do escopo (grilling):
 
@@ -46,9 +46,11 @@ Uma entrega de `coordinate_bots` a um destinatário vai pela **rota leve** quand
 2. `model_tier` é `light`, explícito ou por omissão; a omissão vale `light` para consulta e aviso;
 3. o destino não é sala (`target.groupId` ausente) e `thread` é `standing` ou ausente; `thread: "new"`, um id de conversa, `answers`, `post` e a resposta a quem pediu (`answering`, `work-thread.ts:27-29`) seguem como hoje;
 4. o destinatário tem `lightPeerTurns: true`;
-5. a instância do modelo do destinatário (`bot.modelSelection.instanceId`) tem `lightModel`, que está no catálogo atual dela, não foi recusado por ela e não está retido por limite de escopo `model` (`limitClock.blockedUntil`).
+5. a instância do modelo do destinatário (`bot.modelSelection.instanceId`) tem `lightModel`, que está no catálogo atual dela, não foi recusado por ela e não está retido por limite de escopo `model` (`limitTakeover.modelHeld`, a retenção que a troca para o reserva já usa).
 
 Fora disso, a entrega segue exatamente como hoje (Q444): conversa de trabalho e modelo do bot. `model_tier: "default"` sempre segue como hoje. A rota leve não muda permissão, nível de aprovação, ferramentas nem prompt.
+
+O aviso que responde a uma pergunta pendente do colega, ou que cabe no trabalho em curso que o remetente lhe deu, segue entregue ali, como hoje (`questionRouting.relay`); só o que sobra vai para a conversa de consulta.
 
 ### Conversa de consulta
 
@@ -65,7 +67,8 @@ Decidida pela Q445.
 
 
 - **Recusa do modelo leve** (mesma regra de `refusesModel`, `server/quick-model-fallback.ts:13`): o turno roda de novo no modelo do bot com o mesmo id de turno, como o modelo rápido faz hoje; a instância guarda o modelo leve como recusado; a conversa de consulta é fechada; uma linha de aviso entra na conversa de consulta e no registro do turno; enquanto a recusa valer, a rota leve não vale para essa instância. Quem administra limpa a recusa ao salvar de novo o modelo leve.
-- **Limite de escopo `model`** (`turn.completed` com `limit: "model"`, `packages/phone-protocol/src/runtime-events.ts:245`): o mesmo, sem marcar recusa; a retenção fica com o relógio de limites (`server/limit-resets.ts:148`) e, ao fim dela, a próxima consulta abre conversa nova no modelo leve.
+- **Limite de escopo `model`:** o mesmo, sem marcar recusa. A queda cobre as duas formas como o motor o diz: o evento `runtime.error` com `limit: "model"` e a rejeição do `sendTurn` (`TurnUsageLimitRefusedError`), que o driver do Claude usa quando o limite vem antes de qualquer saída. O modelo fica retido por `limitTakeover.holdModel` até o limite acabar; aí a próxima consulta abre conversa nova no modelo leve.
+- **Limite `model` depois de qualquer saída, pergunta ou ferramenta:** o turno não roda de novo, para não fazer nada duas vezes. Ele termina como hoje, a conversa de consulta continua aberta e o modelo fica retido; as consultas seguintes vão pela rota de hoje enquanto durar.
 - Limite de escopo `engine` ou `credits` não troca de modelo (ADR 0017 §6.2): segue o tratamento de hoje.
 - A queda acontece no máximo uma vez por turno; se o modelo do bot também falha, o turno falha como hoje.
 
@@ -77,7 +80,7 @@ Decidida pela Q445.
 
 ## Interfaces e UX
 
-- **`coordinate_bots`** (`server/drivers/agents-catalog.ts:169`): propriedade nova `model_tier`, `enum: ["light", "default"]`, descrição curta em inglês: "consult and reply none only: light (default) runs on the teammate's lighter model when it allows it; default on its own model." Sem `oneOf`/`const` (invariante do charter). A validação de `server/drivers/agents-call.ts:255-261` aceita a chave; a rota interna (`server/index.ts:11697`) recebe `modelTier`.
+- **`coordinate_bots`** (`server/drivers/agents-catalog.ts:169`): propriedade nova `model_tier`, `enum: ["light", "default"]`, descrição curta em inglês: "consult or reply none: light (default) may use the teammate's lighter model; default, its own." Sem `oneOf`/`const` (invariante do charter). A validação de `server/drivers/agents-call.ts:255-261` aceita a chave; a rota interna (`server/index.ts:11697`) recebe `modelTier`.
 - **Recibo:** quando a rota leve vale, o recibo diz "runs on <nome do modelo leve>"; quando não vale com `light` pedido, nada muda no texto (o bot não precisa saber por quê).
 - **`PATCH /api/instances/:id`** (`server/routes/instances.ts`): `lightModel: string | null`, só com `providers.manage`; recusa 400 com motivo se o modelo não está no catálogo da instância. O estado da instância devolve `lightModel` e `lightModelRefused?: true`.
 - **Bot:** `lightPeerTurns?: boolean` no perfil (`server/bot-profile.ts:43` e `:89`), editável por quem edita o bot.
@@ -103,7 +106,7 @@ Critérios observáveis:
 3. A conversa de consulta não contém mensagens da conversa de trabalho.
 4. `model_tier: "default"` entrega como hoje.
 5. Recusa do modelo leve no CLI falso: um turno só na conversa, rodado no modelo do bot, com a linha de aviso; a consulta seguinte vai pela rota de hoje.
-6. Limite `model` no CLI falso: o mesmo, sem recusa gravada; `engine` não troca de modelo.
+6. Limite `model` no CLI falso: o mesmo, sem recusa gravada; depois de uma resposta, o turno não se repete e o modelo fica retido; `engine` não troca de modelo.
 7. Trocar o `lightModel` faz a próxima consulta abrir conversa nova; o modelo de nenhuma conversa existente muda.
 8. `tools/list` dos agentes muda só pela propriedade nova (goldens regravados e conferidos).
 9. Na fixture isolada, com motor falso, o fluxo 2 e o 5 aparecem pela API e no feed.

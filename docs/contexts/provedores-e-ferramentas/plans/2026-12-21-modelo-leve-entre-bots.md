@@ -48,7 +48,7 @@ Cada tarefa: teste vermelho primeiro, implementação mínima, testes focados ve
 
 ### T7 — Queda para o modelo do bot
 
-- Arquivo: `server/quick-model-fallback.ts`: `QuickRoute` ganha `reason?: "light"`; com ele, `take()` trata também `turn.completed` com `!ok && limit === "model"` como queda (sem `remember`), e a recusa vai para um conjunto próprio persistido (`refused-light-models.json`, ao lado do `refused-quick-models.json`), lido pela T3.
+- Arquivo: `server/quick-model-fallback.ts`: `QuickRoute` ganha `reason?: "light"`; com ele, a queda vale também para o limite `model`, dito em `runtime.error` (`limit: "model"`) ou na rejeição do `sendTurn` (`TurnUsageLimitRefusedError`), sem `remember` e só antes de qualquer saída ou ferramenta do turno; a retenção fica em `limitTakeover.holdModel`, e a recusa vai para um conjunto próprio persistido (`refused-light-models.json`, ao lado do `refused-quick-models.json`), lido pela T3.
 - `server/index.ts:6950`: o terceiro argumento de `quickFallback.sendTurn` passa a ser `quickModel ? {...} : lightPeer.fallback(threadId, bot, model)` na mesma linha; `onFallback` fecha a conversa de consulta e grava a linha de atividade (chave nova `server.lightModel.fellBack` em `src/locales/en.json` e `pt-br`, com `source-hashes.json` pelo gerador).
 - Testes vermelhos: `server/quick-model-fallback.test.ts` (recusa com `reason: "light"`, limite `model`, limite `engine` sem queda, uma queda só); no e2e da T6, critérios 5 e 6 com a CLI falsa do Claude (`server/testing/fake-claude-cli.ts`) recusando o modelo.
 

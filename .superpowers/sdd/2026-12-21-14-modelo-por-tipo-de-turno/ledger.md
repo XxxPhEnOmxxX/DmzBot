@@ -6,7 +6,7 @@ Branch: `dev/2026-12-21-14-modelo-por-tipo-de-turno` · PR: nenhum · CI: nenhum
 
 ## Estado
 
-Escopo (Q448): T1–T7, T10 e T11; T8 e T9 (telas) saíram para a 2026-12-21-22. Executora `exec-leve`, orquestrada pelo CHEFE.
+Escopo (Q448): T1–T7, T10 e T11; T8 e T9 (telas) saíram para a 2026-12-21-22. Executora `exec-leve`, orquestrada pelo CHEFE. Pronta para revisão.
 
 ## Tarefas
 
@@ -18,7 +18,8 @@ Escopo (Q448): T1–T7, T10 e T11; T8 e T9 (telas) saíram para a 2026-12-21-22.
 | T4 | `6c62e5f670` | `server/host/consult-thread.test.ts`: módulo ausente (`Cannot find module ./consult-thread.ts`) |
 | T5 | `5282e7f2e7` | `server/drivers/agents-call.test.ts` › `passes model_tier on as modelTier`: corpo sem `modelTier`; `agents-catalog-wire.test.ts` antes de regravar (golden, perfis e superfície de equipe). `model_tier` acrescenta 169 bytes a cada `tools/list` compacto (todos os 32 perfis, direto e com ponte); `BUDGET_BASELINE` movido +169 nos dois testes |
 | T6 e T7 | `84f9080714` (um commit só, porque dividem `light-peer-turns.ts` e o e2e) | T6: `server/light-peer-turns.e2e.test.ts` › `runs consults and standing notices…`: a consulta rodou no modelo do bot; `bot-patch.test.ts` e `instances.test.ts` › `consult conversations`: nada fechado. T7: `quick-model-fallback.test.ts` › `a light model's turn`: 4 vermelhos (sem nova rodada, sem causa); `light-peer-turns.test.ts`: `light.fallback is not a function` |
-| T10 | (este) | `evals/quality/quality.test.ts`: 4 vermelhos (15 casos em vez de 17, casos leves e check `consultThread` ausentes). Os dois testes offline de `world.test.ts` › `light model` e o e2e `does not repeat a turn that already answered…` foram escritos junto com o código e nasceram verdes; cada caso offline tem o contraste `model_tier: "default"`, que o check acusa |
+| T10 | `7d2fd320f8` | `evals/quality/quality.test.ts`: 4 vermelhos (15 casos em vez de 17, casos leves e check `consultThread` ausentes). Os dois testes offline de `world.test.ts` › `light model` e o e2e `does not repeat a turn that already answered…` foram escritos junto com o código e nasceram verdes; cada caso offline tem o contraste `model_tier: "default"`, que o check acusa |
+| T11 | (este) | documentos: ADR 0018 `accepted`, dois charters, spec e plano corrigidos, `docs/verification/light-peer-turns.md`, [relatório](report.md) |
 
 ## Decisões de execução
 
