@@ -3161,6 +3161,14 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Fato:** achado da 2026-12-21-10: no Codex (`item/started` em `server/drivers/codex.ts`) e nos ACP (`title` em `server/drivers/acp/core.ts`) o nome do span de shell é a própria linha de comando, então texto de argumento já fica no registro de uso, contra a regra de nunca guardar argumento ali.
 - **Decisão:** o span de shell leva o nome da ferramenta (por exemplo `shell`), nunca a linha de comando; o que hoje mostra o comando em tela (passos ao vivo) não perde nada que a pessoa vê.
 
+<a id="smoke-porta-443"></a>
+
+## 2026-12-21 — 2026-12-21-21: o smoke da imagem trata o runner com a porta 443 tomada (Q429)
+
+- **Citação:** "Todas recomendações", em 21/12, à Q429.
+- **Fato:** no #215 (run 50786991189), o job "build image + boot smoke" (`.github/workflows/docker.yml`) falhou com o Caddy em "listen tcp :443: bind: address already in use": o runner tinha o proxy de saída na 443, o mesmo caso que a 2026-12-21-18 tratou no e2e do instalador ([e2e-porta-443-religada](#e2e-porta-443-religada), [porta-443-no-ci](#porta-443-no-ci)). Uma reexecução passou.
+- **Decisão:** correção só no workflow ou no script do smoke, sem mudar a imagem nem o compose de produção: em runner do GitHub com a 443 tomada, o smoke sobe sem disputar a porta do host (ou pula só o que depende dela), com aviso no log; em runner com a porta livre, o smoke segue igual.
+
 <a id="nome-de-span-sem-argumento"></a>
 
 ## 2026-12-21 — 2026-12-21-20: nome de span sem argumento; detalhe de shell mantido (Q427 e Q428)
