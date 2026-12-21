@@ -11,7 +11,7 @@
 
 Uma consulta (`coordinate_bots` com `consult: true`) ou um aviso (`reply: "none"`) entre bots hoje roda no modelo do bot que recebe, na mesma conversa de trabalho que ele tem com quem pediu (`server/index.ts:11542` e `:11561`; `server/host/work-thread.ts:16`). Turnos de bot sem ferramenta somam 18% do custo de bot no funcional, todos no Sonnet; uma consulta de três chamadas em conversa nova custa ≈ US$ 0,12 no Sonnet 5.5 e ≈ US$ 0,007 no Haiku 5.5 (estimativa do grilling).
 
-Resultado: quem administra escolhe, por instância, um **modelo leve** do mesmo motor; cada bot liga ou desliga o uso dele; ligado, a consulta e o aviso que esse bot **recebe** rodam no modelo leve, numa conversa própria e permanente por par de bots, fixa no modelo leve e sem ver o histórico de trabalho. Nada mais muda de modelo.
+Resultado: quem administra escolhe, por instância, um **modelo leve** do mesmo motor; cada bot liga ou desliga o uso dele; ligado, a consulta e o aviso que esse bot **recebe** rodam no modelo leve, numa conversa própria e permanente por destinatário, remetente e audiência de origem (Q442), fixa no modelo leve e sem ver o histórico de trabalho. Nada mais muda de modelo.
 
 Critérios de sucesso: o custo da consulta cai sem queda na referência de qualidade (2026-12-21-15); nenhum turno troca de modelo no meio de uma conversa, salvo a queda única descrita abaixo.
 
