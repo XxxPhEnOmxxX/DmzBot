@@ -3097,3 +3097,30 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - teste que falha antes: o turno de "faça um dashboard" leva o índice, não o corpo, e o bot consegue carregar a skill;
   - critérios: nenhum corpo de skill embutida no prompt sem o bot pedir; o índice é igual entre turnos; depois de compactação o bot pode recarregá-la; as skills nativas e da biblioteca não mudam;
   - risco aceito: o modelo não carregar a skill quando deveria; a 2026-12-21-15 mede.
+
+<a id="planos-da-21-10-e-21-15"></a>
+
+## 2026-12-21 — Planos curtos da 2026-12-21-10 e da 2026-12-21-15, grillings da 2026-12-21-13 e da 2026-12-21-14 (Q400–Q421)
+
+- **Citações:** "Pode", em 21/12, para adiantar os planos e os levantamentos; "Q407 não vamos implementar teto nisso agora"; "Todas recomendações" (Q400–Q406 e Q411–Q421).
+- **Base:** levantamento só de leitura das sessões var-planos e var-grilling sobre `7e2254ab46`; leitura autorizada de `routines.json` do ambiente funcional (Q414).
+- **2026-12-21-10 (ajuste), medição:**
+  - já gravados e mantidos: latência e partida fria ou quente por turno (`perf-timings.json`), nativas usadas (spans), passos com tokens e contexto;
+  - campos novos e opcionais na linha de uso (`server/usage-ledger.ts`): `sections` (`{id: [bytes, digest8]}`, nunca texto), `effort`, `start` (`how`, `firstTokenMs`, `sendToFirstTokenMs`, copiados do perf, que guarda só 1.000 turnos) e `skills` (ids injetados); nome da skill no detalhe dos spans de `skill_read` e `Skill` (`server/usage-trace/detail.ts`); um módulo novo monta os campos e `server/index.ts` só repassa, sem crescer;
+  - bytes de resultados de ferramenta pela diferença de contexto entre passos, sem mexer em contrato (Q401);
+  - script versionado `scripts/analyze-usage.mjs`, com teste, só leitura, sem texto de conversa na saída (Q402);
+  - teste que falha antes: `sections` somam `promptBytes` no turno direto e no de sala; span de `skill_read` com o nome; o script sobre dados sintéticos;
+  - critérios: nenhum texto de prompt, mensagem, argumento ou resultado no registro; prompt enviado byte a byte igual; linhas antigas lidas, somadas e exportadas como antes;
+  - executa depois do merge da 2026-12-21-08 e da 2026-12-21-09; a nova medição no funcional é etapa à parte, com autorização;
+  - os tokens zerados do DeepSeek saem para a correção 2026-12-21-16 (Q400).
+- **2026-12-21-15 (ajuste, plataforma), referência de qualidade:**
+  - `evals/quality/` sobre o tier vivo existente (`evals/live`, portão `DMZ_EVAL_LIVE=1`, isolamento, credencial por nome, juiz versionado); três perfis sintéticos (atendimento com MCP falso, chefe com dois departamentos, dev com projeto mínimo) e 15 casos, ao menos um por risco dos cortes (skill a carregar, ferramenta negada, colega de outro departamento, delegação em cadeia, continuação de conversa, consulta entre bots);
+  - métricas por caso (passou, ferramentas, passos, turnos, tokens novos, escritos e lidos, saída, latência) e `compare A B` por caso, sem esconder caso que passou a falhar;
+  - julgamento: critério objetivo decide; juiz por modelo só como alerta em 3 a 5 casos abertos; o usuário lê lado a lado só o que mudou (Q403); uma passada como fumaça e três repetições só nos casos que mudaram (Q404); só Claude Sonnet (Q405);
+  - primeira comparação: `7e2254ab46` contra a `main` com 2026-12-21-08, 2026-12-21-09, 2026-12-21-11 e 2026-12-16-04 (Q406);
+  - corrige o `evals/tool-choice/run-tool-choice.ts`, que soma `input + cachedInput` quando `input` já inclui o cache;
+  - teste que falha antes (offline, motor roteirizado): um caso de cada perfil produz métricas e veredito; `compare` acusa queda; sem `DMZ_EVAL_LIVE=1` nenhuma chamada a modelo;
+  - cada rodada com modelo real só com autorização do usuário, na VM e na fixture isolada, nunca no CI nem no funcional; o runner imprime a previsão de custo e para num teto (estimado: ~US$ 3 por passada).
+- **2026-12-21-13 (loops):** ver o [grilling](../../.superpowers/sdd/2026-12-21-13-loops-de-agentes/grilling.md); sem teto de cadeia (Q407); janela de sala com delta e teto de 8 KB por mensagem e 48 KB por janela (Q412); a janela duplicada vira a correção 2026-12-21-17 (Q413).
+- **2026-12-21-14 (modelo por tipo de turno):** ver o [grilling](../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/grilling.md); próximo passo, spec e plano em arquivo.
+- **Q422 e Q423 ("Todas recomendações", 21/12):** a rotina disparada por webhook sai da 2026-12-21-13, que fica só com a janela de sala e passa de feature a ajuste, com plano curto.
