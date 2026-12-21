@@ -14,7 +14,7 @@ Não escolha fallbacks. Se algo falhar, interrompa o trabalho dependente, aprese
 
 ## Autonomia
 
-Nível do projeto: `conservador`. No `conservador`, todo plano espera aprovação. No `delegado`, o agente aprova os próprios planos de correção e ajuste, executa e reporta ao entregar; feature, remoção e tudo o que a seção anterior lista continuam exigindo aprovação.
+Nível do projeto: `delegado` (desde 2026-12-21, [decisão](docs/changes/decisions.md#nivel-delegado)). No `conservador`, todo plano espera aprovação. No `delegado`, o agente aprova os próprios planos de correção e ajuste, executa e reporta ao entregar; feature, remoção e tudo o que a seção anterior lista continuam exigindo aprovação.
 
 Delegações temporárias do usuário ("pode decidir", "todas as recomendações", "finalize as pendências") são registradas em `docs/changes/decisions.md` com data, citação literal, escopo e validade, e expiram quando o escopo termina. Marcar mudanças como `verificada` em lote exige entrada com citação; dispensa de teste não é teste aprovado.
 
@@ -89,7 +89,7 @@ Com o plano aprovado, são liberados: push da branch, abrir o PR em rascunho, ap
 
 Auto-fix é obrigatório: ligue-o ao abrir o PR, antes de marcá-lo pronto. Em CI vermelho, conflito ou revisão, corrija com teste e empurre até ficar verde; falha anterior à mudança só se classifica.
 
-Re-execução única: com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR. Se o mesmo teste falha de novo, pare e leve ao usuário; a entrada em `scripts/testing/ci-retry-list.json` é correção à parte, só de teste. Teste tocado pela mudança nunca é re-executado (ADR 0006, item 7).
+Re-execução única: com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR. Se o mesmo teste falha de novo, pare e leve ao usuário; a entrada em `scripts/testing/ci-retry-list.json` é correção à parte, só de teste. Teste tocado pela mudança nunca é re-executado (ADR 0006, item 7). Exceção: quando a falha tem a assinatura de um defeito do executor do GitHub já diagnosticado em `docs/changes/decisions.md` (porta 443 tomada pelo proxy de saída do executor; `apt` recusado com 403 pelo repositório de pacotes), o agente pode re-executar uma segunda vez, sem pedido, e registra no PR a assinatura que viu.
 
 Limpeza automática: `scripts/clean-branches.mjs` apaga, sem pedido, só as branches e os worktrees aprovados em todas as suas validações (ADR 0004). Rode-o ao publicar uma mudança `verificada` e nunca o contorne: o que ele mantém, fica, com o motivo informado.
 
