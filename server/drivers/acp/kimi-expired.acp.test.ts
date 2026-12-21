@@ -1,6 +1,6 @@
 // A Kimi turn through the ACP runtime with a fake agent, once its stored sign-in was refused: the turn ends signed out
 // with the expired line, not as an empty reply.
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ensureDirs } from "../../config.ts";
 import type { ProviderInstance } from "../../contracts.ts";
+import { engineHomes } from "../../engine-homes/engine-homes.ts";
+import { audienceHome, homedSpawn } from "../../engine-homes/layout.ts";
 import { recordEvents } from "../../testing/events.ts";
 import { KimiAgentDriver } from "./kimi.ts";
 
@@ -58,5 +60,34 @@ describe.skipIf(process.platform === "win32")("a Kimi turn that ends with nothin
       const { done, error } = await turn(token);
       expect(done).toMatchObject({ ok: false, stopReason: "empty_turn" });
       expect(error).toMatchObject({ text: { key: "chat.notice.acpEmpty", params: { provider: "Kimi" } } });
+    });
+
+  // The audience's credentials folder is a link to the server's (sign-ins.ts), so the server's own path shows the refusal.
+  it.each([["in the server's HOME", ".kimi-code"], ["in a named folder outside it", "../kimi-named"]])(
+    "is the expired sign-in on a Team Cloud when kimi-code marks it refused in its engine home, its folder %s", async (_case, folder) => {
+      const serverHome = join(scratch, "home"), dataDir = join(scratch, "data"), kimiHome = join(serverHome, folder);
+      mkdirSync(join(kimiHome, "credentials"), { recursive: true });
+      mkdirSync(serverHome, { recursive: true });
+      writeFileSync(join(kimiHome, "credentials", "kimi-code.json"), JSON.stringify({ access_token: "at-1", refresh_token: "rt-1" }));
+      const environment = { HOME: serverHome, KIMI_CODE_HOME: kimiHome };
+      engineHomes.start({ dataDir, serverHome, audienceOf: () => "team", threads: () => [], log: () => {} });
+      try {
+        instance = await KimiAgentDriver.create({ instanceId: "kimi-test", displayName: "Kimi", environment, enabled: true, config: { cli: FAKE_CLI, fullAuto: false } });
+        const recorder = recordEvents(instance.adapter);
+        const ask = async () => {
+          const { turnId } = await engineHomes.within("t-kimi", () => instance!.adapter.sendTurn({ threadId: "t-kimi", text: "go" }));
+          return recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+        };
+        expect(await ask()).toMatchObject({ ok: false, stopReason: "empty_turn" });
+        const credentials = join(homedSpawn(environment, { dataDir, serverHome, home: audienceHome(dataDir, "team") }).env.KIMI_CODE_HOME!, "credentials");
+        expect(credentials.startsWith(audienceHome(dataDir, "team"))).toBe(true);
+        expect(lstatSync(credentials).isSymbolicLink()).toBe(true);
+        // As kimi-code 2.5.2 writes it: a new file renamed over the old one.
+        writeFileSync(join(credentials, "kimi-code.json.tmp"), JSON.stringify({ access_token: "", refresh_token: "" }));
+        renameSync(join(credentials, "kimi-code.json.tmp"), join(credentials, "kimi-code.json"));
+        expect(await ask()).toMatchObject({ ok: false, stopReason: "auth_required" });
+      } finally {
+        engineHomes.stop();
+      }
     });
 });

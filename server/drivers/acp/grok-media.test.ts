@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { IMAGE_MAX_BYTES } from "../../attachments.ts";
 import { ensureDirs } from "../../config.ts";
 import type { ProviderInstance } from "../../contracts.ts";
+import { engineHomes } from "../../engine-homes/engine-homes.ts";
+import { audienceHome } from "../../engine-homes/layout.ts";
 import { decodeGeneratedImage } from "../../generated-image.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents } from "../../testing/events.ts";
@@ -120,7 +122,7 @@ describe("Grok's media tools through the driver", () => {
     writeFileSync(updatesFile, JSON.stringify(updates(where).map((update) => ({ update }))));
     const instance = await GrokAgentDriver.create({
       instanceId: `grok-media-${scratches.length}`, displayName: "Grok", enabled: true,
-      environment: { GROK_HOME: where.grokHome, FAKE_ACP_TEXT_REPLY: "Here it is.", FAKE_ACP_UPDATES_FILE: updatesFile, FAKE_ACP_DUMP: dump },
+      environment: { HOME: where.root, GROK_HOME: where.grokHome, FAKE_ACP_TEXT_REPLY: "Here it is.", FAKE_ACP_UPDATES_FILE: updatesFile, FAKE_ACP_DUMP: dump },
       config: { cli: FAKE_CLI, fullAuto: true },
     } as never) as ProviderInstance;
     const recorder = recordEvents(instance.adapter);
@@ -151,6 +153,30 @@ describe("Grok's media tools through the driver", () => {
       expect(JSON.stringify(events)).toContain("1.mp4");
       expect(events.at(-1)).toMatchObject({ type: "turn.completed", ok: true });
     } finally {
+      await instance.dispose?.();
+    }
+  });
+
+  it("attaches the image from the conversation's engine home on a Team Cloud, where Grok runs with another HOME than the server", async () => {
+    const { where, instance, ask, env } = await start(({ root, session, saved }) => {
+      const images = join(audienceHome(join(root, "data"), "team"), "grok", "sessions", "-work", "s-1", "images");
+      mkdirSync(images, { recursive: true });
+      return [
+        { sessionUpdate: "tool_call", toolCallId: "tc-home", title: "image_gen", kind: "other", status: "pending", rawInput: {} },
+        { ...mediaUpdate("ImageGen", saved(images, "1.jpg")), toolCallId: "tc-home" },
+        // The server's own Grok folder is not this conversation's.
+        { sessionUpdate: "tool_call", toolCallId: "tc-server", title: "image_gen", kind: "other", status: "pending", rawInput: {} },
+        { ...mediaUpdate("ImageGen", saved(join(session, "images"), "2.jpg", Buffer.concat([JPEG, Buffer.from("server")]))), toolCallId: "tc-server" },
+      ];
+    });
+    engineHomes.start({ dataDir: join(where.root, "data"), serverHome: where.root, audienceOf: () => "team", threads: () => [], log: () => {} });
+    try {
+      const events = await engineHomes.within("t-grok-team", () => ask("t-grok-team"));
+      expect(env().HOME).toBe(audienceHome(join(where.root, "data"), "team"));
+      const images = events.filter((event) => event.type === "item.completed" && event.itemType === "assistant_image");
+      expect(images.map((event) => (event as { data?: string }).data)).toEqual([JPEG.toString("base64")]);
+    } finally {
+      engineHomes.stop();
       await instance.dispose?.();
     }
   });
