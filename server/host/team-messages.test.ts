@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 
+import { BOT_MANAGERS_KEY, memberAudience } from "../audience.ts";
+import { CLOUD_NOBODY_KEY } from "../cloud-sharing.ts";
 import { personKeyOf } from "../person-key.ts";
 import { ADA, CARL, key, BEN, CLEO, serverSession, teamInbox } from "../testing/team-inbox-fixture.ts";
 import { ASSISTANT_HOURLY } from "./person-inbox.ts";
@@ -117,6 +119,17 @@ describe("Ben's assistant", () => {
 
 
 describe("an inbox on a server (server mode)", () => {
+  it("names the person of a private chat on what goes out about it, and nobody for a room or for a chat no account has", () => {
+    const f = fixture({ server: true });
+    const done = (threadId: string) => f.team.route({ kind: "done", botId: "scout", botName: "Scout", threadId, title: "Scout finished", body: "" });
+    f.audiences.set("lost", memberAudience(BOT_MANAGERS_KEY));
+    f.audiences.set("nobodys", memberAudience(CLOUD_NOBODY_KEY));
+    expect(done("ben-private")).toMatchObject({ threadId: "ben-private", forPerson: personKeyOf(BEN.email) });
+    for (const threadId of ["room-thread", "lost", "nobodys"]) expect(done(threadId), threadId).not.toHaveProperty("forPerson");
+    const tagged = { kind: "mention", botId: "scout", botName: "Scout", threadId: "ben-private", title: "", body: "", forPerson: personKeyOf(CLEO.email) } as const;
+    expect(f.team.route(tagged), "one that already names its person keeps them").toEqual(tagged);
+  });
+
   it("hears a tag by the person's key, from a bot owned by that key, and tells it to nobody else", () => {
     const f = fixture({ server: true });
     f.said("room-thread", "@Ben the launch moved to Friday", CLEO);

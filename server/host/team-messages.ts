@@ -28,6 +28,7 @@ import type { BotRecord, GroupRecord, Message, Store, StoreChange } from "../sto
 import { currentTimeZone } from "../time-zone.ts";
 import { loadMemory } from "../workspace.ts";
 import { messagePersonTarget, type MessagePersonBotsDeps } from "./message-person-bots.ts";
+import { notificationWithPerson } from "./notification-person.ts";
 import type { PlaceInbox } from "./place-inbox.ts";
 import { createPersonInbox, type Delivery, type Item, type Passed, type PersonInbox, type PersonInboxDeps } from "./person-inbox.ts";
 import { createRepresentative, type RepresentativeDeps } from "./representative.ts";
@@ -402,7 +403,9 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     },
     /** A notification about to go out: an ask, a failure or a routine's report routed to a person reaches their inbox. */
     route(notification: Notification, how: { routine?: boolean; summary?: boolean } = {}): Notification | null {
-      return !on && deps.place ? deps.place.route(notification, how) : inbox.route(notification, how);
+      if (!on && deps.place) return deps.place.route(notification, how);
+      const routed = inbox.route(notification, how);
+      return routed && notificationWithPerson(routed, { audienceOf: deps.audienceOf, isPerson: (key) => everyone().some((one) => one.key === key) });
     },
     stop(): void {
       unsubscribe();
