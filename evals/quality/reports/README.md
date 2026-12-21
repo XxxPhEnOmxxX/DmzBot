@@ -14,3 +14,7 @@ Claude Sonnet 5.5 pelo login de assinatura, uma rodada por caso, base `7e2254ab4
 - O juiz só recebe o texto da conversa, sem os resultados de ferramenta; os alertas "não dá para verificar" vêm disso.
 - Uma rodada por caso não separa regressão de variação do modelo.
 - A escrita e a leitura de cache dependem da ordem dos casos; um caso que abre a passada paga o cache frio.
+
+## Depois da comparação
+
+`sala-passagem-3x.md` repete `chefe-sala-passagem` 3 vezes por versão (`*-sala-3x.json`). O `dev-corrige-bug` foi reescrito depois destes relatórios e ainda não foi medido: os números dele acima são da tarefa antiga.
