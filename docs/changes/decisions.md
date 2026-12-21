@@ -3177,3 +3177,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q427:** o detalhe do span de shell continua com o trecho do comando em todos os motores (a tela de traço de consumo mostra "Bash · pnpm test"); a 2026-12-21-19 só alinhou o nome no Codex e nos ACP. Se segredo em comando preocupar, o caminho é mascarar em todos os motores, numa mudança própria.
 - **Q428, fatos (achados na 2026-12-21-19):** argumento vira nome de span no registro de uso em três casos que não são shell: (1) título de ferramenta não shell dos ACP, que pode trazer caminho; (2) subagente do Muse, que usa o objetivo como nome; (3) passos de computador roteirizados, cujo `actionLine` traz o texto digitado entre aspas.
 - **Decisão:** uma correção, 2026-12-21-20: nos três casos o nome do span é o da ferramenta; a tela (passos ao vivo, conversa, atividade) não muda. Começa depois do merge da 2026-12-21-19, que toca os mesmos arquivos.
+
+<a id="plano-da-21-13"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-21-13: janela de sala com teto (Q438 e Q439)
+
+- **Citação:** "Prossiga com as opções recomendadas, lembrando que o foco é sempre o custo-benefício, economia de tokens, qualidade das respostas e boa latência. Temos que ter esse equilíbrio.", em 21/12, às Q438, Q439 e Q440.
+- **Escopo (Q438):** o teto da Q412 na janela de sala, em todos os motores: 8 KB por mensagem e 48 KB por janela, cortando as mais antigas primeiro, com a mensagem que disparou o turno sempre inteira e a linha "N mensagens anteriores omitidas" quando houver corte.
+- **Arquivos:** um módulo novo e pequeno com a regra do teto; `server/host/room-transcript.ts` (monta a janela); `server/host/room-sessions.ts` só onde a janela cortada encontra o envio do que o membro não viu; os testes desses arquivos. `server/index.ts` não cresce.
+- **Decisão técnica:** o envio só do que o membro não viu, que já existe para o Claude, fica como está; a janela cortada não pode fazer a sessão do membro recomeçar do zero nem reenviar o que ele já tem.
+- **Q439:** `context.roomSessions` continua desligado por padrão nesta mudança; ligar por padrão decide-se depois da 2026-12-21-17, que corrige a janela duplicada no mesmo caminho.
+- **Validação:** TDD (mensagem acima de 8 KB, janela acima de 48 KB, mensagem do turno preservada, linha de omissão, sessão de sala não reinicia por causa do corte); e2e de sala com motor falso; medida de bytes antes e depois; depois do merge, comparação da 2026-12-21-15 com autorização própria.
+- **Efeitos externos:** nenhum; sem migração e sem dependência nova.
