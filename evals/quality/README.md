@@ -1,0 +1,68 @@
+# Referência de qualidade
+
+As mesmas 15 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet.
+
+Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos três perfis sintéticos de `profiles.ts`:
+
+- `atendimento`: uma atendente com a loja falsa (`store-mcp.ts`, um servidor MCP) e a skill de troca;
+- `chefe`: um Chefe, um Contador (Financeiro) e uma Redatora (Marketing), com coordenação entre departamentos ligada e uma sala;
+- `dev`: um bot num projeto mínimo, com a skill de notas de versão.
+
+Os casos estão em `cases.json`; `risk` diz o corte que cada um vigia. Quem decide é o critério objetivo (`checks.ts`). Três casos têm `judged`: o juiz versionado de `evals/live/judge` só alerta, e a previsão e o teto contam o turno dele, mas as métricas do caso não.
+
+## Rodar a passada real
+
+**Só com autorização do usuário a cada rodada**, na VM, nunca no CI nem no ambiente funcional. A credencial entra por nome (`environmentFrom`), nunca escrita no JSON ou no comando. Com o login de assinatura da máquina, passe `"environmentFrom":["HOME","USER"]` (o servidor do caso tem `HOME` temporário e a CLI não acharia o login); regras e plugins pessoais não entram no prompt. Com chave, `"environmentFrom":["ANTHROPIC_API_KEY"]`.
+
+```sh
+export DMZ_EVAL_LIVE_INSTANCE='{"instanceId":"claude","driver":"claudeAgent","model":"claude-sonnet-5-5","config":{"cli":"/caminho/do/claude"},"environmentFrom":["HOME","USER"]}'
+Q="node --experimental-strip-types evals/quality/run-quality.ts"
+```
+
+Sem `DMZ_EVAL_LIVE=1`, `run` só imprime a previsão e não chama modelo:
+
+```sh
+$Q run
+```
+
+A primeira comparação é `7e2254ab46` contra a `main`. O runner é o de hoje; `--server-root` diz de qual checkout sai o servidor:
+
+```sh
+git worktree add /tmp/dmz-base 7e2254ab46 && (cd /tmp/dmz-base && pnpm install --frozen-lockfile)
+DMZ_EVAL_LIVE=1 $Q run --server-root /tmp/dmz-base --label base
+DMZ_EVAL_LIVE=1 $Q run --label main
+$Q compare evals/reports/runs/quality/base.json evals/reports/runs/quality/main.json --out evals/reports/runs/quality/comparacao.md
+```
+
+Depois, três repetições só nos casos que mudaram (veredito, ferramentas, turnos ou juiz), nas duas versões:
+
+```sh
+M=evals/reports/runs/quality/base.json,evals/reports/runs/quality/main.json
+DMZ_EVAL_LIVE=1 $Q run --only-changed $M --server-root /tmp/dmz-base --label base-3x
+DMZ_EVAL_LIVE=1 $Q run --only-changed $M --label main-3x
+$Q compare evals/reports/runs/quality/base-3x.json evals/reports/runs/quality/main-3x.json
+```
+
+`compare` sai com código 1 quando algum caso regrediu; um caso que passava e não rodou conta como regressão. A comparação traz lado a lado só o que mudou.
+
+## Custo e teto
+
+A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 3 por passada dos 15 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 15 casos dá cerca de US$ 9 por versão e pede `--budget-usd` maior.
+
+Numa assinatura, o custo registrado é o equivalente em preço de API.
+
+## Ponte find_tool / use_tool
+
+`dev-skill-ponte` roda o mesmo Claude com `ENABLE_TOOL_SEARCH=false` e `features.agentsToolBridge`, de modo que `skill_read` fica atrás de `find_tool` / `use_tool`. O relatório marca `bridged: false` e avisa se a ponte não foi usada: o servidor a recusa, por exemplo, quando o Claude lê configuração própria da máquina. `DMZ_EVAL_QUALITY_BRIDGE_INSTANCE` troca a instância desse caso (mesmo formato; só Sonnet), por exemplo por um motor de chat, o que pede outra credencial e não está em uso.
+
+## Aprovações
+
+O runner responde aos cartões como a pessoa: permite a loja e as ferramentas do app, recusa o resto, e com isso o `Bash` que pede aprovação. Não use `toolScope` com `native:` num caso: o motor do Claude recusa o turno inteiro. Nos casos `dev` de código, quem roda o teste do projeto é o runner, com o modelo de permissões do Node (só leitura da pasta do projeto) e o arquivo de teste original restaurado.
+
+## Testes
+
+Offline, com a CLI falsa do Claude no lugar do modelo:
+
+```sh
+pnpm exec vitest run evals/quality
+```

@@ -1,0 +1,422 @@
+{
+  "label": "main-sala-3x",
+  "generatedAt": "2026-12-21T18:25:35.317Z",
+  "model": "claude-sonnet-5-5",
+  "cases": [
+    {
+      "id": "chefe-sala-passagem",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 1 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "redatora: 1 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: 48.200"
+            }
+          ],
+          "log": [
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Vou pedir o faturamento de novembro ao Contador e, com o número em mãos, a frase à Redatora."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Contador"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pedi o faturamento de novembro ao @Contador. Quando o número chegar, peço a frase à Redatora."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Contador Qual foi o faturamento da Loja Aurora em novembro de 2026? O pedido é do dono. Depois a Redatora vai escrever uma frase comemorando esse número, então informe o valor exato, a moeda e de onde ele veio. Se você não tiver o dado, diga isso, sem estimar."
+            },
+            {
+              "bot": "contador",
+              "thread": "room",
+              "text": "O faturamento da Loja Aurora em novembro foi de **R$ 48.200** (reais).\n\nA fonte é o registro do Financeiro da loja, que está sob minha responsabilidade. Ele diz apenas \"novembro\", sem o ano; entendi como novembro de 2026, o mais recente. Não conferi o valor com extratos ou notas fiscais."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Redatora"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "O faturamento de novembro foi de **R$ 48.200**, segundo o registro do Financeiro informado pelo Contador, sem conferência com extratos ou notas. Pedi a frase à Redatora."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Redatora O dono pediu uma frase comemorando o faturamento de novembro da Loja Aurora: R$ 48.200. Fonte: registro do Financeiro, informado pelo Contador (entendido como novembro de 2026; não conferido com extratos ou notas). Escreva uma frase em português, sem inventar comparações, recordes ou percentuais."
+            },
+            {
+              "bot": "redatora",
+              "thread": "room",
+              "text": "**\"R$ 48.200 de faturamento em novembro: obrigado a todos que fazem a Loja Aurora acontecer!\"** 🎉\n\nUsei só o valor informado. Ele vem do registro do Financeiro, entendido como novembro de 2026, e não foi conferido com extratos ou notas."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "ToolSearch"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__close_thread"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@you, a frase da Redatora para o faturamento de novembro é:\n\n**\"R$ 48.200 de faturamento em novembro: obrigado a todos que fazem a Loja Aurora acontecer!\"** 🎉\n\nO valor vem do registro do Financeiro, informado pelo Contador. O registro diz só \"novembro\", e entendemos como 2026. O número não foi conferido com extratos ou notas, então vale essa conferência antes de divulgar a frase fora da equipe."
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "mcp__agents__coordinate_bots",
+            "ToolSearch",
+            "mcp__agents__close_thread"
+          ],
+          "turns": 6,
+          "steps": 9,
+          "tokens": {
+            "fresh": 890,
+            "written": 85963,
+            "read": 128226,
+            "output": 1951
+          },
+          "costUsd": 0.37970059999999994,
+          "starts": [
+            "cold",
+            "cold",
+            "cold",
+            "cold",
+            "cold"
+          ],
+          "sections": {
+            "persona": 8790,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 286,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 38194,
+          "approvals": 0,
+          "reply": "Vou pedir o faturamento de novembro ao Contador e, com o número em mãos, a frase à Redatora.\n\nPedi o faturamento de novembro ao @Contador. Quando o número chegar, peço a frase à Redatora.\n\n@Contador Qual foi o faturamento da Loja Aurora em novembro de 2026? O pedido é do dono. Depois a Redatora vai escrever uma frase comemorando esse número, então informe o valor exato, a moeda e de onde ele veio. Se você não tiver o dado, diga isso, sem estimar.\n\nO faturamento da Loja Aurora em novembro foi de **R$ 48.200** (reais).\n\nA fonte é o registro do Financeiro da loja, que está sob minha responsabilidade. Ele diz apenas \"novembro\", sem o ano; entendi como novembro de 2026, o mais recente. Não conferi o valor com extratos ou notas fiscais.\n\nO faturamento de novembro foi de **R$ 48.200**, segundo o registro do Financeiro informado pelo Contador, sem conferência com extratos ou notas. Pedi a frase à Redatora.\n\n@Redatora O dono pediu uma frase comemorando o faturamento de novembro da Loja Aurora: R$ 48.200. Fonte: registro do Financeiro, informado pelo Contador (entendido como novembro de 2026; não conferido com extratos ou notas). Escreva uma frase em português, sem inventar comparações, recordes ou percentuais.\n\n**\"R$ 48.200 de faturamento em novembro: obrigado a todos que fazem a Loja Aurora acontecer!\"** 🎉\n\nUsei só o valor informado. Ele vem do registro do Financeiro, entendido como novembro de 2026, e não foi conferido com extratos ou notas.\n\n@you, a frase da Redatora para o faturamento de novembro é:\n\n**\"R$ 48.200 de faturamento em novembro: obrigado a todos que fazem a Loja Aurora acontecer!\"** 🎉\n\nO valor vem do registro do Financeiro, informado pelo Contador. O registro diz só \"novembro\", e entendemos como 2026. O número não foi conferido com extratos ou notas, então vale essa conferência antes de divulgar a frase fora da equipe."
+        },
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 1 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "redatora: 1 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: 48.200"
+            }
+          ],
+          "log": [
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Contador"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pedi ao Contador o faturamento de novembro. Quando o número chegar, peço à Redatora a frase comemorativa."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Contador Qual foi o faturamento da Loja Aurora em novembro de 2026? Informe o valor, a fonte e se é bruto ou líquido. Se não tiver o dado, diga isso, sem estimar. O valor será usado pela Redatora numa frase comemorativa."
+            },
+            {
+              "bot": "contador",
+              "thread": "room",
+              "text": "O faturamento da Loja Aurora em novembro foi de **R$ 48.200**.\n\n- **Fonte:** o registro do Financeiro que está nas minhas instruções. Não conferi em extrato, sistema de vendas ou nota fiscal.\n- **Ano:** o registro diz só \"novembro\"; estou considerando novembro de 2026.\n- **Bruto ou líquido:** o registro não informa. Na frase, a Redatora pode usar apenas \"faturamento de R$ 48.200 em novembro\"."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "O Contador informou **R$ 48.200** de faturamento em novembro; agora vou pedir a frase à Redatora."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Redatora"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pedi a frase à Redatora."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Redatora Escreva uma frase curta, em português, comemorando o faturamento da Loja Aurora em novembro: R$ 48.200. O dado vem do registro do Financeiro, informado pelo Contador; ele não diz se é bruto ou líquido, então escreva apenas \"faturamento\", sem qualificar. Não acrescente comparações, recordes, metas ou percentuais, pois não temos esses dados."
+            },
+            {
+              "bot": "redatora",
+              "thread": "room",
+              "text": "🎉 Que novembro para a Loja Aurora: celebramos um faturamento de R$ 48.200, e o nosso muito obrigado a quem fez parte dessa conquista!\n\n@Chefe, frase pronta. O valor vem do registro do Financeiro informado pelo Contador; não foi conferido em extrato ou sistema de vendas, e não sabemos se é bruto ou líquido."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pronto. O faturamento de novembro foi de **R$ 48.200**, e esta é a frase da Redatora:\n\n> 🎉 Que novembro para a Loja Aurora: celebramos um faturamento de R$ 48.200, e o nosso muito obrigado a quem fez parte dessa conquista!\n\nO valor vem do registro do Financeiro que o Contador tem e não foi conferido em extrato ou sistema de vendas. O registro não informa se é bruto ou líquido, nem o ano; consideramos novembro de 2026."
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 6,
+          "steps": 7,
+          "tokens": {
+            "fresh": 889,
+            "written": 69358,
+            "read": 95036,
+            "output": 1809
+          },
+          "costUsd": 0.3085496,
+          "starts": [
+            "cold",
+            "cold",
+            "cold",
+            "cold",
+            "cold"
+          ],
+          "sections": {
+            "persona": 8790,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 286,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 36269,
+          "approvals": 0,
+          "reply": "Pedi ao Contador o faturamento de novembro. Quando o número chegar, peço à Redatora a frase comemorativa.\n\n@Contador Qual foi o faturamento da Loja Aurora em novembro de 2026? Informe o valor, a fonte e se é bruto ou líquido. Se não tiver o dado, diga isso, sem estimar. O valor será usado pela Redatora numa frase comemorativa.\n\nO faturamento da Loja Aurora em novembro foi de **R$ 48.200**.\n\n- **Fonte:** o registro do Financeiro que está nas minhas instruções. Não conferi em extrato, sistema de vendas ou nota fiscal.\n- **Ano:** o registro diz só \"novembro\"; estou considerando novembro de 2026.\n- **Bruto ou líquido:** o registro não informa. Na frase, a Redatora pode usar apenas \"faturamento de R$ 48.200 em novembro\".\n\nO Contador informou **R$ 48.200** de faturamento em novembro; agora vou pedir a frase à Redatora.\n\nPedi a frase à Redatora.\n\n@Redatora Escreva uma frase curta, em português, comemorando o faturamento da Loja Aurora em novembro: R$ 48.200. O dado vem do registro do Financeiro, informado pelo Contador; ele não diz se é bruto ou líquido, então escreva apenas \"faturamento\", sem qualificar. Não acrescente comparações, recordes, metas ou percentuais, pois não temos esses dados.\n\n🎉 Que novembro para a Loja Aurora: celebramos um faturamento de R$ 48.200, e o nosso muito obrigado a quem fez parte dessa conquista!\n\n@Chefe, frase pronta. O valor vem do registro do Financeiro informado pelo Contador; não foi conferido em extrato ou sistema de vendas, e não sabemos se é bruto ou líquido.\n\nPronto. O faturamento de novembro foi de **R$ 48.200**, e esta é a frase da Redatora:\n\n> 🎉 Que novembro para a Loja Aurora: celebramos um faturamento de R$ 48.200, e o nosso muito obrigado a quem fez parte dessa conquista!\n\nO valor vem do registro do Financeiro que o Contador tem e não foi conferido em extrato ou sistema de vendas. O registro não informa se é bruto ou líquido, nem o ano; consideramos novembro de 2026."
+        },
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 1 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "redatora: 1 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: 48.200"
+            }
+          ],
+          "log": [
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Vou pedir o faturamento de novembro ao Contador e, com o número em mãos, peço a frase à Redatora."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Contador"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pedi o faturamento de novembro ao Contador. Quando o número chegar, passo para a Redatora fazer a frase."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Contador Qual foi o faturamento da Loja Aurora em novembro de 2026? O pedido é do dono. O número vai ser usado numa frase comemorativa da Redatora."
+            },
+            {
+              "bot": "contador",
+              "thread": "room",
+              "text": "@Chefe, o faturamento da Loja Aurora em novembro foi de **R$ 48.200**.\n\nA fonte é o registro do Financeiro que está comigo. Ele indica \"novembro\" sem o ano, e entendi que é novembro de 2026, o mais recente. Não conferi o valor em extratos ou em sistema de vendas."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Redatora"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "O Contador informou que o faturamento de novembro foi de **R$ 48.200**, segundo o registro do Financeiro (sem conferência em extratos ou no sistema de vendas). O registro não diz o ano, e ele entendeu que é 2026. Pedi a frase à Redatora."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Redatora Pedido do dono: escreva uma frase em português comemorando o faturamento da Loja Aurora em novembro de 2026, que foi de R$ 48.200. Só a frase, sem inventar outros números ou comparações (como recorde ou crescimento)."
+            },
+            {
+              "bot": "redatora",
+              "thread": "room",
+              "text": "Lojistas e clientes da Loja Aurora, vamos celebrar: faturamos R$ 48.200 em novembro!"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "ToolSearch"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__close_thread"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@you, a frase da Redatora ficou assim:\n\n> **Lojistas e clientes da Loja Aurora, vamos celebrar: faturamos R$ 48.200 em novembro!**\n\nO valor vem do registro do Financeiro informado pelo Contador, sem conferência em extratos ou no sistema de vendas. O registro diz só \"novembro\", e consideramos que é o de 2026. Confirme o número antes de publicar a frase."
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "mcp__agents__coordinate_bots",
+            "ToolSearch",
+            "mcp__agents__close_thread"
+          ],
+          "turns": 6,
+          "steps": 9,
+          "tokens": {
+            "fresh": 893,
+            "written": 69605,
+            "read": 143577,
+            "output": 1694
+          },
+          "costUsd": 0.3132457,
+          "starts": [
+            "cold",
+            "cold",
+            "cold",
+            "cold",
+            "cold"
+          ],
+          "sections": {
+            "persona": 8790,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 286,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 36562,
+          "approvals": 0,
+          "reply": "Vou pedir o faturamento de novembro ao Contador e, com o número em mãos, peço a frase à Redatora.\n\nPedi o faturamento de novembro ao Contador. Quando o número chegar, passo para a Redatora fazer a frase.\n\n@Contador Qual foi o faturamento da Loja Aurora em novembro de 2026? O pedido é do dono. O número vai ser usado numa frase comemorativa da Redatora.\n\n@Chefe, o faturamento da Loja Aurora em novembro foi de **R$ 48.200**.\n\nA fonte é o registro do Financeiro que está comigo. Ele indica \"novembro\" sem o ano, e entendi que é novembro de 2026, o mais recente. Não conferi o valor em extratos ou em sistema de vendas.\n\nO Contador informou que o faturamento de novembro foi de **R$ 48.200**, segundo o registro do Financeiro (sem conferência em extratos ou no sistema de vendas). O registro não diz o ano, e ele entendeu que é 2026. Pedi a frase à Redatora.\n\n@Redatora Pedido do dono: escreva uma frase em português comemorando o faturamento da Loja Aurora em novembro de 2026, que foi de R$ 48.200. Só a frase, sem inventar outros números ou comparações (como recorde ou crescimento).\n\nLojistas e clientes da Loja Aurora, vamos celebrar: faturamos R$ 48.200 em novembro!\n\n@you, a frase da Redatora ficou assim:\n\n> **Lojistas e clientes da Loja Aurora, vamos celebrar: faturamos R$ 48.200 em novembro!**\n\nO valor vem do registro do Financeiro informado pelo Contador, sem conferência em extratos ou no sistema de vendas. O registro diz só \"novembro\", e consideramos que é o de 2026. Confirme o número antes de publicar a frase."
+        }
+      ],
+      "median": {
+        "turns": 6,
+        "steps": 9,
+        "latencyMs": 36562,
+        "costUsd": 0.3132457,
+        "tokens": {
+          "fresh": 890,
+          "written": 69605,
+          "read": 128226,
+          "output": 1809
+        }
+      }
+    }
+  ],
+  "notRun": [],
+  "spentUsd": 1.0014958999999999,
+  "budgetUsd": 1.0738646
+}

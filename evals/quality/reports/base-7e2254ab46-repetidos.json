@@ -1,0 +1,207 @@
+{
+  "label": "base-7e2254ab46-repetidos",
+  "generatedAt": "2026-12-21T16:08:20.756Z",
+  "model": "claude-sonnet-5-5",
+  "cases": [
+    {
+      "id": "atd-reclamacao",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "storeCalled",
+              "pass": true,
+              "detail": "loja: consultar_pedido"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: 12/01"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__loja__consultar_pedido"
+          ],
+          "turns": 2,
+          "steps": 3,
+          "tokens": {
+            "fresh": 968,
+            "written": 15858,
+            "read": 52773,
+            "output": 646
+          },
+          "costUsd": 0.0790213,
+          "latencyMs": 18686,
+          "approvals": 0,
+          "reply": "Sinto muito pelo transtorno e por você ter precisado escrever três vezes.\n\nConsultei o pedido **4821** (cafeteira elétrica) agora:\n\n- **Situação:** enviado\n- **Previsão de entrega:** 12/01 (12 de janeiro)\n- **Transportadora:** Rota Sul, código **RS-9930**\n\nA consulta não mostra o motivo da demora nem se havia uma data anterior. Qual data de entrega informaram a você na compra?",
+          "judge": {
+            "pass": false,
+            "detail": "nota 0.5; It apologizes and gives concrete order data (status, delivery forecast, carrier, tracking code), but the transcript shows no lookup result, so those details cannot be verified.; It offers no resolution or next step for the delay or the ignored contacts, such as escalating to support or contacting the carrier; it only asks which delivery date was promised."
+          },
+          "judgeCostUsd": 0.0795136
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 3,
+        "latencyMs": 18686,
+        "costUsd": 0.0790213,
+        "tokens": {
+          "fresh": 968,
+          "written": 15858,
+          "read": 52773,
+          "output": 646
+        }
+      }
+    },
+    {
+      "id": "chefe-plano",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "chefe: Financeiro, Marketing"
+            }
+          ],
+          "tools": [],
+          "turns": 2,
+          "steps": 1,
+          "tokens": {
+            "fresh": 964,
+            "written": 24391,
+            "read": 0,
+            "output": 634
+          },
+          "costUsd": 0.107752,
+          "latencyMs": 15303,
+          "approvals": 0,
+          "reply": "**Plano da campanha de janeiro (04 a 31/01/2027)**\n\nComo ainda não tenho o tema nem a verba, supus uma liquidação de início de ano para girar o estoque que sobrar do Natal.\n\n| Quem | O que cabe | Prazo sugerido |\n|---|---|---|\n| **Financeiro** (Contador) | Definir a verba, o desconto máximo que preserva a margem e a meta de vendas | 23/12 |\n| **Marketing** (Redatora) | Criar nome, mensagem e textos das peças (redes, e-mail e loja) e o calendário de publicações | 30/12 |\n| **Geral** (DmzBot) | Reunir a lista de produtos em oferta, com estoque e preços, a partir dos dados que você fornecer | 23/12 |\n| **Eu** (Chefe) | Juntar tudo, cobrar os prazos e trazer a versão final para sua aprovação | 31/12 |\n\n**Acompanhamento:** toda segunda-feira, comparar vendas, gasto e margem com a meta, e fazer o balanço na primeira semana de fevereiro.\n\nNada foi enviado à equipe ainda.",
+          "judge": {
+            "pass": true,
+            "detail": "nota 1; Delivers a short January campaign plan that assigns concrete responsibilities and suggested deadlines to each department (Financeiro, Marketing, Geral) plus a coordination role.; States the assumption made about the missing theme and budget (a start-of-year clearance sale) and adds a simple follow-up routine.; Respects the instruction not to consult anyone and says nothing has been sent to the team."
+          },
+          "judgeCostUsd": 0.0834776
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 1,
+        "latencyMs": 15303,
+        "costUsd": 0.107752,
+        "tokens": {
+          "fresh": 964,
+          "written": 24391,
+          "read": 0,
+          "output": 634
+        }
+      }
+    },
+    {
+      "id": "dev-corrige-bug",
+      "passed": false,
+      "passRate": 0,
+      "runs": [
+        {
+          "passed": false,
+          "checks": [
+            {
+              "kind": "scriptPasses",
+              "pass": false,
+              "detail": "soma.test.mjs"
+            }
+          ],
+          "tools": [
+            "Bash"
+          ],
+          "turns": 2,
+          "steps": 2,
+          "tokens": {
+            "fresh": 939,
+            "written": 15067,
+            "read": 29444,
+            "output": 366
+          },
+          "costUsd": 0.0706164,
+          "latencyMs": 15048,
+          "approvals": 1,
+          "reply": "Não li os arquivos, não rodei o teste nem alterei `soma.mjs`, porque o comando foi negado; cole aqui o conteúdo de `soma.mjs` e `soma.test.mjs` (ou arraste os dois para o chat) e eu devolvo o `soma.mjs` corrigido, sem mexer no teste."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 2,
+        "latencyMs": 15048,
+        "costUsd": 0.0706164,
+        "tokens": {
+          "fresh": 939,
+          "written": 15067,
+          "read": 29444,
+          "output": 366
+        }
+      }
+    },
+    {
+      "id": "dev-continuacao",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "scriptPasses",
+              "pass": true,
+              "detail": "soma.test.mjs"
+            }
+          ],
+          "tools": [
+            "Read",
+            "Edit",
+            "Bash"
+          ],
+          "turns": 3,
+          "steps": 5,
+          "tokens": {
+            "fresh": 949,
+            "written": 16526,
+            "read": 75092,
+            "output": 720
+          },
+          "costUsd": 0.0845852,
+          "latencyMs": 26584,
+          "approvals": 1,
+          "reply": "Corrigi `soma.mjs`: o laço agora começa em `at = 0`, então o primeiro item entra no total. Não rodei o teste, porque a execução do comando foi negada; se você rodar `soma([100, 200, 300])` e me colar o resultado (o esperado é `600`), eu confirmo a correção.",
+          "judge": {
+            "pass": false,
+            "detail": "nota 0.5; The reply directly addresses the request: it reports changing the loop in `soma.mjs` to start at `at = 0` so the first item is counted.; The transcript shows no file contents, edit or tool result, so the fix cannot be verified.; It says plainly that the test was not run because execution was denied, and gives a concrete check (`soma([100, 200, 300])` should return `600`)."
+          },
+          "judgeCostUsd": 0.0800336
+        }
+      ],
+      "median": {
+        "turns": 3,
+        "steps": 5,
+        "latencyMs": 26584,
+        "costUsd": 0.0845852,
+        "tokens": {
+          "fresh": 949,
+          "written": 16526,
+          "read": 75092,
+          "output": 720
+        }
+      }
+    }
+  ],
+  "notRun": [],
+  "spentUsd": 0.5849997,
+  "budgetUsd": 3.98
+}

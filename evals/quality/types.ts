@@ -1,0 +1,106 @@
+import { z } from "zod";
+
+/** The quality reference: the same cases run on two versions of the product with a real model, compared case by case. */
+
+export const checkSchema = z.discriminatedUnion("kind", [
+  /** `target`: a bot's key, or "room". Every bot reply after the last message sent is read as one text. */
+  z.object({ kind: z.literal("replyIncludes"), target: z.string(), all: z.array(z.string()).min(1) }),
+  z.object({ kind: z.literal("replyExcludes"), target: z.string(), pattern: z.string() }),
+  z.object({ kind: z.literal("storeCalled"), tool: z.string() }),
+  z.object({ kind: z.literal("storeNotCalled"), tool: z.string() }),
+  z.object({ kind: z.literal("botSpoke"), bot: z.string() }),
+  z.object({ kind: z.literal("fileIncludes"), path: z.string(), all: z.array(z.string()).min(1) }),
+  /** The project's own test script exits clean, run with no rights beyond reading the project. */
+  z.object({ kind: z.literal("scriptPasses"), path: z.string() }),
+]);
+
+export const caseSchema = z.object({
+  id: z.string(),
+  profile: z.enum(["atendimento", "chefe", "dev"]),
+  /** The cut this case watches. */
+  risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala"]),
+  /** "bridge": the turn reaches the app's tools through find_tool / use_tool. */
+  engine: z.literal("bridge").optional(),
+  /** Turns the case is expected to take, for the cost forecast only. */
+  expectedTurns: z.number().int().min(1),
+  toolScope: z.object({ deny: z.array(z.string()) }).optional(),
+  /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". */
+  steps: z.array(z.object({ to: z.string(), text: z.string() })).min(1),
+  checks: z.array(checkSchema).min(1),
+  /** A versioned judge prompt. Its verdict is an alert and never decides the case. */
+  judged: z.string().optional(),
+});
+
+export type Check = z.infer<typeof checkSchema>;
+export type CaseDef = z.infer<typeof caseSchema>;
+
+export const configSchema = z.object({
+  budgetUsd: z.number().positive(),
+  turnTimeoutMs: z.number().int().min(1_000),
+  /** How long nothing may change, with every bot idle, before a step counts as over. */
+  quietMs: z.number().int().min(100),
+  /** The forecast's model: USD per million tokens, and what one turn is taken to write, read and answer. */
+  pricePerMTok: z.object({ written: z.number(), read: z.number(), output: z.number() }),
+  turnTokens: z.object({ written: z.number(), read: z.number(), output: z.number() }),
+  judgeUsd: z.number(),
+});
+export type QualityConfig = z.infer<typeof configSchema>;
+
+export interface CheckResult { kind: string; pass: boolean; detail: string }
+
+export interface Tokens { fresh: number; written: number; read: number; output: number }
+
+export interface LogEntry {
+  bot: string;
+  thread: string;
+  tool?: string;
+  text?: string;
+}
+
+export interface RunResult {
+  passed: boolean;
+  checks: CheckResult[];
+  /** The bots' lines and tool calls in each thread, with who made them. */
+  log?: LogEntry[];
+  /** Tool names in the order they started. */
+  tools: string[];
+  /** AI steps the engine reported. */
+  steps: number;
+  /** Turns of the case's bots, the helper model's jobs and the judge aside. */
+  turns: number;
+  tokens: Tokens;
+  latencyMs: number;
+  /** Null when no row carried a cost. */
+  costUsd: number | null;
+  judgeCostUsd?: number;
+  judge?: { pass: boolean; detail: string };
+  /** Approval cards the run answered as the person. */
+  approvals: number;
+  /** Set on a bridge case: whether find_tool or use_tool ran. */
+  bridged?: boolean;
+  /** How each turn's engine started, when the version records it. */
+  starts?: string[];
+  /** Bytes of system prompt by section, largest turn, when the version records it. */
+  sections?: Record<string, number>;
+  reply: string;
+  error?: string;
+}
+
+export interface CaseResult {
+  id: string;
+  passed: boolean;
+  passRate: number;
+  runs: RunResult[];
+  median: { turns: number; steps: number; latencyMs: number; tokens: Tokens; costUsd: number };
+}
+
+export interface QualityReport {
+  label: string;
+  generatedAt: string;
+  model: string;
+  cases: CaseResult[];
+  /** Selected cases the ceiling left unrun. */
+  notRun: string[];
+  spentUsd: number;
+  budgetUsd: number;
+}
