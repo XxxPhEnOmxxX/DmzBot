@@ -44,7 +44,7 @@ export function BotsPage() {
         <TeammateSkillsSettings />
       </SettingsRows>
     </SettingsGroup></AdvancedSection>}
-    {skillsLibraryEnabled(config) && <AdvancedPagePart anchor="skills"><div data-settings-block="skills"><SkillsSection /></div></AdvancedPagePart>}
+    {server && skillsLibraryEnabled(config) && <AdvancedPagePart anchor="skills"><div data-settings-block="skills"><SkillsSection /></div></AdvancedPagePart>}
     {server && <AdvancedSection anchor="early"><div data-settings-block="early"><ExperimentalFeaturesRow /></div></AdvancedSection>}
   </>;
 }

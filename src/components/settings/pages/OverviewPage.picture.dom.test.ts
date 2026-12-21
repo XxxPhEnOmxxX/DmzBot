@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Settings → Overview, in the browser against a server: the sidebar's picture row is there for whoever manages the
-// server, who can choose an image, and it is read-only for everyone else.
+// server, who can choose an image, and it is not shown to anyone else.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -55,10 +55,10 @@ it("an admin of the server sees the sidebar picture row and uploads an image fro
   expect(banner.upload).toHaveBeenCalledTimes(1);
 });
 
-it("someone who does not manage the server sees the picture but cannot change it", async () => {
+it("someone who does not manage the server does not see the picture row at all", async () => {
   banner.can = false;
   banner.config = { workspaceBanner: { version: "v1", width: 1200, height: 300 } };
   await mount();
-  expect(host.querySelector("[data-place-picture]")?.getAttribute("data-place-picture")).toBe("set");
-  expect(([...host.querySelectorAll("button")].find((button) => button.textContent === "Change image") as HTMLButtonElement).disabled).toBe(true);
+  expect(host.querySelector("[data-place-picture]")).toBeNull();
+  expect(host.textContent).not.toContain("Sidebar picture");
 });
