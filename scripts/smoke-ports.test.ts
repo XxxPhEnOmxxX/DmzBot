@@ -44,10 +44,11 @@ describe.skipIf(process.platform === "win32")("the image smoke on a runner that 
     expect(result.caddyfile).toBe(CADDYFILE.replace("{\n", "{\n\tdefault_bind 127.0.0.1\n"));
   });
 
-  it.each(["0.0.0.0", "*", "[::]", "127.0.0.1", "[::1]", "[::ffff:127.0.0.1]"])("says the stack cannot be asked when %s holds the port", (address) => {
+  it.each(["0.0.0.0", "*", "[::]", "127.0.0.1", "[::1]", "[::ffff:127.0.0.1]"])("fails, naming the listener, when %s holds the port", (address) => {
     const result = run({ 80: ["127.0.0.2"], 443: [address] });
-    expect(result.status).toBe(3);
-    expect(result.out).toContain("::warning::");
+    expect(result.status).toBe(1);
+    expect(result.out).toContain(`::error::`);
+    expect(result.out).toContain(`LISTEN 0 4096 ${address}:443 0.0.0.0:*`);
     expect(result.caddyfile).toBe(CADDYFILE);
   });
 
@@ -56,8 +57,7 @@ describe.skipIf(process.platform === "win32")("the image smoke on a runner that 
     const asked = step.indexOf("bash scripts/smoke-ports.sh deploy/Caddyfile");
     expect(asked).toBeGreaterThan(step.indexOf("caddyfile_write "));
     expect(asked).toBeLessThan(step.indexOf("up -d --no-build"));
-    expect(step).toContain('[ "$ports" != 3 ] || exit 0');
-    expect(step).toContain('[ "$ports" = 0 ]');
+    expect(step).toMatch(/^bash scripts\/smoke-ports\.sh deploy\/Caddyfile$/m);
     expect(workflow.on.pull_request.paths).toContain("scripts/smoke-ports.sh");
   });
 });
