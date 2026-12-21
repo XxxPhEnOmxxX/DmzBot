@@ -39,10 +39,20 @@ const PAGE_KEYS = ["url", "uri", "href", "link"];
 const FILE_KEYS = ["file_path", "filePath", "path", "notebook_path", "file"];
 const ACTION_KEYS = ["action", "operation", "method", "kind"];
 
+/** The argument naming the skill, for the tools that load one. */
+const SKILL_ARGUMENT: Record<string, string> = { skill_read: "name", Skill: "skill" };
+
+export const loadsSkill = (name: string): boolean => Object.hasOwn(SKILL_ARGUMENT, name.replace(TOOL_NAMESPACE, ""));
+
 /** A tool's detail from its call: a shell summary, a parsed preview, or nothing. Never the raw arguments. */
 export function toolDetail(name: string, input: unknown, summary?: string): string | undefined {
-  if (summary) return clip(summary, DETAIL_MAX);
   const fields = fieldsOf(input);
+  const bare = name.replace(TOOL_NAMESPACE, "");
+  if (loadsSkill(name)) {
+    const skill = fields?.[SKILL_ARGUMENT[bare]!];
+    return typeof skill === "string" ? clip(skill, DETAIL_MAX) : undefined;
+  }
+  if (summary) return clip(summary, DETAIL_MAX);
   if (!fields) return undefined;
   const text = (key: string) => typeof fields[key] === "string" ? (fields[key] as string) : undefined;
   for (const key of QUERY_KEYS) if (text(key)) return clip(text(key)!, DETAIL_MAX);
@@ -55,7 +65,6 @@ export function toolDetail(name: string, input: unknown, summary?: string): stri
     if (path) return clip(path.split(/[\\/]/).filter(Boolean).slice(-2).join("/"), DETAIL_MAX);
   }
   if (text("command")) return clip(text("command")!, DETAIL_MAX);
-  const bare = name.replace(TOOL_NAMESPACE, "");
   for (const key of ACTION_KEYS) if (text(key)) return clip(text(key)!.replace(/[_-]+/g, " "), DETAIL_MAX);
   if (typeof fields.name === "string" && /^(?:use_tool|call_tool)$/.test(bare)) return clip(fields.name, DETAIL_MAX);
   if (Array.isArray(fields.coordinate) && fields.coordinate.length === 2) return clip(`at ${fields.coordinate.join(", ")}`, DETAIL_MAX);
