@@ -20,12 +20,16 @@ describe("harness HTTP API", () => {
       expect((await api("POST", `/api/bots/${bot.id}/messages`, {
         text: "/create-verification-skill for my notes app",
       })).status).toBe(202);
-      const seen = await readJsonFileWhenReady<{ systemPrompt?: string }>(fakeClaudeDump, 15_000);
+      const seen = await readJsonFileWhenReady<{ systemPrompt?: string; systemPromptFile?: string }>(fakeClaudeDump, 15_000);
       const system = seen.systemPrompt ?? "";
       expect(system).toContain("- create-verification-skill: Write one verification skill");
       expect(system).not.toContain("<dmzbot-skill");
+      // The skill the turn has a capability for rides the volatile half, out of the launched system prompt.
+      expect(seen.systemPromptFile).toContain("- data-dashboards: ");
+      expect(seen.systemPromptFile).not.toContain("- create-verification-skill:");
       const preview = (await api("GET", `/api/bots/${bot.id}/system-prompt`)).body as { sections: Array<{ id: string; text: string }> };
       expect(preview.sections.find((section) => section.id === "bundled-skills")?.text).toContain("- data-dashboards: ");
+      expect(preview.sections.find((section) => section.id === "turn-skills")?.text).toContain("- create-verification-skill: ");
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
       const guide = await serverFetch(`/api/internal/skill-read?name=create-verification-skill`, { headers: { authorization: `Bearer ${token}` } });
       expect(guide.status, await guide.clone().text()).toBe(200);
@@ -674,7 +678,9 @@ describe("harness HTTP API", () => {
       let seen = await readJsonFileWhenReady<{ systemPrompt?: string }>(fakeClaudeDump);
       let system = seen.systemPrompt ?? "";
       const index = /Built-in skills\.[^\n]*\n(?:- [^\n]*(?:\n|$))+/.exec(system)?.[0];
-      expect(index).toContain("- create-verification-skill:");
+      expect(index).toContain("- data-dashboards:");
+      expect(index).not.toContain("- create-verification-skill:");
+      expect(system).toContain("- create-verification-skill:");
       expect(system).not.toContain("<dmzbot-skill");
       expect((await api("POST", `/api/groups/${room.id}/interrupt`, {})).status).toBe(200);
       await expect.poll(async () => {

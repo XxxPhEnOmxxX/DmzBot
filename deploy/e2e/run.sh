@@ -123,8 +123,9 @@ prepare_like_a_server() {
 # GitHub's hosted runners sometimes start with a service of the image on port 443 (outbound-proxy, seen 2026-12-17), which
 # a fresh server has not. Only there, it is stopped for this run and started again at the end; the installer's own check
 # is never weakened. Anything that is not a service ends the run saying so. A service the runner's network goes through
-# (egress-outbound-proxy on 127.0.0.2:443, seen 2026-12-18) starts again at once: on that runner the installer's checks run
-# and must name the taken port, and the run stops before the real install, with a warning (decisions.md#porta-443-no-ci).
+# (egress-outbound-proxy on 127.0.0.2:443, seen 2026-12-18) starts again at once: on that runner the installer's checks run,
+# must name the port when something listens on it as they run (the service started again may not yet), and the run stops
+# before the real install, with a warning (decisions.md#porta-443-no-ci, decisions.md#e2e-porta-443-religada).
 STOPPED_UNITS=()
 HOST_KEEPS_PORT=""
 start_stopped_units() {
@@ -251,16 +252,25 @@ env_get() { sudo sed -n "s/^$1=//p" "$DIR/.env" | tail -n 1; }
 step "the checks alone, with a name that points nowhere: one thing to fix, nothing changed"
 status=0
 containers_before=$(sudo docker ps -aq | sort)
+kept_listener=""
+[ -z "$HOST_KEEPS_PORT" ] || kept_listener=$(sudo ss -Hltn "sport = :$HOST_KEEPS_PORT")
 # Without DMZ_INSTALL_SKIP_DNS: the record is the one thing it must find to fix.
 CHECK=("${AS_ROOT[@]}" env "DMZ_INSTALL_SOURCE=file://$STAGE" DATA_QUOTA_GB=10 sh "$STAGE/deploy/install.sh")
 "${CHECK[@]}" --check --domain "$DOMAIN" --version "$V1" "${COMMON[@]}" >"$OUT/check.txt" 2>&1 || status=$?
 cat "$OUT/check.txt"
 [ "$status" = 1 ] || fail "--check exited $status, not 1"
 if [ -n "$HOST_KEEPS_PORT" ]; then
-  # The runner keeps the port: the checks must say so, and nothing else but the DNS record; no install can follow here.
-  [ "$(grep -c '^  FIX   ' "$OUT/check.txt")" = 2 ] || fail "--check found more than the DNS record and the taken port to fix"
+  # The runner keeps the port: the checks must say so while something listens on it, and nothing else but the DNS record; no
+  # install can follow here.
   contains "$OUT/check.txt" "  FIX   $DOMAIN does not resolve yet." "--check did not name the DNS record"
-  contains "$OUT/check.txt" "  FIX   Port $HOST_KEEPS_PORT is already in use" "--check did not name the taken port"
+  if [ -n "$kept_listener" ]; then
+    echo "CI host: port $HOST_KEEPS_PORT is listened on as the checks run: $kept_listener"
+    [ "$(grep -c '^  FIX   ' "$OUT/check.txt")" = 2 ] || fail "--check found other than the DNS record and the taken port to fix"
+    contains "$OUT/check.txt" "  FIX   Port $HOST_KEEPS_PORT is already in use" "--check did not name the taken port"
+  else
+    echo "CI host: nothing listens on port $HOST_KEEPS_PORT as the checks run"
+    [ "$(grep -c '^  FIX   ' "$OUT/check.txt")" = 1 ] || fail "--check found more than the DNS record to fix"
+  fi
   [ ! -e "$DIR" ] || fail "--check made $DIR"
   [ "$(sudo docker ps -aq | sort)" = "$containers_before" ] || fail "--check started a container"
   echo "::warning::not installed on this runner: port $HOST_KEEPS_PORT carries its network; the other runner installs"

@@ -14,11 +14,69 @@ import { CONTROL_PLANE_FIXTURE, askAnswers, dumpedPid, fakeAsks, useClaudeTurns 
 describe("ClaudeDriver turns (fake CLI)", () => {
   const fx = useClaudeTurns();
 
-  it("refuses an unsupported native selection before launching, even with instance tools and Full access", async () => {
-    const dump = join(fx.scratch, "scope-refused.json"); process.env.FAKE_CLAUDE_DUMP = dump;
-    await fx.create("echo", {}, { tools: ["Read"], disallowedTools: ["Write"] });
-    await expect(fx.instance.adapter.sendTurn({ threadId: "scope-refused", text: "Must not run", toolScope: { allow: ["native:Read", "native:Write"] }, approvalMode: "full", guestConfined: true })).rejects.toThrow(/native tool selection.*not supported/i);
-    expect(existsSync(dump)).toBe(false);
+  const launched = async (threadId: string, toolScope: unknown, extra: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => {
+    const dump = join(fx.scratch, `${threadId}.json`);
+    await fx.create(undefined, { FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_VERSION: "2.1.284" }, config);
+    await fx.instance.adapter.sendTurn({ threadId, text: "Fixture", toolScope: toolScope as never, ...extra });
+    await fx.recorder.until((event) => event.type === "turn.completed" && event.threadId === threadId);
+    const { argv, mcpConfig } = JSON.parse(readFileSync(dump, "utf8"));
+    const after = (flag: string) => argv.includes(flag) ? argv[argv.indexOf(flag) + 1] as string : undefined;
+    return { argv: argv as string[], mcpConfig, tools: after("--tools"), denied: after("--disallowedTools")?.split(",") ?? [] };
+  };
+
+  it("takes a native tool a bot's selection excludes away from the CLI", async () => {
+    const seen = await launched("scope-deny", { deny: ["native:WebSearch"] });
+    expect(seen.tools).toBeUndefined();
+    expect(seen.denied).toContain("WebSearch");
+    expect(seen.denied).toContain("Workflow");
+  });
+
+  it("lists only the natives a selection allows, and none when it excludes them all", async () => {
+    const integrations = { agents: { command: "node", args: ["agents"], env: {} } };
+    const only = await launched("scope-only", { allow: ["native:Read", "mcp:agents:*"] }, { integrations });
+    expect(only.tools).toBe("Read,ToolSearch");
+    expect(only.mcpConfig.mcpServers).toHaveProperty("agents");
+    const none = await launched("scope-none", { deny: ["native:*"] }, { integrations });
+    expect(none.tools).toBe("ToolSearch");
+    expect(none.mcpConfig.mcpServers).toHaveProperty("agents");
+    const mcpOnly = await launched("scope-mcp-only", { allow: ["mcp:agents:*"] }, { integrations });
+    expect(mcpOnly.tools).toBe("ToolSearch");
+    const noLoader = await launched("scope-no-loader", { deny: ["native:*", "native:ToolSearch"] }, { integrations });
+    expect(noLoader.tools).toBe("");
+    expect(noLoader.denied).toContain("ToolSearch");
+    expect(noLoader.mcpConfig.mcpServers).toHaveProperty("agents");
+  });
+
+  it("only narrows a guest's and the account's own lists, and never widens through a name the CLI would read as more", async () => {
+    const guest = await launched("scope-guest", { allow: ["native:Bash", "native:Read"] }, { approvalMode: "ask", guestConfined: true });
+    expect(guest.tools).toBe("Read");
+    const account = await launched("scope-account", { allow: ["native:Read", "native:Write", "native:Bash"], deny: ["native:Read"] }, {}, { tools: ["Read", "Grep", "Write"], disallowedTools: ["Write"] });
+    expect(account.tools).toBe("Write");
+    expect(account.denied).toEqual(expect.arrayContaining(["Write", "Read"]));
+    const tricky = await launched("scope-tricky", { allow: ["native:default", "native:Bash,Edit", "native:Bash Edit", "native:Read"] });
+    expect(tricky.tools).toBe("Read,ToolSearch");
+  });
+
+  it("leaves a bot without a selection launching as before", async () => {
+    const seen = await launched("scope-absent", undefined);
+    expect(seen.tools).toBeUndefined();
+    expect(seen.denied).toEqual(["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents", "AskUserQuestion"]);
+  });
+
+  it("relaunches the conversation's process and resumes it when the selection changes", async () => {
+    const dump = join(fx.scratch, "scope-change.json");
+    await fx.create(undefined, { FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_VERSION: "2.1.284" });
+    await fx.instance.adapter.sendTurn({ threadId: "scope-change", text: "one" });
+    await fx.recorder.until((event) => event.type === "turn.completed");
+    const first = JSON.parse(readFileSync(dump, "utf8"));
+    const announced = (fx.recorder.events.find((event) => event.type === "session.started") as { sessionId: string }).sessionId;
+    fx.recorder.events.length = 0;
+    await fx.instance.adapter.sendTurn({ threadId: "scope-change", text: "two", resumeCursor: announced, toolScope: { deny: ["native:WebSearch"] } });
+    await fx.recorder.until((event) => event.type === "turn.completed");
+    const second = JSON.parse(readFileSync(dump, "utf8"));
+    expect(second.pid).not.toBe(first.pid);
+    expect(second.argv[second.argv.indexOf("--resume") + 1]).toBe(announced);
+    expect(second.argv[second.argv.indexOf("--disallowedTools") + 1]).toContain("WebSearch");
   });
 
   it("gates every eligible MCP mount while preserving guest and instance restrictions", async () => {

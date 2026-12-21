@@ -162,9 +162,11 @@ const offeredSkills = (skills: readonly BundledSkill[], capabilities: Iterable<s
 };
 
 const BUNDLED_INDEX_INTRO = "\n\nBuilt-in skills. Before starting a task one of these covers, load it with skill_read and follow it:\n";
+const TURN_INDEX_INTRO = "\n\nBuilt-in skills this turn can also load with skill_read, for a task one of these covers:\n";
+const skillIndex = (intro: string, skills: readonly BundledSkill[]) => skills.length ? intro + skills.map(({ manifest }) => `- ${manifest.id}: ${manifest.description}`).join("\n") : "";
 
 /** A turn's built-in skills: the index the bot loads them from with skill_read, or, where it cannot call that tool, the
- * bodies the words of the turn name. Always both parts, one of them empty. */
+ * bodies the words of the turn name. A skill that needs a capability is indexed apart, in a volatile section. */
 export function bundledSkillParts({ agents, toolScope, skills, capabilities, texts, botNames, includeRoot }: {
   agents: boolean;
   toolScope: unknown;
@@ -181,7 +183,8 @@ export function bundledSkillParts({ agents, toolScope, skills, capabilities, tex
     .map((text, at) => selectBundledSkills(text, at === texts.length - 1 ? capabilities : [], skills, botNames))
     .reduce((all, selected) => mergeSkills(all, selected), []);
   return [
-    { id: "bundled-skills", label: "Built-in skills", text: offered.length ? BUNDLED_INDEX_INTRO + offered.map(({ manifest }) => `- ${manifest.id}: ${manifest.description}`).join("\n") : "" },
+    { id: "bundled-skills", label: "Built-in skills", text: skillIndex(BUNDLED_INDEX_INTRO, offered.filter(({ manifest }) => !manifest.requiredCapabilities.length)) },
+    { id: "turn-skills", label: "Built-in skills for this turn", text: skillIndex(TURN_INDEX_INTRO, offered.filter(({ manifest }) => manifest.requiredCapabilities.length)) },
     { id: "skill-instructions", label: "Skill instructions", text: renderSkillInstructions(injected, { includeRoot }) },
   ];
 }

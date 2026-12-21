@@ -5765,6 +5765,8 @@
   "botAccess.tools.grok": "Grok CLI native selection requires version 1.0.41. For MCP tools, also allow native:search_tool and native:use_tool, or use Pi.",
   "botAccess.tools.nativeUnsupported": "This AI cannot limit native tools. Keep native:* in Allow with no native exclusions, or choose a supported AI. This selection will stop before sending a prompt.",
   "botAccess.tools.unsupported": "Tool selection is not supported by this AI. This selection will stop before sending a prompt. Choose a supported AI.",
+  "botAccess.tools.unknownNative": "Claude has no built-in tool named: {names}. Names are case-sensitive; check the spelling. You can still save.",
+  "botAccess.tools.claude": "ToolSearch stays unless you exclude native:ToolSearch: it lets Claude load MCP tools only when needed. To save the most, allow only the native tools this bot uses; excluding a tool Claude already loads on demand saves almost nothing.",
   "botAccess.tools.saving": "Saving tool selection…",
   "botAccess.tools.save": "Save tool selection",
   "botAccess.tools.examples": "Examples and AI support",
