@@ -3228,6 +3228,22 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q469:** segunda re-execução sem pedido só para falha com assinatura de defeito do executor do GitHub já diagnosticado ([porta-443-no-ci](#porta-443-no-ci), `apt` com 403); regra escrita no `AGENTS.md`.
 - **Q470:** autorizada a rodada de qualidade da 2026-12-21-17 (dois casos de sala, 3 vezes em cada versão, previsão de US$ 4,04).
 
+<a id="plano-da-16-24"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-16-24: notificações filtradas por pessoa na consulta (Q455)
+
+- **Citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12, às Q454 a Q462.
+- **Problema:** o servidor busca as notificações mais recentes da instalação inteira, até um limite, e só depois filtra por pessoa; as mais antigas de uma pessoa podem ficar de fora, e a busca traz linhas que serão descartadas.
+- **Passos:** (1) teste que falha antes: muitas notificações de outras pessoas na frente, e a pessoa deixa de ver as dela; (2) o filtro por pessoa vai para a consulta ao banco, e o limite vale depois do filtro.
+- **Arquivos:** o módulo que consulta as notificações no banco, `server/dmzbot-notifications.ts` (só a chamada) e os testes.
+- **Critério:** quem lê continua vendo só o que já podia ver; a regra de quem pode ler cada notificação não muda, só o lugar do filtro.
+- **Efeitos externos:** nenhum. Se a correção pedir índice novo ou mudança de esquema, a execução para: isso seria migração e volta ao usuário.
+- **Causa provada na execução (21/12):** a perda está na gravação, não na consulta. Cada notificação gravada apagava tudo além das 500 mais novas da instalação inteira (`insertNotificationLog`), e a leitura já percorria tudo o que sobrava. Com 20 notificações de uma pessoa e depois 10 mil de outras 49, ela passava de 20 para 0, e nenhuma restava na tabela. Levar só o filtro para a consulta não recuperaria nada.
+- **Medida antes:** leitura com mediana de 3,7 ms (500 linhas trazidas) e gravação de 0,8 ms em média.
+- **Q464, plano revisto:** retenção de 500 por pessoa, mais um grupo comum de 500 para salas e avisos sem pessoa. A notificação de conversa privada passa a gravar a pessoa dela em `for_person`, coluna que já existe; a consulta traz só as da pessoa e as do grupo comum, e a regra de acesso continua depois, intacta. Sem índice, coluna ou esquema novo. Citação: "Prossiga com as recomendações", em 21/12.
+- **Medida depois (50 pessoas, mediana):** com 10 mil linhas, leitura de 3,6 ms (200 linhas trazidas) e gravação de 1,3 ms; com 25 mil, o teto dessas 50 pessoas, leitura de 10,3 ms (500 trazidas) e gravação de 3,9 ms. No cenário da perda, a pessoa mantém as 20.
+- **Limite que fica:** o grupo comum segue disputado por todas as salas, e as linhas gravadas antes desta mudança ficam nele.
+
 <a id="plano-da-21-25"></a>
 
 ## 2026-12-21 — 2026-12-21-25: checks na `main` depois do merge e junção só com sobreposição (Q472, Q467)

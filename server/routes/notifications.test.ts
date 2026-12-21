@@ -72,6 +72,17 @@ describe("notification routes", () => {
     expect(deps.markRead).toHaveBeenCalledTimes(1);
   });
 
+  it("sends the newest 500 the app keeps, and marks and clears the older ones too", async () => {
+    const entries = Array.from({ length: 1000 }, (_, i) => ({ ...sample, id: `n${i}`, at: 1000 - i }));
+    const { base, deps } = await serve(entries);
+    const listed = await (await fetch(`${base}/api/notifications`)).json() as { notifications: NotificationLogEntry[] };
+    expect(listed.notifications.map((entry) => entry.id)).toEqual(entries.slice(0, 500).map((entry) => entry.id));
+    await fetch(`${base}/api/notifications/read-all`, { method: "POST" });
+    expect(deps.markRead.mock.lastCall![0]).toHaveLength(1000);
+    await fetch(`${base}/api/notifications/clear`, { method: "POST" });
+    expect(deps.clear.mock.lastCall![0]).toHaveLength(1000);
+  });
+
   it("lists a spend warning born without a conversation to who manages usage, whatever else they see", async () => {
     const spend: NotificationLogEntry = { ...sample, id: "n9", kind: "spend", threadId: "", title: "Monthly spend limit reached", body: "$1.00 spent." };
     const { base } = await serve([spend], () => () => false);

@@ -1,5 +1,5 @@
 import { userError } from "../user-errors.ts";
-import { clearNotificationLog, markNotificationLogRead, recentNotificationLog } from "../message-db.ts";
+import { clearNotificationLog, markNotificationLogRead, NOTIFICATION_LOG_LIMIT, recentNotificationLog } from "../message-db.ts";
 import type { NotificationLogEntry } from "../../shared/notification.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -60,7 +60,7 @@ export function createNotificationRoutes(deps: {
   const clear = (ids: string[], reader: string | undefined) => (reader === undefined ? deps.clear(ids) : deps.clear(ids, reader));
   return async ({ res, url, path, method, auth, json }) => {
     if (method === "GET" && path === "/api/notifications") {
-      return json(res, 200, { notifications: visible(listed(auth)) });
+      return json(res, 200, { notifications: visible(listed(auth)).slice(0, NOTIFICATION_LOG_LIMIT) });
     }
     if (method !== "POST") return PASS;
     const listing = listed(auth);
