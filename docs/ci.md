@@ -72,19 +72,23 @@ run the union of their jobs. Why the mapping is what it is:
 - The Linux ARM64 cloudflared installer tests only its own script and pinned
   download, so a pull request runs it only when its change selects every check.
 
-## DmzBot's private repository
+## DmzBot's repository
 
-`XxxPhEnOmxxX/DmzBot` is a private repository on a personal GitHub Free account, so the workflow is tuned for a
-small budget (ADR 0002, `docs/changes/pull-requests.md`):
+`XxxPhEnOmxxX/DmzBot` is a public repository on a personal GitHub Free account. The workflow was tuned for a small
+budget while it was private (ADR 0002, `docs/changes/pull-requests.md`):
 
-- **The budget.** GitHub Free includes US$ 12 of compute a month, billed by the minute per runner: Linux 2-core US$
+- **The budget.** GitHub's standard runners are free for a public repository; the runs of pull requests and main share
+  the account's runners, so runs that overlap wait for each other. For a private one, GitHub Free includes US$ 12 of compute a month, billed by the minute per runner: Linux 2-core US$
   0.006, Windows US$ 0.010, macOS US$ 0.062 (GitHub's "GitHub Actions billing" and "Actions runner pricing" pages,
   read Dec 11 2026). Without a payment method, Actions stops when it is spent.
 - **Pull requests carry the gate.** A draft runs `static` only, about US$ 0.05 a push. Marking it ready runs what its
   change selects, once; a push to a ready PR cancels its older run (`ci-pr-<n>`). Feature and removal changes carry
   `full-ci`.
+- **Main runs after every merge** (ADR 0019), unless the `CI_MAIN_PUSH` repository variable is `off`. A pull request
+  can merge without main's latest commits when `scripts/pr-needs-main.mjs` says they do not overlap, and main's own run
+  catches what that misses; while main is red nothing merges but its fix.
 - **Switched off until a repository variable is `on`** (Settings → Secrets and variables → Actions → Variables):
-  `CI_NIGHTLY` for the nightly run, `CI_MAIN_PUSH` for a push to main, `CI_MACOS` for every macOS job (the
+  `CI_NIGHTLY` for the nightly run, `CI_MACOS` for every macOS job (the
   full lane's macOS shards, browser identity and browser driver) and `CI_WINDOWS` for every Windows job (shards,
   browser identity and browser driver). A switched-off nightly or push run skips `static` and the `CI` gate
   with it, so it takes no runner minutes and shows no red check; every other job needs `static`. With `CI_MACOS` off,
@@ -98,8 +102,8 @@ small budget (ADR 0002, `docs/changes/pull-requests.md`):
 - **No required check.** Branch rules and rulesets need GitHub Pro on a private repository, so `CI` cannot be made
   required here and GitHub's own auto-merge is unavailable.
 - **Merge by the agent.** No workflow merges a pull request (ADR 0006). The agent merges a ready PR with `gh pr merge --merge`
-  once the newest run of every workflow on its commit passed, the branch contains main and the change's ledger and
-  report are in (`docs/changes/pull-requests.md`). That is stricter than the `CI` check, which leaves out the renderer
+  once the newest run of every workflow on its commit passed, `scripts/pr-needs-main.mjs` exits 0 and the change's ledger
+  and report are in (`docs/changes/pull-requests.md`). That is stricter than the `CI` check, which leaves out the renderer
   smoke and the other workflows.
 - **Branch cleanup is the agent's.** No workflow deletes branches. The agent runs `scripts/clean-branches.mjs`
   after it merges the pull request and when it marks a change `verificada` (and Claude Code runs it at session
@@ -115,8 +119,8 @@ sets (`laneOf` in `scripts/ci-scope.mjs`):
 | Event | Lane | What runs |
 | --- | --- | --- |
 | `pull_request` | its areas | the table above, with Linux shards (less the slow e2e files the change does not reach, Slow e2e files below), and Windows jobs, in four shards, only for a change that can break Windows (Windows below) |
-| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the twelve Linux and eight Windows shards with the node tests, behavior evals, the Linux packaged server smoke, the renderer smoke and Linux and Windows browser identity |
-| `schedule` (nightly, 21:17 UTC), `workflow_dispatch` (manual runs, the release branch's CI that `prepare-release.yml` starts, and the release lane) | full | every job on every platform: also the macOS shards, the bot box, Windows and macOS browser identity, the browser driver on all three and the Linux ARM64 installer |
+| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the twelve Linux and eight Windows shards with the node tests, behavior evals, the Linux packaged server smoke, the renderer smoke, the bot box, and Linux and Windows browser identity and browser driver |
+| `schedule` (nightly, 21:17 UTC), `workflow_dispatch` (manual runs, the release branch's CI that `prepare-release.yml` starts, and the release lane) | full | every job on every platform: also the macOS shards, browser identity and the browser driver on macOS, and the Linux ARM64 installer |
 
 The main lane runs Linux and Windows, and no macOS job: every macOS job waits
 for the night or a release. A change that breaks only Windows shows up in its own
@@ -128,8 +132,8 @@ lane, which only an emergency `ship_without_ci` release skips.
   (root Markdown, Markdown under `docs/`, `.github/FUNDING.yml`), or a
   `package.json` change that only bumps `"version"` (the release bump), skips
   the runtime jobs. It does so only when the commit before the push has a green
-  CI run of its own. Main's waiting run is replaced by each push, so without
-  that check a replaced run's code would never be tested. Every other push runs
+  CI run of its own, so a documents-only push never turns a red or untested
+  main green. Every other push runs
   the main lane.
 - A push whose commit already passed the `CI` gate in a merge group runs only
   `static`. The merge queue lands
@@ -375,8 +379,7 @@ to it, the page's cursor and copied text).
 
 - The job uses the runner's installed Google Chrome (`DMZ_CDP_E2E=1`) on the
   same platforms as the vitest shards: Linux, and Windows where a PR runs it,
-  on PRs, all three in the full lane. Pushes to main and merge groups leave it
-  out. Linux runs
+  on PRs, Linux and Windows on main, all three in the full lane. Linux runs
   under Xvfb so the headed-identity case has a display.
 - On Linux it then builds the server image's `runtime` stage and runs the
   suites inside it as a non-root user against the image's Chrome for

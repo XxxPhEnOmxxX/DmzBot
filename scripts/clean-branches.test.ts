@@ -36,8 +36,12 @@ const commit = (cwd: string, file: string, text = file) => {
 const registry = (state: string, id = ID) =>
   `| Id | Trilha | Contexto | Resumo | Estado | Registro |\n| -- | -- | -- | -- | -- | -- |\n| ${id} | ajuste | plataforma | Um \\| resumo. | ${state} | |\n`;
 /** Publishes main's registry from the other clone, as a merge or another session does. */
-const publish = (text: string) => {
+const publish = (text: string, own?: string) => {
   git(other, "pull", "-q", "origin", "main");
+  if (own !== undefined) {
+    mkdirSync(join(other, "docs/changes/registro"), { recursive: true });
+    writeFileSync(join(other, `docs/changes/registro/${ID}.md`), own);
+  }
   mkdirSync(join(other, "docs/changes"), { recursive: true });
   writeFileSync(join(other, "docs/changes/README.md"), text);
   git(other, "add", ".");
@@ -175,6 +179,24 @@ describe("checks on every branch", () => {
   ])("keeps a change that is %s", async (_case, text, reason) => {
     publish(text);
     expectAllKept(await clean(), reason);
+  });
+
+  const own = (state: string) => `# ${ID} — limpeza\n\n| Campo | Valor |\n| --- | --- |\n| Trilha | ajuste |\n| Contexto | plataforma |\n| Estado | ${state} |\n| Registro | |\n\nUm resumo.\n`;
+
+  it("reads a change's state from its own file, which wins over the table's row", async () => {
+    publish(registry("verificada"), own("descartada"));
+    expectAllKept(await clean(), /descartada/);
+    publish(registry("verificada"), own("quase"));
+    expectAllKept(await clean(), /estado desconhecido/);
+    publish(registry("entregue"), own("verificada"));
+    const results = await clean();
+    expect(of(results, "remote")).toMatchObject({ action: "deleted" });
+    expect(of(results, "local")).toMatchObject({ action: "deleted" });
+  });
+
+  it("reads a change that has only its own file", async () => {
+    publish(registry("verificada", "2026-12-12-06"), own("verificada"));
+    expect(of(await clean(), "local")).toMatchObject({ action: "deleted" });
   });
 
   it("keeps everything when GitHub does not answer, and goes on to the next branch", async () => {

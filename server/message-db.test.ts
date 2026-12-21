@@ -734,14 +734,42 @@ describe("notification_log", () => {
     expect(rows.filter((r) => r.read).map((r) => r.id).sort()).toEqual(["n1", "n2"]);
   });
 
-  it("keeps only the newest 500 rows, FIFO", () => {
-    for (let i = 0; i < 503; i++) insertNotificationLog(entry(`n${i}`, i));
-    const rows = recentNotificationLog(1000);
-    expect(rows).toHaveLength(500);
-    expect(rows.map((r) => r.id)).not.toContain("n0");
-    expect(rows.map((r) => r.id)).not.toContain("n2");
-    expect(rows[0]?.id).toBe("n502");
-    expect(rows.map((r) => r.id)).toContain("n3");
+  it("keeps only the newest 500 rows of each person and of the shared group, FIFO", () => {
+    for (const [prefix, extra] of [["n", {}], ["a", { forPerson: "p_ana" }]] as const) {
+      for (let i = 0; i < 503; i++) insertNotificationLog(entry(`${prefix}${i}`, i, extra));
+    }
+    const rows = recentNotificationLog(2000);
+    expect(rows).toHaveLength(1000);
+    for (const prefix of ["n", "a"]) {
+      const ids = rows.map((r) => r.id).filter((id) => id.startsWith(prefix));
+      expect(ids).toHaveLength(500);
+      expect(ids).not.toContain(`${prefix}2`);
+      expect(ids[0]).toBe(`${prefix}502`);
+      expect(ids).toContain(`${prefix}3`);
+    }
+  });
+
+  it("keeps a person's notifications however many other people and rooms get", () => {
+    for (let i = 0; i < 20; i++) insertNotificationLog(entry(`ana${i}`, i, { forPerson: "p_ana" }));
+    const others = new DatabaseSync(join(DATA_DIR, "messages.db"));
+    const row = others.prepare("INSERT INTO notification_log(id, at, kind, bot_id, bot_name, thread_id, title, body, for_person) VALUES (?, ?, 'done', 'b', 'B', 't', '', '', ?)");
+    others.exec("BEGIN");
+    for (let i = 0; i < 10_000; i++) row.run(`other${i}`, 100 + i, i % 50 ? `p_${i % 50}` : null);
+    others.exec("COMMIT");
+    others.close();
+    for (let i = 0; i < 50; i++) insertNotificationLog(entry(`last${i}`, 20_000 + i, i ? { forPerson: `p_${i}` } : {}));
+    const read = recentNotificationLog(undefined, "p_ana");
+    expect(read.filter((r) => r.forPerson === "p_ana")).toHaveLength(20);
+    expect(read.filter((r) => r.forPerson !== undefined && r.forPerson !== "p_ana"), "nobody else's come out of the database").toEqual([]);
+  });
+
+  it("reads a person's own 500 and the shared 500, neither crowding out the other", () => {
+    for (let i = 0; i < 500; i++) insertNotificationLog(entry(`ana${i}`, i, { forPerson: "p_ana" }));
+    for (let i = 0; i < 500; i++) insertNotificationLog(entry(`room${i}`, 1000 + i));
+    const read = recentNotificationLog(undefined, "p_ana");
+    expect(read).toHaveLength(1000);
+    expect(read[0]?.id).toBe("room499");
+    expect(read.at(-1)?.id).toBe("ana0");
   });
 });
 
