@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { bundledSkillParts, loadBundledSkills, readBundledSkill, type BundledSkill } from "./skill-library.ts";
+import { buildSystemPrompt } from "./system-prompt.ts";
 
 const skills = loadBundledSkills(join(process.cwd(), "skills"));
 const parts = (over: Partial<Parameters<typeof bundledSkillParts>[0]> = {}) => bundledSkillParts({
@@ -12,7 +13,7 @@ const parts = (over: Partial<Parameters<typeof bundledSkillParts>[0]> = {}) => b
 
 describe("built-in skills loaded on demand", () => {
   it("sends an index with one line per skill and no body", () => {
-    const [index, injected] = parts();
+    const [index, , injected] = parts();
     expect(index!.id).toBe("bundled-skills");
     expect(index!.text).toContain("skill_read");
     expect(index!.text).toContain("- data-dashboards: Build fast, good-looking pages and data dashboards");
@@ -25,17 +26,32 @@ describe("built-in skills loaded on demand", () => {
     expect(parts({ texts: ["hi"] })[0]!.text).toBe(parts({ texts: ["deploy my website to netlify"] })[0]!.text);
   });
 
-  it("lists a skill that needs a capability only on a turn that has it", () => {
-    expect(parts()[0]!.text).not.toContain("- create-verification-skill:");
-    expect(parts({ capabilities: ["skillAuthoring"] })[0]!.text).toContain("- create-verification-skill:");
+  it("lists a skill that needs a capability apart, and only on a turn that has it", () => {
+    const [index, turn] = parts({ capabilities: ["skillAuthoring"] });
+    expect(index!.text).toBe(parts()[0]!.text);
+    expect(index!.text).not.toContain("- create-verification-skill:");
+    expect(turn!.id).toBe("turn-skills");
+    expect(turn!.text).toContain("skill_read");
+    expect(turn!.text).toContain("- create-verification-skill:");
+    expect(turn!.text).not.toContain("- data-dashboards:");
+    expect(parts()[1]!.text).toBe("");
+  });
+
+  it("keeps the stable half the same whether or not the turn has the capability", () => {
+    const held = buildSystemPrompt("You are Kiwi.", "", parts({ capabilities: ["skillAuthoring"] }));
+    const lacking = buildSystemPrompt("You are Kiwi.", "", parts());
+    expect(held.stable).toBe(lacking.stable);
+    expect(held.volatile).toContain("- create-verification-skill:");
+    expect(lacking.volatile).toBe("");
   });
 
   it.each([
     ["an engine without the agents tools", { agents: false }],
     ["a bot whose selection refuses skill_read", { toolScope: { deny: ["mcp:agents:skill_read"] } }],
   ])("keeps injecting the triggered body for %s", (_case, over) => {
-    const [index, injected] = parts(over);
+    const [index, turn, injected] = parts({ ...over, capabilities: ["skillAuthoring"] });
     expect(index!.text).toBe("");
+    expect(turn!.text).toBe("");
     expect(injected!.id).toBe("skill-instructions");
     expect(injected!.text).toContain("# Data dashboards and pages");
   });
