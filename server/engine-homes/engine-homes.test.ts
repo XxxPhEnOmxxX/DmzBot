@@ -64,6 +64,20 @@ describe("engine homes at run time", () => {
     expect(existsSync(join(dataDir, "engine-homes", ".migrated"))).toBe(true);
   });
 
+  it("tell a driver the environment its engine sees in this conversation, without making the home or moving a sign-in", () => {
+    const homes = new EngineHomes();
+    const env = { HOME: home, DSH_HOME: join(home, ".dsh"), PATH: "/usr/bin" };
+    expect(homes.within("t-bob", () => homes.envFor(env))).toBe(env);
+    homes.start(setup());
+    expect(homes.envFor(env)).toBe(env);
+    const bob = audienceHome(dataDir, "member:p_bob");
+    expect(homes.within("t-bob", () => homes.envFor(env))).toEqual({ HOME: bob, DSH_HOME: join(bob, ".dsh"), PATH: "/usr/bin" });
+    expect(homes.within("t-bob", () => homes.envFor(env))).toEqual(homes.within("t-bob", () => homes.forSpawn(env))!.env);
+    rmSync(bob, { recursive: true, force: true });
+    homes.within("t-bob", () => homes.envFor(env));
+    expect(existsSync(bob)).toBe(false);
+  });
+
   it("wrap every turn, keep-warm ping and warm summary in its conversation", async () => {
     const homes = new EngineHomes();
     homes.start(setup());

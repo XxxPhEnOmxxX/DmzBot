@@ -30,7 +30,7 @@ export interface KimiLogWait {
 }
 
 const DEFAULT_WAIT: KimiLogWait = { times: 40, ms: 50 };
-const none: KimiPromptTokensCheck = async () => null;
+const warnInServerLog = (reason: string) => console.warn(`[kimi] this turn's tokens were not measured: ${reason}`);
 
 async function plain(path: string, kind: "file" | "directory"): Promise<Stats | undefined> {
   const info = await lstat(path).catch(() => undefined);
@@ -140,9 +140,11 @@ export function sumKimiSteps(steps: readonly StepUsage[], last?: StepUsage): Kim
  * result and returns the tokens the main agent's turn and any subagent it ran used, or null when Kimi's log is not
  * there. It never throws, and only waits while the main agent's log exists but has not ended the turn yet.
  */
-export async function watchKimiPromptTokens(dataRoot: string, sessionId: string, wait: KimiLogWait = DEFAULT_WAIT): Promise<KimiPromptTokensCheck> {
+export async function watchKimiPromptTokens(dataRoot: string, sessionId: string, wait: KimiLogWait = DEFAULT_WAIT,
+  warn: (reason: string) => void = warnInServerLog): Promise<KimiPromptTokensCheck> {
+  const unmeasured = (reason: string): null => { warn(reason); return null; };
+  if (!NATIVE_SESSION_ID.test(sessionId)) return async () => unmeasured("the session id is not one Kimi writes");
   try {
-    if (!NATIVE_SESSION_ID.test(sessionId)) return none;
     const sessions = join(await realpath(dataRoot), "sessions");
     const session = await sessionDirectory(sessions, sessionId);
     const before = session ? await logSizes(session) : new Map<string, number>();
@@ -150,9 +152,9 @@ export async function watchKimiPromptTokens(dataRoot: string, sessionId: string,
       try {
         // A new session's folder and logs can first appear with its first prompt.
         const found = session ?? await sessionDirectory(sessions, sessionId);
-        if (!found) return null;
+        if (!found) return unmeasured("no session log under the engine's Kimi data folder");
         const mainLog = join(found, "agents", MAIN_AGENT, WIRE);
-        if (!await plain(mainLog, "file")) return null;
+        if (!await plain(mainLog, "file")) return unmeasured("no session log under the engine's Kimi data folder");
         const main: unknown[] = [];
         let offset = before.get(MAIN_AGENT) ?? 0, ended: { turnId: string | undefined } | null = null;
         for (let attempt = 0; attempt <= wait.times && !ended; attempt++) {
@@ -178,12 +180,12 @@ export async function watchKimiPromptTokens(dataRoot: string, sessionId: string,
             if (step) subagentSteps.push(step);
           }
         }
-        return sumKimiSteps([...turnSteps, ...subagentSteps], turnSteps.at(-1));
+        return sumKimiSteps([...turnSteps, ...subagentSteps], turnSteps.at(-1)) ?? unmeasured("the session log has no token usage for this turn");
       } catch {
-        return null;
+        return unmeasured("the session log could not be read");
       }
     };
   } catch {
-    return none;
+    return async () => unmeasured("no session log under the engine's Kimi data folder");
   }
 }
