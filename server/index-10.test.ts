@@ -10,7 +10,7 @@ useIndexServer();
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
 
-  it("mounts the verification skill into a real turn when its trigger appears", async () => {
+  it("lists the built-in skills in a real turn, without a body, and serves one to skill_read", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
@@ -22,8 +22,14 @@ describe("harness HTTP API", () => {
       })).status).toBe(202);
       const seen = await readJsonFileWhenReady<{ systemPrompt?: string }>(fakeClaudeDump, 15_000);
       const system = seen.systemPrompt ?? "";
-      expect(system).toContain('<dmzbot-skill id="create-verification-skill"');
-      expect(system).toContain("skill_manage");
+      expect(system).toContain("- create-verification-skill: Write one verification skill");
+      expect(system).not.toContain("<dmzbot-skill");
+      const preview = (await api("GET", `/api/bots/${bot.id}/system-prompt`)).body as { sections: Array<{ id: string; text: string }> };
+      expect(preview.sections.find((section) => section.id === "bundled-skills")?.text).toContain("- data-dashboards: ");
+      const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
+      const guide = await serverFetch(`/api/internal/skill-read?name=create-verification-skill`, { headers: { authorization: `Bearer ${token}` } });
+      expect(guide.status, await guide.clone().text()).toBe(200);
+      expect(((await guide.json()) as { text: string }).text).toContain("skill_manage");
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("DELETE", `/api/bots/${bot.id}`);
@@ -106,7 +112,7 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("mounts the data-dashboards skill, with the folder that holds its template, when the person asks for a dashboard", async () => {
+  it("serves the data-dashboards skill, with the folder that holds its template, when the bot asks for it", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
@@ -118,11 +124,16 @@ describe("harness HTTP API", () => {
       })).status).toBe(202);
       const seen = await readJsonFileWhenReady<{ systemPrompt?: string }>(fakeClaudeDump, 15_000);
       const system = seen.systemPrompt ?? "";
-      const root = /<dmzbot-skill id="data-dashboards" version="[^"]+" root="([^"]+)">/.exec(system)?.[1];
+      expect(system).toContain("- data-dashboards: ");
+      expect(system).not.toContain("<dmzbot-skill");
+      expect(system).not.toContain("# Data dashboards and pages");
+      const token = await mintTestCapability(BASE, bot.id, bot.threadId);
+      const guide = await serverFetch(`/api/internal/skill-read?name=data-dashboards`, { headers: { authorization: `Bearer ${token}` } });
+      const { text } = (await guide.json()) as { text: string };
+      const root = /This skill's folder \(root\): "([^"]+)"/.exec(text)?.[1];
       expect(root).toBeTruthy();
       expect(existsSync(join(root!, "dashboard.html"))).toBe(true);
-      expect(system).toContain("publish_page");
-      expect(system).not.toContain('<dmzbot-skill id="create-verification-skill"');
+      expect(text).toContain("publish_page");
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("DELETE", `/api/bots/${bot.id}`);
@@ -643,7 +654,7 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("mounts the verification skill only for the latest channel request", async () => {
+  it("lists the same built-in skills on every channel request", async () => {
     const bot = (await api("POST", "/api/bots", {
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
@@ -662,7 +673,9 @@ describe("harness HTTP API", () => {
       })).status).toBe(202);
       let seen = await readJsonFileWhenReady<{ systemPrompt?: string }>(fakeClaudeDump);
       let system = seen.systemPrompt ?? "";
-      expect(system).toContain('<dmzbot-skill id="create-verification-skill"');
+      const index = /Built-in skills\.[^\n]*\n(?:- [^\n]*(?:\n|$))+/.exec(system)?.[0];
+      expect(index).toContain("- create-verification-skill:");
+      expect(system).not.toContain("<dmzbot-skill");
       expect((await api("POST", `/api/groups/${room.id}/interrupt`, {})).status).toBe(200);
       await expect.poll(async () => {
         const state = (await api("GET", "/api/bots?messages=0")).body;
@@ -675,7 +688,8 @@ describe("harness HTTP API", () => {
       })).status).toBe(202);
       seen = await readJsonFileWhenReady<{ systemPrompt?: string }>(fakeClaudeDump);
       system = seen.systemPrompt ?? "";
-      expect(system).not.toContain('<dmzbot-skill id="create-verification-skill"');
+      expect(system).toContain(index!.trimEnd());
+      expect(system).not.toContain("<dmzbot-skill");
     } finally {
       if (room) {
         expect((await api("POST", `/api/groups/${room.id}/interrupt`, {})).status).toBe(200);

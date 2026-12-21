@@ -3105,3 +3105,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **2026-12-21-13 (loops):** ver o [grilling](../../.superpowers/sdd/2026-12-21-13-loops-de-agentes/grilling.md); sem teto de cadeia (Q407); janela de sala com delta e teto de 8 KB por mensagem e 48 KB por janela (Q412); a janela duplicada vira a correção 2026-12-21-17 (Q413).
 - **2026-12-21-14 (modelo por tipo de turno):** ver o [grilling](../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/grilling.md); próximo passo, spec e plano em arquivo.
 - **Q422 e Q423 ("Todas recomendações", 21/12):** a rotina disparada por webhook sai da 2026-12-21-13, que fica só com a janela de sala e passa de feature a ajuste, com plano curto.
+
+<a id="skill-read-na-21-08"></a>
+
+## 2026-12-21 — 2026-12-21-08: `skill_read` para carregar skills embutidas (Q398)
+
+- **Citação:** "Aprovo", em 21/12, à opção A da Q398, com o complemento abaixo.
+- **Impedimento:** o plano da Q397 mandava carregar o corpo pela ferramenta de skills, mas `skills_list` não devolve corpo (só nome, descrição e caminho) e só existe em turno com autoria de skills ligada; nove motores (`grok`, `openai-compat`, `minimax`, `mistral`, `cerebras`, `groq`, `greenference`, `modelgo`, `meta`) não têm ferramenta de arquivo para ler o caminho; e no Claude o `Read` fora da pasta de trabalho pede cartão no modo Ask.
+- **Efeito:**
+  - ferramenta nova só de leitura, `skill_read {name}`, no MCP agents, em todo turno com o agents, devolvendo o `SKILL.md` e a lista ou o conteúdo dos arquivos da pasta, com teto coerente com o `tool_result_read`;
+  - no Claude ela fica no conjunto não adiado (`agents-claude-defer.ts`), para carregar a skill sem `ToolSearch`;
+  - índice estável no lugar do corpo em todo motor com o agents; motor sem o agents e sem arquivo mantém o comportamento atual e fica registrado;
+  - continua ajuste.
