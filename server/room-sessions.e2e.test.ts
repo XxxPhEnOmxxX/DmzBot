@@ -427,3 +427,33 @@ it("sends the whole window again after Claude Code compacted the member's sessio
   expect(f.launches(editor.id).map((launch) => launch.resume)).toEqual([null]);
   // the fake compacts on every turn of a process after its first
 }, { FAKE_CLAUDE_HOOKS: "1", FAKE_CLAUDE_COMPACT: "1" }, false), hostTimeout(90_000));
+
+it("cuts a long line once it no longer starts the turn, and a member's session is not sent it again", () => fixture(async (f) => {
+  const editor = await f.bot("Editor");
+  const writer = await f.bot("Writer");
+  const bay = await f.room("Edit bay", [editor]);
+  const desk = await f.room("Writing desk", [writer]);
+  await f.roomSessions(false);
+  const long = `LONG_START ${"x".repeat(40_000)} LONG_END`;
+  const cutNote = /x\n\[Message cut: only its first part is shown; the whole message is \d+ bytes\.\]\nEditor: Read it\. BRAVO_9\n/;
+  f.replies(editor.id, "Read it. BRAVO_9");
+  await f.send(bay, `@Editor ${long}`);
+  f.replies(editor.id, "Sure. DELTA_9");
+  await f.send(bay, "@Editor And now? CHARLIE_9");
+  const [whole, after] = f.turns(editor.id);
+  // The line that started the turn goes whole; on the next turn the window carries its first 8 KB.
+  expect(f.text(whole)).toContain("LONG_END");
+  expect(f.text(after)).not.toContain("LONG_END");
+  expect(f.text(after)).toMatch(cutNote);
+  expect(Buffer.byteLength(f.text(after), "utf8")).toBeLessThan(9_000);
+
+  await f.roomSessions(true);
+  f.replies(writer.id, "Read it. BRAVO_10");
+  await f.send(desk, `@Writer ${long}`);
+  f.replies(writer.id, "Sure. DELTA_10");
+  await f.send(desk, "@Writer And now? CHARLIE_10");
+  const [held, next] = f.turns(writer.id);
+  expect(f.text(held)).toContain("LONG_END");
+  // The session holds the whole line: the delta neither restarts nor sends it again, cut or whole.
+  expect(f.text(next)).toBe(delta("Writer", digest("Writer", "Read it."), `${PERSON}: @Writer And now? CHARLIE_10`));
+}), hostTimeout(60_000));

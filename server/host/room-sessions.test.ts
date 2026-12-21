@@ -1217,6 +1217,51 @@ describe("room sessions: a line that changed after it was shown", () => {
   });
 });
 
+describe("room sessions: a window under its caps", () => {
+  it("does not send a long line again once it is cut, after a turn that was shown it whole", () => {
+    const r = room();
+    r.say("Start.");
+    r.run("editor", "S1");
+    r.say(`Read this: ${"x".repeat(40_000)}`);
+    const whole = r.run("editor", "S1");
+    expect(whole.result.mode).toBe("resume");
+    expect(whole.result.text).toContain("x".repeat(40_000));
+    r.say("And now?");
+    const next = r.dispatch("editor");
+    // The window cuts the long line from now on; the session already holds it whole.
+    expect(next.input.window.text).toContain("[Message cut:");
+    expect(next.result.mode).toBe("resume");
+    expect(r.body(next)).toBe(`${NOTE}\nOscar: And now?`);
+  });
+
+  it("keeps resuming when old lines leave the window by its byte cap, sending only what is new", () => {
+    const r = room();
+    for (let n = 0; n < 14; n++) r.say(`${n} ${"w".repeat(4_000)}`);
+    const first = r.run("editor", "S1");
+    expect(first.result.mode).toBe("start");
+    expect(r.body(first)).toMatch(/^\[\d+ earlier messages omitted\.\]\nOscar: /);
+    for (let n = 14; n < 17; n++) r.say(`${n} ${"w".repeat(4_000)}`);
+    const second = r.dispatch("editor");
+    expect(second.result.mode).toBe("resume");
+    expect(r.body(second).split("\n").map((line) => line.slice(0, 10))).toEqual([NOTE.slice(0, 10), "Oscar: 14 ", "Oscar: 15 ", "Oscar: 16 "]);
+    // A rebuild gets the capped window, omission line first.
+    expect(second.result.send.recoveryText).toContain("earlier messages omitted.]\nOscar: ");
+  });
+
+  it("keeps resuming after a turn started by a line too long for the window alone", () => {
+    const r = room();
+    for (let n = 0; n < 8; n++) r.say(`${n} ${"w".repeat(7_000)}`);
+    r.run("editor", "S1");
+    r.say(`Huge: ${"h".repeat(60_000)}`);
+    const huge = r.run("editor", "S1");
+    expect(huge.result.text).toContain("h".repeat(60_000));
+    r.say("Short follow-up.");
+    const next = r.dispatch("editor");
+    expect(next.result.mode).toBe("resume");
+    expect(r.body(next)).toBe(`${NOTE}\nOscar: Short follow-up.`);
+  });
+});
+
 describe("room sessions: the session a turn ended in", () => {
   it("does not trust a record when the driver announced another session after the provider had acted", () => {
     const r = room();
