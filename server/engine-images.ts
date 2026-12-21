@@ -64,7 +64,7 @@ export function createEngineImages(deps: EngineImagesDeps) {
     /** The "Pictures" system prompt part for a bot on `instance`; `agentsTools` is whether its turn mounts generate_image's server. */
     part(instance: { instanceId: string; driverKind: string } | null | undefined, bot: PromptBot, agentsTools: boolean): { id: string; label: string; text: string } {
       const engine = instance ? botEngineImageTool(deps.facts(instance), bot) : null;
-      const appTools = agentsTools && deps.appReady() && !bot.toolsOff?.includes("images");
+      const appTools = agentsTools && deps.appReady() && !bot.toolsOff?.includes("images") && allowsTool(bot.toolScope, { kind: "mcp", server: "agents", name: "generate_image" });
       return { id: "images", label: "Pictures", text: engineImagesPrompt({ appTools, engine }) };
     },
     /** Spread into a turn's input: the engine's own picture tools are off unless a person started it, the bot keeps

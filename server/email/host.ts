@@ -19,10 +19,13 @@ import { sendingProblem, type EmailService } from "./service.ts";
 import type { EmailAccount } from "./store.ts";
 import { EMAIL_TOOLS, emailError, emailText, emailToolCallProblem, isEmailRead, isEmailToolName, type EmailTool, type EmailToolResult } from "./tools.ts";
 import { serverTurnedOff } from "../drivers/agents-tool-groups.ts";
+import { canUseMcpServer } from "../../shared/tool-scope.ts";
 
 export const EMAIL_INTERNAL_MCP_PATH = "/api/internal/email/mcp";
 
 export interface EmailBot {
+  /** A selection that leaves out the Email server leaves out its guide and its tools. */
+  toolScope?: unknown;
   id: string;
   name: string;
   color?: string;
@@ -105,7 +108,7 @@ export function createEmailHost(deps: EmailHostDeps) {
   });
   const run = { listMailboxes, listMessages, readMessage, searchMessages, sendMessage, saveDraft, moveMessages, ...deps.run };
   const allowedHere = () => deps.appAllowed?.() ?? true;
-  const shown = (bot: EmailBot) => emailAllowedFor(bot) && !serverTurnedOff(bot.toolsOff, "email");
+  const shown = (bot: EmailBot) => emailAllowedFor(bot) && !serverTurnedOff(bot.toolsOff, "email") && canUseMcpServer(bot.toolScope, "email");
   const mounts = (bot: EmailBot, turn?: EmailTurn) => allowedHere() && shown(bot) && reach(bot.id, turn)?.service.mounted() === true;
 
   function account(service: EmailService, address: unknown): EmailAccount | EmailToolResult {
