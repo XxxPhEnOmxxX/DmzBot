@@ -49,3 +49,9 @@ export function summarize(rows: ReadonlyArray<{ score: CaseScore; costUsd?: numb
     inputTokens: rows.reduce((sum, row) => sum + (row.inputTokens ?? 0), 0),
   };
 }
+
+/** What a day's usage summary has spent. The ledger's input already holds the cached tokens. */
+export function usageSpent(usage: { total?: { costUsd?: number | null; input?: number }; totals?: { costUsd?: number | null; input?: number } }): { cost: number; input: number } {
+  const totals = usage.total ?? usage.totals ?? {};
+  return { cost: Number(totals.costUsd ?? 0), input: Number(totals.input ?? 0) };
+}
