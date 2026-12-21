@@ -167,10 +167,42 @@ describe("per-department people & coordination helpers", () => {
 
     const prompt = departmentDirectoryPrompt(engBot, [engBot, desBot], ["Engineering", "Design", "Sales"]);
     expect(prompt).toContain("People in your department (Engineering): Maya (Lead, Tech Lead).");
-    expect(prompt).toContain("- Design: people: Alex (Product Designer); bots: FigmaBot");
+    expect(prompt).toContain("\n- Design: 1 bot");
+    expect(prompt).not.toContain("FigmaBot");
+    expect(prompt).not.toContain("Alex");
     expect(prompt).not.toContain("Sales");
     expect(prompt).not.toContain("CrmBot");
     void salesBot;
+  });
+
+  it("keeps the own department whole and gives each other one a line: Chief, bot count and Lead", () => {
+    writeDepartmentMembers("Engineering", [{ name: "Maya", role: "Tech Lead", lead: true }, { name: "Dev" }]);
+    writeDepartmentMembers("Design", [{ name: "Alex", role: "Product Designer", lead: true }, { name: "Bea" }]);
+    writeDepartmentCoordination({ enabled: true, mode: "all" });
+    const self = fakeBot({ id: "e1", name: "CodeBot", section: "Engineering" });
+    const others = [
+      fakeBot({ id: "d1", name: "DesignChief", section: "Design", chiefOfStaff: true, title: "Head of Design" }),
+      fakeBot({ id: "d2", name: "FigmaBot", section: "Design", title: "Designer" }),
+      fakeBot({ id: "d3", name: "GoneBot", section: "Design", hidden: true }),
+    ];
+
+    const prompt = departmentDirectoryPrompt(self, [self, ...others], ["Engineering", "Design"]);
+    expect(prompt).toContain("People in your department (Engineering): Maya (Lead, Tech Lead), Dev.\n");
+    expect(prompt).toContain("list_bots");
+    expect(prompt).toContain("\n- Design: Chief DesignChief; 2 bots; Lead Alex\n");
+    for (const absent of ["FigmaBot", "Head of Design", "Designer", "Bea"]) expect(prompt).not.toContain(absent);
+  });
+
+  it("fits ten departments of 25 bots in under 1.5 KB", () => {
+    const sections = Array.from({ length: 10 }, (_, d) => `Department ${d + 1}`);
+    for (const section of sections) writeDepartmentMembers(section, [{ name: `Lead of ${section}`, lead: true }, { name: `Member of ${section}` }]);
+    writeDepartmentCoordination({ enabled: true, mode: "all" });
+    const bots = sections.flatMap((section, d) =>
+      Array.from({ length: 25 }, (_, b) => fakeBot({ id: `b${d}-${b}`, name: `Bot ${d + 1}-${b + 1}`, title: "Research Analyst", section, chiefOfStaff: b === 0 })));
+
+    const prompt = departmentDirectoryPrompt(bots[1]!, bots, sections);
+    expect(prompt).toContain("Department 10: Chief Bot 10-1; 25 bots; Lead Lead of Department 10");
+    expect(Buffer.byteLength(prompt, "utf8")).toBeLessThan(1536);
   });
 
   it("filters departmentMeta for restricted members", () => {
