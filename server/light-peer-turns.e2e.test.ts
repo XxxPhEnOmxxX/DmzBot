@@ -130,3 +130,26 @@ it("does the same at the light model's own limit, with no refusal kept", fixture
   f.plays({ [f.light]: { status: "rejected", rateLimitType: "seven_day_opus", resetsAt: Math.floor(Date.now() / 1000) + 3_600 } });
   expect(await fallsBack(f)).not.toHaveProperty("lightModelRefused");
 }), 120_000);
+
+it("does not repeat a turn that already answered when the light model's limit came, and holds that model", fixture(async (f) => {
+  await f.api(`/api/bots/${f.counter.id}`, { lightPeerTurns: true }, "PATCH");
+  await f.api("/api/instances/claude", { lightModel: f.light }, "PATCH");
+  f.plays({ [f.light]: { status: "rejected", rateLimitType: "seven_day_opus", resetsAt: Math.floor(Date.now() / 1000) + 3_600, said: "Half" } });
+  writeFileSync(join(f.session.info.dataDir, "room-plan.json"), JSON.stringify({
+    [f.writer.id]: { steps: [{ arguments: { bot_ids: [f.counter.id], message: "Which VAT rate applies?", consult: true } }], reply: "Sent", resumeReply: "Got it" },
+    [f.counter.id]: { reply: "Again" },
+  }));
+  await f.cli("send", "--bot", f.writer.id, "--task", f.writer.activeTaskId, "--text", "Ask Contador about VAT");
+  const consults = async () => (await f.tasks()).filter((task) => task.openedBy?.kind === "consult");
+  await expect.poll(async () => (await consults()).length, { timeout: 20_000 }).toBe(1);
+  const { threadId } = (await consults())[0];
+  const said = async () => (await f.messages(threadId)).filter((row) => row.role === "bot" && row.kind === "text" && row.from?.botId !== f.writer.id).map((row) => row.text);
+  await expect.poll(said, { timeout: 20_000 }).toEqual(["Half"]);
+  await f.cli("wait", "--bot", f.writer.id, "--task", f.writer.activeTaskId, "--timeout", "30");
+  f.plays({});
+  const next = await f.send({ message: "And for exports?", consult: true }, "0%");
+  expect(next.turn.model).toBe(f.own);
+  expect(next.turn.threadId).not.toBe(threadId);
+  expect(await said()).toEqual(["Half"]);
+  expect((await f.messages(threadId)).filter((row) => row.tool?.name?.includes("lighter model"))).toEqual([]);
+}), 120_000);

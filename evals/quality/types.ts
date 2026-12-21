@@ -9,6 +9,8 @@ export const checkSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("storeCalled"), tool: z.string() }),
   z.object({ kind: z.literal("storeNotCalled"), tool: z.string() }),
   z.object({ kind: z.literal("botSpoke"), bot: z.string() }),
+  /** The bot answered a teammate in its consult conversation, on the profile's light model. */
+  z.object({ kind: z.literal("consultThread"), bot: z.string() }),
   z.object({ kind: z.literal("fileIncludes"), path: z.string(), all: z.array(z.string()).min(1) }),
   /** The project's own test script exits clean, run with no rights beyond reading the project. */
   z.object({ kind: z.literal("scriptPasses"), path: z.string() }),
@@ -21,6 +23,8 @@ export const caseSchema = z.object({
   risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala"]),
   /** "bridge": the turn reaches the app's tools through find_tool / use_tool. */
   engine: z.literal("bridge").optional(),
+  /** The profile's light model is on for the bots it names (ADR 0018). */
+  lightPeers: z.literal(true).optional(),
   /** Turns the case is expected to take, for the cost forecast only. */
   expectedTurns: z.number().int().min(1),
   toolScope: z.object({ deny: z.array(z.string()) }).optional(),

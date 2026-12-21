@@ -280,6 +280,7 @@ describe("QuickModelFallback", () => {
       await settled();
       expect(sent).toHaveLength(1);
       expect(kinds()).toEqual(["turn.started", "item.completed", "runtime.error", "turn.completed"]);
+      expect(delivered[2]).toMatchObject({ event: { limit: "model" } });
       expect(route.onFallback).not.toHaveBeenCalled();
     });
 
