@@ -3199,7 +3199,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo (Q438):** o teto da Q412 na janela de sala, em todos os motores: 8 KB por mensagem e 48 KB por janela, cortando as mais antigas primeiro, com a mensagem que disparou o turno sempre inteira e a linha "N mensagens anteriores omitidas" quando houver corte.
 - **Arquivos:** um módulo novo e pequeno com a regra do teto; `server/host/room-transcript.ts` (monta a janela); `server/host/room-sessions.ts` só onde a janela cortada encontra o envio do que o membro não viu; os testes desses arquivos. `server/index.ts` não cresce.
 - **Decisão técnica:** o envio só do que o membro não viu, que já existe para o Claude, fica como está; a janela cortada não pode fazer a sessão do membro recomeçar do zero nem reenviar o que ele já tem.
-- **Q439:** `context.roomSessions` continua desligado por padrão nesta mudança; ligar por padrão decide-se depois da 2026-12-21-17, que corrige a janela duplicada no mesmo caminho.
+- **Q439:** `context.roomSessions` continua desligado por padrão nesta mudança; ligar por padrão decide-se depois da 2026-12-21-17, que corrige a janela duplicada no mesmo caminho. **Atualização (Q461, 21/12):** ligado por padrão, em [#plano-da-21-17](#plano-da-21-17).
 - **Validação:** TDD (mensagem acima de 8 KB, janela acima de 48 KB, mensagem do turno preservada, linha de omissão, sessão de sala não reinicia por causa do corte); e2e de sala com motor falso; medida de bytes antes e depois; depois do merge, comparação da 2026-12-21-15 com autorização própria.
 - **Efeitos externos:** nenhum; sem migração e sem dependência nova.
 
@@ -3214,3 +3214,19 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Condição (latência):** medir, com motor falso, a partida e os tokens do turno antes e depois. Se a latência piorar de forma relevante, a execução para e a alternativa volta ao usuário: ligar as sessões de sala por padrão (Q439), que tira a duplicação sem partida fria.
 - **Validação:** teste que falha antes; e2e de sala com motor falso; depois do merge, comparação pela referência de qualidade (2026-12-21-15) com autorização própria.
 - **Efeitos externos:** nenhum.
+- **Medida (21/12; 5 falas de cerca de 1 KB seguidas ao mesmo bot, uma rodada por cenário; CLI 2.1.354 contra um servidor falso local e motor falso do repositório; sem provider real):**
+
+  | | Antes | Só a correção do plano | `context.roomSessions` ligado |
+  | --- | --- | --- | --- |
+  | Partida nas falas 2 a 5 | quente | fria | quente |
+  | Primeira resposta, CLI contra servidor falso (média das falas 2 a 5) | 253 ms | 2.150 ms | 234 ms |
+  | Vezes que a fala 1 vai no 5º pedido | 5 | 1 | 1 |
+  | Texto de sala na sessão na 5ª fala (motor falso) | 23.405 B | 8.201 B | 6.789 B |
+  | Total enviado à API em 5 falas | 354.525 B | 317.965 B | 321.515 B |
+  | Parte que difere do pedido anterior, em 5 falas | 106.268 B | 96.491 B | 79.623 B |
+
+  A correção sozinha trocou toda partida quente por fria; pela condição acima, a execução parou e a escolha voltou ao usuário.
+- **Q461 (opção B), citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12.
+- **Decisão (Q461):** `context.roomSessions` passa a valer ligado por padrão, e quem administra pode desligar (`"roomSessions": false`). A Q439 passa de "desligado por padrão" a "ligado por padrão". O turno que continua efêmero (opção desligada, CLI sem retomada estrita ou sem o canal de hooks) não reaproveita o processo e parte frio.
+- **Trava antes do merge:** a comparação pela referência de qualidade com modelo real, com autorização própria do usuário.
+- **Arquivos a mais:** `server/room-context-settings.ts`, os testes de sala e do driver, `docs/verification/context-compaction.md` e um caso novo em `evals/quality` (`chefe-sala-seguida`: o mesmo bot em três falas seguidas na sala).
