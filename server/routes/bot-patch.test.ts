@@ -462,6 +462,23 @@ describe("PATCH /api/bots/:id toolsOff", () => {
   });
 });
 
+describe("PATCH /api/bots/:id lightPeerTurns", () => {
+  it("is off when absent, saves true and false, and refuses anything but a boolean", async () => {
+    const { store, bot, patch } = fixture();
+    expect(store.bot(bot.id)?.lightPeerTurns).toBeUndefined();
+    const saved = await patch(bot.id, { lightPeerTurns: true });
+    expect(saved.status).toBe(200);
+    expect(saved.body.bot.lightPeerTurns).toBe(true);
+    expect(store.bot(bot.id)?.lightPeerTurns).toBe(true);
+    const refused = await patch(bot.id, { lightPeerTurns: "sim" });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe("lightPeerTurns must be true or false");
+    expect(store.bot(bot.id)?.lightPeerTurns).toBe(true);
+    expect((await patch(bot.id, { lightPeerTurns: false })).status).toBe(200);
+    expect(store.bot(bot.id)?.lightPeerTurns).toBe(false);
+  });
+});
+
 describe("PATCH /api/bots/:id voicePlaybackRate", () => {
   it("saves a supported per-bot speed, rejects unsupported speeds, and clears back to workspace", async () => {
     const { store, bot, patch } = fixture();

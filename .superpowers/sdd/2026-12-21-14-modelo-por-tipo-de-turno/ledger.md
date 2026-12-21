@@ -1,0 +1,15 @@
+# Ledger 2026-12-21-14, modelo leve para consulta e aviso entre bots
+
+[Spec](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-21-modelo-leve-entre-bots.md) · [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-21-modelo-leve-entre-bots.md) · [ADR 0018](../../../docs/architecture/decisions/0018-modelo-leve-por-instancia.md) · [grilling](grilling.md)
+
+Branch: `dev/2026-12-21-14-modelo-por-tipo-de-turno` · PR: nenhum · CI: nenhum
+
+## Estado
+
+Escopo (Q448): T1–T7, T10 e T11; T8 e T9 (telas) saíram para a 2026-12-21-22. Executora `exec-leve`, orquestrada pelo CHEFE.
+
+## Tarefas
+
+| Tarefa | Commit | Teste que falhou primeiro |
+| --- | --- | --- |
+| T1 | (este) | `server/routes/bot-patch.test.ts` › `PATCH /api/bots/:id lightPeerTurns`: `expected undefined to be true` |

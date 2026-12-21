@@ -260,7 +260,7 @@ export interface ThreadOpener {
   botId: string;
   name: string;
   delegationId?: string;
-  at: number; burstId?: string; /** The opener's conversation this was opened from; "work" closes once its result is back. */ threadId?: string; kind?: "pair" | "work"; /** start_thread: the conversation it was opened from. */ parentThreadId?: string;
+  at: number; burstId?: string; /** The opener's conversation this was opened from; "work" closes once its result is back. */ threadId?: string; kind?: "pair" | "work" | "consult"; /** start_thread: the conversation it was opened from. */ parentThreadId?: string;
 }
 
 export type RoomThreadOwner = import("../../shared/room-threads").RoomThreadOwner;
@@ -316,7 +316,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastI
   approvalMode?: ApprovalMode;
   alwaysAllow?: string[];
   speakReplies?: boolean;
-  replyStyle?: import("../../shared/wire").WireBot["replyStyle"];
+  replyStyle?: import("../../shared/wire").WireBot["replyStyle"]; lightPeerTurns?: boolean;
   voice?: string; liveVoice?: string; // liveVoice: the bot's own Live call voice; "" or absent: the app's
   voiceNotes?: boolean; xResearch?: boolean; teamFilesEdit?: boolean; toolsOff?: import("../../shared/tool-groups").ToolGroup[]; voiceNoteEveryReply?: boolean | null; // null or absent: follows the Voice setting
   memoryEnabled?: boolean;
