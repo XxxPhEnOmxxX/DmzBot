@@ -50,9 +50,18 @@ export interface CheckResult { kind: string; pass: boolean; detail: string }
 
 export interface Tokens { fresh: number; written: number; read: number; output: number }
 
+export interface LogEntry {
+  bot: string;
+  thread: string;
+  tool?: string;
+  text?: string;
+}
+
 export interface RunResult {
   passed: boolean;
   checks: CheckResult[];
+  /** The bots' lines and tool calls in each thread, with who made them. */
+  log?: LogEntry[];
   /** Tool names in the order they started. */
   tools: string[];
   /** AI steps the engine reported. */

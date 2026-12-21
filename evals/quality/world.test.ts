@@ -98,6 +98,7 @@ describe("a quality case, offline", () => {
     expect(result.error).toBeUndefined();
     expect(result.checks.filter((check) => !check.pass)).toEqual([]);
     expect(result.turns).toBeGreaterThanOrEqual(3);
+    expect(result.log).toContainEqual({ bot: "contador", thread: "room", text: expect.stringContaining("48.200") });
   }, 120_000);
 
   it("answers an approval card as the person, and refuses the tool the selection denies", async () => {

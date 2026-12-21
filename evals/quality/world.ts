@@ -12,9 +12,9 @@ import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "../live/j
 import { spawnLiveServer, type LiveServerSession } from "../live/live-server.ts";
 import type { LiveInstance } from "../live/types.ts";
 import { evaluateChecks } from "./checks.ts";
-import { rowMetrics, spentUsd, toolNames, usageRows, type Row } from "./metrics.ts";
+import { authored, rowMetrics, spentUsd, toolNames, usageRows, type Row } from "./metrics.ts";
 import { PROFILES, type Profile } from "./profiles.ts";
-import type { CaseDef, QualityConfig, RunResult } from "./types.ts";
+import type { CaseDef, LogEntry, QualityConfig, RunResult } from "./types.ts";
 
 export interface RunCaseOptions {
   instance: LiveInstance;
@@ -35,7 +35,7 @@ function withBridge(instance: LiveInstance): LiveInstance {
   return { ...instance, environment: { ...instance.environment, ENABLE_TOOL_SEARCH: "false" } };
 }
 
-interface Message { role: string; kind?: string; text?: string; tool?: { name?: string }; card?: { requestId?: string; answered?: unknown; dismissed?: unknown } }
+interface Message { role: string; kind?: string; text?: string; from?: { botId?: string }; tool?: { name?: string }; card?: { requestId?: string; answered?: unknown; dismissed?: unknown } }
 
 class World {
   readonly ids: Record<string, string> = {};
@@ -223,9 +223,12 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
 
     const replies: Record<string, string> = {};
     let failed: string | undefined;
+    const log: LogEntry[] = [];
+    const keys = Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [id, key]));
     for (const [key, threadId] of Object.entries(world.threads)) {
       const messages = (await world.messages(threadId)).slice(baseline[key] ?? 0);
       replies[key] = world.replies(messages);
+      log.push(...authored(key, messages, keys));
       failed ??= world.failure(messages);
     }
     // A turn the product could not run is not an answer the bot chose.
@@ -245,6 +248,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     const result: RunResult = {
       passed: error === undefined && checks.every((check) => check.pass),
       checks,
+      log,
       tools,
       ...rowMetrics(rows),
       latencyMs,

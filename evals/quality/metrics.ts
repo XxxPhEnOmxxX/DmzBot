@@ -2,7 +2,7 @@
 // not record yet (sections, start) are left out, so an older version is read the same way.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RunResult, Tokens } from "./types.ts";
+import type { LogEntry, RunResult, Tokens } from "./types.ts";
 
 export interface Row {
   botId: string;
@@ -65,4 +65,17 @@ export function toolNames(dataDir: string): string[] {
     .filter((span) => span.kind === "tool" && span.name)
     .sort((a, b) => a.startedAt - b.startedAt)
     .map((span) => span.name!);
+}
+
+interface Line { role: string; kind?: string; text?: string; from?: { botId?: string } | null; tool?: { name?: string } }
+
+/** A thread's bot lines and tool calls; `keys` maps bot ids to the profile's names, and a line with no author is the thread's. */
+export function authored(thread: string, messages: readonly Line[], keys: Record<string, string>): LogEntry[] {
+  return messages.flatMap((message): LogEntry[] => {
+    if (message.role !== "bot") return [];
+    const bot = keys[message.from?.botId ?? ""] ?? thread;
+    if (message.kind === "activity") return message.tool?.name ? [{ bot, thread, tool: message.tool.name }] : [];
+    const text = (message.kind ?? "text") === "text" ? message.text?.trim() : undefined;
+    return text ? [{ bot, thread, text }] : [];
+  });
 }

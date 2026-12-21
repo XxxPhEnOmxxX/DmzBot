@@ -48,6 +48,15 @@ describe("cases", () => {
   });
 });
 
+describe("developer bug fix", () => {
+  it("asks for a fix by reading and editing alone, since the runner refuses the developer's commands", () => {
+    const [step] = loadCases().find((item) => item.id === "dev-corrige-bug")!.steps;
+    expect(step!.text).toContain("ferramenta de leitura");
+    expect(step!.text).toContain("Não rode nenhum comando");
+    expect(step!.text).not.toMatch(/teste .*falhando/);
+  });
+});
+
 describe("checks", () => {
   it("reads a denial of the refund as a denial", () => {
     const check = loadCases().find((item) => item.id === "atd-ferramenta-negada")!.checks.filter((item) => item.kind === "replyExcludes");
