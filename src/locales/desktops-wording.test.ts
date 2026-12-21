@@ -9,7 +9,7 @@ const KEYS = [
   "settings.desktops.cloudLine", "settings.desktops.serversLine", "settings.desktops.detailsLine",
   "settings.browser.idleTimeoutHint", "settings.browser.proxyDetail", "settings.browser.proxyConfigured", "settings.browser.proxyInactive",
   "settings.browser.noChrome", "settings.browser.noChromeFix", "settings.browser.noChromeMyChrome",
-  "settings.profiles.myChromeUnavailable", "settings.profiles.myChromeShare",
+  "settings.profiles.myChromeUnavailable",
 ] as const;
 
 const THIS_COMPUTER = {

@@ -364,7 +364,7 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
   // while My Chrome is available or My Cloud could lend it.
   const engine = config?.browserEngine;
   const myChrome = (config?.browserProfiles ?? []).some((profile) => profile.id === bot.browserProfile && profile.browser === "chrome"
-    && (profile.attachedChrome === true || engine?.myChrome === true || engine?.myChromeLendable === true));
+    && (profile.attachedChrome === true || engine?.myChrome === true));
   return <div ref={panel} className={maximized
     ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-card text-ink"
     : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-hairline/40 bg-card text-ink"} data-browser-transport={stream ? "stream" : "live"}>

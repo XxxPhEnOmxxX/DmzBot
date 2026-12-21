@@ -247,13 +247,8 @@ export interface BrowserEngineSummary {
   noChrome?: true;
   installing?: boolean;
   installError?: string;
-  /** Whether a browser profile can use "My Chrome", the person's own running
-   * Chrome: only where the bots run on their computer (the desktop app). */
+  /** Whether the installation's configuration sets a Chrome that a "My Chrome" profile can use. */
   myChrome?: boolean;
-  /** On My Cloud, the computer that lends its Chrome. */
-  myChromeOn?: { name: string; device: "PC" | "Mac" | "computer"; online: boolean };
-  /** On My Cloud with no computer lending Chrome: it can be lent from the desktop app. */
-  myChromeLendable?: true;
   /** browserEngine.engine: "chrome" when the bots' browsers run on DmzBot's own Chrome driver. */
   engine?: "agent-browser" | "chrome";
   /** browserEngine.cloudDisplay is on and this server can run it: the panel shows the browser's window as a remote

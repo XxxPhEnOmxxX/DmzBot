@@ -418,10 +418,10 @@ describe("AccessSection Record browser steps", () => {
     expect(derived.patch).toHaveBeenCalledWith({ recordBrowserSteps: true });
   });
 
-  it("says the screenshots show the person's own Chrome when the bot uses it", () => {
+  it("says the screenshots show the installation's Chrome when the bot uses it", () => {
     fixture.config = { browserEngine: { myChrome: true }, browserProfiles: [{ id: "mine", browser: "chrome" }] } as unknown as Partial<ConfigStatus>;
-    expect(render(makeBot({ recordBrowserSteps: true, browserProfile: "mine" }), browserOn())).toContain("This bot uses your own Chrome, so the screenshots show your Chrome.");
-    expect(render(makeBot({ recordBrowserSteps: true }), browserOn())).not.toContain("your own Chrome");
+    expect(render(makeBot({ recordBrowserSteps: true, browserProfile: "mine" }), browserOn())).toContain("This bot uses the Chrome this installation can reach, so the screenshots show that Chrome.");
+    expect(render(makeBot({ recordBrowserSteps: true }), browserOn())).not.toContain("the Chrome this installation can reach");
   });
 });
 
