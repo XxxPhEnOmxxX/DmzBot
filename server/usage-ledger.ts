@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { TraceParent, TraceStatus, TraceUsageStatus } from "../shared/usage-trace.ts";
 import type { ResolvedSender } from "../shared/wire.ts";
 import type { CostSource } from "./model-prices.ts";
+import type { EngineStartKind } from "./perf/engine-start.ts";
 import { billableFor, type PriceList } from "./prices.ts";
 import type { RequestAuth } from "./request-auth.ts";
 
@@ -33,6 +34,13 @@ export interface UsageRow {
   output: number;
   cachedInput?: number;
   promptBytes?: { stable: number; volatile: number };
+  /** Each system prompt section's bytes and digest, never its text; they add up to `promptBytes`. */
+  sections?: Record<string, [bytes: number, digest8: string]>;
+  effort?: string;
+  /** How the engine started and how long the first token took, copied from the turn's performance timing. */
+  start?: { how?: EngineStartKind; firstTokenMs?: number; sendToFirstTokenMs?: number };
+  /** Built-in skills whose bodies the prompt carried. */
+  skills?: string[];
   costUsd: number | null;
   costSource?: CostSource;
   /** Whether this turn ran under a flat subscription or metered billing when booked. */
