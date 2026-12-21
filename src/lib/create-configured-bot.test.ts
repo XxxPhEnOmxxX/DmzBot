@@ -17,19 +17,13 @@ describe("configured bot creation", () => {
     const bodies: unknown[] = [];
     const request = vi.fn(async (path: string, init?: RequestInit) => {
       events.push(`${init?.method} ${path}`);
+      if (init?.method === "PATCH" && events.filter((event) => event.startsWith("PATCH")).length === fail) throw new Error("Grant rejected");
       const body = JSON.parse(String(init?.body ?? "{}"));
       bodies.push(body);
       if (init?.method === "PATCH") bot = { ...bot, ...body };
       return { bot };
     }) as unknown as typeof api;
-    let grants = 0;
-    const approvals = { setMode: vi.fn(async (_id: string, grant: string, options?: { threadId?: string }) => {
-      events.push(`grant ${options?.threadId ?? "bot"}`);
-      if (++grants === fail) throw new Error("Grant rejected");
-      bot = { ...bot, approvalMode: grant } as Bot;
-      return bot;
-    }) };
-    return { draft, events, bodies, request, approvals };
+    return { draft, events, bodies, request };
   }
 
   it.each([
@@ -48,7 +42,7 @@ describe("configured bot creation", () => {
       f.draft.choosePreset({ id: "starter", notes: [], skills: [] });
       const toolScope = { deny: ["mcp:mail:send"] };
       f.draft.patch({ section: "Sales", toolScope, modelSelection: { instanceId: "claude", model: "sonnet" } });
-      await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+      await createConfiguredBot(f.draft, f.request, persistBotUpdate);
       expect(f.events[0]).toBe("POST /api/bots");
       expect(f.bodies[0]).toMatchObject({ modelSelection: { instanceId: "claude", model: "sonnet" }, requireAvailableModel: true });
       if (allowed) {
@@ -69,13 +63,13 @@ describe("configured bot creation", () => {
     health(1);
     const f = fixture("ask");
     f.draft.patch({ avatarId, avatarCrop: "mascot" });
-    await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+    await createConfiguredBot(f.draft, f.request, persistBotUpdate);
     expect(f.bodies[0]).toMatchObject({ settings: { avatarId } });
     resetIpeConnection();
     health();
     const older = fixture("ask");
     older.draft.patch({ avatarId, avatarCrop: "mascot" });
-    await createConfiguredBot(older.draft, older.request, persistBotUpdate, older.approvals);
+    await createConfiguredBot(older.draft, older.request, persistBotUpdate);
     expect(JSON.stringify(older.bodies)).not.toContain("avatarId");
   });
 
@@ -92,24 +86,24 @@ describe("configured bot creation", () => {
 
   it("sets the chosen audience in the first creation request", async () => {
     const f = fixture("ask");
-    await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals, "admins");
+    await createConfiguredBot(f.draft, f.request, persistBotUpdate, "admins");
     expect(f.events[0]).toBe("POST /api/bots");
     expect(f.bodies[0]).toMatchObject({ visibility: "admins", useDefaults: false });
   });
 
   it("names who a new team bot reports to in the creation request, and nobody anywhere else", async () => {
     const team = fixture("ask");
-    await createConfiguredBot(team.draft, team.request, persistBotUpdate, team.approvals, undefined, "bob@acme.test");
+    await createConfiguredBot(team.draft, team.request, persistBotUpdate, undefined, "bob@acme.test");
     expect(team.bodies[0]).toMatchObject({ reportsTo: "bob@acme.test" });
     const solo = fixture("ask");
-    await createConfiguredBot(solo.draft, solo.request, persistBotUpdate, solo.approvals);
+    await createConfiguredBot(solo.draft, solo.request, persistBotUpdate);
     expect(solo.bodies[0]).not.toHaveProperty("reportsTo");
   });
 
   it("applies tool restrictions atomically before a new bot is published", async () => {
     const f = fixture("ask");
     f.draft.patch({ toolScope: { allow: [], deny: ["mcp:mail:send"] } });
-    await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+    await createConfiguredBot(f.draft, f.request, persistBotUpdate);
     expect(f.bodies[0]).toMatchObject({ settings: { toolScope: { allow: [], deny: ["mcp:mail:send"] } } });
     expect(f.bodies[1]).not.toHaveProperty("toolScope");
   });
@@ -118,7 +112,7 @@ describe("configured bot creation", () => {
     const selection = { instanceId: "claude", model: "sonnet", effort: "high" as const };
     const f = fixture("ask", 0, selection);
     f.draft.setModel({ instanceId: selection.instanceId, model: selection.model });
-    const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+    const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate);
     expect(f.bodies[0]).toMatchObject({ modelSelection: { instanceId: "claude", model: "sonnet" }, requireAvailableModel: true });
     expect(f.bodies[1]).not.toHaveProperty("modelSelection");
     expect(result.bot.modelSelection).toEqual(selection);
@@ -127,29 +121,26 @@ describe("configured bot creation", () => {
   it("asks for no AI when none is set up, so the server makes the bot without one", async () => {
     const f = fixture("ask");
     f.draft.setModel({ instanceId: "", model: "" });
-    await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+    await createConfiguredBot(f.draft, f.request, persistBotUpdate);
     expect(f.bodies[0]).not.toHaveProperty("modelSelection");
     expect(f.bodies[0]).not.toHaveProperty("requireAvailableModel");
     expect(f.events).not.toContain("DELETE /api/bots/created");
   });
 
-  for (const mode of ["ask", "auto", "full", "custom"] as const) {
+  for (const mode of ["ask", "auto"] as const) {
     it(`commits ${mode} settings without reapplying the template`, async () => {
       const f = fixture(mode);
-      const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+      const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate);
       expect(f.bodies[0]).toMatchObject({ useDefaults: false, name: "Fixture" });
       expect(result.bot).toMatchObject({ approvalMode: mode, notifications: false });
       expect(result.warnings).toEqual([]);
-      expect(f.events.filter(event => event.startsWith("grant"))).toEqual(
-        mode === "full" || mode === "custom" ? ["grant bot", "grant initial"] : [],
-      );
       expect(f.events).not.toContain("DELETE /api/bots/created");
     });
   }
 
-  it("applies Full to the bot and its first thread over the API when there is no desktop bridge", async () => {
+  it("applies Full to the bot and its first thread over the API", async () => {
     const f = fixture("full");
-    const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined);
+    const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate);
     expect(result.bot).toMatchObject({ approvalMode: "full" });
     expect(f.events).toEqual(["POST /api/bots", "PATCH /api/bots/created", "PATCH /api/bots/created/tasks/initial"]);
     expect(f.bodies[1]).toMatchObject({ approvalMode: "full" });
@@ -157,26 +148,25 @@ describe("configured bot creation", () => {
     for (const body of f.bodies) expect(body).not.toHaveProperty("confirmFullAccess");
   });
 
-  it("still refuses Custom without the desktop bridge and removes the half-made bot", async () => {
+  it("refuses Custom without bots.trust and removes the half-made bot", async () => {
     const f = fixture("custom");
-    await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("server administrator");
+    await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate)).rejects.toThrow("server administrator");
     expect(f.events).toEqual(["POST /api/bots", "DELETE /api/bots/created"]);
   });
 
   for (const fail of [1, 2]) {
-    it(`rolls back when native grant ${fail} fails`, async () => {
+    it(`rolls back when approval save ${fail} fails`, async () => {
       const f = fixture("full", fail);
-      await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals)).rejects.toThrow("Grant rejected");
+      await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate)).rejects.toThrow("Grant rejected");
       expect(f.events.at(-1)).toBe("DELETE /api/bots/created");
     });
   }
 
-  it("does not grant the initial thread when the native bot grant returns the wrong mode", async () => {
+  it("does not set the initial thread when the bot save returns the wrong mode", async () => {
     const f = fixture("full");
-    f.approvals.setMode.mockImplementation(async () => ({ ...f.draft.bot, id: "created", threadId: "initial", approvalMode: "ask" }));
-    await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals)).rejects.toThrow("was not granted");
-    expect(f.approvals.setMode).toHaveBeenCalledTimes(1);
-    expect(f.events.at(-1)).toBe("DELETE /api/bots/created");
+    const update = vi.fn(async () => ({ ...f.draft.bot, id: "created", threadId: "initial", approvalMode: "ask" }) as Bot);
+    await expect(createConfiguredBot(f.draft, f.request, update)).rejects.toThrow("was not granted");
+    expect(f.events).toEqual(["POST /api/bots", "DELETE /api/bots/created"]);
   });
 
   describe("a template with memory, skills and a routine", () => {
@@ -211,7 +201,7 @@ describe("configured bot creation", () => {
 
     it("sends each file once, each kind in its own order, the kinds side by side", async () => {
       const f = templated();
-      const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined);
+      const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate);
       expect(result.warnings).toEqual([]);
       expect(f.events.slice(0, 2)).toEqual(["POST /api/bots", "PATCH /api/bots/created"]);
       expect(f.events.at(-1)).toBe("PATCH /api/routines/routine-1");
@@ -225,7 +215,7 @@ describe("configured bot creation", () => {
 
     it("removes the routine and the bot when a skill is refused, after every other request has answered", async () => {
       const f = templated(setup[2]);
-      await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("Refused");
+      await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate)).rejects.toThrow("Refused");
       expect(f.events.slice(-2)).toEqual(["DELETE /api/routines/routine-1", "DELETE /api/bots/created"]);
       expect(f.events).not.toContain(setup[3]);
       expect(f.events).toContain(setup[1]);
@@ -234,7 +224,7 @@ describe("configured bot creation", () => {
 
     it("removes the bot when a memory file is refused", async () => {
       const f = templated(setup[0]);
-      await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined)).rejects.toThrow("Refused");
+      await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate)).rejects.toThrow("Refused");
       expect(f.events.slice(-2)).toEqual(["DELETE /api/routines/routine-1", "DELETE /api/bots/created"]);
       expect(f.events).not.toContain(setup[1]);
     });

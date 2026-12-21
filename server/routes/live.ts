@@ -1,4 +1,4 @@
-// The provider key is never read or written here; without one a start answers 409 `needsKey`. A phone can never send device-revoked.
+// The provider key is never read or written here; without one a start answers 409 `needsKey`.
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import type { RequestAuth } from "../request-auth.ts";
@@ -12,7 +12,7 @@ import { RELAY_POLL_MS } from "../live-fish.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface LiveRouteDeps {
-  calls: Pick<LiveCallController, "start" | "end" | "current" | "deviceRevoked"> & Partial<Pick<LiveCallController, "codexRefusal" | "anothersSession">>;
+  calls: Pick<LiveCallController, "start" | "end" | "current"> & Partial<Pick<LiveCallController, "codexRefusal" | "anothersSession">>;
   /** Why this person may not start a call here: the bot, the conversation or the spend cap; null when they may. */
   refusal?(auth: RequestAuth, botId: string, threadId: string): { status: number; body: unknown } | null;
   resolveTarget(botId: string, threadId: string | undefined): { botId: string; botName: string; threadId: string } | null;
@@ -75,15 +75,6 @@ const settingsBody = z.object({
   historyTotalChars: z.number().int().min(500).max(60_000).optional(),
 }).strict();
 
-const DEVICE_ID = /^[\w-]{1,128}$/;
-
-/** The companion sends its own id for the phone that authenticated, never one the phone chose. */
-function companionDevice(req: IncomingMessage): string | undefined {
-  if (req.headers["x-dmzbot-companion"] !== "1") return undefined;
-  const device = req.headers["x-dmzbot-companion-device"];
-  return typeof device === "string" && DEVICE_ID.test(device) ? device : undefined;
-}
-
 async function bodyOf(req: IncomingMessage, readBody: RouteContext["readBody"]): Promise<unknown> {
   try {
     return await readBody(req);
@@ -108,8 +99,7 @@ export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
       const refused = deps.refusal?.(auth, target.botId, target.threadId);
       if (refused) return json(res, refused.status, refused.body);
       try {
-        const device = companionDevice(req);
-        const started = await deps.calls.start({ auth, ...(device ? { device } : {}), ...target, client: parsed.data.client, ...(parsed.data.sdp ? { sdp: parsed.data.sdp } : {}),
+        const started = await deps.calls.start({ auth, ...target, client: parsed.data.client, ...(parsed.data.sdp ? { sdp: parsed.data.sdp } : {}),
           ...(parsed.data.relays ? { relays: parsed.data.relays } : {}), ...(parsed.data.verbatim ? { verbatim: true } : {}) });
         return json(res, 201, { call: started.call, transport: started.fish ?? started.gemini ?? started.elevenlabs ?? { type: "webrtc", sdp: started.sdp } });
       } catch (error) {
@@ -137,13 +127,6 @@ export function createLiveRoutes(deps: LiveRouteDeps): RouteHandler {
       if (!relay || deps.calls.anothersSession?.(parsed.data.sessionId, auth)) return json(res, 404, { error: "That call is not running." });
       if (parsed.data.events?.length) relay.receive(parsed.data.events, parsed.data.from);
       return json(res, 200, await relay.poll(parsed.data.wait && !parsed.data.events?.length ? RELAY_POLL_MS : 0));
-    }
-
-    if (method === "POST" && path === "/api/live/device-revoked") {
-      if (req.headers["x-dmzbot-companion"] !== "1") return json(res, 403, { error: "Only the phone companion can report an unpaired phone." });
-      const device = companionDevice(req);
-      if (!device) return json(res, 400, { error: "The unpaired phone was not named." });
-      return json(res, 200, { call: deps.calls.deviceRevoked(device) });
     }
 
     if (method === "PATCH" && path === "/api/live/settings") {

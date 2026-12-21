@@ -82,7 +82,7 @@ const FILES = [
 const DEBT: Record<string, number> = {
   "src/components/AboutMeSettings.tsx": 2,
   "src/components/ActivitySection.tsx": 4,
-  "src/components/BrowserProfilesManager.tsx": 10,
+  "src/components/BrowserProfilesManager.tsx": 7,
   "src/components/EnginesSettings.tsx": 14,
   "src/components/HostedDesktopsSection.tsx": 5,
   "src/components/NewBotDialog.tsx": 8,

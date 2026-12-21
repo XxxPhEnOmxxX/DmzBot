@@ -266,8 +266,8 @@ describe("bot draft dialog", () => {
     expect(dialog.html, "the older Who can see it is not asked beside it").not.toContain("Who can see it");
     dialog.nodes.filter(node => node.type === "button").at(-1)!.props.onClick!();
     await vi.waitFor(() => expect(fixture.create).toHaveBeenCalledOnce());
-    expect(fixture.create.mock.calls[0]![4], "the server's own default decides: private").toBeUndefined();
-    expect(fixture.create.mock.calls[0]![5]).toBe("ada@acme.test");
+    expect(fixture.create.mock.calls[0]![3], "the server's own default decides: private").toBeUndefined();
+    expect(fixture.create.mock.calls[0]![4]).toBe("ada@acme.test");
   });
 
   it("anywhere but a team's Cloud, leaves the new bot selected as it always was", async () => {

@@ -31,7 +31,7 @@ import {
   type AppConfig,
 } from "../config.ts";
 import type { InstanceConfigMap, ModelSelection } from "../contracts.ts";
-import { fromPairedDevice, may, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { parseConfigPatchForPerson } from "../decider/config-errors.ts";
 import { configPatchPermissions } from "../config-permissions.ts";
 import { permissionRefusal } from "../identity/trust-fields.ts";
@@ -40,7 +40,7 @@ import { DECIDER_KEY_ERROR, deciderIncludedHere, deciderPatchKey, deciderSavePat
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { forgetKey } from "../key-rejections.ts";
 import type { ComputerIdleTimer } from "../computer-idle.ts";
-import { isPhoneKeyPatch, PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
+import { PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
 import { parseSkillMd } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -114,16 +114,6 @@ export interface ConfigRouteDeps {
   postiz?: Pick<Postiz, "configCheck" | "configSaved">;
 }
 
-/** True when `body` is exactly `{ profile: { avatarUrl: string } }`: the owner's own photo, the one setting besides keys a paired phone may change. */
-function isPhoneProfilePhotoPatch(body: unknown): boolean {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
-  const keys = Object.keys(body);
-  if (keys.length !== 1 || keys[0] !== "profile") return false;
-  const profile = (body as { profile: unknown }).profile;
-  return typeof profile === "object" && profile !== null && !Array.isArray(profile)
-    && Object.keys(profile).length === 1 && typeof (profile as { avatarUrl?: unknown }).avatarUrl === "string";
-}
-
 /** The label that lists only this installation's VPS computers, or null when its ID can't be read. */
 function vpsEnvironmentFilter(): string | null {
   try { return `label=${vps.VPS_ENVIRONMENT_LABEL}=${vps.vpsEnvironmentId()}`; } catch { return null; }
@@ -146,10 +136,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
     }
     if ((method === "PUT" || method === "PATCH") && path === "/api/config") {
       const body = await readBody(req);
-      const pairedDevice = fromPairedDevice(req, auth);
-      if (pairedDevice && !isPhoneKeyPatch(body) && !isPhoneProfilePhotoPatch(body)) {
-        return json(res, 403, { error: "From a phone, only API keys and your profile photo can be changed. Change other settings on your computer." });
-      }
       const patch = parseConfigPatchForPerson(body);
       // Server mode: each area the change touches takes its permission, and one missing refuses the whole change, before anything is saved.
       if (auth.kind === "turn" || (auth.kind === "session" && auth.principal)) {
@@ -599,8 +585,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         ? vpsAliasLeftBehindNotice(nextVpsAlias ? "Saved" : "Removed", vpsLeftOn, vpsEnvironmentFilter(), `label=${vps.VPS_MANAGED_LABEL}=1`)
         : null;
       const enginesBefore = engineLaunches(providerConfigs());
-      // Only the desktop's own save has put the key in the encrypted store; a phone's must land in config.json.
-      const externalSecretStorage = !pairedDevice && url.searchParams.get("secretStorage") === "external";
+      const externalSecretStorage = url.searchParams.get("secretStorage") === "external";
       try {
         if (patch.live) patch.live = liveSavePatch(cfg.live, patch.live);
         // Before the provider commit, so a failed write never leaves a foreign voice id to speak.

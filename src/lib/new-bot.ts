@@ -105,7 +105,7 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
   if (startsOnAsk) draft.patch({ approvalMode: "ask" });
   const reportsTo = team ? reportsToFor(null, draft.bot.section, bots, team) ?? undefined : undefined;
   try {
-    return { ...await createConfiguredBot(draft, request, undefined, undefined, placed.visibility, reportsTo), startsOnAsk };
+    return { ...await createConfiguredBot(draft, request, undefined, placed.visibility, reportsTo), startsOnAsk };
   } finally {
     draft.dispose();
   }

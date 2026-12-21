@@ -2991,6 +2991,12 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **A que se refere:** às pendências fora do escopo listadas pelo CHEFE no relatório final das 2026-12-20-01 a 2026-12-20-04 (20/12): o corte em 390 px do cabeçalho do mapa do time e do título das Configurações; "Sidebar picture" desabilitado para a pessoa comum; a página Skills sem guarda; a página Account que leva por sinônimo a uma linha que nem sempre existe; o bot que não sabe explicar o backup do servidor; o código morto do Meu Chrome emprestado, do login da Boat, do Codex Live, da cadeia `vmHome`, do cabeçalho `x-dmzbot-companion`, do `viaBridge` e o comentário "local mode"; o `publish_page` quebrado no modo servidor (2026-12-16-19); os testes de tela apagados de org-library, own-home e setup-import; o teste intermitente de `SettingsModal.keys.dom.test`. Fica de fora a prova na VM real da empresa, que é do usuário.
 - **Escopo:** as mudanças abertas a partir desta entrada, cada uma com a sua linha no índice. O plano curto de cada uma é aprovado pelo CHEFE dentro desta delegação; desvio relevante e decisão de produto voltam ao usuário.
 - **Validade:** até o merge da última delas.
+- **Decisões do usuário em 21/12 (perguntas do CHEFE):**
+  - Chamada ao vivo com Codex e login com conta Boat: "Fazer funcionar no servidor". Viram as features 2026-12-21-04 e 2026-12-21-05, com grilling, spec e plano; saem desta delegação de correção.
+  - Código morto do desktop que nada alcança: "Ajuste, sem ledger" (2026-12-21-06).
+  - "Sidebar picture" para a pessoa comum: "Esconder a linha" (entra na 2026-12-21-01).
+  - O bot e o backup do servidor: "Deixar sem".
+  - Link público de páginas: "Deixar uma mudança aberta para em breve publicar com link público pelo próprio servidor" (2026-12-21-03, feature aberta); a 2026-12-16-19 segue como correção do resíduo.
 - **Decisões do usuário em 21/12, depois das perguntas do CHEFE:**
   - Codex Live: "Esperar a 14-27"; depois, "Não quero funções de voz agora". A 2026-12-21-04 fica aberta, sem experimento.
   - Login Boat: as perguntas do grilling ficaram sem resposta.

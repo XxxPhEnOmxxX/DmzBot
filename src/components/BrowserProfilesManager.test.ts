@@ -1,15 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, BrowserProfile } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ profiles: [] as BrowserProfile[], bots: [] as Bot[], myChrome: true, engine: undefined as Record<string, unknown> | undefined }));
+const fixture = vi.hoisted(() => ({ profiles: [] as BrowserProfile[], bots: [] as Bot[], myChrome: true }));
 vi.mock("@/state/store", () => ({
   api: vi.fn(),
   ApiError: class extends Error {},
   useStore: () => ({
-    state: { config: { browserProfiles: fixture.profiles, browserEngine: fixture.engine ?? { kind: "engine", myChrome: fixture.myChrome } }, bots: fixture.bots },
+    state: { config: { browserProfiles: fixture.profiles, browserEngine: { kind: "engine", myChrome: fixture.myChrome } }, bots: fixture.bots },
     dispatch: vi.fn(),
     flushBotPatches: vi.fn(),
   }),
@@ -21,10 +20,7 @@ beforeEach(() => {
   fixture.profiles = [{ id: "work", name: "Work", partitionId: "LegacyWork" }];
   fixture.bots = [bot, { id: "scout", name: "Scout", browserProfile: "work" } as Bot];
   fixture.myChrome = true;
-  fixture.engine = undefined;
 });
-
-afterEach(() => setLocale("en"));
 
 describe("browser profile manager", () => {
   it("renders on the web without an Electron bridge and never exposes internal partition ids", () => {
@@ -68,18 +64,18 @@ describe("browser profile manager", () => {
     expect(html).toMatch(/<select[^>]*>.*?<option value="" selected="">Built-in<\/option><option value="chrome">My Chrome<\/option><\/select>/);
     expect(html).toContain("Signed-in sites");
     expect(html).toContain("Pepper, Scout share this browser: signing out here signs all of them out.");
-    expect(html).not.toContain("act inside your real Chrome");
+    expect(html).not.toContain("act inside the Chrome");
   });
 
   it("says plainly that a My Chrome profile's bots act in the person's real, signed-in Chrome", () => {
     fixture.profiles = [{ id: "work", name: "Work", browser: "chrome" }];
     const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
     expect(html).toContain('<option value="chrome" selected="">My Chrome</option>');
-    expect(html).toContain("Bots on this profile act inside your real Chrome, signed in as you");
-    expect(html).toContain("chrome://inspect/#remote-debugging");
+    expect(html).toContain("Bots on this profile act inside the Chrome this installation can reach, with the sign-ins, cookies and open tabs it has.");
+    expect(html).not.toContain("chrome://inspect");
     expect(html).not.toContain("Signed-in sites");
     const botHtml = renderToStaticMarkup(createElement(BrowserProfilesManager, { bot }));
-    expect(botHtml).toContain("act inside your real Chrome");
+    expect(botHtml).toContain("act inside the Chrome this installation can reach");
   });
 
   it("says on Cloud and servers that My Chrome does not apply, and keeps the built-in browser", () => {
@@ -88,7 +84,7 @@ describe("browser profile manager", () => {
     const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
     expect(html).toContain('<option value="chrome" disabled="" selected="">My Chrome</option>');
     expect(html).toContain("My Chrome needs a Chrome this installation can reach, set in its configuration. Until then, every profile uses the built-in browser.");
-    expect(html).not.toContain("act inside your real Chrome");
+    expect(html).not.toContain("act inside the Chrome");
     expect(html).toContain("Signed-in sites");
   });
 
@@ -101,58 +97,6 @@ describe("browser profile manager", () => {
     expect(html).not.toContain("Signed-in sites");
     expect(html).not.toContain("My Chrome is for the desktop app");
     expect(html).not.toContain("can't browse");
-  });
-
-  it("on My Cloud, My Chrome names the lent computer and says when it is offline", () => {
-    fixture.engine = { myChrome: true, myChromeOn: { name: "Studio Mac", device: "Mac", online: false } };
-    fixture.profiles = [{ id: "work", name: "Work", browser: "chrome" }];
-    const html = renderToStaticMarkup(createElement(BrowserProfilesManager, { bot: { ...bot, browserProfile: "work" } }));
-    expect(html).toContain("the Chrome on Studio Mac, your Mac");
-    expect(html).toContain("Studio Mac is offline right now.");
-    expect(html).not.toMatch(/<option value="chrome" disabled/);
-  });
-
-  it.each(["computer", "Mac", "PC"] as const)("localizes a shared Chrome's %s device without changing its wire value", (device) => {
-    fixture.engine = { myChrome: true, myChromeOn: { name: "Studio", device, online: true } };
-    fixture.profiles = [{ id: "work", name: "Work", browser: "chrome" }];
-    const render = () => renderToStaticMarkup(createElement(BrowserProfilesManager));
-    expect(render()).toContain(`the Chrome on Studio, your ${device}. It works while that ${device} is awake`);
-    setLocale("pt-br");
-    const localized = device === "computer" ? "computador" : device;
-    expect(render()).toContain(`este é o Chrome de Studio, seu ${localized}. Ele funciona enquanto esse ${localized} estiver ativo`);
-    expect(fixture.engine.myChromeOn).toMatchObject({ device });
-    setLocale("en");
-    expect(render()).toContain(`your ${device}`);
-  });
-
-  it("on My Cloud with no Chrome set, it says how to set one", () => {
-    fixture.engine = { myChrome: false, myChromeLendable: true };
-    fixture.profiles = [{ id: "work", name: "Work", browser: "chrome" }];
-    const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
-    expect(html).toContain("set a Chrome this installation can reach");
-    expect(html).toContain("bots on a My Chrome profile can&#x27;t browse");
-    expect(html).toContain("switching a profile to Built-in works too");
-    expect(html).not.toContain("there is no Chrome of yours to use");
-  });
-
-  it("on My Cloud with nothing lent and every profile Built-in, it never says a profile can't browse", () => {
-    fixture.engine = { myChrome: false, myChromeLendable: true };
-    fixture.profiles = [{ id: "work", name: "Work" }];
-    const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
-    expect(html).toContain("set a Chrome this installation can reach");
-    expect(html).not.toContain("this profile&#x27;s bots");
-  });
-
-  it("on My Cloud with no Chrome set, a My Chrome profile shows the My Chrome note and how to set one, never a sign-ins list", () => {
-    fixture.engine = { myChrome: false, myChromeLendable: true };
-    fixture.profiles = [{ id: "work", name: "Work", browser: "chrome" }];
-    const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
-    expect(html).toContain("act inside your real Chrome");
-    expect(html).not.toContain("Signed-in sites");
-    const botPanel = renderToStaticMarkup(createElement(BrowserProfilesManager, { bot })).split("<details")[0]!;
-    expect(botPanel).toContain("act inside your real Chrome");
-    expect(botPanel).toContain("set a Chrome this installation can reach");
-    expect(botPanel).not.toContain("Signed-in sites");
   });
 
   it("lists the bot's own browser's sites, shared by nobody, and none for a temporary browser", () => {

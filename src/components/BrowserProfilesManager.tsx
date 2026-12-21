@@ -7,7 +7,6 @@ import { sameFields, useStoreActions, useStoreSelector } from "@/state/store-sel
 import { browserProfileDeletionBlockReason, browserProfilesMutation, newBrowserProfileId } from "@/lib/browser-profiles";
 import { useCan } from "@/lib/use-permission";
 import { t } from "@/lib/i18n";
-import { computerDeviceText } from "@/lib/computer-device";
 import { SignedInSites } from "./SignedInSites";
 import { Select } from "./Select";
 import { browserScope } from "@/lib/team-browser";
@@ -23,8 +22,6 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
   const settingsLook = useContext(SettingsLook);
   const profiles = state.config?.browserProfiles ?? [];
   const myChrome = state.config?.browserEngine?.myChrome === true;
-  const myChromeOn = state.config?.browserEngine?.myChromeOn;
-  const myChromeLendable = state.config?.browserEngine?.myChromeLendable === true;
   const bots = state.bots ?? [];
   const currentBot = bot ? bots.find((candidate) => candidate.id === bot.id) ?? bot : undefined;
   const [refused, setRefused] = useState(false);
@@ -150,15 +147,10 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
   const selected = currentBot?.browserProfile ?? "";
   const selectedProfile = profiles.find((profile) => profile.id === selected);
   const usersOf = (profileId: string) => bots.filter((candidate) => candidate.browserProfile === profileId).map((candidate) => candidate.name);
-  // On My Cloud a My Chrome profile keeps waiting for a lent Chrome, so it has no built-in sign-ins to list.
-  const usesMyChrome = (profile: BrowserProfile | undefined) => profile?.browser === "chrome" && (profile.attachedChrome || myChrome || myChromeLendable);
+  const usesMyChrome = (profile: BrowserProfile | undefined) => profile?.browser === "chrome" && (profile.attachedChrome || myChrome);
   const chromeNote = (profile: BrowserProfile | undefined) => profile?.attachedChrome
     ? <p className="text-[11px] leading-4 text-ink-secondary">{t("settings.profiles.myChromeConfigured")}</p>
-    : <>
-      <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeHint")}</p>
-      {myChromeOn && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeLent", { name: myChromeOn.name, device: computerDeviceText(myChromeOn.device) })}</p>}
-      {myChromeOn?.online === false && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeLentOffline", { name: myChromeOn.name })}</p>}
-    </>;
+    : <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeHint")}</p>;
   if (settingsLook && !currentBot) {
     return (
       <SettingsGroup label={t("settings.profiles.title")} block="profiles"
@@ -233,10 +225,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
           <p className="text-[11px] leading-relaxed text-ink-secondary">
             {currentBot.busy ? t("settings.profiles.stopToSwitch") : selected === "guest" ? t("settings.profiles.temporaryHint") : t("settings.profiles.sharedHint")}
           </p>
-          {usesMyChrome(selectedProfile) ? <>
-            {chromeNote(selectedProfile)}
-            {!myChrome && !selectedProfile?.attachedChrome && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeShare")}</p>}
-          </>
+          {usesMyChrome(selectedProfile) ? chromeNote(selectedProfile)
             : (selected === "" || selectedProfile) && (
               <SignedInSites key={`${currentBot.id}:${selected}`} target={{ bot: currentBot.id }} scope={browserScope(bot?.threadId)} sharedBy={selected ? usersOf(selected) : [currentBot.name]} disabled={locked} />
             )}
@@ -251,7 +240,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
             <button type="submit" disabled={locked || !name.trim() || profiles.length >= 20} className={`${buttonClass} flex items-center gap-1`}><Plus size={13} />{t("settings.profiles.create")}</button>
           </form>
           {profiles.length >= 20 && <p className="text-[11px] text-ink-secondary">{t("settings.profiles.limit")}</p>}
-          {!myChrome && profiles.length > 0 && profiles.every((profile) => !profile.attachedChrome) && <p className="text-[11px] leading-relaxed text-ink-secondary">{t(myChromeLendable ? "settings.profiles.myChromeShare" : "settings.profiles.myChromeUnavailable")}</p>}
+          {!myChrome && profiles.length > 0 && profiles.every((profile) => !profile.attachedChrome) && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeUnavailable")}</p>}
           {!profiles.length && <p className="text-[12px] text-ink-secondary">{t("settings.profiles.sharedEmpty")}</p>}
           <div className="divide-y divide-hairline/30">
             {profiles.map((profile) => {

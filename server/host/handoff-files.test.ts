@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, promises as fsp, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, promises as fsp, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +30,6 @@ let serial = 0;
 let work: string;
 let nodes: Map<string, Node>;
 let withheld: (child: Node, parent: Node) => boolean;
-let vmHome: string | null;
 let clock: number;
 let referenced: Set<string>;
 let ownFolder: boolean;
@@ -42,7 +41,6 @@ function setup(over: Partial<Deps> = {}) {
   return createHandoffFiles({
     dataDir: DATA, attachmentsDir: ATTACHMENTS_DIR, now: () => clock,
     inboxRoot: (botId, threadId) => { mkdirSync(folderOf(botId, threadId), { recursive: true }); return folderOf(botId, threadId); },
-    vmHome: () => vmHome,
     botName: (id) => ({ ana: "Ana", ben: "Ben", cy: "Cy" })[id],
     node: (id) => nodes.get(id),
     children: (id) => [...nodes.values()].filter((node) => node.parentId === id),
@@ -73,7 +71,6 @@ beforeEach(() => {
   rmSync(join(DATA, "task-workspaces"), { recursive: true, force: true });
   nodes = new Map();
   withheld = () => false;
-  vmHome = null;
   clock = Date.UTC(2026, 10, 15, 12);
   referenced = new Set();
   ownFolder = false;
@@ -312,36 +309,18 @@ describe("receiving", () => {
     expect(text).toMatch(/- report\.pdf \(application\/pdf, 1 KB\) <attached-file path="[^"]+" name="report\.pdf" \/>/);
   });
 
-  it("also copies into the receiver's own Local VM, once that VM exists", async () => {
+  it("passes on a file named by its path in the sender's computer", async () => {
     const files = setup();
-    const { to } = await handed(files, [write("report.pdf", "for the vm")]);
-    vmHome = join(ROOT, `vm-${serial}`);
-    expect((await files.forTurn(to, false, "first")).text).not.toContain("Local VM");
-    expect(existsSync(vmHome)).toBe(false);
-    mkdirSync(vmHome);
-    expect((await files.forTurn(to, false, "rerun")).text).toContain("Also in your Local VM: /home/cua/workspace/inbox/ana/a1/");
-    const copy = join(vmHome, "inbox", "ana", "a1", "report.pdf");
-    expect(readFileSync(copy, "utf8")).toBe("for the vm");
-    // Windows keeps no such permission bits; there the guest reads through the mount as it is.
-    if (process.platform !== "win32") expect(statSync(copy).mode & 0o777).toBe(0o644);
-  });
-
-  it("moves a file from one bot's computer to another's, each seeing only its own workspace", async () => {
-    const files = setup();
-    const senderVm = join(ROOT, `sender-vm-${serial}`), receiverVm = join(ROOT, `receiver-vm-${serial}`);
+    const senderVm = join(ROOT, `sender-vm-${serial}`);
     mkdirSync(join(senderVm, "out"), { recursive: true });
-    mkdirSync(receiverVm);
     writeFileSync(join(senderVm, "out", "report.pdf"), "made in the sender's computer");
     node("root", "ana", "t-ana");
     const to = node("a1", "ben", "t-ben", { parentId: "root" });
     const staged = await files.stage(["/home/cua/workspace/out/report.pdf"], (path) => saveBotAttachment({ path, roots: [work], guest: { root: "/home/cua/workspace", host: senderVm }, byContent: true }));
     await expect(files.stage(["/home/cua/workspace/../secrets.pdf"], (path) => saveBotAttachment({ path, roots: [work], guest: { root: "/home/cua/workspace", host: senderVm }, byContent: true }))).rejects.toMatchObject({ message: expect.stringContaining("Nothing was sent") });
     files.sent("a1", ANA, staged.files);
-    vmHome = receiverVm;
     const text = (await files.forTurn(to, false, "first")).text;
-    expect(readFileSync(join(receiverVm, "inbox", "ana", "a1", "report.pdf"), "utf8")).toBe("made in the sender's computer");
     expect(readFileSync(join(folderOf("ben", "t-ben"), "inbox", "ana", "a1", "report.pdf"), "utf8")).toBe("made in the sender's computer");
-    expect(text).toContain("Also in your Local VM: /home/cua/workspace/inbox/ana/a1/");
     expect(text).not.toContain(senderVm);
     expect(readdirSync(senderVm)).toEqual(["out"]);
   });
@@ -497,32 +476,28 @@ describe("clean-up", () => {
     node("root", "ana", "t-ana");
     const to = node("a1", "ben", "t-ben", { parentId: "root" });
     files.sent("a1", ANA, (await files.stage([write("report.pdf")], saver())).files);
-    vmHome = join(ROOT, `vm-clean-${serial}`);
-    mkdirSync(vmHome);
     await files.forTurn(to, false, "first");
-    return { own: join(folderOf("ben", "t-ben"), "inbox", "ana", "a1", "report.pdf"), vm: join(vmHome, "inbox", "ana", "a1", "report.pdf") };
+    return join(folderOf("ben", "t-ben"), "inbox", "ana", "a1", "report.pdf");
   }
 
   it("removes a hand-off's inbox copies when its record ages out, and leaves the receiver's other files", async () => {
     const files = setup();
-    const { own, vm } = await delivered(files);
+    const own = await delivered(files);
     writeFileSync(join(folderOf("ben", "t-ben"), "made-by-ben.txt"), "kept");
     clock += 31 * 24 * 60 * 60 * 1000;
     files.sent("later", ANA, [{ kind: "file", path: join(ATTACHMENTS_DIR, "x.pdf"), name: "x.pdf", mime: "application/pdf", bytes: 1 }]);
     expect(existsSync(own)).toBe(false);
-    expect(existsSync(vm)).toBe(false);
     expect(existsSync(join(folderOf("ben", "t-ben"), "inbox"))).toBe(false);
     expect(readFileSync(join(folderOf("ben", "t-ben"), "made-by-ben.txt"), "utf8")).toBe("kept");
   });
 
-  it("removes a deleted conversation's inbox, in its folder and its Local VM, and a deleted bot's", async () => {
+  it("removes a deleted conversation's inbox, and a deleted bot's", async () => {
     const files = setup();
-    const { own, vm } = await delivered(files);
+    const own = await delivered(files);
     writeFileSync(join(folderOf("ben", "t-ben"), "made-by-ben.txt"), "kept");
     mkdirSync(join(folderOf("ben", "t-other"), "inbox", "ana", "zz"), { recursive: true });
     changed!({ type: "thread.deleted", threadId: "t-ben" });
     expect(existsSync(own)).toBe(false);
-    expect(existsSync(vm)).toBe(false);
     expect(existsSync(join(folderOf("ben", "t-ben"), "inbox"))).toBe(false);
     expect(existsSync(join(folderOf("ben", "t-ben"), "made-by-ben.txt"))).toBe(true);
     expect(existsSync(join(folderOf("ben", "t-other"), "inbox"))).toBe(true);

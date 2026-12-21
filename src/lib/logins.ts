@@ -101,7 +101,7 @@ type CardRef = Pick<ComputerHelpRef, "botId" | "threadId" | "messageId">;
 
 const cardSavePath = (ref: CardRef) => `/api/bots/${encodeURIComponent(ref.botId)}/sign-in-cards/${encodeURIComponent(ref.messageId)}/save-login`;
 
-/** `own`: a server keeps it for the person alone (true) or for the company (false); absent in local mode. */
+/** `own`: the server keeps it for the person alone (true) or for the company (false). */
 export interface CardSaveTarget { site: string; signInHost?: string; own?: boolean }
 
 /** Where a login saved from the card fills: its site, and a sign-in page on another site the browser shows now, which

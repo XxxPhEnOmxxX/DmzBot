@@ -1786,44 +1786,23 @@ export { api, ApiError, liveCallFromFrame, nextLiveCallLookup };
 /** Messages per snapshot thread and per scrollback page: the server's own page maximum. */
 export const SWITCH_MESSAGE_COUNT = 80;
 
-type TrustedApprovalBridge = {
-  setMode(
-    botId: string,
-    mode: ApprovalMode,
-    options?: { threadId?: string; threadOnly?: boolean; allThreads?: boolean; refreshPermissions?: boolean },
-  ): Promise<BotAnnouncement>;
-};
-
-export function desktopApprovalBridge(): TrustedApprovalBridge | undefined {
-  return undefined;
-}
-
 export async function persistTaskApproval(
   botId: string, threadId: string, patch: TaskUpdatePatch,
-  bridge: TrustedApprovalBridge | undefined,
   request: (path: string, init?: RequestInit) => Promise<{ bot: BotAnnouncement }> = api,
 ): Promise<BotAnnouncement> {
   const { approvalMode, autoApprove, ...ordinary } = patch;
   const mode = approvalMode ?? (autoApprove === undefined ? undefined : autoApprove ? "auto" : "ask");
-  // In server mode the server takes it over HTTP; a desktop's channel speaks to its own embedded server.
-  const overHttp = serverGrants("bots.trust");
-  if (overHttp) bridge = undefined;
-  if (mode === "custom" && !bridge && !overHttp) throw new Error(t("approvalMode.needsDesktopApp"));
-  if (mode && bridge) {
-    if (Object.keys(ordinary).length) await request(`/api/bots/${botId}/tasks/${threadId}`, { method: "PATCH", body: JSON.stringify(ordinary) });
-    return bridge.setMode(botId, mode, { threadId, threadOnly: true });
-  }
+  if (mode === "custom" && !serverGrants("bots.trust")) throw new Error(t("approvalMode.needsDesktopApp"));
   const result = await request(`/api/bots/${botId}/tasks/${threadId}`, { method: "PATCH", body: JSON.stringify({ ...ordinary, approvalMode, autoApprove }) });
   return result.bot;
 }
 
-/** Custom authority never goes over the bot-accessible HTTP API; entering grants it after ordinary fields, leaving revokes it first. */
+/** Entering or leaving Custom takes bots.trust. */
 export async function persistBotUpdate(
   botId: string,
   patch: BotUpdatePatch,
   signal: AbortSignal,
   request: (path: string, init?: RequestInit) => Promise<{ bot: BotAnnouncement }> = api,
-  trustedApprovals: TrustedApprovalBridge | undefined = desktopApprovalBridge(),
   currentBot?: BotAnnouncement,
   leaving = false,
 ): Promise<BotAnnouncement> {
@@ -1835,66 +1814,19 @@ export async function persistBotUpdate(
   const leavesCustom = approvalMode !== undefined && approvalMode !== "custom" &&
     (approvalModeFor(currentBot ?? {}) === "custom" ||
       (applyToAllThreads === true && threadApprovalModes(currentBot ?? {}).includes("custom")));
-  const viaBridge = !serverGrants("bots.trust") && (approvalMode === "custom" || leavesCustom ||
-    (approvalMode === "full" && trustedApprovals !== undefined));
-
-  if (!viaBridge) {
-    const body = JSON.stringify(
-      approvalMode === undefined ? ordinaryPatch : {
-        ...ordinaryPatch,
-        approvalMode,
-        ...(applyToAllThreads ? { applyToAllThreads: true } : {}),
-      },
-    );
-    const result = await request(`/api/bots/${botId}`, { method: "PATCH", body, signal, keepalive: leaving && keepaliveFits(body) });
-    return result.bot;
-  }
-
-  if (!trustedApprovals || approvalMode === undefined) {
+  if (!serverGrants("bots.trust") && (approvalMode === "custom" || leavesCustom)) {
     throw new Error(t("approvalMode.levelNeedsDesktopApp"));
   }
 
-  const trustedOptions = applyToAllThreads ? { allThreads: true } : {};
-
-  const rejectCancelledTrustedGrant = async () => {
-    if (!signal.aborted) return;
-    // IPC cannot cancel a grant already at the embedded server: revoke an aborted Full/Custom grant before reporting cancellation.
-    if (approvalMode === "full" || approvalMode === "custom") {
-      try {
-        await trustedApprovals.setMode(botId, "ask", applyToAllThreads ? { allThreads: true } : {});
-      } catch (error) {
-        throw new Error(t("approvalMode.revokeFailed", {
-          mode: t(approvalMode === "full" ? "approvalMode.full.label" : "approvalMode.custom.name"),
-          error: error instanceof Error ? error.message : String(error),
-        }));
-      }
-    }
-    throw new DOMException("The bot update was cancelled", "AbortError");
-  };
-
-  if (leavesCustom) {
-    const modeBot = await trustedApprovals.setMode(botId, approvalMode, trustedOptions);
-    await rejectCancelledTrustedGrant();
-    if (Object.keys(ordinaryPatch).length === 0) return modeBot;
-    const result = await request(`/api/bots/${botId}`, {
-      method: "PATCH",
-      body: JSON.stringify(ordinaryPatch),
-      signal,
-    });
-    return result.bot;
-  }
-
-  if (Object.keys(ordinaryPatch).length > 0) {
-    await request(`/api/bots/${botId}`, {
-      method: "PATCH",
-      body: JSON.stringify(ordinaryPatch),
-      signal,
-    });
-  }
-  if (signal.aborted) throw new DOMException("The bot update was cancelled", "AbortError");
-  const modeBot = await trustedApprovals.setMode(botId, approvalMode, trustedOptions);
-  await rejectCancelledTrustedGrant();
-  return modeBot;
+  const body = JSON.stringify(
+    approvalMode === undefined ? ordinaryPatch : {
+      ...ordinaryPatch,
+      approvalMode,
+      ...(applyToAllThreads ? { applyToAllThreads: true } : {}),
+    },
+  );
+  const result = await request(`/api/bots/${botId}`, { method: "PATCH", body, signal, keepalive: leaving && keepaliveFits(body) });
+  return result.bot;
 }
 
 /** Non-optimistic: local state changes only after the server removed the bot and any computer only it owned. */
@@ -1961,7 +1893,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () =>
       createBotPatchQueue({
         send: (botId, patch, signal, currentBot, leaving) =>
-          persistBotUpdate(botId, patch, signal, api, desktopApprovalBridge(), currentBot, leaving),
+          persistBotUpdate(botId, patch, signal, api, currentBot, leaving),
         reconcile: (botId, signal) => readOneBot(botId, MESSAGE_PAGE_SIZE, signal),
         onAuthoritative: (bot, optimisticOverlay) => {
           rawDispatch({ type: "botPatched", bot: withTaskWrites({ ...bot, ...optimisticOverlay }) });
@@ -2039,7 +1971,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? [...taskWrites.values()].filter((write) => write.botId === botId) : [];
       const promise = Promise.all([previous?.promise, ...defaults.map((write) => write.promise)].map((save) => save?.catch(() => {})))
         .then(async () => {
-          return persistTaskApproval(botId, threadId, patch, desktopApprovalBridge());
+          return persistTaskApproval(botId, threadId, patch);
         });
       const execution = Promise.all([previous?.execution, promise]);
       void execution.catch(() => {});
@@ -2555,14 +2487,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
           const mode = approvalModeFor(bot);
           const current = approvalModeFor(currentTaskBot(bot, action.threadId));
-          const bridge = desktopApprovalBridge();
-          const viaBridge = !serverGrants("bots.trust") && (mode === "custom" || current === "custom" || (mode === "full" && bridge !== undefined));
-          const refreshed = viaBridge
-            ? bridge
-              ? bridge.setMode(action.botId, mode, {
-                threadId: action.threadId, threadOnly: true, refreshPermissions: true,
-              })
-              : Promise.reject(new Error(t("approvalMode.needsDesktopApp")))
+          const refreshed = !serverGrants("bots.trust") && (mode === "custom" || current === "custom")
+            ? Promise.reject(new Error(t("approvalMode.needsDesktopApp")))
             : api<{ bot: BotAnnouncement }>(`/api/bots/${action.botId}/tasks/${action.threadId}`, {
               method: "PATCH",
               body: JSON.stringify({ refreshPermissions: true }),
