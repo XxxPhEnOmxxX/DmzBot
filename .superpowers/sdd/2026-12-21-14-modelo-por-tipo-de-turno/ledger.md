@@ -14,4 +14,5 @@ Escopo (Q448): T1–T7, T10 e T11; T8 e T9 (telas) saíram para a 2026-12-21-22.
 | --- | --- | --- |
 | T1 | `6c8e54821e` | `server/routes/bot-patch.test.ts` › `PATCH /api/bots/:id lightPeerTurns`: `expected undefined to be true` |
 | T2 | `359fa854fc` | `server/routes/instances.test.ts` › `an instance's light model`: `PATCH /api/instances/a: expected 400 to be 200`; `server/host/light-model-refusals.test.ts`: módulo ausente |
-| T3 | (este) | `server/host/light-route.test.ts`: módulo ausente (`Cannot find module ./light-route.ts`) |
+| T3 | `26512e5eb2` | `server/host/light-route.test.ts`: módulo ausente (`Cannot find module ./light-route.ts`) |
+| T4 | (este) | `server/host/consult-thread.test.ts`: módulo ausente (`Cannot find module ./consult-thread.ts`) |
