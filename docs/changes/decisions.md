@@ -3296,6 +3296,26 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 **7. Trilha: ajuste, confirmada.** Muda comportamento dentro de Servidor e conversas, sem contrato, tabela, tela ou fronteira nova. A opção B seria feature, porque mudaria quem lê o quê.
 
+**8. Entrega (21/12): medida, decisão da mesma conversa e limites**
+
+Bytes na fixture com motor falso, sempre o mesmo bot. Nenhum modelo real rodou: a economia em tokens não foi medida.
+
+| Turno | Estável antes | Estável depois | Volátil antes | Volátil depois | `data` antes | `data` depois |
+| --- | --- | --- | --- | --- | --- | --- |
+| Direto, sem dados | 27.888 | 27.730 | 4.066 | 4.224 | 158 | 158 |
+| Delegação sem dados | 28.640 | 27.730 | 6.364 | 6.392 | 910 | 158 |
+| Delegação com CSV | 28.640 | 27.730 | 6.395 | 7.305 | 910 | 910 |
+| Execução de webhook | 28.536 | 27.626 | 5.004 | 5.914 | 910 | 910 |
+| Outro bot na conversa do webhook, depois da execução | 28.077 (sem a regra) | 27.626 (com a regra, 459) | 6.103 | 6.883 | 910 | 910 |
+
+- Nos três primeiros casos, o prompt com que o processo é lançado passou a ser idêntico, texto a texto (`server/prompt-cache-prefix.e2e.test.ts`).
+- **Mesma conversa, turno sem dados e depois um com dados.** Antes, a escolha do primeiro turno valia até o servidor reiniciar: quem começava com a linha curta ficava com ela. Agora a linha curta vira o guia no turno que pede dados, e o guia fica. Motivo: a conversa de trabalho é reaproveitada, e, sem o envelope acionando o guia, uma segunda delegação com CSV perderia o guia que recebia. Como a seção é volátil, a troca não muda o prompt estável nem relança o processo. Aceita pelo orquestrador na revisão de 21/12.
+- **O texto do pedido** inclui a resposta com que o trabalho repassado é retomado.
+- **Limites que ficam:**
+  - a execução de webhook recebe sempre o guia de Dados, porque o texto do evento traz "DATA"; agora isso pesa só na metade volátil (752 B);
+  - a regra de webhook depende do histórico de execuções, com teto de 2.000 (`MAX_RUNS`, `server/routines.ts`): se a execução sair dele, a regra some daquela conversa;
+  - na sala, `data` também é volátil, mas o gatilho segue lendo a transcrição e a última mensagem.
+
 <a id="achados-de-outros-motores-na-casa-do-publico"></a>
 
 ## 2026-12-21 — 2026-12-21-24: outros motores que leem pelo HOME do servidor (Q462)
