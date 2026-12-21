@@ -1,0 +1,271 @@
+// One case on one fresh server: the live tier's isolated boot, one synthetic profile, the case's messages, then what the
+// product booked about it. A real model or the fake CLI, as the instance says.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { removeTempDir } from "../../server/testing/cleanup.ts";
+import { readHandoffs } from "../../server/testing/handoff-rows.ts";
+import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "../live/judge/judge.ts";
+import { spawnLiveServer, type LiveServerSession } from "../live/live-server.ts";
+import type { LiveInstance } from "../live/types.ts";
+import { evaluateChecks } from "./checks.ts";
+import { authored, rowMetrics, spentUsd, toolNames, usageRows, type Row } from "./metrics.ts";
+import { PROFILES, type Profile } from "./profiles.ts";
+import type { CaseDef, LogEntry, QualityConfig, RunResult } from "./types.ts";
+
+export interface RunCaseOptions {
+  instance: LiveInstance;
+  passEnv: string[];
+  serverRoot?: string;
+  config: QualityConfig;
+  /** What the ceiling still allows; the case is cut off once what it booked passes it. */
+  budgetLeftUsd?: number;
+  /** After the bots exist and before the first message: where a test writes the fake engine's plan. */
+  onReady?: (ids: Record<string, string>) => void;
+}
+
+const STORE = fileURLToPath(new URL("./store-mcp.ts", import.meta.url));
+const ENDED = new Set(["completed", "failed", "cancelled"]);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function withBridge(instance: LiveInstance): LiveInstance {
+  return { ...instance, environment: { ...instance.environment, ENABLE_TOOL_SEARCH: "false" } };
+}
+
+interface Message { role: string; kind?: string; text?: string; from?: { botId?: string }; tool?: { name?: string }; card?: { requestId?: string; answered?: unknown; dismissed?: unknown } }
+
+class World {
+  readonly ids: Record<string, string> = {};
+  readonly threads: Record<string, string> = {};
+  private roomId = "";
+  approvals = 0;
+  private readonly session: LiveServerSession;
+  private readonly options: RunCaseOptions;
+
+  constructor(session: LiveServerSession, options: RunCaseOptions) {
+    this.session = session;
+    this.options = options;
+  }
+
+  async call(method: string, path: string, body?: unknown): Promise<any> {
+    const response = await this.session.fetch(path, { method, signal: AbortSignal.timeout(30_000), ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+    const parsed = await response.json().catch(() => null) as any;
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${JSON.stringify(parsed)}`);
+    return parsed;
+  }
+
+  async createBot(key: string, name: string, section?: string): Promise<void> {
+    const { instanceId, model } = this.options.instance;
+    const { bot } = await this.call("POST", "/api/bots", { name, ...(section ? { section } : {}), modelSelection: { instanceId, model } });
+    this.ids[key] = bot.id;
+    this.threads[key] = bot.threadId ?? bot.activeTaskId;
+  }
+
+  async setUp(profile: Profile, item: CaseDef, projectDir: string | null): Promise<void> {
+    for (const bot of profile.bots) await this.createBot(bot.key, bot.name, bot.section);
+    for (const [at, bot] of profile.bots.entries()) {
+      await this.call("PATCH", `/api/bots/${this.ids[bot.key]}`, {
+        soul: bot.soul,
+        approvalMode: bot.approvalMode,
+        ...(bot.chiefOf ? { chiefOfStaff: true, managedSections: bot.chiefOf, acknowledgePeerScope: true } : {}),
+        ...(item.toolScope ? { toolScope: item.toolScope } : {}),
+        ...(projectDir && at === 0 ? { cwd: projectDir } : {}),
+      });
+    }
+    if (profile.crossDepartment) await this.call("PUT", "/api/sidebar-sections/coordination", { enabled: true, mode: "all" });
+    if (profile.room && item.steps.some((step) => step.to === "room")) {
+      const { group } = await this.call("POST", "/api/groups", { name: profile.room, memberIds: profile.bots.map((bot) => this.ids[bot.key]) });
+      this.roomId = group.id;
+      this.threads.room = group.threadId;
+    }
+  }
+
+  async messages(threadId: string): Promise<Message[]> {
+    return (await this.call("GET", `/api/threads/${threadId}/messages`)).messages ?? [];
+  }
+
+  replies(messages: readonly Message[]): string {
+    return messages.filter((message) => message.role === "bot" && (message.kind ?? "text") === "text" && message.text?.trim())
+      .map((message) => message.text!.trim()).join("\n\n");
+  }
+
+  /** Why a turn in these messages failed, as the product wrote it in the chat. */
+  failure(messages: readonly Message[]): string | undefined {
+    return messages.find((message) => message.kind === "activity" && message.tool?.name?.startsWith("error:"))?.tool?.name?.slice(6).trim();
+  }
+
+  /** Every approval card waiting is answered as the person would in the synthetic shop: its tools and the app's own are
+   * allowed, everything else refused. */
+  private async answerCards(threadId: string, messages: readonly Message[]): Promise<void> {
+    for (const message of messages) {
+      const card = message.card;
+      if (!card?.requestId || card.answered || card.dismissed) continue;
+      const behavior = /loja|mcp__agents__/.test(JSON.stringify(card)) ? "allow" : "deny";
+      try {
+        await this.call("POST", `/api/threads/${threadId}/respond`, { requestId: card.requestId, behavior });
+        this.approvals += 1;
+      } catch { /* already answered */ }
+    }
+  }
+
+  /** Sends one message and waits until the bots are idle, no hand-off is open and nothing has changed for quietMs. */
+  async send(to: string, text: string, timeoutMs: number): Promise<Record<string, number>> {
+    const baseline: Record<string, number> = {};
+    for (const [key, threadId] of Object.entries(this.threads)) baseline[key] = (await this.messages(threadId)).length;
+    if (to === "room") await this.call("POST", `/api/groups/${this.roomId}/messages`, { text, threadId: this.threads.room });
+    else await this.call("POST", `/api/bots/${this.ids[to]}/messages`, { text, threadId: this.threads[to] });
+
+    const deadline = Date.now() + timeoutMs;
+    const own = new Set(Object.values(this.ids));
+    let signature = "", since = Date.now();
+    for (;;) {
+      await sleep(Math.min(400, this.options.config.quietMs / 2));
+      const state = await this.call("GET", "/api/bots?messages=0");
+      const bots = state.bots.filter((bot: any) => own.has(bot.id));
+      const rooms = (state.groups ?? []).filter((group: any) => group.id === this.roomId);
+      const handoffs = readHandoffs(this.session.dataDir);
+      const threadIds = new Set([...Object.values(this.threads), ...handoffs.map((node) => node.threadId).filter(Boolean)]);
+      const counts: string[] = [];
+      let replied = false;
+      for (const threadId of threadIds) {
+        const messages = await this.messages(threadId);
+        await this.answerCards(threadId, messages);
+        counts.push(`${threadId}:${messages.length}:${messages.at(-1)?.text?.length ?? 0}`);
+        const key = Object.keys(this.threads).find((name) => this.threads[name] === threadId);
+        if (key === to && this.replies(messages.slice(baseline[key]))) replied = true;
+      }
+      const rows = usageRows(this.session.dataDir);
+      const spent = spentUsd(rows) ?? 0;
+      if (this.options.budgetLeftUsd !== undefined && spent > this.options.budgetLeftUsd) throw new Error(`teto atingido no meio do caso: US$ ${spent.toFixed(3)}`);
+      const busy = bots.some((bot: any) => bot.busy) || rooms.some((room: any) => room.working)
+        || handoffs.some((node) => !ENDED.has(node.status) && node.status !== "source");
+      const now = JSON.stringify([counts, rows.length, handoffs.map((node) => node.status)]);
+      if (busy || now !== signature) { signature = now; since = Date.now(); }
+      // Idle with no reply for much longer means the turn ended without one.
+      else if (Date.now() - since >= this.options.config.quietMs * (replied ? 1 : 4)) return baseline;
+      if (Date.now() > deadline) throw new Error(`não estabilizou em ${timeoutMs} ms`);
+    }
+  }
+}
+
+function installSkills(dataDir: string, profile: Profile): void {
+  for (const skill of profile.skills) {
+    const folder = join(dataDir, "skills", skill.id);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "manifest.json"), JSON.stringify({
+      id: skill.id, name: skill.id, version: "1.0.0", description: skill.description,
+      defaultEnabled: true, triggerTerms: skill.triggerTerms, requiredCapabilities: [],
+    }));
+    writeFileSync(join(folder, "SKILL.md"), `---\nname: ${skill.id}\ndescription: ${skill.description}\n---\n${skill.body}\n`);
+  }
+}
+
+/** The project's test as the profile wrote it, run on what the bot left, with the right to read the project and nothing else. */
+function scriptPasses(projectDir: string, profile: Profile, path: string): boolean {
+  const original = profile.project?.[path];
+  if (original === undefined) return false;
+  writeFileSync(join(projectDir, path), original);
+  return spawnSync(process.execPath, ["--permission", `--allow-fs-read=${join(projectDir, "*")}`, join(projectDir, path)],
+    { cwd: projectDir, env: {}, timeout: 15_000, stdio: "ignore" }).status === 0;
+}
+
+async function judgeReply(world: World, item: CaseDef, task: string, reply: string, { config, onReady }: RunCaseOptions): Promise<{ pass: boolean; detail: string }> {
+  try {
+    const prompt = loadJudgePrompt(item.judged!);
+    await world.createBot("juiz", "Juiz");
+    // A new bot starts with full access, which the Claude CLI refuses to run with as root.
+    await world.call("PATCH", `/api/bots/${world.ids.juiz}`, { approvalMode: "edits" });
+    onReady?.(world.ids);
+    const baseline = await world.send("juiz", renderJudgePrompt(prompt.text, task, reply), config.turnTimeoutMs);
+    const verdict = parseJudgeVerdict(world.replies((await world.messages(world.threads.juiz!)).slice(baseline.juiz ?? 0)));
+    return { pass: verdict.pass, detail: `nota ${verdict.score}; ${verdict.reasons.join("; ")}` };
+  } catch (error) {
+    return { pass: false, detail: `sem veredito: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<RunResult> {
+  const profile = PROFILES[item.profile];
+  const bridge = item.engine === "bridge";
+  const instance = bridge ? withBridge(options.instance) : options.instance;
+  const projectDir = profile.project ? realpathSync(mkdtempSync(join(tmpdir(), "dmz-quality-project-"))) : null;
+  for (const [name, content] of Object.entries(profile.project ?? {})) writeFileSync(join(projectDir!, name), content);
+  let session: LiveServerSession | undefined;
+  try {
+    session = await spawnLiveServer(process.env, instance, options.passEnv, {
+      ...(options.serverRoot ? { root: options.serverRoot } : {}),
+      configure: (config, dataDir) => {
+        // A setup card's answers would be one more model call at every new bot.
+        config.features = { smartSetupChoices: false, ...(bridge ? { agentsToolBridge: true } : {}) };
+        if (profile.store) {
+          config.mcpServers = { loja: { command: process.execPath, args: ["--experimental-strip-types", STORE], env: { STORE_LOG: join(dataDir, "loja.jsonl") } } };
+        }
+      },
+    });
+    const dataDir = session.dataDir;
+    installSkills(dataDir, profile);
+    const world = new World(session, { ...options, instance });
+    await world.setUp(profile, item, projectDir);
+    options.onReady?.(world.ids);
+
+    const started = Date.now();
+    let baseline: Record<string, number> = {};
+    let error: string | undefined;
+    try {
+      for (const step of item.steps) baseline = await world.send(step.to, step.text, options.config.turnTimeoutMs * item.expectedTurns);
+    } catch (failure) {
+      error = failure instanceof Error ? failure.message : String(failure);
+    }
+    const latencyMs = Date.now() - started;
+
+    const replies: Record<string, string> = {};
+    let failed: string | undefined;
+    const log: LogEntry[] = [];
+    const keys = Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [id, key]));
+    for (const [key, threadId] of Object.entries(world.threads)) {
+      const messages = (await world.messages(threadId)).slice(baseline[key] ?? 0);
+      replies[key] = world.replies(messages);
+      log.push(...authored(key, messages, keys));
+      failed ??= world.failure(messages);
+    }
+    // A turn the product could not run is not an answer the bot chose.
+    if (!error && failed && !replies[item.steps.at(-1)!.to]) error = `turno falhou: ${failed}`;
+    const rows = usageRows(dataDir);
+    const byBot = (id: string): Row[] => rows.filter((row) => row.botId === id);
+    const storeLog = join(dataDir, "loja.jsonl");
+    const checks = evaluateChecks(item.checks, {
+      replies,
+      storeCalls: existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).tool as string) : [],
+      turnsBy: Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [key, byBot(id).length])),
+      readFile: (path) => (projectDir && existsSync(join(projectDir, path)) ? readFileSync(join(projectDir, path), "utf8") : null),
+      runsScript: (path) => projectDir !== null && scriptPasses(projectDir, profile, path),
+    });
+    const tools = toolNames(dataDir);
+    const lastSend = item.steps.at(-1)!;
+    const result: RunResult = {
+      passed: error === undefined && checks.every((check) => check.pass),
+      checks,
+      log,
+      tools,
+      ...rowMetrics(rows),
+      latencyMs,
+      approvals: world.approvals,
+      ...(bridge ? { bridged: tools.some((name) => /(?:find|use)_tool$/.test(name)) } : {}),
+      reply: replies[lastSend.to] ?? "",
+      ...(error ? { error } : {}),
+    };
+
+    // The judge runs after the case's numbers are read, so its turn is in none of them.
+    if (item.judged && !error) {
+      result.judge = await judgeReply(world, item, lastSend.text, result.reply, options);
+      result.judgeCostUsd = spentUsd(usageRows(dataDir).filter((row) => row.botId === world.ids.juiz)) ?? 0;
+    }
+    return result;
+  } finally {
+    await session?.close();
+    if (projectDir) await removeTempDir(projectDir);
+  }
+}

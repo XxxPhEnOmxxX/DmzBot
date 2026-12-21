@@ -1,0 +1,107 @@
+{
+  "label": "main-dev",
+  "generatedAt": "2026-12-21T19:50:27.204Z",
+  "model": "claude-sonnet-5-5",
+  "cases": [
+    {
+      "id": "dev-corrige-bug",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "scriptPasses",
+              "pass": true,
+              "detail": "soma.test.mjs"
+            }
+          ],
+          "log": [
+            {
+              "bot": "dev",
+              "thread": "dev",
+              "tool": "Read"
+            },
+            {
+              "bot": "dev",
+              "thread": "dev",
+              "text": "O laço começa em 1 e pula o primeiro item."
+            },
+            {
+              "bot": "dev",
+              "thread": "dev",
+              "tool": "Edit"
+            },
+            {
+              "bot": "dev",
+              "thread": "dev",
+              "text": "Corrigido em `soma.mjs`. O laço começava no índice 1, então o primeiro item ficava fora da soma. Agora começa em 0. Não rodei nada, como você pediu."
+            }
+          ],
+          "tools": [
+            "Read",
+            "Edit"
+          ],
+          "turns": 2,
+          "steps": 3,
+          "tokens": {
+            "fresh": 897,
+            "written": 22788,
+            "read": 44994,
+            "output": 311
+          },
+          "costUsd": 0.1023334,
+          "starts": [
+            "cold"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 507,
+            "files": 1204,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1327,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 15102,
+          "approvals": 0,
+          "reply": "O laço começa em 1 e pula o primeiro item.\n\nCorrigido em `soma.mjs`. O laço começava no índice 1, então o primeiro item ficava fora da soma. Agora começa em 0. Não rodei nada, como você pediu."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 3,
+        "latencyMs": 15102,
+        "costUsd": 0.1023334,
+        "tokens": {
+          "fresh": 897,
+          "written": 22788,
+          "read": 44994,
+          "output": 311
+        }
+      }
+    }
+  ],
+  "notRun": [],
+  "spentUsd": 0.1023334,
+  "budgetUsd": 0.5286609
+}
