@@ -4,7 +4,7 @@
 
 **Mudanças relacionadas:** 2026-12-21-17 (janela duplicada, correção que saiu daqui), 2026-12-21-10 (medição), 2026-12-17-04, 2026-12-17-03, 2026-12-14-02, 2026-12-14-17, 2026-12-13-10, 2026-12-14-28, 2026-12-13-14, 2026-12-17-40.
 
-**Recomendações:** Q407 recusada pelo usuário; Q411–Q415 aceitas ("Todas recomendações").
+**Recomendações:** Q407 recusada pelo usuário; Q411–Q415 e Q422–Q423 aceitas ("Todas recomendações").
 
 ## Fatos levantados
 
@@ -28,6 +28,8 @@ Levantamento só de leitura (sessão var-grilling, 21/12, sobre `7e2254ab46`) e 
 | Q413 | A janela duplicada sai já como correção própria (2026-12-21-17): o Claude não reaproveita o processo num turno efêmero de sala. |
 | Q414 | Leitura só de `routines.json` do funcional: feita (ver Fatos). O caso caro é rotina por webhook; o que fazer com ela volta ao usuário. |
 | Q415 | Nada contra idas e voltas entre dois chefes por ora; decidir com os dados da 2026-12-21-10. |
+| Q422 | A rotina disparada por webhook é o próprio atendimento: sai do escopo, sem tratamento especial; fica mais barata pelas 2026-12-21-08, 2026-12-21-09, 2026-12-21-11, 2026-12-16-04 e 2026-12-21-12. |
+| Q423 | Sem teto de cadeia e sem a rotina, a mudança fica só com a janela de sala (Q412) e passa de feature a **ajuste**, com plano curto. |
 
 ## Fora do escopo
 
@@ -35,6 +37,7 @@ Levantamento só de leitura (sessão var-grilling, 21/12, sobre `7e2254ab46`) e 
 - Teto por par de bots e detecção de alternância (Q415).
 - Resumo da janela de sala por modelo.
 - Mudar rotinas ou webhooks do ambiente funcional sem autorização.
+- Checagem sem modelo antes de rotina e tratamento especial do atendimento por webhook (Q422).
 
 ## Confirmação
 

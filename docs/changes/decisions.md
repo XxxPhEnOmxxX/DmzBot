@@ -3104,3 +3104,4 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - cada rodada com modelo real só com autorização do usuário, na VM e na fixture isolada, nunca no CI nem no funcional; o runner imprime a previsão de custo e para num teto (estimado: ~US$ 3 por passada).
 - **2026-12-21-13 (loops):** ver o [grilling](../../.superpowers/sdd/2026-12-21-13-loops-de-agentes/grilling.md); sem teto de cadeia (Q407); janela de sala com delta e teto de 8 KB por mensagem e 48 KB por janela (Q412); a janela duplicada vira a correção 2026-12-21-17 (Q413).
 - **2026-12-21-14 (modelo por tipo de turno):** ver o [grilling](../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/grilling.md); próximo passo, spec e plano em arquivo.
+- **Q422 e Q423 ("Todas recomendações", 21/12):** a rotina disparada por webhook sai da 2026-12-21-13, que fica só com a janela de sala e passa de feature a ajuste, com plano curto.
