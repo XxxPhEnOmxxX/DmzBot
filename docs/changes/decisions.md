@@ -3213,3 +3213,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Arquivos:** o módulo que consulta as notificações no banco, `server/dmzbot-notifications.ts` (só a chamada) e os testes.
 - **Critério:** quem lê continua vendo só o que já podia ver; a regra de quem pode ler cada notificação não muda, só o lugar do filtro.
 - **Efeitos externos:** nenhum. Se a correção pedir índice novo ou mudança de esquema, a execução para: isso seria migração e volta ao usuário.
+- **Causa provada na execução (21/12):** a perda está na gravação, não na consulta. Cada notificação gravada apagava tudo além das 500 mais novas da instalação inteira (`insertNotificationLog`), e a leitura já percorria tudo o que sobrava. Com 20 notificações de uma pessoa e depois 10 mil de outras 49, ela passava de 20 para 0, e nenhuma restava na tabela. Levar só o filtro para a consulta não recuperaria nada.
+- **Medida antes:** leitura com mediana de 3,7 ms (500 linhas trazidas) e gravação de 0,8 ms em média.
+- **Q464, plano revisto:** retenção de 500 por pessoa, mais um grupo comum de 500 para salas e avisos sem pessoa. A notificação de conversa privada passa a gravar a pessoa dela em `for_person`, coluna que já existe; a consulta traz só as da pessoa e as do grupo comum, e a regra de acesso continua depois, intacta. Sem índice, coluna ou esquema novo. Citação: "Prossiga com as recomendações", em 21/12.
+- **Limite que fica:** o grupo comum segue disputado por todas as salas, e as linhas gravadas antes desta mudança ficam nele.
