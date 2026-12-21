@@ -561,7 +561,6 @@
   "placeLook.changeImage": "Change image",
   "placeLook.removeImage": "Remove",
   "placeLook.currentImage": "Current picture",
-  "placeLook.imageAdmins": "Only its admins can change its picture.",
   "placeLook.imageFormat": "Use a PNG, JPEG or WebP picture.",
   "placeLook.imageRead": "That picture couldn't be read. Try another one.",
   "placeLook.imageSize": "That picture is too large. Try a smaller one.",

@@ -15,6 +15,7 @@ import { SettingsPageBody } from "./pages/SettingsPageBody";
 import { clearProfileDrafts } from "@/identity/profile-draft";
 import { KEY_CATALOG, keyHidden, keyMatches, type KeyEntry } from "../keys/key-catalog";
 import { openKeySettings } from "../keys/key-focus";
+import { narrowBackLabel } from "./narrow-back";
 import { useSettingsContext, useSettingsPlace } from "./settings-context";
 import { deniedByPermission, needsAdvanced, pageById, resolveSettingsTarget, searchSettings, visiblePages, type SearchHit, type SettingsPageId } from "./settings-index";
 import { SettingsShellContext, type SettingsShell, type SettingsSub } from "./settings-shell";
@@ -145,12 +146,11 @@ export function SettingsWindow() {
   const shell: SettingsShell = { ctx, place, page: target.page, anchor, go, narrow, setSub, setHeaderAction };
   const missing = target.missing ? pageLabel(pageById(target.missing), place, ctx.desktop) : undefined;
   const showList = narrow && !narrowPage;
-  // Narrow header: the back label and the centred page title share 48 px of height; when the pair can't fit (half the
-  // width each side of the centre), the back button says only "Back", and keeps only its chevron when even that can't.
+  // Narrow header: the back label and the centred page title share 48 px of height; when the title would be cut beside
+  // the label, the back button says only "Back", and keeps only its chevron when even that can't.
   const backFull = sub ? sub.back : t("settings.title");
   const headTitle = sub ? sub.short ?? sub.title : pageLabel(page, place, ctx.desktop);
-  const backFits = (label: string) => typeof window === "undefined" || window.innerWidth / 2 - 16 - (30 + label.length * 7) >= (headTitle.length * 9) / 2;
-  const backLabel = !narrow || backFits(backFull) ? backFull : backFits(t("rail.back")) ? t("rail.back") : null;
+  const backLabel = !narrow || typeof window === "undefined" ? backFull : narrowBackLabel({ width: window.innerWidth, full: backFull, short: t("rail.back"), title: headTitle });
   const closeButton = (
     <button type="button" onClick={close} aria-label={t("settings.close")} title={`${t("settings.close")} (${shortcutLabel("close-panel")})`}
       className={cn("ui-icon-button z-20 size-8 shrink-0 cursor-pointer rounded-full text-ink-secondary hover:bg-menu-hover hover:text-ink", !narrow && "absolute right-3 top-3")}>
