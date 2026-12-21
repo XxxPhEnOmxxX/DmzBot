@@ -3202,3 +3202,14 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q439:** `context.roomSessions` continua desligado por padrão nesta mudança; ligar por padrão decide-se depois da 2026-12-21-17, que corrige a janela duplicada no mesmo caminho.
 - **Validação:** TDD (mensagem acima de 8 KB, janela acima de 48 KB, mensagem do turno preservada, linha de omissão, sessão de sala não reinicia por causa do corte); e2e de sala com motor falso; medida de bytes antes e depois; depois do merge, comparação da 2026-12-21-15 com autorização própria.
 - **Efeitos externos:** nenhum; sem migração e sem dependência nova.
+
+<a id="plano-da-16-25"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-16-25: consulta de uso sem reler o mês inteiro (Q454)
+
+- **Citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12, às Q454 a Q462.
+- **Problema:** a consulta de uso feita por um bot (`server/routes/bot-usage.ts`) lê o registro do mês inteiro a cada chamada, mesmo quando o período pedido é "hoje".
+- **Passos:** (1) medir primeiro, com um registro sintético de um mês cheio, o tempo da consulta de "hoje" e de "mês"; (2) a consulta de "hoje" lê só o intervalo de hoje; (3) a de "mês" reaproveita a leitura enquanto o arquivo não muda, invalidada quando entra registro novo.
+- **Arquivos:** `server/routes/bot-usage.ts`, `server/usage-ledger.ts` só se a leitura por intervalo precisar de apoio ali, e os testes.
+- **Critério:** respostas idênticas às de hoje nos mesmos dados, e o tempo medido cai. Se a medida mostrar custo desprezível hoje, a execução para e a mudança é descartada, em vez de acrescentar código sem ganho.
+- **Efeitos externos:** nenhum; sem migração e sem dependência nova.
