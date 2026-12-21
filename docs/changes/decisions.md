@@ -3205,9 +3205,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 <a id="plano-da-21-12"></a>
 
-## 2026-12-21 — PROPOSTA: diagnóstico e plano curto da 2026-12-21-12, conversa nas delegações e escrita de cache
+## 2026-12-21 — Diagnóstico e plano curto da 2026-12-21-12: prompt estável igual por bot, guia de Dados e regra de webhook (Q451, Q456–Q459)
 
-**Estado: proposta. O usuário ainda não aprovou; nada daqui autoriza código.** Escopo da sessão: só diagnóstico e plano (Q451).
+**Estado: aprovado com redução (Q456).** O diagnóstico abaixo foi escrito como proposta (Q451); o que vale para o código é esta lista.
+
+- **Citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12, às Q454 a Q462.
+- **Q456, opção A reduzida:** (1) o guia de Dados decide pelo texto do pedido, não pelo envelope do servidor, e a seção `data` passa à metade volátil; (2) a regra de webhook vale enquanto a última execução da conversa veio de webhook, com ou sem execução ativa; (3) `scripts/analyze-usage.mjs` separa conversa nova de continuada, soma `cacheWrite` por caso e conta a seção que mudou. **A seção `just-do-it` NÃO muda de lugar:** só varia quando alguém muda o nível de acesso, e movê-la para a mensagem tem risco de qualidade não medido. Onde o plano da seção 5 diz "`data` e `just-do-it` passam à metade volátil", leia-se só `data`.
+- **Q457:** descartadas a opção B (uma conversa por par de bots entre pedidos; o colega veria outro pedido) e a E (pings de cache; custam mais do que poupam).
+- **Q458:** as opções C (processo vivo por 2 min) e D (retomada a frio com o roster antigo) esperam a medição no funcional com a 2026-12-21-10 instalada (Q460).
+- **Q459:** entra na referência de qualidade o caso `chefe-direto-e-delega` (mesmo colega em turno direto e depois delegado), offline; cada rodada real pede autorização.
+- **A mudança deixa de ser "reaproveitar a conversa":** o diagnóstico mostrou que a conversa de trabalho já é reaproveitada.
 
 - **Fontes:** código da `main` em `9e7b941fc2`; registro de uso do funcional (15 a 21/12, só leitura, só números: 688 turnos do Claude com `turnId`); agregados da varredura (444 turnos com log nativo); um e2e temporário com motor falso, já apagado, que comparou as `sections` da 2026-12-21-10 entre turnos. Marcas: medido, provado (fixture), lido (código), estimado.
 - **Limite da medida:** o funcional ainda não tem nenhuma linha com `sections`, `start` ou `cacheWrite`. Lá só dá para comparar o tamanho do prompt estável (`promptBytes`), não o texto; tamanho igual é indício, não prova, de texto igual. "Não lido" é a entrada que não veio do cache, somada em todas as chamadas do turno. Preço usado: US$ 4 por milhão escrito e US$ 0,10 por milhão lido (varredura).
@@ -3288,3 +3295,11 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **2026-12-16-03:** o catálogo herda o princípio: texto que varia por turno fica fora da parte estável.
 
 **7. Trilha: ajuste, confirmada.** Muda comportamento dentro de Servidor e conversas, sem contrato, tabela, tela ou fronteira nova. A opção B seria feature, porque mudaria quem lê o quê.
+
+<a id="achados-de-outros-motores-na-casa-do-publico"></a>
+
+## 2026-12-21 — 2026-12-21-24: outros motores que leem pelo HOME do servidor (Q462)
+
+- **Citação:** a mesma de 21/12 às Q454 a Q462.
+- **Fato (varredura da 2026-12-21-23, só leitura de código, nada provado com teste):** (a) `statusLog` de Qwen e OpenCode (`server/drivers/acp/quiet-watch.ts`) procura o log do motor pelo HOME do servidor, e num Team Cloud o aviso de turno quieto provavelmente perde o motivo; (b) o modelo local de Qwen, Hermes e OpenCode grava o provedor na config do servidor, que a casa do público não recebe; (c) `isAuthenticated` de Copilot, Cline, Devin, Kiro, Qoder, Mistral Vibe, MiniMax e Command Code lê o login do servidor, e a casa não lista a pasta desses motores; (d) as regras de permissão do OpenCode leem a config global do servidor.
+- **Decisão:** registrar como mudança aberta, sem executar agora; antes de planejar, conferir quais desses motores o modo servidor oferece e provar cada item com teste.
