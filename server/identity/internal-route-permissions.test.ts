@@ -14,7 +14,7 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
     "POST what-changed", "POST x/search", "POST x/user-posts", "POST x/post", "POST x/profile", "POST research/search", "POST research/endpoint",
     "POST research/call", "GET engine-limits", "GET notifications", "POST notifications/read",
     "GET waits", "POST waits", "POST waits/cancel", "GET session-search", "GET session-read", "GET agents", "GET rooms", "GET room-targets",
-    "GET threads", "POST threads", "POST threads/t-1/close", "GET assignment-status", "GET models", "GET skills", "GET team-setup-catalog",
+    "GET threads", "POST threads", "POST threads/t-1/close", "GET assignment-status", "GET models", "GET skills", "GET skill-read", "GET team-setup-catalog",
     "GET team-library", "GET folders", "POST folders", "POST folders/move", "POST thread-title", "POST main-thread", "GET mcp-servers",
     "GET triggers", "GET trigger-events", "POST coordinate-bots", "POST retry-thread", "POST post-to-thread", "POST post-to-room",
     "POST people/message", "POST bursts", "POST check-backs", "POST connectors/mcp", "POST connectors/request", "POST connectors/find",

@@ -451,6 +451,12 @@ beforeAll(async () => {
             ? { threadId: "thread-old", messageId: "m-late", at: Date.UTC(2026, 8, 16, 20, 30), role: "bot", text: "Filed the report.", task: "Site audit" }
             : { error: "no such message in your conversations" }));
     }
+    if (req.method === "GET" && req.url?.startsWith("/api/internal/skill-read?")) {
+      const query = new URL(req.url, "http://x").searchParams;
+      const found = query.get("name") !== "nope";
+      res.writeHead(found ? 200 : 404, { "content-type": "application/json" });
+      return res.end(JSON.stringify(found ? { text: `GUIDE ${[query.get("name"), query.get("file")].filter(Boolean).join(" ")}` } : { error: "No built-in skill \"nope\" here. Built-in skills: data-dashboards." }));
+    }
     if (req.method === "GET" && req.url?.startsWith("/api/internal/skills?")) {
       lastSkillQuery = req.url;
       res.writeHead(200, { "content-type": "application/json" });
@@ -699,6 +705,7 @@ describe("agents-proxy MCP surface", () => {
       "propose_profile",
       "propose_model",
       "propose_team_memory",
+      "skill_read",
       "skills_list",
       "skill_manage",
       "mcp_server",
@@ -786,7 +793,7 @@ describe("agents-proxy MCP surface", () => {
       "tool_result_read",
       "assignment_status", "list_bots", "usage_limits", "list_rooms", "list_threads",
       "list_models", "list_team_setup",
-      "what_changed", "session_search", "trigger_info", "list_waits", "skills_list",
+      "what_changed", "session_search", "trigger_info", "list_waits", "skill_read", "skills_list",
     ];
     expect(list.result.tools.filter((tool: any) => tool.annotations?.readOnlyHint)
       .map((tool: any) => tool.name)).toEqual(readNames);
@@ -2244,6 +2251,14 @@ describe("agents-proxy MCP surface", () => {
   it("rejects unknown tools with -32602", async () => {
     const res = await rpc("tools/call", { name: "made_up", arguments: {} });
     expect(res.error.code).toBe(-32602);
+  });
+
+  it("loads a built-in skill and one of its files with skill_read, on a turn without skill authoring", async () => {
+    const guide = await callTool("skill_read", { name: "data-dashboards" });
+    expect(guide.result.content[0].text).toBe("GUIDE data-dashboards");
+    expect((await callTool("skill_read", { name: "data-dashboards", file: "dashboard.html" })).result.content[0].text).toBe("GUIDE data-dashboards dashboard.html");
+    expect((await callTool("skill_read", { name: "nope" })).result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Built-in skills: data-dashboards.") }] });
+    expect((await callTool("skill_read", {})).result).toMatchObject({ isError: true });
   });
 
   it("finds the enabled skills that fit a task, with where to read each, and never a disabled one", async () => {

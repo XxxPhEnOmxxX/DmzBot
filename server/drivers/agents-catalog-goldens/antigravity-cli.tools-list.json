@@ -1687,6 +1687,24 @@
       }
     },
     {
+      "name": "skill_read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
       "name": "mcp_server",
       "inputSchema": {
         "type": "object",

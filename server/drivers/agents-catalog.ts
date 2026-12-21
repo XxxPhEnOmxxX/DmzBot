@@ -716,6 +716,18 @@ const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "skill_read",
+    description: "Load one of the built-in skills your instructions list, before a task it covers: returns its SKILL.md and folder. Follow it.",
+    inputSchema: {
+      type: "object", additionalProperties: false,
+      properties: {
+        name: { type: "string", description: "Skill name from the list." },
+        file: { type: "string", description: "One of the other files the skill lists; omit for SKILL.md." },
+      },
+      required: ["name"],
+    },
+  },
+  {
     name: "skills_list",
     description:
       "List this bot's skills (enabled and disabled) and any staged skill writes still waiting for the user's decision; pass query to find enabled skills for a task. Use this before skill_manage to avoid duplicate names. Listing does not enable anything.",

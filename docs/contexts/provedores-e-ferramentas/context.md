@@ -25,7 +25,7 @@ Fica fora: conversa, thread, turno, persistência e a ordem dos consumidores do 
 - **Shadow:** instância indisponível, por driver desconhecido, aposentado ou que falhou ao criar; mantém a configuração e mostra o motivo (`server/harness/registry.ts`).
 - **Engine:** o CLI ou processo que roda o modelo (`server/engine-*`). **Engine home:** HOME isolado por audiência, com só os sign-ins compartilhados (`server/engine-homes/`).
 - **Capabilities:** o que um driver monta (MCP de agentes, browser, computer, imagem nativa, fila); não se fala de uma ferramenta que o driver não monta.
-- **Skill:** pasta com `SKILL.md`. **Skill Burger:** skill executável por workflow (`server/skill-burger/`).
+- **Skill:** pasta com `SKILL.md`. **Skill Burger:** skill executável por workflow (`server/skill-burger/`). As skills embutidas no app (`skills/`) e as da pasta `skills/` do diretório de dados entram no prompt como índice (uma linha por skill) e o bot carrega o corpo com `skill_read`; onde ele não tem essa ferramenta, o corpo ainda entra por palavra-gatilho (2026-12-21-08).
 - **Escopo de ferramentas e modo de aprovação:** seleção de ferramentas (`shared/tool-scope.ts`) e nível de aprovação reafirmado a cada turno.
 - **Passos salvos:** tarefa de computer-use gravada e repetida sem IA (`server/saved-steps/`).
 
