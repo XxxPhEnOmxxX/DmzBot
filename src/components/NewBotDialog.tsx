@@ -134,7 +134,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
     try {
       if (defaultsMode) await api("/api/config", { method: "PATCH", body: JSON.stringify({ newBotDefaults: await savedBotDefaults(draft) }) });
       else {
-        const { bot, warnings, paused } = await createConfiguredBot(draft, undefined, undefined, undefined, team && everyone ? "everyone" : undefined,
+        const { bot, warnings, paused } = await createConfiguredBot(draft, undefined, undefined, team && everyone ? "everyone" : undefined,
           team ? reportsToFor(chosenOwner, draft.bot.section, parent.state.bots, team) ?? undefined : undefined);
         announceNewBot(parent.dispatch, bot, warnings, { showThreads, source: canCustomize && draft.preset ? "preset" : canCustomize && draft.role ? "template" : "blank", role: canCustomize ? draft.role : undefined, paused });
         try { await onCreated?.(bot); }

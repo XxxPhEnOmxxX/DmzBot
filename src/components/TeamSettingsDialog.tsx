@@ -17,7 +17,7 @@ import {
   type TeamPlanRow,
   type TeamResultRow,
 } from "@/lib/team-bulk-settings";
-import { api, desktopApprovalBridge, persistBotUpdate } from "@/state/store";
+import { api, persistBotUpdate } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { EFFORT_LEVELS, type EffortLevel } from "../../shared/wire";
 import { approvalModeOptions } from "./ApprovalModeSelector";
@@ -84,7 +84,7 @@ export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: (
     setRunning(true);
     setProgress(0);
     const outcome = await applyTeamPlan(plan, async (bot, patch) => {
-      const saved = await persistBotUpdate(bot.id, patch, new AbortController().signal, api, desktopApprovalBridge(), bot);
+      const saved = await persistBotUpdate(bot.id, patch, new AbortController().signal, api, bot);
       dispatch({ type: "botPatched", bot: saved });
     }, {
       onProgress: setProgress,
