@@ -32,7 +32,7 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("chat", "hook", "tool-result", "tool-timing", "options-card", "attach-file", "voice-note", "speech/generate", "images/generate",
     "images/edit", "videos/generate", "helpers/decide", "helpers/extract", "what-changed",
     "waits", "waits/cancel", "check-backs", "notifications/read", "thread-title"),
-  ...get("chat", "tool-result", "engine-limits", "notifications", "waits", "models", "skills", "mcp-servers", "triggers", "trigger-events"),
+  ...get("chat", "tool-result", "engine-limits", "notifications", "waits", "models", "skills", "skill-read", "mcp-servers", "triggers", "trigger-events"),
   ...post("chat", "x/search", "x/user-posts", "x/post", "x/profile", "research/search", "research/endpoint", "research/call"),
   // Its own conversations, folders, bots and rooms: what they may see is each route's own filter.
   ...get("chat", "agents", "rooms", "room-targets", "threads", "folders", "session-search", "session-read", "assignment-status", "team-setup-catalog", "team-library"),

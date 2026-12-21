@@ -1,6 +1,6 @@
 // 2026-12-16-01 end to end, in server mode on a disposable fixture with the fake Claude engine: a warm process gets
-// only the volatile sections that changed, a bot's mention or recap does not mount dmzbot-docs while a question about
-// the app does, and the usage ledger books the cache write Claude reports, with no reasoning figure.
+// only the volatile sections that changed, no turn's words add a built-in skill to it (2026-12-21-08), and the usage
+// ledger books the cache write Claude reports, with no reasoning figure.
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import type { WireBot } from "../shared/wire.ts";
 
 const WHOLE_BLOCK = "This part of your instructions changes from turn to turn";
 
-it("sends a warm Claude process only the changed volatile sections, keeps dmzbot-docs out of a bot's recap, and books the cache write", async () => {
+it("sends a warm Claude process only the changed volatile sections, never sends a skill body for the words of a turn, and books the cache write", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-volatile-e2e-"));
   const prompts = join(scratch, "claude-prompts.jsonl");
   const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "model-call", FAKE_CLAUDE_PROMPTS: prompts },
@@ -40,12 +40,12 @@ it("sends a warm Claude process only the changed volatile sections, keeps dmzbot
     expect(later.at(-1)).not.toContain("<system-reminder>");
 
     const recap = await turn('What @DmzBot said: "The chart is ready."');
-    expect(recap).toContain(VOLATILE_SECTIONS_NOTE_PREFIX);
-    expect(recap).toContain("[Skill instructions]");
-    expect(recap).not.toContain('id="dmzbot-docs"');
-    expect(recap).not.toContain("File locations for this bot");
     const question = await turn("como configuro o DmzBot?");
-    expect(question).toContain('id="dmzbot-docs"');
+    for (const prompt of [recap, question]) {
+      expect(prompt).not.toContain("[Skill instructions]");
+      expect(prompt).not.toContain("<dmzbot-skill");
+      expect(prompt).not.toContain("File locations for this bot");
+    }
 
     const usage = join(fixture.info.dataDir, "usage");
     expect(existsSync(usage)).toBe(true);

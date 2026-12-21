@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -175,6 +175,57 @@ describe("the e2e's contract with the VM", () => {
       expect(run, word).toContain(word);
     }
     expect(run).toMatch(/cleanup\(\) \{\n {2}start_stopped_units\n/);
+  });
+});
+
+// The e2e's own lines for the checks on a runner that keeps the port, run as they are over a made-up installer, ss and docker:
+// the service started again may not listen yet when --check runs (decisions.md#e2e-porta-443-religada).
+describe("the e2e's checks on a runner that keeps the port", () => {
+  const block = /step "the checks alone[\s\S]*?\n {2}exit 0\nfi\n/.exec(run)?.[0] ?? "";
+  const contains = /^contains\(\) \{[\s\S]*?\n\}/m.exec(run)?.[0] ?? "";
+  const dns = "  FIX   installer-e2e.internal does not resolve yet. Create the record.";
+  const port = "  FIX   Port 443 is already in use by outbound-proxy. Stop what uses it, then run this again.";
+  const listener = "LISTEN 0 4096 127.0.0.2:443 0.0.0.0:*";
+  let runs = 0;
+  const checks = (listening: string, fixes: string[]) => {
+    const dir = join(work, `kept-port-${++runs}`);
+    mkdirSync(join(dir, "package", "deploy"), { recursive: true });
+    writeFileSync(join(dir, "package", "deploy", "install.sh"), `echo check >>'${dir}/order'\nprintf '%s\\n' ${fixes.map((line) => `'${line}'`).join(" ")}\nexit 1\n`);
+    const script = [
+      "set -euo pipefail",
+      'OUT=$1 STAGE=$1/package DIR=$1/opt DOMAIN=installer-e2e.internal V1=0.0.1 HOST_KEEPS_PORT=443 AS_ROOT=(env) COMMON=()',
+      "step() { :; }",
+      'fail() { printf "FAILED: %s\\n" "$*" >&2; exit 1; }',
+      'sudo() { if [ "$1" = ss ]; then echo "ss ${*: -1}" >>"$OUT/order"; printf %s "$LISTENING"; fi; }',
+      contains,
+      block,
+    ].join("\n");
+    const made = spawnSync("bash", ["-c", script, "bash", dir], { encoding: "utf8", env: { ...process.env, LISTENING: listening } });
+    return { status: made.status, stdout: made.stdout, stderr: made.stderr, order: readFileSync(join(dir, "order"), "utf8").trim().split("\n") };
+  };
+
+  it("asks only for the DNS record when nothing listens on the port, says so, and stops before the install", () => {
+    if (!posix) return;
+    const made = checks("", [dns]);
+    expect(made.status, made.stderr).toBe(0);
+    expect(made.stdout).toContain("CI host: nothing listens on port 443 as the checks run");
+    expect(made.stdout).toContain("::warning::not installed on this runner");
+    expect(made.order).toEqual(["ss sport = :443", "check"]);
+  });
+
+  it("asks for the taken port too when something listens on it, and says so", () => {
+    if (!posix) return;
+    const made = checks(listener, [dns, port]);
+    expect(made.status, made.stderr).toBe(0);
+    expect(made.stdout).toContain(`CI host: port 443 is listened on as the checks run: ${listener}`);
+    expect(made.stdout).toContain("::warning::not installed on this runner");
+  });
+
+  it("fails when the checks and what listens on the port disagree", () => {
+    if (!posix) return;
+    expect(checks(listener, [dns]).stderr).toContain("FAILED: --check found other than the DNS record and the taken port to fix");
+    expect(checks("", [dns, port]).stderr).toContain("FAILED: --check found more than the DNS record to fix");
+    expect(checks("", [port]).stderr).toContain("FAILED: --check did not name the DNS record");
   });
 });
 

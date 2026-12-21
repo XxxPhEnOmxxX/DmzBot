@@ -228,6 +228,14 @@ describe("a turn's Email tools", () => {
     expect(host.available()).toBe(true);
   });
 
+  it("a bot whose tool selection leaves Email out is neither given the tools nor told about them", async () => {
+    const { host } = await fixture();
+    const denied = { id: "b", name: "A", toolScope: { deny: ["mcp:email:*"] } };
+    expect(host.prompt(denied)).toBe("");
+    expect(host.integration(denied, () => "cap", "http://127.0.0.1:1")).toBeNull();
+    expect(host.prompt({ id: "b", name: "A", toolScope: { deny: ["mcp:data:*"] } })).toContain("me@shop.example");
+  });
+
   it("a bot with Email turned off is neither given the tools nor told about them", async () => {
     const { host } = await fixture();
     const off = { id: "b", name: "A", toolsOff: ["email"] };
