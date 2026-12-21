@@ -4,7 +4,7 @@ import { narrowsNativeTools, parseToolScope, type ToolScope } from "./tool-scope
 export const TOOL_SCOPE_SUPPORT = {
   grok: "native-and-mcp", grokBuild: "mcp", grokAgent: "native-and-mcp", piAgent: "native-and-mcp",
   "openai-compat": "native-and-mcp", mistral: "native-and-mcp", minimax: "native-and-mcp", cerebras: "native-and-mcp", groq: "native-and-mcp", greenference: "native-and-mcp", modelgo: "native-and-mcp", meta: "native-and-mcp",
-  claudeAgent: "mcp", codex: "mcp", geminiAgent: "mcp", kimiAgent: "mcp", droidAgent: "mcp",
+  claudeAgent: "native-and-mcp", codex: "mcp", geminiAgent: "mcp", kimiAgent: "mcp", droidAgent: "mcp",
   // mcode also loads its own mcp.json and .mcp.json servers, which a scope cannot filter.
   minimaxCodeAgent: "none",
   // Qoder also loads MCP servers from its own settings, which a scope cannot filter.

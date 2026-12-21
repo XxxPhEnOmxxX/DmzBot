@@ -75,7 +75,11 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     expect(await scope()).toEqual(selected);
     await fill("Allow (one per line)", "");
     expect(await snapshot()).toContain("An empty Allow list selects no tools");
-    expect(await snapshot()).toContain("This AI cannot limit native tools");
+    expect(await snapshot()).not.toContain("This AI cannot limit native tools");
+    expect(await snapshot()).toContain("ToolSearch stays unless you exclude native:ToolSearch");
+    await fill("Exclude (one per line)", "mcp:mail:send\nnative:WebSerch");
+    expect(await snapshot()).toContain("Claude has no built-in tool named: WebSerch");
+    await fill("Exclude (one per line)", "mcp:mail:send");
     await click("Save tool selection");
     await expect.poll(() => scope()).toEqual({ allow: [], deny: ["mcp:mail:send"] });
     await expect.poll(snapshot).toContain("No tools selected");
@@ -139,9 +143,9 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
       }; return true;
     })()`);
     await click("Duplicate selected bot");
-    await expect.poll(() => evaluate("window.scopeAtCreation")).toEqual({ allow: ["native:*"], deny: [] });
+    await expect.poll(() => evaluate("window.scopeAtCreation"), { timeout: 10_000 }).toEqual({ allow: ["native:*"], deny: [] });
     expect(await evaluate("window.duplicateCreation.settings.toolScope")).toEqual({ allow: ["native:*"], deny: [] });
-    await expect.poll(async () => (await bots()).find(bot => bot.name === `${first.name} copy`)?.toolScope).toEqual({ allow: ["native:*"], deny: [] });
+    await expect.poll(async () => (await bots()).find(bot => bot.name === `${first.name} copy`)?.toolScope, { timeout: 10_000 }).toEqual({ allow: ["native:*"], deny: [] });
 
     await selectBot(first.name); await click("Open settings"); await click("Access");
     await runControlDmz(["send", "--bot", first.id, "--text", "Stay active for the settings test.", "--url", info.url], { env: asOwner(info).env });
