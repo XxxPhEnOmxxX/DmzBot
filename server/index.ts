@@ -484,7 +484,7 @@ import { retiredModeRefusal } from "./retired-modes.ts";
 import { environmentDescriptor, loadEnvironmentId, serverInstall, serverVersion } from "./environment.ts"; import { checkinSilenced, createDailyCheckin } from "./daily-checkin.ts"; import { dataFormatAtStart } from "./data-format.ts"; import { openStoreOrStop } from "./registry-start.ts"; import { doctorAtStart } from "./doctor/start.ts"; import { createSelfHelpHost } from "./host/self-help-host.ts"; import { aboutDocsDir } from "./self-help.ts"; import { serverUpdateChecker } from "./routes/update-check.ts";
 
 import { createCustomDomainVerifier, customDomainIpv4, normalizeCustomDomain } from "./custom-domain.ts";
-import { lanUrl, listenHost } from "./lan-address.ts";
+import { lanUrl, listenHost } from "./lan-address.ts"; import { raiseListenFailure } from "./listen-failure.ts";
 import { ProviderAuthSessions } from "./provider-auth-sessions.ts";
 import {
   clearSessionCookie,
@@ -12722,7 +12722,7 @@ restoreChannelMessages();
 }
 
 store.onChange((change) => { if (change.type === "bot.deleted") botHolds.forget("bot", change.botId); });
-server.listen(PORT, listenHost(server), async () => {
+raiseListenFailure(server); server.listen(PORT, listenHost(server), async () => {
 
   dataQuota?.start(); console.log(`dmzbot server on http://127.0.0.1:${PORT}`); publishListenUrl(server, DATA_DIR); launchListening(); startThreadRows(); // thread rows (registry-dual.ts): after listening, never on the way to it
   personWaits.boot(); handoffRequests.boot(); browserSweep.start(); appTriggers.start();
