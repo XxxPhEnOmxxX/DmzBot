@@ -6,6 +6,7 @@
 | Data | 2026-12-12 |
 | Escopo | plataforma |
 | Altera | [ADR 0003](0003-merge-automatico-e-grilling-no-planejamento.md), item 1: marcar pronto deixa de autorizar um workflow a fazer o merge. Os itens 2 a 5 da 0003 continuam, com o merge feito pelo agente; [ADR 0002](0002-pr-por-mudanca-com-ci.md), item 1 (re-executar workflow): a re-execução única do item 7 deixa de exigir pedido |
+| Alterada por | [ADR 0019](0019-main-verificada-e-juncao-por-sobreposicao.md), nos itens 1 e 5: a `main` atual na branch só é exigida com sobreposição, e a `main` precisa estar verde |
 | Emenda | 2026-12-14: o `branch-cleanup.yml` sai (item 3), [decisão](../../changes/decisions.md#plano-da-14-19) e [correção da premissa](../../changes/decisions.md#correcao-da-premissa-da-14-19); 2026-12-15: a aprovação do Code Review pelo diff da mudança, a fila de merge do orquestrador e a re-execução única (itens 1, 5, 6 e 7 e as alternativas), [decisão](../../changes/decisions.md#plano-da-15-01); 2026-12-15: o CI completo só na cabeça da fila (itens 4 e 6), [decisão](../../changes/decisions.md#ci-na-cabeca-da-fila); 2026-12-16: sem o Maestri, saem a aprovação do Code Review, a fila do orquestrador e o CI só na cabeça da fila (itens 1, 4, 5 e 6 e as alternativas), [decisão](../../changes/decisions.md#sem-maestri) |
 
 ## Contexto e problema

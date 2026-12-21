@@ -1,6 +1,6 @@
 # Decisões de ordem e delegações
 
-Registro datado das decisões do usuário que não cabem numa linha do [índice](README.md): ordem da fila, delegações temporárias de autonomia, marcações em lote e dispensas. Entradas mais recentes no fim; nada é editado depois de registrado, só encerrado por entrada nova.
+Registro datado das decisões do usuário que não cabem numa linha do [índice](README.md): ordem da fila, delegações temporárias de autonomia, marcações em lote e dispensas. Entradas mais recentes no fim; nada é editado depois de registrado, só encerrado por entrada nova. Este arquivo vai até 2026-12-21: decisões posteriores ficam no arquivo da mudança (`registro/<id>.md`) ou em `decisions/<AAAA-MM-DD>-<slug>.md`, no mesmo formato ([ADR 0019](../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md)).
 
 ## Formato
 
@@ -3252,3 +3252,46 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeitos externos:** nenhum; sem provider real.
 - **Resultado (21/12), Grok:** defeito provado e corrigido. Com a casa do público ativa, a imagem gerada na conversa não era achada, e uma da pasta do servidor era aceita. O `toolMedia` passa a receber o env que o motor vê (`engineHomes.envFor`), fixado quando a sessão abre.
 - **Resultado (21/12), Kimi:** o `signInLost` está certo e sai do escopo, sem mudança de código. A pasta `credentials` da casa é um link para a do servidor (`linkSignInFolder`), então o login que o motor marca como recusado dentro da casa aparece no caminho do servidor; prova em `kimi-expired.acp.test.ts`, com a pasta dentro e fora do HOME. Onde o sistema recusa o link, a casa guarda cópias, e ler o servidor continua certo: a cópia recusada não prova que o login do servidor se perdeu, e o próximo início a troca pela do servidor (`sign-ins.test.ts`).
+
+<a id="nivel-delegado"></a>
+
+## 2026-12-21 — Nível `delegado`, verba diária de qualidade e outras medidas para acelerar (Q465–Q469)
+
+- **Citação:** "Pode prosseguir com as decisões recomendadas desde que atenda os nossos principais critérios, que inclusive tem que estar escrito na memória, que é basicamente economia de custos de tokens, qualidade das respostas e latência. Devemos manter o equilíbrio disso aí.", em 21/12, às Q465 a Q470.
+- **Princípios da frente de tokens:** economia de tokens, qualidade das respostas e latência, em equilíbrio; nenhum corte entra só porque economiza. Valem enquanto as mudanças dessa frente estiverem em execução ([varredura-de-tokens](#varredura-de-tokens)), não como critério permanente do projeto: "O que eu falei para manter gravado na memória são nossos princípios sobre economia de tokens, qualidade das respostas e latência, enquanto estivermos executando as mudanças referentes a esses princípios." (21/12).
+- **Q465:** o nível do projeto passa a `delegado`: o agente aprova os próprios planos de correção e de ajuste, executa e reporta ao entregar. Feature, remoção, dependência ou versão nova, migração, mudança de fronteira, exclusão de dados, provider ou serviço real, subagentes e desvio de produto continuam com o usuário. Reversível a pedido.
+- **Q466:** verba de até US$ 10 por dia para rodadas da referência de qualidade (2026-12-21-15) com modelo real, pelo login de assinatura da VM, em ambiente isolado; o agente reporta o gasto registrado a cada rodada e volta a perguntar acima do teto. Substitui a autorização a cada rodada (Q394, Q431, Q446) só dentro desse teto.
+- **Q467:** aceita, mas NÃO executada: reavaliada antes de começar, não compensa. Um arquivo de decisão por mudança tiraria o conflito de texto no registro, mas a regra "`main` atual na branch" continua pedindo a junção e a execução inteira do CI a cada merge, que é o custo real. Volta ao usuário como alternativa (fila de merge do GitHub).
+- **Q468:** a trava de testes pesados da VM passa de 3 para 4 vagas; volta a 3 se aparecerem falhas por tempo.
+- **Q469:** segunda re-execução sem pedido só para falha com assinatura de defeito do executor do GitHub já diagnosticado ([porta-443-no-ci](#porta-443-no-ci), `apt` com 403); regra escrita no `AGENTS.md`.
+- **Q470:** autorizada a rodada de qualidade da 2026-12-21-17 (dois casos de sala, 3 vezes em cada versão, previsão de US$ 4,04).
+
+<a id="plano-da-16-24"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-16-24: notificações filtradas por pessoa na consulta (Q455)
+
+- **Citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12, às Q454 a Q462.
+- **Problema:** o servidor busca as notificações mais recentes da instalação inteira, até um limite, e só depois filtra por pessoa; as mais antigas de uma pessoa podem ficar de fora, e a busca traz linhas que serão descartadas.
+- **Passos:** (1) teste que falha antes: muitas notificações de outras pessoas na frente, e a pessoa deixa de ver as dela; (2) o filtro por pessoa vai para a consulta ao banco, e o limite vale depois do filtro.
+- **Arquivos:** o módulo que consulta as notificações no banco, `server/dmzbot-notifications.ts` (só a chamada) e os testes.
+- **Critério:** quem lê continua vendo só o que já podia ver; a regra de quem pode ler cada notificação não muda, só o lugar do filtro.
+- **Efeitos externos:** nenhum. Se a correção pedir índice novo ou mudança de esquema, a execução para: isso seria migração e volta ao usuário.
+- **Causa provada na execução (21/12):** a perda está na gravação, não na consulta. Cada notificação gravada apagava tudo além das 500 mais novas da instalação inteira (`insertNotificationLog`), e a leitura já percorria tudo o que sobrava. Com 20 notificações de uma pessoa e depois 10 mil de outras 49, ela passava de 20 para 0, e nenhuma restava na tabela. Levar só o filtro para a consulta não recuperaria nada.
+- **Medida antes:** leitura com mediana de 3,7 ms (500 linhas trazidas) e gravação de 0,8 ms em média.
+- **Q464, plano revisto:** retenção de 500 por pessoa, mais um grupo comum de 500 para salas e avisos sem pessoa. A notificação de conversa privada passa a gravar a pessoa dela em `for_person`, coluna que já existe; a consulta traz só as da pessoa e as do grupo comum, e a regra de acesso continua depois, intacta. Sem índice, coluna ou esquema novo. Citação: "Prossiga com as recomendações", em 21/12.
+- **Medida depois (50 pessoas, mediana):** com 10 mil linhas, leitura de 3,6 ms (200 linhas trazidas) e gravação de 1,3 ms; com 25 mil, o teto dessas 50 pessoas, leitura de 10,3 ms (500 trazidas) e gravação de 3,9 ms. No cenário da perda, a pessoa mantém as 20.
+- **Limite que fica:** o grupo comum segue disputado por todas as salas, e as linhas gravadas antes desta mudança ficam nele.
+
+<a id="plano-da-21-25"></a>
+
+## 2026-12-21 — 2026-12-21-25: checks na `main` depois do merge e junção só com sobreposição (Q472, Q467)
+
+- **Citação:** "Prossiga com as recomendações.", em 21/12, à Q472. A Q467 (registro sem conflito entre PRs) foi aceita em 21/12 ("Pode prosseguir com as decisões recomendadas desde que atenda os nossos principais critérios...") e ficou sem execução porque, sozinha, não tirava a re-execução do CI; com a Q472 ela vira pré-requisito e entra aqui.
+- **Fatos medidos em 21/12 (15 PRs, cerca de 45 execuções do CI):** uma execução completa leva de 21 a 28 minutos; cada PR rodou de 2 a 4 vezes, quase sempre por juntar a `main` depois do merge de outro PR; o CI não roda na `main` depois do merge (aparece como `skipped`), e a regressão da 2026-12-21-08 só foi vista pelo CI de outro PR; todo PR edita `docs/changes/README.md` e `docs/changes/decisions.md`, e a junção quase sempre tem conflito de texto ali.
+- **Decisão (Q472):** (1) o CI passa a rodar na `main` depois de cada merge; (2) um PR verde só precisa juntar a `main` e rodar de novo quando o que entrou na `main` desde a base dele toca os mesmos arquivos ou pastas que ele, ou arquivos que valem para tudo (dependências, CI, configuração de build e de teste); (3) com a `main` vermelha, nenhum merge acontece até a correção ou a reversão.
+- **Pré-requisito (Q467):** dois PRs abertos da mesma `main`, cada um registrando a própria mudança, o estado e as decisões, precisam entrar em qualquer ordem sem conflito de texto no registro.
+- **Plano curto:** diagnóstico primeiro (por que o CI da `main` sai `skipped`; o que as catracas de documentos exigem do registro; onde `AGENTS.md`, `pull-requests.md`, os templates e a ADR 0006 fixam a regra atual), desenho apresentado ao orquestrador antes de implementar, e só então a mudança: workflow, script que responde "este PR precisa juntar a `main`?" com teste, estrutura do registro, documentos e ADR nova que substitui a regra da ADR 0006.
+- **Não muda:** TDD, CI verde para o merge, um PR por mudança, medição antes e depois de cada corte.
+- **Medida de base (execução):** entre 18 e 21/12, 50 PRs verdes juntaram a `main` e rodaram o CI de novo; 1 dessas execuções falhou (`server/room-coordination.e2e.test.ts`, na 2026-12-18-01, com `server/index.ts` mudado dos dois lados). As 15 combinações das 6 branches abertas em 21/12 tinham conflito em `decisions.md`, e 2 delas também na tabela.
+- **Simulação:** a regra do desenho pediria a junção em 40 dos 50 casos, e em 5 dos 11 de 21/12. Com o script final são 39 e 5, porque uma mudança global deixa de contar quando o outro lado só tem documentos; a simulação não mede conflito de texto.
+- **Aprovação:** desenho aprovado pelo orquestrador em 21/12, no nível delegado, com 10 merges ou 24 horas como limite da base e o corte do registro em 2026-12-22. A decisão completa e as alternativas descartadas (ligar a variável, só o mesmo arquivo, grafo de imports, segurar merges, `merge=union`, índice gerado) estão na [ADR 0019](../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md).
