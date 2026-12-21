@@ -281,11 +281,7 @@ describe("harness HTTP API", () => {
         `/api/bots/${first.id}/secret-cards/${messageId}/provide`,
         {
           method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-dmzbot-companion": "1",
-            "x-dmzbot-companion-device": "phone-1",
-          },
+          headers: { "content-type": "application/json" },
           body: JSON.stringify({
             version: 1,
             threadId: room.threadId,

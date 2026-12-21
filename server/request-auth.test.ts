@@ -5,8 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   clearSessionCookie,
   fromBrowser,
-  adminOnlyBotSetting,
-  botProfileSettings,
   clientBotPatchViolation,
   clientGroupPatchViolation,
   ipcPeer,
@@ -227,16 +225,6 @@ describe("route rules", () => {
     expect(clientBotPatchViolation({ section: "Work" }, false, true)).toBe("section");
     expect(clientBotPatchViolation({ section: "" }, false, true)).toBe("section");
     for (const method of ["POST", "PUT"]) expect(routeRule(method, "/api/sidebar-sections"), method).toBe("bots.manage");
-  });
-
-  it("lets a bot's maker without the admin scope say who it is and how it looks, never what it may do or whom it directs", () => {
-    const profile = { name: "Scout", title: "Trips", soul: "Plans trips.", color: "teal", avatarCrop: "square", voice: "alloy", modelSelection: { instanceId: "claude", model: "m" } };
-    expect(adminOnlyBotSetting(profile)).toBeNull();
-    for (const field of ["approvalMode", "autoApprove", "alwaysAllow", "chiefOfStaff", "managedSections", "computer", "cwd",
-      "mcpServers", "browserProfile", "toolScope", "composio", "browser", "section", "visibility", "reportsTo", "preset", "defaultBot", "installedPackage"]) {
-      expect(adminOnlyBotSetting({ ...profile, [field]: true }), field).toBe(field);
-      expect(botProfileSettings({ ...profile, [field]: true }), field).toEqual(profile);
-    }
   });
 });
 

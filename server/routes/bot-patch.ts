@@ -36,7 +36,7 @@ import { mainThreadChoicePatch } from "../main-thread.ts";
 import type { MemoryUpkeep } from "../memory-upkeep.ts";
 import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
-import { may, memberBotPatchViolation, pairedDeviceBotPatchViolation, type RequestAuth } from "../request-auth.ts";
+import { may, memberBotPatchViolation, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal, trustRefusal, mayMoveCustom } from "../identity/trust-fields.ts";
 import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
@@ -107,25 +107,21 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
   ]).nullable();
   return async ({ req, res, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
-    const requirePinnedClientThread = pinnedClientThread(auth, req);
+    const requirePinnedClientThread = pinnedClientThread(auth);
     m = path.match(/^\/api\/bots\/([\w-]+)$/);
     if (m && method === "PATCH") {
       const body = await readBody(req);
       if (!body || typeof body !== "object" || Array.isArray(body)) {
         return json(res, 400, { error: "body must be a JSON object" });
       }
-      const pairedDevice = req.headers["x-dmzbot-companion"] === "1";
-      if (!may(auth, "bots.manage") || pairedDevice) {
+      if (!may(auth, "bots.manage")) {
         const session = auth.kind === "session" ? auth.session : undefined;
-        const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
-        const field = pairedDevice && may(auth, "bots.manage") ? pairedDeviceBotPatchViolation(body)
-          : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team", Boolean(session?.identityPerson) && botOwner(store.bot(m[1]) ?? {}) === personKey(session!));
+        const level = deps.levelOf(auth, m[1]);
+        const field = memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team", Boolean(session?.identityPerson) && botOwner(store.bot(m[1]) ?? {}) === personKey(session!));
         if (field) {
           return json(res, 403, {
-            error: pairedDevice
-              ? `Set on the computer: a bot's "${field}".`
-              : level === "edit" ? `forbidden: "${field}" is an admin's to change`
-                : level === "view" ? `forbidden: you can view this bot, not change "${field}"`
+            error: level === "edit" ? `forbidden: "${field}" is an admin's to change`
+              : level === "view" ? `forbidden: you can view this bot, not change "${field}"`
                   : `forbidden: this session may change how a bot looks, not "${field}" (needs the admin scope)`,
           });
         }

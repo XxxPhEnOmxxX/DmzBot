@@ -1,6 +1,5 @@
 // A client that does not name the thread it shows cannot act on a bot with more than one thread: the server refuses
-// instead of guessing, and an action that names its thread stays on that thread while another is selected. The
-// companion marker only narrows; it never grants authority (moved here from the local-mode pairing test).
+// instead of guessing, and an action that names its thread stays on that thread while another is selected.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -52,8 +51,6 @@ describe("thread targets of a signed-in client", () => {
       expect(result.status, `${method} ${suffix}`).toBe(409);
       expect(result.body.error).toMatch(/Reload the page.*choose a thread/);
     }
-    const legacyPhone = await act("POST", `/api/bots/${bot.id}/read`, undefined, { "x-dmzbot-companion": "1", "x-dmzbot-companion-device": "fixture-phone" });
-    expect(legacyPhone.status).toBe(409);
     expect((await page(threadA)).messages).toEqual(beforeA.messages);
     expect((await page(threadB)).messages).toEqual(beforeB.messages);
     expect((await botState(bot.id)).modelSelection).toEqual(selection(models[0]!));
@@ -117,10 +114,7 @@ describe("thread targets of a signed-in client", () => {
     expect((await act("POST", `/api/bots/${bot.id}/read`)).status).toBe(200);
     expect((await act("POST", `/api/bots/${bot.id}/interrupt`)).status).toBe(200);
     const before = await page(bot.threadId);
-    const spoofed = await act("POST", `/api/bots/${bot.id}/messages`, { text: "Unauthorized", threadId: bot.threadId }, {
-      "x-dmzbot-companion": "1",
-      "x-dmzbot-companion-device": "not-authenticated",
-    }, "");
+    const spoofed = await act("POST", `/api/bots/${bot.id}/messages`, { text: "Unauthorized", threadId: bot.threadId }, {}, "");
     expect([401, 403]).toContain(spoofed.status);
     expect((await page(bot.threadId)).messages).toEqual(before.messages);
   }, 60_000);

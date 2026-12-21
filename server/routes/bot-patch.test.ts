@@ -145,7 +145,6 @@ describe("PATCH /api/bots/:id memory model", () => {
 
     expect((await patch(bot.id, { memoryModel: { ...memoryModel, instanceId: "other" } })).status).toBe(400);
     expect((await patch(bot.id, { memoryModel: { ...memoryModel, model: "vendor/unknown" } })).status).toBe(400);
-    expect((await patch(bot.id, { memoryModel }, { headers: { "x-dmzbot-companion": "1" } })).status).toBe(403);
     expect(await patch(bot.id, { memoryModel })).toMatchObject({ status: 200, body: { bot: { modelSelection: chatModel, memoryModel } } });
     expect(new Store(() => sonnet).bot(bot.id)?.memoryModel).toEqual(memoryModel);
     expect((await patch(bot.id, { memoryModel: null })).status).toBe(200);
@@ -287,17 +286,14 @@ describe("PATCH /api/bots/:id vpsAlias relocation guard", () => {
     expect(moved.body.notice).toContain(`docker -H ssh://production-vps rm -f ${vps.vpsContainerName(bot.id)}`);
   });
 
-  it("never lets a member's session or a paired phone choose a bot's server", async () => {
+  it("never lets a member's session choose a bot's server", async () => {
     const { store, bot, patch } = fixture();
     const member = { kind: "session", via: "bearer", session: { id: "s", label: "Laptop", } } as unknown as RequestAuth;
 
     const fromMember = await patch(bot.id, { vpsAlias: "gamma-vps" }, { auth: member });
-    const fromPhone = await patch(bot.id, { vpsAlias: "gamma-vps" }, { headers: { "x-dmzbot-companion": "1" } });
 
     expect(fromMember.status).toBe(403);
     expect(fromMember.body.error).toMatch(/not "vpsAlias"/);
-    expect(fromPhone.status).toBe(403);
-    expect(fromPhone.body.error).toBe("Set on the computer: a bot's \"vpsAlias\".");
     expect(scan).not.toHaveBeenCalled();
     expect(store.bot(bot.id)?.vpsAlias).toBeUndefined();
   });
@@ -611,12 +607,10 @@ describe("PATCH /api/bots/:id mainThreadChoice", () => {
     expect(store.bot(bot.id)?.mainThreadChoice).toBeUndefined();
   });
 
-  it("refuses a client session and a paired device", async () => {
+  it("refuses a client session", async () => {
     const { store, bot, patch } = fixture();
     const client = await patch(bot.id, { mainThreadChoice: bot.threadId }, { auth: { kind: "session", via: "bearer", session: { id: "s-member", email: "member@example.com", label: "Front desk" } } as unknown as RequestAuth });
-    const paired = await patch(bot.id, { mainThreadChoice: bot.threadId }, { headers: { "x-dmzbot-companion": "1" } });
     expect(client.status).toBe(403);
-    expect(paired.status).toBe(403);
     expect(store.bot(bot.id)?.mainThreadChoice).toBeUndefined();
   });
 });
@@ -769,56 +763,4 @@ describe("PATCH /api/bots/:id This computer vs AI that needs Full access", () =>
     expect((await patch(bot.id, { computer: "local" })).status, "still accepted as written").toBe(200);
   });
 
-});
-
-describe("PATCH /api/bots/:id from the owner's paired phone", () => {
-  const phone = { headers: { "x-dmzbot-companion": "1" } };
-  const engine = (instanceId: string) => ({ instanceId, driverKind: "claudeAgent", enabled: true, adapter: { capabilities: {} } }) as unknown as ProviderInstance;
-  const setup = () => fixture({ registry: { get: engine }, supportsApprovalMode: () => true } as unknown as Partial<BotPatchRouteDeps>);
-
-  it("changes what the phone's bot settings offer, as on the owner's Cloud", async () => {
-    const { store, bot, patch } = setup();
-
-    expect((await patch(bot.id, { approvalMode: "full" }, phone)).status).toBe(200);
-    expect(store.bot(bot.id)?.approvalMode).toBe("full");
-    expect((await patch(bot.id, { fallback: [{ instanceId: "claude.work", model: "claude-opus-5" }] }, phone)).status).toBe(200);
-    expect(store.bot(bot.id)?.fallback).toEqual([{ instanceId: "claude.work", model: "claude-opus-5" }]);
-    expect((await patch(bot.id, { mcpServers: ["warehouse"] }, phone)).status).toBe(200);
-    expect(store.bot(bot.id)?.mcpServers).toEqual(["warehouse"]);
-    expect((await patch(bot.id, { hidden: true }, phone)).status).toBe(200);
-    expect(store.bot(bot.id)?.hidden).toBe(true);
-  });
-
-  it("needs no warning for Auto on a saved This computer", async () => {
-    const { store, bot, patch } = setup();
-    store.patchBot(bot.id, { computer: "local", approvalMode: "ask" });
-
-    expect((await patch(bot.id, { approvalMode: "auto" }, phone)).status).toBe(200);
-    expect(store.bot(bot.id)?.approvalMode).toBe("auto");
-  });
-
-  it.each<Record<string, unknown>>([
-    { computer: "local" },
-    { cwd: "/Users/someone" },
-    { toolsOff: ["browser"] },
-    { toolScope: "all" },
-    { reportsTo: "bot_other" },
-    { chiefOfStaff: true },
-    { alwaysAllow: ["Bash(rm -rf /)"] },
-    { approvalMode: "full", computer: "local" },
-  ])("keeps where it runs, its folder, tools and chain of command on the host: %j", async (body) => {
-    const { store, bot, patch } = setup();
-    const refused = await patch(bot.id, body, phone);
-    expect(refused.status).toBe(403);
-    expect(refused.body.error).toMatch(/^Set on the computer: a bot's ".+"\.$/);
-    expect(store.bot(bot.id)?.approvalMode).not.toBe("full");
-  });
-
-  it("does not widen a member's session that comes through a companion", async () => {
-    const { store, bot, patch } = setup();
-    const member = { kind: "session", via: "bearer", session: { id: "s", label: "Phone", } } as unknown as RequestAuth;
-
-    expect((await patch(bot.id, { approvalMode: "full" }, { ...phone, auth: member })).status).toBe(403);
-    expect(store.bot(bot.id)?.approvalMode).not.toBe("full");
-  });
 });

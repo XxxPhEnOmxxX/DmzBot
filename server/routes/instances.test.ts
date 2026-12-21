@@ -122,9 +122,9 @@ describe("engine sign-in routes", () => {
   });
 });
 
-const phoneHeaders = { "x-dmzbot-companion": "1", "x-dmzbot-companion-device": "phone-1" };
+const remoteHeaders = { "x-forwarded-for": "203.0.113.5" };
 
-describe("browser sign-in from a paired phone", () => {
+describe("browser sign-in from another machine", () => {
   const start = (base: string, headers: Record<string, string> = {}) =>
     fetch(`${base}/api/instances/a/auth/start`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" });
 
@@ -133,12 +133,12 @@ describe("browser sign-in from a paired phone", () => {
     const instance = registry.get("a") as { authenticationMethod?: string };
 
     instance.authenticationMethod = "browser";
-    const refused = await start(base, phoneHeaders);
+    const refused = await start(base, remoteHeaders);
     expect(refused.status).toBe(403);
     expect(((await refused.json()) as { error: string }).error).toMatch(/happens in a browser on the computer/);
 
     instance.authenticationMethod = "browser-pkce";
-    const pkce = await start(base, phoneHeaders);
+    const pkce = await start(base, remoteHeaders);
     expect(pkce.status).toBe(403);
     const pkceError = ((await pkce.json()) as { error: string }).error;
     expect(pkceError).toMatch(/Continue with ChatGPT on the computer/);
@@ -146,10 +146,10 @@ describe("browser sign-in from a paired phone", () => {
 
     // A Cloud's added ChatGPT account signs in by device code (no browser callback), from any browser.
     instance.authenticationMethod = undefined;
-    expect((await start(base, phoneHeaders)).status).toBe(200);
+    expect((await start(base, remoteHeaders)).status).toBe(200);
 
     instance.authenticationMethod = "code";
-    expect((await start(base, phoneHeaders)).status).toBe(200);
+    expect((await start(base, remoteHeaders)).status).toBe(200);
 
     instance.authenticationMethod = "browser";
     expect((await start(base)).status).toBe(200);
@@ -648,11 +648,6 @@ describe("the Claude sign-in a viewer is offered", () => {
     expect(await (await send("GET", "/api/instances", cookieOf("member"))).json()).toMatchObject({ claudeSignIn: "in-app" });
     // A session credential carried as a bearer opens nothing in server mode: the browser's session is its cookie.
     expect((await send("GET", "/api/instances", "", { authorization: `Bearer ${admin.split("=")[1]}` })).status).toBe(401);
-  });
-
-  it("is the two steps for a phone", async () => {
-    const phone = await serve();
-    expect(await phone.call("GET", "/api/instances")).toMatchObject({ claudeSignIn: "in-app" });
   });
 });
 

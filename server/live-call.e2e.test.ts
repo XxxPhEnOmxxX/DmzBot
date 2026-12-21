@@ -455,36 +455,6 @@ function liveCalls() {
     }
   }, 60_000);
 
-  server("ends a phone's call, and refuses it another, once the companion says it was unpaired", async () => {
-    const bot = await createBot();
-    const phone = { "x-dmzbot-companion": "1", "x-dmzbot-companion-device": "phone-e2e" };
-    const sse = await openSse(`${base}/api/events`, {}, { as: owner?.auth });
-    try {
-      const before = live.sessions.length;
-      const started = await post("/api/live/session", { botId: bot.id, sdp: SDP, client: "ios" }, phone);
-      expect(started.status).toBe(201);
-      const { call } = started.body as { call: LiveCallState };
-      const session = live.sessions[before];
-      await live.waitForAttach(session.id);
-      await sse.until((frame) => frame.kind === "live.call" && frame.call?.callId === call.callId && frame.call?.status === "live");
-
-      expect(await post("/api/live/device-revoked", {}, { ...phone, "x-dmzbot-companion-device": "phone-other" }))
-        .toEqual({ status: 200, body: { call: null } });
-      expect(await post("/api/live/device-revoked", {}, phone)).toMatchObject({ status: 200, body: { call: { callId: call.callId } } });
-      await live.waitForCommand(session.id, (c) => c.type === "session.close", 5_000);
-      const ended = await sse.until(
-        (frame) => frame.kind === "live.call" && frame.call?.callId === call.callId && frame.call?.status === "ended",
-        10_000,
-      );
-      expect(ended.call).toMatchObject({ endReason: "signed-out", error: LIVE_COPY.unpaired });
-      const again = await post("/api/live/session", { botId: bot.id, sdp: SDP, client: "ios" }, phone);
-      expect(again.status).toBe(401);
-      await expect.poll(serverOutput, { timeout: 5_000 }).toMatch(/\[live\] call ended .*client=ios .*end=signed-out/);
-    } finally {
-      sse.close();
-    }
-  }, 40_000);
-
   server("reads a line typed into the call's chat out to the call, and stores it as the person's own", async () => {
     const bot = await createBot();
     const { call, session } = await startCall(bot.id);
@@ -711,7 +681,6 @@ posixOnly("Live call e2e", () => liveCalls());
 // No plan anywhere and no Live key: a phone's call starts once the person's own OpenAI key is in Settings → API keys.
 posixOnly("Live calls for everyone, with the person's own OpenAI key", () => {
   const OPENAI_KEY = "sk-fake-api-keys-openai";
-  const phone = { "x-dmzbot-companion": "1", "x-dmzbot-companion-device": "phone-byok" };
   let child: ChildProcess;
   let home = "";
   let base = "";
@@ -788,7 +757,7 @@ posixOnly("Live calls for everyone, with the person's own OpenAI key", () => {
       expect(await request("POST", "/api/live/call/end", { callId })).toMatchObject({ status: 200, body: { call: { status: "ended" } } });
     };
 
-    for (const [client, headers] of [["ios", phone], ["android", {}], ["desktop", {}]] as const) {
+    for (const [client, headers] of [["ios", {}], ["android", {}], ["desktop", {}]] as const) {
       expect(await start(client, headers), client).toEqual({
         status: 409, body: { error: "Live calls use your own OpenAI key. Add it in Settings → AI → Other services.", needsKey: true },
       });
@@ -798,7 +767,7 @@ posixOnly("Live calls for everyone, with the person's own OpenAI key", () => {
     const saved = await request("PUT", "/api/config", { openai: { key: OPENAI_KEY } });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect(saved.body.live).toMatchObject({ configured: true, keySource: "openai" });
-    const fromPhone = await start("ios", phone);
+    const fromPhone = await start("ios");
     expect(fromPhone.status, JSON.stringify(fromPhone.body)).toBe(201);
     expect(live.sessions).toHaveLength(1);
     expect(live.sessions[0]!.key).toBe(OPENAI_KEY);

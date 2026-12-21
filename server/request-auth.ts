@@ -76,7 +76,7 @@ export function isLoopbackHost(host: string | undefined): boolean {
 
 /** Browsers send Sec-Fetch-Site and Sec-Fetch-Dest on every request to a loopback address and Origin on every WebSocket
  * handshake (Chrome 155 sends no Sec-Fetch-* there); a page can remove none of them. Node's fetch (undici) sends
- * Sec-Fetch-Mode alone, so it does not count; curl, the companion and the desktop app's main process send none. */
+ * Sec-Fetch-Mode alone, so it does not count; curl and other non-browser clients send none. */
 export function fromBrowser(req: IncomingMessage): boolean {
   const headers = req.headers;
   if (headers["sec-fetch-site"] !== undefined || headers["sec-fetch-dest"] !== undefined) return true;
@@ -116,12 +116,6 @@ export const PROXY_HEADERS = [
 export function isProxied(req: IncomingMessage): boolean {
   if (ipcPeer(req) || networkPeer(req)) return true;
   return PROXY_HEADERS.some((name) => req.headers[name] !== undefined);
-}
-
-/** A paired phone's request. The companion marks everything it forwards and the mark only narrows, so this also
- * covers the standalone companion, which has no desktop token and so never sets `companionDevice`. */
-export function fromPairedDevice(req: IncomingMessage, _auth: RequestAuth): boolean {
-  return req.headers?.["x-dmzbot-companion"] === "1";
 }
 
 const LOOPBACK_PEER = /^(?:127\.|::1$|::ffff:127\.)/;
@@ -255,18 +249,7 @@ export function clientBotPatchViolation(body: unknown, ownDmzBot = false, teamMe
   return null;
 }
 
-/** What the owner's paired phone may change on a bot, as on their Cloud: its look, whether it is archived, its approval
- * level, backup AIs and MCP servers. Where it runs, its folder, tools and whom it answers to stay on the host. The
- * handler still refuses Custom approval moves. */
-const PAIRED_DEVICE_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
-  ...CLIENT_BOT_PATCH_FIELDS, "hidden", "approvalMode", "fallback", "mcpServers",
-]);
-export function pairedDeviceBotPatchViolation(body: unknown): string | null {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return "body";
-  return Object.keys(body).find((key) => !PAIRED_DEVICE_BOT_PATCH_FIELDS.has(key)) ?? null;
-}
-
-/** All a paired device or a Team Cloud move-in may give a bot it makes or brings in: who the bot is, how it looks, its
+/** A bot's profile, for who edits or owns it without the admin scope: who the bot is, how it looks, its
  * own playbooks, projects and library skills, and which of this place's models it runs on. Everything else (what it may
  * do and reach, where it runs, its department, whom it answers to or directs, whether it is the DmzBot or a package's
  * bot) only an admin on the host sets. */
@@ -274,15 +257,6 @@ const BOT_PROFILE_SETTINGS: ReadonlySet<string> = new Set([
   ...CLIENT_BOT_PATCH_FIELDS, ...BOT_PROFILE_PATCH_FIELDS, "hidden",
   "modelSelection", "requireAvailableModel", "fallback", "projects", "playbooks", "assignedSkills",
 ]);
-
-/** The first field of `fields` beyond a bot's profile; null when there is none. */
-export function adminOnlyBotSetting(fields: Record<string, unknown>): string | null {
-  return Object.keys(fields).find((key) => !BOT_PROFILE_SETTINGS.has(key)) ?? null;
-}
-
-export function botProfileSettings(fields: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(fields).filter(([key]) => BOT_PROFILE_SETTINGS.has(key)));
-}
 
 /** What a Team Cloud member who can edit a bot may change: its profile and model (as a bot they bring in), which of the
  * team's connected apps and MCP servers it uses, and which built-in tool groups it is shown. Never what it may do on its

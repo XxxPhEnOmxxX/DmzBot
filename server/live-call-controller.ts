@@ -27,7 +27,6 @@ export const STATUS_INTERVAL_MS = 30_000;
 export const GOODBYE_MS = 4_000;
 const SOCKET_OPEN = 1;
 const MAX_ERRORS = 5;
-const MAX_REVOKED_DEVICES = 200;
 /** GPT-Live's own delegation of a spoken yes/no may land this far past the decision on the session timeline. */
 const DECISION_ECHO_MS = 3_000;
 
@@ -130,8 +129,6 @@ interface Call {
   state: LiveCallState;
   owner: string;
   auth: RequestAuth;
-  /** The paired device the call was started from, so its unpairing ends the call. */
-  device: string | null;
   personKey: string | undefined;
   botName: string;
   key: string;
@@ -192,7 +189,6 @@ const CLOSE_REASONS: Record<string, LiveEndReason> = {
 export class LiveCallController {
   private readonly deps: LiveCallDeps;
   private readonly calls = new Map<string, Call>();
-  private readonly revokedDevices = new Set<string>();
 
   constructor(deps: LiveCallDeps) {
     this.deps = deps;
@@ -217,7 +213,7 @@ export class LiveCallController {
     return this.deps.codexRefusal ? this.deps.codexRefusal(auth, client) : LIVE_CODEX_REFUSAL;
   }
 
-  async start(input: { auth: RequestAuth; device?: string; botId: string; botName: string; threadId: string; client: LiveClient; sdp?: string; relays?: readonly LiveRelayClient[]; verbatim?: boolean }): Promise<LiveCallStarted> {
+  async start(input: { auth: RequestAuth; botId: string; botName: string; threadId: string; client: LiveClient; sdp?: string; relays?: readonly LiveRelayClient[]; verbatim?: boolean }): Promise<LiveCallStarted> {
     const settings = this.deps.settings(input.botId);
     if (settings.provider === "codex" || settings.endpoint?.provider === "codex") {
       const refusal = this.codexRefusal(input.auth, input.client);
@@ -243,7 +239,6 @@ export class LiveCallController {
     if (!relayed && !input.sdp) throw new LiveSessionError("The call request was not valid.", 400);
     const running = this.current(input.auth);
     if (running) throw new LiveCallBusyError(running);
-    if (input.device && this.revokedDevices.has(input.device)) throw new LiveCallSignedOutError();
     const key = settings.key.trim();
     const endpoint = settings.endpoint;
     if (settings.setupProblem || !endpoint || (!key && endpoint.provider !== "codex")) throw new LiveSessionError(settings.setupProblem || LIVE_NEEDS_KEY, 409);
@@ -314,30 +309,23 @@ export class LiveCallController {
     }
   }
 
-  deviceRevoked(deviceId: string): LiveCallState | null {
-    this.revokedDevices.add(deviceId);
-    if (this.revokedDevices.size > MAX_REVOKED_DEVICES) this.revokedDevices.delete(this.revokedDevices.values().next().value!);
-    return this.endAll((call) => call.device === deviceId, LIVE_COPY.unpaired);
-  }
-
   sessionRevoked(sessionId: string): LiveCallState | null {
     return this.endAll((call) => call.auth.kind === "session" && call.auth.session.id === sessionId);
   }
 
-  private endAll(theirs: (call: Call) => boolean, copy?: string): LiveCallState | null {
+  private endAll(theirs: (call: Call) => boolean): LiveCallState | null {
     let ended: LiveCallState | null = null;
     for (const call of [...this.calls.values()].filter(theirs)) {
-      if (this.endSignedOut(call, null, copy)) ended = { ...call.state };
+      if (this.endSignedOut(call, null)) ended = { ...call.state };
     }
     return ended;
   }
 
-  private newCall(input: { auth: RequestAuth; device?: string; botId: string; botName: string; threadId: string; client: LiveClient }, key: string, endpoint: LiveEndpoint, voice: string, verbatim: boolean): Call {
+  private newCall(input: { auth: RequestAuth; botId: string; botName: string; threadId: string; client: LiveClient }, key: string, endpoint: LiveEndpoint, voice: string, verbatim: boolean): Call {
     return {
       state: { callId: randomUUID(), botId: input.botId, threadId: input.threadId, client: input.client, voice, startedAt: this.now(), status: "connecting" },
       owner: this.ownerOf(input.auth),
       auth: input.auth,
-      device: input.device ?? null,
       personKey: this.deps.personKey?.(input.auth),
       botName: input.botName,
       key,
@@ -967,11 +955,11 @@ export class LiveCallController {
     }
   }
 
-  private endSignedOut(call: Call, delegationId: string | null, why: string = LIVE_COPY.signedOut): boolean {
+  private endSignedOut(call: Call, delegationId: string | null): boolean {
     if (call.state.status === "ending" || call.state.status === "ended") return false;
     this.recordError(call, "signed-out");
-    this.append(call, "commentary", why, delegationId);
-    call.state.error = why;
+    this.append(call, "commentary", LIVE_COPY.signedOut, delegationId);
+    call.state.error = LIVE_COPY.signedOut;
     void this.hangUp(call, "signed-out");
     return true;
   }

@@ -97,7 +97,7 @@ describe("an Azure Live call", () => {
 describe("the Live routes", () => {
   it("change no one's permission: the table keeps each Live route as it is", () => {
     for (const [method, path, rule] of [["POST", LIVE, "base"], ["POST", "/api/live/call/end", "base"], ["GET", "/api/live/call", "base"], ["PATCH", "/api/live/settings", "providers.manage"],
-      ["POST", "/api/live/device-revoked", "providers.manage"], ["POST", "/api/live/relay", "base"]] as const) {
+      ["POST", "/api/live/relay", "base"]] as const) {
       expect(routeRule(method, path), `${method} ${path}`).toBe(rule);
     }
   });
