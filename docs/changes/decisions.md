@@ -2285,6 +2285,41 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a correção é em `server/usage-trace/recorder.ts`, com as chaves de provider erradas ou ausentes (decisão do orquestrador, dentro do plano);
   - campo opcional `cacheWrite?: number` em `thread.token-usage.updated` (`packages/phone-protocol/src/runtime-events.ts`, reexportado por `shared/runtime-events.ts`), aditivo: quem não o conhece ignora; cada driver que recebe o cache escrito do engine o preenche, e o recorder grava; sem derivar de `contextTokens`.
 
+<a id="plano-da-16-04"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-04: ferramentas nativas na seleção dos bots Claude
+
+- **Citação:** "Vamos prosseguir com ela, como ela vai funcionar ?" e "Aprovo", em 2026-12-16, ao plano abaixo. Abre uma exceção ao [foco na retirada do modo local](#foco-na-14-26) e passa à frente da 2026-12-12-09.
+- **Trilha:** ajuste; sem rota, tabela nem campo novo.
+- **Fato de base:** a documentação do Claude Code diz que um nome sem parênteses em `--disallowedTools` tira a ferramenta do contexto do modelo, e que `--tools` deixa só as nativas listadas (`[]` tira todas); as ferramentas MCP não mudam. O driver já usa os dois (`server/drivers/claude.ts`, `server/drivers/claude-unusable-tools.ts`).
+- **Escopo:**
+  1. `shared/tool-scope-support.ts`: `claudeAgent` passa a aceitar a seleção de nativas e de MCP;
+  2. driver do Claude: excluir `native:<nome>` acrescenta o nome às ferramentas negadas; permitir só algumas nativas, ou nenhuma, vira a lista de `tools`; excluir `native:*` vira a lista vazia; a exclusão sempre vence;
+  3. a seleção só restringe: a lista de um turno de convidado (`GUEST_CLAUDE_TOOLS`) e a da conta (`config.tools`, `config.disallowedTools`) continuam valendo, por interseção; as ferramentas que nenhum bot usa continuam fora;
+  4. tela (`ToolSelectionCard`): some o aviso de que o Claude não limita nativas, o exemplo passa a ser do Claude, e um nome nativo não reconhecido gera um aviso que não impede salvar;
+  5. `docs/tool-selection.md` e os textos nos catálogos de idioma.
+- **Fora do escopo:** Codex e os demais motores, escolha por caixas de seleção, catálogo e perfis (2026-12-16-03).
+- **Critérios de aceite:**
+  1. com `native:WebSearch` excluída, o CLI recebe a ferramenta como negada; com só `native:Read` permitida, recebe só ela; com `native:*` excluída, nenhuma nativa, e as MCP permitidas continuam;
+  2. um bot sem seleção lança o CLI com os mesmos argumentos de hoje;
+  3. turno de convidado e conta com lista própria nunca ganham ferramenta pela seleção;
+  4. mudar a seleção vale no turno seguinte, com o processo da conversa relançado e a conversa retomada;
+  5. a tela avisa do nome não reconhecido;
+  6. tokens do prompt medidos antes e depois com o CLI real, e o resultado no PR;
+  7. gate local e CI verdes.
+- **Execução:** depois do merge da 2026-12-16-01, que toca `server/drivers/claude.ts`; Sonnet 5.5 em sessão separada, teste primeiro, branch `dev/2026-12-16-04-nativas-no-claude`, um PR; o agente principal planeja, revisa, mede e faz o merge.
+
+<a id="descarte-da-16-02"></a>
+
+## 2026-12-16 — 2026-12-16-02 descartada
+
+- **Citação:** "Quero remover essa mudança 16-02".
+- **Escopo:** 2026-12-16-02; nada dela chegou à `main` nem ao GitHub.
+- **Efeito:**
+  - as entradas [plano](#plano-da-16-02), [MCP na 16-02](#mcp-na-16-02) e a parte da 16-02 em [impedimentos](#impedimentos-da-16-02) ficam só como histórico;
+  - um bot continua sem restringir as ferramentas de outros pela `app_settings`; a pessoa faz isso na tela;
+  - a 2026-12-16-03 e a 2026-12-16-04 continuam abertas; a 16-03 dependia da 16-02, e essa dependência se revê no grilling dela.
+
 <a id="plano-da-16-02"></a>
 
 ## 2026-12-16 — Plano curto da 2026-12-16-02 e registro da 2026-12-16-03
@@ -3003,3 +3038,43 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - Quem conecta um provedor: "Entenda que o provedor de LLM quem conecta é o owner ou administrador e depois definirmos quais recursos os demais usuários vão ter".
   - "Essas mudanças eu quero que fiquem somente abertas mas sem executar ainda": a 2026-12-21-03, a 2026-12-21-04, a 2026-12-21-05 e a 2026-12-21-07 ficam abertas, sem execução, até o usuário pedir.
 
+
+<a id="varredura-de-tokens"></a>
+
+## 2026-12-21 — Consumo de tokens, frentes de economia e catálogo de capacidades (Q381–Q396)
+
+- **Pedido:** analisar como o DmzBot gasta tokens, as lacunas e os fluxos mais caros, e avaliar de forma crítica a proposta do usuário de um catálogo que defina por bot, equipe ou departamento as ferramentas, skills e ambiente dos bots, conferindo conflito com as mudanças abertas. Citação completa no [grilling](../../.superpowers/sdd/2026-12-16-03-catalogo-de-capacidades/grilling.md).
+- **Autorizações:** varreduras em sessões separadas com Sonnet 5.5, esforço médio e Remote Control, pedidas pelo usuário; leitura dos registros de uso do ambiente funcional, só leitura: "Pode ler sim" (21/12).
+- **Citações:** "Todas opções recomendadas" (Q381–Q391) e "Todas recomendações" (Q392–Q396), em 21/12.
+- **Escopo:** 2026-12-16-03, 2026-12-16-04 e as mudanças 2026-12-21-08 a 2026-12-21-15.
+- **Efeito:**
+  - a 2026-12-16-03 passa a ser o catálogo de **capacidades** (ferramenta, texto do prompt, skills e MCP juntos), que só recorta e nunca concede, estável por bot, sem desligar o pré-arranque nem a ponte, e com unidade como segunda fase depois da 2026-12-13-11; perde a dependência da 2026-12-16-02, descartada (Q383–Q386, Q395);
+  - "ambiente" fica fora do catálogo (Q385); a 2026-12-13-12 não muda (Q384);
+  - abertas: 2026-12-21-08 (skills, ajuste), 2026-12-21-09 (prompt coerente com a seleção, correção), 2026-12-21-10 (medição, ajuste), 2026-12-21-11 (diretório de departamentos, ajuste), 2026-12-21-12 (reaproveitar conversa nas delegações, trilha no plano curto), 2026-12-21-13 (loops, feature), 2026-12-21-14 (modelo e esforço por tipo de turno, feature) e 2026-12-21-15 (referência de qualidade, ajuste);
+  - a 2026-12-16-04 executa logo depois deste registro (Q390);
+  - ordem (Q396): este registro; em paralelo 2026-12-21-09, 2026-12-21-08, 2026-12-21-11 e 2026-12-16-04; 2026-12-21-10 e um dia de uso real no funcional; 2026-12-21-15; 2026-12-21-13 e 2026-12-21-14, com grilling próprio; 2026-12-21-12; 2026-12-16-03;
+  - cada mudança ainda leva o próprio plano curto (ou grilling, spec e plano, se feature) ao usuário; a referência de qualidade usa modelo real só com autorização a cada rodada (Q394).
+
+<a id="planos-da-21-08-09-11"></a>
+
+## 2026-12-21 — Planos curtos da 2026-12-21-08, da 2026-12-21-09 e da 2026-12-21-11 (Q397)
+
+- **Citação:** "Todas recomendações", em 21/12, aos três planos e à Q397 (A).
+- **Execução:** em paralelo com a 2026-12-16-04 ([plano](#plano-da-16-04)), cada uma numa executora própria (Sonnet 5.5, esforço médio, Remote Control), branch e worktree próprios, um PR; testes pela trava, no máximo três ao mesmo tempo; `server/index.ts` não cresce; o CHEFE revisa, faz push, PR e merge, juntando a `main` entre os merges.
+- **2026-12-21-09 (correção), prompt coerente com a seleção:**
+  - o prompt estável e o "When to use tools" (`tool-cues`) montam o texto só para as ferramentas que o `toolScope` deixa, como já fazem com o `toolsOff`, no turno direto e no de sala;
+  - um módulo novo (`server/tool-scope-prompt.ts`) liga cada trecho do prompt às ferramentas que ele ensina; mexe em `server/agents-catalog-profile.ts`, `server/email/host.ts`, `server/system-prompt.ts`; `server/index.ts` só repassa a seleção;
+  - teste que falha antes: bot com `trigger` e `memory_update` negadas recebe prompt sem o texto delas; o mesmo com lista `allow`;
+  - critérios: bot sem seleção recebe prompt byte a byte igual ao de hoje (golden); negadas somem do turno direto e do de sala; `tool-cues` sem as negadas;
+  - fora: avisar o bot de que a ferramenta foi tirada (grilling da 2026-12-16-03).
+- **2026-12-21-11 (ajuste), diretório de departamentos:**
+  - `departmentDirectoryPrompt` (`server/section-context.ts`) mantém o próprio departamento inteiro e resume cada outro numa linha (nome, Chefe, número de bots, Lead se houver); os nomes vêm sob demanda por `list_bots`;
+  - o diretório sai da chave do processo como o roster (`keyedStable`, `withRosterNote` em `server/drivers/prompt-split.ts`): mudança com o processo vivo vira nota de atualização, sem relançar;
+  - teste que falha antes: renomear um bot de outro departamento não muda a chave do processo; 10 departamentos × 25 bots cabem em menos de 1,5 KB (hoje 12,5 KB);
+  - critérios: próprio departamento idêntico ao de hoje; outros em uma linha cada; sem relançamento; a nota chega no turno seguinte.
+- **2026-12-21-08 (ajuste), skills embutidas sob demanda (Q397 A):**
+  - as skills embutidas deixam de ser injetadas por palavra-gatilho: um índice curto e estável (uma linha por skill: nome e descrição) entra na parte estável, e o bot carrega o corpo pela ferramenta de skills quando a tarefa pede, como as skills da biblioteca e as nativas do Claude;
+  - mexe em `server/skill-library.ts`, no ponto de montagem em `server/index.ts` (sem crescer; turno direto e sala) e na leitura de skills;
+  - teste que falha antes: o turno de "faça um dashboard" leva o índice, não o corpo, e o bot consegue carregar a skill;
+  - critérios: nenhum corpo de skill embutida no prompt sem o bot pedir; o índice é igual entre turnos; depois de compactação o bot pode recarregá-la; as skills nativas e da biblioteca não mudam;
+  - risco aceito: o modelo não carregar a skill quando deveria; a 2026-12-21-15 mede.
