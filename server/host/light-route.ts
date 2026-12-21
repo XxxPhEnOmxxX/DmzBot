@@ -1,7 +1,7 @@
 // Whether a teammate's consult or notice runs on the receiving bot's light model (ADR 0018). Pure: the caller reads the
 // bot, the instance's settings and catalog, the refusal and the hold, and this only decides.
 import { offeredEffortLevels, type EffortOfferingInstance } from "../../packages/phone-protocol/src/effort-levels.ts";
-import type { ModelSelection } from "../../shared/wire.ts";
+import type { EffortLevel, ModelSelection } from "../../shared/wire.ts";
 
 export type ModelTier = "light" | "default";
 
@@ -23,11 +23,15 @@ export interface LightRouteInput {
   /** The light model of the recipient's instance (`instances.<id>.lightModel`). */
   lightModel: string | undefined;
   /** The recipient's instance as it runs now; undefined when it does not. */
-  instance: (EffortOfferingInstance & { models?: { options?: readonly { id: string; label?: string }[] } }) | undefined;
+  instance: LightInstance | undefined;
   /** The instance refused its light model. */
   refused: boolean;
   /** A limit of the model's own holds this selection. */
   held: (selection: ModelSelection) => boolean;
+}
+
+export interface LightInstance extends EffortOfferingInstance {
+  models?: { options?: readonly { id: string; label?: string; effortLevels?: readonly EffortLevel[] }[] };
 }
 
 export interface LightRoute {

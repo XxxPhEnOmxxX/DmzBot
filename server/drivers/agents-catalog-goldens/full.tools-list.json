@@ -91,6 +91,14 @@
             "type": "boolean",
             "description": "True for a question answered from what they know, acting on nothing."
           },
+          "model_tier": {
+            "type": "string",
+            "enum": [
+              "light",
+              "default"
+            ],
+            "description": "consult or reply none: light (default) may use the teammate's lighter model; default, its own."
+          },
           "done_when": {
             "type": "string",
             "description": "Required outcome, up to 1000 characters."
