@@ -7,13 +7,11 @@ import { roomReactionNote } from "../reactions.ts";
 import { speakerOf, transcriptText, type PersonName } from "../replies.ts";
 import { roomTurnNarrationIds } from "../room-reply.ts";
 import type { Message, Store } from "../store.ts";
+import { capRoomWindow, type CappedLine } from "./room-window-cap.ts";
 
 export const GROUP_CONTEXT_MESSAGES = DRAIN_COALESCE_MAX_ITEMS;
 
-export interface RoomLine {
-  id: string;
-  text: string;
-}
+export type RoomLine = CappedLine;
 
 export interface RoomWindow {
   text: string;
@@ -67,9 +65,14 @@ export function createRoomTranscript({ store, teammateReportContext }: RoomTrans
         if (!m.peerPost || !m.from || m.from.botId === readerBotId) return line;
         return `${peerProvenanceNote({ botName: m.from.name, delivery: "post_to_room", unattended: m.peerPost.unattended })}\n${line}`;
       });
+    const latestPerson = shown.findLast((m) => m.role === "user" && m.kind === "text");
+    const capped = capRoomWindow(
+      shown.map((m, index) => ({ id: m.id, text: texts[index]! })),
+      new Set([shown.at(-1)?.id, latestPerson?.id].filter((id) => id !== undefined)),
+    );
     return {
-      text: texts.join("\n"),
-      lines: shown.map((m, index) => ({ id: m.id, text: texts[index]! })),
+      text: capped.text,
+      lines: capped.lines,
       order: context.map((m) => m.id),
       readable: readable.map((m) => m.id),
     };

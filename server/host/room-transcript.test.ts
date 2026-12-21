@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Message } from "../store.ts";
 import { createRoomTranscript, GROUP_CONTEXT_MESSAGES, isRoomContextMessage } from "./room-transcript.ts";
+import { ROOM_LINE_MAX_BYTES, ROOM_WINDOW_MAX_BYTES } from "./room-window-cap.ts";
 
 const editor = { botId: "editor", name: "Editor", color: "green" };
 const writer = { botId: "writer", name: "Writer", color: "blue" };
@@ -124,6 +125,40 @@ describe("the room transcript", () => {
   it("is empty for a thread with nothing to read", () => {
     expect(transcript([row("activity", { role: "bot", kind: "activity", tool: { name: "Bash", ok: true } })]).window("room", "Oscar"))
       .toEqual({ text: "", lines: [], order: [], readable: [] });
+  });
+});
+
+describe("the room transcript under its caps", () => {
+  const bytes = (text: string) => Buffer.byteLength(text, "utf8");
+
+  it("cuts a long line in the middle, and keeps the person's latest line and the newest line whole", () => {
+    const messages = [
+      row("early", { text: "Start." }),
+      row("paste", { text: "p".repeat(40_000) }),
+      row("ask", { text: `Summarise this: ${"q".repeat(20_000)}` }),
+      row("answer", { role: "bot", text: "r".repeat(20_000), from: writer }),
+    ];
+    const window = transcript(messages).window("room", "Oscar", undefined, "editor");
+    const byId = new Map(window.lines.map((line) => [line.id, line]));
+    expect(byId.get("early")).toStrictEqual({ id: "early", text: "Oscar: Start." });
+    expect(bytes(byId.get("paste")!.text)).toBeLessThanOrEqual(ROOM_LINE_MAX_BYTES);
+    expect(byId.get("paste")!.text).toMatch(/\n\[Message cut: only its first part is shown; the whole message is 40007 bytes\.\]$/);
+    expect(byId.get("paste")!.uncut).toBe(`Oscar: ${"p".repeat(40_000)}`);
+    expect(byId.get("ask")!.text).toBe(`Oscar: Summarise this: ${"q".repeat(20_000)}`);
+    expect(byId.get("answer")!.text).toBe(`Writer: ${"r".repeat(20_000)}`);
+    expect(window.text).toBe(window.lines.map((line) => line.text).join("\n"));
+  });
+
+  it("drops the oldest lines past 48 KB and opens with how many, keeping order and readable whole", () => {
+    const messages = Array.from({ length: 30 }, (_, n) => row(`m${n}`, { text: `${n} ${"w".repeat(4_000)}` }));
+    const window = transcript(messages).window("room", "Oscar", undefined, "editor");
+    const dropped = 30 - window.lines.length;
+    expect(dropped).toBeGreaterThan(0);
+    expect(window.lines[0]!.id).toBe(`m${dropped}`);
+    expect(window.text.startsWith(`[${dropped} earlier messages omitted.]\nOscar: ${dropped} `)).toBe(true);
+    expect(bytes(window.text)).toBeLessThanOrEqual(ROOM_WINDOW_MAX_BYTES);
+    expect(window.readable).toEqual(messages.map((m) => m.id));
+    expect(window.order).toEqual(messages.map((m) => m.id));
   });
 });
 

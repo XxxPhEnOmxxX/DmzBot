@@ -99,6 +99,15 @@ export class EngineHomes {
     return [env, ...audienceHomes(setup.dataDir).map((home) => homedSpawn(env, { dataDir: setup.dataDir, serverHome: setup.serverHome, home }).env)];
   }
 
+  /** The environment an engine spawned now sees: on a Team Cloud, inside a conversation, forSpawn's, without making the
+   * home or moving a sign-in; `env` itself otherwise. A driver reads the engine's files through it. */
+  envFor(env: Record<string, string | undefined>): Record<string, string | undefined> {
+    const setup = this.#setup;
+    const threadId = setup ? this.#thread.getStore() : undefined;
+    if (!setup || threadId === undefined) return env;
+    return this.#homed(setup, env, audienceHome(setup.dataDir, setup.audienceOf(threadId))).env;
+  }
+
   /** On a Team Cloud, inside a conversation: the spawn with HOME and the engines' folders in its audience's home, the
    * home made, and the team's sign-ins in it. Null otherwise. */
   forSpawn(env: Record<string, string | undefined>): HomedSpawn | null {
