@@ -4,7 +4,7 @@ import type { PublishedPageCard } from "../../shared/published-page.ts";
 import type { ChatApps } from "../chat-apps.ts";
 import { createPagesInternalRoutes, createPublishedPageRoutes } from "../routes/published-pages.ts";
 import type { Store } from "../store.ts";
-import { applyIncludedPagesMessage, pagesAccess, pagesNotOffered } from "./access.ts";
+import type { PagesAccess } from "./access.ts";
 import { createPagesClient } from "./client.ts";
 import { PublishedPageFiles } from "./owner-files.ts";
 import { createOwnerPageLinks } from "./owner-links.ts";
@@ -14,12 +14,12 @@ import { PagesStore } from "./store.ts";
 /** How often live published pages' folders are checked for changes. */
 const LIVE_EVERY_MS = 15_000;
 
-/** Pages bots publish to a link: the bot tools' internal routes, the card's Unpublish, the desktop's sign-in message, and
+/** Pages bots publish to a link: the bot tools' internal routes, the card's Unpublish, and
  * the chat's page cards, which show a published page and its link. */
 export function createPublishedPages(options: {
   dataDir: string;
-  /** True for `dmzbot serve`: no desktop app hands over a DmzBot sign-in. */
-  selfHosted?: boolean;
+  /** The pages service's credential for a public link. This server holds none, so public links are refused. */
+  access?: () => PagesAccess | null;
   /** The address this server answers at, which an owner-only page's link names; a path alone when omitted. */
   pageOrigin?: () => string | null;
   /** True while a paired session is still signed in: an owner-only page's open copy stops answering when it ends. */
@@ -37,8 +37,7 @@ export function createPublishedPages(options: {
   const store = new PagesStore(options.dataDir);
   const files = new PublishedPageFiles(join(options.dataDir, "owner-pages"));
   const links = createOwnerPageLinks({ files, ownerPage: (pageId) => store.get(pageId)?.visibility === "owner", ...(options.pageOrigin ? { pageOrigin: options.pageOrigin } : {}) });
-  const client = createPagesClient({ access: () => pagesAccess(), notOffered: () => pagesNotOffered(),
-    selfHosted: options.selfHosted === true,
+  const client = createPagesClient({ access: options.access ?? (() => null),
     ...(options.fetch ? { fetch: options.fetch } : {}) });
   const apps = options.apps;
   const pageRow = (threadId: string, messageId: string) => apps?.store.messagesFor(threadId).find((message) => message.id === messageId && message.kind === "app");
@@ -66,7 +65,6 @@ export function createPublishedPages(options: {
     routes: createPublishedPageRoutes(publisher, appPages, {
       servePage: links.servePage, openUrl: links.openUrl, ownerOnly: (pageId) => store.get(pageId)?.visibility === "owner", ...(options.sessionLive ? { sessionLive: options.sessionLive } : {}) }),
     serveFile: (req: IncomingMessage, res: ServerResponse, path: string, method: string) => links.serve(req, res, path, method),
-    receive: applyIncludedPagesMessage,
     /** publish_page's card as the page itself, inline; null when it can't be shown so (the caller posts the link). */
     show: (args: Parameters<ChatApps["showPublishedPage"]>[0]) => apps?.chat.showPublishedPage(args) ?? null,
   };

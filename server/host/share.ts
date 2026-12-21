@@ -20,7 +20,6 @@ export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups
   bots(): readonly BotRecord[];
   routines(): readonly Routine[];
   access(): PagesAccess | null;
-  notOffered(): boolean;
   selfHosted: boolean;
   localFolders: boolean;
   visibleBot?(auth: RequestAuth): (botId: string) => boolean;
@@ -59,7 +58,7 @@ export function createShareWiring(deps: ShareWiringDeps) {
   const host = createShareHost({
     dataDir: deps.dataDir, bots: deps.bots, groups: deps.groups, routines: deps.routines, brief: deps.brief, botFolder: deps.botFolder,
     collectTeamSkills: deps.collectTeamSkills, skillFiles: deps.skillFiles, picture: botPicture,
-    publisher: createCommunityPublisher({ access: deps.access, notOffered: deps.notOffered, selfHosted: deps.selfHosted }),
+    publisher: createCommunityPublisher({ access: deps.access, selfHosted: deps.selfHosted }),
     personNames: () => [systemUserName(), profileName()], suggestedCredit: profileName,
     patch: (threadId, messageId, text, template) => deps.patchMessage(threadId, messageId, { text, template }),
   });

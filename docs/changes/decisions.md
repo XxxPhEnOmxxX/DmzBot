@@ -2982,3 +2982,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - os planos curtos das duas, escritos pelas executoras e aceitos pelo orquestrador, valem como aprovados (trilha correção nas duas; o achado 3 é correção porque diverge do que o 7-B1 prometeu);
   - as executoras são sessões separadas, Sonnet 5.5 em esforço médio, com Remote Control ligado desde a abertura, uma por parte sem arquivos em comum; os catálogos de locale da 2026-12-20-01 ficam com uma só executora por arquivo, e a junção é do orquestrador;
   - a verificação inclui o gate local, o CI completo do PR e a conferência na tela pela fixture isolada (dono e uma pessoa comum).
+
+<a id="pendencias-de-21-12"></a>
+
+## 2026-12-21 — Correção das pendências deixadas fora das sobras da 14-26
+
+- **Citação literal do usuário (21/12):** "Disse que usou o celular. Prossiga com a correção dessas pendências."
+- **A que se refere:** às pendências fora do escopo listadas pelo CHEFE no relatório final das 2026-12-20-01 a 2026-12-20-04 (20/12): o corte em 390 px do cabeçalho do mapa do time e do título das Configurações; "Sidebar picture" desabilitado para a pessoa comum; a página Skills sem guarda; a página Account que leva por sinônimo a uma linha que nem sempre existe; o bot que não sabe explicar o backup do servidor; o código morto do Meu Chrome emprestado, do login da Boat, do Codex Live, da cadeia `vmHome`, do cabeçalho `x-dmzbot-companion`, do `viaBridge` e o comentário "local mode"; o `publish_page` quebrado no modo servidor (2026-12-16-19); os testes de tela apagados de org-library, own-home e setup-import; o teste intermitente de `SettingsModal.keys.dom.test`. Fica de fora a prova na VM real da empresa, que é do usuário.
+- **Escopo:** as mudanças abertas a partir desta entrada, cada uma com a sua linha no índice. O plano curto de cada uma é aprovado pelo CHEFE dentro desta delegação; desvio relevante e decisão de produto voltam ao usuário.
+- **Validade:** até o merge da última delas.
+

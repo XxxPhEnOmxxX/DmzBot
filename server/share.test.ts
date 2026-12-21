@@ -48,7 +48,7 @@ function host(options: { submit?: (submission: unknown) => Promise<CommunityResu
   const dataDir = scratch(), botFolder = scratch();
   const patches: Array<{ messageId: string; card: TemplateCard }> = [];
   const bots = options.bots ?? [bot()];
-  const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => options.signedIn === false ? null : { kind: "desktop", url: "https://admin.example.com/api/cloud/pages/token", token: "t" } });
+  const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => options.signedIn === false ? null : { url: "https://admin.example.com/api/cloud/pages/token", token: "t" } });
   const share = createShareHost({
     dataDir, bots: () => bots, groups: () => [], routines: () => [routine], brief: () => options.brief,
     collectTeamSkills: (list) => ({ ok: true, skipped: [], skillsByBot: new Map(list.map((each) => [each.id,
@@ -148,7 +148,7 @@ describe("making a template", () => {
 describe("publishing", () => {
   it("offers no publishing and never calls the Admin without a community repository", async () => {
     let calls = 0;
-    const publisher = createCommunityPublisher({ access: () => ({ kind: "desktop", url: "https://admin.example.com/api/cloud/pages/token", token: "t" }),
+    const publisher = createCommunityPublisher({ access: () => ({ url: "https://admin.example.com/api/cloud/pages/token", token: "t" }),
       fetch: (async () => { calls += 1; return Response.json({}); }) as typeof fetch });
     expect(publisher.availability()).toBe("unavailable");
     expect(await publisher.submit({ slug: "helper", files: { "bot.md": "x" } })).toMatchObject({ ok: false, reason: "unavailable" });
@@ -161,7 +161,7 @@ describe("publishing", () => {
     expect(made.card.fallback).toBe("sign_in");
     expect(await share.publish(made.card.id)).toMatchObject({ status: "draft", fallback: "sign_in" });
     for (const status of [404, 501]) {
-      const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => ({ kind: "desktop", url: "https://admin.example.com/api/cloud/pages/token", token: "t" }),
+      const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => ({ url: "https://admin.example.com/api/cloud/pages/token", token: "t" }),
         fetch: (async () => new Response("{}", { status })) as typeof fetch });
       const result = await publisher.submit({ slug: "helper", files: {} });
       expect(result).toMatchObject({ ok: false, reason: "unavailable" });
@@ -171,7 +171,7 @@ describe("publishing", () => {
   it("posts the folder's files to the Admin with the account's sign-in, and shows the link it answers with", async () => {
     let sent: { url: string; init: RequestInit } | null = null;
     const publisher = createCommunityPublisher({ repository: COMMUNITY,
-      access: () => ({ kind: "desktop", url: "https://admin.example.com/api/cloud/pages/token", token: "dmz_pd_token" }),
+      access: () => ({ url: "https://admin.example.com/api/cloud/pages/token", token: "dmz_pd_token" }),
       fetch: (async (url: string, init: RequestInit) => {
         sent = { url, init };
         return Response.json({ link: "https://github.com/example/community-templates/tree/abc/teams/helper", prUrl: "https://github.com/example/community-templates/pull/7" });
@@ -218,7 +218,7 @@ describe("publishing", () => {
   });
 
   it("never shows a link outside the community repository", async () => {
-    const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => ({ kind: "desktop", url: "https://admin.example.com/x", token: "t" }),
+    const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => ({ url: "https://admin.example.com/x", token: "t" }),
       fetch: (async () => Response.json({ link: "https://github.com/someone/else/tree/main/teams/a", prUrl: "https://github.com/example/community-templates/pull/1" })) as typeof fetch });
     expect(await publisher.submit({ slug: "a", files: {} })).toMatchObject({ ok: false, reason: "failed" });
   });
