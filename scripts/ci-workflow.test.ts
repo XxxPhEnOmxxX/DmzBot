@@ -10,9 +10,9 @@ import { evaluate, interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "bot-box"];
-/** Which runs start at all on this private repository: the nightly run and pushes to main only while their repository
- * variable is "on" (docs/ci.md, DmzBot on GitHub Free). */
-const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on')";
+/** Which runs start at all: the nightly run only while its repository variable is "on", a push to main unless its own is
+ * "off" (docs/ci.md, DmzBot's repository). */
+const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH != 'off')";
 
 function runGate(needs: Record<string, unknown>) {
   // Execute the actual gate, not a duplicate of its success/failure logic.
@@ -52,6 +52,11 @@ describe("CI concurrency", () => {
     expect(workflow.concurrency.group).toBe(
       "ci-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.sha) || format('{0}-{1}', github.event_name, github.ref) }}",
     );
+  });
+
+  it("checks the registry of changes on every run, a draft's included", () => {
+    const steps = workflow.jobs.static.steps as { name?: string; run?: string }[];
+    expect(steps.find((step) => step.name === "Verify CI selection and documentation references")!.run).toContain("scripts/changes.test.ts");
   });
 
   it("validates the model manifest before anything lands on main", () => {
@@ -442,7 +447,7 @@ describe("the sealed app frame proof", () => {
   });
 });
 
-describe("CI switches on a private repository", () => {
+describe("CI switches", () => {
   const starts = (event: string, vars: Record<string, string> = {}) =>
     evaluate(SWITCHES, { github: { event_name: event }, vars }) === true;
 
@@ -457,10 +462,11 @@ describe("CI switches on a private repository", () => {
     expect(starts("schedule", { CI_NIGHTLY: "on" })).toBe(true);
   });
 
-  it("starts a push to main's run only while CI_MAIN_PUSH is on", () => {
-    expect(starts("push")).toBe(false);
-    expect(starts("push", { CI_NIGHTLY: "on" })).toBe(false);
+  it("starts a push to main's run unless CI_MAIN_PUSH is off", () => {
+    expect(starts("push")).toBe(true);
+    expect(starts("push", { CI_NIGHTLY: "off" })).toBe(true);
     expect(starts("push", { CI_MAIN_PUSH: "on" })).toBe(true);
+    expect(starts("push", { CI_MAIN_PUSH: "off" })).toBe(false);
   });
 
   it("runs a macOS job only while CI_MACOS is on", () => {

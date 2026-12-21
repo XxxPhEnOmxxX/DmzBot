@@ -51,10 +51,10 @@ jobs:
   # platform, and every smoke reports on its own. One final `CI` check
   # aggregates the required jobs (see docs/ci.md for ruleset migration).
   static:
-    # DmzBot's private repository pays for every runner minute (docs/ci.md): the nightly run and a push to main start
-    # only while the CI_NIGHTLY or CI_MAIN_PUSH repository variable is "on". Every other job needs this one, so a
-    # switched-off run is skipped whole and takes no runner minutes.
-    if: ${{ (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on') }}
+    # The nightly run starts only while the CI_NIGHTLY repository variable is "on", and a push to main unless
+    # CI_MAIN_PUSH is "off": main's own run is what a merge without main's latest commits leans on (ADR 0019). Every
+    # other job needs this one, so a switched-off run is skipped whole and takes no runner minutes.
+    if: ${{ (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH != 'off') }}
     name: >-
       ${{ vars.BOAT_CI == 'on' && contains(fromJSON('["push", "pull_request", "merge_group"]'), github.event_name)
       && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
@@ -108,7 +108,7 @@ jobs:
         run: node scripts/ci-scope.mjs
       - run: pnpm install --frozen-lockfile
       - name: Verify CI selection and documentation references
-        run: pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts
+        run: pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts scripts/changes.test.ts
       - name: Validate locale catalogs
         run: pnpm i18n:check
       - name: Validate the model manifest
@@ -422,7 +422,7 @@ jobs:
     needs: [static, build, vitest, behavior-evals, packaged-server, bot-box]
     # Still report failed/skipped dependencies, but don't keep a superseded
     # workflow alive just to schedule its summary jobs. A run static's switches skip skips the gate too.
-    if: ${{ !cancelled() && (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on') }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH != 'off') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -574,8 +574,8 @@ jobs:
     # Advisory, outside the CI gate until it has run green for a while: the
     # dmz-cdp S4 conformance suites and the new browser's checklist and viewer
     # suites on the runner's own Google Chrome (PRs run Linux, and Windows
-    # where the vitest shards do; the full lane all three; pushes to main and
-    # merge groups leave it out), then on Linux inside the server image's
+    # where the vitest shards do, as pushes to main and merge groups do; the
+    # full lane all three), then on Linux inside the server image's
     # runtime as a non-root user. Every S4 suite also fails when its trace holds Runtime.enable or
     # another forbidden CDP method (docs/ci.md).
     name: browser driver S4 (${{ matrix.os }})

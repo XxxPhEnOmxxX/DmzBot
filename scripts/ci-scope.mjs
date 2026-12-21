@@ -257,14 +257,13 @@ export function areaOf(file) {
 
 export const FULL_SCOPE = { areas: ["everything"], checks: [...EVERY_CHECK].sort() };
 
-/** A push to main and a merge group: the build, every test file on Linux and the Windows shards and
- * the Linux checks no longer than a shard. The macOS shards, the browser driver
- * and the ARM installer run in the full lane only: nightly, manual runs and the release lane. */
+/** A push to main and a merge group: the build, every test file on Linux and the Windows shards and every x64 Linux
+ * check. The macOS shards and the ARM installer run in the full lane only: nightly, manual runs and the release lane. */
 export const MAIN_SCOPE = {
   areas: ["main"],
   checks: [
-    "behavior-evals", "browser-identity", "build", "host-tests", "linux-tests", "packaged-server",
-    "ui-smoke",
+    "behavior-evals", "bot-box", "browser-driver", "browser-identity", "build", "host-tests", "linux-tests",
+    "packaged-server", "ui-smoke",
   ],
 };
 
