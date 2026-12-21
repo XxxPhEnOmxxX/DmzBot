@@ -3203,6 +3203,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Validação:** TDD (mensagem acima de 8 KB, janela acima de 48 KB, mensagem do turno preservada, linha de omissão, sessão de sala não reinicia por causa do corte); e2e de sala com motor falso; medida de bytes antes e depois; depois do merge, comparação da 2026-12-21-15 com autorização própria.
 - **Efeitos externos:** nenhum; sem migração e sem dependência nova.
 
+<a id="plano-da-21-23"></a>
+
+## 2026-12-21 — 2026-12-21-23: arquivos do motor lidos na casa do público, Grok e Kimi (Q449)
+
+- **Citação:** "Prossiga com as recomendações.", em 21/12, às Q449 a Q452.
+- **Fato (achado da 2026-12-21-16):** num Team Cloud o motor roda com a casa do público (`engineHomes.forSpawn`), mas dois pontos do core ACP ainda leem arquivos do motor pelo HOME do servidor: (1) `toolMedia` do Grok (`server/drivers/acp/core.ts`, `grok.ts`), que procura as imagens geradas por ferramenta em `grokHome(env)/sessions`, de modo que elas provavelmente somem da conversa; (2) `signInLost` do Kimi (`core.ts`, `kimi.ts`), que lê as credenciais em `kimiDataRoot` do servidor e pode não ver um login recusado só dentro da casa.
+- **Plano curto:** provar cada defeito com teste (CLI ACP falsa em Team Cloud, HOME do servidor diferente da casa do público) antes de corrigir; corrigir com `engineHomes.envFor`, criado pela 2026-12-21-16. Se o `signInLost` do Kimi se mostrar correto (as credenciais da casa partem do servidor), ele sai do escopo com a prova registrada e fica só o Grok.
+- **Arquivos:** `server/drivers/acp/core.ts`, `grok.ts`, `kimi.ts` e os testes. Sem mudança de contrato nem de tela.
+- **Efeitos externos:** nenhum; sem provider real.
+- **Resultado (21/12), Grok:** defeito provado e corrigido. Com a casa do público ativa, a imagem gerada na conversa não era achada, e uma da pasta do servidor era aceita. O `toolMedia` passa a receber o env que o motor vê (`engineHomes.envFor`), fixado quando a sessão abre.
+- **Resultado (21/12), Kimi:** o `signInLost` está certo e sai do escopo, sem mudança de código. A pasta `credentials` da casa é um link para a do servidor (`linkSignInFolder`), então o login que o motor marca como recusado dentro da casa aparece no caminho do servidor; prova em `kimi-expired.acp.test.ts`, com a pasta dentro e fora do HOME. Onde o sistema recusa o link, a casa guarda cópias, e ler o servidor continua certo: a cópia recusada não prova que o login do servidor se perdeu, e o próximo início a troca pela do servidor (`sign-ins.test.ts`).
+
 <a id="plano-da-16-24"></a>
 
 ## 2026-12-21 — Plano curto da 2026-12-16-24: notificações filtradas por pessoa na consulta (Q455)
