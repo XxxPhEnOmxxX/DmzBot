@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ensureDirs } from "../../config.ts";
 import type { ProviderInstance } from "../../contracts.ts";
+import { engineHomes } from "../../engine-homes/engine-homes.ts";
 import { recordEvents } from "../../testing/events.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { KimiAgentDriver } from "./kimi.ts";
@@ -120,6 +121,27 @@ describe("watchKimiPromptTokens", () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
+  it("says in the server log why a turn has no tokens, without the log's path or content", async () => {
+    const reasons: string[] = [];
+    const warn = (reason: string) => { reasons.push(reason); };
+    expect(await (await watchKimiPromptTokens(root, "../sess-6", FAST, warn))({})).toBeNull();
+    expect(await (await watchKimiPromptTokens(join(root, "missing"), "sess-6", FAST, warn))({})).toBeNull();
+    mkdirSync(join(root, "sessions", "wd-abc", "sess-6"), { recursive: true });
+    expect(await (await watchKimiPromptTokens(root, "sess-6", FAST, warn))({})).toBeNull();
+    const log = agentLog("sess-7");
+    writeFileSync(log, "");
+    const empty = await watchKimiPromptTokens(root, "sess-7", FAST, warn);
+    appendFileSync(log, other + turnEnded(0));
+    expect(await empty({})).toBeNull();
+    expect(reasons).toEqual([
+      "the session id is not one Kimi writes",
+      "no session log under the engine's Kimi data folder",
+      "no session log under the engine's Kimi data folder",
+      "the session log has no token usage for this turn",
+    ]);
+    expect(reasons.join(" ")).not.toContain(root);
+  });
+
   // A file link needs a privilege Windows runners lack.
   it.skipIf(process.platform === "win32")("never reads a log through a link", async () => {
     const outside = join(root, "outside.jsonl");
@@ -142,7 +164,8 @@ describe("Kimi turns", () => {
     instance = undefined;
   });
 
-  const run = async (environment: Record<string, string>, answered?: (instance: ProviderInstance, recorder: ReturnType<typeof recordEvents>) => Promise<void>) => {
+  const run = async (environment: Record<string, string>, answered?: (instance: ProviderInstance, recorder: ReturnType<typeof recordEvents>) => Promise<void>,
+    around: <T>(send: () => Promise<T>) => Promise<T> = (send) => send()) => {
     const kimiHome = join(root, "kimi-home");
     mkdirSync(join(kimiHome, "credentials"), { recursive: true });
     writeFileSync(join(kimiHome, "credentials", "kimi-code.json"), JSON.stringify({ access_token: "fake", refresh_token: "fake" }));
@@ -159,7 +182,7 @@ describe("Kimi turns", () => {
       config: { cli: FAKE_CLI, fullAuto: false },
     });
     const recorder = recordEvents(instance.adapter);
-    await instance.adapter.sendTurn({ threadId: "t-kimi-usage", text: "hi" });
+    await around(() => instance!.adapter.sendTurn({ threadId: "t-kimi-usage", text: "hi" }));
     await answered?.(instance, recorder);
     await recorder.until((event) => event.type === "turn.completed");
     const completedAt = recorder.events.findIndex((event) => event.type === "turn.completed");
@@ -175,6 +198,16 @@ describe("Kimi turns", () => {
     // Kimi's own context reading stays the meter's.
     expect(usage.some((event) => (event as { contextTokens?: number }).contextTokens === 13101)).toBe(true);
     expect(events.indexOf(usage.at(-1)!)).toBeLessThan(completedAt);
+  });
+
+  it("reads the log in the conversation's engine home on a Team Cloud, where Kimi runs with another HOME than the server", async () => {
+    engineHomes.start({ dataDir: join(root, "data"), serverHome: root, audienceOf: () => "team", threads: () => [], log: () => {} });
+    try {
+      const { usage } = await run({}, undefined, (send) => engineHomes.within("t-kimi-usage", send));
+      expect(usage.at(-1)).toMatchObject({ input: 26000, output: 150, cachedInput: 24800 });
+    } finally {
+      engineHomes.stop();
+    }
   });
 
   it("falls back to the last call's size for the meter when Kimi sent no usage_update in time", async () => {
