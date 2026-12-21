@@ -5,7 +5,7 @@ import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import { TOOL_NAMESPACE } from "../../shared/tool-surface.ts";
 import type { TraceParent, TraceStatus, TraceTokens, TraceUsageStatus } from "../../shared/usage-trace.ts";
 import { onJsonBody, parsedBodyOf } from "../harness/http.ts";
-import { errorLine, pageTitle, toolDetail } from "./detail.ts";
+import { errorLine, loadsSkill, pageTitle, toolDetail } from "./detail.ts";
 import { appendSpans, type SpanRecord, type StepSpan, type ToolSpan } from "./spans.ts";
 
 /** What a booked turn adds to its usage row. */
@@ -229,7 +229,7 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
       tool.status = "error";
       tool.error ??= errorLine(event.output);
     }
-    const title = pageTitle(event.output);
+    const title = loadsSkill(tool.name) ? undefined : pageTitle(event.output);
     if (title && !tool.detail?.includes(title)) tool.detail = tool.detail ? `${tool.detail} · ${title}`.slice(0, 120) : title;
     turn.openTools.delete(itemId);
     if (!turn.openTools.size && !turn.openStep) openStep(turn, endedAt);
