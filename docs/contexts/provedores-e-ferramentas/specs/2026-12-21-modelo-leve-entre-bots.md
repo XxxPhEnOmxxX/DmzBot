@@ -80,7 +80,7 @@ Decidida pela Q445.
 
 ## Interfaces e UX
 
-- **`coordinate_bots`** (`server/drivers/agents-catalog.ts:169`): propriedade nova `model_tier`, `enum: ["light", "default"]`, descrição curta em inglês: "consult or reply none: light (default) may use the teammate's lighter model; default, its own." Sem `oneOf`/`const` (invariante do charter). A validação de `server/drivers/agents-call.ts:255-261` aceita a chave; a rota interna (`server/index.ts:11697`) recebe `modelTier`.
+- **`coordinate_bots`** (`server/drivers/agents-catalog.ts:169`): propriedade nova `model_tier`, `enum: ["light", "default"]`, descrição curta em inglês: "consult/notice: light unless default (own model)" Sem `oneOf`/`const` (invariante do charter). A validação de `server/drivers/agents-call.ts:255-261` aceita a chave; a rota interna (`server/index.ts:11697`) recebe `modelTier`.
 - **Recibo:** quando a rota leve vale, o recibo diz "runs on <nome do modelo leve>"; quando não vale com `light` pedido, nada muda no texto (o bot não precisa saber por quê).
 - **`PATCH /api/instances/:id`** (`server/routes/instances.ts`): `lightModel: string | null`, só com `providers.manage`; recusa 400 com motivo se o modelo não está no catálogo da instância. O estado da instância devolve `lightModel` e `lightModelRefused?: true`.
 - **Bot:** `lightPeerTurns?: boolean` no perfil (`server/bot-profile.ts:43` e `:89`), editável por quem edita o bot.

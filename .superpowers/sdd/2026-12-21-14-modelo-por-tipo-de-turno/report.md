@@ -10,7 +10,8 @@ Com `lightModel` na instância e `lightPeerTurns` no bot, a consulta e o aviso q
 
 ## Medidas
 
-- `tools/list` compacto: +169 bytes em cada um dos 32 perfis diretos e dos 32 com ponte, ligada ou não a função (perfil padrão 63.975 → 64.144; com ponte 17.984 → 18.153). O Antigravity CLI ganha só o `enum`, sem descrição.
+- `tools/list` compacto: +123 bytes em cada um dos 32 perfis diretos e dos 32 com ponte, ligada ou não a função (perfil padrão 63.975 → 64.098; com ponte 17.984 → 18.107). Eram +169 antes da correção do CI, que encurtou a descrição. O Antigravity CLI ganha só o `enum`, sem descrição.
+- Começo de todo turno do Claude de um Chefe: 4.400 → 4.523 bytes (+2,8%; eram 4.569). Num bot que não é Chefe não muda: `coordinate_bots` fica adiado.
 - `server/index.ts`: 12.850 linhas antes e depois. `server/store.ts` não mudou.
 - Qualidade, custo e latência com modelo real: **não medidos**. Previsão do runner para a passada dos 17 casos: ~35 turnos, ~US$ 3,45. Cada rodada pede autorização.
 
@@ -24,6 +25,19 @@ Com `lightModel` na instância e `lightPeerTurns` no bot, a consulta e o aviso q
 | `server/direct-coordination.e2e.test.ts`, 12 casos escolhidos por nome (aviso, retomada, conversa ocupada, trabalho paralelo) | 12 passam |
 
 O `direct-coordination.e2e` inteiro **não foi concluído na VM**: uma rodada passou de 10 minutos sem resultado e foi interrompida. Fica para o CI.
+
+## Correção do CI do PR #223
+
+O CI acusou três testes que a VM não tinha rodado. A mensagem de uso de `coordinate_bots` manteve tudo o que ensinava e só ganhou `model_tier`: ali mudou o teste, que agora também recusa um `model_tier` inválido. O orçamento do Claude pediu a descrição mais curta: "consult/notice: light unless default (own model)", 48 caracteres em vez de 94.
+
+| Comando | Resultado |
+| --- | --- |
+| `pnpm lint`, `pnpm typecheck` | saída 0 nos dois |
+| catálogo, ponte, orçamentos, chamada e proxy (9 arquivos) | 431 passam |
+| demais testes, fora os e2e, que citam `coordinate_bots` ou o catálogo (74 arquivos) | 1.759 passam |
+| e2e `light-peer-turns`, `handoff-in-my-folder`, `agents-bridge` | 11 passam |
+
+Os outros e2e que citam `coordinate_bots` não foram repetidos na VM; ficam para o CI.
 
 ## Conferência pela fixture isolada
 

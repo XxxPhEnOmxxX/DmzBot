@@ -97,7 +97,7 @@
               "light",
               "default"
             ],
-            "description": "consult or reply none: light (default) may use the teammate's lighter model; default, its own."
+            "description": "consult/notice: light unless default (own model)"
           },
           "done_when": {
             "type": "string",
