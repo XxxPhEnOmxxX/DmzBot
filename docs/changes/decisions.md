@@ -3117,3 +3117,12 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - no Claude ela fica no conjunto não adiado (`agents-claude-defer.ts`), para carregar a skill sem `ToolSearch`;
   - índice estável no lugar do corpo em todo motor com o agents; motor sem o agents e sem arquivo mantém o comportamento atual e fica registrado;
   - continua ajuste.
+
+<a id="nome-de-span-sem-argumento"></a>
+
+## 2026-12-21 — 2026-12-21-20: nome de span sem argumento; detalhe de shell mantido (Q427 e Q428)
+
+- **Citação:** "Todas recomendações", em 21/12, às Q427 e Q428.
+- **Q427:** o detalhe do span de shell continua com o trecho do comando em todos os motores (a tela de traço de consumo mostra "Bash · pnpm test"); a 2026-12-21-19 só alinhou o nome no Codex e nos ACP. Se segredo em comando preocupar, o caminho é mascarar em todos os motores, numa mudança própria.
+- **Q428, fatos (achados na 2026-12-21-19):** argumento vira nome de span no registro de uso em três casos que não são shell: (1) título de ferramenta não shell dos ACP, que pode trazer caminho; (2) subagente do Muse, que usa o objetivo como nome; (3) passos de computador roteirizados, cujo `actionLine` traz o texto digitado entre aspas.
+- **Decisão:** uma correção, 2026-12-21-20: nos três casos o nome do span é o da ferramenta; a tela (passos ao vivo, conversa, atividade) não muda. Começa depois do merge da 2026-12-21-19, que toca os mesmos arquivos.
