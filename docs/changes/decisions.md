@@ -3202,3 +3202,14 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q439:** `context.roomSessions` continua desligado por padrão nesta mudança; ligar por padrão decide-se depois da 2026-12-21-17, que corrige a janela duplicada no mesmo caminho.
 - **Validação:** TDD (mensagem acima de 8 KB, janela acima de 48 KB, mensagem do turno preservada, linha de omissão, sessão de sala não reinicia por causa do corte); e2e de sala com motor falso; medida de bytes antes e depois; depois do merge, comparação da 2026-12-21-15 com autorização própria.
 - **Efeitos externos:** nenhum; sem migração e sem dependência nova.
+
+<a id="plano-da-16-24"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-16-24: notificações filtradas por pessoa na consulta (Q455)
+
+- **Citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12, às Q454 a Q462.
+- **Problema:** o servidor busca as notificações mais recentes da instalação inteira, até um limite, e só depois filtra por pessoa; as mais antigas de uma pessoa podem ficar de fora, e a busca traz linhas que serão descartadas.
+- **Passos:** (1) teste que falha antes: muitas notificações de outras pessoas na frente, e a pessoa deixa de ver as dela; (2) o filtro por pessoa vai para a consulta ao banco, e o limite vale depois do filtro.
+- **Arquivos:** o módulo que consulta as notificações no banco, `server/dmzbot-notifications.ts` (só a chamada) e os testes.
+- **Critério:** quem lê continua vendo só o que já podia ver; a regra de quem pode ler cada notificação não muda, só o lugar do filtro.
+- **Efeitos externos:** nenhum. Se a correção pedir índice novo ou mudança de esquema, a execução para: isso seria migração e volta ao usuário.
