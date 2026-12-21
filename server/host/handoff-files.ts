@@ -9,7 +9,7 @@
 // the result: where the result is withheld (access changed, or it stayed in one person's private chat) they are too.
 // What a receiver reads about them is a harness note saying they are data from another bot; nothing is opened, run or
 // unpacked here.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { z } from "zod";
@@ -40,7 +40,6 @@ const IMAGES_SHOWN = 5;
 const IMAGE_BYTES_SHOWN = 20 * 1024 * 1024;
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 const KEPT_BATCHES = 2_000;
-const VM_WORKSPACE = "/home/cua/workspace";
 
 export type PassedFile = { kind: "image" | "file"; path: string; name: string; mime: string; bytes: number };
 type Way = "sent" | "returned";
@@ -70,8 +69,6 @@ export interface HandoffFilesDeps {
   now?(): number;
   /** The receiving conversation's own folder, made if need be; null when it has none. Absent: its task workspace. */
   inboxRoot?(botId: string, threadId: string): string | null;
-  /** The host folder behind a Local VM workspace that is this bot's alone; it is used only once that VM was made. */
-  vmHome?(botId: string): string | null;
   botName(botId: string): string | undefined;
   node(id: string): Node | undefined;
   children(id: string): Node[];
@@ -111,7 +108,6 @@ export const handoffFilesSchema = z.array(z.string().trim().min(1).max(2_000)).m
 
 type Attached = { attachments?: NonNullable<Message["attachments"]> };
 const attachedRow = (files: readonly PassedFile[] | undefined): Attached => files?.length ? { attachments: files.map(asAttachment) } : {};
-const isFolder = (path: string) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 function ownFolder(botId: string, threadId: string): string | null {
   try { return ensureTaskWorkspace(botId, threadId); } catch { return null; }
 }
@@ -274,23 +270,22 @@ export function createHandoffFiles(deps: HandoffFilesDeps) {
     return attachedRow(returnedBatch(child, parent)?.files);
   }
 
-  /** Copies a batch's files into the receiver's inbox (and its own Local VM's), once each, and answers their lines.
+  /** Copies a batch's files into the receiver's inbox, once each, and answers their lines.
    * A picture's tag stands on a line of its own, after a blank one: only such a tag becomes an image the engine sees. */
   async function deliver(batch: Batch, files: readonly PassedFile[], to: { botId: string; threadId: string }, shown: { images: number; bytes: number } | null): Promise<string[]> {
     const place = { fromPart: inboxSenderPart(batch.from.name, batch.from.botId), assignmentPart: inboxAssignmentPart(batch.assignmentId, batch.way === "returned") };
     batch.to = to;
     const names = inboxFileNames(batch.files.map((passed) => passed.name));
-    const root = (deps.inboxRoot ?? ownFolder)(to.botId, to.threadId), home = deps.vmHome?.(to.botId) ?? null, vm = home && isFolder(home) ? home : null;
+    const root = (deps.inboxRoot ?? ownFolder)(to.botId, to.threadId);
     const placed = batch.placed ??= {};
     const lines: string[] = [], pictures: string[] = [];
-    let inVm = 0;
-    const copy = async (given: string, shared: boolean, passed: PassedFile, name: string): Promise<string | null> => {
+    const copy = async (given: string, passed: PassedFile, name: string): Promise<string | null> => {
       let home = given;
       try { home = canonical(given); } catch { /* placeInInbox says why */ }
       const target = join(inboxFolder({ root: home, ...place }), name);
       if (placed[target] === basename(passed.path) && existsSync(target)) return target;
       try {
-        const landed = await placeInInbox({ root: home, ...place, shared }, passed.path, name);
+        const landed = await placeInInbox({ root: home, ...place }, passed.path, name);
         placed[landed] = basename(passed.path);
         return landed;
       } catch (error) {
@@ -304,8 +299,7 @@ export function createHandoffFiles(deps: HandoffFilesDeps) {
         lines.push(`- ${name}: no longer kept; ask @${peerName(batch.from.name)} to send it again if you need it`);
         continue;
       }
-      const landed = root ? await copy(root, false, passed, name) : null;
-      if (vm && await copy(vm, true, passed, name)) inVm += 1;
+      const landed = root ? await copy(root, passed, name) : null;
       const picture = passed.kind === "image" && shown !== null && shown.images < IMAGES_SHOWN && shown.bytes + passed.bytes <= IMAGE_BYTES_SHOWN;
       if (picture) { shown!.images += 1; shown!.bytes += passed.bytes; }
       const tag = (kind: "image" | "file") => `<attached-${kind} path="${escapeAttribute(passed.path)}" name="${escapeAttribute(name)}" />`;
@@ -314,7 +308,6 @@ export function createHandoffFiles(deps: HandoffFilesDeps) {
       lines.push(read ? `- ${read} (${passed.mime}, ${sized(passed.bytes)})` : `- ${name} (${passed.mime}, ${sized(passed.bytes)}) ${tag("file")}`);
       if (picture) pictures.push("", tag("image"));
     }
-    if (inVm) lines.push(`Also in your Local VM: ${VM_WORKSPACE}/inbox/${place.fromPart}/${place.assignmentPart}/`);
     return [...lines, ...pictures];
   }
 
@@ -452,7 +445,7 @@ export function createHandoffFiles(deps: HandoffFilesDeps) {
     return said ? { status: result.status, body: { ...result.body, files: said } } : result;
   }
 
-  /** A deleted conversation or bot: the inbox copies made for it go, in its own folder and in its Local VM. The app
+  /** A deleted conversation or bot: the inbox copies made for it go. The app
    * keeps the rest of a conversation's folder, which holds what the bot made for the person. */
   function forget(gone: { threadId?: string; botId?: string }): void {
     const theirs = (batch: Batch) => Boolean(batch.to) && (gone.threadId ? batch.to!.threadId === gone.threadId : batch.to!.botId === gone.botId);

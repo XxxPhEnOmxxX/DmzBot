@@ -97,8 +97,6 @@ export interface InboxPlace {
   root: string;
   fromPart: string;
   assignmentPart: string;
-  /** Folders and files another account must read (a Local VM's guest user): 0o755 and 0o644 instead of 0o700 and 0o600. */
-  shared?: boolean;
 }
 
 export function inboxFolder(place: Pick<InboxPlace, "root" | "fromPart" | "assignmentPart">): string {
@@ -112,7 +110,7 @@ export async function placeInInbox(place: InboxPlace, source: string, fileName: 
   let folder = root;
   for (const part of [INBOX_FOLDER, place.fromPart, place.assignmentPart]) {
     folder = join(folder, part);
-    if (!lstatSync(folder, { throwIfNoEntry: false })) mkdirSync(folder, { mode: place.shared ? 0o755 : 0o700 });
+    if (!lstatSync(folder, { throwIfNoEntry: false })) mkdirSync(folder, { mode: 0o700 });
     if (!realFolder(folder)) throw new Error(`${folder} is not a folder`);
   }
   if (!samePath(canonical(folder), folder)) throw new Error("the inbox folder leads outside the receiver's folder");
@@ -122,7 +120,7 @@ export async function placeInInbox(place: InboxPlace, source: string, fileName: 
   let landed: string | undefined;
   try {
     await fsp.copyFile(source, partial, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE);
-    await fsp.chmod(partial, place.shared ? 0o644 : 0o600);
+    await fsp.chmod(partial, 0o600);
     await fsp.rename(partial, target);
     // A folder swapped for a link while the copy ran took the file with it: where it really is decides.
     landed = await fsp.realpath(target);

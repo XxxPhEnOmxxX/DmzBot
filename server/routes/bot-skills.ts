@@ -20,7 +20,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface BotSkillsRouteDeps {
   store: Store;
   cfg: AppConfig;
-  listBotSkills(bot: BotRecord, threadId?: string, includeVm?: boolean, person?: string | null): SkillListing[];
+  listBotSkills(bot: BotRecord, threadId?: string, person?: string | null): SkillListing[];
   readBotSkillFile(bot: BotRecord, name: string, view?: SkillViewContext): string | null;
   /** The person's key for the session asking, when it is a person's; skills of a person's own MCP server are decided by it. */
   person?(auth: Parameters<RouteHandler>[0]["auth"]): string | null;
@@ -60,14 +60,14 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
         const { skills, library } = listBotSkillsWithOrigin(bot, bot.assignedSkills, { threadId, person: personOf(auth) });
         const names = new Set(skills.map((skill) => skill.name));
         return json(res, 200, {
-          skills: withAllBotsOffer(bot, auth, [...skills, ...listBotSkills(bot, threadId, true, personOf(auth)).filter((skill) => !names.has(skill.name))]),
+          skills: withAllBotsOffer(bot, auth, [...skills, ...listBotSkills(bot, threadId, personOf(auth)).filter((skill) => !names.has(skill.name))]),
           library,
           assignedSkills: store.bot(m[1])!.assignedSkills,
           staged: listStagedSkillWrites(m[1]).map(stagedSkillListing),
         });
       }
       return json(res, 200, {
-        skills: withAllBotsOffer(bot, auth, listBotSkills(bot, threadId, true, personOf(auth))),
+        skills: withAllBotsOffer(bot, auth, listBotSkills(bot, threadId, personOf(auth))),
         staged: listStagedSkillWrites(m[1]).map(stagedSkillListing),
       });
     }
