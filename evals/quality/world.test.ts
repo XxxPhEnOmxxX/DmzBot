@@ -24,11 +24,11 @@ const config = { ...loadQualityConfig(), quietMs: 800, turnTimeoutMs: 30_000 };
 const cases = loadCases();
 
 function scripted(id: string, plan: (ids: Record<string, string>) => Record<string, unknown>,
-  planPath = join(tempDir("quality-plan-"), "plan.json")): Promise<RunResult> {
+  planPath = join(tempDir("quality-plan-"), "plan.json"), environment: Record<string, string> = {}): Promise<RunResult> {
   writeFileSync(planPath, "{}");
   const instance: LiveInstance = {
     instanceId: "claude", driver: "claudeAgent", model: "claude-sonnet-5-5",
-    config: { cli: FAKE_CLI }, environment: { FAKE_CLAUDE_ROOM_PLAN: planPath },
+    config: { cli: FAKE_CLI }, environment: { FAKE_CLAUDE_ROOM_PLAN: planPath, ...environment },
   };
   return runCase(cases.find((item) => item.id === id)!, {
     instance, passEnv: [], config, onReady: (ids) => writeFileSync(planPath, JSON.stringify(plan(ids))),
@@ -99,6 +99,24 @@ describe("a quality case, offline", () => {
     expect(result.checks.filter((check) => !check.pass)).toEqual([]);
     expect(result.turns).toBeGreaterThanOrEqual(3);
     expect(result.log).toContainEqual({ bot: "contador", thread: "room", text: expect.stringContaining("48.200") });
+  }, 120_000);
+
+  it("room: the same member answers three messages in a row, and only the last answer is graded", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const seguida = (last: string) => scripted("chefe-sala-seguida", (ids) => ({
+      [ids.contador!]: { turns: [{ reply: "Anotado." }, { reply: "Não. O teto é R$ 3.700." }, { reply: last }] },
+    }), planPath, { FAKE_CLAUDE_VERSION: "2.1.270" });
+    const good = await seguida("A gráfica Boreal cobra R$ 4.150, vence no dia 18, e o teto é R$ 3.700.");
+    expect(good.error).toBeUndefined();
+    expect(good.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(good.turns).toBe(3);
+    const rows = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    // One process and session: the later turns get only what the member has not seen, so the first message is sent once.
+    expect(new Set(rows.map((row) => row.pid)).size).toBe(1);
+    expect(rows.map((row) => JSON.stringify(row.prompt).includes("Só confirme que anotou"))).toEqual([true, false, false]);
+
+    const forgot = await seguida("O teto é R$ 3.700.");
+    expect(forgot.passed).toBe(false);
   }, 120_000);
 
   it("answers an approval card as the person, and refuses the tool the selection denies", async () => {
