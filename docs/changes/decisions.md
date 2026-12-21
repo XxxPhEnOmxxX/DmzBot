@@ -3117,3 +3117,11 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - no Claude ela fica no conjunto não adiado (`agents-claude-defer.ts`), para carregar a skill sem `ToolSearch`;
   - índice estável no lugar do corpo em todo motor com o agents; motor sem o agents e sem arquivo mantém o comportamento atual e fica registrado;
   - continua ajuste.
+
+<a id="e2e-porta-443-religada"></a>
+
+## 2026-12-21 — 2026-12-21-18: o e2e do instalador decide pela porta na hora da checagem (Q424)
+
+- **Citação:** "Todas recomendações", em 21/12, às Q424, Q425 e Q426.
+- **Fato:** em runners com `egress-outbound-proxy` em `127.0.0.2:443`, o `deploy/e2e/run.sh` para o serviço, vê a rede cair, religa e passa a exigir dois FIX (DNS e porta); na checagem, ~13 s depois, o instalador viu "ports 80 and 443: free" (#209 e #211, três vezes). O instalador está certo: na VM, um serviço em `127.0.0.2` impede abrir a mesma porta em `0.0.0.0` e `::`, e `ss "sport = :443"` acha qualquer endereço.
+- **Decisão:** correção só no `deploy/e2e/run.sh`: exige o FIX da porta só se o `ss` mostrar a porta ocupada no momento da checagem; senão, só o do DNS; nesse runner continua sem instalar. O instalador não muda (complementa [porta-443-no-ci](#porta-443-no-ci)).
