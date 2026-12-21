@@ -203,7 +203,7 @@ export interface AcpSupport extends AcpDriverHooks, QuietHints {
   /** Route workspace file access through ACP so edits retain approval cards. */
   clientFileSystem?: boolean;
   /** Additional server-owned directories this turn may read; writes remain confined to cwd. */
-  clientReadRoots?(turn: SendTurnInput, where: { instanceId: string; sessionId: string | null }): readonly string[]; /** Images (base64) a finished call of the engine's own media tool made, which its update names but does not carry as an image block. */ toolMedia?(update: { rawOutput?: unknown; content?: unknown }, where: { env: Record<string, string | undefined>; cwd: string }): string[];
+  clientReadRoots?(turn: SendTurnInput, where: { instanceId: string; sessionId: string | null }): readonly string[]; /** Images (base64) a finished call of the engine's own media tool made, which its update names but does not carry as an image block; `env` is the one the engine sees (on a Team Cloud, its conversation's engine home). */ toolMedia?(update: { rawOutput?: unknown; content?: unknown }, where: { env: Record<string, string | undefined>; cwd: string }): string[];
   /** Sent as `clientCapabilities._meta` on initialize, where agents read vendor capabilities. */
   clientCapabilitiesMeta?: Record<string, unknown>;
   /** Made once per process: rewrites a session/update before the turn reads it, or drops it by returning null; `calls` is this session's tool-call record, shared with permissionRequest. */
@@ -543,7 +543,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         contractKey: string,
         hostKey: string | null,
       ): AcpSession => {
-        const commandCwd = permissionLaunchCwd(cwd);
+        const commandCwd = permissionLaunchCwd(cwd), engineEnv = engineHomes.envFor(env);
         const host = hostFor(threadId, launch, argv, env, cwd, hostKey);
         const acp = host.link(threadId, cwd); const toolCalls = new Map<string, Record<string, any>>();
         const send = (obj: unknown) => acp.send(obj); const nodeVersion = support.minNodeVersion ? readNodeVersion(env) : undefined;
@@ -700,7 +700,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const finished = u.status === "completed" || u.status === "failed";
           const toolEnded = (itemId: string | undefined) => {
             // a repeat update names an already-ended tool and emits nothing; the window only opens on a real end
-            for (const event of acpToolEndEvents(u, itemId, current.endedToolIds, { ids: current.ownScreenToolIds, servers: current.ownScreen }, support.toolMedia && ((update) => support.toolMedia!(update, { env, cwd })))) {
+            for (const event of acpToolEndEvents(u, itemId, current.endedToolIds, { ids: current.ownScreenToolIds, servers: current.ownScreen }, support.toolMedia && ((update) => support.toolMedia!(update, { env: engineEnv, cwd })))) {
               trackToolEndShown(current.state);
               emit({ ...base(threadId, current.turnId), ...event });
             }
