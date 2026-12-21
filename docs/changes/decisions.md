@@ -3189,3 +3189,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q439:** `context.roomSessions` continua desligado por padrão nesta mudança; ligar por padrão decide-se depois da 2026-12-21-17, que corrige a janela duplicada no mesmo caminho.
 - **Validação:** TDD (mensagem acima de 8 KB, janela acima de 48 KB, mensagem do turno preservada, linha de omissão, sessão de sala não reinicia por causa do corte); e2e de sala com motor falso; medida de bytes antes e depois; depois do merge, comparação da 2026-12-21-15 com autorização própria.
 - **Efeitos externos:** nenhum; sem migração e sem dependência nova.
+
+<a id="plano-da-21-17"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-21-17: turno efêmero de sala não reaproveita o processo (Q450)
+
+- **Citação:** "Prossiga com as recomendações.", em 21/12, às Q449 a Q452.
+- **Defeito (provado em `server/room-sessions.e2e.test.ts`):** num turno de sala sem delta (`ephemeral: true`, "nenhum turno posterior retoma esta sessão"), o Claude reaproveita o processo quente, e o mesmo bot em falas seguidas recebe a janela inteira por cima da sessão que já a tem; a duplicação cresce a cada turno.
+- **Correção (Q413):** o turno efêmero de sala não reaproveita o processo.
+- **Arquivos:** `server/drivers/claude.ts`, no ponto que decide o reaproveitamento, e `server/room-sessions.e2e.test.ts`.
+- **Condição (latência):** medir, com motor falso, a partida e os tokens do turno antes e depois. Se a latência piorar de forma relevante, a execução para e a alternativa volta ao usuário: ligar as sessões de sala por padrão (Q439), que tira a duplicação sem partida fria.
+- **Validação:** teste que falha antes; e2e de sala com motor falso; depois do merge, comparação pela referência de qualidade (2026-12-21-15) com autorização própria.
+- **Efeitos externos:** nenhum.
