@@ -115,6 +115,8 @@ export type RuntimeEvent = RuntimeEventBase &
         type: "item.started";
         itemType: "tool" | "reasoning";
         title?: string;
+        /** The tool's name for the usage record, set where the title carries call text (a shell line). */
+        toolName?: string;
         /** The shell command the call runs, on one redacted line of at most
          * 200 characters, for the chip and the Verify card. Absent for calls
          * that run no command (a Read, a fetch). */

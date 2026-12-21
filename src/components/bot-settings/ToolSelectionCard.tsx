@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
+import { unknownClaudeNativeTools } from "../../../shared/claude-native-tools";
 import { narrowsNativeTools, parseToolScope } from "../../../shared/tool-scope";
 import { TOOL_SCOPE_SUPPORT } from "../../../shared/tool-scope-support";
 import { useBotEditor } from "./BotEditorContext";
@@ -33,6 +34,7 @@ export function ToolSelectionCard({ bot, engineKind }: { bot: Bot; engineKind?: 
   const restricted = fields.custom && (fields.onlyListed || lines(fields.deny).length > 0);
   const unavailable = restricted && support !== "native-and-mcp"
     && (support !== "mcp" || narrowsNativeTools(proposed));
+  const unknown = engineKind === "claudeAgent" && parsed.ok ? unknownClaudeNativeTools(parsed.scope) : [];
   const change = (patch: Partial<Draft>) => { setDraft({ ...fields, ...patch }); setError(null); };
   const save = async () => {
     if (!draft || pending.current || !parsed.ok) return;
@@ -47,7 +49,7 @@ export function ToolSelectionCard({ bot, engineKind }: { bot: Bot; engineKind?: 
       if (alive.current) setSaving(false);
     }
   };
-  const example = engineKind === "piAgent" ? "native:read\nnative:edit\nnative:write"
+  const example = engineKind === "piAgent" || engineKind === "claudeAgent" ? (engineKind === "claudeAgent" ? "native:Read\nnative:Edit\nnative:Write" : "native:read\nnative:edit\nnative:write")
     : engineKind === "grokAgent" ? "native:read_file\nnative:search_replace\nnative:write"
       : support === "mcp" ? "native:*\nmcp:mail:read_notes" : "native:ask_user\nmcp:mail:read_notes";
 
@@ -81,11 +83,13 @@ export function ToolSelectionCard({ bot, engineKind }: { bot: Bot; engineKind?: 
           placeholder="mcp:mail:send" value={fields.deny} onChange={event => change({ deny: event.target.value })} />
       </label>
       <p className="text-[12px] text-ink-secondary">{t("botAccess.tools.syntax")}</p>
+      {engineKind === "claudeAgent" && <p className="text-[12px] text-ink-secondary">{t("botAccess.tools.claude")}</p>}
       {engineKind === "grokAgent" && <p className="text-[12px] text-ink-secondary">{t("botAccess.tools.grok")}</p>}
     </fieldset>}
     {unavailable && <p role="alert" className="mt-2 text-[12px] text-danger">
       {t(support === "mcp" ? "botAccess.tools.nativeUnsupported" : "botAccess.tools.unsupported")}
     </p>}
+    {unknown.length > 0 && <p role="alert" className="mt-2 text-[12px] text-ink-secondary">{t("botAccess.tools.unknownNative", { names: unknown.join(", ") })}</p>}
     {!parsed.ok && <p role="alert" className="mt-2 text-[12px] text-danger">{parsed.error}</p>}
     {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
     {bot.busy && <p className="mt-2 text-[12px] text-ink-secondary">{t("botAccess.nextTurn")}</p>}
