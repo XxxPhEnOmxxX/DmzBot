@@ -54,11 +54,6 @@ describe("CI concurrency", () => {
     );
   });
 
-  it("checks the registry of changes on every run, a draft's included", () => {
-    const steps = workflow.jobs.static.steps as { name?: string; run?: string }[];
-    expect(steps.find((step) => step.name === "Verify CI selection and documentation references")!.run).toContain("scripts/changes.test.ts");
-  });
-
   it("validates the model manifest before anything lands on main", () => {
     const step = workflow.jobs.static.steps.find((candidate: { name?: string }) => candidate.name === "Validate the model manifest");
     expect(step.run).toContain("scripts/check-model-manifest.mjs");
@@ -404,7 +399,7 @@ describe("CI concurrency", () => {
     }
     expect((workflow.jobs.static.steps as { if?: string }[]).some((step) => step.if?.includes("outputs.build"))).toBe(false);
     expect(workflow.jobs.static.steps.some((step: { run?: string }) =>
-      step.run === "pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts",
+      step.run === "pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts scripts/changes.test.ts",
     )).toBe(true);
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { needs?: string | string[]; if?: string }][]) {
       if (["static", "gate"].includes(name)) continue;
