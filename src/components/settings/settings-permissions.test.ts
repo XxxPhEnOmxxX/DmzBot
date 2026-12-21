@@ -162,3 +162,47 @@ describe("a person who cannot change a setting is not sent to its page by a word
     expect(where(query, ["server.manage"])).toContain(row);
   });
 });
+
+describe("the Skills section follows server.manage, as the library's routes do", () => {
+  const where = (query: string, held: Permission[]) => searchSettings(query, person(held, { skills: true }), (entry) => t(entry.labelKey), (page) => t(page.labelKey))
+    .map((hit) => hit.entry.id);
+
+  it.each(["skills", "library"])("finds nothing for “%s” with no permission", (query) => {
+    expect(where(query, [])).not.toContain("skills");
+  });
+
+  it.each(["skills", "library"])("finds the section for “%s” for who holds server.manage", (query) => {
+    expect(where(query, ["server.manage"])).toContain("skills");
+  });
+
+  it("sends the old Skills link to the page, with no section, for who cannot use it", () => {
+    expect(resolveSettingsTarget("skills", person([], { skills: true }))).toEqual({ page: "bots" });
+    expect(resolveSettingsTarget("skills", person(["server.manage"], { skills: true }))).toEqual({ page: "bots", anchor: "skills" });
+  });
+});
+
+describe("the sidebar picture follows server.manage, as the route that changes it does", () => {
+  const where = (query: string, held: Permission[]) => searchSettings(query, person(held), (entry) => t(entry.labelKey), (page) => t(page.labelKey))
+    .map((hit) => hit.entry.id);
+
+  it.each(["wallpaper", "background", "sidebar picture", "banner"])("finds nothing for “%s” with no permission", (query) => {
+    expect(where(query, [])).not.toContain("sidebar-picture");
+  });
+
+  it.each(["wallpaper", "background", "sidebar picture", "banner"])("finds the row for “%s” for who holds server.manage", (query) => {
+    expect(where(query, ["server.manage"])).toContain("sidebar-picture");
+  });
+});
+
+describe("a person with no organization is not sent to Your account by its words", () => {
+  const where = (query: string, over: Partial<SettingsContext> = {}) => searchSettings(query, person([], over), (entry) => t(entry.labelKey), (page) => t(page.labelKey))
+    .map((hit) => hit.entry.id);
+
+  it.each(["dmzbot cloud", "organization"])("finds nothing for “%s” where there is no organization", (query) => {
+    expect(where(query)).toEqual([]);
+  });
+
+  it("finds the Organization row, by its own name, where the place has one", () => {
+    expect(where("organization", { organization: true })).toContain("organization");
+  });
+});

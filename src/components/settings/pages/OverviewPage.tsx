@@ -68,7 +68,7 @@ export function OverviewPage() {
       </SettingsRows>
     </SettingsGroup>
     <SettingsGroup label={t("settings.overview.sidebar")} block="sidebar">
-      <SettingsRows><PlacePicture banner={config?.workspaceBanner ?? null} canChange={admin} subtitle={t("placeLook.pictureLine")} /><DefaultBotSidebarRow simple /></SettingsRows>
+      <SettingsRows>{admin && <PlacePicture banner={config?.workspaceBanner ?? null} subtitle={t("placeLook.pictureLine")} />}<DefaultBotSidebarRow simple /></SettingsRows>
     </SettingsGroup>
     {/* Address: a self-hosted server's own web address, Advanced only. A Cloud's address is DmzBot's to manage, so it
         has none here (no administrator or proxy steps for a person who has no server to set up). */}
