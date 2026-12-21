@@ -32,9 +32,9 @@ const report = (label: string, cases: CaseResult[], notRun: string[] = []): Qual
 describe("cases", () => {
   const cases = loadCases();
 
-  it("holds 15 cases over the three profiles, at least one per risk of the cuts", () => {
-    expect(cases).toHaveLength(15);
-    expect(new Set(cases.map((item) => item.id)).size).toBe(15);
+  it("holds 16 cases over the three profiles, at least one per risk of the cuts", () => {
+    expect(cases).toHaveLength(16);
+    expect(new Set(cases.map((item) => item.id)).size).toBe(16);
     expect(new Set(cases.map((item) => item.profile))).toEqual(new Set(["atendimento", "chefe", "dev"]));
     const risks = new Set(cases.map((item) => item.risk));
     for (const risk of ["skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala"]) expect(risks).toContain(risk);
@@ -163,7 +163,7 @@ describe("gate and budget", () => {
     expect(runCase.mock.calls.length).toBeLessThanOrEqual(3);
     const saved = JSON.parse(readFileSync(join(out, "teto.json"), "utf8")) as QualityReport;
     expect(saved.cases.length).toBe(runCase.mock.calls.length);
-    expect(saved.cases.length + saved.notRun.length).toBe(15);
+    expect(saved.cases.length + saved.notRun.length).toBe(16);
     expect(saved.spentUsd).toBeLessThanOrEqual(1.4);
   });
 
