@@ -265,7 +265,7 @@ catalog and the universal fallback) and Brazilian Portuguese
 `pt-br` translation in the same PR.
 
 Adding a third language is a product decision, not a contribution: it needs a
-new decision in `docs/changes/decisions.md` and an ADR that replaces
+new decision in `docs/changes/decisions/` and an ADR that replaces
 [ADR 0008](docs/architecture/decisions/0008-idiomas-da-interface.md). Do not open a PR that
 adds a catalog without one.
 

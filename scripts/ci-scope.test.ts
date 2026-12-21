@@ -72,7 +72,7 @@ const packaged = (_oses: string[]) => ["ubuntu-latest"];
 const everything = (oses: string[]) => ({ jobs: SELECTABLE_JOBS, vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 const staticOnly = (oses: string[], build: boolean) => ({ jobs: build ? ["build"] : [], vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 /** What a push to main and a merge group run: Linux's and Windows' shards and the short Linux checks. */
-const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "ui-smoke", "browser-identity"];
+const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "ui-smoke", "browser-identity", "browser-driver", "bot-box"];
 const mainLane = () => ({ jobs: MAIN_JOBS, vitest_os: MAIN, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(MAIN) });
 
 describe("vitest matrix", () => {
@@ -325,12 +325,12 @@ describe("CI outputs", () => {
     expect(new Set(windows.map((entry: { os: string }) => entry.os))).toEqual(new Set(["macos-latest", "windows-latest"]));
   });
 
-  it("runs Linux's and Windows' every shard and the short Linux checks for main", () => {
+  it("runs Linux's and Windows' every shard and every x64 Linux check for main", () => {
     const out = ciOutputs(MAIN_SCOPE, MAIN);
     expect(out).toEqual(mainLane());
     expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual([...Array(12).fill("ubuntu-latest"), ...Array(8).fill("windows-latest")]);
     expect(out.packaged_server_os).toEqual(LINUX);
-    for (const job of ["browser-driver", "cloudflared-linux-arm64"]) expect(out.jobs, job).not.toContain(job);
+    expect(SELECTABLE_JOBS.filter((job) => !out.jobs.includes(job))).toEqual(["cloudflared-linux-arm64"]);
     expect(MAIN_SCOPE.checks.every((check) => FULL_SCOPE.checks.includes(check))).toBe(true);
   });
 

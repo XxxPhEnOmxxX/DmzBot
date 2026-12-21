@@ -10,9 +10,9 @@ import { evaluate, interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "bot-box"];
-/** Which runs start at all on this private repository: the nightly run and pushes to main only while their repository
- * variable is "on" (docs/ci.md, DmzBot on GitHub Free). */
-const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on')";
+/** Which runs start at all: the nightly run only while its repository variable is "on", a push to main unless its own is
+ * "off" (docs/ci.md, DmzBot's repository). */
+const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH != 'off')";
 
 function runGate(needs: Record<string, unknown>) {
   // Execute the actual gate, not a duplicate of its success/failure logic.
@@ -399,7 +399,7 @@ describe("CI concurrency", () => {
     }
     expect((workflow.jobs.static.steps as { if?: string }[]).some((step) => step.if?.includes("outputs.build"))).toBe(false);
     expect(workflow.jobs.static.steps.some((step: { run?: string }) =>
-      step.run === "pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts",
+      step.run === "pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts scripts/changes.test.ts",
     )).toBe(true);
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { needs?: string | string[]; if?: string }][]) {
       if (["static", "gate"].includes(name)) continue;
@@ -442,7 +442,7 @@ describe("the sealed app frame proof", () => {
   });
 });
 
-describe("CI switches on a private repository", () => {
+describe("CI switches", () => {
   const starts = (event: string, vars: Record<string, string> = {}) =>
     evaluate(SWITCHES, { github: { event_name: event }, vars }) === true;
 
@@ -457,10 +457,11 @@ describe("CI switches on a private repository", () => {
     expect(starts("schedule", { CI_NIGHTLY: "on" })).toBe(true);
   });
 
-  it("starts a push to main's run only while CI_MAIN_PUSH is on", () => {
-    expect(starts("push")).toBe(false);
-    expect(starts("push", { CI_NIGHTLY: "on" })).toBe(false);
+  it("starts a push to main's run unless CI_MAIN_PUSH is off", () => {
+    expect(starts("push")).toBe(true);
+    expect(starts("push", { CI_NIGHTLY: "off" })).toBe(true);
     expect(starts("push", { CI_MAIN_PUSH: "on" })).toBe(true);
+    expect(starts("push", { CI_MAIN_PUSH: "off" })).toBe(false);
   });
 
   it("runs a macOS job only while CI_MACOS is on", () => {

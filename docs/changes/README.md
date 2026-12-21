@@ -1,15 +1,18 @@
 # Registro de mudanças
 
-Índice do que está aberto, em andamento, entregue e verificado. As regras estão no [`AGENTS.md`](../../AGENTS.md). Decisões de ordem, delegações e marcações em lote ficam em [`decisions.md`](decisions.md), não aqui.
+Cada mudança tem um arquivo próprio em [`registro/`](registro/), para que dois pull requests nunca editem as mesmas linhas ([ADR 0019](../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md)). A tabela abaixo é o histórico das mudanças registradas até 2026-12-21 e não recebe linha nova. As regras estão no [`AGENTS.md`](../../AGENTS.md).
+
+`node scripts/changes.mjs` lista o que está aberto e em andamento, juntando os arquivos e a tabela; `--all` lista tudo e `<id>` mostra uma mudança.
 
 ## Como usar
 
-- **Uma linha por mudança**, com o id `AAAA-MM-DD-NN` do dia em que foi registrada.
+- **Um arquivo por mudança**, `registro/<id>.md`, com o id `AAAA-MM-DD-NN` do dia em que foi registrada e o formato de [`pull-requests.md`](pull-requests.md#registro-de-uma-mudança). Para mudar o estado de uma mudança que só tem linha na tabela, crie o arquivo dela: ele vale sobre a linha.
+- **Decisões:** as da mudança ficam no arquivo dela; as que não são de uma mudança (ordem, delegações, marcações em lote), em `decisions/<AAAA-MM-DD>-<slug>.md`. O [`decisions.md`](decisions.md) é o histórico até 2026-12-21.
 - **Trilha:** `correção`, `ajuste`, `feature` ou `remoção`. O agente propõe; o usuário confirma.
 - **Contexto:** o contexto ou módulo principal; os demais tocados entram no resumo. Use `plataforma` para o que não é de nenhum contexto (harness, infraestrutura, testes transversais).
-- **Estado:** `aberta` → `em andamento` → `entregue` → `verificada`; a linha é marcada `entregue` na branch, antes de o PR ficar pronto, e só vale quando o merge a leva à `main`. `descartada` encerra uma mudança que não será feita.
+- **Estado:** `aberta` → `em andamento` → `entregue` → `verificada`; o estado `entregue` é marcado na branch, antes de o PR ficar pronto, e só vale quando o merge a leva à `main`. `descartada` encerra uma mudança que não será feita.
 - **Registro:** o link do pull request; em feature e remoção, também os links da spec e do plano. Branch, PR e handoff seguem [`pull-requests.md`](pull-requests.md).
-- O resumo cabe numa frase. Este arquivo não tem texto narrativo.
+- O resumo cabe numa frase.
 
 | Id | Trilha | Contexto | Resumo | Estado | Registro |
 | -- | ------ | -------- | ------ | ------ | -------- |
@@ -244,4 +247,5 @@
 | 2026-12-21-20 | correção | Provedores e ferramentas | Argumento vira nome de span no registro de uso em três casos que não são shell: título de ferramenta dos ACP (caminho), subagente do Muse (objetivo) e passo de computador roteirizado (texto digitado); o nome passa a ser o da ferramenta, sem mudar a tela. | entregue | [decisão](decisions.md#nome-de-span-sem-argumento) · [PR #218](https://github.com/XxxPhEnOmxxX/DmzBot/pull/218) |
 | 2026-12-21-21 | correção | Distribuição e operação | O smoke da imagem (`docker.yml`, "build image + boot smoke") falha em runner do GitHub com o proxy de saída na porta 443 (Caddy: "address already in use"); passa a tratar esse runner como o e2e do instalador (2026-12-21-18), sem mudar a imagem. | entregue | [decisão](decisions.md#smoke-porta-443) · [PR #217](https://github.com/XxxPhEnOmxxX/DmzBot/pull/217) |
 | 2026-12-21-23 | correção | Provedores e ferramentas | Num Team Cloud, dois pontos do core ACP leem arquivos do motor pelo HOME do servidor e não pela casa do público: as imagens geradas por ferramenta do Grok (`toolMedia`), que provavelmente somem da conversa, e a detecção de login perdido do Kimi (`signInLost`); achado da 2026-12-21-16; o do Grok foi provado e corrigido; o do Kimi se mostrou correto, porque a pasta de credenciais da casa é um link para a do servidor, e ficou só com o teste. | entregue | [decisão e plano curto](decisions.md#plano-da-21-23) · [PR #222](https://github.com/XxxPhEnOmxxX/DmzBot/pull/222) |
+| 2026-12-21-25 | ajuste | Distribuição e operação | Fluxo de merge sem refazer os checks à toa: o CI passa a rodar na `main` depois de cada merge; um PR verde só junta a `main` e roda de novo quando há sobreposição de arquivos ou pastas; e o registro de mudanças deixa de dar conflito de texto entre PRs abertos ao mesmo tempo (Q472, Q467). | entregue | [decisão e plano curto](decisions.md#plano-da-21-25) · [PR #227](https://github.com/XxxPhEnOmxxX/DmzBot/pull/227) |
 | 2026-12-21-27 | correção | Distribuição e operação | Da segunda partida em diante na mesma pasta, a primeira exceção que ninguém trata num `nextTick` da partida some: o Node não emite `uncaughtException` e o guarda de queda não a vê, porque a partida inteira roda numa única volta do laço, dentro de uma tarefa do V8 cuja origem não se conhece. Provado com uma exceção provocada antes do `listen` (experimento C da 2026-12-17-23). Risco: um erro de partida fora do `listen` pode deixar o servidor vivo e mudo. | aberta | [causa e experimento](decisions.md#plano-da-17-23) |
