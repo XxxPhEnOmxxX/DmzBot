@@ -5,22 +5,22 @@ import { parseConfigPatch, parseStoredConfig } from "./config.ts";
 import { roomContextSettings, roomSessionsEnabled } from "./room-context-settings.ts";
 
 describe("room context settings", () => {
-  it("keeps room sessions off unless the file switches them on", () => {
-    expect(roomSessionsEnabled(undefined, {})).toBe(false);
-    expect(roomSessionsEnabled({}, {})).toBe(false);
+  it("keeps room sessions on unless the file switches them off", () => {
+    expect(roomSessionsEnabled(undefined, {})).toBe(true);
+    expect(roomSessionsEnabled({}, {})).toBe(true);
     expect(roomSessionsEnabled({ roomSessions: false }, {})).toBe(false);
     expect(roomSessionsEnabled({ roomSessions: true }, {})).toBe(true);
   });
 
   it("lets DMZ_ROOM_SESSIONS win over the file when it is 1 or 0, and only then", () => {
-    expect(roomSessionsEnabled(undefined, { DMZ_ROOM_SESSIONS: "1" })).toBe(true);
+    expect(roomSessionsEnabled(undefined, { DMZ_ROOM_SESSIONS: "0" })).toBe(false);
     expect(roomSessionsEnabled({ roomSessions: false }, { DMZ_ROOM_SESSIONS: "1" })).toBe(true);
     expect(roomSessionsEnabled({ roomSessions: true }, { DMZ_ROOM_SESSIONS: "0" })).toBe(false);
     expect(roomSessionsEnabled({ roomSessions: true }, { DMZ_ROOM_SESSIONS: " 0 " })).toBe(false);
     for (const other of ["", "true", "yes", "2", "on"]) {
       expect(roomSessionsEnabled({ roomSessions: true }, { DMZ_ROOM_SESSIONS: other })).toBe(true);
       expect(roomSessionsEnabled({ roomSessions: false }, { DMZ_ROOM_SESSIONS: other })).toBe(false);
-      expect(roomSessionsEnabled(undefined, { DMZ_ROOM_SESSIONS: other })).toBe(false);
+      expect(roomSessionsEnabled(undefined, { DMZ_ROOM_SESSIONS: other })).toBe(true);
     }
   });
 

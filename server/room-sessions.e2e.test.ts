@@ -156,9 +156,10 @@ async function build(session: Awaited<ReturnType<typeof launchVerificationServer
 /** A delta turn's text: the note, the lines, and the tail every room turn ends with. */
 const delta = (name: string, ...lines: string[]) => [NOTE, ...lines, "", `(Reply to the conversation above as ${name}.)`].join("\n");
 
-it("leaves a room turn exactly as it was while the setting is off", () => fixture(async (f) => {
+it("sends the whole window on a session of its own every turn while the setting is off", () => fixture(async (f) => {
   const editor = await f.bot("Editor");
   const bay = await f.room("Edit bay", [editor]);
+  await f.roomSessions(false);
   f.replies(editor.id, "Intro cut. BRAVO_1");
   await f.send(bay, "@Editor Cut the intro. ALPHA_1");
   f.replies(editor.id, "Middle trimmed. DELTA_1");
@@ -183,10 +184,9 @@ it("leaves a room turn exactly as it was while the setting is off", () => fixtur
   expect(launches[1]!.sessionId).not.toBe(launches[0]!.sessionId);
 }), hostTimeout(60_000));
 
-it("sends a member's next turn only the new lines, in the same session, and starts fresh after Compact now", () => fixture(async (f) => {
+it("by default sends a member's next turn only the new lines, in the same session, and starts fresh after Compact now", () => fixture(async (f) => {
   const editor = await f.bot("Editor");
   const bay = await f.room("Edit bay", [editor]);
-  await f.roomSessions(true);
   f.replies(editor.id, "Intro cut. BRAVO_2");
   await f.send(bay, "@Editor Cut the intro. ALPHA_2");
   f.replies(editor.id, "Middle trimmed. DELTA_2");

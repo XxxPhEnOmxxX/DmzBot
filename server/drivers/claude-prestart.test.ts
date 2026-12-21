@@ -121,6 +121,21 @@ describe("ClaudeDriver: a process started before the first message (fake CLI)", 
     await removeTempDir(scratch);
   });
 
+  it("gives a turn whose session nothing resumes a session no turn has used: a started process yes, a warm one no", async () => {
+    const room = (text: string) => turn("t-room", { text, ephemeral: true });
+    const completed = (count: number) => until(() => recorder.events.filter((event) => event.type === "turn.completed").length >= count, `turn ${count}`);
+    expect(await started("t-room", 1)).toBe(true);
+    await instance.adapter.sendTurn(room("one"));
+    await completed(1);
+    await instance.adapter.sendTurn(room("two"));
+    await completed(2);
+    // A turn that goes on in the conversation keeps the warm process.
+    await instance.adapter.sendTurn(turn("t-room", { text: "three" }));
+    await completed(3);
+    expect(recorder.events.filter((event) => event.type === "turn.started").map((event) => (event as { engineStart?: string }).engineStart)).toEqual(["prestarted", "cold", "warm"]);
+    expect(pids()).toHaveLength(2);
+  });
+
   it("names a new session itself, so the CLI makes no model call of its own to title it", async () => {
     const dump = join(scratch, "init.json");
     process.env.FAKE_CLAUDE_INIT_DUMP = dump;
