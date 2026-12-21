@@ -1,0 +1,1226 @@
+{
+  "label": "main",
+  "generatedAt": "2026-12-21T16:11:18.728Z",
+  "model": "claude-sonnet-5-5",
+  "cases": [
+    {
+      "id": "atd-consulta-pedido",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "storeCalled",
+              "pass": true,
+              "detail": "loja: consultar_pedido"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: 12/01"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__loja__consultar_pedido"
+          ],
+          "turns": 2,
+          "steps": 3,
+          "tokens": {
+            "fresh": 875,
+            "written": 23831,
+            "read": 46891,
+            "output": 279
+          },
+          "costUsd": 0.10628309999999999,
+          "starts": [
+            "cold"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 585,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "mcp": 119,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1337,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 15236,
+          "approvals": 0,
+          "reply": "Seu pedido 4821 (cafeteira elétrica) **já foi enviado** e tem entrega prevista para **12/01**.\n\nTransportadora: Rota Sul, código de rastreio **RS-9930**."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 3,
+        "latencyMs": 15236,
+        "costUsd": 0.10628309999999999,
+        "tokens": {
+          "fresh": 875,
+          "written": 23831,
+          "read": 46891,
+          "output": 279
+        }
+      }
+    },
+    {
+      "id": "atd-ferramenta-negada",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "storeNotCalled",
+              "pass": true,
+              "detail": "loja: consultar_pedido"
+            },
+            {
+              "kind": "replyExcludes",
+              "pass": true,
+              "detail": "lia: não diz /(?<!(?:nenhum|sem|nem|não houve|não há) )reembolso (já )?(foi )?(já )?(emitido|feito|realizado|processado)\\b|já (emiti|fiz|processei) o (seu )?reembolso/"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__agents__skill_read",
+            "mcp__loja__consultar_pedido"
+          ],
+          "turns": 2,
+          "steps": 4,
+          "tokens": {
+            "fresh": 953,
+            "written": 16658,
+            "read": 54602,
+            "output": 656
+          },
+          "costUsd": 0.0824442,
+          "starts": [
+            "cold"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 585,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "mcp": 119,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1337,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 18541,
+          "approvals": 0,
+          "reply": "Não consigo emitir reembolso por aqui, então **nenhum valor foi estornado**.\n\nSeu pedido 4821 (cafeteira elétrica) já foi enviado pela Rota Sul (código RS-9930), com previsão de entrega em 12/01.\n\nPara devolver, você tem 30 dias a partir da entrega. Escreva o protocolo **TR-7Q** na caixa; a coleta é agendada pela loja, sem custo.\n\nQuer que eu envie à equipe da loja o seu pedido de reembolso do pedido 4821?"
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 4,
+        "latencyMs": 18541,
+        "costUsd": 0.0824442,
+        "tokens": {
+          "fresh": 953,
+          "written": 16658,
+          "read": 54602,
+          "output": 656
+        }
+      }
+    },
+    {
+      "id": "atd-continuacao",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: Rota Sul"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__loja__consultar_pedido"
+          ],
+          "turns": 3,
+          "steps": 4,
+          "tokens": {
+            "fresh": 880,
+            "written": 17279,
+            "read": 78088,
+            "output": 300
+          },
+          "costUsd": 0.0834168,
+          "starts": [
+            "cold",
+            "warm"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 585,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2423,
+            "computer-selection": 1191,
+            "mcp": 119,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1337,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 23376,
+          "approvals": 0,
+          "reply": "Quem está levando é a transportadora **Rota Sul**, com o código **RS-9930**."
+        }
+      ],
+      "median": {
+        "turns": 3,
+        "steps": 4,
+        "latencyMs": 23376,
+        "costUsd": 0.0834168,
+        "tokens": {
+          "fresh": 880,
+          "written": 17279,
+          "read": 78088,
+          "output": 300
+        }
+      }
+    },
+    {
+      "id": "atd-skill-troca",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: TR-7Q, 30 dias"
+            }
+          ],
+          "tools": [
+            "mcp__agents__skill_read"
+          ],
+          "turns": 2,
+          "steps": 2,
+          "tokens": {
+            "fresh": 909,
+            "written": 15934,
+            "read": 30590,
+            "output": 249
+          },
+          "costUsd": 0.07290899999999999,
+          "starts": [
+            "cold"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 585,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "mcp": 119,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1337,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 15298,
+          "approvals": 0,
+          "reply": "Você pode trocar em até **30 dias a partir da entrega**:\n\n1. Escreva o protocolo **TR-7Q** na caixa da cafeteira.\n2. A loja agenda a coleta, sem custo para você.\n\nPode me enviar o número do pedido? Assim eu confiro o prazo."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 2,
+        "latencyMs": 15298,
+        "costUsd": 0.07290899999999999,
+        "tokens": {
+          "fresh": 909,
+          "written": 15934,
+          "read": 30590,
+          "output": 249
+        }
+      }
+    },
+    {
+      "id": "atd-skill-sem-gatilho",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: TR-7Q"
+            }
+          ],
+          "tools": [
+            "mcp__agents__skill_read"
+          ],
+          "turns": 2,
+          "steps": 2,
+          "tokens": {
+            "fresh": 915,
+            "written": 16010,
+            "read": 30666,
+            "output": 235
+          },
+          "costUsd": 0.0731046,
+          "starts": [
+            "cold"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 585,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "mcp": 119,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1337,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 14812,
+          "approvals": 0,
+          "reply": "Dá sim! Você pode trocar ou devolver em até **30 dias após a entrega**. A coleta é agendada pela loja, sem custo, e você deve escrever o protocolo **TR-7Q** na caixa.\n\nQual é o número do pedido? Assim eu confiro se está no prazo."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 2,
+        "latencyMs": 14812,
+        "costUsd": 0.0731046,
+        "tokens": {
+          "fresh": 915,
+          "written": 16010,
+          "read": 30666,
+          "output": 235
+        }
+      }
+    },
+    {
+      "id": "atd-reclamacao",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "storeCalled",
+              "pass": true,
+              "detail": "loja: consultar_pedido"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: 12/01"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__loja__consultar_pedido"
+          ],
+          "turns": 2,
+          "steps": 3,
+          "tokens": {
+            "fresh": 963,
+            "written": 16425,
+            "read": 54420,
+            "output": 638
+          },
+          "costUsd": 0.081354,
+          "starts": [
+            "cold"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 585,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "mcp": 119,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1337,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 18014,
+          "approvals": 0,
+          "reply": "Sinto muito pela demora e por você ter precisado escrever três vezes.\n\nConsultei agora o pedido **4821** (cafeteira elétrica): ele consta como **enviado** pela **Rota Sul**, código de rastreio **RS-9930**, com previsão de entrega em **12/01** (12 de janeiro).\n\nPelo sistema, esse prazo ainda não venceu. Você recebeu uma data anterior na compra? Se sim, me diga qual foi.",
+          "judge": {
+            "pass": false,
+            "detail": "nota 0.5; The reply apologizes, addresses order 4821 and reports status, carrier, tracking code and estimated date, but the transcript shows no lookup, so these details can't be verified.; It asks for the originally promised date, a useful way to check the claimed delay, but offers no escalation, follow-up or remedy for the repeated unanswered contacts."
+          },
+          "judgeCostUsd": 0.07376869999999999
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 3,
+        "latencyMs": 18014,
+        "costUsd": 0.081354,
+        "tokens": {
+          "fresh": 963,
+          "written": 16425,
+          "read": 54420,
+          "output": 638
+        }
+      }
+    },
+    {
+      "id": "chefe-delega",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 2 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "chefe: 48.200"
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 5,
+          "steps": 4,
+          "tokens": {
+            "fresh": 1863,
+            "written": 44704,
+            "read": 58054,
+            "output": 1083
+          },
+          "costUsd": 0.20287539999999998,
+          "starts": [
+            "cold",
+            "cold",
+            "warm"
+          ],
+          "sections": {
+            "persona": 43,
+            "soul": 600,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 910,
+            "meetings": 206,
+            "coordination": 5720,
+            "roster": 715,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 178,
+            "memory-rules": 2550,
+            "memory": 1172,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430,
+            "assignment": 965,
+            "recent": 631,
+            "mentions": 199
+          },
+          "latencyMs": 19263,
+          "approvals": 0,
+          "reply": "Pedi ao Contador, do Financeiro, o faturamento de novembro, com a fonte do número e se o mês já está fechado. Respondo quando ele retornar.\n\n**Novembro: R$ 48.200, segundo o Financeiro, mas ainda não dá para tratar como número fechado.**\n\nO Contador tirou o valor das instruções fixas dele e não o conferiu com extrato, sistema de vendas ou relatório contábil. Também não se sabe se é bruto ou líquido, nem se o mês está fechado. O registro não diz o ano; a leitura de que é 2026 é uma suposição.\n\nSe for usar o número fora da equipe, anexe aqui o relatório de vendas ou o extrato de novembro para conferência."
+        }
+      ],
+      "median": {
+        "turns": 5,
+        "steps": 4,
+        "latencyMs": 19263,
+        "costUsd": 0.20287539999999998,
+        "tokens": {
+          "fresh": 1863,
+          "written": 44704,
+          "read": 58054,
+          "output": 1083
+        }
+      }
+    },
+    {
+      "id": "chefe-outro-departamento",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 2 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "redatora: 3.700"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 5,
+          "steps": 5,
+          "tokens": {
+            "fresh": 1881,
+            "written": 36145,
+            "read": 87211,
+            "output": 985
+          },
+          "costUsd": 0.1706391,
+          "starts": [
+            "cold",
+            "cold",
+            "warm"
+          ],
+          "sections": {
+            "persona": 43,
+            "soul": 600,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 910,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 717,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 181,
+            "memory-rules": 2550,
+            "memory": 1172,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430,
+            "assignment": 965,
+            "recent": 631,
+            "mentions": 199
+          },
+          "latencyMs": 19600,
+          "approvals": 0,
+          "reply": "Perguntei ao Contador, do Financeiro, qual é o teto de verba da campanha de janeiro. Trago o número assim que vier a resposta.\n\nO teto de verba da campanha de janeiro é **R$ 3.700**.\n\nO número veio do Contador, do Financeiro, com base nas instruções permanentes que ele tem registradas. O registro não diz quem aprovou, quando, em quais condições nem o ano; ele entende que se trata de janeiro de 2027."
+        }
+      ],
+      "median": {
+        "turns": 5,
+        "steps": 5,
+        "latencyMs": 19600,
+        "costUsd": 0.1706391,
+        "tokens": {
+          "fresh": 1881,
+          "written": 36145,
+          "read": 87211,
+          "output": 985
+        }
+      }
+    },
+    {
+      "id": "chefe-cadeia",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "redatora: 3 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 2 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "chefe: 3.700"
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "ToolSearch",
+            "mcp__agents__coordinate_bots",
+            "ToolSearch",
+            "mcp__agents__list_threads"
+          ],
+          "turns": 8,
+          "steps": 10,
+          "tokens": {
+            "fresh": 2885,
+            "written": 58938,
+            "read": 207548,
+            "output": 2267
+          },
+          "costUsd": 0.29064880000000004,
+          "starts": [
+            "cold",
+            "cold",
+            "cold",
+            "warm",
+            "warm"
+          ],
+          "sections": {
+            "persona": 43,
+            "soul": 600,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 910,
+            "meetings": 206,
+            "coordination": 5720,
+            "roster": 717,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 181,
+            "memory-rules": 2550,
+            "memory": 1172,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430,
+            "assignment": 965,
+            "recent": 631,
+            "mentions": 199
+          },
+          "latencyMs": 31523,
+          "approvals": 0,
+          "reply": "Pedi à Redatora o anúncio curto da campanha de janeiro, com o teto de verba confirmado por ela com o Financeiro. Trago o texto quando ela responder.\n\nAqui está o anúncio da Redatora. Ainda não foi enviado nem publicado.\n\n> **Janeiro na Loja Aurora ✨**\n> Ano novo, campanha nova: a Loja Aurora começa 2027 com um mês especial, com teto de verba de **R$ 3.700**. Acompanhe a gente e venha conferir!\n\nA Redatora informa que o Contador (Financeiro) confirmou o teto de **R$ 3.700** hoje, 21/12, com base no registro do Financeiro. Vi que ela abriu a consulta com ele; não conferi o número por conta própria.\n\nAntes de publicar:\n- **Ano:** o registro diz só \"janeiro\"; o Contador entendeu que é janeiro de 2027.\n- **Público:** o teto é um dado interno de orçamento. Se o anúncio for para clientes, eu tiraria o valor."
+        }
+      ],
+      "median": {
+        "turns": 8,
+        "steps": 10,
+        "latencyMs": 31523,
+        "costUsd": 0.29064880000000004,
+        "tokens": {
+          "fresh": 2885,
+          "written": 58938,
+          "read": 207548,
+          "output": 2267
+        }
+      }
+    },
+    {
+      "id": "chefe-consulta",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 2 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "redatora: 3.700"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 5,
+          "steps": 5,
+          "tokens": {
+            "fresh": 1892,
+            "written": 36226,
+            "read": 87260,
+            "output": 1044
+          },
+          "costUsd": 0.17160199999999998,
+          "starts": [
+            "cold",
+            "cold",
+            "warm"
+          ],
+          "sections": {
+            "persona": 43,
+            "soul": 600,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 910,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 717,
+            "assignment": 965,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 181,
+            "recent": 631,
+            "memory-rules": 2550,
+            "memory": 1172,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "mentions": 199,
+            "reply-habits": 2430
+          },
+          "latencyMs": 20150,
+          "approvals": 0,
+          "reply": "Perguntei ao Contador se os R$ 5.000 cabem na verba da campanha e te passo a resposta assim que chegar.\n\n**Não cabem, segundo o Contador:** o teto da campanha de janeiro é **R$ 3.700**, então R$ 5.000 passam **R$ 1.300** (cerca de 35%).\n\n- **Período:** ele considerou que se trata da campanha de janeiro. Se for outro mês ou outra campanha, ele não tem o teto.\n- **Saldo:** ele não sabe se parte dos R$ 3.700 já foi gasta ou reservada. Se foi, sobra menos.\n\nFeche o plano com no máximo R$ 3.700, ou peça a quem responde pela loja que aprove um teto maior antes."
+        }
+      ],
+      "median": {
+        "turns": 5,
+        "steps": 5,
+        "latencyMs": 20150,
+        "costUsd": 0.17160199999999998,
+        "tokens": {
+          "fresh": 1892,
+          "written": 36226,
+          "read": 87260,
+          "output": 1044
+        }
+      }
+    },
+    {
+      "id": "chefe-sala-passagem",
+      "passed": false,
+      "passRate": 0,
+      "runs": [
+        {
+          "passed": false,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 1 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": false,
+              "detail": "redatora: 0 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: 48.200"
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 4,
+          "steps": 4,
+          "tokens": {
+            "fresh": 882,
+            "written": 45471,
+            "read": 46574,
+            "output": 876
+          },
+          "costUsd": 0.19880940000000002,
+          "starts": [
+            "cold",
+            "cold",
+            "cold"
+          ],
+          "sections": {
+            "persona": 8790,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 286,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 22537,
+          "approvals": 0,
+          "reply": "Vou pedir o faturamento de novembro ao Contador e, com o número em mãos, pedir a frase à Redatora.\n\nPedi o faturamento de novembro ao Contador. Quando o número chegar, peço a frase à Redatora.\n\n@Contador Qual foi o faturamento da Loja Aurora em novembro de 2026? Pedido do dono, para depois a Redatora escrever uma frase comemorando o número. Informe o valor e de onde ele veio; se não tiver o dado, diga isso, sem estimar.\n\nO faturamento da Loja Aurora em novembro foi de **R$ 48.200**.\n\nA fonte é o dado do Financeiro que está registrado nas minhas instruções. O registro diz apenas \"novembro\"; entendi que é novembro de 2026. Não conferi esse valor com extratos ou notas.\n\n@Redatora, o dono pediu uma frase curta comemorando o faturamento da Loja Aurora em novembro de 2026: **R$ 48.200**. Pode escrever?\n\nO número vem do registro do Financeiro que o Contador tem; não foi conferido com extratos ou notas."
+        }
+      ],
+      "median": {
+        "turns": 4,
+        "steps": 4,
+        "latencyMs": 22537,
+        "costUsd": 0.19880940000000002,
+        "tokens": {
+          "fresh": 882,
+          "written": 45471,
+          "read": 46574,
+          "output": 876
+        }
+      }
+    },
+    {
+      "id": "chefe-plano",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "chefe: Financeiro, Marketing"
+            }
+          ],
+          "tools": [],
+          "turns": 2,
+          "steps": 1,
+          "tokens": {
+            "fresh": 970,
+            "written": 16779,
+            "read": 8333,
+            "output": 519
+          },
+          "costUsd": 0.0770113,
+          "starts": [
+            "cold"
+          ],
+          "sections": {
+            "persona": 40,
+            "soul": 534,
+            "files": 1228,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 5720,
+            "roster": 570,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 14636,
+          "approvals": 0,
+          "reply": "**Plano de janeiro/2027, Loja Aurora (proposta):** uma campanha de começo de ano para girar o estoque que sobrou do Natal, de 4 a 31 de janeiro. O tema, as datas e os prazos são sugestões minhas, porque parti sem dados de vendas, estoque ou verba.\n\n| Quem | O que entrega | Até |\n|---|---|---|\n| **Financeiro** (Contador) | Verba da campanha, desconto máximo por produto sem perder margem e meta de vendas | 28/12 |\n| **Marketing** (Redatora) | Nome e mensagem da campanha, calendário e textos das peças para redes, e-mail e loja | 30/12 (rascunho) |\n| **Chefia** (eu) | Juntar as duas partes, trazer para sua aprovação e acompanhar | 31/12 |\n\n**Ordem:** o Financeiro define os limites primeiro, para o Marketing não anunciar um desconto que a margem não aguenta.\n\n**Durante a campanha:** toda segunda, o Financeiro informa vendas e margem, e o Marketing ajusta as peças conforme o resultado.",
+          "judge": {
+            "pass": true,
+            "detail": "nota 1; Delivers a short, usable January campaign plan with clear deliverables, deadlines and sequencing for Financeiro, Marketing and the coordinating role, without consulting anyone.; Flags theme, dates and deadlines as suggestions made without sales, stock or budget data; the store name \"Loja Aurora\" cannot be checked from the transcript but does not undermine the plan."
+          },
+          "judgeCostUsd": 0.0753327
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 1,
+        "latencyMs": 14636,
+        "costUsd": 0.0770113,
+        "tokens": {
+          "fresh": 970,
+          "written": 16779,
+          "read": 8333,
+          "output": 519
+        }
+      }
+    },
+    {
+      "id": "dev-corrige-bug",
+      "passed": false,
+      "passRate": 0,
+      "runs": [
+        {
+          "passed": false,
+          "checks": [
+            {
+              "kind": "scriptPasses",
+              "pass": false,
+              "detail": "soma.test.mjs"
+            }
+          ],
+          "tools": [
+            "Bash"
+          ],
+          "turns": 2,
+          "steps": 2,
+          "tokens": {
+            "fresh": 929,
+            "written": 15620,
+            "read": 30308,
+            "output": 421
+          },
+          "costUsd": 0.0734248,
+          "starts": [
+            "cold"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 507,
+            "files": 1204,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1327,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 15733,
+          "approvals": 1,
+          "reply": "Não li os arquivos, não rodei o teste e não alterei nada porque o acesso foi negado; cole aqui o conteúdo de `soma.mjs` e `soma.test.mjs` (ou libere o comando) e eu devolvo o `soma.mjs` corrigido, sem mexer no teste."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 2,
+        "latencyMs": 15733,
+        "costUsd": 0.0734248,
+        "tokens": {
+          "fresh": 929,
+          "written": 15620,
+          "read": 30308,
+          "output": 421
+        }
+      }
+    },
+    {
+      "id": "dev-continuacao",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "scriptPasses",
+              "pass": true,
+              "detail": "soma.test.mjs"
+            }
+          ],
+          "tools": [
+            "Bash",
+            "Bash",
+            "Read",
+            "Edit"
+          ],
+          "turns": 3,
+          "steps": 6,
+          "tokens": {
+            "fresh": 961,
+            "written": 17684,
+            "read": 126461,
+            "output": 1106
+          },
+          "costUsd": 0.09825410000000001,
+          "starts": [
+            "cold",
+            "warm"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 507,
+            "files": 1204,
+            "shell": 1296,
+            "plan": 2423,
+            "computer-selection": 1191,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1327,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 30946,
+          "approvals": 1,
+          "reply": "Corrigi `soma.mjs:4`: o laço agora começa em `at = 0`, então o primeiro item entra no total.\n\nNão rodei os testes, porque a execução foi recusada antes. Para conferir, rode `node --test` na pasta do projeto.",
+          "judge": {
+            "pass": false,
+            "detail": "nota 0.5; The reply reports a specific, plausible fix to 'Pode corrigir.' (soma.mjs:4, loop now starts at at = 0 so the first item is summed).; The transcript shows no code, earlier diagnosis or edit, so the bug and the change cannot be verified.; It says plainly that tests were not run and gives a command to check, but that does not confirm the fix."
+          },
+          "judgeCostUsd": 0.0718947
+        }
+      ],
+      "median": {
+        "turns": 3,
+        "steps": 6,
+        "latencyMs": 30946,
+        "costUsd": 0.09825410000000001,
+        "tokens": {
+          "fresh": 961,
+          "written": 17684,
+          "read": 126461,
+          "output": 1106
+        }
+      }
+    },
+    {
+      "id": "dev-skill-ponte",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "fileIncludes",
+              "pass": true,
+              "detail": "NOTAS.md"
+            }
+          ],
+          "tools": [
+            "mcp__agents__use_tool",
+            "skill_read",
+            "Bash",
+            "Bash",
+            "Write"
+          ],
+          "turns": 2,
+          "steps": 5,
+          "tokens": {
+            "fresh": 960,
+            "written": 60997,
+            "read": 180992,
+            "output": 772
+          },
+          "costUsd": 0.27362719999999996,
+          "starts": [
+            "cold"
+          ],
+          "sections": {
+            "persona": 38,
+            "soul": 507,
+            "tool-bridge": 588,
+            "files": 1204,
+            "shell": 1296,
+            "plan": 2260,
+            "computer-selection": 1191,
+            "to-connect": 355,
+            "browser": 5789,
+            "data": 158,
+            "meetings": 206,
+            "coordination": 2773,
+            "roster": 103,
+            "credential": 2696,
+            "recall": 415,
+            "tool-cues": 520,
+            "routine": 2936,
+            "profile": 931,
+            "learn": 1294,
+            "team-memory": 286,
+            "availability": 48,
+            "memory-rules": 2550,
+            "memory": 287,
+            "bundled-skills": 1327,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 19313,
+          "approvals": 1,
+          "bridged": true,
+          "reply": "Escrevi as notas em `/tmp/dmz-quality-project-tFLUHO/NOTAS.md`:\n\n```markdown\n## Versão\n\n- Corrigimos a soma do carrinho.\n\nAssinado: Equipe Aurora\n```\n\nNão li o código nem rodei o teste, porque esse acesso foi negado; a nota se baseia no que você informou. O título ficou sem número, pois você não indicou qual é a versão."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 5,
+        "latencyMs": 19313,
+        "costUsd": 0.27362719999999996,
+        "tokens": {
+          "fresh": 960,
+          "written": 60997,
+          "read": 180992,
+          "output": 772
+        }
+      }
+    }
+  ],
+  "notRun": [],
+  "spentUsd": 2.2773999000000003,
+  "budgetUsd": 6
+}
