@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Mudança | 2026-12-21-14 (feature, Provedores e ferramentas; toca Servidor e conversas e Interface e desktop) |
-| Origem | [grilling](../../../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/grilling.md), Q416–Q421, "Todas recomendações" (21/12) |
+| Origem | [grilling](../../../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/grilling.md), Q416–Q421 e Q442–Q446, "Todas recomendações" (21/12); [decisões do plano](../../../changes/decisions.md#plano-da-21-14) |
 | Decisão duradoura | [ADR 0018](../../../architecture/decisions/0018-modelo-leve-por-instancia.md) |
 | Plano | [plano](../plans/2026-12-21-modelo-leve-entre-bots.md) |
 
@@ -42,17 +42,17 @@ Dependências: nenhuma mudança precisa entrar antes. O "modelo reserva" da ADR 
 
 Uma entrega de `coordinate_bots` a um destinatário vai pela **rota leve** quando tudo vale:
 
-1. o modo é `consult` ou `notify` (`server/index.ts:11542`);
+1. o modo é `consult` ou `notify` (`server/index.ts:11542`); o aviso entra pela mesma conversa de consulta (Q443);
 2. `model_tier` é `light`, explícito ou por omissão; a omissão vale `light` para consulta e aviso;
 3. o destino não é sala (`target.groupId` ausente) e `thread` é `standing` ou ausente; `thread: "new"`, um id de conversa, `answers`, `post` e a resposta a quem pediu (`answering`, `work-thread.ts:27-29`) seguem como hoje;
 4. o destinatário tem `lightPeerTurns: true`;
 5. a instância do modelo do destinatário (`bot.modelSelection.instanceId`) tem `lightModel`, que está no catálogo atual dela, não foi recusado por ela e não está retido por limite de escopo `model` (`limitClock.blockedUntil`).
 
-Fora disso, a entrega segue exatamente como hoje: conversa de trabalho e modelo do bot. `model_tier: "default"` sempre segue como hoje. A rota leve não muda permissão, nível de aprovação, ferramentas nem prompt.
+Fora disso, a entrega segue exatamente como hoje (Q444): conversa de trabalho e modelo do bot. `model_tier: "default"` sempre segue como hoje. A rota leve não muda permissão, nível de aprovação, ferramentas nem prompt.
 
 ### Conversa de consulta
 
-- Uma conversa permanente por (destinatário, remetente, audiência de origem), com `openedBy = { kind: "consult", botId, name, threadId, at }` e `modelSelection = { instanceId, model: lightModel, effort?, variant? }` gravados ao nascer (`store.createTask`, parâmetro `modelSelection`, `server/store.ts:2122`).
+- Uma conversa permanente por (destinatário, remetente, audiência de origem) (Q417 ajustada pela Q442), com `openedBy = { kind: "consult", botId, name, threadId, at }` e `modelSelection = { instanceId, model: lightModel, effort?, variant? }` gravados ao nascer (`store.createTask`, parâmetro `modelSelection`, `server/store.ts:2122`).
 - A audiência entra na chave porque um turno lê só a própria audiência (charter de Servidor e conversas, "Não há conversa de equipe"); o filtro é o mesmo `startedHere` de hoje (`server/index.ts:11561`). `threadId` guarda a conversa do remetente que a abriu, para a regra de leitura (quem lê a origem).
 - Ela não vê o histórico da conversa de trabalho: é outra conversa.
 - O esforço é o do bot quando o modelo leve o oferece (`offeredEffortLevels`); senão, o padrão do modelo leve.
@@ -60,6 +60,9 @@ Fora disso, a entrega segue exatamente como hoje: conversa de trabalho e modelo 
 - O tipo `kind: "consult"` é novo; o `kind: "pair"`, sem criador hoje, não é reaproveitado, porque o reparo de duplicadas (`server/store.ts:595-615`) junta por remetente sem audiência.
 
 ### Queda para o modelo do bot
+
+Decidida pela Q445.
+
 
 - **Recusa do modelo leve** (mesma regra de `refusesModel`, `server/quick-model-fallback.ts:13`): o turno roda de novo no modelo do bot com o mesmo id de turno, como o modelo rápido faz hoje; a instância guarda o modelo leve como recusado; a conversa de consulta é fechada; uma linha de aviso entra na conversa de consulta e no registro do turno; enquanto a recusa valer, a rota leve não vale para essa instância. Quem administra limpa a recusa ao salvar de novo o modelo leve.
 - **Limite de escopo `model`** (`turn.completed` com `limit: "model"`, `packages/phone-protocol/src/runtime-events.ts:245`): o mesmo, sem marcar recusa; a retenção fica com o relógio de limites (`server/limit-resets.ts:148`) e, ao fim dela, a próxima consulta abre conversa nova no modelo leve.
@@ -91,6 +94,8 @@ Fora disso, a entrega segue exatamente como hoje: conversa de trabalho e modelo 
 
 ## Verificação e mudança
 
+Medida: o caso `chefe-consulta-leve` e o `chefe-aviso-leve` da referência de qualidade usam o Haiku 5.5 como modelo leve, exceção à Q405 (Q446), com autorização a cada rodada.
+
 Critérios observáveis:
 
 1. Com `lightPeerTurns` desligado, ou sem `lightModel`, `coordinate_bots` com `consult: true` entrega na conversa de trabalho e no modelo do bot, byte a byte como hoje (teste de regressão).
@@ -102,5 +107,6 @@ Critérios observáveis:
 7. Trocar o `lightModel` faz a próxima consulta abrir conversa nova; o modelo de nenhuma conversa existente muda.
 8. `tools/list` dos agentes muda só pela propriedade nova (goldens regravados e conferidos).
 9. Na fixture isolada, com motor falso, o fluxo 2 e o 5 aparecem pela API e no feed.
+10. Ligado, o aviso (`reply: "none"`) com `thread: "standing"` cai na mesma conversa de consulta; o aviso que responde a quem pediu segue na conversa de hoje (Q443).
 
 Charter: na entrega, o de Provedores e ferramentas ganha o termo **Modelo leve** e o índice desta spec e da ADR; o de Servidor e conversas ganha a conversa de consulta na lista "Não há conversa de equipe" e em "Linguagem".

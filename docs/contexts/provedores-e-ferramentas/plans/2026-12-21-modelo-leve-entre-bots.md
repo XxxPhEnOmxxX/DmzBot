@@ -1,6 +1,6 @@
 # Plano — modelo leve para consulta e aviso entre bots (2026-12-21-14)
 
-[Spec](../specs/2026-12-21-modelo-leve-entre-bots.md) · [ADR 0018](../../../architecture/decisions/0018-modelo-leve-por-instancia.md) · [grilling](../../../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/grilling.md)
+[Spec](../specs/2026-12-21-modelo-leve-entre-bots.md) · [ADR 0018](../../../architecture/decisions/0018-modelo-leve-por-instancia.md) · [grilling](../../../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/grilling.md) (Q416–Q421, Q442–Q446) · [decisões do plano](../../../changes/decisions.md#plano-da-21-14)
 
 **Objetivo:** consulta e aviso recebidos por um bot com `lightPeerTurns` rodam no `lightModel` da instância dele, numa conversa de consulta própria, com queda para o modelo do bot e aviso. **Arquitetura:** a decisão de rota e a conversa de consulta moram em módulos novos de `server/host/`; `server/index.ts` só os chama em linhas que já existem; a queda reusa `QuickModelFallback`. **Stack:** a oficial; nenhuma dependência nova. **Restrições:** `server/index.ts` não ganha linha (catraca `scripts/testing/file-size-ratchet.test.ts`, e o charter o quer encolhendo); `server/store.ts` está no teto da catraca (2.246) e não cresce; `server/config.ts` tem 1.169 de 1.191; nenhum modelo real; nada liga a função por padrão.
 
@@ -44,7 +44,7 @@ Cada tarefa: teste vermelho primeiro, implementação mínima, testes focados ve
 
 - Arquivo novo: `server/host/light-peer-turns.ts`, `createLightPeerTurns({ store, configs, registry, refused, blockedUntil, audienceOf })` com `route(call, mode, recipient, sender, fromThreadId, room)` → `{ task?, selection, label } | null`, que junta T3 e T4. Construído em `server/index.ts` numa declaração existente (sem linha nova).
 - `server/index.ts:11561` (escolha de `standing`) e `:11572-11575` (criação): quando a rota leve vale, `standing` é a conversa de consulta e a criação usa `kind: "consult"` e a seleção leve; `besideBusy` (`:11563`) não se aplica a ela (uma consulta espera a anterior na mesma conversa). O recibo (`:11611`) diz `runs on <label>`.
-- Teste vermelho: `server/light-peer-turns.e2e.test.ts`, com o driver em memória de `server/testing/` — critérios 1, 2, 3, 4 e 7 da spec; a regressão do critério 1 compara o corpo entregue com o de hoje.
+- Teste vermelho: `server/light-peer-turns.e2e.test.ts`, com o driver em memória de `server/testing/` — critérios 1, 2, 3, 4, 7 e 10 da spec; a regressão do critério 1 compara o corpo entregue com o de hoje.
 
 ### T7 — Queda para o modelo do bot
 
@@ -64,11 +64,11 @@ Cada tarefa: teste vermelho primeiro, implementação mínima, testes focados ve
 - Teste vermelho: DOM — liga e desliga; desabilitada com a explicação quando a instância do bot não tem `lightModel`.
 - Conferência na tela como na T8.
 
-### T10 — Caso de qualidade (depois do merge da 2026-12-21-15)
+### T10 — Casos de qualidade (depois do merge da 2026-12-21-15)
 
-- Arquivos: `evals/quality/cases.json` (caso `chefe-consulta-leve`), `evals/quality/profiles.ts` (perfil `chefe` com `lightModel` na instância e `lightPeerTurns` no Contador, só nesse caso), `evals/quality/checks.ts` (check `consultThread`: a resposta do Contador saiu de uma conversa `kind: "consult"` no modelo leve).
-- Teste vermelho: `evals/quality/quality.test.ts` offline, motor roteirizado: o caso produz métricas e o check acusa quando a consulta cai na conversa de trabalho.
-- Nenhuma rodada com modelo real nesta tarefa.
+- Arquivos: `evals/quality/cases.json` (casos `chefe-consulta-leve` e `chefe-aviso-leve`), `evals/quality/profiles.ts` (perfil `chefe` com `lightModel` = Haiku 5.5 na instância e `lightPeerTurns` no Contador e na Redatora, só nesses dois casos; exceção à Q405 pela Q446), `evals/quality/checks.ts` (check `consultThread`: a resposta do Contador saiu de uma conversa `kind: "consult"` no modelo leve).
+- Teste vermelho: `evals/quality/quality.test.ts` offline, motor roteirizado: cada caso produz métricas e o check acusa quando a consulta cai na conversa de trabalho.
+- Nenhuma rodada com modelo real nesta tarefa; cada rodada pede autorização (Q446).
 
 ### T11 — Documentos de entrega
 
@@ -83,6 +83,17 @@ Arquivos e funções que esta mudança toca: `server/index.ts` (`coordinateHere`
 - **2026-12-21-17 (turno efêmero de sala no driver do Claude):** não encosta. Esta mudança não toca `server/drivers/claude.ts`; a conversa leve tem seleção fixa e só a queda relança o processo, uma vez, pelo caminho que já existe (`:875`). Pode tocar `server/testing/fake-claude-cli.ts` se a T7 precisar de um modo de recusa novo: se a 17 também mexer nele, quem entra depois rebaseia. **Podem correr em paralelo.**
 - **2026-12-16-03 (catálogo de capacidades):** encosta nos goldens do `tools/list` (`server/drivers/agents-catalog-goldens/`) e no `agents-catalog.ts`. O prompt enxuto de consulta será um perfil dela (Q421), que precisará reconhecer a conversa `kind: "consult"`. **Ordem:** a 14 antes da 16-03 (Q396); a 16-03 regrava os goldens por cima. Não correm em paralelo na T5.
 
+## Custo-benefício e menor corte
+
+Nos quatro eixos do usuário:
+
+- **Economia de tokens:** medido, os turnos de bot sem ferramenta são 18% do custo de bot no funcional, todos no Sonnet. Estimado, uma consulta de três chamadas em conversa nova custa ≈ US$ 0,12 no Sonnet 5.5 e ≈ US$ 0,007 no Haiku 5.5, ~94% a menos por consulta. A conversa própria também tira da conversa de trabalho o cache que consulta e aviso hoje reescrevem. Falta medir que parte dos 18% é consulta e aviso (o registro de uso da 2026-12-21-10 separa por conversa, e `kind: "consult"` passa a identificá-la) e o peso no limite da assinatura.
+- **Qualidade:** não medida. O risco é a consulta sem o histórico de trabalho e o modelo menor. Mede-se pelos dois casos novos contra o `chefe-consulta` (Q446), com a função desligada até lá (Q420).
+- **Latência:** não medida. Espera-se resposta mais rápida no modelo menor. Pesam contra a partida fria da primeira consulta por audiência e a queda (um turno a mais, raro). O `server/perf/engine-start.ts` já registra partida fria ou quente, e os casos medem a latência.
+- **Custo de construir:** onze tarefas. O núcleo de servidor (T1–T7) é o grosso; as telas (T8–T9) são dois controles com i18n e conferência visual; T10–T11 são casos e documentos. Nenhuma dependência nova.
+
+**Menor corte entregável:** T1–T7 e T11, com a T10 assim que a 2026-12-21-15 entrar. Sem as telas, a função continua utilizável pela API: o modelo leve se escolhe no `PATCH /api/instances/:id` (T2) e a chave do bot no `PATCH` do perfil (T1), que é como a referência de qualidade a liga. Como ela nasce desligada e só se liga depois da medida (Q420), as telas não fazem falta até o usuário decidir ligá-la. T8–T9 podem então ir num segundo PR, antes de ligar no funcional. Pelo AGENTS.md ("uma mudança, uma branch, um PR"), isso exige registrar as telas como mudança própria ou uma exceção do usuário. Se nenhuma das duas for aprovada, as onze tarefas vão num PR só.
+
 ## Efeitos e segurança
 
 Sem migração, sem dependência, sem provider real, sem ambiente funcional, sem subagentes. Dados novos e opcionais: `instances.<id>.lightModel`, `lightPeerTurns`, `refused-light-models.json`. Git só o liberado pelo AGENTS.md depois do plano aprovado: commits na branch, push, PR em rascunho com `full-ci`, pronto uma vez.
@@ -92,11 +103,11 @@ Sem migração, sem dependência, sem provider real, sem ambiente funcional, sem
 - **Gate local:** `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check` e os testes focados: os das T1–T10 mais `scripts/testing/file-size-ratchet.test.ts`, `index-route-ratchet.test.ts`, `internal-route-ratchet.test.ts`, `route-permission-ratchet.test.ts`, `server/drivers/agents-catalog-wire.test.ts` e `agents-bridge-wire.test.ts`. Testes amplos ficam no CI.
 - **Catracas acionadas:** tamanho de arquivo (`server/index.ts` sem linha nova, `server/store.ts` sem crescer, `server/config.ts` dentro de 1.191); goldens do `tools/list`; i18n (`en`, `pt-br`, `source-hashes.json`).
 - **Ponta a ponta pela fixture isolada** ([docs/verification/README.md](../../../verification/README.md), skill `verify-dmz`), com motor falso, porta temporária e `DMZ_DATA_DIR` temporário: dois bots no mesmo motor falso, `lightModel` salvo pela API, `lightPeerTurns` ligado no destinatário; `coordinate_bots` com `consult: true` cria a conversa `kind: "consult"` com o modelo leve (visto em `GET` da conversa e no feed); a segunda consulta reusa; com o motor falso recusando o modelo leve, a conversa mostra uma resposta só e a linha de aviso, e a consulta seguinte vai à conversa de trabalho.
-- **Medida de qualidade:** depois do merge, uma rodada da 2026-12-21-15 com o caso novo e o `chefe-consulta`, só com autorização do usuário (custo previsto pelo runner).
+- **Medida de qualidade:** depois do merge, uma rodada da 2026-12-21-15 com os dois casos novos e o `chefe-consulta`, só com autorização do usuário (custo previsto pelo runner).
 - **Entrega:** ledger e relatório commitados, linha `entregue` na branch, PR pronto conforme [pull-requests.md](../../../changes/pull-requests.md).
 
 ## Medida com a referência de qualidade
 
 - Casos que já cobrem consulta entre bots (branch da 2026-12-21-15, ainda sem merge): `chefe-consulta` (a Redatora pergunta ao Contador; o principal), `chefe-outro-departamento` e `chefe-delega` (o Chefe ou a Redatora podem escolher consulta ou trabalho) e `chefe-cadeia` (consulta dentro de delegação). Nenhum cobre aviso (`reply: "none"`) nem a função ligada.
-- Falta: `chefe-consulta-leve` (T10), igual ao `chefe-consulta` com a função ligada no Contador, e um caso de aviso (`chefe-aviso-leve`: o Chefe avisa a Redatora de uma mudança de prazo; check `botSpoke` sem resposta de volta).
+- Falta: `chefe-consulta-leve` (T10), igual ao `chefe-consulta` com a função ligada no Contador, e `chefe-aviso-leve` (o Chefe avisa a Redatora de uma mudança de prazo; check `botSpoke` sem resposta de volta), ambos com o Haiku 5.5 como modelo leve (Q446).
 - Comparação: `main` com a função desligada contra a mesma `main` com o perfil ligado; critério objetivo decide; três repetições só nos casos que mudarem (Q404). A função continua desligada em todo padrão até o usuário decidir com o resultado (Q420).

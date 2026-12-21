@@ -3177,3 +3177,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Q427:** o detalhe do span de shell continua com o trecho do comando em todos os motores (a tela de traço de consumo mostra "Bash · pnpm test"); a 2026-12-21-19 só alinhou o nome no Codex e nos ACP. Se segredo em comando preocupar, o caminho é mascarar em todos os motores, numa mudança própria.
 - **Q428, fatos (achados na 2026-12-21-19):** argumento vira nome de span no registro de uso em três casos que não são shell: (1) título de ferramenta não shell dos ACP, que pode trazer caminho; (2) subagente do Muse, que usa o objetivo como nome; (3) passos de computador roteirizados, cujo `actionLine` traz o texto digitado entre aspas.
 - **Decisão:** uma correção, 2026-12-21-20: nos três casos o nome do span é o da ferramenta; a tela (passos ao vivo, conversa, atividade) não muda. Começa depois do merge da 2026-12-21-19, que toca os mesmos arquivos.
+
+<a id="plano-da-21-14"></a>
+
+## 2026-12-21 — 2026-12-21-14: spec, plano e ADR 0018 do modelo leve entre bots (Q442–Q446)
+
+- **Citação:** "Todas recomendações", em 21/12, às Q442 a Q446.
+- **Q442:** ajusta a Q417: uma conversa de consulta por destinatário, remetente e audiência de origem, não só por par de bots.
+- **Q443:** o aviso (`reply: none`) com `thread: "standing"` vai para a conversa de consulta leve; a resposta a quem pediu, um id de conversa e `thread: "new"` seguem como hoje.
+- **Q444:** a conversa separada só existe quando a rota leve vale; desligada, ou com `model_tier: "default"`, tudo segue como hoje.
+- **Q445:** a conversa fica com o modelo com que nasceu; uma mudança de escolha a fecha; recusa ou limite `model` rodam o turno de novo no modelo do bot, uma vez, com aviso, e a fecham; recusa guardada por instância até salvar de novo, limite pelo relógio de limites.
+- **Q446:** exceção à Q405: Haiku 5.5 como modelo leve só em `chefe-consulta-leve` e `chefe-aviso-leve`, com autorização a cada rodada.
+- **Fatos do código (`011c5dec20`):** o modelo reserva da ADR 0017 §6 ainda não existe (2026-12-14-27 aberta), e o modelo leve não depende dele; `server/store.ts` está no teto da catraca de tamanho (2.246), e a lógica nova vai para módulos de `server/host/`; o `kind: "pair"` de `TaskOpenedBy` não é reaproveitado, porque o reparo de duplicadas (`server/store.ts:595-615`) junta por remetente sem audiência; nasce `kind: "consult"`.
+- **Ordem:** antes da 2026-12-21-12 e da 2026-12-16-03 (Q396); em paralelo com a 2026-12-21-13 e a 2026-12-21-17; o caso de qualidade (T10) depois do merge da 2026-12-21-15.
+- **Documentos:** [spec](../contexts/provedores-e-ferramentas/specs/2026-12-21-modelo-leve-entre-bots.md) · [plano](../contexts/provedores-e-ferramentas/plans/2026-12-21-modelo-leve-entre-bots.md) · [ADR 0018](../architecture/decisions/0018-modelo-leve-por-instancia.md) (proposta).

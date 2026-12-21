@@ -7,7 +7,7 @@
 | Escopo | plataforma (Provedores e ferramentas, Servidor e conversas, Interface e desktop) |
 | Mudança | 2026-12-21-14 |
 | Complementa | [ADR 0017](0017-assinaturas-pelo-broker.md) §6 (modelo e modelo reserva por instância), sem alterá-la |
-| Origem | [grilling](../../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/grilling.md), Q416–Q421, confirmado em 2026-12-21; [spec](../../contexts/provedores-e-ferramentas/specs/2026-12-21-modelo-leve-entre-bots.md) |
+| Origem | [grilling](../../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/grilling.md), Q416–Q421 e Q442–Q446, confirmados em 2026-12-21; [spec](../../contexts/provedores-e-ferramentas/specs/2026-12-21-modelo-leve-entre-bots.md) |
 
 ## Contexto e problema
 
@@ -26,8 +26,8 @@ Hipótese, a medir pela 2026-12-21-15 antes de ligar (Q420): a consulta e o avis
 2. **Uso por bot.** Cada bot liga ou desliga o uso (`lightPeerTurns`, desligado por padrão). Nada liga a função por padrão (Q420).
 3. **Só consulta e aviso recebidos.** O modelo leve vale só para `coordinate_bots` em modo consulta ou aviso, fora de sala, na conversa permanente do colega; trabalho, rotina, webhook, sala, meta e a retomada de quem pediu nunca o usam (Q416, Q418).
 4. **Quem pede escolhe só o nível.** `coordinate_bots` aceita `model_tier: "light" | "default"`, nunca um modelo; a omissão vale `light` em consulta e aviso (Q421).
-5. **Fixo por conversa.** O modelo leve roda numa conversa de consulta própria por destinatário, remetente e audiência de origem, nascida com ele e sem o histórico de trabalho (Q417). Mudar o modelo leve, a instância ou o uso no bot vale para a conversa nova; nenhuma conversa troca de modelo turno a turno.
-6. **Queda com aviso.** Se o modelo leve é recusado ou bate no limite de escopo `model`, o turno roda de novo no modelo do bot, com aviso na conversa, uma vez; a recusa fica guardada por instância até ser salva de novo; limite `engine` ou `credits` não troca de modelo (Q421, ADR 0017 §6.2).
+5. **Fixo por conversa.** O modelo leve roda numa conversa de consulta própria por destinatário, remetente e audiência de origem, nascida com ele e sem o histórico de trabalho (Q417, Q442). O aviso com `thread: "standing"` usa a mesma conversa (Q443). Sem a rota leve, nada muda, nem a conversa (Q444). Mudar o modelo leve, a instância ou o uso no bot vale para a conversa nova; nenhuma conversa troca de modelo turno a turno.
+6. **Queda com aviso.** Se o modelo leve é recusado ou bate no limite de escopo `model`, o turno roda de novo no modelo do bot, com aviso na conversa, uma vez; a recusa fica guardada por instância até ser salva de novo, e a conversa é fechada (Q445); limite `engine` ou `credits` não troca de modelo (Q421, ADR 0017 §6.2).
 7. **Prompt igual.** A consulta leve usa o mesmo prompt e as mesmas ferramentas; o prompt enxuto, se vier, é perfil do catálogo da 2026-12-16-03, nunca `toolScope` (Q421).
 
 ## Alternativas
@@ -49,5 +49,5 @@ Hipótese, a medir pela 2026-12-21-15 antes de ligar (Q420): a consulta e o avis
 ## Migração e verificação
 
 - Sem migração: campos opcionais, ausentes valem desligado.
-- Evidência no relatório da 2026-12-21-14: os critérios 1 a 9 da spec, a fixture isolada e a primeira medida da 2026-12-21-15 com a função ligada, autorizada pelo usuário.
+- Evidência no relatório da 2026-12-21-14: os critérios 1 a 10 da spec, a fixture isolada e a primeira medida da 2026-12-21-15 com a função ligada, autorizada pelo usuário.
 - Aceita, atualiza na mesma mudança o charter de Provedores e ferramentas (termo **Modelo leve**, índice) e o de Servidor e conversas (conversa de consulta em "Não há conversa de equipe").
