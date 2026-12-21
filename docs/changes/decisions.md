@@ -3117,3 +3117,11 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - no Claude ela fica no conjunto não adiado (`agents-claude-defer.ts`), para carregar a skill sem `ToolSearch`;
   - índice estável no lugar do corpo em todo motor com o agents; motor sem o agents e sem arquivo mantém o comportamento atual e fica registrado;
   - continua ajuste.
+
+<a id="span-de-shell-sem-comando"></a>
+
+## 2026-12-21 — 2026-12-21-19: span de shell sem a linha de comando (Q425)
+
+- **Citação:** "Todas recomendações", em 21/12, às Q424, Q425 e Q426.
+- **Fato:** achado da 2026-12-21-10: no Codex (`item/started` em `server/drivers/codex.ts`) e nos ACP (`title` em `server/drivers/acp/core.ts`) o nome do span de shell é a própria linha de comando, então texto de argumento já fica no registro de uso, contra a regra de nunca guardar argumento ali.
+- **Decisão:** o span de shell leva o nome da ferramenta (por exemplo `shell`), nunca a linha de comando; o que hoje mostra o comando em tela (passos ao vivo) não perde nada que a pessoa vê.
