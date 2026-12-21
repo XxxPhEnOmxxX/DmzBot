@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CLAUDE_CHIEF_ALWAYS_LOADED_TOOL_NAMES } from "../../server/drivers/agents-claude-defer.ts";
 import { contextSizes } from "./context.ts";
-import { bareToolName, scoreCase, summarize, type ToolChoiceCase } from "./score.ts";
+import { bareToolName, scoreCase, summarize, type ToolChoiceCase, usageSpent } from "./score.ts";
 
 describe("tool-choice scoring", () => {
   it("counts the right tool, direct or looked up first, and nothing else", () => {
@@ -50,5 +50,11 @@ describe("tool-choice scoring", () => {
       expect(row.after.total, row.profile).toBeLessThan(row.before.total / 5);
       expect(row.loaded.every((name) => CLAUDE_CHIEF_ALWAYS_LOADED_TOOL_NAMES.has(name)), row.profile).toBe(true);
     }
+  });
+});
+
+describe("usageSpent", () => {
+  it("reads input as booked, which already holds the cached tokens", () => {
+    expect(usageSpent({ total: { costUsd: 0.5, input: 1000, cachedInput: 900 } })).toEqual({ cost: 0.5, input: 1000 });
   });
 });

@@ -1,0 +1,8 @@
+{
+  "budgetUsd": 6,
+  "turnTimeoutMs": 240000,
+  "quietMs": 6000,
+  "pricePerMTok": { "written": 4, "read": 0.1, "output": 10 },
+  "turnTokens": { "written": 20000, "read": 40000, "output": 1200 },
+  "judgeUsd": 0.03
+}

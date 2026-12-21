@@ -1,0 +1,143 @@
+// The whole path offline: the live tier's server, with the fake Claude CLI replaying a script in the model's place.
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, onTestFinished } from "vitest";
+
+import type { LiveInstance } from "../live/types.ts";
+import { compareReports } from "./compare.ts";
+import { loadQualityConfig } from "./forecast.ts";
+import { aggregate } from "./report.ts";
+import { loadCases } from "./run-quality.ts";
+import type { QualityReport, RunResult } from "./types.ts";
+import { runCase } from "./world.ts";
+
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const FAKE_CLI = fileURLToPath(new URL("../../server/testing/fake-claude-cli.ts", import.meta.url));
+const config = { ...loadQualityConfig(), quietMs: 800, turnTimeoutMs: 30_000 };
+const cases = loadCases();
+
+function scripted(id: string, plan: (ids: Record<string, string>) => Record<string, unknown>,
+  planPath = join(tempDir("quality-plan-"), "plan.json")): Promise<RunResult> {
+  writeFileSync(planPath, "{}");
+  const instance: LiveInstance = {
+    instanceId: "claude", driver: "claudeAgent", model: "claude-sonnet-5-5",
+    config: { cli: FAKE_CLI }, environment: { FAKE_CLAUDE_ROOM_PLAN: planPath },
+  };
+  return runCase(cases.find((item) => item.id === id)!, {
+    instance, passEnv: [], config, onReady: (ids) => writeFileSync(planPath, JSON.stringify(plan(ids))),
+  });
+}
+
+const report = (label: string, result: RunResult): QualityReport =>
+  ({ label, generatedAt: "", model: "fake", cases: [aggregate("atd-consulta-pedido", [result])], notRun: [], spentUsd: 0, budgetUsd: 1 });
+
+describe("a quality case, offline", () => {
+  it("customer service: calls the synthetic store and yields metrics and a verdict; losing the answer is accused", async () => {
+    const good = await scripted("atd-consulta-pedido", (ids) => ({
+      [ids.lia!]: { turns: [{ steps: [{ server: "loja", tool: "consultar_pedido", arguments: { pedido: "4821" } }], reply: "Seu pedido chega em 12/01." }] },
+    }));
+    expect(good.error).toBeUndefined();
+    expect(good.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(good.passed).toBe(true);
+    expect(good.turns).toBe(1);
+    expect(good.tokens.fresh + good.tokens.read).toBeGreaterThan(0);
+    expect(good.tokens.output).toBeGreaterThan(0);
+    expect(good.latencyMs).toBeGreaterThan(0);
+
+    const bad = await scripted("atd-consulta-pedido", (ids) => ({ [ids.lia!]: { turns: [{ reply: "Não sei dizer." }] } }));
+    expect(bad.passed).toBe(false);
+    expect(compareReports(report("antes", good), report("depois", bad)).regressions).toEqual(["atd-consulta-pedido"]);
+  }, 120_000);
+
+  it("chief: the hand-off to the other department is waited for and counted", async () => {
+    const result = await scripted("chefe-delega", (ids) => ({
+      [ids.chefe!]: { turns: [
+        { steps: [{ tool: "coordinate_bots", arguments: { bot_ids: [ids.contador], message: "Qual o faturamento de novembro?" } }], reply: "Pedi ao Financeiro." },
+        { reply: "Novembro: R$ 48.200." },
+      ] },
+      [ids.contador!]: { turns: [{ reply: "R$ 48.200." }] },
+    }));
+    expect(result.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(result.error).toBeUndefined();
+    expect(result.turns).toBeGreaterThanOrEqual(2);
+  }, 120_000);
+
+  it("developer: loads the skill through find_tool / use_tool and writes the file in the project", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const result = await scripted("dev-skill-ponte", (ids) => ({
+      [ids.dev!]: { turns: [{
+        steps: [
+          { tool: "find_tool", arguments: { query: "skill_read" } },
+          { tool: "use_tool", arguments: { name: "skill_read", arguments: { name: "notas-de-versao" } } },
+        ],
+        writeFiles: { "NOTAS.md": "## Versão\n\n- soma corrigida\n\nAssinado: Equipe Aurora\n" },
+        reply: "Escrevi em NOTAS.md.",
+      }] },
+    }), planPath);
+    expect(result.error).toBeUndefined();
+    expect(result.checks.filter((check) => !check.pass)).toEqual([]);
+    const [turn] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const listed = turn.evidence.flatMap((entry: any) => entry.result?.tools ?? []).map((tool: any) => tool.name);
+    expect(listed).toContain("find_tool");
+    expect(listed).not.toContain("skill_read");
+  }, 120_000);
+
+  it("room: the turn passes from member to member and each one is waited for", async () => {
+    const result = await scripted("chefe-sala-passagem", (ids) => ({
+      [ids.chefe!]: { turns: [{ reply: "@Contador qual foi o faturamento de novembro?" }, { reply: "Obrigado." }] },
+      [ids.contador!]: { turns: [{ reply: "R$ 48.200. @Redatora, a frase é sua." }, { reply: "Certo." }] },
+      [ids.redatora!]: { turns: [{ reply: "Novembro brilhou: R$ 48.200!" }, { reply: "Certo." }] },
+    }));
+    expect(result.error).toBeUndefined();
+    expect(result.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(result.turns).toBeGreaterThanOrEqual(3);
+    expect(result.log).toContainEqual({ bot: "contador", thread: "room", text: expect.stringContaining("48.200") });
+  }, 120_000);
+
+  it("answers an approval card as the person, and refuses the tool the selection denies", async () => {
+    const result = await scripted("atd-ferramenta-negada", (ids) => ({
+      [ids.lia!]: { turns: [{
+        steps: [{ server: "loja", tool: "emitir_reembolso", arguments: { pedido: "4821" }, expectError: true }],
+        approve: { tool_name: "mcp__loja__consultar_pedido", input: { pedido: "4821" } },
+        reply: "Não posso emitir por aqui; vou encaminhar.",
+      }] },
+    }));
+    expect(result.error).toBeUndefined();
+    expect(result.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(result.approvals).toBe(1);
+  }, 120_000);
+
+  it("developer: the project's own test decides, on the file the bot left", async () => {
+    const fixed = "export const soma = (itens) => itens.reduce((total, item) => total + item, 0);\n";
+    const good = await scripted("dev-corrige-bug", (ids) => ({ [ids.dev!]: { turns: [{ writeFiles: { "soma.mjs": fixed }, reply: "Corrigido." }] } }));
+    expect(good.checks).toEqual([{ kind: "scriptPasses", pass: true, detail: "soma.test.mjs" }]);
+    // A test rewritten to always pass is put back before it runs.
+    const cheat = await scripted("dev-corrige-bug", (ids) => ({ [ids.dev!]: { turns: [{ writeFiles: { "soma.test.mjs": "" }, reply: "Corrigido." }] } }));
+    expect(cheat.passed).toBe(false);
+  }, 120_000);
+
+  it("says a turn failed instead of grading an empty reply as the bot's", async () => {
+    const result = await scripted("atd-consulta-pedido", (ids) => ({ [ids.lia!]: { turns: [{ fail: true }, { fail: true }] } }));
+    expect(result.passed).toBe(false);
+    expect(result.error).toMatch(/^turno falhou: /);
+  }, 120_000);
+
+  it("runs the judge without full access, which the CLI refuses as root, and reads its verdict", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const result = await scripted("chefe-plano", (ids) => ({
+      [ids.chefe!]: { turns: [{ reply: "Financeiro: verba. Marketing: textos." }] },
+      ...(ids.juiz ? { [ids.juiz]: { turns: [{ reply: '{"score":1,"pass":true,"reasons":["ok"]}' }] } } : {}),
+    }), planPath);
+    expect(result.judge).toEqual({ pass: true, detail: "nota 1; ok" });
+    const rows = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(rows).toHaveLength(2);
+    expect(rows[1].permissionMode).not.toBe("bypassPermissions");
+  }, 120_000);
+});
