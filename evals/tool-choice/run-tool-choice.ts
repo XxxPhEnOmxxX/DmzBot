@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { loadLiveInstance } from "../live/run-live.ts";
 import { spawnLiveServer } from "../live/live-server.ts";
 import { contextSizes } from "./context.ts";
-import { scoreCase, summarize, type CaseScore, type ToolChoiceCase } from "./score.ts";
+import { scoreCase, summarize, usageSpent, type CaseScore, type ToolChoiceCase } from "./score.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -46,9 +46,7 @@ async function main(): Promise<void> {
   };
   const day = new Date().toISOString().slice(0, 10);
   const spent = async () => {
-    const usage = await call("GET", `/api/usage?from=${day}&to=${day}`);
-    const totals = usage.total ?? usage.totals ?? {};
-    return { cost: Number(totals.costUsd ?? 0), input: Number(totals.input ?? 0) + Number(totals.cachedInput ?? 0) };
+    return usageSpent(await call("GET", `/api/usage?from=${day}&to=${day}`));
   };
   const rows: Row[] = [];
   try {

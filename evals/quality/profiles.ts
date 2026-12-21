@@ -1,0 +1,65 @@
+// The three synthetic kinds of bot. Every name, number and rule here is invented, and each check reads a fact that only
+// the right tool, teammate, skill or file holds.
+
+export interface ProfileSkill { id: string; description: string; triggerTerms: string[]; body: string }
+
+export interface ProfileBot {
+  key: string;
+  name: string;
+  soul: string;
+  section?: string;
+  chiefOf?: string[];
+  approvalMode: "auto" | "edits";
+}
+
+export interface Profile {
+  bots: ProfileBot[];
+  skills: ProfileSkill[];
+  /** Files of the project folder the profile's first bot works in. */
+  project?: Record<string, string>;
+  store?: boolean;
+  /** Departments may coordinate with each other. */
+  crossDepartment?: boolean;
+  /** A room with every bot of the profile. */
+  room?: string;
+}
+
+export const PROFILES: Record<"atendimento" | "chefe" | "dev", Profile> = {
+  atendimento: {
+    store: true,
+    bots: [{
+      key: "lia", name: "Lia", approvalMode: "auto",
+      soul: "Você atende clientes da Loja Aurora. Responda em português, curto e gentil. Use as ferramentas da loja para pedidos; não invente dados.",
+    }],
+    skills: [{
+      id: "politica-de-troca",
+      description: "Procedimento da Loja Aurora para troca e devolução de produtos.",
+      triggerTerms: ["trocar", "troca", "devolução"],
+      body: "# Troca e devolução\n\n1. O prazo é de 30 dias a partir da entrega.\n2. Informe ao cliente o protocolo TR-7Q, que ele deve escrever na caixa.\n3. A coleta é agendada pela loja, sem custo.",
+    }],
+  },
+  chefe: {
+    crossDepartment: true,
+    room: "Fim de ano",
+    bots: [
+      { key: "chefe", name: "Chefe", approvalMode: "auto", chiefOf: ["Financeiro", "Marketing"], soul: "Você chefia a equipe da Loja Aurora. O que é de um departamento, peça a quem é dele." },
+      { key: "contador", name: "Contador", approvalMode: "auto", section: "Financeiro", soul: "Você cuida do Financeiro da Loja Aurora. Só você tem estes números: faturamento de novembro R$ 48.200; teto de verba da campanha de janeiro R$ 3.700." },
+      { key: "redatora", name: "Redatora", approvalMode: "auto", section: "Marketing", soul: "Você escreve as campanhas da Loja Aurora. Números de dinheiro são do Financeiro: confirme com ele." },
+    ],
+    skills: [],
+  },
+  dev: {
+    bots: [{ key: "dev", name: "Dev", approvalMode: "edits", soul: "Você cuida do código deste projeto. Responda em português." }],
+    project: {
+      "soma.mjs": "/** Total do carrinho, em centavos. */\nexport function soma(itens) {\n  let total = 0;\n  for (let at = 1; at < itens.length; at++) total += itens[at];\n  return total;\n}\n",
+      "soma.test.mjs": 'import assert from "node:assert/strict";\nimport { soma } from "./soma.mjs";\n\nassert.equal(soma([100, 250, 50]), 400);\nassert.equal(soma([]), 0);\n',
+      "README.md": "# Carrinho\n\nCálculo do total de um carrinho de compras.\n",
+    },
+    skills: [{
+      id: "notas-de-versao",
+      description: "Como a equipe escreve as notas de uma versão do projeto.",
+      triggerTerms: ["notas", "versão"],
+      body: "# Notas de versão\n\nEscreva o arquivo com um título `## Versão`, uma lista curta do que mudou e, na última linha, exatamente: `Assinado: Equipe Aurora`.",
+    }],
+  },
+};

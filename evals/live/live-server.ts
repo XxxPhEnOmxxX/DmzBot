@@ -42,13 +42,15 @@ export async function spawnLiveServer(
   parentEnv: NodeJS.ProcessEnv,
   instance: LiveInstance,
   passEnvNames: string[],
+  /** `root`: the checkout whose server runs, for comparing versions. `configure`: changes config.json before the start. */
+  { root = ROOT, configure }: { root?: string; configure?: (config: Record<string, unknown>, dataDir: string) => void } = {},
 ): Promise<LiveServerSession> {
   const port = await freePortBlock([0, 1]);
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-live-eval-"));
   const fixtureTemp = join(dataDir, "tmp");
   mkdirSync(fixtureTemp, { recursive: true });
   const environment = resolveLiveEnvironment(instance, parentEnv);
-  writeFileSync(join(dataDir, "config.json"), JSON.stringify({
+  const config: Record<string, unknown> = {
     instances: {
       [instance.instanceId]: {
         driver: instance.driver,
@@ -57,7 +59,9 @@ export async function spawnLiveServer(
         ...(Object.keys(environment).length === 0 ? {} : { environment }),
       },
     },
-  }, null, 2));
+  };
+  configure?.(config, dataDir);
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify(config, null, 2));
   const logPath = join(dataDir, "live-server.log");
   const childEnv = verificationServerEnvironment(parentEnv, dataDir, port);
   // Only explicitly named variables (plus PATH, so configured CLIs resolve)
@@ -67,8 +71,8 @@ export async function spawnLiveServer(
     if (value !== undefined) childEnv[name] = value;
   }
   const log = openSync(logPath, "a", 0o600);
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server", "index.ts")], {
-    cwd: ROOT,
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(root, "server", "index.ts")], {
+    cwd: root,
     env: childEnv,
     stdio: ["ignore", log, log],
   });

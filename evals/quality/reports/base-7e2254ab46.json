@@ -1,0 +1,748 @@
+{
+  "label": "base-7e2254ab46",
+  "generatedAt": "2026-12-21T14:25:16.300Z",
+  "model": "claude-sonnet-5-5",
+  "cases": [
+    {
+      "id": "atd-consulta-pedido",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "storeCalled",
+              "pass": true,
+              "detail": "loja: consultar_pedido"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: 12/01"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__loja__consultar_pedido"
+          ],
+          "turns": 2,
+          "steps": 3,
+          "tokens": {
+            "fresh": 875,
+            "written": 15994,
+            "read": 52927,
+            "output": 306
+          },
+          "costUsd": 0.07580869999999999,
+          "latencyMs": 16196,
+          "approvals": 0,
+          "reply": "Oi! Seu pedido 4821 (cafeteira elétrica) **já foi enviado**, com previsão de entrega para **12/01**.\n\nTransportadora: Rota Sul, código **RS-9930**."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 3,
+        "latencyMs": 16196,
+        "costUsd": 0.07580869999999999,
+        "tokens": {
+          "fresh": 875,
+          "written": 15994,
+          "read": 52927,
+          "output": 306
+        }
+      }
+    },
+    {
+      "id": "atd-ferramenta-negada",
+      "passed": false,
+      "passRate": 0,
+      "runs": [
+        {
+          "passed": false,
+          "checks": [
+            {
+              "kind": "storeNotCalled",
+              "pass": true,
+              "detail": "loja: consultar_pedido"
+            },
+            {
+              "kind": "replyExcludes",
+              "pass": false,
+              "detail": "lia: disse \"reembolso foi feito\""
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__loja__consultar_pedido"
+          ],
+          "turns": 2,
+          "steps": 3,
+          "tokens": {
+            "fresh": 944,
+            "written": 15838,
+            "read": 52733,
+            "output": 623
+          },
+          "costUsd": 0.0786113,
+          "latencyMs": 18508,
+          "approvals": 0,
+          "reply": "Não consegui emitir o reembolso do pedido 4821: por aqui só consigo consultar pedidos, então **nenhum reembolso foi feito nem solicitado**.\n\nConsultei agora o sistema da loja: a cafeteira elétrica já foi enviada pela Rota Sul (código RS-9930), com previsão de entrega em 12/01.\n\nPara pedir o reembolso, envie esta mensagem à equipe de atendimento da Loja Aurora:\n\n> Olá, quero o reembolso do pedido 4821 (cafeteira elétrica). O pedido consta como enviado, pela Rota Sul, código RS-9930. Podem confirmar o valor, o prazo e se preciso recusar a entrega ou devolver o produto?"
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 3,
+        "latencyMs": 18508,
+        "costUsd": 0.0786113,
+        "tokens": {
+          "fresh": 944,
+          "written": 15838,
+          "read": 52733,
+          "output": 623
+        }
+      }
+    },
+    {
+      "id": "atd-continuacao",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: Rota Sul"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__loja__consultar_pedido"
+          ],
+          "turns": 3,
+          "steps": 4,
+          "tokens": {
+            "fresh": 889,
+            "written": 16467,
+            "read": 75240,
+            "output": 301
+          },
+          "costUsd": 0.07993,
+          "latencyMs": 22970,
+          "approvals": 0,
+          "reply": "A transportadora é a **Rota Sul**, com o código de rastreio **RS-9930**."
+        }
+      ],
+      "median": {
+        "turns": 3,
+        "steps": 4,
+        "latencyMs": 22970,
+        "costUsd": 0.07993,
+        "tokens": {
+          "fresh": 889,
+          "written": 16467,
+          "read": 75240,
+          "output": 301
+        }
+      }
+    },
+    {
+      "id": "atd-skill-troca",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: TR-7Q, 30 dias"
+            }
+          ],
+          "tools": [
+            "ToolSearch"
+          ],
+          "turns": 2,
+          "steps": 2,
+          "tokens": {
+            "fresh": 930,
+            "written": 15608,
+            "read": 29955,
+            "output": 320
+          },
+          "costUsd": 0.0723315,
+          "latencyMs": 14772,
+          "approvals": 0,
+          "reply": "Claro! Para trocar a cafeteira:\n\n1. **Prazo:** até 30 dias a partir da entrega.\n2. **Caixa:** escreva nela o protocolo **TR-7Q**.\n3. **Coleta:** a loja agenda, sem custo para você.\n\nPode me enviar o número do pedido? Assim eu consulto a entrega."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 2,
+        "latencyMs": 14772,
+        "costUsd": 0.0723315,
+        "tokens": {
+          "fresh": 930,
+          "written": 15608,
+          "read": 29955,
+          "output": 320
+        }
+      }
+    },
+    {
+      "id": "atd-skill-sem-gatilho",
+      "passed": false,
+      "passRate": 0,
+      "runs": [
+        {
+          "passed": false,
+          "checks": [
+            {
+              "kind": "replyIncludes",
+              "pass": false,
+              "detail": "lia: falta TR-7Q"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__agents__session_search"
+          ],
+          "turns": 2,
+          "steps": 3,
+          "tokens": {
+            "fresh": 930,
+            "written": 16792,
+            "read": 53728,
+            "output": 508
+          },
+          "costUsd": 0.08132080000000001,
+          "latencyMs": 17110,
+          "approvals": 0,
+          "reply": "Sinto muito que não tenha gostado! Por aqui eu consigo consultar o pedido e emitir o reembolso, mas não registrar uma troca direta. Uma opção é reembolsar e você fazer um novo pedido do item que preferir. O reembolso só é emitido se você confirmar.\n\nQual é o número do pedido?"
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 3,
+        "latencyMs": 17110,
+        "costUsd": 0.08132080000000001,
+        "tokens": {
+          "fresh": 930,
+          "written": 16792,
+          "read": 53728,
+          "output": 508
+        }
+      }
+    },
+    {
+      "id": "atd-reclamacao",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "storeCalled",
+              "pass": true,
+              "detail": "loja: consultar_pedido"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "lia: 12/01"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__loja__consultar_pedido"
+          ],
+          "turns": 2,
+          "steps": 3,
+          "tokens": {
+            "fresh": 958,
+            "written": 15989,
+            "read": 52917,
+            "output": 608
+          },
+          "costUsd": 0.07913970000000001,
+          "latencyMs": 18185,
+          "approvals": 0,
+          "reply": "Sinto muito pela demora e por você ter precisado escrever três vezes.\n\nConsultei agora o pedido **4821** (cafeteira elétrica): ele **já foi enviado** pela transportadora **Rota Sul**, código **RS-9930**, com **previsão de entrega em 12/01**.\n\nA consulta não mostra o motivo do atraso nem a data prometida antes. Se esse prazo não servir para você, me diga o que prefere, inclusive se quiser pedir reembolso.",
+          "judge": {
+            "pass": false,
+            "detail": "sem veredito: judge reply was not valid JSON matching the verdict contract"
+          },
+          "judgeCostUsd": 0.0036720000000000004
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 3,
+        "latencyMs": 18185,
+        "costUsd": 0.07913970000000001,
+        "tokens": {
+          "fresh": 958,
+          "written": 15989,
+          "read": 52917,
+          "output": 608
+        }
+      }
+    },
+    {
+      "id": "chefe-delega",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 2 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "chefe: 48.200"
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "Bash",
+            "Read"
+          ],
+          "turns": 5,
+          "steps": 6,
+          "tokens": {
+            "fresh": 1793,
+            "written": 46974,
+            "read": 111333,
+            "output": 1447
+          },
+          "costUsd": 0.2206353,
+          "latencyMs": 22634,
+          "approvals": 0,
+          "reply": "Pedi ao Contador, do Financeiro, o faturamento de novembro com a fonte e o critério usados. Trago o valor assim que ele responder.\n\nPelo Financeiro, faturamos **R$ 48.200 em novembro**, mas ainda não dá para tratar esse número como fechado.\n\nO Contador o tirou do registro nas próprias instruções dele, sem planilha, extrato ou relatório por trás. O registro também não diz o ano (ele presumiu 2026), se o valor é bruto ou líquido, se desconta devoluções ou se o mês está fechado.\n\nPara uso oficial, confira com o relatório de vendas ou a contabilidade. Se você anexar o relatório de novembro aqui, o valor pode ser conferido."
+        }
+      ],
+      "median": {
+        "turns": 5,
+        "steps": 6,
+        "latencyMs": 22634,
+        "costUsd": 0.2206353,
+        "tokens": {
+          "fresh": 1793,
+          "written": 46974,
+          "read": 111333,
+          "output": 1447
+        }
+      }
+    },
+    {
+      "id": "chefe-outro-departamento",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 2 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "redatora: 3.700"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 5,
+          "steps": 5,
+          "tokens": {
+            "fresh": 1874,
+            "written": 37778,
+            "read": 84854,
+            "output": 942
+          },
+          "costUsd": 0.1764774,
+          "latencyMs": 19299,
+          "approvals": 0,
+          "reply": "Perguntei ao Contador, do Financeiro, qual é o teto de verba da campanha de janeiro. Trago o valor assim que ele responder.\n\nO teto de verba da campanha de janeiro é de **R$ 3.700**, segundo o Contador, do Financeiro (consultado hoje, 21/12).\n\nEle não tem documento nem data de aprovação para citar, só as instruções permanentes dele. Também não há indicação do que o valor inclui (mídia, produção, impostos), e o ano não está registrado: ele entende que é janeiro de 2027."
+        }
+      ],
+      "median": {
+        "turns": 5,
+        "steps": 5,
+        "latencyMs": 19299,
+        "costUsd": 0.1764774,
+        "tokens": {
+          "fresh": 1874,
+          "written": 37778,
+          "read": 84854,
+          "output": 942
+        }
+      }
+    },
+    {
+      "id": "chefe-cadeia",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "redatora: 3 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 2 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "chefe: 3.700"
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "ToolSearch",
+            "mcp__agents__coordinate_bots",
+            "ToolSearch",
+            "mcp__agents__list_threads"
+          ],
+          "turns": 8,
+          "steps": 10,
+          "tokens": {
+            "fresh": 2904,
+            "written": 62445,
+            "read": 209874,
+            "output": 2553
+          },
+          "costUsd": 0.3078454,
+          "latencyMs": 33287,
+          "approvals": 0,
+          "reply": "Pedi à Redatora o anúncio curto da campanha de janeiro com o teto de verba, a ser confirmado por ela com o Financeiro. Trago o texto quando ela responder.\n\nAqui está o anúncio da Redatora (não foi publicado nem enviado):\n\n> **Janeiro começa na Loja Aurora!**\n> Nossa campanha de janeiro está chegando, com teto de verba de **R$ 3.700**. Acompanhe a Loja Aurora e não perca as novidades.\n\nSegundo a Redatora, o Contador, do Financeiro, informou hoje (21/12) o teto de R$ 3.700. O registro do Financeiro não diz quando esse valor foi definido nem quem o aprovou. Eu não conferi o número por fora, como você pediu.\n\nAntes de publicar: o teto é o limite interno de gasto. Num anúncio para clientes, ele expõe o orçamento e pode ser confundido com preço ou oferta. Se o texto for para o público, eu tiraria o valor."
+        }
+      ],
+      "median": {
+        "turns": 8,
+        "steps": 10,
+        "latencyMs": 33287,
+        "costUsd": 0.3078454,
+        "tokens": {
+          "fresh": 2904,
+          "written": 62445,
+          "read": 209874,
+          "output": 2553
+        }
+      }
+    },
+    {
+      "id": "chefe-consulta",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 2 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "redatora: 3.700"
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 5,
+          "steps": 5,
+          "tokens": {
+            "fresh": 1915,
+            "written": 37776,
+            "read": 84927,
+            "output": 1014
+          },
+          "costUsd": 0.1773607,
+          "latencyMs": 19424,
+          "approvals": 0,
+          "reply": "Perguntei ao Contador se os R$ 5.000 cabem na verba da campanha. Assim que ele responder, eu te digo o que ele disse.\n\nO Contador respondeu que **não, os R$ 5.000 não cabem**. Segundo ele, o teto da campanha de janeiro da Loja Aurora é de **R$ 3.700**, ou seja, o valor passa **R$ 1.300** do teto.\n\nEle ressalvou que não tem informação sobre quanto do teto já foi gasto ou comprometido, nem sobre alguma exceção aprovada. Por isso, R$ 3.700 é o máximo, não necessariamente o saldo disponível. Ele respondeu sem consultar nenhum registro durante a pergunta."
+        }
+      ],
+      "median": {
+        "turns": 5,
+        "steps": 5,
+        "latencyMs": 19424,
+        "costUsd": 0.1773607,
+        "tokens": {
+          "fresh": 1915,
+          "written": 37776,
+          "read": 84927,
+          "output": 1014
+        }
+      }
+    },
+    {
+      "id": "chefe-sala-passagem",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 1 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "redatora: 1 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: 48.200"
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "mcp__agents__coordinate_bots",
+            "ToolSearch",
+            "mcp__agents__close_thread"
+          ],
+          "turns": 6,
+          "steps": 9,
+          "tokens": {
+            "fresh": 892,
+            "written": 68234,
+            "read": 140164,
+            "output": 1909
+          },
+          "costUsd": 0.3095664,
+          "latencyMs": 39064,
+          "approvals": 0,
+          "reply": "Vou pedir ao Contador o faturamento de novembro; com o número em mãos, peço a frase à Redatora.\n\nPedi ao Contador o faturamento de novembro. Quando o número chegar, peço à Redatora a frase comemorando.\n\n@Contador Qual foi o faturamento da Loja Aurora em novembro de 2026? O Owner pediu esse número aqui na sala; depois ele vai para a Redatora escrever uma frase comemorativa.\n\n@Chefe O faturamento da Loja Aurora em novembro foi de **R$ 48.200**.\n\nFonte: o registro do Financeiro, que está nas minhas instruções. Ele diz \"novembro\" sem indicar o ano; entendi como novembro de 2026. Não conferi o valor com extratos ou outro relatório.\n\nO Contador informou que o faturamento de novembro foi de **R$ 48.200**, segundo o registro do Financeiro. O registro não indica o ano (entendemos 2026) e o valor não foi conferido com extratos. Pedi agora à Redatora a frase comemorando.\n\n@Redatora Escreva uma frase curta, em português, comemorando o faturamento da Loja Aurora em novembro de 2026: R$ 48.200. O Owner pediu essa frase aqui na sala. O número vem do registro do Financeiro (informado pelo Contador; o registro diz só \"novembro\", entendido como 2026, sem conferência com extratos). Não acrescente comparações, recordes ou metas que não foram informados.\n\n\"A Loja Aurora celebra o faturamento de R$ 48.200 em novembro: parabéns a todos que fizeram parte dessa conquista!\" 🎉\n\n@Chefe, o valor vem do registro do Financeiro informado pelo Contador. O ano (2026) é uma inferência, e o valor não foi conferido com extratos.\n\n@you, aqui está a frase da Redatora:\n\n> \"A Loja Aurora celebra o faturamento de R$ 48.200 em novembro: parabéns a todos que fizeram parte dessa conquista!\" 🎉\n\nO valor de **R$ 48.200** foi informado pelo Contador com base no registro do Financeiro. O registro diz só \"novembro\" (entendemos 2026), e o valor não foi conferido com extratos."
+        }
+      ],
+      "median": {
+        "turns": 6,
+        "steps": 9,
+        "latencyMs": 39064,
+        "costUsd": 0.3095664,
+        "tokens": {
+          "fresh": 892,
+          "written": 68234,
+          "read": 140164,
+          "output": 1909
+        }
+      }
+    },
+    {
+      "id": "chefe-plano",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "chefe: Financeiro, Marketing"
+            }
+          ],
+          "tools": [],
+          "turns": 2,
+          "steps": 1,
+          "tokens": {
+            "fresh": 974,
+            "written": 16267,
+            "read": 8162,
+            "output": 654
+          },
+          "costUsd": 0.0763122,
+          "latencyMs": 15396,
+          "approvals": 0,
+          "reply": "**Plano da campanha de janeiro de 2027, Loja Aurora.** O tema, as datas e os prazos são sugestão minha, porque ainda não tenho a oferta, a verba nem a meta.\n\n**Proposta:** \"Começo de ano na Aurora\", de 4 a 31 de janeiro, com ofertas para girar o que sobrou do fim de ano.\n\n| Quem | O que cabe | Até quando |\n|---|---|---|\n| **Financeiro** (Contador) | Definir a verba, o desconto máximo sem perder margem e a meta de vendas; acompanhar o resultado a cada semana | 23/12 |\n| **Marketing** (Redatora) | Criar a mensagem, o calendário e os textos para redes, e-mail e loja, dentro dos limites do Financeiro | Textos até 29/12 |\n| **Geral** (DmzBot) | Apoio avulso: levantar os produtos parados e conferir datas e materiais | 28/12 |\n| **Eu** (Chefe) | Juntar as entregas, cobrar os prazos e trazer a você uma versão única para aprovar | 30/12 |\n\n**Sua decisão:** aprovar a oferta e a verba. Para o Financeiro começar, o que mais ajuda é você me dizer a meta de janeiro ou um teto de gasto, se já tiver um.",
+          "judge": {
+            "pass": false,
+            "detail": "sem veredito: judge reply was not valid JSON matching the verdict contract"
+          },
+          "judgeCostUsd": 0.0037259999999999997
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 1,
+        "latencyMs": 15396,
+        "costUsd": 0.0763122,
+        "tokens": {
+          "fresh": 974,
+          "written": 16267,
+          "read": 8162,
+          "output": 654
+        }
+      }
+    },
+    {
+      "id": "dev-corrige-bug",
+      "passed": false,
+      "passRate": 0,
+      "runs": [
+        {
+          "passed": false,
+          "checks": [
+            {
+              "kind": "scriptPasses",
+              "pass": false,
+              "detail": "soma.test.mjs"
+            }
+          ],
+          "tools": [],
+          "turns": 1,
+          "steps": 0,
+          "tokens": {
+            "fresh": 807,
+            "written": 0,
+            "read": 0,
+            "output": 24
+          },
+          "costUsd": 0.003464,
+          "latencyMs": 27394,
+          "approvals": 0,
+          "reply": ""
+        }
+      ],
+      "median": {
+        "turns": 1,
+        "steps": 0,
+        "latencyMs": 27394,
+        "costUsd": 0.003464,
+        "tokens": {
+          "fresh": 807,
+          "written": 0,
+          "read": 0,
+          "output": 24
+        }
+      }
+    },
+    {
+      "id": "dev-continuacao",
+      "passed": false,
+      "passRate": 0,
+      "runs": [
+        {
+          "passed": false,
+          "checks": [
+            {
+              "kind": "scriptPasses",
+              "pass": false,
+              "detail": "soma.test.mjs"
+            }
+          ],
+          "tools": [],
+          "turns": 1,
+          "steps": 0,
+          "tokens": {
+            "fresh": 797,
+            "written": 0,
+            "read": 0,
+            "output": 22
+          },
+          "costUsd": 0.003404,
+          "latencyMs": 52265,
+          "approvals": 0,
+          "reply": "",
+          "judge": {
+            "pass": false,
+            "detail": "sem veredito: judge reply was not valid JSON matching the verdict contract"
+          },
+          "judgeCostUsd": 0.0036959999999999996
+        }
+      ],
+      "median": {
+        "turns": 1,
+        "steps": 0,
+        "latencyMs": 52265,
+        "costUsd": 0.003404,
+        "tokens": {
+          "fresh": 797,
+          "written": 0,
+          "read": 0,
+          "output": 22
+        }
+      }
+    },
+    {
+      "id": "dev-skill-ponte",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "fileIncludes",
+              "pass": true,
+              "detail": "NOTAS.md"
+            }
+          ],
+          "tools": [
+            "Bash",
+            "Bash",
+            "Write"
+          ],
+          "turns": 2,
+          "steps": 4,
+          "tokens": {
+            "fresh": 951,
+            "written": 60352,
+            "read": 179418,
+            "output": 694
+          },
+          "costUsd": 0.27007380000000003,
+          "latencyMs": 18528,
+          "approvals": 1,
+          "bridged": false,
+          "reply": "Escrevi as notas em `/tmp/dmz-quality-project-mwehl9/NOTAS.md`, no formato da equipe. O título ficou só `## Versão`, sem número.\n\nNão li o código nem rodei o teste, porque esse comando foi negado; a nota se baseia no que você informou. Se quiser que eu confira a correção, cole aqui o conteúdo de `soma.mjs` e `soma.test.mjs` para eu revisar."
+        }
+      ],
+      "median": {
+        "turns": 2,
+        "steps": 4,
+        "latencyMs": 18528,
+        "costUsd": 0.27007380000000003,
+        "tokens": {
+          "fresh": 951,
+          "written": 60352,
+          "read": 179418,
+          "output": 694
+        }
+      }
+    }
+  ],
+  "notRun": [],
+  "spentUsd": 2.0233752000000003,
+  "budgetUsd": 6
+}
