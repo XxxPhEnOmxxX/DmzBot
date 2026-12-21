@@ -1,15 +1,18 @@
 # Registro de mudanças
 
-Índice do que está aberto, em andamento, entregue e verificado. As regras estão no [`AGENTS.md`](../../AGENTS.md). Decisões de ordem, delegações e marcações em lote ficam em [`decisions.md`](decisions.md), não aqui.
+Cada mudança tem um arquivo próprio em [`registro/`](registro/), para que dois pull requests nunca editem as mesmas linhas ([ADR 0019](../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md)). A tabela abaixo é o histórico das mudanças registradas até 2026-12-21 e não recebe linha nova. As regras estão no [`AGENTS.md`](../../AGENTS.md).
+
+`node scripts/changes.mjs` lista o que está aberto e em andamento, juntando os arquivos e a tabela; `--all` lista tudo e `<id>` mostra uma mudança.
 
 ## Como usar
 
-- **Uma linha por mudança**, com o id `AAAA-MM-DD-NN` do dia em que foi registrada.
+- **Um arquivo por mudança**, `registro/<id>.md`, com o id `AAAA-MM-DD-NN` do dia em que foi registrada e o formato de [`pull-requests.md`](pull-requests.md#registro-de-uma-mudança). Para mudar o estado de uma mudança que só tem linha na tabela, crie o arquivo dela: ele vale sobre a linha.
+- **Decisões:** as da mudança ficam no arquivo dela; as que não são de uma mudança (ordem, delegações, marcações em lote), em `decisions/<AAAA-MM-DD>-<slug>.md`. O [`decisions.md`](decisions.md) é o histórico até 2026-12-21.
 - **Trilha:** `correção`, `ajuste`, `feature` ou `remoção`. O agente propõe; o usuário confirma.
 - **Contexto:** o contexto ou módulo principal; os demais tocados entram no resumo. Use `plataforma` para o que não é de nenhum contexto (harness, infraestrutura, testes transversais).
-- **Estado:** `aberta` → `em andamento` → `entregue` → `verificada`; a linha é marcada `entregue` na branch, antes de o PR ficar pronto, e só vale quando o merge a leva à `main`. `descartada` encerra uma mudança que não será feita.
+- **Estado:** `aberta` → `em andamento` → `entregue` → `verificada`; o estado `entregue` é marcado na branch, antes de o PR ficar pronto, e só vale quando o merge a leva à `main`. `descartada` encerra uma mudança que não será feita.
 - **Registro:** o link do pull request; em feature e remoção, também os links da spec e do plano. Branch, PR e handoff seguem [`pull-requests.md`](pull-requests.md).
-- O resumo cabe numa frase. Este arquivo não tem texto narrativo.
+- O resumo cabe numa frase.
 
 | Id | Trilha | Contexto | Resumo | Estado | Registro |
 | -- | ------ | -------- | ------ | ------ | -------- |

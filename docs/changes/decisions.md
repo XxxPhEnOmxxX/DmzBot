@@ -1,6 +1,6 @@
 # Decisões de ordem e delegações
 
-Registro datado das decisões do usuário que não cabem numa linha do [índice](README.md): ordem da fila, delegações temporárias de autonomia, marcações em lote e dispensas. Entradas mais recentes no fim; nada é editado depois de registrado, só encerrado por entrada nova.
+Registro datado das decisões do usuário que não cabem numa linha do [índice](README.md): ordem da fila, delegações temporárias de autonomia, marcações em lote e dispensas. Entradas mais recentes no fim; nada é editado depois de registrado, só encerrado por entrada nova. Este arquivo vai até 2026-12-21: decisões posteriores ficam no arquivo da mudança (`registro/<id>.md`) ou em `decisions/<AAAA-MM-DD>-<slug>.md`, no mesmo formato ([ADR 0019](../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md)).
 
 ## Formato
 
@@ -3225,3 +3225,6 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Pré-requisito (Q467):** dois PRs abertos da mesma `main`, cada um registrando a própria mudança, o estado e as decisões, precisam entrar em qualquer ordem sem conflito de texto no registro.
 - **Plano curto:** diagnóstico primeiro (por que o CI da `main` sai `skipped`; o que as catracas de documentos exigem do registro; onde `AGENTS.md`, `pull-requests.md`, os templates e a ADR 0006 fixam a regra atual), desenho apresentado ao orquestrador antes de implementar, e só então a mudança: workflow, script que responde "este PR precisa juntar a `main`?" com teste, estrutura do registro, documentos e ADR nova que substitui a regra da ADR 0006.
 - **Não muda:** TDD, CI verde para o merge, um PR por mudança, medição antes e depois de cada corte.
+- **Medida de base (execução):** entre 18 e 21/12, 50 PRs verdes juntaram a `main` e rodaram o CI de novo; 1 dessas execuções falhou (`server/room-coordination.e2e.test.ts`, na 2026-12-18-01, com `server/index.ts` mudado dos dois lados). As 15 combinações das 6 branches abertas em 21/12 tinham conflito em `decisions.md`, e 2 delas também na tabela.
+- **Simulação:** a regra do desenho pediria a junção em 40 dos 50 casos, e em 5 dos 11 de 21/12. Com o script final são 39 e 5, porque uma mudança global deixa de contar quando o outro lado só tem documentos; a simulação não mede conflito de texto.
+- **Aprovação:** desenho aprovado pelo orquestrador em 21/12, no nível delegado, com 10 merges ou 24 horas como limite da base e o corte do registro em 2026-12-22. A decisão completa e as alternativas descartadas (ligar a variável, só o mesmo arquivo, grafo de imports, segurar merges, `merge=union`, índice gerado) estão na [ADR 0019](../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md).
