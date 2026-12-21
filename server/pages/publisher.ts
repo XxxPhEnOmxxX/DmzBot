@@ -55,7 +55,7 @@ const LIVE_MIN_MS = 60_000;
 /** A live page whose folder can't be published as it is (no index.html, over a limit) waits this long before another try. */
 const LIVE_BROKEN_MS = 10 * 60_000;
 
-const failureStatus: Record<PagesFailure["reason"], number> = { sign_in: 403, limit: 402, rate_limited: 429, gone: 410, refused: 400, unavailable: 503 };
+const failureStatus: Record<PagesFailure["reason"], number> = { limit: 402, rate_limited: 429, gone: 410, refused: 400, unavailable: 503 };
 
 /** The call's turn has ended (Stop, or it settled): nothing local changes. A card's own buttons have no call and always run. */
 function stopped(call: PagesCall | undefined): PageOutcome | null {
