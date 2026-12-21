@@ -1,0 +1,25 @@
+import { appendFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import { rowMetrics, toolNames } from "./metrics.ts";
+
+describe("run metrics", () => {
+  it("splits input into new, written and read tokens, and keeps the helper's jobs out of the turns", () => {
+    const row = { botId: "b", input: 1000, cachedInput: 600, cacheWrite: 300, output: 50, costUsd: 0.2, steps: 2, start: { how: "cold" }, sections: { rules: [120, "d"] as [number, string] } };
+    expect(rowMetrics([row, { botId: "b", input: 10, output: 1, costUsd: null, trigger: { kind: "helper" } }])).toEqual({
+      turns: 1, steps: 2, tokens: { fresh: 110, written: 300, read: 600, output: 51 }, costUsd: 0.2, starts: ["cold"], sections: { rules: 120 },
+    });
+    expect(rowMetrics([{ botId: "b", input: 10, output: 1 }])).toEqual({ turns: 1, steps: 0, tokens: { fresh: 10, written: 0, read: 0, output: 1 }, costUsd: null });
+  });
+
+  it("lists the tools in the order they started, one per span id", () => {
+    const dir = mkdtempSync(join(tmpdir(), "quality-metrics-"));
+    mkdirSync(join(dir, "usage", "spans"), { recursive: true });
+    const span = (id: string, name: string, startedAt: number) => JSON.stringify({ id, kind: "tool", name, startedAt }) + "\n";
+    appendFileSync(join(dir, "usage", "spans", "2026-12-21.jsonl"),
+      span("2", "mcp__agents__use_tool", 20) + span("1", "mcp__agents__find_tool", 10) + span("2", "mcp__agents__use_tool", 20) + '{"id":"s","kind":"step","startedAt":1}\n');
+    expect(toolNames(dir)).toEqual(["mcp__agents__find_tool", "mcp__agents__use_tool"]);
+  });
+});

@@ -47,6 +47,10 @@ Turn a real coordination thread into a synthetic fixture, then replay it through
 
 The redaction step rewrites ids, names, and free text into stable synthetic placeholders and runs a leak scan before writing anything, so a real thread becomes reviewable, committable data. Commit both the redacted scenario and the regenerated baseline under `evals/golden/baselines/`; replay asserts the stable tool traces and outcomes — turn order, tool-call names, dispatch targets, handoff-tree shape — against that baseline.
 
+## Quality reference — did a change to the prompt or the tools make the bots worse?
+
+`evals/quality` runs 15 synthetic tasks over three kinds of bot with a real model on two versions of the product and compares them case by case. Closed unless `DMZ_EVAL_LIVE=1`; see [its README](quality/README.md).
+
 ## Tool choice — does a real model reach the right tool?
 
 `evals/tool-choice` holds requests that went wrong in real use, in the words people used, each with the tools that would have
