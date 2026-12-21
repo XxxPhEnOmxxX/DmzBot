@@ -7,6 +7,15 @@ export type AcpToolEndEvent = { type: "item.completed" } & (
   | { itemType: "assistant_image"; data: string; alt: string }
 );
 
+/** "shell" for a call that runs a command line, whose title then carries that line; undefined for any other call. */
+export function acpShellToolName(call: { title?: unknown; kind?: unknown; rawInput?: unknown }): "shell" | undefined {
+  if (typeof call.title === "string" && call.title.startsWith("mcp__")) return undefined;
+  if (call.kind === "execute") return "shell";
+  if (call.kind !== undefined && call.kind !== "other") return undefined;
+  const input = call.rawInput as { command?: unknown; CommandLine?: unknown } | null | undefined;
+  return input?.command || input?.CommandLine ? "shell" : undefined;
+}
+
 /**
  * The events that end a finished tool item: its completion, then any images its result carries. An item already in
  * `ended` gets none, and an item that ends here joins it: ACP v1 lets an update name a tool call that already finished.
