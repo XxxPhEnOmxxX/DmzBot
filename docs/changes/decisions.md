@@ -3190,3 +3190,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeitos externos:** só a leitura autorizada acima.
 - **Causa provada (21/12):** não é o formato do dsh 0.3.0-rc.2, que o leitor lê inteiro; o leitor procurava o log no HOME do servidor, e o motor grava na casa do público (`engineHomes.forSpawn`). Os arquivos da correção passam a ser `server/engine-homes/engine-homes.ts` (`envFor`), `server/drivers/acp/core.ts` (o `promptTokens` recebe o env que o motor vê) e os testes; os leitores (`deepseek-usage.ts` e `kimi-usage.ts`) só ganham o aviso no log do servidor, e o do DeepSeek, o comentário de versões.
 - **Q441:** "Todas recomendações", em 21/12: o Kimi tem o mesmo defeito (`kimiDataRoot` parte do mesmo HOME) e entra nesta mudança, corrigido no ponto comum, com teste para cada motor.
+
+<a id="plano-da-21-23"></a>
+
+## 2026-12-21 — 2026-12-21-23: arquivos do motor lidos na casa do público, Grok e Kimi (Q449)
+
+- **Citação:** "Prossiga com as recomendações.", em 21/12, às Q449 a Q452.
+- **Fato (achado da 2026-12-21-16):** num Team Cloud o motor roda com a casa do público (`engineHomes.forSpawn`), mas dois pontos do core ACP ainda leem arquivos do motor pelo HOME do servidor: (1) `toolMedia` do Grok (`server/drivers/acp/core.ts`, `grok.ts`), que procura as imagens geradas por ferramenta em `grokHome(env)/sessions`, de modo que elas provavelmente somem da conversa; (2) `signInLost` do Kimi (`core.ts`, `kimi.ts`), que lê as credenciais em `kimiDataRoot` do servidor e pode não ver um login recusado só dentro da casa.
+- **Plano curto:** provar cada defeito com teste (CLI ACP falsa em Team Cloud, HOME do servidor diferente da casa do público) antes de corrigir; corrigir com `engineHomes.envFor`, criado pela 2026-12-21-16. Se o `signInLost` do Kimi se mostrar correto (as credenciais da casa partem do servidor), ele sai do escopo com a prova registrada e fica só o Grok.
+- **Arquivos:** `server/drivers/acp/core.ts`, `grok.ts`, `kimi.ts` e os testes. Sem mudança de contrato nem de tela.
+- **Efeitos externos:** nenhum; sem provider real.
