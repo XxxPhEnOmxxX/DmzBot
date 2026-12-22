@@ -51,6 +51,7 @@ const asks: Row[] = [
   ["a type of event no longer taken", "work-orders", (node, flow) => { node("in").event.types = ["OrderChanged"]; for (const field of Object.values(node("in").fields) as any[]) delete field.path.NoteAdded; delete node("in").fields.note; node("rules").cases.pop(); node("call").fields = ["order"]; flow.links = flow.links.filter(([from]) => from !== "rules.noted"); }, { case: "loosen", node: "in", option: "event.types", name: "NoteAdded" }],
   ["another key for the subjects", "work-orders", (node) => { node("order").key = ["order", "region"]; }, { case: "loosen", node: "order", option: "key" }],
   ["no order any more", "work-orders", (node) => { delete node("order").order; }, { case: "loosen", node: "order", option: "order" }],
+  ["a silence forgotten sooner", "work-orders", (node) => { node("order").idleHours = 24; }, { case: "loosen", node: "order", option: "idleHours" }],
   ["another way for the caller to prove itself", "work-orders", (node) => { node("in").auth = { kind: "path-secret" }; }, { case: "loosen", node: "in", option: "auth" }],
   ["the log turned off", "work-orders", (_node, _flow, after) => { after.log = false; }, { case: "loosen", option: "log" }],
 ];
@@ -65,6 +66,8 @@ const free: [what: string, flow: string, edit: Edit][] = [
   ["the default written out", "alarms", (node, flow) => { node("call").perMinute = 20; flow.perDay = 500; }],
   ["a wait", "work-orders", (node) => { node("gather").ms = 0; }],
   ["when a subject closes by itself, or its conversation", "work-orders", (node) => { node("order").idleHours = "never"; node("order").conversation = "per-event"; }],
+  ["a shorter life for subjects nothing silences", "alarms", (node) => { node("alarm").idleHours = 1; }],
+  ["the default life written out", "work-orders", (node) => { delete node("order").idleHours; }],
   ["one destination less", "work-orders", (node) => { node("call").to.pop(); }],
   ["a field less, or a plain one more, in the notice", "work-orders", (node) => { node("call").fields = ["order", "status", "region"]; }],
   ["a new case after the ones that protect", "work-orders", (node, flow) => { node("rules").cases.splice(2, 0, { port: "noregion", when: [{ field: "region", is: "null" }] }); flow.links.push(["rules.noregion", "gather"]); }],

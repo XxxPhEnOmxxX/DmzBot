@@ -28,4 +28,3 @@ Os ajustes na spec, com o aceite do orquestrador, estão no [registro](../../../
 ## Pendências
 
 - **F3:** repetidos, tetos, pausa, nova conferência do silêncio ao fim da espera, e o registro dos itens omitidos com a contagem e o motivo.
-- **Para decidir:** encurtar `idleHours` é mudança livre, mas faz um assunto silenciado ser esquecido mais cedo.

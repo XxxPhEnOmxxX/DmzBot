@@ -6,6 +6,9 @@ import { pathFor } from "../reading.ts";
 import { fieldName, findEntry } from "../schema.ts";
 
 const conversation = z.enum(["per-subject", "per-event"]);
+export const DEFAULT_IDLE_HOURS = 168;
+/** A subject that closes by itself sooner also forgets sooner that it was silenced. */
+const hours = (value: unknown): number => (value === "never" ? Infinity : value as number);
 const ORDER_KINDS = ["date", "number"];
 
 export const subject: NodeEntry = {
@@ -18,7 +21,7 @@ export const subject: NodeEntry = {
     { name: "key", control: "fields" }, { name: "order", control: "field", optional: true }, { name: "keep", control: "fields", optional: true },
     { name: "conversation", control: "choice", choices: conversation.options, optional: true }, { name: "idleHours", control: "hours", optional: true },
   ],
-  approval: { key: "guard", order: (before, _after, use) => (before !== undefined && use.guards ? [{ case: "loosen" }] : []), keep: "free", conversation: "free", idleHours: "free" },
+  approval: { key: "guard", order: (before, _after, use) => (before !== undefined && use.guards ? [{ case: "loosen" }] : []), keep: "free", conversation: "free", idleHours: (before = DEFAULT_IDLE_HOURS, after = DEFAULT_IDLE_HOURS, use) => (use.silences && hours(after) < hours(before) ? [{ case: "loosen" }] : []) },
   guide: { line: "What an event is about, so the next one about it goes to the same conversation.", detail: "`key` names the fields that tell subjects apart. `keep` lists fields remembered for the changed operator. `order` is a date or number that tells a late event. `conversation` is per-subject unless it says per-event. A subject closes after `idleHours` without events (168 when left out, or \"never\"). A flow without this node opens a conversation for each event." },
   examples: { valid: { key: ["order"], idleHours: "never" }, invalid: { key: [] } },
   links: { takes: ["body", "item", "event"], gives: () => "followed", keeps: (node) => (node.keep as string[] | undefined) ?? [] },

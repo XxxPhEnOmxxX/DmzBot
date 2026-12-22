@@ -37,6 +37,8 @@ export interface ChangeUse {
   types: readonly (string | null)[];
   /** The entry is on the way to silencing or closing a subject. */
   guards: boolean;
+  /** It is on the way to silencing one. */
+  silences: boolean;
   /** The ways out of this node that lead there. */
   guardedPorts: ReadonlySet<string>;
   /** What changing how this field is read touches. */
@@ -119,7 +121,7 @@ export interface NodeEntry extends ChannelEntry {
     /** It ends in a notice. */
     wakes?: true;
     /** It ends in silencing or closing the subject, so taking an event away from it loosens a protection. */
-    protects?(node: FlowNode): boolean;
+    protects?(node: FlowNode): "silenced" | "closed" | null;
   };
   /** The node's part in an event. One that takes only the whole body has `unpack` instead, before any field is read. */
   run?(node: FlowNode, view: EventView): Move & { checks?: readonly RuleCheck[] };

@@ -48,13 +48,13 @@ function hitsOf(owner: ChannelEntry, option: string, before: unknown, after: unk
   return typeof approval === "string" ? [{ case: approval }] : approval(before, after, use);
 }
 
-interface Compared { before: FlowGraph; after: FlowGraph; guards: ReadonlySet<string>; lists: ChannelLists }
+interface Compared { before: FlowGraph; after: FlowGraph; guards: ReadonlySet<string>; silences: ReadonlySet<string>; lists: ChannelLists }
 
-function useIn({ before, after, guards, lists }: Compared, id: string): ChangeUse {
+function useIn({ before, after, guards, silences, lists }: Compared, id: string): ChangeUse {
   const guardedPorts = (from: string) => new Set(before.edges.filter((edge) => edge.from === from && guards.has(edge.to)).map(({ port }) => port));
   const reads = (graph: FlowGraph) => [...graph.nodes.values()].flatMap(({ node, entry }) => (entry.reads?.(node) ?? []).map((read) => ({ ...read, node: node.id })));
   const use: ChangeUse = {
-    lists, guards: guards.has(id), guardedPorts: guardedPorts(id),
+    lists, guards: guards.has(id), silences: silences.has(id), guardedPorts: guardedPorts(id),
     types: before.types ? before.types.filter((type) => !after.types || after.types.includes(type)) : [null],
     readingOf: (name) => [...new Set(reads(before).filter((read) => read.name === name).flatMap((read): ApprovalCase[] => {
       if (read.for === "destination") return ["destination"];
@@ -106,11 +106,15 @@ export function approvalCases(before: ChannelRevision, change: ChannelChange, li
   const now = graphOf(after.flow, lists);
   if (!before.connected) {
     const nothing: FlowGraph = { ...now, nodes: new Map(), edges: [] };
-    const compared: Compared = { before: nothing, after: now, guards: new Set(), lists };
+    const compared: Compared = { before: nothing, after: now, guards: new Set(), silences: new Set(), lists };
     return [{ case: "connect" }, ...[...now.nodes.values()].flatMap((one) => nodeLines(compared, one)).filter((line) => line.case === "personal")];
   }
   const old = graphOf(before.flow, lists);
-  const compared: Compared = { before: old, after: now, guards: leadingTo(old, ({ node, entry }) => Boolean(entry.links.protects?.(node))), lists };
+  const compared: Compared = {
+    before: old, after: now, lists,
+    guards: leadingTo(old, ({ node, entry }) => Boolean(entry.links.protects?.(node))),
+    silences: leadingTo(old, ({ node, entry }) => entry.links.protects?.(node) === "silenced"),
+  };
   return [
     ...[...now.nodes.values()].flatMap((one) => nodeLines(compared, one)),
     ...linkLines(compared),
