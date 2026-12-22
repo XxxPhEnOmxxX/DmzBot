@@ -9,7 +9,7 @@ import { engineSessionFolders } from "./delete-leftovers.ts";
 
 const DAY = 24 * 60 * 60_000;
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const LIVE = id(1), ENDED = id(2), ORPHAN = id(3);
+const LIVE = id(1), ENDED = id(2), ORPHAN = id(3), UNRECORDED = id(4);
 
 let root: string, dataDir: string, home: string, logs: string[];
 beforeEach(() => {
@@ -67,31 +67,33 @@ describe("the sweeps as the server runs them", () => {
   function seed() {
     writeFileSync(join(dataDir, "events", "main.ndjson"), started(LIVE) + started(ENDED));
     writeFileSync(join(dataDir, "events", "gone.ndjson"), started(ORPHAN));
+    writeFileSync(join(dataDir, "events", "only-in-transcripts.ndjson"), started(UNRECORDED));
     return {
-      kept: [session(LIVE), session(ENDED), result("main"), result("room"), result("only-in-transcripts"),
+      ended: session(ENDED),
+      kept: [session(LIVE), session(UNRECORDED), result("main"), result("room"), result("only-in-transcripts"),
         put(join(home, ".claude", "settings.json"), "{}"), put(join(home, ".cache", "claude-cli-nodejs", "-work", "mcp-logs-x", "old.jsonl")),
         put(join(dataDir, "workspaces", "scout", "MEMORY.md")), put(join(dataDir, "task-workspaces", "scout", "gone", "report.md"))],
       gone: [session(ORPHAN), result("gone")],
     };
   }
 
-  it("take only what belongs to conversations that no longer exist", async () => {
+  it("take what deleted conversations left and the sessions a living one moved off a week ago, nothing else", async () => {
     const files = seed();
     transcripts("main", "only-in-transcripts");
     await firstPasses();
-    expect(files.gone.filter(existsSync)).toEqual([]);
+    expect([...files.gone, files.ended].filter(existsSync)).toEqual([]);
     expect(files.kept.filter((path) => !existsSync(path))).toEqual([]);
     expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).toBe("{}");
   });
 
-  it("told to, also take a living conversation's ended sessions and old results, never the session it is on", async () => {
+  it("leave a living conversation's ended session until it is a week untouched", async () => {
     const files = seed();
     transcripts("main", "only-in-transcripts");
-    await firstPasses({ scope: "ended" });
-    const [live, ended, main, room, other, ...rest] = files.kept;
-    expect([...files.gone, ended!, main!, room!, other!].filter(existsSync)).toEqual([]);
-    expect([live!, ...rest].filter((path) => !existsSync(path))).toEqual([]);
-    expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).toBe("{}");
+    const lately = new Date(Date.now() - 6 * DAY);
+    utimesSync(files.ended, lately, lately);
+    await firstPasses();
+    expect(files.gone.filter(existsSync)).toEqual([]);
+    expect([files.ended, ...files.kept].filter((path) => !existsSync(path))).toEqual([]);
   });
 
   it.each<[string, () => void, Partial<ConversationCleanupDeps>]>([
@@ -102,6 +104,6 @@ describe("the sweeps as the server runs them", () => {
     const files = seed();
     arrange();
     await firstPasses(over);
-    expect([...files.gone, ...files.kept].filter((path) => !existsSync(path))).toEqual([]);
+    expect([...files.gone, files.ended, ...files.kept].filter((path) => !existsSync(path))).toEqual([]);
   });
 });
