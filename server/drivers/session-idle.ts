@@ -212,6 +212,11 @@ export function stopIdleClose(key: string, timer: ReturnType<typeof setTimeout> 
   armed.delete(key);
 }
 
+/** A deleted conversation's idle engines close now: no turn of its will take them again. One with a turn running stays. */
+export function closeIdleEngines(threadId: string): void {
+  closeKept([...armed].flatMap(([key, { engine }]): Array<[string, WarmEngine]> => (engine.threadId === threadId && engine.idle() ? [[key, engine]] : [])));
+}
+
 /** Closes each idle per-chat engine kept past what the room allows now; short of room, a keep-warm hold too. Runs on
  * engine-memory's tick. Returns how many it closed. */
 export function sweepIdleEngines(memory: Pick<EngineMemory, "enabled" | "headroom" | "roomFactor" | "shortOfRoom"> = engineMemory, now: number = Date.now(), boxBytes: number = boxMemory().bytes): number {

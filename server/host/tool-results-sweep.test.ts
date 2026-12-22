@@ -34,8 +34,9 @@ function seed() {
 }
 
 describe("the tool results' sweep", () => {
-  it("is off unless set", () => {
-    expect(toolResultsSweepMode({})).toBe("off");
+  it("is on unless DMZ_TOOL_RESULTS_SWEEP says otherwise", () => {
+    expect(toolResultsSweepMode({})).toBe("on");
+    expect(toolResultsSweepMode({ DMZ_TOOL_RESULTS_SWEEP: "off" })).toBe("off");
     expect(toolResultsSweepMode({ DMZ_TOOL_RESULTS_SWEEP: "please" })).toBe("off");
     expect(toolResultsSweepMode({ DMZ_TOOL_RESULTS_SWEEP: "dry-run" })).toBe("report");
     expect(toolResultsSweepMode({ DMZ_TOOL_RESULTS_SWEEP: "on" })).toBe("on");
@@ -50,6 +51,23 @@ describe("the tool results' sweep", () => {
     for (const file of [files.newHook, files.newGate, files.topLevel, files.nested]) expect(existsSync(file), file).toBe(true);
     expect(readdirSync(root).sort()).toEqual(["stray.txt", "thread-a", "thread-b"]);
     expect(sweepLine(result)).toContain("freed 0.0 MB");
+  });
+
+  it("removes nothing of a conversation it is told to keep, its oldest results and over the cap included", async () => {
+    const files = seed();
+    const result = await sweepToolResults({ root, mode: "on", cap: 0, keeps: (name) => name === "thread-a", now: () => NOW });
+    expect(result).toMatchObject({ folders: 1, files: 1 });
+    expect(existsSync(files.oldGate)).toBe(false);
+    for (const file of [files.oldHook, files.newHook, files.newGate]) expect(existsSync(file), file).toBe(true);
+  });
+
+  it("asks again before each file: a conversation back meanwhile keeps the rest", async () => {
+    seed();
+    put(join(root, "thread-b", "1700000000000-42-3-search.json"), 3 * MAX_AGE_MS);
+    let asked = 0;
+    const result = await sweepToolResults({ root, mode: "on", keeps: (name) => name === "thread-a" || asked++ > 1, now: () => NOW });
+    expect(result.files).toBe(1);
+    expect(readdirSync(join(root, "thread-b"))).toHaveLength(2);
   });
 
   it("leaves a folder the hook writes into again right after", async () => {
@@ -148,7 +166,7 @@ describe("the tool results' sweep", () => {
     try {
       const files = seed();
       const dataDir = join(base, "data");
-      expect(startToolResultsSweep({ cloudHome: true, env: { DMZ_TOOL_RESULTS_SWEEP: "on" }, dataDir, root, paused: () => true, log: () => {} })).toBe(true);
+      expect(startToolResultsSweep({ keeps: async () => () => false, env: {}, dataDir, root, paused: () => true, log: () => {} })).toBe(true);
       await vi.advanceTimersByTimeAsync(FIRST_PASS_MS);
       expect(existsSync(files.oldHook)).toBe(true);
       expect(existsSync(join(dataDir, STAMP_FILE))).toBe(false);

@@ -78,6 +78,14 @@ describe("deleting through the store", () => {
     expect(Object.values(files).filter((path) => !existsSync(path))).toEqual([]);
   });
 
+  it("closes the conversation's engines before anything of it goes", () => {
+    const seen: Array<[string, number]> = [];
+    const { store, bot, task } = fixture({ closeEngines: (threadId) => { seen.push([threadId, store0().messagesFor(threadId).length]); } });
+    function store0() { return store; }
+    store.deleteTask(bot.id, task.threadId);
+    expect(seen).toEqual([[task.threadId, 1]]);
+  });
+
   it("deletes the conversation even when the cleanup fails", async () => {
     const { store, bot, task, files, warnings, leftovers } = fixture({
       deleteAttachments: () => { throw new Error("disk is read-only"); },
@@ -125,9 +133,9 @@ describe("deleting through the store", () => {
     expect(existsSync(upload)).toBe(false);
   });
 
-  it("with the cleanup switched off (the default, and on every desktop), a delete leaves installs and tool results as before", async () => {
+  it("with the cleanup switched off, a delete leaves installs and tool results", async () => {
     const store = new Store(selection);
-    const folders = deleteTimeCleanup({}, true, () => createConversationFolderCleanup({ dataDir: DATA_DIR, records: () => store, drainAfterMs: false, pause: async () => {}, log: () => {} }));
+    const folders = deleteTimeCleanup({ DMZ_CONVERSATION_FOLDER_CLEANUP: "off" }, () => createConversationFolderCleanup({ dataDir: DATA_DIR, records: () => store, drainAfterMs: false, pause: async () => {}, log: () => {} }));
     expect(folders).toBeUndefined();
     const { bot, task, leftovers } = fixture({ store, ...(folders ? { folders } : {}) });
     const own = join(DATA_DIR, "task-workspaces", bot.id, task.threadId);
