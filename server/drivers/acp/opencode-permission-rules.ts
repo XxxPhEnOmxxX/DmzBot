@@ -177,12 +177,26 @@ function canMoveAhead(later: string, earlier: string, files: readonly Rules[]): 
   });
 }
 
+const UNREADABLE = ["file", "env"] as const;
+const unreadableIn = (rules: Rules) => UNREADABLE.filter((kind) => JSON.stringify(rules).includes(`{${kind}:`));
+const told = new Set<string>();
+
+/** Tells the administrator, once per process and kind, why a bot lost OpenCode's tools. Security: never the rule's text,
+ * a path or a variable's name or value. */
+export function warnUnreadableOpenCodeRules(rules: Rules): void {
+  for (const kind of unreadableIn(rules)) {
+    if (told.has(kind)) continue;
+    told.add(kind);
+    console.warn(`OpenCode: a permission rule in its config uses {${kind}:...}, which the server cannot read${kind === "env" ? " from a project's file" : ""}, so OpenCode's tools are denied in conversations. Write the value itself in the \`permission\` (or \`tools\`) key.`);
+  }
+}
+
 /** `rules` as OPENCODE_PERMISSION for an engine that may also read any of the files in `beside`. Security: those files
  * decide the order names end up in, and the last match wins, so a rule that could end up after a stricter one it used to
  * precede takes that one's action. The answer is never more permissive than `rules` in their own order. */
 export function neverLooser(rules: Rules, beside: readonly Rules[]): Rules {
   // OpenCode puts the file's text there; what the rule covers is unknown here.
-  if (/\{(?:file|env):/u.test(JSON.stringify(rules))) return { "*": "deny", ...Object.fromEntries(Object.keys(rules).map((name) => [name, "deny"])) };
+  if (unreadableIn(rules).length) return { "*": "deny", ...Object.fromEntries(Object.keys(rules).map((name) => [name, "deny"])) };
   const entries = Object.entries(rules).flatMap(([name, value]) => Object.entries(isRules(value) ? value : { "*": value })
     .map(([pattern, action]) => ({ name, pattern, action: STRICTNESS.includes(action as string) ? action as string : "deny" })));
   const patternsOf = (name: string) => beside.flatMap((file) => (isRules(file[name]) ? [file[name]] : []));

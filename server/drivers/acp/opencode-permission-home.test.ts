@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ensureDirs } from "../../config.ts";
 import { engineHomes } from "../../engine-homes/engine-homes.ts";
@@ -30,6 +30,7 @@ interface Files { project?: unknown; managed?: unknown; environment?: Env }
 /** One turn; what the engine process got as its environment. */
 async function turnEnvironment(config: unknown, homes: boolean, files: Files = {}): Promise<Env> {
   ensureDirs();
+  engineHomes.stop();
   const home = mkdtempSync(join(tmpdir(), "dmz-opencode-rules-")), dataDir = join(home, "data"), cwd = join(home, "work"), dump = join(home, "env.json");
   cleanups.push(() => removeTempDir(home));
   mkdirSync(cwd);
@@ -161,6 +162,38 @@ describe.each([["the server's HOME", false], ["a conversation's engine home", tr
 });
 
 const ownFolders = () => Object.fromEntries(openCodeOwnedDirectories("bot-7").flatMap((directory) => [[directory, "allow"], [join(directory, "*"), "allow"]]));
+
+describe("OpenCode rules the server cannot read", () => {
+  const warned = () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    cleanups.push(() => warn.mockRestore());
+    return () => warn.mock.calls.map((call) => call.join(" ")).filter((line) => line.includes("OpenCode"));
+  };
+
+  it("says nothing without such a rule, or where the engine reads the rules itself", async () => {
+    const lines = warned();
+    await turnEnvironment({ permission: { bash: "deny" } }, true, { project: { permission: { edit: "ask" } } });
+    await turnEnvironment({ permission: { bash: { "{file:./secret-rule.txt}": "deny" } } }, false);
+    expect(lines()).toEqual([]);
+  });
+
+  it.each<[string, unknown, Files]>([
+    ["{file:", { permission: { bash: { "{file:./secret-rule.txt} *": "deny" } } }, {}],
+    ["{env:", { permission: { bash: "ask" } }, { project: { permission: { edit: { "{env:SECRET_RULE}/*": "allow" } } } }],
+  ])("denies the tools and tells the administrator once about a %s rule, without its text", async (marker, config, files) => {
+    const lines = warned();
+    for (let turn = 0; turn < 2; turn += 1) {
+      const env = await turnEnvironment(config, true, files);
+      expect(verdict(env, files.project ? [files.project] : [], "bash", "ls")).toBe("deny");
+      expect(verdict(env, files.project ? [files.project] : [], "webfetch", "x")).toBe("deny");
+    }
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0]).toContain(`${marker}...}`);
+    expect(lines()[0]).toContain("`permission`");
+    expect(lines()[0]).not.toMatch(/secret|SECRET/);
+    expect(lines()[0]).not.toContain(serverHome);
+  });
+});
 
 describe("OpenCode rules another file reorders", () => {
   // Every order and every hidden subset of small rule sets: the engine merges the files it sees, then what it is passed.

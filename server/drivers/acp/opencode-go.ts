@@ -24,7 +24,7 @@ import {
   type OpenCodeModelSources,
   type OpenCodeRefreshSchedule,
 } from "./opencode-model-refresh.ts";
-import { carriedOpenCodeRules, neverLooser, openCodeConfigSources, opencodeConfigDir, parseJsonc } from "./opencode-permission-rules.ts";
+import { carriedOpenCodeRules, neverLooser, openCodeConfigSources, opencodeConfigDir, parseJsonc, warnUnreadableOpenCodeRules } from "./opencode-permission-rules.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
 import { unconfirmedModelCatalog } from "../../startup-model-catalog.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
@@ -601,7 +601,9 @@ function passPermissionRules(env: Record<string, string | undefined>, botId: str
   const carried = engineHomes.envFor(env) === env ? null : carriedOpenCodeRules(env, cwd, env.OPENCODE_DISABLE_PROJECT_CONFIG !== "1", given);
   if (carried) env.OPENCODE_PERMISSION = JSON.stringify(carried.rules);
   allowOwnedDirectories(env, botId, cwd);
-  if (carried) env.OPENCODE_PERMISSION = JSON.stringify(neverLooser(JSON.parse(env.OPENCODE_PERMISSION!) as Record<string, unknown>, carried.beside));
+  if (!carried) return;
+  warnUnreadableOpenCodeRules(carried.rules);
+  env.OPENCODE_PERMISSION = JSON.stringify(neverLooser(JSON.parse(env.OPENCODE_PERMISSION!) as Record<string, unknown>, carried.beside));
 }
 
 export function describeOpenCodeAccountError(
