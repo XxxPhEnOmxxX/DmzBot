@@ -2168,7 +2168,7 @@
   "botSettings.checkWork.checker": "Conferido por",
   "botSettings.checkWork.ownThread": "Uma conversa própria em outra IA",
   "botSettings.lightPeerTurns.title": "Consultas e avisos de colegas no modelo leve",
-  "botSettings.lightPeerTurns.help": "Quando outro bot faz uma consulta ou manda um aviso, este responde com {model}, não com o modelo dele. Custa menos, mas o que chega por aviso pode não ir para a memória geral do bot.",
+  "botSettings.lightPeerTurns.help": "Quando outro bot faz uma consulta ou manda um aviso, este responde com {model}, não com o modelo dele. Custa menos.",
   "botSettings.lightPeerTurns.noModel": "A IA deste bot ainda não tem um modelo leve. Quem administra escolhe um em Configurações → IA.",
   "settings.threadCleanup.title": "Limpeza dos registros de eventos",
   "settings.threadCleanup.retention.enable": "Excluir os registros de eventos de conversas encerradas após",
