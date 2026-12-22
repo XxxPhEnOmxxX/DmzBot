@@ -84,6 +84,16 @@ describe("the sweeps as the server runs them", () => {
     expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).toBe("{}");
   });
 
+  it("told to, also take a living conversation's ended sessions and old results, never the session it is on", async () => {
+    const files = seed();
+    transcripts("main", "only-in-transcripts");
+    await firstPasses({ scope: "ended" });
+    const [live, ended, main, room, other, ...rest] = files.kept;
+    expect([...files.gone, ended!, main!, room!, other!].filter(existsSync)).toEqual([]);
+    expect([live!, ...rest].filter((path) => !existsSync(path))).toEqual([]);
+    expect(readFileSync(join(home, ".claude", "settings.json"), "utf8")).toBe("{}");
+  });
+
   it.each<[string, () => void, Partial<ConversationCleanupDeps>]>([
     ["the transcripts cannot be read", () => {}, {}],
     ["no conversation is known at all", () => transcripts(), { store: { bots: [], groups: [] } }],
