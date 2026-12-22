@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "id": "repository",
+  "version": "1.0.0",
+  "name": "Repository checks",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "source",
+      "mode": "webhook",
+      "auth": {
+        "kind": "hmac-sha256",
+        "header": "x-hub-signature-256",
+        "prefix": "sha256="
+      },
+      "event": {
+        "type": "@header.x-github-event",
+        "types": [
+          "check_run",
+          "pull_request"
+        ],
+        "id": [
+          "@header.x-github-delivery"
+        ]
+      },
+      "fields": {
+        "repo": {
+          "kind": "text",
+          "path": {
+            "*": "repository.full_name"
+          }
+        },
+        "number": {
+          "kind": "number",
+          "path": {
+            "pull_request": "pull_request.number",
+            "check_run": "check_run.pull_requests.0.number"
+          }
+        },
+        "result": {
+          "kind": "id",
+          "optional": true,
+          "path": {
+            "check_run": "check_run.conclusion"
+          }
+        },
+        "action": {
+          "kind": "id",
+          "path": {
+            "*": "action"
+          }
+        }
+      }
+    },
+    {
+      "id": "change",
+      "type": "subject",
+      "key": [
+        "repo",
+        "number"
+      ]
+    },
+    {
+      "id": "rules",
+      "type": "decide",
+      "cases": [
+        {
+          "port": "failed",
+          "when": [
+            {
+              "field": "result",
+              "is": "equals",
+              "value": "failure"
+            }
+          ]
+        },
+        {
+          "port": "closed",
+          "when": [
+            {
+              "field": "action",
+              "is": "equals",
+              "value": "closed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "type": "state",
+      "set": "closed"
+    },
+    {
+      "id": "call",
+      "type": "wake",
+      "to": [
+        {
+          "slot": "reviewer"
+        }
+      ],
+      "fields": [
+        "repo",
+        "number"
+      ],
+      "instructions": "Read the failed check and say why."
+    }
+  ],
+  "links": [
+    [
+      "in",
+      "change"
+    ],
+    [
+      "change",
+      "rules"
+    ],
+    [
+      "rules.failed",
+      "call"
+    ],
+    [
+      "rules.closed",
+      "close"
+    ]
+  ]
+}

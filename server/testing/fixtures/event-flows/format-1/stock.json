@@ -1,0 +1,161 @@
+{
+  "format": 1,
+  "id": "stock",
+  "version": "1.0.0",
+  "name": "Stock levels",
+  "perDay": 100,
+  "nodes": [
+    {
+      "id": "in",
+      "type": "source",
+      "mode": "webhook",
+      "auth": {
+        "kind": "header-secret"
+      },
+      "event": {
+        "id": [
+          "reading.id"
+        ]
+      },
+      "fields": {
+        "product": {
+          "kind": "id",
+          "path": {
+            "*": "reading.sku"
+          }
+        },
+        "left": {
+          "kind": "number",
+          "path": {
+            "*": "reading.left"
+          }
+        },
+        "expires": {
+          "kind": "date",
+          "path": {
+            "*": "reading.expires"
+          },
+          "optional": true
+        },
+        "counted": {
+          "kind": "boolean",
+          "path": {
+            "*": "reading.counted"
+          }
+        }
+      }
+    },
+    {
+      "id": "item",
+      "type": "subject",
+      "key": [
+        "product"
+      ],
+      "keep": [
+        "left"
+      ],
+      "idleHours": "never"
+    },
+    {
+      "id": "rules",
+      "type": "decide",
+      "cases": [
+        {
+          "port": "skip",
+          "when": [
+            {
+              "field": "counted",
+              "is": "equals",
+              "value": false
+            }
+          ]
+        },
+        {
+          "port": "low",
+          "when": [
+            {
+              "field": "left",
+              "is": "below",
+              "value": 10
+            },
+            {
+              "field": "left",
+              "is": "changed"
+            }
+          ]
+        },
+        {
+          "port": "old",
+          "when": [
+            {
+              "field": "expires",
+              "is": "below",
+              "value": "2027-01-31"
+            }
+          ]
+        },
+        {
+          "port": "back",
+          "when": [
+            {
+              "field": "left",
+              "is": "above",
+              "value": 50
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gather",
+      "type": "wait",
+      "ms": 60000
+    },
+    {
+      "id": "open",
+      "type": "state",
+      "set": "open"
+    },
+    {
+      "id": "call",
+      "type": "wake",
+      "to": [
+        {
+          "slot": "buyer"
+        }
+      ],
+      "fields": [
+        "product",
+        "left",
+        "expires"
+      ],
+      "instructions": "Say what to order."
+    }
+  ],
+  "links": [
+    [
+      "in",
+      "item"
+    ],
+    [
+      "item",
+      "rules"
+    ],
+    [
+      "rules.low",
+      "gather"
+    ],
+    [
+      "rules.old",
+      "gather"
+    ],
+    [
+      "rules.back",
+      "open"
+    ],
+    [
+      "gather",
+      "call"
+    ]
+  ]
+}

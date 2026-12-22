@@ -1,0 +1,20 @@
+import { z } from "zod";
+
+import type { SourceEntry } from "../contract.ts";
+import { fieldName, oneOf, slotName, valuePath } from "../schema.ts";
+
+export const poll: SourceEntry = {
+  name: "poll", since: "0.2.0", connector: "poll",
+  options: (lists) => ({
+    poll: z.strictObject({
+      everyMinutes: z.number().int().min(5).max(10_080), as: slotName, call: oneOf(lists, "calls"),
+      items: valuePath, cursor: valuePath.optional(), compare: z.array(fieldName).min(1).max(20),
+    }),
+  }),
+  form: [
+    { name: "poll.everyMinutes", control: "number" }, { name: "poll.as", control: "slot" }, { name: "poll.call", control: "entry", list: "calls" },
+    { name: "poll.items", control: "path" }, { name: "poll.cursor", control: "path", optional: true }, { name: "poll.compare", control: "fields" },
+  ],
+  guide: { line: "The channel asks the system every few minutes.", detail: "Makes `call` as the bot in the slot `as`, takes the list at `items` and makes an event of each item whose `compare` fields changed. The first reading makes none." },
+  examples: { valid: { poll: { everyMinutes: 5, as: "reader", call: { kind: "script", code: "return [];" }, items: "data", compare: ["status"] } }, invalid: { poll: { everyMinutes: 1, as: "reader", call: { kind: "script", code: "return [];" }, items: "data", compare: ["status"] } } },
+};
