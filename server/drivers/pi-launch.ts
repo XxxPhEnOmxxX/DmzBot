@@ -4,11 +4,11 @@
 import { gitCarriesSignIn } from "../github/git-access.ts";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { findCliCandidates } from "../env-path.ts";
-import { spawnCli } from "../procs.ts";
+import { boxAudienceKey, spawnCli } from "../procs.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import type { ToolScope } from "../../shared/tool-scope.ts";
@@ -92,6 +92,7 @@ export function planPiLaunch({ cli, instanceId, env, turn, toolScope, askUser, c
     args: digest(baseArgs),
     cwd: turn.cwd ?? null,
     github: gitCarriesSignIn(turn.threadId),
+    box: boxAudienceKey(turn.cwd ?? homedir()),
     mcp: digest({ ...mcpConfig, menu: menuShape }),
     // Without the team roster, which a kept process gets as a note when it changes.
     stable: stable === null ? null : digest(keyedStable(turn) ?? ""),
