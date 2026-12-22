@@ -2,17 +2,18 @@
 
 [Spec](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-22-catalogo-de-capacidades.md) · [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-22-catalogo-de-capacidades.md) · [grilling](grilling.md) · sem ADR ([motivo](../../../docs/changes/registro/2026-12-16-03.md#sem-adr))
 
-Branch: `dev/2026-12-16-03-f1-catalogo` · PR: a abrir · CI: sem execução
+Branch: `dev/2026-12-16-03-f2-texto` · PR: a abrir · CI: sem execução
 
 ## Estado
 
-Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/XxxPhEnOmxxX/DmzBot/pull/256). F1 pronta para revisão.
+Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/XxxPhEnOmxxX/DmzBot/pull/256). F1 na `main` pelo [PR #258](https://github.com/XxxPhEnOmxxX/DmzBot/pull/258). F2 pronta para revisão.
 
 ## Tarefas
 
 | Tarefa | Commit | Teste que falhou primeiro |
 | --- | --- | --- |
 | F1 catálogo, ferramentas e API | `696a60fa6e` | `shared/capabilities.test.ts` (módulo ausente); `agents-tool-groups.test.ts`: 4 vermelhos com o catálogo só de dados (nenhuma ferramenta colocada, nada cortado, recusa ausente); `shared/tool-groups.test.ts` (2), `server/tool-groups.test.ts`, `bot-patch.test.ts` (400 em vez de 200), `share.test.ts` (id descartado), `app-settings/host.test.ts` (`bots.tools` apagava o id novo), `ToolGroupsCard.test.ts` (`toolsOffAfter` ausente) |
+| F2 texto, índice de skills e linha de aviso | `5f17b94d26` | 18 vermelhos: `tool-scope-prompt.test.ts` (9: o texto citava a ferramenta desligada em 8 capacidades), `tool-groups.test.ts` (4: linha de 342 B com quatro nomes), `skill-on-demand.test.ts` (2) e `routes/skill-read.test.ts` (índice, corpo e leitura ignoravam o que estava desligado), `agents-tool-groups.test.ts` (texto da recusa), `tool-groups.e2e.test.ts` (texto da linha) |
 
 ## Decisões de execução da F1
 
@@ -23,7 +24,17 @@ Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/X
 - **Linha do prompt:** a de hoje passa a nomear os ids novos. O texto curto e os tetos são da F2.
 - **`server/engine-images.ts` e `server/package-import.ts`:** não mudaram. Desligar `images` já tirava as ferramentas nativas de imagem e vídeo do motor; o pacote filtra por `isToolGroup`, que agora conhece os ids novos.
 
+## Decisões de execução da F2
+
+- **Memória:** `memoryEnabled: false` conta como capacidade desligada, no texto e na linha de aviso. `xResearch` não conta: é permissão, desligada por padrão.
+- **Linha e recusa sem tela:** até a F5 dizem só que está desligado e que quem gerencia o bot pode religar.
+- **`wrap-api` precisa de `setup`:** desvio da tabela da spec, com errata nela. A skill instala o servidor que cria com `mcp_server`; sem `setup`, não se completa.
+- **Cinco partes entram no filtro:** `memory-rules`, `memory`, `recent`, `mcp` e `automation-reply`, só no texto do produto. O bot com `toolScope` também deixa de receber esses trechos.
+- **`skill_read`:** a leitura saiu de `server/skill-library.ts`, que passaria de 1.000 linhas, para `server/bundled-skill-read.ts`.
+- **Medida:** a tabela da spec, no Claude, é cerca de 7 KB menor que o pedido real em todas as linhas. Tudo indica que o levantamento trocou o prompt do Claude Code pelo do DmzBot, em vez de somar os dois, como o produto faz. Medidos do mesmo modo, os perfis ficam a até 2% da spec.
+- **Limite:** a descrição de uma ferramenta ligada ainda pode citar uma desligada. Não foi mexida, por causa dos goldens.
+
 ## A abrir nas próximas fatias
 
-- **F5:** a recusa e a linha do prompt mandam religar em Settings (Access, Tools). Para as nove capacidades sem chave na tela, isso só vale quando a F5 entregar o cartão; até lá, só a API as desliga e religa. Os tokens do cartão são fixos, e os de `images` não contam `generate_video` (com chave de vídeo, cerca de 1.060 em vez de 480).
-- **F6:** a API recusa `files`, `web` e `subagents` em `toolsOff` (400, com o motivo) porque o driver ainda não os corta. A F6 abre: tirar os três do `Exclude` de `ToolGroup`, do filtro de `TOOL_GROUPS` e de `toolsOffRefusal`, e conferir os nomes em `natives`.
+- **F5:** devolver à linha e à recusa onde religar e, com `setup` ligada, que o bot religa a pedido (Q492). Hoje nove capacidades só se desligam e religam pela API. Os tokens do cartão são fixos, e os de `images` não contam `generate_video` (com chave de vídeo, cerca de 1.060 em vez de 480).
+- **F6:** a API recusa `files`, `web` e `subagents` em `toolsOff` (400, com o motivo) porque o driver ainda não os corta. O perfil Atendimento sem as nativas só se mede então. A F6 abre: tirar os três do `Exclude` de `ToolGroup`, do filtro de `TOOL_GROUPS` e de `toolsOffRefusal`, e conferir os nomes em `natives`.
