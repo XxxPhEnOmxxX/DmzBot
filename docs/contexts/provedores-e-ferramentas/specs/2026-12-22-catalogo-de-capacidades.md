@@ -99,6 +99,7 @@ O catálogo é um módulo de dados em `shared/`, lido pelo servidor e pela tela.
 | `connected-app-pages`, `publish-to-netlify` | `pages` |
 | `script-burgers`, `create-verification-skill` | `skill-authoring` |
 | `video-studio`, `animated-avatar` | `images` |
+| `wrap-api` (errata da F2: a skill se instala com `mcp_server`) | `setup` |
 | as demais | nenhuma |
 
 **Dependências entre capacidades.** Só avisam na tela; nunca ligam nem desligam outro item sozinhas:

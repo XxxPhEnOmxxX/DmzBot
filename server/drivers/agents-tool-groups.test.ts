@@ -63,7 +63,7 @@ describe("tool groups on the agents server", () => {
       for (const name of new Set(spelled)) {
         const { error } = await answer(name)({ id: 1, method: "tools/call", params: { name, arguments: {} } }) as { error: { code: number; message: string } };
         expect(error.code, name).toBe(-32602);
-        expect(error.message, name).toBe(`${name} is turned off for you (${CAPABILITIES[id].label}). The person can turn it back on in your Settings (Access, Tools).`);
+        expect(error.message, name).toBe(`${name} is turned off for you (${CAPABILITIES[id].label}). Whoever manages this bot can turn it back on.`);
       }
     }
     const unknown = await agentsMcp({ ...FULLEST, DMZ_TOOLS_OFF: "pages" })({ id: 1, method: "tools/call", params: { name: "made_up", arguments: {} } });
