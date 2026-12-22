@@ -3,14 +3,14 @@
 | Campo | Valor |
 | --- | --- |
 | Mudança | 2026-12-22-01 (feature, Servidor e conversas; toca Provedores e ferramentas) |
-| Origem | [grilling](../../../../.superpowers/sdd/2026-12-22-01-memoria-so-leitura/grilling.md), Q548 a Q551 |
+| Origem | [grilling](../../../../.superpowers/sdd/2026-12-22-01-memoria-so-leitura/grilling.md), Q548 a Q552 e Q554 |
 | Plano | [plano](../plans/2026-12-22-memoria-so-leitura.md) |
 
 ## Objetivo e experiência
 
 Numa sala, quem não gerencia bots pode pedir ao bot que lembre de algo, dentro de um teto por turno: 5 gravações e 2.000 caracteres. O teto vale na ferramenta `memory_update`. Com um comando de shell, o bot grava quanto quiser no arquivo da memória.
 
-Resultado: nesses turnos, a pasta da memória da sala fica só para leitura dentro da caixa. O bot continua lendo tudo e gravando pela ferramenta. A mesma regra deixa pronta a conversa de assunto do canal de entrada, que lê a memória e nunca grava nela.
+Resultado: nesses turnos, a pasta da memória da sala fica só para leitura dentro da caixa. O bot continua lendo tudo e gravando pela ferramenta. A mesma regra deixa pronta a conversa de assunto do canal de entrada, que lê a memória comum e não grava nela: só guarda as notas da própria conversa.
 
 Para as pessoas, muda pouco:
 
@@ -37,7 +37,7 @@ Um módulo novo, `server/memory-write-policy.ts`, responde por turno a três per
 | Privada de uma pessoa | escrita, como hoje | como hoje | como hoje |
 | Sala, quem pede gerencia bots | escrita, como hoje | sem teto, como hoje | como hoje |
 | Sala, quem pede não gerencia | **só leitura** | com teto, como hoje | como hoje |
-| Fechada (assunto do canal) | **só leitura** | **recusadas** | **não gravam** |
+| Fechada (assunto do canal) | **só leitura** | **só as notas da própria conversa**; o resto é recusado | **não gravam** |
 
 - **“Gerencia”** é a regra `manages` da ferramenta, reusada e não copiada: quem pediu e o dono do bot têm `bots.manage`. Rotina, webhook e evento de app contam pelo autor. Turno sem autor conhecido é só leitura.
 - **A resposta vale pelo turno inteiro.** Se outra pessoa escreve durante o turno, vale quem o pediu, como já acontece na ferramenta.
@@ -47,9 +47,20 @@ Um módulo novo, `server/memory-write-policy.ts`, responde por turno a três per
 
 A política recebe uma função `closed(threadId)`. Nesta mudança nenhuma conversa é fechada, e a função responde sempre não. A F5 do canal a liga à audiência criada na F5a.
 
-Numa conversa fechada, `memory_update` é recusada em todas as ações, inclusive `prefer`, `forget` e as notas da própria conversa, e `memory_log` também. A captura automática não recebe o turno, e o fim do turno não escreve a linha do diário. O motivo é o da Q526: a camada é comum a todos os assuntos do bot, e a busca dele levaria o dado de um a outro.
+Numa conversa fechada, `memory_update` grava só as notas da própria conversa (Q552). São recusados:
 
-**Q552 em aberto:** se as notas da própria conversa ficam permitidas depende de isolar um assunto do outro, o que é requisito do canal. Até a resposta, vale o que está acima: a conversa fechada recusa tudo.
+- a memória de longo prazo, `scope: "everywhere"`, `prefer` e `forget`;
+- a mudança de um trecho que não está nas notas, que hoje cairia no `MEMORY.md`;
+- `memory_log`.
+
+A captura automática não recebe o turno, e o fim do turno não escreve a linha do diário. O motivo é o da Q526: a camada é comum a todos os assuntos do bot, e a busca dele levaria o dado de um a outro.
+
+**Requisitos da F5 do canal, para as notas existirem:**
+
+1. as notas moram numa pasta só daquele assunto, fora da camada comum;
+2. a busca do bot não atravessa assuntos, nem em notas nem em mensagens.
+
+Enquanto a conversa fechada não tiver esse lugar próprio, a política recusa também as notas.
 
 ### Montagem
 
@@ -72,9 +83,9 @@ A montagem é fixada quando o processo nasce, e o motor o reaproveita entre turn
 
 O processo compartilhado entre conversas (`sharedThreadsKey`) também inclui a camada. No Codex e no Pi, a chave traz junto a permissão de editar arquivos da equipe, que hoje eles também não percebem mudar.
 
-**Custo:** o motor reinicia quando, na mesma sala, um pedido de quem gerencia segue o de quem não gerencia, ou o contrário. A conversa é retomada, e o histórico não se perde. Sem alternância não há reinício.
+**Custo:** na sala, o motor já reinicia hoje quando muda a pessoa que pede, até entre dois membros que não gerenciam bots. Medido no Claude, em dez alternâncias numa conversa curta: mediana de 2,10 s a mais e pior caso de 2,91 s. Um pedido de quem gerencia seguido do de quem não gerencia já paga esse reinício, e a mudança usa o mesmo. Ela só reinicia a mais quando a mesma pessoa ganha ou perde a gestão, ou quando o reinício de hoje deixar de existir. A causa dele é investigada em mudança à parte (Q555).
 
-**Limite de latência.** O tempo a mais de um turno com reinício, contra um com o motor quente, vai de o pedido chegar ao motor até a primeira requisição ao modelo. O limite é mediana de até 2 s e pior caso de até 5 s, em dez alternâncias por motor. Não há medida anterior que sirva de base; o usuário aprovou os valores com esta spec. Se um motor passar, a execução para e volta ao usuário com a alternativa da Q549: só leitura para todos na sala, sem reinício, ao custo de quem gerencia perder a edição de tópicos pelo bot.
+**Limite de latência (Q554).** A mudança não aumenta o tempo da troca em relação à `main`. As duas versões são medidas com o mesmo método e na mesma máquina, na fatia 6. Este critério substitui o limite de 2 s e 5 s aprovado antes, que o reinício de hoje já passava na mediana. Se a troca ficar mais lenta, a execução para e volta ao usuário.
 
 **Tokens.** O reinício não pode mudar o começo da requisição, para o cache do provedor continuar valendo. A parte fixa do prompt fica igual para quem gerencia e para quem não gerencia.
 
@@ -110,12 +121,12 @@ Critérios de aceite:
 2. No mesmo turno, `memory_update` grava dentro do teto.
 3. Pedido por quem gerencia, o turno edita a camada por arquivo.
 4. Rotina de autor que não gerencia, e turno sem autor, têm a pasta só para leitura.
-5. Na alternância, cada motor troca de processo; sem alternância, reaproveita. Vale para Claude, ACP, Codex e Pi.
+5. Na alternância, cada motor troca de processo; sem alternância, reaproveita. Vale para Claude, ACP, Codex e Pi. Na sala, a alternância é entre quem gerencia e quem não gerencia; a troca de pessoa já reinicia o Claude hoje.
 6. Um motor iniciado antes da primeira mensagem de uma conversa privada tem a camada com escrita e é aproveitado pelo primeiro turno.
 7. A conversa privada se comporta como hoje.
-8. Uma conversa marcada como fechada, no teste, não grava pela pasta, pela ferramenta, pela captura nem pelo diário.
+8. Uma conversa marcada como fechada, no teste, grava pela ferramenta só as notas dela, e nem isso quando não tem lugar próprio para elas. Não grava pela pasta, pela captura nem pelo diário, e nada chega à camada comum.
 9. A frase do prompt cabe em 200 bytes, só aparece onde deve, e a parte fixa do prompt é idêntica nos dois casos.
-10. O tempo de reinício cabe no limite de latência.
+10. O tempo da troca de pessoa não aumenta em relação à `main`, medido nas duas com o mesmo método.
 11. `server/index.ts` não cresce.
 
 **Documentos que mudam com o código:** o charter de Servidor e conversas (quem grava na camada da sala e o limite sem caixa), `docs/bot-box.md` (a linha da camada e o limite) e `docs/verification/memory-layer.md` (os testes novos). Não há ADR: a regra de audiência da ADR 0011 continua a mesma, com uma restrição a mais.

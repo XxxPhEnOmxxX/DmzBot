@@ -1,0 +1,93 @@
+{
+  "format": 1,
+  "id": "poll-orders",
+  "version": "1.0.0",
+  "name": "Orders by polling",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "source",
+      "mode": "poll",
+      "poll": {
+        "everyMinutes": 5,
+        "as": "reader",
+        "call": {
+          "kind": "app",
+          "app": "orders",
+          "tool": "ORDERS_LIST",
+          "args": {
+            "since": "@cursor"
+          }
+        },
+        "items": "data",
+        "cursor": "updatedAt",
+        "compare": [
+          "status",
+          "assignee"
+        ]
+      },
+      "event": {
+        "id": [
+          "id",
+          "updatedAt"
+        ],
+        "at": "updatedAt"
+      },
+      "fields": {
+        "order": {
+          "kind": "id",
+          "path": {
+            "*": "id"
+          }
+        },
+        "status": {
+          "kind": "id",
+          "path": {
+            "*": "status"
+          }
+        },
+        "assignee": {
+          "kind": "id",
+          "path": {
+            "*": "assigneeId"
+          },
+          "optional": true
+        }
+      }
+    },
+    {
+      "id": "order",
+      "type": "subject",
+      "key": [
+        "order"
+      ],
+      "keep": [
+        "status"
+      ]
+    },
+    {
+      "id": "call",
+      "type": "wake",
+      "to": [
+        {
+          "slot": "planner"
+        }
+      ],
+      "fields": [
+        "order",
+        "status"
+      ],
+      "instructions": "Read the order."
+    }
+  ],
+  "links": [
+    [
+      "in",
+      "order"
+    ],
+    [
+      "order",
+      "call"
+    ]
+  ]
+}

@@ -1,6 +1,6 @@
 # Plano — memória só para leitura por turno (2026-12-22-01)
 
-[Spec](../specs/2026-12-22-memoria-so-leitura.md) · [grilling](../../../../.superpowers/sdd/2026-12-22-01-memoria-so-leitura/grilling.md) (Q548 a Q551)
+[Spec](../specs/2026-12-22-memoria-so-leitura.md) · [grilling](../../../../.superpowers/sdd/2026-12-22-01-memoria-so-leitura/grilling.md) (Q548 a Q552 e Q554)
 
 **Objetivo:** a pasta da memória fica só para leitura na caixa quando quem pede não pode gravar nela sem teto. **Arquitetura:** uma política por turno decide; a regra de audiência da caixa leva a decisão à montagem e à chave de reuso dos motores. **Stack:** a oficial, sem dependência nova.
 
@@ -11,11 +11,11 @@
 - nenhum provider, chave ou ambiente funcional: motor falso, ou CLI real contra um servidor falso local, com `HOME` e dados temporários;
 - os números de linha foram conferidos em `9f08c41388`.
 
-A spec e este plano foram aprovados pelo usuário em 2026-12-22. A Q552 segue em aberto e só afeta a conversa fechada, nas fatias 4 e 5. As fatias são commits, nesta ordem.
+A spec e este plano foram aprovados pelo usuário em 2026-12-22. As respostas da Q552 e da Q554, do mesmo dia, já estão aqui. As fatias são commits, nesta ordem.
 
 | Fatia | Entrega | Depende de | `server/index.ts` |
 | --- | --- | --- | --- |
-| 1 | medida do reinício | nada | não |
+| 1 (feita) | medida do reinício | nada | não |
 | 2 | camada na regra de audiência da caixa | 1 | não |
 | 3 | chave de reuso no Codex e no Pi | 2 | não |
 | 4 | política por turno e aviso no prompt | 1 | não |
@@ -28,12 +28,11 @@ Em toda fatia com código: teste vermelho primeiro, implementação mínima, tes
 
 Vem antes do código de produto, porque o resultado pode mudar a Q549.
 
-- **Método:** a CLI real do motor contra um servidor falso local, dentro da caixa real, com o método de captura da varredura de tokens de 21/12. O reinício é forçado mudando um item que já está na chave do motor.
+- **Método:** a CLI real do motor contra um servidor falso local, dentro da caixa real, com o método de captura da varredura de tokens de 21/12. A alternância é entre quem gerencia e quem não gerencia, na mesma sala.
 - **Medir:** o tempo do pedido até a primeira requisição ao modelo, quente e com reinício, em dez alternâncias por motor; os bytes da requisição nos dois casos; se o começo dela é idêntico.
 - **Motores:** Claude, instalado na VM. Codex, Pi e ACP só entram com a CLI presente. Em 2026-12-22 a VM não tem `codex`, `pi` nem `opencode`, e nada é instalado para isto. O relatório diz quais motores ficaram sem medida.
-- **Limite:** mediana de até 2 s a mais e pior caso de até 5 s.
-- **Se passar do limite, ou se o começo da requisição mudar:** parar e levar ao usuário, com os números e a alternativa da Q549.
-- **Resultado:** tabela no ledger. O script fica fora do repositório.
+- **Resultado, em 2026-12-22:** mediana de 2,10 s a mais e pior caso de 2,91 s, com a `main` sem mudança. O reinício por troca de pessoa já existe. O limite de 2 s e 5 s deu lugar ao critério da Q554, conferido na fatia 6.
+- **Registro:** tabela no [ledger](../../../../.superpowers/sdd/2026-12-22-01-memoria-so-leitura/ledger.md). O script fica fora do repositório.
 
 ## Fatia 2 — A camada na regra de audiência da caixa
 
@@ -55,7 +54,7 @@ Vem antes do código de produto, porque o resultado pode mudar a Q549.
 
 - **Novo:** `server/memory-write-policy.ts`, puro, com as dependências injetadas: a audiência da conversa, `manages` e `closed`.
   - `begin(turn)` guarda a decisão do turno; `folder(botId, threadId)` a devolve, com o padrão da spec antes do primeiro turno;
-  - `toolRefusal(threadId)` devolve a recusa da conversa fechada, ou nada;
+  - `toolRefusal(threadId, call)` recebe a ferramenta, a ação, o alcance e se a conversa tem lugar próprio para notas. Na conversa fechada, deixa passar só a nota da própria conversa e recusa o resto; nas outras, devolve nada;
   - `serverWrites(threadId)` diz se a captura e o diário gravam;
   - as decisões guardadas têm um teto de quantidade, como as de `server/room-memory.ts`.
 - **Alterados:** `server/room-memory.ts` expõe a regra `manages`, sem cópia; `server/workspace.ts` (`memoryNotesPrompt` recebe a opção da pasta só para leitura e acrescenta a frase).
@@ -69,7 +68,7 @@ A única fatia que toca `server/index.ts`. Antes dela, trazer a `main` atual e r
   - criar a política ao lado de `createRoomMemory`;
   - nos dois inícios de turno (`:6591` e `:8445`), trocar `botBox.lend(...)` por `begin(turn)`, depois de o autor ser registrado e antes de qualquer processo nascer;
   - passar a opção ao prompt da sala (`:8450`);
-  - conferir `toolRefusal` nas rotas `memory` e `memory/log` (`:10934`);
+  - conferir `toolRefusal` nas rotas `memory` e `memory/log` (`:10934`), também quando o trecho a mudar não está nas notas e a gravação cairia no `MEMORY.md`;
   - conferir `serverWrites` na captura (`:4280` e `:4287`) e no diário (`:4370`);
   - se faltar espaço, extrair a captura para `server/host/`, num commit próprio e antes.
 - **`server/host/cloud-team-host.ts`:** passa a camada e a direção à regra da caixa; `layerDirs` sai.
@@ -82,6 +81,7 @@ A única fatia que toca `server/index.ts`. Antes dela, trazer a `main` atual e r
 
 - **Teste com o servidor inteiro e a caixa real:** motor falso que roda um shell, com os critérios 1, 2, 3 e 5. O arquivo de chamadas do motor falso precisa ficar num lugar que a caixa lê. Se for um arquivo `*.linux.test.ts` novo, ele entra em `.github/workflows/ci.yml`, `scripts/ci-scope.mjs` e `scripts/ci-workflow.test.ts`.
 - **`server/memory-outside.e2e.test.ts`:** o teste do limite conhecido fica e muda de nome e de comentário: agora descreve o servidor sem a caixa (Q548).
+- **Latência (Q554):** repetir a medida da fatia 1 na `main` e na branch, na mesma máquina, intercalando as duas. A troca de pessoa não pode ficar mais lenta. Se ficar, parar e levar ao usuário.
 - **Documentos:** charter de Servidor e conversas, `docs/bot-box.md` e `docs/verification/memory-layer.md`, como diz a spec.
 - **Fechamento:** ledger, relatório e registro como `entregue`.
 
@@ -89,7 +89,7 @@ A única fatia que toca `server/index.ts`. Antes dela, trazer a `main` atual e r
 
 | Mudança | Contato | Ordem |
 | --- | --- | --- |
-| 2026-12-22-15, F5a e F5 | a F5 liga `closed` à audiência do canal | esta entra antes da F5 |
+| 2026-12-22-15, F5a e F5 | a F5 liga `closed` à audiência do canal e cumpre os dois requisitos das notas (Q552) | esta entra antes da F5 |
 | 2026-12-16-03 | mexe na montagem do turno em `server/index.ts` | não corre ao mesmo tempo que a fatia 5 |
 | 2026-12-14-28 | recusa a partida sem caixa e fecha o limite da Q548 | não segura |
 
