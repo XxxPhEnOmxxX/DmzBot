@@ -35,7 +35,7 @@ const REDUCTION_KEYS: Record<DataReduction["method"], LocaleKey> = {
 const action = "flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-ink-secondary hover:bg-inset hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
 const menuItem = "rounded-md px-3 py-1.5 text-left text-[12px] hover:bg-inset disabled:opacity-40";
 
-export function useExportMenu(botId: string, target: Omit<DataExportRequest, "format">, grid: RefObject<DataGridHandle | null>) {
+export function useExportMenu(botId: string, threadId: string, target: Omit<DataExportRequest, "format">, grid: RefObject<DataGridHandle | null>) {
   const [notice, setNotice] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const say = (kind: "status" | "alert", text: string) => {
@@ -45,7 +45,7 @@ export function useExportMenu(botId: string, target: Omit<DataExportRequest, "fo
   const exportAs = async (format: DataExportFormat) => {
     setBusy(true);
     try {
-      const result = await api<{ path?: string }>(DATA_ROUTES.export(botId), { method: "POST", body: JSON.stringify({ ...target, format }) });
+      const result = await api<{ path?: string }>(DATA_ROUTES.export(botId, threadId), { method: "POST", body: JSON.stringify({ ...target, format }) });
       if (result?.path) say("status", t("data.card.exported", { path: result.path }));
     } catch (cause) {
       say("alert", t("data.card.exportFailed", { reason: cause instanceof Error ? cause.message : String(cause) }));
@@ -86,7 +86,7 @@ export function DataCard({ bot, card, theme, controls, running, onCancel }: Data
   const grid = useRef<DataGridHandle | null>(null);
   const [view, setView] = useState<"chart" | "table">("chart");
   const target = useMemo(() => ({ cardId: card.id }), [card.id]);
-  const exporter = useExportMenu(bot.id, target, grid);
+  const exporter = useExportMenu(bot.id, bot.threadId, target, grid);
   const columns: DataColumn[] = card.columns ?? [];
   const reduction = card.reduction && card.reduction.method !== "none"
     ? t("data.card.reduction", { output: formatCount(card.reduction.outputRows), input: formatCount(card.reduction.inputRows), method: t(REDUCTION_KEYS[card.reduction.method]) })
@@ -125,12 +125,12 @@ export function DataCard({ bot, card, theme, controls, running, onCancel }: Data
         </div>
       : card.kind === "chart" && card.vegaLite && view === "chart"
         ? <div className="min-h-0 flex-1 overflow-auto" data-testid="data-chart-viewport"><div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col p-3">
-            <DataChart botId={bot.id} cardId={card.id} spec={card.vegaLite} rowCount={card.rowCount} theme={theme} revision={card.result ?? card.updatedAt} />
+            <DataChart botId={bot.id} threadId={bot.threadId} cardId={card.id} spec={card.vegaLite} rowCount={card.rowCount} theme={theme} revision={card.result ?? card.updatedAt} />
             {reduction && <p className="mt-1 shrink-0 text-[11px] text-ink-tertiary">{reduction}</p>}
           </div></div>
         : card.kind === "text"
           ? <div className="chat-md min-h-0 flex-1 overflow-auto px-3 py-2 text-[13px]"><ChatMarkdown text={card.text ?? ""} /></div>
-          : <DataGrid botId={bot.id} target={target} columns={columns} rowCount={card.rowCount ?? 0} name={card.title} revision={card.result ?? card.updatedAt} handle={grid} footerControls={actions} />;
+          : <DataGrid threadId={bot.threadId} botId={bot.id} target={target} columns={columns} rowCount={card.rowCount ?? 0} name={card.title} revision={card.result ?? card.updatedAt} handle={grid} footerControls={actions} />;
 
   return <article className="flex min-h-0 min-w-0 flex-1 flex-col text-ink" data-testid={`data-card-${card.kind}`} data-card-id={card.id} aria-label={card.title}>
     {body}

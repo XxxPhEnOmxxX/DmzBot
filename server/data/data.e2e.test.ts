@@ -142,7 +142,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     await settled();
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId, text: "Only show south.", dataContext: { cardId: "sales" } }, 400);
 
-    const read = await api("GET", DATA_ROUTES.sheet(bot.id)) as { sheet: DataSheet; tables: Array<{ name: string }> };
+    const read = await api("GET", DATA_ROUTES.sheet(bot.id, threadId)) as { sheet: DataSheet; tables: Array<{ name: string }> };
     expect(read.sheet.cards.map((card) => [card.kind, card.title, card.status])).toEqual([["table", "Totals", "ready"], ["chart", "By region", "ready"]]);
     expect(read.sheet.sources.map((source) => source.name)).toEqual(["sales"]);
     expect(read.tables.map((table) => table.name)).toContain("sales");
@@ -151,29 +151,29 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     expect(chart.vegaLite).toBeTruthy();
     expect(chart.reduction?.inputRows).toBe(300);
 
-    const page = await api("POST", DATA_ROUTES.page(bot.id), { cardId: tableCard.data.id, offset: 0, limit: 100 });
+    const page = await api("POST", DATA_ROUTES.page(bot.id, threadId), { cardId: tableCard.data.id, offset: 0, limit: 100 });
     expect(page.rowCount).toBe(3);
     expect(page.columns.map((column: { name: string }) => column.name)).toEqual(["region", "total"]);
     expect(page.rows[0][1]).toBe(String(Math.max(...regions.map((_, r) => Array.from({ length: 300 }, (_, i) => i % 3 === r ? (i % 17) + 1 : 0).reduce((a, b) => a + b, 0)))));
 
-    const image = await fixtureFetch(url + DATA_ROUTES.image(bot.id, chartCard.data.id) + "?format=svg", {}, fixture.auth!);
+    const image = await fixtureFetch(url + DATA_ROUTES.image(bot.id, threadId, chartCard.data.id) + "&format=svg", {}, fixture.auth!);
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toMatch(/svg/);
     expect(await image.text()).toMatch(/<svg/);
 
-    await api("POST", DATA_ROUTES.run(bot.id), { sql: "SELECT count(*) AS n FROM sales", title: "Count" });
-    const afterRun = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
+    await api("POST", DATA_ROUTES.run(bot.id, threadId), { sql: "SELECT count(*) AS n FROM sales", title: "Count" });
+    const afterRun = (await api("GET", DATA_ROUTES.sheet(bot.id, threadId))).sheet as DataSheet;
     expect(afterRun.cards).toHaveLength(3);
     expect(afterRun.cards[2]).toMatchObject({ title: "Count", by: "person", status: "ready", rowCount: 1 });
 
-    const exported = await api("POST", DATA_ROUTES.export(bot.id), { cardId: tableCard.data.id, format: "csv" });
+    const exported = await api("POST", DATA_ROUTES.export(bot.id, threadId), { cardId: tableCard.data.id, format: "csv" });
     expect(exported.path.startsWith(join(dataDir, "Downloads"))).toBe(true);
     expect(existsSync(exported.path)).toBe(true);
     expect(readFileSync(exported.path, "utf8").split("\n")[0]).toBe("region,total");
 
-    await api("PATCH", DATA_ROUTES.card(bot.id, tableCard.data.id), { title: "Totals by region" });
-    await api("DELETE", DATA_ROUTES.card(bot.id, afterRun.cards[2]!.id));
-    const final = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
+    await api("PATCH", DATA_ROUTES.card(bot.id, threadId, tableCard.data.id), { title: "Totals by region" });
+    await api("DELETE", DATA_ROUTES.card(bot.id, threadId, afterRun.cards[2]!.id));
+    const final = (await api("GET", DATA_ROUTES.sheet(bot.id, threadId))).sheet as DataSheet;
     expect(final.cards.map((card) => card.title)).toEqual(["Totals by region", "By region"]);
 
     // Opt-in: downloads the real signed extensions into this fixture's empty cache.

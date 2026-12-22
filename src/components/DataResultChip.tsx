@@ -5,7 +5,8 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { InlineDataChart } from "./data/InlineDataChart";
 
-export function DataResultChip({ message }: { message: Message }) {
+/** `threadId`: the conversation the message is in, whose data the chart reads. A room has no Data tab to open. */
+export function DataResultChip({ message, threadId, room = false }: { message: Message; threadId: string; room?: boolean }) {
   const dispatch = useStoreDispatch();
   const [expanded, setExpanded] = useState(false);
   const queryId = useId();
@@ -23,20 +24,20 @@ export function DataResultChip({ message }: { message: Message }) {
           <span className="truncate" title={result.title}>{result.title}</span>
           <ChevronRight size={13} className={`shrink-0 text-ink-tertiary ${expanded ? "rotate-90" : ""}`} aria-hidden="true" />
         </button> : <span className="min-w-0 truncate text-ink" title={result.title}>{result.title}</span>}
-        <button
+        {!room && <button
           type="button"
           disabled={!available}
           onClick={() => dispatch({ type: "openDataResult", botId: result.botId, cardId: result.cardId })}
           className={`ml-auto flex shrink-0 items-center gap-1 text-xs hover:underline disabled:opacity-40 ${chart ? "text-ink-tertiary hover:text-accent" : "text-accent"}`}
         >
           {t("data.openResult")}<ArrowUpRight size={13} aria-hidden="true" />
-        </button>
+        </button>}
       </div>
       {result.sql && expanded && <div id={queryId} className="border-t border-hairline/40 px-3 py-2">
         <div className="mb-1 text-[11px] font-medium text-ink-secondary">{t("data.card.sql")}</div>
         <pre dir="ltr" className="max-h-64 overflow-auto rounded-lg bg-inset p-2.5 font-mono text-xs whitespace-pre-wrap break-words text-ink"><code>{result.sql}</code></pre>
       </div>}
-      {chart && <InlineDataChart botId={result.botId} cardId={result.cardId} title={result.title} />}
+      {chart && <InlineDataChart botId={result.botId} threadId={threadId} cardId={result.cardId} title={result.title} />}
     </div>
   );
 }

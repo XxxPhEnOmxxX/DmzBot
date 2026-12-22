@@ -17,9 +17,13 @@ const fixture = vi.hoisted(() => ({
   embedLoaded: false,
   embed: vi.fn(),
 }));
+const keyed = vi.hoisted(() => <T,>(byBot: Record<string, T>) => Object.fromEntries(Object.entries(byBot).map(([id, value]) => [`${id} member`, value])));
 vi.mock("@/state/store", () => ({
   api: fixture.api,
-  useStore: () => ({ state: { dataSheets: fixture.sheets, dataTables: fixture.tables, connected: fixture.connected }, dispatch: fixture.dispatch }),
+  useStore: () => ({ state: {
+    dataSheets: keyed(fixture.sheets), dataTables: keyed(fixture.tables), connected: fixture.connected,
+    dataScopes: { "thread-1": "member", "thread-2": "member" },
+  }, dispatch: fixture.dispatch }),
 }));
 vi.mock("../ChatMarkdown", () => ({ ChatMarkdown: ({ text }: { text: string }) => createElement("div", { "data-testid": "markdown" }, text) }));
 vi.mock("vega-embed", () => {
@@ -64,10 +68,10 @@ const typeAndRun = async (text: string) => {
   await pause(LIVE_RUN_DELAY_MS + 10);
   await settle();
 };
-const runRequests = () => fixture.api.mock.calls.filter(([path]) => path.endsWith("/run"));
-const cancelRequests = () => fixture.api.mock.calls.filter(([path]) => path.endsWith("/cancel"));
+const runRequests = () => fixture.api.mock.calls.filter(([path]) => path.includes("/data/run?"));
+const cancelRequests = () => fixture.api.mock.calls.filter(([path]) => path.includes("/data/cancel?"));
 /** Runs never answer, so a request is still on the wire when the test looks at it. */
-const holdRuns = () => fixture.api.mockImplementation((path: string) => path.endsWith("/run") ? new Promise(() => {}) : Promise.resolve(page));
+const holdRuns = () => fixture.api.mockImplementation((path: string) => path.includes("/data/run?") ? new Promise(() => {}) : Promise.resolve(page));
 const cancelButton = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Cancel");
 const viewedResult = () => fixture.dispatch.mock.calls.filter(([action]) => action.type === "dataView").at(-1)?.[0].view;
 const separator = () => host.querySelector<HTMLDivElement>('[data-testid="data-query-resize"]')!;
@@ -179,7 +183,7 @@ describe("DataPanel", () => {
 
   it("clears a failed local edit's error when the bot repairs the same result", async () => {
     fixture.sheets.pepper = sheet([card("orders", {})]);
-    fixture.api.mockImplementation((path: string) => path.endsWith("/run") ? Promise.reject(new Error("Parser Error: incomplete query")) : Promise.resolve(page));
+    fixture.api.mockImplementation((path: string) => path.includes("/data/run?") ? Promise.reject(new Error("Parser Error: incomplete query")) : Promise.resolve(page));
     render();
     await settle();
     await typeAndRun("select incomplete");
@@ -195,7 +199,7 @@ describe("DataPanel", () => {
   it("aborts an older local request and ignores its late failure after a bot repair", async () => {
     fixture.sheets.pepper = sheet([card("orders", {})]);
     let rejectRun!: (error: Error) => void;
-    fixture.api.mockImplementation((path: string) => path.endsWith("/run") ? new Promise((_resolve, reject) => { rejectRun = reject; }) : Promise.resolve(page));
+    fixture.api.mockImplementation((path: string) => path.includes("/data/run?") ? new Promise((_resolve, reject) => { rejectRun = reject; }) : Promise.resolve(page));
     render();
     await settle();
     await typeAndRun("select incomplete");
@@ -317,7 +321,7 @@ describe("DataPanel", () => {
   it("offers SQL on an empty sheet: the first run makes the card, which takes over without losing the typing", async () => {
     fixture.sheets = { pepper: sheet([]) };
     let answerCreate!: (body: unknown) => void;
-    fixture.api.mockImplementation((path: string) => path.endsWith("/run") ? new Promise((resolve) => { answerCreate = resolve; }) : Promise.resolve(page));
+    fixture.api.mockImplementation((path: string) => path.includes("/data/run?") ? new Promise((resolve) => { answerCreate = resolve; }) : Promise.resolve(page));
     render();
     await settle();
     expect(editorValue()).toBe("");
@@ -362,7 +366,7 @@ describe("DataPanel", () => {
     flushSync(() => cancelButton()!.click());
     await settle();
     expect(signal.aborted).toBe(true);
-    expect(cancelRequests().map(([path, init]) => [path, init.method, JSON.parse(init.body)])).toEqual([["/api/bots/pepper/data/cancel", "POST", { cardId: "orders" }]]);
+    expect(cancelRequests().map(([path, init]) => [path, init.method, JSON.parse(init.body)])).toEqual([["/api/bots/pepper/data/cancel?thread=thread-1", "POST", { cardId: "orders" }]]);
     expect(cancelButton()).toBeUndefined();
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(editorValue()).toBe("select 2");
@@ -396,7 +400,7 @@ describe("DataPanel", () => {
     expect(host.querySelector('[data-testid="data-result-footer"] [aria-label="Export"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="data-result-footer"] [aria-label="Enter fullscreen"]')).not.toBeNull();
     expect(strip.querySelectorAll("button")).toHaveLength(0);
-    expect(fixture.api).toHaveBeenCalledWith("/api/bots/pepper/data/page", expect.objectContaining({ method: "POST" }));
+    expect(fixture.api).toHaveBeenCalledWith("/api/bots/pepper/data/page?thread=thread-1", expect.objectContaining({ method: "POST" }));
     expect(host.querySelector('[data-testid="data-card-table"]')?.textContent).toContain("3 rows");
     expect(fixture.embedLoaded).toBe(false);
   });
@@ -562,7 +566,7 @@ describe("DataPanel", () => {
     render();
     await settle();
     fixture.api.mockImplementation(async (path: string) => {
-      if (path.endsWith("/run")) throw new Error("Parser Error: incomplete SQL");
+      if (path.includes("/data/run?")) throw new Error("Parser Error: incomplete SQL");
       return page;
     });
     const error = host.querySelector('[data-testid="data-query-error"]');

@@ -36,7 +36,7 @@ async function task(botId: string, title: string, amount: number) {
     botId, threadId: task.threadId, kind: "data",
   }, { "x-dmzbot-test-capability": key });
   return {
-    cwd,
+    cwd, threadId: task.threadId,
     load: async (source: string, name: string) => {
       const { result } = await api<{ result: { isError?: boolean; content: unknown; structuredContent: unknown } }>("POST", "/api/internal/data/mcp", {
         method: "tools/call", params: { name: "data_load", arguments: { source, name } },
@@ -53,9 +53,9 @@ it.each(["report.csv", "./incoming", "incoming/*.csv"])("loads %s from the calli
   for (const [caller, table, amount] of [[first, "north", 5], [second, "south", 9]] as const) {
     const loaded = await caller.load(source, table);
     expect(loaded.isError, JSON.stringify(loaded)).not.toBe(true);
-    const page = await api<DataPage>("POST", `/api/bots/${bot.id}/data/page`, { table, offset: 0, limit: 10 });
+    const page = await api<DataPage>("POST", `/api/bots/${bot.id}/data/page?thread=${caller.threadId}`, { table, offset: 0, limit: 10 });
     expect(page.rows.map((row) => Number(row[1]))).toEqual([amount]);
-    const { sheet } = await api<{ sheet: DataSheet }>("GET", `/api/bots/${bot.id}/data`);
+    const { sheet } = await api<{ sheet: DataSheet }>("GET", `/api/bots/${bot.id}/data?thread=${caller.threadId}`);
     expect(sheet.sources.find((entry) => entry.name === table)?.source).toBe(join(caller.cwd, source));
   }
 });
@@ -67,6 +67,6 @@ it("refuses an absolute source outside the calling conversation's folder", async
   writeFileSync(outside, "item,amount\nabsolute,42\n");
   const loaded = await caller.load(outside, "absolute_report");
   expect(loaded).toMatchObject({ isError: true, structuredContent: { code: "source_not_found" } });
-  const { tables } = await api<{ tables: unknown[] }>("GET", `/api/bots/${bot.id}/data`);
+  const { tables } = await api<{ tables: unknown[] }>("GET", `/api/bots/${bot.id}/data?thread=${caller.threadId}`);
   expect(tables).toEqual([]);
 });

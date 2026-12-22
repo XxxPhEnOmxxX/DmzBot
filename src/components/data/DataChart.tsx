@@ -10,6 +10,7 @@ import { rowObjects, type Cell } from "./data-format";
 
 export interface DataChartProps {
   botId: string;
+  threadId: string;
   cardId: string;
   spec: Record<string, unknown>;
   rowCount: number | undefined;
@@ -24,13 +25,13 @@ export function chartConfig(theme: ColorScheme, inline = false): Record<string, 
   return inline ? { ...config, legend: { ...(config.legend as Record<string, unknown>), orient: "top", direction: "horizontal", titleOrient: "left" } } : config;
 }
 
-export async function fetchChartRows(botId: string, cardId: string, rowCount: number | undefined, signal?: AbortSignal): Promise<Array<Record<string, Cell>>> {
+export async function fetchChartRows(botId: string, threadId: string, cardId: string, rowCount: number | undefined, signal?: AbortSignal): Promise<Array<Record<string, Cell>>> {
   const rows: Array<Record<string, Cell>> = [];
   let offset = 0;
   let total = Math.min(rowCount ?? DATA_LIMITS.pageSize, DATA_LIMITS.chartMaxMarks);
   while (offset < total) {
     signal?.throwIfAborted();
-    const page = await api<DataPage>(DATA_ROUTES.page(botId), {
+    const page = await api<DataPage>(DATA_ROUTES.page(botId, threadId), {
       method: "POST",
       body: JSON.stringify({ cardId, offset, limit: Math.min(DATA_LIMITS.pageSize, total - offset) }),
       signal,
@@ -55,7 +56,7 @@ export function bindChartRows(spec: Record<string, unknown>, rows: Array<Record<
   };
 }
 
-export function DataChart({ botId, cardId, spec, rowCount, theme, revision, inline = false }: DataChartProps) {
+export function DataChart({ botId, threadId, cardId, spec, rowCount, theme, revision, inline = false }: DataChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const displayed = useRef<{ result: Result; naturalHeight?: number } | null>(null);
   const [state, setState] = useState<{ loading: boolean; error: string | null }>({ loading: true, error: null });
@@ -92,7 +93,7 @@ export function DataChart({ botId, cardId, spec, rowCount, theme, revision, inli
     };
     setState({ loading: displayed.current === null, error: null });
     void (async () => {
-      const [{ default: embed }, rows] = await Promise.all([import("vega-embed"), fetchChartRows(botId, cardId, rowCount, abort.signal)]);
+      const [{ default: embed }, rows] = await Promise.all([import("vega-embed"), fetchChartRows(botId, threadId, cardId, rowCount, abort.signal)]);
       if (!alive) return;
       const bound = bindChartRows(JSON.parse(specText) as Record<string, unknown>, rows);
       const unit = "mark" in bound || "layer" in bound;
@@ -136,7 +137,7 @@ export function DataChart({ botId, cardId, spec, rowCount, theme, revision, inli
       abort.abort();
       if (!committed) discardCandidate();
     };
-  }, [botId, cardId, specText, rowCount, theme, revision, inline]);
+  }, [botId, threadId, cardId, specText, rowCount, theme, revision, inline]);
   return (
     <div className="relative min-h-0 w-full flex-1" data-testid="data-chart">
       <div ref={host} className="relative h-full w-full" />

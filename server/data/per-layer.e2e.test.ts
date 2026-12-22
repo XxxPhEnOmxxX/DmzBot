@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { DATA_ROUTES } from "../../shared/data-surface.ts";
 import { DATA_TOOLS_POINTER } from "../data-prompt.ts";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
 import { BUILT_IN_DATA_SYSTEM_PROMPT } from "./instructions.ts";
@@ -110,6 +111,33 @@ describe("a turn", () => {
     }
     const described = JSON.stringify(await toolB("data_describe", {}));
     for (const text of ["of_a", "of_room", "Sheet of"]) expect(described).not.toContain(text);
+  });
+});
+
+describe("the Data tab", () => {
+  const sheetOf = async (cookie: string, threadId: string, botId = bot.id) => {
+    const { status, body } = await server.answer("GET", DATA_ROUTES.sheet(botId, threadId), cookie);
+    return { status, tables: (body as Any).tables?.map((table: Any) => table.name), cards: (body as Any).sheet?.cards.map((card: Any) => card.title), scope: (body as Any).sheet?.scope, error: (body as Any).error };
+  };
+
+  it("shows what the bot sees in the open conversation", async () => {
+    for (const threadId of [threadA, threadA2]) expect(await sheetOf(personA, threadId)).toMatchObject({ status: 200, tables: ["of_a"], cards: ["Sheet of A"], scope: "member" });
+    expect(await sheetOf(personB, threadB)).toMatchObject({ status: 200, tables: [], cards: [], scope: "member" });
+    for (const cookie of [personA, personB]) expect(await sheetOf(cookie, room.threadId)).toMatchObject({ status: 200, tables: ["of_room"], cards: ["Sheet of the room"], scope: `room:${room.id}` });
+  });
+
+  it("answers another person's conversation, another bot's, a room without the bot and one that never was alike", async () => {
+    const without = ((await server.answer("POST", "/api/bots", server.ownerCookie(), {}, { name: "Outside the room", visibility: "everyone" })).body as Any).bot;
+    const refused = await sheetOf(personB, "never-was");
+    expect(refused).toMatchObject({ status: 404, error: { code: "source_not_found", message: "no such conversation" } });
+    for (const cookie of [personB, manager, server.ownerCookie()]) expect(await sheetOf(cookie, threadA)).toEqual(refused);
+    expect(await sheetOf(personB, threadB, without.id)).toEqual(refused);
+    expect(await sheetOf(personB, room.threadId, without.id)).toEqual(refused);
+    for (const cookie of [personB, manager]) {
+      const rows = await server.answer("POST", DATA_ROUTES.page(bot.id, threadA), cookie, {}, { table: "of_a", offset: 0, limit: 10 });
+      expect([rows.status, JSON.stringify(rows.body).includes(OF_A)]).toEqual([404, false]);
+    }
+    expect((await server.answer("GET", `/api/bots/${bot.id}/data`, personA)).status).toBe(400);
   });
 });
 

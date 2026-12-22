@@ -6,6 +6,7 @@ import { fixtureFetch } from "../testing/fixture-fetch.ts";
 
 const key = "data-histogram-grouping-fixture";
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
+let threadId: string;
 let botId: string;
 let token: string;
 let next = 0;
@@ -26,6 +27,7 @@ beforeAll(async () => {
   expect(await runControlDmz(["doctor"], { env: fixture.auth!.env })).toMatchObject({ ok: true });
   const { bot } = await api("POST", "/api/bots", { name: "Histogram grouping" });
   botId = bot.id;
+  threadId = bot.threadId;
   ({ token } = await api("POST", "/api/testing/internal-capability", { botId, threadId: bot.threadId, kind: "data" }, { "x-dmzbot-test-capability": key }));
 }, 60_000);
 afterAll(async () => { await fixture?.close(); });
@@ -36,7 +38,7 @@ async function table(select: string) {
     method: "tools/call", params: { name: "data_sql", arguments: { sql: `CREATE TABLE ${name} AS ${select}` } },
   }, { authorization: `Bearer ${token}` })).result;
   expect(created.isError, JSON.stringify(created)).not.toBe(true);
-  return (column: string, status?: number): Promise<DataHistogram> => api("GET", `/api/bots/${botId}/data/tables/${name}/histogram?column=${encodeURIComponent(column)}&bins=2`, undefined, {}, status);
+  return (column: string, status?: number): Promise<DataHistogram> => api("GET", `/api/bots/${botId}/data/tables/${name}/histogram?column=${encodeURIComponent(column)}&bins=2&thread=${threadId}`, undefined, {}, status);
 }
 
 it("groups computed numeric buckets when the inspected column is named bin", async () => {

@@ -35,7 +35,7 @@ async function caller() {
     call: async (name: string, args: Record<string, unknown>) => (await api("POST", "/api/internal/data/mcp", {
       method: "tools/call", params: { name, arguments: args },
     }, { authorization: `Bearer ${token}` })).result,
-    page: (body: object, status?: number): Promise<DataPage> => api("POST", `/api/bots/${bot.id}/data/page`, { offset: 0, limit: 10, ...body }, {}, status),
+    page: (body: object, status?: number): Promise<DataPage> => api("POST", `/api/bots/${bot.id}/data/page?thread=${bot.threadId}`, { offset: 0, limit: 10, ...body }, {}, status),
   };
 }
 

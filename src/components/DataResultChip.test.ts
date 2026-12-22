@@ -9,11 +9,11 @@ import { activityPreview, failedTurnCause } from "@/lib/failed-turn";
 import { roomActivityVisible } from "@/lib/room-activity";
 
 const dispatch = vi.fn();
-const store = vi.hoisted(() => ({ state: { bots: [{ id: "bot" }], dataSheets: {} as Record<string, unknown> } }));
+const store = vi.hoisted(() => ({ state: { bots: [{ id: "bot" }], dataSheets: {} as Record<string, unknown>, dataScopes: { "thread-1": "member", "thread-2": "member", "room-thread": "room:r" } as Record<string, string> } }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: store.state, dispatch }) }));
 vi.mock("./data/DataChart", () => ({
-  DataChart: (props: { botId: string; cardId: string; spec: unknown; inline?: boolean }) =>
-    createElement("div", { "data-testid": "data-chart", "data-card": props.cardId, "data-inline": String(props.inline), "data-spec": JSON.stringify(props.spec) }),
+  DataChart: (props: { botId: string; threadId: string; cardId: string; spec: unknown; inline?: boolean }) =>
+    createElement("div", { "data-testid": "data-chart", "data-card": props.cardId, "data-thread": props.threadId, "data-inline": String(props.inline), "data-spec": JSON.stringify(props.spec) }),
 }));
 import { DataResultChip } from "./DataResultChip";
 
@@ -30,15 +30,15 @@ const receipt = (botId: string, cardId: string, kind: "chart" | "table" = "chart
 function mount(...messages: Message[]) {
   const container = document.createElement("div");
   const root = createRoot(container);
-  flushSync(() => root.render(messages.map((entry) => createElement(DataResultChip, { key: entry.id, message: entry }))));
-  return { container, rerender: () => flushSync(() => root.render(messages.map((entry) => createElement(DataResultChip, { key: entry.id, message: entry })))), unmount: () => root.unmount() };
+  flushSync(() => root.render(messages.map((entry) => createElement(DataResultChip, { key: entry.id, message: entry, threadId: "thread-1" }))));
+  return { container, rerender: () => flushSync(() => root.render(messages.map((entry) => createElement(DataResultChip, { key: entry.id, message: entry, threadId: "thread-1" })))), unmount: () => root.unmount() };
 }
 
 describe("a chart result in the chat", () => {
   it("draws the chart in the message itself, with its SQL hidden until the title is tapped", () => {
     dispatch.mockClear();
     store.state.bots = [{ id: "bot" }, { id: "inline" }];
-    store.state.dataSheets = { inline: sheet("inline", [chartCard("c_7")]) };
+    store.state.dataSheets = { "inline member": sheet("inline", [chartCard("c_7")]) };
     const sql = "SELECT date_trunc('week', date) AS week, plan, sum(revenue_usd) AS revenue FROM signups GROUP BY ALL";
     const { container, unmount } = mount(receipt("inline", "c_7", "chart", sql));
     try {
@@ -64,7 +64,7 @@ describe("a chart result in the chat", () => {
     store.state.dataSheets = {};
     const { container, unmount } = mount(receipt("loading-bot", "c_1"), receipt("loading-bot", "c_2"));
     try {
-      expect(dispatch.mock.calls.map(([action]) => [action.type, action.botId])).toEqual([["loadDataSheet", "loading-bot"]]);
+      expect(dispatch.mock.calls.map(([action]) => [action.type, action.botId, action.threadId])).toEqual([["loadDataSheet", "loading-bot", "thread-1"]]);
       expect(container.querySelectorAll("[data-testid=inline-data-chart] [role=status]")).toHaveLength(2);
     } finally { unmount(); }
   });
@@ -72,7 +72,7 @@ describe("a chart result in the chat", () => {
   it("shows only the receipt for a table, a chart that is gone, a failed one or a sheet that cannot be read", () => {
     dispatch.mockClear();
     store.state.bots = [{ id: "plain" }];
-    store.state.dataSheets = { plain: sheet("plain", [chartCard("c_failed", { status: "failed" }), { ...chartCard("c_table"), kind: "table", vegaLite: undefined }]) };
+    store.state.dataSheets = { "plain member": sheet("plain", [chartCard("c_failed", { status: "failed" }), { ...chartCard("c_table"), kind: "table", vegaLite: undefined }]) };
     const { container, unmount } = mount(receipt("plain", "c_table", "table"), receipt("plain", "c_gone"), receipt("plain", "c_failed"));
     try {
       expect(container.querySelectorAll("[data-data-result]")).toHaveLength(3);
@@ -91,10 +91,57 @@ describe("a chart result in the chat", () => {
   });
 });
 
+describe("a result in its own conversation", () => {
+  const draw = (...rows: Array<{ message: Message; threadId: string; room?: boolean }>) => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const render = () => flushSync(() => root.render(rows.map((row) => createElement(DataResultChip, { key: `${row.threadId}:${row.message.id}`, ...row }))));
+    render();
+    return { container, render, unmount: () => root.unmount() };
+  };
+
+  it("draws the chart of the message's conversation, not of the bot's other one with the same id", () => {
+    store.state.bots = [{ id: "two" }];
+    store.state.dataSheets = { "two member": sheet("two", [chartCard("c_1", { title: "Mine" })]), "two room:r": sheet("two", [chartCard("c_1", { status: "failed" })]) };
+    const { container, unmount } = draw({ message: receipt("two", "c_1"), threadId: "thread-1" }, { message: receipt("two", "c_1"), threadId: "room-thread", room: true });
+    try {
+      const charts = [...container.querySelectorAll<HTMLElement>("[data-testid=data-chart]")];
+      expect(charts.map((chart) => chart.dataset.thread)).toEqual(["thread-1"]);
+    } finally { unmount(); }
+  });
+
+  it("a sheet that fails to load in one conversation still loads in another", () => {
+    dispatch.mockClear();
+    store.state.bots = [{ id: "split" }];
+    store.state.dataSheets = {};
+    dispatch.mockImplementationOnce((action: { onError: (message: string) => void }) => action.onError("no"));
+    const { container, render, unmount } = draw({ message: receipt("split", "c_1"), threadId: "thread-1" }, { message: receipt("split", "c_2"), threadId: "room-thread", room: true });
+    try {
+      render();
+      expect(dispatch.mock.calls.map(([action]) => action.threadId)).toEqual(["thread-1", "room-thread"]);
+      expect([...container.querySelectorAll("[data-data-result]")].map((row) => Boolean(row.querySelector("[data-testid=inline-data-chart]")))).toEqual([false, true]);
+    } finally { unmount(); }
+  });
+
+  it("in a room keeps the title, the SQL and the chart, and offers no Data tab, which a room has not", () => {
+    store.state.bots = [{ id: "bot" }];
+    store.state.dataSheets = { "bot room:r": sheet("bot", [chartCard("c_1")]) };
+    const { container, unmount } = draw({ message: receipt("bot", "c_1", "chart", "SELECT 1"), threadId: "room-thread", room: true });
+    try {
+      expect(container.textContent).toContain("Weekly revenue by plan");
+      expect(container.textContent).not.toContain("Open in Data");
+      expect(container.querySelector<HTMLElement>("[data-testid=data-chart]")!.dataset.thread).toBe("room-thread");
+      flushSync(() => container.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+      expect(container.querySelector("pre code")!.textContent).toBe("SELECT 1");
+      expect(container.querySelectorAll("button")).toHaveLength(1);
+    } finally { unmount(); }
+  });
+});
+
 describe("Data result receipt", () => {
   beforeEach(() => {
     store.state.bots = [{ id: "bot" }];
-    store.state.dataSheets = { bot: sheet("bot", [chartCard("c_1")]) };
+    store.state.dataSheets = { "bot member": sheet("bot", [chartCard("c_1")]) };
   });
 
   it("expands only the recorded SQL without opening the viewer", () => {
@@ -103,7 +150,7 @@ describe("Data result receipt", () => {
     const root = createRoot(container);
     const sql = "SELECT region, sum(revenue) AS revenue FROM orders GROUP BY region";
     try {
-      flushSync(() => root.render(createElement(DataResultChip, { message: { ...message, dataResult: { ...message.dataResult!, sql } } })));
+      flushSync(() => root.render(createElement(DataResultChip, { threadId: "thread-1", message: { ...message, dataResult: { ...message.dataResult!, sql } } })));
       const disclosure = container.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
       expect(disclosure.getAttribute("aria-expanded")).toBe("false");
       expect(container.querySelector("pre")).toBeNull();
@@ -125,14 +172,14 @@ describe("Data result receipt", () => {
     const container = document.createElement("div");
     const root = createRoot(container);
     try {
-      flushSync(() => root.render(createElement(DataResultChip, { message })));
+      flushSync(() => root.render(createElement(DataResultChip, { message, threadId: "thread-1" })));
       expect(container.textContent).toContain("Revenue");
       expect(container.textContent).toContain("Open in Data");
       expect(container.querySelector("button[aria-expanded]")).toBeNull();
       container.querySelector("button")!.click();
       expect(dispatch).toHaveBeenCalledWith({ type: "openDataResult", botId: "bot", cardId: "c_1" });
       expect(container.querySelector("canvas,table,iframe")).toBeNull();
-      flushSync(() => root.render(createElement(DataResultChip, { message: { ...message, dataResult: { ...message.dataResult!, botId: "deleted" } } })));
+      flushSync(() => root.render(createElement(DataResultChip, { threadId: "thread-1", message: { ...message, dataResult: { ...message.dataResult!, botId: "deleted" } } })));
       expect(container.querySelector("button")!.disabled).toBe(true);
     } finally { root.unmount(); }
   });
@@ -147,7 +194,7 @@ describe("Data result receipt", () => {
       const container = document.createElement("div");
       const root = createRoot(container);
       try {
-        flushSync(() => root.render(createElement(DataResultChip, { message: receipt })));
+        flushSync(() => root.render(createElement(DataResultChip, { message: receipt, threadId: "thread-1" })));
         expect(container.querySelector("[data-data-result='c_1']")!.textContent).toContain(title);
         expect(container.querySelector("[role=status]")).toBeNull();
       } finally { root.unmount(); }

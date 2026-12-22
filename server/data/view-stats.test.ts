@@ -46,7 +46,7 @@ async function serve() {
   await replace("(1, 1), (2, NULL)");
   await sql("CREATE VIEW live_counts AS SELECT * FROM counts");
   const routes = createDataRoutes({
-    engine, layer: (bot) => ({ id: bot.id, audience: "member:a", scope: "member" }), sheets: { for: () => sheet }, ...services, exportRoots: () => [root],
+    engine, conversation: (_auth, botId) => ({ id: botId, audience: "member:a", scope: "member" }), sheets: { for: () => sheet }, ...services, exportRoots: () => [root],
     bot: (id) => id === "stats-bot" ? { id, cwd: root } : null,
   });
   const server = createServer(async (req, res) => {
@@ -58,7 +58,7 @@ async function serve() {
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/bots/stats-bot/data`;
   const api = async <T>(path: string, body?: unknown) => {
-    const response = await fetch(`${base}${path}`, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const response = await fetch(`${base}${path}?thread=t`, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const result = await response.json() as T;
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result;

@@ -720,6 +720,8 @@ FROM ${from} AS dmz_source, dmz_range WHERE ${finite} GROUP BY 1 ORDER BY bin`;
   }
 
   async listTables(): Promise<Array<{ name: string; sqlName?: string; rowCount: number; columns: DataColumn[] }>> {
+    // Looking at a layer without data opens no instance and leaves no file, which would read as data (data-prompt.ts).
+    if (!this.state && !existsSync(join(this.engine.folder(this.botId), DATA_DB_FILE))) return [];
     const entries = (await this.catalog()).filter((entry) => entry.schema !== DATA_RESULTS_SCHEMA);
     if (!entries.length) return [];
     const open = await this.open();

@@ -46,6 +46,14 @@ describe("a layer's DuckDB instance", () => {
   const engine = createDataEngine({ botFolder: (id) => join(root, "bots", id), dataDir: join(root, "data") });
   afterAll(async () => { await engine.closeAll(); await rm(root, { recursive: true, force: true }); });
 
+  it("is not opened, nor its file made, to list the tables of a layer that has none", async () => {
+    const empty = await engine.forBot(layers.of("fresh", "a-1").id);
+    expect(await empty.listTables()).toEqual([]);
+    expect(existsSync(join(root, "bots", layers.of("fresh", "a-1").id))).toBe(false);
+    await empty.run("CREATE TABLE t AS SELECT 1 AS v", { connection: "bot" });
+    expect((await empty.listTables()).map((table) => table.name)).toEqual(["t"]);
+  });
+
   it("is its own, locked before any statement: no server file, no other layer, no setting changed", async () => {
     const secret = join(root, "server.json");
     writeFileSync(secret, '{"v":"server-secret"}');

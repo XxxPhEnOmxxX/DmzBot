@@ -9,7 +9,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 const KEY = "sql-file-access";
 type Any = Record<string, any>;
 let server: IdentityServer;
-let data: string, bot: Any, manager: string, threadA: string, attachedByA: string;
+let data: string, bot: Any, manager: string, threadA: string, threadManager: string, attachedByA: string;
 type Tool = (name: string, args: Any) => Promise<Any>;
 let personA: string, toolB: Tool;
 
@@ -37,6 +37,7 @@ beforeAll(async () => {
   bot = ((await server.answer("POST", "/api/bots", server.ownerCookie(), {}, { name: "Helper", visibility: "everyone" })).body as Any).bot;
   threadA = await open(personA, "Conversa A");
   const threadB = await open(personB, "Conversa B");
+  threadManager = await open(manager, "Conversa de quem gerencia bots");
   mkdirSync(join(data, "attachments"), { recursive: true });
   attachedByA = join(data, "attachments", `${randomUUID()}.csv`);
   writeFileSync(attachedByA, "id,v\n1,valor-da-pessoa-a\n");
@@ -54,7 +55,7 @@ describe("SQL and loads stay inside the bot and the conversation", () => {
   });
 
   it("the run route does not read them for someone who manages bots", async () => {
-    const ran = await server.answer("POST", DATA_ROUTES.run(bot.id), manager, {}, { sql: `SELECT content FROM read_text('${join(data, "thread-starters.json")}')`, title: "x" });
+    const ran = await server.answer("POST", DATA_ROUTES.run(bot.id, threadManager), manager, {}, { sql: `SELECT content FROM read_text('${join(data, "thread-starters.json")}')`, title: "x" });
     expect(ran.status, JSON.stringify(ran.body)).toBe(422);
   });
 

@@ -36,7 +36,7 @@ async function serve(overrides: Partial<DataRouteDeps> = {}) {
   const routes = [createDataRoutes({
     bot: (id) => (id === "bot-1" ? { id, cwd: join(dir, "work") } : undefined),
     engine: { unavailable: () => null, forBot: async () => database },
-    sheets, layer: (bot) => ({ id: bot.id, audience: "member:a", scope: "member" }),
+    sheets, conversation: (_auth, botId, threadId) => (threadId === "thread-a" ? { id: botId, audience: "member:a", scope: "member" } : null),
     compileChart: (spec, _columns, from) => ({ sql: `SELECT ${spec.x} AS x, count(*) AS y FROM ${from} GROUP BY ALL`, vegaLite: { mark: spec.type }, reduction: { method: "group" } }),
     validateVegaLite: async (spec) => spec as Record<string, unknown>,
     renderer: { svg: async (_s, rows) => `<svg>${rows.length}</svg>`, png: async (_s, rows, _c, options) => Buffer.from(`png ${rows.length} ${options.theme} ${options.width ?? "-"} ${options.scale ?? "-"}`) },
@@ -55,12 +55,15 @@ async function serve(overrides: Partial<DataRouteDeps> = {}) {
   servers.push(server);
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const call = async (method: string, path: string, body?: unknown) => {
+  /** A path that names no conversation is asked in `thread-a`; `raw` sends it as it is. */
+  const inThread = (path: string) => `${path}${path.includes("?") ? "&" : "?"}thread=thread-a`;
+  const call = (method: string, path: string, body?: unknown) => raw(method, inThread(path), body);
+  const raw = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const type = response.headers.get("content-type") ?? "";
     return { status: response.status, type, body: type.startsWith("image/") ? Buffer.from(await response.arrayBuffer()) : await response.json() as any };
   };
-  return { call, database, sheets, frames, dir, base };
+  return { call, raw, database, sheets, frames, dir, base };
 }
 
 describe("the Data routes", () => {
@@ -74,6 +77,32 @@ describe("the Data routes", () => {
     expect(sheet.body.tables).toEqual([{ name: "orders", rowCount: 3, columns: [{ name: "id", type: "INTEGER" }, { name: "total", type: "DOUBLE" }] }]);
     expect((await call("GET", "/api/bots/nobody/data")).status).toBe(404);
     expect((await call("GET", "/api/bots/bot-1/data/nothing")).status).toBe(400);
+  });
+
+  it("asks which conversation, and answers one it cannot show the same way whatever the reason, opening no database", async () => {
+    const asked: string[] = [], opened: string[] = [];
+    const { raw, database } = await serve({
+      conversation: (auth, botId, threadId) => { asked.push(`${auth.kind} ${botId} ${threadId}`); return threadId === "thread-a" ? { id: `${botId}--member-a`, audience: "member:a", scope: "member" } : null; },
+      engine: { unavailable: () => null, forBot: async (id) => { opened.push(id); return database; } },
+    });
+    const requests: Array<[string, string, unknown?]> = [
+      ["GET", ""], ["POST", "/page", { table: "orders", offset: 0, limit: 1 }], ["POST", "/run", { sql: "SELECT 1" }], ["POST", "/cancel", { cardId: "c_1" }],
+      ["PATCH", "/cards/c_1", { title: "x" }], ["DELETE", "/cards/c_1"], ["GET", "/cards/c_1/image"], ["GET", "/tables/orders/stats"],
+      ["GET", "/tables/orders/histogram?column=total"], ["POST", "/export", { table: "orders", format: "csv" }],
+    ];
+    const at = (path: string, thread: string) => `/api/bots/bot-1/data${path}${path.includes("?") ? "&" : "?"}thread=${thread}`;
+    for (const [method, path, body] of requests) {
+      const none = await raw(method, `/api/bots/bot-1/data${path}`, body);
+      expect([none.status, none.body.error.code], `${method} ${path} without a conversation`).toEqual([400, "invalid_input"]);
+      expect((await raw(method, at(path, ""), body)).status).toBe(400);
+      expect(await raw(method, at(path, "someone-elses"), body), `${method} ${path}`).toMatchObject({ status: 404, body: { error: { code: "source_not_found", message: "no such conversation" } } });
+    }
+    expect(opened).toEqual([]);
+    expect(database.calls).toEqual([]);
+    expect(new Set(asked)).toEqual(new Set(["session bot-1 someone-elses"]));
+    expect((await raw("GET", at("", "thread-a"))).status).toBe(200);
+    expect(opened).toEqual(["bot-1--member-a"]);
+    expect((await raw("GET", "/api/bots/nobody/data")).status, "an unknown bot comes first").toBe(404);
   });
 
   it("answers a table name that is not valid percent-encoding as a bad request, not a 500", async () => {
@@ -238,7 +267,7 @@ describe("the Data routes", () => {
 
       started = deferred();
       const abort = new AbortController();
-      const disconnected = fetch(`${base}/api/bots/bot-1/data/run`, {
+      const disconnected = fetch(`${base}/api/bots/bot-1/data/run?thread=thread-a`, {
         method: "POST", headers: { "content-type": "application/json" }, signal: abort.signal,
         body: JSON.stringify({ cardId: "c_1", sql: slowSql, live: true }),
       }).catch((error: Error) => error);

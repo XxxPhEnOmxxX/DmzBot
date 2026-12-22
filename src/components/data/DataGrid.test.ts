@@ -36,7 +36,7 @@ describe("AG Grid component lifecycle", () => {
     vi.restoreAllMocks();
   });
   const render = (revision: string, strict = false, schema = columns) => flushSync(() => {
-    const grid = createElement(DataGrid, { botId: "pepper", target: { cardId: "c1" }, columns: schema, rowCount: TOTAL, name: "Orders", revision, handle });
+    const grid = createElement(DataGrid, { botId: "pepper", threadId: "thread-1", target: { cardId: "c1" }, columns: schema, rowCount: TOTAL, name: "Orders", revision, handle });
     root.render(strict ? createElement(StrictMode, null, grid) : grid);
   });
 
@@ -135,7 +135,7 @@ let sources: Array<ReturnType<typeof createDataGridDatasource>>;
 const onPage = vi.fn();
 const onError = vi.fn();
 const create = (filter = "", target: { cardId: string } | { table: string } = { cardId: "c1" }, filterColumn?: string) => {
-  const source = createDataGridDatasource({ botId: "pepper", target, columns, rowCount: TOTAL, filter, filterColumn, isCurrent: () => current, onPage, onError });
+  const source = createDataGridDatasource({ botId: "pepper", threadId: "thread-1", target, columns, rowCount: TOTAL, filter, filterColumn, isCurrent: () => current, onPage, onError });
   sources.push(source);
   return source;
 };
@@ -163,7 +163,7 @@ describe("AG Grid DuckDB datasource", () => {
     await settle();
     expect(bodies().map((body) => body.offset)).toEqual([0, PAGE * 3]);
     expect(bodies().every((body) => body.limit <= PAGE)).toBe(true);
-    expect(fixture.api.mock.calls[0]).toEqual(["/api/bots/pepper/data/page", expect.objectContaining({ method: "POST", signal: expect.any(AbortSignal) })]);
+    expect(fixture.api.mock.calls[0]).toEqual(["/api/bots/pepper/data/page?thread=thread-1", expect.objectContaining({ method: "POST", signal: expect.any(AbortSignal) })]);
     expect(first.successCallback).toHaveBeenCalledWith(expect.arrayContaining([{ index: 0, cells: ["0", "row 0"] }]), TOTAL);
     expect(deep.successCallback).toHaveBeenCalledWith(expect.arrayContaining([{ index: PAGE * 3, cells: [String(PAGE * 3), `row ${PAGE * 3}`] }]), TOTAL);
     expect(first.failCallback).not.toHaveBeenCalled();
