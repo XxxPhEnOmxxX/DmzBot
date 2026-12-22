@@ -34,8 +34,8 @@ const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer
 /** `asMember`: a second person, a member, asks in the source room, so that narrowing a bot's audience to the owner and
  * admins takes it from the person the work is for. The owner reaches everything they see, so their own asking never
  * would. */
-async function withRooms(test: (f: any) => Promise<void>, { asMember = false } = {}) {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+async function withRooms(test: (f: any) => Promise<void>, { asMember = false, env = {} as NodeJS.ProcessEnv } = {}) {
+  const session = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true });
   const member = asMember ? seedFixturePerson(session.info.dataDir, session.info.url, { profile: "member" }) : undefined;
   const cli = (...args: string[]): Promise<any> => {
     if (member && args[0] === "send-channel") return runControlDmz(args, { env: { DMZBOT_URL: session.info.url, DMZBOT_TOKEN: member.token } }) as Promise<any>;
@@ -141,7 +141,7 @@ it("keeps each member's engine through hand-offs between rooms and the person's 
     .map((line) => JSON.parse(line)).filter((row) => row.source === "claude.session" && row.msg?.close).map((row) => row.msg));
   expect(closes).toEqual([]);
   expect(f.handoffs().filter((node: any) => node.botId === f.target.id).map((node: any) => node.status)).toEqual(["completed", "completed", "completed", "completed"]);
-}), 90_000);
+}, { env: { FAKE_CLAUDE_VERSION: "2.1.270" } }), 90_000); // a CLI that room sessions cover: an older one runs each room turn on a process of its own
 
 it("runs room-destined work in the room's own conversation, opening no thread on the recipient", () => withRooms(async f => {
   const tasksOf = async (botId: string) => (await f.api("/api/bots")).bots.find((bot: any) => bot.id === botId).tasks ?? [];

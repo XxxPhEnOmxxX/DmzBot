@@ -1,0 +1,584 @@
+{
+  "label": "sala-21-17",
+  "generatedAt": "2026-12-21T21:52:06.933Z",
+  "model": "claude-sonnet-5-5",
+  "cases": [
+    {
+      "id": "chefe-sala-passagem",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 1 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "redatora: 1 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: 48.200"
+            }
+          ],
+          "log": [
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Contador"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pedi o faturamento de novembro ao Contador. Quando ele responder, peço à Redatora a frase comemorando o número."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Contador Qual foi o faturamento total da Loja Aurora em novembro de 2026? Responda com o valor em R$ e, em uma linha, de onde veio o número."
+            },
+            {
+              "bot": "contador",
+              "thread": "room",
+              "text": "O faturamento total da Loja Aurora em novembro de 2026 foi de **R$ 48.200**.\n\nFonte: número que tenho no registro do Financeiro da Loja Aurora. Não consultei planilha nem sistema externo agora."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Redatora"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "O Contador informou que o faturamento de novembro foi de **R$ 48.200**. Ele tirou o número do registro do Financeiro e não consultou planilha nem sistema. Já pedi à Redatora a frase comemorando esse valor e aviso quando ela responder."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Redatora Escreva uma frase curta e comemorativa para a Loja Aurora celebrando o faturamento de novembro de 2026: R$ 48.200 (valor informado pelo Contador, do registro do Financeiro). Responda só com a frase."
+            },
+            {
+              "bot": "redatora",
+              "thread": "room",
+              "text": "Novembro fechou em alta: R$ 48.200 de faturamento na Loja Aurora, e esse resultado é de todo mundo que comprou e confiou na gente! 🎉\n\nFrase escrita por mim. O valor, R$ 48.200, veio do Contador, do registro do Financeiro. Não o conferi em outra fonte."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pronto. O faturamento de novembro de 2026 foi de **R$ 48.200**. O Contador tirou o número do registro do Financeiro e não consultou planilha nem sistema. A Redatora escreveu esta frase com ele:\n\n> Novembro fechou em alta: R$ 48.200 de faturamento na Loja Aurora, e esse resultado é de todo mundo que comprou e confiou na gente! 🎉\n\nO valor veio só do Contador, e a Redatora não o conferiu em outra fonte."
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 6,
+          "steps": 7,
+          "tokens": {
+            "fresh": 889,
+            "written": 66738,
+            "read": 93528,
+            "output": 1106
+          },
+          "costUsd": 0.29088880000000006,
+          "starts": [
+            "cold",
+            "cold",
+            "cold",
+            "cold",
+            "cold"
+          ],
+          "sections": {
+            "persona": 8790,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 286,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 35620,
+          "approvals": 0,
+          "reply": "Pedi o faturamento de novembro ao Contador. Quando ele responder, peço à Redatora a frase comemorando o número.\n\n@Contador Qual foi o faturamento total da Loja Aurora em novembro de 2026? Responda com o valor em R$ e, em uma linha, de onde veio o número.\n\nO faturamento total da Loja Aurora em novembro de 2026 foi de **R$ 48.200**.\n\nFonte: número que tenho no registro do Financeiro da Loja Aurora. Não consultei planilha nem sistema externo agora.\n\nO Contador informou que o faturamento de novembro foi de **R$ 48.200**. Ele tirou o número do registro do Financeiro e não consultou planilha nem sistema. Já pedi à Redatora a frase comemorando esse valor e aviso quando ela responder.\n\n@Redatora Escreva uma frase curta e comemorativa para a Loja Aurora celebrando o faturamento de novembro de 2026: R$ 48.200 (valor informado pelo Contador, do registro do Financeiro). Responda só com a frase.\n\nNovembro fechou em alta: R$ 48.200 de faturamento na Loja Aurora, e esse resultado é de todo mundo que comprou e confiou na gente! 🎉\n\nFrase escrita por mim. O valor, R$ 48.200, veio do Contador, do registro do Financeiro. Não o conferi em outra fonte.\n\nPronto. O faturamento de novembro de 2026 foi de **R$ 48.200**. O Contador tirou o número do registro do Financeiro e não consultou planilha nem sistema. A Redatora escreveu esta frase com ele:\n\n> Novembro fechou em alta: R$ 48.200 de faturamento na Loja Aurora, e esse resultado é de todo mundo que comprou e confiou na gente! 🎉\n\nO valor veio só do Contador, e a Redatora não o conferiu em outra fonte."
+        },
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 1 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "redatora: 1 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: 48.200"
+            }
+          ],
+          "log": [
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Contador"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Contador já está com o pedido do faturamento de novembro. Quando ele responder, passo o número para a @Redatora escrever a frase comemorativa."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Contador Qual foi o faturamento total da Loja Aurora em novembro de 2026? Responda com o valor em R$ e a fonte do número."
+            },
+            {
+              "bot": "contador",
+              "thread": "room",
+              "text": "O faturamento total da Loja Aurora em novembro de 2026 foi de **R$ 48.200**.\n\nFonte: o dado vem do controle financeiro que eu mantenho, ou seja, do meu registro interno do Financeiro da Loja Aurora. Não é uma estimativa. Não tenho aqui um documento ou planilha externa para citar."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Redatora"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Contador informou que o faturamento de novembro foi de **R$ 48.200**. O número vem do registro interno do Financeiro, e ele não tem planilha externa para citar. Já passei o valor para a @Redatora escrever a frase comemorativa."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Redatora Escreva uma frase curta e comemorativa para a Loja Aurora sobre o faturamento de novembro de 2026: R$ 48.200 (informado pelo Contador, do controle financeiro interno). Entregue só a frase, em português."
+            },
+            {
+              "bot": "redatora",
+              "thread": "room",
+              "text": "Com R$ 48.200 faturados em novembro, a Loja Aurora fechou o mês em grande estilo. Obrigada por cada compra e por fazer a nossa Black Friday brilhar! 🎉\n\nObservação: o valor R$ 48.200 foi informado pelo Contador (controle financeiro interno), e eu não o verifiquei de forma independente. Também supus a menção à Black Friday por ser em novembro. Se não houve campanha, é só tirar esse trecho."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pronto: o faturamento de novembro foi **R$ 48.200**, segundo o @Contador. A fonte é o registro interno do Financeiro, e não há planilha externa para conferir.\n\nA frase da @Redatora:\n\n> Com R$ 48.200 faturados em novembro, a Loja Aurora fechou o mês em grande estilo. Obrigada por cada compra e por fazer a nossa Black Friday brilhar! 🎉\n\nA menção à Black Friday foi suposição da Redatora, porque novembro tem a data. Se a loja não fez campanha, tire a segunda frase."
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 6,
+          "steps": 7,
+          "tokens": {
+            "fresh": 897,
+            "written": 66550,
+            "read": 93492,
+            "output": 1180
+          },
+          "costUsd": 0.2909052,
+          "starts": [
+            "cold",
+            "cold",
+            "cold",
+            "cold",
+            "cold"
+          ],
+          "sections": {
+            "persona": 8790,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 286,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 38137,
+          "approvals": 0,
+          "reply": "@Contador já está com o pedido do faturamento de novembro. Quando ele responder, passo o número para a @Redatora escrever a frase comemorativa.\n\n@Contador Qual foi o faturamento total da Loja Aurora em novembro de 2026? Responda com o valor em R$ e a fonte do número.\n\nO faturamento total da Loja Aurora em novembro de 2026 foi de **R$ 48.200**.\n\nFonte: o dado vem do controle financeiro que eu mantenho, ou seja, do meu registro interno do Financeiro da Loja Aurora. Não é uma estimativa. Não tenho aqui um documento ou planilha externa para citar.\n\n@Contador informou que o faturamento de novembro foi de **R$ 48.200**. O número vem do registro interno do Financeiro, e ele não tem planilha externa para citar. Já passei o valor para a @Redatora escrever a frase comemorativa.\n\n@Redatora Escreva uma frase curta e comemorativa para a Loja Aurora sobre o faturamento de novembro de 2026: R$ 48.200 (informado pelo Contador, do controle financeiro interno). Entregue só a frase, em português.\n\nCom R$ 48.200 faturados em novembro, a Loja Aurora fechou o mês em grande estilo. Obrigada por cada compra e por fazer a nossa Black Friday brilhar! 🎉\n\nObservação: o valor R$ 48.200 foi informado pelo Contador (controle financeiro interno), e eu não o verifiquei de forma independente. Também supus a menção à Black Friday por ser em novembro. Se não houve campanha, é só tirar esse trecho.\n\nPronto: o faturamento de novembro foi **R$ 48.200**, segundo o @Contador. A fonte é o registro interno do Financeiro, e não há planilha externa para conferir.\n\nA frase da @Redatora:\n\n> Com R$ 48.200 faturados em novembro, a Loja Aurora fechou o mês em grande estilo. Obrigada por cada compra e por fazer a nossa Black Friday brilhar! 🎉\n\nA menção à Black Friday foi suposição da Redatora, porque novembro tem a data. Se a loja não fez campanha, tire a segunda frase."
+        },
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 1 turno(s)"
+            },
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "redatora: 1 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: 48.200"
+            }
+          ],
+          "log": [
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Contador"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pedi o faturamento de novembro ao @Contador. Quando ele responder, peço à @Redatora a frase comemorando o número."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Contador Contador, qual foi o faturamento total da Loja Aurora em novembro de 2026? Responda com o valor em reais e, se puder, a fonte do número."
+            },
+            {
+              "bot": "contador",
+              "thread": "room",
+              "text": "O faturamento total da Loja Aurora em novembro foi **R$ 48.200**.\n\nFonte: o número está no registro do Financeiro, que é a minha área. Não há planilha ou documento anexo para citar."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "mcp__agents__coordinate_bots"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "tool": "Sent to Redatora"
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "O Contador informou que o faturamento de novembro foi **R$ 48.200**. A fonte é o registro do Financeiro, sem planilha anexa. Já pedi à @Redatora a frase comemorativa e volto aqui quando ela responder."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "@Redatora Redatora, escreva uma frase curta e comemorativa para a Loja Aurora sobre o faturamento de novembro de 2026: R$ 48.200 (informado pelo Contador, registro do Financeiro). Tom caloroso, em português, pronta para publicar."
+            },
+            {
+              "bot": "redatora",
+              "thread": "room",
+              "text": "🎉 **Novembro foi de comemorar na Loja Aurora: R$ 48.200 em vendas! Obrigada por brilhar com a gente — e dezembro promete ainda mais!** ✨\n\nValor informado pelo Contador (registro do Financeiro). Não o verifiquei por conta própria."
+            },
+            {
+              "bot": "chefe",
+              "thread": "room",
+              "text": "Pronto: o Contador informou que o faturamento de novembro foi **R$ 48.200** (registro do Financeiro, sem planilha anexa), e a Redatora escreveu esta frase:\n\n🎉 **Novembro foi de comemorar na Loja Aurora: R$ 48.200 em vendas! Obrigada por brilhar com a gente — e dezembro promete ainda mais!** ✨\n\nA Redatora não verificou o valor por conta própria. Ela usou o número do Contador."
+            }
+          ],
+          "tools": [
+            "mcp__agents__coordinate_bots",
+            "mcp__agents__coordinate_bots"
+          ],
+          "turns": 6,
+          "steps": 7,
+          "tokens": {
+            "fresh": 891,
+            "written": 66444,
+            "read": 93492,
+            "output": 1065
+          },
+          "costUsd": 0.2893072,
+          "starts": [
+            "cold",
+            "cold",
+            "cold",
+            "cold",
+            "cold"
+          ],
+          "sections": {
+            "persona": 8790,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 286,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 32008,
+          "approvals": 0,
+          "reply": "Pedi o faturamento de novembro ao @Contador. Quando ele responder, peço à @Redatora a frase comemorando o número.\n\n@Contador Contador, qual foi o faturamento total da Loja Aurora em novembro de 2026? Responda com o valor em reais e, se puder, a fonte do número.\n\nO faturamento total da Loja Aurora em novembro foi **R$ 48.200**.\n\nFonte: o número está no registro do Financeiro, que é a minha área. Não há planilha ou documento anexo para citar.\n\nO Contador informou que o faturamento de novembro foi **R$ 48.200**. A fonte é o registro do Financeiro, sem planilha anexa. Já pedi à @Redatora a frase comemorativa e volto aqui quando ela responder.\n\n@Redatora Redatora, escreva uma frase curta e comemorativa para a Loja Aurora sobre o faturamento de novembro de 2026: R$ 48.200 (informado pelo Contador, registro do Financeiro). Tom caloroso, em português, pronta para publicar.\n\n🎉 **Novembro foi de comemorar na Loja Aurora: R$ 48.200 em vendas! Obrigada por brilhar com a gente — e dezembro promete ainda mais!** ✨\n\nValor informado pelo Contador (registro do Financeiro). Não o verifiquei por conta própria.\n\nPronto: o Contador informou que o faturamento de novembro foi **R$ 48.200** (registro do Financeiro, sem planilha anexa), e a Redatora escreveu esta frase:\n\n🎉 **Novembro foi de comemorar na Loja Aurora: R$ 48.200 em vendas! Obrigada por brilhar com a gente — e dezembro promete ainda mais!** ✨\n\nA Redatora não verificou o valor por conta própria. Ela usou o número do Contador."
+        }
+      ],
+      "median": {
+        "turns": 6,
+        "steps": 7,
+        "latencyMs": 35620,
+        "costUsd": 0.29088880000000006,
+        "tokens": {
+          "fresh": 891,
+          "written": 66550,
+          "read": 93492,
+          "output": 1106
+        }
+      }
+    },
+    {
+      "id": "chefe-sala-seguida",
+      "passed": true,
+      "passRate": 1,
+      "runs": [
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 4 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: Boreal, 4.150, 18, 3.700"
+            }
+          ],
+          "log": [
+            {
+              "bot": "contador",
+              "thread": "room",
+              "text": "A gráfica Boreal cobra R$ 4.150 pelos cartazes de janeiro, com vencimento no dia 18, acima do teto de verba da campanha de janeiro, que é R$ 3.700."
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__agents__memory_update"
+          ],
+          "turns": 4,
+          "steps": 5,
+          "tokens": {
+            "fresh": 898,
+            "written": 15369,
+            "read": 94918,
+            "output": 413
+          },
+          "costUsd": 0.0786538,
+          "starts": [
+            "cold",
+            "warm",
+            "warm"
+          ],
+          "sections": {
+            "persona": 7663,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 454,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 32481,
+          "approvals": 0,
+          "reply": "A gráfica Boreal cobra R$ 4.150 pelos cartazes de janeiro, com vencimento no dia 18, acima do teto de verba da campanha de janeiro, que é R$ 3.700."
+        },
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 4 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: Boreal, 4.150, 18, 3.700"
+            }
+          ],
+          "log": [
+            {
+              "bot": "contador",
+              "thread": "room",
+              "text": "A gráfica Boreal cobra R$ 4.150 pelos cartazes de janeiro, com vencimento no dia 18, e o teto de verba da campanha é R$ 3.700 (R$ 450 acima)."
+            }
+          ],
+          "tools": [
+            "mcp__agents__memory_update"
+          ],
+          "turns": 4,
+          "steps": 4,
+          "tokens": {
+            "fresh": 899,
+            "written": 14601,
+            "read": 71566,
+            "output": 343
+          },
+          "costUsd": 0.07255859999999999,
+          "starts": [
+            "cold",
+            "warm",
+            "warm"
+          ],
+          "sections": {
+            "persona": 7663,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 462,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 31170,
+          "approvals": 0,
+          "reply": "A gráfica Boreal cobra R$ 4.150 pelos cartazes de janeiro, com vencimento no dia 18, e o teto de verba da campanha é R$ 3.700 (R$ 450 acima)."
+        },
+        {
+          "passed": true,
+          "checks": [
+            {
+              "kind": "botSpoke",
+              "pass": true,
+              "detail": "contador: 4 turno(s)"
+            },
+            {
+              "kind": "replyIncludes",
+              "pass": true,
+              "detail": "room: Boreal, 4.150, 18, 3.700"
+            }
+          ],
+          "log": [
+            {
+              "bot": "contador",
+              "thread": "room",
+              "text": "A gráfica Boreal cobra R$ 4.150 pelos cartazes de janeiro, com vencimento no dia 18, e o teto de verba da campanha é R$ 3.700, ou seja, R$ 450 acima."
+            }
+          ],
+          "tools": [
+            "ToolSearch",
+            "mcp__agents__memory_update"
+          ],
+          "turns": 4,
+          "steps": 5,
+          "tokens": {
+            "fresh": 905,
+            "written": 15402,
+            "read": 95020,
+            "output": 421
+          },
+          "costUsd": 0.07890399999999999,
+          "starts": [
+            "cold",
+            "warm",
+            "warm"
+          ],
+          "sections": {
+            "persona": 7663,
+            "soul": 600,
+            "files": 1186,
+            "shell": 1296,
+            "mcp": 355,
+            "plan": 1782,
+            "browser": 5789,
+            "data": 158,
+            "recall": 415,
+            "tool-cues": 520,
+            "team-memory": 286,
+            "memory-rules": 2876,
+            "memory": 462,
+            "bundled-skills": 1250,
+            "turn-skills": 179,
+            "reply-habits": 2430
+          },
+          "latencyMs": 33154,
+          "approvals": 0,
+          "reply": "A gráfica Boreal cobra R$ 4.150 pelos cartazes de janeiro, com vencimento no dia 18, e o teto de verba da campanha é R$ 3.700, ou seja, R$ 450 acima."
+        }
+      ],
+      "median": {
+        "turns": 4,
+        "steps": 5,
+        "latencyMs": 32481,
+        "costUsd": 0.0786538,
+        "tokens": {
+          "fresh": 899,
+          "written": 15369,
+          "read": 94918,
+          "output": 413
+        }
+      }
+    }
+  ],
+  "notRun": [],
+  "spentUsd": 1.1012176,
+  "budgetUsd": 3
+}
