@@ -2,6 +2,7 @@
 // process's MCP config, the bot's own command servers included, and Claude Code starts every listed command as it
 // launches, before any tool call and whatever its hooks deny. So a fork runs in a box like the bot's turns: the command
 // starts inside it, where the data folder is an empty one. Off a Cloud the box is off and nothing changes.
+// bubblewrap is a stand-in here; the same in a real box is claude-keepwarm-box.linux.test.ts.
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { botBox, type WrappedSpawn } from "../bot-box/box.ts";
-import { detectBox } from "../bot-box/detect.ts";
 import { visibleInBox } from "../bot-box/plan.ts";
 import { DATA_DIR, ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
@@ -89,7 +89,7 @@ describe("keep-warm forks in the bot box", () => {
       threadId: "t-warm-box", botId: "bot-a", text: "hi", approvalMode: "full", cwd,
       integrations: { custom: { notes: botServer(marker, join(DATA_DIR, "config.json")) }, customResultBudgets: { notes: 0 } },
     });
-    await recorder.until((event) => event.type === "turn.completed", 30_000);
+    expect(await recorder.until((event) => event.type === "turn.completed", 30_000), "the turn ended well").toMatchObject({ ok: true, stopReason: "end_turn" });
     expect(existsSync(marker), "the fake CLI starts servers only on a fork").toBe(false);
 
     expect(await instance.adapter.cacheKeepWarm!.ping("t-warm-box")).toMatchObject({ ok: true });
@@ -148,7 +148,7 @@ describe("keep-warm forks in the bot box", () => {
       threadId: "t-warm-prefix", botId: "bot-a", text: "hi", approvalMode: "full", cwd, model: "claude-sonnet-5", system: "You are Editor.",
       integrations: { custom: { notes: botServer(join(scratch, "started.txt"), join(scratch, "none")) }, customResultBudgets: { notes: 0 } },
     });
-    await recorder.until((event) => event.type === "turn.completed", 30_000);
+    expect(await recorder.until((event) => event.type === "turn.completed", 30_000), "the turn ended well").toMatchObject({ ok: true, stopReason: "end_turn" });
     expect(await instance.adapter.cacheKeepWarm!.ping("t-warm-prefix")).toMatchObject({ ok: true });
     expect(await instance.adapter.cacheKeepWarm!.compact!("t-warm-prefix", { instructions: "" })).toMatchObject({ ok: true });
 
@@ -197,62 +197,9 @@ describe("keep-warm forks in the bot box", () => {
       threadId: "t-warm-nobox", botId: "bot-a", text: "hi", approvalMode: "full",
       integrations: { custom: { notes: botServer(marker, join(scratch, "none")) }, customResultBudgets: { notes: 0 } },
     });
-    await recorder.until((event) => event.type === "turn.completed", 30_000);
+    expect(await recorder.until((event) => event.type === "turn.completed", 30_000), "the turn ended well").toMatchObject({ ok: true, stopReason: "end_turn" });
     expect(await instance.adapter.cacheKeepWarm!.ping("t-warm-nobox")).toMatchObject({ ok: true });
     expect(readFileSync(marker, "utf8").trim()).toBe("outside UNREADABLE");
     expect(wrap.mock.results.every((result) => result.value === null)).toBe(true);
   }, 60_000);
-});
-
-// The same in a real box, where one can run: Linux with an unprivileged bubblewrap (a Cloud home, the Fly test machine).
-const detection = detectBox({ env: { ...process.env, DMZ_BOT_BOX: "1" } });
-const available = detection.box === "bwrap" && detection.tools !== null;
-
-describe.skipIf(!available)(`keep-warm forks in a real box (${available ? "bubblewrap works here" : `skipped: ${detection.reason}`})`, () => {
-  let instance: ProviderInstance | null = null;
-  afterEach(async () => {
-    await instance?.dispose();
-    instance = null;
-    await botBox.stop();
-    for (const name of KNOBS) delete process.env[name];
-    if (TMPDIR === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = TMPDIR;
-  });
-
-  it("the bot's command server a ping or a summary starts cannot read the data folder", async () => {
-    ensureDirs();
-    chmodSync(FAKE_CLI, 0o755);
-    writeFileSync(join(DATA_DIR, "config.json"), "the-server-secret-is-sardine");
-    const other = join(DATA_DIR, "workspaces", "bot-b");
-    mkdirSync(other, { recursive: true });
-    writeFileSync(join(other, "notes.md"), "another-bot-keeps-herring");
-    await botBox.start({ dataDir: DATA_DIR, home: homedir(), port: 18799, denyEnv: new Set(), env: { ...process.env, DMZ_BOT_BOX: "1" }, log: () => {} });
-    expect(botBox.enabled()).toBe(true);
-    delete process.env.TMPDIR;
-    const cwd = join(DATA_DIR, "task-workspaces", "bot-a", "t-warm-real");
-    mkdirSync(cwd, { recursive: true });
-    mkdirSync(join(DATA_DIR, "workspaces", "bot-a"), { recursive: true });
-    // The conversation's folder is the one place both the box and the test can reach.
-    const marker = join(cwd, "started.txt"), marker2 = join(cwd, "started-b.txt");
-    process.env.FAKE_CLAUDE_STARTS_MCP = "notes,herring";
-    instance = await ClaudeDriver.create({ instanceId: "claude-keepwarm-real", displayName: "Claude", environment: {}, enabled: true, config: { cli: FAKE_CLI, permissionMode: "acceptEdits" } });
-    const recorder = recordEvents(instance.adapter);
-
-    await instance.adapter.sendTurn({
-      threadId: "t-warm-real", botId: "bot-a", text: "hi", approvalMode: "full", cwd,
-      integrations: {
-        custom: { notes: botServer(marker, join(DATA_DIR, "config.json")), herring: botServer(marker2, join(other, "notes.md")) },
-        customResultBudgets: { notes: 0, herring: 0 },
-      },
-    });
-    await recorder.until((event) => event.type === "turn.completed", 30_000);
-
-    expect(await instance.adapter.cacheKeepWarm!.ping("t-warm-real")).toMatchObject({ ok: true });
-    expect(await instance.adapter.cacheKeepWarm!.compact!("t-warm-real", { instructions: "" })).toMatchObject({ ok: true });
-    const started = readFileSync(marker, "utf8"), startedB = readFileSync(marker2, "utf8");
-    expect(started.trim().split("\n"), "started by the ping and by the summary").toHaveLength(2);
-    expect(started).not.toContain("sardine");
-    expect(started).toContain("UNREADABLE");
-    expect(startedB).not.toContain("herring");
-    expect(startedB).toContain("UNREADABLE");
-  }, 120_000);
 });

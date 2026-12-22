@@ -57,7 +57,9 @@ export function createTurnActors(records: TurnRecords) {
   const latest = new Map<string, TurnOrigin>();
   const keyOf = (threadId: string, generation: string) => `${threadId}\n${generation}`;
   /** Who asked for each ended turn, by the engine's own turn id: read after the next turn may have begun. */
-  const ended = new Map<string, string>();
+  const ended = new Map<string, { person: string; automation: boolean }>();
+  const beganByAutomation = (origin: TurnOrigin | undefined): boolean =>
+    origin?.kind === "handoff" ? beganByAutomation(origin.from) : origin?.kind === "author";
   const handedOn = (person: string | undefined): TurnOrigin =>
     person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
 
@@ -105,12 +107,17 @@ export function createTurnActors(records: TurnRecords) {
     turnEnded(threadId: string, generation: string, turnId: string): void {
       const origin = turns.get(keyOf(threadId, generation)), person = origin && actorOf(origin);
       if (!person) return;
-      ended.set(keyOf(threadId, turnId), person);
+      ended.set(keyOf(threadId, turnId), { person, automation: beganByAutomation(origin) });
       if (ended.size > MAX_TURNS) ended.delete(ended.keys().next().value!);
     },
     /** Exactly that turn's asker, or nobody: never a later turn's. */
     endedTurnActor: (threadId: string, turnId: string | undefined): string | null =>
-      (turnId ? ended.get(keyOf(threadId, turnId)) : undefined) ?? null,
+      (turnId ? ended.get(keyOf(threadId, turnId))?.person : undefined) ?? null,
+    /** The same, only when that person asked for it: an automation's turn acts for its author, who asked for nothing. */
+    endedRequester(threadId: string, turnId: string | undefined): string | null {
+      const turn = turnId ? ended.get(keyOf(threadId, turnId)) : undefined;
+      return turn && !turn.automation ? turn.person : null;
+    },
     /** Whom this conversation's latest turn acted for; after a restart, whoever wrote its latest line of a person. */
     lastActorOf(threadId: string): string | null {
       return actorOf(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
@@ -118,11 +125,7 @@ export function createTurnActors(records: TurnRecords) {
     /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
     workActorOf: (workId: string): string | null => actorOf(chainOrigin(workId)),
     /** A turn a routine, webhook or app event began, however many hand-offs later. */
-    byAutomation(threadId: string, generation: string): boolean {
-      let origin = turns.get(keyOf(threadId, generation));
-      while (origin?.kind === "handoff") origin = origin.from;
-      return origin?.kind === "author";
-    },
+    byAutomation: (threadId: string, generation: string): boolean => beganByAutomation(turns.get(keyOf(threadId, generation))),
     turnActorOf(threadId: string, generation: string): string | null {
       const origin = turns.get(keyOf(threadId, generation));
       return origin ? actorOf(origin) : null;

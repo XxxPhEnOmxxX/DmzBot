@@ -237,7 +237,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
       for (const open of streams.splice(0)) open.close();
       await waitForExit(child, { signal: "SIGTERM" });
       change?.(dataDir);
-      // Asked here: a second boot on a taken port stays up and says nothing, so the child could not tell us.
+      // Asked here, so a taken port fails by name at once, not after a whole start-up.
       if (!await isFree(port)) throw new Error(`port ${port} was taken by another process before the restart`);
       child = launch();
       await answering(0);

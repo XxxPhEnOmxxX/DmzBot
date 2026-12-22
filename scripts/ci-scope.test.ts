@@ -1265,4 +1265,17 @@ describe("the real-box job", () => {
       expect(existsSync(join(ROOT, file)), file).toBe(true);
     }
   });
+
+  it("runs every test that skips itself where this machine has no real box", () => {
+    // Such a test asks detectBox about the machine it runs on; one that hands it a `probe` decides the answer itself and
+    // runs in every shard. Left out of the job, it skips in the shards too and never runs in the CI.
+    const asksTheMachine = (file: string) => {
+      const source = readFileSync(join(ROOT, file), "utf8");
+      return /\bdetectBox\(/.test(source) && !/\bprobe: \(\) =>/.test(source);
+    };
+    const suites = codeFiles(join(ROOT, "server")).map((file) => relative(ROOT, file).split("\\").join("/"))
+      .filter((file) => file.endsWith(".test.ts") && asksTheMachine(file));
+    expect(suites).toContain("server/bot-box/self-check.linux.test.ts");
+    expect(suites.filter((file) => !JOB_TESTS["bot-box"].includes(file)), "add each to JOB_TESTS[\"bot-box\"] and to BOX_SUITES in ci.yml").toEqual([]);
+  });
 });
