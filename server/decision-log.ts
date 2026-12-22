@@ -105,6 +105,9 @@ export function withDecisionActor<T>(actor: DecisionActor, work: () => T, via?: 
   return actorScope.run(via ? { actor, via } : { actor }, work);
 }
 
+/** The person whose click is being carried out, as withDecisionActor set it. */
+export const currentDecisionActor = (): DecisionActor | undefined => actorScope.getStore()?.actor;
+
 export function decisionFileFor(dataDir: string, at: Date): string {
   return join(dataDir, DIR, `${monthKey(at)}.ndjson`);
 }
