@@ -171,6 +171,7 @@ export type DataScope = "member" | `room:${string}` | "managers" | "none";
 export interface DataSheet {
   version: 1;
   botId: string;
+  scope: DataScope;
   cards: DataCard[];
   sources: DataSource[];
   updatedAt: string;
@@ -181,6 +182,7 @@ export interface DataSheet {
 export interface DataBroadcast {
   kind: "data";
   botId: string;
+  scope: DataScope;
   sheet: DataSheet;
 }
 

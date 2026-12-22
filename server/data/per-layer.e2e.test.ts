@@ -1,0 +1,110 @@
+// A bot's tables and Data sheet are its conversation's audience's (ADR 0011, item 2.8), proven through the real server.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
+
+const KEY = "data-per-layer";
+const OF_A = "value-of-person-a", OF_ROOM = "value-of-the-room";
+type Any = Record<string, any>;
+type Tool = (name: string, args: Any) => Promise<Any>;
+
+let server: IdentityServer;
+let personA: string, personB: string, manager: string;
+let bot: Any, room: Any, threadA: string, threadA2: string, threadB: string;
+let toolA: Tool, toolA2: Tool, toolB: Tool, toolRoom: Tool;
+const live: Record<string, EventStreamReader> = {};
+
+const open = async (cookie: string, title: string) => {
+  const made = await server.answer("POST", `/api/bots/${bot.id}/tasks`, cookie, {}, { title });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  return (made.body as Any).task.threadId as string;
+};
+const turnOf = async (cookie: string, threadId: string): Promise<Tool> => {
+  const { status, body } = await server.answer("POST", "/api/testing/internal-capability", cookie, { "x-dmzbot-test-capability": KEY }, { botId: bot.id, threadId, kind: "data" });
+  expect(status, JSON.stringify(body)).toBe(201);
+  return async (name, args) => {
+    const got = await server.answer("POST", "/api/internal/data/mcp", undefined, { authorization: `Bearer ${(body as Any).token}` }, { method: "tools/call", params: { name, arguments: args } });
+    expect(got.status, JSON.stringify(got.body)).toBe(200);
+    return (got.body as Any).result;
+  };
+};
+const works = async (answered: Promise<Any>) => {
+  const got = await answered;
+  expect(got.isError, JSON.stringify(got).slice(0, 400)).not.toBe(true);
+  return got;
+};
+const titlesOn = (stream: EventStreamReader) => stream.events.filter((one) => one.event === "data").flatMap((one) => (one.data.sheet as Any).cards.map((card: Any) => card.title as string));
+
+beforeAll(async () => {
+  server = await startIdentityServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: KEY });
+  const owner = server.ownerCookie();
+  personA = server.cookieFor([]);
+  personB = server.cookieFor([]);
+  manager = server.cookieFor(["bots.manage", "server.manage"]);
+  bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Helper", visibility: "everyone" })).body as Any).bot;
+  const other = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Second", visibility: "everyone" })).body as Any).bot;
+  const made = await server.answer("POST", "/api/groups", owner, {}, { name: "Shared room", memberIds: [bot.id, other.id] });
+  expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+  room = (made.body as Any).group;
+  for (const [name, cookie] of Object.entries({ owner, personA, personB, manager })) {
+    live[name] = server.stream(cookie);
+    await live[name]!.waitFor((one) => one.event === "hello");
+  }
+  threadA = await open(personA, "Conversation A");
+  threadA2 = await open(personA, "Conversation A, again");
+  threadB = await open(personB, "Conversation B");
+  toolA = await turnOf(personA, threadA);
+  toolA2 = await turnOf(personA, threadA2);
+  toolB = await turnOf(personB, threadB);
+  toolRoom = await turnOf(owner, room.threadId);
+  await works(toolA("data_sql", { sql: `CREATE TABLE of_a AS SELECT '${OF_A}' AS v` }));
+  await works(toolA("data_show", { kind: "table", title: "Sheet of A", sql: "SELECT * FROM of_a" }));
+  await works(toolRoom("data_sql", { sql: `CREATE TABLE of_room AS SELECT '${OF_ROOM}' AS v` }));
+  await works(toolRoom("data_show", { kind: "table", title: "Sheet of the room", sql: "SELECT * FROM of_room" }));
+}, 120_000);
+afterAll(async () => { await server?.stop(); });
+
+describe("the event stream", () => {
+  const sees = { owner: ["Sheet of the room"], personA: ["Sheet of A", "Sheet of the room"], personB: ["Sheet of the room"], manager: ["Sheet of the room"] };
+
+  it("brings a sheet only to its audience, live", async () => {
+    for (const [name, titles] of Object.entries(sees)) {
+      await live[name]!.waitFor((one) => one.event === "data" && JSON.stringify(one.data).includes("Sheet of the room"));
+      expect([...new Set(titlesOn(live[name]!))].sort(), name).toEqual(titles);
+    }
+  });
+
+  it("brings it only to its audience when a stream resumes", async () => {
+    for (const [name, cookie] of Object.entries({ personA, personB, manager })) {
+      const cursor = String((live[name]!.events.find((one) => one.event === "hello")!.data as Any).cursor);
+      const resumed = server.stream(cookie, `?since=${encodeURIComponent(cursor)}`);
+      expect((await resumed.waitFor((one) => one.event === "hello")).data.resumed, name).toBe(true);
+      await resumed.waitFor((one) => one.event === "data" && JSON.stringify(one.data).includes("Sheet of the room"));
+      expect([...new Set(titlesOn(resumed))].sort(), name).toEqual(sees[name as keyof typeof sees]);
+      resumed.close();
+    }
+  });
+
+  it("names the bot and the scope, never whose layer it is", () => {
+    const frames = live.personA!.events.filter((one) => one.event === "data");
+    expect(new Set(frames.map((one) => `${one.data.botId} ${one.data.scope} ${(one.data.sheet as Any).scope}`))).toEqual(new Set([`${bot.id} member member`, `${bot.id} room:${room.id} room:${room.id}`]));
+    expect(JSON.stringify(frames)).not.toMatch(/audience|--member-|p_[\w-]{22}/);
+  });
+});
+
+describe("a turn", () => {
+  it("reads its conversation's tables, one set for all of a person's conversations with the bot", async () => {
+    expect(JSON.stringify(await works(toolA2("data_sql", { sql: "SELECT * FROM of_a" })))).toContain(OF_A);
+    expect(JSON.stringify(await works(toolRoom("data_sql", { sql: "SELECT * FROM of_room" })))).toContain(OF_ROOM);
+  });
+
+  it("reaches no other person's and no room's", async () => {
+    for (const [tool, table] of [[toolB, "of_a"], [toolRoom, "of_a"], [toolB, "of_room"], [toolA, "of_room"]] as const) {
+      const got = await tool("data_sql", { sql: `SELECT * FROM ${table}` });
+      expect(got.isError, JSON.stringify(got)).toBe(true);
+      expect(got.structuredContent.code).toBe("table_not_found");
+    }
+    const described = JSON.stringify(await toolB("data_describe", {}));
+    for (const text of ["of_a", "of_room", "Sheet of"]) expect(described).not.toContain(text);
+  });
+});

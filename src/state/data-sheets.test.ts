@@ -25,7 +25,7 @@ const bot: BotAnnouncement = {
 };
 const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body)));
 const sheet = (cardIds: string[]): DataSheet => ({
-  version: 1, botId: "bot", updatedAt: "2026-10-09T10:00:00.000Z", sources: [],
+  version: 1, scope: "member", botId: "bot", updatedAt: "2026-10-09T10:00:00.000Z", sources: [],
   cards: cardIds.map((id) => ({ id, kind: "table", title: id, status: "ready", by: "bot", createdAt: "2026-10-09T10:00:00.000Z", updatedAt: "2026-10-09T10:00:00.000Z" })),
 });
 const requests: Array<{ path: string; method: string; body: unknown }> = [];
@@ -115,9 +115,9 @@ describe("data sheets in the store", () => {
   });
 
   it("are replaced whole by a data frame", async () => {
-    await send({ kind: "data", botId: "bot", sheet: sheet(["a", "b"]) });
+    await send({ kind: "data", scope: "member", botId: "bot", sheet: sheet(["a", "b"]) });
     expect(seen.dataSheets.bot?.cards.map((card) => card.id)).toEqual(["a", "b"]);
-    await send({ kind: "data", botId: "bot", sheet: sheet(["b"]) });
+    await send({ kind: "data", scope: "member", botId: "bot", sheet: sheet(["b"]) });
     expect(seen.dataSheets.bot?.cards.map((card) => card.id)).toEqual(["b"]);
     expect(seen.dataSheets.bot?.botId).toBe("bot");
   });

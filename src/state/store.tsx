@@ -1717,7 +1717,7 @@ export function dataSheetFromResponse(body: unknown, botId: string): DataSheet {
     const sheet = candidate as DataSheet;
     return { ...sheet, botId: sheet.botId || botId, sources: Array.isArray(sheet.sources) ? sheet.sources : [] };
   }
-  return { version: 1, botId, cards: [], sources: [], updatedAt: new Date(0).toISOString() };
+  return { version: 1, scope: "member", botId, cards: [], sources: [], updatedAt: new Date(0).toISOString() };
 }
 
 export const initialState: AppState = {

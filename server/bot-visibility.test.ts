@@ -592,6 +592,19 @@ describe("a Team Cloud's audiences", () => {
     expect([ben.hides("t-pub-2"), ben.hides("t-gone")], "one no bot has any more is nobody's").toEqual([false, true]);
   });
 
+  it("what belongs to an audience reaches its person or whoever sees the room, and only while they read the bot", () => {
+    const set = (viewer: Viewer, person: string | null) => new VisibleSet(bots, openGroups, viewer, undefined, { of: audienceOf, person });
+    const ada = set({ ...ADA, person: ADA_KEY } as Viewer, ADA_KEY), ben = set({ ...BOB, person: BEN_KEY } as Viewer, BEN_KEY);
+    const benManages = set({ ...BOB, person: BEN_KEY, manages: true } as Viewer, BEN_KEY), admin = set(BEN_ADMIN, BEN_KEY);
+    const adas = `member:${ADA_KEY}` as const, bens = `member:${BEN_KEY}` as const, lost = `member:${BOT_MANAGERS_KEY}` as const, nobody = "member:nobody" as const;
+    expect([ada, ben, benManages, admin].map((one) => one.seesAudience("pub", adas))).toEqual([true, false, false, false]);
+    expect([ada, ben].map((one) => one.seesAudience("pub", "room:room-pub"))).toEqual([true, true]);
+    expect(ada.seesAudience("pub", "room:room-gone")).toBe(false);
+    expect([ada, ben, benManages, admin].map((one) => one.seesAudience("pub", lost))).toEqual([false, false, true, false]);
+    expect([ada, ben, benManages, admin].map((one) => one.seesAudience("pub", nobody))).toEqual([false, false, false, false]);
+    expect([ben.seesAudience("hr", bens), benManages.seesAudience("hr", bens), benManages.seesAudience("hr", lost)], "HR is not shared with Ben").toEqual([false, false, false]);
+  });
+
   it("a bot's reorder is no bot's route", () => {
     expect(pathSubject("/api/bots/order")).toBeNull();
     expect(pathSubject("/api/bots/order-1/tasks")).toEqual({ kind: "bot", id: "order-1" });

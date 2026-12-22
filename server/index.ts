@@ -96,7 +96,7 @@ import { DATA_INTERNAL_MCP_PATH, dataRpc, dataToolsList, isDataToolsList } from 
 import { removeRetiredAppFiles } from "./retired-apps.ts"; import { createEmailRoutes } from "./routes/email.ts"; import { createPersonEmail } from "./email/people.ts"; import { cardMailbox } from "./email/cards.ts"; import { createEmailHost, EMAIL_INTERNAL_MCP_PATH } from "./email/host.ts"; import { createEmailService } from "./email/service.ts"; import { createPostizRoutes } from "./routes/postiz.ts"; import { createPostiz } from "./postiz/service.ts"; import { createInternalAddressHost } from "./host/internal-addresses.ts";
 import { createCloudRoutineAuthors } from "./cloud-lending.ts";
 import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts";
-import { DataSheetRegistry } from "./data/sheet.ts";
+import { DataSheetRegistry } from "./data/sheet.ts"; import { createDataLayer } from "./data/layer.ts";
 import { DataFailure } from "./data/types.ts";
 import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./team-computers.ts";
 import { isEffortLevel, offeredEffortLevels, type CardAnswerer, type SignedInSessionResponse, type ResolvedSender, type ServerFrame, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
@@ -1939,11 +1939,11 @@ const {
   browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, closeBrowser, browserEngineSwitched, eraseDeletedBrowser, engineSummary, browserSessionsOf, signedInSitesTarget, uploadPaths, browserOwners, closeCapBrowsers, browserPageUrl, browserFrame,
 } = createBrowserHost({ ...(agentNetwork ? { agentNetwork: agentNetwork.browser } : {}), cfg, language: appLanguage, store: () => store, turnResources, activeInternalGenerationByThread, mintInternalCapability, PORT, engineMemory, audienceOf: teamHost.browserAudience, browserBox: (fd: number, ro: readonly string[]) => botBox.browserBox(fd, ro) });
 
-const dataSheets = new DataSheetRegistry({
-  broadcast: (frame) => broadcast({ ...frame }),
-  dropResult: async (botId, name) => {
+const dataLayers = createDataLayer({ audienceOf: teamHost.audienceOf, nobody: CLOUD_NOBODY_KEY }), dataSheets = new DataSheetRegistry({
+  broadcast: (frame, audience) => broadcast({ ...frame }, { audience }),
+  dropResult: async (layerId, name) => {
     if (dataEngine.unavailable() !== null) return;
-    await (await dataEngine.forBot(botId)).dropResult(name);
+    await (await dataEngine.forBot(layerId)).dropResult(name);
   },
 });
 function dataExportRoots(bot: { id: string; cwd?: string }): string[] {
@@ -3722,8 +3722,8 @@ const cursorSeq = (raw: string | string[] | undefined) => streamCursorSeq(STREAM
 
 const numberedJson = (payload: Record<string, unknown>, seq: number) => JSON.stringify({ ...payload, seq });
 
-/** A frame with a `permission` reaches only the streams of people who hold it, live and on replay; a `person`'s frames reach only their streams. */
-function broadcast(payload: Record<string, unknown>, options: { permission?: Permission; person?: string; frames?: BotFrameForm } = {}) {
+/** A frame with a `permission` reaches only the streams of people who hold it, live and on replay; a `person`'s or an `audience`'s frames reach only theirs. */
+function broadcast(payload: Record<string, unknown>, options: { permission?: Permission; person?: string; audience?: ReplayFrame["audience"]; frames?: BotFrameForm } = {}) {
   // Close stale email streams before any further workspace data is delivered.
   sessions.recheckMembership();
   const seq = ++lastSeq;
@@ -3732,7 +3732,7 @@ function broadcast(payload: Record<string, unknown>, options: { permission?: Per
   // Members get config as configured-or-not and every bot without its server alias.
   const clientPayload = options.permission ? null : kind === "config" ? configForAccess(payload as ReturnType<typeof configStatus>, false) : memberFramePayload(payload);
   const clientJson = clientPayload === null ? null : clientPayload === payload ? json : numberedJson(clientPayload, seq);
-  const event = { seq, kind, json, clientJson, payload, person: options.person, frames: options.frames, permission: options.permission };
+  const event = { seq, kind, json, clientJson, payload, person: options.person, audience: options.audience, frames: options.frames, permission: options.permission };
   replayBuffer.push(event);
   const ownGroups: OwnGroupFrames | undefined = kind === "group" && sseClients.size > 1 ? new Map() : undefined;
   const projected = ownGroups && new Map<Record<string, unknown>, string>();
@@ -3747,7 +3747,7 @@ function streamJson(client: SseClient, event: ReplayFrame, ownGroups?: OwnGroupF
   const { kind, seq, payload } = event;
   if (event.permission && !client.may(event.permission)) return null;
   const base = takesWholeFrame(client, kind, event.permission) ? event.json : event.clientJson;
-  if (base === null || !payload || !wants(client, kind, event.frames) || !teamOwners.reaches(client.ask, payload) || !streamFor(client, event.person)) return null;
+  if (base === null || !payload || !wants(client, kind, event.frames) || !teamOwners.reaches(client.ask, payload) || !streamFor(client, event.person) || (event.audience && !visibleTo(client.viewer).seesAudience(String(payload.botId), event.audience))) return null;
   const ownConfig = (kind === "config") && event.clientJson !== null;
   const selected = ownConfig ? configForAccess(payload as ReturnType<typeof configStatus>, client.may, client.person) : memberPayload(client, payload, ownGroups);
   if (!selected) return null;
@@ -10557,7 +10557,7 @@ const liveCalls = new LiveCallController({
 });
 sessions.onSessionRevoked((sessionId) => liveCalls.sessionRevoked(sessionId));
 ROUTES.push(createDataRoutes({
-  bot: (id) => store.bot(id),
+  bot: (id) => store.bot(id), layer: (bot) => dataLayers.of(bot.id, store.bot(bot.id)!.threadId),
   engine: dataEngine,
   sheets: dataSheets,
   compileChart, validateVegaLite, renderer: chartRenderer,
@@ -11002,23 +11002,23 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           assertActive: requireActiveInternalCapability, recovery: boatRecovery, disk: cloudComputerDisk, settled: (answered) => runComputers.callSettled(internalCapability.botId, internalCapability.threadId, answered), reclaim: (replaced, until, signal) => reclaimAutoVm(autoVmClaims, internalCapability, replaced, until, signal), waiting: () => broadcast({ kind: "computer", botId: internalCapability.botId, state: "waking", place: "cloud" }),
         })) });
       }
-      // DuckDB runs here on the bot's own database; the agent process holds only the turn's capability.
+      // DuckDB runs here on the database of the conversation's layer; the agent process holds only the turn's capability.
       if (method === "POST" && path === DATA_INTERNAL_MCP_PATH) {
         const body = await readInternalBody();
         if (isDataToolsList(body) && dataEngine.installed()) { requireActiveInternalCapability(); return json(res, 200, { result: dataToolsList() }); } const unavailable = dataEngine.unavailable();
         if (unavailable !== null) return json(res, 503, { error: `Data tools are unavailable: ${unavailable}` });
         const abort = new AbortController();
         res.once("close", () => { if (!res.writableEnded) abort.abort(); });
-        let database;
+        let database; const dataLayer = dataLayers.of(internalSender.id, internalCapability.threadId);
         try {
-          database = await dataEngine.forBot(internalSender.id);
+          database = await dataEngine.forBot(dataLayer.id);
         } catch (error) {
           if (error instanceof DataFailure) return json(res, 503, { error: error.message });
           throw error;
         }
         requireActiveInternalCapability();
         return json(res, 200, { result: await dataRpc(body, {
-          database, sheet: dataSheets.for(internalSender.id), cwd: messageFileRootsForThread(internalSender.id, internalCapability.threadId)[0], files: dataFiles(turnFile(internalCapability, internalSender.id, "")),
+          database, sheet: dataSheets.for(internalSender.id, dataLayer), cwd: messageFileRootsForThread(internalSender.id, internalCapability.threadId)[0], files: dataFiles(turnFile(internalCapability, internalSender.id, "")),
           compileChart, validateVegaLite, renderer: chartRenderer,
           exportRoots: () => dataExportRoots(internalSender),
           signal: abort.signal, assertActive: requireActiveInternalCapability,

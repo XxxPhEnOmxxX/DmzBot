@@ -34,7 +34,7 @@ const card = (id: string, extra: Partial<DataCard>): DataCard => ({
   id, kind: "table", title: id, status: "ready", by: "bot", createdAt: now, updatedAt: now, sql: `select * from ${id}`, result: `q_${id}`,
   columns: [{ name: "n", type: "BIGINT" }], rowCount: 3, ...extra,
 });
-const sheet = (cards: DataCard[], sources: DataSheet["sources"] = []): DataSheet => ({ version: 1, botId: bot.id, cards, sources, updatedAt: now });
+const sheet = (cards: DataCard[], sources: DataSheet["sources"] = []): DataSheet => ({ version: 1, scope: "member", botId: bot.id, cards, sources, updatedAt: now });
 const page: DataPage = { columns: [{ name: "n", type: "BIGINT" }], rows: [["1"], ["2"], ["3"]], rowCount: 3, offset: 0 };
 
 let host: HTMLDivElement;

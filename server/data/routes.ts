@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { DATA_LIMITS, type DataError, type DataErrorCode } from "../../shared/data-surface.ts";
 import { PASS, type RouteContext, type RouteHandler } from "../routes/table.ts";
+import type { DataLayer } from "./layer.ts";
 import type { DataSheetRegistry } from "./sheet.ts";
 import { cancelCardRun, exportData, renderCard, resultRelation, showCard, toDataError, type DataContext } from "./tools.ts";
 import { DataFailure, type ChartCompiler, type ChartRenderer, type DataEngine, type VegaLiteValidator } from "./types.ts";
@@ -12,6 +13,7 @@ export interface DataRouteDeps {
   bot(id: string): { id: string; cwd?: string } | null | undefined;
   engine: Pick<DataEngine, "unavailable" | "forBot">;
   sheets: Pick<DataSheetRegistry, "for">;
+  layer(bot: { id: string }): DataLayer;
   compileChart: ChartCompiler;
   validateVegaLite: VegaLiteValidator;
   renderer: ChartRenderer;
@@ -109,8 +111,9 @@ export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
     const [head, second, third] = rest.split("/");
     const abort = new AbortController();
     res.once("close", () => { if (!res.writableEnded) abort.abort(); });
-    const database = await deps.engine.forBot(bot.id);
-    const sheet = deps.sheets.for(bot.id);
+    const layer = deps.layer(bot);
+    const database = await deps.engine.forBot(layer.id);
+    const sheet = deps.sheets.for(bot.id, layer);
     const context: DataContext = {
       database, sheet, compileChart: deps.compileChart, validateVegaLite: deps.validateVegaLite, renderer: deps.renderer,
       exportRoots: () => deps.exportRoots(bot), signal: abort.signal, connection: "panel", by: "person",

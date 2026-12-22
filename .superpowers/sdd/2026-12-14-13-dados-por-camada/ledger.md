@@ -19,3 +19,16 @@ Nenhuma tarefa deixou de valer.
 | 4 | O texto do `data_load` já não oferece Downloads. Resta o do `data_export`, que muda na Tarefa 7, junto com o comportamento. |
 | 7 | A carga recebe `dataFiles(turnFile(…))`. `server/data/folders.ts` entrega as pastas sem a comum do bot, só para os dados: `attach_file` continua como está. O teste da 22-03 que carrega da pasta do bot passa a cobrar a recusa. |
 | 8 | A medição inclui a trava e a pasta de passagem, que a de 22/12 não tinha. |
+
+## Tarefas
+
+| Tarefa | Teste que falhou primeiro |
+| --- | --- |
+| 1 | só documento |
+| 2 | `server/data/layer.test.ts`: módulo ausente. O caso da trava por camada nasce verde; sem a chamada a `lockBotInstance` ele falha |
+| 3 | `bot-visibility.test.ts` (`seesAudience` ausente), `sheet.test.ts` (as folhas de duas camadas eram a mesma) e `per-layer.e2e.test.ts` (a folha da pessoa A chegava aos streams da pessoa B, do dono e de quem gerencia bots, ao vivo e na retomada) |
+
+## Decisões de execução
+
+- **Rota interna e `dropResult` na Tarefa 3**, e não na 4: a folha e o banco de um turno têm de mudar de camada juntos, porque o cartão aponta para um resultado do banco.
+- **Entre as Tarefas 3 e 5**, as rotas da aba usam a camada da conversa principal do bot. É provisório: a Tarefa 5 põe a conversa do pedido.

@@ -36,7 +36,7 @@ async function serve(overrides: Partial<DataRouteDeps> = {}) {
   const routes = [createDataRoutes({
     bot: (id) => (id === "bot-1" ? { id, cwd: join(dir, "work") } : undefined),
     engine: { unavailable: () => null, forBot: async () => database },
-    sheets,
+    sheets, layer: (bot) => ({ id: bot.id, audience: "member:a", scope: "member" }),
     compileChart: (spec, _columns, from) => ({ sql: `SELECT ${spec.x} AS x, count(*) AS y FROM ${from} GROUP BY ALL`, vegaLite: { mark: spec.type }, reduction: { method: "group" } }),
     validateVegaLite: async (spec) => spec as Record<string, unknown>,
     renderer: { svg: async (_s, rows) => `<svg>${rows.length}</svg>`, png: async (_s, rows, _c, options) => Buffer.from(`png ${rows.length} ${options.theme} ${options.width ?? "-"} ${options.scale ?? "-"}`) },
@@ -123,7 +123,7 @@ describe("the Data routes", () => {
     const chart = await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT * FROM orders", chart: { type: "bar", x: "id" }, cardId: "c_1" });
     expect(chart.status).toBe(200);
     expect(chart.body.card).toMatchObject({ id: "c_1", kind: "chart", vegaLite: { mark: "bar" }, title: "Ids" });
-    expect(sheets.for("bot-1").cards()).toHaveLength(1);
+    expect(sheets.for("bot-1", { id: "bot-1", audience: "member:a", scope: "member" }).cards()).toHaveLength(1);
 
     const patched = await call("PATCH", "/api/bots/bot-1/data/cards/c_1", { title: "Orders by id", pinned: true });
     expect(patched.body.card).toMatchObject({ title: "Orders by id", pinned: true });
@@ -184,7 +184,7 @@ describe("the Data routes", () => {
 
   it("marks an orphan running card cancelled without interrupting another card's query", async () => {
     const { call, database, sheets } = await serve();
-    const sheet = sheets.for("bot-1");
+    const sheet = sheets.for("bot-1", { id: "bot-1", audience: "member:a", scope: "member" });
     const running = await sheet.addCard({ kind: "table", title: "Slow", sql: "SELECT 1", by: "person" });
     const cancelled = await call("POST", "/api/bots/bot-1/data/cancel", { cardId: running.id });
     expect(cancelled.status).toBe(200);
@@ -204,9 +204,9 @@ describe("the Data routes", () => {
       expect(edited.status).toBe(200);
       expect(edited.body.card).toMatchObject({ id, kind: "chart", status: "ready", ...spec });
       expect(frames.length - before).toBe(1);
-      const good = sheets.for("bot-1").card(id);
+      const good = sheets.for("bot-1", { id: "bot-1", audience: "member:a", scope: "member" }).card(id);
       expect((await call("POST", "/api/bots/bot-1/data/run", { cardId: id, sql: "", live: true })).status).toBe(400);
-      expect(sheets.for("bot-1").card(id)).toBe(good);
+      expect(sheets.for("bot-1", { id: "bot-1", audience: "member:a", scope: "member" }).card(id)).toBe(good);
       expect(frames.length - before).toBe(1);
     }
     expect((await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT 1", live: true })).status).toBe(400);
@@ -234,7 +234,7 @@ describe("the Data routes", () => {
       expect(latest.status).toBe(200);
       expect((await older).body.error.code).toBe("cancelled");
       expect((await call("POST", "/api/bots/bot-1/data/page", { cardId: "c_1", offset: 0, limit: 10 })).body.rows).toEqual([[9]]);
-      const good = sheets.for("bot-1").card("c_1");
+      const good = sheets.for("bot-1", { id: "bot-1", audience: "member:a", scope: "member" }).card("c_1");
 
       started = deferred();
       const abort = new AbortController();
@@ -247,7 +247,7 @@ describe("the Data routes", () => {
       expect(await disconnected).toBeInstanceOf(Error);
       // The queued health query can finish only after the abandoned native query is interrupted.
       await database.run("SELECT 1", { connection: "panel", timeoutMs: 1_000 });
-      expect(sheets.for("bot-1").card("c_1")).toBe(good);
+      expect(sheets.for("bot-1", { id: "bot-1", audience: "member:a", scope: "member" }).card("c_1")).toBe(good);
       await expect.poll(async () => (await database.run("SELECT table_name FROM information_schema.tables WHERE table_schema = 'dmz_results'", { connection: "bot" })).rows).toEqual([[good!.result]]);
     } finally {
       await engine.closeAll();
