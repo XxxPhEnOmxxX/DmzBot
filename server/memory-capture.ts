@@ -1,6 +1,7 @@
 // With Learn from group chats on, a member bot's room turns are read too: the person's
 // lines as the person's, other people's and other bots' under narrower
 // rules (the background review Hermes Agent runs in group threads, MIT).
+import { baseBotId } from "./audience.ts";
 import { factIdentity, foldForMatch, isMemoryDate, notebookIdentities } from "./memory-entries.ts";
 
 export type CandidateKind = "preference" | "fact" | "decision" | "outcome";
@@ -334,9 +335,10 @@ export class CaptureBuffer {
     }
   }
 
+  /** The bot's own chats and its layers'. */
   dropBot(botId: string): void {
     for (const [key, entry] of Array.from(this.pending.entries())) {
-      if (entry.botId !== botId) continue;
+      if (baseBotId(entry.botId) !== botId) continue;
       if (entry.timer) clearTimeout(entry.timer);
       this.pending.delete(key);
     }

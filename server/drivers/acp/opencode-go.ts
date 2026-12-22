@@ -1,11 +1,12 @@
 // OpenCode over ACP; Zen, Go, OpenRouter and local providers are models it discovers, not separate drivers.
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
+import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
 import { ATTACHMENTS_DIR } from "../../attachments.ts";
 import { DATA_DIR, OPENCODE_PROVIDER_ENV } from "../../config.ts";
 import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
+import { engineHomes } from "../../engine-homes/engine-homes.ts";
 import { applyStandaloneSpawnEnv } from "../../engine-install.ts";
 import { OPENCODE_STANDALONE } from "./opencode-release.ts";
 import { openCodeBackgroundWork } from "./opencode-background.ts";
@@ -23,6 +24,7 @@ import {
   type OpenCodeModelSources,
   type OpenCodeRefreshSchedule,
 } from "./opencode-model-refresh.ts";
+import { carriedOpenCodeRules, neverLooser, openCodeConfigSources, opencodeConfigDir, parseJsonc, warnUnreadableOpenCodeRules } from "./opencode-permission-rules.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
 import { unconfirmedModelCatalog } from "../../startup-model-catalog.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
@@ -387,11 +389,6 @@ function withholdProviderKeysWhenManaged(
   }
 }
 
-function opencodeConfigDir(env: Record<string, string | undefined>): string {
-  const home = env.HOME || env.USERPROFILE || homedir();
-  return join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode");
-}
-
 /** Upsert an openai-compatible provider so OpenCode can select host/model. */
 export function ensureOpenCodeInjectModel(
   modelId: string,
@@ -539,43 +536,6 @@ export function openCodeOwnedDirectories(botId?: string, cwd?: string): string[]
   return cwd ? directories.filter((directory) => !withinFolder(cwd, directory)) : directories;
 }
 
-/** JSON with comments and trailing commas, as OpenCode reads its config. */
-function parseJsonc(text: string): unknown {
-  let plain = "";
-  let inString = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index]!;
-    if (inString) {
-      plain += character;
-      if (character === "\\") plain += text[++index] ?? "";
-      else if (character === '"') inString = false;
-    } else if (character === '"') {
-      inString = true;
-      plain += character;
-    } else if (character === "/" && text[index + 1] === "/") {
-      while (index < text.length && text[index] !== "\n") index += 1;
-      plain += "\n";
-    } else if (character === "/" && text[index + 1] === "*") {
-      index += 2;
-      while (index < text.length && !(text[index] === "*" && text[index + 1] === "/")) index += 1;
-      index += 1;
-    } else plain += character;
-  }
-  try {
-    return JSON.parse(plain.replace(/,(\s*[}\]])/gu, "$1"));
-  } catch {
-    return undefined;
-  }
-}
-
-function readText(path: string): string | undefined {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return undefined;
-  }
-}
-
 /** The person's own folder rule when it is a single action. OPENCODE_PERMISSION merges over the config
  * and an object replaces a string, so a "deny" would otherwise become the default "ask". Sources in
  * OpenCode's order: global config, OPENCODE_CONFIG, project files root down, .opencode, OPENCODE_CONFIG_CONTENT. */
@@ -585,40 +545,17 @@ export function configuredOpenCodeFolderAction(
   projectConfig: boolean,
 ): string | undefined {
   let rule: unknown;
-  const apply = (raw: string | undefined) => {
-    if (!raw) return;
-    const config = parseJsonc(raw) as { permission?: unknown } | undefined;
+  for (const source of openCodeConfigSources(env, cwd, projectConfig)) {
+    if (source.from === "managed") continue;
+    const config = parseJsonc(source.text) as { permission?: unknown } | undefined;
     const permission = config && typeof config === "object" ? config.permission : undefined;
-    if (!permission || typeof permission !== "object" || Array.isArray(permission)) return;
+    if (!permission || typeof permission !== "object" || Array.isArray(permission)) continue;
     const value = (permission as Record<string, unknown>).external_directory;
     if (typeof value === "string") rule = value;
     else if (value && typeof value === "object" && !Array.isArray(value)) {
       rule = rule && typeof rule === "object" ? { ...rule as object, ...value } : value;
     }
-  };
-  const global = opencodeConfigDir(env);
-  for (const name of ["config.json", "opencode.json", "opencode.jsonc"]) apply(readText(join(global, name)));
-  if (env.OPENCODE_CONFIG) apply(readText(env.OPENCODE_CONFIG));
-  const projectFolders: string[] = [];
-  if (projectConfig) {
-    for (let folder = resolvePath(cwd); ; folder = dirname(folder)) {
-      projectFolders.push(folder);
-      if (existsSync(join(folder, ".git")) || dirname(folder) === folder) break;
-    }
-    for (const folder of [...projectFolders].reverse()) {
-      for (const name of ["opencode.json", "opencode.jsonc"]) apply(readText(join(folder, name)));
-    }
   }
-  const home = env.HOME || env.USERPROFILE || homedir();
-  const configFolders = [
-    ...projectFolders.map((folder) => join(folder, ".opencode")),
-    join(home, ".opencode"),
-    ...(env.OPENCODE_CONFIG_DIR ? [env.OPENCODE_CONFIG_DIR] : []),
-  ];
-  for (const folder of configFolders) {
-    for (const name of ["opencode.json", "opencode.jsonc"]) apply(readText(join(folder, name)));
-  }
-  apply(env.OPENCODE_CONFIG_CONTENT);
   return typeof rule === "string" ? rule : undefined;
 }
 
@@ -651,6 +588,22 @@ function allowOwnedDirectories(env: Record<string, string | undefined>, botId: s
   }
   permission.external_directory = rules;
   env.OPENCODE_PERMISSION = JSON.stringify(permission);
+}
+
+/** A turn's OPENCODE_PERMISSION: DmzBot's folders, and in a conversation's engine home the rules of the server's config,
+ * which is not there. */
+function passPermissionRules(env: Record<string, string | undefined>, botId: string | undefined, cwd: string): void {
+  let given: Record<string, unknown> = {};
+  try {
+    const parsed = JSON.parse(env.OPENCODE_PERMISSION || "{}") as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) given = parsed as Record<string, unknown>;
+  } catch {}
+  const carried = engineHomes.envFor(env) === env ? null : carriedOpenCodeRules(env, cwd, env.OPENCODE_DISABLE_PROJECT_CONFIG !== "1", given);
+  if (carried) env.OPENCODE_PERMISSION = JSON.stringify(carried.rules);
+  allowOwnedDirectories(env, botId, cwd);
+  if (!carried) return;
+  warnUnreadableOpenCodeRules(carried.rules);
+  env.OPENCODE_PERMISSION = JSON.stringify(neverLooser(JSON.parse(env.OPENCODE_PERMISSION!) as Record<string, unknown>, carried.beside));
 }
 
 export function describeOpenCodeAccountError(
@@ -757,7 +710,7 @@ const support = (
     applyTurnEnv: (env, { fullAuto, botId, cwd }) => {
       if (dmzBotOwnsWorkingFolder(cwd)) env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
       if (!fullAuto) {
-        allowOwnedDirectories(env, botId, cwd);
+        passPermissionRules(env, botId, cwd);
         return;
       }
         // A wildcard alone leaves OpenCode's more-specific external-directory and read rules in place.

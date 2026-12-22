@@ -226,11 +226,11 @@ The fixture proves a warm process is kept below the threshold or with
 automatic compaction off, and replaced after Compact now and above 90%, and
 that another member's turn replaces a bot's process and clears its warning.
 
-### Room sessions (off by default, Claude Code only)
+### Room sessions (on by default, Claude Code only)
 
-With `"context": { "roomSessions": true }` in config.json (or
-`PATCH /api/config`; `DMZ_ROOM_SESSIONS=1` / `0` wins over the file), a room
-member whose own provider session is known to hold the room is sent only the
+Unless config.json has `"context": { "roomSessions": false }` (or
+`PATCH /api/config` set it; `DMZ_ROOM_SESSIONS=1` / `0` wins over the file), a
+room member whose own provider session is known to hold the room is sent only the
 lines that session has not been handed, under one note, instead of the
 bounded transcript again. The room remembers, in memory, which native session
 ran each member's last turn in a thread, which lines it was handed and how
@@ -247,7 +247,12 @@ enough to declare strict resume (2.1.267), and the turn mounts the
 engine-hook channel (on unless `DMZ_HOOKS=0`), which is how the harness hears
 that the engine compacted a session. Codex, ACP agents, Pi, Muse Code and the
 API models keep the call described above whatever the setting says, and so
-does Claude Code without the hook channel.
+does Claude Code without the hook channel or with an older CLI.
+
+That call sends the whole transcript on a session nothing resumes
+(`ephemeral`). Claude Code then runs it on a process of its own, never on the
+warm one, whose session already holds the transcript: each such turn starts
+cold, about two seconds more before the first reply (2026-12-21-17).
 
 Every other turn is the call described above, unchanged:
 
@@ -303,8 +308,8 @@ turn after it: the session's context grows again from the summary, so no
 later reading falls, until another rule in the table gives a start (another
 member's turn on the instance, ten quiet minutes, a turn that did not
 complete ok, the 80% rule, the room's own reset, or a later compaction
-whose hook arrives or whose reading falls). On main the same warm session
-would be sent the last lines again on every turn.
+whose hook arrives or whose reading falls). Before room sessions the same warm
+session was sent the last lines again on every turn.
 
 Prompt-cache keep-warm (`cacheKeepWarm`, off by default) holds a member's
 Claude process past the ten minutes, for its window (three hours by
@@ -334,9 +339,9 @@ pnpm exec vitest run server/host/room-sessions.test.ts server/host/room-transcri
 
 The fixture wraps the fake Claude so every launch records its `--resume` or
 `--session-id`, and reads the exact text each room turn's engine received.
-It proves: with the setting off a second turn is the whole transcript on the
-warm process, as before; with it on, the second turn holds only the new lines
-in the same process; a turn after another member's is the whole window on a
+It proves: with the setting off, or on a CLI without strict resume, a second
+turn is the whole transcript on a process and session of its own; by default
+the second turn holds only the new lines in the same process; a turn after another member's is the whole window on a
 new session; so is a turn after a failed one and after a stopped one; Compact
 now starts a fresh session with the usual line, and the next turn is a delta
 against it; a line posted with `post_to_room` while the member worked arrives

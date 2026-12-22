@@ -592,6 +592,14 @@ describe("a Team Cloud's audiences", () => {
     expect([ben.hides("t-pub-2"), ben.hides("t-gone")], "one no bot has any more is nobody's").toEqual([false, true]);
   });
 
+  it("whoever manages bots adds to a room only those they read; one already in it stays", () => {
+    const set = (viewer: Viewer) => new VisibleSet(bots, groups, viewer, undefined, { of: audienceOf, person: BEN_KEY });
+    const ben = set({ kind: "member", email: "ben@example.test", person: BEN_KEY, manages: true });
+    expect([ben.addsUnread("room-pub", ["pub", "hr"]), ben.addsUnread("room-mixed", ["pub", "hr"]), ben.addsUnread("room-mixed", ["pub", "hr", "adm"])]).toEqual([true, false, true]);
+    expect(ben.addsUnread("room-pub", ["pub", "corp", "no-such-bot", 7])).toBe(false);
+    expect(set({ kind: "member", email: "ben@example.test", person: BEN_KEY }).addsUnread("room-pub", ["hr"]), "who does not manage bots is refused by the route").toBe(false);
+  });
+
   it("a bot's reorder is no bot's route", () => {
     expect(pathSubject("/api/bots/order")).toBeNull();
     expect(pathSubject("/api/bots/order-1/tasks")).toEqual({ kind: "bot", id: "order-1" });

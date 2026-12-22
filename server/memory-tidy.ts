@@ -106,23 +106,32 @@ export function contradictionPrompt(candidates: readonly MemoryEntryLine[]): str
   ].join("\n");
 }
 
-export function parseContradictions(text: string, count: number): Contradiction[] {
+/** The answer's pairs as given; null when it is not the JSON asked for. */
+function answeredPairs(text: string): unknown[] | null {
   const trimmed = text.trim();
   const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(trimmed);
   const candidate = (fenced ? fenced[1] : trimmed).trim();
   const start = candidate.indexOf("{");
   const end = candidate.lastIndexOf("}");
-  if (start < 0 || end <= start) return [];
+  if (start < 0 || end <= start) return null;
   let parsed: { pairs?: unknown };
   try {
     parsed = JSON.parse(candidate.slice(start, end + 1)) as { pairs?: unknown };
   } catch {
-    return [];
+    return null;
   }
-  if (!Array.isArray(parsed.pairs)) return [];
+  return Array.isArray(parsed.pairs) ? parsed.pairs : null;
+}
+
+/** Whether the model answered, and named no pair at all. */
+export function foundNone(text: string): boolean {
+  return answeredPairs(text)?.length === 0;
+}
+
+export function parseContradictions(text: string, count: number): Contradiction[] {
   const out: Contradiction[] = [];
   const seen = new Set<string>();
-  for (const pair of parsed.pairs) {
+  for (const pair of answeredPairs(text) ?? []) {
     if (!pair || typeof pair !== "object") continue;
     const { a, b, keep, remainder } = pair as Record<string, unknown>;
     if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) continue;

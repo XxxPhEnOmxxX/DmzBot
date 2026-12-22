@@ -233,7 +233,8 @@ export interface Coordinator {
   releaseParkedIn(threadId: string, reason: string): void;
   prune(before: number): number;
   sharedRequest(node: HandoffView): { id: string; botIds: string[] };
-  cancelRoom(groupId: string, threadId?: string, reason?: string, status?: "failed" | "cancelled"): void;
+  /** `only`: of the work there, what this stop reaches; all of it when absent. */
+  cancelRoom(groupId: string, threadId?: string, reason?: string, status?: "failed" | "cancelled", only?: (id: string) => boolean): void;
   cancelDirect(threadId: string, reason?: string): void;
   /** besidesQuestions: leave out work parked on a question or a card for the person. */
   activeDirect(threadId: string, besidesQuestions?: boolean): boolean;
@@ -242,8 +243,8 @@ export interface Coordinator {
   /** Direct conversations whose turn waits on teammates: an open handoff it made that owes a reply, or a root parked to resume with no question for the person. */
   awaitingTeammateThreads(): Set<string>;
   liveEdges(): LiveHandoffEdge[];
-  /** The conversation stopped: its work and everything that work handed out end, and nothing resumes it. */
-  stopAwaitingDirect(threadId: string, reason?: string): void;
+  /** The conversation stopped: its work and everything that work handed out end, and nothing resumes it. `only`: as cancelRoom. */
+  stopAwaitingDirect(threadId: string, reason?: string, only?: (id: string) => boolean): void;
   /** The person stopped one hand-off, not the conversation that made it: that work and everything it handed on end as the
    * person's stop, and its requester hears it was stopped and goes on. Undefined for no such hand-off. */
   stopHandoff(id: string): "stopped" | "ended" | undefined;

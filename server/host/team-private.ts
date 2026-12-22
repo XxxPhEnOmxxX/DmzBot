@@ -23,15 +23,29 @@ const OWN_CONVERSATION_ROUTE = /^\/api\/bots\/[\w-]+\/messages$/;
 const plainMessage = (path: string, body: unknown): boolean =>
   OWN_CONVERSATION_ROUTE.test(path) && (body as { widgetAction?: unknown } | null)?.widgetAction == null && (body as { appMessage?: unknown } | null)?.appMessage == null;
 
+/** Opening a conversation with a bot. Security: whoever manages bots without reading this one gets none (ADR 0011). */
+const NEW_CONVERSATION_ROUTE = /^\/api\/bots\/([\w-]+)\/tasks$/;
+
+/** Changing a room: its bots are chosen as a new room's are. */
+const ROOM_ROUTE = /^\/api\/groups\/([\w-]+)$/;
+
 export function hiddenThreadRefusal(req: IncomingMessage, path: string, query: URLSearchParams, visible: VisibleSet,
   selectedThread: (botId: string) => string | undefined, now: () => VisibleSet = () => visible): string | null {
   if (!visible.filtersThreads) return null;
   if (requestThreadIds(path, query).some((id) => visible.hides(id))) return NO_SUCH_CONVERSATION;
   const selectedRoute = SELECTED_THREAD_ROUTE.exec(path);
+  const opensWith = req.method === "POST" ? NEW_CONVERSATION_ROUTE.exec(path)?.[1] : undefined;
+  if (opensWith !== undefined && !visible.reads(opensWith)) return NO_SUCH_CONVERSATION;
+  const room = req.method === "PATCH" ? ROOM_ROUTE.exec(path)?.[1] : undefined;
+  // A room no one has is answered as the visibility gate answers one the viewer does not see.
+  if (room !== undefined && !visible.group(room)) return "no such channel";
   onParsedBody(req, (body) => {
     const visible = now();
     if (bodyThreadIds(body).some((id) => visible.hides(id))) return { status: 404, error: NO_SUCH_CONVERSATION };
-    const { threadId, botId } = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as { threadId?: unknown; botId?: unknown };
+    const { threadId, botId, memberIds } = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as { threadId?: unknown; botId?: unknown; memberIds?: unknown };
+    if (room !== undefined && Array.isArray(memberIds) && visible.addsUnread(room, memberIds)) return { status: 404, error: NO_SUCH_CONVERSATION };
+    const opened = opensWith ?? (selectedRoute && threadId === undefined && plainMessage(path, body) ? selectedRoute[1]! : undefined);
+    if (opened !== undefined && !visible.reads(opened)) return { status: 404, error: NO_SUCH_CONVERSATION };
     const bot = selectedRoute ? selectedRoute[1]! : path === CALL_ROUTE && typeof botId === "string" ? botId : undefined;
     const selected = bot !== undefined && threadId === undefined && !plainMessage(path, body) ? selectedThread(bot) : undefined;
     return selected && visible.hides(selected) ? { status: 404, error: NO_SUCH_CONVERSATION } : null;
