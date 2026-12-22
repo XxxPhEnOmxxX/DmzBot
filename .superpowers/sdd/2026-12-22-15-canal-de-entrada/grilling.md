@@ -118,3 +118,8 @@ Decisão do orquestrador, no nível delegado: a spec declara como limites do for
 ## Confirmação
 
 2026-12-22: “restante todas recomendações”, “Pode colocar o recomendado”, “Restante todas recomendações”, “Todas recomendações” e “Aprovo todas as recomendações”, com as escolhas próprias da Q512, da Q519 e da Q525.
+
+Aprovação final, em 2026-12-22: “Prossiga com as recomendações.” O usuário respondeu a duas perguntas do orquestrador:
+
+1. “Aprovar a spec, o plano e a ADR 0020 (PR #257)”: aprovados, e a ADR passa a aceita.
+2. A ordem de execução: a recomendada, com o quadro por nós (F12) logo depois da tela em lista (F8), ao lado da F10.

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-22 |
 | Escopo | plataforma (Integrações e serviços auxiliares, Servidor e conversas, Provedores e ferramentas, Interface e desktop) |
 | Mudança | 2026-12-22-15 |
@@ -68,4 +68,4 @@ Pôr as regras de cada sistema no código do servidor prenderia o produto ao pri
 
 - Nada migra. O webhook por bot continua (Q530). A ponte roda até a paridade na fila de teste.
 - Evidência: as medidas e os critérios da [spec](../../contexts/integracoes-e-servicos/specs/2026-12-22-canal-de-entrada.md#medidas-e-aceite).
-- Aceita, a primeira entrega que liga o canal atualiza os charters dos contextos afetados e a linha de unidades de Integrações com `server/event-channels/`.
+- Aceita pelo usuário em 2026-12-22, antes do código. Os charters não mudam agora, porque descrevem o estado atual. Quem os atualiza é a fatia que muda o que eles descrevem: a F5a, a audiência; a F5, que liga o canal, os contextos afetados e a linha de unidades de Integrações com `server/event-channels/`.

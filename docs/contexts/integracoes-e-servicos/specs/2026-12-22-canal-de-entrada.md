@@ -4,7 +4,7 @@
 | --- | --- |
 | Mudança | 2026-12-22-15 (feature, Integrações e serviços auxiliares; toca Servidor e conversas, Provedores e ferramentas e Interface e desktop) |
 | Origem | [grilling](../../../../.superpowers/sdd/2026-12-22-15-canal-de-entrada/grilling.md), Q501 a Q547 |
-| Decisão duradoura | [ADR 0020](../../../architecture/decisions/0020-canal-de-entrada.md), proposta |
+| Decisão duradoura | [ADR 0020](../../../architecture/decisions/0020-canal-de-entrada.md), aceita em 2026-12-22 |
 | Plano | [plano](../plans/2026-12-22-canal-de-entrada.md) |
 
 ## Objetivo e experiência

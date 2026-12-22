@@ -19,9 +19,9 @@ Cada fatia é uma mudança própria, com id, registro, branch e PR, e com as evi
 | Fatia | Entrega | Depende de | Pode correr ao lado de |
 | --- | --- | --- | --- |
 | F0 | teste do firewall em `/hooks/*` | nada | todas |
-| F1a | registros, formato e validação | nada | F0, F2, F5a |
+| F1a (2026-12-22-17) | registros, formato e validação | nada | F0, F2, F5a |
 | F1b | motor e comparação de revisões | F1a | F0, F2, F5a |
-| F2 | fila por assunto | nada | F0, F1a, F1b |
+| F2 (2026-12-22-16) | fila por assunto | nada | F0, F1a, F1b |
 | F3 | banco do canal | F1b | F2 |
 | F4 | recepção por webhook | F3 | F2 |
 | F5a | audiência “quem usa o bot” | nada | F0 a F4 |
@@ -34,6 +34,8 @@ Cada fatia é uma mudança própria, com id, registro, branch e PR, e com as evi
 | F10 | execução da sondagem | F8 | F9, F12 |
 | F11 | MCP na sondagem | F10 | F12 |
 | F12 | quadro por nós | F8 | F9, F10, F11 |
+
+**Agenda.** O usuário quis o quadro por nós (F12) logo depois da tela em lista (F8), ao lado da F10. As dependências acima já permitem isso.
 
 A **primeira entrega** da Q522 é F1a a F9, com F5a e F5b. Até a F5, nada fica acessível: as fatias anteriores não montam rota nem abrem endereço.
 
@@ -131,7 +133,7 @@ Decisão Q525: lê a conversa do canal quem pode conversar com o bot de destino.
 - **Memória (Q526):** a escrita fica fechada nessas conversas, na ferramenta e na pasta montada. A montagem só de leitura é a da 2026-12-22-01; se ela não estiver pronta, esta fatia a espera.
 - **Testes vermelhos:** `server/event-channels.e2e.test.ts`, com o driver em memória: critérios 1 a 5, 9, 10, 14 e 15 da spec. `event-channel-prompt.test.ts`: instruções na abertura, na mudança e depois de compactar. `event-channel-readiness.test.ts`: cada motivo de recusa.
 - **Medida:** bytes do primeiro, segundo e terceiro avisos, no relatório, contra a base.
-- **Documentos:** ADR 0020 aceita, com o aceite do usuário; charters de Integrações (linha de unidades incluída) e de Servidor e conversas; roteiro `docs/verification/event-channels.md`.
+- **Documentos:** charters de Integrações (linha de unidades incluída) e de Servidor e conversas; roteiro `docs/verification/event-channels.md`.
 
 ### F5b — Destino em grupo
 
