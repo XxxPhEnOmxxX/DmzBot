@@ -31,13 +31,13 @@ function median(values) {
 }
 
 function rowTotals(rows) {
-  const turns = { all: rows.length, withSections: 0, input: 0, output: 0, cachedInput: 0, costUsd: 0 };
+  const turns = { all: rows.length, withSections: 0, input: 0, output: 0, cachedInput: 0, cacheWrite: 0, costUsd: 0 };
   const sections = new Map();
   const starts = new Map();
   const injected = {};
   const efforts = {};
   for (const row of rows) {
-    for (const key of ["input", "output", "cachedInput", "costUsd"]) turns[key] += number(row[key]);
+    for (const key of ["input", "output", "cachedInput", "cacheWrite", "costUsd"]) turns[key] += number(row[key]);
     if (row.sections) turns.withSections += 1;
     for (const [id, [bytes, digest]] of Object.entries(row.sections ?? {})) {
       const section = sections.get(identifier(id)) ?? { turns: 0, bytes: 0, digests: new Set() };
@@ -67,6 +67,38 @@ function rowTotals(rows) {
     injected,
     efforts,
   };
+}
+
+/** Turns by whether they opened their bot's conversation, with what started them. A conversation older than the ledger
+ * counts as new at its first row. A side job's row is not a turn, and one with no turn id, from before turns were traced or
+ * from a side job on a thread of its own, only says the conversation existed. A changed section is one whose bytes or digest differ
+ * from the bot's turn before, in any conversation, or that only one of the two has. */
+function conversationTotals(rows) {
+  const seen = new Set();
+  const lastSections = new Map();
+  const conversations = { new: {}, continued: {} };
+  const changedSections = { new: { compared: 0, sections: {} }, continued: { compared: 0, sections: {} } };
+  const startOf = (row) => Date.parse(row.startedAt ?? row.at);
+  for (const row of rows.filter((row) => row.trigger?.kind !== "helper").sort((a, b) => startOf(a) - startOf(b))) {
+    const conversation = JSON.stringify([row.botId, row.threadId]);
+    const which = seen.has(conversation) ? "continued" : "new";
+    seen.add(conversation);
+    if (!row.turnId) continue;
+    const total = (conversations[which][identifier(row.trigger?.kind)] ??= { turns: 0, input: 0, cachedInput: 0, cacheWrite: 0, withCacheWrite: 0, starts: {} });
+    total.turns += 1;
+    for (const key of ["input", "cachedInput", "cacheWrite"]) total[key] += number(row[key]);
+    if (typeof row.cacheWrite === "number") total.withCacheWrite += 1;
+    if (row.start) count(total.starts, identifier(row.start.how ?? "unknown"));
+    if (!row.sections) continue;
+    const before = lastSections.get(row.botId);
+    lastSections.set(row.botId, row.sections);
+    if (!before) continue;
+    changedSections[which].compared += 1;
+    for (const id of new Set([...Object.keys(before), ...Object.keys(row.sections)])) {
+      if (String(before[id]) !== String(row.sections[id])) count(changedSections[which].sections, identifier(id));
+    }
+  }
+  return { conversations, changedSections };
 }
 
 /** What a tool returned is read off the context: what the next AI step holds beyond the step before it and its answer,
@@ -112,7 +144,7 @@ export function analyzeUsage(dataDir) {
   const rows = jsonLines(usage, /^\d{4}-\d{2}\.jsonl$/).filter((row) => typeof row?.at === "string");
   const { turns, sections, starts, injected, efforts } = rowTotals(rows);
   const { tools, loaded } = toolTotals(jsonLines(join(usage, "spans"), /^\d{4}-\d{2}-\d{2}\.jsonl$/).filter((span) => span?.id));
-  return { turns, sections, tools, skills: { injected, loaded }, starts, efforts };
+  return { turns, ...conversationTotals(rows), sections, tools, skills: { injected, loaded }, starts, efforts };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
