@@ -3,7 +3,7 @@ import { z } from "zod";
 export const roomContextSettings = {
   /** Start a fresh session before a room turn once context reaches this (fraction or tokens); default 0.9. */
   roomCompactAt: z.number().positive().max(10_000_000).optional(),
-  /** Send a Claude Code room member whose session already holds the room only the lines it has not seen. Off unless true. */
+  /** Send a Claude Code room member whose session already holds the room only the lines it has not seen. On unless false. */
   roomSessions: z.boolean().optional(),
 };
 
@@ -15,5 +15,5 @@ export function roomSessionsEnabled(
   const override = env.DMZ_ROOM_SESSIONS?.trim();
   if (override === "1") return true;
   if (override === "0") return false;
-  return settings?.roomSessions === true;
+  return settings?.roomSessions !== false;
 }

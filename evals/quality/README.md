@@ -1,6 +1,6 @@
 # Referência de qualidade
 
-As mesmas 18 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
+As mesmas 19 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
 
 Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos três perfis sintéticos de `profiles.ts`:
 
@@ -49,7 +49,7 @@ $Q compare evals/reports/runs/quality/base-3x.json evals/reports/runs/quality/ma
 
 ## Custo e teto
 
-A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 3,80 por passada dos 18 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 18 casos dá cerca de US$ 11,50 por versão e pede `--budget-usd` maior.
+A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 4,10 por passada dos 19 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 19 casos dá cerca de US$ 12,50 por versão e pede `--budget-usd` maior.
 
 Numa assinatura, o custo registrado é o equivalente em preço de API.
 

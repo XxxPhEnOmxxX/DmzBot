@@ -156,17 +156,18 @@ async function build(session: Awaited<ReturnType<typeof launchVerificationServer
 /** A delta turn's text: the note, the lines, and the tail every room turn ends with. */
 const delta = (name: string, ...lines: string[]) => [NOTE, ...lines, "", `(Reply to the conversation above as ${name}.)`].join("\n");
 
-it("leaves a room turn exactly as it was while the setting is off", () => fixture(async (f) => {
+it("sends the whole window on a session of its own every turn while the setting is off", () => fixture(async (f) => {
   const editor = await f.bot("Editor");
   const bay = await f.room("Edit bay", [editor]);
+  await f.roomSessions(false);
   f.replies(editor.id, "Intro cut. BRAVO_1");
   await f.send(bay, "@Editor Cut the intro. ALPHA_1");
   f.replies(editor.id, "Middle trimmed. DELTA_1");
   await f.send(bay, "@Editor Trim the middle. CHARLIE_1");
 
   const [first, second] = f.turns(editor.id);
-  // Every turn carries the room's recent transcript, the second on top of
-  // the warm session that already holds the first: main's behaviour.
+  // Every turn carries the room's recent transcript, so none runs on top of
+  // a session that already holds it.
   expect(f.text(first)).toBe(`${PERSON}: @Editor Cut the intro. ALPHA_1\n\n(Reply to the conversation above as Editor.)`);
   expect(f.text(second)).toBe([
     `${PERSON}: @Editor Cut the intro. ALPHA_1`,
@@ -176,15 +177,16 @@ it("leaves a room turn exactly as it was while the setting is off", () => fixtur
     "",
     "(Reply to the conversation above as Editor.)",
   ].join("\n"));
-  expect(second!.pid).toBe(first!.pid);
-  // One launch, on a session of its own: nothing was resumed by id.
-  expect(f.launches(editor.id)).toEqual([{ botId: editor.id, pid: first!.pid, resume: null, sessionId: expect.any(String), mode: "happy" }]);
+  expect(second!.pid).not.toBe(first!.pid);
+  // Each turn on a process and a session of its own: nothing was resumed by id.
+  const launches = f.launches(editor.id);
+  expect(launches).toEqual([first, second].map((turn) => ({ botId: editor.id, pid: turn!.pid, resume: null, sessionId: expect.any(String), mode: "happy" })));
+  expect(launches[1]!.sessionId).not.toBe(launches[0]!.sessionId);
 }), hostTimeout(60_000));
 
-it("sends a member's next turn only the new lines, in the same session, and starts fresh after Compact now", () => fixture(async (f) => {
+it("by default sends a member's next turn only the new lines, in the same session, and starts fresh after Compact now", () => fixture(async (f) => {
   const editor = await f.bot("Editor");
   const bay = await f.room("Edit bay", [editor]);
-  await f.roomSessions(true);
   f.replies(editor.id, "Intro cut. BRAVO_2");
   await f.send(bay, "@Editor Cut the intro. ALPHA_2");
   f.replies(editor.id, "Middle trimmed. DELTA_2");
@@ -397,8 +399,8 @@ it("leaves an engine that does not promise strict resume alone even with the set
     "",
     "(Reply to the conversation above as Editor.)",
   ].join("\n"));
-  expect(second!.pid).toBe(first!.pid);
-  expect(f.launches(editor.id).map((launch) => launch.resume)).toEqual([null]);
+  expect(second!.pid).not.toBe(first!.pid);
+  expect(f.launches(editor.id).map((launch) => launch.resume)).toEqual([null, null]);
   // a Claude CLI from before --system-prompt-snapshot: the driver does not declare strictResume
 }, { FAKE_CLAUDE_VERSION: "2.1.200" }), hostTimeout(60_000));
 
