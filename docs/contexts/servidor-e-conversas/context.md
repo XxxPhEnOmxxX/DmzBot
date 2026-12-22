@@ -24,6 +24,7 @@ Arquivos soltos na raiz de `server/` sem grupo de prefixo pertencem a esta área
 - **Bot** (`BotRecord`): participante com threads, memória e configuração próprias (`server/store.ts`).
 - **Sala (group)** (`GroupRecord`): conversa em que vários bots respondem, com membros e responder padrão.
 - **Thread (task)** (`TaskRecord`): uma conversa de um bot; a projeção para o fio tem de coincidir com o registro (`server/store.ts`).
+- **Conversa de consulta:** a conversa permanente em que um bot atende as consultas e os avisos de um colega no modelo leve, uma por destinatário, remetente e audiência de origem (`openedBy.kind: "consult"`, `server/host/consult-thread.ts`). Nasce no modelo leve, nunca muda de modelo e não vê a conversa de trabalho; trocar a escolha, ou a queda para o modelo do bot, a fecha ([ADR 0018](../../architecture/decisions/0018-modelo-leve-por-instancia.md)).
 - **Turno:** uma rodada de trabalho de um bot; começa em `turn.started` e termina em `turn.completed`, `cap.exhausted` ou `session.exited`.
 - **Mensagem:** linha de transcript em `messages.db` (`server/message-db.ts`).
 - **Thread principal:** onde o bot abre e onde rotinas e resumos reportam (`server/main-thread.ts`).
@@ -46,6 +47,7 @@ Invariantes:
 - Não há conversa de equipe:
   - a conversa principal é de quem criou o bot; a que alguém abre, de quem a abriu;
   - a que um bot abre a partir de uma sala ou de outra conversa é lida por quem lê a origem; se a origem não existe mais, ninguém a lê;
+  - a conversa de consulta segue essa regra e nunca junta audiências: consultas de outra pessoa ou sala abrem outra (`server/host/consult-thread.ts`);
   - a rotina nascida numa conversa privada é só da pessoa dessa conversa, com as execuções e os relatórios dela (`server/routine-home.ts`, `server/automation-destinations.ts`);
   - a de cada execução, resultado ou mensagem de rotina, webhook ou gatilho de app é do autor dele (ou de quem o assumiu), nunca do dono do bot; no DmzBot próprio, da pessoa dele; sem autor, de ninguém (`server/host/automation-person.ts`, 2026-12-17-39). O que o turno alcança (memória, conversas, arquivos, navegador, Cofre) segue essa pessoa;
   - a outra sem origem é de quem era dono do bot quando ela começou, e a troca de dono não a move; num bot sem dono, ninguém a lê;

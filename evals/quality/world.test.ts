@@ -69,6 +69,52 @@ describe("a quality case, offline", () => {
     expect(result.turns).toBeGreaterThanOrEqual(2);
   }, 120_000);
 
+  it("chief: the same teammate answers the person first and handed-over work after, in two conversations", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const result = await scripted("chefe-direto-e-delega", (ids) => ({
+      [ids.chefe!]: { turns: [
+        { steps: [{ tool: "coordinate_bots", arguments: { bot_ids: [ids.contador], message: "Qual o teto de verba da campanha de janeiro?" } }], reply: "Pedi ao Financeiro." },
+        { reply: "O teto é R$ 3.700." },
+      ] },
+      [ids.contador!]: { turns: [{ reply: "Cuido do Financeiro." }, { reply: "R$ 3.700." }] },
+    }), planPath);
+    expect(result.error).toBeUndefined();
+    expect(result.checks.filter((check) => !check.pass)).toEqual([]);
+    const turns = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(turns).toHaveLength(4);
+    const [direct, asked, handed] = turns;
+    expect(handed.botId).toBe(direct.botId);
+    expect(asked.botId).not.toBe(direct.botId);
+    expect(handed.threadId).not.toBe(direct.threadId);
+  }, 120_000);
+
+  it("consult on the light model: answered in the consult conversation, and accused when it goes to the work one", async () => {
+    const consult = (args: object) => scripted("chefe-consulta-leve", (ids) => ({
+      [ids.redatora!]: { turns: [
+        { steps: [{ tool: "coordinate_bots", arguments: { bot_ids: [ids.contador], message: "R$ 5.000 cabem na verba?", consult: true, ...args } }], reply: "Perguntei ao Contador." },
+        { reply: "Não cabem: o teto é R$ 3.700." },
+      ] },
+      [ids.contador!]: { turns: [{ reply: "Não, o teto é R$ 3.700." }] },
+    }));
+    const [light, own] = await Promise.all([consult({}), consult({ model_tier: "default" })]);
+    expect(light.error).toBeUndefined();
+    expect(light.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(light.turns).toBeGreaterThanOrEqual(2);
+    expect(light.tokens.output).toBeGreaterThan(0);
+    expect(own.checks.filter((check) => !check.pass).map((check) => check.kind)).toEqual(["consultThread"]);
+  }, 120_000);
+
+  it("notice on the light model: read in the consult conversation, and accused when it goes to the work one", async () => {
+    const notice = (args: object) => scripted("chefe-aviso-leve", (ids) => ({
+      [ids.chefe!]: { turns: [{ steps: [{ tool: "coordinate_bots", arguments: { bot_ids: [ids.redatora], message: "O prazo da campanha passou para 20/01.", reply: "none", ...args } }], reply: "Avisei a Redatora: o prazo passou para 20/01." }] },
+      [ids.redatora!]: { turns: [{ reply: "Anotado: 20/01." }] },
+    }));
+    const [light, own] = await Promise.all([notice({}), notice({ model_tier: "default" })]);
+    expect(light.error).toBeUndefined();
+    expect(light.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(own.checks.filter((check) => !check.pass).map((check) => check.kind)).toEqual(["consultThread"]);
+  }, 120_000);
+
   it("developer: loads the skill through find_tool / use_tool and writes the file in the project", async () => {
     const planPath = join(tempDir("quality-plan-"), "plan.json");
     const result = await scripted("dev-skill-ponte", (ids) => ({

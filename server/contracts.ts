@@ -115,6 +115,8 @@ export interface InstanceConfig {
   hidden?: boolean;
   /** Picker group over the driver's default: an `openai-compat` instance on a provider's own key is "api". */
   access?: EngineAccess;
+  /** One of this instance's models that consults and notices between bots run on, for bots that allow it (ADR 0018). */
+  lightModel?: string;
   config?: unknown;
 }
 

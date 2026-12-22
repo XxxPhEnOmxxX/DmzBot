@@ -75,12 +75,26 @@ class World {
         ...(projectDir && at === 0 ? { cwd: projectDir } : {}),
       });
     }
+    if (item.lightPeers && profile.light) {
+      await this.call("PATCH", `/api/instances/${this.options.instance.instanceId}`, { lightModel: profile.light.model });
+      for (const key of profile.light.bots) await this.call("PATCH", `/api/bots/${this.ids[key]}`, { lightPeerTurns: true });
+    }
     if (profile.crossDepartment) await this.call("PUT", "/api/sidebar-sections/coordination", { enabled: true, mode: "all" });
     if (profile.room && item.steps.some((step) => step.to === "room")) {
       const { group } = await this.call("POST", "/api/groups", { name: profile.room, memberIds: profile.bots.map((bot) => this.ids[bot.key]) });
       this.roomId = group.id;
       this.threads.room = group.threadId;
     }
+  }
+
+  /** By bot key, the turns booked on `model` in the conversations a teammate's consult or notice opened for it. */
+  async lightConsults(rows: readonly Row[], model: string | undefined): Promise<Record<string, number>> {
+    const { bots } = await this.call("GET", "/api/bots?messages=0");
+    return Object.fromEntries(Object.entries(this.ids).map(([key, id]) => {
+      const tasks: any[] = bots.find((bot: any) => bot.id === id)?.tasks ?? [];
+      const consults = new Set(tasks.filter((task) => task.openedBy?.kind === "consult").map((task) => task.threadId));
+      return [key, rows.filter((row) => row.botId === id && row.model === model && consults.has(row.threadId)).length];
+    }));
   }
 
   async messages(threadId: string): Promise<Message[]> {
@@ -240,6 +254,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
       replies,
       storeCalls: existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).tool as string) : [],
       turnsBy: Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [key, byBot(id).length])),
+      lightConsults: item.lightPeers ? await world.lightConsults(rows, profile.light?.model) : {},
       readFile: (path) => (projectDir && existsSync(join(projectDir, path)) ? readFileSync(join(projectDir, path), "utf8") : null),
       runsScript: (path) => projectDir !== null && scriptPasses(projectDir, profile, path),
     });
