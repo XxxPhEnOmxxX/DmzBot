@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSy
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
+import type { FileHandle } from "node:fs/promises";
 import type { ValidateFunction } from "ajv";
 
 import {
@@ -18,10 +19,13 @@ import {
   type DmzChartSpec,
 } from "../../shared/data-surface.ts";
 import { compileToolSchema, schemaProblems } from "../mcp-schema-validator.ts";
+import { inSecretFolder } from "../secret-folder.ts";
+import { resolveLocalSource, type DataFiles, type LocalSource, type OpenedDataFile } from "./files.ts";
 import { tableIdentifierParts } from "./identifiers.ts";
+import { quoteIdentifier, quoteLiteral } from "./sql-text.ts";
 import { queryRelation, singleStatement, type Token } from "./sql-statements.ts";
 import type { DataSheetStore } from "./sheet.ts";
-import { DataFailure, type BotDatabase, type ChartCompiler, type ChartRenderer, type DataConnection, type DataExtension, type RunOptions, type RunResult, type VegaLiteValidator } from "./types.ts";
+import { DataFailure, type BotDatabase, type ChartCompiler, type ChartRenderer, type DataConnection, type DataExtension, type DataLoader, type LoadFrom, type RunOptions, type RunResult, type VegaLiteValidator } from "./types.ts";
 
 const IDENT = "^[A-Za-z_][A-Za-z0-9_]{0,62}$";
 const tool = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) =>
@@ -130,8 +134,8 @@ export function dataToolCallProblem(name: unknown, args: unknown): string | null
   return null;
 }
 
-export const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
-export const quoteLiteral = (value: string) => `'${value.replace(/'/g, "''")}'`;
+export { quoteLiteral };
+export const quoteIdent = quoteIdentifier;
 
 export const resultRelation = (name: string) => `${DATA_RESULTS_SCHEMA}.${quoteIdent(name)}`;
 
@@ -284,6 +288,8 @@ export interface DataContext {
   database: BotDatabase;
   sheet: DataSheetStore;
   cwd?: string;
+  /** The local files this caller may load; absent, none. */
+  files?: DataFiles;
   compileChart: ChartCompiler;
   validateVegaLite: VegaLiteValidator;
   renderer: ChartRenderer;
@@ -312,6 +318,11 @@ export interface LoadPlan {
   source: string;
   stem: string;
   reader?: string;
+  /** A single local file's reader over another path: its staged copy. */
+  readerAt?: (path: string) => string;
+  /** A folder's reader over the files it found, for a folder that also holds files a load must skip. */
+  readerOver?: (files: string[], column: string | boolean) => string;
+  globs?: string[];
   /** Multi-file readers can keep their source paths beside a file's own filename column. */
   readerWithFilename?: (column: string | false) => string;
   extensions?: DataExtension[];
@@ -393,6 +404,11 @@ export function tableNameFrom(stem: string): string {
   return name;
 }
 
+const REMOTE_SOURCE = /^(https?|s3|gs|az|azure|r2|hf):\/\//i;
+const localPath = (source: string, cwd?: string) => source.startsWith("~/") || source === "~" ? join(homedir(), source.slice(1)) : cwd ? resolve(cwd, source) : source;
+const readsDisk = ({ source, kind }: LoadInput) =>
+  kind !== "url" && kind !== "gsheet" && kind !== "postgres" && kind !== "mysql" && !REMOTE_SOURCE.test(source) && !/^(postgres(ql)?|mysql):\/\//i.test(source);
+
 export function planLoad(input: LoadInput, cwd?: string): LoadPlan[] {
   const { source } = input;
   const kind = input.kind ?? "auto";
@@ -410,7 +426,8 @@ export function planLoad(input: LoadInput, cwd?: string): LoadPlan[] {
     const type = kind === "mysql" || /^mysql/i.test(source) ? "mysql" : "postgres";
     return [{ kind: type, source: stripCredentials(source), stem: input.name ?? type, attach: { type, connection: source, table: input.sheet }, warnings }];
   }
-  if (/^(https?|s3|gs|az|azure|r2|hf):\/\//i.test(source) || kind === "url") {
+  if (kind === "url" && !REMOTE_SOURCE.test(source)) throw fail("source_unsupported", "A URL starts with https://, http://, s3://, gs://, az://, r2:// or hf://.");
+  if (REMOTE_SOURCE.test(source)) {
     const pathname = (() => { try { return new URL(source).pathname; } catch { return source; } })();
     const reader = readerFor(extensionOf(pathname), kind === "url" ? undefined : kind);
     if (!reader || reader === "sqlite") throw fail("source_unsupported", `No reader for ${extensionOf(pathname) || "a URL without a file extension"}.`, { hint: "Pass kind: csv, tsv, json, parquet or xlsx." });
@@ -418,12 +435,12 @@ export function planLoad(input: LoadInput, cwd?: string): LoadPlan[] {
     if (reader === "xlsx") extensions.push("excel");
     return [{ kind: "url", source: stripCredentials(source), stem: input.name ?? (stemOf(pathname) || "download"), reader: readerExpression(reader, source, input, false), extensions, warnings }];
   }
-  const local = source.startsWith("~/") || source === "~" ? join(homedir(), source.slice(1)) : cwd ? resolve(cwd, source) : source;
+  const local = localPath(source, cwd);
   if ((GLOB_CHARS.test(local) || kind === "folder") && !existsSync(local)) {
     const reader = readerFor(extensionOf(local), kind === "folder" ? undefined : kind);
     if (!reader || reader === "sqlite" || reader === "xlsx") throw fail("source_unsupported", "A glob needs a file extension DuckDB reads many of: *.csv, *.parquet, *.json.", { hint: "Pass kind: csv, json or parquet with the glob." });
     const read = (column: string | boolean = true) => readerExpression(reader, local, input, true, column);
-    return [{ kind: "folder", source: local, stem: input.name ?? (basename(dirname(local)) || "files"), reader: read(), readerWithFilename: read, warnings }];
+    return [{ kind: "folder", source: local, stem: input.name ?? (basename(dirname(local)) || "files"), reader: read(), readerWithFilename: read, globs: [local], readerOver: (files, column) => readerExpression(reader, files, input, true, column), warnings }];
   }
   let stat;
   try { stat = statSync(local); } catch { throw fail("source_not_found", `${local} does not exist.`); }
@@ -446,7 +463,7 @@ export function planLoad(input: LoadInput, cwd?: string): LoadPlan[] {
       // Linux and overlapping .csv/.CSV patterns on case-insensitive filesystems.
       const globs = [...exts].map((ext) => `${folder}/**/*${ext.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`)}`);
       const read = (column: string | boolean = true) => readerExpression(reader, globs.length === 1 ? globs[0]! : globs, input, true, column);
-      return { kind: "folder" as const, source: local, stem: families.size === 1 ? stem : `${stem}_${reader}`, reader: read(), readerWithFilename: read, warnings };
+      return { kind: "folder" as const, source: local, stem: families.size === 1 ? stem : `${stem}_${reader}`, reader: read(), readerWithFilename: read, globs, readerOver: (files: string[], column: string | boolean) => readerExpression(reader, files, input, true, column), warnings };
     });
   }
   const reader = readerFor(extensionOf(local), kind);
@@ -454,7 +471,7 @@ export function planLoad(input: LoadInput, cwd?: string): LoadPlan[] {
   if (reader === "sqlite") return [{ kind: "sqlite", source: local, stem: input.name ?? stemOf(local), attach: { type: "sqlite", connection: local, table: input.sheet }, warnings }];
   if (reader === "xlsx" && !input.sheet) warnings.push("Loaded the workbook's first sheet; pass sheet to load another.");
   if (extensionOf(local).toLowerCase() === ".txt") warnings.push("Read as CSV; pass options.delimiter if the columns did not split.");
-  return [{ kind: reader === "tsv" ? "csv" : reader, source: local, stem: input.name ?? (input.sheet ? `${stemOf(local)}_${input.sheet}` : stemOf(local)), reader: readerExpression(reader, local, input, false), ...(reader === "xlsx" ? { extensions: ["excel" as const] } : {}), warnings }];
+  return [{ kind: reader === "tsv" ? "csv" : reader, source: local, stem: input.name ?? (input.sheet ? `${stemOf(local)}_${input.sheet}` : stemOf(local)), reader: readerExpression(reader, local, input, false), readerAt: (path: string) => readerExpression(reader, path, input, false), ...(reader === "xlsx" ? { extensions: ["excel" as const] } : {}), warnings }];
 }
 
 const DATABASE_TABLES_MAX = 25;
@@ -463,8 +480,62 @@ export interface LoadedTable { name: string; rowCount: number; columns: DataColu
 export interface LoadOutput { tables: LoadedTable[]; warnings: string[]; elapsedMs: number }
 
 export async function loadData(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
+  if (!readsDisk(input)) return loadPlans(ctx, input, planLoad(input, ctx.cwd));
+  const opened: FileHandle[] = [];
+  const open = async (path: string): Promise<LocalSource> => {
+    const found = await resolveLocalSource(ctx.files, path, input.kind === "folder");
+    if (found.kind === "file") opened.push(found.file.handle);
+    return found;
+  };
+  try {
+    // Checked before planning, which looks at the disk itself.
+    const path = localPath(input.source, ctx.cwd);
+    const local = await open(path);
+    const plans = planLoad(input, ctx.cwd);
+    let wal: OpenedDataFile | undefined;
+    if (local.kind === "file" && plans[0]?.attach) {
+      const log = await open(`${local.file.path}-wal`).catch(() => null);
+      if (log?.kind === "file") wal = log.file;
+    }
+    return await loadPlans(ctx, input, plans, local, wal);
+  } finally {
+    await Promise.all(opened.map((handle) => handle.close().catch(() => undefined)));
+  }
+}
+
+function loadFrom(plan: LoadPlan, local: LocalSource | undefined, wal: OpenedDataFile | undefined): LoadFrom {
+  if (local?.kind === "file") return { kind: "file", file: local.file, wal, extensions: plan.attach ? [plan.attach.type] : plan.extensions };
+  if (local) return { kind: "folder", roots: local.roots, extensions: plan.extensions };
+  return plan.attach ? { kind: "database", extensions: [plan.attach.type] } : { kind: "url", extensions: plan.extensions ?? [] };
+}
+
+/** The plan's reader for this loader: over the staged copy, or over a folder's files without the ones that hold secrets. */
+async function readersFor(loader: DataLoader, plan: LoadPlan): Promise<{ relation: string; withFilename?: (column: string | false) => string }> {
+  if (loader.path && plan.readerAt) return { relation: plan.readerAt(loader.path) };
+  if (plan.globs && plan.readerOver) {
+    const found = await loader.run(`SELECT file FROM glob([${plan.globs.map(quoteLiteral).join(", ")}])`);
+    const files = found.rows.map((row) => String(row[0]));
+    const kept = files.filter((file) => !inSecretFolder(realpathSync(file)));
+    if (kept.length < files.length) {
+      if (!kept.length) throw fail("source_unsupported", `${plan.source} holds no files a load may read.`);
+      const literal = kept.map((file) => file.replace(/[*?[\]]/g, "[$&]"));
+      return { relation: plan.readerOver(literal, true), withFilename: (column) => plan.readerOver!(literal, column) };
+    }
+  }
+  return { relation: plan.reader!, withFilename: plan.readerWithFilename };
+}
+
+/** A failure names the file the caller gave, not its staged copy. */
+function namingSource(error: unknown, staged: string | undefined, source: string): unknown {
+  if (!(error instanceof DataFailure)) return error;
+  const { message, sql } = error.error;
+  if (message.startsWith("Permission Error: Cannot access")) return new DataFailure({ code: "source_not_found", message: `${source} reaches files outside this conversation's.` });
+  if (!staged) return error;
+  return new DataFailure({ ...error.error, message: message.replaceAll(staged, source), ...(sql ? { sql: sql.replaceAll(staged, source) } : {}) });
+}
+
+async function loadPlans(ctx: DataContext, input: LoadInput, plans: LoadPlan[], local?: LocalSource, wal?: OpenedDataFile): Promise<LoadOutput> {
   const started = Date.now();
-  const plans = planLoad(input, ctx.cwd);
   const replace = input.replace !== false;
   const existing = new Set((await ctx.database.listTables()).map((table) => table.name.toLowerCase()));
   const tables: LoadedTable[] = [];
@@ -476,19 +547,17 @@ export async function loadData(ctx: DataContext, input: LoadInput): Promise<Load
     return name;
   };
   const warnings: string[] = [];
-  const create = async (name: string, relation: string, plan: LoadPlan, options: Record<string, string | number | boolean>) => {
-    const sql = (reader: string) => `CREATE ${replace ? "OR REPLACE " : ""}TABLE ${quoteIdent(name)} AS SELECT * FROM ${reader}`;
-    const execute = (statement: string) => ctx.database.run(statement, runOptions(ctx, { extensions: plan.extensions }));
+  const create = async (loader: DataLoader, name: string, relation: string, plan: LoadPlan, options: Record<string, string | number | boolean>, withFilename?: (column: string | false) => string) => {
     try {
-      await execute(sql(relation));
+      await loader.create(name, relation, replace);
     } catch (error) {
       const collision = error instanceof Error && /^Binder Error: (?:Option filename adds column "filename", but a column with this name is also in the file\.|table "(?:read_csv|read_json_auto|read_parquet)" has duplicate column name "filename")/.test(error.message);
-      if (!collision || !plan.readerWithFilename) throw error;
-      const schema = await execute(`DESCRIBE SELECT * FROM ${plan.readerWithFilename(false)}`);
+      if (!collision || !withFilename) throw error;
+      const schema = await loader.run(`DESCRIBE SELECT * FROM ${withFilename(false)}`);
       const names = new Set(schema.rows.map((row) => String(row[0]).toLowerCase()));
       let column = "source_filename";
       for (let suffix = 2; names.has(column); suffix++) column = `source_filename_${suffix}`;
-      await execute(sql(plan.readerWithFilename(column)));
+      await loader.create(name, withFilename(column), replace);
       warnings.push(`Source file paths are in "${column}"; the files' own "filename" column is unchanged.`);
     }
     const described = await ctx.database.describe(quoteIdent(name), runOptions(ctx));
@@ -501,25 +570,19 @@ export async function loadData(ctx: DataContext, input: LoadInput): Promise<Load
     ...(plan.attach?.table ? { table: plan.attach.table } : {}),
     ...Object.fromEntries(Object.entries(input.options ?? {}).filter(([, value]) => value !== undefined)) as Record<string, string | number | boolean>,
   });
-  for (const plan of plans) {
-    warnings.push(...plan.warnings);
-    if (plan.reader) {
-      await create(unique(plan.stem), plan.reader, plan, recordedOptions(plan));
-      continue;
-    }
-    const attach = plan.attach!;
+  const loadDatabase = async (loader: DataLoader, plan: LoadPlan, attach: NonNullable<LoadPlan["attach"]>) => {
     // Attached read-only and always detached: the connection string never persists.
     const alias = `dmz_src_${randomUUID().replaceAll("-", "")}`;
-    await ctx.database.run(`ATTACH ${quoteLiteral(attach.connection)} AS ${quoteIdent(alias)} (TYPE ${attach.type}, READ_ONLY)`, runOptions(ctx, { extensions: [attach.type] }));
+    await loader.run(`ATTACH ${quoteLiteral(loader.path ?? attach.connection)} AS ${quoteIdent(alias)} (TYPE ${attach.type}, READ_ONLY)`);
     try {
       let chosen: Array<{ schema: string; table: string }>;
       if (attach.table) {
         const parts = attach.table.split(".");
         chosen = [parts.length > 1 ? { schema: parts[0]!, table: parts.slice(1).join(".") } : { schema: "", table: attach.table }];
       } else {
-        const listed = await ctx.database.run(
+        const listed = await loader.run(
           `SELECT schema_name, table_name FROM duckdb_tables() WHERE database_name = ${quoteLiteral(alias)} AND NOT internal AND schema_name NOT IN ('information_schema', 'pg_catalog', 'mysql', 'performance_schema', 'sys') ORDER BY schema_name, table_name`,
-          runOptions(ctx, { maxRows: DATABASE_TABLES_MAX + 1 }),
+          DATABASE_TABLES_MAX + 1,
         );
         chosen = listed.rows.map((row) => ({ schema: String(row[0]), table: String(row[1]) }));
         if (chosen.length > DATABASE_TABLES_MAX) {
@@ -530,10 +593,24 @@ export async function loadData(ctx: DataContext, input: LoadInput): Promise<Load
       for (const entry of chosen) {
         const relation = entry.schema ? `${quoteIdent(alias)}.${quoteIdent(entry.schema)}.${quoteIdent(entry.table)}` : `${quoteIdent(alias)}.${quoteIdent(entry.table)}`;
         const name = unique(chosen.length > 1 ? entry.table : input.name ?? entry.table);
-        await create(name, relation, plan, { ...recordedOptions(plan), table: entry.schema ? `${entry.schema}.${entry.table}` : entry.table });
+        await create(loader, name, relation, plan, { ...recordedOptions(plan), table: entry.schema ? `${entry.schema}.${entry.table}` : entry.table });
       }
     } finally {
-      await ctx.database.run(`DETACH ${quoteIdent(alias)}`, { connection: ctx.connection }).catch(() => {});
+      await loader.run(`DETACH ${quoteIdent(alias)}`).catch(() => {});
+    }
+  };
+  for (const plan of plans) {
+    warnings.push(...plan.warnings);
+    let staged: string | undefined;
+    try {
+      await ctx.database.load(loadFrom(plan, local, wal), runOptions(ctx), async (loader) => {
+        staged = loader.path;
+        if (plan.attach) return loadDatabase(loader, plan, plan.attach);
+        const { relation, withFilename } = await readersFor(loader, plan);
+        await create(loader, unique(plan.stem), relation, plan, recordedOptions(plan), withFilename);
+      });
+    } catch (error) {
+      throw namingSource(error, staged, plan.source);
     }
   }
   return { tables, warnings, elapsedMs: Date.now() - started };
@@ -877,9 +954,9 @@ export async function exportData(ctx: DataContext, input: ExportInput): Promise<
     relation = queryRelation(input.sql!);
     stem = "query";
   }
-  const format = input.format === "csv" ? "FORMAT csv, HEADER true" : input.format === "xlsx" ? "FORMAT xlsx, HEADER true" : "FORMAT parquet";
+  const format = input.format;
   return atExportPath(ctx, input, stem, async (path) => {
-    const copied = await ctx.database.run(`COPY (SELECT * FROM ${relation}) TO ${quoteLiteral(path)} (${format})`, runOptions(ctx, { maxRows: 1, extensions: input.format === "xlsx" ? ["excel"] : [] }));
+    const copied = await ctx.database.copyTo(relation, path, format, runOptions(ctx, { maxRows: 1 }));
     const count = Number(copied.rows[0]?.[0]);
     return { path, bytes: statSync(path).size, ...(Number.isFinite(count) ? { rowCount: count } : {}) };
   });

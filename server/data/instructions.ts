@@ -6,7 +6,7 @@ export const DATA_INSTRUCTIONS =
   "GROUP BY ALL groups by every non-aggregated column; QUALIFY filters window results; SELECT * EXCLUDE (col) and COLUMNS('re.*') pick columns; PIVOT/UNPIVOT reshape. " +
   "Dates: date_trunc('month', d), time_bucket(INTERVAL '1 week', ts), strftime(d, '%Y-%m'), d::DATE, try_cast(x AS DOUBLE), today(), now(). " +
   "Strings and lists are 1-based (substr, list[1]); sum() of an empty group is NULL; -2^2 is 4; x IN (0, NULL) is NULL when no match. " +
-  "Read files directly: read_csv('a.csv'), read_parquet('dir/*.parquet'), read_json_auto('x.ndjson'), read_xlsx('b.xlsx', sheet='S'); " +
+  "SQL opens no files or URLs (read_csv and the like are refused): bring them in with data_load, then query the table; " +
   "SUMMARIZE tbl, DESCRIBE tbl and SHOW TABLES describe what is loaded. " +
   "Run data_describe before writing SQL against a table; aggregate or filter in SQL before charting; one statement per call. " +
   "To present your answer, call data_show: it publishes one result in Data; in this conversation a chart is drawn in full and a table gets a compact Open in Data link. Earlier results remain in History. " +

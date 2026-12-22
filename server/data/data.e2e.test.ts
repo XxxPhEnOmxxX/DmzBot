@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,12 +44,14 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     const regions = ["north", "south", "west"];
     const lines = ["region,amount,day"];
     for (let i = 0; i < 300; i++) lines.push(`${regions[i % 3]},${(i % 17) + 1},2026-10-${String((i % 10) + 1).padStart(2, "0")}`);
-    const csv = join(dataDir, "sales.csv");
+    const workspace = (id: string) => { const dir = join(dataDir, "workspaces", id); mkdirSync(dir, { recursive: true }); return dir; };
+    const csv = join(workspace(bot.id), "sales.csv");
     writeFileSync(csv, lines.join("\n") + "\n");
     mkdirSync(join(dataDir, "Downloads"), { recursive: true });
 
-    const minted = await api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId, kind: "data" }, 201, { "x-dmzbot-test-capability": CAPABILITY_KEY });
-    const mcp = async (method: string, params?: unknown, token: string = minted.token) =>
+    const mint = () => api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId, kind: "data" }, 201, { "x-dmzbot-test-capability": CAPABILITY_KEY });
+    let minted = await mint();
+    const mcp = async (method: string, params?: unknown, token: string = minted.token as string) =>
       (await api("POST", "/api/internal/data/mcp", { method, params }, 200, { authorization: `Bearer ${token}` })).result;
     const call = async (name: string, args: Record<string, unknown>, token?: string) => {
       const result = await mcp("tools/call", { name, arguments: args }, token);
@@ -177,13 +179,19 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     // Opt-in: downloads the real signed extensions into this fixture's empty cache.
     if (process.env.DMZ_TEST_DUCKDB_EXTENSIONS === "1") {
       expect(existsSync(join(dataDir, "duckdb-extensions"))).toBe(false);
+      // The turns above ended, and the capability with them.
+      minted = await mint();
       const workbook = await call("data_export", { table: "sales", format: "xlsx" });
       expect(workbook.isError, workbook.text).toBe(false);
       expect(readFileSync(workbook.data.path).subarray(0, 2).toString()).toBe("PK");
       // A second instance proves cached extensions load again, without relying on the exporter's LOAD.
       const { bot: reader } = await runControlDmz(["new-bot", "--name", "Workbook reader"], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
       const readerToken = await api("POST", "/api/testing/internal-capability", { botId: reader.id, threadId: reader.activeTaskId, kind: "data" }, 201, { "x-dmzbot-test-capability": CAPABILITY_KEY });
-      const reloaded = await call("data_load", { source: workbook.data.path, name: "workbook_sales" }, readerToken.token);
+      // The export landed in the server's Downloads, which no bot loads from.
+      expect((await call("data_load", { source: workbook.data.path, name: "workbook_sales" }, readerToken.token)).data).toMatchObject({ code: "source_not_found" });
+      const handed = join(workspace(reader.id), "sales.xlsx");
+      copyFileSync(workbook.data.path, handed);
+      const reloaded = await call("data_load", { source: handed, name: "workbook_sales" }, readerToken.token);
       expect(reloaded.isError, reloaded.text).toBe(false);
       expect(reloaded.data.tables[0].rowCount).toBe(300);
 
