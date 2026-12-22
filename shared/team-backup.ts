@@ -50,7 +50,7 @@ const task = z.object({
   titleMode: z.enum(["automatic", "manual"]).optional(),
   /** Read by nothing; kept so a backup that has it still restores. */
   outside: z.literal(true).optional(),
-  openedBy: z.object({ botId: key, name, at: timestamp, kind: z.enum(["pair", "work"]).optional() }).optional(),
+  openedBy: z.object({ botId: key, name, at: timestamp, kind: z.enum(["pair", "work", "consult"]).optional() }).optional(),
   closedBy: z.object({ botId: key, name, at: timestamp }).optional(),
   /** Only true travels; absence is unpinned. */
   pinned: z.literal(true).optional(),
