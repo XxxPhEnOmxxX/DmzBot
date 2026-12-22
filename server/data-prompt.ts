@@ -1,6 +1,6 @@
 // The Data section of a bot's system prompt. The Data server is mounted on every turn its engine supports, so its tools
-// are always there; its 1.2 KB guide is sent where Data is in use and a one-line pointer elsewhere. A conversation keeps
-// the choice made on its first turn, so its cached prefix and its warm engine never change because of it.
+// are always there; its guide is sent where Data is in use and a one-line pointer elsewhere. The section is in the prompt's
+// volatile half, so a conversation can go from the pointer to the guide without touching its cached prefix or warm engine.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -25,14 +25,19 @@ export function mentionsDataWork(text: string): boolean {
   return DATA_WORK_TERMS.some((term) => lower.includes(term));
 }
 
+/** The words a turn is judged by: for handed-over work its request and the answer it was resumed with, never the envelope
+ * around them, whose own rules speak of "data"; otherwise the turn's text. */
+export function requestWords(work: { text: string; answer?: string } | undefined, text: string): string {
+  return work ? [work.text, work.answer].filter(Boolean).join("\n") : text;
+}
+
 /** Whether the bot has used Data: its database or its Data sheet exists. Nothing is opened or created. */
 export function botHasData(botId: string, folder: (botId: string) => string = botFolder): boolean {
   const dir = folder(botId);
   return existsSync(join(dir, DATA_DB_FILE)) || existsSync(join(dir, SHEET_FILE));
 }
 
-/** Each conversation's choice, made on its first turn here and kept, so its stable prompt never changes because of it;
- * capped so the map cannot grow with every thread. */
+/** Each conversation's latest choice, capped so the map cannot grow with every thread. */
 export class ThreadChoices {
   private readonly chosen = new Map<string, boolean>();
   private readonly max: number;
@@ -50,16 +55,14 @@ export class ThreadChoices {
 }
 
 /** The server's one decision for a turn whose Data server is mounted: the guide or the pointer. The server's own
- * instructions and tools are there either way; a bot that has used Data gets the guide in every new conversation. */
+ * instructions and tools are there either way; a bot that has used Data gets the guide in every conversation, and a
+ * conversation that got the guide keeps it, so it is never sent back and forth. */
 export function dataPrompts(deps: { hasData?: (botId: string) => boolean; threads?: ThreadChoices } = {}) {
   const hasData = deps.hasData ?? ((botId: string) => botHasData(botId));
   const threads = deps.threads ?? new ThreadChoices();
   return (botId: string, threadId: string, text: string): string => {
-    let guide = threads.get(threadId);
-    if (guide === undefined) {
-      guide = hasData(botId) || mentionsDataWork(text);
-      threads.set(threadId, guide);
-    }
+    const guide = threads.get(threadId) === true || hasData(botId) || mentionsDataWork(text);
+    threads.set(threadId, guide);
     return guide ? BUILT_IN_DATA_SYSTEM_PROMPT : DATA_TOOLS_POINTER;
   };
 }
