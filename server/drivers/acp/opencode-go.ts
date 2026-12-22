@@ -24,7 +24,7 @@ import {
   type OpenCodeModelSources,
   type OpenCodeRefreshSchedule,
 } from "./opencode-model-refresh.ts";
-import { carriedOpenCodeRules, neverLooser, openCodeConfigSources, opencodeConfigDir, parseJsonc, warnUnreadableOpenCodeRules } from "./opencode-permission-rules.ts";
+import { deniesAnything, fullAccessRules, neverLooser, openCodeConfigSources, opencodeConfigDir, parseJsonc, warnUnreadableOpenCodeRules, writtenOpenCodeRules } from "./opencode-permission-rules.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
 import { unconfirmedModelCatalog } from "../../startup-model-catalog.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
@@ -590,20 +590,39 @@ function allowOwnedDirectories(env: Record<string, string | undefined>, botId: s
   env.OPENCODE_PERMISSION = JSON.stringify(permission);
 }
 
+function givenPermission(env: Record<string, string | undefined>): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(env.OPENCODE_PERMISSION || "{}") as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+  } catch {}
+  return {};
+}
+
 /** A turn's OPENCODE_PERMISSION: DmzBot's folders, and in a conversation's engine home the rules of the server's config,
  * which is not there. */
 function passPermissionRules(env: Record<string, string | undefined>, botId: string | undefined, cwd: string): void {
-  let given: Record<string, unknown> = {};
-  try {
-    const parsed = JSON.parse(env.OPENCODE_PERMISSION || "{}") as unknown;
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) given = parsed as Record<string, unknown>;
-  } catch {}
-  const carried = engineHomes.envFor(env) === env ? null : carriedOpenCodeRules(env, cwd, env.OPENCODE_DISABLE_PROJECT_CONFIG !== "1", given);
+  const written = engineHomes.envFor(env) === env ? null : writtenOpenCodeRules(env, cwd, env.OPENCODE_DISABLE_PROJECT_CONFIG !== "1", givenPermission(env));
+  const carried = written?.hidden ? written : null;
   if (carried) env.OPENCODE_PERMISSION = JSON.stringify(carried.rules);
   allowOwnedDirectories(env, botId, cwd);
   if (!carried) return;
   warnUnreadableOpenCodeRules(carried.rules);
-  env.OPENCODE_PERMISSION = JSON.stringify(neverLooser(JSON.parse(env.OPENCODE_PERMISSION!) as Record<string, unknown>, carried.beside));
+  env.OPENCODE_PERMISSION = JSON.stringify(neverLooser(givenPermission(env), carried.beside));
+}
+
+// A wildcard alone leaves OpenCode's more-specific external-directory and read rules in place.
+const FULL_ACCESS = Object.fromEntries([
+  "*", "external_directory", "read", "edit", "bash", "glob", "grep",
+  "list", "task", "lsp", "skill", "webfetch", "websearch", "codesearch",
+  "todoread", "todowrite", "doom_loop",
+].map((permission) => [permission, "allow"]));
+
+/** A full access turn's OPENCODE_PERMISSION: everything, except what the server's OpenCode config denies. */
+function passFullAccess(env: Record<string, string | undefined>, botId: string | undefined, cwd: string): void {
+  const { rules } = writtenOpenCodeRules(env, cwd, env.OPENCODE_DISABLE_PROJECT_CONFIG !== "1", givenPermission(env));
+  env.OPENCODE_PERMISSION = JSON.stringify(rules);
+  if (deniesAnything(rules)) allowOwnedDirectories(env, botId, cwd);
+  env.OPENCODE_PERMISSION = JSON.stringify(fullAccessRules(FULL_ACCESS, givenPermission(env)));
 }
 
 export function describeOpenCodeAccountError(
@@ -709,16 +728,7 @@ const support = (
     spawnFingerprint: (env, config) => openCodeSpawnFingerprint(env, config.cli),
     applyTurnEnv: (env, { fullAuto, botId, cwd }) => {
       if (dmzBotOwnsWorkingFolder(cwd)) env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
-      if (!fullAuto) {
-        passPermissionRules(env, botId, cwd);
-        return;
-      }
-        // A wildcard alone leaves OpenCode's more-specific external-directory and read rules in place.
-      env.OPENCODE_PERMISSION = JSON.stringify(Object.fromEntries([
-        "*", "external_directory", "read", "edit", "bash", "glob", "grep",
-        "list", "task", "lsp", "skill", "webfetch", "websearch", "codesearch",
-        "todoread", "todowrite", "doom_loop",
-      ].map((permission) => [permission, "allow"])));
+      (fullAuto ? passFullAccess : passPermissionRules)(env, botId, cwd);
     },
     pickAuthMethod: () => null,
     authFailure: "continue",

@@ -12,7 +12,7 @@ import { audienceHome } from "../../engine-homes/layout.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents } from "../../testing/events.ts";
 import { createOpenCodeDriver, openCodeOwnedDirectories } from "./opencode-go.ts";
-import { neverLooser } from "./opencode-permission-rules.ts";
+import { fullAccessRules, neverLooser } from "./opencode-permission-rules.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
 const MODEL = "opencode/big-pickle";
@@ -28,7 +28,7 @@ afterEach(async () => {
 interface Files { project?: unknown; managed?: unknown; environment?: Env }
 
 /** One turn; what the engine process got as its environment. */
-async function turnEnvironment(config: unknown, homes: boolean, files: Files = {}): Promise<Env> {
+async function turnEnvironment(config: unknown, homes: boolean, files: Files = {}, approvalMode: "ask" | "full" = "ask"): Promise<Env> {
   ensureDirs();
   engineHomes.stop();
   const home = mkdtempSync(join(tmpdir(), "dmz-opencode-rules-")), dataDir = join(home, "data"), cwd = join(home, "work"), dump = join(home, "env.json");
@@ -51,7 +51,7 @@ async function turnEnvironment(config: unknown, homes: boolean, files: Files = {
   }
   const recorder = recordEvents(instance.adapter);
   cleanups.push(() => recorder.stop());
-  await engineHomes.within("t-rules", () => instance.adapter.sendTurn({ threadId: "t-rules", botId: "bot-7", text: "hi", model: MODEL, approvalMode: "ask", cwd }));
+  await engineHomes.within("t-rules", () => instance.adapter.sendTurn({ threadId: "t-rules", botId: "bot-7", text: "hi", model: MODEL, approvalMode, cwd }));
   expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
   const env = (JSON.parse(readFileSync(dump, "utf8")) as { env: Env }).env;
   expect(env.HOME).toBe(homes ? audienceHome(dataDir, "team") : home);
@@ -161,6 +161,55 @@ describe.each([["the server's HOME", false], ["a conversation's engine home", tr
   });
 });
 
+/** What a full access turn gets when nothing is denied. */
+const FULL = JSON.stringify(Object.fromEntries(["*", "external_directory", "read", "edit", "bash", "glob", "grep", "list", "task", "lsp", "skill", "webfetch",
+  "websearch", "codesearch", "todoread", "todowrite", "doom_loop"].map((permission) => [permission, "allow"])));
+
+describe.each([["the server's HOME", false], ["a conversation's engine home", true]] as const)("a full access turn in %s", (_, homes) => {
+  const seen = (config: unknown, files: Files) => [...(homes || config === undefined ? [] : [config]), ...(files.project ? [files.project] : []), ...(files.managed ? [files.managed] : [])];
+  const answer = async (config: unknown, files: Files, permission: string, target: string) =>
+    verdict(await turnEnvironment(config, homes, files, "full"), seen(config, files), permission, target);
+
+  it.each<[string, unknown, Files, string, string]>([
+    ["one tool", { permission: { bash: "deny" } }, {}, "bash", "ls"],
+    ["a pattern of a tool", { permission: { bash: { "*": "allow", "rm *": "deny" } } }, {}, "bash", "rm notes.txt"],
+    ["everything", { permission: "deny" }, {}, "webfetch", "https://example.com"],
+    ["an MCP server's tools", { permission: { "crm_*": "deny" } }, {}, "crm_delete", "*"],
+    ["a folder", { permission: { external_directory: { "/srv/private/*": "deny" } } }, {}, "external_directory", "/srv/private/*"],
+    ["a tool switched off", { tools: { write: false } }, {}, "edit", "notes.txt"],
+    ["a tool, in the managed file", undefined, { managed: { permission: { bash: "deny" } } }, "bash", "ls"],
+    ["a tool, in the project's file", undefined, { project: { permission: { bash: "deny" } } }, "bash", "ls"],
+    ["a tool, in OPENCODE_PERMISSION", undefined, { environment: { OPENCODE_PERMISSION: '{"bash":"deny"}' } }, "bash", "ls"],
+  ])("denies %s", async (_name, config, files, permission, target) => {
+    expect(await answer(config, files, permission, target)).toBe("deny");
+  });
+
+  it.each<[string, unknown, Files, string, string]>([
+    ["another tool", { permission: { bash: "deny" } }, {}, "edit", "notes.txt"],
+    ["another command of the tool", { permission: { bash: { "rm *": "deny" } } }, {}, "bash", "ls"],
+    ["what follows a deny for everything", { permission: { "*": "deny", bash: "allow" } }, {}, "bash", "ls"],
+    ["what an ask follows a deny for", { permission: { "*": "deny", bash: "ask" } }, {}, "bash", "ls"],
+    ["an ask beside a deny", { permission: { bash: "deny", "crm_*": "ask" } }, {}, "crm_read", "*"],
+    ["DmzBot's own folders", { permission: { external_directory: "deny" } }, {}, "external_directory", openCodeOwnedDirectories("bot-7")[0]!],
+  ])("allows %s without asking", async (_name, config, files, permission, target) => {
+    expect(await answer(config, files, permission, target)).toBe("allow");
+  });
+
+  it("adds only the written rule to what the engine gets", async () => {
+    const passed = (await turnEnvironment({ permission: { bash: "deny" } }, homes, {}, "full")).OPENCODE_PERMISSION!;
+    expect(FULL).toHaveLength(296);
+    expect(JSON.parse(passed)).toEqual({ ...JSON.parse(FULL) as Rules, "bash *": "deny", "external_directory *": ownFolders() });
+  });
+
+  it.each<[string, unknown, Files]>([
+    ["no file", undefined, {}],
+    ["a file without rules", { model: MODEL }, {}],
+    ["rules that only ask or allow", { permission: { "*": "ask", bash: { "*": "ask", "git *": "allow" } } }, { project: { permission: { edit: "ask" } } }],
+  ])("control: %s changes no byte", async (_name, config, files) => {
+    expect((await turnEnvironment(config, homes, files, "full")).OPENCODE_PERMISSION).toBe(FULL);
+  });
+});
+
 const ownFolders = () => Object.fromEntries(openCodeOwnedDirectories("bot-7").flatMap((directory) => [[directory, "allow"], [join(directory, "*"), "allow"]]));
 
 describe("OpenCode rules the server cannot read", () => {
@@ -195,6 +244,27 @@ describe("OpenCode rules the server cannot read", () => {
   });
 });
 
+describe("a deny the server cannot read on full access", () => {
+  it.each([["the server's HOME", false], ["a conversation's engine home", true]] as const)("denies every tool in %s, and an allow like it changes nothing", async (_, homes) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    cleanups.push(() => warn.mockRestore());
+    const written = (action: string) => ({ permission: { bash: { "{file:./cmd.txt}": action } } });
+    const env = await turnEnvironment(written("deny"), homes, {}, "full");
+    for (const permission of ["bash", "webfetch", "crm_read"]) expect(verdict(env, homes ? [] : [written("deny")], permission, "x")).toBe("deny");
+    expect((await turnEnvironment(written("allow"), homes, {}, "full")).OPENCODE_PERMISSION).toBe(FULL);
+  });
+
+  it("is told to the administrator once, without its text", async () => {
+    vi.resetModules();
+    const fresh = await import("./opencode-permission-rules.ts");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    cleanups.push(() => warn.mockRestore());
+    for (let turn = 0; turn < 2; turn += 1) fresh.fullAccessRules({ "*": "allow" }, { bash: { "{file:./secret-rule.txt}": "deny" } });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]!.join(" ")).not.toContain("secret");
+  });
+});
+
 describe("OpenCode rules another file reorders", () => {
   // Every order and every hidden subset of small rule sets: the engine merges the files it sees, then what it is passed.
   it("never answers more permissively than the files say together", () => {
@@ -218,6 +288,28 @@ describe("OpenCode rules another file reorders", () => {
     }
     expect(worse.slice(0, 3)).toEqual([]);
     expect(checked).toBeGreaterThan(50_000);
+  });
+
+  it("denies on full access exactly what the files deny together, wherever they put a name", () => {
+    const values: unknown[] = ["allow", "ask", "deny", { a: "allow", "*": "deny" }, { "*": "ask", a: "deny" }];
+    const files: Rules[] = [{}];
+    for (const first of values) for (const second of values) files.push({ bash: first, "*": second }, { "*": second, bash: first });
+    for (const value of values) files.push({ bash: value }, { "b*": value }, { "*": value });
+    const wrong: string[] = [];
+    let checked = 0;
+    for (const server of files) for (const project of files) {
+      const together = merge(server, project);
+      const env = { OPENCODE_PERMISSION: JSON.stringify(fullAccessRules(JSON.parse(FULL) as Rules, together)) };
+      for (const visible of [[], [project], [server, project]]) for (const permission of ["bash", "edit"]) for (const target of ["a", "b"]) {
+        checked += 1;
+        const wanted = verdict({}, [{ permission: together }], permission, target) === "deny" ? "deny" : "allow";
+        const got = verdict(env, visible.map((rules) => ({ permission: rules })), permission, target);
+        // Without a deny the turn gets the text it always got, where a file's own ask may still stand.
+        if (got !== wanted && env.OPENCODE_PERMISSION !== FULL) wrong.push(JSON.stringify({ server, project, visible, permission, target, wanted, got }));
+      }
+    }
+    expect(wrong.slice(0, 3)).toEqual([]);
+    expect(checked).toBeGreaterThan(20_000);
   });
 
   it("keeps a pattern that a hidden file replaced from coming back", () => {
