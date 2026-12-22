@@ -296,8 +296,9 @@ export class VisibleSet {
     return (configurable && (!this.someoneElsesOwn(bot) || this.audiences?.ownerActive?.(defaultBotPerson(bot)) === false)) || this.reads(id);
   }
 
-  /** Whether the bot's and its rooms' conversations are open to the viewer, which managing bots does not change. */
-  private reads(id: string): boolean {
+  /** Whether the bot's and its rooms' conversations are open to the viewer, which managing bots does not change: what
+   * opening one with it needs, where bot() is enough only for its settings. */
+  reads(id: string): boolean {
     if (this.everything) return true;
     let seen = this.botMemo.get(id);
     if (seen === undefined) {
