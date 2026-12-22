@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { previewBoxes, PREVIEW_HOLD_MS } from "../bot-box/preview.ts";
 import { forgetPresence, personAsks, sawThread, seenWithin } from "../thread-presence.ts";
 import {
-  armedIdleCount, armIdleClose, engineIdleMs, idleEngineCap, idleEnginesAllowed, keepWarm, OPENED_PRESTART_IDLE_MS, PRESTART_ENGINE_BYTES, PRESTART_IDLE_MS, PRESTART_MOST, prestartAllowed, sessionIdlePolicy, SMALL_BOX_BYTES,
+  armedIdleCount, armIdleClose, closeIdleEngines, engineIdleMs, idleEngineCap, idleEnginesAllowed, keepWarm, OPENED_PRESTART_IDLE_MS, PRESTART_ENGINE_BYTES, PRESTART_IDLE_MS, PRESTART_MOST, prestartAllowed, sessionIdlePolicy, SMALL_BOX_BYTES,
   SMALL_BOX_IDLE_ENGINES, SMALL_BOX_IDLE_MS, stopIdleClose, sweepIdleEngines,
   PREVIEW_RECHECK_MS, UNWATCHED_IDLE_MS, warmEngineKeys, type WarmEngine, EXPENSIVE_IDLE_MS, EXPENSIVE_UNWATCHED_IDLE_MS, roomBesideIdle,
 } from "./session-idle.ts";
@@ -266,6 +266,20 @@ describe("idle engines on a small box", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a deleted conversation's idle engines", () => {
+  it("close at once, a kept-warm one too; a working one and another conversation's stay", () => {
+    const closed: string[] = [];
+    const arm = (key: string, threadId: string, extra: Partial<WarmEngine> = {}) =>
+      armIdleClose(key, 600_000, { threadId, idle: () => true, close: () => { closed.push(key); }, ...extra });
+    const timers = { a: arm("a", "gone"), b: arm("b", "gone", { held: () => true }), c: arm("c", "gone", { idle: () => false }), d: arm("d", "stays") };
+    closeIdleEngines("gone");
+    expect(closed).toEqual(["a", "b"]);
+    closeIdleEngines("gone");
+    expect(closed).toEqual(["a", "b"]);
+    for (const [key, timer] of Object.entries(timers)) stopIdleClose(key, timer);
   });
 });
 

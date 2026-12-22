@@ -27,7 +27,9 @@
 // A crash leaves either the whole tree in place or a part of it in .removing, which the next start finishes. Nothing
 // runs on the delete's own call: the work is queued and paced, rm runs at low priority in its own process, and the
 // transcripts are read in a worker, so a tree of hundreds of thousands of files never holds a turn or the event loop.
-// Wired on a Cloud home only, and only with DMZ_CONVERSATION_FOLDER_CLEANUP=on (off by default).
+// A folder kept only because a process works in it (an engine on its way out, a server a bot left running) is tried
+// again RETRY_AFTER_MS later, every check above made afresh. The tries are kept in memory: a restart forgets them, and
+// those installs stay. On by default; DMZ_CONVERSATION_FOLDER_CLEANUP=off turns it off.
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmod, lstat, mkdir, readFile, readdir, readlink, realpath, rename, rmdir, unlink } from "node:fs/promises";
@@ -37,11 +39,17 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 export const REMOVING_DIR = ".removing";
 export const FOLDER_CLEANUP_ENV = "DMZ_CONVERSATION_FOLDER_CLEANUP";
 
-/** The delete-time cleanup, on a Cloud home with DMZ_CONVERSATION_FOLDER_CLEANUP=on only (off by default, so a delete
- * behaves as before until it has been proven on a test Cloud); undefined otherwise. */
-export function deleteTimeCleanup<T>(env: NodeJS.ProcessEnv, cloudHome: boolean, make: () => T): T | undefined {
-  return cloudHome && env[FOLDER_CLEANUP_ENV]?.trim().toLowerCase() === "on" ? make() : undefined;
+/** The delete-time cleanup, unless DMZ_CONVERSATION_FOLDER_CLEANUP is set to anything but `on`: undefined then. */
+export function deleteTimeCleanup<T>(env: NodeJS.ProcessEnv, make: () => T): T | undefined {
+  return (env[FOLDER_CLEANUP_ENV]?.trim().toLowerCase() || "on") === "on" ? make() : undefined;
 }
+/** When a folder a process works in is tried again: once an engine closed with its conversation has had time to exit,
+ * then every 15 minutes for two hours. */
+export const RETRY_AFTER_MS: readonly number[] = [15_000, ...Array<number>(8).fill(15 * 60_000)];
+/** Each bot's last engine launch (engine-prestart.ts), a mould made over for the next conversation's own folder: it names
+ * the folder of the conversation last used, deleted or not, and nothing works there because of it. */
+const LAST_LAUNCHES = "engine-launches.json";
+const PROCESS_WORKS_IN_IT = "a process works in it";
 const ID = /^[\w-]{1,128}$/;
 const RETIRED = /^\d{1,16}-[0-9a-f]{12}$/;
 const MAX_DEPTH = 8;
@@ -145,6 +153,8 @@ export interface FolderCleanupDeps {
   paused?(): string | null;
   /** Every path the processes work in, hold open or have mapped (linuxProcessPaths), or null where that cannot be read. */
   processFolders?(): Promise<readonly string[] | null>;
+  /** The waits before a folder a process works in is tried again; RETRY_AFTER_MS by default. */
+  retryAfterMs?: readonly number[];
   /** When the start's leftover .removing is finished; false: only on request. Default: a minute after start. */
   drainAfterMs?: number | false;
   pause?(ms: number): Promise<void>;
@@ -274,6 +284,9 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
   const warn = deps.warn ?? ((line: string) => console.warn(line));
   const pause = deps.pause ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
   const queued = new Map<string, Job>();
+  const retryAfterMs = deps.retryAfterMs ?? RETRY_AFTER_MS;
+  /** How many times each folder a process works in has been tried again. */
+  const retried = new Map<string, number>();
   let running: Promise<void> = Promise.resolve();
   let active = false;
   let steps = 0;
@@ -327,7 +340,7 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
       try { parts.push(await readFile(path, "utf8")); return true; } catch { return false; }
     };
     const names = async (dir: string) => (realFolder(dir) ? readdir(dir).catch(() => [] as string[]) : []);
-    for (const name of await names(dataDir)) if (name.endsWith(".json") && !await take(join(dataDir, name))) return null;
+    for (const name of await names(dataDir)) if (name.endsWith(".json") && name !== LAST_LAUNCHES && !await take(join(dataDir, name))) return null;
     for (const bot of await names(join(dataDir, "bots"))) if (!await take(join(dataDir, "bots", bot, "SOUL.md"))) return null;
     const walk = async (dir: string, depth: number): Promise<boolean> => {
       for (const name of await names(dir)) {
@@ -420,7 +433,7 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
     if (deps.processFolders) {
       const cwds = await deps.processFolders();
       const own = [folder, view.resolved(folder)].filter((path): path is string => Boolean(path));
-      if (cwds && cwds.some((cwd) => own.some((mine) => inside(mine, cwd)))) return "a process works in it";
+      if (cwds && cwds.some((cwd) => own.some((mine) => inside(mine, cwd)))) return PROCESS_WORKS_IN_IT;
     }
     if (deps.mentions) {
       if (!mentioned) return "the transcripts cannot be read";
@@ -590,6 +603,15 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
     }
   }
 
+  /** Queues the whole job again, so a later try makes every check anew. */
+  function tryLater(job: Job & { kind: "workspace" }, tries: number): void {
+    const wait = retryAfterMs[tries];
+    log(`cleanup: kept ${job.folder}: ${PROCESS_WORKS_IN_IT}${wait === undefined ? "" : "; it will be tried again"}`);
+    if (wait === undefined) return;
+    retried.set(job.folder, tries + 1);
+    setTimeout(() => { enqueue(job); kick(); }, wait).unref?.();
+  }
+
   async function runJob(job: Job, totals: CleanupTotals, view: View, mentioned: () => Promise<ReadonlyMap<string, ReadonlySet<string>> | null>): Promise<void> {
     if (job.kind === "results") {
       const name = job.name;
@@ -601,12 +623,15 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
       if (stats?.isDirectory() && await retire(resultsRoot, { path, dev: stats.dev, ino: stats.ino })) totals.folders++;
       return;
     }
+    const tries = retried.get(job.folder) ?? 0;
+    retried.delete(job.folder);
     if (!realFolder(job.folder)) return;
     const why = heldByRecords(job.folder, view);
     if (why) return log(`cleanup: kept ${job.folder}: ${why}`);
     const trees = await rebuildable(job.folder, (path, reason) => log(`cleanup: kept ${path}: ${reason}`));
     if (!trees.length) return;
     const late = await heldBy(job.folder, view, await mentioned());
+    if (late === PROCESS_WORKS_IN_IT) return tryLater(job, tries);
     if (late) return log(`cleanup: kept ${job.folder}: ${late}`);
     for (const tree of trees) {
       // Checked again just before each move: a conversation may have started working there meanwhile.

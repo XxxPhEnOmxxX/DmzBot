@@ -1,5 +1,6 @@
-// A Cloud home's engine session history: the Claude Code and Codex sessions DmzBot itself started that no conversation
-// can resume any more, and the Claude CLI's own MCP logs, go once they have been untouched for a week.
+// Engine session history: the Claude Code and Codex sessions DmzBot itself started that no conversation can resume any
+// more go once they have been untouched for a week. The caller says whose (conversation-cleanup-host.ts). With
+// `claudeUpkeep`, which this server does not ask for, the Claude CLI's own MCP logs go too and its settings are edited.
 //
 // The app resumes a conversation by its engine cursor alone (bots.json resumeCursors, through resume-plan.ts; a room
 // keeps its session in memory for minutes): a session that is no conversation's cursor and no conversation's handed
@@ -13,7 +14,7 @@
 // app's own trash on the same volume (cache/trash, left out of backups), which is emptied at the end of the pass and on
 // the next start after an interrupted one; an entry on another volume stays.
 //
-// Claude Code's own age sweep (cleanupPeriodDays) is made a deliberate 30 days in each of these Claude folders'
+// With `claudeUpkeep`, Claude Code's own age sweep (cleanupPeriodDays) is made a deliberate 30 days in each of these Claude folders'
 // existing settings.json, only where the person has not set it. It removes by age alone, live sessions too: a conversation idle
 // longer goes on in a new session started from its chat, with a notice that earlier tool results did not carry over
 // (drivers/claude.ts classifyResumeFailure, resume-recovery.ts). 30 is Claude Code's default, so nothing changes today;
@@ -62,11 +63,11 @@ const CHUNK = 1024 * 1024;
 const MAX_LINE = 16 * 1024 * 1024;
 const MEASURE_ENTRIES = 50_000;
 
-/** DMZ_ENGINE_SESSION_SWEEP: `report` (or `dry-run`) counts and changes nothing; `on` removes; anything else is off. */
+/** DMZ_ENGINE_SESSION_SWEEP: unset or `on` removes; `report` (or `dry-run`) counts and changes nothing; anything else is off. */
 export function engineSessionSweepMode(env: NodeJS.ProcessEnv): EngineSessionSweepMode {
   const raw = env.DMZ_ENGINE_SESSION_SWEEP?.trim().toLowerCase();
   if (raw === "report" || raw === "dry-run") return "report";
-  return raw === "on" ? "on" : "off";
+  return !raw || raw === "on" ? "on" : "off";
 }
 
 type Cursors = Record<string, unknown> | undefined;
@@ -143,7 +144,8 @@ async function measure(path: string): Promise<{ bytes: number; newest: number; w
 
 /**
  * Session ids the conversations' events logs say DmzBot started, read on from where the last pass stopped. A log
- * rewritten (a new inode, or shorter) is read again from its start.
+ * rewritten (a new inode, or shorter) is read again from its start. With `keeps`, only the sessions of conversations it
+ * does not keep, and none a kept conversation's log names too.
  */
 export function createLoggedSessions(eventsDir: string) {
   const read = new Map<string, { ino: number; size: number; ids: Set<string> }>();
@@ -189,8 +191,8 @@ export function createLoggedSessions(eventsDir: string) {
     }
     return consumed;
   }
-  return async function logged(): Promise<Set<string>> {
-    const all = new Set<string>();
+  return async function logged(keeps: (threadId: string) => boolean = () => false): Promise<Set<string>> {
+    const all = new Set<string>(), kept = new Set<string>();
     if (!(await realFolder(eventsDir))) return all;
     const names = (await entries(eventsDir)).filter((name) => LOG_NAME.test(name));
     for (const name of read.keys()) if (!names.includes(name)) read.delete(name);
@@ -202,9 +204,11 @@ export function createLoggedSessions(eventsDir: string) {
       if (!known || known.ino !== stats.ino || stats.size < known.size) known = { ino: stats.ino, size: 0, ids: new Set() };
       if (stats.size > known.size) known.size = await scan(file, known.size, stats.size, known.ids);
       read.set(name, known);
-      for (const id of known.ids) all.add(id);
+      const into = keeps(name.slice(0, -".ndjson".length)) ? kept : all;
+      for (const id of known.ids) into.add(id);
       await yieldNow();
     }
+    for (const id of kept) all.delete(id);
     return all;
   };
 }
@@ -219,6 +223,8 @@ export interface EngineSessionSweepDeps {
   /** Read at the start and again just before anything is removed. */
   live(): ReadonlySet<string>;
   logged: ReadonlySet<string>;
+  /** Also edits each Claude folder's settings.json and removes the CLI's old logs, which may be a person's own. */
+  claudeUpkeep?: boolean;
   paused?(): boolean;
   /** Any turn running anywhere on this server. */
   turnsRunning?(): boolean;
@@ -304,7 +310,7 @@ export async function sweepEngineSessions(deps: EngineSessionSweepDeps): Promise
   const live = deps.live();
   if (live.size === 0) return { ...result, refused: "no conversation has an engine session, so the records may not have loaded" };
   const dead = new Set([...deps.logged].filter((id) => !live.has(id)));
-  for (const root of deps.folders.claude) {
+  for (const root of deps.claudeUpkeep ? deps.folders.claude : []) {
     if (!(await reachable(dataDir, root))) continue;
     if (write && !(await quietMoment(deps, deps.turnWaitMs ?? TURN_WAIT_MS))) return { ...result, stopped: true };
     // The write itself only in a quiet moment, checked with no await before it.
@@ -426,7 +432,7 @@ export async function sweepEngineSessions(deps: EngineSessionSweepDeps): Promise
   if (trashReady) await rm(trash, { recursive: true, force: true }).catch(() => {});
   if (result.stopped) return result;
 
-  for (const root of deps.cacheRoots) {
+  for (const root of deps.claudeUpkeep ? deps.cacheRoots : []) {
     if (!(await reachable(dataDir, root))) continue;
     const walk = async (dir: string, depth: number): Promise<boolean> => {
       let empty = true;
@@ -481,12 +487,12 @@ export function sweepLine(result: EngineSessionSweepResult): string {
 }
 
 export interface StartEngineSessionSweepDeps {
-  cloudHome: boolean;
+  /** Read once per pass: the conversations no session of goes; a rejection ends the pass with nothing removed. */
+  keeps(): Promise<(threadId: string) => boolean>;
   env: NodeJS.ProcessEnv;
   dataDir: string;
   bots(): ReadonlyArray<SessionHolder>;
   folders(): EngineSessionFolders;
-  environments(): Iterable<Record<string, string | undefined>>;
   paused?(): boolean;
   turnsRunning?(): boolean;
   log?(line: string): void;
@@ -499,6 +505,7 @@ export interface EngineSessionPassDeps {
   cacheRoots(): readonly string[];
   live(): ReadonlySet<string>;
   logged(): Promise<Set<string>>;
+  claudeUpkeep?: boolean;
   paused?(): boolean;
   turnsRunning?(): boolean;
   turnWaitMs?: number;
@@ -515,22 +522,22 @@ export async function engineSessionPass(deps: EngineSessionPassDeps): Promise<En
   if (!(await quietMoment(deps, deps.turnWaitMs ?? TURN_WAIT_MS))) return null;
   if (deps.mode === "on") await emptyTrash(deps.dataDir);
   return sweepEngineSessions({
-    dataDir: deps.dataDir, mode: deps.mode, folders: deps.folders(), cacheRoots: deps.cacheRoots(), live: deps.live,
+    dataDir: deps.dataDir, mode: deps.mode, claudeUpkeep: deps.claudeUpkeep, folders: deps.folders(), cacheRoots: deps.cacheRoots(), live: deps.live,
     logged: await deps.logged(), paused: deps.paused, turnsRunning: deps.turnsRunning, turnWaitMs: deps.turnWaitMs, now: deps.now,
   });
 }
 
-/** Cloud homes only, and only with DMZ_ENGINE_SESSION_SWEEP set: a pass when due, at the earliest FIRST_PASS_MS after start. */
+/** Unless DMZ_ENGINE_SESSION_SWEEP turns it off: a pass when due, at the earliest FIRST_PASS_MS after start. */
 export function startEngineSessionSweep(deps: StartEngineSessionSweepDeps): boolean {
   const mode = engineSessionSweepMode(deps.env);
-  if (!deps.cloudHome || mode === "off") return false;
+  if (mode === "off") return false;
   const log = deps.log ?? ((line: string) => console.log(line));
   const logged = createLoggedSessions(join(resolve(deps.dataDir), "events"));
   const pass = async (): Promise<boolean> => {
     try {
       const result = await engineSessionPass({
-        dataDir: deps.dataDir, mode, folders: deps.folders, cacheRoots: () => claudeCliCacheRoots(deps.environments()),
-        live: () => liveSessions(deps.bots()), logged, paused: deps.paused, turnsRunning: deps.turnsRunning,
+        dataDir: deps.dataDir, mode, folders: deps.folders, cacheRoots: () => [],
+        live: () => liveSessions(deps.bots()), logged: async () => logged(await deps.keeps()), paused: deps.paused, turnsRunning: deps.turnsRunning,
       });
       if (!result) return false;
       if (result.refused || result.sessions || result.cacheFiles || result.retentionSet || result.stopped) log(sweepLine(result));

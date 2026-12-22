@@ -1,8 +1,8 @@
 // Deleting a conversation or a bot removes what it kept on disk outside its transcript: the files uploaded to the
 // conversation, its box uploads folder, its own notes, the session files the engines wrote for it, and for a bot its checkpoints and
 // the memory layers kept beside its own folder. A conversation's own folder (task-workspaces/<bot>/<thread>) holds
-// files the bot made for the person, and stays when the conversation or the bot is deleted: on a Cloud home only its
-// package installs, and the conversation's full tool results, go (conversation-folder-cleanup.ts).
+// files the bot made for the person, and stays when the conversation or the bot is deleted: only its package
+// installs, and the conversation's full tool results, go (conversation-folder-cleanup.ts).
 //
 // Security: a file goes only when it is provably the deleted conversation's or bot's. An upload another conversation,
 // a picture or a routine still names stays; an engine session a remaining conversation still resumes stays. Nothing is
@@ -63,6 +63,8 @@ export interface DeleteLeftoversDeps {
   layers: MemoryLayerRecords;
   /** Resolves once no git is running on the bot's checkpoints: Windows cannot remove a folder a process still has open. */
   checkpointsQuiet?(botId: string): Promise<void>;
+  /** Closes a conversation's idle engines, which would go on working in its folder; called before the delete is tried. */
+  closeEngines?(threadId: string): void;
   /** Runs `flush` once the delete under way has finished, so one pass covers every conversation it removed. */
   defer?(flush: () => void): void;
   /** What clears the deleted conversations' and bots' rebuildable trees and tool results, off the delete's own call. */
@@ -377,7 +379,10 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
   }
 
   deps.store.threadsGoing = (threadIds) => {
-    for (const threadId of new Set(threadIds)) attempt(`leftovers of ${threadId}`, () => note(threadId));
+    for (const threadId of new Set(threadIds)) {
+      attempt(`engines of ${threadId}`, () => deps.closeEngines?.(threadId));
+      attempt(`leftovers of ${threadId}`, () => note(threadId));
+    }
   };
   deps.store.onChange((change) => {
     if (change.type === "thread.deleted" && change.threadId && ID.test(change.threadId)) {
