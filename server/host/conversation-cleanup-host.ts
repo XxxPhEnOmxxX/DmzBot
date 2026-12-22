@@ -1,6 +1,7 @@
 // What the server removes of conversations that no longer exist: at the delete, their idle engines, package installs and
 // tool results (conversation-folder-cleanup.ts); on a timer, the tool results and engine sessions a delete left behind
-// (tool-results-sweep.ts, engine-session-sweep.ts).
+// (tool-results-sweep.ts, engine-session-sweep.ts). Of the conversations that do exist, only the engine sessions they
+// moved off go, once a week untouched; their tool results stay.
 //
 // A conversation exists while the records name it or messages.db holds a message of it. When the transcripts cannot be
 // read, or neither knows any conversation, the sweeps remove nothing: records that did not load would make every
@@ -14,11 +15,6 @@ import { startEngineSessionSweep, type SessionHolder } from "./engine-session-sw
 import { startToolResultsSweep } from "./tool-results-sweep.ts";
 import { threadsMentioning, transcriptThreads } from "./transcript-mentions.ts";
 
-/** What the sweeps may take. "deleted": only what belongs to conversations that no longer exist. "ended" adds, for the
- * ones that do, tool results older than a day and sessions they moved off a week ago. */
-export type SweepScope = "deleted" | "ended";
-const SWEEP_SCOPE: SweepScope = "deleted";
-
 export interface ConversationCleanupDeps {
   dataDir: string;
   env: NodeJS.ProcessEnv;
@@ -28,7 +24,6 @@ export interface ConversationCleanupDeps {
   engineFolders(): EngineSessionFolders;
   /** Any turn running anywhere on this server. */
   turnsRunning(): boolean;
-  scope?: SweepScope;
   log?(line: string): void;
 }
 
@@ -36,7 +31,6 @@ export interface ConversationCleanupDeps {
 export function createConversationCleanup(deps: ConversationCleanupDeps): Pick<DeleteLeftoversDeps, "closeEngines" | "folders"> {
   const { dataDir, env, store, engineFolders, turnsRunning, log } = deps;
   const transcripts = join(dataDir, "messages.db");
-  const sweepsEnded = (deps.scope ?? SWEEP_SCOPE) === "ended";
 
   /** Every conversation that exists now. */
   const existing = async (): Promise<Set<string>> => {
@@ -44,15 +38,20 @@ export function createConversationCleanup(deps: ConversationCleanupDeps): Pick<D
     if (!ids.size) throw new Error("no conversation is known, so the records may not have loaded");
     return ids;
   };
-  /** Whether a name is an existing conversation's, one made since the pass began included. */
-  const keeping = (names: (id: string) => string[]) => async (): Promise<(name: string) => boolean> => {
-    if (sweepsEnded) return () => false;
-    const kept = new Set([...await existing()].flatMap(names));
+  /** Tool results: every existing conversation's stay, one made since the pass began included. */
+  const keepsResults = async (): Promise<(name: string) => boolean> => {
+    const kept = new Set([...await existing()].flatMap((id) => [hookResultsName(id), gateResultsName(id)]));
     return (name) => kept.has(name) || liveThreadIds(store).has(name);
   };
+  /** Engine sessions: the records say which one a conversation is on, and the sweep never takes that one. A conversation
+   * only messages.db knows has no such record, so all of its sessions stay. */
+  const keepsSessions = async (): Promise<(threadId: string) => boolean> => {
+    const ids = await existing(), recorded = liveThreadIds(store);
+    return (threadId) => ids.has(threadId) && !recorded.has(threadId);
+  };
 
-  startToolResultsSweep({ keeps: keeping((id) => [hookResultsName(id), gateResultsName(id)]), env, dataDir, root: join(dataDir, "tool-results"), turnsRunning, log });
-  startEngineSessionSweep({ keeps: keeping((id) => [id]), env, dataDir, bots: () => store.bots, folders: engineFolders, turnsRunning, log });
+  startToolResultsSweep({ keeps: keepsResults, env, dataDir, root: join(dataDir, "tool-results"), turnsRunning, log });
+  startEngineSessionSweep({ keeps: keepsSessions, env, dataDir, bots: () => store.bots, folders: engineFolders, turnsRunning, log });
   return {
     closeEngines: closeIdleEngines,
     folders: deleteTimeCleanup(env, () => createConversationFolderCleanup({
