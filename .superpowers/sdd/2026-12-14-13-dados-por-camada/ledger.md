@@ -31,6 +31,19 @@ Nenhuma tarefa deixou de valer.
 | 5 | servidor: `routes.test.ts` (sem conversa não era recusado) e `layer.test.ts` (listar as tabelas de uma camada vazia criava o banco); cliente: `data-sheets.test.ts`, `DataResultChip.test.ts`, `ChatView.data-result.test.ts`, `DataGrid.test.ts` e `DataPanel.test.ts` (31 casos). O caso da aba em `per-layer.e2e.test.ts` foi escrito antes do código, mas só rodou depois; a Tarefa 8 confere que ele falha na `main` anterior |
 | 6 | `per-layer.e2e.test.ts` (403 por falta de `bots.manage` na própria conversa) |
 | 7 | `folders.test.ts` (módulo ausente) e `per-layer.e2e.test.ts` (4 casos: o arquivo da própria conversa era recusado, e o export caía em Downloads ou na pasta comum) |
+| 8 | `per-layer.e2e.test.ts` inteiro, copiado para a `main` de partida (`1d3242be6f`): 15 dos 16 casos falham, inclusive o do prompt e os da aba. Passa só o que lê a própria camada |
+
+## Medições (Tarefa 8)
+
+Motor real, com a trava e a pasta de passagem, 9 amostras em cada uma de 2 rodadas, na VM com carga perto de 10. O critério de parada (500 ms) não foi atingido.
+
+| Caso | Antes, mediana (máx.) | Agora, mediana (máx.) |
+| --- | --- | --- |
+| Camada nova e um comando | 69 e 82 ms (234) | 85 e 112 ms (138) |
+| Reabertura pequena e contagem | 70 e 70 ms (171) | 67 e 71 ms (180) |
+| Reabertura com 1 milhão de linhas e contagem | 66 e 87 ms (140) | 63 e 75 ms (174) |
+
+O motor é o mesmo nos dois lados; a diferença está dentro da variação da máquina.
 
 ## Decisões de execução
 
@@ -43,3 +56,5 @@ Nenhuma tarefa deixou de valer.
 - **Carga pela pasta da camada:** vale nesses mesmos casos. Sem ela, um bot em sala não teria pasta de onde carregar o que ele próprio grava, nem o que exportou.
 - **`attach_file`:** passa a aceitar também a pasta de export da própria conversa. O plano dizia que ele não mudaria; sem isso, o arquivo exportado em sala não poderia ser entregue no chat. As outras pastas dele não mudam.
 - **Caminho no resultado do export:** nos casos acima ele contém o id da camada, que leva a chave da própria pessoa ou da sala. Só quem está na conversa o recebe.
+- **Página em sala:** o servidor já recusava que uma página lesse dados em sala (409). Continua assim; o e2e fixa esse caso.
+- **`scripts/verify-data.ts --check`:** a parte do servidor passa. A da tela para em “First receipt did not mount its Data result” porque procura uma guia que a tela atual não tem. Na `main` de partida para no mesmo ponto; fora do escopo.

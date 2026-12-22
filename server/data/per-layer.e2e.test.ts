@@ -155,6 +155,9 @@ describe("the whole tab", () => {
     expect((await server.answer("GET", DATA_ROUTES.stats(bot.id, mine, "of_a"), personA)).body).toMatchObject({ rowCount: 1 });
     expect((await server.answer("GET", DATA_ROUTES.histogram(bot.id, mine, "of_a", "v"), personA)).status).toBe(200);
     expect((await post(personA, DATA_ROUTES.export(bot.id, mine), { table: "of_a", format: "csv" })).status).toBe(200);
+    const chart = (await works(toolA("data_show", { kind: "chart", title: "Chart of A", sql: "SELECT 1 AS x, 2 AS y", chart: { type: "bar", x: "x", y: "y" } }))).structuredContent.id as string;
+    expect(await server.call("GET", DATA_ROUTES.image(bot.id, mine, chart), personA)).toBe(200);
+    expect(await server.call("GET", DATA_ROUTES.image(bot.id, threadA, chart), personB)).toBe(404);
     expect((await post(personA, DATA_ROUTES.card(bot.id, mine, id), {}, "DELETE")).body).toEqual({ ok: true });
   });
 
@@ -253,4 +256,53 @@ describe("the prompt", () => {
     const forA = await asked(personA, await open(personA, "Greeting A"), "Good morning, person A here.");
     expect([forA.includes(within(DATA_TOOLS_POINTER)), forA.includes(within(BUILT_IN_DATA_SYSTEM_PROMPT))]).toEqual([false, true]);
   }, 90_000);
+});
+
+describe("a page the bot made", () => {
+  it("reads the data of its own conversation alone, for whoever may open it", async () => {
+    const cards: Record<string, string> = {};
+    for (const [threadId, cookie] of [[threadA, personA], [threadB, personB], [room.threadId, personB]] as const) {
+      const minted = await server.answer("POST", "/api/testing/internal-capability", cookie, { "x-dmzbot-test-capability": KEY }, { botId: bot.id, threadId });
+      const shown = await server.answer("POST", "/api/internal/options-card", undefined, { authorization: `Bearer ${(minted.body as Any).token}` }, { tool: "show_html", html: "<p>Totals</p>", title: "Totals", uses: ["data"] });
+      expect(shown.status, JSON.stringify(shown.body)).toBe(201);
+      cards[threadId] = (shown.body as Any).messageId;
+    }
+    const query = (cookie: string, threadId: string, table: string) => server.answer("POST", `/api/bots/${bot.id}/apps/${cards[threadId]}/rpc`, cookie, {}, { threadId, method: "dmzbot/data/query", params: { sql: `SELECT * FROM ${table}` } });
+    const own = await query(personA, threadA, "of_a"), inRoom = await query(personB, room.threadId, "of_room");
+    expect([own.status, JSON.stringify(own.body).includes(OF_A)], JSON.stringify(own.body)).toEqual([200, true]);
+    expect([inRoom.status, JSON.stringify(inRoom.body).includes(OF_ROOM)], "a page reads no data in a room").toEqual([409, false]);
+    for (const got of [await query(personB, threadB, "of_a"), await query(personB, threadB, "of_room")]) {
+      expect((got.body as Any).error?.message, JSON.stringify(got.body)).toMatch(/^of_(?:a|room)\b/);
+      expect(JSON.stringify(got.body)).not.toMatch(new RegExp(`${OF_A}|${OF_ROOM}`));
+    }
+    for (const cookie of [personB, manager, server.ownerCookie()]) {
+      const got = await query(cookie, threadA, "of_a");
+      expect([got.status, JSON.stringify(got.body).includes(OF_A)]).toEqual([404, false]);
+    }
+  });
+});
+
+// Last: the restart ends the streams and the turns above.
+describe("a conversation whose person was lost", () => {
+  it("is read by whoever manages bots, apart from their own", async () => {
+    const lost = await open(personB, "Nobody's now"), mine = await open(manager, "The manager's own");
+    await works((await turnOf(manager, mine))("data_sql", { sql: "CREATE TABLE of_manager AS SELECT 1 AS n" }));
+    await server.restart((dataDir) => {
+      const path = join(dataDir, "thread-starters.json"), kept = readFileSync(path, "utf8"), file = JSON.parse(kept);
+      const forget = (at: Any) => { for (const key of Object.keys(at)) if (key === lost) delete at[key]; else if (at[key] && typeof at[key] === "object") forget(at[key]); };
+      forget(file);
+      expect(JSON.stringify(file)).not.toBe(JSON.stringify(JSON.parse(kept)));
+      writeFileSync(path, JSON.stringify(file));
+    });
+    await works((await turnOf(manager, lost))("data_sql", { sql: "CREATE TABLE of_lost AS SELECT 1 AS n" }));
+    const tab = async (cookie: string, threadId: string) => {
+      const { status, body } = await server.answer("GET", DATA_ROUTES.sheet(bot.id, threadId), cookie);
+      return [status, (body as Any).sheet?.scope, (body as Any).tables?.map((table: Any) => table.name)];
+    };
+    expect(await tab(manager, lost)).toEqual([200, "managers", ["of_lost"]]);
+    expect(await tab(manager, mine)).toEqual([200, "member", ["of_manager"]]);
+    for (const cookie of [personA, personB]) expect(await tab(cookie, lost)).toEqual([404, undefined, undefined]);
+    // What was there before the restart is still each person's.
+    expect((await tab(personA, threadA))[2]).toContain("of_a");
+  });
 });
