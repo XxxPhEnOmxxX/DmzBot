@@ -69,6 +69,25 @@ describe("a quality case, offline", () => {
     expect(result.turns).toBeGreaterThanOrEqual(2);
   }, 120_000);
 
+  it("chief: the same teammate answers the person first and handed-over work after, in two conversations", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const result = await scripted("chefe-direto-e-delega", (ids) => ({
+      [ids.chefe!]: { turns: [
+        { steps: [{ tool: "coordinate_bots", arguments: { bot_ids: [ids.contador], message: "Qual o teto de verba da campanha de janeiro?" } }], reply: "Pedi ao Financeiro." },
+        { reply: "O teto é R$ 3.700." },
+      ] },
+      [ids.contador!]: { turns: [{ reply: "Cuido do Financeiro." }, { reply: "R$ 3.700." }] },
+    }), planPath);
+    expect(result.error).toBeUndefined();
+    expect(result.checks.filter((check) => !check.pass)).toEqual([]);
+    const turns = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(turns).toHaveLength(4);
+    const [direct, asked, handed] = turns;
+    expect(handed.botId).toBe(direct.botId);
+    expect(asked.botId).not.toBe(direct.botId);
+    expect(handed.threadId).not.toBe(direct.threadId);
+  }, 120_000);
+
   it("consult on the light model: answered in the consult conversation, and accused when it goes to the work one", async () => {
     const consult = (args: object) => scripted("chefe-consulta-leve", (ids) => ({
       [ids.redatora!]: { turns: [

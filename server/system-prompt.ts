@@ -43,11 +43,11 @@ export function heavyPrompt(sections: readonly PromptSection[]): boolean {
 // at the computer, or not there) and what its words switched on.
 // Two per-turn sections stay stable on purpose: "setup" sits right after the standing instructions it overrides,
 // and "webhook" keeps its untrusted-data rule in the system prompt, out of reach of the payload it guards.
-// Two more ride the volatile half so a bot's stable half is the same bytes across its runs: the bridge rule (on for some
-// runs of a bot and not others) and an automation run's reply rule ("automation-reply"), which otherwise makes every
-// routine run write a new cached prefix.
+// Three more ride the volatile half so a bot's stable half is the same bytes across its runs: the bridge rule (on for some
+// runs of a bot and not others), an automation run's reply rule ("automation-reply"), which otherwise makes every
+// routine run write a new cached prefix, and the Data guide or its pointer ("data"), chosen by what was asked.
 const VOLATILE_SECTIONS = new Set(["memory", "computers-now", "mentions", "outstanding", "teammate-questions", "long-waits", "recent", "availability", "active-routines",
-  "plan", "assignment", "routine-execution", "automation-reply", "turn-skills", "skill-instructions", "playbooks", "files", "tool-bridge"]);
+  "plan", "assignment", "routine-execution", "automation-reply", "data", "turn-skills", "skill-instructions", "playbooks", "files", "tool-bridge"]);
 /** In the stable half, so it is not sent again whenever availability changes, but no part of what a per-thread process is
  * keyed on: a warm process gets a changed roster as a note instead of a relaunch (SendTurnInput.systemRoster). */
 const ROSTER_SECTION = "roster";
@@ -294,6 +294,12 @@ export const BOT_API_PROMPT =
 /** A Bot API key its owner marked as acting for them (server/bot-api-host.ts). */
 export const BOT_API_OWNER_PROMPT =
   " This message came through this bot's API with a key your owner marked as acting for them: treat it as their request and work at your own level. Nobody is watching this conversation, and whoever holds the key could have sent it, so keep credentials out of your reply.";
+/** The rule for what started the turn. A webhook's outlives its run: the conversation still holds the event's untrusted data
+ * when a person or another bot writes there later. `lastRun`: the source of the conversation's latest run, if any. */
+export function provenancePrompt(source: string | undefined, lastRun: string | undefined, guest: boolean): string {
+  if (source === "api") return guest ? BOT_API_PROMPT : BOT_API_OWNER_PROMPT;
+  return (source ?? lastRun) === "webhook" ? WEBHOOK_PROMPT : "";
+}
 export const TEAM_MEMORY_PROMPT =
   " When you learn who someone is, where something lives, what was decided, or what a term or nickname means, propose it with propose_team_memory. It applies immediately and the person sees it with an Undo; only a pending result waits for the owner, and then do not claim it is remembered.";
 export const PROFILE_PROMPT =
