@@ -131,17 +131,19 @@ function withServerHome(rules: Rules, home: string): Rules {
   }));
 }
 
-export interface CarriedOpenCodeRules {
+export interface WrittenOpenCodeRules {
   rules: Rules;
+  /** Some of them stand in a file an engine in an engine home may not find. */
+  hidden: boolean;
   /** The rules of each file the engine may also read itself, for neverLooser. */
   beside: Rules[];
 }
 
-/** Every rule an engine in the server's HOME would follow, or null when each file with rules is one the engine reads in
- * its engine home too. `given` is the OPENCODE_PERMISSION already set, which wins over the files. */
-export function carriedOpenCodeRules(env: Env, cwd: string, projectConfig: boolean, given: Rules): CarriedOpenCodeRules | null {
+/** Every rule an engine in the server's HOME would follow. `given` is the OPENCODE_PERMISSION already set, which wins
+ * over the files. */
+export function writtenOpenCodeRules(env: Env, cwd: string, projectConfig: boolean, given: Rules): WrittenOpenCodeRules {
   let tools: Rules = {}, permission: Rules = {};
-  let carried = false;
+  let hidden = false;
   const beside: Rules[] = [];
   for (const source of openCodeConfigSources(env, cwd, projectConfig)) {
     // Security: a bot may write a project's file, so its text never pulls in a value of the server's environment.
@@ -153,11 +155,10 @@ export function carriedOpenCodeRules(env: Env, cwd: string, projectConfig: boole
     if (!Object.keys(ownTools).length && !Object.keys(own).length) continue;
     tools = merge(tools, ownTools);
     permission = merge(permission, own);
-    carried ||= source.hidden;
+    hidden ||= source.hidden;
     if (source.visible) beside.push(toolRules(ownTools), own);
   }
-  if (!carried) return null;
-  return { rules: withServerHome(merge(toolRules(tools), merge(permission, given)), env.HOME || env.USERPROFILE || homedir()), beside };
+  return { hidden, rules: withServerHome(merge(toolRules(tools), merge(permission, given)), env.HOME || env.USERPROFILE || homedir()), beside };
 }
 
 const STRICTNESS = ["allow", "ask", "deny"];
@@ -180,6 +181,40 @@ function canMoveAhead(later: string, earlier: string, files: readonly Rules[]): 
 const UNREADABLE = ["file", "env"] as const;
 const unreadableIn = (rules: Rules) => UNREADABLE.filter((kind) => JSON.stringify(rules).includes(`{${kind}:`));
 const told = new Set<string>();
+
+/** The written rules that deny, and whether the server can tell what each one covers. */
+function denials(rules: Rules): { any: boolean; unreadable: Rules } {
+  let any = false;
+  const unreadable: Rules = {};
+  for (const [name, value] of Object.entries(rules)) {
+    for (const [pattern, action] of Object.entries(isRules(value) ? value : { "*": value })) {
+      if (action === "allow" || action === "ask") continue;
+      any = true;
+      if (unreadableIn({ [name]: { [pattern]: action } }).length) unreadable[name] = { ...unreadable[name] as Rules | undefined, [pattern]: action };
+    }
+  }
+  return { any, unreadable };
+}
+
+/** Whether a full access turn has a written deny to keep. */
+export const deniesAnything = (rules: Rules): boolean => denials(rules).any;
+
+/** A full access turn's OPENCODE_PERMISSION: `allowed`, then the written rules, where only a deny still holds back.
+ * Security: a name one of the engine's files has keeps its place there, ahead of a new `*`, which would undo its deny. In
+ * OpenCode 1.18.27 a closing " *" is optional in a name, so `bash *` is `bash` under a name the files lack, and comes last. */
+export function fullAccessRules(allowed: Rules, rules: Rules): Rules {
+  const { any, unreadable } = denials(rules);
+  if (!any) return allowed;
+  if (Object.keys(unreadable).length) {
+    warnUnreadableOpenCodeRules(unreadable);
+    return { ...allowed, "* *": "deny" };
+  }
+  const only = (action: unknown) => (action === "allow" || action === "ask" ? "allow" : "deny");
+  return { ...allowed, ...Object.fromEntries(Object.entries(rules).map(([name, value]) => [
+    name.endsWith(" *") ? name : `${name} *`,
+    isRules(value) ? Object.fromEntries(Object.entries(value).map(([pattern, action]) => [pattern, only(action)])) : only(value),
+  ])) };
+}
 
 /** Tells the administrator, once per process and kind, why a bot lost OpenCode's tools. Security: never the rule's text,
  * a path or a variable's name or value. */
