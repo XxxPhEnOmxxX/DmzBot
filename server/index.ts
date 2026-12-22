@@ -256,7 +256,7 @@ import {
 import { EventBus } from "./harness/bus.ts"; import { publicReplyEvent } from "./harness/public-reply.ts";
 import { ENGINE_LIST_REUSE_MS, engineMemory, enginesByUse, probeGate, ProviderRegistry } from "./harness/registry.ts"; import { afterFirstEngineRead, holdUntilFirstEngineRead } from "./first-engine-read.ts"; import { HANDOFF_BROWSER_NOTE, HANDOFF_BROWSER_ONLY, handoffSurface, StoppedHandoffs, stoppedHandoffResult } from "./host/handoff-browser.ts";
 import { ManagedDesktopProviders } from "./managed-desktop.ts";
-import { mainThread, mainThreadToKeep, wasOldestThread, withMainThreadTitle } from "./main-thread.ts"; import { createThreadNotesHome, createThreadSaveLines, createThreadScope, reachThreads, scopedMemoryUpdate, threadNotesPrompt, threadSaveTarget } from "./thread-notes.ts";
+import { mainThread, mainThreadToKeep, wasOldestThread, withMainThreadTitle } from "./main-thread.ts"; import { createThreadNotesHome, createThreadSaveLines, createThreadScope, isConsultThread, reachThreads, scopedMemoryUpdate, threadNotesPrompt, threadSaveTarget } from "./thread-notes.ts";
 import { computerKindForResource, ManagedDesktopPolicy, type ComputerKind } from "./managed-policy.ts"; import { remoteAccessPaths } from "./cloud-team-policy.ts";
 import { directLocalModels, localModelsOnce } from "./local-models-once.ts";
 import { CLOUD_HOME_SECRET_KEYS } from "./cloud-secrets.ts";
@@ -6881,7 +6881,7 @@ async function beginTurn(
         // Volatile, so a teammate starting or finishing never changes the stable half.
         teamAvailabilityPart(coordinationPrompt ? sectionPeers : []),
         { id: "recent", label: "Recent work", text: recentWorkPrompt(recentWork(recentWorkSources(bot), bot, { userName: cfg.profile?.name?.trim() || "User", currentThreadId: threadId, ...recentWorkFilter(threadId) })) },
-        { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) + threadNotesPrompt(threadNotesHome(bot.id, threadId) ?? bot.id, threadId, { ...memoryOpts, enabled: memoryOpts.enabled !== false && threadNotesHome(bot.id, threadId) !== null, scoped: threadScoped(bot.id, threadId) }) + teamHost.sharedNotesPrompt(bot.id, threadId) },
+        { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) + threadNotesPrompt(threadNotesHome(bot.id, threadId) ?? bot.id, threadId, { ...memoryOpts, enabled: memoryOpts.enabled !== false && threadNotesHome(bot.id, threadId) !== null, scoped: threadScoped(bot.id, threadId), consult: isConsultThread(store.taskByThread(bot.id, threadId)) }) + teamHost.sharedNotesPrompt(bot.id, threadId) },
         // liveBot predates awaited setup work; an assignment PUT in that window must still reach this prompt.
         { id: "skills", label: "Skills index", text: privateWorkspace ? skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null)
           : "" },
@@ -10937,7 +10937,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const body = await readInternalBody();
         const ownersAsk = true;
         const result = await ownersWrite(false, body, () => scopedMemoryUpdate(teamHost.layer(internalSender.id, internalCapability.threadId), body, { source: memorySource(), aboutMe: ownersAsk ? aboutMeFacts : null,
-          prefer: body?.action === "prefer" ? personPreference.target(internalCapability, internalSender) : null }, threadSaveTarget(threadNotesHome(internalSender.id, internalCapability.threadId), internalCapability.threadId, threadScoped(internalSender.id, internalCapability.threadId), body?.action))); if (result.ok && "scope" in result) threadSaveLines.saved(internalCapability.threadId);
+          prefer: body?.action === "prefer" ? personPreference.target(internalCapability, internalSender) : null }, threadSaveTarget(threadNotesHome(internalSender.id, internalCapability.threadId), internalCapability.threadId, threadScoped(internalSender.id, internalCapability.threadId) && !isConsultThread(store.taskByThread(internalSender.id, internalCapability.threadId)), body?.action))); if (result.ok && "scope" in result) threadSaveLines.saved(internalCapability.threadId);
         return json(res, result.ok ? 200 : result.code === "conflict" ? 409 : 400, result);
       }
       if (method === "POST" && path === "/api/internal/memory/log") {

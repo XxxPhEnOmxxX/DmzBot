@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -9,6 +10,7 @@ import {
   THREAD_NOTES_MAX_BYTES,
   THREAD_READ_BUDGET,
   createThreadScope,
+  isConsultThread,
   reachThreads,
   readThreadNotes,
   scopedMemoryUpdate,
@@ -49,6 +51,14 @@ describe("which conversations keep their own notes", () => {
     expect(scope({ chosen: () => "acme" })("b", "acme")).toBe(false);
     const archivedMain = [{ ...tasks[0], archivedAt: 5 }, tasks[1]!];
     expect(scope({ tasks: () => archivedMain })("b", "acme")).toBe(true);
+  });
+
+  it("still counts a teammate's consult conversation as one apart, so upkeep never reads it into the bot's memory", () => {
+    const consult = { ...tasks[1]!, openedBy: { kind: "consult" } };
+    expect(scope({ tasks: () => [tasks[0]!, consult] })("b", "acme")).toBe(true);
+    expect(isConsultThread(consult)).toBe(true);
+    expect(isConsultThread({ openedBy: { kind: "work" } })).toBe(false);
+    expect(isConsultThread(undefined)).toBe(false);
   });
 
   it("leaves a one-chat bot, routine runs, rooms, unknown threads and nobody's conversation on the bot's memory", () => {
@@ -138,6 +148,27 @@ describe("what each conversation's prompt holds", () => {
     expect(scoped).toContain("scope \"everywhere\"");
     expect(scoped).toContain("never ask the person which");
     expect(scoped).toContain("(none yet)");
+  });
+
+  it("keeps the prompt of every other conversation byte for byte", () => {
+    const botId = freshBot();
+    const digest = (opts: { managedWrites?: boolean; fileTools?: boolean }) => createHash("sha256")
+      .update(threadNotesPrompt(botId, "acme", { scoped: true, ...opts }).replaceAll(JSON.stringify(workspaceDir(botId)).slice(1, -1), "<dir>")).digest("hex");
+    expect(digest({ managedWrites: true })).toBe("f9eb45efeae3c346eedc5a8fb5878521a880b1aa3b1a676a6bee6fc8a5217dae");
+    expect(digest({ managedWrites: false, fileTools: true })).toBe("7f6d7eb48bcfeb05de6b64a137ed80945d49e5ac7b16e4fd398af21bbc4e6ce3");
+  });
+
+  it("tells a consult conversation that saves reach every conversation and to keep a notice's news with who sent it", () => {
+    const botId = freshBot();
+    const prompt = threadNotesPrompt(botId, "acme", { scoped: true, consult: true, managedWrites: true });
+    expect(prompt).toContain("memory_update here saves to MEMORY.md");
+    expect(prompt).toContain("name who told you");
+    expect(prompt).not.toContain("notes");
+    expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(260);
+    expect(threadNotesPrompt(botId, "acme", { scoped: true, consult: true, managedWrites: false, fileTools: true })).not.toContain("memory_update");
+    expect(threadNotesPrompt(botId, "acme", { scoped: true, consult: true, managedWrites: true, noWrites: true })).toBe("");
+    updateThreadNotes(botId, "acme", { action: "append", text: "Kept before" });
+    expect(threadNotesPrompt(botId, "acme", { scoped: true, consult: true, managedWrites: true })).toContain("Kept before");
   });
 
   it("names the notes file to an engine that keeps memory with its own file tools", () => {

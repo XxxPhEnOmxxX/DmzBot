@@ -1,8 +1,10 @@
 // A teammate's consult or notice on the receiving bot's light model (ADR 0018), through the scripted fake Claude CLI.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { CAPTURE_MARKER } from "./memory-capture.ts";
 
 type Fixture = Awaited<ReturnType<typeof setUp>>;
 
@@ -27,10 +29,10 @@ async function setUp(session: Awaited<ReturnType<typeof launchVerificationServer
   const tasks = async (): Promise<any[]> => (await api("/api/bots")).bots.find((bot: any) => bot.id === counter.id).tasks;
   const messages = async (threadId: string): Promise<any[]> => (await api(`/api/threads/${threadId}/messages`)).messages;
   /** The writer sends one coordinate_bots call; the counter's turn answers; the receipt the writer got comes back. */
-  const send = async (args: Record<string, unknown>, answer: string) => {
+  const send = async (args: Record<string, unknown>, answer: string, steps?: { tool: string; arguments: Record<string, unknown> }[]) => {
     const before = counterTurns().length;
     plan[writer.id] = { steps: [{ arguments: { bot_ids: [counter.id], ...args } }], reply: "Sent", resumeReply: "Got it" };
-    plan[counter.id] = { reply: answer };
+    plan[counter.id] = { reply: answer, ...(steps ? { steps } : {}) };
     writeFileSync(planPath, JSON.stringify(plan));
     await cli("send", "--bot", writer.id, "--task", writer.activeTaskId, "--text", `Ask Contador: ${String(args.message)}`);
     await expect.poll(() => counterTurns().length, { timeout: 20_000 }).toBe(before + 1);
@@ -98,6 +100,66 @@ it("runs consults and standing notices on the light model in one consult convers
   expect(old.closedBy).toBeTruthy();
   expect(old.modelSelection.model).toBe(f.light);
 }), 240_000);
+
+const context = (turn: any) => `${turn.system}\n${JSON.stringify(turn.prompt)}`;
+const OWN_NOTES = "it has its own notes, loaded here and in no other conversation";
+const NOTICE_NEWS = "memory_update here saves to MEMORY.md";
+
+it("keeps what a notice brings in the bot's own memory, whichever scope the light model picks, and as before with the light model off", fixture(async (f) => {
+  const everywhere = async () => (await f.api(`/api/bots/${f.counter.id}/memory/mine/file?path=MEMORY.md`)).text;
+  const notes = async (threadId: string) => (await f.api(`/api/bots/${f.counter.id}/memory/thread/${threadId}`)).text;
+  const save = (text: string, scope?: string) => ({ tool: "memory_update", arguments: { action: "append", text, ...(scope ? { scope } : {}) } });
+  const today = await f.send({ message: "The December deadline moved.", reply: "none" }, "Noted", [save("December closes on the 10th")]);
+  expect(today.turn.model).toBe(f.own);
+  expect(context(today.turn)).toContain(OWN_NOTES);
+  expect(context(today.turn)).not.toContain(NOTICE_NEWS);
+  expect(await notes(today.turn.threadId)).toContain("December closes on the 10th");
+  expect(await everywhere()).not.toContain("December");
+
+  await f.api(`/api/bots/${f.counter.id}`, { lightPeerTurns: true }, "PATCH");
+  await f.api("/api/instances/claude", { lightModel: f.light }, "PATCH");
+  const notice = await f.send({ message: "The January deadline moved to the 20th.", reply: "none" }, "Noted", [
+    save("Writer said the January deadline is the 20th", "thread"), save("Writer said the January budget is 3,700"),
+  ]);
+  expect(notice.turn.model).toBe(f.light);
+  expect(await everywhere()).toContain("the January deadline is the 20th");
+  expect(await everywhere()).toContain("the January budget is 3,700");
+  expect(await notes(notice.turn.threadId)).toBe("");
+  expect(context(notice.turn)).toContain(NOTICE_NEWS);
+  expect(context(notice.turn)).not.toContain(OWN_NOTES);
+  const work = await f.send({ message: "Draft the January summary." }, "Drafted");
+  expect(context(work.turn)).toContain(OWN_NOTES);
+  expect(context(work.turn)).not.toContain(NOTICE_NEWS);
+}), 180_000);
+
+it("never lets memory upkeep read a consult conversation, even one the person wrote in", async () => {
+  const scratch = mkdtempSync(join(tmpdir(), "dmz-light-upkeep-")), routes = join(scratch, "routes.json"), log = join(scratch, "learner.jsonl");
+  writeFileSync(routes, JSON.stringify({ [CAPTURE_MARKER]: "[]" }));
+  const session = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: log }, undefined, undefined, undefined, { scripted: true });
+  const learned = () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter((line) => line.includes("assistant named Contador")).join("\n") : "";
+  try {
+    const f = await setUp(session);
+    await f.api("/api/config", { memory: { captureQuietMs: 1_000 } }, "PUT");
+    await f.api(`/api/bots/${f.counter.id}`, { lightPeerTurns: true }, "PATCH");
+    await f.api("/api/instances/claude", { lightModel: f.light }, "PATCH");
+    const say = async (threadId: string, text: string) => {
+      await f.cli("send", "--bot", f.counter.id, "--task", threadId, "--text", text);
+      await f.cli("wait", "--bot", f.counter.id, "--task", threadId, "--timeout", "30");
+    };
+    const { threadId } = (await f.send({ message: "Which VAT rate applies?", consult: true }, "23%")).turn;
+    await say(threadId, "Zanzibar is my remark in the consult conversation.");
+    const notice = await f.send({ message: "Quokka is the new deadline.", reply: "none" }, "Quokka noted");
+    expect(notice.turn.threadId).toBe(threadId);
+    writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({ [f.counter.id]: { reply: "Fine" } }));
+    await say(f.counter.activeTaskId, "Wombat is my remark in the main conversation.");
+    await expect.poll(learned, { timeout: 20_000 }).toContain("Wombat");
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    expect(/Zanzibar|Quokka/.exec(learned())?.[0]).toBeUndefined();
+  } finally {
+    await session.close();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}, 180_000);
 
 /** Both turned on, then one consult whose light turn does not run; what the conversation shows, and where the next one goes. */
 async function fallsBack(f: Fixture) {
