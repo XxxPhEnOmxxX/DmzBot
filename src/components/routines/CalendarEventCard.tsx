@@ -52,7 +52,7 @@ export const CalendarEventCard = memo(function CalendarEventCard({
   /** Drawn again in a new language. */
   locale?: string;
 }) {
-  const isCall = item.kind === "call";
+  const isCall = item.kind === "call", timeOnly = item.kind === "call" && item.call.timeOnly === true;
   const routine = item.kind === "routine" ? item.routine : null;
   const run = item.kind === "routine" ? item.run : null;
   const isRoomGoal = !isCall && (run?.target ?? routine?.target) === "room-goal";
@@ -61,20 +61,20 @@ export const CalendarEventCard = memo(function CalendarEventCard({
   const ownerIds = isCall ? item.call.botIds : [run?.botId ?? routine?.botId ?? ""];
   const ownerBots = ownerIds.flatMap((id) => bots.find((bot) => bot.id === id) ?? []);
   const primary = ownerBots[0];
-  const name = isCall ? item.call.name : run?.routineName ?? routine?.name ?? t("routines.event.automation");
+  const name = isCall ? item.call.name || t("routines.kind.call") : run?.routineName ?? routine?.name ?? t("routines.event.automation");
   const color = isCall ? "var(--color-accent)" : primary ? MASCOT_COLORS[primary.color] : "var(--color-ink-tertiary)";
   const paused = Boolean(routine && !run && !routine.enabled);
   const [previewDuration, setPreviewDuration] = useState(item.durationMinutes);
   useEffect(() => setPreviewDuration(item.durationMinutes), [item.durationMinutes]);
   const status = run?.status, attention = status === "failed" || status === "missed" || status === "waiting" || (item.kind === "routine" && !run && item.needsYou === true);
   const statusLabel = run ? routineRunLabel(run) : undefined;
-  const canMove = isCall || Boolean(routine && !run && !paused && routine.schedule.type !== "cron");
+  const canMove = (isCall && !timeOnly) || Boolean(routine && !run && !paused && routine.schedule.type !== "cron");
   const schedule = isCall ? item.call.schedule : routine?.schedule;
   const recurring = Boolean(schedule && schedule.type !== "once");
   const intervalCadence = schedule?.type === "interval" ? intervalLabel(schedule.everyMinutes) : null;
   const height = Math.max(16, (previewDuration / 60) * HOUR_HEIGHT);
   const fit = cardLayout(height);
-  const who = isCall ? t(ownerBots.length === 1 ? "routines.botCountOne" : "routines.botCountMany", { count: ownerBots.length }) : room ? room.name : primary?.name;
+  const who = timeOnly ? undefined : isCall ? t(ownerBots.length === 1 ? "routines.botCountOne" : "routines.botCountMany", { count: ownerBots.length }) : room ? room.name : primary?.name;
   const details = [name, niceTime(item.at), who, intervalCadence, paused ? (routine && routineHeldNote(routine)) ?? t("routines.pausedSchedule") : statusLabel].filter(Boolean).join(" · ");
   const cronHint = routine?.schedule.type === "cron" ? t("routines.event.cronMoveHint") : "";
 
@@ -146,7 +146,7 @@ export const CalendarEventCard = memo(function CalendarEventCard({
           {avatar(compact ? 18 : 22)}
           <div className="min-w-0 flex-1">
             <div className="truncate text-[11px] font-semibold leading-tight">{name}</div>
-            <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] opacity-80">{dot}<span className="truncate">{niceTime(item.at)} · {intervalCadence && !room && !isCall ? `${who ?? ""} · ${intervalCadence}` : who}</span></div>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] opacity-80">{dot}<span className="truncate">{niceTime(item.at)}{timeOnly ? "" : " · "}{intervalCadence && !room && !isCall ? `${who ?? ""} · ${intervalCadence}` : who}</span></div>
           </div>
           {ownerBots.length > 1 && <span className="rounded bg-inset/60 px-1 py-0.5 text-[8px]">+{ownerBots.length - 1}</span>}
         </div>
@@ -160,7 +160,7 @@ export const CalendarEventCard = memo(function CalendarEventCard({
       ) : (
         <div className="flex h-full min-w-0 items-center truncate text-[10px] font-semibold leading-none">{name}</div>
       )}
-      {isCall && <div onPointerDown={beginResize} className="absolute inset-x-1 bottom-0 h-1.5 cursor-ns-resize rounded-full opacity-0 transition group-hover:opacity-100" aria-label={t("routines.event.resize")}><div className="mx-auto mt-0.5 h-0.5 w-5 rounded-full bg-current opacity-50" /></div>}
+      {isCall && !timeOnly && <div onPointerDown={beginResize} className="absolute inset-x-1 bottom-0 h-1.5 cursor-ns-resize rounded-full opacity-0 transition group-hover:opacity-100" aria-label={t("routines.event.resize")}><div className="mx-auto mt-0.5 h-0.5 w-5 rounded-full bg-current opacity-50" /></div>}
     </button>
   );
 });

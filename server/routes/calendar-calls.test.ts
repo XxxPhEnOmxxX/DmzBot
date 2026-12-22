@@ -21,7 +21,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-async function serve(deps: Partial<CalendarCallRouteDeps> = {}, state: { exists?: boolean; conflict?: string } = {}): Promise<{ base: string; create: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn>; ensureRoom: ReturnType<typeof vi.fn> }> {
+async function serve(deps: Partial<CalendarCallRouteDeps> = {}, state: { exists?: boolean; conflict?: string; unread?: boolean } = {}): Promise<{ base: string; create: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn>; ensureRoom: ReturnType<typeof vi.fn> }> {
   const calls = {
     list: vi.fn(() => [call]),
     get: vi.fn(() => state.exists === false ? null : call),
@@ -32,6 +32,7 @@ async function serve(deps: Partial<CalendarCallRouteDeps> = {}, state: { exists?
   const ensureRoom = vi.fn(() => room);
   const routes = [createCalendarCallRoutes({
     calls,
+    readers: { reads: () => state.unread !== true, seesRoom: () => true, author: () => "p_author" },
     audienceConflict: () => state.conflict ?? null,
     ensureRoom,
     roomView: () => ({ id: "room" }),
@@ -70,7 +71,7 @@ describe("the calendar-calls module through the route table", () => {
     const created = await post(base, "/api/calendar-calls", body);
     expect(created.status).toBe(201);
     expect((await created.json() as { call: CalendarCall }).call).toMatchObject(body);
-    expect(create).toHaveBeenCalledWith(body);
+    expect(create).toHaveBeenCalledWith(body, "p_author");
   });
 
   it("refuses a conflicting audience and maps a create failure to 400", async () => {
@@ -113,7 +114,7 @@ describe("the calendar-calls module through the route table", () => {
     const patch = await fetch(`${base}/api/calendar-calls/c1`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Sync" }) });
     expect(patch.status).toBe(200);
     expect((await patch.json() as { call: CalendarCall }).call).toMatchObject({ id: "c1", name: "Sync" });
-    expect(update).toHaveBeenCalledWith("c1", { name: "Sync" });
+    expect(update).toHaveBeenCalledWith("c1", { name: "Sync" }, "p_author");
 
     const deleted = await fetch(`${base}/api/calendar-calls/c1`, { method: "DELETE" });
     expect(deleted.status).toBe(200);
@@ -126,6 +127,50 @@ describe("the calendar-calls module through the route table", () => {
       expect(response.status, method).toBe(404);
       expect(await response.json()).toEqual({ error: "no such scheduled call" });
     }
+  });
+
+  it("changes and opens no call whose bots the person does not read, answering as if it did not exist", async () => {
+    const { base, create, update, remove, ensureRoom } = await serve({}, { unread: true });
+    expect((await post(base, "/api/calendar-calls")).status).toBe(404);
+    for (const [method, path] of [["PATCH", "/c1"], ["POST", "/c1/room"]] as const) {
+      const response = await fetch(`${base}/api/calendar-calls${path}`, { method, headers: { "content-type": "application/json" }, body: "{}" });
+      expect([method, response.status, await response.json()]).toEqual([method, 404, { error: "no such scheduled call" }]);
+    }
+    for (const touched of [create, update, remove, ensureRoom]) expect(touched).not.toHaveBeenCalled();
+  });
+
+  it("lists such a call by its time alone, and lets the person delete it", async () => {
+    const full: Required<CalendarCall> = { ...call, name: "Private title", description: "Private agenda", roomId: "room-1", createdBy: "p_author", nextRunAt: 5,
+      attachments: [{ id: "f1", name: "private.pdf", path: "/files/private.pdf", size: 1, kind: "file" }] };
+    const daily: CalendarCall = { ...full, id: "c2", schedule: { type: "daily", time: "09:00", weekdays: [1, 3] } };
+    const remove = vi.fn(() => true);
+    const calls = { list: () => [full, daily], get: () => full, create: () => full, update: () => full, remove };
+    const { base } = await serve({ calls }, { unread: true });
+    const listed = await (await fetch(`${base}/api/calendar-calls`)).json() as { calls: Record<string, unknown>[] };
+    expect(listed).toEqual({ calls: [
+      { id: "c1", schedule: { type: "once", at: 1 } },
+      { id: "c2", schedule: { type: "daily", time: "09:00", weekdays: [1, 3] } },
+    ] });
+    // Field by field: whatever a call gains later stays out of this answer until it is let in here.
+    for (const one of listed.calls) for (const field of Object.keys(full)) expect([field, field in one]).toEqual([field, field === "id" || field === "schedule"]);
+    const deleted = await fetch(`${base}/api/calendar-calls/c1`, { method: "DELETE" });
+    expect([deleted.status, await deleted.json()]).toEqual([200, { ok: true }]);
+    expect(remove).toHaveBeenCalledWith("c1");
+
+    const reader = await (await fetch(`${(await serve({ calls })).base}/api/calendar-calls`)).json() as { calls: Record<string, unknown>[] };
+    const { createdBy: _author, ...seen } = full;
+    expect(reader.calls[0], "who reads its bots has it whole, but for who answers for it").toEqual(seen);
+  });
+
+  it("shows no line of a room the person does not see, and never says who answers for a call", async () => {
+    const readers = { reads: () => true, seesRoom: () => false, author: () => "p_author" };
+    const { base } = await serve({ readers });
+    const refused = await post(base, "/api/calendar-calls/c1/room");
+    expect([refused.status, await refused.json()]).toEqual([404, { error: "no such scheduled call" }]);
+    const own = { ...call, createdBy: "p_author" };
+    const kept = await serve({ calls: { list: () => [own], get: () => own, create: () => own, update: () => own, remove: () => true } });
+    expect(await (await fetch(`${kept.base}/api/calendar-calls`)).text()).not.toContain("p_author");
+    expect(await (await post(kept.base, "/api/calendar-calls")).text()).not.toContain("p_author");
   });
 
   it("refuses a conflicting patch and maps an update failure to 400", async () => {

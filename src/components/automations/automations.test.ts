@@ -653,7 +653,7 @@ describe("on a Cloud", () => {
 });
 
 describe("the calendar", () => {
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   it("shows a future event of an automation that needs you in its status colour, and none of a deleted bot", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 9, 14, 8, 0));
@@ -711,6 +711,38 @@ describe("the calendar", () => {
     await vi.waitFor(() => expect(shown("Dev sync")).toBeGreaterThan(0));
     expect(shown("All hands")).toBeGreaterThan(0);
     expect(shown("Social sync")).toBe(0);
+  });
+
+  it("shows a call that came by its time alone, which can only be deleted", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 14, 8, 0));
+    const at = new Date(2026, 9, 14, 17, 0).getTime();
+    fixture.state.bots = [{ ...botA, section: "Dev" }] as unknown as Bot[];
+    fixture.state.routines = [];
+    fixture.state.groups = [];
+    fixture.api.mockImplementation(async (path: unknown) => path === "/api/calendar-calls"
+      ? { calls: [{ id: "once", schedule: { type: "once", at } }, { id: "daily", schedule: { type: "daily", time: "10:00", weekdays: [0, 1, 2, 3, 4, 5, 6] } }] } : { ok: true });
+    const show = (props: { botFilter: string; department?: string }) => mount(createElement(AutomationsCalendar, { ...props, onOpenAutomation: vi.fn(), onOpenRoom: vi.fn() }));
+    let container = show({ botFilter: "all" });
+    const cards = () => [...container.querySelectorAll<HTMLButtonElement>("[data-event-card]")];
+    // The one at 17:00, and the daily one from today, a Wednesday, to Sunday.
+    await vi.waitFor(() => expect(cards().filter((card) => card.getAttribute("aria-label")!.startsWith("Call, "))).toHaveLength(6));
+    expect(cards().every((card) => !card.draggable && !card.querySelector('[aria-label="Resize event"]'))).toBe(true);
+    flushSync(() => cards().find((card) => card.getAttribute("aria-label")!.includes("5:00"))!.click());
+    const details = container.querySelector('aside[aria-label="Routine details"]')!;
+    expect(details.textContent).toContain("Schedule");
+    for (const absent of ["Bots invited", "Bot unavailable", "Join group", "Edit", " – "]) expect([absent, details.textContent!.includes(absent)]).toEqual([absent, false]);
+    vi.stubGlobal("confirm", () => true);
+    flushSync(() => details.querySelector<HTMLButtonElement>('button[aria-label="Delete"]')!.click());
+    await vi.waitFor(() => expect(cards()).toHaveLength(5));
+    expect(fixture.api).toHaveBeenCalledWith("/api/calendar-calls/once", { method: "DELETE" });
+    // Whose bots they are is not known here, so no filter claims them.
+    for (const props of [{ botFilter: "bot-a" }, { botFilter: "all", department: "Dev" }]) {
+      root!.unmount();
+      container = show(props);
+      await new Promise((done) => setTimeout(done, 20));
+      expect(cards()).toHaveLength(0);
+    }
   });
 });
 
