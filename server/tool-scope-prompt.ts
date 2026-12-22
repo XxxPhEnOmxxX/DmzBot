@@ -4,7 +4,7 @@
 import { allowsTool, canUseMcpServer, type ToolScope } from "../shared/tool-scope.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
 import { toolCues } from "./drivers/agents-tool-cues.ts";
-import { CORE_TOOLS, OWN_SWITCH_TOOLS, TOOL_GROUP_MEMBERS } from "./drivers/agents-tool-groups.ts";
+import { AGENTS_TOOLS } from "./drivers/agents-tool-groups.ts";
 import { HANDOFF_BROWSER_NOTE } from "./host/handoff-browser.ts";
 import { PROVENANCE_PROMPT } from "./provenance-label.ts";
 import { computerSelectionPrompt } from "./surface.ts";
@@ -32,8 +32,7 @@ const STRETCHES: ReadonlyArray<{ text(): string; needs: readonly string[] }> = [
 ];
 
 /** Every built-in tool whose name can only mean the tool. The one-word names are ordinary words in a sentence. */
-const NAMED_TOOLS = [...CORE_TOOLS, ...OWN_SWITCH_TOOLS.memory, ...OWN_SWITCH_TOOLS.research,
-  ...Object.values(TOOL_GROUP_MEMBERS).flatMap((group) => [...group.tools])].filter((name) => name.includes("_"));
+const NAMED_TOOLS = AGENTS_TOOLS.filter((name) => name.includes("_"));
 const ONE_WORD_CALLS: ReadonlyArray<[tool: string, call: RegExp]> = [["trigger", /trigger action=/], ["burst", /use burst\b/]];
 
 /** Parts that are all harness text, where a sentence naming a denied tool can leave on its own. */

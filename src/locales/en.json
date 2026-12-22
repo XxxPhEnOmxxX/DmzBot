@@ -5754,8 +5754,6 @@
   "botAccess.toolGroups.title": "Tools",
   "botAccess.toolGroups.description": "Turn off what this bot doesn't need, so every message to its AI is smaller.",
   "botAccess.toolGroups.size": "about {tokens} tokens a message",
-  "botAccess.toolGroups.meetings": "Meetings",
-  "botAccess.toolGroups.meetingsHint": "Join online meetings and take notes",
   "botAccess.toolGroups.data": "Data",
   "botAccess.toolGroups.dataHint": "Load files and sheets into tables and query them",
   "botAccess.toolGroups.pages": "Pages and apps",

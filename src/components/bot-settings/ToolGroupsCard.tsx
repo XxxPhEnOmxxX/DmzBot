@@ -1,21 +1,26 @@
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { type Bot } from "@/state/store";
-import { TOOL_GROUP_TOKENS, TOOL_GROUPS, type ToolGroup } from "../../../shared/tool-groups";
+import { isToolGroup, SETTINGS_TOOL_GROUPS, TOOL_GROUP_TOKENS, type SettingsToolGroup, type ToolGroup } from "../../../shared/tool-groups";
 import { Switch } from "../SettingsPrimitives";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 
-const GROUP_WORDS: Record<ToolGroup, [LocaleKey, LocaleKey]> = {
-  meetings: ["botAccess.toolGroups.meetings", "botAccess.toolGroups.meetingsHint"],
+const GROUP_WORDS: Record<SettingsToolGroup, [LocaleKey, LocaleKey]> = {
   data: ["botAccess.toolGroups.data", "botAccess.toolGroups.dataHint"],
   pages: ["botAccess.toolGroups.pages", "botAccess.toolGroups.pagesHint"],
   images: ["botAccess.toolGroups.images", "botAccess.toolGroups.imagesHint"],
   email: ["botAccess.toolGroups.email", "botAccess.toolGroups.emailHint"],
 };
 
-/** The groups this workspace has, in TOOL_GROUPS order, with the ones this bot has off still listed so they can come back. */
-export function shownToolGroups(available: readonly ToolGroup[] | undefined, off: readonly ToolGroup[] | undefined): ToolGroup[] {
-  return TOOL_GROUPS.filter((group) => available?.includes(group) || off?.includes(group));
+/** The groups this workspace has, in SETTINGS_TOOL_GROUPS order, with the ones this bot has off still listed so they can come back. */
+export function shownToolGroups(available: readonly ToolGroup[] | undefined, off: readonly ToolGroup[] | undefined): SettingsToolGroup[] {
+  return SETTINGS_TOOL_GROUPS.filter((group) => available?.includes(group) || off?.includes(group));
+}
+
+/** What to save when `group` is switched. A saved name that is no longer a group is left out: the server refuses it. */
+export function toolsOffAfter(saved: readonly ToolGroup[] | undefined, group: ToolGroup): ToolGroup[] {
+  const off = (saved ?? []).filter(isToolGroup);
+  return off.includes(group) ? off.filter((one) => one !== group) : [...off, group];
 }
 
 export function ToolGroupsCard({ bot, patch }: { bot: Bot; patch: (patch: { toolsOff: ToolGroup[] }) => void }) {
@@ -23,7 +28,7 @@ export function ToolGroupsCard({ bot, patch }: { bot: Bot; patch: (patch: { tool
   const off = bot.toolsOff ?? [];
   const groups = shownToolGroups(state.config?.toolGroups, off);
   if (groups.length === 0) return null;
-  const toggle = (group: ToolGroup) => patch({ toolsOff: off.includes(group) ? off.filter((one) => one !== group) : [...off, group] });
+  const toggle = (group: ToolGroup) => patch({ toolsOff: toolsOffAfter(bot.toolsOff, group) });
   return (
     <div className="rounded-xl bg-card p-4" data-testid="access-tool-groups">
       <div className="text-[15px] font-medium text-ink">{t("botAccess.toolGroups.title")}</div>
