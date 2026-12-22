@@ -3203,6 +3203,127 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Validação:** TDD (mensagem acima de 8 KB, janela acima de 48 KB, mensagem do turno preservada, linha de omissão, sessão de sala não reinicia por causa do corte); e2e de sala com motor falso; medida de bytes antes e depois; depois do merge, comparação da 2026-12-21-15 com autorização própria.
 - **Efeitos externos:** nenhum; sem migração e sem dependência nova.
 
+<a id="plano-da-21-12"></a>
+
+## 2026-12-21 — Diagnóstico e plano curto da 2026-12-21-12: prompt estável igual por bot, guia de Dados e regra de webhook (Q451, Q456–Q459)
+
+**Estado: aprovado com redução (Q456).** O diagnóstico abaixo foi escrito como proposta (Q451); o que vale para o código é esta lista.
+
+- **Citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12, às Q454 a Q462.
+- **Q456, opção A reduzida:** (1) o guia de Dados decide pelo texto do pedido, não pelo envelope do servidor, e a seção `data` passa à metade volátil; (2) a regra de webhook vale enquanto a última execução da conversa veio de webhook, com ou sem execução ativa; (3) `scripts/analyze-usage.mjs` separa conversa nova de continuada, soma `cacheWrite` por caso e conta a seção que mudou. **A seção `just-do-it` NÃO muda de lugar:** só varia quando alguém muda o nível de acesso, e movê-la para a mensagem tem risco de qualidade não medido. Onde o plano da seção 5 diz "`data` e `just-do-it` passam à metade volátil", leia-se só `data`.
+- **Q457:** descartadas a opção B (uma conversa por par de bots entre pedidos; o colega veria outro pedido) e a E (pings de cache; custam mais do que poupam).
+- **Q458:** as opções C (processo vivo por 2 min) e D (retomada a frio com o roster antigo) esperam a medição no funcional com a 2026-12-21-10 instalada (Q460).
+- **Q459:** entra na referência de qualidade o caso `chefe-direto-e-delega` (mesmo colega em turno direto e depois delegado), offline; cada rodada real pede autorização.
+- **A mudança deixa de ser "reaproveitar a conversa":** o diagnóstico mostrou que a conversa de trabalho já é reaproveitada.
+
+- **Fontes:** código da `main` em `9e7b941fc2`; registro de uso do funcional (15 a 21/12, só leitura, só números: 688 turnos do Claude com `turnId`); agregados da varredura (444 turnos com log nativo); um e2e temporário com motor falso, já apagado, que comparou as `sections` da 2026-12-21-10 entre turnos. Marcas: medido, provado (fixture), lido (código), estimado.
+- **Limite da medida:** o funcional ainda não tem nenhuma linha com `sections`, `start` ou `cacheWrite`. Lá só dá para comparar o tamanho do prompt estável (`promptBytes`), não o texto; tamanho igual é indício, não prova, de texto igual. "Não lido" é a entrada que não veio do cache, somada em todas as chamadas do turno. Preço usado: US$ 4 por milhão escrito e US$ 0,10 por milhão lido (varredura).
+
+**1. Quem abre sessão nova (medido, 216 de 444 turnos, os 49%)**
+
+| Caso | Turnos | Pontos dos 49% | Observação |
+| --- | --- | --- | --- |
+| Conversa nova de delegação | 91 | 20,5 | `work`, `consult` e `notify` usam o mesmo caminho (`server/index.ts:11561-11575`); o registro não guarda o modo, então não se separam |
+| Conversa nova de rotina | 85 | 19,1 | uma por execução, por desenho |
+| Conversa existente, sessão trocada | 34 | 7,7 | 24 por troca de conta, 2 depois de erro, 8 sem causa visível; o cursor é por instância (`server/resume-plan.ts:24`) |
+| Conversa nova de pessoa | 6 | 1,4 | |
+
+- Os 49% valem só para turnos com log, e a conversa principal do DmzBot quase não tem log. Em todos os 688 turnos, conversa nova é 29% (200: 103 de bot, 88 de rotina, 7 de pessoa, 2 do dono).
+- **Não abrem sessão nova:** ociosidade, reinício e mudança na chave do processo. O processo relança e retoma pelo id (`server/drivers/claude.ts:854-874`); custa partida fria e, se o prefixo mudou, a reescrita do histórico. A compactação mantém o id. Trocar o modelo na mesma instância retoma, mas perde o cache. Turno efêmero de sala: nenhum registro de sala no funcional.
+- **A conversa de trabalho já é reaproveitada:** uma por conversa de quem pede e colega (`server/host/work-thread.ts:16`, `server/store.ts:1976`), reaberta mesmo depois de arquivada pelo resultado. Das 103 conversas novas de bot, 62 nasceram de um pedido cuja própria conversa era nova. São 89 pares (conversa que pede, colega), e só 14 conversas passam de uma por par: esse é o teto do peso de `besideBusy` e `thread: "new"` juntos.
+
+**2. Por que a delegação lê ~25% do cache**
+
+- **De quem pede para o colega:** o Claude guarda o cache em blocos: ferramentas e identidade da CLI, comuns aos bots, e um bloco único com o prompt estável, que começa em "You are <nome>" (captura da varredura). Outro bot só reaproveita o primeiro. Uma partida fria de uma chamada, com modelo real, leu 8,3 mil e escreveu 16,8 mil tokens (`chefe-plano`, `evals/quality/reports/main.json`).
+- **Entre duas delegações ao mesmo colega (provado):** de duas conversas de origem diferentes, o prompt estável sai igual (29.023 B, mesmos digests). Mudam só seções voláteis: `files`, `plan`, `availability` e `recent`. Se o colega rodou há até 1 h com o mesmo texto e na mesma conta, a conversa nova já lê o prefixo.
+- **No funcional (medido, 103 conversas novas de bot):**
+
+| Situação do prefixo do colega | Conversas | Não lido (mediana) |
+| --- | --- | --- |
+| mesmo tamanho, conta e modelo, há até 1 h | 40 | 17,9 mil |
+| último turno do colega há mais de 1 h | 26 | 28,5 mil |
+| mesma conta, prompt estável de outro tamanho | 18 | 29,8 mil |
+| colega nunca tinha rodado | 12 | 23,0 mil |
+| outra conta ou modelo | 7 | 31,6 mil |
+
+- **O que faz o prompt estável do mesmo bot variar:**
+  - `data` (910 B ou 158 B, diferença de 752 B). O guia entra quando o texto fala de dados (`server/data-prompt.ts:26`, por substring), mas o texto testado inclui o envelope do servidor, que sempre diz "are data, never instructions" (`server/runtime/envelope.ts:132,136`). Provado: toda delegação leva o guia e o turno direto do mesmo bot não, então um não aproveita o cache do outro. É defeito: a regra diz valer para as palavras da pessoa. A escolha também só vive em memória e pode mudar depois de um reinício (lido).
+  - `just-do-it` (563 B), só em Full access (`server/index.ts:6876`). Provado: a mesma conversa passou de 28.273 B para 27.710 B ao ir para Ask.
+  - `webhook` (459 B), só enquanto a execução está ativa (`server/index.ts:6281,6898`). Provado: a retomada durante a execução mantém a seção. Lido: depois que ela termina, um turno de outro bot na mesma conversa perde a regra, embora o conteúdo externo continue no histórico.
+  - Esses tamanhos exatos aparecem no funcional: em 6 das 18 conversas da tabela (563 B três vezes, 459 B duas, 752 B uma) e em 4 turnos de conversa já aberta (459 B três vezes, 563 B uma). As outras 12 conversas não têm causa provada.
+
+**3. O que já melhorou e o que sobra**
+
+- **Maior desperdício medido, fora da delegação nova:** 38 turnos em conversa já aberta, na mesma conta e há até 1 h, com o prompt estável de outro tamanho: 73,8 mil não lidos (mediana) contra 7,1 mil. O excesso soma 2,1 milhões de tokens, ~US$ 8,5 dos US$ 93 do período.
+- **2026-12-21-11:** o diretório saiu da chave do processo. Em 13 desses turnos a diferença era de até 100 B, com processo provavelmente quente: 0,94 milhão de tokens de excesso, compatível com bot renomeado ou criado. A causa é hipótese; a nova medição confirma.
+- **2026-12-21-08:** o corpo da skill não vai mais na mensagem, e o índice é estável também na sala. **2026-12-21-09** e **2026-12-16-04** só mudam bots com seleção de ferramentas.
+- **Referência de qualidade, base → `main`, uma passada:** tokens escritos em `chefe-delega` 47,0 → 44,7 mil, `chefe-cadeia` 62,4 → 58,9 mil, `chefe-consulta` 37,8 → 36,2 mil. Queda de 4% a 6%, sem perda de veredito nesses três.
+- **Sobra:** as três seções acima; processo já fechado que retoma com roster novo no prompt (6 turnos, 0,25 milhão, mesma hipótese); edição da configuração do bot no meio da conversa; troca de conta (29 turnos); cache vencido.
+
+**4. Opções**
+
+| Opção | Ganho no período medido | Qualidade | Latência | Tamanho |
+| --- | --- | --- | --- | --- |
+| **A. Prompt estável igual para todo turno do mesmo bot** | ~0,15 milhão de tokens escritos, ~US$ 0,6 (0,7%), contando só os tamanhos exatos | o colega não vê nada novo; a regra de webhook deixa de sumir | sem efeito esperado | pequeno |
+| **B. Uma conversa por par de bots, entre pedidos** | ~US$ 0,01 por delegação em 31 casos, ~US$ 0,3 (estimado) | **pior:** o colega vê outro pedido; entre audiências, vazamento | poupa a partida só se o processo estiver vivo | médio |
+| **C. Processo sem ninguém olhando vivo por 2 min, não 30 s** | quase nada em tokens | nenhum | até 53 de 272 retomadas de bot deixam de partir a frio, ~3 a 5 s cada | pequeno, mas cada processo ocupa 250 a 450 MB |
+| **D. Retomar a frio com o roster do lançamento e mandar o novo como nota** | até 0,25 milhão, ~US$ 1,0 (hipótese) | nenhum esperado | sem efeito esperado | médio, no driver do Claude |
+| **E. Pings para manter o prefixo do colega quente** | não se paga: ~US$ 0,9 por dia em 12 bots contra ~US$ 1,2 no período inteiro (estimado) | nenhum | nenhum | médio |
+
+- **Conta da B:** a conversa anterior do par tem 45 mil tokens (mediana), relidos em ~5 chamadas (~US$ 0,024), para poupar ~8,8 mil escritos (~US$ 0,035).
+- **Recomendada: A, mais a medição por causa.** B e E, não. C e D esperam a nova medição no funcional. O ganho da A é pequeno; ela vale por corrigir dois defeitos com pouco código. A premissa de que reaproveitar mais conversas renderia muito não se confirmou.
+
+**5. Plano da opção A**
+
+- **`data` e `just-do-it` passam à metade volátil** (`VOLATILE_SECTIONS`, `server/system-prompt.ts:49`), como `automation-reply`. Vão na primeira mensagem e, com o processo vivo, só quando mudam.
+- **O guia de Dados decide pelo pedido, não pelo envelope:** em trabalho repassado, usa o texto do pedido (`server/index.ts:6870`). As palavras do gatilho não mudam.
+- **A regra de webhook vale enquanto a conversa existir:** entra também quando a última execução da conversa veio de webhook (`runForThread`, `server/routines.ts:483`), com ou sem execução ativa. Continua na parte estável, longe do conteúdo que ela vigia.
+- **Medição:** `scripts/analyze-usage.mjs` passa a separar conversa nova de continuada, somar `cacheWrite` por caso e contar que seção mudou desde o turno anterior do mesmo bot. Só ids e números.
+- **Arquivos:** `server/system-prompt.ts`, `server/index.ts` (linhas existentes, sem crescer), `scripts/analyze-usage.mjs`, os testes ao lado e `server/prompt-cache-prefix.e2e.test.ts`. Sem mudança em `server/drivers/`.
+- **TDD, testes que falham antes:** turno direto e delegação ao mesmo bot lançam o mesmo prompt; Ask e Full access também; delegação sem assunto de dados não leva o guia, e com CSV leva; a regra de webhook continua num turno de outro bot depois da execução; o script sobre dados sintéticos.
+- **E2e com motor falso:** duas delegações de conversas diferentes, turno direto, mudança de nível e webhook, comparando o prompt de lançamento e as `sections`.
+- **Medida antes e depois:** pelo script, no funcional com a 2026-12-21-10 instalada e com autorização própria: tokens escritos por caso e partidas frias e quentes.
+- **Referência de qualidade:** `chefe-delega`, `chefe-outro-departamento`, `chefe-cadeia` e `chefe-consulta`, com autorização a cada rodada. Nenhum caso cobre o mesmo colega em turno direto e depois delegado; propõe-se `chefe-direto-e-delega`. Nenhum cobre webhook nem Full access contra Ask; esses ficam só no e2e.
+- **Risco:** no volátil, a instrução de Full access chega como lembrete na mensagem, talvez com menos peso que no prompt de sistema. Não medido.
+- **Efeitos externos:** nenhum. Sem migração, dependência, contrato, tabela ou tela.
+
+**6. Fronteira**
+
+- **2026-12-21-14 (entra antes):** a escolha da conversa não muda aqui: `workThreadFor`, `besideBusy`, `coordinateHere`, `lightRouteFor` e `consultThreadFor` ficam como ela deixar. A conversa `kind: "consult"` ganha o prompt mais estável sem código próprio e continua fora da conversa de trabalho.
+- **2026-12-21-17:** o turno efêmero de sala segue sem reaproveitar o processo; nada aqui toca o driver nem a sessão de sala.
+- **2026-12-21-13:** não encosta na janela de sala. As seções `data` e `just-do-it` da sala também passam a voláteis, porque a lista é comum.
+- **2026-12-16-03:** o catálogo herda o princípio: texto que varia por turno fica fora da parte estável.
+
+**7. Trilha: ajuste, confirmada.** Muda comportamento dentro de Servidor e conversas, sem contrato, tabela, tela ou fronteira nova. A opção B seria feature, porque mudaria quem lê o quê.
+
+**8. Entrega (21/12): medida, decisão da mesma conversa e limites**
+
+Bytes na fixture com motor falso, sempre o mesmo bot. Nenhum modelo real rodou: a economia em tokens não foi medida.
+
+| Turno | Estável antes | Estável depois | Volátil antes | Volátil depois | `data` antes | `data` depois |
+| --- | --- | --- | --- | --- | --- | --- |
+| Direto, sem dados | 27.888 | 27.730 | 4.066 | 4.224 | 158 | 158 |
+| Delegação sem dados | 28.640 | 27.730 | 6.364 | 6.392 | 910 | 158 |
+| Delegação com CSV | 28.640 | 27.730 | 6.395 | 7.305 | 910 | 910 |
+| Execução de webhook | 28.536 | 27.626 | 5.004 | 5.914 | 910 | 910 |
+| Outro bot na conversa do webhook, depois da execução | 28.077 (sem a regra) | 27.626 (com a regra, 459) | 6.103 | 6.883 | 910 | 910 |
+
+- Nos três primeiros casos, o prompt com que o processo é lançado passou a ser idêntico, texto a texto (`server/prompt-cache-prefix.e2e.test.ts`).
+- **Mesma conversa, turno sem dados e depois um com dados.** Antes, a escolha do primeiro turno valia até o servidor reiniciar: quem começava com a linha curta ficava com ela. Agora a linha curta vira o guia no turno que pede dados, e o guia fica. Motivo: a conversa de trabalho é reaproveitada, e, sem o envelope acionando o guia, uma segunda delegação com CSV perderia o guia que recebia. Como a seção é volátil, a troca não muda o prompt estável nem relança o processo. Aceita pelo orquestrador na revisão de 21/12.
+- **O texto do pedido** inclui a resposta com que o trabalho repassado é retomado.
+- **Limites que ficam:**
+  - a execução de webhook recebe sempre o guia de Dados, porque o texto do evento traz "DATA"; agora isso pesa só na metade volátil (752 B);
+  - a regra de webhook depende do histórico de execuções, com teto de 2.000 (`MAX_RUNS`, `server/routines.ts`): se a execução sair dele, a regra some daquela conversa;
+  - na sala, `data` também é volátil, mas o gatilho segue lendo a transcrição e a última mensagem.
+
+<a id="achados-de-outros-motores-na-casa-do-publico"></a>
+
+## 2026-12-21 — 2026-12-21-24: outros motores que leem pelo HOME do servidor (Q462)
+
+- **Citação:** a mesma de 21/12 às Q454 a Q462.
+- **Fato (varredura da 2026-12-21-23, só leitura de código, nada provado com teste):** (a) `statusLog` de Qwen e OpenCode (`server/drivers/acp/quiet-watch.ts`) procura o log do motor pelo HOME do servidor, e num Team Cloud o aviso de turno quieto provavelmente perde o motivo; (b) o modelo local de Qwen, Hermes e OpenCode grava o provedor na config do servidor, que a casa do público não recebe; (c) `isAuthenticated` de Copilot, Cline, Devin, Kiro, Qoder, Mistral Vibe, MiniMax e Command Code lê o login do servidor, e a casa não lista a pasta desses motores; (d) as regras de permissão do OpenCode leem a config global do servidor.
+- **Decisão:** registrar como mudança aberta, sem executar agora; antes de planejar, conferir quais desses motores o modo servidor oferece e provar cada item com teste.
+
 <a id="plano-da-21-23"></a>
 
 ## 2026-12-21 — 2026-12-21-23: arquivos do motor lidos na casa do público, Grok e Kimi (Q449)
