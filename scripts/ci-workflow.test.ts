@@ -442,6 +442,34 @@ describe("the sealed app frame proof", () => {
   });
 });
 
+describe("the renderer smoke", () => {
+  const job = workflow.jobs["ui-smoke"];
+  const steps = job.steps as { name?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, string> }[];
+  const at = (text: string) => steps.findIndex((step) => step.run?.includes(text));
+
+  it("runs its parts side by side, each to its end, under a name and an artifact of its own", () => {
+    expect(job.strategy["fail-fast"]).toBe(false);
+    expect(job["timeout-minutes"]).toBe(20);
+    expect(job.name).toBe("renderer smoke (part ${{ matrix.part }}/4)");
+    expect(job.strategy.matrix.part).toHaveLength(4);
+    expect(steps.find((step) => step.with?.name)!.with!.name).toBe("control-dmz-ui-chat-screenshot-${{ matrix.part }}");
+  });
+
+  it("installs the pinned browser before the first test, where every test looks for it", () => {
+    // ensureUiBrowser's defaults: the folder and the environment the tests call it with.
+    expect(at("ensureUiBrowser(process.env, console.log)")).toBeGreaterThan(at("apparmor_restrict_unprivileged_userns=0"));
+    expect(at("ensureUiBrowser(process.env, console.log)")).toBeLessThan(at("vitest run"));
+    expect(steps[at("ensureUiBrowser(process.env, console.log)")]!.run).toContain('from "./scripts/testing/control-dmz-ui.ts"');
+  });
+
+  it("builds the web app only in the part that tests it, with the heap the build needs", () => {
+    const build = steps[at("vite build")]!;
+    expect(build.if).toBe("matrix.part == 1");
+    expect(build.env?.NODE_OPTIONS).toBe("--max-old-space-size=4096");
+    expect(at("vite build")).toBeLessThan(at("web-app-ui.e2e.test.ts"));
+  });
+});
+
 describe("CI switches", () => {
   const starts = (event: string, vars: Record<string, string> = {}) =>
     evaluate(SWITCHES, { github: { event_name: event }, vars }) === true;
