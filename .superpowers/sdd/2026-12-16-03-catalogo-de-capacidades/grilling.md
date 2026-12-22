@@ -129,3 +129,5 @@ Respondidas pelo usuário em 22/12: "Todas recomendações", em resposta à list
 ## Confirmação de 22/12
 
 2026-12-22: "Restante todas recomendações" (Q490–Q500) e "Todas recomendações" (Q531–Q534).
+
+2026-12-22, spec e plano: "Aprovo", em resposta a "Aprovar a spec e o plano do catálogo de capacidades (PR #256) e começar a fatia 1".
