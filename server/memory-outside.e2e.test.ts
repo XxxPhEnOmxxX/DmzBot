@@ -74,8 +74,7 @@ it("says who asked for a turn's change, and enters an outside edit made between 
 // Not what is wanted: the known limit that 2026-12-22-01 is to close. It fails, and goes, once that change does.
 it("known limit: with a file tool, a member's turn passes the five saves and 2 000 characters of memory_update", async () => {
   const room = await office();
-  const start = 'i=0; while [ $i -lt 40 ]; do';
-  await room.turn(`${start} echo "Line $i $(printf 'x%.0s' $(seq 1 200))" >> '${room.file}'; i=$((i+1)); done`);
+  await room.turn(`i=0; while [ $i -lt 40 ]; do echo "Line $i ${"x".repeat(200)}" >> '${room.file}'; i=$((i+1)); done`);
   const [row] = await room.notes();
   expect(row).toMatchObject({ actor: "bot", via: "turn", added: 40 });
   expect(row!.added).toBeGreaterThan(ROOM_TURN_SAVES);
