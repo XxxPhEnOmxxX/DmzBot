@@ -41,6 +41,9 @@ export type RoomRun = { requestMessageId?: string; cancelled: boolean; queuedQue
 const fileSchema = z.object({
   v: z.literal(1),
   work: z.record(z.string().regex(WORK), z.object({ person: z.string().regex(PERSON), at: z.number().int().nonnegative(), lends: z.literal(true).optional(), run: z.string().min(1).max(512).optional() })),
+  /** Who asked for work that acts for nobody (a room goal's step handed it on). Security invariant: read only to decide who
+   * may stop it and with whose permissions it runs, never to lend a person's apps, computer or connections. */
+  askers: z.record(z.string().regex(WORK), z.object({ person: z.string().regex(PERSON), at: z.number().int().nonnegative() })).optional(),
 });
 
 /** Whom each piece of handed-on work acts for, recorded once as it is handed on. A missing or damaged file holds nobody:
@@ -49,13 +52,17 @@ export class HandedPeople {
   readonly #file: string;
   readonly #now: () => number;
   readonly #work = new Map<string, { person: string; at: number; lends?: true; run?: string }>();
+  readonly #askers = new Map<string, { person: string; at: number }>();
 
   constructor(file: string, now: () => number = Date.now) {
     this.#file = file;
     this.#now = now;
     try {
       const parsed = fileSchema.safeParse(JSON.parse(readFileSync(file, "utf8")));
-      if (parsed.success) for (const [id, entry] of Object.entries(parsed.data.work)) this.#work.set(id, entry);
+      if (parsed.success) {
+        for (const [id, entry] of Object.entries(parsed.data.work)) this.#work.set(id, entry);
+        for (const [id, entry] of Object.entries(parsed.data.askers ?? {})) this.#askers.set(id, entry);
+      }
     } catch {
       // none yet, or unreadable: nobody
     }
@@ -68,10 +75,25 @@ export class HandedPeople {
     if (!person || !PERSON.test(person) || !WORK.test(workId) || this.#work.has(workId)) return;
     const now = this.#now();
     this.#work.set(workId, { person, at: now, ...(run ? { run } : lends ? { lends: true as const } : {}) });
-    for (const [id, entry] of this.#work) if (now - entry.at > KEEP_MS) this.#work.delete(id);
-    while (this.#work.size > MAX_ENTRIES) this.#work.delete(this.#work.keys().next().value!);
+    this.#save(now);
+  }
+
+  /** Who asked for work that `record` keeps for nobody; once. */
+  recordAsker(workId: string, person: string | null): void {
+    if (!person || !PERSON.test(person) || !WORK.test(workId) || this.#askers.has(workId)) return;
+    const now = this.#now();
+    this.#askers.set(workId, { person, at: now });
+    this.#save(now);
+  }
+
+  #save(now: number): void {
+    for (const kept of [this.#work, this.#askers]) {
+      for (const [id, entry] of kept) if (now - entry.at > KEEP_MS) kept.delete(id);
+      while (kept.size > MAX_ENTRIES) kept.delete(kept.keys().next().value!);
+    }
     try {
-      writeFileAtomic(this.#file, `${JSON.stringify({ v: 1, work: Object.fromEntries(this.#work) })}\n`, { mode: 0o600 });
+      const askers = this.#askers.size ? { askers: Object.fromEntries(this.#askers) } : {};
+      writeFileAtomic(this.#file, `${JSON.stringify({ v: 1, work: Object.fromEntries(this.#work), ...askers })}\n`, { mode: 0o600 });
     } catch (error) {
       console.warn(`handed-on work: could not save ${this.#file}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -79,6 +101,10 @@ export class HandedPeople {
 
   get(workId: string): { person: string; at: number; lends?: true; run?: string } | undefined {
     return this.#work.get(workId);
+  }
+
+  asker(workId: string): string | undefined {
+    return this.#askers.get(workId)?.person;
   }
 }
 
@@ -107,6 +133,8 @@ export interface ActingPeopleDeps {
   direct(threadId: string): DirectRequest | undefined;
   roomRun(generation: string): RoomRun | undefined;
   handed: HandedPeople;
+  /** The person who asked for this turn (turn-actor.ts), when it is not an automation's. */
+  asker?(threadId: string, generation: string): string | null;
   /** Server mode: whose connections this routine run may use (host/own-routine.ts). */
   ownRoutine?(runId: string, threadId?: string): string | null;
 }
@@ -188,6 +216,7 @@ export function createActingPeople(deps: ActingPeopleDeps) {
       const own = person ? null : routine(turn.threadId, turn.generation);
       const record = (id: string) => deps.handed.record(id, person ?? own?.person ?? null, lends, own?.run);
       if (!forNobody) record(work.id);
+      if (!forNobody && !person && !own) deps.handed.recordAsker(work.id, deps.asker?.(turn.threadId, turn.generation) ?? null);
       if (work.rootId === turn.generation) record(work.rootId);
     },
     /** A handed-on origin with the person its work was handed on for, if any. */
@@ -200,6 +229,11 @@ export function createActingPeople(deps: ActingPeopleDeps) {
     handedRun(workId: string): HandedRun | undefined {
       const entry = deps.handed.get(workId);
       return entry && !entry.run ? { person: entry.person, since: entry.at } : undefined;
+    },
+    /** Who asked for this handed-on work, whether or not it may act for them: for its stop and its permissions only. */
+    askerOfWork: (workId: string): string | undefined => {
+      const entry = deps.handed.get(workId);
+      return entry ? (entry.run ? undefined : entry.person) : deps.handed.asker(workId);
     },
   };
 }

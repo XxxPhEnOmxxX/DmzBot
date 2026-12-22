@@ -13,6 +13,12 @@ export interface DefaultGroupsDeps {
   roomAudienceConflict: (memberIds: string[]) => string | null;
 }
 
+/** Whether the person asking may have this room: the one already there, or one of these bots. Asked before anything is
+ * made or changed. */
+export type RoomAdmission = (memberIds: readonly string[], existing?: GroupRecord) => boolean;
+/** The same words as a department that does not exist: a room the person does not read is not theirs to learn of. */
+export const NO_SUCH_DEPARTMENT = { error: "No such department", status: 404 };
+
 const eligibleTeamBots = (store: Store): BotRecord[] =>
   store.bots.filter((bot) => !bot.hidden && !bot.defaultBot);
 
@@ -59,6 +65,7 @@ function uniqueRoomName(store: Store, preferred: string): string {
 export function ensureDepartmentDefaultGroup(
   deps: DefaultGroupsDeps,
   rawSection: string,
+  admits: RoomAdmission = () => true,
 ): { group: GroupRecord; created: boolean } | { error: string; status: number } {
   const section = departmentSectionKey(rawSection);
   if (!section) return { error: "Department name is required", status: 400 };
@@ -66,12 +73,13 @@ export function ensureDepartmentDefaultGroup(
   const existing = deps.store.groups.find((g) => !g.dm && g.defaultKind === "department" && departmentSectionKey(g.section) === section);
 
   if (bots.length === 0) {
-    if (existing) return { group: existing, created: false };
+    if (existing) return admits([], existing) ? { group: existing, created: false } : NO_SUCH_DEPARTMENT;
     return { error: `Add at least one bot to ${section} before opening its default group`, status: 400 };
   }
 
   const { memberIds } = compatibleMembers(bots, deps.roomAudienceConflict);
   if (memberIds.length === 0) return { error: `No compatible bots available in ${section}`, status: 409 };
+  if (!admits(memberIds, existing)) return NO_SUCH_DEPARTMENT;
 
   if (existing) {
     const desired = [...new Set([...memberIds, ...existing.memberIds.filter((id) => bots.some((b) => b.id === id))])];
@@ -195,6 +203,7 @@ export function syncExistingDefaultGroups(deps: DefaultGroupsDeps, section?: str
 export function createCrossDepartmentGroup(
   deps: DefaultGroupsDeps,
   input: { sections: string[]; botIds?: string[]; name?: string; bulletin?: string },
+  admits: RoomAdmission = () => true,
 ): { group: GroupRecord } | { error: string; status: number } {
   const sections = [...new Set(input.sections.map(departmentSectionKey).filter(Boolean))];
   if (sections.length < 2) return { error: "Pick at least two departments to coordinate", status: 400 };
@@ -209,6 +218,7 @@ export function createCrossDepartmentGroup(
   }
 
   const memberIds = requested.map((b) => b.id);
+  if (!admits(memberIds)) return { error: "no such conversation", status: 404 };
   const conflict = deps.roomAudienceConflict(memberIds);
   if (conflict) return { error: conflict, status: 409 };
 

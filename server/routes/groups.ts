@@ -2,6 +2,8 @@ import type { RoomCreateResponse, RoomUpdateResponse, WireGroup } from "../../sh
 import { validateBotCwd } from "../bot-cwd.ts";
 import { personKey } from "../person-key.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
+import { NO_SUCH_DEPARTMENT, type RoomAdmission } from "../default-groups.ts";
+import { NO_SUCH_CONVERSATION } from "../host/team-private.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -16,8 +18,8 @@ export interface GroupRouteDeps {
   groupFor?(auth: RequestAuth, group: WireGroup): WireGroup;
   /** A Team Cloud: whether this person may open the department's own group (department-access.ts). */
   mayOpenDepartment?(auth: RequestAuth, section: string): boolean;
-  ensureDefaultGroup?(target: { kind: "team" } | { kind: "department"; section: string }): { group: GroupRecord; created: boolean } | { error: string; status: number };
-  createCrossDepartmentGroup?(input: { sections: string[]; botIds?: string[]; name?: string; bulletin?: string }): { group: GroupRecord } | { error: string; status: number };
+  ensureDefaultGroup?(target: { kind: "team" } | { kind: "department"; section: string }, admits: RoomAdmission): { group: GroupRecord; created: boolean } | { error: string; status: number };
+  createCrossDepartmentGroup?(input: { sections: string[]; botIds?: string[]; name?: string; bulletin?: string }, admits: RoomAdmission): { group: GroupRecord } | { error: string; status: number };
 }
 
 /** A room's default responder from a request body; null when it is not one, or names a bot outside the room. */
@@ -48,6 +50,8 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
     let m: RegExpMatchArray | null = null;
     const visible = deps.visibleFor(auth);
     const own = (group: WireGroup) => deps.groupFor?.(auth, group) ?? group;
+    // Security: seeing a bot to manage it opens no room with it (ADR 0011). Asked once the body is here, as things then are.
+    const unread = (ids: readonly unknown[]) => { const now = deps.visibleFor(auth); return ids.some((id) => typeof id === "string" && store.bot(id) && !now.reads(id)); };
     // Security: who created a room is read from the session, never from the body, and may delete it.
     const created = (group: GroupRecord): GroupRecord => (auth.kind === "session" && auth.principal
       ? store.patchGroup(group.id, { createdBy: personKey(auth.session) }) ?? group : group);
@@ -55,6 +59,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       const body = await readBody(req);
       const hiddenMember = Array.isArray(body?.memberIds) ? body.memberIds.find((id: unknown) => typeof id === "string" && store.bot(id) && !visible.bot(id)) : undefined;
       if (hiddenMember) return json(res, 400, { error: `unknown channel member: ${String(hiddenMember)}` });
+      if (Array.isArray(body?.memberIds) && unread(body.memberIds)) return json(res, 404, { error: NO_SUCH_CONVERSATION });
       const group = created(createChannel(body));
       return json(res, 201, { group: { ...own(publicGroupState(group)), messages: [] } } satisfies RoomCreateResponse);
     }
@@ -68,16 +73,16 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         const section = typeof body?.section === "string" ? body.section.trim() : "";
         if (!section) return json(res, 400, { error: "section is required for department default group" });
         if ((!visible.everything && !visible.sections(store.sections).includes(section)) || deps.mayOpenDepartment?.(auth, section) === false) {
-          return json(res, 404, { error: "No such department" });
+          return json(res, NO_SUCH_DEPARTMENT.status, { error: NO_SUCH_DEPARTMENT.error });
         }
-        const result = deps.ensureDefaultGroup({ kind: "department", section });
+        const result = deps.ensureDefaultGroup({ kind: "department", section }, (memberIds, existing) => (!existing || deps.visibleFor(auth).group(existing.id)) && !unread(memberIds));
         if ("error" in result) return json(res, result.status, { error: result.error });
         return json(res, result.created ? 201 : 200, {
           group: { ...own(publicGroupState(result.group)), messages: store.messagesFor(result.group.threadId) },
           created: result.created,
         });
       }
-      const result = deps.ensureDefaultGroup({ kind: "team" });
+      const result = deps.ensureDefaultGroup({ kind: "team" }, () => true);
       if ("error" in result) return json(res, result.status, { error: result.error });
       if (!visible.everything && !deps.visibleFor(auth).group(result.group.id)) {
         return json(res, 403, { error: "You do not have access to this team group" });
@@ -94,6 +99,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       if (botIds) {
         const hiddenMember = botIds.find((id: string) => store.bot(id) && !visible.bot(id));
         if (hiddenMember) return json(res, 400, { error: `unknown channel member: ${hiddenMember}` });
+        if (unread(botIds)) return json(res, 404, { error: NO_SUCH_CONVERSATION });
       }
       if (!visible.everything) {
         const visibleSectionSet = new Set(visible.sections(store.sections));
@@ -106,7 +112,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         botIds,
         name: typeof body?.name === "string" ? body.name : undefined,
         bulletin: typeof body?.bulletin === "string" ? body.bulletin : undefined,
-      });
+      }, (memberIds) => !unread(memberIds));
       if ("error" in result) return json(res, result.status, { error: result.error });
       return json(res, 201, { group: { ...own(publicGroupState(created(result.group))), messages: [] } } satisfies RoomCreateResponse);
     }

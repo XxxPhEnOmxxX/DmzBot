@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -198,4 +199,93 @@ describe("work handed on into a room", () => {
     expect((await stop(yard, caio)).status).toBe(200);
     expect((await stop(hall, owner)).status).toBe(200);
   }, 180_000);
+});
+
+describe("stopping a room's run", () => {
+  const parked = async (room: Room, brief: string) => {
+    const db = new DatabaseSync(join(dirname(server.dumpPath), "runtime.db"), { readOnly: true });
+    try { return (db.prepare("SELECT json FROM assignments").all() as { json: string }[]).map((row) => JSON.parse(row.json) as { brief: string; status: string; assignee: { destination: { threadId: string } } }).find((one) => one.brief === brief && one.assignee.destination.threadId === room.threadId)?.status; } finally { db.close(); }
+  };
+
+  it("leaves what another person has waiting behind it to run next, and a manager's Stop ends that too", async () => {
+    const asked = await newRoom([nova, mira]);
+    const room = await newRoom([nova, mira]);
+    expect((await say(room, bia, "prune the roses", "goal")).status).toBeLessThan(300);
+    await turnWith("prune the roses");
+    expect((await say(asked, ana, "@Nova have Mira oil the hinges")).status).toBeLessThan(300);
+    await handOn(await turnWith("have Mira oil the hinges"), room, "Oil the hinges.");
+    expect((await stop(room, bia)).status).toBe(200);
+    await turnWith("Oil the hinges.");
+    expect(await stop(room, bia)).toMatchObject(NOT_YOURS);
+    expect((await stop(room, ana)).status).toBe(200);
+    expect((await stop(asked, owner)).status).toBe(200);
+
+    expect((await say(room, bia, "trim the ivy", "goal")).status).toBeLessThan(300);
+    await turnWith("trim the ivy");
+    expect((await say(asked, ana, "@Nova have Mira grease the lock")).status).toBeLessThan(300);
+    await handOn(await turnWith("have Mira grease the lock"), room, "Grease the lock.");
+    expect((await stop(room, caio)).status).toBe(200);
+    expect(await parked(room, "Grease the lock.")).toBe("cancelled");
+    expect((await stop(asked, owner)).status).toBe(200);
+  }, 180_000);
+
+  it("still ends the stopper's own waiting work", async () => {
+    const asked = await newRoom([nova, mira]);
+    const room = await newRoom([nova, mira]);
+    expect((await say(room, bia, "stack the logs", "goal")).status).toBeLessThan(300);
+    await turnWith("stack the logs");
+    expect((await say(asked, bia, "@Nova have Mira split the kindling")).status).toBeLessThan(300);
+    await handOn(await turnWith("have Mira split the kindling"), room, "Split the kindling.");
+    expect((await stop(room, bia)).status).toBe(200);
+    expect(await parked(room, "Split the kindling.")).toBe("cancelled");
+    expect((await stop(asked, owner)).status).toBe(200);
+  }, 180_000);
+
+  it("leaves another person's waiting line to run next", async () => {
+    const room = await newRoom([nova]);
+    expect((await say(room, bia, "rake the gravel", "goal")).status).toBeLessThan(300);
+    await turnWith("rake the gravel");
+    expect((await say(room, ana, "paint the gate")).body.queued).toBe(true);
+    expect((await stop(room, bia)).status).toBe(200);
+    await turnWith("paint the gate");
+    expect((await stop(room, ana)).status).toBe(200);
+  }, 180_000);
+
+  it("in a room at rest, leaves another person's work and card that wait for an answer", async () => {
+    const room = await newRoom([nova]);
+    expect((await say(room, ana, "label the jars")).status).toBeLessThan(300);
+    const asking = await turnWith("label the jars");
+    const carded = await call(asking, "request-credential", { label: "Jar label key", reason: "To print the labels", delivery: "file" });
+    expect(carded.status, JSON.stringify(carded.body)).toBeLessThan(300);
+    writeFileSync(release, "");
+    await vi.waitFor(async () => expect(await parked(room, "label the jars")).toBe("needs_input"), { timeout: 30_000, interval: 100 });
+    rmSync(release);
+    const card = async () => ((await server.answer("GET", `/api/threads/${room.threadId}/messages?limit=50`, ana)).body.messages as { secret?: { stopped?: boolean } }[]).find((line) => line.secret)?.secret;
+    expect((await stop(room, bia)).status).toBe(200);
+    expect(await parked(room, "label the jars")).toBe("needs_input");
+    expect((await card())?.stopped).toBeUndefined();
+    expect((await stop(room, ana)).status).toBe(200);
+    expect(await parked(room, "label the jars")).toBe("cancelled");
+    expect((await card())?.stopped).toBe(true);
+  }, 180_000);
+});
+
+describe("work handed on, after a restart", () => {
+  for (const mode of ["chat", "goal"] as const) {
+    it(`from a ${mode} is still whoever's asked for it, and a goal's still lends nothing`, async () => {
+      const asked = await newRoom([nova, mira]);
+      const room = await newRoom([nova, mira]);
+      const before = handedPeople();
+      expect((await say(asked, ana, `@Nova air the ${mode} rooms`, mode)).status).toBeLessThan(300);
+      await handOn(await turnWith(`air the ${mode} rooms`), room, `Open the ${mode} windows.`);
+      await turnWith(`Open the ${mode} windows.`);
+      await server.restart(() => rmSync(server.dumpPath, { force: true }));
+      const again = await turnWith(`Open the ${mode} windows.`);
+      expect(await mayCreateRooms(again)).toBe(true);
+      expect(handedPeople() > before).toBe(mode === "chat");
+      expect(await stop(room, bia)).toMatchObject(NOT_YOURS);
+      expect((await stop(room, ana)).status).toBe(200);
+      await stop(asked, owner);
+    }, 180_000);
+  }
 });
