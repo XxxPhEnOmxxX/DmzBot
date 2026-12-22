@@ -272,14 +272,15 @@ describe("extensions", () => {
     const fake = fakeBinding(300);
     const db = await engine({ binding: fake.binding }).forBot("extensions");
     const started = Date.now();
-    const seen = await db.run("SELECT 1", { ...bot, timeoutMs: 100, extensions: ["excel"] });
+    const remote = { kind: "url" as const, extensions: ["excel" as const] };
+    const seen = await db.load(remote, { ...bot, timeoutMs: 100 }, (loader) => loader.run("SELECT 1"));
     expect(Date.now() - started).toBeGreaterThanOrEqual(250);
     expect(seen.rows).toEqual([[1]]);
     expect(fake.interrupts).toBe(0);
-    expect(fake.statements.slice(1)).toEqual(["INSTALL excel FROM core", "LOAD excel", "SELECT 1"]);
+    expect(fake.statements.slice(4)).toEqual(["INSTALL excel FROM core", "LOAD excel", expect.stringMatching(/^SET allowed_directories/), "SET enable_external_access = false", "SET lock_configuration = true", "SELECT 1"]);
     expect(EXTENSION_INSTALL_TIMEOUT_MS).toBe(5 * 60_000);
     fake.installError = new Error("Could not connect");
-    const offline = await failure(db.run("SELECT 1", { ...bot, extensions: ["excel"] }));
+    const offline = await failure(db.load(remote, bot, (loader) => loader.run("SELECT 1")));
     expect(offline.error).toMatchObject({ code: "sql_error", message: "Could not connect", retryable: true });
     expect(offline.error.hint).toContain("http://extensions.duckdb.org");
   });
@@ -331,7 +332,7 @@ describe("a bot's database", () => {
     }
     const plans = planLoad({ source, kind: "folder" });
     expect(plans).toHaveLength(1);
-    const result = await db.run(`SELECT count(*)::INTEGER, sum(amount)::INTEGER FROM ${plans[0]!.reader}`, bot);
+    const result = await db.load({ kind: "folder", roots: [realpathSync(source)] }, bot, (loader) => loader.run(`SELECT count(*)::INTEGER, sum(amount)::INTEGER FROM ${plans[0]!.reader}`));
     expect(result.rows).toEqual([[names.length, names.length * (names.length + 1) / 2]]);
   });
 

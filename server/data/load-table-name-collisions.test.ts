@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { chartRenderer, compileChart, validateVegaLite } from "./deps.ts";
 import { createDataEngine, quoteIdentifier } from "./engine.ts";
+import { dataFiles } from "./files.ts";
 import { DataSheetStore } from "./sheet.ts";
 import { loadData, type DataContext } from "./tools.ts";
 
@@ -19,7 +20,7 @@ beforeAll(async () => {
   writeFileSync(join(folder, "first.csv"), "origin,value\ncsv,1\n");
   writeFileSync(join(folder, "second.json"), JSON.stringify([{ origin: "json", value: 2 }]));
   const writer = await engine.forBot("writer");
-  await writer.run(`COPY (SELECT 'parquet' AS origin, 3 AS value) TO '${join(folder, "third.parquet").replaceAll("'", "''")}' (FORMAT PARQUET)`, { connection });
+  await writer.copyTo("(SELECT 'parquet' AS origin, 3 AS value)", join(folder, "third.parquet"), "parquet", { connection });
 });
 
 afterAll(async () => {
@@ -34,7 +35,7 @@ async function context(botId: string): Promise<DataContext> {
     renderer: chartRenderer,
     compileChart,
     validateVegaLite,
-    exportRoots: () => [root],
+    exportRoots: () => [root], files: dataFiles({ roots: [root] }),
     signal: new AbortController().signal,
     connection,
     by: "bot",
