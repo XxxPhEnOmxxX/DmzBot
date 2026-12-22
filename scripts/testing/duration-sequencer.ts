@@ -10,6 +10,15 @@ import { E2E, hostE2eOnly, isPortableE2e } from "./host-e2e.ts";
 // the same files as that CI shard.
 export const SHARD_WEIGHTS_FILE = "scripts/testing/vitest-shard-weights.json";
 
+// The renderer smoke's own seconds (ci.yml's ui-smoke, DMZ_VITEST_WEIGHTS=ui-smoke): in the vitest shards the same files
+// skip, so the table above holds a second for each. Each is its slowest sampled run, as one long file decides its part.
+export const UI_SMOKE_WEIGHTS_FILE = "scripts/testing/ui-smoke-weights.json";
+/** The test the smoke's first part runs by itself, after the vite build it needs. */
+export const WEB_APP_TEST = "scripts/testing/web-app-ui.e2e.test.ts";
+const WEB_APP_BUILD_SECONDS = 46;
+
+const uiSmoke = () => process.env.DMZ_VITEST_WEIGHTS === "ui-smoke";
+
 // A file absent from the weights is light (the file lists every file over
 // five seconds and every e2e file); a second covers its setup and import.
 const UNLISTED_SECONDS = 1;
@@ -75,10 +84,12 @@ export class DurationSequencer extends BaseSequencer {
   override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { root, shard } = this.ctx.config;
     if (!shard) return files;
-    const weights = loadShardWeights(root);
+    const smoke = uiSmoke();
+    const weights = smoke ? JSON.parse(readFileSync(path.join(root, UI_SMOKE_WEIGHTS_FILE), "utf8")) as ShardWeights : loadShardWeights(root);
     const keys = files.map((spec) => weightKey(root, spec.moduleId) ?? spec.moduleId);
     const nodeTests = process.env.DMZ_VITEST_SUBSET ? 0 : NODE_TESTS_SECONDS[process.platform] ?? 0;
-    const { shardOf, loads } = planShards(keys, weights, shard.count, nodeTests);
+    const firstShard = smoke ? WEB_APP_BUILD_SECONDS + (weights[WEB_APP_TEST] ?? 0) : nodeTests;
+    const { shardOf, loads } = planShards(keys, weights, shard.count, firstShard);
     const mine = files.filter((_, i) => shardOf[i] === shard.index - 1);
     // One line per run, so a CI log shows the weights were applied. If most
     // weighted files go unmatched (a path-key mismatch on some platform), the
@@ -94,7 +105,7 @@ export class DurationSequencer extends BaseSequencer {
     if (process.env.GITHUB_ACTIONS === "true" && !process.env.DMZ_VITEST_SUBSET && found < listed * 0.9) {
       this.ctx.logger.log(
         `::warning title=duration-sequencer::Only ${found} of ${listed} weighted test files were found, so shards fall ` +
-        `back to about equal file counts. Check ${SHARD_WEIGHTS_FILE} against the test file paths.`,
+        `back to about equal file counts. Check ${smoke ? UI_SMOKE_WEIGHTS_FILE : SHARD_WEIGHTS_FILE} against the test file paths.`,
       );
     }
     return mine;
