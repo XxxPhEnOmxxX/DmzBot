@@ -31,7 +31,7 @@ import { busyWait, markStop, RunClock, runOverLimit, SlowStops, withBoundedStops
 import { noStartAlert, turnBackOn } from "./routine-no-start.ts"; import { afterRunSpacing, failureSpacingAlert, runSpacing } from "./routine-failure-spacing.ts"; import { blockingRun, recordSkip, type RoutineSkips } from "./routine-skips.ts";
 import { restartRetryAt, startupDecision } from "./routine-restarts.ts"; import { routineHealthOf, type RoutineHealth } from "./routine-health.ts"; import { Occurrences, ROUTINE_TURN_GONE } from "./routine-occurrences.ts"; import type { Occurrence } from "./routine-ledger.ts";
 import { CATCH_UP_MS, planOccurrence, settleRestored, staggered } from "./routine-catch-up.ts"; import { evictRuns } from "./routine-run-history.ts"; import { RunWatch } from "./routine-run-watch.ts"; import { scheduleSection, type ScheduleSection } from "./routine-schedule-report.ts";
-import { EVENT_RETRY_WINDOW_MS, MAX_EVENT_RECEIPTS, type EventRunReceipt } from "./routine-event-receipts.ts"; import { waitsToWakeAgain, wakeGiveUp, wakeRetry, wakeRetryEnded, type WakeRetryMark } from "./routine-wake-retry.ts";
+import type { EventRunReceipt } from "./routine-event-receipts.ts"; import { RoutineEvents, type EventRunInput } from "./routine-events.ts"; import { waitsToWakeAgain, wakeGiveUp, wakeRetry, wakeRetryEnded, type WakeRetryMark } from "./routine-wake-retry.ts";
 import { attachmentPathsOf } from "./routine-attachments.ts"; import { cloneRoutine, cloneRun, routinesWithHealth, routineWithHealth, runHeldById } from "./routine-list.ts";
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
@@ -295,6 +295,10 @@ export class RoutineManager {
   private frozenPending = false;
   private readonly bootedAt: number;
   private readonly checking = new Set<string>(); private readonly progress = new RunProgressSave(() => this.file, () => this.save()); private readonly gate = createRunGate<RoutineRun>((run, signal) => this.options.prepareRun?.(cloneRun(run), signal) ?? null, () => this.tickInBackground());
+  private readonly events = new RoutineEvents({
+    held: () => ({ runs: this.runs, receipts: this.webhookRunReceipts }), hold: ({ runs, receipts }) => { this.runs = runs; this.webhookRunReceipts = receipts; },
+    now: () => this.now(), options: () => this.options, assertWritable: () => this.assertWritable(), save: () => this.save(), saveLater: () => this.saveLater(), emitRun: (run) => this.emitRun(run), tick: () => this.tickInBackground(),
+  });
   private readonly ledger: Occurrences; private readonly watch: RunWatch; private passedAt = -Infinity;
 
   constructor(options: RoutineManagerOptions) {
@@ -729,92 +733,11 @@ export class RoutineManager {
     return cloneRun(run);
   }
 
-  webhookRunReceipt(webhookId: string, deliveryId: string): { id: string } | null {
-    const receipt = this.webhookRunReceipts.find((candidate) =>
-      candidate.webhookId === webhookId && candidate.deliveryId === deliveryId &&
-      candidate.acceptedAt >= this.now() - EVENT_RETRY_WINDOW_MS);
-    if (receipt) return { id: receipt.runId };
-    const active = this.runs.find((run) => run.webhookId === webhookId && run.deliveryId === deliveryId &&
-      ["queued", "running", "waiting"].includes(run.status));
-    return active ? { id: active.id } : null;
-  }
-
-  enqueueWebhook(input: {
-    webhookId: string; webhookName: string; prompt: string; botId: string; runOn: RoutineRunOn; deliveryId: string; receivedAt: number;
-    eventSource?: "app" | "wait"; waitSetBy?: "owner" | "person"; sameConversation?: boolean; byPerson?: boolean;
-    /** Where the run reports, instead of the event's own results chat. */
-    resultsThreadId?: string; createdBy?: string;
-  }): { id: string } {
-    this.assertWritable();
-    const existing = this.webhookRunReceipt(input.webhookId, input.deliveryId);
-    if (existing) return existing;
-    if (this.options.botState(input.botId) === "missing") {
-      throw Object.assign(new Error("The assigned bot no longer exists"), { status: 410 });
-    }
-    const run: RoutineRun = {
-      id: randomUUID(), routineId: input.webhookId, ...(input.createdBy ? { createdBy: input.createdBy } : {}), routineName: input.webhookName, prompt: input.prompt, target: "bot",
-      botId: input.botId, runOn: input.runOn, scheduledFor: input.receivedAt, status: "queued", manual: false,
-      triggerSource: "webhook", webhookId: input.webhookId, deliveryId: input.deliveryId, attachments: [], createdAt: this.now(),
-      resultsThreadId: input.resultsThreadId ?? this.options.eventResultsThread?.(input), ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.eventSource === "wait" && input.waitSetBy ? { waitSetBy: input.waitSetBy } : {}), ...(input.sameConversation ? { sameConversation: true } : {}), ...(input.byPerson ? { byPerson: true } : {}),
-    };
-    this.commitEvent(run, input.deliveryId, () => { this.runs.push(run); });
-    return cloneRun(run);
-  }
-
-  /** Adds an outside event to its trigger's run that has not started yet, so a burst becomes one run. Null when there
-   *  is no such run with the same conversation setting, or `merge` declines (the run is full). */
-  mergeIntoQueuedRun(webhookId: string, deliveryId: string, sameConversation: boolean, merge: (prompt: string) => string | null, resultsThreadId?: string): { id: string } | null {
-    this.assertWritable();
-    const existing = this.webhookRunReceipt(webhookId, deliveryId);
-    if (existing) return existing;
-    const run = this.runs.findLast((candidate) => candidate.webhookId === webhookId && candidate.status === "queued" && !candidate.threadId && (candidate.sameConversation === true) === sameConversation && (!resultsThreadId || candidate.resultsThreadId === resultsThreadId));
-    const merged = run?.prompt === undefined ? null : merge(run.prompt);
-    if (!run || merged === null) return null;
-    const before = run.prompt;
-    this.commitEvent(run, deliveryId, () => { run.prompt = merged; }, () => { run.prompt = before; });
-    return { id: run.id };
-  }
-
-  private commitEvent(run: RoutineRun, deliveryId: string, apply: () => void, revert?: () => void): void {
-    const previousReceipts = this.webhookRunReceipts;
-    const receipts = previousReceipts.filter((receipt) => receipt.acceptedAt >= this.now() - EVENT_RETRY_WINDOW_MS);
-    // Never evict a promised retry identity to admit fresh work.
-    if (receipts.length >= MAX_EVENT_RECEIPTS) throw Object.assign(new Error("Webhook retry history is full; try again later"), { status: 429 });
-    receipts.push({ webhookId: run.webhookId!, deliveryId, runId: run.id, acceptedAt: this.now() });
-    const previousRuns = this.runs.slice();
-    apply();
-    this.webhookRunReceipts = receipts;
-    try { this.save(); }
-    catch (error) {
-      // Keep the live run objects tick() may be awaiting, not cloned snapshots.
-      this.runs = previousRuns;
-      this.webhookRunReceipts = previousReceipts;
-      revert?.();
-      throw error;
-    }
-    this.emitRun(run);
-    queueMicrotask(() => this.tickInBackground());
-  }
-
-  activeWebhookRunCount(webhookId: string): number {
-    return this.runs.filter(
-      (run) => run.webhookId === webhookId && ["queued", "running", "waiting"].includes(run.status),
-    ).length;
-  }
-
-  cancelQueuedWebhook(webhookId: string, message: string): void {
-    let changed = false;
-    for (const run of this.runs) {
-      if (run.webhookId !== webhookId || run.status !== "queued") continue;
-      run.status = "cancelled";
-      run.attention = undefined;
-      run.finishedAt = this.now();
-      run.error = message.slice(0, 500);
-      this.emitRun(run);
-      changed = true;
-    }
-    if (changed) this.saveLater();
-  }
+  webhookRunReceipt(webhookId: string, deliveryId: string): { id: string } | null { return this.events.receipt(webhookId, deliveryId); }
+  enqueueWebhook(input: EventRunInput): { id: string } { return this.events.enqueue(input); }
+  mergeIntoQueuedRun(webhookId: string, deliveryId: string, sameConversation: boolean, merge: (prompt: string) => string | null, resultsThreadId?: string): { id: string } | null { return this.events.merge(webhookId, deliveryId, sameConversation, merge, resultsThreadId); }
+  activeWebhookRunCount(webhookId: string): number { return this.events.activeCount(webhookId); }
+  cancelQueuedWebhook(webhookId: string, message: string): void { this.events.cancelQueued(webhookId, message); }
 
   async cancelRun(id: string, reason?: string): Promise<RoutineRun | null> {
     const run = this.runs.find((r) => r.id === id);
