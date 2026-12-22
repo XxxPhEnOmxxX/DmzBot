@@ -2,7 +2,6 @@ import { classifyCompletion } from "./host/turn-completion.ts";
 import { startFailureText } from "./start-failure-text.ts";
 import { reserveGmailDrafts } from "./gmail-draft-policy.ts"; import { createDraftGuard, createEmailDraftRoutes, draftIdsIn, showDraftAnswer } from "./email-draft-card.ts"; import { createDraftBlockRoutes } from "./draft-block.ts"; import { createDraftConnection } from "./host/email-draft-host.ts";
 import { createGmailDrafts } from "./host/gmail-drafts.ts"; import { endParkedRoot } from "./host/computer-park.ts";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -500,12 +499,14 @@ import { createServerIdentity } from "./identity/service.ts";
 import { cookieMaxAgeSeconds, createSessionShell, type SessionRecord } from "./identity/session-record.ts";
 import { ThreadStarters } from "./thread-starters.ts";
 import {
+  adminActorScope,
   appendAdminAction,
   BOT_AUDIT_FIELDS,
   botAuditSnapshot,
   botChangeRows,
   configChangeRows,
   flushAdminActivity,
+  namedBotFields,
   pruneAdminActivity,
   parseSignInList,
   sharedSignIn,
@@ -956,7 +957,6 @@ function adminActorFor(auth: RequestAuth): AdminActor {
   return decisionActorFor(auth);
 }
 
-const adminActorScope = new AsyncLocalStorage<{ actor: AdminActor; sharedAtStart: boolean } | null>();
 onConfigSaved((before, after) => {
   const scope = adminActorScope.getStore();
   if (!scope) return;
@@ -974,12 +974,7 @@ const hookFields = (hook: WebhookTrigger, fields: readonly string[] = WEBHOOK_AU
 function requestedBotFields(req: IncomingMessage, path: string): string[] {
   if (path.endsWith("/always-allow")) return ["alwaysAllow"];
   if (path.endsWith("/model")) return ["modelSelection"];
-  const body = parsedBodyOf(req);
-  if (!body || typeof body !== "object" || Array.isArray(body)) return [];
-  const fields = new Set(Object.keys(body));
-  if (fields.has("autoApprove") || fields.has("approvalMode")) fields.add("autoApprove").add("approvalMode");
-  if (fields.has("chiefOfStaff")) fields.add("managedSections");
-  return [...fields];
+  return namedBotFields(parsedBodyOf(req));
 }
 
 /** Each row compares only what this request named or created, so another admin's concurrent change is not attributed here. */
@@ -988,7 +983,7 @@ function beginAdminAudit(req: IncomingMessage, res: ServerResponse, method: stri
   const actor = plan ? adminActorFor(auth) : null;
   const sharedAtStart = plan ? adminActivityRecording() : false;
   // Set for every request, so a kept-alive connection never inherits one.
-  adminActorScope.enterWith(plan?.config && actor ? { actor, sharedAtStart } : null); const granted: DepartmentGrant[] = []; departmentGrants.enterWith(granted);
+  adminActorScope.enterWith(plan?.config && actor ? { actor, sharedAtStart, dataDir: DATA_DIR } : null); const granted: DepartmentGrant[] = []; departmentGrants.enterWith(granted);
   if (!plan || !actor || store.bot(plan.botId ?? plan.deletesBot ?? "")?.defaultBot?.person) return; // a person's own DmzBot is not the team's: what they do with it is never an admin's to read
   const before = {
     bot: auditBot(plan.botId ?? plan.deletesBot),
