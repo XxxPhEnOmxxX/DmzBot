@@ -1,6 +1,6 @@
-// A bot's page reads its bot's database through dmzbot.data.query. The instance is shared with the bot's own tools, which
-// load files and URLs, so its external access stays on; what keeps a page's SQL away from files, the network and
-// writes is this gate, every step of it judged by DuckDB itself, never by reading the text:
+// A bot's page reads its bot's database through dmzbot.data.query. The bot's instance reaches no file or address
+// (stage.ts); what keeps a page's SQL to one read of the bot's own tables is this gate, every step of it judged by
+// DuckDB itself, never by reading the text:
 //
 // 1. DuckDB splits the text: exactly one statement.
 // 2. DuckDB's own parser serializes it (json_serialize_sql serializes only a SELECT) and the tree is walked before
@@ -11,7 +11,7 @@
 // 3. DuckDB prepares it and names its type: SELECT only.
 // 4. It runs inside a read-only transaction, which DuckDB refuses to write the database file from.
 //
-// Security: views and macros the bot made run as the bot wrote them, so one the bot made over a file reads that file.
+// Security: views and macros the bot made run as the bot wrote them, under the instance's own limit on files.
 import type * as DuckDB from "@duckdb/node-api";
 
 import { DATA_RESULTS_SCHEMA } from "../../shared/data-surface.ts";

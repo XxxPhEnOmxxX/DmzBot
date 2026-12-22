@@ -49,6 +49,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/built-in-instances.test.ts",
   "server/cancelled-turn.e2e.test.ts",
   "server/data-quota.e2e.test.ts",
+  "server/data/sql-file-access.e2e.test.ts",
   "server/drafts.test.ts",
   "server/edge-health.e2e.test.ts",
   "server/email/email-people.e2e.test.ts",

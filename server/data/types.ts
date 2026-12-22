@@ -1,3 +1,5 @@
+import type { OpenedDataFile } from "./files.ts";
+import type { TableFileFormat } from "./sql-text.ts";
 import type {
   DataColumn,
   DataColumnStats,
@@ -29,7 +31,23 @@ export interface RunOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   maxRows?: number;
-  extensions?: DataExtension[];
+}
+
+/** Where one load reads from, and so what its instance may reach (stage.ts). */
+export type LoadFrom =
+  | { kind: "file"; file: OpenedDataFile; /** A sqlite file's write-ahead log. */ wal?: OpenedDataFile; extensions?: DataExtension[] }
+  | { kind: "folder"; roots: string[]; extensions?: DataExtension[] }
+  | { kind: "url"; extensions: DataExtension[] }
+  | { kind: "database"; extensions: DataExtension[] };
+
+/** One load at work. Security: its SQL is composed by the server alone; anything a bot or person wrote goes in as a quoted
+ * literal or identifier. */
+export interface DataLoader {
+  /** The staged copy of a `file` source; undefined for the others. */
+  readonly path?: string;
+  run(sql: string, maxRows?: number): Promise<RunResult>;
+  /** Creates a table in the bot's database from a relation this loader can read. */
+  create(name: string, relation: string, replace: boolean): Promise<void>;
 }
 
 export interface RunResult {
@@ -61,6 +79,10 @@ export interface BotDatabase {
    * rows, `truncated` when there were more. `rowCount` is the rows returned. */
   pageQuery(sql: string, params: unknown[] | Record<string, unknown> | undefined, options: { maxRows: number; timeoutMs: number; signal?: AbortSignal }): Promise<RunResult>;
   materialise(sql: string, name: string, options: RunOptions): Promise<MaterialiseResult>;
+  /** Runs `work` with a loader for that source; everything it staged is gone when this settles. */
+  load<T>(from: LoadFrom, options: RunOptions, work: (loader: DataLoader) => Promise<T>): Promise<T>;
+  /** Writes a relation's rows to a new file at `path`, which the caller chose and checked. */
+  copyTo(relation: string, path: string, format: TableFileFormat, options: RunOptions): Promise<RunResult>;
   /** A missing table is not an error. */
   dropResult(name: string, connection?: DataConnection): Promise<void>;
   page(target: string, options: { offset: number; limit: number; sort?: { column: string; direction: "asc" | "desc" }; filter?: string; filterColumn?: string; signal?: AbortSignal }): Promise<DataPage>;

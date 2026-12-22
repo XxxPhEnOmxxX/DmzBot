@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { DATA_LIMITS, DATA_TOOL_NAMES, type DataColumn } from "../../shared/data-surface.ts";
 import { FakeDataDatabase } from "../testing/fake-data-database.ts";
+import { dataFiles } from "./files.ts";
 import { DataSheetStore } from "./sheet.ts";
 import {
   DATA_TOOLS,
@@ -266,20 +267,19 @@ describe("sources", () => {
 });
 
 describe("data_load", () => {
-  it("passes required extensions to the engine for load, attachment, and export", async () => {
+  it("reaches for addresses and databases with the extensions each needs", async () => {
     const { ctx, database } = context();
-    const requirements: unknown[] = [];
-    database.onRun = (_sql, options) => { if (options.extensions?.length) requirements.push(options.extensions); return undefined; };
     await loadData(ctx, { source: "https://example.com/data.csv" });
     await loadData(ctx, { source: "https://example.com/book.xlsx" });
     await loadData(ctx, { source: "postgres://db/shop", sheet: "orders" });
-    await exportData(ctx, { sql: "SELECT 1", format: "xlsx" });
-    expect(requirements).toEqual([["httpfs"], ["httpfs", "excel"], ["postgres"], ["excel"]]);
+    expect(database.loads).toEqual([
+      { kind: "url", extensions: ["httpfs"] }, { kind: "url", extensions: ["httpfs", "excel"] }, { kind: "database", extensions: ["postgres"] },
+    ]);
   });
 
   it("creates the table, describes it and records the source", async () => {
-    const { ctx, database, sheet } = context();
     const dir = freshDir();
+    const { ctx, database, sheet } = context({ files: dataFiles({ roots: [dir] }) });
     writeFileSync(join(dir, "Orders 2024.csv"), "id,name\n1,one\n");
     const out = await loadData(ctx, { source: join(dir, "Orders 2024.csv") });
     expect(database.calls.filter((call) => call.method === "run").map((call) => call.sql)).toEqual([
@@ -295,8 +295,8 @@ describe("data_load", () => {
   });
 
   it("shortens a 63-character name to fit the suffix that keeps it unique", async () => {
-    const { ctx } = context();
     const dir = freshDir();
+    const { ctx } = context({ files: dataFiles({ roots: [dir] }) });
     writeFileSync(join(dir, "data.csv"), "id\n1\n");
     const long = "t".repeat(63);
     await loadData(ctx, { source: join(dir, "data.csv"), name: long });

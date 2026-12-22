@@ -1,9 +1,10 @@
 // The binding loads on first use through a dynamic require so esbuild never bundles it (the packaged app ships no
 // node_modules). DuckDB's interrupt() is per connection, so each connection runs one statement at a time.
-import { existsSync, mkdirSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { constants, existsSync, mkdirSync } from "node:fs";
+import { copyFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import type * as DuckDB from "@duckdb/node-api";
 
 import { DATA_LIMITS, DATA_RESULTS_SCHEMA } from "../../shared/data-surface.ts";
@@ -12,7 +13,10 @@ import { boxCpus } from "../box-cpus.ts";
 import { boxMemory, isSmallBox } from "../box-memory.ts";
 import { DATA_DIR } from "../config.ts";
 import { tableIdentifierParts } from "./identifiers.ts";
+import { CLOSE_DRAIN_MS, drainLanes, EXTENSION_INSTALL_TIMEOUT_MS, Lane, loadExtensions, missingTableName, refusedFile } from "./lane.ts";
 import { preparePageQuery } from "./page-query.ts";
+import { copyToFile, createTableAs, quoteIdentifier, quoteLiteral, type TableFileFormat } from "./sql-text.ts";
+import { DATA_STAGE_DIR, lockBotInstance, lockLoader, stageFile, stageRoot, withStage } from "./stage.ts";
 import {
   DataFailure,
   type BotDatabase,
@@ -20,11 +24,12 @@ import {
   type DataColumnStats,
   type DataConnection,
   type DataEngine,
-  type DataExtension,
   type DataHeld,
   type DataHistogram,
+  type DataLoader,
   type DataPage,
   type DescribeResult,
+  type LoadFrom,
   type MaterialiseResult,
   type RunOptions,
   type RunResult,
@@ -38,12 +43,10 @@ type Cell = string | number | boolean | null;
 export const DATA_DB_FILE = "data.duckdb";
 export const DATA_TMP_DIR = "data-tmp";
 const IDLE_CLOSE_MS = 10 * 60_000;
-export const EXTENSION_INSTALL_TIMEOUT_MS = 5 * 60_000;
 const HISTOGRAM_BINS = 20;
 const SAMPLE_SCAN_ROWS = 1_000;
 const STATS_CACHE_MAX = 64;
 const PAGE_LIMIT_MAX = 10 * DATA_LIMITS.pageSize;
-const INTERRUPT_DELIVERY_MS = 10;
 const RESULT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PLAIN_IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
@@ -118,31 +121,7 @@ export function instanceSettings(folder: string, dataDir: string, duckdbVersion:
   };
 }
 
-export function quoteIdentifier(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
-}
-
-function quoteLiteral(text: string): string {
-  return `'${text.replaceAll("'", "''")}'`;
-}
-
-/** INSTALL is a local no-op once cached; extension names come only from our tools. */
-export async function loadExtensions(connection: Pick<DuckDB.DuckDBConnection, "run">, extensions: DataExtension[]): Promise<void> {
-  for (const extension of extensions) {
-    try {
-      // The core repository bootstraps without httpfs; HTTPS repositories need it first.
-      await connection.run(`INSTALL ${extension} FROM core`);
-      await connection.run(`LOAD ${extension}`);
-    } catch (error) {
-      throw new DataFailure({
-        code: "sql_error",
-        message: error instanceof Error ? error.message : String(error),
-        retryable: true,
-        hint: `DuckDB needs the ${extension} extension. Connect to the internet and retry; allow access to http://extensions.duckdb.org. Once installed, the extension is cached for offline use.`,
-      });
-    }
-  }
-}
+export { CLOSE_DRAIN_MS, drainLanes, EXTENSION_INSTALL_TIMEOUT_MS, Lane, loadExtensions, quoteIdentifier };
 
 export function likePattern(filter: string): string {
   return `%${filter.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
@@ -184,102 +163,12 @@ const COMPARABLE_TYPE = /^(?!STRUCT|MAP|UNION|JSON|GEOMETRY|VARIANT)[^[\]]*$/;
 const NUMERIC_TYPE = /^(?:U?TINYINT|U?SMALLINT|U?INTEGER|U?BIGINT|U?HUGEINT|FLOAT|DOUBLE|REAL|DECIMAL\(|BIGNUM)/;
 const TEMPORAL_TYPE = /^(?:DATE|TIMESTAMP)/;
 
-function parseLine(message: string): number | undefined {
-  const match = /\bLINE (\d+):/.exec(message);
-  return match ? Number(match[1]) : undefined;
-}
-
-function missingTableName(message: string): string | null {
-  const match = /Table with name "?([^"\n]+?)"? does not exist/.exec(message);
-  return match ? match[1] : null;
-}
-
-type InterruptCause = "timeout" | "cancelled";
-
-type RunState = { interrupted: InterruptCause | null; deadline: number; retry?: NodeJS.Timeout };
-
-function failureFrom(error: unknown, sql: string, interrupted: InterruptCause | null, timeoutMs: number): DataFailure {
-  if (error instanceof DataFailure) return error;
-  const message = error instanceof Error ? error.message : String(error);
-  if (interrupted === "timeout") {
-    return new DataFailure({ code: "timeout", message, sql, retryable: true, hint: `Stopped after ${timeoutMs} ms. Narrow the query or aggregate first.` });
-  }
-  if (interrupted === "cancelled") return new DataFailure({ code: "cancelled", message, sql });
-  const line = parseLine(message);
-  if (missingTableName(message)) return new DataFailure({ code: "table_not_found", message, sql, line });
-  return new DataFailure({ code: "sql_error", message, sql, line });
-}
-
-export class Lane {
-  private queue: Promise<unknown> = Promise.resolve();
-  private running: RunState | null = null;
-
-  readonly connection: DuckDB.DuckDBConnection;
-  constructor(connection: DuckDB.DuckDBConnection) { this.connection = connection; }
-
-  run<T>(sql: string, options: { timeoutMs?: number; signal?: AbortSignal }, work: (connection: DuckDB.DuckDBConnection) => Promise<T>): Promise<T> {
-    const turn = this.queue.then(() => this.execute(sql, options, work));
-    this.queue = turn.catch(() => undefined);
-    return turn;
-  }
-
-  private async execute<T>(sql: string, options: { timeoutMs?: number; signal?: AbortSignal }, work: (connection: DuckDB.DuckDBConnection) => Promise<T>): Promise<T> {
-    const timeoutMs = options.timeoutMs ?? DATA_LIMITS.sqlTimeoutMs;
-    if (options.signal?.aborted) throw new DataFailure({ code: "cancelled", message: "Cancelled before it ran.", sql });
-    const state: RunState = { interrupted: null, deadline: Date.now() + timeoutMs };
-    this.running = state;
-    const timer = setTimeout(() => this.stop(state, "timeout"), timeoutMs);
-    const onAbort = () => this.stop(state, "cancelled");
-    options.signal?.addEventListener("abort", onAbort, { once: true });
-    try {
-      return await work(this.connection);
-    } catch (error) {
-      throw failureFrom(error, sql, state.interrupted, timeoutMs);
-    } finally {
-      clearTimeout(timer);
-      if (state.retry) clearInterval(state.retry);
-      options.signal?.removeEventListener("abort", onAbort);
-      this.running = null;
-    }
-  }
-
-  interrupt(): void {
-    if (this.running) this.stop(this.running, "cancelled");
-  }
-
-  // DuckDB honours an interrupt only once its statement is dispatched, so a cause keeps re-delivering
-  // until the statement settles: one that lands first is not lost, and no cause blocks the next.
-  private stop(state: RunState, cause: InterruptCause): void {
-    state.interrupted ??= cause;
-    this.connection.interrupt();
-    if (state.retry || Date.now() >= state.deadline) return;
-    const retry = setInterval(() => {
-      if (Date.now() >= state.deadline) {
-        clearInterval(retry);
-        state.retry = undefined;
-        return;
-      }
-      this.connection.interrupt();
-    }, INTERRUPT_DELIVERY_MS);
-    state.retry = retry;
-  }
-}
-
 interface Open {
   binding: Binding;
   instance: DuckDB.DuckDBInstance;
   lanes: Record<DataConnection, Lane>;
   reserved: Set<string>;
-}
-
-export const CLOSE_DRAIN_MS = 10_000;
-
-/** A statement DuckDB did not stop (seen on Windows) would otherwise hold a close, and shutdown, forever. */
-export async function drainLanes(lanes: Array<{ run<T>(sql: string, options: object, work: () => Promise<T>): Promise<T> }>, ms: number): Promise<boolean> {
-  let timer: NodeJS.Timeout | undefined;
-  const drained = Promise.all(lanes.map((lane) => lane.run("", {}, async () => undefined).catch(() => undefined))).then(() => true);
-  const expired = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), ms); timer.unref(); });
-  try { return await Promise.race([drained, expired]); } finally { clearTimeout(timer); }
+  stage: string;
 }
 
 interface CatalogEntry {
@@ -312,6 +201,8 @@ class BotDb implements BotDatabase {
   private inFlight = 0;
   private readonly statsCache = new Map<string, DataColumnStats>();
   private statsRevision = 0;
+  private loads: Promise<unknown> = Promise.resolve();
+  private stageSwept = false;
 
   readonly botId: string;
   private readonly engine: Engine;
@@ -337,19 +228,24 @@ class BotDb implements BotDatabase {
     const folder = this.engine.folder(this.botId);
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     const settings = instanceSettings(folder, this.engine.dataDir, binding.version(), this.engine.env);
+    // Left by a server that stopped mid-load. Only at the first open: later ones may meet a load at work.
+    if (!this.stageSwept) await rm(join(folder, DATA_TMP_DIR, DATA_STAGE_DIR), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    this.stageSwept = true;
+    const stage = stageRoot(join(folder, DATA_TMP_DIR));
     const instance = await binding.DuckDBInstance.create(join(folder, DATA_DB_FILE), settings);
     let bot: DuckDB.DuckDBConnection | undefined;
     let panel: DuckDB.DuckDBConnection | undefined;
     let page: DuckDB.DuckDBConnection | undefined;
     try {
       bot = await instance.connect();
+      await lockBotInstance(bot, stage);
       panel = await instance.connect();
       page = await instance.connect();
       // A real schema: temp tables would be invisible to the panel's connection.
       await bot.run(`CREATE SCHEMA IF NOT EXISTS ${DATA_RESULTS_SCHEMA}`);
       const keywords = await bot.runAndReadAll("SELECT keyword_name FROM duckdb_keywords() WHERE keyword_category = 'reserved'");
       const reserved = new Set(keywords.getRowsJson().map((row) => String(row[0]).toLowerCase()));
-      return { binding, instance, lanes: { bot: new Lane(bot), panel: new Lane(panel), page: new Lane(page) }, reserved };
+      return { binding, instance, lanes: { bot: new Lane(bot), panel: new Lane(panel), page: new Lane(page) }, reserved, stage };
     } catch (error) {
       bot?.closeSync();
       panel?.closeSync();
@@ -374,7 +270,8 @@ class BotDb implements BotDatabase {
     try {
       const open = await this.open();
       return await open.lanes[connection].run(sql, options, (conn) => work(open, conn));
-    } catch (error) {
+    } catch (thrown) {
+      const error = refusedFile(thrown);
       if (error instanceof DataFailure && error.error.code === "table_not_found" && !error.error.candidates) {
         const wanted = missingTableName(error.error.message);
         if (wanted) error.error.candidates = await this.candidates(wanted).catch(() => []);
@@ -401,25 +298,29 @@ class BotDb implements BotDatabase {
   }
 
   private async read(open: Open, conn: DuckDB.DuckDBConnection, sql: string, maxRows = Infinity): Promise<RunResult> {
-    const started = performance.now();
-    const result = await conn.run(sql);
-    if (result.statementType !== open.binding.StatementType.SELECT && result.statementType !== open.binding.StatementType.EXPLAIN) {
+    const { statementType, ...result } = await this.readRows(open.binding, conn, sql, maxRows);
+    if (statementType !== open.binding.StatementType.SELECT && statementType !== open.binding.StatementType.EXPLAIN) {
       this.statsCache.clear();
       this.statsRevision++;
     }
+    return result;
+  }
+
+  private async readRows(binding: Binding, conn: DuckDB.DuckDBConnection, sql: string, maxRows = Infinity): Promise<RunResult & { statementType: DuckDB.StatementType }> {
+    const started = performance.now();
+    const result = await conn.run(sql);
     const rows: Cell[][] = [];
     for (let i = 0; i < result.chunkCount && rows.length < maxRows; i++) {
-      for (const row of this.cells(open.binding, result.getChunk(i))) {
+      for (const row of this.cells(binding, result.getChunk(i))) {
         if (rows.length >= maxRows) break;
         rows.push(row);
       }
     }
-    return { columns: this.resultColumns(result), rows, rowCount: result.rowCount, truncated: rows.length < result.rowCount, elapsedMs: Math.round(performance.now() - started) };
+    return { columns: this.resultColumns(result), rows, rowCount: result.rowCount, truncated: rows.length < result.rowCount, elapsedMs: Math.round(performance.now() - started), statementType: result.statementType };
   }
 
   async run(sql: string, options: RunOptions): Promise<RunResult> {
     const maxRows = options.maxRows === undefined ? Infinity : Math.max(0, options.maxRows);
-    await this.loadExtensions(options);
     return this.statement(options.connection, sql, options, (open, conn) => this.read(open, conn, sql, maxRows));
   }
 
@@ -444,12 +345,100 @@ class BotDb implements BotDatabase {
     });
   }
 
-  /** A first-time INSTALL is a download, so extensions load as their own step, off the statement's timeout. */
-  private async loadExtensions(options: RunOptions): Promise<void> {
-    const extensions = options.extensions ?? [];
-    if (!extensions.length) return;
-    const label = extensions.map((extension) => `INSTALL ${extension} FROM core`).join("; ");
-    await this.statement(options.connection, label, { timeoutMs: EXTENSION_INSTALL_TIMEOUT_MS, signal: options.signal }, (_open, conn) => loadExtensions(conn, extensions));
+  /** One at a time for each bot: a loader has a memory limit of its own beside the bot's instance. */
+  private staged<T>(work: (stage: string) => Promise<T>): Promise<T> {
+    const turn = this.loads.then(async () => {
+      this.inFlight++;
+      try {
+        const { stage } = await this.open();
+        return await withStage(stage, work);
+      } finally {
+        this.inFlight--;
+        this.touch();
+      }
+    });
+    this.loads = turn.catch(() => undefined);
+    return turn;
+  }
+
+  /** An in-memory instance for one load or export, closed before this settles. A first-time INSTALL is a download, so
+   * extensions load as their own step, off the statement's timeout. */
+  private async withLoader<T>(stage: string, from: LoadFrom, options: RunOptions, work: (run: (sql: string, maxRows?: number) => Promise<RunResult>) => Promise<T>): Promise<T> {
+    options.signal?.throwIfAborted();
+    const binding = this.engine.binding();
+    const settings = { ...instanceSettings(stage, this.engine.dataDir, binding.version(), this.engine.env), preserve_insertion_order: "true" };
+    const instance = await binding.DuckDBInstance.create(":memory:", settings);
+    let connection: DuckDB.DuckDBConnection | undefined;
+    let lane: Lane | undefined;
+    try {
+      connection = await instance.connect();
+      lane = new Lane(connection);
+      const extensions = from.extensions ?? [];
+      if (extensions.length) {
+        const label = extensions.map((extension) => `INSTALL ${extension} FROM core`).join("; ");
+        await lane.run(label, { timeoutMs: EXTENSION_INSTALL_TIMEOUT_MS, signal: options.signal }, (conn) => loadExtensions(conn, extensions));
+      }
+      await lockLoader(connection, stage, from);
+      const running = lane;
+      return await work((sql, maxRows) => running.run(sql, options, (conn) => this.readRows(binding, conn, sql, maxRows).then(({ statementType: _type, ...result }) => result)));
+    } finally {
+      // Closing under a statement DuckDB did not stop is undefined: those handles stay with the process.
+      if (!lane || await drainLanes([lane], CLOSE_DRAIN_MS)) { connection?.closeSync(); instance.closeSync(); }
+      else console.warn(`data: a loader for ${this.botId} still had a statement running after ${CLOSE_DRAIN_MS} ms; its handles are left to the process`);
+    }
+  }
+
+  /** Copies a table out of a staged database file into the bot's own. */
+  private async takeStaged(file: string, sql: (relation: string) => string, readOnly: boolean, options: RunOptions): Promise<void> {
+    const alias = quoteIdentifier(`dmz_stage_${randomUUID().replaceAll("-", "")}`);
+    const statement = sql(`${alias}.main.staged`);
+    await this.statement(options.connection, statement, options, async (open, conn) => {
+      await conn.run(`ATTACH ${quoteLiteral(file)} AS ${alias}${readOnly ? " (READ_ONLY)" : ""}`);
+      try { await this.read(open, conn, statement); } finally { await conn.run(`DETACH ${alias}`); }
+    });
+  }
+
+  async load<T>(from: LoadFrom, options: RunOptions, work: (loader: DataLoader) => Promise<T>): Promise<T> {
+    return this.staged(async (stage) => {
+      const path = from.kind === "file" ? await stageFile(stage, from.file, from.wal, options.signal) : undefined;
+      if (path && !from.extensions?.length) {
+        return work({
+          path,
+          run: (sql, maxRows) => this.run(sql, { ...options, maxRows }),
+          create: async (name, relation, replace) => { await this.run(createTableAs(name, relation, replace), options); },
+        });
+      }
+      let tables = 0;
+      return this.withLoader(stage, from, options, (run) => work({
+        ...(path ? { path } : {}),
+        run,
+        create: async (name, relation, replace) => {
+          const file = join(stage, `table-${++tables}.duckdb`);
+          await run(`ATTACH ${quoteLiteral(file)} AS dmz_stage`);
+          try { await run(`CREATE TABLE dmz_stage.main.staged AS SELECT * FROM ${relation}`); } finally { await run("DETACH dmz_stage"); }
+          await this.takeStaged(file, (staged) => createTableAs(name, staged, replace), true, options);
+          await rm(file, { force: true, maxRetries: 10, retryDelay: 100 });
+        },
+      }));
+    });
+  }
+
+  async copyTo(relation: string, path: string, format: TableFileFormat, options: RunOptions): Promise<RunResult> {
+    return this.staged(async (stage) => {
+      const written = join(stage, `export.${format}`);
+      let result: RunResult;
+      if (format === "xlsx") {
+        const file = join(stage, "rows.duckdb");
+        await this.takeStaged(file, (staged) => `CREATE TABLE ${staged} AS SELECT * FROM ${relation}`, false, options);
+        result = await this.withLoader(stage, { kind: "folder", roots: [], extensions: ["excel"] }, options, async (run) => {
+          await run(`ATTACH ${quoteLiteral(file)} AS dmz_rows (READ_ONLY)`);
+          return run(copyToFile("dmz_rows.main.staged", written, format));
+        });
+      } else result = await this.run(copyToFile(relation, written, format), options);
+      options.signal?.throwIfAborted();
+      await copyFile(written, path, constants.COPYFILE_EXCL);
+      return result;
+    });
   }
 
   async materialise(sql: string, name: string, options: RunOptions): Promise<MaterialiseResult> {
@@ -711,6 +700,25 @@ FROM ${from} AS dmz_source, dmz_range WHERE ${finite} GROUP BY 1 ORDER BY bin`;
     });
   }
 
+  /** One statement for them all; one by one when that fails, so a view that no longer runs counts as empty and hides nothing else. */
+  private async countRows(relations: string[]): Promise<number[]> {
+    const count = async (names: string[]) => {
+      const sql = `SELECT ${names.map((name) => `(SELECT count(*) FROM ${name})`).join(", ")}`;
+      const { rows } = await this.statement("panel", sql, {}, (open, conn) => this.read(open, conn, sql));
+      return names.map((_name, i) => toCount(rows[0]?.[i] ?? 0));
+    };
+    const broken = (error: unknown) => {
+      if (error instanceof DataFailure && (error.error.code === "sql_error" || error.error.code === "table_not_found")) return true;
+      throw error;
+    };
+    try { return await count(relations); } catch (error) { broken(error); }
+    const counts: number[] = [];
+    for (const relation of relations) {
+      try { counts.push(...await count([relation])); } catch (error) { broken(error); counts.push(0); }
+    }
+    return counts;
+  }
+
   async listTables(): Promise<Array<{ name: string; sqlName?: string; rowCount: number; columns: DataColumn[] }>> {
     const entries = (await this.catalog()).filter((entry) => entry.schema !== DATA_RESULTS_SCHEMA);
     if (!entries.length) return [];
@@ -724,15 +732,13 @@ FROM ${from} AS dmz_source, dmz_range WHERE ${finite} GROUP BY 1 ORDER BY bin`;
       list.push({ name: String(row[2]), type: String(row[3]) });
       columnsByTable.set(key, list);
     }
-    const countSql = `SELECT ${entries.map((entry) => `(SELECT count(*) FROM ${this.qualified(entry, open.reserved)})`).join(", ")}`;
-    const counts = await this.statement("panel", countSql, {}, (o, conn) => this.read(o, conn, countSql));
-    const countRow = counts.rows[0] ?? [];
+    const counts = await this.countRows(entries.map((entry) => this.qualified(entry, open.reserved)));
     return entries.map((entry, i) => {
       const qualified = this.qualified(entry, open.reserved);
       return {
         name: this.displayName(entry),
         sqlName: entry.schema === "main" ? qualified.slice("main.".length) : qualified,
-        rowCount: toCount(countRow[i] ?? 0),
+        rowCount: counts[i] ?? 0,
         columns: columnsByTable.get(`${entry.schema}\u0000${entry.name}`) ?? [],
       };
     });

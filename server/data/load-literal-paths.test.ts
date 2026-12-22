@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { chartRenderer, compileChart, validateVegaLite } from "./deps.ts";
 import { createDataEngine } from "./engine.ts";
+import { dataFiles } from "./files.ts";
 import { DataSheetStore } from "./sheet.ts";
 import { loadData, type DataContext } from "./tools.ts";
 
@@ -22,7 +23,7 @@ afterAll(async () => {
 async function context(botId: string): Promise<DataContext> {
   return {
     database: await engine.forBot(botId), sheet: new DataSheetStore({ botId, dir: join(root, "sheets", botId) }),
-    renderer: chartRenderer, compileChart, validateVegaLite, exportRoots: () => [root],
+    renderer: chartRenderer, compileChart, validateVegaLite, exportRoots: () => [root], files: dataFiles({ roots: [root] }),
     signal: new AbortController().signal, connection, by: "bot",
   };
 }
