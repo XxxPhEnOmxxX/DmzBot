@@ -57,3 +57,18 @@ Leitura feita pelo orquestrador no worktree da 2026-12-13-04 (`dfde4c1d38`, PR #
 Q139 e spec: “Sim, aprovo a Q139 e a spec” (2026-12-14).
 
 Plano: “Sim, aprovo o plano da 14-13” (2026-12-14).
+
+## Segunda rodada (2026-12-22)
+
+A Q476 pôs a mudança à frente das outras do modo servidor, e o plano foi revisto contra a `main`. A prova e a lista do que continua ou foi refeito estão no [registro da mudança](../../../docs/changes/registro/2026-12-14-13.md). Tudo o que as rodadas de 14/12 dizem do modo local deixou de valer (ADR 0016).
+
+| Q | Decisão |
+|---|---|
+| Q479 | O acesso do SQL dos dados aos arquivos do servidor é fechado antes, em correção própria (2026-12-22-03). Decisão do orquestrador, no nível delegado. |
+| Q480 | Sem tabelas comuns do bot agora; a camada comum só de leitura é a 2026-12-22-09. |
+| Q481 | O teto de memória dos bancos sai da 2026-12-14-02 e vira a 2026-12-22-06. Refaz a Q134. |
+| Q482 | O resultado de uma sala abre na camada da sala, sem sair dela (2026-12-22-07); até lá, o botão fica oculto na sala. |
+| Q483 | O export da aba baixa pelo navegador (2026-12-22-07); o pedido ao bot fica na pasta da conversa. |
+| Q484 | Os dados de quem é desativado ficam fechados; a camada só sai com a sala ou com o bot (2026-12-22-08). Refaz a Q129. |
+
+Confirmação de Q480 a Q484, em 2026-12-22: “Prossiga com as recomendações”. A spec e o plano reescritos esperam aprovação própria.
