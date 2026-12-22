@@ -4102,7 +4102,7 @@ const personPreference = createPersonPreference<InternalCapability>({ aboutMe: a
 const setupSuggestions = setupSuggestionsFor({ store, config: () => cfg, shared: sharedMembership, languageCode: personLanguages.forPlace, engine: (bot) => registry.get(bot.modelSelection.instanceId)?.adapter.capabilities, browserOn: () => builtInBrowserEnabled(cfg),
   withinBudget: () => { try { assertWithinBudget(cfg, DATA_DIR); return true; } catch { return false; } }, writer: (botId) => sideJobs.text("setup-suggestions", botId), apps: { configured: () => composio.configured(cfg), mode: () => composio.connectionMode(cfg), connected: () => composio.connectedServices(cfg) }, log: (line) => console.log(line) });
 
-const memoryLayers = createMemoryLayers({ people: identity.people, audienceOf: (threadId) => teamHost.audienceOf(threadId), sees: (person, threadId) => visibleTo({ kind: "member", email: person.email, person: person.key }).thread(threadId), roomExists: (id) => store.groups.some((group) => group.id === id) }); const memoryUpkeep = createMemoryUpkeep({
+const memoryLayers = createMemoryLayers({ people: identity.people, audienceOf: (threadId) => teamHost.audienceOf(threadId), sees: (person, threadId) => visibleTo({ kind: "member", email: person.email, person: person.key }).thread(threadId), reads: (person, botId) => visibleTo({ kind: "member", email: person.email, person: person.key }).bot(botId), roomExists: (id) => store.groups.some((group) => group.id === id) }); const memoryUpkeep = createMemoryUpkeep({
   bots: () => store.bots.filter((bot) => !botHolds.held(bot.id)), layers: memoryLayers.of,
   bot: (id) => store.bot(teamHost.baseBotId(id)) ?? undefined,
   engine: (botId) => sideJobs.text("memory", teamHost.baseBotId(botId)),
@@ -4111,7 +4111,7 @@ const memoryLayers = createMemoryLayers({ people: identity.people, audienceOf: (
   sourceLabel: (botId, threadId) => memorySourceLabel({ room: store.groupByThread(threadId), task: store.taskByThread(teamHost.baseBotId(botId), threadId), threadId }),
   mayCapture: (botId, threadId) => {
     const room = store.groupByThread(threadId);
-    return !room || roomCaptureAllowed(room, store.bot(teamHost.baseBotId(botId)));
+    return room ? roomCaptureAllowed(room, store.bot(teamHost.baseBotId(botId))) : memoryLayers.takes(botId, threadId);
   },
   restoreTurn: (saved, threadId, turnId) => {
     const botId = memoryLayers.restored(saved, threadId); if (botId === null || routines?.runForThread(threadId)) return null;

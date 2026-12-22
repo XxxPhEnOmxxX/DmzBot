@@ -189,11 +189,11 @@ describe("the daily tidy-up of a bot's layers", () => {
     expect(notebook(DIEGO)).toContain("beekeeping errand");
   });
 
-  it("keeps only a digest of a layer's notes, and ignores what the tidy-up does not read", async () => {
+  it("keeps only digests of a layer's notes, and ignores what the tidy-up does not read", async () => {
     const upkeep = loop();
     await tick(upkeep);
-    const state = JSON.parse(readFileSync(join(DATA_DIR, "memory-upkeep.json"), "utf8")) as { bots: Record<string, { tidied?: string }> };
-    for (const id of LAYERS) expect(state.bots[id]?.tidied).toMatch(/^[0-9a-f]{64}$/);
+    const state = JSON.parse(readFileSync(join(DATA_DIR, "memory-upkeep.json"), "utf8")) as { bots: Record<string, { checked?: Record<string, string> }> };
+    for (const id of LAYERS) expect(state.bots[id]?.checked).toEqual({ "MEMORY.md": expect.stringMatching(/^[0-9a-f]{64}$/) });
     mkdirSync(join(workspaceDir(ANA), "memory", "threads"), { recursive: true });
     writeFileSync(join(workspaceDir(ANA), "memory", "threads", "t.md"), "- 2026-09-25 · A thread note\n");
     prompts = [];
