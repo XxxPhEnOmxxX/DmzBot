@@ -58,4 +58,6 @@ it.each([
   await moveMemoryLayer(from, into, language);
   const row = JSON.parse(readFileSync(journalFile(into), "utf8").trim());
   expect(row).toMatchObject({ before: null, canRevert: false, revertUnavailableReason: reason });
+  // Its hashes are of a file elsewhere: compared with the merged one here, they would make the move look like an outside edit.
+  expect(row).toMatchObject({ beforeHash: null, afterHash: null });
 });

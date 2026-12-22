@@ -4086,7 +4086,7 @@ bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   if (event.type === "turn.completed" || event.type === "session.exited") {
     runningTurnEngines.delete(event.threadId);
-    const rows = endMemoryTurn(event.threadId);
+    const rows = endMemoryTurn(event.threadId, turnActors.endedTurnActor(event.threadId, event.turnId));
     if (rows.length && (store.botByThread(event.threadId) || store.groupByThread(event.threadId))) {
       memoryRowsByThread.set(event.threadId, rows);
     } else memoryRowsByThread.delete(event.threadId);

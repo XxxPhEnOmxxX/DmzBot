@@ -79,15 +79,21 @@ describe("a room's memory, for who doesn't manage bots", () => {
     expect(long.update({ action: "append", text: "c" })).toMatchObject({ ok: false, error: expect.stringContaining("limit") });
   });
 
-  it("enters each write in the history under who asked, and what came before it under nobody", async () => {
+  it("enters each write in the history under who asked, the one a file tool made before it too, unless another turn is open there", async () => {
     const one = start("rows");
     journal.beginMemoryTurn(one.layer, "office");
     workspace.writeMemoryFile(one.layer, `${one.text()}- Written with a file tool\n`);
     one.update({ action: "append", text: "Asked for by Ana" });
     await journal.flushMemoryJournal(one.layer);
     const rows = journal.readMemoryJournal(one.layer);
-    expect(rows.map((row) => [row.by, row.diff.includes("+- Written with a file tool"), row.diff.includes("Asked for by Ana")])).toEqual([[ANA, false, true], [undefined, true, false]]);
+    expect(rows.map((row) => [row.by, row.diff.includes("+- Written with a file tool"), row.diff.includes("Asked for by Ana")])).toEqual([[ANA, false, true], [ANA, true, false]]);
+    journal.beginMemoryTurn(one.layer, "another conversation of the room");
+    workspace.writeMemoryFile(one.layer, `${one.text()}- By either turn\n`);
+    one.update({ action: "append", text: "Asked for again" });
+    await journal.flushMemoryJournal(one.layer);
+    expect(journal.readMemoryJournal(one.layer, 2).map((row) => row.by)).toEqual([ANA, undefined]);
     expect(journal.endMemoryTurn("office")).toEqual([]);
+    expect(journal.endMemoryTurn("another conversation of the room")).toEqual([]);
   });
 
   it("holds nothing back from who manages bots", () => {

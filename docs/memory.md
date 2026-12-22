@@ -453,17 +453,21 @@ Each row says who (bot, person, or import), how (in Settings, during a task,
 from which chat, changed outside the app, undo), which file, when, the
 before/after hashes, a short diff, and the full earlier text so **Undo** can put
 the file back without anything else. Undo is itself a journaled change, so it
-can be undone in turn. Two kinds of row cannot be undone and say so: one
+can be undone in turn. Three kinds of row cannot be undone and say so: one
 whose earlier text contained a credential (the stored copy is redacted, and
-restoring it would write the redaction marker into the bot's memory), and one
-whose earlier text was too large to keep.
+restoring it would write the redaction marker into the bot's memory), one
+whose earlier text was too large to keep, and one made while the server was
+stopped, whose earlier text was never kept.
 
 Bot writes are caught at the turn boundary. When a turn starts, the app notes
 what every memory file says; when the turn ends, whatever differs is recorded
-as the bot's work for that chat. A file that changed between turns — edited in
-Obsidian, say — is recorded as yours, *changed outside the app*. Two of the
-same bot's threads running at once are both diffed; a change lands under
-whichever thread finished first. Journaling never fails a turn: a row that
+as the bot's work for that chat, and in a room's history also says who asked
+for the turn. A file that changed between turns — edited in Obsidian, say — is
+recorded as *An outside edit*, whoever is reading. One that changed while the
+server was stopped is recorded at the next turn, as long as the journal already
+had a row for that file: only the hash was kept, so the row has no diff. Two of
+the same bot's threads running at once are both diffed; a change lands under
+whichever thread finished first, and names nobody. Journaling never fails a turn: a row that
 cannot be written is logged and dropped.
 
 ## Conventions inside the files
