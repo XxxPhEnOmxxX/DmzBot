@@ -109,13 +109,12 @@ async function deleteAndWait(f: Fixture, ...threads: string[]) {
 }
 
 describe("the switch", () => {
-  it("is off unless a Cloud home sets DMZ_CONVERSATION_FOLDER_CLEANUP=on", () => {
+  it("is on unless DMZ_CONVERSATION_FOLDER_CLEANUP says otherwise", () => {
     const make = () => "cleanup";
-    expect(deleteTimeCleanup({}, true, make)).toBeUndefined();
-    expect(deleteTimeCleanup({ DMZ_CONVERSATION_FOLDER_CLEANUP: "off" }, true, make)).toBeUndefined();
-    expect(deleteTimeCleanup({ DMZ_CONVERSATION_FOLDER_CLEANUP: "yes" }, true, make)).toBeUndefined();
-    expect(deleteTimeCleanup({ DMZ_CONVERSATION_FOLDER_CLEANUP: "on" }, false, make)).toBeUndefined();
-    expect(deleteTimeCleanup({ DMZ_CONVERSATION_FOLDER_CLEANUP: " On " }, true, make)).toBe("cleanup");
+    expect(deleteTimeCleanup({}, make)).toBe("cleanup");
+    expect(deleteTimeCleanup({ DMZ_CONVERSATION_FOLDER_CLEANUP: " On " }, make)).toBe("cleanup");
+    expect(deleteTimeCleanup({ DMZ_CONVERSATION_FOLDER_CLEANUP: "off" }, make)).toBeUndefined();
+    expect(deleteTimeCleanup({ DMZ_CONVERSATION_FOLDER_CLEANUP: "yes please" }, make)).toBeUndefined();
   });
 });
 
@@ -266,6 +265,14 @@ describe("a folder something remaining still uses", () => {
       for (const path of tree.gone) expect(existsSync(path), file).toBe(true);
       expect(f.logs.join("\n")).toMatch(/saved definitions or instructions name a path in it/);
     }
+  });
+
+  it("is not held by the bot's last engine launch, which only names the folder it ran in", async () => {
+    const f = fixture();
+    const tree = f.install(join(f.folder("scout", "t1"), "app"));
+    put(join(f.dataDir, "engine-launches.json"), JSON.stringify([{ input: JSON.stringify({ cwd: f.folder("scout", "t1") }) }]));
+    await deleteAndWait(f, "t1");
+    expect(existsSync(tree)).toBe(false);
   });
 
   it("stays whole while a remaining conversation's messages name it, or the transcripts cannot be read", async () => {
@@ -639,5 +646,70 @@ describe("a crash in the middle", () => {
     await deleteAndWait(f, "t1");
     expect(existsSync(tree)).toBe(false);
     expect(f.removingEmpty()).toBe(true);
+  });
+});
+
+describe("a folder a process still works in", () => {
+  /** A deleted conversation's folder a process holds until `held` is cleared, retried after 10 ms each time. */
+  const heldFolder = (over: Partial<FolderCleanupDeps> = {}) => {
+    const state = { held: true, looks: 0 };
+    let at = "";
+    const f = fixture({ retryAfterMs: [10, 10, 10], processFolders: async () => (state.looks++, state.held ? [at] : []), ...over });
+    at = f.folder("scout", "t1");
+    const tree = f.install(join(at, "app"));
+    return { f, state, at, tree };
+  };
+  const looked = (state: { looks: number }, times: number) => vi.waitFor(() => expect(state.looks).toBeGreaterThanOrEqual(times), { timeout: 5_000 });
+  const settle = () => new Promise((done) => setTimeout(done, 100));
+
+  it("is tried again, and loses its installs once the process is gone", async () => {
+    const { f, state, tree } = heldFolder();
+    await deleteAndWait(f, "t1");
+    expect(existsSync(tree)).toBe(true);
+    state.held = false;
+    await vi.waitFor(() => expect(existsSync(tree)).toBe(false), { timeout: 5_000 });
+  });
+
+  it("is given up after the last try", async () => {
+    const { f, state, tree } = heldFolder();
+    await deleteAndWait(f, "t1");
+    await looked(state, 4);
+    await settle();
+    expect(state.looks).toBe(4);
+    expect(existsSync(tree)).toBe(true);
+  });
+
+  it.each<[string, (f: Fixture, at: string, world: { mentioned: boolean; settings: string }) => void]>([
+    ["its conversation is there again", (f) => { f.bots.push({ id: "scout", tasks: [{ threadId: "t1" }] }); }],
+    ["a room has its conversation", (f) => { f.groups.push({ id: "g", threadId: "t1" }); }],
+    ["another conversation works in it", (f, at) => { f.bots.push({ id: "other", tasks: [{ threadId: "t2", cwd: at }] }); }],
+    ["the settings name it", (_f, _at, world) => { world.settings = "task-workspaces/scout/t1/app"; }],
+    ["a memory file names it", (f) => { put(join(f.dataDir, "workspaces", "scout", "MEMORY.md"), "see task-workspaces/scout/t1/app"); }],
+    ["a remaining conversation's messages name it", (f, _at, world) => { f.bots.push({ id: "other", tasks: [{ threadId: "t2" }] }); world.mentioned = true; }],
+  ])("stays on a later try when %s by then", async (_name, change) => {
+    const world = { mentioned: false, settings: "" };
+    const { f, state, at, tree } = heldFolder({
+      heldText: () => world.settings,
+      mentions: async (words) => new Map(words.map((word) => [word, new Set(world.mentioned ? ["t2"] : [])])),
+    });
+    await deleteAndWait(f, "t1");
+    change(f, at, world);
+    state.held = false;
+    await settle();
+    await f.cleanup.idle();
+    expect(existsSync(tree)).toBe(true);
+    expect(f.logs.filter((line) => line.startsWith("cleanup: kept")).length).toBe(2);
+  });
+
+  it.skipIf(!posixOnly)("stays on a later try when a link took its place by then", async () => {
+    const { f, state, at } = heldFolder();
+    await deleteAndWait(f, "t1");
+    const theirs = f.install(join(f.outside, "app"));
+    rmSync(at, { recursive: true });
+    symlinkSync(f.outside, at);
+    state.held = false;
+    await settle();
+    await f.cleanup.idle();
+    expect(existsSync(theirs)).toBe(true);
   });
 });

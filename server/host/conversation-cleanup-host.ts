@@ -1,0 +1,63 @@
+// What the server removes of conversations that no longer exist: at the delete, their idle engines, package installs and
+// tool results (conversation-folder-cleanup.ts); on a timer, the tool results and engine sessions a delete left behind
+// (tool-results-sweep.ts, engine-session-sweep.ts).
+//
+// A conversation exists while the records name it or messages.db holds a message of it. When the transcripts cannot be
+// read, or neither knows any conversation, the sweeps remove nothing: records that did not load would make every
+// conversation look deleted.
+import { join } from "node:path";
+
+import { closeIdleEngines } from "../drivers/session-idle.ts";
+import { createConversationFolderCleanup, deleteTimeCleanup, gateResultsName, hookResultsName, linuxProcessPaths, liveThreadIds, type LiveRecords } from "./conversation-folder-cleanup.ts";
+import type { DeleteLeftoversDeps, EngineSessionFolders } from "./delete-leftovers.ts";
+import { startEngineSessionSweep, type SessionHolder } from "./engine-session-sweep.ts";
+import { startToolResultsSweep } from "./tool-results-sweep.ts";
+import { threadsMentioning, transcriptThreads } from "./transcript-mentions.ts";
+
+/** What the sweeps may take. "deleted": only what belongs to conversations that no longer exist. "ended" adds, for the
+ * ones that do, tool results older than a day and sessions they moved off a week ago. */
+export type SweepScope = "deleted" | "ended";
+const SWEEP_SCOPE: SweepScope = "deleted";
+
+export interface ConversationCleanupDeps {
+  dataDir: string;
+  env: NodeJS.ProcessEnv;
+  store: LiveRecords & { readonly bots: ReadonlyArray<SessionHolder> };
+  /** The settings and routines as text, which may name a folder; null while they are not loaded. */
+  settings(): string | null;
+  engineFolders(): EngineSessionFolders;
+  /** Any turn running anywhere on this server. */
+  turnsRunning(): boolean;
+  scope?: SweepScope;
+  log?(line: string): void;
+}
+
+/** Starts the sweeps, and returns what a delete calls. */
+export function createConversationCleanup(deps: ConversationCleanupDeps): Pick<DeleteLeftoversDeps, "closeEngines" | "folders"> {
+  const { dataDir, env, store, engineFolders, turnsRunning, log } = deps;
+  const transcripts = join(dataDir, "messages.db");
+  const sweepsEnded = (deps.scope ?? SWEEP_SCOPE) === "ended";
+
+  /** Every conversation that exists now. */
+  const existing = async (): Promise<Set<string>> => {
+    const ids = new Set([...await transcriptThreads(transcripts), ...liveThreadIds(store)]);
+    if (!ids.size) throw new Error("no conversation is known, so the records may not have loaded");
+    return ids;
+  };
+  /** Whether a name is an existing conversation's, one made since the pass began included. */
+  const keeping = (names: (id: string) => string[]) => async (): Promise<(name: string) => boolean> => {
+    if (sweepsEnded) return () => false;
+    const kept = new Set([...await existing()].flatMap(names));
+    return (name) => kept.has(name) || liveThreadIds(store).has(name);
+  };
+
+  startToolResultsSweep({ keeps: keeping((id) => [hookResultsName(id), gateResultsName(id)]), env, dataDir, root: join(dataDir, "tool-results"), turnsRunning, log });
+  startEngineSessionSweep({ keeps: keeping((id) => [id]), env, dataDir, bots: () => store.bots, folders: engineFolders, turnsRunning, log });
+  return {
+    closeEngines: closeIdleEngines,
+    folders: deleteTimeCleanup(env, () => createConversationFolderCleanup({
+      dataDir, records: () => store, heldText: deps.settings, log,
+      mentions: (words) => threadsMentioning(transcripts, words), processFolders: linuxProcessPaths, processPaths: linuxProcessPaths,
+    })),
+  };
+}

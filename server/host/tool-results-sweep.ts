@@ -1,4 +1,5 @@
-// A Cloud home's full tool results (tool-results/<thread>/) are swept on a timer: every file older than a day goes.
+// Full tool results (tool-results/<thread>/) are swept on a timer: every file older than a day goes, except in the
+// folders the caller keeps (conversation-cleanup-host.ts says which).
 //
 // Two writers share each conversation's folder. The MCP gate (mcp-gate.ts) saves a large result there and hands the
 // model the path; it already removes its folder's files older than SPILL_MAX_AGE_MS (a day), but only when a gate
@@ -14,7 +15,7 @@
 // the write. Folders of deleted conversations go with the conversation. A link is never followed or removed.
 import { lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { lstat, opendir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { setImmediate as yieldNow, setTimeout as sleep } from "node:timers/promises";
 
 export type ToolResultsSweepMode = "off" | "report" | "on";
@@ -40,11 +41,11 @@ const TURN_POLL_MS = 15_000;
 export const PASS_EVERY_MS = 6 * 60 * 60_000;
 const YIELD_EVERY = 500;
 
-/** DMZ_TOOL_RESULTS_SWEEP: `report` (or `dry-run`) counts and changes nothing; `on` removes; anything else is off. */
+/** DMZ_TOOL_RESULTS_SWEEP: unset or `on` removes; `report` (or `dry-run`) counts and changes nothing; anything else is off. */
 export function toolResultsSweepMode(env: NodeJS.ProcessEnv): ToolResultsSweepMode {
   const raw = env.DMZ_TOOL_RESULTS_SWEEP?.trim().toLowerCase();
   if (raw === "report" || raw === "dry-run") return "report";
-  return raw === "on" ? "on" : "off";
+  return !raw || raw === "on" ? "on" : "off";
 }
 
 export interface ToolResultsSweepResult {
@@ -78,6 +79,8 @@ async function stat(path: string) {
 export async function sweepToolResults(deps: {
   root: string;
   mode: Exclude<ToolResultsSweepMode, "off">;
+  /** Whether nothing goes from this folder of `root`; asked again just before each file goes. */
+  keeps?(folder: string): boolean;
   paused?(): boolean;
   /** Any turn running anywhere on this server. */
   turnsRunning?(): boolean;
@@ -100,6 +103,7 @@ export async function sweepToolResults(deps: {
       result.stopped = true;
       return false;
     }
+    if (deps.keeps?.(basename(dirname(path)))) return false;
     if (deps.mode !== "on") return true;
     // The file listed and nothing else: the check is by device and inode, so a folder swapped for a link since the
     // listing reaches a different file and nothing goes. No await between the check and the unlink.
@@ -118,7 +122,7 @@ export async function sweepToolResults(deps: {
   if (!top) return result;
   for await (const folder of top) {
     if (!(await pace())) break;
-    if (!folder.isDirectory()) continue;
+    if (!folder.isDirectory() || deps.keeps?.(folder.name)) continue;
     const dir = join(deps.root, folder.name);
     // Dirent says what readdir saw; a folder swapped for a link since then is caught here.
     if (!(await stat(dir))?.isDirectory()) continue;
@@ -166,16 +170,17 @@ export function sweepLine(result: ToolResultsSweepResult): string {
     + (result.stopped ? " (stopped for a move, a backup or a running turn; the next pass carries on)" : "");
 }
 
-/** Cloud homes only, and only with DMZ_TOOL_RESULTS_SWEEP set: a pass when due, at the earliest FIRST_PASS_MS after start. */
-export function startToolResultsSweep(deps: { cloudHome: boolean; env: NodeJS.ProcessEnv; dataDir: string; root: string; paused?(): boolean; turnsRunning?(): boolean; log?(line: string): void }): boolean {
+/** Unless DMZ_TOOL_RESULTS_SWEEP turns it off: a pass when due, at the earliest FIRST_PASS_MS after start. `keeps` is read
+ * once per pass, for the folders nothing goes from; a rejection ends the pass with nothing removed. */
+export function startToolResultsSweep(deps: { keeps(): Promise<(folder: string) => boolean>; env: NodeJS.ProcessEnv; dataDir: string; root: string; paused?(): boolean; turnsRunning?(): boolean; log?(line: string): void }): boolean {
   const mode = toolResultsSweepMode(deps.env);
-  if (!deps.cloudHome || mode === "off") return false;
+  if (mode === "off") return false;
   const log = deps.log ?? ((line: string) => console.log(line));
   const pass = async (): Promise<boolean> => {
     // A frozen or backing-up home: no read, no change, and no stamp, so the pass is tried again soon.
     if (deps.paused?.()) return false;
     try {
-      const result = await sweepToolResults({ root: deps.root, mode, paused: deps.paused, turnsRunning: deps.turnsRunning });
+      const result = await sweepToolResults({ root: deps.root, mode, keeps: await deps.keeps(), paused: deps.paused, turnsRunning: deps.turnsRunning });
       if (result.files || result.stopped) log(sweepLine(result));
       return !result.stopped;
     } catch (error) {

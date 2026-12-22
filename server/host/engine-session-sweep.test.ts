@@ -93,14 +93,15 @@ const bots = [{ id: "b1", resumeCursors: { claude: LIVE }, tasks: [{ threadId: "
 
 async function deps(mode: "on" | "report", extra: Partial<EngineSessionSweepDeps> = {}): Promise<EngineSessionSweepDeps> {
   return {
-    dataDir, mode, folders: engineSessionFolders(dataDir, [{ HOME: home }]), cacheRoots: claudeCliCacheRoots([{ HOME: home }]),
+    dataDir, mode, claudeUpkeep: true, folders: engineSessionFolders(dataDir, [{ HOME: home }]), cacheRoots: claudeCliCacheRoots([{ HOME: home }]),
     live: () => liveSessions(bots), logged: await createLoggedSessions(join(dataDir, "events"))(), now: () => NOW, ...extra,
   };
 }
 
 describe("the engine sessions' switch and inputs", () => {
-  it("is off unless set", () => {
-    expect(engineSessionSweepMode({})).toBe("off");
+  it("is on unless DMZ_ENGINE_SESSION_SWEEP says otherwise", () => {
+    expect(engineSessionSweepMode({})).toBe("on");
+    expect(engineSessionSweepMode({ DMZ_ENGINE_SESSION_SWEEP: "off" })).toBe("off");
     expect(engineSessionSweepMode({ DMZ_ENGINE_SESSION_SWEEP: "yes please" })).toBe("off");
     expect(engineSessionSweepMode({ DMZ_ENGINE_SESSION_SWEEP: "report" })).toBe("report");
     expect(engineSessionSweepMode({ DMZ_ENGINE_SESSION_SWEEP: "on" })).toBe("on");
@@ -131,6 +132,27 @@ describe("the engine sessions' switch and inputs", () => {
 });
 
 describe("sweepEngineSessions", () => {
+  it("leaves settings.json and the CLI's logs alone unless asked for Claude's upkeep", async () => {
+    const files = seed();
+    const settings = tree(join(claude, "settings.json"));
+    const result = await sweepEngineSessions(await deps("on", { claudeUpkeep: undefined }));
+    expect(result).toMatchObject({ sessions: 1, retentionSet: 0, retentionKept: 0, cacheFiles: 0 });
+    expect(tree(join(claude, "settings.json"))).toEqual(settings);
+    expect(existsSync(files.cacheOld)).toBe(true);
+  });
+
+  it("told which conversations stay, takes only sessions no log of theirs names", async () => {
+    const files = seed();
+    const orphan = claudeSession(id(20)), shared = claudeSession(id(21));
+    writeFileSync(join(dataDir, "events", "gone.ndjson"), started("gone", id(20)) + started("gone", id(21)));
+    appendFileSync(join(dataDir, "events", "t1.ndjson"), started("t1", id(21)));
+    const logged = await createLoggedSessions(join(dataDir, "events"))((threadId) => threadId === "t1");
+    expect([...logged]).toEqual([id(20)]);
+    expect((await sweepEngineSessions(await deps("on", { logged }))).sessions).toBe(1);
+    for (const file of orphan) expect(existsSync(file)).toBe(false);
+    for (const file of [...shared, ...files.ended, ...files.live, ...files.codexEnded]) expect(existsSync(file), file).toBe(true);
+  });
+
   it("removes DmzBot's ended sessions a week idle and the CLI's old logs, and nothing else", async () => {
     const files = seed();
     const result = await sweepEngineSessions(await deps("on"));
@@ -261,7 +283,7 @@ describe("a pass", () => {
   const passDeps = async (mode: "on" | "report", extra: Partial<EngineSessionPassDeps> = {}): Promise<EngineSessionPassDeps> => {
     const base = await deps(mode);
     return {
-      dataDir, mode, folders: () => base.folders, cacheRoots: () => base.cacheRoots, live: base.live,
+      dataDir, mode, claudeUpkeep: true, folders: () => base.folders, cacheRoots: () => base.cacheRoots, live: base.live,
       logged: () => createLoggedSessions(join(dataDir, "events"))(), now: () => NOW, ...extra,
     };
   };
