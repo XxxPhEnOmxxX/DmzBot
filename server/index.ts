@@ -10285,7 +10285,7 @@ ROUTES.push(createGroupRoutes({
   visibleFor: (auth) => visibleTo(viewerFor(auth)),
   createChannel,
   publicGroupState,
-  groupFor: personRooms.groupForAuth, ensureDefaultGroup: (target) => target.kind === "team" ? ensureTeamDefaultGroup(defaultGroupsDeps) : ensureDepartmentDefaultGroup(defaultGroupsDeps, target.section), createCrossDepartmentGroup: (input) => createCrossDepartmentGroup(defaultGroupsDeps, input),
+  groupFor: personRooms.groupForAuth, ensureDefaultGroup: (target, admits) => target.kind === "team" ? ensureTeamDefaultGroup(defaultGroupsDeps) : ensureDepartmentDefaultGroup(defaultGroupsDeps, target.section, admits), createCrossDepartmentGroup: (input, admits) => createCrossDepartmentGroup(defaultGroupsDeps, input, admits),
 }));
 ROUTES.push(createChannelRoutes({
   store, threadRead: teamMessages.seen, runOwners, runActor,
