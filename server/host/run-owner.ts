@@ -59,17 +59,17 @@ export function mayJoinRun(input: { shared: boolean; asker: RunAsker; senders: R
   return asker !== null && by.person === asker.person && senders.every((sender) => sender?.id === asker.person);
 }
 
-type Line = { id: string; role: string; kind: string; peerAsk?: unknown; relayed?: boolean; aside?: boolean; via?: string; sender?: ResolvedSender };
+export type Line = { id: string; role: string; kind: string; peerAsk?: unknown; relayed?: boolean; aside?: boolean; via?: string; sender?: ResolvedSender };
 
 /** A person's own line, as the server recorded it: never a bot's, a relay's, an aside or one sent through the API. */
-function linePerson(line: Line | undefined): RunAsker {
+export function linePerson(line: Line | undefined): RunAsker {
   if (!line || line.role !== "user" || line.kind !== "text" || line.peerAsk || line.relayed || line.aside || line.via === "api") return null;
   const person = line.sender?.id;
   return person && PERSON.test(person) ? { person, name: line.sender!.name } : null;
 }
 
 /** A room run as index.ts GroupTurnOperation keeps it. `startedFor`: who began the chain its handed-on work belongs to. */
-type RoomOperation = {
+export type RoomOperation = {
   threadId: string; cancelled: boolean; goalRun?: unknown; personStarted?: boolean; openingMessageId?: string; handedFor?: { person: string }; startedFor?: string | null;
 };
 
@@ -170,6 +170,7 @@ export type RouteRunOwners = Pick<RunOwners, "shared" | "stopRefusal" | "removeR
 export function routeRunOwners(owners: RouteRunOwners | undefined, actorOf: ((auth: RequestAuth) => Actor) | undefined) {
   const by = (auth: RequestAuth): Actor => actorOf?.(auth) ?? { admin: false };
   return {
+    actor: by,
     admin: (auth: RequestAuth) => by(auth).admin,
     /** Where several people write, who wrote a request decides who runs it again or rewords it, not who opened the conversation. */
     decidesRetry: (threadId: string) => owners?.shared(threadId) ?? false,

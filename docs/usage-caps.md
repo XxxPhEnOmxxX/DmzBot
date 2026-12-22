@@ -49,10 +49,11 @@ cap would refuse unattended work, the tool shows that cap's configured limit,
 
 `stops` chooses, for all caps together:
 
-- `unattended` (the default once any cap is set): routines, webhooks, app
-  events, Bot API calls, and hand-offs in work no person started. A person's
-  own message always runs, and so does a routine run they start by hand, a
-  webhook's Run now test, and the hand-offs their message leads to.
+- `unattended` (the default once any cap is set): routines, scheduled calendar
+  calls in a room, webhooks, app events, Bot API calls, and hand-offs in work
+  no person started. A person's own message always runs, and so does a
+  routine run they start by hand, a webhook's Run now test, and the hand-offs
+  their message leads to.
 - `everything`: a person's own messages too, and the helper model's side
   jobs (titles, memory upkeep), which only the server's caps stop.
 
