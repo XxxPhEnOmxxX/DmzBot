@@ -1109,10 +1109,10 @@ function resyncOpenCodeProviderKeys(): void {
 }
 const firstEngineRead = holdUntilFirstEngineRead();
 await registry.load(providerConfigs());
+// Node 24 swallows what a nextTick throws in the turn that finishes a mkdtemp, realpath, readlink or recursive mkdir, and start-up would go on inside it. Goes once Node has nodejs/node c9f1d2d319 (26.14.0 does).
+await new Promise((resolve) => setImmediate(resolve));
 const bundledSkills = loadBundledSkills();
 const availableSkills = () => mergeSkills(bundledSkills, loadUserSkills(join(DATA_DIR, "skills")));
-
-
 
 
 
