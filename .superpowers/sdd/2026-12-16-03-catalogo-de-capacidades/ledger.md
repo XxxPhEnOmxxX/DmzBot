@@ -31,7 +31,7 @@ Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/X
 - **`wrap-api` precisa de `setup`:** desvio da tabela da spec, com errata nela. A skill instala o servidor que cria com `mcp_server`; sem `setup`, não se completa.
 - **Cinco partes entram no filtro:** `memory-rules`, `memory`, `recent`, `mcp` e `automation-reply`, só no texto do produto. O bot com `toolScope` também deixa de receber esses trechos.
 - **`skill_read`:** a leitura saiu de `server/skill-library.ts`, que passaria de 1.000 linhas, para `server/bundled-skill-read.ts`.
-- **Medida:** a tabela da spec, no Claude, é cerca de 7 KB menor que o pedido real em todas as linhas. Tudo indica que o levantamento trocou o prompt do Claude Code pelo do DmzBot, em vez de somar os dois, como o produto faz. Medidos do mesmo modo, os perfis ficam a até 2% da spec.
+- **Medida:** a tabela da spec, no Claude, é cerca de 7 KB menor que o pedido real em todas as linhas. Tudo indica que o levantamento trocou o prompt do Claude Code pelo do DmzBot, em vez de somar os dois, como o produto faz. Medidos do mesmo modo, os perfis ficam a até 2% da spec. A spec tem a errata. O script fica em [bench-first-request.ts](../../../scripts/bench-first-request.ts), para a F9 repetir o método.
 - **Limite:** a descrição de uma ferramenta ligada ainda pode citar uma desligada. Não foi mexida, por causa dos goldens.
 
 ## A abrir nas próximas fatias

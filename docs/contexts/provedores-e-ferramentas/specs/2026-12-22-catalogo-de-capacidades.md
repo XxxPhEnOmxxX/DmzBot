@@ -221,12 +221,14 @@ Três medidas, antes e depois de cada fatia que mexe no pedido:
 
 1. **Bytes do primeiro pedido**, por motor, pelo método do levantamento.
 
-   | Perfil, no Claude | Hoje [M] | Com o perfil pelo `toolScope` [M] | Esperado com o catálogo [E] |
-   | --- | --- | --- | --- |
-   | Atendimento | 64.852 | 51.814 (−20%) | ~53.600 (−17%) |
-   | Atendimento sem as nativas | 64.852 | 35.761 (−45%) | ~37.500 (−42%) |
-   | Analista | 64.852 | 55.064 (−15%) | ~56.800 (−12%) |
-   | Chefe | 72.030 | 64.329 (−11%) | ~65.900 (−9%) |
+   | Perfil, no Claude | Hoje [M]¹ | Com o perfil pelo `toolScope` [M]¹ | Esperado com o catálogo [E]¹ | Pedido real, medido na F2 [M] |
+   | --- | --- | --- | --- | --- |
+   | Atendimento | 64.852 | 51.814 (−20%) | ~53.600 (−17%) | 73.109 → 61.186 (−16,3%) |
+   | Atendimento sem as nativas | 64.852 | 35.761 (−45%) | ~37.500 (−42%) | na F6 |
+   | Analista | 64.852 | 55.064 (−15%) | ~56.800 (−12%) | 73.109 → 64.380 (−11,9%) |
+   | Chefe | 72.030 | 64.329 (−11%) | ~65.900 (−9%) | 78.499 → 71.642 (−8,7%) |
+
+   ¹ Prompt do produto, sem o do Claude Code (errata da F2): o produto soma os dois, e o pedido real tem cerca de 7 KB a mais. Os scripts do levantamento não existem mais, então essa causa da diferença é provável, não provada. A medida da F2 se repete com [bench-first-request.ts](../../../../scripts/bench-first-request.ts).
 
    O esperado é menor porque as ferramentas de computador (~1,5 KB) e o `attach_file` ficam, e o atendimento e o analista mantêm conversas. No motor sem adiamento, a medida de 22/12 (62.756 no atendimento) foi feita sem a ponte; com o catálogo a ponte continua, e o número novo sai da F2.
 
