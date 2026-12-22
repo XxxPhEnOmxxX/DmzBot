@@ -23,6 +23,9 @@ import {
   JUST_DO_IT_PROMPT,
   ROUTINE_EXECUTION_PROMPT,
   WEBHOOK_PROMPT,
+  BOT_API_PROMPT,
+  BOT_API_OWNER_PROMPT,
+  provenancePrompt,
   AUTOMATION_REPLY_PROMPT,
   SANDBOX_DESKTOP_INPUT,
   SIGN_IN_PROMPT,
@@ -34,6 +37,8 @@ import {
   type ComputerPromptKind,
   type PromptSection,
 } from "./system-prompt.ts";
+import { BUILT_IN_DATA_SYSTEM_PROMPT } from "./data/instructions.ts";
+import { DATA_TOOLS_POINTER } from "./data-prompt.ts";
 import { loginPlace } from "../shared/logins.ts";
 import { PUBLISH_HABIT, REPLY_HABITS_PROMPT, replyHabitsPrompt } from "./reply-habits.ts";
 import { readFileSync } from "node:fs";
@@ -154,6 +159,21 @@ describe("buildSystemPrompt", () => {
     // a routine run that reports elsewhere reads the bot's own cached prefix
     expect(built.volatile).toContain(AUTOMATION_REPLY_PROMPT);
     expect(built.stable).toBe(`You are Kiwi. Set yourself up.${WEBHOOK_PROMPT}${REPLY_HABITS_PROMPT}`);
+  });
+
+  it("keeps the Data section volatile, so the guide or the pointer never changes a bot's stable half", () => {
+    const withData = (text: string) => buildSystemPrompt("You are Kiwi.", "", [{ id: "data", label: "Data", text }]);
+    expect(withData(BUILT_IN_DATA_SYSTEM_PROMPT).stable).toBe(withData(DATA_TOOLS_POINTER).stable);
+    expect(withData(BUILT_IN_DATA_SYSTEM_PROMPT).volatile).toBe(BUILT_IN_DATA_SYSTEM_PROMPT);
+  });
+
+  it("keeps the webhook rule in every later turn of a conversation whose last run an outside event started", () => {
+    expect(provenancePrompt("webhook", undefined, false)).toBe(WEBHOOK_PROMPT);
+    expect(provenancePrompt(undefined, "webhook", false)).toBe(WEBHOOK_PROMPT);
+    expect(provenancePrompt(undefined, "schedule", false)).toBe("");
+    expect(provenancePrompt(undefined, undefined, false)).toBe("");
+    expect(provenancePrompt("api", undefined, true)).toBe(BOT_API_PROMPT);
+    expect(provenancePrompt("api", undefined, false)).toBe(BOT_API_OWNER_PROMPT);
   });
 
   it("has an empty volatile half when nothing mid-conversation is present", () => {
