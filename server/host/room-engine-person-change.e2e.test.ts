@@ -7,7 +7,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
-type Turn = { pid: number; changed: string[] };
+/** `stable`: the instructions the process was started with; `told`: those and what came with its first message. */
+type Turn = { pid: number; changed: string[]; stable: string; told: string };
 
 let server: IdentityServer;
 let ana: string, beto: string;
@@ -37,7 +38,7 @@ function replaced(): string[][] {
 async function ask(cookie: string, text: string): Promise<Turn> {
   const before = replaced().length;
   expect((await server.answer("POST", `/api/groups/${room.id}/messages`, cookie, {}, { text: `@Nova ${text}`, threadId: room.threadId, sendId: randomUUID() })).status).toBeLessThan(300);
-  let dump: { pid: number; prompt: unknown; mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } } | undefined;
+  let dump: { pid: number; prompt: unknown; systemPrompt: string; systemPromptFile: string; mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } } | undefined;
   await expect.poll(() => {
     try { dump = JSON.parse(readFileSync(server.dumpPath, "utf8")); } catch { return false; }
     return JSON.stringify(dump!.prompt).includes(text);
@@ -45,22 +46,29 @@ async function ask(cookie: string, text: string): Promise<Turn> {
   // The turn is over once its bearer is refused.
   const { DMZ_HARNESS_URL: url, DMZ_COMMS_TOKEN: token } = dump!.mcpConfig.mcpServers.agents.env;
   await expect.poll(async () => (await fetch(`${url}/api/internal/agents`, { headers: { authorization: `Bearer ${token}` } })).status, { timeout: 30_000 }).toBe(401);
-  return { pid: dump!.pid, changed: replaced().slice(before).flat() };
+  return { pid: dump!.pid, changed: replaced().slice(before).flat(), stable: dump!.systemPromptFile, told: dump!.systemPrompt };
 }
 
-it("starts again for the bearers alone when someone who already spoke asks, and for the prompt too when someone speaks for the first time", async () => {
+/** The names the room's list of who has written carries. */
+const named = (text: string) => /written in this group chat: ([^\n]*)\./.exec(text)?.[1]?.split(", ") ?? [];
+
+it("starts again for the bearers alone, whether or not the person asking had spoken: who has written stays out of the fixed instructions", async () => {
   const first = await ask(ana, "count the chairs");
   const same = await ask(ana, "count the tables");
-  expect(same).toEqual({ pid: first.pid, changed: [] });
+  expect([same.pid, same.changed]).toEqual([first.pid, []]);
 
-  // The room's prompt names everyone who has spoken, so a new name changes it.
   const newcomer = await ask(beto, "count the lamps");
   expect(newcomer.pid).not.toBe(same.pid);
-  expect(newcomer.changed).toContain("system");
-  expect(newcomer.changed).toContain("mcpServers:~agents");
+  expect(newcomer.stable).toBe(first.stable);
+  expect(named(first.told)).toHaveLength(1);
+  expect(named(newcomer.told)).toHaveLength(2);
+  expect(newcomer.told).toContain(named(first.told)[0]);
 
   const back = await ask(ana, "count the doors");
   expect(back.pid).not.toBe(newcomer.pid);
-  expect(back.changed).toContain("mcpServers:~agents");
-  expect(back.changed.filter((field) => !field.startsWith("mcpServers:~"))).toEqual([]);
+  expect(back.stable).toBe(first.stable);
+  for (const { changed } of [newcomer, back]) {
+    expect(changed).toContain("mcpServers:~agents");
+    expect(changed.filter((field) => !field.startsWith("mcpServers:~"))).toEqual([]);
+  }
 }, 180_000);
