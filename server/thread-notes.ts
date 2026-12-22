@@ -53,6 +53,13 @@ export function createThreadScope(deps: ThreadScopeDeps): (botId: string, thread
   };
 }
 
+/** Whether a teammate's consults and notices run here (ADR 0018). No other conversation of the bot would ever load this
+ * one's notes, so its saves go to the bot's memory. createThreadScope still counts it as one apart: memory upkeep reads
+ * only what that leaves out, and a teammate's words must never reach it. */
+export function isConsultThread(task: { openedBy?: { kind?: string } } | undefined): boolean {
+  return task?.openedBy?.kind === "consult";
+}
+
 export interface ThreadNotesHomeDeps {
   /** The person whose conversation this is, null when it is no one person's; asked on each use. */
   personOf(threadId: string): string | null;
@@ -163,20 +170,25 @@ const SCOPE_RULES =
   " Choose the scope yourself; never ask the person which." +
   " Only when the person refers to another of your conversations (\"the clause we agreed for Supermouse\"), find it with session_search scope \"threads\" and words naming it, then read it with its thread_id, for that request only.";
 
+const consultRules = (managedWrites: boolean | undefined) =>
+  ` ${managedWrites ? "memory_update here saves to MEMORY.md" : "Keep what you learn here in MEMORY.md"}, which every conversation of yours reads.` +
+  " If a teammate's notice changes a deadline, decision or value in your work, save it before you end: name who told you, and don't call it verified.";
+
 /** This conversation's notes and, in a conversation whose saves default to them, how to save there. For the volatile half
  * of the prompt, beside MEMORY.md, so a main conversation's prompt is unchanged and a compaction never drops them. */
 export function threadNotesPrompt(
   botId: string,
   threadId: string,
-  opts: { scoped: boolean; enabled?: boolean; managedWrites?: boolean; fileTools?: boolean; noWrites?: boolean },
+  opts: { scoped: boolean; consult?: boolean; enabled?: boolean; managedWrites?: boolean; fileTools?: boolean; noWrites?: boolean },
 ): string {
   if (opts.enabled === false) return "";
   const notes = loadedThreadNotes(readThreadNotes(botId, threadId));
   const canWrite = !opts.noWrites && opts.scoped && (opts.managedWrites || opts.fileTools !== false);
   if (!notes.text && !canWrite) return "";
-  const rules = !canWrite ? "" : opts.managedWrites
+  const rules = !canWrite ? "" : opts.consult ? consultRules(opts.managedWrites) : opts.managedWrites
     ? SCOPE_RULES
     : ` This is one of several conversations you keep with the person. Keep facts about the matter it is about (the client, the parties, terms, deadlines, what was decided) in ${JSON.stringify(join(workspaceDir(botId), threadNotesPath(threadId)))} with your file tools, as dated bullet lines; that file loads here and in no other conversation. Facts about the person and how they like to work still go to MEMORY.md. Choose yourself; never ask the person which.`;
+  if (opts.consult && !notes.text) return rules;
   const cut = notes.truncated ? ` [Only the first ${THREAD_NOTES_MAX_LINES} lines / ${THREAD_NOTES_MAX_BYTES} bytes are shown.]` : "";
   return `${rules}\n\nThis conversation's notes:\n${notes.text || "(none yet)"}${cut}`;
 }

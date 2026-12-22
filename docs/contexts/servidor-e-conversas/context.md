@@ -24,7 +24,7 @@ Arquivos soltos na raiz de `server/` sem grupo de prefixo pertencem a esta área
 - **Bot** (`BotRecord`): participante com threads, memória e configuração próprias (`server/store.ts`).
 - **Sala (group)** (`GroupRecord`): conversa em que vários bots respondem, com membros e responder padrão.
 - **Thread (task)** (`TaskRecord`): uma conversa de um bot; a projeção para o fio tem de coincidir com o registro (`server/store.ts`).
-- **Conversa de consulta:** a conversa permanente em que um bot atende as consultas e os avisos de um colega no modelo leve, uma por destinatário, remetente e audiência de origem (`openedBy.kind: "consult"`, `server/host/consult-thread.ts`). Nasce no modelo leve, nunca muda de modelo e não vê a conversa de trabalho; trocar a escolha, ou a queda para o modelo do bot, a fecha ([ADR 0018](../../architecture/decisions/0018-modelo-leve-por-instancia.md)).
+- **Conversa de consulta:** a conversa permanente em que um bot atende as consultas e os avisos de um colega no modelo leve, uma por destinatário, remetente e audiência de origem (`openedBy.kind: "consult"`, `server/host/consult-thread.ts`). Nasce no modelo leve, nunca muda de modelo, não vê a conversa de trabalho e não guarda notas próprias: o que o bot anota nela vai para a memória geral dele; trocar a escolha, ou a queda para o modelo do bot, a fecha ([ADR 0018](../../architecture/decisions/0018-modelo-leve-por-instancia.md)).
 - **Turno:** uma rodada de trabalho de um bot; começa em `turn.started` e termina em `turn.completed`, `cap.exhausted` ou `session.exited`.
 - **Mensagem:** linha de transcript em `messages.db` (`server/message-db.ts`).
 - **Thread principal:** onde o bot abre e onde rotinas e resumos reportam (`server/main-thread.ts`).
