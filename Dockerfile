@@ -27,9 +27,9 @@
 
 # The JavaScript build is the same for every CPU, so it runs once on the build
 # host's own; only the Data engine's native tree below follows the image's CPU.
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS build
+FROM --platform=$BUILDPLATFORM node:26.15.1-bookworm-slim AS build
 WORKDIR /src
-# pinned to package.json#packageManager; corepack is being removed from Node
+# pinned to package.json#packageManager; Node 25 and newer carry no corepack
 RUN npm install -g pnpm@10.33.0 --no-audit --no-fund
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # every workspace member's manifest must exist before install resolves the lockfile
@@ -54,7 +54,7 @@ RUN arch=x64 && if [ "$TARGETARCH" = arm64 ]; then arch=arm64; fi \
   && DMZ_DUCKDB_ARCH=$arch node scripts/prepare-duckdb.mjs \
   && mv "dist-native/duckdb/linux-$arch" dist-native/duckdb/target && chmod -R go-w dist-native/duckdb
 
-FROM node:24-bookworm-slim AS runtime
+FROM node:26.15.1-bookworm-slim AS runtime
 # Install Chrome's Bookworm libraries directly: agent-browser --with-deps
 # invokes sudo even as root, and this image deliberately does not ship sudo.
 # git + openssh-client: agent CLIs shell out to git, and the VPS desktop reaches

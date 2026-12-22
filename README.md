@@ -259,7 +259,7 @@ pnpm dev:seed      # signs the owner and one person in, for the dev proxy
 pnpm dev           # app → http://127.0.0.1:5199
 ```
 
-Requirements: **Node 24+**, **pnpm**, and at least one engine: an agent CLI — [`claude`](https://claude.com/claude-code) or
+Requirements: **Node 26.14+**, **pnpm**, and at least one engine: an agent CLI — [`claude`](https://claude.com/claude-code) or
 [`codex`](https://github.com/openai/codex) — installed and logged in, or Grok Build, which ships with the server and
 signs in from it. They appear in the model picker automatically.
 

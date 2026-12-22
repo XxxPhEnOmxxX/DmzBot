@@ -13,8 +13,8 @@
 #   docker build -f .oss-scanner/Dockerfile -t dmz-scan .
 #   docker run --rm --network none dmz-scan pnpm exec vitest run server/request-auth.test.ts
 
-# Same Node line as the root Dockerfile and CI (package.json engines: node >=24).
-FROM node:24-bookworm-slim
+# Same Node version as the root Dockerfile and CI (scripts/node-minimum.test.mjs).
+FROM node:26.15.1-bookworm-slim
 
 # git: tests create throwaway repositories and the engine drivers shell out to
 # it. procps: process-tree tests read `ps`. curl: for reproducers against a
@@ -25,17 +25,14 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 # Never download a Playwright browser during install.
-# pnpm comes from corepack, cached at a fixed path so it runs offline later.
-ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
-    COREPACK_HOME=/opt/corepack \
-    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 # Scanner contract: the checkout lives at /src.
 COPY . /src
 WORKDIR /src
 
-# pnpm at exactly package.json#packageManager.
-RUN corepack enable && corepack install
+# pnpm at exactly package.json#packageManager; Node 25 and newer carry no corepack.
+RUN npm install -g pnpm@10.33.0 --no-audit --no-fund
 
 # Every workspace member from the committed lockfile. `prepare` (git hooks)
 # is a no-op here because the build context has no .git.
@@ -44,9 +41,6 @@ RUN pnpm install --frozen-lockfile
 # The shipped artifacts: the bundled harness server (dist-server/) and the web
 # UI (dist/), as the root Dockerfile builds them.
 RUN pnpm build:server && pnpm exec vite build
-
-# From here on corepack must never reach for the network.
-ENV COREPACK_ENABLE_NETWORK=0
 
 # Cheap smoke run of core security suites, so a broken image shows in the
 # build log. A failing test does not fail the build.

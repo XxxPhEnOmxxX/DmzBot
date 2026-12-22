@@ -644,7 +644,7 @@ describe("start-up reads on their indexes", () => {
 describe("describeMissingFts5", () => {
   it("turns SQLite's bare module error into one that names the fix", () => {
     const described = describeMissingFts5(new Error("no such module: fts5"));
-    expect(described?.message).toMatch(/Node 24/);
+    expect(described?.message).toMatch(/install Node 26\.14 or newer/);
     expect(described?.message).toContain(process.version);
     expect(described?.message).toContain("no such module: fts5");
   });

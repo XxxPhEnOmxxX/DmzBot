@@ -60,14 +60,14 @@ describe("container images", () => {
     expect(server.filter((step) => step.op === "ENV").some((step) => /\bDMZ_IMAGE=/.test(step.args))).toBe(false);
   });
 
-  // 2026-12-12-09 (A7, Task 4): node:24-bookworm-slim and Caddy's images are kept current by Renovate, once the person
+  // 2026-12-12-09 (A7, Task 4): node:<version>-bookworm-slim and Caddy's images are kept current by Renovate, once the person
   // installs its app.
   it("has Renovate watch the base of each image the VM runs", () => {
     const renovate = JSON.parse(readFileSync(new URL("../renovate.json", import.meta.url), "utf8"));
     expect(renovate.enabledManagers).toContain("dockerfile");
     expect(renovate.dockerfile.includePaths).toEqual(expect.arrayContaining(["Dockerfile", "deploy/caddy/**"]));
     expect(renovate.extends).toContain("docker:pinDigests");
-    expect(all.filter((stage) => !all.some((other) => other.name === stage.from)).map((stage) => stage.from)).toEqual(["node:24-bookworm-slim", "node:24-bookworm-slim"]);
+    expect(all.filter((stage) => !all.some((other) => other.name === stage.from)).map((stage) => stage.from)).toEqual(["node:26.15.1-bookworm-slim", "node:26.15.1-bookworm-slim"]);
   });
 
   it("keeps the self-hosted server the default target", () => {

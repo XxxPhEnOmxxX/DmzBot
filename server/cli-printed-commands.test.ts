@@ -31,7 +31,7 @@ describe("printed commands", () => {
 
   it("says how to run the CLI without sending anyone to npm, which does not carry DmzBot", () => {
     const text = usage();
-    expect(text).toContain("Run it from a checkout with `pnpm dmz`, or in the Docker or Podman image with `dmzbot`. Node 24+ is required.");
+    expect(text).toContain("Run it from a checkout with `pnpm dmz`, or in the Docker or Podman image with `dmzbot`. Node 26.14+ is required.");
     expect(text).not.toMatch(/\bnpx\b|\bnpm\b/);
   });
 
