@@ -6,8 +6,9 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { chartRenderer, compileChart, validateVegaLite } from "./deps.ts";
 import { createDataEngine } from "./engine.ts";
+import { dataFiles } from "./files.ts";
 import { DataSheetStore } from "./sheet.ts";
-import { describeTarget, exportData, quoteLiteral, showCard, type DataContext } from "./tools.ts";
+import { describeTarget, exportData, loadData, showCard, type DataContext } from "./tools.ts";
 
 const root = mkdtempSync(join(tmpdir(), "dmz-query-boundaries-"));
 const engine = createDataEngine({ botFolder: (id) => join(root, "bots", id), dataDir: join(root, "data") });
@@ -28,6 +29,7 @@ async function context(): Promise<DataContext> {
     compileChart,
     validateVegaLite,
     exportRoots: () => [join(root, "exports", botId)],
+    files: dataFiles({ roots: [join(root, "exports", botId)] }),
     signal: new AbortController().signal,
     connection,
     by: "bot",
@@ -52,7 +54,8 @@ async function valueFrom(ctx: DataContext, operation: Operation, sql: string): P
   } else {
     const result = await exportData(ctx, { format: "csv", sql });
     expect(result.rowCount).toBe(1);
-    resultSql = `SELECT value FROM read_csv(${quoteLiteral(result.path)}, delim=',', header=true)`;
+    await loadData(ctx, { source: result.path, name: "exported", options: { delimiter: ",", header: true } });
+    resultSql = "SELECT value FROM exported";
   }
   const rows = (await ctx.database.run(resultSql, { connection })).rows;
   expect(rows).toHaveLength(1);
@@ -95,6 +98,7 @@ it("exports a saved query without a result table when its SQL ends in a comment"
   const card = await ctx.sheet.addCard({ kind: "table", title: "Saved query", sql: "SELECT 7 AS value -- saved query", by: "bot" });
   const result = await exportData(ctx, { id: card.id, format: "csv" });
   expect(result.rowCount).toBe(1);
-  const rows = (await ctx.database.run(`SELECT value FROM read_csv(${quoteLiteral(result.path)}, delim=',', header=true)`, { connection })).rows;
+  await loadData(ctx, { source: result.path, name: "exported", options: { delimiter: ",", header: true } });
+  const rows = (await ctx.database.run("SELECT value FROM exported", { connection })).rows;
   expect(rows.map(([value]) => Number(value))).toEqual([7]);
 });

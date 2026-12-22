@@ -2,7 +2,8 @@
 import { writeFileSync } from "node:fs";
 
 import type { DataColumn, DataColumnStats, DataHistogram, DataPage } from "../../shared/data-surface.ts";
-import { DataFailure, type BotDatabase, type DataConnection, type DescribeResult, type MaterialiseResult, type RunOptions, type RunResult } from "../data/types.ts";
+import { copyToFile, createTableAs, type TableFileFormat } from "../data/sql-text.ts";
+import { DataFailure, type BotDatabase, type DataConnection, type DataLoader, type DescribeResult, type LoadFrom, type MaterialiseResult, type RunOptions, type RunResult } from "../data/types.ts";
 
 type Rows = RunResult["rows"];
 export interface FakeTable { columns: DataColumn[]; rows: Rows }
@@ -158,6 +159,22 @@ export class FakeDataDatabase implements BotDatabase {
       rowCount: table.rows.length,
       columns: table.columns,
     }));
+  }
+
+  /** What each load reached for, in order. */
+  readonly loads: LoadFrom[] = [];
+
+  async load<T>(from: LoadFrom, options: RunOptions, work: (loader: DataLoader) => Promise<T>): Promise<T> {
+    this.loads.push(from);
+    return work({
+      ...(from.kind === "file" ? { path: from.file.path } : {}),
+      run: (sql, maxRows) => this.run(sql, { ...options, maxRows }),
+      create: async (name, relation, replace) => { await this.run(createTableAs(name, relation, replace), options); },
+    });
+  }
+
+  async copyTo(relation: string, path: string, format: TableFileFormat, options: RunOptions): Promise<RunResult> {
+    return this.run(copyToFile(relation, path, format), options);
   }
 
   interrupt(connection: DataConnection): void {
