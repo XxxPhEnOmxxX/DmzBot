@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -31,8 +31,6 @@ afterEach(async () => {
 async function serve() {
   const root = mkdtempSync(join(tmpdir(), "dmz-view-stats-"));
   roots.push(root);
-  const source = join(root, "counts.csv");
-  writeFileSync(source, "id,amount\n1,1\n2,\n");
   const engine = createDataEngine({ botFolder: (id) => join(root, id), dataDir: join(root, "data") });
   engines.push(engine);
   const database = await engine.forBot("stats-bot");
@@ -44,7 +42,9 @@ async function serve() {
     });
     expect(result).not.toHaveProperty("isError", true);
   };
-  await sql(`CREATE VIEW live_counts AS SELECT * FROM read_csv('${source.replaceAll("'", "''")}')`);
+  const replace = (rows = "(1, 5), (2, 9)") => sql(`CREATE OR REPLACE TABLE counts AS SELECT id::BIGINT AS id, amount::BIGINT AS amount FROM (VALUES ${rows}) t(id, amount)`);
+  await replace("(1, 1), (2, NULL)");
+  await sql("CREATE VIEW live_counts AS SELECT * FROM counts");
   const routes = createDataRoutes({
     engine, sheets: { for: () => sheet }, ...services, exportRoots: () => [root],
     bot: (id) => id === "stats-bot" ? { id, cwd: root } : null,
@@ -65,7 +65,7 @@ async function serve() {
   };
   return {
     sql,
-    replace: (csv = "id,amount\n1,5\n2,9\n") => writeFileSync(source, csv),
+    replace,
     stats: (table: string) => api<DataColumnStats>(`/tables/${encodeURIComponent(table)}/stats`),
     page: (table: string) => api<DataPage>("/page", { table, offset: 0, limit: 10, sort: { column: "id", direction: "asc" } }),
   };
@@ -73,12 +73,12 @@ async function serve() {
 
 const amount = (stats: DataColumnStats) => stats.columns.find((column) => column.name === "amount");
 
-it("refreshes the inspector when a CSV-backed view changes without changing its row count", async () => {
+it("refreshes the inspector when the table behind a view changes without changing its row count", async () => {
   const h = await serve();
   const before = await h.stats("live_counts");
   expect(before.rowCount).toBe(2);
   expect(amount(before)).toMatchObject({ min: "1", max: "1", nullPct: 50, approxUnique: 1 });
-  h.replace();
+  await h.replace();
   const after = await h.stats("live_counts");
   const page = await h.page("live_counts");
   expect(page.rows.map((row) => row.map(Number))).toEqual([[1, 5], [2, 9]]);
@@ -86,11 +86,11 @@ it("refreshes the inspector when a CSV-backed view changes without changing its 
   expect(amount(after)).toMatchObject({ min: "5", max: "9", nullPct: 0, approxUnique: 2 });
 });
 
-it("refreshes a view that reads the changing file through another view", async () => {
+it("refreshes a view that reads the changing table through another view", async () => {
   const h = await serve();
   await h.sql("CREATE VIEW doubled_counts AS SELECT id, amount * 2 AS amount FROM live_counts");
   expect(amount(await h.stats("doubled_counts"))).toMatchObject({ min: "2", max: "2", nullPct: 50 });
-  h.replace();
+  await h.replace();
   expect(amount(await h.stats("doubled_counts"))).toMatchObject({ min: "10", max: "18", nullPct: 0 });
   expect((await h.page("doubled_counts")).rows.map((row) => row.map(Number))).toEqual([[1, 10], [2, 18]]);
 });
@@ -98,17 +98,17 @@ it("refreshes a view that reads the changing file through another view", async (
 it("still refreshes a view when its row count changes", async () => {
   const h = await serve();
   expect((await h.stats("live_counts")).rowCount).toBe(2);
-  h.replace("id,amount\n1,5\n2,9\n3,12\n");
+  await h.replace("(1, 5), (2, 9), (3, 12)");
   const after = await h.stats("live_counts");
   expect(after.rowCount).toBe(3);
   expect(amount(after)).toMatchObject({ min: "5", max: "12", nullPct: 0 });
 });
 
-it("keeps a physical table's snapshot when only its former source file changes", async () => {
+it("keeps a physical table's snapshot when only the table it was made from changes", async () => {
   const h = await serve();
   await h.sql("CREATE TABLE frozen_counts AS SELECT * FROM live_counts");
   const before = await h.stats("frozen_counts");
-  h.replace();
+  await h.replace();
   expect(await h.stats("frozen_counts")).toEqual(before);
   expect((await h.page("frozen_counts")).rows).toEqual([["1", "1"], ["2", null]]);
 });

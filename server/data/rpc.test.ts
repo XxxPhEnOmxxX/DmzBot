@@ -40,7 +40,7 @@ describe("dataRpc", () => {
     expect(listed.instructions).toBe(DATA_INSTRUCTIONS);
     expect(listed.instructions).toContain("GROUP BY ALL");
     expect(listed.instructions).toContain("QUALIFY");
-    expect(listed.instructions).toContain("read_parquet");
+    expect(listed.instructions).toMatch(/SQL opens no files or URLs .*data_load/);
     expect(checks()).toBe(1);
     expect(database.calls).toEqual([]);
     // The server answers a listing with this before it would load the binding.

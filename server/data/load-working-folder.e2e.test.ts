@@ -60,13 +60,13 @@ it.each(["report.csv", "./incoming", "incoming/*.csv"])("loads %s from the calli
   }
 });
 
-it("keeps an absolute source outside the calling conversation's folder", async () => {
+it("refuses an absolute source outside the calling conversation's folder", async () => {
   const { bot } = await api<{ bot: { id: string } }>("POST", "/api/bots", { name: "Absolute Data source" });
   const caller = await task(bot.id, `caller-${bot.id}`, 1);
   const outside = join(fixture.info.dataDir, "absolute-report.csv");
   writeFileSync(outside, "item,amount\nabsolute,42\n");
   const loaded = await caller.load(outside, "absolute_report");
-  expect(loaded.isError, JSON.stringify(loaded)).not.toBe(true);
-  const page = await api<DataPage>("POST", `/api/bots/${bot.id}/data/page`, { table: "absolute_report", offset: 0, limit: 10 });
-  expect(page.rows).toEqual([["absolute", "42"]]);
+  expect(loaded).toMatchObject({ isError: true, structuredContent: { code: "source_not_found" } });
+  const { tables } = await api<{ tables: unknown[] }>("GET", `/api/bots/${bot.id}/data`);
+  expect(tables).toEqual([]);
 });
