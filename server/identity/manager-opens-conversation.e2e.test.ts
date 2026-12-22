@@ -118,6 +118,31 @@ describe("who manages bots and does not read them", () => {
     expect((Array.isArray(rooms) ? rooms : rooms.groups).map((one) => one.name)).not.toContain("Sales");
   }, 60_000);
 
+  it("adds none of them to a room, one they read or one they do not", async () => {
+    const membersOf = async (cookie: string, id: string) => (await listed(cookie)).groups.find((room) => room.id === id)?.memberIds;
+    const adding = (cookie: string, id: string, memberIds: string[]) => send(cookie, "PATCH", `/api/groups/${id}`, { memberIds });
+    const mine = (await send(personB, "POST", "/api/groups", { name: "B's own", memberIds: [third.id] })).body.group as Room;
+    const bridge = (await send(personB, "POST", "/api/groups/cross-department", { name: "B's bridge", sections: ["Design", "Research"], botIds: [third.id, fourth.id] })).body.group as Room;
+    const theirs = (await send(personA, "POST", "/api/groups", { name: "A's own", memberIds: [first.id] })).body.group as Room;
+    // With and without the departments' link, which lets bots of different people share a room.
+    for (const enabled of [true, false]) {
+      expect((await send(owner, "PUT", "/api/sidebar-sections/coordination", { enabled, mode: "all" })).status).toBe(200);
+      for (const room of [mine, bridge]) {
+        expect([enabled, room.name, await adding(personB, room.id, [...room.memberIds, first.id])]).toEqual([enabled, room.name, NO_CONVERSATION]);
+        expect(await membersOf(personB, room.id)).toEqual(room.memberIds);
+      }
+      for (const cookie of [personB, owner]) for (const added of [third.id, second.id]) {
+        const refused = await adding(cookie, theirs.id, [first.id, added]);
+        expect(refused.status).toBe(404);
+        expect(refused).toEqual(await adding(cookie, "no-such-room", [first.id, added]));
+      }
+      expect(await membersOf(personA, theirs.id)).toEqual([first.id]);
+    }
+    const both = await adding(personB, mine.id, [third.id, fourth.id]);
+    expect(both.status, JSON.stringify(both.body)).toBe(200);
+    expect(await membersOf(personB, mine.id)).toEqual([third.id, fourth.id]);
+  }, 60_000);
+
   it("still does all of it with a bot they made or were given", async () => {
     for (const bot of [third, shared]) {
       expect([bot.name, (await say(personB, bot, "hello")).status]).toEqual([bot.name, 202]);

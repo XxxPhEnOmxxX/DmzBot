@@ -309,6 +309,13 @@ export class VisibleSet {
     return seen;
   }
 
+  /** Whether these members would put in the room a bot that whoever manages bots does not read. Those already in it stay. */
+  addsUnread(groupId: string, memberIds: readonly unknown[]): boolean {
+    if (this.everything || this.member) return false;
+    const here = this.groups.get(groupId)?.memberIds ?? [];
+    return memberIds.some((id) => typeof id === "string" && this.bots.has(id) && !here.includes(id) && !this.reads(id));
+  }
+
   /** Security invariant: in server mode a person's own DmzBot exists for that person alone. No other member and no
    * admin, the Owner included, sees it, whatever its stored sharing says; only a session-less local service does. */
   private someoneElsesOwn(bot: VisibilityBot): boolean {
