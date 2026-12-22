@@ -121,19 +121,28 @@ describe("ClaudeDriver: a process started before the first message (fake CLI)", 
     await removeTempDir(scratch);
   });
 
-  it("gives a turn whose session nothing resumes a session no turn has used: a started process yes, a warm one no", async () => {
+  it("gives a turn whose session nothing resumes a session no turn has used, and leaves no process behind it", async () => {
     const room = (text: string) => turn("t-room", { text, ephemeral: true });
     const completed = (count: number) => until(() => recorder.events.filter((event) => event.type === "turn.completed").length >= count, `turn ${count}`);
+    const armed = armedIdleCount();
     expect(await started("t-room", 1)).toBe(true);
     await instance.adapter.sendTurn(room("one"));
     await completed(1);
+    // Closed as the turn ends: it holds no idle place, and the next turn has nothing to wait for.
+    expect(armedIdleCount()).toBe(armed);
+    await until(() => !alive(pids()[0]!), "the first turn's process to leave");
     await instance.adapter.sendTurn(room("two"));
     await completed(2);
-    // A turn that goes on in the conversation keeps the warm process.
+    expect(armedIdleCount()).toBe(armed);
+    await until(() => !alive(pids()[1]!), "the second turn's process to leave");
+    // A turn the conversation goes on from still keeps its process.
     await instance.adapter.sendTurn(turn("t-room", { text: "three" }));
     await completed(3);
-    expect(recorder.events.filter((event) => event.type === "turn.started").map((event) => (event as { engineStart?: string }).engineStart)).toEqual(["prestarted", "cold", "warm"]);
-    expect(pids()).toHaveLength(2);
+    expect(armedIdleCount()).toBe(armed + 1);
+    await instance.adapter.sendTurn(turn("t-room", { text: "four" }));
+    await completed(4);
+    expect(recorder.events.filter((event) => event.type === "turn.started").map((event) => (event as { engineStart?: string }).engineStart)).toEqual(["prestarted", "cold", "cold", "warm"]);
+    expect(pids()).toHaveLength(3);
   });
 
   it("names a new session itself, so the CLI makes no model call of its own to title it", async () => {
