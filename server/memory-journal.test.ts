@@ -367,7 +367,7 @@ describe("turn boundary", () => {
     for (const layer of [room, bot]) {
       beginMemoryTurn(layer, `t-${layer}`);
       writeFileSync(join(workspaceDir(layer), "MEMORY.md"), "written with a file tool\n");
-      endMemoryTurn(`t-${layer}`, "p_ana");
+      endMemoryTurn(`t-${layer}`, { layer, by: "p_ana" });
       await flushMemoryJournal(layer);
     }
     expect(readMemoryJournal(room).map((row) => row.by)).toEqual(["p_ana"]);
@@ -377,9 +377,35 @@ describe("turn boundary", () => {
     beginMemoryTurn(room, "one");
     beginMemoryTurn(room, "two");
     writeFileSync(join(workspaceDir(room), "MEMORY.md"), "by one of the two\n");
-    expect(endMemoryTurn("one", "p_ana").map((row) => [row.actor, row.by])).toEqual([["bot", undefined]]);
+    expect(endMemoryTurn("one", { layer: room, by: "p_ana" }).map((row) => [row.actor, row.by])).toEqual([["bot", undefined]]);
     writeFileSync(join(workspaceDir(room), "MEMORY.md"), "by the one left\n");
-    expect(endMemoryTurn("two", "p_bia").map((row) => [row.actor, row.by])).toEqual([["bot", "p_bia"]]);
+    expect(endMemoryTurn("two", { layer: room, by: "p_bia" }).map((row) => [row.actor, row.by])).toEqual([["bot", "p_bia"]]);
+  });
+
+  // A turn that ran out of time is retired: its end never reaches the journal, and its layer stays open in the conversation.
+  it("never puts a turn that ended without its end event down to whoever asked for the next one", async () => {
+    const a = ensured(`${freshBot()}--room-g1`), b = ensured(`${freshBot()}--room-g1`);
+    const write = (layer: string, text: string) => writeFileSync(join(workspaceDir(layer), "MEMORY.md"), text);
+    beginMemoryTurn(a, "office");
+    write(a, "for Ana\n");
+    beginMemoryTurn(b, "office");
+    write(b, "for Bia\n");
+    expect(endMemoryTurn("office", { layer: b, by: "p_bia" }).map((row) => [row.botId, row.actor, row.by])).toEqual([[a, "bot", undefined], [b, "bot", "p_bia"]]);
+
+    // The bot answering next keeps no memory, so only the retired turn's layer is open.
+    beginMemoryTurn(a, "office");
+    write(a, "for Ana again\n");
+    expect(endMemoryTurn("office", { layer: b, by: "p_bia" }).map((row) => [row.botId, row.by])).toEqual([[a, undefined]]);
+
+    // The same bot is asked again: what its retired turn wrote is the bot's, neither an outside edit nor the next asker's.
+    beginMemoryTurn(a, "office");
+    write(a, "for Ana, a third time\n");
+    beginMemoryTurn(a, "office");
+    await flushMemoryJournal(a);
+    const [row] = readMemoryJournal(a);
+    expect([row!.actor, row!.via, row!.threadId, row!.by]).toEqual(["bot", "turn", "office", undefined]);
+    write(a, "for Bia at last\n");
+    expect(endMemoryTurn("office", { layer: a, by: "p_bia" }).map((entry) => entry.by)).toEqual(["p_bia"]);
   });
 
   it("does not take what a running turn wrote for an outside edit when another turn starts", async () => {

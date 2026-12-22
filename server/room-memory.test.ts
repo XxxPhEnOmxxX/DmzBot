@@ -102,6 +102,15 @@ describe("a room's memory, for who doesn't manage bots", () => {
     expect(one.text()).toBe("");
   });
 
+  it("names nobody in the history for a routine's or a webhook's write, whose author asked for nothing", async () => {
+    const layer = layerOf("routine"), turn = { botId: "routine", threadId: "office", generation: "1", actor: ANA };
+    for (const byAutomation of [true, false]) {
+      memory(true, byAutomation).write(turn, false, { action: "append" }, () => workspace.updateMemory(layer, { action: "append", text: `automation: ${byAutomation}` } as never));
+    }
+    await journal.flushMemoryJournal(layer);
+    expect(journal.readMemoryJournal(layer, 2).map((row) => [/^\+.*automation: true/m.test(row.diff), row.by])).toEqual([[false, ANA], [true, undefined]]);
+  });
+
   it("is not a member's to write from a routine or a webhook", () => {
     expect(memory(false).ownRoom({ threadId: "office", generation: "1", actor: ANA })).toBe("g1");
     expect(memory(false, true).ownRoom({ threadId: "office", generation: "1", actor: ANA })).toBeNull();

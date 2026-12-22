@@ -611,13 +611,14 @@ export function journalRequest<T>(botId: string, threadId: string, by: string | 
 
 export function beginMemoryTurn(botId: string, threadId: string): void {
   try {
+    // This conversation too: a turn that was retired never reported its end, and what it wrote is still the bot's.
+    const running = [...openElsewhere(botId, threadId), ...(turnBots.get(threadId)?.has(botId) ? [threadId] : [])];
     let bots = turnBots.get(threadId);
     if (!bots) {
       bots = new Set();
       turnBots.set(threadId, bots);
     }
     bots.add(botId);
-    const running = openElsewhere(botId, threadId);
     if (running.length) reconcile(botId, "bot", "turn", running.length === 1 ? running[0] : undefined, true);
     else reconcile(botId, "person", "disk", undefined, false);
   } catch (error) {
@@ -625,15 +626,16 @@ export function beginMemoryTurn(botId: string, threadId: string): void {
   }
 }
 
-/** `by`: the person whose request the turn answered, when that is known. */
-export function endMemoryTurn(threadId: string, by?: string | null): MemoryJournalEntry[] {
+/** `asker`: the person whose request the ended turn answered, and the one memory that turn wrote into. Another bot's
+ * memory still open here is from a turn that was retired without its end, which somebody else may have asked for. */
+export function endMemoryTurn(threadId: string, asker?: { layer: string; by: string | null }): MemoryJournalEntry[] {
   const bots = turnBots.get(threadId);
   if (!bots) return [];
   turnBots.delete(threadId);
   const rows: MemoryJournalEntry[] = [];
   for (const botId of bots) {
     try {
-      rows.push(...reconcile(botId, "bot", "turn", threadId, true, askerOf(botId, threadId, by)));
+      rows.push(...reconcile(botId, "bot", "turn", threadId, true, askerOf(botId, threadId, asker?.layer === botId ? asker.by : null)));
     } catch (error) {
       console.error(`memory-journal: could not diff ${botId}:`, error instanceof Error ? error.message : error);
     }
