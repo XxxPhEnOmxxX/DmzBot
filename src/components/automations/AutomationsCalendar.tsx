@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { CalendarSidebar } from "@/components/routines/CalendarSidebar";
-import type { CalendarCall } from "@/lib/calendar-calls";
+import { listedCall, type CalendarCall } from "@/lib/calendar-calls";
 import { cn } from "@/lib/cn";
 import { botInDepartment } from "@/lib/department-filter";
 import { activeLocale, t } from "@/lib/i18n";
@@ -48,7 +48,7 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
   const markers = resetMarkers(useEngineLimits(), rangeStart, rangeEnd);
 
   const loadCalls = useCallback(async () => {
-    try { setCalls((await api("/api/calendar-calls")).calls ?? []); }
+    try { setCalls(((await api("/api/calendar-calls")).calls ?? []).map((call: CalendarCall) => listedCall(call, startOfDay(Date.now())))); }
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   }, []);
   useEffect(() => { void loadCalls(); }, [loadCalls]);
@@ -63,7 +63,7 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
     const botOf = (id: string | undefined) => bots.find((bot) => bot.id === id);
     return [...routineItems, ...callItems]
       .filter((item) => item.kind === "call"
-        ? item.call.botIds.some((id) => botInDepartment(botOf(id), department))
+        ? (item.call.timeOnly && department === "all") || item.call.botIds.some((id) => botInDepartment(botOf(id), department))
         : botInDepartment(botOf(item.routine?.botId ?? item.run?.botId), department))
       .filter((item) => botFilter === "all" || (item.kind === "call" ? item.call.botIds.includes(botFilter) : (item.routine?.botId ?? item.run?.botId) === botFilter))
       .sort((left, right) => left.at - right.at);

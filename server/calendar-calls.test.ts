@@ -64,6 +64,15 @@ describe("CalendarCallManager", () => {
     });
   });
 
+  it("keeps who last saved it, never one a request names", () => {
+    const file = tempFile(), calls = manager(file);
+    const made = calls.create({ ...input(), createdBy: "p_forged" } as CalendarCallInput, "p_first");
+    expect(made.createdBy).toBe("p_first");
+    expect(calls.update(made.id, { name: "Same", createdBy: "p_forged" } as never).createdBy).toBe("p_first");
+    calls.update(made.id, { name: "Taken" }, "p_second");
+    expect(manager(file).get(made.id)?.createdBy).toBe("p_second");
+  });
+
   it("fires a due call once and persists the occurrence cursor", async () => {
     const file = tempFile();
     let now = 1_000;
