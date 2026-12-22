@@ -410,6 +410,24 @@ describe("ordinary messages sent to a hook", () => {
     expect(rows.slice(0, 4)).toEqual([`arrived  ${bodies[0]!.category}`, `blocked  ${bodies[1]!.category}`, `error 502  ${bodies[2]!.category}`, `arrived  ${bodies[3]!.category}`]);
   });
 
+  it("are the only thing the edge lets by: an attack outside a hook's body, or in the body of another route, is still blocked", () => {
+    const edge = run.slice(run.indexOf('step "the edge: HSTS'), run.indexOf("# ---- hook bodies: begin"));
+    for (const check of [
+      'edge_refuses -A "$ATTACK" -H \'content-type: application/json\' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e" ||',
+      'edge_refuses -H \'content-type: application/json\' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e?$ATTACK_QUERY" ||',
+      'edge_refuses --data-urlencode "$ATTACK" "https://$DOMAIN$path" ||',
+      '! edge_refuses --data-urlencode "q=hello" "https://$DOMAIN$path" ||',
+    ]) expect(edge, check).toContain(check);
+    expect(edge).toContain("for path in / /api/identity/me; do");
+    // The server has 403s of its own, with a body: only the edge's, which has none, counts.
+    expect(edge).toMatch(/^edge_refuses\(\) \{ .*'%\{http_code\} %\{size_download\}'.* = "403 0" \]; \}$/m);
+    // What a hook's body matches is still written in Caddy's log.
+    const step = run.slice(run.indexOf('step "ordinary messages to a hook'), run.indexOf('step "the limit'));
+    expect(step.indexOf("before=$(caddy_log_lines)")).toBeGreaterThan(0);
+    expect(step.indexOf("before=$(caddy_log_lines)")).toBeLessThan(step.indexOf("hook_bodies "));
+    expect(step.indexOf("after=$(caddy_log_lines)")).toBeGreaterThan(step.indexOf("hook_bodies "));
+  });
+
   it("are sent through the edge, to a paused webhook, with the table kept as evidence", () => {
     const step = run.slice(run.indexOf('step "ordinary messages to a hook'), run.indexOf('step "the limit'));
     expect(step).toContain('hook_bodies "https://$DOMAIN"');

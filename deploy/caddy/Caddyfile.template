@@ -38,6 +38,20 @@
 	}
 }
 
+# The same rules, blocking, without reading the body: for the hooks, beside a (waf) that reads it and only records (Q529).
+(waf_but_body) {
+	coraza_waf {
+		load_owasp_crs
+		directives `
+		Include @coraza.conf-recommended
+		Include @crs-setup.conf.example
+		Include @owasp_crs/*.conf
+		SecRuleEngine On
+		SecRequestBodyAccess Off
+		`
+	}
+}
+
 {$DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 	encode zstd gzip
@@ -75,7 +89,8 @@
 
 		# The WAF by route (Q54). Off on the event stream, which stays open; on the app's files, the same for everyone; and
 		# on the health probe. Detection only on the API a session reaches. Blocking on the rest: sign-in, the hooks, the
-		# public reads and the pages.
+		# public reads and the pages. A hook's body alone is only recorded: ordinary messages carry code, logs and addresses,
+		# which the rules take for attacks. Its address, headers, method and size still block.
 		@nowaf path /api/events /api/health /api/health/engines /assets/*
 		@detect {
 			path /api/*
@@ -90,7 +105,8 @@
 		}
 		# Hooks have their own secrets and sit outside any sign-in; the receiver routes on /hooks/<id>.
 		handle /hooks/* {
-			import waf On
+			import waf_but_body
+			import waf DetectionOnly
 			reverse_proxy unix//run/dmzbot/hooks.sock
 		}
 		handle {

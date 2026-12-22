@@ -92,11 +92,22 @@ describe("the Caddyfile template", () => {
     const [nowaf, detect, hooks, rest] = handles.map(([, body]) => body);
     expect(nowaf).toEqual(["import proxy"]);
     expect(detect).toEqual(["import waf DetectionOnly", "import proxy"]);
-    expect(hooks).toEqual(["import waf On", "reverse_proxy unix//run/dmzbot/hooks.sock"]);
+    expect(hooks).toEqual(["import waf_but_body", "import waf DetectionOnly", "reverse_proxy unix//run/dmzbot/hooks.sock"]);
     expect(rest).toEqual(["import waf On", "import proxy"]);
     expect(template).toContain("load_owasp_crs");
     expect(template).toContain("SecRuleEngine {args[0]}");
     expect(template).toContain("Include @owasp_crs/*.conf");
+  });
+
+  // Q529: ordinary messages carry code, logs and addresses, which the rules take for attacks.
+  it("on the hooks alone, blocks by everything but the body, and only records what the body matches", () => {
+    const snippet = (name: string) => lines(template.slice(template.indexOf(`(${name}) {`), template.indexOf("\n}\n", template.indexOf(`(${name}) {`))));
+    const rules = snippet("waf"), butBody = snippet("waf_but_body");
+    // The same rules, blocking, with one difference: this one does not read the body. The other, which reads it, only records.
+    expect(butBody).toEqual(["(waf_but_body) {", ...rules.slice(1).flatMap((line) => line === "SecRuleEngine {args[0]}" ? ["SecRuleEngine On", "SecRequestBodyAccess Off"] : [line])]);
+    expect(rules.join("\n")).not.toContain("SecRequestBodyAccess");
+    expect(read.filter((line) => line === "import waf_but_body")).toHaveLength(1);
+    expect(template.match(/SecRequestBodyAccess/g)).toHaveLength(1);
   });
 
   it("proxies the server's socket as before: events stream as they come, compression is Caddy's", () => {

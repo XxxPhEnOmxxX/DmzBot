@@ -517,6 +517,17 @@ grep -qi '^strict-transport-security: max-age=31536000' "$WORK/health-headers" |
 [ "$(code_of --get --data-urlencode "$ATTACK" "https://$DOMAIN/assets/none.js")" != 403 ] || fail "the WAF is on the app's files"
 [ "$(code_of "https://$DOMAIN/hooks/e2e")" != 403 ] || fail "a plain hook call is blocked"
 [ "$(code_of --get --data-urlencode "$ATTACK" "https://$DOMAIN/hooks/e2e")" = 403 ] || fail "the WAF does not block an attack on a hook"
+# A hook's body is only recorded (Q529). An attack anywhere else in the request, or in the body of another route, is still
+# refused, by the edge: its refusal has no body, and the server's own has one.
+ORDINARY='{"text":"hello"}' ATTACK_QUERY='q=%3Cscript%3Ealert(1)%3C%2Fscript%3E'
+edge_refuses() { [ "$(web -o /dev/null -w '%{http_code} %{size_download}' --max-time 10 "$@")" = "403 0" ]; }
+! edge_refuses -H 'content-type: application/json' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e" || fail "an ordinary message to a hook is blocked"
+edge_refuses -A "$ATTACK" -H 'content-type: application/json' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e" || fail "the WAF does not block an attack in a header sent to a hook"
+edge_refuses -H 'content-type: application/json' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e?$ATTACK_QUERY" || fail "the WAF does not block an attack in the address of a message sent to a hook"
+for path in / /api/identity/me; do
+  ! edge_refuses --data-urlencode "q=hello" "https://$DOMAIN$path" || fail "the edge blocks an ordinary body sent to $path"
+  edge_refuses --data-urlencode "$ATTACK" "https://$DOMAIN$path" || fail "the WAF does not block an attack in a body sent to $path"
+done
 [ "$(code_of -b "$JAR" "https://$DOMAIN/api/identity/me")" = 200 ] || fail "the owner's session does not read /api/identity/me"
 [ "$(code_of -b "$JAR" --get --data-urlencode "$ATTACK" "https://$DOMAIN/api/identity/me")" = 403 ] || fail "the WAF does not block an attack on the identity's routes"
 # Detection writes to Caddy's log and blocks nothing: the attack on the API adds lines of the WAF's rules to that log. The log
@@ -528,7 +539,7 @@ before=$(caddy_log_lines)
 sleep 2
 after=$(caddy_log_lines)
 [ "$after" -gt "$before" ] || fail "the WAF's detection left nothing in Caddy's log for the attack on /api/bots ($before rule lines before, $after after). The end of the log: $(caddy_log | tail -n 15)"
-echo "WAF: blocking on pages, hooks and identity; detection on /api/bots; off on health, files and the stream"
+echo "WAF: blocking on pages, identity and all of a hook's request but its body; detection on /api/bots; off on health, files and the stream"
 
 # ---- hook bodies: begin (scripts/testing/deploy-e2e.test.ts runs this function against a receiver with no edge)
 # hook_bodies ORIGIN ENDPOINT SECRET TABLE: sends each message of deploy/e2e/hook-bodies.json to a paused webhook and writes one
@@ -577,12 +588,15 @@ expect 201 "a new webhook"
 hook_id=$(jq -r .webhook.id <<<"$API_BODY") hook_endpoint=$(jq -r .webhook.endpointId <<<"$API_BODY") hook_secret=$(jq -r .credential.secret <<<"$API_BODY")
 api PATCH "/api/webhooks/$hook_id" "$(jq -n '{enabled: false}')"
 expect 200 "the webhook paused"
-status=0
+status=0 before=$(caddy_log_lines)
 hook_bodies "https://$DOMAIN" "$hook_endpoint" "$hook_secret" "$OUT/hook-bodies.txt" || status=$?
 cat "$OUT/hook-bodies.txt"
+sleep 2
+after=$(caddy_log_lines)
 api DELETE "/api/webhooks/$hook_id"
 expect 200 "the webhook deleted"
 [ "$status" = 0 ] || fail "the edge did not let every ordinary message reach the hook's receiver: the table above says which kinds"
+[ "$after" -gt "$before" ] || fail "what the hooks' bodies matched is not in Caddy's log ($before rule lines before, $after after)"
 
 step "the limit: the identity's writes are limited per address; everything else has only a wide one"
 HOST4=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
