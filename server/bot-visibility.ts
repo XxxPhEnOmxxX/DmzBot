@@ -296,8 +296,9 @@ export class VisibleSet {
     return (configurable && (!this.someoneElsesOwn(bot) || this.audiences?.ownerActive?.(defaultBotPerson(bot)) === false)) || this.reads(id);
   }
 
-  /** Whether the bot's and its rooms' conversations are open to the viewer, which managing bots does not change. */
-  private reads(id: string): boolean {
+  /** Whether the bot's and its rooms' conversations are open to the viewer, which managing bots does not change: what
+   * opening one with it needs, where bot() is enough only for its settings. */
+  reads(id: string): boolean {
     if (this.everything) return true;
     let seen = this.botMemo.get(id);
     if (seen === undefined) {
@@ -306,6 +307,13 @@ export class VisibleSet {
       this.botMemo.set(id, seen);
     }
     return seen;
+  }
+
+  /** Whether these members would put in the room a bot that whoever manages bots does not read. Those already in it stay. */
+  addsUnread(groupId: string, memberIds: readonly unknown[]): boolean {
+    if (this.everything || this.member) return false;
+    const here = this.groups.get(groupId)?.memberIds ?? [];
+    return memberIds.some((id) => typeof id === "string" && this.bots.has(id) && !here.includes(id) && !this.reads(id));
   }
 
   /** Security invariant: in server mode a person's own DmzBot exists for that person alone. No other member and no

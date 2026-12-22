@@ -5,7 +5,8 @@
 // Auto (the stored id stays `auto`; the picker may show Copilot Fusion and an autoTier instead). Its own
 // `allow_all` option stays at its `off` default: the ACP broker answers every permission request.
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtempSync } from "node:fs";
+import { readFile, realpath, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -247,7 +248,8 @@ export const CopilotAgentDriver = {
   /** Creates an instance with thread-isolated launcher config files, removed when the instance is disposed. */
   async create(input: Parameters<ReturnType<typeof createAcpDriver>["create"]>[0]) {
     // Copilot CLI 1.0.105 rejects stdio servers from ACP clients; --additional-mcp-config accepts them from its launcher.
-    const directory = await mkdtemp(join(tmpdir(), "dmz-copilot-mcp-"));
+    // Sync: Node 24 swallows what a nextTick throws in the turn that finishes the async one (nodejs/node c9f1d2d319).
+    const directory = mkdtempSync(join(tmpdir(), "dmz-copilot-mcp-"));
     const cleanup = () => rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     try {
       const instance = await createAcpDriver({

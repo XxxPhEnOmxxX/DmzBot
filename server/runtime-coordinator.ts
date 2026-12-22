@@ -483,11 +483,11 @@ export class RuntimeCoordinator implements Coordinator {
     return { id: batch[0]!.id, botIds: batch.map(c => c.assignee.botId) };
   }
 
-  cancelRoom(groupId: string, threadId?: string, reason = STOPPED_BY_USER, status: "failed" | "cancelled" = "cancelled"): void {
+  cancelRoom(groupId: string, threadId?: string, reason = STOPPED_BY_USER, status: "failed" | "cancelled" = "cancelled", only?: (id: string) => boolean): void {
     this.ready();
     this.stopFor(reason, () => {
       for (const n of this.live()) {
-        if (n.assignee.destination.groupId !== groupId || (threadId && n.assignee.destination.threadId !== threadId)) continue;
+        if (n.assignee.destination.groupId !== groupId || (threadId && n.assignee.destination.threadId !== threadId) || only?.(n.id) === false) continue;
         this.runtime.cancel(n.id, reason, status === "failed" ? "failed" : "stopped");
       }
     });
@@ -500,16 +500,16 @@ export class RuntimeCoordinator implements Coordinator {
 
   /** With no reason given, the stop is the person's, unless it is part of a stop already under way: see stopFor. TURN_CUT,
    * a coordinated turn's own abort, is that stop too, and with none under way the system's cut. */
-  stopAwaitingDirect(threadId: string, reason?: string): void {
+  stopAwaitingDirect(threadId: string, reason?: string, only?: (id: string) => boolean): void {
     this.ready();
     // The host stops a teammate's whole thread when one of its turns is aborted; when that turn is one hand-off the person
     // stopped, the runtime already ends that hand-off and what it handed on, and other requests queued there go on.
     const inner = reason === undefined || reason === TURN_CUT;
     if (inner && this.stoppingHandoff) return;
     const cause = (inner ? this.stopCause : undefined) ?? reason ?? STOPPED_BY_USER;
-    const stopping = cause === STOPPED_BY_USER ? this.live().filter(n => n.assignee.destination.threadId === threadId) : [];
+    const stopping = cause === STOPPED_BY_USER ? this.live().filter(n => n.assignee.destination.threadId === threadId && only?.(n.id) !== false) : [];
     const trees = stopping.map(n => ({ root: this.store.get(n.rootId), work: this.subtree(n).filter(a => !isTerminal(a)) }));
-    this.stopFor(cause, () => this.runtime.stopRequester({ threadId }, cause));
+    this.stopFor(cause, () => this.runtime.stopRequester({ threadId }, cause, only));
     for (const { root, work } of trees) if (root) this.rememberStop(root, work);
   }
 

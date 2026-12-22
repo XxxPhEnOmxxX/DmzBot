@@ -17,7 +17,7 @@ const ask = (id: string, at: number): ActingLine => ({ id, at, role: "user", pee
 const userOrigin = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes in Notion", ...(person ? { person } : {}) });
 const lending = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes in Notion", ...(person ? { person } : {}), lends: true });
 
-function world(options: { threads?: Record<string, ActingLine[]>; rooms?: string[]; direct?: Record<string, DirectRequest>; runs?: Record<string, RoomRun>; own?: Record<string, { person: string; at: string }> } = {}) {
+function world(options: { threads?: Record<string, ActingLine[]>; rooms?: string[]; direct?: Record<string, DirectRequest>; runs?: Record<string, RoomRun>; own?: Record<string, { person: string; at: string }>; askers?: Record<string, string> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-acting-person-"));
   const handed = new HandedPeople(join(dir, "handed-people.json"));
   const people = createActingPeople({
@@ -25,6 +25,7 @@ function world(options: { threads?: Record<string, ActingLine[]>; rooms?: string
     direct: (threadId) => options.direct?.[threadId],
     roomRun: (generation) => options.runs?.[generation],
     handed,
+    asker: (_threadId, generation) => options.askers?.[generation] ?? null,
     // host/own-routine.ts: whom a routine's run may use the connections of, in its own conversation.
     ownRoutine: (runId, threadId) => { const run = options.own?.[runId]; return run && (threadId === undefined || threadId === run.at) ? run.person : null; },
   });
@@ -158,7 +159,54 @@ describe("work handed on acts for whoever the turn that handed it on acted for",
   });
 });
 
+describe("work a room goal's step handed on", () => {
+  const step = () => {
+    const made = world({ rooms: ["room", "other"], threads: { room: [said("m1", 10, ADA)], other: [] }, askers: { step: ADA } });
+    made.people.handOn({ threadId: "room", generation: "step" }, { id: "node-1", rootId: "step" }, true);
+    return made;
+  };
+
+  it("keeps who asked for it through a restart, to stop it and for their permissions", () => {
+    const { people, dir } = step();
+    expect(people.askerOfWork("node-1")).toBe(ADA);
+    expect(new HandedPeople(join(dir, "handed-people.json")).asker("node-1")).toBe(ADA);
+  });
+
+  it("lends nothing of theirs, before or after a restart: no apps, no computer", () => {
+    const { people, dir } = step();
+    const handed = new HandedPeople(join(dir, "handed-people.json"));
+    const after = createActingPeople({
+      store: { groupByThread: () => true, messagesFor: () => [] }, direct: () => undefined, handed,
+      roomRun: () => ({ cancelled: false, handedFor: after.handedRun("node-1") }),
+    });
+    for (const each of [people, after]) {
+      expect(each.handedRun("node-1")).toBeUndefined();
+      expect(each.handedOrigin(lending(ADA), "node-1")).toEqual(userOrigin());
+    }
+    expect(handed.get("node-1")).toBeUndefined();
+    expect(after.requester("other", "resumed")).toBeNull();
+    expect(after.connectionPerson("other", "resumed")).toBeNull();
+  });
+
+  it("is nobody's when it was handed across audiences, or when nobody is known to have asked", () => {
+    const { people } = world({ rooms: ["room"], askers: { step: ADA } });
+    people.handOn({ threadId: "room", generation: "step" }, { id: "bridged", rootId: "step" }, false, undefined, true);
+    people.handOn({ threadId: "room", generation: "unknown" }, { id: "plain", rootId: "unknown" });
+    expect([people.askerOfWork("bridged"), people.askerOfWork("plain")]).toEqual([undefined, undefined]);
+  });
+});
+
 describe("the record of handed-on work", () => {
+  it("reads a file saved before askers were kept, and drops an asker it can't read with the file", () => {
+    const { dir } = world();
+    const file = join(dir, "handed-people.json");
+    writeFileSync(file, JSON.stringify({ v: 1, work: { "node-1": { person: ADA, at: 1 } } }));
+    expect(new HandedPeople(file).get("node-1")?.person).toBe(ADA);
+    expect(new HandedPeople(file).asker("node-1")).toBeUndefined();
+    writeFileSync(file, JSON.stringify({ v: 1, work: {}, askers: { "node-1": { person: "someone", at: 1 } } }));
+    expect(new HandedPeople(file).asker("node-1")).toBeUndefined();
+  });
+
   it("survives a restart, in a file only the server reads", () => {
     const { handed, dir } = world();
     handed.record("node-1", ADA);

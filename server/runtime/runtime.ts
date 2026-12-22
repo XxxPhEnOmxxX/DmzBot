@@ -716,11 +716,11 @@ export class Runtime {
 
   /** The person stopped the requester's conversation, and stop means stop: everything it handed out ends with it, work
    * that never started and teammates mid-turn alike (and what they handed on), and nothing resumes the stopped
-   * conversation. */
-  stopRequester(owner: Owner, reason = STOPPED_BY_USER): void {
+   * conversation. `only`: of that conversation's own work, what this stop reaches; all of it when absent. */
+  stopRequester(owner: Owner, reason = STOPPED_BY_USER, only?: (id: string) => boolean): void {
     this.withBatch(() => {
       for (const snapshot of this.store.all({ nonTerminal: true })) {
-        if (!ownsConversation(snapshot, owner)) continue;
+        if (!ownsConversation(snapshot, owner) || only?.(snapshot.id) === false) continue;
         const n = this.store.get(snapshot.id);
         if (!n || isTerminal(n)) continue;
         const children = this.store.children(n.id).filter(child => !isTerminal(child));

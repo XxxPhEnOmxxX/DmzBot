@@ -72,4 +72,5 @@ Servidor da fixture com duas pessoas sem permissão administrativa, um bot e uma
 Revisão própria, do autor, sem revisor separado: a execução não usa subagentes.
 
 - **Corrigido:** a rota da aba decidia só pela conversa visível. O código de visibilidade tem um campo `readers`, que daria a alguém a leitura de uma única conversa alheia; ninguém o preenche hoje. Se passasse a ser usado, essa pessoa abriria a camada inteira do dono da conversa. A rota agora exige também que a pessoa seja da audiência da camada (`bot-visibility.test.ts`). Quem usar `readers` tem de olhar também as páginas, que decidem pela conversa.
+- **Corrigido:** `per-layer.e2e.test.ts` entrou em `RENDERER_TESTS_ELSEWHERE`, porque a fixture lê arquivos de `src/`; sem isso o CI acusaria.
 - **Custo por turno:** a economia medida no fim é de 750 bytes (guia de 908 e linha curta de 158), e não de 752: o guia perdeu 2 bytes na Tarefa 4.

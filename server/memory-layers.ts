@@ -17,6 +17,8 @@ export interface MemoryLayersDeps {
   audienceOf(threadId: string): Audience;
   /** Whether this person may see this conversation now. */
   sees(person: LayerPerson, threadId: string): boolean;
+  /** Whether this person may read this bot's conversations now. */
+  reads(person: LayerPerson, botId: string): boolean;
   roomExists(groupId: string): boolean;
 }
 
@@ -26,7 +28,7 @@ export function createMemoryLayers(deps: MemoryLayersDeps) {
     return person?.state === "active" ? person : null;
   };
   return {
-    /** The bot's layers on disk that are still somebody's: an active person's, or an existing room's. */
+    /** The bot's layers on disk that are still somebody's: an active person's who still has the bot, or an existing room's. */
     of(botId: string): string[] {
       if (!deps.people) return [];
       let folders: string[];
@@ -38,8 +40,16 @@ export function createMemoryLayers(deps: MemoryLayersDeps) {
       return folders.filter((id) => {
         if (!isLayerId(id) || baseBotId(id) !== botId) return false;
         const room = audienceRoom(layerAudience(id));
-        return room !== null ? deps.roomExists(room) : active(audienceMember(layerAudience(id))!) !== null;
+        if (room !== null) return deps.roomExists(room);
+        const person = active(audienceMember(layerAudience(id))!);
+        return person !== null && deps.reads(person, botId);
       }).sort();
+    },
+    /** Whether a person's layer may still take this conversation's words: not once they were deactivated or no longer see
+     * it. A layer that is no person's (the bot's own, a room's, the bot managers') is not decided here. */
+    takes(layer: string, threadId: string): boolean {
+      const person = deps.people?.byKey(audienceMember(layerAudience(layer)) ?? "");
+      return !person || (person.state === "active" && deps.sees(person, threadId));
     },
     /** The bot a saved capture is for, or null when its conversation no longer feeds that layer: the conversation's
      * audience changed, or its person was deactivated or no longer sees it. Outside server mode, the bot itself. */

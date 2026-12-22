@@ -49,7 +49,8 @@ it("bounds topic model calls and rotates deferred topics into the next tidy", as
     expect(prompts).toHaveLength(4);
     prompts.length = 0;
     await upkeep.tidy(bot.id);
-    expect(prompts).toHaveLength(4);
+    // Only the two that waited: the first four have not changed since they were read.
+    expect(prompts).toHaveLength(2);
     expect(prompts[0]).toContain("Topic 4");
     expect(prompts[1]).toContain("Topic 5");
   } finally { upkeep.stop(); }

@@ -19,16 +19,16 @@ Os oito estão cobertos por teste, sete deles em `server/data/per-layer.e2e.test
 
 - Abertura de camada nova: mediana de 85 e 112 ms; reabertura com 1 milhão de linhas: 63 e 75 ms. O máximo foi 180 ms, abaixo do limite de 500 ms e sem diferença clara da `main`.
 - Conversa sem dados, em bot com dados de outra pessoa: 750 bytes a menos por turno.
-- `server/index.ts`: 12.844 linhas; eram 12.845.
+- `server/index.ts`: 12.842 linhas, contando o que veio da `main`; eram 12.845.
 
-## Testes e gate (2026-12-22, com a `main` em `62d6347309`)
+## Testes e gate (2026-12-22, com a `main` em `f34bd718d7`)
 
 | Comando | Resultado |
 | --- | --- |
 | `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check` | saída 0 nos três |
-| `server/data/` e os testes focados de todas as tarefas | 71 arquivos, 1.031 passam, 5 pulados |
-| catracas e documentos de `scripts/testing` | 22 arquivos, 66 passam |
-| e2e de identidade, páginas e prompt, mais stream, exclusão e auditoria | 9 arquivos, 115 passam |
+| `server/data/` e os testes focados de todas as tarefas | 70 arquivos, 1.026 passam, 5 pulados |
+| catracas e documentos de `scripts/testing`; e2e de identidade, páginas e prompt; stream, exclusão e auditoria | 31 arquivos, 181 passam |
+| `scripts/ci-scope.test.ts` | 210 passam e 1 falha na VM, só pelo arquivo de prova de 22/12, que está na pasta sem commit e não vai no PR |
 
 ## Não verificado
 

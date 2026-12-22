@@ -13,7 +13,7 @@ export interface TopicMove {
 
 const PERSON_RULE = /^(?:always|never|don[’']?t|do not|from now on|every time|whenever)\b/i;
 
-export function organizeCandidates(text: string, today: string, core: ReadonlySet<string>): MemoryEntryLine[] {
+export function organizeCandidates(text: string, today: string, core: Pick<ReadonlySet<string>, "has">): MemoryEntryLine[] {
   return parseMemoryEntries(text)
     .filter((e) => !e.struck && !isExpired(e, today) && !core.has(factIdentity(e.body)) && !alwaysCore(e.body) && !PERSON_RULE.test(e.body.trim()))
     .slice(0, PROMPT_ENTRIES);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { MemoryModelRun, MemoryModelStatus } from "../shared/memory-model.ts";
 import { writeFileAtomic } from "./atomic.ts";
-import { baseBotId, isLayerId } from "./audience.ts";
+import { baseBotId } from "./audience.ts";
 import { DATA_DIR } from "./config.ts";
 import { CaptureBuffer, captureItemLimit, capturePrompt, captureSize, heldBySkill, newCandidates, parseCandidates, statedInConversation, worthCapturing, type Candidate, type CaptureBatch, type CaptureTurn } from "./memory-capture.ts";
 import { DREAM_FIRST_LOOKBACK_MS, DREAM_MIN_CONVERSATIONS, dreamPrompt, parseDream, type DreamConversation } from "./memory-dream.ts";
@@ -15,7 +15,7 @@ import { mergeTopicText } from "./memory-topics.ts";
 import { isForgotten } from "./profile-learned.ts";
 import { applyMoves, MAX_MOVES, organizeCandidates, organizePrompt, parseMoves } from "./memory-organize.ts";
 import { recordMemoryChange } from "./memory-journal.ts";
-import { applyTidy, contradictionCandidates, contradictionPrompt, parseContradictions, planChanges, planTidy, type Contradiction } from "./memory-tidy.ts";
+import { applyTidy, contradictionCandidates, contradictionPrompt, foundNone, parseContradictions, planChanges, planTidy, type Contradiction } from "./memory-tidy.ts";
 import type { SideJobTextOptions } from "./side-jobs.ts";
 import { appendMemoryArchive, ARCHIVE_TOPIC, ensureWorkspace, listMemoryTopics, memoryDate, memoryEntry, memoryTopicIndex, readMemoryText, updateMemory, workspaceDir, writeMemoryFile, writeMemoryTopic } from "./workspace.ts";
 
@@ -126,14 +126,15 @@ interface UpkeepState {
   bots: Record<string, {
     lastTidy?: TidyReport;
     lastCapture?: CaptureReport;
+    /** The notes judged core, each as the digest of its fact: the notes' own words stay in the notes. */
     core?: string[];
     topicCursor?: string;
     lastDream?: DreamReport;
     lastModel?: MemoryModelRun;
     /** The last time a dream's model call answered: the next dream reads the chats after it. */
     dreamedTo?: number;
-    /** A layer's notes as the last complete tidy-up left them, as a digest: unchanged, it makes no model call. */
-    tidied?: string;
+    /** By file, the digest of the last contradiction prompt the model found nothing in: the same prompt is not asked again. */
+    checked?: Record<string, string>;
   }>;
 }
 
@@ -141,6 +142,20 @@ const MAX_CORE = 500;
 
 function statePath(): string {
   return join(DATA_DIR, "memory-upkeep.json");
+}
+
+const digest = (text: string): string => createHash("sha256").update(text).digest("hex");
+const DIGEST = /^[0-9a-f]{64}$/;
+
+/** A state file from before 2026-12-17-18 holds the core notes' words; answers whether there were any to replace. */
+function forgetCoreWords(state: UpkeepState): boolean {
+  let found = false;
+  for (const saved of Object.values(state.bots)) {
+    if (!Array.isArray(saved?.core) || !saved.core.some((entry) => !DIGEST.test(entry))) continue;
+    saved.core = saved.core.map((entry) => (DIGEST.test(entry) ? entry : digest(entry)));
+    found = true;
+  }
+  return found;
 }
 
 function loadState(): UpkeepState {
@@ -169,14 +184,6 @@ function readRaw(botId: string, relative: string): string | null {
   } catch {
     return null;
   }
-}
-
-/** What a tidy-up reads: MEMORY.md and the topic files, never the archive or a folder. */
-function notesDigest(botId: string): string {
-  const hash = createHash("sha256");
-  const topics = listMemoryTopics(botId).map((topic) => topic.name).filter((name) => name !== ARCHIVE_TOPIC).map((name) => `memory/${name}`);
-  for (const path of ["MEMORY.md", ...topics]) hash.update(JSON.stringify([path, readRaw(botId, path)]));
-  return hash.digest("hex");
 }
 
 async function askModel(engine: UpkeepEngine, prompt: string, timeoutMs = MODEL_TIMEOUT_MS, onMemoryModel?: SideJobTextOptions["onMemoryModel"]): Promise<string | null> {
@@ -261,7 +268,15 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
   let unsaved = false;
   const open: { dirty: boolean; flushWhileOpen: boolean }[] = [];
 
-  const loaded = (): UpkeepState => (known ??= loadState());
+  const loaded = (): UpkeepState => {
+    if (known) return known;
+    known = loadState();
+    if (forgetCoreWords(known)) {
+      unsaved = true;
+      flush();
+    }
+    return known;
+  };
 
   function flush(): void {
     if (!unsaved || !known) return;
@@ -302,15 +317,11 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     for (const batch of open) batch.dirty = true;
   };
 
-  /** Whose last model call got no answer, so a layer's tidy-up is not taken as complete. */
-  const unanswered = new Set<string>();
   const ask = async (botId: string, engine: UpkeepEngine, prompt: string, timeoutMs?: number) => {
     const started = generation;
-    const answer = await askModel(engine, prompt, timeoutMs, engine.memoryModel?.model ? (lastModel) => {
+    return askModel(engine, prompt, timeoutMs, engine.memoryModel?.model ? (lastModel) => {
       if (!cancelled(started) && upkeepEnabled(deps.bot(botId))) record(botId, { lastModel });
     } : undefined);
-    if (answer === null) unanswered.add(botId);
-    return answer;
   };
 
   const track = <T>(promise: Promise<T>): Promise<T> => {
@@ -514,9 +525,10 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     kick();
   }
 
+  /** The bot's own and its layers'. */
   function dropQueued(botId: string): void {
     for (let i = queue.length - 1; i >= 0; i--) {
-      if (queue[i]!.batch.botId !== botId) continue;
+      if (baseBotId(queue[i]!.batch.botId) !== botId) continue;
       const [entry] = queue.splice(i, 1);
       entry!.done?.resolve({ at: now().getTime(), added: 0, topics: 0, aboutMe: 0, note: "upkeep is off" });
     }
@@ -539,7 +551,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     const today = memoryDate(now());
     const core = new Set(loaded().bots[botId]?.core ?? []);
     const first = readRaw(botId, "MEMORY.md") ?? "";
-    const candidates = organizeCandidates(first, today, core);
+    const candidates = organizeCandidates(first, today, { has: (identity) => core.has(digest(identity)) });
     if (!candidates.length) return 0;
     const answer = await ask(botId, engine, organizePrompt(candidates, memoryTopicIndex(botId), today));
     if (answer === null || cancelled(started) || !upkeepEnabled(deps.bot(botId))) return 0;
@@ -549,7 +561,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     if (proposed === null) return 0;
     const moved = new Set(proposed.map((move) => move.entry.line));
     const moves = proposed.slice(0, MAX_MOVES);
-    const judgedCore = candidates.filter((entry) => !moved.has(entry.line)).map((entry) => factIdentity(entry.body));
+    const judgedCore = candidates.filter((entry) => !moved.has(entry.line)).map((entry) => digest(factIdentity(entry.body)));
     record(botId, { core: [...new Set([...(loaded().bots[botId]?.core ?? []), ...judgedCore])].slice(-MAX_CORE) });
     if (!moves.length) return 0;
     return await writing(botId, () => {
@@ -618,24 +630,31 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     const stopped: TidyReport = { at, expired: 0, duplicates: 0, superseded: 0, deferred: 0, contradictionsChecked: false, note: "Memory upkeep is off or paused; no further changes were made." };
     if (cancelled(started) || !upkeepEnabled(bot)) return stopped;
     ensureWorkspace(botId);
-    const layer = isLayerId(botId);
-    // A layer nothing changed in gets only what needs no model: expired notes and exact duplicates.
-    const quiet = layer && loaded().bots[botId]?.tidied === notesDigest(botId);
-    unanswered.delete(botId);
-    const organized = quiet ? 0 : await organize(botId);
+    const checkedBefore = loaded().bots[botId]?.checked ?? {};
+    // Only the files there are now, so a deleted topic's digest goes too.
+    const checked: Record<string, string> = {};
+    const lastTidy = loaded().bots[botId]?.lastTidy?.at;
+    /** The model found nothing in these notes, as they are or before the ones that expired since the last tidy-up left. */
+    const alreadyChecked = (path: string, text: string) => [today, ...(lastTidy ? [memoryDate(new Date(lastTidy))] : [])]
+      .some((asOf) => checkedBefore[path] === digest(contradictionPrompt(contradictionCandidates(text, asOf))));
+    const organized = await organize(botId);
     if (cancelled(started) || !upkeepEnabled(deps.bot(botId))) return stopped;
     const first = readRaw(botId, "MEMORY.md") ?? "";
-    const engine = quiet ? null : deps.engine(botId);
+    const engine = deps.engine(botId);
     const candidates = contradictionCandidates(first, today);
     let contradictions: Contradiction[] = [];
     let contradictionsChecked = false;
     let note: string | undefined;
-    if (!engine?.generateText) note = quiet ? undefined : NO_TEXT_ENGINE;
+    const prompt = contradictionPrompt(candidates);
+    if (alreadyChecked("MEMORY.md", first)) checked["MEMORY.md"] = digest(prompt);
+    if (!engine?.generateText) note = NO_TEXT_ENGINE;
+    else if (checked["MEMORY.md"]) note = undefined;
     else if (candidates.length < MIN_ENTRIES_FOR_CONTRADICTIONS) note = `Contradictions are checked from ${MIN_ENTRIES_FOR_CONTRADICTIONS} notes on.`;
     else {
-      const answer = await ask(botId, engine, contradictionPrompt(candidates));
+      const answer = await ask(botId, engine, prompt);
       if (answer === null) note = "The contradiction check did not answer in time.";
       else {
+        if (foundNone(answer)) checked["MEMORY.md"] = digest(prompt);
         contradictions = parseContradictions(answer, candidates.length);
         contradictionsChecked = true;
       }
@@ -673,19 +692,22 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
       if (topicBefore === null) continue;
       const topicCandidates = contradictionCandidates(topicBefore, today);
       let topicContradictions: Contradiction[] = [];
-      if (engine?.generateText && topicCandidates.length >= 2) {
+      const topicPrompt = contradictionPrompt(topicCandidates);
+      if (alreadyChecked(path, topicBefore)) checked[path] = digest(topicPrompt);
+      else if (engine?.generateText && topicCandidates.length >= 2) {
         const remaining = deadline - Date.now();
         if (topicChecks >= MAX_TOPIC_CHECKS || remaining <= 0) topicsDeferred++;
         else {
           topicChecks++;
           topicCursor = topic.name;
-          const answer = await ask(botId, engine, contradictionPrompt(topicCandidates), remaining);
+          const answer = await ask(botId, engine, topicPrompt, remaining);
           if (cancelled(started) || !upkeepEnabled(deps.bot(botId))) return stopped;
           if (readRaw(botId, path) !== topicBefore) {
             topicsDeferred++;
             continue;
           }
           if (answer !== null) {
+            if (foundNone(answer)) checked[path] = digest(topicPrompt);
             topicContradictions = parseContradictions(answer, topicCandidates.length);
             contradictionsChecked = true;
             if (note?.startsWith("Contradictions are checked from")) note = undefined;
@@ -718,8 +740,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
       topicsDeferred,
       ...(note ? { note } : {}),
     };
-    const complete = quiet || (Boolean(engine?.generateText) && !unanswered.has(botId) && !topicsDeferred && before === first);
-    record(botId, { lastTidy: report, topicCursor, ...(layer ? { tidied: complete ? notesDigest(botId) : undefined } : {}) });
+    record(botId, { lastTidy: report, topicCursor, checked: Object.keys(checked).length ? checked : undefined });
     if (report.expired || report.duplicates || report.superseded || organized) log(`memory upkeep: tidied ${bot?.name ?? botId} — ${report.expired} expired, ${report.duplicates} duplicate(s), ${report.superseded} contradicted`);
     return report;
   }
