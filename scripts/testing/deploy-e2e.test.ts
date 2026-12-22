@@ -417,6 +417,10 @@ describe("ordinary messages sent to a hook", () => {
       'edge_refuses -H \'content-type: application/json\' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e?$ATTACK_QUERY" ||',
       'edge_refuses --data-urlencode "$ATTACK" "https://$DOMAIN$path" ||',
       '! edge_refuses --data-urlencode "q=hello" "https://$DOMAIN$path" ||',
+      // Plain text is taken on the hooks alone (Q556), where any other type stays blocked.
+      '! edge_refuses -H \'content-type: text/plain\' --data "hello" "https://$DOMAIN/hooks/e2e" ||',
+      'edge_refuses -H \'content-type: application/octet-stream\' --data "hello" "https://$DOMAIN/hooks/e2e" ||',
+      'edge_refuses -H \'content-type: text/plain\' --data "hello" "https://$DOMAIN$path" ||',
     ]) expect(edge, check).toContain(check);
     expect(edge).toContain("for path in / /api/identity/me; do");
     // The server has 403s of its own, with a body: only the edge's, which has none, counts.

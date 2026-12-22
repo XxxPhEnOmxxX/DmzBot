@@ -39,12 +39,14 @@
 }
 
 # The same rules, blocking, without reading the body: for the hooks, beside a (waf) that reads it and only records (Q529).
+# It takes the types of body the rules take by themselves, and plain text, which the receiver reads too (Q556).
 (waf_but_body) {
 	coraza_waf {
 		load_owasp_crs
 		directives `
 		Include @coraza.conf-recommended
 		Include @crs-setup.conf.example
+		SecAction "id:900220,phase:1,pass,t:none,nolog,setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |text/plain|'"
 		Include @owasp_crs/*.conf
 		SecRuleEngine On
 		SecRequestBodyAccess Off

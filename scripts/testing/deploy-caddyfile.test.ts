@@ -103,8 +103,13 @@ describe("the Caddyfile template", () => {
   it("on the hooks alone, blocks by everything but the body, and only records what the body matches", () => {
     const snippet = (name: string) => lines(template.slice(template.indexOf(`(${name}) {`), template.indexOf("\n}\n", template.indexOf(`(${name}) {`))));
     const rules = snippet("waf"), butBody = snippet("waf_but_body");
-    // The same rules, blocking, with one difference: this one does not read the body. The other, which reads it, only records.
-    expect(butBody).toEqual(["(waf_but_body) {", ...rules.slice(1).flatMap((line) => line === "SecRuleEngine {args[0]}" ? ["SecRuleEngine On", "SecRequestBodyAccess Off"] : [line])]);
+    // The same rules, blocking, with two differences: this one does not read the body, and takes plain text (Q556) beside
+    // the types the rules take by themselves. The other, which reads the body, only records.
+    const types = `SecAction "id:900220,phase:1,pass,t:none,nolog,setvar:'tx.allowed_request_content_type=|application/x-www-form-urlencoded| |multipart/form-data| |text/xml| |application/xml| |application/soap+xml| |application/json| |text/plain|'"`;
+    expect(butBody).toEqual(["(waf_but_body) {", ...rules.slice(1).flatMap((line) => line === "SecRuleEngine {args[0]}" ? ["SecRuleEngine On", "SecRequestBodyAccess Off"]
+      : line === "Include @crs-setup.conf.example" ? [line, types] : [line])]);
+    expect(template.match(/^\s*[^#\s].*text\/plain/gm)).toHaveLength(1);
+    expect(lines(render(PARAMS).caddyfile!)).toContain(types);
     expect(rules.join("\n")).not.toContain("SecRequestBodyAccess");
     expect(read.filter((line) => line === "import waf_but_body")).toHaveLength(1);
     expect(template.match(/SecRequestBodyAccess/g)).toHaveLength(1);

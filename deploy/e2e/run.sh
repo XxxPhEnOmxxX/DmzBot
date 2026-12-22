@@ -524,8 +524,12 @@ edge_refuses() { [ "$(web -o /dev/null -w '%{http_code} %{size_download}' --max-
 ! edge_refuses -H 'content-type: application/json' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e" || fail "an ordinary message to a hook is blocked"
 edge_refuses -A "$ATTACK" -H 'content-type: application/json' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e" || fail "the WAF does not block an attack in a header sent to a hook"
 edge_refuses -H 'content-type: application/json' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e?$ATTACK_QUERY" || fail "the WAF does not block an attack in the address of a message sent to a hook"
+# Plain text is a type of body the hooks take, and only they (Q556).
+! edge_refuses -H 'content-type: text/plain' --data "hello" "https://$DOMAIN/hooks/e2e" || fail "plain text sent to a hook is blocked"
+edge_refuses -H 'content-type: application/octet-stream' --data "hello" "https://$DOMAIN/hooks/e2e" || fail "the WAF does not block a type of body the hooks do not take"
 for path in / /api/identity/me; do
   ! edge_refuses --data-urlencode "q=hello" "https://$DOMAIN$path" || fail "the edge blocks an ordinary body sent to $path"
+  edge_refuses -H 'content-type: text/plain' --data "hello" "https://$DOMAIN$path" || fail "the WAF takes plain text sent to $path"
   edge_refuses --data-urlencode "$ATTACK" "https://$DOMAIN$path" || fail "the WAF does not block an attack in a body sent to $path"
 done
 [ "$(code_of -b "$JAR" "https://$DOMAIN/api/identity/me")" = 200 ] || fail "the owner's session does not read /api/identity/me"
