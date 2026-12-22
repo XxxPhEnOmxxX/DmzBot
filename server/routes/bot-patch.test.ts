@@ -462,6 +462,40 @@ describe("PATCH /api/bots/:id toolsOff", () => {
   });
 });
 
+describe("PATCH /api/bots/:id lightPeerTurns", () => {
+  it("is off when absent, saves true and false, and refuses anything but a boolean", async () => {
+    const { store, bot, patch } = fixture();
+    expect(store.bot(bot.id)?.lightPeerTurns).toBeUndefined();
+    const saved = await patch(bot.id, { lightPeerTurns: true });
+    expect(saved.status).toBe(200);
+    expect(saved.body.bot.lightPeerTurns).toBe(true);
+    expect(store.bot(bot.id)?.lightPeerTurns).toBe(true);
+    const refused = await patch(bot.id, { lightPeerTurns: "sim" });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe("lightPeerTurns must be true or false");
+    expect(store.bot(bot.id)?.lightPeerTurns).toBe(true);
+    expect((await patch(bot.id, { lightPeerTurns: false })).status).toBe(200);
+    expect(store.bot(bot.id)?.lightPeerTurns).toBe(false);
+  });
+
+  it("closes the bot's live consult conversations when its choice or its instance changes, and only then", async () => {
+    const { store, bot, patch } = fixture({ threadBusy: () => false, requestedTaskBot: (id: string) => store.bot(id), checkedModelSelection: (selection: ModelSelection) => ({ ok: true, selection }) } as never);
+    const peer = store.createBot({ name: "Redatora" });
+    const consult = () => store.createTask(bot.id, "@Redatora · consult", false, undefined,
+      { botId: peer.id, name: peer.name, threadId: "peer-chat", kind: "consult", at: 1 }, undefined, { instanceId: "claude", model: "claude-haiku-5-5" })!;
+    const closed = (threadId: string) => store.taskByThread(bot.id, threadId)?.closedBy;
+    await patch(bot.id, { lightPeerTurns: true });
+    const kept = consult();
+    expect((await patch(bot.id, { lightPeerTurns: true, name: "Contador" })).status).toBe(200);
+    expect(closed(kept.threadId)).toBeUndefined();
+    await patch(bot.id, { lightPeerTurns: false });
+    expect(closed(kept.threadId)).toMatchObject({ botId: peer.id });
+    const onOther = consult();
+    expect((await patch(bot.id, { threadId: bot.threadId, modelSelection: { instanceId: "codex", model: "gpt-5.5" } })).status).toBe(200);
+    expect(closed(onOther.threadId)).toMatchObject({ botId: peer.id });
+  });
+});
+
 describe("PATCH /api/bots/:id voicePlaybackRate", () => {
   it("saves a supported per-bot speed, rejects unsupported speeds, and clears back to workspace", async () => {
     const { store, bot, patch } = fixture();

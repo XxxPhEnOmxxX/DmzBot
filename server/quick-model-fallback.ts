@@ -1,12 +1,13 @@
 // A short message moved to the engine's quick model runs again on the bot's own model when the provider refuses the
 // quick model (OpenAI answers 400 invalid_request_error for gpt-5.4-mini on a ChatGPT-account Codex). The retry keeps
 // the first turn's id and the refusal never reaches the bus, so the conversation sees one turn with one reply. The
-// refused model is kept per engine instance and never picked for a quick turn or background text there again.
+// refused model is kept per engine instance and never picked for a quick turn or background text there again. A consult
+// or notice on a light model (ADR 0018, `reason: "light"`) falls back the same way, also when that model's own limit stops it.
 import { readFileSync } from "node:fs";
 
 import type { EffortLevel } from "../shared/wire.ts";
 import { writeFileAtomic } from "./atomic.ts";
-import type { ProviderAdapter, RuntimeEvent, SendTurnInput, TurnStartResult } from "./contracts.ts";
+import { TurnUsageLimitRefusedError, type ProviderAdapter, type RuntimeEvent, type SendTurnInput, type TurnStartResult } from "./contracts.ts";
 
 const MODEL_REFUSED = /\b(?:400|404)\b|invalid_request_error|model_not_found|not supported|unsupported|not available|does not exist|may not exist|not have access|unknown model|invalid model|no such model|not found/i;
 
@@ -16,11 +17,16 @@ export function refusesModel(message: string | null | undefined, model: string):
   return [model, model.split("::").at(-1), model.split("/").at(-1)].some((name) => name && message.includes(name));
 }
 
+/** Why a turn runs again on the bot's own model. `turnId`: the engine's turn that never started, when it rejected it. */
+export type FallbackCause = { kind: "refused" } | { kind: "limit"; resetsAt?: number; turnId?: string };
+
 export interface QuickRoute {
   model: string;
   own: { model: string; effort?: EffortLevel; variant?: string };
+  /** A light model's turn: its refusal is the caller's to keep, and its own usage limit falls back too. */
+  reason?: "light";
   /** The conversation stops saying the quick model answered. */
-  onFallback: () => void;
+  onFallback: (cause: FallbackCause) => void;
 }
 
 type Engine = { instanceId: string; adapter: Pick<ProviderAdapter, "sendTurn" | "interruptTurn"> };
@@ -46,7 +52,11 @@ interface Armed extends RetriedTurn {
   engine: Engine;
   input: SendTurnInput;
   quick: QuickRoute;
-  phase: "quick" | "refused" | "retrying";
+  /** "own": the engine rejected the light model's turn before it started, so the bot's own model runs the first turn shown. */
+  phase: "quick" | "refused" | "retrying" | "own";
+  cause: FallbackCause;
+  /** The turn answered, asked or acted: a limit after that ends it, so nothing it did is done twice. */
+  active: boolean;
   /** The refusal and the rest of the quick turn, published only if no retry runs. */
   held: RuntimeEvent[];
 }
@@ -57,6 +67,8 @@ export interface QuickModelFallbackDeps {
   /** The person stopped this thread's request. */
   stopped: (threadId: string) => boolean;
 }
+
+const activity = (event: RuntimeEvent): boolean => event.type === "content.delta" || event.type === "request.opened" || event.type.startsWith("item.");
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -86,24 +98,65 @@ export class QuickModelFallback {
     return this.refusedModels.get(instanceId) ?? NONE;
   }
 
-  /** The quick model the thread's turn ran on, until that turn settles or runs again on the bot's own model. */
+  /** The quick model the thread's turn ran on, until that turn settles or runs again on the bot's own model. A light
+   * model's conversation is saved on that model, so there the turn that ran again names the bot's own. */
   routedModel(threadId: string): string | undefined {
     const armed = this.armed.get(threadId);
-    return armed && armed.phase !== "retrying" ? armed.quick.model : undefined;
+    if (!armed) return undefined;
+    if (armed.phase === "quick" || armed.phase === "refused") return armed.quick.model;
+    return armed.quick.reason === "light" ? armed.quick.own.model : undefined;
   }
 
   sendTurn(engine: Engine, input: SendTurnInput, quick?: QuickRoute): Promise<TurnStartResult> {
     this.armed.delete(input.threadId);
     if (!quick) return engine.adapter.sendTurn(input);
-    const armed: Armed = { engine, input, quick, phase: "quick", held: [] };
+    const armed: Armed = { engine, input, quick, phase: "quick", cause: { kind: "refused" }, active: false, held: [] };
     this.armed.set(input.threadId, armed);
     return engine.adapter.sendTurn(input).then((sent) => {
       armed.turnId ??= sent.turnId;
       return sent;
     }, (error: unknown) => {
-      if (this.armed.get(input.threadId) === armed) this.armed.delete(input.threadId);
+      if (this.armed.get(input.threadId) === armed && quick.reason === "light" && error instanceof TurnUsageLimitRefusedError && error.scope === "model"
+        && !this.deps.stopped(input.threadId)) return this.startOnOwn(armed, error);
+      this.disarm(armed);
       throw error;
     });
+  }
+
+  private disarm(armed: Armed): void {
+    if (this.armed.get(armed.input.threadId) === armed) this.armed.delete(armed.input.threadId);
+  }
+
+  /** The light model's limit rejected the turn before anything was shown: the bot's own model starts it instead. */
+  private async startOnOwn(armed: Armed, refused: TurnUsageLimitRefusedError): Promise<TurnStartResult> {
+    armed.phase = "own";
+    armed.turnId = undefined;
+    armed.cause = { kind: "limit", ...(refused.resetsAt === undefined ? {} : { resetsAt: refused.resetsAt }), turnId: refused.turnId };
+    this.fellBack(armed);
+    try {
+      const sent = await armed.engine.adapter.sendTurn(this.ownInput(armed));
+      armed.turnId ??= sent.turnId;
+      return sent;
+    } catch (error) {
+      this.disarm(armed);
+      throw error;
+    }
+  }
+
+  private ownInput({ input, quick }: Armed): SendTurnInput {
+    const { model, effort, variant } = quick.own;
+    return { ...input, model, effort, variant };
+  }
+
+  private fellBack({ engine, input, quick, cause }: Armed): void {
+    console.warn(quick.reason === "light"
+      ? `light model ${quick.model} ${cause.kind === "limit" ? "held" : "refused"} on ${engine.instanceId}: ${input.threadId} runs on ${quick.own.model}`
+      : `quick model ${quick.model} refused on ${engine.instanceId}: ${input.threadId} runs again on ${quick.own.model}`);
+    try {
+      quick.onFallback(cause);
+    } catch (error) {
+      console.warn(`${quick.reason ?? "quick"} model note left on ${input.threadId}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   /** The bus's gate for adapter events: true when this took the event, to publish it changed, later or never. */
@@ -115,11 +168,20 @@ export class QuickModelFallback {
       if (event.turnId !== armed.turnId) return false;
       const refused = (event.type === "runtime.error" && refusesModel(event.message, armed.quick.model)) ||
         (event.type === "turn.completed" && !event.ok && refusesModel(event.stopReason, armed.quick.model));
-      if (refused) armed.phase = "refused";
+      if (activity(event)) armed.active = true;
+      const limited = armed.quick.reason === "light" && !armed.active && event.type === "runtime.error" && event.limit === "model";
+      if (limited) armed.cause = { kind: "limit", ...(event.limitResetsAt === undefined ? {} : { resetsAt: event.limitResetsAt }) };
+      if (refused || limited) armed.phase = "refused";
       else if (event.type === "turn.completed") {
         this.settle(armed, event);
         return true;
       } else return false;
+    }
+    if (armed.phase === "own") {
+      if (!armed.turnId && event.type === "turn.started" && !(armed.cause.kind === "limit" && armed.cause.turnId === event.turnId)) armed.turnId = event.turnId;
+      if (event.turnId !== armed.turnId || event.type !== "turn.completed") return false;
+      this.settle(armed, event);
+      return true;
     }
     if (armed.phase === "refused") {
       if (event.turnId !== armed.turnId) return false;
@@ -139,7 +201,7 @@ export class QuickModelFallback {
   /** Published before the turn is forgotten: the conversation reads routedModel() while it settles. */
   private settle(armed: Armed, completed: RuntimeEvent): void {
     this.deps.publish(completed);
-    if (this.armed.get(armed.input.threadId) === armed) this.armed.delete(armed.input.threadId);
+    this.disarm(armed);
   }
 
   private giveUp(armed: Armed): void {
@@ -152,19 +214,13 @@ export class QuickModelFallback {
   private retry(armed: Armed, interrupted: boolean): void {
     const { threadId } = armed.input;
     if (interrupted || this.deps.stopped(threadId)) return this.giveUp(armed);
-    this.remember(armed.engine.instanceId, armed.quick.model);
-    console.warn(`quick model ${armed.quick.model} refused on ${armed.engine.instanceId}: ${threadId} runs again on ${armed.quick.own.model}`);
+    if (armed.quick.reason !== "light") this.remember(armed.engine.instanceId, armed.quick.model);
     armed.phase = "retrying";
-    try {
-      armed.quick.onFallback();
-    } catch (error) {
-      console.warn(`quick model note left on ${threadId}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    const { model, effort, variant } = armed.quick.own;
+    this.fellBack(armed);
     // After the adapter that emitted the refusal has finished settling the quick turn.
     setImmediate(() => {
       if (this.armed.get(threadId) !== armed) return;
-      armed.engine.adapter.sendTurn({ ...armed.input, model, effort, variant }).then((sent) => {
+      armed.engine.adapter.sendTurn(this.ownInput(armed)).then((sent) => {
         armed.retryTurnId ??= sent.turnId;
         if (this.deps.stopped(threadId)) void armed.engine.adapter.interruptTurn(threadId).catch(() => {});
       }, (error: unknown) => {

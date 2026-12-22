@@ -185,6 +185,7 @@ Use only mapped, tested commands:
 - [Team backups](team-backups.md)
 - [Sharing a whole team](team-sharing.md)
 - [Preset bots](presets.md)
+- [A teammate's consult on the light model](light-peer-turns.md)
 - [Teams and shared instructions](teams.md)
 - [Shared-workspace governance: bot visibility and admin activity](shared-workspace-governance.md)
 - [Usage ledger](usage-ledger.md)

@@ -24,6 +24,11 @@
 | Q419 | Quem administra escolhe o "modelo leve" por instância (como o modelo reserva da ADR 0017), no mesmo motor do bot; cada bot liga ou desliga; vale em conversa nova; sem leve configurado, vale o do bot. |
 | Q420 | Entra desligado; liga-se só depois da referência de qualidade (2026-12-21-15). |
 | Q421 | `coordinate_bots` pede só o nível (`light` ou `default`, nunca um modelo), e a consulta vale `light` por omissão; se o modelo leve for recusado ou bater no limite do modelo, usa o do bot com aviso; o prompt enxuto de consulta fica para depois de medir, como perfil do catálogo (2026-12-16-03), nunca por `toolScope`. |
+| Q442 | Ajusta a Q417: uma conversa de consulta por destinatário, remetente e audiência de origem, nunca só por par de bots, porque um turno lê só a própria audiência. |
+| Q443 | O aviso (`reply: none`) com `thread: "standing"` vai para a mesma conversa de consulta leve; a resposta a quem pediu, um id de conversa e `thread: "new"` seguem como hoje. |
+| Q444 | A conversa separada só existe quando a rota leve vale (bot ligado, modelo leve configurado e utilizável, nível `light`); fora disso, e com `model_tier: "default"`, tudo segue como hoje. |
+| Q445 | A conversa guarda o modelo com que nasceu; mudar o modelo leve, a instância ou a chave do bot fecha-a e a próxima consulta abre outra; recusa ou limite `model` rodam o turno de novo no modelo do bot, uma vez, com aviso, e fecham a conversa; a recusa fica por instância até salvar o modelo leve de novo; o limite segue o relógio de limites; enquanto valem, a consulta vai pela rota de hoje. |
+| Q446 | Exceção à Q405: Haiku 5.5 como modelo leve só nos casos `chefe-consulta-leve` e `chefe-aviso-leve` da referência de qualidade, com autorização a cada rodada. |
 
 ## Fora do escopo
 
@@ -35,3 +40,5 @@
 ## Confirmação
 
 2026-12-21: "Todas recomendações" (Q416–Q421). Próximo passo: spec e plano em arquivo, com ADR ou emenda à ADR 0017 se o "modelo leve por instância" for decisão duradoura.
+
+2026-12-21: "Todas recomendações" (Q442–Q446), perguntas da sessão de plano levadas pelo orquestrador.

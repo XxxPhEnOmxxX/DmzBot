@@ -229,7 +229,7 @@ const instanceConfigSchema = z.object({
   ]).optional(),
   environment: z.record(z.string(), z.string()).optional(),
   enabled: z.boolean().optional(), hidden: z.boolean().optional(),
-  access: z.enum(["subscription", "custom", "api"]).optional(),
+  access: z.enum(["subscription", "custom", "api"]).optional(), lightModel: z.string().trim().min(1).max(500).optional(),
   config: z.json().optional(),
 });
 const instanceConfigMapSchema = z.record(z.string(), instanceConfigSchema);
