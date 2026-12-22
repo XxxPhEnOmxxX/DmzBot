@@ -54,7 +54,7 @@ export async function moveMemoryLayer(from: string, to: string, language?: strin
   const journal = journalFile(from);
   if (existsSync(journal)) {
     const rows = readFileSync(journal, "utf8").split("\n").filter(Boolean).flatMap((line) => {
-      try { return [JSON.stringify({ ...JSON.parse(line), botId: to, before: null, canRevert: false, revertUnavailableReason: serverLine(language, "server.memory.movedNote") })]; } catch { return []; }
+      try { return [JSON.stringify({ ...JSON.parse(line), botId: to, before: null, beforeHash: null, afterHash: null, canRevert: false, revertUnavailableReason: serverLine(language, "server.memory.movedNote") })]; } catch { return []; }
     });
     mkdirSync(JOURNAL_DIR, { recursive: true, mode: 0o700 });
     if (rows.length) {
