@@ -12,8 +12,8 @@
 #     through Caddy, whose cookie has the __Host- prefix. The name ends in .internal, so Caddy issues a certificate of its own
 #     CA at once and the e2e trusts that CA;
 #   - the edge: the list of IPs (in IPv4 and IPv6, so Caddy sees the real address), the limit on the identity's writes,
-#     the WAF by route, HSTS, an X-Forwarded-For that is forged and ignored, and the event stream, authenticated and with no
-#     WAF, through Caddy;
+#     the WAF by route, ordinary messages reaching a hook (deploy/e2e/hook-bodies.json), HSTS, an X-Forwarded-For that is
+#     forged and ignored, and the event stream, authenticated and with no WAF, through Caddy;
 #   - the bots' sandbox on, required and holding; the data in a file system of its own, whose ceiling holds, with the warning
 #     at 80 % and the upload refused at 95 %;
 #   - HTTPS back after each way the server restarts; the host's backup, and the restore that ends every session; an update
@@ -529,6 +529,60 @@ sleep 2
 after=$(caddy_log_lines)
 [ "$after" -gt "$before" ] || fail "the WAF's detection left nothing in Caddy's log for the attack on /api/bots ($before rule lines before, $after after). The end of the log: $(caddy_log | tail -n 15)"
 echo "WAF: blocking on pages, hooks and identity; detection on /api/bots; off on health, files and the stream"
+
+# ---- hook bodies: begin (scripts/testing/deploy-e2e.test.ts runs this function against a receiver with no edge)
+# hook_bodies ORIGIN ENDPOINT SECRET TABLE: sends each message of deploy/e2e/hook-bodies.json to a paused webhook and writes one
+# line for each to TABLE, by category. The receiver reads and checks a paused webhook's delivery whole, then answers 409, and
+# starts no run. It never answers 403: that is the edge's. The secret and the headers go in files, never in the arguments.
+hook_bodies() {
+  local origin=$1 endpoint=$2 secret=$3 table=$4 bodies=$ROOT/deploy/e2e/hook-bodies.json i count category sender path code refused=0
+  count=$(jq length "$bodies")
+  : >"$table"
+  for ((i = 0; i < count; i++)); do
+    category=$(jq -r ".[$i].category" "$bodies")
+    sender=$(jq -r ".[$i].sender" "$bodies")
+    jq -j ".[$i].body" "$bodies" >"$WORK/hook-body"
+    jq -r '"content-type: " + .['"$i"'].type' "$bodies" >"$WORK/hook-headers"
+    path=/hooks/$endpoint
+    case "$sender" in
+      secret) printf 'authorization: Bearer %s\n' "$secret" >>"$WORK/hook-headers" ;;
+      address) path=$path/$secret ;;
+      signed)
+        path=$path/github
+        printf 'x-github-event: issues\nx-github-delivery: e2e-%s\nx-hub-signature-256: sha256=%s\n' "$i" \
+          "$(HOOK_SECRET=$secret node -e 'process.stdout.write(require("node:crypto").createHmac("sha256", process.env.HOOK_SECRET).update(require("node:fs").readFileSync(0)).digest("hex"))' <"$WORK/hook-body")" >>"$WORK/hook-headers"
+        ;;
+      *) echo "hook-bodies.json has a sender the e2e does not know: $sender" >&2; return 1 ;;
+    esac
+    printf 'url = "%s%s"\n' "$origin" "$path" >"$WORK/hook-url"
+    code=$(web -o /dev/null -w '%{http_code}' --max-time 20 -A 'Example-Sender/1.0' -H "@$WORK/hook-headers" --data-binary "@$WORK/hook-body" -K "$WORK/hook-url") || code=${code:-000}
+    case "$code" in
+      409) printf 'arrived  %s\n' "$category" >>"$table" ;;
+      403) printf 'blocked  %s\n' "$category" >>"$table"; refused=1 ;;
+      *) printf 'error %s  %s\n' "$code" "$category" >>"$table"; refused=1 ;;
+    esac
+  done
+  rm -f "$WORK/hook-body" "$WORK/hook-headers" "$WORK/hook-url"
+  return "$refused"
+}
+# ---- hook bodies: end
+
+step "ordinary messages to a hook reach the receiver through the edge"
+api GET /api/bots
+expect 200 "the list of bots"
+hook_bot=$(jq -r '[.. | objects | select(has("threadId") and has("id")) | .id][0] // empty' <<<"$API_BODY")
+[ -n "$hook_bot" ] || fail "the owner has no bot to give a webhook"
+api POST /api/webhooks "$(B=$hook_bot jq -n '{name: "E2E hook", prompt: "Read it", botId: env.B}')"
+expect 201 "a new webhook"
+hook_id=$(jq -r .webhook.id <<<"$API_BODY") hook_endpoint=$(jq -r .webhook.endpointId <<<"$API_BODY") hook_secret=$(jq -r .credential.secret <<<"$API_BODY")
+api PATCH "/api/webhooks/$hook_id" "$(jq -n '{enabled: false}')"
+expect 200 "the webhook paused"
+status=0
+hook_bodies "https://$DOMAIN" "$hook_endpoint" "$hook_secret" "$OUT/hook-bodies.txt" || status=$?
+cat "$OUT/hook-bodies.txt"
+api DELETE "/api/webhooks/$hook_id"
+expect 200 "the webhook deleted"
+[ "$status" = 0 ] || fail "the edge did not let every ordinary message reach the hook's receiver: the table above says which kinds"
 
 step "the limit: the identity's writes are limited per address; everything else has only a wide one"
 HOST4=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
