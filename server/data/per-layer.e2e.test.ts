@@ -1,6 +1,7 @@
 // A bot's tables and Data sheet are its conversation's audience's (ADR 0011, item 2.8), proven through the real server.
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DATA_ROUTES } from "../../shared/data-surface.ts";
@@ -172,6 +173,62 @@ describe("the whole tab", () => {
     }
     const { body } = await server.answer("GET", DATA_ROUTES.sheet(bot.id, threadA), personA);
     expect((body as Any).sheet.cards.map((card: Any) => card.title)).toContain("Sheet of A");
+  });
+});
+
+describe("files", () => {
+  const data = () => dirname(server.dumpPath);
+  const write = (folder: string, name: string) => { mkdirSync(folder, { recursive: true }); const path = join(folder, name); writeFileSync(path, "id\n1\n"); return path; };
+  const refused = async (answered: Promise<Any>, code: string) => { const got = await answered; expect([got.isError, got.structuredContent?.code], JSON.stringify(got).slice(0, 300)).toEqual([true, code]); };
+  const ownFolder = (threadId: string) => join(data(), "task-workspaces", bot.id, threadId);
+
+  it("load from the conversation's own folder, and from no other conversation's, the bot's common one or another layer's", async () => {
+    await works(toolA("data_load", { source: write(ownFolder(threadA), "mine.csv"), name: "mine" }));
+    await works(toolA("data_load", { source: "mine.csv", name: "mine_relative" }));
+    await refused(toolB("data_load", { source: join(ownFolder(threadA), "mine.csv"), name: "stolen" }), "source_not_found");
+    const common = write(join(data(), "workspaces", bot.id), "common.csv");
+    for (const tool of [toolA, toolB, toolRoom]) await refused(tool("data_load", { source: common, name: "common" }), "source_not_found");
+    const roomLayer = join(data(), "bots", `${bot.id}--room-${room.id}`);
+    expect(existsSync(roomLayer)).toBe(true);
+    await refused(toolA("data_load", { source: roomLayer, kind: "folder", name: "database" }), "source_not_found");
+  });
+
+  it("are exported to the conversation's own folder, by the bot and in the tab, and nowhere else", async () => {
+    const made = await works(toolA("data_export", { sql: "SELECT v FROM of_a", format: "csv" }));
+    expect(dirname(made.structuredContent.path)).toBe(ownFolder(threadA));
+    const tab = await server.answer("POST", DATA_ROUTES.export(bot.id, threadA2), personA, {}, { table: "of_a", format: "csv" });
+    expect(dirname((tab.body as Any).path)).toBe(ownFolder(threadA2));
+    mkdirSync(join(data(), "Downloads"), { recursive: true });
+    for (const folder of [join(data(), "Downloads"), join(data(), "workspaces", bot.id), ownFolder(threadB)]) {
+      await refused(toolA("data_export", { sql: "SELECT 1", format: "csv", path: join(folder, "out.csv") }), "invalid_input");
+      expect(existsSync(join(folder, "out.csv"))).toBe(false);
+    }
+  });
+
+  it("of a room are exported to the room's folder, load back from it and can be attached there", async () => {
+    const made = (await works(toolRoom("data_export", { sql: "SELECT v FROM of_room", format: "csv" }))).structuredContent.path as string;
+    expect(dirname(made)).toBe(join(data(), "workspaces", `${bot.id}--room-${room.id}`));
+    await works(toolRoom("data_load", { source: made, name: "again" }));
+    await refused(toolA("data_load", { source: made, name: "stolen" }), "source_not_found");
+    const attach = async (cookie: string, threadId: string) => {
+      const { body } = await server.answer("POST", "/api/testing/internal-capability", cookie, { "x-dmzbot-test-capability": KEY }, { botId: bot.id, threadId });
+      return server.answer("POST", "/api/internal/attach-file", undefined, { authorization: `Bearer ${(body as Any).token}` }, { path: made });
+    };
+    const sent = await attach(server.ownerCookie(), room.threadId);
+    expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
+    expect((await attach(personA, threadA)).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("in a configured folder load from it, and are exported to the person's own", async () => {
+    const project = join(data(), "project");
+    write(project, "shared.csv");
+    const made = await server.answer("POST", `/api/bots/${bot.id}/tasks`, server.ownerCookie(), {}, { title: "In a project", cwd: project });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const tool = await turnOf(server.ownerCookie(), (made.body as Any).task.threadId);
+    await works(tool("data_load", { source: "shared.csv", name: "shared" }));
+    const path = (await works(tool("data_export", { table: "shared", format: "csv" }))).structuredContent.path as string;
+    expect(dirname(path).startsWith(join(data(), "workspaces", `${bot.id}--member-`))).toBe(true);
+    await refused(tool("data_export", { table: "shared", format: "csv", path: join(project, "out.csv") }), "invalid_input");
   });
 });
 

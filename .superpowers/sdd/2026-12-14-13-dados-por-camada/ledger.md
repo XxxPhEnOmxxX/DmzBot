@@ -30,6 +30,7 @@ Nenhuma tarefa deixou de valer.
 | 4 | `bot-page-rpc.test.ts` (a página de uma conversa lia a tabela de outra), `data-prompt.test.ts` (guia enviado na conversa de outra pessoa; textos sem dizer de quem são as tabelas). O caso e2e do prompt foi escrito com o código pronto; a Tarefa 8 confere que ele falha na `main` anterior |
 | 5 | servidor: `routes.test.ts` (sem conversa não era recusado) e `layer.test.ts` (listar as tabelas de uma camada vazia criava o banco); cliente: `data-sheets.test.ts`, `DataResultChip.test.ts`, `ChatView.data-result.test.ts`, `DataGrid.test.ts` e `DataPanel.test.ts` (31 casos). O caso da aba em `per-layer.e2e.test.ts` foi escrito antes do código, mas só rodou depois; a Tarefa 8 confere que ele falha na `main` anterior |
 | 6 | `per-layer.e2e.test.ts` (403 por falta de `bots.manage` na própria conversa) |
+| 7 | `folders.test.ts` (módulo ausente) e `per-layer.e2e.test.ts` (4 casos: o arquivo da própria conversa era recusado, e o export caía em Downloads ou na pasta comum) |
 
 ## Decisões de execução
 
@@ -38,3 +39,7 @@ Nenhuma tarefa deixou de valer.
 - **Textos:** instruções de 1.885 para 1.883 bytes e guia de 910 para 908, já dizendo de quem são as tabelas. O texto do `data_export` muda na Tarefa 7.
 - **Aba vazia (Tarefa 5):** abrir a aba de uma camada sem dados criava o banco, e o guia passava a ser enviado nela. `listTables` responde vazio, sem abrir nada, quando a camada não tem banco (critério 8). Os dois testes da 22-03 que usavam essa lista só para abrir o banco passaram a abri-lo com `SELECT 1`.
 - **Nível de acesso ao bot:** sem mudança. Quem só pode ver o bot lê a folha e as linhas; executar, editar e exportar pedem o nível “conversar” (`levelNeeded`).
+- **Pasta da camada (Tarefa 7):** é `workspaces/<camada>`, que o turno já recebe, e não `bots/<camada>`, onde fica o banco. Nela cai o export de conversa em pasta configurada e o de sala, porque a sala trabalha na pasta comum do bot.
+- **Carga pela pasta da camada:** vale nesses mesmos casos. Sem ela, um bot em sala não teria pasta de onde carregar o que ele próprio grava, nem o que exportou.
+- **`attach_file`:** passa a aceitar também a pasta de export da própria conversa. O plano dizia que ele não mudaria; sem isso, o arquivo exportado em sala não poderia ser entregue no chat. As outras pastas dele não mudam.
+- **Caminho no resultado do export:** nos casos acima ele contém o id da camada, que leva a chave da própria pessoa ou da sala. Só quem está na conversa o recebe.

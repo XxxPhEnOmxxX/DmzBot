@@ -1,6 +1,6 @@
-// Security: which local files data_load may take. The same places a bot may attach a file from: the conversation's own
-// folder and the bot's workspace, the conversation's inbox, and its attachments by their exact path. The server reads
-// with its own rights and a bot's tables are shared by everyone who uses the bot, so nothing else on disk is a source.
+// Security: which local files data_load may take. The conversation's folders (folders.ts), its inbox, and its attachments by
+// their exact path. The server reads with its own rights and the bot's common folder holds what other conversations
+// left there, so nothing else on disk is a source.
 import type { FileHandle } from "node:fs/promises";
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, sep } from "node:path";
@@ -36,10 +36,10 @@ const within = (child: string, root: string) => {
 };
 
 /** One answer for a file that is missing outside and one that exists there, so a load never tells which. */
-const outOfReach = (path: string) => new DataFailure({
+const outOfReach = (path: string, folder?: string) => new DataFailure({
   code: "source_not_found",
   message: `${path} is not among this conversation's files.`,
-  hint: "data_load takes files in this conversation's folder or the bot's workspace, files attached here, and URLs. Save or copy the file there first.",
+  hint: `data_load takes files in this conversation's folder, files attached here, and URLs. ${folder ? `Save or copy the file into ${folder} first.` : "Attach the file here first."}`,
 });
 const secret = () => new DataFailure({ code: "invalid_input", message: SECRET_FILE_REFUSAL });
 
@@ -54,14 +54,14 @@ export async function resolveLocalSource(files: DataFiles | undefined, path: str
   if (!files) throw outOfReach(path);
   const roots = (await Promise.all(files.roots().map((root) => realpath(root).catch(() => null)))).filter((root): root is string => root !== null);
   const inside = (real: string) => {
-    if (!roots.some((root) => within(real, root))) throw outOfReach(path);
+    if (!roots.some((root) => within(real, root))) throw outOfReach(path, files?.roots().at(-1));
     if (inSecretFolder(real)) throw secret();
   };
   /** For a path that is not there: the folder it would be in, through any link, decides whether to say so. */
   const absent = async (from: string, message: string) => {
     let folder = from, place: string | null = null;
     while (!(place = await realpath(folder).catch(() => null)) && dirname(folder) !== folder) folder = dirname(folder);
-    return place && roots.some((root) => within(place, root)) ? new DataFailure({ code: "source_not_found", message }) : outOfReach(path);
+    return place && roots.some((root) => within(place, root)) ? new DataFailure({ code: "source_not_found", message }) : outOfReach(path, files?.roots().at(-1));
   };
   const real = await realpath(path).catch(() => null);
   if (real && (await stat(real)).isDirectory()) {
@@ -78,6 +78,6 @@ export async function resolveLocalSource(files: DataFiles | undefined, path: str
     return { kind: "file", file: await files.open(path) };
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code === "secret_file") throw secret();
-    throw real ? outOfReach(path) : await absent(dirname(path), `${path} does not exist.`);
+    throw real ? outOfReach(path, files?.roots().at(-1)) : await absent(dirname(path), `${path} does not exist.`);
   }
 }

@@ -96,7 +96,7 @@ export const DATA_TOOLS = [
   ),
   tool(
     "data_show",
-    "Put a table or chart in Data; in this chat a chart is drawn in full and a table gets an Open in Data link. Give sql (a SELECT) or table (a loaded table). To update an existing result, read it with data_describe then pass its id and new sql; omitted kind and chart settings stay unchanged. For a new result, kind is required; kind \"chart\" also needs chart (the small spec) or vegaLite (a data-free spec). Set kind explicitly to switch between table and chart. For daily/weekly line totals pass agg and/or timeUnit; a line with only y draws the raw series. Aggregate or filter in SQL first: a chart may draw at most 10,000 marks.",
+    "Put a table or chart in Data; here a chart is drawn in full and a table gets a compact card. Give sql (a SELECT) or table (a loaded table). To update an existing result, read it with data_describe then pass its id and new sql; omitted kind and chart settings stay unchanged. For a new result, kind is required; kind \"chart\" also needs chart (the small spec) or vegaLite (a data-free spec). Set kind explicitly to switch between table and chart. For daily/weekly line totals pass agg and/or timeUnit; a line with only y draws the raw series. Aggregate or filter in SQL first: a chart may draw at most 10,000 marks.",
     {
       id: { type: "string", pattern: "^c_[0-9]+$" },
       title: { type: "string", maxLength: 200 },
@@ -110,7 +110,7 @@ export const DATA_TOOLS = [
   ),
   tool(
     "data_export",
-    "Write a card (id), a loaded table or a SELECT to a file: csv, parquet or xlsx for data; png or svg for a chart card. The path must be inside the bot's working folder or the person's Downloads; default: Downloads.",
+    "Write a card (id), a loaded table or a SELECT to a file: csv, parquet or xlsx for data; png or svg for a chart card. It goes to this conversation's folder; `path` may name a file or folder inside it.",
     {
       id: { type: "string", pattern: "^c_[0-9]+$" },
       table: { type: "string", minLength: 1, maxLength: 300 },

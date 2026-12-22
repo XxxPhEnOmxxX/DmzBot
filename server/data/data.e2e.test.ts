@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
@@ -44,10 +44,9 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     const regions = ["north", "south", "west"];
     const lines = ["region,amount,day"];
     for (let i = 0; i < 300; i++) lines.push(`${regions[i % 3]},${(i % 17) + 1},2026-10-${String((i % 10) + 1).padStart(2, "0")}`);
-    const workspace = (id: string) => { const dir = join(dataDir, "workspaces", id); mkdirSync(dir, { recursive: true }); return dir; };
-    const csv = join(workspace(bot.id), "sales.csv");
+    const workspace = (id: string, thread: string) => { const dir = join(dataDir, "task-workspaces", id, thread); mkdirSync(dir, { recursive: true }); return dir; };
+    const csv = join(workspace(bot.id, threadId), "sales.csv");
     writeFileSync(csv, lines.join("\n") + "\n");
-    mkdirSync(join(dataDir, "Downloads"), { recursive: true });
 
     const mint = () => api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId, kind: "data" }, 201, { "x-dmzbot-test-capability": CAPABILITY_KEY });
     let minted = await mint();
@@ -167,7 +166,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     expect(afterRun.cards[2]).toMatchObject({ title: "Count", by: "person", status: "ready", rowCount: 1 });
 
     const exported = await api("POST", DATA_ROUTES.export(bot.id, threadId), { cardId: tableCard.data.id, format: "csv" });
-    expect(exported.path.startsWith(join(dataDir, "Downloads"))).toBe(true);
+    expect(dirname(exported.path)).toBe(workspace(bot.id, threadId));
     expect(existsSync(exported.path)).toBe(true);
     expect(readFileSync(exported.path, "utf8").split("\n")[0]).toBe("region,total");
 
@@ -187,9 +186,9 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
       // A second instance proves cached extensions load again, without relying on the exporter's LOAD.
       const { bot: reader } = await runControlDmz(["new-bot", "--name", "Workbook reader"], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
       const readerToken = await api("POST", "/api/testing/internal-capability", { botId: reader.id, threadId: reader.activeTaskId, kind: "data" }, 201, { "x-dmzbot-test-capability": CAPABILITY_KEY });
-      // The export landed in the server's Downloads, which no bot loads from.
+      // The export landed in the folder of the conversation that made it, which no other one loads from.
       expect((await call("data_load", { source: workbook.data.path, name: "workbook_sales" }, readerToken.token)).data).toMatchObject({ code: "source_not_found" });
-      const handed = join(workspace(reader.id), "sales.xlsx");
+      const handed = join(workspace(reader.id, reader.activeTaskId), "sales.xlsx");
       copyFileSync(workbook.data.path, handed);
       const reloaded = await call("data_load", { source: handed, name: "workbook_sales" }, readerToken.token);
       expect(reloaded.isError, reloaded.text).toBe(false);

@@ -96,7 +96,7 @@ import { DATA_INTERNAL_MCP_PATH, dataRpc, dataToolsList, isDataToolsList } from 
 import { removeRetiredAppFiles } from "./retired-apps.ts"; import { createEmailRoutes } from "./routes/email.ts"; import { createPersonEmail } from "./email/people.ts"; import { cardMailbox } from "./email/cards.ts"; import { createEmailHost, EMAIL_INTERNAL_MCP_PATH } from "./email/host.ts"; import { createEmailService } from "./email/service.ts"; import { createPostizRoutes } from "./routes/postiz.ts"; import { createPostiz } from "./postiz/service.ts"; import { createInternalAddressHost } from "./host/internal-addresses.ts";
 import { createCloudRoutineAuthors } from "./cloud-lending.ts";
 import { dataFiles } from "./data/files.ts"; import { createDataRoutes } from "./data/routes.ts";
-import { DataSheetRegistry } from "./data/sheet.ts"; import { createDataLayer } from "./data/layer.ts";
+import { DataSheetRegistry } from "./data/sheet.ts"; import { createDataLayer } from "./data/layer.ts"; import { dataFolders } from "./data/folders.ts";
 import { DataFailure } from "./data/types.ts";
 import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./team-computers.ts";
 import { isEffortLevel, offeredEffortLevels, type CardAnswerer, type SignedInSessionResponse, type ResolvedSender, type ServerFrame, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
@@ -1946,9 +1946,8 @@ const dataLayers = createDataLayer({ audienceOf: teamHost.audienceOf, nobody: CL
     await (await dataEngine.forBot(layerId)).dropResult(name);
   },
 });
-function dataExportRoots(bot: { id: string; cwd?: string }): string[] {
-  const downloads = join(homedir(), "Downloads");
-  return [...(existsSync(downloads) ? [downloads] : []), ...(bot.cwd ? [bot.cwd] : []), workspaceDir(bot.id)];
+function dataFoldersOf(botId: string, threadId: string) {
+  return dataFolders({ work: messageFileRootsForThread(botId, threadId)[0], own: join(TASK_WORKSPACES_DIR, botId, threadId), common: workspaceDir(botId), layer: workspaceDir(dataLayers.of(botId, threadId).id), room: !store.botByThread(threadId) });
 }
 let dataUnavailableLogged = false; const dataPrompt = dataPrompts({ hasData: (botId, threadId) => layerHasData(dataLayers.of(botId, threadId).id) });
 function dataIntegration(botId: string, turn: { threadId: string; generation: string }) {
@@ -9402,7 +9401,7 @@ function messageFileRootsForThread(senderId: string, threadId: string): string[]
 /** A bot's own file, for attach_file, coordinate_bots' files and email attachments alike (readBotFile). The attachment store is no source: only the
  * bot's own files are (its conversation's inbox of received files among them), or one saved outside them this turn, never from the data dir. */
 function turnFile(capability: InternalCapability, botId: string, path: string) {
-  return { path, roots: messageFileRootsForThread(botId, capability.threadId).filter((root) => root !== ATTACHMENTS_DIR), inbox: inboxRead(botId, capability.threadId), attached: () => conversationAttachments(store.messagesFor(capability.threadId)),
+  return { path, roots: [...new Set([...messageFileRootsForThread(botId, capability.threadId).filter((root) => root !== ATTACHMENTS_DIR), dataFoldersOf(botId, capability.threadId).exportTo])], inbox: inboxRead(botId, capability.threadId), attached: () => conversationAttachments(store.messagesFor(capability.threadId)),
     ...(capability.deliversSavedFiles && capability.turnStartedAt !== undefined ? { savedThisTurn: { since: capability.turnStartedAt, refuse: [DATA_DIR] } } : {}) };
 }
 function saveTurnFile(capability: InternalCapability, botId: string, path: string, name: string | undefined, byContent: boolean, outsideReach?: { grant: () => boolean; opened: () => void }) { return saveBotAttachment({ ...turnFile(capability, botId, path), name, byContent, ...(capability.deliversSavedFiles && outsideReach?.grant() ? { anyReadable: [DATA_DIR, ...(process.env.DMZ_USER_DATA ? [process.env.DMZ_USER_DATA] : [])], onOutsideRead: outsideReach.opened } : {}) }); }
@@ -10561,7 +10560,7 @@ ROUTES.push(createDataRoutes({
   engine: dataEngine,
   sheets: dataSheets,
   compileChart, validateVegaLite, renderer: chartRenderer,
-  exportRoots: dataExportRoots,
+  exportRoots: (botId, threadId) => [dataFoldersOf(botId, threadId).exportTo],
 }));
 ROUTES.push(threadPages.routes);
 ROUTES.push(createLiveRoutes({
@@ -11009,7 +11008,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (unavailable !== null) return json(res, 503, { error: `Data tools are unavailable: ${unavailable}` });
         const abort = new AbortController();
         res.once("close", () => { if (!res.writableEnded) abort.abort(); });
-        let database; const dataLayer = dataLayers.of(internalSender.id, internalCapability.threadId);
+        let database; const dataLayer = dataLayers.of(internalSender.id, internalCapability.threadId), folders = dataFoldersOf(internalSender.id, internalCapability.threadId);
         try {
           database = await dataEngine.forBot(dataLayer.id);
         } catch (error) {
@@ -11018,9 +11017,9 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         }
         requireActiveInternalCapability();
         return json(res, 200, { result: await dataRpc(body, {
-          database, sheet: dataSheets.for(internalSender.id, dataLayer), cwd: messageFileRootsForThread(internalSender.id, internalCapability.threadId)[0], files: dataFiles(turnFile(internalCapability, internalSender.id, "")),
+          database, sheet: dataSheets.for(internalSender.id, dataLayer), cwd: folders.cwd, files: dataFiles({ ...turnFile(internalCapability, internalSender.id, ""), roots: folders.load }),
           compileChart, validateVegaLite, renderer: chartRenderer,
-          exportRoots: () => dataExportRoots(internalSender),
+          exportRoots: () => [folders.exportTo],
           signal: abort.signal, assertActive: requireActiveInternalCapability,
           onShow: (card) => {
             store.appendMessage(internalCapability.threadId, {

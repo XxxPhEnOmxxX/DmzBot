@@ -12,7 +12,7 @@ import { cancelCardRun, exportData, renderCard, resultRelation, showCard, toData
 import { DataFailure, type ChartCompiler, type ChartRenderer, type DataEngine, type VegaLiteValidator } from "./types.ts";
 
 export interface DataRouteDeps {
-  bot(id: string): { id: string; cwd?: string } | null | undefined;
+  bot(id: string): { id: string } | null | undefined;
   engine: Pick<DataEngine, "unavailable" | "forBot">;
   sheets: Pick<DataSheetRegistry, "for">;
   /** The layer of a conversation the caller may see and the bot is in; null for every other, whatever the reason. */
@@ -20,7 +20,7 @@ export interface DataRouteDeps {
   compileChart: ChartCompiler;
   validateVegaLite: VegaLiteValidator;
   renderer: ChartRenderer;
-  exportRoots(bot: { id: string; cwd?: string }): string[];
+  exportRoots(botId: string, threadId: string): string[];
 }
 
 const ROUTE = /^\/api\/bots\/([\w-]+)\/data(?:\/(.+))?$/;
@@ -122,7 +122,7 @@ export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
     const sheet = deps.sheets.for(bot.id, layer);
     const context: DataContext = {
       database, sheet, compileChart: deps.compileChart, validateVegaLite: deps.validateVegaLite, renderer: deps.renderer,
-      exportRoots: () => deps.exportRoots(bot), signal: abort.signal, connection: "panel", by: "person",
+      exportRoots: () => deps.exportRoots(bot.id, threadId), signal: abort.signal, connection: "panel", by: "person",
     };
     try {
       if (rest === "" && method === "GET") {

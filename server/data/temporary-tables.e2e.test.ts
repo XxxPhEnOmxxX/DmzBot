@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../../scripts/control-dmz.ts";
@@ -69,8 +68,7 @@ it("materializes a temporary source into a card that the panel can page", async 
 
 it("exports a temporary table's actual rows", async () => {
   const h = await temporary();
-  const path = join(fixture.info.dataDir, "workspaces", h.botId, "totals.csv");
-  const result = await h.call("data_export", { table: "totals", format: "csv", path });
+  const result = await h.call("data_export", { table: "totals", format: "csv", path: "totals.csv" });
   expect(result.isError, JSON.stringify(result)).not.toBe(true);
   expect(result.structuredContent.rowCount).toBe(2);
   const [header, ...rows] = readFileSync(result.structuredContent.path, "utf8").trim().split(/\r?\n/);

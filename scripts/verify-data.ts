@@ -76,9 +76,8 @@ try {
   };
   assert.deepEqual((await mcp("tools/list")).tools.map((tool: { name: string }) => tool.name), [...DATA_TOOL_NAMES]);
 
-  const workspace = join(dataDir, "workspaces", bot.id);
+  const workspace = join(dataDir, "task-workspaces", bot.id, bot.activeTaskId);
   mkdirSync(workspace, { recursive: true });
-  mkdirSync(join(dataDir, "Downloads"), { recursive: true });
   const csv = join(workspace, "orders.csv");
   const regions = ["India", "Europe", "North America", "東京"];
   const rows = ["order_id,ordered_at,region,product,quantity,revenue,channel,note"];
@@ -112,7 +111,7 @@ try {
   const sorted = await api("POST", DATA_ROUTES.page(bot.id, bot.activeTaskId), { cardId: latest.id, offset: 0, limit: 10, sort: { column: "order_id", direction: "desc" } });
   assert.equal(String(sorted.rows[0][0]), "100000");
   const exported = await api("POST", DATA_ROUTES.export(bot.id, bot.activeTaskId), { cardId: regional.id, format: "csv" });
-  assert.equal(dirname(exported.path), join(dataDir, "Downloads"));
+  assert.equal(dirname(exported.path), workspace);
   assert.match(readFileSync(exported.path, "utf8"), /India/);
 
   // Materialized card tables and source metadata must survive server restart.

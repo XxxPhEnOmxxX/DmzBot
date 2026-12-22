@@ -9,7 +9,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 const KEY = "sql-file-access";
 type Any = Record<string, any>;
 let server: IdentityServer;
-let data: string, bot: Any, manager: string, threadA: string, threadManager: string, attachedByA: string;
+let data: string, bot: Any, manager: string, threadA: string, threadB: string, threadManager: string, attachedByA: string;
 type Tool = (name: string, args: Any) => Promise<Any>;
 let personA: string, toolB: Tool;
 
@@ -36,7 +36,7 @@ beforeAll(async () => {
   manager = server.cookieFor(["bots.manage"]);
   bot = ((await server.answer("POST", "/api/bots", server.ownerCookie(), {}, { name: "Helper", visibility: "everyone" })).body as Any).bot;
   threadA = await open(personA, "Conversa A");
-  const threadB = await open(personB, "Conversa B");
+  threadB = await open(personB, "Conversa B");
   threadManager = await open(manager, "Conversa de quem gerencia bots");
   mkdirSync(join(data, "attachments"), { recursive: true });
   attachedByA = join(data, "attachments", `${randomUUID()}.csv`);
@@ -72,7 +72,7 @@ describe("SQL and loads stay inside the bot and the conversation", () => {
     expect(got.structuredContent.code).toMatch(/^source_(not_found|unsupported)$/);
   });
 
-  it("data_load still takes the conversation's own attachment and the bot's workspace", async () => {
+  it("data_load still takes the conversation's own attachment and its own folder's files", async () => {
     // A turn that ends takes the conversation's capabilities with it: mint only after the fake engine has answered.
     await expect.poll(async () => {
       const { body } = await server.answer("GET", `/api/threads/${threadA}/messages`, personA);
@@ -82,7 +82,7 @@ describe("SQL and loads stay inside the bot and the conversation", () => {
     const toolA = await turnOf(personA, threadA);
     const attached = await toolA("data_load", { source: attachedByA, name: "own_attachment" });
     expect(attached.isError, JSON.stringify(attached)).not.toBe(true);
-    const workspace = join(data, "workspaces", bot.id);
+    const workspace = join(data, "task-workspaces", bot.id, threadB);
     mkdirSync(workspace, { recursive: true });
     writeFileSync(join(workspace, "own.csv"), "id\n1\n");
     const own = await toolB("data_load", { source: join(workspace, "own.csv"), name: "own_file" });

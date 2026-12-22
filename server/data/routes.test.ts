@@ -40,7 +40,7 @@ async function serve(overrides: Partial<DataRouteDeps> = {}) {
     compileChart: (spec, _columns, from) => ({ sql: `SELECT ${spec.x} AS x, count(*) AS y FROM ${from} GROUP BY ALL`, vegaLite: { mark: spec.type }, reduction: { method: "group" } }),
     validateVegaLite: async (spec) => spec as Record<string, unknown>,
     renderer: { svg: async (_s, rows) => `<svg>${rows.length}</svg>`, png: async (_s, rows, _c, options) => Buffer.from(`png ${rows.length} ${options.theme} ${options.width ?? "-"} ${options.scale ?? "-"}`) },
-    exportRoots: (bot) => [bot.cwd ?? dir],
+    exportRoots: (_botId, threadId) => [join(dir, "work", threadId)],
     ...overrides,
   })];
   const server = createServer(async (req, res) => {
@@ -295,12 +295,12 @@ describe("the Data routes", () => {
     expect((await call("GET", "/api/bots/bot-1/data/tables/orders/histogram")).status).toBe(400);
   });
 
-  it("exports under the bot's working folder and renders a chart card's image", async () => {
+  it("exports to the conversation's folder and renders a chart card's image", async () => {
     const { call, dir } = await serve();
     await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT id FROM orders", title: "Ids" });
     const exported = await call("POST", "/api/bots/bot-1/data/export", { cardId: "c_1", format: "csv" });
     expect(exported.status).toBe(200);
-    expect(exported.body.path).toBe(join(dir, "work", "ids.csv"));
+    expect(exported.body.path).toBe(join(dir, "work", "thread-a", "ids.csv"));
     expect(existsSync(exported.body.path)).toBe(true);
     expect((await call("POST", "/api/bots/bot-1/data/export", { cardId: "c_1", format: "csv", path: "/tmp/x.csv" })).status).toBe(400);
     const notChart = await call("GET", "/api/bots/bot-1/data/cards/c_1/image");
