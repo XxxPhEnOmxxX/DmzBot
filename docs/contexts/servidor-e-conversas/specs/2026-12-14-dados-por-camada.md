@@ -1,6 +1,6 @@
 # Spec — Tabelas de dados por pessoa e por sala (2026-12-14-13)
 
-Reescrita em 2026-12-22. Decisões: [grilling](../../../../.superpowers/sdd/2026-12-14-13-dados-por-camada/grilling.md) (Q126 a Q139, revistas por Q476 e Q479 a Q484) e [registro da mudança](../../../changes/registro/2026-12-14-13.md). Regra de base: [ADR 0011](../../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md).
+Reescrita e aprovada em 2026-12-22 (Q485). Decisões: [grilling](../../../../.superpowers/sdd/2026-12-14-13-dados-por-camada/grilling.md) (Q126 a Q139, revistas por Q476 e Q479 a Q485) e [registro da mudança](../../../changes/registro/2026-12-14-13.md). Regra de base: [ADR 0011](../../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md).
 
 ## Objetivo e experiência
 
@@ -21,7 +21,7 @@ Reescrita em 2026-12-22. Decisões: [grilling](../../../../.superpowers/sdd/2026
 - A conversa em todas as rotas da aba Dados; a camada na folha e na atualização (Q127).
 - Turno, prompt e páginas pela conversa (Q131).
 - Rotas da aba liberadas a quem vê a conversa (Q139).
-- Export e carga nas pastas da conversa (Q138 revista).
+- Export e carga nas pastas da conversa (Q138, revista pela Q485).
 - Botão “Abrir em Dados” oculto nos resultados de sala (Q482).
 
 **Fora**
@@ -60,7 +60,7 @@ O `scope` próprio dos dois últimos casos evita que, no cliente, a folha de uma
 
 **Atualizações.** `broadcast` ganha a opção `audience`, ao lado de `person` e `permission`, guardada também na repetição do stream. Cada stream recebe a folha só se a pessoa lê o bot e está na audiência, pela regra que `VisibleSet` (`server/bot-visibility.ts`) já aplica às conversas. A audiência não sai no quadro.
 
-**Pastas.** A conversa trabalha na pasta própria dela, não na da camada, como o plano de 14/12 supunha.
+**Pastas** (Q485, no lugar da Q138). A conversa trabalha na pasta própria dela, não na da camada, como o plano de 14/12 supunha.
 - **Carga:** a pasta em que a conversa trabalha, a caixa de entrada dela e os anexos dela, pelo caminho exato. Sai a pasta comum do bot. Quando a conversa trabalha numa pasta configurada pelo administrador, essa pasta vale para a carga: o bot já a lê naquela conversa.
 - **Export:** a pasta da conversa; se ela trabalha numa pasta configurada, comum a várias conversas, a da camada. Saem `~/Downloads`, a pasta configurada e a pasta comum do bot.
 

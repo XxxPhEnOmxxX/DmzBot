@@ -70,5 +70,6 @@ A Q476 pôs a mudança à frente das outras do modo servidor, e o plano foi revi
 | Q482 | O resultado de uma sala abre na camada da sala, sem sair dela (2026-12-22-07); até lá, o botão fica oculto na sala. |
 | Q483 | O export da aba baixa pelo navegador (2026-12-22-07); o pedido ao bot fica na pasta da conversa. |
 | Q484 | Os dados de quem é desativado ficam fechados; a camada só sai com a sala ou com o bot (2026-12-22-08). Refaz a Q129. |
+| Q485 | Spec e plano aprovados, com o desvio da Q138: a carga usa a pasta de trabalho da conversa, a caixa de entrada e os anexos dela; a pasta configurada pelo administrador só carrega; a pasta comum do bot e Downloads saem. |
 
-Confirmação de Q480 a Q484, em 2026-12-22: “Prossiga com as recomendações”. A spec e o plano reescritos esperam aprovação própria.
+Confirmação de Q480 a Q484, em 2026-12-22: “Prossiga com as recomendações”. Confirmação da Q485, na mesma data: “Aprovo”.

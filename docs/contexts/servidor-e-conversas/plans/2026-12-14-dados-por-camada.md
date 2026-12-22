@@ -8,7 +8,9 @@
 
 **Stack:** a do projeto. Nenhuma dependência nova.
 
-**Quando:** depois do merge da 2026-12-22-03. A Tarefa 0 confere.
+**Aprovação:** Q485, em 2026-12-22, com o desvio da Q138 nas pastas de carga e de export.
+
+**Quando:** depois do merge da 2026-12-22-03, com o aviso do orquestrador. A Tarefa 0 confere.
 
 ## Restrições globais
 
@@ -26,7 +28,7 @@
 2. **Chaves:** `DataEngine.forBot` e `DataSheetRegistry.for` recebem o id da camada. A folha recebe também `botId` e `scope`, para que `sheet.botId` continue sendo o do bot.
 3. **Entrega:** `broadcast(payload, { audience })`; o `ReplayFrame` guarda `audience`; `streamJson` pergunta a um método novo de `VisibleSet`, `seesAudience(botId, audience)`, extraído de `audienceShows` sem mudar a regra das conversas.
 4. **Rota:** `DataRouteDeps` ganha `conversation(auth, botId, threadId)`, que devolve a camada ou `null`; `null` é sempre o mesmo 404.
-5. **Pastas:** `server/data/folders.ts` devolve as pastas de carga e de export de uma conversa. A carga usa o que a 2026-12-22-03 criou em `server/data/files.ts`, sem a pasta comum do bot.
+5. **Pastas** (Q485): `server/data/folders.ts` devolve as pastas de carga e de export de uma conversa. A carga usa o que a 2026-12-22-03 criou em `server/data/files.ts`, sem a pasta comum do bot.
 
 ## Tarefas
 
