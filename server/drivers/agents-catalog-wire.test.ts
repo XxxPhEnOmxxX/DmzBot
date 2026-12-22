@@ -91,40 +91,40 @@ const FULL = "skills+shared+voice+x+team+images+hosting+video";
 
 /** Bytes when the budget was last set; a profile may move at most 2% either way (lower it to lock in a win). */
 const BUDGET_BASELINE: Record<string, number> = {
-  "default": 63609,
-  "voice": 64837,
-  "shared": 63609,
-  "shared+voice": 64837,
-  "skills": 68236,
-  "skills+voice": 69464,
-  "skills+shared": 68236,
-  "skills+shared+voice": 69464,
-  "non-chief": 55075,
-  "voice+non-chief": 56303,
-  "shared+non-chief": 55075,
-  "shared+voice+non-chief": 56303,
-  "skills+non-chief": 59314,
-  "skills+voice+non-chief": 60542,
-  "skills+shared+non-chief": 59314,
-  "skills+shared+voice+non-chief": 60542,
-  "default+legacy-switches": 63609,
-  "default+dmzbot": 64260,
-  "skills+shared+voice+dmzbot": 70115,
-  "skills+shared+voice+x": 73303,
-  "skills+shared+voice+x+team": 73303,
-  "default+no-computer-pick": 62472,
-  "default+room": 57865,
-  "non-chief+room": 49331,
-  "skills+shared+voice+x+team+images": 75621,
-  "default+images": 65927,
-  "skills+shared+voice+x+team+images+hosting": 77545,
-  "default+hosting": 65533,
-  "default+tools-off": 59091,
-  "skills+shared+voice+x+team+board": 77585,
-  "default+room+board": 60876,
-  "skills+teammates-off": 67848,
-  "skills+shared+voice+x+team+images+hosting+video": 79470,
-  "default+video": 65534,
+  "default": 63732,
+  "voice": 64960,
+  "shared": 63732,
+  "shared+voice": 64960,
+  "skills": 68359,
+  "skills+voice": 69587,
+  "skills+shared": 68359,
+  "skills+shared+voice": 69587,
+  "non-chief": 55198,
+  "voice+non-chief": 56426,
+  "shared+non-chief": 55198,
+  "shared+voice+non-chief": 56426,
+  "skills+non-chief": 59437,
+  "skills+voice+non-chief": 60665,
+  "skills+shared+non-chief": 59437,
+  "skills+shared+voice+non-chief": 60665,
+  "default+legacy-switches": 63732,
+  "default+dmzbot": 64383,
+  "skills+shared+voice+dmzbot": 70238,
+  "skills+shared+voice+x": 73426,
+  "skills+shared+voice+x+team": 73426,
+  "default+no-computer-pick": 62595,
+  "default+room": 57988,
+  "non-chief+room": 49454,
+  "skills+shared+voice+x+team+images": 75744,
+  "default+images": 66050,
+  "skills+shared+voice+x+team+images+hosting": 77668,
+  "default+hosting": 65656,
+  "default+tools-off": 59214,
+  "skills+shared+voice+x+team+board": 77708,
+  "default+room+board": 60999,
+  "skills+teammates-off": 67971,
+  "skills+shared+voice+x+team+images+hosting+video": 79593,
+  "default+video": 65657,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';
@@ -241,7 +241,7 @@ describe("agents proxy tools/list golden", () => {
       for (const alias of ["delegate_bot", "ask_bot", "send_to_bot", "check_delegation", "wait_delegation"]) expect(tools.has(alias), `${name}: ${alias}`).toBe(false);
       expect(JSON.stringify([...tools.values()])).not.toMatch(/Deprecated alias|works for this release/);
       const coordinate = tools.get("coordinate_bots")!.inputSchema.properties;
-      expect(Object.keys(coordinate)).toEqual(["group_id", "bot_ids", "message", "reason", "rework", "thread", "title", "in_my_folder", "reply", "consult", "done_when", "answers", "files"]);
+      expect(Object.keys(coordinate)).toEqual(["group_id", "bot_ids", "message", "reason", "rework", "thread", "title", "in_my_folder", "reply", "consult", "model_tier", "done_when", "answers", "files"]);
       expect(coordinate.thread).toMatchObject({ type: "string", description: expect.stringContaining("threadId") });
       expect(coordinate.thread!.enum).toBeUndefined();
       expect(coordinate.reply!.enum).toEqual(["resume", "none"]);

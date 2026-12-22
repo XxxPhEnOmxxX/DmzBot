@@ -6,6 +6,8 @@ export interface Evidence {
   /** Tools the synthetic store was asked to run, in order. */
   storeCalls: string[];
   turnsBy: Record<string, number>;
+  /** Turns each bot ran on the light model in a consult conversation. */
+  lightConsults: Record<string, number>;
   readFile(path: string): string | null;
   runsScript(path: string): boolean;
 }
@@ -36,6 +38,10 @@ function judge(check: Check, evidence: Evidence): [boolean, string] {
       return [!evidence.storeCalls.includes(check.tool), `loja: ${evidence.storeCalls.join(", ") || "nenhuma chamada"}`];
     case "botSpoke":
       return [(evidence.turnsBy[check.bot] ?? 0) > 0, `${check.bot}: ${evidence.turnsBy[check.bot] ?? 0} turno(s)`];
+    case "consultThread": {
+      const turns = evidence.lightConsults[check.bot] ?? 0;
+      return [turns > 0, `${check.bot}: ${turns} turno(s) na conversa de consulta, no modelo leve`];
+    }
     case "fileIncludes": {
       const text = evidence.readFile(check.path);
       const absent = missing(text, check.all);
