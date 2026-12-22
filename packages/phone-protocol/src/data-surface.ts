@@ -163,6 +163,10 @@ export interface DataCard {
   elapsedMs?: number;
 }
 
+/** Which of a bot's layers a sheet is: the person's own conversations with it, one room's, or a conversation without a
+ * person (`managers`: whoever manages bots reads it; `none`: nobody). It never names a person. */
+export type DataScope = "member" | `room:${string}` | "managers" | "none";
+
 /** The sheet: what the Data tab shows and what `sheet.json` stores. */
 export interface DataSheet {
   version: 1;
