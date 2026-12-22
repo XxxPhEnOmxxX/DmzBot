@@ -1,6 +1,7 @@
 // Who changed what on this server: one NDJSON file per UTC month under <data>/admin-activity, 0600, pruned by the decision
 // log's retention window. Values are redacted (credential-named keys and every headers/env value become "[hidden]") and
 // nothing is sent anywhere. Fire-and-forget: a full disk must not undo a setting that already took effect.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
@@ -65,6 +66,15 @@ export function appendAdminAction(dataDir: string, row: Omit<AdminActionRow, "at
   void queued.finally(() => {
     if (writeQueues.get(dataDir) === queued) writeQueues.delete(dataDir);
   });
+}
+
+/** Who the settings file's changes are put down to while a request, or a change a bot makes for a person, runs. */
+export const adminActorScope = new AsyncLocalStorage<{ actor: AdminActor; sharedAtStart: boolean; dataDir: string } | null>();
+
+/** Runs a change made outside an administrative request (a bot's tool, its Undo) as that person's; with nobody to name,
+ * it leaves no row. */
+export function asAdminActor<T>(dataDir: string, actor: AdminActor | undefined, work: () => T): T {
+  return adminActorScope.run(actor ? { actor, sharedAtStart: true, dataDir } : null, work);
 }
 
 /** Never throws; writing prunes too, and the server runs this on a timer for quiet days. */
@@ -238,6 +248,15 @@ export function botAuditSnapshot(bot: Record<string, unknown> | null | undefined
   // "everyone" and no field are one audience.
   const present = (field: string) => bot[field] !== undefined && !(field === "visibility" && bot[field] === "everyone");
   return Object.fromEntries(fields.filter(present).map((field) => [field, field === "soul" ? textDigest(bot[field]) : structuredClone(bot[field])]));
+}
+
+/** The audited fields a PATCH body reaches, those it changes without naming them included. */
+export function namedBotFields(body: unknown): string[] {
+  if (!isPlainObject(body)) return [];
+  const fields = new Set(Object.keys(body));
+  if (fields.has("autoApprove") || fields.has("approvalMode")) fields.add("autoApprove").add("approvalMode");
+  if (fields.has("chiefOfStaff")) fields.add("managedSections");
+  return [...fields];
 }
 
 /** Instructions may hold anything a person typed: the log keeps only that they changed. */
