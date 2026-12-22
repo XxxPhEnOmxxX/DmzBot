@@ -10,7 +10,7 @@ import { isModelVariant } from "./contracts.ts";
 import { ROUTINE_PARTS, type PartPair, type RoutinePart } from "./package-parts.ts";
 import { loadAttachments, loadTimeoutMinutes } from "./routine-attachments.ts";
 import { routineComputer } from "./routine-computer.ts";
-import { cleanRoutineBots } from "./routine-lanes.ts";
+import { cleanRoutineBots, runRef } from "./routine-lanes.ts";
 import { isRoutineHoldCause } from "./routine-holds.ts";
 import { MAX_DATE_MS } from "./routine-intervals.ts";
 import { loadSchedule } from "./routine-schedules.ts";
@@ -197,13 +197,15 @@ export function loadRun(run: RoutineRun): RoutineRun {
     computer: routineComputer(run.computer, { target, runOn: run.runOn }),
     laneId: typeof run.laneId === "string" && run.laneId.startsWith(run.routineId) && run.laneId.length <= run.routineId.length + 17 ? run.laneId : undefined,
     checkKey: typeof run.checkKey === "string" && /^[\w-]{1,128}$/.test(run.checkKey) ? run.checkKey : undefined,
+    subjectRef: runRef(run.subjectRef),
+    batchRef: runRef(run.batchRef),
     busyMs: instant(run.busyMs),
     workedMs: instant(run.workedMs),
     skipped: loadSkips(run.skipped),
     wakeRetries: loadWakeRetries(run.wakeRetries),
     wakeRetryUntil: instant(run.wakeRetryUntil),
   };
-  return withoutUndefined(loaded, ["laneId", "timeoutMinutes", "access", "deliver", "computer", "checkKey", "busyMs", "workedMs", "skipped", "wakeRetries", "wakeRetryUntil", "useLentComputer"]);
+  return withoutUndefined(loaded, ["laneId", "subjectRef", "batchRef", "timeoutMinutes", "access", "deliver", "computer", "checkKey", "busyMs", "workedMs", "skipped", "wakeRetries", "wakeRetryUntil", "useLentComputer"]);
 }
 
 const REQUEST_ACTIONS = new Set<RoutineRequestOperation["action"]>(["create", "update", "pause", "resume", "run_now", "delete"]);
