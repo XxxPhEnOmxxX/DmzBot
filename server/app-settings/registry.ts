@@ -3,12 +3,14 @@ import { z } from "zod";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { credentialIsConfigured, CREDENTIAL_TARGETS, PROVIDER_CREDENTIAL_TARGETS, type CredentialConfig, type CredentialTargetId } from "../../shared/credential-request.ts";
 import { COMPOSER_BUTTONS, WINDOW_PREFS, type WindowPrefId } from "../../shared/app-settings.ts";
+import { adminActorScope, appendAdminAction, botAuditSnapshot, botChangeRows, namedBotFields } from "../admin-activity.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "../bot-thread-limits.ts";
 import { isClaudeBedrock } from "../claude-bedrock.ts";
 import { isClaudeEndpoint } from "../claude-endpoints.ts";
 import { isCodexEndpoint } from "../codex-endpoints.ts";
 import { MAX_MCP_CALL_TIMEOUT_MINUTES, MAX_ROOM_TURN_TIMEOUT_MINUTES, mcpCallTimeoutMinutes, MIN_MCP_CALL_TIMEOUT_MINUTES, MIN_ROOM_TURN_TIMEOUT_MINUTES, persistableInstanceConfigs, roomTurnTimeoutMinutes, type AppConfig } from "../config.ts";
 import type { InstanceConfig } from "../contracts.ts";
+import { departmentGrants, type DepartmentGrant } from "../department-grants.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import { endpointDisplayUrl, isAddedEndpoint, localServerAlreadyAdded } from "../openai-compat-endpoints.ts";
@@ -396,19 +398,36 @@ export function routeBackedRegistry(deps: {
       return error instanceof Error ? error.message : String(error);
     }
   };
+  const snapshot = (botId: string | undefined) => botAuditSnapshot(deps.store.bots.find((bot) => bot.id === botId) as unknown as Record<string, unknown> | undefined);
+  /** The admin activity rows the same request leaves when it comes from the Settings window (beginAdminAudit in
+   * server/index.ts): only what it named, and never a person's own DmzBot. */
+  const audited = async (write: () => Promise<string | null>, botId?: string, body?: Record<string, unknown>): Promise<string | null> => {
+    const scope = adminActorScope.getStore();
+    const target = deps.store.bots.find((bot) => bot.id === botId);
+    if (!scope || target?.defaultBot?.person) return write();
+    const before = snapshot(botId), granted: DepartmentGrant[] = [];
+    const refused = await departmentGrants.run(granted, write);
+    if (refused !== null) return refused;
+    const rows = [
+      ...(botId ? botChangeRows({ id: botId, name: deps.store.bots.find((bot) => bot.id === botId)?.name }, before, snapshot(botId), namedBotFields(body)) : []),
+      ...granted.flatMap((grant) => botChangeRows(grant, { managedSections: grant.before }, { managedSections: grant.after })),
+    ];
+    for (const row of rows) appendAdminAction(scope.dataDir, { ...row, actor: scope.actor });
+    return null;
+  };
   return createSettingsRegistry(asPerson({
     cfg: deps.cfg, bots: () => deps.store.bots, sections: () => deps.store.sections, credentials: deps.credentials, window: deps.window,
     saveConfig: (patch) => refusal(callRoute(deps.routes.config, { method: "PUT", path: "/api/config", body: patch, auth })),
     reorderBots: (botIds) => refusal(callRoute(deps.routes.botOrder, { method: "PUT", path: "/api/bots/order", body: { botIds }, auth })),
     pinBot: (botId, pinned) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { pinned }, auth })),
-    patchBot: (botId, body) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body, auth })),
+    patchBot: (botId, body) => audited(() => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body, auth })), botId, body),
     restoreThreadMode: (botId, threadId, mode) => { deps.store.patchTask(botId, threadId, { approvalMode: mode, autoApprove: mode === "auto" }); },
     call: (route, method, path, body) => refusal(callRoute(deps.routes[route], { method, path, ...(body ? { body } : {}), auth })),
     read: async (route, path) => {
       const reply = await callRoute(deps.routes[route], { method: "GET", path, auth }).catch(() => null);
       return reply && reply.status < 300 ? reply.body : null;
     },
-    groupBots: (name, botIds) => refusal(callRoute(deps.routes.sections, { method: "POST", path: "/api/sidebar-sections", body: { name, botIds }, auth })),
+    groupBots: (name, botIds) => audited(() => refusal(callRoute(deps.routes.sections, { method: "POST", path: "/api/sidebar-sections", body: { name, botIds }, auth }))),
     engines: () => deps.providers.instances().filter((instance) => instance.enabled).map((instance) => ({
       instanceId: instance.instanceId, working: deps.providers.lastSnapshot(instance.instanceId)?.state === "available",
       name: instance.displayName ?? BUILT_IN_DRIVERS.find((driver) => driver.driverKind === instance.driverKind)?.metadata.displayName ?? instance.instanceId,
