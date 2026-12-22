@@ -85,4 +85,4 @@ Mudança 2026-12-14-26, retirar o modo local (remoção, em andamento): [ADR 001
 
 Nenhuma ADR, spec ou plano próprio deste contexto. Documentos de referência: [docs/team-sharing.md](../../team-sharing.md), [docs/composio.md](../../composio.md).
 
-<!-- unidades: packages/ server/email/ server/github/ server/postiz/ server/pages/ server/cloud-* server/boat-* server/vps-* server/container-* server/composio-* server/connector-* server/webhook-* server/share-* server/hosted-* server/network-* server/connection-* server/package-* -->
+<!-- unidades: packages/ server/email/ server/github/ server/postiz/ server/pages/ server/cloud-* server/boat-* server/vps-* server/container-* server/composio-* server/connector-* server/webhook-* server/share-* server/hosted-* server/network-* server/connection-* server/package-* server/event-channels/ -->

@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+
+import { channelCatalog } from "../../server/event-channels/catalog.ts";
+import { TRADE_WORDS } from "../../server/event-channels/testing/trade-words.ts";
+import { CHANNEL_LISTS } from "../../shared/event-channel.ts";
+import en from "./en.json";
+import pt from "./pt-br.json";
+
+const mine = (words: Record<string, string>) => Object.entries(words).filter(([key]) => key.startsWith("eventChannel."));
+
+describe.each([["en", en], ["pt-br", pt]] as [string, Record<string, string>][])("the words of an event channel's types in %s", (_language, words) => {
+  it("cover every entry, option and choice, and none is left from a type that is gone", () => {
+    const { lists } = channelCatalog();
+    const used = CHANNEL_LISTS.flatMap((list) => lists[list]).flatMap((entry) => [entry.label, entry.help,
+      ...entry.form.flatMap((field) => [field.label, ...Object.values(field.choiceLabels ?? {})])]);
+    expect(used.length).toBeGreaterThan(0);
+    expect(mine(words).map(([key]) => key).sort()).toEqual(used.sort());
+  });
+
+  it("name no trade", () => {
+    expect(mine(words).filter(([, text]) => TRADE_WORDS.test(text))).toEqual([]);
+  });
+});
