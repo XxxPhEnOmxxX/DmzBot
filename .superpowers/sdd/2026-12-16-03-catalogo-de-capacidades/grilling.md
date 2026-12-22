@@ -72,3 +72,62 @@ Cinco varreduras só de leitura em sessões separadas (Sonnet 5.5, esforço méd
 ## Confirmação
 
 2026-12-21: "Todas opções recomendadas" (Q381–Q391) e "Todas recomendações" (Q392–Q396, com a ordem e os próximos passos: registrar no `decisions.md`, abrir as linhas no índice neste PR, arquivar as varreduras e trazer o plano curto de cada mudança rápida).
+
+# Rodada de 22/12 — desenho do catálogo (Q490–Q500)
+
+**Pedido do usuário (22/12):** "2026-12-16-03 quero colocar essa como necessidade".
+
+**Recomendações:** todas aceitas ("Restante todas recomendações", em resposta à lista de pendentes com a recomendação de cada uma).
+
+## Fatos levantados em 22/12
+
+Levantamento só de leitura sobre a `main` em `2815f3e924`, na fixture isolada, com motor falso e a CLI do Claude contra um servidor falso. Nenhum modelo real; nada lido do ambiente funcional.
+
+- **Primeiro pedido de um bot padrão:** 64.852 bytes no Claude; 85.146 num modelo local com a ponte; 125.239 num motor sem adiamento e sem a ponte (medido).
+- **Perfis no Claude:** atendimento −20% sem tocar nas nativas e −45% sem elas; analista −15%; Chefe −11% (medido).
+- **Custo no Claude:** economia de 4% a 8%, limite de cima (estimado). O argumento principal é qualidade, não medida, e os motores sem adiamento, onde o atendimento cai cerca de 50% contra a base remota.
+- **Toda chave que muda o pedido relança a conversa aberta** no turno seguinte (medido), o contrário da Q395.
+- **O `toolScope` não serve de base:** desliga o pré-arranque e a ponte (lido); num modelo local, negar um item aumenta o pedido de 31 a 41 KB (medido).
+- **O índice de skills não acompanha** o que se desliga (medido).
+- **O uso por bot** é guardado sem tela, sem nativas e sem contagem por período (lido).
+
+## Decisões de 22/12
+
+| Q | Decisão |
+| --- | --- |
+| Q490 | Primeira entrega: catálogo, escolha por bot e perfis por papel. Sugestões pelo uso ficam para a segunda; a primeira já mostra o uso ao lado de cada capacidade. |
+| Q491 | Perfis são criados e aplicados por quem gerencia bots (`bots.manage`). O dono liga e desliga capacidades do próprio bot, como já faz com os grupos, nunca além do que o bot já pode. |
+| Q492 | O bot recebe uma linha curta com os nomes das capacidades desligadas e onde religar (~250 bytes). |
+| Q493 | Bots de hoje e novos continuam com tudo ligado; perfil é escolha de quem administra, sem corte automático nesta entrega. |
+| Q494 | Perfil é vínculo vivo: editá-lo vale para todos os bots dele em conversa nova, com exceções por bot. |
+| Q495 | Poucos itens grandes (memória, dados, automações, coordenação entre bots, páginas e apps, voz, cada servidor MCP como um item), não uma chave por ferramenta; a lista exata sai do levantamento. |
+| Q496 | O catálogo substitui os grupos de ferramentas da tela do bot; a seleção em texto livre fica só no modo Avançado. |
+| Q497 | As nativas do Claude entram como três capacidades (terminal e arquivos, web, subagentes). Nenhum perfil corta terminal e arquivos sem dizer o que se perde, e só depois de medir a qualidade. |
+| Q498 | O perfil pode sugerir desligar o navegador, com a pessoa confirmando na chave que já existe; o navegador não vira item do catálogo (Q385 mantida). |
+| Q499 | O perfil guarda só o que está desligado: ferramenta nova chega ligada. Não existe “aplicar agora” em conversa aberta. |
+| Q500 | Entrega enxuta: capacidades, três perfis, uso visível e conversa que guarda a sua versão. Os perfis só são oferecidos depois de passar pela referência de qualidade com modelo real, dentro da verba de qualidade (US$ 50 por dia). |
+
+A Q388 pedia nova medida no ambiente funcional antes da spec. Ela não foi feita: a leitura está marcada para 23/12, e o usuário decidiu não esperar. A spec reserva o lugar dos números.
+
+## Perguntas que a spec abriu
+
+Respondidas pelo usuário em 22/12: "Todas recomendações", em resposta à lista com a recomendação de cada uma.
+
+| Q | Pergunta | Recomendação | Resposta |
+| --- | --- | --- | --- |
+| Q531 | Quando uma conversa que nunca termina (sala, principal, webhook) recebe a mudança? | Quando a sessão do motor recomeça por outro motivo ou após 1 hora parada, com o cache vencido | Aceita; ajusta a Q395 e a Q499 |
+| Q532 | A primeira entrega permite criar perfis livres? | Não: aplicar e ajustar os três; criar fica para a segunda | Aceita |
+| Q533 | O dono pode religar no próprio bot o que o perfil desligou? | Sim, como exceção visível a quem gerencia bots | Aceita |
+| Q534 | Perfil aprovado e depois ajustado exige nova rodada? | Não: vale com a marca “alterado, não medido” | Aceita |
+
+## Fora do escopo da primeira entrega
+
+- Sugestões pelo uso (Q490) e corte automático (Q493).
+- Navegador, computador, caixa e rede como itens (Q385, Q498).
+- Perfil por unidade ou departamento, depois da 2026-12-13-11 (Q386).
+
+## Confirmação de 22/12
+
+2026-12-22: "Restante todas recomendações" (Q490–Q500) e "Todas recomendações" (Q531–Q534).
+
+2026-12-22, spec e plano: "Aprovo", em resposta a "Aprovar a spec e o plano do catálogo de capacidades (PR #256) e começar a fatia 1".
