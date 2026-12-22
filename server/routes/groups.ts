@@ -112,7 +112,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         botIds,
         name: typeof body?.name === "string" ? body.name : undefined,
         bulletin: typeof body?.bulletin === "string" ? body.bulletin : undefined,
-      }, (memberIds) => { const now = deps.visibleFor(auth); return memberIds.some((id) => now.reads(id)); }); // a room across departments is read by whoever reads one of its bots
+      }, (memberIds) => !unread(memberIds));
       if ("error" in result) return json(res, result.status, { error: result.error });
       return json(res, 201, { group: { ...own(publicGroupState(created(result.group))), messages: [] } } satisfies RoomCreateResponse);
     }

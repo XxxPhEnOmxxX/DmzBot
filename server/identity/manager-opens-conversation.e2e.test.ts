@@ -103,6 +103,30 @@ describe("who manages bots and does not read them", () => {
     expect((await stored()).rooms).not.toContain("Refused");
   }, 60_000);
 
+  it("seats none of them by naming only departments, where bots of different people may share a room", async () => {
+    expect((await send(owner, "PUT", "/api/sidebar-sections/coordination", { enabled: true, mode: "all" })).status).toBe(200);
+    try {
+      for (const more of [{}, { botIds: [] }]) expect(await send(personB, "POST", "/api/groups/cross-department", { name: "Half read", sections: ["Design", "Ops"], ...more })).toEqual(NO_CONVERSATION);
+      expect((await stored()).rooms).not.toContain("Half read");
+    } finally { await send(owner, "PUT", "/api/sidebar-sections/coordination", { enabled: false }); }
+  }, 60_000);
+
+  it("keeps a department's room from who no longer reads a bot it held, and who reads them all still opens it without the one that left", async () => {
+    const stays = await make(personA, "Stays", "Harbor"), leaves = await make(personA, "Leaves", "Harbor");
+    const access = { everyone: "none", people: { [await keyOf(personB)]: "chat" } };
+    for (const bot of [stays, leaves]) expect((await send(personB, "PUT", `/api/bots/${bot.id}/access`, access)).status).toBe(200);
+    const made = await openDepartment(personB, "Harbor");
+    expect([made.status, new Set((made.body.group as Room).memberIds)]).toEqual([201, new Set([stays.id, leaves.id])]);
+    expect((await send(personB, "PATCH", `/api/bots/${leaves.id}`, { section: "Ops" })).status).toBe(200);
+    expect((await send(personB, "PUT", `/api/bots/${leaves.id}/access`, { everyone: "none", people: {} })).status).toBe(200);
+    // The room holds what that bot said: it left person B's list when the bot did, and opening it gives nothing of it.
+    const { id } = made.body.group as Room;
+    expect((await listed(personB)).groups.map((room) => room.id)).not.toContain(id);
+    for (const cookie of [personB, owner]) expect(await openDepartment(cookie, "Harbor")).toEqual(await openDepartment(cookie, "Nowhere"));
+    const again = await openDepartment(personA, "Harbor");
+    expect([again.status, (again.body.group as Room).id, (again.body.group as Room).memberIds]).toEqual([200, id, [stays.id]]);
+  }, 60_000);
+
   it("learns nothing of a department's room it does not read: there, not made yet, or in no department, the answer is one", async () => {
     const secret = `said in Ops ${randomUUID()}`;
     const made = await openDepartment(personA, "Ops");
