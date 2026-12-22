@@ -39,7 +39,7 @@ export interface TurnRecords {
   lines(threadId: string): readonly Line[];
   /** The first turn of the chain this handed-on work belongs to: its generation, and its conversation. */
   root(workId: string): { id: string; threadId: string } | undefined;
-  /** Whom the work was handed on for, as saved with it (HandedPeople): all a restart leaves of the chain's first turn. */
+  /** Who asked for the work, as saved with it (HandedPeople): all a restart leaves of the chain's first turn. */
   handedFor(workId: string): string | undefined;
   /** Whoever the routine, webhook or app event behind this run belongs to now (host/automation-authority.ts). */
   runAuthor?(runId: string): string | undefined;

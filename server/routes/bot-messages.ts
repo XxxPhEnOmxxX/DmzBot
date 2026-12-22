@@ -117,8 +117,8 @@ export interface BotMessageRouteDeps {
   runActor?(auth: RequestAuth): Actor;
   cancelDirectTurnDispatch(botId: string, expectedThreadId?: string): unknown;
   revokeInternalCapabilitiesForThread(threadId: string): void;
-  cancelGroupTurnOperations(groupId: string, threadId: string): void;
-  closeOpenApprovals(threadId: string): void;
+  cancelGroupTurnOperations(groupId: string, threadId: string, outcome: undefined, by: Actor): ReadonlySet<string> | undefined;
+  closeOpenApprovals(threadId: string, keepSkillBatches: undefined, kept: ReadonlySet<string> | undefined): void;
   /** The outcome of a card the harness raised itself (a quota-switch offer); undefined for any other card. */
   harnessCardOutcome(threadId: string, requestId: string, behavior: Behavior, message: unknown): Promise<string | undefined>;
   /** What a press on one of the bot's own server-built cards is about, from the server's records; null leaves the press the person's plain answer. */
@@ -828,10 +828,10 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           return json(res, 409, userError("serverError.chat.busyInRoom", { room: busyGroup.group.name }));
         }
         if (stopRefused(busyGroup.threadId)) return;
-        cancelGroupTurnOperations(busyGroup.group.id, busyGroup.threadId);
+        const kept = cancelGroupTurnOperations(busyGroup.group.id, busyGroup.threadId, undefined, owners.actor(auth));
         revokeInternalCapabilitiesForThread(busyGroup.threadId);
         await instance?.adapter.interruptTurn(busyGroup.threadId).catch(() => {});
-        closeOpenApprovals(busyGroup.threadId);
+        closeOpenApprovals(busyGroup.threadId, undefined, kept);
         return json(res, 200, { ok: true });
       }
       if (

@@ -106,12 +106,13 @@ export interface ChannelRouteDeps {
     options: { sender?: ResolvedSender; trigger?: UsageTrigger; threadId?: string; mentions?: string[]; pointed?: RoomPick },
   ): Message;
   applyRoomHoldsFromMessage(groupId: string, text: string, mentions?: readonly string[]): void;
-  cancelGroupTurnOperations(groupId: string, threadId: string): void;
+  /** `by`: the person stopping; what others have waiting there goes on (host/room-stop.ts), and its cards are returned. */
+  cancelGroupTurnOperations(groupId: string, threadId: string, outcome: undefined, by: Actor): ReadonlySet<string> | undefined;
   /** Whether this bot's live turn in the thread is a job another bot handed it. */
   speakerOnHandedWork(threadId: string, botId: string): boolean;
   drainQueuedChannelSends(): void;
   clearTurnDigestState(threadId: string): void;
-  closeOpenApprovals(threadId: string): void;
+  closeOpenApprovals(threadId: string, keepSkillBatches: undefined, kept: ReadonlySet<string> | undefined): void;
   revokeInternalCapabilitiesForThread(threadId: string): void;
   stagedSkillCleanupsForThread(threadId: string): Array<{ botId: string; stagedId: string }>;
   rejectDeletedThreadSkillStages(cleanups: Array<{ botId: string; stagedId: string }>): void;
@@ -727,11 +728,11 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         const refusal = targetThreadIds.map((threadId) => owners.stopRefusal(auth, threadId)).find(Boolean);
         if (refusal) return { status: 403, body: { error: refusal, code: "stop_not_yours" } };
         // Abort every queued operation before the first provider round trip, so none begins while Stop awaits.
-        for (const { threadId } of interruptTargets) cancelGroupTurnOperations(group.id, threadId);
+        const kept = new Map(interruptTargets.map(({ threadId }) => [threadId, cancelGroupTurnOperations(group.id, threadId, undefined, owners.actor(auth))]));
         for (const { threadId, instance } of interruptTargets) {
           revokeInternalCapabilitiesForThread(threadId);
           await instance?.adapter.interruptTurn(threadId).catch(() => {});
-          closeOpenApprovals(threadId);
+          closeOpenApprovals(threadId, undefined, kept.get(threadId));
         }
         return { status: 200, body: { ok: true } };
       });

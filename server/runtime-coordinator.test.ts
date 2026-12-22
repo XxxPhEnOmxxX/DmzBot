@@ -933,6 +933,18 @@ describe("RuntimeCoordinator: stops", () => {
     expect(w.host.reports.map(r => r.child.id).sort()).toEqual([b.id, other.id, t.id].sort());
   });
 
+  it("cancelRoom and stopAwaitingDirect leave the work a stop does not reach", () => {
+    const w = world(hold);
+    const { node: mine } = send(w, chief, "gen-1", undefined, inRoom("builder"), "Build it");
+    const { node: kept } = send(w, chief, "gen-1", undefined, inRoom("tester"), "Test it");
+    const only = (id: string) => id !== kept.id;
+    w.coordinator.stopAwaitingDirect("room-1", undefined, only);
+    w.coordinator.cancelRoom("g1", "room-1", undefined, undefined, only);
+    expect([mine, kept].map(({ id }) => w.coordinator.node(id)?.status)).toEqual(["cancelled", "queued"]);
+    w.coordinator.stopAwaitingDirect("room-1");
+    expect(w.coordinator.node(kept.id)?.status).toBe("cancelled");
+  });
+
   it("stopAwaitingDirect stops the requester and everything it handed out: what never started, and a teammate at work", async () => {
     const w = world(hold);
     const { node: b } = send(w, chief, "gen-1", undefined, builder, "Build it");
