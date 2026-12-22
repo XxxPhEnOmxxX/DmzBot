@@ -326,6 +326,8 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 - Se o destino muda, a conversa anterior encerra e o novo bot abre a dele, sem herdar a outra.
 - Lê a conversa quem usa o bot que a recebeu (Q525), como descrito em [Quem lê](#quem-lê).
 - Nessas conversas o bot lê a memória comum dele e não grava memória de longo prazo (Q526). A camada de memória seria uma só para todos os assuntos, e o dado de um apareceria em outro.
+- **Notas da conversa (Q552):** o bot grava e lê as notas da própria conversa. Elas ficam numa pasta só daquele assunto, fora da camada comum, aparecem na tela para os leitores da conversa e somem com ela. Qualquer outra gravação de memória é recusada, também a que hoje cairia na memória do bot quando o trecho não está na nota.
+- Um assunto não alcança outro, como descrito em [Isolamento entre assuntos](#isolamento-entre-assuntos).
 
 ### Destino em grupo
 
@@ -352,7 +354,40 @@ Proposta do usuário (Q525): o acesso segue o bot de destino, sem lista separada
 - **Vários destinos:** cada conversa segue o bot que a recebeu. Se o assunto troca de bot, a anterior continua com os leitores do primeiro.
 - **DmzBot próprio** de uma pessoa não pode ser destino, porque só ela o lê.
 - **Perguntas e avisos** do turno vão ao autor do canal, não ao dono do bot.
-- **Camadas:** a conversa não usa a pasta comum do bot. Arquivos, navegador e tabelas têm uma camada própria do bot para os canais, comum aos assuntos dele.
+- **Camadas (Q553):** a conversa não usa a pasta comum do bot. Arquivos e tabelas são de cada assunto. O navegador é um só para os assuntos do bot nos canais, porque guarda o login, e é separado do navegador das conversas privadas e das salas.
+
+### Isolamento entre assuntos
+
+Quem pode **abrir** a conversa e o que o **turno** alcança são perguntas diferentes. Quem usa o bot abre todos os assuntos dele (Q525). O turno de um assunto só alcança o próprio assunto e a parte comum do bot, porque cada assunto traz dado de um terceiro diferente.
+
+| O que | Alcance no turno de um assunto |
+| --- | --- |
+| Mensagens, notas, títulos e ids de conversas | só os do próprio assunto, em toda busca, leitura, lista e lembrança automática |
+| Notas da conversa (Q552) | pasta só do assunto |
+| Arquivos e tabelas (Q553) | só os do assunto; o bot não junta numa tabela dados de vários assuntos |
+| Processo do motor que atende várias conversas | só a pasta do próprio assunto |
+| Memória de longo prazo do bot | lê a comum, não grava (Q526) |
+| Navegador (Q553) | comum, com o login; ver o risco abaixo |
+
+A regra fica no servidor, onde a leitura entre conversas é decidida. Esconder uma ferramenta ou avisar no prompt não basta.
+
+**Risco aberto: o navegador comum.** Conferido no código em 2026-12-22: o que um assunto deixa no navegador fica à vista do seguinte.
+
+| O que fica | Dado de outro assunto? |
+| --- | --- |
+| Abas abertas, com endereço, título e conteúdo | sim, até a aba ou o navegador fechar |
+| Histórico de cada aba | sim, enquanto a aba existir |
+| Downloads concluídos: nome, origem e caminho | sim, na situação do navegador, enquanto ele estiver aberto. Se o turno abre o arquivo depende da caixa, e isso não foi conferido |
+| Cookies e o que cada site guarda no navegador | sim; é o que mantém o login |
+| O que o próprio site mostra a quem entrou, como buscas recentes | sim; nenhuma separação no DmzBot evita |
+
+| Alternativa | Custo |
+| --- | --- |
+| **A, recomendada:** cada assunto só vê as abas e os downloads que abriu, e eles fecham quando o turno termina | mudança no serviço do navegador; páginas não ficam abertas entre avisos; o que os sites guardam continua comum |
+| B: um navegador por assunto | um login por assunto, e cerca de 350 MB por navegador aberto |
+| C: aceitar e avisar no cartão de ligar | o dado de um terceiro pode chegar ao assunto de outro |
+
+Enquanto a alternativa não for escolhida e entregue, o turno de assunto não recebe o navegador. É uma proposta da spec, à espera do usuário.
 
 ### Espera e junção
 
@@ -515,7 +550,7 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 - **Chave perdida ou danificada:** os canais pausam com o motivo, o servidor sobe, e a pessoa gera segredos novos. Os lotes em espera se perdem e são contados.
 - **Dado pessoal:** os campos do aviso ficam cifrados do recebimento até a mensagem entrar na conversa, e aí o lote é apagado. `routines.json` guarda só a referência do lote. Depois disso, o texto existe só na conversa.
 - **Registro:** sem valores, por 90 dias; padrão, ajustável. Assuntos encerrados saem no mesmo prazo.
-- **Apagar:** apagar o canal remove o canal, os assuntos e o registro; as conversas ficam. Apagar o histórico remove também as conversas dos assuntos.
+- **Apagar:** apagar o canal remove o canal, os assuntos e o registro; as conversas ficam. Apagar o histórico remove também as conversas dos assuntos. Com a conversa saem as notas, os arquivos e as tabelas do assunto.
 
 ## Segurança
 
@@ -523,6 +558,7 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 - O segredo é por canal, trocável, guardado com hash e cópia selada, fora de log, documento, amostra e ferramenta.
 - Os campos chegam ao bot no bloco de dados não confiáveis. A política de aprovação de ação de risco é da 2026-12-13-13; o canal só marca a proveniência.
 - Turnos do canal não usam a conexão pessoal de ninguém, como os de webhook hoje.
+- O turno de um assunto não lê mensagem, nota, arquivo nem tabela de outro, mesmo com o mesmo bot e os mesmos leitores. O navegador comum é [risco aberto](#isolamento-entre-assuntos).
 - **Firewall:** `/hooks/*` passa pelo firewall de aplicação em bloqueio (`deploy/caddy/Caddyfile.template`). Um texto legítimo barrado ali não chega ao receptor nem ao registro do canal. Um teste com corpos legítimos sintéticos roda antes do piloto (F0). Se algum for barrado, o corpo em `/hooks/*` passa a só ser registrado pelo firewall, e o resto da requisição segue bloqueando (Q529).
 
 ## Sobreposições
@@ -601,3 +637,5 @@ A ponte só sai depois que a lista passar na fila de teste, com o canal antes em
 16. Um tipo de teste, registrado só no teste com um arquivo, passa pelo validador, pelo motor, pelo modo de teste, pelo `guide` e pela tela sem mudar nenhum deles.
 17. Um documento com tipo desconhecido é recusado com o nome do tipo e a versão de `requires`; os documentos guardados de cada `format` continuam aceitos.
 18. O fluxo exportado e importado em outra instalação é igual, sem segredo, bot ou dono.
+19. Dois assuntos do mesmo canal e bot, cada um com uma palavra única na mensagem, na nota, num arquivo e numa tabela: por nenhum caminho de leitura o turno de um recebe a palavra, o título ou o id do outro, também com o processo do motor compartilhado.
+20. O bot grava e relê a nota do próprio assunto; toda outra gravação de memória é recusada; apagar a conversa apaga a nota.

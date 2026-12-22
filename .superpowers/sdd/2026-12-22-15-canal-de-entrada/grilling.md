@@ -104,6 +104,17 @@ Rodada 4, da revisão do orquestrador contra o código da ponte. Citação: “A
 
 Decisão do orquestrador, no nível delegado: a spec declara como limites do formato a contagem de eventos por período, o aviso por algo que não chegou, o evento com vários assuntos sem lista e o texto que começa com um valor, com o contorno de cada um.
 
+Rodada 5, sobre o isolamento entre assuntos, a partir da conferência feita na 2026-12-22-01. Citação: “Prossiga com todas as recomendações.”
+
+| Q | Decisão |
+| --- | --- |
+| Q552 | As notas da própria conversa ficam permitidas nos assuntos, em pasta só daquele assunto, fora da camada comum. A memória de longo prazo continua fechada (Q526). |
+| Q553 | Arquivos e tabelas são de cada assunto. O navegador continua comum aos assuntos do bot, por causa do login. |
+
+Decisão do orquestrador, coerente com a Q526: no turno de um assunto, nenhuma busca ou leitura entre conversas alcança outros assuntos, nem mensagens nem notas, também quando o motor atende várias conversas num processo só. Entra na F5a.
+
+**Em aberto:** o que o navegador comum deixa à vista de outro assunto. A spec traz as alternativas.
+
 **Aprovado pelo orquestrador em 2026-12-22, no nível delegado:** os campos em espera ficam cifrados no SQLite do canal e são apagados quando o turno começa. São padrões ajustáveis: 20 avisos por minuto por destino e 500 por dia por canal. A espera de 4 s e o encerramento após 24 h, aprovados antes, deram lugar à Q546. O registro sem dado pessoal fica 90 dias, e os cinco casos pedem cartão mesmo em acesso total.
 
 ## Fora do escopo
