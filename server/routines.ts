@@ -36,7 +36,7 @@ import { attachmentPathsOf } from "./routine-attachments.ts"; import { cloneRout
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
 import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
-import { sanitizeInput } from "./routine-input.ts"; import { PAUSED_FOR_AUTHORITY, refusal, type AutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { holdRoutine, routineClaim, routineSource } from "./routine-authority.ts"; import type { AutomationPause } from "../shared/routines.ts"; import { dropRoutineBot, earliestLanePlan, occurrenceRoutineId, freeLaneBots, lanesPaused, occurrenceRow, onLane, routineBots, runLane, updatedRoutineBots } from "./routine-lanes.ts";
+import { sanitizeInput } from "./routine-input.ts"; import { PAUSED_FOR_AUTHORITY, refusal, type AutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { holdRoutine, routineClaim, routineSource } from "./routine-authority.ts"; import type { AutomationPause } from "../shared/routines.ts"; import { dropRoutineBot, earliestLanePlan, occurrenceRoutineId, freeLaneBots, heldBehind, lanesPaused, occurrenceRow, onLane, routineBots, runLane, updatedRoutineBots } from "./routine-lanes.ts";
 import { applyCheckResult, codedLine, keptRunOutput, nothingNewLine, routineLine, runLineFields, type RoutineLine, type RoutineLineCodes, type RoutineTroubleCode } from "./routine-lines.ts";
 import { checkHold, CHECK_BOOT_HOLD_MS, codeFirst, type CheckHold } from "./routine-check-pacing.ts";
 import type { RoutineScriptInput } from "./routine-script.ts";
@@ -142,6 +142,7 @@ export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetr
   eventSource?: "app" | "wait"; /** Security invariant: harness-set only, on the follow-up of a wait a person's own turn set (waits.ts setBy): that run is theirs, not an outside event's. */ waitSetBy?: "owner" | "person"; sameConversation?: true; /** A person's own "Run now" test of its webhook started it: a usage cap treats it as a run started by hand. */ byPerson?: true;
   webhookId?: string;
   deliveryId?: string;
+  /** Opaque ids (routine-lanes.ts `runRef`). Runs of one trigger with the same subject take turns, in order. */ subjectRef?: string; /** The events it carries: its text is `batchPrompt`, built when it starts and never saved here. */ batchRef?: string;
   sourceThreadId?: string; computer?: RoutineComputer;
   resultsThreadId?: string;
   threadId?: string;
@@ -217,6 +218,7 @@ export interface RoutineManagerOptions {
   eventResultsThread?: (event: { webhookId: string; webhookName: string; botId: string; eventSource?: "app" | "wait"; waitSetBy?: "owner" | "person" }) => string | undefined;
   frozenResultsThread?: (botId: string, threadId: string) => boolean;
   discardResultsThread?: (botId: string, threadId: string) => void;
+  /** The text of a run with a `batchRef`, asked for when it starts; null when its events are gone. */ batchPrompt?: (run: RoutineRun) => string | null;
   startTurn: (
     botId: string,
     threadId: string,
@@ -1010,9 +1012,7 @@ export class RoutineManager {
           this.runChecks(checked.id, checkHold(this.runs, checked.id, now, run.id), run.id).catch((error) => console.error(`routines: the checks of ${checked.id} failed`, error));
           continue;
         }
-        const owner = this.routines.find((routine) => routine.id === run.routineId), mine = (other: RoutineRun) => owner ? onLane(other, owner, run.botId) : other.routineId === run.routineId, held = (triggerSource === "schedule" || run.sameConversation) && this.runs.some(other =>
-          other.id !== run.id && mine(other) && (["running", "waiting"].includes(other.status) || this.options.turnLive?.(other) === true)) ||
-          this.runs.some((other) => mine(other) && this.slowStops.holds(other.threadId));
+        const owner = this.routines.find((routine) => routine.id === run.routineId), held = heldBehind(run, this.runs, owner, triggerSource === "schedule", { live: (other) => this.options.turnLive?.(other) === true, stopping: (other) => this.slowStops.holds(other.threadId) });
         const state = held ? "busy" : this.targetState(run);
         if (state === "busy") {
           if (run.deferredAt == null) {
@@ -1053,9 +1053,9 @@ export class RoutineManager {
         try { this.save(); } catch (error) { Object.assign(run, { status: "queued", startedAt: undefined } satisfies Partial<RoutineRun>); throw error; }
         this.emitRun(run); closeSaves(); // the handoff yields: the start's write carried the pass's waiting marks, and later ones land at the pass's end
         try {
-          const prompt = run.prompt ?? this.routines.find((r) => r.id === run.routineId)?.prompt;
+          const prompt = run.batchRef === undefined ? run.prompt ?? this.routines.find((r) => r.id === run.routineId)?.prompt : this.options.batchPrompt?.(cloneRun(run));
           if (!prompt) {
-            this.failThread(task.threadId, "The routine was deleted before it could start", { cause: "refused" });
+            this.failThread(task.threadId, run.batchRef === undefined ? "The routine was deleted before it could start" : "The events for this run are no longer available", { cause: "refused" });
             continue;
           }
           const triggerSource = run.triggerSource ?? (run.manual ? "manual" : "schedule");

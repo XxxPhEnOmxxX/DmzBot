@@ -3,15 +3,18 @@
 import { randomUUID } from "node:crypto";
 
 import { EVENT_RETRY_WINDOW_MS, MAX_EVENT_RECEIPTS, type EventRunReceipt } from "./routine-event-receipts.ts";
+import { runRef } from "./routine-lanes.ts";
 import { cloneRun } from "./routine-list.ts";
 import type { RoutineManagerOptions, RoutineRun, RoutineRunOn } from "./routines.ts";
 
-export interface EventRunInput {
-  webhookId: string; webhookName: string; prompt: string; botId: string; runOn: RoutineRunOn; deliveryId: string; receivedAt: number;
+export type EventRunInput = {
+  webhookId: string; webhookName: string; botId: string; runOn: RoutineRunOn; deliveryId: string; receivedAt: number;
   eventSource?: "app" | "wait"; waitSetBy?: "owner" | "person"; sameConversation?: boolean; byPerson?: boolean;
   /** Where the run reports, instead of the event's own results chat. */
   resultsThreadId?: string; createdBy?: string;
-}
+  /** Opaque id: this trigger's runs with the same subject take turns, in order. */
+  subjectRef?: string;
+} & ({ prompt: string; batchRef?: undefined } | { /** Opaque id of the events it carries: its text is `batchPrompt`, built when it starts. */ batchRef: string; prompt?: undefined });
 
 interface EventQueue { runs: RoutineRun[]; receipts: EventRunReceipt[] }
 
@@ -50,8 +53,9 @@ export class RoutineEvents {
     if (this.host.options().botState(input.botId) === "missing") {
       throw Object.assign(new Error("The assigned bot no longer exists"), { status: 410 });
     }
+    if ([input.subjectRef, input.batchRef].some((ref) => ref !== undefined && runRef(ref) === undefined)) throw new Error("That is not a valid run reference");
     const run: RoutineRun = {
-      id: randomUUID(), routineId: input.webhookId, ...(input.createdBy ? { createdBy: input.createdBy } : {}), routineName: input.webhookName, prompt: input.prompt, target: "bot",
+      id: randomUUID(), routineId: input.webhookId, ...(input.createdBy ? { createdBy: input.createdBy } : {}), routineName: input.webhookName, ...(input.batchRef === undefined ? { prompt: input.prompt } : { batchRef: input.batchRef }), ...(input.subjectRef === undefined ? {} : { subjectRef: input.subjectRef }), target: "bot",
       botId: input.botId, runOn: input.runOn, scheduledFor: input.receivedAt, status: "queued", manual: false,
       triggerSource: "webhook", webhookId: input.webhookId, deliveryId: input.deliveryId, attachments: [], createdAt: this.host.now(),
       resultsThreadId: input.resultsThreadId ?? this.host.options().eventResultsThread?.(input), ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.eventSource === "wait" && input.waitSetBy ? { waitSetBy: input.waitSetBy } : {}), ...(input.sameConversation ? { sameConversation: true } : {}), ...(input.byPerson ? { byPerson: true } : {}),

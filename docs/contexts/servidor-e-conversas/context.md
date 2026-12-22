@@ -121,7 +121,7 @@ Dívida conhecida:
   | Arquivo | Linhas |
   | --- | --- |
   | `server/store.ts` | 2.246 |
-  | `server/routines.ts` | 1.529 |
+  | `server/routines.ts` | 1.452 |
   | `server/routine-requests.ts` | 1.450 |
   | `server/config.ts` | 1.169 |
 
