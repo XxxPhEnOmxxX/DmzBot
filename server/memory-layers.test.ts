@@ -14,12 +14,14 @@ const HALL = layerId(BOT, roomAudience("hall"));
 const people = new Map<string, LayerPerson>();
 let audience: Audience;
 let seen: boolean;
+let reads: boolean;
 let rooms: Set<string>;
 
 const layers = (server = true) => createMemoryLayers({
   people: server ? { byKey: (key) => people.get(key) ?? null } : null,
   audienceOf: () => audience,
   sees: () => seen,
+  reads: (person) => person.key !== "p_diego" || reads,
   roomExists: (id) => rooms.has(id),
 });
 
@@ -29,6 +31,7 @@ describe("a bot's memory layers", () => {
     for (const key of ["p_ana", "p_diego"]) people.set(key, { key, email: `${key}@example.test`, state: "active" });
     audience = memberAudience("p_ana");
     seen = true;
+    reads = true;
     rooms = new Set(["hall"]);
     for (const id of [BOT, ANA, DIEGO, HALL, `${BOT}-two--member-p_ana`, layerId(BOT, memberAudience(BOT_MANAGERS_KEY))]) mkdirSync(join(WORKSPACES_DIR, id), { recursive: true });
   });
@@ -39,6 +42,22 @@ describe("a bot's memory layers", () => {
     rooms.clear();
     expect(layers().of(BOT)).toEqual([ANA]);
     expect(layers(false).of(BOT)).toEqual([]);
+  });
+
+  it("leaves out the layer of an active person who no longer has the bot", () => {
+    reads = false;
+    expect(layers().of(BOT)).toEqual([ANA, HALL]);
+  });
+
+  it("takes a conversation's words only while its person is active and sees it, and leaves other layers alone", () => {
+    expect(layers().takes(ANA, "t")).toBe(true);
+    seen = false;
+    expect(layers().takes(ANA, "t")).toBe(false);
+    seen = true;
+    people.get("p_ana")!.state = "disabled";
+    expect(layers().takes(ANA, "t")).toBe(false);
+    seen = false;
+    for (const other of [BOT, HALL, layerId(BOT, memberAudience(BOT_MANAGERS_KEY))]) expect(layers().takes(other, "t")).toBe(true);
   });
 
   it("gives a saved capture back to its bot only while the conversation still feeds that layer", () => {
