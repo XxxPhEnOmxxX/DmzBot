@@ -1,9 +1,10 @@
 // The watch on a prompt that has gone quiet: reads the agent's own log and samples its process tree, tells the person what
 // it is doing, and stops a turn that waits out a usage limit or shows no sign of life for minutes. Moved out of core.ts.
 import {
-  classifyQuiet, describeQuiet, quietNoticeText, LogTail, promptIdleTimeoutMs, quietKey, quietNoticeMs, quietTickMs, quietVerdict, sampleProcessTree,
+  classifyQuiet, describeQuiet, quietNoticeText, LogTail, promptIdleTimeoutMs, quietKey, quietNoticeMs, quietTickMs, quietVerdict, sampleProcessTree, waitingOutLimit,
   type LogSignal, type ProcessSample, type QuietState,
 } from "./quiet-status.ts";
+import { engineHomes } from "../../engine-homes/engine-homes.ts";
 import type { ServerText } from "../../../shared/server-text.ts";
 import { HOST_SLEEP_TOLERANCE_MS } from "./host.ts";
 import type { AcpSupport } from "./core.ts";
@@ -20,7 +21,7 @@ export function startAcpQuietWatch(input: {
   const noticeAfterMs = quietNoticeMs();
   const tickMs = quietTickMs();
   const { sessionId } = session;
-  const logPath = support.statusLog && sessionId ? support.statusLog.path(session.env, sessionId) : null;
+  const logPath = support.statusLog && sessionId ? support.statusLog.path(engineHomes.envFor(session.env), sessionId) : null;
   const tail = logPath ? new LogTail(logPath) : null;
   tail?.read();
   let logged: { signal: LogSignal; at: number } | null = null;
@@ -45,12 +46,15 @@ export function startAcpQuietWatch(input: {
       const signal = support.statusLog!.parse(line, sessionId!);
       if (signal?.kind === "context") context = { tokens: signal.tokens, threshold: signal.threshold };
       // A shared row was written some time after the last read; date it then, so a reply since clears it.
-      else if (signal) logged = { signal, at: support.statusLog!.shared ? readAt : now };
+      // Qwen dates its own rows.
+      else if (signal) logged = { signal, at: support.statusLog!.shared ? readAt : Date.parse(line.split(" ", 1)[0]!) || now };
     }
     readAt = now;
     const quietMs = now - Math.max(promptStartedAt, session.acp.lastInboundAt, wokeAt);
     if (quietMs < noticeAfterMs || current.asks.size || current.runningTools.size) {
-      if (quietMs < noticeAfterMs && (!support.statusLog?.shared || session.acp.lastInboundAt > (logged?.at ?? 0))) logged = null;
+      // A limit is logged once and then waited out in silence, so it is kept until the agent speaks again.
+      const kept = logged !== null && (support.statusLog?.shared || waitingOutLimit(logged.signal));
+      if (quietMs < noticeAfterMs && (!kept || session.acp.lastInboundAt > (logged?.at ?? 0))) logged = null;
       previous = null;
       shownKey = null;
       noSignsSince = null;
