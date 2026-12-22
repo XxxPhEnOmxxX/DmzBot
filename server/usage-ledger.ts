@@ -1,6 +1,6 @@
 // Append-only usage rows under <data>/usage/ (0600): bookkeeping never fails the turn, and rows never carry message text.
 import { personOf } from "./usage-attribution.ts";
-import { closeSync, fstatSync, openSync, readdirSync, readFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync, type Stats } from "node:fs";
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { TraceParent, TraceStatus, TraceUsageStatus } from "../shared/usage-trace.ts";
@@ -157,11 +157,7 @@ export function appendUsage(dataDir: string, row: Omit<UsageRow, "at"> & { at?: 
 async function write(dataDir: string, record: UsageRow): Promise<void> {
   await mkdir(join(dataDir, DIR), { recursive: true, mode: 0o700 });
   const file = usageFileFor(dataDir, new Date(record.at));
-  try {
-    await appendFile(file, JSON.stringify(record) + "\n", { mode: 0o600 });
-  } finally {
-    parsedFiles.delete(file);
-  }
+  await appendFile(file, JSON.stringify(record) + "\n", { mode: 0o600 });
 }
 
 export async function flushUsageLedger(dataDir: string): Promise<void> {
@@ -191,12 +187,23 @@ export function monthsBetween(from: Date, to: Date): string[] {
   return keys;
 }
 
-interface ParsedFile { stamp: string; rows: Array<{ at: number; row: UsageRow }> }
-/** A month file's rows as last parsed, kept while the file's stamp stays the same. A year of months for two data folders. */
+interface ParsedFile {
+  stat: Pick<Stats, "size" | "mtimeMs" | "ctimeMs" | "ino">;
+  /** The rows of the whole lines, then the last line's when it parses with no line break after it yet. */
+  rows: Array<{ at: number; row: UsageRow }>;
+  /** How many of `rows` come from whole lines, and the bytes those lines span. */
+  ended: number;
+  endedBytes: number;
+  /** The last bytes of those whole lines, looked for again before reading on from there. */
+  tail: Buffer;
+}
+/** A month file's rows as last parsed; when the file grows, only what was appended is parsed. A year of months for two
+ * data folders. */
 const parsedFiles = new Map<string, ParsedFile>();
 const PARSED_FILES_KEPT = 26;
+const TAIL_BYTES = 1024;
 let parses = 0;
-/** How many times a month file has been parsed in this process. */
+/** How many times a month file has been parsed from its start in this process. */
 export const usageLedgerParses = (): number => parses;
 
 function parseMonth(text: string): ParsedFile["rows"] {
@@ -212,8 +219,44 @@ function parseMonth(text: string): ParsedFile["rows"] {
   return rows;
 }
 
-/** The file's valid rows in file order, parsed again only when its size, times or identity changed. Callers share the
- * row objects and must not change them. */
+function readBytes(fd: number, from: number, to: number): Buffer {
+  const bytes = Buffer.alloc(to - from);
+  let got = 0;
+  while (got < bytes.length) {
+    const count = readSync(fd, bytes, got, bytes.length - got, from + got);
+    if (count === 0) break;
+    got += count;
+  }
+  return bytes.subarray(0, got);
+}
+
+function parsedWhole(fd: number, stat: ParsedFile["stat"]): ParsedFile {
+  const bytes = readFileSync(fd);
+  parses += 1;
+  const endedBytes = bytes.lastIndexOf(10) + 1;
+  const rows = parseMonth(bytes.toString("utf8", 0, endedBytes));
+  const ended = rows.length;
+  rows.push(...parseMonth(bytes.toString("utf8", endedBytes)));
+  return { stat, rows, ended, endedBytes, tail: Buffer.from(bytes.subarray(Math.max(0, endedBytes - TAIL_BYTES), endedBytes)) };
+}
+
+/** `held` with the appended lines parsed into it, or null when the file is not surely the held one with more at its end. */
+function parsedOn(fd: number, stat: ParsedFile["stat"], held: ParsedFile): ParsedFile | null {
+  if (stat.ino !== held.stat.ino || stat.size <= held.stat.size || stat.size < held.endedBytes || stat.mtimeMs < held.stat.mtimeMs || stat.ctimeMs < held.stat.ctimeMs) return null;
+  const from = held.endedBytes - held.tail.length;
+  const bytes = readBytes(fd, from, stat.size);
+  if (bytes.length !== stat.size - from || !bytes.subarray(0, held.tail.length).equals(held.tail)) return null;
+  const end = bytes.lastIndexOf(10) + 1;
+  const { rows } = held;
+  rows.length = held.ended;
+  for (const entry of parseMonth(bytes.toString("utf8", held.tail.length, end))) rows.push(entry);
+  const ended = rows.length;
+  rows.push(...parseMonth(bytes.toString("utf8", end)));
+  return { stat, rows, ended, endedBytes: from + end, tail: Buffer.from(bytes.subarray(Math.max(0, end - TAIL_BYTES), end)) };
+}
+
+/** The file's valid rows in file order. An unchanged file is not read, a longer one is read from where the last read
+ * ended, and any other change reads it whole. Callers share the row objects and must not change them. */
 function monthRows(file: string, requireReadable: boolean): ParsedFile["rows"] {
   let fd: number;
   try {
@@ -224,16 +267,15 @@ function monthRows(file: string, requireReadable: boolean): ParsedFile["rows"] {
     return [];
   }
   try {
-    const stat = fstatSync(fd);
-    const stamp = `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.ino}`;
+    const { size, mtimeMs, ctimeMs, ino } = fstatSync(fd);
+    const stat = { size, mtimeMs, ctimeMs, ino };
     const held = parsedFiles.get(file);
-    if (held?.stamp === stamp) return held.rows;
-    const rows = parseMonth(readFileSync(fd, "utf8"));
-    parses += 1;
+    if (held && held.stat.size === size && held.stat.mtimeMs === mtimeMs && held.stat.ctimeMs === ctimeMs && held.stat.ino === ino) return held.rows;
     parsedFiles.delete(file);
-    parsedFiles.set(file, { stamp, rows });
+    const read = (held && parsedOn(fd, stat, held)) ?? parsedWhole(fd, stat);
+    parsedFiles.set(file, read);
     if (parsedFiles.size > PARSED_FILES_KEPT) parsedFiles.delete(parsedFiles.keys().next().value!);
-    return rows;
+    return read.rows;
   } catch (error) {
     parsedFiles.delete(file);
     if (requireReadable) throw error;

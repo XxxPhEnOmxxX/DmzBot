@@ -11,7 +11,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string } };
-type Entry = { id: string; kind: string; threadId: string; read: boolean };
+type Entry = { id: string; kind: string; threadId: string; read: boolean; forPerson?: string };
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-own-notifications-"));
 const gate = join(folder, "finish");
@@ -35,6 +35,8 @@ it("lists and marks only its own person's notifications, for a person without bo
     await expect.poll(async () => (await feedOf(cookie)).some((entry) => entry.kind === "done"), { timeout: 60_000 }).toBe(true);
   }
   const hers = (await feedOf(ana)).find((entry) => entry.kind === "done")!, his = (await feedOf(diego)).find((entry) => entry.kind === "done")!;
+
+  expect([hers.forPerson, his.forPerson], "each is kept as its own person's").toEqual([anas.defaultBot!.person, diegos.defaultBot!.person]);
 
   rmSync(gate);
   rmSync(server.dumpPath, { force: true });

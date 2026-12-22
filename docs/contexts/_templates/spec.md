@@ -1,6 +1,6 @@
 # Guia para spec de feature ou remoção
 
-Crie a spec em `specs/AAAA-MM-DD-kebab-case.md`, no contexto principal da mudança, e ligue-a na linha da mudança em `docs/changes/README.md`. Seja curta: só as seções que a mudança exige. Ela converte decisões aprovadas no grilling em um design implementável e não termina com questões em aberto.
+Crie a spec em `specs/AAAA-MM-DD-kebab-case.md`, no contexto principal da mudança, e ligue-a no `Registro` do arquivo da mudança (`docs/changes/registro/<id>.md`). Seja curta: só as seções que a mudança exige. Ela converte decisões aprovadas no grilling em um design implementável e não termina com questões em aberto.
 
 ## Objetivo e experiência
 

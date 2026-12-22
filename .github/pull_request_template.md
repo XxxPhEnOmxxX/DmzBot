@@ -1,6 +1,6 @@
 <!--
 Título: tipo(contexto): resumo (id-da-mudança), como os commits.
-Fluxo: docs/changes/pull-requests.md. Abra em rascunho; ligue o Auto-fix ao abrir e marque pronto uma vez, com o gate local verde e a main atual na branch: pronto pede a execução completa do CI, e o agente faz o merge quando todos os requisitos da mudança estão cumpridos (ADR 0006).
+Fluxo: docs/changes/pull-requests.md. Abra em rascunho; ligue o Auto-fix ao abrir e marque pronto uma vez, com o gate local verde e a main atual na branch: pronto pede a execução completa do CI, e o agente faz o merge quando todos os requisitos da mudança estão cumpridos (ADRs 0006 e 0019).
 Nada de segredos aqui: nem valores, nem trechos de log com eles.
 -->
 
@@ -8,7 +8,7 @@ Nada de segredos aqui: nem valores, nem trechos de log com eles.
 
 - **Id:** <!-- AAAA-MM-DD-NN -->
 - **Trilha e contexto:** <!-- correção | ajuste | feature | remoção · contexto -->
-- **Registro:** [docs/changes/README.md](../blob/main/docs/changes/README.md)
+- **Registro:** <!-- docs/changes/registro/<id>.md nesta branch -->
 - **Ledger:** <!-- feature e remoção: link para .superpowers/sdd/<id>-<slug>/ledger.md nesta branch; correção e ajuste: "sem ledger" -->
 - **Spec, plano e ADR:** <!-- links, ou "não se aplica" -->
 
@@ -44,8 +44,9 @@ Conferência na tela (se houver interface): <!-- larguras, temas, estados -->
 
 - [ ] Branch `dev/<id>-<slug>` com a `main` atual (`git merge main`, sem push forçado)
 - [ ] Commits no formato `tipo(contexto): resumo (id)`, autoria do mantenedor, sem coautoria
-- [ ] Teste que falhou antes da implementação (ou a dispensa registrada em `docs/changes/decisions.md`)
+- [ ] Teste que falhou antes da implementação (ou a dispensa registrada no arquivo da mudança)
 - [ ] Charter, ADR ou docs atualizados quando muda o que descrevem
 - [ ] Ledger e relatório commitados (feature e remoção)
 - [ ] Auto-fix ligado nesta sessão
-- [ ] Linha da mudança `entregue`, com o link deste PR, commitada antes de marcar pronto
+- [ ] Mudança `entregue` em `docs/changes/registro/<id>.md`, com o link deste PR, commitada antes de marcar pronto
+- [ ] Antes do merge, a linha de `node scripts/pr-needs-main.mjs <branch>` colada aqui, com código 0

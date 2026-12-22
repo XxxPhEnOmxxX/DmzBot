@@ -265,7 +265,8 @@ export function withCommandReceipt(
   });
 }
 
-const NOTIFICATION_LOG_LIMIT = 500;
+/** Kept of each person's notifications, and of the shared group: rooms and what names nobody. */
+export const NOTIFICATION_LOG_LIMIT = 500;
 
 const rowToNotificationLogEntry = (row: {
   id: string; at: number; kind: string; bot_id: string; bot_name: string; thread_id: string;
@@ -291,8 +292,8 @@ export function insertNotificationLog(entry: NotificationLogEntry): void {
       "INSERT INTO notification_log(id, at, kind, bot_id, bot_name, thread_id, group_id, title, body, avatar_url, for_person, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
     ).run(entry.id, entry.at, entry.kind, entry.botId, entry.botName, entry.threadId, entry.groupId ?? null, entry.title, entry.body, entry.avatarUrl ?? null, entry.forPerson ?? null);
     preparedOn(database,
-      "DELETE FROM notification_log WHERE id NOT IN (SELECT id FROM notification_log ORDER BY at DESC, rowid DESC LIMIT ?)",
-    ).run(NOTIFICATION_LOG_LIMIT);
+      "DELETE FROM notification_log WHERE id IN (SELECT id FROM notification_log WHERE for_person IS ? ORDER BY +at DESC, rowid DESC LIMIT -1 OFFSET ?)",
+    ).run(entry.forPerson ?? null, NOTIFICATION_LOG_LIMIT);
   });
 }
 
@@ -307,10 +308,13 @@ export function logNotification(notification: Notification): NotificationLogEntr
   return entry;
 }
 
-export function recentNotificationLog(limit = NOTIFICATION_LOG_LIMIT, reader?: string): NotificationLogEntry[] {
-  const [read, kept] = reader === undefined ? ["read", ""] : ["(read = 1 OR EXISTS (SELECT 1 FROM json_each(coalesce(read_by, '[]')) WHERE value = ?1)) AS read", "WHERE NOT EXISTS (SELECT 1 FROM json_each(coalesce(cleared_by, '[]')) WHERE value = ?1)"];
-  const rows = prepared(`SELECT id, at, kind, bot_id, bot_name, thread_id, group_id, title, body, avatar_url, for_person, ${read} FROM notification_log ${kept} ORDER BY at DESC, rowid DESC LIMIT ${reader === undefined ? "?1" : "?2"}`).all(...(reader === undefined ? [] : [reader]), limit) as Array<Parameters<typeof rowToNotificationLogEntry>[0]>;
-  return rows.map(rowToNotificationLogEntry);
+/** Newest first. With a `reader`, only what names them or nobody, all that is kept of both: the caller still asks who may read each. */
+export function recentNotificationLog(limit?: number, reader?: string): NotificationLogEntry[] {
+  const columns = "id, at, kind, bot_id, bot_name, thread_id, group_id, title, body, avatar_url, for_person";
+  const rows = reader === undefined
+    ? prepared(`SELECT ${columns}, read FROM notification_log ORDER BY at DESC, rowid DESC LIMIT ?`).all(limit ?? NOTIFICATION_LOG_LIMIT)
+    : prepared(`SELECT ${columns}, (read = 1 OR EXISTS (SELECT 1 FROM json_each(coalesce(read_by, '[]')) WHERE value = ?1)) AS read FROM notification_log WHERE (for_person IS NULL OR for_person = ?1) AND NOT EXISTS (SELECT 1 FROM json_each(coalesce(cleared_by, '[]')) WHERE value = ?1) ORDER BY +at DESC, rowid DESC LIMIT ?2`).all(reader, limit ?? 2 * NOTIFICATION_LOG_LIMIT);
+  return (rows as Array<Parameters<typeof rowToNotificationLogEntry>[0]>).map(rowToNotificationLogEntry);
 }
 export function markNotificationLogRead(ids: readonly string[], reader?: string): void {
   if (reader === undefined) prepared("UPDATE notification_log SET read = 1 WHERE read = 0 AND id IN (SELECT value FROM json_each(?))").run(JSON.stringify(ids));

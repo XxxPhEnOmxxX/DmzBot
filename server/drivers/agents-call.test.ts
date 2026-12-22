@@ -732,6 +732,21 @@ describe("coordinate_bots", () => {
     expect(result.text).toBe(detail);
   });
 
+  it("passes model_tier on as modelTier, drops a blank one, and refuses any other value", async () => {
+    for (const tier of ["light", "default"]) {
+      const { result, calls } = await coordinate({ ...BASE, consult: true, model_tier: tier });
+      expect(result.isError).toBeFalsy();
+      expect(calls[0]!.body).toEqual({ botIds: ["bot-scout"], message: "Review the draft.", consult: true, modelTier: tier });
+    }
+    expect((await coordinate({ ...BASE, model_tier: "" })).calls[0]!.body).not.toHaveProperty("modelTier");
+    for (const tier of ["haiku", 1, true]) {
+      const refused = await coordinate({ ...BASE, model_tier: tier });
+      expect(refused.result.isError, JSON.stringify(tier)).toBe(true);
+      expect(refused.result.text).toContain('model_tier ("light" or "default")');
+      expect(refused.calls).toEqual([]);
+    }
+  });
+
   it("drops an empty-string group_id instead of posting it", async () => {
     const { result, calls } = await coordinate({ ...BASE, group_id: "" });
     expect(result.isError).toBeFalsy();

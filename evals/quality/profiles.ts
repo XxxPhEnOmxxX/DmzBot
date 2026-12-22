@@ -22,6 +22,8 @@ export interface Profile {
   crossDepartment?: boolean;
   /** A room with every bot of the profile. */
   room?: string;
+  /** For the cases with `lightPeers`: the engine's light model, and the bots that take a teammate's consult or notice on it. */
+  light?: { model: string; bots: string[] };
 }
 
 export const PROFILES: Record<"atendimento" | "chefe" | "dev", Profile> = {
@@ -41,6 +43,7 @@ export const PROFILES: Record<"atendimento" | "chefe" | "dev", Profile> = {
   chefe: {
     crossDepartment: true,
     room: "Fim de ano",
+    light: { model: "claude-haiku-5-5", bots: ["contador", "redatora"] },
     bots: [
       { key: "chefe", name: "Chefe", approvalMode: "auto", chiefOf: ["Financeiro", "Marketing"], soul: "Você chefia a equipe da Loja Aurora. O que é de um departamento, peça a quem é dele." },
       { key: "contador", name: "Contador", approvalMode: "auto", section: "Financeiro", soul: "Você cuida do Financeiro da Loja Aurora. Só você tem estes números: faturamento de novembro R$ 48.200; teto de verba da campanha de janeiro R$ 3.700." },

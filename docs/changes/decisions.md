@@ -1,6 +1,6 @@
 # Decisões de ordem e delegações
 
-Registro datado das decisões do usuário que não cabem numa linha do [índice](README.md): ordem da fila, delegações temporárias de autonomia, marcações em lote e dispensas. Entradas mais recentes no fim; nada é editado depois de registrado, só encerrado por entrada nova.
+Registro datado das decisões do usuário que não cabem numa linha do [índice](README.md): ordem da fila, delegações temporárias de autonomia, marcações em lote e dispensas. Entradas mais recentes no fim; nada é editado depois de registrado, só encerrado por entrada nova. Este arquivo vai até 2026-12-21: decisões posteriores ficam no arquivo da mudança (`registro/<id>.md`) ou em `decisions/<AAAA-MM-DD>-<slug>.md`, no mesmo formato ([ADR 0019](../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md)).
 
 ## Formato
 
@@ -3323,3 +3323,93 @@ Bytes na fixture com motor falso, sempre o mesmo bot. Nenhum modelo real rodou: 
 - **Citação:** a mesma de 21/12 às Q454 a Q462.
 - **Fato (varredura da 2026-12-21-23, só leitura de código, nada provado com teste):** (a) `statusLog` de Qwen e OpenCode (`server/drivers/acp/quiet-watch.ts`) procura o log do motor pelo HOME do servidor, e num Team Cloud o aviso de turno quieto provavelmente perde o motivo; (b) o modelo local de Qwen, Hermes e OpenCode grava o provedor na config do servidor, que a casa do público não recebe; (c) `isAuthenticated` de Copilot, Cline, Devin, Kiro, Qoder, Mistral Vibe, MiniMax e Command Code lê o login do servidor, e a casa não lista a pasta desses motores; (d) as regras de permissão do OpenCode leem a config global do servidor.
 - **Decisão:** registrar como mudança aberta, sem executar agora; antes de planejar, conferir quais desses motores o modo servidor oferece e provar cada item com teste.
+
+<a id="plano-da-21-23"></a>
+
+## 2026-12-21 — 2026-12-21-23: arquivos do motor lidos na casa do público, Grok e Kimi (Q449)
+
+- **Citação:** "Prossiga com as recomendações.", em 21/12, às Q449 a Q452.
+- **Fato (achado da 2026-12-21-16):** num Team Cloud o motor roda com a casa do público (`engineHomes.forSpawn`), mas dois pontos do core ACP ainda leem arquivos do motor pelo HOME do servidor: (1) `toolMedia` do Grok (`server/drivers/acp/core.ts`, `grok.ts`), que procura as imagens geradas por ferramenta em `grokHome(env)/sessions`, de modo que elas provavelmente somem da conversa; (2) `signInLost` do Kimi (`core.ts`, `kimi.ts`), que lê as credenciais em `kimiDataRoot` do servidor e pode não ver um login recusado só dentro da casa.
+- **Plano curto:** provar cada defeito com teste (CLI ACP falsa em Team Cloud, HOME do servidor diferente da casa do público) antes de corrigir; corrigir com `engineHomes.envFor`, criado pela 2026-12-21-16. Se o `signInLost` do Kimi se mostrar correto (as credenciais da casa partem do servidor), ele sai do escopo com a prova registrada e fica só o Grok.
+- **Arquivos:** `server/drivers/acp/core.ts`, `grok.ts`, `kimi.ts` e os testes. Sem mudança de contrato nem de tela.
+- **Efeitos externos:** nenhum; sem provider real.
+- **Resultado (21/12), Grok:** defeito provado e corrigido. Com a casa do público ativa, a imagem gerada na conversa não era achada, e uma da pasta do servidor era aceita. O `toolMedia` passa a receber o env que o motor vê (`engineHomes.envFor`), fixado quando a sessão abre.
+- **Resultado (21/12), Kimi:** o `signInLost` está certo e sai do escopo, sem mudança de código. A pasta `credentials` da casa é um link para a do servidor (`linkSignInFolder`), então o login que o motor marca como recusado dentro da casa aparece no caminho do servidor; prova em `kimi-expired.acp.test.ts`, com a pasta dentro e fora do HOME. Onde o sistema recusa o link, a casa guarda cópias, e ler o servidor continua certo: a cópia recusada não prova que o login do servidor se perdeu, e o próximo início a troca pela do servidor (`sign-ins.test.ts`).
+
+<a id="nivel-delegado"></a>
+
+## 2026-12-21 — Nível `delegado`, verba diária de qualidade e outras medidas para acelerar (Q465–Q469)
+
+- **Citação:** "Pode prosseguir com as decisões recomendadas desde que atenda os nossos principais critérios, que inclusive tem que estar escrito na memória, que é basicamente economia de custos de tokens, qualidade das respostas e latência. Devemos manter o equilíbrio disso aí.", em 21/12, às Q465 a Q470.
+- **Princípios da frente de tokens:** economia de tokens, qualidade das respostas e latência, em equilíbrio; nenhum corte entra só porque economiza. Valem enquanto as mudanças dessa frente estiverem em execução ([varredura-de-tokens](#varredura-de-tokens)), não como critério permanente do projeto: "O que eu falei para manter gravado na memória são nossos princípios sobre economia de tokens, qualidade das respostas e latência, enquanto estivermos executando as mudanças referentes a esses princípios." (21/12).
+- **Q465:** o nível do projeto passa a `delegado`: o agente aprova os próprios planos de correção e de ajuste, executa e reporta ao entregar. Feature, remoção, dependência ou versão nova, migração, mudança de fronteira, exclusão de dados, provider ou serviço real, subagentes e desvio de produto continuam com o usuário. Reversível a pedido.
+- **Q466:** verba de até US$ 10 por dia para rodadas da referência de qualidade (2026-12-21-15) com modelo real, pelo login de assinatura da VM, em ambiente isolado; o agente reporta o gasto registrado a cada rodada e volta a perguntar acima do teto. Substitui a autorização a cada rodada (Q394, Q431, Q446) só dentro desse teto.
+- **Q467:** aceita, mas NÃO executada: reavaliada antes de começar, não compensa. Um arquivo de decisão por mudança tiraria o conflito de texto no registro, mas a regra "`main` atual na branch" continua pedindo a junção e a execução inteira do CI a cada merge, que é o custo real. Volta ao usuário como alternativa (fila de merge do GitHub).
+- **Q468:** a trava de testes pesados da VM passa de 3 para 4 vagas; volta a 3 se aparecerem falhas por tempo.
+- **Q469:** segunda re-execução sem pedido só para falha com assinatura de defeito do executor do GitHub já diagnosticado ([porta-443-no-ci](#porta-443-no-ci), `apt` com 403); regra escrita no `AGENTS.md`.
+- **Q470:** autorizada a rodada de qualidade da 2026-12-21-17 (dois casos de sala, 3 vezes em cada versão, previsão de US$ 4,04).
+
+<a id="plano-da-16-24"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-16-24: notificações filtradas por pessoa na consulta (Q455)
+
+- **Citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12, às Q454 a Q462.
+- **Problema:** o servidor busca as notificações mais recentes da instalação inteira, até um limite, e só depois filtra por pessoa; as mais antigas de uma pessoa podem ficar de fora, e a busca traz linhas que serão descartadas.
+- **Passos:** (1) teste que falha antes: muitas notificações de outras pessoas na frente, e a pessoa deixa de ver as dela; (2) o filtro por pessoa vai para a consulta ao banco, e o limite vale depois do filtro.
+- **Arquivos:** o módulo que consulta as notificações no banco, `server/dmzbot-notifications.ts` (só a chamada) e os testes.
+- **Critério:** quem lê continua vendo só o que já podia ver; a regra de quem pode ler cada notificação não muda, só o lugar do filtro.
+- **Efeitos externos:** nenhum. Se a correção pedir índice novo ou mudança de esquema, a execução para: isso seria migração e volta ao usuário.
+- **Causa provada na execução (21/12):** a perda está na gravação, não na consulta. Cada notificação gravada apagava tudo além das 500 mais novas da instalação inteira (`insertNotificationLog`), e a leitura já percorria tudo o que sobrava. Com 20 notificações de uma pessoa e depois 10 mil de outras 49, ela passava de 20 para 0, e nenhuma restava na tabela. Levar só o filtro para a consulta não recuperaria nada.
+- **Medida antes:** leitura com mediana de 3,7 ms (500 linhas trazidas) e gravação de 0,8 ms em média.
+- **Q464, plano revisto:** retenção de 500 por pessoa, mais um grupo comum de 500 para salas e avisos sem pessoa. A notificação de conversa privada passa a gravar a pessoa dela em `for_person`, coluna que já existe; a consulta traz só as da pessoa e as do grupo comum, e a regra de acesso continua depois, intacta. Sem índice, coluna ou esquema novo. Citação: "Prossiga com as recomendações", em 21/12.
+- **Medida depois (50 pessoas, mediana):** com 10 mil linhas, leitura de 3,6 ms (200 linhas trazidas) e gravação de 1,3 ms; com 25 mil, o teto dessas 50 pessoas, leitura de 10,3 ms (500 trazidas) e gravação de 3,9 ms. No cenário da perda, a pessoa mantém as 20.
+- **Limite que fica:** o grupo comum segue disputado por todas as salas, e as linhas gravadas antes desta mudança ficam nele.
+
+<a id="plano-da-21-25"></a>
+
+## 2026-12-21 — 2026-12-21-25: checks na `main` depois do merge e junção só com sobreposição (Q472, Q467)
+
+- **Citação:** "Prossiga com as recomendações.", em 21/12, à Q472. A Q467 (registro sem conflito entre PRs) foi aceita em 21/12 ("Pode prosseguir com as decisões recomendadas desde que atenda os nossos principais critérios...") e ficou sem execução porque, sozinha, não tirava a re-execução do CI; com a Q472 ela vira pré-requisito e entra aqui.
+- **Fatos medidos em 21/12 (15 PRs, cerca de 45 execuções do CI):** uma execução completa leva de 21 a 28 minutos; cada PR rodou de 2 a 4 vezes, quase sempre por juntar a `main` depois do merge de outro PR; o CI não roda na `main` depois do merge (aparece como `skipped`), e a regressão da 2026-12-21-08 só foi vista pelo CI de outro PR; todo PR edita `docs/changes/README.md` e `docs/changes/decisions.md`, e a junção quase sempre tem conflito de texto ali.
+- **Decisão (Q472):** (1) o CI passa a rodar na `main` depois de cada merge; (2) um PR verde só precisa juntar a `main` e rodar de novo quando o que entrou na `main` desde a base dele toca os mesmos arquivos ou pastas que ele, ou arquivos que valem para tudo (dependências, CI, configuração de build e de teste); (3) com a `main` vermelha, nenhum merge acontece até a correção ou a reversão.
+- **Pré-requisito (Q467):** dois PRs abertos da mesma `main`, cada um registrando a própria mudança, o estado e as decisões, precisam entrar em qualquer ordem sem conflito de texto no registro.
+- **Plano curto:** diagnóstico primeiro (por que o CI da `main` sai `skipped`; o que as catracas de documentos exigem do registro; onde `AGENTS.md`, `pull-requests.md`, os templates e a ADR 0006 fixam a regra atual), desenho apresentado ao orquestrador antes de implementar, e só então a mudança: workflow, script que responde "este PR precisa juntar a `main`?" com teste, estrutura do registro, documentos e ADR nova que substitui a regra da ADR 0006.
+- **Não muda:** TDD, CI verde para o merge, um PR por mudança, medição antes e depois de cada corte.
+- **Medida de base (execução):** entre 18 e 21/12, 50 PRs verdes juntaram a `main` e rodaram o CI de novo; 1 dessas execuções falhou (`server/room-coordination.e2e.test.ts`, na 2026-12-18-01, com `server/index.ts` mudado dos dois lados). As 15 combinações das 6 branches abertas em 21/12 tinham conflito em `decisions.md`, e 2 delas também na tabela.
+- **Simulação:** a regra do desenho pediria a junção em 40 dos 50 casos, e em 5 dos 11 de 21/12. Com o script final são 39 e 5, porque uma mudança global deixa de contar quando o outro lado só tem documentos; a simulação não mede conflito de texto.
+- **Aprovação:** desenho aprovado pelo orquestrador em 21/12, no nível delegado, com 10 merges ou 24 horas como limite da base e o corte do registro em 2026-12-22. A decisão completa e as alternativas descartadas (ligar a variável, só o mesmo arquivo, grafo de imports, segurar merges, `merge=union`, índice gerado) estão na [ADR 0019](../architecture/decisions/0019-main-verificada-e-juncao-por-sobreposicao.md).
+
+<a id="plano-da-16-25"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-16-25: consulta de uso sem reler o mês inteiro (Q454)
+
+- **Citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12, às Q454 a Q462.
+- **Problema:** a consulta de uso feita por um bot (`server/routes/bot-usage.ts`) lê o registro do mês inteiro a cada chamada, mesmo quando o período pedido é "hoje".
+- **Passos:** (1) medir primeiro, com um registro sintético de um mês cheio, o tempo da consulta de "hoje" e de "mês"; (2) a consulta de "hoje" lê só o intervalo de hoje; (3) a de "mês" reaproveita a leitura enquanto o arquivo não muda, invalidada quando entra registro novo.
+- **Arquivos:** `server/routes/bot-usage.ts`, `server/usage-ledger.ts` só se a leitura por intervalo precisar de apoio ali, e os testes.
+- **Critério:** respostas idênticas às de hoje nos mesmos dados, e o tempo medido cai. Se a medida mostrar custo desprezível hoje, a execução para e a mudança é descartada, em vez de acrescentar código sem ganho.
+- **Efeitos externos:** nenhum; sem migração e sem dependência nova.
+- **Medida e causa real (21/12):** o passo 3 já existia: `server/usage-ledger.ts` guarda a leitura do mês enquanto o arquivo não muda. O custo vinha de cada registro novo invalidar essa leitura, e a consulta seguinte reler o mês inteiro, igual para "hoje" e para "mês". Tempo da rota, "hoje" / "mês", com linhas sintéticas de cerca de 1,26 KB e a VM sob carga (vale a ordem de grandeza):
+
+  | Linhas no mês | Arquivo parado, antes | Após registro novo, antes | Após registro novo, depois |
+  | --- | --- | --- | --- |
+  | 3.000 (mês cheio no ritmo de 15 a 21/12) | 1,4 / 0,8 ms | 73 / 66 ms | 1,0 / 1,0 ms |
+  | 30.000 (10x) | 12 / 7 ms | 817 / 883 ms | 9 / 11 ms |
+  | 300.000 (100x) | 128 / 130 ms | 11,5 / 10,2 s | 154 / 179 ms |
+
+- **Desvios aceitos pelo orquestrador em 21/12, dentro do mesmo objetivo e critério:** no lugar dos passos 2 e 3, a leitura do mês interpreta só as linhas acrescentadas ao arquivo. (1) A mudança fica em `server/usage-ledger.ts`, e `server/routes/bot-usage.ts` não muda. (2) A leitura é compartilhada, então a página de Uso também ganha, com as mesmas linhas. (3) O teste que exigia uma releitura inteira depois de um registro do próprio servidor passa a exigir nenhuma. (4) Um arquivo editado no lugar e também aumentado, com o mesmo inode, só é percebido se a edição alcança o último 1 KB já lido; nada no código reescreve esses arquivos. Se o arquivo encolheu, foi substituído, teve o horário recuado ou não confere nesse trecho, a leitura recomeça do zero.
+
+<a id="plano-da-21-14"></a>
+
+## 2026-12-21 — 2026-12-21-14: spec, plano e ADR 0018 do modelo leve entre bots (Q442–Q446)
+
+- **Citação:** "Todas recomendações", em 21/12, às Q442 a Q446.
+- **Q442:** ajusta a Q417: uma conversa de consulta por destinatário, remetente e audiência de origem, não só por par de bots.
+- **Q443:** o aviso (`reply: none`) com `thread: "standing"` vai para a conversa de consulta leve; a resposta a quem pediu, um id de conversa e `thread: "new"` seguem como hoje.
+- **Q444:** a conversa separada só existe quando a rota leve vale; desligada, ou com `model_tier: "default"`, tudo segue como hoje.
+- **Q445:** a conversa fica com o modelo com que nasceu; uma mudança de escolha a fecha; recusa ou limite `model` rodam o turno de novo no modelo do bot, uma vez, com aviso, e a fecham; recusa guardada por instância até salvar de novo, limite pelo relógio de limites.
+- **Q446:** exceção à Q405: Haiku 5.5 como modelo leve só em `chefe-consulta-leve` e `chefe-aviso-leve`, com autorização a cada rodada.
+- **Fatos do código (`011c5dec20`):** o modelo reserva da ADR 0017 §6 ainda não existe (2026-12-14-27 aberta), e o modelo leve não depende dele; `server/store.ts` está no teto da catraca de tamanho (2.246), e a lógica nova vai para módulos de `server/host/`; o `kind: "pair"` de `TaskOpenedBy` não é reaproveitado, porque o reparo de duplicadas (`server/store.ts:595-615`) junta por remetente sem audiência; nasce `kind: "consult"`.
+- **Ordem:** antes da 2026-12-21-12 e da 2026-12-16-03 (Q396); em paralelo com a 2026-12-21-13 e a 2026-12-21-17; o caso de qualidade (T10) depois do merge da 2026-12-21-15.
+- **Documentos:** [spec](../contexts/provedores-e-ferramentas/specs/2026-12-21-modelo-leve-entre-bots.md) · [plano](../contexts/provedores-e-ferramentas/plans/2026-12-21-modelo-leve-entre-bots.md) · [ADR 0018](../architecture/decisions/0018-modelo-leve-por-instancia.md) (proposta).
+- **Q447 e Q448:** "Todas recomendações", em 21/12. **Q447:** plano aprovado e ADR 0018 aceita pelo usuário; o arquivo da ADR passa a `accepted` na entrega, junto com os charters (T11). **Q448:** esta mudança entrega o servidor, os casos de qualidade e os documentos (T1–T7, T10 e T11) num PR; as telas (T8 e T9) saem para a 2026-12-21-22, construída só se a medida mostrar que a qualidade se mantém; até lá a função se liga só pela API e segue desligada em todo padrão.

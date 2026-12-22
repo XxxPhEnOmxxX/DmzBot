@@ -6,6 +6,8 @@ import type { LogEntry, RunResult, Tokens } from "./types.ts";
 
 export interface Row {
   botId: string;
+  threadId?: string;
+  model?: string;
   input?: number;
   output?: number;
   cachedInput?: number;

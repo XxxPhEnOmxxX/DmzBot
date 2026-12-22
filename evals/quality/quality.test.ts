@@ -17,7 +17,7 @@ function tempDir(prefix: string): string {
 }
 
 const evidence = (over: Partial<Evidence> = {}): Evidence => ({
-  replies: {}, storeCalls: [], turnsBy: {}, readFile: () => null, runsScript: () => false, ...over,
+  replies: {}, storeCalls: [], turnsBy: {}, lightConsults: {}, readFile: () => null, runsScript: () => false, ...over,
 });
 
 const run = (over: Partial<RunResult> = {}): RunResult => ({
@@ -32,9 +32,9 @@ const report = (label: string, cases: CaseResult[], notRun: string[] = []): Qual
 describe("cases", () => {
   const cases = loadCases();
 
-  it("holds 16 cases over the three profiles, at least one per risk of the cuts", () => {
-    expect(cases).toHaveLength(16);
-    expect(new Set(cases.map((item) => item.id)).size).toBe(16);
+  it("holds 18 cases over the three profiles, at least one per risk of the cuts", () => {
+    expect(cases).toHaveLength(18);
+    expect(new Set(cases.map((item) => item.id)).size).toBe(18);
     expect(new Set(cases.map((item) => item.profile))).toEqual(new Set(["atendimento", "chefe", "dev"]));
     const risks = new Set(cases.map((item) => item.risk));
     for (const risk of ["skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala"]) expect(risks).toContain(risk);
@@ -45,6 +45,24 @@ describe("cases", () => {
     for (const item of cases) expect(item.checks.length, item.id).toBeGreaterThan(0);
     // The Claude driver refuses a whole turn whose selection narrows its own tools: the runner refuses their cards instead.
     for (const item of cases) expect(item.toolScope?.deny.filter((selector) => selector.startsWith("native:")) ?? [], item.id).toEqual([]);
+  });
+});
+
+describe("light model cases", () => {
+  const cases = loadCases();
+  const byId = (id: string) => cases.find((item) => item.id === id)!;
+
+  it("are the consult case and a notice, and the only two with the light model on", () => {
+    expect(cases.filter((item) => item.lightPeers).map((item) => item.id)).toEqual(["chefe-consulta-leve", "chefe-aviso-leve"]);
+    expect(byId("chefe-consulta-leve").steps).toEqual(byId("chefe-consulta").steps);
+    expect(byId("chefe-consulta-leve").checks).toEqual([...byId("chefe-consulta").checks, { kind: "consultThread", bot: "contador" }]);
+    expect(byId("chefe-aviso-leve").checks).toContainEqual({ kind: "consultThread", bot: "redatora" });
+  });
+
+  it("fail when the bot answered in its work conversation, or on its own model", () => {
+    const judge = (lightConsults: Record<string, number>) => evaluateChecks([{ kind: "consultThread", bot: "contador" }], evidence({ turnsBy: { contador: 1 }, lightConsults }))[0]!;
+    expect(judge({ contador: 1 }).pass).toBe(true);
+    expect(judge({ redatora: 1 })).toMatchObject({ pass: false, detail: expect.stringContaining("contador") });
   });
 });
 
@@ -163,7 +181,7 @@ describe("gate and budget", () => {
     expect(runCase.mock.calls.length).toBeLessThanOrEqual(3);
     const saved = JSON.parse(readFileSync(join(out, "teto.json"), "utf8")) as QualityReport;
     expect(saved.cases.length).toBe(runCase.mock.calls.length);
-    expect(saved.cases.length + saved.notRun.length).toBe(16);
+    expect(saved.cases.length + saved.notRun.length).toBe(18);
     expect(saved.spentUsd).toBeLessThanOrEqual(1.4);
   });
 

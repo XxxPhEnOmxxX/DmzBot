@@ -37,7 +37,7 @@ describe("asks routed to a person", () => {
   it("leaves an ask in the person's own chat where they are, an Admins' ask and anything not an ask as they are", () => {
     const f = fixture();
     const own = ask("scout", "Scout", "ben-private");
-    expect(f.team.route(own)).toBe(own);
+    expect(f.team.route(own), "as it is, naming whose chat it is").toEqual({ ...own, forPerson: key(BEN.email) });
     const mainChief = { id: "nobodys", name: "Nobody's", color: "silver" as const, threadId: "n-main", tasks: [{ threadId: "n-main", title: "Nobody's" }] };
     f.bots.push(mainChief);
     const admins = ask("nobodys", "Nobody's", "n-main");
