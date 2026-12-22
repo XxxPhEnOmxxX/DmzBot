@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
@@ -186,3 +187,55 @@ it("lets a run that already started carry on when its hand-off comes back after 
   const testLines = ((await ok("GET", `/api/threads/${(await tested()).threadId}/messages?limit=200`)).messages as any[]);
   expect(testLines.filter((line) => line.role === "bot" && line.kind === "text").map((line) => line.text)).toContain("Test run done.");
 }, hostTimeout(240_000));
+
+it("stops a scheduled room goal at the step after a cap is reached", async () => {
+  // Every step books $0.01 and asks for another.
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_REPLIES: JSON.stringify(['Half done.\n<dmzbot-goal>{"status":"continue","next":"Worker","instruction":"Do the next part","detail":"Half done"}</dmzbot-goal>']) }, undefined, undefined, undefined, undefined, []);
+  const { ok } = client(fixture.info.url);
+  const lead = await newBot("Lead"), worker = await newBot("Worker");
+  const room = (await ok("POST", "/api/groups", { name: "Desk", memberIds: [lead.id, worker.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: lead.id } } })).group;
+  await ok("PUT", "/api/usage/caps", { server: { dailyUsd: 0.01 } });
+  const { routine } = await ok("POST", "/api/routines", { name: "Team goal", prompt: "Ship it", target: "room-goal", groupId: room.id, botId: lead.id, runOn: "computer", durationMinutes: 30, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_000 } });
+  let threadId: string | undefined;
+  await expect.poll(async () => (threadId = (await ok("GET", "/api/routines")).runs.find((run: any) => run.routineId === routine.id)?.threadId), { timeout: hostTimeout(90_000), interval: 500 }).toBeTruthy();
+  const card = async () => ((await ok("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[]).find((line) => line.kind === "goal.run")?.goalRun;
+  await expect.poll(async () => (await card())?.status ?? "working", { timeout: hostTimeout(90_000), interval: 500 }).toBe("blocked");
+  expect(await card()).toMatchObject({ turnCount: 1, detail: expect.stringContaining("usage cap") });
+  expect((await ok("GET", "/api/usage/caps")).caps[0]).toMatchObject({ used: 0.01, reached: true });
+}, hostTimeout(240_000));
+
+it("runs a scheduled calendar call in its room, and under a reached cap says so there instead", async () => {
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, { scripted: true }, []);
+  const { ok } = client(fixture.info.url);
+  const lead = await newBot("Lead"), worker = await newBot("Worker");
+  writeFileSync(join(fixture.info.dataDir, "room-plan.json"), JSON.stringify({
+    [lead.id]: { script: [{ key: "lead", match: ["Say hello."], reply: "Hello from the lead." }] },
+    [worker.id]: { script: [{ key: "worker", match: ["Say hello."], reply: "Hello from the worker." }] },
+  }));
+  const due = async (name: string) => {
+    const { call: made } = await ok("POST", "/api/calendar-calls", { name, description: "Say hello.", botIds: [lead.id, worker.id], schedule: { type: "once", at: Date.now() + 3_000 }, durationMinutes: 30, attachments: [] });
+    const lines = async () => {
+      const roomId = (await ok("GET", "/api/calendar-calls")).calls.find((one: any) => one.id === made.id)?.roomId;
+      const threadId = roomId && (await ok("GET", "/api/bots?messages=0")).groups.find((one: any) => one.id === roomId)?.threadId;
+      return threadId ? (await ok("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[] : [];
+    };
+    const texts = async () => (await lines()).filter((line) => line.role === "bot" && line.kind === "text").map((line) => line.text);
+    const refused = async () => (await lines()).filter((line) => /usage cap/.test(line.tool?.name ?? "")).length;
+    return { lines, texts, refused };
+  };
+  const free = await due("Standup");
+  await expect.poll(free.texts, { timeout: hostTimeout(90_000), interval: 500 }).toEqual(["Hello from the lead.", "Hello from the worker."]);
+  expect(await free.refused()).toBe(0);
+  const db = new DatabaseSync(join(fixture.info.dataDir, "runtime.db"), { readOnly: true });
+  try {
+    // What a call's bot hands on starts from the same schedule, so the cap holds there too.
+    const origins = (db.prepare("SELECT json FROM assignments").all() as { json: string }[]).map((row) => JSON.parse(row.json).origin.kind);
+    expect(origins).toEqual(["routine", "routine"]);
+  } finally { db.close(); }
+
+  await ok("PUT", "/api/usage/caps", { server: { dailyTokens: 1 } });
+  expect((await ok("GET", "/api/usage/caps")).caps[0].reached).toBe(true);
+  const capped = await due("Capped standup");
+  await expect.poll(capped.refused, { timeout: hostTimeout(90_000), interval: 500 }).toBeGreaterThanOrEqual(1);
+  expect(await capped.texts()).toEqual([]);
+}, hostTimeout(300_000));
