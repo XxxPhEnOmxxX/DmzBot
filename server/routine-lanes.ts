@@ -68,6 +68,22 @@ export function occurrenceRow(run: RoutineRun): RoutineRun {
   return run.laneId === undefined || run.laneId === run.routineId ? run : { ...run, routineId: run.laneId };
 }
 
+/** Whether queued `run` waits its turn. A run that takes turns (a scheduled one, one that keeps one conversation, one
+ * with a subject) waits for a run of its lane at work; any run waits for a stop on its lane still going on. A subject is
+ * a lane of its own inside its trigger, and keeps its order: a run also waits for an earlier one still queued, so one
+ * that waits to start again is not passed. `runs` oldest first. */
+export function heldBehind(run: RoutineRun, runs: readonly RoutineRun[], owner: (Lanes & { id: string }) | undefined, scheduled: boolean,
+  turn: { live(run: RoutineRun): boolean; stopping(run: RoutineRun): boolean }): boolean {
+  const subject = run.subjectRef;
+  const mine = (other: RoutineRun) => (owner ? onLane(other, owner, run.botId) : other.routineId === run.routineId) && (subject === undefined || other.subjectRef === subject);
+  if ((scheduled || run.sameConversation || subject !== undefined) && runs.some((other) => other.id !== run.id && mine(other) && (["running", "waiting"].includes(other.status) || turn.live(other)))) return true;
+  if (runs.some((other) => mine(other) && turn.stopping(other))) return true;
+  return subject !== undefined && runs.slice(0, runs.findIndex((other) => other.id === run.id)).some((other) => other.status === "queued" && mine(other));
+}
+
+/** A run's subject or batch as it may be saved: a short opaque id, never what it stands for. */
+export const runRef = (value: unknown): string | undefined => typeof value === "string" && /^[\w-]{1,64}$/.test(value) ? value : undefined;
+
 /** The bots an update keeps: a new bot named alone takes its old bot's place, unless it is one of them already. */
 export function updatedRoutineBots(routine: Lanes, patch: { botId?: string; botIds?: string[] | null }): string[] | null | undefined {
   if (Object.hasOwn(patch, "botIds")) return patch.botIds;
