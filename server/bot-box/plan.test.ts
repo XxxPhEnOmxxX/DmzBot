@@ -401,6 +401,26 @@ linuxBox("the box plan", () => {
       expect(visibleInBox(ask({ teamReadOnly: false }), "/team-files/x")).toBe("none");
     });
 
+    it("a conversation's memory folder is read-write or read-only as its audience says, whatever else asks to write it", () => {
+      const source = join(dataDir, "workspaces", "bot-a--room-g1");
+      const files = ["MEMORY.md", "memory/clients.md", "memory/new.md"];
+      const seen = (plan: ReturnType<typeof ask>) => files.map((file) => visibleInBox(plan, join(source, file)));
+      const edit = ask({ teamReadOnly: true, memory: { source, write: true } });
+      expect(seen(edit)).toEqual(["rw", "rw", "rw"]);
+      expect(edit.writable).toContain(source);
+      const read = ask({ teamReadOnly: true, memory: { source, write: false } });
+      expect(seen(read)).toEqual(["ro", "ro", "ro"]);
+      expect(read.writable).not.toContain(source);
+      // Another line that asks to write the folder, or one below it, does not open it.
+      const asked = ask({ teamReadOnly: true, memory: { source, write: false } }, { rw: [source, join(source, "memory")] });
+      expect(seen(asked)).toEqual(["ro", "ro", "ro"]);
+      expect(asked.writable.filter((path) => path.startsWith(source))).toEqual([]);
+      // The turn's own folder and the team's stay as they were.
+      expect(visibleInBox(read, join(cwd, "draft.md"))).toBe("rw");
+      expect(writesTeamThings(read)).toEqual(["ro", "ro", "ro", "ro"]);
+      expect(seen(ask({ teamReadOnly: true })), "no field, no line").toEqual(["none", "none", "none"]);
+    });
+
     it("a process the bot's conversations share has only the conversations its audience may read", () => {
       const threads = (rw: string[], ro: string[]) => planBox(setup(), { command: "opencode", args: ["acp"], cwd, env: { HOME: home }, botThreads: true, audience: { teamReadOnly: ro.length > 0, threads: { rw, ro } } });
       const mira = threads(["thread-1", "thread-3"], ["thread-team"]);
