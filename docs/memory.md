@@ -462,7 +462,7 @@ stopped, whose earlier text was never kept.
 Bot writes are caught at the turn boundary. When a turn starts, the app notes
 what every memory file says; when the turn ends, whatever differs is recorded
 as the bot's work for that chat, and in a room's history also says who asked
-for the turn. A file that changed between turns — edited in Obsidian, say — is
+for the turn (a routine's or a webhook's turn names nobody). A file that changed between turns — edited in Obsidian, say — is
 recorded as *An outside edit*, whoever is reading. One that changed while the
 server was stopped is recorded at the next turn, as long as the journal already
 had a row for that file: only the hash was kept, so the row has no diff. Two of
