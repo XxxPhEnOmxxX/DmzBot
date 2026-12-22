@@ -248,6 +248,41 @@ Deleting or renaming a test file in the weights fails
 refreshed. A refresh moves some files to other shards; a failure that appears
 only after one is a real ordering dependency between test files.
 
+## Renderer smoke
+
+`renderer smoke (part n/4)` (`ui-smoke` in `ci.yml`) drives the real web app in
+a real browser. One job took 20 to 26 minutes in December 2026 and alone set how
+long a pull request waited, so four parts run at the same time, each on its own
+machine, one file at a time. They are advisory: the `CI` gate does not wait for
+them, but a red part makes the run red.
+
+- **The split.** Every part gets the whole file list and `--shard=n/4`, and
+  `duration-sequencer.ts` deals the files out by the seconds in
+  `scripts/testing/ui-smoke-weights.json` (`DMZ_VITEST_WEIGHTS=ui-smoke`). It
+  is a table of its own because these files skip in the vitest shards. Each
+  file counts its slowest sampled run, not its median. A file not in the table
+  counts the median and still runs.
+- **The web app's test.** `web-app-ui.e2e.test.ts` needs `dist/`, so only part 1
+  runs `vite build` and then that test; the split reserves their time there.
+- **The browser.** Each part installs the pinned agent-browser and its Chrome
+  before its first test, in the folder the tests look in
+  (`.dmz-scratch/verify-tools`).
+- **A new screen test** goes in `JOB_TESTS["ui-smoke"]` (`scripts/ci-scope.mjs`)
+  and in the job's list. `ui-e2e-ratchet.test.ts` and `ci-scope.test.ts` fail
+  until it is in both, and `duration-sequencer.test.ts` fails unless the parts
+  together run every file of the job exactly once.
+
+Refresh the times from a few finished runs when the parts drift apart (`gh`
+needs a default repository, or `GH_REPO`):
+
+```sh
+node scripts/testing/update-shard-weights.mjs --ui-smoke --run <run id> --run <run id> --run <run id>
+```
+
+To reproduce part 3 locally, copy the command from **Drive the real renderer
+through control-dmz ui**, with `--shard=3/4`, `DMZ_UI_E2E=1` and
+`DMZ_VITEST_WEIGHTS=ui-smoke`.
+
 ## macOS runners
 
 The account runs at most five macOS jobs at a time, and a PR used to queue
