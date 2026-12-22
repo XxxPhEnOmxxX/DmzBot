@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 
 import { isSettingsCardId, SETTINGS_CARD_IDS, type AppSettingRequest } from "../../shared/app-settings.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
-import { appendDecision } from "../decision-log.ts";
+import { asAdminActor } from "../admin-activity.ts";
+import { appendDecision, currentDecisionActor } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
 import type { ServerTurn, ServerTurnRefusal } from "../host/server-turn.ts";
 import { serverLine } from "../server-lines.ts";
@@ -126,12 +127,13 @@ export function createAppSettings(deps: AppSettingsDeps) {
 
   /** Applies the change, posts its applied card with Undo, and logs it in the decision log. */
   async function apply(turn: Turn, bot: BotRecord, entry: WritableEntry, value: unknown, change?: string) {
+    const actor = deps.server?.decidedBy(turn);
     let before: unknown;
     let was = "";
     let shownChange = change;
     let skipped: Array<{ botId: string; name: string; reason: string }> = [];
     if (entry.writeBatch && isBatchValue(value)) {
-      const batch = await entry.writeBatch(value);
+      const batch = await asAdminActor(deps.dataDir, actor, () => entry.writeBatch!(value));
       if (batch.refusal) {
         releaseWrite(turn);
         return refuse(409, batch.refusal);
@@ -142,7 +144,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
     } else {
       before = await entry.current(value);
       was = entry.read();
-      const refusal = await entry.write(value);
+      const refusal = await asAdminActor(deps.dataDir, actor, () => entry.write(value));
       if (refusal) return refuse(409, refusal);
     }
     const afterRead = entry.read();
@@ -160,7 +162,6 @@ export function createAppSettings(deps: AppSettingsDeps) {
     undoable.set(requestId, { entry, before, after, as: settingsAs.getStore() });
     // Security invariant: in server mode the log, which `audit.view` reads, names the setting and never its value.
     const summary = deps.server ? entry.id : `${entry.id}: ${said(shown)}`;
-    const actor = deps.server?.decidedBy(turn);
     appendDecision(deps.dataDir, { threadId: turn.threadId, requestId, botId: turn.botId, botName: bot.name, tool: TOOL, summary, decision: "auto-approved", source: "app-settings", ...(actor ? { actor } : {}) });
     const done = shownChange === undefined ? `Changed ${entry.label} from ${text(was)} to ${text(afterRead)}.` : `Done: ${shownChange}. ${entry.label} now: ${text(afterRead)}.`;
     const skippedNote = skipped.length
@@ -348,7 +349,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
       if (deps.server && !theirs && !mayUndo(change, args.may)) return { claimed: true, state: "invalid", error: "Undoing this takes a permission you don't have. Nothing changed.", status: 403 };
       const currentTag = change.entry.undoTag ? change.entry.undoTag(change.before) : change.entry.read();
       if (currentTag !== change.after) return { claimed: true, state: "invalid", error: UNDO_STALE, status: 409, stale: true };
-      const refusal = change.before === undefined ? "The earlier value is not one that can be set back." : await change.entry.write(change.before);
+      const refusal = change.before === undefined ? "The earlier value is not one that can be set back." : await asAdminActor(deps.dataDir, currentDecisionActor(), () => change.entry.write(change.before));
       if (refusal) {
         if (change.before !== undefined) change.after = change.entry.undoTag ? change.entry.undoTag(change.before) : change.entry.read();
         return { claimed: true, state: "invalid", error: refusal, status: 409 };
