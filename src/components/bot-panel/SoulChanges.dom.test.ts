@@ -55,7 +55,7 @@ it("says who changed the instructions, the bot, an outside edit or a team setup,
   await render();
   const list = host.querySelector("[data-panel-row=soul-changes]")!;
   expect(list.textContent).toContain("Scout added 1 line to the instructions");
-  expect(list.textContent).toContain("You removed 1 line from the instructions");
+  expect(list.textContent).toContain("An outside edit removed 1 line from the instructions");
   expect(list.textContent).toContain("changed outside the app");
   expect(list.textContent).toContain("Team setup added 1 line to the instructions");
   const undo = [...list.querySelectorAll("button")].find((button) => button.textContent?.includes("Undo"))!;

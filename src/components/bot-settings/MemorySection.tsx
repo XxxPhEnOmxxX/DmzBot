@@ -75,7 +75,7 @@ export function localizedTidySummary(report: Parameters<typeof tidySummary>[0]):
 }
 
 function localizedJournalSummary(row: MemoryJournalRow, botName: string): string {
-  const who = row.via === "team-setup" ? t("memory.journal.actor.teamSetup") : row.actor === "bot" ? botName
+  const who = row.via === "team-setup" ? t("memory.journal.actor.teamSetup") : row.via === "disk" ? t("memory.journal.actor.outside") : row.actor === "bot" ? botName
     : row.actor === "import" ? t("memory.journal.actor.import") : row.actor === "upkeep" ? t("memory.journal.actor.upkeep") : t("memory.journal.actor.you");
   const file = fileLabel(row.path);
   const topic = row.path === MEMORY_INDEX ? file : row.path === SOUL_PATH ? t("memory.journal.instructions")
@@ -83,6 +83,7 @@ function localizedJournalSummary(row: MemoryJournalRow, botName: string): string
   const lines = (count: number) => t(count === 1 ? "memory.journal.line.one" : "memory.journal.line.many", { count });
   if (row.kind === "created") return t("memory.journal.created", { who, topic, detail: row.added ? t("memory.journal.withLines", { lines: lines(row.added) }) : "" });
   if (row.kind === "deleted") return t("memory.journal.deleted", { who, topic });
+  if (!row.added && !row.removed) return t("memory.journal.changed", { who, topic });
   if (row.added && !row.removed) return t("memory.journal.added", { who, lines: lines(row.added), topic });
   if (row.removed && !row.added) return t("memory.journal.removed", { who, lines: lines(row.removed), topic });
   return t("memory.journal.rewrote", { who, lines: lines(Math.max(row.added, row.removed)), topic });
