@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "id": "alarms",
+  "version": "1.0.0",
+  "name": "Alarmes",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "source",
+      "mode": "webhook",
+      "auth": {
+        "kind": "header-secret",
+        "header": "authorization",
+        "prefix": "Bearer "
+      },
+      "body": "json",
+      "event": {
+        "id": [
+          "fingerprint",
+          "startsAt"
+        ],
+        "at": "startsAt"
+      },
+      "fields": {
+        "rule": {
+          "kind": "id",
+          "path": {
+            "*": "labels.alertname"
+          }
+        },
+        "place": {
+          "kind": "id",
+          "path": {
+            "*": "labels.instance"
+          }
+        },
+        "status": {
+          "kind": "choice",
+          "path": {
+            "*": "status"
+          },
+          "values": [
+            "firing",
+            "resolved"
+          ]
+        },
+        "severity": {
+          "kind": "choice",
+          "path": {
+            "*": "labels.severity"
+          },
+          "values": [
+            "warning",
+            "critical"
+          ],
+          "optional": true
+        },
+        "group": {
+          "kind": "text",
+          "path": {
+            "*": "@body.groupKey"
+          },
+          "optional": true
+        }
+      }
+    },
+    {
+      "id": "each",
+      "type": "split",
+      "items": "alerts"
+    },
+    {
+      "id": "alarm",
+      "type": "subject",
+      "key": [
+        "rule",
+        "place"
+      ],
+      "keep": [
+        "status"
+      ],
+      "idleHours": 168
+    },
+    {
+      "id": "rules",
+      "type": "decide",
+      "cases": [
+        {
+          "port": "over",
+          "when": [
+            {
+              "field": "status",
+              "is": "equals",
+              "value": "resolved"
+            }
+          ]
+        },
+        {
+          "port": "bad",
+          "when": [
+            {
+              "field": "severity",
+              "is": "not-in",
+              "value": [
+                "warning"
+              ]
+            },
+            {
+              "field": "severity",
+              "is": "filled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "type": "state",
+      "set": "closed"
+    },
+    {
+      "id": "call",
+      "type": "wake",
+      "to": [
+        {
+          "slot": "on-call"
+        }
+      ],
+      "fields": [
+        "rule",
+        "place",
+        "severity"
+      ],
+      "instructions": "Check the alarm and say what is wrong."
+    }
+  ],
+  "links": [
+    [
+      "in",
+      "each"
+    ],
+    [
+      "each",
+      "alarm"
+    ],
+    [
+      "alarm",
+      "rules"
+    ],
+    [
+      "rules.over",
+      "close"
+    ],
+    [
+      "rules.bad",
+      "call"
+    ]
+  ]
+}

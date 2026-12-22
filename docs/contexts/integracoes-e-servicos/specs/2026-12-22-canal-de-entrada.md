@@ -57,9 +57,14 @@ O formato também não expressa estes casos. Cada um tem um contorno:
 | Muitos eventos em pouco tempo (“N em M minutos”); ver o [custo de acrescentar](#prova-três-acréscimos) | alarme no próprio sistema, ou script de sondagem, que guarda estado e devolve um item quando a conta passa |
 | Acordar porque algo **não** chegou | script de sondagem, que compara a hora do último item |
 | Um evento com vários assuntos sem uma lista no corpo | adaptador externo que manda um evento por assunto |
+| Um evento que acorda dois destinos: cada saída de um nó leva a um só nó, então, na primeira entrega, um evento acorda um destino só | nenhum no canal. O bot de destino pode repassar, ou o sistema manda um evento para cada canal, se souber chamar dois endereços |
+| Chave de JSON com ponto no nome, que o caminho leria como dois níveis | adaptador |
+| Assinatura em esquema fora dos dois de HMAC | adaptador, ou uma entrada nova em `auth` |
 | Texto que começa com um valor, como o nome de uma branch | lista dos valores com `in`, quando são poucos; senão, adaptador, ou o bot decide, ao custo de um turno |
 
 Os contornos por script só existem depois da F10.
+
+**Para liberar dois destinos por evento** seria preciso aceitar mais de uma ligação por saída e decidir três coisas: um assunto com uma conversa por destino, o teto e a conta de repetidos por destino, e o que o estado do assunto significa quando só um deles encerra.
 
 ## Vocabulário
 
@@ -134,22 +139,26 @@ O documento é a parte que viaja. A **instalação** do canal guarda à parte o 
 | --- | --- | --- |
 | `source` | recebe ou busca; diz onde está cada dado | `mode`, `auth`, `body` e `verify`, ou `poll`; `event`; `fields` |
 | `split` | separa uma lista do corpo em eventos | `items`, até 100 por corpo |
-| `subject` | acha o assunto; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours` |
+| `subject` | acha o assunto, um por caminho; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours` |
 | `decide` | casos em ordem; vale o primeiro que casa | `cases` |
 | `state` | muda o estado do assunto | `set`: `noted`, `silenced`, `open`, `closed` |
-| `wait` | junta eventos do assunto | `ms`, de 0 a 600.000 |
+| `wait` | junta eventos do assunto; depois dele só vem `wake` | `ms`, de 0 a 600.000 |
 | `wake` | acorda o destino | `by`, `to`, `fields`, `needs`, `instructions`, `perMinute`, `distribute` |
 
 **Os três efeitos da Q503:** chegar a `wake` acorda; chegar a `state` só atualiza; porta sem ligação, ou nenhum caso que case, ignora. Todo ignorado é contado com o motivo.
+
+**Destino único:** sem `by`, `to` tem um item só, sem `value`. Com `by`, todo item tem `value`.
 
 ### Campos nomeados
 
 O mesmo dado pode morar em lugares diferentes conforme o tipo do evento (Q540). Por isso a fonte dá um nome a cada dado, e `subject`, `decide` e `wake` usam só o nome.
 
 - **Caminho:** `path` diz onde o dado está em cada tipo; `*` vale para os tipos sem linha própria. São nomes separados por ponto, mais `@header.<nome>` para cabeçalho. Depois de `split`, o caminho parte do item, e `@body.` parte do corpo inteiro. Um caminho nunca é expressão. O id do evento aceita a mesma forma por tipo.
-- **Tipos aceitos:** `types` os lista. Outro tipo é ignorado e contado. Sem `event.type`, só `*` vale.
+- **Tipos aceitos:** `types` os lista. Outro tipo é ignorado e contado. `types` e `event.type` vêm juntos; sem eles, só `*` vale.
 - **Tipo do valor (`kind`):** `id` (até 64 letras, números e `._:-`), `number`, `boolean`, `date`, `choice` (lista de valores do fluxo) ou `text`.
-- **Leitura fechada (Q543):** `read` aceita `trim`, `lowercase` e `digits`, aplicados nessa ordem antes de qualquer uso. Os valores escritos nas regras passam pela mesma leitura. Resultado vazio conta como nulo.
+- **Leitura fechada (Q543):** `read` aceita `trim`, `lowercase`, `digits`, `epoch-seconds` e `epoch-ms`, aplicados nessa ordem antes de qualquer uso. Os valores escritos nas regras passam pela mesma leitura.
+- **Hora em número:** `epoch-seconds` e `epoch-ms` leem os segundos ou milissegundos desde 1970 como data. Só valem em campo `date`. Uma data já escrita em ISO 8601 passa como está, para a regra continuar legível.
+- **Vazio é nulo,** com ou sem `read`: formulário manda vazio o campo que ninguém preencheu.
 - **Dado pessoal:** `personal: true` marca o campo uma vez, para todos os usos.
 
 Ausente e nulo são diferentes:
@@ -169,6 +178,7 @@ Os operadores são uma lista fechada: `equals`, `not-equals`, `in`, `not-in`, `f
 
 - **`changed`** compara com o campo guardado em `keep`. No primeiro evento do assunto não há anterior, e o resultado é falso.
 - **`keep`** aceita só os tipos `id`, `number`, `boolean`, `date` e `choice`, nunca `text` nem campo pessoal.
+- **`order`** do assunto só aceita `date` ou `number`.
 - **`above` e `below` (Q544)** valem para `number` e `date`. A comparação é estrita: “10 ou mais” se escreve com um caso `below` 10 antes.
 - **Número** é decimal com ponto. **Data** é ISO 8601, comparada como instante: sem fuso, é UTC; só com o dia, é a meia-noite UTC. Nulo não é maior nem menor.
 - **O valor comparado é uma constante do fluxo**, nunca outro campo nem “agora”. Dois campos que deviam ser iguais e não são não viram formato inesperado. Como cada nome tem um só caminho por tipo, a chave e o destino saem sempre do mesmo lugar.
@@ -193,12 +203,12 @@ Um formulário ou um relatório avulso não continua nada (Q545).
 
 Uma função só, usada pela tela, pela ferramenta do bot e pela importação. Ela recusa com o nó e o motivo:
 
-- mais de uma fonte, ciclo, nó solto ou mais de 30 nós;
+- nenhuma ou mais de uma fonte, ciclo, saída com duas ligações, nó solto ou mais de 30 nós;
 - ligação entre tipos que não se ligam; caminho que não termina em `state`, `wake` ou porta livre;
 - `state`, `wait` ou `changed` sem `subject` antes;
 - nome de campo desconhecido, tipo fora de `types`, ou chave do assunto sem caminho para algum tipo aceito;
 - tipo, operador, modo ou opção desconhecidos, ou chave a mais;
-- documento acima de 64 KB, instruções acima de 20.000 caracteres ou algo com forma de segredo;
+- documento acima de 64 KB ou de 20 níveis, instruções acima de 20.000 caracteres ou algo com forma de segredo;
 - `perMinute` fora de 1 a 120, `perDay` fora de 1 a 10.000.
 
 Repetidos, estado silenciado, tetos, pausa e registro são do núcleo. Não são nós, e um fluxo não consegue omiti-los.
@@ -225,12 +235,13 @@ Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena te
 | Parte | Serve a |
 | --- | --- |
 | `name` e `since` | formato e compatibilidade |
-| `schema` (zod) | validação dos campos |
+| `options` (zod) | validação dos campos |
 | `form`: campos, controle de cada um e chaves de tradução | tela em lista e quadro |
 | `guide`: uma linha e o detalhe | ferramenta do bot |
 | `approval(antes, depois, uso)` | os cinco casos da Q514 |
-| `examples`: um válido e um inválido | testes e `guide` |
-| **nó:** `links`, `run` e `explain` | grafo, motor e modo de teste |
+| `examples`: um válido e um inválido; numa entrada sem opções, o inválido é uma opção a mais | testes e `guide` |
+| `samples`, nas listas `body`, `read` e `kinds`: o que a função aceita, devolve e recusa | testes |
+| **nó:** `links` (estágio que recebe e entrega, e saídas; nunca o nome de outro nó), `run` e `explain` | grafo, motor e modo de teste |
 | **operador:** `kinds`, `needs` e `test` | regras; `needs` diz se exige valor, assunto ou memória |
 | **modo de fonte:** `connector` | qual conector entrega o evento |
 
@@ -277,7 +288,7 @@ O teste de vocabulário lê também os nomes, os guias e os rótulos.
 
 ## Caminho de um evento
 
-1. **Receber.** O endereço é `POST /hooks/ch_<id>`, no receptor que já existe, pelo encaixe `door` de `server/webhook-ingress.ts`. A autenticação é por segredo em cabeçalho ou HMAC-SHA256 com cabeçalho e prefixo escolhidos numa lista. O segredo no caminho do endereço vale para sistemas que não mandam cabeçalho. O corpo é JSON ou formulário (`application/x-www-form-urlencoded`), até 256 KB (Q542). O formulário vira um objeto de um nível, nome repetido vira lista, e todo valor chega como texto, que o `kind` converte ou recusa. A assinatura é conferida nos bytes recebidos.
+1. **Receber.** O endereço é `POST /hooks/ch_<id>`, no receptor que já existe, pelo encaixe `door` de `server/webhook-ingress.ts`. A autenticação é por segredo em cabeçalho ou por HMAC-SHA256, em `hex` ou `base64`, com cabeçalho e prefixo escritos no fluxo. `hmac-sha256` assina o corpo. `hmac-timestamp` assina hora, separador (`dot` ou `colon`) e corpo, com `v0` ou `v1` na frente quando o sistema usa; a hora vem em `timestampHeader`, em segundos, e a requisição a mais de `toleranceSeconds` de agora (300; de 30 a 900) é recusada. O segredo no caminho do endereço vale para sistemas que não mandam cabeçalho. O corpo é JSON ou formulário (`application/x-www-form-urlencoded`), até 256 KB (Q542). O formulário vira um objeto de um nível, nome repetido vira lista, e todo valor chega como texto, que o `kind` converte ou recusa. A assinatura é conferida nos bytes recebidos.
 2. **Normalizar.** `split`, tipo, id, hora e campos nomeados. Sem id, o fluxo pode compor um com vários campos.
 3. **Achar o assunto,** se o fluxo tiver um. Sem valor para a chave, é formato inesperado.
 4. **Decidir.** O motor é puro: recebe o fluxo, o evento e o estado; devolve o efeito e o caminho percorrido. O modo de teste usa o mesmo motor.
