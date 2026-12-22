@@ -1078,12 +1078,14 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         // `claude update` cannot change code this child already loaded, and a signed-out child can keep holding the shared OAuth refresh lock: retire both before completing.
         if (stopReason === "update_required" || stopReason === "auth_required") closeSession(threadId, stopReason === "auth_required" ? "authentication required" : "update required");
         else if (session.teamToolsFailed || session.customMcpFailed) closeSession(threadId, session.teamToolsFailed ? "team tools did not connect" : "an MCP server did not connect");
-        else if (t.input.ephemeral) closeSession(threadId, "one turn per session"); // no later turn takes it: idle, it would hold memory and a place, and the next turn would wait for it to leave
         const cost = turnCostFromRunningTotal(total, session.costTotal ?? null);
         if (total !== null) session.costTotal = total;
         subagents.settle(t.turnId);
         emit({ ...base(threadId, t.turnId), type: "turn.completed", ok, stopReason, cost, ...(usage ? { usage } : {}), ...(unsent ? { unsent } : {}) });
-        if (session.child.exitCode === null && !session.closing) armIdle(threadId);
+        if (session.child.exitCode !== null || session.closing) return;
+        if (!t.input.ephemeral) return armIdle(threadId);
+        // No later turn takes this process: idle, it would hold memory and a place. The answers to its open asks are written first.
+        setImmediate(() => { if (sessions.get(threadId) === session && !session.turn) closeSession(threadId, "one turn per session"); });
       };
       const settleResult = (result: NativeTurnResult) => settle(result.ok, result.stopReason, result.cost, result.usage, result.unsent);
       session.settleTurn = (ok, stopReason) => settle(ok, stopReason);
