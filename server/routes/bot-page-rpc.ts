@@ -5,12 +5,18 @@ import { pageConnectorTarget, pageMethodUse, pageUseRefusal, RPC_HOST_REFUSED, R
 import type { ChatApps } from "../chat-apps.ts";
 import type { ConnectorGate } from "../connector-gate.ts";
 import { boundRows } from "../data/tools.ts";
-import { DataFailure, type DataEngine, type RunResult } from "../data/types.ts";
+import { type BotDatabase, DataFailure, type RunResult } from "../data/types.ts";
+
+/** The database of a conversation's layer (data/layer.ts): a page never names a bot's alone. */
+export interface PageData {
+  unavailable(): string | null;
+  forConversation(botId: string, threadId: string): Promise<BotDatabase>;
+}
 
 export interface PageRpcDeps {
   apps: Pick<ChatApps, "declaredUses" | "declaredConnectors" | "states" | "paused">;
   connectors?: ConnectorGate;
-  data?: Pick<DataEngine, "unavailable" | "forBot">;
+  data?: PageData;
   /** True when the person switched this bot's Data tools off. */
   dataOff?(botId: string): boolean;
 }
@@ -55,7 +61,7 @@ export function pageRows(result: Pick<RunResult, "columns" | "rows">): { columns
   return { columns, rows };
 }
 
-async function query(deps: PageRpcDeps, botId: string, params: Record<string, unknown>): Promise<PageRpcAnswer> {
+async function query(deps: PageRpcDeps, { botId, threadId, params }: PageCall): Promise<PageRpcAnswer> {
   if (!deps.data) return refuse(503, "This page cannot read data on this computer.");
   if (deps.apps.paused()) return refuse(503, PAUSED);
   if (deps.dataOff?.(botId)) return refuse(409, "Data is switched off for this bot, so its pages cannot read it.");
@@ -70,7 +76,7 @@ async function query(deps: PageRpcDeps, botId: string, params: Record<string, un
     return refuse(400, "dmzbot.data.query params: a list for ? or $1, or an object for $name.", RPC_INVALID_PARAMS);
   }
   try {
-    const database = await deps.data.forBot(botId);
+    const database = await deps.data.forConversation(botId, threadId);
     const result = await database.pageQuery(sql, given, { maxRows: APP_LIMITS.pageQueryRows, timeoutMs: APP_LIMITS.pageQueryMs });
     const bounded = boundRows(result.rows, APP_LIMITS.pageQueryRows, APP_LIMITS.pageQueryBytes);
     const shaped = pageRows({ columns: result.columns, rows: bounded.rows });
@@ -120,7 +126,7 @@ export async function pageRpc(deps: PageRpcDeps, call: PageCall): Promise<PageRp
   const use = pageMethodUse(call.method);
   if (use === "connectors") return connectors(deps, call);
   if (!deps.apps.declaredUses(call.threadId, call.messageId).includes(use)) return refuse(409, pageUseRefusal(use, false));
-  if (call.method === "dmzbot/data/query") return query(deps, call.botId, call.params);
+  if (call.method === "dmzbot/data/query") return query(deps, call);
   const { states } = deps.apps;
   const key = call.params.key;
   const keyed = typeof key === "string" && key.length > 0 && key.length <= APP_LIMITS.pageStateKeyChars;

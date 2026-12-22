@@ -1,7 +1,11 @@
 // A bot's tables and Data sheet are its conversation's audience's (ADR 0011, item 2.8), proven through the real server.
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { DATA_TOOLS_POINTER } from "../data-prompt.ts";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
+import { BUILT_IN_DATA_SYSTEM_PROMPT } from "./instructions.ts";
 
 const KEY = "data-per-layer";
 const OF_A = "value-of-person-a", OF_ROOM = "value-of-the-room";
@@ -107,4 +111,27 @@ describe("a turn", () => {
     const described = JSON.stringify(await toolB("data_describe", {}));
     for (const text of ["of_a", "of_room", "Sheet of"]) expect(described).not.toContain(text);
   });
+});
+
+describe("the prompt", () => {
+  const asked = async (cookie: string, threadId: string, text: string) => {
+    const sent = await server.answer("POST", `/api/bots/${bot.id}/messages`, cookie, {}, { text, threadId, sendId: randomUUID() });
+    expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
+    let dump = "";
+    await expect.poll(async () => {
+      const { body } = await server.answer("GET", `/api/threads/${threadId}/messages`, cookie);
+      dump = existsSync(server.dumpPath) ? readFileSync(server.dumpPath, "utf8") : "";
+      return dump.includes(text) && (body as Any).messages.some((line: Any) => line.role === "bot" && line.text);
+    }, { timeout: 30_000 }).toBe(true);
+    return JSON.stringify(JSON.parse(dump));
+  };
+  const within = (text: string) => JSON.stringify(text).slice(1, -1);
+
+  it("carries the guide where the conversation has data, and the short line where only another person's has", async () => {
+    const personC = server.cookieFor([]);
+    const forC = await asked(personC, await open(personC, "Greeting C"), "Good morning, person C here.");
+    expect([forC.includes(within(DATA_TOOLS_POINTER)), forC.includes(within(BUILT_IN_DATA_SYSTEM_PROMPT))]).toEqual([true, false]);
+    const forA = await asked(personA, await open(personA, "Greeting A"), "Good morning, person A here.");
+    expect([forA.includes(within(DATA_TOOLS_POINTER)), forA.includes(within(BUILT_IN_DATA_SYSTEM_PROMPT))]).toEqual([false, true]);
+  }, 90_000);
 });

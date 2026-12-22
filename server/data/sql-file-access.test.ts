@@ -97,7 +97,7 @@ describe("what a turn saved over a file", () => {
 
   it("a page reads nothing through a view", async () => {
     await outcome(run(db, make.view()));
-    const deps = { data: engine, apps: { declaredUses: () => ["data"], declaredConnectors: () => [], paused: () => false } } as unknown as PageRpcDeps;
+    const deps = { data: { unavailable: () => null, forConversation: () => engine.forBot("bot") }, apps: { declaredUses: () => ["data"], declaredConnectors: () => [], paused: () => false } } as unknown as PageRpcDeps;
     const got = await pageRpc(deps, { botId: "bot", threadId: "thread-b", messageId: "m", method: "dmzbot/data/query", params: { sql: "SELECT * FROM saved_view" } });
     expect(JSON.stringify(got.body)).not.toContain(SECRET);
   });
