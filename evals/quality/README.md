@@ -1,6 +1,6 @@
 # Referência de qualidade
 
-As mesmas 17 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
+As mesmas 18 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
 
 Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos três perfis sintéticos de `profiles.ts`:
 
@@ -9,6 +9,8 @@ Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts
 - `dev`: um bot num projeto mínimo, com a skill de notas de versão.
 
 Os casos estão em `cases.json`; `risk` diz o corte que cada um vigia. Quem decide é o critério objetivo (`checks.ts`). Três casos têm `judged`: o juiz versionado de `evals/live/judge` só alerta, e a previsão e o teto contam o turno dele, mas as métricas do caso não.
+
+`chefe-direto-e-delega` fala primeiro com o Contador e depois faz o Chefe repassar trabalho a ele: vigia o mesmo colega em turno direto e em trabalho repassado, que lançam o mesmo prompt estável.
 
 ## Rodar a passada real
 
@@ -47,7 +49,7 @@ $Q compare evals/reports/runs/quality/base-3x.json evals/reports/runs/quality/ma
 
 ## Custo e teto
 
-A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 3,50 por passada dos 17 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 17 casos dá cerca de US$ 10 por versão e pede `--budget-usd` maior.
+A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 3,80 por passada dos 18 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 18 casos dá cerca de US$ 11,50 por versão e pede `--budget-usd` maior.
 
 Numa assinatura, o custo registrado é o equivalente em preço de API.
 
