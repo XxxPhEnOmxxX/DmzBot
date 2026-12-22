@@ -3,13 +3,12 @@ import { APP_RPC_METHODS, PAGE_RPC_METHODS, pageMethodUse, pageUseRefusal, RPC_H
 import { webOrigin } from "../../shared/app-frame/csp.ts";
 import { appRow, createChatApps, rowRate, type AppViewer, type ChatApps } from "../chat-apps.ts";
 import type { ConnectorGate } from "../connector-gate.ts";
-import type { DataEngine } from "../data/types.ts";
 import { messageFileDisposition } from "../message-file.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { refusalBody, userError } from "../user-errors.ts";
-import { pageRpc } from "./bot-page-rpc.ts";
+import { pageRpc, type PageData } from "./bot-page-rpc.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export { createChatApps };
@@ -41,8 +40,8 @@ export interface ChatAppRouteDeps {
    * page they load, so leaving a room, or losing sight of its bot, closes its pages to them. */
   threadVisible?(auth: RequestAuth, threadId: string): boolean;
   mcpRpc?(request: McpRpcRequest): Promise<McpRpcAnswer>;
-  /** The bots' databases, which a bot's page that declared `data` reads. */
-  data?: Pick<DataEngine, "unavailable" | "forBot">;
+  /** The databases a bot's page that declared `data` reads: its own conversation's. */
+  data?: PageData;
   /** True when the person switched this bot's Data tools off. */
   dataOff?(botId: string): boolean;
   /** The connector tools a bot's page declared, called with the viewer's own connections. */

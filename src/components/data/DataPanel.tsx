@@ -3,6 +3,7 @@ import { ChevronDown, Database, History, Loader2, Maximize2, Minimize2, Pin } fr
 import { DATA_ROUTES, type DataRunRequest } from "../../../shared/data-surface";
 import { api, type Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { dataSheetIn, dataTablesIn } from "@/lib/data-layers";
 import { t } from "@/lib/i18n";
 import { useColorScheme } from "@/lib/color-scheme";
 import { SourcesStrip } from "./SourcesStrip";
@@ -29,9 +30,9 @@ export function DataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { 
 
 function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: string; requestId: number } }) {
   const { sheet, connected, dataTables } = useStoreSelector((s) => ({
-    sheet: s.dataSheets[bot.id],
+    sheet: dataSheetIn(s, bot.id, bot.threadId),
     connected: s.connected,
-    dataTables: s.dataTables[bot.id],
+    dataTables: dataTablesIn(s, bot.id, bot.threadId),
   }), sameFields);
   const dispatch = useStoreDispatch();
   const theme = useColorScheme();
@@ -84,8 +85,8 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
     requested.current = requestKey;
     if (!refresh) return;
     setLoadError(null);
-    dispatch({ type: "loadDataSheet", botId: bot.id, onError: setLoadError });
-  }, [bot.id, sheet, dispatch, requestKey, requestedCard?.id, connected]);
+    dispatch({ type: "loadDataSheet", botId: bot.id, threadId: bot.threadId, onError: setLoadError });
+  }, [bot.id, bot.threadId, sheet, dispatch, requestKey, requestedCard?.id, connected]);
 
   const cards = useMemo(() => cardsLatestFirst(sheet?.cards ?? []), [sheet?.cards]);
   const tables = dataTables ?? sheet?.sources ?? [];
@@ -124,7 +125,7 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
     if (!target) creating.current = { pending: null };
     const request: DataRunRequest = target ? { cardId: target.id, sql, ...(live ? { live: true } : {}) } : { sql };
     try {
-      const body = await api<{ card?: { id: string }; result?: { id: string } } | undefined>(DATA_ROUTES.run(bot.id), { method: "POST", body: JSON.stringify(request), signal: controller.signal });
+      const body = await api<{ card?: { id: string }; result?: { id: string } } | undefined>(DATA_ROUTES.run(bot.id, bot.threadId), { method: "POST", body: JSON.stringify(request), signal: controller.signal });
       const id = body?.card?.id ?? body?.result?.id;
       if (!target && id && liveRequest.current?.controller === controller && selectionRef.current) setSelection({ cardId: id });
     } catch (cause) {
@@ -159,7 +160,7 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
     liveRequest.current = null;
     setRunning(false);
     if (!target) return;
-    api(DATA_ROUTES.cancel(bot.id), { method: "POST", body: JSON.stringify({ cardId: target.id }) }).catch((cause) => setRunError(reason(cause)));
+    api(DATA_ROUTES.cancel(bot.id, bot.threadId), { method: "POST", body: JSON.stringify({ cardId: target.id }) }).catch((cause) => setRunError(reason(cause)));
   };
 
   useEffect(() => () => { dropPendingRun(); forgetRun(); dispatch({ type: "dataView", view: null }); }, [bot.id, bot.threadId, dispatch]);

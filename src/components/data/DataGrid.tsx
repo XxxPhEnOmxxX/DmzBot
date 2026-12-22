@@ -14,6 +14,7 @@ export interface DataGridHandle {
 
 export interface DataGridProps {
   botId: string;
+  threadId: string;
   target: { cardId: string } | { table: string };
   columns: DataColumn[];
   rowCount: number;
@@ -26,8 +27,9 @@ export interface DataGridProps {
 export interface DataGridRow { index: number; cells: Cell[] }
 export interface DataGridDatasource extends IDatasource { invalidate(): void }
 
-export function createDataGridDatasource({ botId, target, columns, rowCount, filter, filterColumn, isCurrent = () => true, onPage, onError }: {
+export function createDataGridDatasource({ botId, threadId, target, columns, rowCount, filter, filterColumn, isCurrent = () => true, onPage, onError }: {
   botId: string;
+  threadId: string;
   target: DataGridProps["target"];
   columns: DataColumn[];
   rowCount: number;
@@ -75,7 +77,7 @@ export function createDataGridDatasource({ botId, target, columns, rowCount, fil
         limit: Math.min(DATA_LIMITS.pageSize, params.endRow - params.startRow, rowCount - params.startRow),
         ...(sort ? { sort } : {}), ...(filter ? { filter, ...(filterColumn !== undefined ? { filterColumn } : {}) } : {}),
       };
-      void api<DataPage>(DATA_ROUTES.page(botId), { method: "POST", body: JSON.stringify(request), signal: controller.signal }).then((page) => {
+      void api<DataPage>(DATA_ROUTES.page(botId, threadId), { method: "POST", body: JSON.stringify(request), signal: controller.signal }).then((page) => {
         if (settled) return;
         if (!current()) { fail(); return; }
         settled = true;
@@ -115,7 +117,7 @@ export function DataResultFooter({ children, controls }: { children?: ReactNode;
   </footer>;
 }
 
-export function DataGrid({ botId, target, columns, rowCount, name, revision, handle, footerControls }: DataGridProps) {
+export function DataGrid({ botId, threadId, target, columns, rowCount, name, revision, handle, footerControls }: DataGridProps) {
   const grid = useRef<GridApi<DataGridRow> | null>(null);
   const [readyGrid, setReadyGrid] = useState<GridApi<DataGridRow> | null>(null);
   const source = useRef<DataGridDatasource | null>(null);
@@ -127,7 +129,7 @@ export function DataGrid({ botId, target, columns, rowCount, name, revision, han
   const filterColumn = filter ? appliedFilter.column : undefined;
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const schemaKey = JSON.stringify(columns.map(({ name, type }) => ({ name, type })));
-  const key = JSON.stringify([botId, target, revision, rowCount, filter, filterColumn, schemaKey]);
+  const key = JSON.stringify([botId, threadId, target, revision, rowCount, filter, filterColumn, schemaKey]);
   const currentKey = useRef(key);
   currentKey.current = key;
   const [status, setStatus] = useState<{ key: string; total: number; error: string | null }>({ key, total: rowCount, error: null });
@@ -145,7 +147,7 @@ export function DataGrid({ botId, target, columns, rowCount, name, revision, han
   useEffect(() => {
     if (!readyGrid || readyGrid.isDestroyed()) return;
     const datasource = createDataGridDatasource({
-      botId, target, columns, rowCount, filter, filterColumn,
+      botId, threadId, target, columns, rowCount, filter, filterColumn,
       isCurrent: () => currentKey.current === key && grid.current === readyGrid && !readyGrid.isDestroyed(),
       onPage: (page) => setStatus({ key, total: page.rowCount, error: null }),
       onError: (message) => setStatus((current) => ({ key, total: current.key === key ? current.total : rowCount, error: message })),

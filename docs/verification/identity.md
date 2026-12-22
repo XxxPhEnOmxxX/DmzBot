@@ -124,6 +124,23 @@ Check it in Midnight and Daylight, wide and at 390px. The owner picker, the
 access list, the mentions and the presence, with long names and every state, are
 in the gallery `people-preview.html`.
 
+## A bot's data, per person
+
+`server/data/per-layer.e2e.test.ts` walks two people, the owner, someone who
+manages bots and a room, on one bot. Each person's tables and Data sheet stay in
+their own conversations with it, and a room's in the room: by turn, by the Data
+tab and all its routes, by a bot's page, by a live stream and a resumed one, and
+by the files a load reads and an export writes.
+
+```sh
+pnpm exec vitest run server/data/per-layer.e2e.test.ts
+```
+
+By hand: sign two people in, ask the same bot in each one's private conversation
+to load a different file, and open the **Data** tab in both. Each shows only its
+own tables. A result shown in a room keeps its title, SQL and chart there, with
+no **Open in Data** link.
+
 ## The fixture
 
 `server/identity/routes.e2e.test.ts` walks the HTTP routes with cookies, and

@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../../scripts/control-dmz.ts";
@@ -35,7 +34,7 @@ async function caller() {
     call: async (name: string, args: Record<string, unknown>) => (await api("POST", "/api/internal/data/mcp", {
       method: "tools/call", params: { name, arguments: args },
     }, { authorization: `Bearer ${token}` })).result,
-    page: (body: object, status?: number): Promise<DataPage> => api("POST", `/api/bots/${bot.id}/data/page`, { offset: 0, limit: 10, ...body }, {}, status),
+    page: (body: object, status?: number): Promise<DataPage> => api("POST", `/api/bots/${bot.id}/data/page?thread=${bot.threadId}`, { offset: 0, limit: 10, ...body }, {}, status),
   };
 }
 
@@ -69,8 +68,7 @@ it("materializes a temporary source into a card that the panel can page", async 
 
 it("exports a temporary table's actual rows", async () => {
   const h = await temporary();
-  const path = join(fixture.info.dataDir, "workspaces", h.botId, "totals.csv");
-  const result = await h.call("data_export", { table: "totals", format: "csv", path });
+  const result = await h.call("data_export", { table: "totals", format: "csv", path: "totals.csv" });
   expect(result.isError, JSON.stringify(result)).not.toBe(true);
   expect(result.structuredContent.rowCount).toBe(2);
   const [header, ...rows] = readFileSync(result.structuredContent.path, "utf8").trim().split(/\r?\n/);

@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
@@ -44,10 +44,9 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     const regions = ["north", "south", "west"];
     const lines = ["region,amount,day"];
     for (let i = 0; i < 300; i++) lines.push(`${regions[i % 3]},${(i % 17) + 1},2026-10-${String((i % 10) + 1).padStart(2, "0")}`);
-    const workspace = (id: string) => { const dir = join(dataDir, "workspaces", id); mkdirSync(dir, { recursive: true }); return dir; };
-    const csv = join(workspace(bot.id), "sales.csv");
+    const workspace = (id: string, thread: string) => { const dir = join(dataDir, "task-workspaces", id, thread); mkdirSync(dir, { recursive: true }); return dir; };
+    const csv = join(workspace(bot.id, threadId), "sales.csv");
     writeFileSync(csv, lines.join("\n") + "\n");
-    mkdirSync(join(dataDir, "Downloads"), { recursive: true });
 
     const mint = () => api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId, kind: "data" }, 201, { "x-dmzbot-test-capability": CAPABILITY_KEY });
     let minted = await mint();
@@ -142,7 +141,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     await settled();
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId, text: "Only show south.", dataContext: { cardId: "sales" } }, 400);
 
-    const read = await api("GET", DATA_ROUTES.sheet(bot.id)) as { sheet: DataSheet; tables: Array<{ name: string }> };
+    const read = await api("GET", DATA_ROUTES.sheet(bot.id, threadId)) as { sheet: DataSheet; tables: Array<{ name: string }> };
     expect(read.sheet.cards.map((card) => [card.kind, card.title, card.status])).toEqual([["table", "Totals", "ready"], ["chart", "By region", "ready"]]);
     expect(read.sheet.sources.map((source) => source.name)).toEqual(["sales"]);
     expect(read.tables.map((table) => table.name)).toContain("sales");
@@ -151,29 +150,29 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     expect(chart.vegaLite).toBeTruthy();
     expect(chart.reduction?.inputRows).toBe(300);
 
-    const page = await api("POST", DATA_ROUTES.page(bot.id), { cardId: tableCard.data.id, offset: 0, limit: 100 });
+    const page = await api("POST", DATA_ROUTES.page(bot.id, threadId), { cardId: tableCard.data.id, offset: 0, limit: 100 });
     expect(page.rowCount).toBe(3);
     expect(page.columns.map((column: { name: string }) => column.name)).toEqual(["region", "total"]);
     expect(page.rows[0][1]).toBe(String(Math.max(...regions.map((_, r) => Array.from({ length: 300 }, (_, i) => i % 3 === r ? (i % 17) + 1 : 0).reduce((a, b) => a + b, 0)))));
 
-    const image = await fixtureFetch(url + DATA_ROUTES.image(bot.id, chartCard.data.id) + "?format=svg", {}, fixture.auth!);
+    const image = await fixtureFetch(url + DATA_ROUTES.image(bot.id, threadId, chartCard.data.id) + "&format=svg", {}, fixture.auth!);
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toMatch(/svg/);
     expect(await image.text()).toMatch(/<svg/);
 
-    await api("POST", DATA_ROUTES.run(bot.id), { sql: "SELECT count(*) AS n FROM sales", title: "Count" });
-    const afterRun = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
+    await api("POST", DATA_ROUTES.run(bot.id, threadId), { sql: "SELECT count(*) AS n FROM sales", title: "Count" });
+    const afterRun = (await api("GET", DATA_ROUTES.sheet(bot.id, threadId))).sheet as DataSheet;
     expect(afterRun.cards).toHaveLength(3);
     expect(afterRun.cards[2]).toMatchObject({ title: "Count", by: "person", status: "ready", rowCount: 1 });
 
-    const exported = await api("POST", DATA_ROUTES.export(bot.id), { cardId: tableCard.data.id, format: "csv" });
-    expect(exported.path.startsWith(join(dataDir, "Downloads"))).toBe(true);
+    const exported = await api("POST", DATA_ROUTES.export(bot.id, threadId), { cardId: tableCard.data.id, format: "csv" });
+    expect(dirname(exported.path)).toBe(workspace(bot.id, threadId));
     expect(existsSync(exported.path)).toBe(true);
     expect(readFileSync(exported.path, "utf8").split("\n")[0]).toBe("region,total");
 
-    await api("PATCH", DATA_ROUTES.card(bot.id, tableCard.data.id), { title: "Totals by region" });
-    await api("DELETE", DATA_ROUTES.card(bot.id, afterRun.cards[2]!.id));
-    const final = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
+    await api("PATCH", DATA_ROUTES.card(bot.id, threadId, tableCard.data.id), { title: "Totals by region" });
+    await api("DELETE", DATA_ROUTES.card(bot.id, threadId, afterRun.cards[2]!.id));
+    const final = (await api("GET", DATA_ROUTES.sheet(bot.id, threadId))).sheet as DataSheet;
     expect(final.cards.map((card) => card.title)).toEqual(["Totals by region", "By region"]);
 
     // Opt-in: downloads the real signed extensions into this fixture's empty cache.
@@ -187,9 +186,9 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
       // A second instance proves cached extensions load again, without relying on the exporter's LOAD.
       const { bot: reader } = await runControlDmz(["new-bot", "--name", "Workbook reader"], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
       const readerToken = await api("POST", "/api/testing/internal-capability", { botId: reader.id, threadId: reader.activeTaskId, kind: "data" }, 201, { "x-dmzbot-test-capability": CAPABILITY_KEY });
-      // The export landed in the server's Downloads, which no bot loads from.
+      // The export landed in the folder of the conversation that made it, which no other one loads from.
       expect((await call("data_load", { source: workbook.data.path, name: "workbook_sales" }, readerToken.token)).data).toMatchObject({ code: "source_not_found" });
-      const handed = join(workspace(reader.id), "sales.xlsx");
+      const handed = join(workspace(reader.id, reader.activeTaskId), "sales.xlsx");
       copyFileSync(workbook.data.path, handed);
       const reloaded = await call("data_load", { source: handed, name: "workbook_sales" }, readerToken.token);
       expect(reloaded.isError, reloaded.text).toBe(false);

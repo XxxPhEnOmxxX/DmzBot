@@ -124,13 +124,11 @@ describe("route rules", () => {
     expect(routeRule("POST", "/api/connectors/gmail/authorize")).toBe("connectors.manage");
   });
 
-  it("lets a member read a bot's Data and nothing that runs, changes or exports it", () => {
+  it("opens each of the Data tab's own routes to a member, and nothing beside them", () => {
     for (const [method, path] of [
       ["GET", "/api/bots/bot-1/data"],
       ["POST", "/api/bots/bot-1/data/page"],
       ["GET", "/api/bots/bot-1/data/cards/c_12/image"],
-    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("base");
-    for (const [method, path] of [
       ["POST", "/api/bots/bot-1/data/run"],
       ["POST", "/api/bots/bot-1/data/cancel"],
       ["POST", "/api/bots/bot-1/data/export"],
@@ -138,8 +136,11 @@ describe("route rules", () => {
       ["DELETE", "/api/bots/bot-1/data/cards/c_12"],
       ["GET", "/api/bots/bot-1/data/tables/orders/stats"],
       ["GET", "/api/bots/bot-1/data/tables/orders/histogram"],
+    ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("base");
+    for (const [method, path] of [
       ["POST", "/api/bots/bot-1/data"],
       ["GET", "/api/bots/bot-1/data/page"],
+      ["GET", "/api/bots/bot-1/data/cards/c_12"],
       ["POST", "/api/bots/bot-1/data/cards/c_12/image"],
       ["GET", "/api/bots/bot-1/data/cards/c_12/image/extra"],
     ] as const) expect(routeRule(method, path), `${method} ${path}`).toBe("bots.manage");

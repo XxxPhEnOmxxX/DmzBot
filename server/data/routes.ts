@@ -1,21 +1,26 @@
 // Every error is `{ error: DataError }`.
+// Security: a person reaches a bot's data only through a conversation of that bot they can see, named in `?thread=`; its
+// layer (layer.ts) is what answers, and nothing is opened before that check.
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
 
 import { DATA_LIMITS, type DataError, type DataErrorCode } from "../../shared/data-surface.ts";
 import { PASS, type RouteContext, type RouteHandler } from "../routes/table.ts";
+import type { DataLayer } from "./layer.ts";
 import type { DataSheetRegistry } from "./sheet.ts";
 import { cancelCardRun, exportData, renderCard, resultRelation, showCard, toDataError, type DataContext } from "./tools.ts";
 import { DataFailure, type ChartCompiler, type ChartRenderer, type DataEngine, type VegaLiteValidator } from "./types.ts";
 
 export interface DataRouteDeps {
-  bot(id: string): { id: string; cwd?: string } | null | undefined;
+  bot(id: string): { id: string } | null | undefined;
   engine: Pick<DataEngine, "unavailable" | "forBot">;
   sheets: Pick<DataSheetRegistry, "for">;
+  /** The layer of a conversation the caller may see and the bot is in; null for every other, whatever the reason. */
+  conversation(auth: RouteContext["auth"], botId: string, threadId: string): DataLayer | null;
   compileChart: ChartCompiler;
   validateVegaLite: VegaLiteValidator;
   renderer: ChartRenderer;
-  exportRoots(bot: { id: string; cwd?: string }): string[];
+  exportRoots(botId: string, threadId: string): string[];
 }
 
 const ROUTE = /^\/api\/bots\/([\w-]+)\/data(?:\/(.+))?$/;
@@ -103,17 +108,21 @@ export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
     res.setHeader("cache-control", "no-store");
     const bot = deps.bot(match[1]!);
     if (!bot) return replyError(ctx, { code: "source_not_found", message: "no such bot" });
+    const threadId = ctx.url.searchParams.get("thread");
+    if (!threadId) return replyError(ctx, invalid("thread is required: the conversation whose data this is."));
+    const layer = deps.conversation(ctx.auth, bot.id, threadId);
+    if (!layer) return replyError(ctx, { code: "source_not_found", message: "no such conversation" });
     const unavailable = deps.engine.unavailable();
     if (unavailable !== null) return replyError(ctx, { code: "engine_unavailable", message: unavailable });
     const rest = match[2] ?? "";
     const [head, second, third] = rest.split("/");
     const abort = new AbortController();
     res.once("close", () => { if (!res.writableEnded) abort.abort(); });
-    const database = await deps.engine.forBot(bot.id);
-    const sheet = deps.sheets.for(bot.id);
+    const database = await deps.engine.forBot(layer.id);
+    const sheet = deps.sheets.for(bot.id, layer);
     const context: DataContext = {
       database, sheet, compileChart: deps.compileChart, validateVegaLite: deps.validateVegaLite, renderer: deps.renderer,
-      exportRoots: () => deps.exportRoots(bot), signal: abort.signal, connection: "panel", by: "person",
+      exportRoots: () => deps.exportRoots(bot.id, threadId), signal: abort.signal, connection: "panel", by: "person",
     };
     try {
       if (rest === "" && method === "GET") {

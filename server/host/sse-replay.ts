@@ -1,4 +1,5 @@
 import type { Permission } from "../../shared/identity/permissions.ts";
+import type { Audience } from "../audience.ts";
 import type { BotFrameForm } from "./bot-frames.ts";
 
 export interface ReplayFrame {
@@ -11,6 +12,8 @@ export interface ReplayFrame {
   person?: string;
   /** Only streams of people who hold this permission get it, live and on replay. */
   permission?: Permission;
+  /** Only streams of people who read `payload.botId` and are of this audience get it, live and on replay. */
+  audience?: Audience;
   /** Only streams that take this form of bot frame get it. */
   frames?: BotFrameForm;
 }

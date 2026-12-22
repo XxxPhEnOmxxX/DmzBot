@@ -26,6 +26,10 @@ const apps: ChatApps[] = [];
 const root = mkdtempSync(join(tmpdir(), "dmz-page-rpc-"));
 const engine = createDataEngine({ botFolder: (botId) => join(root, "bots", botId), dataDir: join(root, "data") });
 
+/** One layer for a bot's conversations, except those a test gives another. */
+const apart = new Map<string, string>();
+const layerOf = (botId: string, threadId: string) => apart.get(threadId) ?? `${botId}--member-a`;
+
 beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
 afterEach(async () => {
   for (const app of apps.splice(0)) app.close();
@@ -39,7 +43,7 @@ async function fixture(options: { dataOff?: boolean; paused?: () => boolean; thr
   const other = store.createBot({ name: "Other" });
   const chatApps = createChatApps({ store, dataDir: DATA_DIR, sweeps: false, ...(options.paused ? { paused: options.paused } : {}) });
   apps.push(chatApps);
-  const routes = [createChatAppRoutes({ store, apps: chatApps, data: engine, dataOff: () => options.dataOff === true,
+  const routes = [createChatAppRoutes({ store, apps: chatApps, data: { unavailable: () => engine.unavailable(), forConversation: (botId, threadId) => engine.forBot(layerOf(botId, threadId)) }, dataOff: () => options.dataOff === true,
     ...(options.threadVisible ? { threadVisible: options.threadVisible } : {}) })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -57,7 +61,7 @@ async function fixture(options: { dataOff?: boolean; paused?: () => boolean; thr
   servers.push(server);
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const db = await engine.forBot(bot.id);
+  const db = await engine.forBot(layerOf(bot.id, bot.threadId));
   await db.run("CREATE OR REPLACE TABLE sales AS SELECT i AS id, ['north', 'south'][1 + i % 2] AS region, (i * 10)::BIGINT AS amount FROM range(1, 301) t(i)", { connection: "bot" });
   const show = (input: Record<string, unknown>, who = bot, threadId = bot.threadId) => {
     const result = chatApps.createAppCard({ bot: who, threadId, input: { tool: "show_html", html: "<p>Dash</p>", title: "Dash", ...input } });
@@ -85,6 +89,18 @@ describe("dmzbot.data.query on the rpc route", () => {
     } });
   });
 
+  it("reads the tables of the page's own conversation, not of the bot's others", async () => {
+    const { store, bot, show, rpc } = await fixture();
+    const mine = bot.threadId;
+    const theirs = store.createTask(bot.id)!.threadId, room = store.createTask(bot.id)!.threadId;
+    apart.set(theirs, `${bot.id}--member-b`).set(room, `${bot.id}--room-g`);
+    await (await engine.forBot(layerOf(bot.id, theirs))).run("CREATE TABLE of_b AS SELECT 'b' AS v", { connection: "bot" });
+    const ids = new Map([mine, theirs, room].map((threadId) => [threadId, show({ uses: ["data"] }, bot, threadId)]));
+    const reads = async (threadId: string, table: string) => (await rpc(ids.get(threadId)!, "dmzbot/data/query", { sql: `SELECT count(*) AS n FROM ${table}` }, bot, threadId)).body.rows ?? "no such table";
+    expect([await reads(mine, "sales"), await reads(theirs, "sales"), await reads(room, "sales")]).toEqual([[{ n: 300 }], "no such table", "no such table"]);
+    expect([await reads(mine, "of_b"), await reads(theirs, "of_b"), await reads(room, "of_b")]).toEqual(["no such table", [{ n: 1 }], "no such table"]);
+  });
+
   it("refuses writes, files and anything but one SELECT, and the table is unchanged", async () => {
     const { bot, show, rpc } = await fixture();
     const id = show({ uses: ["data"] });
@@ -98,7 +114,7 @@ describe("dmzbot.data.query on the rpc route", () => {
       expect(answer.body.error.message, sql).toContain("A page runs one SELECT on its bot's own tables and views.");
     }
     expect(existsSync(join(root, "out.csv"))).toBe(false);
-    const count = await (await engine.forBot(bot.id)).run("SELECT count(*) FROM sales", { connection: "bot" });
+    const count = await (await engine.forBot(layerOf(bot.id, bot.threadId))).run("SELECT count(*) FROM sales", { connection: "bot" });
     expect(count.rows).toEqual([["300"]]);
   });
 

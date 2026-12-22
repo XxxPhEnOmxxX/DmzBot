@@ -15,7 +15,7 @@ describe("a session without a phone", () => {
 
   it("shares the native CLI's budget among browser, data, email and computer as these fixed byte counts", () => {
     expect(ANTIGRAVITY_CLI_TOOL_BUDGET).toBe(55_000);
-    expect(sessionToolShares(lists, ANTIGRAVITY_CLI_TOOL_BUDGET)).toEqual({ shares: [28_915, 8_328, 10_852, 6_904], bytes: 42_147, fits: true });
+    expect(sessionToolShares(lists, ANTIGRAVITY_CLI_TOOL_BUDGET)).toEqual({ shares: [28_933, 8_298, 10_858, 6_908], bytes: 42_120, fits: true });
   });
 
   it("gives each list the same share whatever order the other three come in, and never more than the budget in all", () => {

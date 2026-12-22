@@ -14,6 +14,12 @@ credentials, user files or external datasets are used. The script asserts
 loading, describing, SQL, chart creation, page boundaries, filtering, sorting,
 CSV export and persistence across a server restart before printing its handle.
 
+Data belongs to a conversation's audience: a person's private conversations with
+a bot share one set of tables, and a room has its own. Every Data route takes
+`?thread=`. Files load from the conversation's folder
+(`task-workspaces/<bot>/<thread>`) or its attachments, and exports land there.
+Who may see whose is in [identity](identity.md).
+
 Open the printed `previewUrl` for manual computer-use checks. Select **Data
 review** and the **Data** tab if needed. The printed `ui` path also works with
 the shared [chat UI controls](chat-ui.md):

@@ -592,6 +592,24 @@ describe("a Team Cloud's audiences", () => {
     expect([ben.hides("t-pub-2"), ben.hides("t-gone")], "one no bot has any more is nobody's").toEqual([false, true]);
   });
 
+  it("what belongs to an audience reaches its person or whoever sees the room, and only while they read the bot", () => {
+    const set = (viewer: Viewer, person: string | null) => new VisibleSet(bots, openGroups, viewer, undefined, { of: audienceOf, person });
+    const ada = set({ ...ADA, person: ADA_KEY } as Viewer, ADA_KEY), ben = set({ ...BOB, person: BEN_KEY } as Viewer, BEN_KEY);
+    const benManages = set({ ...BOB, person: BEN_KEY, manages: true } as Viewer, BEN_KEY), admin = set(BEN_ADMIN, BEN_KEY);
+    const adas = `member:${ADA_KEY}` as const, bens = `member:${BEN_KEY}` as const, lost = `member:${BOT_MANAGERS_KEY}` as const, nobody = "member:nobody" as const;
+    expect([ada, ben, benManages, admin].map((one) => one.seesAudience("pub", adas))).toEqual([true, false, false, false]);
+    expect([ada, ben].map((one) => one.seesAudience("pub", "room:room-pub"))).toEqual([true, true]);
+    expect(ada.seesAudience("pub", "room:room-gone")).toBe(false);
+    expect([ada, ben, benManages, admin].map((one) => one.seesAudience("pub", lost))).toEqual([false, false, true, false]);
+    expect([ada, ben, benManages, admin].map((one) => one.seesAudience("pub", nobody))).toEqual([false, false, false, false]);
+    expect([ben.seesAudience("hr", bens), benManages.seesAudience("hr", bens), benManages.seesAudience("hr", lost)], "HR is not shared with Ben").toEqual([false, false, false]);
+  });
+
+  it("whoever is let into one conversation is not let into what its person keeps with the bot across the others", () => {
+    const ben = new VisibleSet(bots, openGroups, { ...BOB, person: BEN_KEY } as Viewer, undefined, { of: () => `member:${ADA_KEY}` as const, person: BEN_KEY, readers: () => [BEN_KEY] });
+    expect([ben.thread("t-pub-2"), ben.seesAudience("pub", `member:${ADA_KEY}`)]).toEqual([true, false]);
+  });
+
   it("whoever manages bots adds to a room only those they read; one already in it stays", () => {
     const set = (viewer: Viewer) => new VisibleSet(bots, groups, viewer, undefined, { of: audienceOf, person: BEN_KEY });
     const ben = set({ kind: "member", email: "ben@example.test", person: BEN_KEY, manages: true });

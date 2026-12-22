@@ -32,7 +32,7 @@ beforeAll(async () => {
   await run(other, `CREATE TABLE t AS SELECT '${SECRET}' AS v`);
   await other.close();
   db = await engine.forBot("bot");
-  await db.listTables();
+  await run(db, "SELECT 1");
   symlinkSync(file("a.csv"), join(folder("bot"), "link.csv"));
 });
 afterAll(async () => { await engine.closeAll(); rmSync(root, { recursive: true, force: true }); });
@@ -97,7 +97,7 @@ describe("what a turn saved over a file", () => {
 
   it("a page reads nothing through a view", async () => {
     await outcome(run(db, make.view()));
-    const deps = { data: engine, apps: { declaredUses: () => ["data"], declaredConnectors: () => [], paused: () => false } } as unknown as PageRpcDeps;
+    const deps = { data: { unavailable: () => null, forConversation: () => engine.forBot("bot") }, apps: { declaredUses: () => ["data"], declaredConnectors: () => [], paused: () => false } } as unknown as PageRpcDeps;
     const got = await pageRpc(deps, { botId: "bot", threadId: "thread-b", messageId: "m", method: "dmzbot/data/query", params: { sql: "SELECT * FROM saved_view" } });
     expect(JSON.stringify(got.body)).not.toContain(SECRET);
   });
@@ -231,7 +231,7 @@ describe("data_load's reach", () => {
 
   it("sweeps what an earlier process left in the stage", async () => {
     mkdirSync(join(folder("swept"), "data-tmp", "stage", "left"), { recursive: true });
-    await (await engine.forBot("swept")).listTables();
+    await run(await engine.forBot("swept"), "SELECT 1");
     expect(stagesOf("swept")).toEqual([]);
   });
 });

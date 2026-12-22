@@ -18,6 +18,7 @@ import { movesThreadToTop } from "../../shared/wire"; import type { DefaultBotFi
 import { reorderIfMoved, reorderNamesIfMoved } from "../../shared/bot-order";
 import { withOneChief } from "../../shared/bot-owner";
 import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
+import { withDataSheet, type DataLayers } from "@/lib/data-layers";
 import type { NotificationLogEntry } from "../../shared/notification";
 import { markNotificationRead, namesNoConversation, openNotification } from "./notification-click";
 import { isNotificationFeedAction, reduceNotificationFeed, type NotificationFeedAction } from "./notification-feed";
@@ -550,8 +551,9 @@ export interface AppState {
   computerStarts: Record<string, ComputerStart>;
   deletingBots: Record<string, true>;
   computerControl: Record<string, ComputerControlState>;
-  dataSheets: Record<string, DataSheet>;
-  dataTables: Record<string, DataTable[]>;
+  dataSheets: DataLayers["dataSheets"];
+  dataTables: DataLayers["dataTables"];
+  dataScopes: DataLayers["dataScopes"];
   dataResultFocus: { botId: string; id: string; requestId: number; consumed: boolean } | null;
   signInFocus: { botId: string; messageId: string; url: string; site: string; place: import("../../shared/wire").Surface; expand?: boolean; threadId?: string; requestId: number; consumed: boolean } | null;
   dataView: import("@/lib/composer-attachments").DataViewContext | null;
@@ -719,9 +721,9 @@ export type Action =
   | { type: "optimisticMessageRemoved"; threadId: string; sendId: string; restoreLeafId?: string | null }
   | { type: "computerStart"; botId: string; start: ComputerStart | null }
   | ({ type: "computerControl"; botId: string } & ComputerControlState)
-  | { type: "dataSheet"; sheet: DataSheet; tables?: DataTable[] }
+  | { type: "dataSheet"; sheet: DataSheet; threadId?: string; tables?: DataTable[] }
   | { type: "dataView"; view: AppState["dataView"] }
-  | { type: "loadDataSheet"; botId: string; onError?: (message: string) => void }
+  | { type: "loadDataSheet"; botId: string; threadId: string; onError?: (message: string) => void }
   | { type: "modelVariantRuntime"; event: RuntimeEvent }
   | { type: "setModel"; botId: string; selection: ModelSelection; threadId?: string; updateBotDefault?: boolean; resetApprovalToAsk?: boolean }
   | { type: "interrupt"; botId: string; threadId?: string; onError?: () => void }
@@ -1672,11 +1674,7 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "loadDataSheet": case "makeNewChat": case "prepareNewChat": case "retryNewChat": case "newChatPending":
       return state;
     case "dataSheet":
-      return {
-        ...state,
-        dataSheets: { ...state.dataSheets, [action.sheet.botId]: action.sheet },
-        ...(action.tables ? { dataTables: { ...state.dataTables, [action.sheet.botId]: action.tables } } : {}),
-      };
+      return { ...state, ...withDataSheet(state, action.sheet, action.tables, action.threadId) };
     case "dataView":
       return { ...state, dataView: action.view };
     case "sendGroup": {
@@ -1715,9 +1713,9 @@ export function dataSheetFromResponse(body: unknown, botId: string): DataSheet {
   const candidate = body && typeof body === "object" && "sheet" in body ? (body as { sheet: unknown }).sheet : body;
   if (candidate && typeof candidate === "object" && Array.isArray((candidate as DataSheet).cards)) {
     const sheet = candidate as DataSheet;
-    return { ...sheet, botId: sheet.botId || botId, sources: Array.isArray(sheet.sources) ? sheet.sources : [] };
+    return { ...sheet, botId: sheet.botId || botId, scope: sheet.scope ?? "none", sources: Array.isArray(sheet.sources) ? sheet.sources : [] };
   }
-  return { version: 1, botId, cards: [], sources: [], updatedAt: new Date(0).toISOString() };
+  return { version: 1, scope: "none", botId, cards: [], sources: [], updatedAt: new Date(0).toISOString() };
 }
 
 export const initialState: AppState = {
@@ -1768,6 +1766,7 @@ export const initialState: AppState = {
   computerControl: {},
   dataSheets: {},
   dataTables: {},
+  dataScopes: {},
   dataResultFocus: null,
   signInFocus: null,
   dataView: null,
@@ -2104,8 +2103,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           api(`/api/routine-runs/${action.runId}/cancel`, { method: "POST" }).catch(showError);
           break;
         case "loadDataSheet":
-          api(DATA_ROUTES.sheet(action.botId))
-            .then((body) => rawDispatch({ type: "dataSheet", sheet: dataSheetFromResponse(body, action.botId), tables: dataTablesFromResponse(body) }))
+          api(DATA_ROUTES.sheet(action.botId, action.threadId))
+            .then((body) => rawDispatch({ type: "dataSheet", threadId: action.threadId, sheet: dataSheetFromResponse(body, action.botId), tables: dataTablesFromResponse(body) }))
             .catch((error) => (action.onError ?? showError)(error instanceof Error ? error.message : String(error)));
           break;
         case "markRoutineRunSeen":

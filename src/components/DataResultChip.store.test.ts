@@ -24,7 +24,7 @@ describe("a data result's Open button follows the store", () => {
       dataResult: { botId: "analyst", cardId: "c_1", title: "Signups", kind: "table" } };
     const container = document.createElement("div");
     const root = createRoot(container);
-    flushSync(() => root.render(createElement(StoreSourceContext, { value: source }, createElement(DataResultChip, { message }))));
+    flushSync(() => root.render(createElement(StoreSourceContext, { value: source }, createElement(DataResultChip, { message, threadId: "analyst-thread" }))));
     try {
       const open = () => container.querySelector<HTMLButtonElement>("[data-data-result=c_1] button")!;
       expect(open().disabled, "no such bot yet").toBe(true);

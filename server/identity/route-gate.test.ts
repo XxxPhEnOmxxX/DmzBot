@@ -127,6 +127,16 @@ describe("access to a bot", () => {
   });
 });
 
+describe("a bot's Data tab", () => {
+  it("asks for no permission: the route itself opens only a conversation the person can see", () => {
+    const routes = [["GET", ""], ["POST", "/page"], ["POST", "/run"], ["POST", "/cancel"], ["PATCH", "/cards/c_1"], ["DELETE", "/cards/c_1"], ["GET", "/cards/c_1/image"], ["GET", "/tables/a%20b/stats"], ["GET", "/tables/orders/histogram"], ["POST", "/export"]] as const;
+    for (const [method, rest] of routes) {
+      expect([method, rest, status(method, `/api/bots/x/data${rest}`, NOBODY), status(method, `/api/bots/x/data${rest}`, STRANGER)]).toEqual([method, rest, "allow", 401]);
+    }
+    expect(status("POST", "/api/bots/x/data/anything-else", NOBODY)).toBe(403);
+  });
+});
+
 describe("what the table does not know", () => {
   it("refuses a route without a line, the owner's request included", () => {
     expect(judgeRoute("GET", "/api/made-up", OWNER)).toEqual({ allow: false, status: 403, code: "route_undeclared" });

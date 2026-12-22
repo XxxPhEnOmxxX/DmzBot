@@ -32,7 +32,7 @@ let candidateHeight: number;
 let observer: { callback: () => void; observe: (element: Element) => void; disconnect: () => void };
 const settle = async () => { for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setTimeout(resolve, 0)); };
 const render = (revision: string, spec: Record<string, unknown> = { mark: "bar" }) => flushSync(() => root.render(createElement(DataChart, {
-  botId: "bot", cardId: "c_1", spec, rowCount: 1, theme: "light", revision,
+  botId: "bot", threadId: "thread-1", cardId: "c_1", spec, rowCount: 1, theme: "light", revision,
 })));
 const chart = (label: string) => host.querySelector<SVGElement>(`[data-chart-render="${label}"]`);
 

@@ -31,9 +31,9 @@ export function requestWords(work: { text: string; answer?: string } | undefined
   return work ? [work.text, work.answer].filter(Boolean).join("\n") : text;
 }
 
-/** Whether the bot has used Data: its database or its Data sheet exists. Nothing is opened or created. */
-export function botHasData(botId: string, folder: (botId: string) => string = botFolder): boolean {
-  const dir = folder(botId);
+/** Whether a layer (data/layer.ts) has used Data: its database or its Data sheet exists. Nothing is opened or created. */
+export function layerHasData(layerId: string, folder: (id: string) => string = botFolder): boolean {
+  const dir = folder(layerId);
   return existsSync(join(dir, DATA_DB_FILE)) || existsSync(join(dir, SHEET_FILE));
 }
 
@@ -55,13 +55,13 @@ export class ThreadChoices {
 }
 
 /** The server's one decision for a turn whose Data server is mounted: the guide or the pointer. The server's own
- * instructions and tools are there either way; a bot that has used Data gets the guide in every conversation, and a
- * conversation that got the guide keeps it, so it is never sent back and forth. */
-export function dataPrompts(deps: { hasData?: (botId: string) => boolean; threads?: ThreadChoices } = {}) {
-  const hasData = deps.hasData ?? ((botId: string) => botHasData(botId));
+ * instructions and tools are there either way; a conversation whose layer has Data gets the guide, and one that got the
+ * guide keeps it, so it is never sent back and forth. Data in another person's or a room's layer says nothing here. */
+export function dataPrompts(deps: { hasData: (botId: string, threadId: string) => boolean; threads?: ThreadChoices }) {
+  const { hasData } = deps;
   const threads = deps.threads ?? new ThreadChoices();
   return (botId: string, threadId: string, text: string): string => {
-    const guide = threads.get(threadId) === true || hasData(botId) || mentionsDataWork(text);
+    const guide = threads.get(threadId) === true || hasData(botId, threadId) || mentionsDataWork(text);
     threads.set(threadId, guide);
     return guide ? BUILT_IN_DATA_SYSTEM_PROMPT : DATA_TOOLS_POINTER;
   };

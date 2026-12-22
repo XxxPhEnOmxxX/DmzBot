@@ -163,10 +163,15 @@ export interface DataCard {
   elapsedMs?: number;
 }
 
+/** Which of a bot's layers a sheet is: the person's own conversations with it, one room's, or a conversation without a
+ * person (`managers`: whoever manages bots reads it; `none`: nobody). It never names a person. */
+export type DataScope = "member" | `room:${string}` | "managers" | "none";
+
 /** The sheet: what the Data tab shows and what `sheet.json` stores. */
 export interface DataSheet {
   version: 1;
   botId: string;
+  scope: DataScope;
   cards: DataCard[];
   sources: DataSource[];
   updatedAt: string;
@@ -177,6 +182,7 @@ export interface DataSheet {
 export interface DataBroadcast {
   kind: "data";
   botId: string;
+  scope: DataScope;
   sheet: DataSheet;
 }
 
@@ -236,18 +242,21 @@ export interface DataExportRequest {
   format: DataExportFormat;
 }
 
+const dataRoute = (botId: string, threadId: string, rest = "") => `/api/bots/${encodeURIComponent(botId)}/data${rest}?thread=${encodeURIComponent(threadId)}`;
+
+/** Every route names the conversation asked from: it decides whose tables answer (server/data/layer.ts). */
 export const DATA_ROUTES = {
-  sheet: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data`,
-  page: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/page`,
-  run: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/run`,
-  cancel: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/cancel`,
-  card: (botId: string, cardId: string) => `/api/bots/${encodeURIComponent(botId)}/data/cards/${encodeURIComponent(cardId)}`,
-  stats: (botId: string, table: string) => `/api/bots/${encodeURIComponent(botId)}/data/tables/${encodeURIComponent(table)}/stats`,
-  histogram: (botId: string, table: string, column: string) =>
-    `/api/bots/${encodeURIComponent(botId)}/data/tables/${encodeURIComponent(table)}/histogram?column=${encodeURIComponent(column)}`,
-  export: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/export`,
+  sheet: (botId: string, threadId: string) => dataRoute(botId, threadId),
+  page: (botId: string, threadId: string) => dataRoute(botId, threadId, "/page"),
+  run: (botId: string, threadId: string) => dataRoute(botId, threadId, "/run"),
+  cancel: (botId: string, threadId: string) => dataRoute(botId, threadId, "/cancel"),
+  card: (botId: string, threadId: string, cardId: string) => dataRoute(botId, threadId, `/cards/${encodeURIComponent(cardId)}`),
+  stats: (botId: string, threadId: string, table: string) => dataRoute(botId, threadId, `/tables/${encodeURIComponent(table)}/stats`),
+  histogram: (botId: string, threadId: string, table: string, column: string) =>
+    `${dataRoute(botId, threadId, `/tables/${encodeURIComponent(table)}/histogram`)}&column=${encodeURIComponent(column)}`,
+  export: (botId: string, threadId: string) => dataRoute(botId, threadId, "/export"),
   /** Server-rendered chart image for phones, Slack and email. */
-  image: (botId: string, cardId: string) => `/api/bots/${encodeURIComponent(botId)}/data/cards/${encodeURIComponent(cardId)}/image`,
+  image: (botId: string, threadId: string, cardId: string) => dataRoute(botId, threadId, `/cards/${encodeURIComponent(cardId)}/image`),
 } as const;
 
 /** The tab's id in the Computer panel and the storage key suffix. */

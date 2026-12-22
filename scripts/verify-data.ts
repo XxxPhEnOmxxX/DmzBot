@@ -76,9 +76,8 @@ try {
   };
   assert.deepEqual((await mcp("tools/list")).tools.map((tool: { name: string }) => tool.name), [...DATA_TOOL_NAMES]);
 
-  const workspace = join(dataDir, "workspaces", bot.id);
+  const workspace = join(dataDir, "task-workspaces", bot.id, bot.activeTaskId);
   mkdirSync(workspace, { recursive: true });
-  mkdirSync(join(dataDir, "Downloads"), { recursive: true });
   const csv = join(workspace, "orders.csv");
   const regions = ["India", "Europe", "North America", "東京"];
   const rows = ["order_id,ordered_at,region,product,quantity,revenue,channel,note"];
@@ -101,28 +100,28 @@ try {
   const regional = await call("data_show", { kind: "chart", title: "Revenue by region", table: "orders", chart: { type: "bar", x: "region", y: "revenue", agg: "sum" } });
   const daily = await call("data_show", { kind: "chart", title: "Daily revenue", table: "orders", chart: { type: "line", x: "ordered_at", y: "revenue", agg: "sum", timeUnit: "day" } });
   const latest = await call("data_show", { kind: "table", title: "All 100,000 orders", sql: "SELECT * FROM orders ORDER BY order_id" });
-  const sheet = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
+  const sheet = (await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId))).sheet as DataSheet;
   assert.equal(sheet.cards.length, 20);
   assert(sheet.cards.every((card) => card.status === "ready"));
-  const lastPage = await api("POST", DATA_ROUTES.page(bot.id), { cardId: latest.id, offset: 99_990, limit: 10 });
+  const lastPage = await api("POST", DATA_ROUTES.page(bot.id, bot.activeTaskId), { cardId: latest.id, offset: 99_990, limit: 10 });
   assert.equal(lastPage.rowCount, 100_000);
   assert.equal(String(lastPage.rows.at(-1)[0]), "100000");
-  const filtered = await api("POST", DATA_ROUTES.page(bot.id), { cardId: latest.id, offset: 0, limit: 10, filter: "Final order" });
+  const filtered = await api("POST", DATA_ROUTES.page(bot.id, bot.activeTaskId), { cardId: latest.id, offset: 0, limit: 10, filter: "Final order" });
   assert.equal(filtered.rowCount, 1);
-  const sorted = await api("POST", DATA_ROUTES.page(bot.id), { cardId: latest.id, offset: 0, limit: 10, sort: { column: "order_id", direction: "desc" } });
+  const sorted = await api("POST", DATA_ROUTES.page(bot.id, bot.activeTaskId), { cardId: latest.id, offset: 0, limit: 10, sort: { column: "order_id", direction: "desc" } });
   assert.equal(String(sorted.rows[0][0]), "100000");
-  const exported = await api("POST", DATA_ROUTES.export(bot.id), { cardId: regional.id, format: "csv" });
-  assert.equal(dirname(exported.path), join(dataDir, "Downloads"));
+  const exported = await api("POST", DATA_ROUTES.export(bot.id, bot.activeTaskId), { cardId: regional.id, format: "csv" });
+  assert.equal(dirname(exported.path), workspace);
   assert.match(readFileSync(exported.path, "utf8"), /India/);
 
   // Materialized card tables and source metadata must survive server restart.
   await waitForExit(server, { signal: "SIGTERM" });
   await startServer();
-  const restored = await api("GET", DATA_ROUTES.sheet(bot.id));
+  const restored = await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId));
   assert.equal(restored.sheet.cards.length, 20);
   assert.deepEqual(restored.sheet.sources.map((source: { name: string }) => source.name).sort(), ["events", "orders"]);
   assert(restored.tables.some((table: { name: string }) => table.name === "regional_totals"));
-  assert.equal((await api("POST", DATA_ROUTES.page(bot.id), { cardId: latest.id, offset: 99_999, limit: 1 })).rows[0][7], "Final order");
+  assert.equal((await api("POST", DATA_ROUTES.page(bot.id, bot.activeTaskId), { cardId: latest.id, offset: 99_999, limit: 1 })).rows[0][7], "Final order");
 
   preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__data.html", title: "Isolated DMZ Data", logLevel: "warn" });
   const { binary, chrome } = await ensureUiBrowser(process.env, (line) => console.error(`Data fixture: ${line}`));
@@ -157,7 +156,7 @@ try {
       window.__resizeSql = document.querySelector('[role=textbox][aria-label=SQL]');
       window.__resizeRuns = 0;
       window.__resizeFetch = window.fetch;
-      window.fetch = (...args) => { if (String(args[0]).endsWith('/data/run')) window.__resizeRuns++; return window.__resizeFetch(...args); };
+      window.fetch = (...args) => { if (String(args[0]).includes('/data/run?')) window.__resizeRuns++; return window.__resizeFetch(...args); };
       return window.__resizeSql.textContent;
     })()`);
     try {
@@ -310,8 +309,8 @@ try {
     await chooseHistory("Latest result");
     await until(async () => await evaluate(`${gridCount} === '100000'`), "Latest result did not restore the 100k table");
     // A new result arrives over the real event stream and replaces the viewer.
-    await api("POST", DATA_ROUTES.run(bot.id), { sql: "SELECT count(*) AS order_count FROM orders", title: "Live order count" });
-    const beforeEdits = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
+    await api("POST", DATA_ROUTES.run(bot.id, bot.activeTaskId), { sql: "SELECT count(*) AS order_count FROM orders", title: "Live order count" });
+    const beforeEdits = (await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId))).sheet as DataSheet;
     const countCard = beforeEdits.cards.find((card) => card.title === "Live order count")!;
     await until(async () => await evaluate(`${active}.length === 1 && ${active}[0].getAttribute('data-card-id') === ${JSON.stringify(countCard.id)} && ${active}[0].querySelector('.ag-cell')?.textContent === '100000'`), "New result did not replace the active viewer");
     assert.deepEqual(((await ui("console")).messages ?? []).filter((message: { type: string }) => message.type === "error"), []);
@@ -330,19 +329,19 @@ try {
       window.__sqlErrors = 0;
       window.__dataOriginalFetch = async (input, init) => {
         const response = await originalFetch(input, init);
-        if (String(input).endsWith('/data/run') && [400, 404, 409, 422].includes(response.status)) window.__sqlErrors++;
+        if (String(input).includes('/data/run?') && [400, 404, 409, 422].includes(response.status)) window.__sqlErrors++;
         return response;
       };
       window.__dataCheck = { held: false, release: null, holdChartPage: false, chartPageHeld: false, chartWait: null, releaseChart: null };
       window.fetch = async (input, init) => {
         const response = await window.__dataOriginalFetch(input, init);
-        if (String(input).endsWith('/data/run')) {
+        if (String(input).includes('/data/run?')) {
           if (JSON.parse(init.body).sql === ${JSON.stringify(delayedSql)}) {
             window.__dataCheck.held = true;
             await new Promise(resolve => { window.__dataCheck.release = resolve; });
           }
         }
-        if (String(input).endsWith('/data/page') && JSON.parse(init.body).cardId === ${JSON.stringify(daily.id)} && window.__dataCheck.holdChartPage) {
+        if (String(input).includes('/data/page?') && JSON.parse(init.body).cardId === ${JSON.stringify(daily.id)} && window.__dataCheck.holdChartPage) {
           window.__dataCheck.chartPageHeld = true;
           await window.__dataCheck.chartWait;
         }
@@ -393,7 +392,7 @@ try {
       assert.equal(await evaluate(gridCount), "9");
       assert.equal(await evaluate("document.querySelector('[data-testid=data-panel] [role=alert]') === null"), true, "Stale SQL error replaced the newest result");
       assert.equal(await evaluate("document.querySelector('[role=textbox][aria-label=SQL]').textContent"), newestSql);
-      const edited = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
+      const edited = (await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId))).sheet as DataSheet;
       assert.equal(edited.cards.length, beforeEdits.cards.length, "Live typing created extra history cards");
       assert.deepEqual(edited.cards.filter((card) => card.id === countCard.id).map(({ kind, title, rowCount, sql, status }) => ({ kind, title, rowCount, sql, status })), [{ kind: "table", title: "Live order count", rowCount: 9, sql: newestSql, status: "ready" }]);
       await chooseHistory("Daily revenue");
@@ -416,7 +415,7 @@ try {
       assert(Math.abs(sqlTopPending - sqlTopBefore) < 1, "SQL box moved while chart rows were pending");
       await evaluate("window.__dataCheck.releaseChart(); true");
       await until(async () => {
-        const updated = ((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet).cards.find((card) => card.id === daily.id);
+        const updated = ((await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId))).sheet as DataSheet).cards.find((card) => card.id === daily.id);
         return updated?.sql === chartSql && updated.kind === "chart" && updated.rowCount === 2;
       }, "Live SQL did not preserve the chart and reduce it to two days");
       await until(async () => await evaluate(`!!${visibleChart} && !document.querySelector('[data-testid=data-panel] [role=alert]')`), "Edited chart did not render");
@@ -438,7 +437,7 @@ try {
     } finally {
       await evaluate("window.__dataCheck.release?.(); window.__dataCheck.releaseChart?.(); window.fetch = window.__dataOriginalFetch; true");
     }
-    const beforeResizeCards = ((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet).cards;
+    const beforeResizeCards = ((await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId))).sheet as DataSheet).cards;
     const resizeScreenshots: string[] = [];
     const recordResize = async (phase: string, chart = false) => {
       const measured = await layout();
@@ -524,13 +523,13 @@ try {
       await until(async () => await evaluate("document.fullscreenElement === null"), "Resizable SQL workspace did not exit fullscreen");
       await recordResize("chart-restored", true);
     });
-    assert.deepEqual(((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet).cards, beforeResizeCards, "Resizing should not change stored queries or results");
+    assert.deepEqual(((await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId))).sheet as DataSheet).cards, beforeResizeCards, "Resizing should not change stored queries or results");
     resizing.queryRequests = 0;
     await browser("set", "viewport", String(normalLayout.viewport.width), String(normalLayout.viewport.height));
     const wideSql = `SELECT i+1 AS "order.id", 9007199254740993::BIGINT+i AS "big id", i%2=0 AS "is active?", CASE WHEN i%2=0 THEN NULL ELSE 'present' END AS "nullable value", CASE WHEN i=99999 THEN 'Final typed row' ELSE '東京' END AS "label []", ${Array.from({ length: 115 }, (_, i) => `i+${i} AS "metric.${String(i).padStart(2, "0")}"`).join(", ")} FROM range(100000) AS generated(i)`;
-    await api("POST", DATA_ROUTES.run(bot.id), { sql: wideSql, title: "Wide typed values" });
-    const wideCard = ((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet).cards.find((card) => card.title === "Wide typed values")!;
-    const widePage = await api("POST", DATA_ROUTES.page(bot.id), { cardId: wideCard.id, offset: 0, limit: 2 });
+    await api("POST", DATA_ROUTES.run(bot.id, bot.activeTaskId), { sql: wideSql, title: "Wide typed values" });
+    const wideCard = ((await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId))).sheet as DataSheet).cards.find((card) => card.title === "Wide typed values")!;
+    const widePage = await api("POST", DATA_ROUTES.page(bot.id, bot.activeTaskId), { cardId: wideCard.id, offset: 0, limit: 2 });
     assert.equal(widePage.columns.length, 120);
     assert.deepEqual(widePage.rows[0].slice(1, 5), ["9007199254740993", true, null, "東京"]);
     await until(async () => await evaluate("[...document.querySelectorAll('[data-testid=data-history] [role=menuitemradio]')].some(element => element.textContent === 'Wide typed values')"), "Wide result did not enter History");
@@ -546,7 +545,7 @@ try {
       window.__gridCopied = null;
       Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.__gridCopied = text; } });
       window.fetch = (...args) => {
-        if (String(args[0]).endsWith('/data/page')) {
+        if (String(args[0]).includes('/data/page?')) {
           window.__gridRequests.push(JSON.parse(args[1].body));
           if (window.__gridFailNext) { window.__gridFailNext = false; return Promise.resolve(new Response(JSON.stringify({ error: { message: 'Fixture page unavailable' } }), { status: 503, headers: { 'content-type': 'application/json' } })); }
         }
@@ -714,7 +713,7 @@ try {
       await chooseHistory("All 100,000 orders");
       await typeSql(manualSql);
       await until(async () => await evaluate(`${gridCount} === '8'`), "Manual query did not settle before chat");
-      const cardsBefore = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet.cards.length;
+      const cardsBefore = (await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId))).sheet.cards.length;
       const sendChat = async (text: string, rows: number) => {
         const before = chatRequests;
         await ui("type", "--name", "Message Data review", "--text", text);
@@ -732,7 +731,7 @@ try {
         }
         assert.equal(settled.status, "settled", JSON.stringify(settled));
         await until(async () => await evaluate(`${gridCount} === '${rows}' && document.querySelector('[role=textbox][aria-label=SQL]')?.textContent === ${JSON.stringify(chatRuns.at(-1)?.sql)} && !document.querySelector('[data-testid=data-panel] [role=alert]')`), "Chat did not update the result and visible SQL or clear the old error");
-        assert.equal((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet.cards.length, cardsBefore, "Follow-up should update in place, not add another result");
+        assert.equal((await api("GET", DATA_ROUTES.sheet(bot.id, bot.activeTaskId))).sheet.cards.length, cardsBefore, "Follow-up should update in place, not add another result");
         assert.equal(await evaluate("document.body.innerText.includes('<data-context>')"), false, "Internal context leaked into the transcript");
       };
       await sendChat("Only show India in this table, keep the same result, and show five rows.", 5);

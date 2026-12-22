@@ -48,12 +48,12 @@ function mount(children: React.ReactElement) {
   return { container, unmount: () => { root.unmount(); container.remove(); } };
 }
 
-function expectReceipts(container: HTMLElement) {
+function expectReceipts(container: HTMLElement, opens: boolean) {
   for (const [id, title] of [["c_1", "notice: revenue by region"], ["c_2", "error: rows with no region"]]) {
     const chip = container.querySelector(`[data-data-result="${id}"]`);
     expect(chip, `${title} renders as a result chip`).not.toBeNull();
     expect(chip!.textContent).toContain(title);
-    expect(chip!.textContent).toContain(t("data.openResult"));
+    expect(chip!.textContent!.includes(t("data.openResult")), "the Data tab is a private chat's").toBe(opens);
   }
   const notices = [...container.querySelectorAll("[role=status]")].map((element) => element.textContent ?? "");
   expect(notices.some((text) => text.includes("revenue by region") || text.includes("rows with no region"))).toBe(false);
@@ -66,7 +66,7 @@ describe("a Data receipt in the transcript", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     const mounted = mount(createElement(ChatView, { bot }));
     try {
-      expectReceipts(mounted.container);
+      expectReceipts(mounted.container, true);
     } finally {
       mounted.unmount();
       vi.unstubAllGlobals();
@@ -83,7 +83,7 @@ describe("a Data receipt in the transcript", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     const mounted = mount(createElement(GroupView, { group }));
     try {
-      expectReceipts(mounted.container);
+      expectReceipts(mounted.container, false);
     } finally {
       mounted.unmount();
       vi.unstubAllGlobals();

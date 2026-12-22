@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { DataBroadcast } from "../../shared/data-surface.ts";
+import type { DataBroadcast, DataScope } from "../../shared/data-surface.ts";
+import type { Audience } from "../audience.ts";
+import type { DataLayer } from "./layer.ts";
 import { DataSheetRegistry, DataSheetStore, SHEET_FILE } from "./sheet.ts";
 
 const dirs: string[] = [];
@@ -128,21 +130,38 @@ describe("DataSheetStore", () => {
     expect(sheet.sheet().sources.map((source) => source.name)).toEqual(["people"]);
   });
 
-  it("hands out one store per bot through the registry", async () => {
+  it("hands out one store per layer: cards, counter and dropped results are the layer's, the bot's id and scope the frame's", async () => {
     const dir = freshDir();
-    const dropped: string[] = [];
-    const registry = new DataSheetRegistry({ broadcast: () => {}, dropResult: async (botId, name) => { dropped.push(`${botId}:${name}`); }, dir: (botId) => join(dir, botId) });
-    expect(registry.for("b1")).toBe(registry.for("b1"));
-    expect(registry.for("b1")).not.toBe(registry.for("b2"));
-    await registry.for("b1").addCard({ kind: "table", title: "t", by: "bot", status: "ready", result: "c_1" });
-    await registry.for("b1").removeCard("c_1");
-    expect(dropped).toEqual(["b1:c_1"]);
-    registry.forget("b1");
-    expect(registry.for("b1").cards()).toEqual([]);
-    await registry.for("b2").addCard({ kind: "text", title: "note", text: "x", by: "person", status: "ready" });
-    expect(existsSync(join(dir, "b2", SHEET_FILE))).toBe(true);
+    const dropped: string[] = [], sent: Array<{ frame: DataBroadcast; audience: string }> = [];
+    const layer = (id: string, audience: Audience, scope: DataScope): DataLayer => ({ id, audience, scope });
+    const a = layer("b1--member-a", "member:a", "member"), b = layer("b1--member-b", "member:b", "member"), room = layer("b1--room-g", "room:g", "room:g");
+    const registry = new DataSheetRegistry({
+      broadcast: (frame, audience) => { sent.push({ frame, audience }); },
+      dropResult: async (layerId, name) => { dropped.push(`${layerId}:${name}`); }, dir: (id) => join(dir, id),
+    });
+    expect(registry.for("b1", a)).toBe(registry.for("b1", { ...a }));
+    await registry.for("b1", a).addCard({ kind: "table", title: "of a", by: "bot", status: "ready", result: "c_1" });
+    expect(registry.for("b1", b).cards()).toEqual([]);
+    expect((await registry.for("b1", b).addCard({ kind: "text", title: "of b", text: "x", by: "bot", status: "ready" })).id).toBe("c_1");
+    await registry.for("b1", room).addCard({ kind: "text", title: "of room", text: "x", by: "bot", status: "ready" });
+    expect(sent.map(({ frame, audience }) => [audience, frame.botId, frame.scope, frame.sheet.botId, frame.sheet.scope, frame.sheet.cards.map((card) => card.title)])).toEqual([
+      ["member:a", "b1", "member", "b1", "member", ["of a"]], ["member:b", "b1", "member", "b1", "member", ["of b"]], ["room:g", "b1", "room:g", "b1", "room:g", ["of room"]],
+    ]);
+    expect(JSON.stringify(sent.map(({ frame }) => frame))).not.toContain("member-");
+    await registry.for("b1", a).removeCard("c_1");
+    expect(dropped).toEqual(["b1--member-a:c_1"]);
+    expect(existsSync(join(dir, a.id, SHEET_FILE))).toBe(true);
+    expect(existsSync(join(dir, "b1"))).toBe(false);
+  });
+
+  it("forgets a deleted bot's stores and leaves the layers' files", async () => {
+    const dir = freshDir();
+    const registry = new DataSheetRegistry({ broadcast: () => {}, dropResult: async () => {}, dir: (id) => join(dir, id) });
+    const layer: DataLayer = { id: "b2--member-a", audience: "member:a", scope: "member" };
+    const before = registry.for("b2", layer);
+    await before.addCard({ kind: "text", title: "note", text: "x", by: "person", status: "ready" });
     registry.delete("b2");
-    expect(existsSync(join(dir, "b2", SHEET_FILE))).toBe(false);
-    expect(registry.for("b2").cards()).toEqual([]);
+    expect(registry.for("b2", layer)).not.toBe(before);
+    expect(existsSync(join(dir, layer.id, SHEET_FILE))).toBe(true);
   });
 });

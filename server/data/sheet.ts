@@ -2,9 +2,11 @@
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { DATA_LIMITS, type DataBroadcast, type DataCard, type DataSheet, type DataSource } from "../../shared/data-surface.ts";
+import { DATA_LIMITS, type DataBroadcast, type DataCard, type DataScope, type DataSheet, type DataSource } from "../../shared/data-surface.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import type { Audience } from "../audience.ts";
 import { botFolder } from "../bot-folder.ts";
+import type { DataLayer } from "./layer.ts";
 
 export const SHEET_FILE = "sheet.json";
 
@@ -17,6 +19,7 @@ type StoredSheet = DataSheet & { seq: number };
 
 export interface SheetDeps {
   botId: string;
+  scope?: DataScope;
   dir?: string;
   broadcast?: (frame: DataBroadcast) => void;
   dropResult?: (name: string) => Promise<void>;
@@ -28,6 +31,7 @@ export type NewCard = Omit<DataCard, "id" | "createdAt" | "updatedAt" | "status"
 
 export class DataSheetStore {
   readonly botId: string;
+  private readonly scope: DataScope;
   private readonly dir: string;
   private readonly deps: SheetDeps;
   private stored: StoredSheet | null = null;
@@ -35,6 +39,7 @@ export class DataSheetStore {
   constructor(deps: SheetDeps) {
     this.deps = deps;
     this.botId = deps.botId;
+    this.scope = deps.scope ?? "none";
     this.dir = deps.dir ?? botFolder(deps.botId);
   }
 
@@ -44,7 +49,7 @@ export class DataSheetStore {
 
   private load(): StoredSheet {
     if (this.stored) return this.stored;
-    const fresh = (): StoredSheet => ({ version: 1, botId: this.botId, cards: [], sources: [], updatedAt: this.now(), seq: 0 });
+    const fresh = (): StoredSheet => ({ version: 1, botId: this.botId, scope: this.scope, cards: [], sources: [], updatedAt: this.now(), seq: 0 });
     let parsed: unknown;
     try {
       parsed = JSON.parse(readFileSync(join(this.dir, SHEET_FILE), "utf8"));
@@ -73,6 +78,7 @@ export class DataSheetStore {
     this.stored = {
       version: 1,
       botId: this.botId,
+      scope: this.scope,
       cards,
       sources: sheet.sources.filter((source): source is DataSource => !!source && typeof source === "object" && typeof source.name === "string"),
       updatedAt: typeof sheet.updatedAt === "string" ? sheet.updatedAt : now,
@@ -85,7 +91,7 @@ export class DataSheetStore {
     const stored = this.load();
     stored.updatedAt = this.now();
     this.persist();
-    this.deps.broadcast?.({ kind: "data", botId: this.botId, sheet: this.sheet() });
+    this.deps.broadcast?.({ kind: "data", botId: this.botId, scope: this.scope, sheet: this.sheet() });
   }
 
   private persist(): void {
@@ -94,8 +100,8 @@ export class DataSheetStore {
   }
 
   sheet(): DataSheet {
-    const { version, botId, cards, sources, updatedAt } = this.load();
-    return { version, botId, cards, sources, updatedAt };
+    const { version, botId, scope, cards, sources, updatedAt } = this.load();
+    return { version, botId, scope, cards, sources, updatedAt };
   }
 
   cards(): DataCard[] {
@@ -185,33 +191,37 @@ export class DataSheetStore {
   }
 }
 
-/** One store per bot for the whole server: the tools and the panel routes must see the same cards. */
+export interface SheetRegistryDeps {
+  /** Security: `audience` is who may be sent the frame, which holds the layer's titles, SQL and sources. */
+  broadcast: (frame: DataBroadcast, audience: Audience) => void;
+  dropResult: (layerId: string, name: string) => Promise<void>;
+  dir?: (layerId: string) => string;
+}
+
+/** One store per layer for the whole server: the tools and the panel routes must see the same cards. */
 export class DataSheetRegistry {
   private readonly stores = new Map<string, DataSheetStore>();
-  private readonly deps: { broadcast: (frame: DataBroadcast) => void; dropResult: (botId: string, name: string) => Promise<void>; dir?: (botId: string) => string };
-  constructor(deps: { broadcast: (frame: DataBroadcast) => void; dropResult: (botId: string, name: string) => Promise<void>; dir?: (botId: string) => string }) { this.deps = deps; }
+  private readonly deps: SheetRegistryDeps;
+  constructor(deps: SheetRegistryDeps) { this.deps = deps; }
 
-  for(botId: string): DataSheetStore {
-    let store = this.stores.get(botId);
+  for(botId: string, layer: DataLayer): DataSheetStore {
+    let store = this.stores.get(layer.id);
     if (!store) {
       store = new DataSheetStore({
         botId,
-        dir: this.deps.dir?.(botId),
-        broadcast: this.deps.broadcast,
-        dropResult: (name) => this.deps.dropResult(botId, name),
+        scope: layer.scope,
+        dir: this.deps.dir?.(layer.id) ?? botFolder(layer.id),
+        broadcast: (frame) => this.deps.broadcast(frame, layer.audience),
+        dropResult: (name) => this.deps.dropResult(layer.id, name),
       });
-      this.stores.set(botId, store);
+      this.stores.set(layer.id, store);
     }
     return store;
   }
 
-  forget(botId: string): void {
-    this.stores.delete(botId);
-  }
-
+  /** A deleted bot's: its layers' files stay on disk, reached by no route, until they are cleared (2026-12-22-08). */
   delete(botId: string): void {
-    const dir = this.deps.dir?.(botId) ?? botFolder(botId);
-    this.stores.delete(botId);
-    rmSync(join(dir, SHEET_FILE), { force: true });
+    for (const [id, store] of this.stores) if (store.botId === botId) this.stores.delete(id);
+    rmSync(join(this.deps.dir?.(botId) ?? botFolder(botId), SHEET_FILE), { force: true });
   }
 }

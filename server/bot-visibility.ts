@@ -369,9 +369,17 @@ export class VisibleSet {
     const audience = this.audiences?.of(threadId);
     if (audience === undefined) return true;
     const person = this.audiences!.person;
+    return this.includedIn(audience, ofBot) || (audience !== LOST_PERSON && person !== null && this.audiences!.readers?.(threadId)?.includes(person) === true);
+  }
+
+  private includedIn(audience: Audience, ofBot: boolean): boolean {
     if (audience === LOST_PERSON) return ofBot && this.viewer.kind === "member" && this.viewer.manages === true;
-    return audienceIncludes(audience, { admin: this.viewer.kind === "all", person, seesRoom: (groupId) => this.group(groupId) })
-      || (person !== null && this.audiences!.readers?.(threadId)?.includes(person) === true);
+    return audienceIncludes(audience, { admin: this.viewer.kind === "all", person: this.audiences?.person ?? null, seesRoom: (groupId) => this.group(groupId) });
+  }
+
+  /** Whether something of a bot kept for one audience, and tied to no one conversation, is the viewer's to see. */
+  seesAudience(botId: string, audience: Audience): boolean {
+    return this.everything || (this.reads(botId) && this.includedIn(audience, true));
   }
 
   private indexedOwner(threadId: string): ThreadOwner | undefined {

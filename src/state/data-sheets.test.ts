@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { dataSheetIn, dataTablesIn } from "../lib/data-layers";
 import { DATA_ROUTES, type DataSheet } from "../../shared/data-surface";
 import type { ServerFrame } from "../../shared/wire";
 import type { AppState, BotAnnouncement } from "./store";
@@ -25,7 +26,7 @@ const bot: BotAnnouncement = {
 };
 const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body)));
 const sheet = (cardIds: string[]): DataSheet => ({
-  version: 1, botId: "bot", updatedAt: "2026-10-09T10:00:00.000Z", sources: [],
+  version: 1, scope: "member", botId: "bot", updatedAt: "2026-10-09T10:00:00.000Z", sources: [],
   cards: cardIds.map((id) => ({ id, kind: "table", title: id, status: "ready", by: "bot", createdAt: "2026-10-09T10:00:00.000Z", updatedAt: "2026-10-09T10:00:00.000Z" })),
 });
 const requests: Array<{ path: string; method: string; body: unknown }> = [];
@@ -34,7 +35,7 @@ const answers: Record<string, unknown> = {
   "/api/config": {},
   "/api/routines": { routines: [], runs: [] },
   "/api/webhooks": { webhooks: [], attempts: [] },
-  [DATA_ROUTES.sheet("bot")]: sheet(["from-get"]),
+  [DATA_ROUTES.sheet("bot", "thread")]: sheet(["from-get"]),
 };
 
 const { StoreProvider, useStore, dataSheetFromResponse, reducer } = await import("./store");
@@ -104,34 +105,47 @@ describe("data sheets in the store", () => {
   });
   it("start empty and are not fetched with the app", () => {
     expect(seen.dataSheets).toEqual({});
-    expect(sent(DATA_ROUTES.sheet("bot"))).toHaveLength(0);
+    expect(sent(DATA_ROUTES.sheet("bot", "thread"))).toHaveLength(0);
   });
 
   it("load once from GET when the tab asks", async () => {
-    dispatch({ type: "loadDataSheet", botId: "bot" });
+    dispatch({ type: "loadDataSheet", botId: "bot", threadId: "thread" });
     await settle();
-    expect(sent(DATA_ROUTES.sheet("bot"))).toHaveLength(1);
-    expect(seen.dataSheets.bot?.cards.map((card) => card.id)).toEqual(["from-get"]);
+    expect(sent(DATA_ROUTES.sheet("bot", "thread"))).toHaveLength(1);
+    expect(dataSheetIn(seen, "bot", "thread")?.cards.map((card) => card.id)).toEqual(["from-get"]);
   });
 
   it("are replaced whole by a data frame", async () => {
-    await send({ kind: "data", botId: "bot", sheet: sheet(["a", "b"]) });
-    expect(seen.dataSheets.bot?.cards.map((card) => card.id)).toEqual(["a", "b"]);
-    await send({ kind: "data", botId: "bot", sheet: sheet(["b"]) });
-    expect(seen.dataSheets.bot?.cards.map((card) => card.id)).toEqual(["b"]);
-    expect(seen.dataSheets.bot?.botId).toBe("bot");
+    await send({ kind: "data", scope: "member", botId: "bot", sheet: sheet(["a", "b"]) });
+    expect(dataSheetIn(seen, "bot", "thread")?.cards.map((card) => card.id)).toEqual(["a", "b"]);
+    await send({ kind: "data", scope: "member", botId: "bot", sheet: sheet(["b"]) });
+    expect(dataSheetIn(seen, "bot", "thread")?.cards.map((card) => card.id)).toEqual(["b"]);
+    expect(dataSheetIn(seen, "bot", "thread")?.botId).toBe("bot");
+  });
+
+  it("are kept apart by layer: a room's frame leaves the open conversation's sheet as it is", async () => {
+    await send({ kind: "data", scope: "room:r", botId: "bot", sheet: { ...sheet(["of-room"]), scope: "room:r" } });
+    expect(dataSheetIn(seen, "bot", "thread")?.cards.map((card) => card.id)).toEqual(["b"]);
+    expect(dataSheetIn(seen, "bot", "room-thread"), "a conversation's layer is known once the server answers for it").toBeUndefined();
+    answers[DATA_ROUTES.sheet("bot", "room-thread")] = { sheet: { ...sheet(["of-room", "more"]), scope: "room:r" }, tables: [{ name: "of_room", rowCount: 1, columns: [] }] };
+    dispatch({ type: "loadDataSheet", botId: "bot", threadId: "room-thread" });
+    await settle();
+    expect(dataSheetIn(seen, "bot", "room-thread")?.cards.map((card) => card.id)).toEqual(["of-room", "more"]);
+    expect(dataTablesIn(seen, "bot", "room-thread")?.map((table) => table.name)).toEqual(["of_room"]);
+    expect(dataSheetIn(seen, "bot", "thread")?.cards.map((card) => card.id)).toEqual(["b"]);
+    expect(dataTablesIn(seen, "bot", "thread")?.map((table) => table.name)).toEqual([]);
   });
 
   it("tell the panel, not the app, when the route refuses", async () => {
-    vi.stubGlobal("fetch", (path: string) => path === DATA_ROUTES.sheet("other")
+    vi.stubGlobal("fetch", (path: string) => path === DATA_ROUTES.sheet("other", "thread")
       ? Promise.resolve(new Response(JSON.stringify({ error: "Not Found" }), { status: 404 }))
       : json(answers[path.replace(/\?since=[^&]*$/, "")] ?? {}));
     const onError = vi.fn();
-    dispatch({ type: "loadDataSheet", botId: "other", onError });
+    dispatch({ type: "loadDataSheet", botId: "other", threadId: "thread", onError });
     await settle();
     expect(onError).toHaveBeenCalledWith("Not Found");
     expect(seen.error).toBeNull();
-    expect(seen.dataSheets.other).toBeUndefined();
+    expect(dataSheetIn(seen, "other", "thread")).toBeUndefined();
   });
 
   it("read a sheet from either answer shape, and an empty sheet from nothing", () => {
