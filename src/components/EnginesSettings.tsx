@@ -28,6 +28,7 @@ import { SettingsFoldRow, SettingsGroup, SettingsMark, SettingsRows, StatusDot }
 import { OllamaModels, ollamaShortStatus } from "./OllamaStatusLine";
 import { isAddedServer } from "@/lib/openai-compat-endpoints";
 import { InstanceProviderMark } from "./ProviderIcons";
+import { LightModelSetting } from "./LightModelSetting";
 import { GEMINI_PRESET, GeminiServer, hasGeminiServer } from "./OpenAiCompatServers";
 import { HiddenEngines, HiddenProviderRows, useHiddenProviders } from "./HiddenProviders";
 import { AdminOnly } from "./AdminOnly";
@@ -459,6 +460,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
           {instance.instanceId.startsWith("antigravity-") && <EngineAccountAction instance={instance} action="remove" />}
         </div>
       )}
+      <LightModelSetting instance={instance} />
       <EngineAdvanced instance={instance} />
     </EngineCard>
   );
@@ -618,7 +620,7 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
     const group = groupOf(instance);
     return group
       ? <AccountsCard group={group} accounts={groups.get(group)!} bare={bare}
-        advanced={accountsAdvanced(group, groups.get(group)!)} />
+        advanced={<>{groups.get(group)!.map((account) => <LightModelSetting key={account.instanceId} instance={account} accountName={groups.get(group)!.length > 1 ? engineDisplayName(account) : undefined} />)}{accountsAdvanced(group, groups.get(group)!)}</>} />
       : <EngineRow instance={instance} bare={bare} />;
   };
 
