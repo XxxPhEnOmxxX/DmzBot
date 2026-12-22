@@ -89,7 +89,22 @@ Rodada 3, com as perguntas que a spec deixou e um pedido novo. Citação: “Tod
 
 Na mesma resposta: transferir por regra do fluxo está dentro; transferir por ação do bot sobre o canal está fora.
 
-**Aprovado pelo orquestrador em 2026-12-22, no nível delegado:** os campos em espera ficam cifrados no SQLite do canal e são apagados quando o turno começa. São padrões ajustáveis: espera de 4 s, encerramento após 24 h sem evento, 20 avisos por minuto por destino e 500 por dia por canal. O registro sem dado pessoal fica 90 dias, e os cinco casos pedem cartão mesmo em acesso total.
+Rodada 4, da revisão do orquestrador contra o código da ponte. Citação: “Aprovo todas as recomendações. Inclusive, devemos implementar uma estrutura que seja fácil implementar novas regras, novas condições, novos tipos de integração, novos tipos de nós no canal.”
+
+| Q | Decisão |
+| --- | --- |
+| Q540 | A fonte tem uma tabela de campos nomeados, com um caminho por tipo de evento. Os outros nós usam só o nome. |
+| Q541 | A fonte tem três modos de verificação do endereço: nenhum, eco de parâmetro da consulta e eco de campo do corpo. |
+| Q542 | O corpo pode ser JSON ou formulário. XML continua com adaptador. |
+| Q543 | Cada campo nomeado pode ser lido com aparar espaços, minúsculas ou só dígitos. Comparar um campo com outro fica de fora. |
+| Q544 | As regras ganham `above` e `below`, para número e data, sempre contra um valor fixo do fluxo. |
+| Q545 | O assunto é opcional: sem ele, cada evento abre a própria conversa. |
+| Q546 | A espera e o tempo parado deixam de ter padrão de conversa. Cada fluxo pronto traz os seus, e a tela e a ferramenta perguntam ao criar. Sem valor: sem espera e encerramento após 7 dias parado. |
+| Q547 | **Pedido do usuário**, na citação acima: a estrutura torna fácil acrescentar regra, condição, tipo de integração e tipo de nó. Cada tipo é uma entrada de registro no código do DmzBot, com testes de completude e regra de compatibilidade do formato. Continua sem plugin de terceiros e sem nó de código (Q509, Q511). |
+
+Decisão do orquestrador, no nível delegado: a spec declara como limites do formato a contagem de eventos por período, o aviso por algo que não chegou, o evento com vários assuntos sem lista e o texto que começa com um valor, com o contorno de cada um.
+
+**Aprovado pelo orquestrador em 2026-12-22, no nível delegado:** os campos em espera ficam cifrados no SQLite do canal e são apagados quando o turno começa. São padrões ajustáveis: 20 avisos por minuto por destino e 500 por dia por canal. A espera de 4 s e o encerramento após 24 h, aprovados antes, deram lugar à Q546. O registro sem dado pessoal fica 90 dias, e os cinco casos pedem cartão mesmo em acesso total.
 
 ## Fora do escopo
 
@@ -102,4 +117,4 @@ Na mesma resposta: transferir por regra do fluxo está dentro; transferir por a�
 
 ## Confirmação
 
-2026-12-22: “restante todas recomendações”, “Pode colocar o recomendado”, “Restante todas recomendações” e “Todas recomendações”, com as escolhas próprias da Q512, da Q519 e da Q525.
+2026-12-22: “restante todas recomendações”, “Pode colocar o recomendado”, “Restante todas recomendações”, “Todas recomendações” e “Aprovo todas as recomendações”, com as escolhas próprias da Q512, da Q519 e da Q525.
