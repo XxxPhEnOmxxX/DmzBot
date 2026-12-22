@@ -4,6 +4,7 @@ import {
   classifyQuiet, describeQuiet, quietNoticeText, LogTail, promptIdleTimeoutMs, quietKey, quietNoticeMs, quietTickMs, quietVerdict, sampleProcessTree,
   type LogSignal, type ProcessSample, type QuietState,
 } from "./quiet-status.ts";
+import { engineHomes } from "../../engine-homes/engine-homes.ts";
 import type { ServerText } from "../../../shared/server-text.ts";
 import { HOST_SLEEP_TOLERANCE_MS } from "./host.ts";
 import type { AcpSupport } from "./core.ts";
@@ -20,7 +21,7 @@ export function startAcpQuietWatch(input: {
   const noticeAfterMs = quietNoticeMs();
   const tickMs = quietTickMs();
   const { sessionId } = session;
-  const logPath = support.statusLog && sessionId ? support.statusLog.path(session.env, sessionId) : null;
+  const logPath = support.statusLog && sessionId ? support.statusLog.path(engineHomes.envFor(session.env), sessionId) : null;
   const tail = logPath ? new LogTail(logPath) : null;
   tail?.read();
   let logged: { signal: LogSignal; at: number } | null = null;

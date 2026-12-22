@@ -31,6 +31,8 @@ import {
   surveyOpenCodeEfforts,
 } from "./opencode-go.ts";
 import { ATTACHMENTS_DIR } from "../../attachments.ts";
+import { engineHomes } from "../../engine-homes/engine-homes.ts";
+import { audienceHome } from "../../engine-homes/layout.ts";
 import { enginesBinDir, serverInstallFor } from "../../engine-install.ts";
 import { registerFallbackPathDir, registerPathDir, resetPathCacheForTests } from "../../env-path.ts";
 import { standaloneAssetFor, standaloneEngineDir } from "../../engine-standalone.ts";
@@ -1364,7 +1366,7 @@ describe("OpenCode access to folders DmzBot owns", () => {
     }
   });
 
-  it("carries the person's deny into a turn's folder policy", async () => {
+  it.each([["the server's HOME", false], ["a conversation's engine home, which lacks the server's config", true]] as const)("carries the server's folder deny into a turn run in %s", async (_, homes) => {
     const scratch = mkdtempSync(join(tmpdir(), "dmz-opencode-deny-"));
     const dump = join(scratch, "env.json");
     mkdirSync(join(scratch, "opencode"), { recursive: true });
@@ -1378,16 +1380,19 @@ describe("OpenCode access to folders DmzBot owns", () => {
     const recorder = recordEvents(instance.adapter);
     const cwd = join(TASK_WORKSPACES_DIR, "bot-7", "thread-deny");
     mkdirSync(cwd, { recursive: true });
+    if (homes) engineHomes.start({ dataDir: join(scratch, "data"), serverHome: scratch, audienceOf: () => "team", threads: () => [], log: () => {} });
     try {
-      await instance.adapter.sendTurn({ threadId: "t-deny", botId: "bot-7", text: "hi", model: "opencode/big-pickle", approvalMode: "ask", cwd });
+      await engineHomes.within("t-deny", () => instance.adapter.sendTurn({ threadId: "t-deny", botId: "bot-7", text: "hi", model: "opencode/big-pickle", approvalMode: "ask", cwd }));
       expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
       const env = (JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string> }).env;
+      expect(env.HOME).toBe(homes ? audienceHome(join(scratch, "data"), "team") : scratch);
       expect(env.OPENCODE_DISABLE_PROJECT_CONFIG).toBe("1");
       expect(Object.entries(JSON.parse(env.OPENCODE_PERMISSION).external_directory)).toEqual([
         ["*", "deny"],
         ...openCodeOwnedDirectories("bot-7", cwd).flatMap((directory) => [[directory, "allow"], [join(directory, "*"), "allow"]]),
       ]);
     } finally {
+      engineHomes.stop();
       recorder.stop();
       await instance.dispose();
       await removeTempDir(cwd);
