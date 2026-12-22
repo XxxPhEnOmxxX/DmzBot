@@ -109,7 +109,7 @@ function memberInstances(described: unknown): unknown[] {
     instanceId: instance.instanceId, driverKind: instance.driverKind, displayName: instance.displayName, readOnly: true,
     ...(instance.ownSignIn ? { ownSignIn: true, ...(instance.authentication ? { authentication: instance.authentication } : {}) } : {}),
     ...(instance.icon ? { icon: instance.icon } : {}), ...(instance.access ? { access: instance.access } : {}),
-    models: instance.models, ...(instance.capabilities ? { capabilities: instance.capabilities } : {}),
+    models: instance.models, ...(instance.lightModel ? { lightModel: instance.lightModel } : {}), ...(instance.capabilities ? { capabilities: instance.capabilities } : {}),
     snapshot: { state: instance.snapshot?.state, ...(instance.snapshot?.busy ? { busy: true } : {}), ...(typeof instance.snapshot?.authenticated === "boolean" ? { authenticated: instance.snapshot.authenticated } : {}) },
   }));
 }

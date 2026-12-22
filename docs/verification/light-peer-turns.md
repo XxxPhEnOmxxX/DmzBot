@@ -1,8 +1,8 @@
 # A teammate's consult or notice on the light model
 
-ADR 0018 (2026-12-21-14). Off everywhere by default, and there is no screen
-for it yet (2026-12-21-22): it is turned on through the API. Use the isolated
-fixture and its fake Claude CLI, never a real install or model.
+ADR 0018 (2026-12-21-14). Off everywhere by default. It is turned on from
+two screens, both in Advanced mode only (2026-12-21-22), or through the API.
+Use the isolated fixture and its fake Claude CLI, never a real install or model.
 
 ## Automated checks
 
@@ -10,12 +10,24 @@ fixture and its fake Claude CLI, never a real install or model.
 pnpm exec vitest run server/light-peer-turns.e2e.test.ts server/quick-model-fallback.test.ts
 pnpm exec vitest run server/host/light-route.test.ts server/host/consult-thread.test.ts server/host/light-peer-turns.test.ts server/host/light-model-refusals.test.ts
 pnpm exec vitest run evals/quality/world.test.ts -t "light model"
+pnpm exec vitest run src/components/LightModelSetting.dom.test.ts src/components/bot-settings/LightPeerTurnsSetting.dom.test.ts
 ```
 
 The first file starts `launchVerificationServer` with a scripted room plan and
 reads the tasks and transcripts back through the API.
 
 ## Turning it on
+
+On the screens:
+
+1. **Settings → AI**, an account's **Manage**: **Light model**, one per signed-in
+   account. The page needs `providers.manage`. When the account refused the
+   model, the row says so and **Try again** saves it again.
+2. The bot's settings, **Model**: **Teammates' questions and notices on the
+   light model**, for who may edit the bot. It can't be turned on while the
+   bot's account has no light model.
+
+Through the API:
 
 Both requests go with an owner session, as `api()` of the fixture sends them
 ([README](README.md)):
@@ -27,7 +39,7 @@ Both requests go with an owner session, as `api()` of the fixture sends them
    *receives* the consult.
 
 `GET /api/instances` shows `lightModel`, and `lightModelRefused: true` while a
-refusal is kept.
+refusal is kept. A person without `providers.manage` gets only `lightModel`.
 
 ## What to see
 

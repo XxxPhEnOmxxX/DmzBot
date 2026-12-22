@@ -180,6 +180,23 @@ describe("the engine list", () => {
   });
 });
 
+describe("a member's engine list and the light model", () => {
+  it("adds the light model's id and nothing else, not even a refusal, on the same instances", async () => {
+    const described = ["a", "b"].map((instanceId) => ({ instanceId, driverKind: "fake", displayName: "Fake", models: { default: "m", options: [{ id: "m", label: "M" }] }, snapshot: { state: "available" } }));
+    const listed = async (instances: unknown) => {
+      const { call } = await serve({ cfg: { instances } as AppConfig, describeInstances: async () => described } as Partial<InstanceRouteDeps>, testSession());
+      return (await call("GET", "/api/instances")).instances as Array<Record<string, unknown>>;
+    };
+    const before = await listed({ a: { driver: "fake" }, b: { driver: "fake" } });
+    lightModelRefusals().remember("a", "m");
+    try {
+      const after = await listed({ a: { driver: "fake", lightModel: "m" }, b: { driver: "fake" }, unlisted: { driver: "fake", lightModel: "m" } });
+      expect(after).toEqual([{ ...before[0], lightModel: "m" }, before[1]]);
+      expect(after.map((row) => Object.keys(row).sort())).toEqual([[...Object.keys(before[0]!), "lightModel"].sort(), Object.keys(before[1]!).sort()]);
+    } finally { lightModelRefusals().clear("a"); }
+  });
+});
+
 describe("whether the server can start a bot", () => {
   it("counts the engines that are available and names none of them", async () => {
     const { call } = await serve({
