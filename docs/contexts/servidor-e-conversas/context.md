@@ -68,6 +68,7 @@ Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR` (`server/data-dir.ts`):
 - `bots.json` e `groups.json` (`server/registry-store.ts`); `routines.json` (`server/routines.ts`).
 - `~/.dmzbot/events/`, um log NDJSON por thread, escrito pelo barramento (`server/harness/bus.ts`).
 - Por pessoa, sempre pela chave e nunca pelo e-mail: `thread-starters.json` (de quem é cada conversa, até ela ser excluída), `people/<chave>/` (“Sobre você” e anexos enviados), `bot-orders.json`, `room-reads.json` e as camadas de memória `workspaces/<bot>--member-<chave>` e `--room-<id>`.
+- Tabelas e folha de dados (`server/data/`): um banco DuckDB por pessoa e por sala, em `bots/<bot>--member-<chave>/` e `bots/<bot>--room-<id>/`. Toda entrada (turno, aba Dados, página, stream) resolve a camada pela conversa, em `server/data/layer.ts`. A carga e o export usam só as pastas da conversa (`server/data/folders.ts`).
 - `~/.dmzbot/attachments/` (`server/attachments.ts`), `~/.dmzbot/themes/` (`server/themes/`) e `data-format.json`.
 - `config.json` (`server/config.ts`); as entradas `instances` e `mcpServers` têm formato definido por [Provedores e ferramentas](../provedores-e-ferramentas/context.md).
 
@@ -79,7 +80,8 @@ Riscos abertos:
 
 - o shell de um bot não tem a confiança de loopback nem `service` (a 2026-12-13-05, Tarefa 4; `resolveLoopbackTrust` já saiu do código); a rota interna de um turno passa só pelo bearer do turno e pelas permissões do autor dele. O auth do turno é próprio (`{ kind: "turn" }`, 2026-12-14-26, passo 4a.1, fechando [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service)): não é pessoa nem serviço local, não tem poder de dono nem de administrador, e o portão o recusa fora de `/api/internal/`;
 - `thread-starters.json` é regravado inteiro a cada conversa nova: um custo de desempenho, não de privacidade; a exclusão de conversas grava uma vez por lote (2026-12-14-12);
-- as tabelas de dados de um bot (`server/data/`, um banco por bot) são comuns a quem o usa: uma planilha carregada numa conversa privada é lida por quem mais tem o bot (2026-12-14-13).
+- cada camada de dados aberta é uma instância DuckDB com a própria reserva de memória, sem teto conjunto (2026-12-22-06);
+- os dados de uma sala ou de um bot apagado ficam no disco, sem acesso por nenhuma rota (2026-12-22-08).
 
 ## Contratos e relações
 

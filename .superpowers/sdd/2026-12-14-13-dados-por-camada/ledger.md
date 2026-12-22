@@ -58,3 +58,11 @@ O motor é o mesmo nos dois lados; a diferença está dentro da variação da m�
 - **Caminho no resultado do export:** nos casos acima ele contém o id da camada, que leva a chave da própria pessoa ou da sala. Só quem está na conversa o recebe.
 - **Página em sala:** o servidor já recusava que uma página lesse dados em sala (409). Continua assim; o e2e fixa esse caso.
 - **`scripts/verify-data.ts --check`:** a parte do servidor passa. A da tela para em “First receipt did not mount its Data result” porque procura uma guia que a tela atual não tem. Na `main` de partida para no mesmo ponto; fora do escopo.
+
+## Telas (Tarefa 9)
+
+Servidor da fixture com duas pessoas sem permissão administrativa, um bot e uma sala, em Marinho e Marfim, 1440 e 390 px, com motor falso. Fotos em `docs/pr-screenshots/2026-12-14-13-dados-por-camada/`.
+
+- A aba mostra a cada pessoa só as tabelas e o SQL dela.
+- Na sala, a pessoa que não carregou os dados vê título e gráfico, sem “Abrir em Dados”.
+- Não visto na tela: o fluxo com um modelo real e a conversa sem pessoa, que o e2e cobre pela rota.
