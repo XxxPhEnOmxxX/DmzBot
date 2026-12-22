@@ -61,4 +61,14 @@ describe("the registries of an event channel", () => {
     expect(entries.filter(({ entry }) => !entry.guide.line || entry.guide.line.length > 100 || entry.guide.detail.length < 20).map(({ id }) => id)).toEqual([]);
     expect(entries.length).toBeGreaterThan(0);
   });
+
+  it("says of every option whether changing it asks a person", () => {
+    const wrong = entries.filter(({ entry }) => JSON.stringify(Object.keys(entry.approval ?? { "none said": 1 }).sort()) !== JSON.stringify(entry.form.map((field) => field.name).sort()));
+    expect(wrong.map(({ id }) => id)).toEqual([]);
+  });
+
+  it("gives every node a part to play and every operator a test", () => {
+    expect(channelLists.nodes.filter((node) => Number(Boolean(node.links.start)) + Number(Boolean(node.run)) + Number(Boolean(node.unpack)) !== 1).map((node) => node.name)).toEqual([]);
+    expect(channelLists.operators.filter((operator) => !operator.test).map((operator) => operator.name)).toEqual([]);
+  });
 });

@@ -8,18 +8,19 @@ import type { ChannelEntry, ChannelLists } from "./contract.ts";
 
 type Issue = Pick<FlowProblem, "code" | "name" | "list" | "message"> & { path: PropertyKey[] };
 
-const used = new WeakMap<ChannelLists, Set<ChannelEntry>>();
+const used = new WeakMap<ChannelLists, Map<ChannelEntry, Record<string, unknown>[]>>();
 
-/** A copy of the lists that remembers which entries were looked up. */
-export function watchLists(lists: ChannelLists): { lists: ChannelLists; seen: ReadonlySet<ChannelEntry> } {
-  const copy = { ...lists }, seen = new Set<ChannelEntry>();
+/** A copy of the lists that remembers which entries were looked up, with the options at each place. */
+export function watchLists(lists: ChannelLists): { lists: ChannelLists; seen: ReadonlyMap<ChannelEntry, readonly Record<string, unknown>[]> } {
+  const copy = { ...lists }, seen = new Map<ChannelEntry, Record<string, unknown>[]>();
   used.set(copy, seen);
   return { lists: copy, seen };
 }
 
 export function findEntry<List extends ChannelListName>(lists: ChannelLists, list: List, name: unknown): ChannelLists[List][number] | undefined {
   const found = (lists[list] as readonly ChannelEntry[]).find((entry) => entry.name === name);
-  if (found) used.get(lists)?.add(found);
+  const seen = used.get(lists);
+  if (found && seen && !seen.has(found)) seen.set(found, []);
   return found as ChannelLists[List][number] | undefined;
 }
 
@@ -47,6 +48,7 @@ export function entryIssues(lists: ChannelLists, list: ChannelListName, key: str
   for (let at: { key: string; list: ChannelListName } | undefined = { key, list }; at;) {
     const entry: ChannelEntry | undefined = findEntry(lists, at.list, value[at.key]);
     if (!entry) return [typeof value[at.key] === "string" ? unknownEntry(at.list, value[at.key], [at.key]) : { code: "shape", path: [at.key], message: `Say which one in "${at.key}".` }];
+    used.get(lists)?.get(entry)?.push(value);
     shape = { ...shape, ...entry.options(lists) };
     at = entry.variant;
   }

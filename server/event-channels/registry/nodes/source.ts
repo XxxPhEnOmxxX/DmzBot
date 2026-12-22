@@ -1,11 +1,24 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
-import type { NamedField, NodeEntry, NodeProblem } from "../contract.ts";
-import { readValue } from "../reading.ts";
+import type { ApprovalHit, ChangeUse, NamedField, NodeEntry, NodeProblem } from "../contract.ts";
+import { pathFor, readValue } from "../reading.ts";
 import { fieldName, findEntry, nameOf, oneOf, valuePath } from "../schema.ts";
 
 type EventPlace = { type?: string; types?: string[]; id: string[] | Record<string, string[]> };
 const typeName = z.string().min(1).max(120);
+
+/** A field keeps its approval only while each event type both revisions take gives it the same value. */
+function fieldHits(name: string, before: NamedField, after: NamedField, use: ChangeUse): ApprovalHit[] {
+  const moved = before.kind !== after.kind || !isDeepStrictEqual(before.read, after.read) || use.types.some((type) => pathFor(before.path, type) !== pathFor(after.path, type));
+  const touched = use.readingOf(name), cases = new Set(moved ? touched : []);
+  const guards = touched.includes("loosen");
+  if (guards && Boolean(before.optional) !== Boolean(after.optional)) cases.add("loosen");
+  if (before.kind === after.kind) for (const one of use.nested("kinds", before, after, guards)) cases.add(one);
+  const mark = ({ kind, personal }: NamedField) => `${Boolean(personal)} ${Boolean(findEntry(use.lists, "kinds", kind)?.keepable)}`;
+  if (use.noticed(name) && (mark(before) !== mark(after) || (moved && use.sensitive(name)))) cases.add("personal");
+  return [...cases].map((one) => ({ case: one, name }));
+}
 
 export const source: NodeEntry = {
   name: "source", since: "0.2.0", variant: { key: "mode", list: "sources" },
@@ -26,6 +39,14 @@ export const source: NodeEntry = {
     { name: "mode", control: "entry", list: "sources" }, { name: "event.type", control: "path", optional: true }, { name: "event.types", control: "texts", optional: true },
     { name: "event.id", control: "paths" }, { name: "event.at", control: "path", optional: true }, { name: "fields", control: "named-fields" },
   ],
+  approval: {
+    mode: "connect", "event.type": "guard", "event.id": "free", "event.at": "free",
+    "event.types": (before, after, use) => (use.guards ? ((before as string[] | undefined) ?? []).filter((type) => !(after as string[] | undefined)?.includes(type)).map((name) => ({ case: "loosen", name })) : []),
+    fields: (before, after, use) => Object.entries((before ?? {}) as Record<string, NamedField>).flatMap(([name, field]) => {
+      const now = (after as Record<string, NamedField>)[name];
+      return now ? fieldHits(name, field, now, use) : [];
+    }),
+  },
   guide: { line: "Where events come from, and where each field is in them.", detail: "One in a flow. `event` says where the type, the id and the time are. `fields` names each value once, with its `kind` and its `path` for each type (\"*\" for the rest); every other node uses the names. `personal` marks personal data, `optional` lets a field be missing, `read` cleans it. Paths are names joined by dots, @header.<name> for a header and @body.<path> for the whole body after a split." },
   examples: {
     valid: { mode: "webhook", auth: { kind: "path-secret" }, event: { id: ["id"] }, fields: { order: { kind: "id", path: { "*": "order.id" } } } },

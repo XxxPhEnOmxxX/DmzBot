@@ -6,4 +6,20 @@ Branch: `dev/2026-12-22-19-canal-motor`, empilhada na ponta da 2026-12-22-17 (`9
 
 ## Estado
 
-Em execução. Executora `exec-canaldoc`, orquestrada pelo CHEFE.
+Implementada, à espera do PR. Executora `exec-canaldoc`, orquestrada pelo CHEFE.
+
+## Tarefas
+
+| Tarefa | Teste que falhou primeiro |
+| --- | --- |
+| Motor, com `run`, `reads`, `test` e memória nas entradas | `engine.test.ts` |
+| Campos do aviso | `notice-fields.test.ts` |
+| Comparação de revisões e classificação de cada opção | `diff.test.ts`, `registry/registry.test.ts` |
+| Critério 16 | `registry-growth.test.ts` |
+
+## Decisões de execução
+
+- **O motor não para na espera:** soma o tempo e segue até o `wake`, para um valor sem destino aparecer já no registro. Silêncio é conferido de novo pela F3 quando a espera acaba.
+- **O grafo do fluxo fica guardado** enquanto o documento existir. Montá-lo custava quase todo o tempo de um evento.
+- **Operador com memória exige assunto,** e o validador recusa sem ele.
+- **Uma edição, uma linha:** um caso posto antes de vários que protegem é apontado só no primeiro.

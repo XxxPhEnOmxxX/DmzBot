@@ -138,7 +138,7 @@ O documento é a parte que viaja. A **instalação** do canal guarda à parte o 
 | Nó | Faz | Campos |
 | --- | --- | --- |
 | `source` | recebe ou busca; diz onde está cada dado | `mode`, `auth`, `body` e `verify`, ou `poll`; `event`; `fields` |
-| `split` | separa uma lista do corpo em eventos | `items`, até 100 por corpo |
+| `split` | separa uma lista do corpo em eventos | `items`; valem os 100 primeiros, e o registro diz quantos ficaram de fora e por quê |
 | `subject` | acha o assunto, um por caminho; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours` |
 | `decide` | casos em ordem; vale o primeiro que casa | `cases` |
 | `state` | muda o estado do assunto | `set`: `noted`, `silenced`, `open`, `closed` |
@@ -166,9 +166,9 @@ Ausente e nulo são diferentes:
 | Situação do campo | O que acontece |
 | --- | --- |
 | sem caminho para aquele tipo de evento | não se aplica: a condição é falsa, e ele não vai no aviso |
-| com caminho, mas ausente no corpo | formato inesperado, quando a chave, uma regra ou o destino o usa |
+| com caminho, mas ausente no corpo | formato inesperado, quando a chave, o `order`, uma regra ou o destino o usa |
 | o mesmo, com `optional` | conta como nulo |
-| valor que não cabe no `kind` | formato inesperado na chave, na regra ou no destino; no aviso, sai como “omitido: tipo inesperado” |
+| valor que não cabe no `kind` | formato inesperado na chave, no `order`, na regra ou no destino; no aviso, sai como “omitido: tipo inesperado” |
 
 **Formato inesperado** não acorda ninguém e aparece no registro.
 
@@ -238,15 +238,15 @@ Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena te
 | `options` (zod) | validação dos campos |
 | `form`: campos, controle de cada um e chaves de tradução | tela em lista e quadro |
 | `guide`: uma linha e o detalhe | ferramenta do bot |
-| `approval(antes, depois, uso)` | os cinco casos da Q514 |
+| `approval`, por opção: livre, um dos casos, `guard` (pede cartão só onde a entrada decide silenciar ou encerrar) ou uma função de antes, depois e uso | os cinco casos da Q514 |
 | `examples`: um válido e um inválido; numa entrada sem opções, o inválido é uma opção a mais | testes e `guide` |
 | `samples`, nas listas `body`, `read` e `kinds`: o que a função aceita, devolve e recusa | testes |
-| **nó:** `links` (estágio que recebe e entrega, e saídas; nunca o nome de outro nó), `run` e `explain` | grafo, motor e modo de teste |
+| **nó:** `links` (estágio que recebe e entrega, e saídas; nunca o nome de outro nó), `run` ou `unpack`, e `reads`: os campos que lê e para quê | grafo, motor, modo de teste e comparação |
 | **operador:** `kinds`, `needs` e `test` | regras; `needs` diz se exige valor, assunto ou memória |
 | **modo de fonte:** `connector` | qual conector entrega o evento |
 
-- **`run` é uma função pura** e devolve uma de quatro coisas: seguir por uma porta, separar em vários, terminar num efeito ou **pausar**. `wait` usa a pausa.
-- **`memory`, opcional:** a entrada declara o que guarda por assunto e como atualiza a cada evento, antes da decisão. `changed` é o primeiro uso. Fica numa coluna só do assunto, com até 1 KB por entrada, sem texto nem dado pessoal.
+- **`run` é uma função pura** e devolve uma de quatro coisas: seguir por uma porta, terminar num efeito, **pausar** ou dizer que o formato é inesperado. `wait` usa a pausa. Separar é de `unpack`, que roda antes de o tipo, o id e os campos serem lidos.
+- **`memory`, opcional:** a entrada declara o que guarda por assunto e como atualiza a cada evento, antes da decisão. `changed` é o primeiro uso. A regra vê o valor de antes e o de depois. Fica numa coluna só do assunto, com até 8 KB por entrada, sem texto nem dado pessoal: 20 campos de 200 caracteres passam de 4 KB. Acima do limite, fica a memória anterior.
 - **A tela** recebe a descrição em `GET /api/event-channels/catalog`. Um tipo novo aparece na lista e no quadro sem código próprio, desde que use os controles que já existem.
 - **O `guide`** sem argumento traz só uma linha por entrada; o detalhe vem por nome. Assim, um tipo novo quase não pesa na conversa.
 - **As proteções do núcleo ficam fora dos registros.** Nenhuma entrada as desliga.
@@ -307,11 +307,11 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 
 **Repetidos.** O mesmo id no mesmo canal, em sete dias, não gera aviso novo. Um repetido que silencia ou encerra ainda aplica o estado, o que é seguro repetir.
 
-**Fora de ordem.** Com `order`, um evento mais velho que o último aplicado não reabre nem altera o estado; fica como “atrasado”.
+**Fora de ordem.** Com `order`, um evento mais velho que o último aplicado não reabre nem altera o estado; fica como “atrasado”. Com `order` nulo, não há o que conferir.
 
 **Silenciado e encerrado.** O núcleo confere o estado antes de todo aviso, na decisão e de novo quando a espera acaba. Silenciar ou encerrar apaga o lote em espera. Um turno em curso termina: o canal não o interrompe.
 
-**Reabrir.** Só um nó `state` com `open` tira o silêncio. Um evento que leve a `wake` num assunto encerrado abre um assunto novo com a mesma chave, em conversa nova.
+**Reabrir.** Só um nó `state` com `open` tira o silêncio. Um evento que leve a `wake` num assunto encerrado abre um assunto novo com a mesma chave, em conversa nova. A memória continua: uma ordem encerrada que volta a mudar de situação conta como `changed`.
 
 **Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`) e 500 por dia por canal (`perDay`, no documento), ambos ajustáveis. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
 
@@ -444,14 +444,14 @@ Os servidores MCP do bot são montados pelo motor para um turno. Chamá-los sem 
 
 ### Os cinco casos
 
-O servidor compara a revisão nova com a atual e classifica a diferença. O modelo não opina, e o acesso total não dispensa o cartão.
+O servidor compara a revisão nova com a atual e classifica a diferença. O modelo não opina, e o acesso total não dispensa o cartão. “Ligado” inclui pausado; senão, pausar, mudar e retomar evitaria o cartão. Na primeira ligação, o cartão traz também cada campo pessoal ou de texto que vai no aviso.
 
 | Caso | O que o servidor considera |
 | --- | --- |
 | 1. Ligar a um sistema real | gerar o primeiro endereço com segredo, a primeira rodada de sondagem, ou trocar o script ou a chamada de sondagem ligada |
-| 2. Mudar o destino de fluxo ligado | vaga que troca de bot, de lista de bots ou de departamento; caminho ou leitura do campo de `by`; valor ou destino novo em `to`, `by` diferente, `wake` novo |
+| 2. Mudar o destino de fluxo ligado | vaga que troca de bot, de lista de bots ou de departamento; caminho ou leitura do campo de `by`; valor ou destino novo em `to`, `by` diferente, `wake` novo; saída que passa de um `wake` a outro, mesmo que os dois já existam |
 | 3. Incluir dado pessoal ou texto de terceiros | campo novo em `fields` com `personal` ou `text`; campo que passa a ser um deles ou perde a marca `personal`; caminho ou leitura trocados num campo assim |
-| 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa; desligar o registro |
+| 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; desligar o registro |
 | 5. Apagar | fluxo ligado, ou o histórico dele |
 
 - O cartão diz em frases quem acorda, com que campos, os tetos e o que muda, e traz o atalho para a tela. Ele vale para aquela revisão: se o fluxo mudar antes da resposta, o cartão expira.

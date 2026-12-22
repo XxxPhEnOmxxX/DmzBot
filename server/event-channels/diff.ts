@@ -1,0 +1,121 @@
+// Which changes to a connected channel a person must confirm (Q514). Security: the server decides this from the two
+// revisions and each entry's own classification. A model has no say, and an option nobody classified asks.
+import { isDeepStrictEqual } from "node:util";
+
+import type { ApprovalCase, ApprovalLine, FlowDocument } from "../../shared/event-channel.ts";
+import type { ApprovalHit, ChangeUse, ChannelEntry, ChannelLists, Options } from "./registry/contract.ts";
+import { type FlowGraph, formOf, graphOf, type GraphNode, optionAt } from "./registry/graph.ts";
+import { channelLists } from "./registry/index.ts";
+import { findEntry, isRecord } from "./registry/schema.ts";
+
+export const DEFAULT_PER_DAY = 500;
+
+type Filling = { bots: readonly string[] } | { team: string };
+
+export interface ChannelRevision {
+  flow: FlowDocument;
+  /** It has an address with a secret, or its polling runs. A pause does not end it, or pausing first would skip the card. */
+  connected: boolean;
+  /** Who fills each slot: bots by id, or a team by its key. */
+  slots: Record<string, Filling>;
+  log: boolean;
+}
+
+export type ChannelChange = { to: ChannelRevision } | { delete: "channel" | "history" };
+
+/** The nodes that lead to one of these, themselves included. */
+function leadingTo(graph: FlowGraph, ends: (one: GraphNode) => boolean): Set<string> {
+  const found = new Set([...graph.nodes].filter(([, one]) => ends(one)).map(([id]) => id));
+  for (let size = -1; size !== found.size; ) {
+    size = found.size;
+    for (const { from, to } of graph.edges) if (found.has(to)) found.add(from);
+  }
+  return found;
+}
+
+function wakesFrom(graph: FlowGraph, id: string): Set<string> {
+  const seen = new Set([id]);
+  for (const at of seen) for (const { from, to } of graph.edges) if (from === at) seen.add(to);
+  return new Set([...seen].filter((one) => graph.nodes.get(one)?.entry.links.wakes));
+}
+
+function hitsOf(owner: ChannelEntry, option: string, before: unknown, after: unknown, use: ChangeUse): readonly ApprovalHit[] {
+  if (isDeepStrictEqual(before, after)) return [];
+  const approval = owner.approval?.[option];
+  if (approval === undefined) return [{ case: "loosen" }];
+  if (approval === "free") return [];
+  if (approval === "guard") return use.guards ? [{ case: "loosen" }] : [];
+  return typeof approval === "string" ? [{ case: approval }] : approval(before, after, use);
+}
+
+interface Compared { before: FlowGraph; after: FlowGraph; guards: ReadonlySet<string>; lists: ChannelLists }
+
+function useIn({ before, after, guards, lists }: Compared, id: string): ChangeUse {
+  const guardedPorts = (from: string) => new Set(before.edges.filter((edge) => edge.from === from && guards.has(edge.to)).map(({ port }) => port));
+  const reads = (graph: FlowGraph) => [...graph.nodes.values()].flatMap(({ node, entry }) => (entry.reads?.(node) ?? []).map((read) => ({ ...read, node: node.id })));
+  const use: ChangeUse = {
+    lists, guards: guards.has(id), guardedPorts: guardedPorts(id),
+    types: before.types ? before.types.filter((type) => !after.types || after.types.includes(type)) : [null],
+    readingOf: (name) => [...new Set(reads(before).filter((read) => read.name === name).flatMap((read): ApprovalCase[] => {
+      if (read.for === "destination") return ["destination"];
+      if (read.for === "notice") return [];
+      return (read.port === undefined ? guards.has(read.node) : guardedPorts(read.node).has(read.port)) ? ["loosen"] : [];
+    }))],
+    noticed: (name) => reads(after).some((read) => read.for === "notice" && read.name === name),
+    sensitive: (name) => { const field = after.fields[name]; return Boolean(field && (field.personal || !findEntry(lists, "kinds", field.kind)?.keepable)); },
+    nested(list, one, other, guarded) {
+      const options = [one, other].filter(isRecord), key = ["type", "is", "mode", "kind"].find((name) => typeof options[0]?.[name] === "string");
+      const entry = key && findEntry(lists, list, options[0]![key]);
+      if (!entry || options.length < 2) return ["loosen"];
+      const own: ChangeUse = { ...use, guards: guarded };
+      return [...new Set(formOf(lists, entry, options[1]!).flatMap(({ field, owner }) => hitsOf(owner, field.name, optionAt(options[0]!, field.name), optionAt(options[1]!, field.name), own).map((hit) => hit.case)))];
+    },
+  };
+  return use;
+}
+
+function nodeLines(compared: Compared, { node, entry }: GraphNode): ApprovalLine[] {
+  const old = compared.before.nodes.get(node.id), before: Options = old?.node.type === node.type ? old.node : {}, use = useIn(compared, node.id);
+  const lines = formOf(compared.lists, entry, node).flatMap(({ field, owner }) =>
+    hitsOf(owner, field.name, optionAt(before, field.name), optionAt(node, field.name), use).map((hit): ApprovalLine => ({ case: hit.case, node: node.id, option: field.name, ...(hit.name === undefined ? {} : { name: hit.name }) })));
+  if (before === old?.node) return lines;
+  const rest = lines.filter((line) => line.case !== "destination");
+  return rest.length === lines.length ? rest : [{ case: "destination", node: node.id }, ...rest];
+}
+
+/** Ways out that no longer lead where they did: to silencing or closing, or to the wakes that were approved. */
+function linkLines({ before, after, guards }: Compared): ApprovalLine[] {
+  return before.edges.flatMap(({ from, port, to }): ApprovalLine[] => {
+    const old = before.nodes.get(from)!, now = after.nodes.get(from), guarded = guards.has(to), name = port ? { name: port } : {};
+    if (now?.node.type !== old.node.type) return guarded ? [{ case: "loosen", node: from, ...name }] : [];
+    // A port that is gone is its node's to judge.
+    if (port && !now.entry.links.ports?.(now.node).includes(port)) return [];
+    const target = after.edges.find((edge) => edge.from === from && edge.port === port)?.to;
+    if (target === to) return [];
+    const wakes = wakesFrom(before, to), moved = target !== undefined && wakes.size > 0 && [...wakesFrom(after, target)].some((wake) => !wakes.has(wake));
+    return [...(guarded ? [{ case: "loosen", node: from, ...name } as const] : []), ...(moved ? [{ case: "destination", node: from, ...name } as const] : [])];
+  });
+}
+
+const filling = (one: Filling | undefined): unknown => (one && "bots" in one ? { bots: [...one.bots].sort() } : one);
+
+export function approvalCases(before: ChannelRevision, change: ChannelChange, lists: ChannelLists = channelLists): ApprovalLine[] {
+  if ("delete" in change) return before.connected ? [{ case: "delete", name: change.delete }] : [];
+  const after = change.to;
+  if (!before.connected && !after.connected) return [];
+  const now = graphOf(after.flow, lists);
+  if (!before.connected) {
+    const nothing: FlowGraph = { ...now, nodes: new Map(), edges: [] };
+    const compared: Compared = { before: nothing, after: now, guards: new Set(), lists };
+    return [{ case: "connect" }, ...[...now.nodes.values()].flatMap((one) => nodeLines(compared, one)).filter((line) => line.case === "personal")];
+  }
+  const old = graphOf(before.flow, lists);
+  const compared: Compared = { before: old, after: now, guards: leadingTo(old, ({ node, entry }) => Boolean(entry.links.protects?.(node))), lists };
+  return [
+    ...[...now.nodes.values()].flatMap((one) => nodeLines(compared, one)),
+    ...linkLines(compared),
+    ...Object.keys(after.slots).filter((slot) => !isDeepStrictEqual(filling(before.slots[slot]), filling(after.slots[slot]))).map((slot): ApprovalLine => ({ case: "destination", name: slot })),
+    ...((after.flow.perDay ?? DEFAULT_PER_DAY) > (before.flow.perDay ?? DEFAULT_PER_DAY) ? [{ case: "loosen", option: "perDay" } as const] : []),
+    ...(before.log && !after.log ? [{ case: "loosen", option: "log" } as const] : []),
+  ];
+}
