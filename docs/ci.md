@@ -248,6 +248,18 @@ Deleting or renaming a test file in the weights fails
 refreshed. A refresh moves some files to other shards; a failure that appears
 only after one is a real ordering dependency between test files.
 
+## Bot box
+
+`bot box (real bubblewrap)` (`bot-box` in `ci.yml`) runs the suites that need a
+real bubblewrap box, on every server change, and the `CI` gate waits for it. The
+vitest shards have no `bwrap`, so these suites skip there; the job installs it
+and then fails when any of their tests was skipped, failed or missing from
+vitest's report. The list is `JOB_TESTS["bot-box"]` in `scripts/ci-scope.mjs`,
+repeated in the job's `BOX_SUITES`. A server test that skips itself on
+`detectBox` must be in it (`scripts/ci-scope.test.ts`), or it never runs in the
+CI. Name such a file `*.linux.test.ts`, and keep tests that use a stand-in for
+bubblewrap in a file of their own: those run in the shards.
+
 ## Renderer smoke
 
 `renderer smoke (part n/4)` (`ui-smoke` in `ci.yml`) drives the real web app in
