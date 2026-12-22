@@ -19,6 +19,7 @@ Os oito estão cobertos por teste, sete deles em `server/data/per-layer.e2e.test
 
 - Abertura de camada nova: mediana de 85 e 112 ms; reabertura com 1 milhão de linhas: 63 e 75 ms. O máximo foi 180 ms, abaixo do limite de 500 ms e sem diferença clara da `main`.
 - Conversa sem dados, em bot com dados de outra pessoa: 750 bytes a menos por turno.
+- Textos das ferramentas de dados: 6.373 → 6.346 bytes (−27: `data_show` −14, `data_export` −13). Instruções 1.885 → 1.883 e guia 910 → 908 (−2 cada). Nada cresceu.
 - `server/index.ts`: 12.842 linhas, contando o que veio da `main`; eram 12.845.
 
 ## Testes e gate (2026-12-22, com a `main` em `f34bd718d7`)
