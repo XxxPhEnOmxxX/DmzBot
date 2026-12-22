@@ -1,11 +1,12 @@
 // Kept outside the workspace on purpose: an audit trail the audited bot can rewrite is not an audit trail.
 // A journal write must never fail the change it records.
 import { randomUUID } from "node:crypto";
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { audienceRoom, layerAudience } from "./audience.ts";
 import { DATA_DIR } from "./config.ts";
 import {
   MEMORY_INDEX,
@@ -244,7 +245,7 @@ export async function adoptMemoryJournal(botId: string, entries: readonly Memory
   await flushMemoryJournal(botId);
   const held = readMemoryJournal(botId, MAX_ROWS);
   const ids = new Set(held.map((entry) => entry.id));
-  const added = entries.filter((entry) => isEntry(entry) && !ids.has(entry.id)).map((entry): MemoryJournalEntry => ({ ...entry, botId, before: null, canRevert: false,
+  const added = entries.filter((entry) => isEntry(entry) && !ids.has(entry.id)).map((entry): MemoryJournalEntry => ({ ...entry, botId, before: null, beforeHash: null, afterHash: null, canRevert: false,
     revertUnavailableReason: "This change was made on another computer, so it cannot be reverted here." }));
   if (!added.length) return 0;
   let kept = "";
@@ -314,12 +315,27 @@ function baselineFor(botId: string): Map<string, string> {
   if (!baseline) {
     baseline = new Map();
     baselines.set(botId, baseline);
+    lastSeen.set(botId, lastHashes(botId));
   }
   return baseline;
 }
 
+/** What each file was when an earlier run of this server last entered it, until this run has seen the file: its hash,
+ * or null once deleted. */
+const lastSeen = new Map<string, Map<string, string | null>>();
+
+function lastHashes(botId: string): Map<string, string | null> {
+  const newest = new Map<string, MemoryJournalEntry>();
+  for (const row of readMemoryJournal(botId, MAX_ROWS)) if (!newest.has(row.path)) newest.set(row.path, row);
+  const hashes = new Map<string, string | null>();
+  // A row with neither hash was made elsewhere (moved or adopted), and tells nothing of the file here.
+  for (const [path, row] of newest) if (row.afterHash || row.beforeHash) hashes.set(path, row.afterHash ?? null);
+  return hashes;
+}
+
 function advanceBaseline(botId: string, path: string, after: string | null): void {
   const baseline = baselineFor(botId);
+  lastSeen.get(botId)?.delete(path);
   if (after === null) baseline.delete(path);
   else baseline.set(path, after);
 }
@@ -368,6 +384,24 @@ export function recordMemoryChange(botId: string, change: MemoryChangeInput): Me
   if (holdsForgotten(botId, linesOnlyIn(before, after))) entry = withoutText(entry);
   enqueue(botId, entry);
   return entry;
+}
+
+const UNSEEN_REASON = "This change was made while the server was stopped, so the earlier version was not kept and it cannot be reverted.";
+
+/** Enters what became of a file since an earlier run last saw it. Only that text's hash was kept, so a file that was
+ * there has no diff and no way back. */
+function recordUnseenChange(botId: string, path: string, beforeHash: string | null, after: string | null): void {
+  const afterHash = after === null ? null : hashMemoryText(after);
+  if (beforeHash === null) {
+    recordMemoryChange(botId, { path, actor: "person", via: "disk", before: null, after });
+    return;
+  }
+  advanceBaseline(botId, path, after);
+  if (beforeHash === afterHash) return;
+  enqueue(botId, {
+    id: randomUUID(), at: Date.now(), botId, path, actor: "person", via: "disk", kind: after === null ? "deleted" : "edited",
+    beforeHash, afterHash, before: null, diff: "", added: 0, removed: 0, canRevert: false, revertUnavailableReason: UNSEEN_REASON,
+  });
 }
 
 const FORGOTTEN_REASON = "This change held something that was asked to be forgotten, so its text is gone and it cannot be reverted.";
@@ -480,6 +514,15 @@ export function revertMemoryChange(botId: string, entryId: string, opts: { threa
 
 const turnBots = new Map<string, Set<string>>();
 
+/** The other conversations with a turn open on this memory: what changes meanwhile may be any of theirs. */
+const openElsewhere = (botId: string, threadId: string): string[] =>
+  [...turnBots].filter(([thread, bots]) => thread !== threadId && bots.has(botId)).map(([thread]) => thread);
+
+/** Whom a turn's changes are put down to: only on a room's memory, whose history turns the key into a name (a bot's own
+ * history goes out as it is), and only when no other turn could have made them. */
+const askerOf = (botId: string, threadId: string, by: string | null | undefined): string | undefined =>
+  by && audienceRoom(layerAudience(botId)) !== null && !openElsewhere(botId, threadId).length ? by : undefined;
+
 function statsFor(botId: string): Map<string, { mtimeMs: number; bytes: number }> {
   let stats = baselineStats.get(botId);
   if (!stats) {
@@ -523,6 +566,14 @@ function reconcile(botId: string, actor: MemoryActor, via: string, threadId: str
   const baseline = baselineFor(botId);
   const docs = currentDocs(botId);
   const rows: MemoryJournalEntry[] = [];
+  const unseen = lastSeen.get(botId);
+  for (const [path, hash] of unseen ?? []) {
+    const text = docs.get(path) ?? null;
+    // Still there but not readable now: compared once it is.
+    if (text === null && hash !== null && existsSync(join(workspaceDir(botId), path))) continue;
+    unseen!.delete(path);
+    recordUnseenChange(botId, path, hash, text);
+  }
   for (const [path, text] of docs) {
     const known = baseline.get(path);
     if (known === text) continue;
@@ -543,7 +594,7 @@ function reconcile(botId: string, actor: MemoryActor, via: string, threadId: str
 }
 
 /** One request's write to a memory, entered as it happens and under who asked, whatever files it touched. What the turn
- * changed before it is entered first, so it is not put down to this person. */
+ * changed before it with a file tool is entered first, as a row of its own. */
 export function journalRequest<T>(botId: string, threadId: string, by: string | undefined, write: () => T): T {
   const enter = (who: string | undefined, unknownIsNew: boolean) => {
     try {
@@ -552,7 +603,7 @@ export function journalRequest<T>(botId: string, threadId: string, by: string | 
       console.error(`memory-journal: could not diff ${botId}:`, error instanceof Error ? error.message : error);
     }
   };
-  enter(undefined, baselines.has(botId));
+  enter(askerOf(botId, threadId, by), baselines.has(botId));
   const result = write();
   enter(by, true);
   return result;
@@ -560,26 +611,31 @@ export function journalRequest<T>(botId: string, threadId: string, by: string | 
 
 export function beginMemoryTurn(botId: string, threadId: string): void {
   try {
+    // This conversation too: a turn that was retired never reported its end, and what it wrote is still the bot's.
+    const running = [...openElsewhere(botId, threadId), ...(turnBots.get(threadId)?.has(botId) ? [threadId] : [])];
     let bots = turnBots.get(threadId);
     if (!bots) {
       bots = new Set();
       turnBots.set(threadId, bots);
     }
     bots.add(botId);
-    reconcile(botId, "person", "disk", undefined, false);
+    if (running.length) reconcile(botId, "bot", "turn", running.length === 1 ? running[0] : undefined, true);
+    else reconcile(botId, "person", "disk", undefined, false);
   } catch (error) {
     console.error(`memory-journal: could not snapshot ${botId}:`, error instanceof Error ? error.message : error);
   }
 }
 
-export function endMemoryTurn(threadId: string): MemoryJournalEntry[] {
+/** `asker`: the person whose request the ended turn answered, and the one memory that turn wrote into. Another bot's
+ * memory still open here is from a turn that was retired without its end, which somebody else may have asked for. */
+export function endMemoryTurn(threadId: string, asker?: { layer: string; by: string | null }): MemoryJournalEntry[] {
   const bots = turnBots.get(threadId);
   if (!bots) return [];
   turnBots.delete(threadId);
   const rows: MemoryJournalEntry[] = [];
   for (const botId of bots) {
     try {
-      rows.push(...reconcile(botId, "bot", "turn", threadId, true));
+      rows.push(...reconcile(botId, "bot", "turn", threadId, true, askerOf(botId, threadId, asker?.layer === botId ? asker.by : null)));
     } catch (error) {
       console.error(`memory-journal: could not diff ${botId}:`, error instanceof Error ? error.message : error);
     }
@@ -609,12 +665,14 @@ export function journalTurnWrite<T>(botId: string, path: string, threadId: strin
 
 export function resetMemoryJournalState(): void {
   baselines.clear();
+  lastSeen.clear();
   baselineStats.clear();
   turnBots.clear();
 }
 
 export function forgetBotMemoryJournal(botId: string): void {
   baselines.delete(botId);
+  lastSeen.delete(botId);
   baselineStats.delete(botId);
   for (const [threadId, bots] of turnBots) {
     if (!bots.delete(botId)) continue;

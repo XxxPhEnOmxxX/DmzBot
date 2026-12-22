@@ -126,6 +126,15 @@ describe("MemoryJournalList", () => {
     expect(markup).toContain("yesterday");
   });
 
+  it("credits no reader with an outside edit, and counts no lines where the text before it was never kept", () => {
+    const outside: MemoryJournalRow = { ...rows[0]!, actor: "person", via: "disk", threadId: undefined, threadTitle: undefined };
+    const markup = render(createElement(MemoryJournalList, { rows: [outside, { ...outside, id: "r3", diff: "", added: 0, removed: 0, canRevert: false }], botName: "Scout", reverting: null, now }));
+    expect(markup).toContain("An outside edit added 2 lines to MEMORY.md");
+    expect(markup).toContain("An outside edit changed MEMORY.md");
+    expect(markup).not.toContain("You ");
+    expect(markup).not.toContain("0 lines");
+  });
+
   it("marks the row being undone", () => {
     const markup = render(createElement(MemoryJournalList, { rows, botName: "Scout", reverting: "r1", onRevert: vi.fn(), now }));
     expect(markup).toContain("Undoing…");
