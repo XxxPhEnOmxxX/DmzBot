@@ -19,7 +19,7 @@ makes a PR easy to merge. Read it once before opening anything; it's short on pu
 
 ## Dev setup
 
-Requirements: **Node 24+**, **pnpm**, and for actually chatting with a bot, at least one agent CLI
+Requirements: **Node 26.14+**, **pnpm**, and for actually chatting with a bot, at least one agent CLI
 ([`claude`](https://claude.com/claude-code) or [`codex`](https://github.com/openai/codex)) installed
 and logged in. The harness server is portable Node and the test suite runs on macOS, Linux, and Windows.
 

@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { promisify } from "node:util";
+import { minimumNode, nodeAtLeast } from "./node-minimum.mjs";
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -40,16 +41,16 @@ async function main() {
   const checks = [];
   const add = (name, level, detail, hint = null) => checks.push({ name, level, detail, ...(hint ? { hint } : {}) });
 
-  const major = Number(process.versions.node.split(".")[0]);
+  const minimum = minimumNode(), current = nodeAtLeast(process.versions.node, minimum);
   add(
     "node",
-    major >= 24 ? "ok" : "error",
+    current ? "ok" : "error",
     `v${process.versions.node}`,
-    major >= 24 ? null : "DmzBot requires Node >= 24 (see package.json engines).",
+    current ? null : `DmzBot requires Node >= ${minimum} (see package.json engines).`,
   );
 
   const pnpm = await checkBinary("pnpm", ["--version"]);
-  add("pnpm", pnpm.ok ? "ok" : "error", pnpm.ok ? pnpm.version : String(pnpm.error), pnpm.ok ? null : "Install pnpm@10 (corepack enable).");
+  add("pnpm", pnpm.ok ? "ok" : "error", pnpm.ok ? pnpm.version : String(pnpm.error), pnpm.ok ? null : "Install it with `npm install -g pnpm@10.33.0`.");
 
   for (const pkg of ["@duckdb/node-api", "@resvg/resvg-js", "esbuild"]) {
     const mod = checkModule(pkg);

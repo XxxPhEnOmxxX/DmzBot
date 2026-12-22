@@ -62,5 +62,5 @@ browser install: the bots' browser engine (agent-browser, pinned) into the
 
 ${HEADLESS_USAGE}
 
-Run it from a checkout with \`pnpm dmz\`, or in the Docker or Podman image with \`dmzbot\`. Node 24+ is required.
+Run it from a checkout with \`pnpm dmz\`, or in the Docker or Podman image with \`dmzbot\`. Node 26.14+ is required.
 `;

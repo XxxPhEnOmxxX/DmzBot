@@ -57,7 +57,7 @@ Estados: `aberta`, `em andamento` (plano aprovado, até o merge), `entregue` (me
 
 ## Stack oficial
 
-Node 24+, pnpm 10.33.0, TypeScript, Node HTTP, SQLite nativo, React, Vite e Tailwind. Vitest e Oxlint verificam o código. O lockfile fixa as versões. A documentação em `apps/docs/` segue instruções próprias.
+Node 26.14+, pnpm 10.33.0, TypeScript, Node HTTP, SQLite nativo, React, Vite e Tailwind. Vitest e Oxlint verificam o código. O lockfile fixa as versões. A documentação em `apps/docs/` segue instruções próprias.
 
 ## Arquitetura
 
