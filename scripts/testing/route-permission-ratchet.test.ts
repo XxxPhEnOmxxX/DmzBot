@@ -16,7 +16,9 @@ const OUTSIDE_API = new Set([
   // Served by handlers that build the path from a constant or a prefix, which the text scan cannot read (request-auth.ts's
   // CLIENT_ALLOW used to spell them out, and the scan found them there).
   "/api/draft-block", "/api/email-draft", "/api/presence/here", "/api/team-files/delete", "/api/team-files/folder", "/api/team-files/rename",
-  "/api/github/sign-in/*", "/api/bots/:id/data/cards/:id/image",
+  "/api/github/sign-in/*",
+  // One handler (data/routes.ts) reads what follows /data from a pattern.
+  ...["cancel", "cards/:id", "cards/:id/image", "export", "run", "tables/:id/histogram", "tables/:id/stats"].map((rest) => `/api/bots/:id/data/${rest}`),
   // No route: the command line that polled it is gone (2026-12-14-26, step 5); the line stays so server mode keeps it closed.
   "/api/auth/cli-login/*",
   // No client names them any more (2026-12-14-26, 7-C2a): the lines stay so server mode keeps the routes closed (route-gate and per-person tests).

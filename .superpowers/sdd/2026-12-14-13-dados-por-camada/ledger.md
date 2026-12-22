@@ -29,6 +29,7 @@ Nenhuma tarefa deixou de valer.
 | 3 | `bot-visibility.test.ts` (`seesAudience` ausente), `sheet.test.ts` (as folhas de duas camadas eram a mesma) e `per-layer.e2e.test.ts` (a folha da pessoa A chegava aos streams da pessoa B, do dono e de quem gerencia bots, ao vivo e na retomada) |
 | 4 | `bot-page-rpc.test.ts` (a página de uma conversa lia a tabela de outra), `data-prompt.test.ts` (guia enviado na conversa de outra pessoa; textos sem dizer de quem são as tabelas). O caso e2e do prompt foi escrito com o código pronto; a Tarefa 8 confere que ele falha na `main` anterior |
 | 5 | servidor: `routes.test.ts` (sem conversa não era recusado) e `layer.test.ts` (listar as tabelas de uma camada vazia criava o banco); cliente: `data-sheets.test.ts`, `DataResultChip.test.ts`, `ChatView.data-result.test.ts`, `DataGrid.test.ts` e `DataPanel.test.ts` (31 casos). O caso da aba em `per-layer.e2e.test.ts` foi escrito antes do código, mas só rodou depois; a Tarefa 8 confere que ele falha na `main` anterior |
+| 6 | `per-layer.e2e.test.ts` (403 por falta de `bots.manage` na própria conversa) |
 
 ## Decisões de execução
 
@@ -36,3 +37,4 @@ Nenhuma tarefa deixou de valer.
 - **Entre as Tarefas 3 e 5**, as rotas da aba usam a camada da conversa principal do bot. É provisório: a Tarefa 5 põe a conversa do pedido.
 - **Textos:** instruções de 1.885 para 1.883 bytes e guia de 910 para 908, já dizendo de quem são as tabelas. O texto do `data_export` muda na Tarefa 7.
 - **Aba vazia (Tarefa 5):** abrir a aba de uma camada sem dados criava o banco, e o guia passava a ser enviado nela. `listTables` responde vazio, sem abrir nada, quando a camada não tem banco (critério 8). Os dois testes da 22-03 que usavam essa lista só para abrir o banco passaram a abri-lo com `SELECT 1`.
+- **Nível de acesso ao bot:** sem mudança. Quem só pode ver o bot lê a folha e as linhas; executar, editar e exportar pedem o nível “conversar” (`levelNeeded`).

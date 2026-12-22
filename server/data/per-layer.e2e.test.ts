@@ -141,6 +141,40 @@ describe("the Data tab", () => {
   });
 });
 
+describe("the whole tab", () => {
+  const post = (cookie: string, route: string, body: unknown, method = "POST") => server.answer(method, route, cookie, {}, body);
+
+  it("works for a person without any administrative permission, in their own conversation", async () => {
+    const mine = await open(personA, "Working in the tab");
+    const ran = await post(personA, DATA_ROUTES.run(bot.id, mine), { sql: "SELECT v, 1 AS n FROM of_a", title: "Edited by hand" });
+    expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+    const id = (ran.body as Any).card.id as string;
+    expect((await post(personA, DATA_ROUTES.card(bot.id, mine, id), { title: "Renamed" }, "PATCH")).body).toMatchObject({ card: { title: "Renamed" } });
+    expect((await post(personA, DATA_ROUTES.cancel(bot.id, mine), { cardId: id })).status).toBe(200);
+    expect((await server.answer("GET", DATA_ROUTES.stats(bot.id, mine, "of_a"), personA)).body).toMatchObject({ rowCount: 1 });
+    expect((await server.answer("GET", DATA_ROUTES.histogram(bot.id, mine, "of_a", "v"), personA)).status).toBe(200);
+    expect((await post(personA, DATA_ROUTES.export(bot.id, mine), { table: "of_a", format: "csv" })).status).toBe(200);
+    expect((await post(personA, DATA_ROUTES.card(bot.id, mine, id), {}, "DELETE")).body).toEqual({ ok: true });
+  });
+
+  it("is closed to everyone else, whatever they manage", async () => {
+    for (const cookie of [personB, manager, server.ownerCookie()]) {
+      const requests: Array<[string, string, unknown?]> = [
+        ["POST", DATA_ROUTES.run(bot.id, threadA), { sql: "SELECT * FROM of_a" }], ["POST", DATA_ROUTES.cancel(bot.id, threadA), { cardId: "c_1" }],
+        ["PATCH", DATA_ROUTES.card(bot.id, threadA, "c_1"), { title: "x" }], ["DELETE", DATA_ROUTES.card(bot.id, threadA, "c_1")],
+        ["GET", DATA_ROUTES.stats(bot.id, threadA, "of_a")], ["GET", DATA_ROUTES.histogram(bot.id, threadA, "of_a", "v")],
+        ["GET", DATA_ROUTES.image(bot.id, threadA, "c_1")], ["POST", DATA_ROUTES.export(bot.id, threadA), { table: "of_a", format: "csv" }],
+      ];
+      for (const [method, route, body] of requests) {
+        const got = await server.answer(method, route, cookie, {}, body ?? {});
+        expect([got.status, got.body], `${method} ${route}`).toEqual([404, { error: { code: "source_not_found", message: "no such conversation" } }]);
+      }
+    }
+    const { body } = await server.answer("GET", DATA_ROUTES.sheet(bot.id, threadA), personA);
+    expect((body as Any).sheet.cards.map((card: Any) => card.title)).toContain("Sheet of A");
+  });
+});
+
 describe("the prompt", () => {
   const asked = async (cookie: string, threadId: string, text: string) => {
     const sent = await server.answer("POST", `/api/bots/${bot.id}/messages`, cookie, {}, { text, threadId, sendId: randomUUID() });
