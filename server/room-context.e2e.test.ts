@@ -9,7 +9,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 const CONTEXT_TOKENS = 990_000;
 
 it("shows a bot's room context, compacts on request, and compacts before a turn above the threshold", async () => {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_CONTEXT_TOKENS: String(CONTEXT_TOKENS) }, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.270", FAKE_CLAUDE_CONTEXT_TOKENS: String(CONTEXT_TOKENS) }, undefined, undefined, undefined, { scripted: true });
   const { url, dataDir } = fixture.info;
   const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
   const post = (path: string, body: unknown = {}) =>

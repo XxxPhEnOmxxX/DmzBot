@@ -3199,9 +3199,49 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo (Q438):** o teto da Q412 na janela de sala, em todos os motores: 8 KB por mensagem e 48 KB por janela, cortando as mais antigas primeiro, com a mensagem que disparou o turno sempre inteira e a linha "N mensagens anteriores omitidas" quando houver corte.
 - **Arquivos:** um módulo novo e pequeno com a regra do teto; `server/host/room-transcript.ts` (monta a janela); `server/host/room-sessions.ts` só onde a janela cortada encontra o envio do que o membro não viu; os testes desses arquivos. `server/index.ts` não cresce.
 - **Decisão técnica:** o envio só do que o membro não viu, que já existe para o Claude, fica como está; a janela cortada não pode fazer a sessão do membro recomeçar do zero nem reenviar o que ele já tem.
-- **Q439:** `context.roomSessions` continua desligado por padrão nesta mudança; ligar por padrão decide-se depois da 2026-12-21-17, que corrige a janela duplicada no mesmo caminho.
+- **Q439:** `context.roomSessions` continua desligado por padrão nesta mudança; ligar por padrão decide-se depois da 2026-12-21-17, que corrige a janela duplicada no mesmo caminho. **Atualização (Q461, 21/12):** ligado por padrão, em [#plano-da-21-17](#plano-da-21-17).
 - **Validação:** TDD (mensagem acima de 8 KB, janela acima de 48 KB, mensagem do turno preservada, linha de omissão, sessão de sala não reinicia por causa do corte); e2e de sala com motor falso; medida de bytes antes e depois; depois do merge, comparação da 2026-12-21-15 com autorização própria.
 - **Efeitos externos:** nenhum; sem migração e sem dependência nova.
+
+<a id="plano-da-21-17"></a>
+
+## 2026-12-21 — Plano curto da 2026-12-21-17: turno efêmero de sala não reaproveita o processo (Q450)
+
+- **Citação:** "Prossiga com as recomendações.", em 21/12, às Q449 a Q452.
+- **Defeito (provado em `server/room-sessions.e2e.test.ts`):** num turno de sala sem delta (`ephemeral: true`, "nenhum turno posterior retoma esta sessão"), o Claude reaproveita o processo quente, e o mesmo bot em falas seguidas recebe a janela inteira por cima da sessão que já a tem; a duplicação cresce a cada turno.
+- **Correção (Q413):** o turno efêmero de sala não reaproveita o processo.
+- **Arquivos:** `server/drivers/claude.ts`, no ponto que decide o reaproveitamento, e `server/room-sessions.e2e.test.ts`.
+- **Condição (latência):** medir, com motor falso, a partida e os tokens do turno antes e depois. Se a latência piorar de forma relevante, a execução para e a alternativa volta ao usuário: ligar as sessões de sala por padrão (Q439), que tira a duplicação sem partida fria.
+- **Validação:** teste que falha antes; e2e de sala com motor falso; depois do merge, comparação pela referência de qualidade (2026-12-21-15) com autorização própria.
+- **Efeitos externos:** nenhum.
+- **Medida (21/12; 5 falas de cerca de 1 KB seguidas ao mesmo bot, uma rodada por cenário; CLI 2.1.354 contra um servidor falso local e motor falso do repositório; sem provider real):**
+
+  | | Antes | Só a correção do plano | `context.roomSessions` ligado |
+  | --- | --- | --- | --- |
+  | Partida nas falas 2 a 5 | quente | fria | quente |
+  | Primeira resposta, CLI contra servidor falso (média das falas 2 a 5) | 253 ms | 2.150 ms | 234 ms |
+  | Vezes que a fala 1 vai no 5º pedido | 5 | 1 | 1 |
+  | Texto de sala na sessão na 5ª fala (motor falso) | 23.405 B | 8.201 B | 6.789 B |
+  | Total enviado à API em 5 falas | 354.525 B | 317.965 B | 321.515 B |
+  | Parte que difere do pedido anterior, em 5 falas | 106.268 B | 96.491 B | 79.623 B |
+
+  A correção sozinha trocou toda partida quente por fria; pela condição acima, a execução parou e a escolha voltou ao usuário.
+- **Q461 (opção B), citação:** "Quero prosseguir com todas as opções recomendadas que atendam nossos critérios de custo-benefício, economia de tokens, latência e qualidade das respostas.", em 21/12.
+- **Decisão (Q461):** `context.roomSessions` passa a valer ligado por padrão, e quem administra pode desligar (`"roomSessions": false`). A Q439 passa de "desligado por padrão" a "ligado por padrão". O turno que continua efêmero (opção desligada, CLI sem retomada estrita ou sem o canal de hooks) não reaproveita o processo e parte frio.
+- **Trava antes do merge:** a comparação pela referência de qualidade com modelo real, com autorização própria do usuário.
+- **Q470, autorização da rodada:** "Pode prosseguir com as decisões recomendadas desde que atenda os nossos principais critérios...", em 21/12, com teto de US$ 3 por versão.
+- **Resultado da trava (21/12):** main `3b6260bdc3` contra a branch em `12be15b2a2`, Claude Sonnet 5.5, 3 rodadas por caso; as 12 passaram, sem regressão, por US$ 2,28 (US$ 1,18 e US$ 1,10).
+
+  | Caso | Main | Branch | Custo médio por rodada |
+  | --- | --- | --- | --- |
+  | `chefe-sala-seguida` (o mesmo bot em seguida, o caminho que muda) | 3 de 3 | 3 de 3 | US$ 0,080 e US$ 0,077 |
+  | `chefe-sala-passagem` (os bots se alternam) | 3 de 3 | 3 de 3 | US$ 0,312 e US$ 0,290 (a 1ª rodada da main pagou o cache frio) |
+
+  Limites: a amostra é pequena; as falas são curtas, então o ganho de custo atribuível à mudança é de 1 a 2%; o ganho com falas longas e a latência até a primeira resposta só foram medidos contra o servidor falso. Relatórios em `evals/quality/reports/`.
+- **Revisão independente do PR #229 (22/12):** no caminho efêmero, o processo do Claude ficava ocioso depois do turno, com memória e uma vaga do teto de motores ociosos, embora nenhum turno o reaproveitasse. Agora ele fecha no fim do turno (`server/drivers/claude.ts`; o teste em `claude-prestart.test.ts` falhou antes). A reserva pré-iniciada e a sessão de sala não mudam. O fechamento espera um ciclo do servidor, para a resposta a uma pergunta ainda aberta chegar ao Claude; sem isso, `server/room-question-tasks.e2e.test.ts` falhava.
+- **Medida dessa correção** (opção desligada, CLI 2.1.354 contra o servidor falso, 3 rodadas alternadas de 5 falas por versão, média das falas 2 a 5): processos ociosos depois do turno, 1 e 0; do envio ao início do turno, 250 ms e 202 ms; do envio à primeira resposta, 2.253 ms e 2.237 ms, diferença dentro do ruído. O ganho é de memória e de vaga; o de latência, neste cenário, não é perceptível. Um processo que demore a sair não foi medido. A medida é da versão sem a espera de um ciclo.
+- **Fica de fora:** depois de a CLI compactar a sessão, ou com o contexto acima de 80% do ponto de compactação, a janela inteira ainda entra na sessão quente, como antes.
+- **Arquivos a mais:** `server/room-context-settings.ts`, os testes de sala e do driver, `docs/verification/context-compaction.md` e um caso novo em `evals/quality` (`chefe-sala-seguida`: o mesmo bot em três falas seguidas na sala).
 
 <a id="plano-da-21-12"></a>
 
