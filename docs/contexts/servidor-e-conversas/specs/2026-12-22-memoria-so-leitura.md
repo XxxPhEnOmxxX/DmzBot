@@ -49,6 +49,8 @@ A política recebe uma função `closed(threadId)`. Nesta mudança nenhuma conve
 
 Numa conversa fechada, `memory_update` é recusada em todas as ações, inclusive `prefer`, `forget` e as notas da própria conversa, e `memory_log` também. A captura automática não recebe o turno, e o fim do turno não escreve a linha do diário. O motivo é o da Q526: a camada é comum a todos os assuntos do bot, e a busca dele levaria o dado de um a outro.
 
+**Q552 em aberto:** se as notas da própria conversa ficam permitidas depende de isolar um assunto do outro, o que é requisito do canal. Até a resposta, vale o que está acima: a conversa fechada recusa tudo.
+
 ### Montagem
 
 A camada passa a fazer parte da regra de audiência da caixa (`BoxAudience`), como já acontece com os arquivos da equipe. Ela ganha um campo com a pasta e a direção, e o empréstimo por conversa (`lend`) sai.
@@ -72,7 +74,7 @@ O processo compartilhado entre conversas (`sharedThreadsKey`) também inclui a c
 
 **Custo:** o motor reinicia quando, na mesma sala, um pedido de quem gerencia segue o de quem não gerencia, ou o contrário. A conversa é retomada, e o histórico não se perde. Sem alternância não há reinício.
 
-**Limite de latência.** O tempo a mais de um turno com reinício, contra um com o motor quente, vai de o pedido chegar ao motor até a primeira requisição ao modelo. O limite proposto é mediana de até 2 s e pior caso de até 5 s, em dez alternâncias por motor. Não há medida anterior que sirva de base: os valores são uma proposta, que o usuário aprova com esta spec. Se um motor passar, a execução para e volta ao usuário com a alternativa da Q549: só leitura para todos na sala, sem reinício, ao custo de quem gerencia perder a edição de tópicos pelo bot.
+**Limite de latência.** O tempo a mais de um turno com reinício, contra um com o motor quente, vai de o pedido chegar ao motor até a primeira requisição ao modelo. O limite é mediana de até 2 s e pior caso de até 5 s, em dez alternâncias por motor. Não há medida anterior que sirva de base; o usuário aprovou os valores com esta spec. Se um motor passar, a execução para e volta ao usuário com a alternativa da Q549: só leitura para todos na sala, sem reinício, ao custo de quem gerencia perder a edição de tópicos pelo bot.
 
 **Tokens.** O reinício não pode mudar o começo da requisição, para o cache do provedor continuar valendo. A parte fixa do prompt fica igual para quem gerencia e para quem não gerencia.
 

@@ -11,7 +11,7 @@
 - nenhum provider, chave ou ambiente funcional: motor falso, ou CLI real contra um servidor falso local, com `HOME` e dados temporários;
 - os números de linha foram conferidos em `9f08c41388`.
 
-A spec e este plano esperam a aprovação do usuário. São uma mudança e um PR; as fatias são commits, nesta ordem.
+A spec e este plano foram aprovados pelo usuário em 2026-12-22. A Q552 segue em aberto e só afeta a conversa fechada, nas fatias 4 e 5. As fatias são commits, nesta ordem.
 
 | Fatia | Entrega | Depende de | `server/index.ts` |
 | --- | --- | --- | --- |
@@ -99,7 +99,7 @@ A única fatia que toca `server/index.ts`. Antes dela, trazer a `main` atual e r
 - **Dependências, serviços e plugins:** nenhum novo.
 - **Provider real e ambiente funcional:** nenhum.
 - **Subagentes:** nenhum.
-- **Git:** uma branch e um PR, com o label `full-ci`. Reverter o PR volta ao comportamento de hoje.
+- **Git:** os documentos entram pelo PR #260; o código, numa branch e num PR próprios, com o label `full-ci`. Reverter o PR do código volta ao comportamento de hoje.
 
 ## Verificação e entrega
 

@@ -29,6 +29,8 @@ Citação: “Pode prosseguir com as recomendações”, em 2026-12-22, em respo
 | Q550 | Nesses turnos o bot deixa de criar e editar notas de tópico (`memory/<tópico>.md`), e o prompt o avisa. A captura automática, se ligada, continua criando tópicos. |
 | Q551 | Nas conversas de assunto do canal, fecham também a captura automática e a linha do diário. A regra nasce aqui, e a F5 do canal a liga. |
 
+**Q552, em aberto.** Pergunta do orquestrador: permitir as notas da própria conversa nos assuntos do canal, com a recomendação “sim”. O usuário respondeu “Aprovo”, com a premissa de que essas notas não passam a outros assuntos. A premissa caiu na conferência do código: as notas e a busca entre conversas do mesmo bot atravessariam assuntos. A pergunta volta ao usuário, e o isolamento entre assuntos vira requisito do canal. A resposta não muda as fatias 1 a 3.
+
 ## Fora do escopo
 
 - Recusar a partida do servidor sem caixa (2026-12-14-28).
@@ -38,4 +40,6 @@ Citação: “Pode prosseguir com as recomendações”, em 2026-12-22, em respo
 
 ## Confirmação
 
-2026-12-22: “Pode prosseguir com as recomendações”. A spec e o plano ainda esperam a aprovação do usuário, antes de qualquer código.
+2026-12-22: “Pode prosseguir com as recomendações”.
+
+Aprovação da spec e do plano, em 2026-12-22: “Aprovo”, em resposta a “Aprovar a spec e o plano (PR #260), com o limite de latência de 2 e 5 segundos”. A Q552 segue em aberto.
