@@ -59,6 +59,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/turn-auth-internal.e2e.test.ts",
   "server/forgotten-per-person.e2e.test.ts",
   "server/memory-history.e2e.test.ts",
+  "server/memory-outside.e2e.test.ts",
   "server/identity/auth-sessions.e2e.test.ts",
   "server/identity/automation-chat.e2e.test.ts",
   "server/identity/custom-thread-by-chat.e2e.test.ts",
@@ -308,7 +309,9 @@ export const JOB_TESTS = {
     "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts",
     "server/bot-box/retained-upload.linux.test.ts", "server/bot-box/self-check.linux.test.ts", "server/bot-box/sign-in-masks.linux.test.ts",
     "server/bot-box/tool-caches.linux.test.ts", "server/browser/chrome/launch.linux.test.ts", "server/bot-box/credential-ratchet.linux.test.ts",
-    "server/bot-box/fixed-blocks.linux.test.ts",
+    "server/bot-box/fixed-blocks.linux.test.ts", "server/drivers/claude-keepwarm-box.linux.test.ts", "server/box-attachments.linux.test.ts",
+    "server/drivers/antigravity-staging.linux.test.ts", "server/drivers/antigravity-box.linux.test.ts", "server/engine-homes/box.linux.test.ts",
+    "server/host/team-box-scope.linux.test.ts",
   ],
 };
 

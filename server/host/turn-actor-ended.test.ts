@@ -17,4 +17,19 @@ describe("an ended turn's asker", () => {
     expect(actors.endedTurnActor("elsewhere", "turn-1")).toBeNull();
     expect(actors.endedTurnActor("room", undefined)).toBeNull();
   });
+
+  it("is a requester only when a person asked: a routine's, webhook's or app event's turn has none, however it was handed on", () => {
+    const actors = createTurnActors({ lines: () => [], root: () => undefined, handedFor: () => undefined });
+    const origins = {
+      asked: { kind: "person", person: ANA }, handed: { kind: "handoff", from: { kind: "person", person: ANA } },
+      routine: { kind: "author", person: ANA }, passedOn: { kind: "handoff", from: { kind: "handoff", from: { kind: "author", person: ANA } } },
+    } as const;
+    for (const [name, origin] of Object.entries(origins)) {
+      actors.registerTurnActor("room", name, origin);
+      actors.turnEnded("room", name, `turn-${name}`);
+      expect(actors.endedTurnActor("room", `turn-${name}`), name).toBe(ANA);
+    }
+    expect(Object.keys(origins).map((name) => actors.endedRequester("room", `turn-${name}`))).toEqual([ANA, ANA, null, null]);
+    expect(actors.endedRequester("room", "never seen")).toBeNull();
+  });
 });
