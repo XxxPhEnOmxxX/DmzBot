@@ -2191,7 +2191,7 @@
   "botSettings.checkWork.checker": "Checked by",
   "botSettings.checkWork.ownThread": "Its own thread on another AI",
   "botSettings.lightPeerTurns.title": "Teammates' questions and notices on the light model",
-  "botSettings.lightPeerTurns.help": "When another bot asks a question or sends a notice, this one answers on {model} instead of its own model. It costs less, but what arrives in a notice may not reach the bot's general memory.",
+  "botSettings.lightPeerTurns.help": "When another bot asks a question or sends a notice, this one answers on {model} instead of its own model. It costs less.",
   "botSettings.lightPeerTurns.noModel": "This bot's AI has no light model yet. An admin picks one in Settings → AI.",
   "settings.threadCleanup.title": "Event log cleanup",
   "settings.threadCleanup.retention.enable": "Delete event logs of finished threads after",

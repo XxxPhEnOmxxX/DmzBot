@@ -41,12 +41,13 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
 describe("teammates' questions and notices on the light model", () => {
-  it("is off until turned on, names the model and says a notice may miss the general memory", async () => {
+  it("is off until turned on, names the model and says it costs less", async () => {
     await render(bot());
     expect(toggle().getAttribute("aria-checked")).toBe("false");
     expect(toggle().getAttribute("aria-label")).toBe("Teammates' questions and notices on the light model");
     expect(card()!.textContent).toContain("answers on Claude Small instead of its own model");
-    expect(card()!.textContent).toContain("may not reach the bot's general memory");
+    expect(card()!.textContent).toContain("It costs less.");
+    expect(card()!.textContent).not.toContain("general memory");
     await act(async () => toggle().click());
     await render(bot({ lightPeerTurns: true }));
     expect(toggle().getAttribute("aria-checked")).toBe("true");
