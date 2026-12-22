@@ -30,6 +30,8 @@ export const instanceSettingsSchema = z.object({
   apiKey: addEndpointSchema.shape.key.optional(),
   /** Opt-in outbound HTTP headers with trusted runtime variables, or null to clear. */
   customHeaders: customHeadersPatchSchema.nullable().optional(),
+  /** The instance's light model for consults and notices between bots (ADR 0018), or null for none. */
+  lightModel: z.string().trim().min(1).max(500).nullable().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, "No settings supplied");
 
 function rawConfig(entry: InstanceConfig): Record<string, unknown> {

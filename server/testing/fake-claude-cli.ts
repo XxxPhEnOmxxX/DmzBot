@@ -11,6 +11,8 @@
 //     api_error_status; FAKE_CLAUDE_NO_TERMINAL_REASON=1: the result has no terminal_reason, only stop_reason "stop_sequence"
 //   FAKE_CLAUDE_RATE_LIMIT  JSON rate_limit_info reported in a `rate_limit_event` after init
 //   FAKE_CLAUDE_LIMITED_FILE  path: while it exists, every turn plays usage-limit with the file's JSON rate_limit_info
+//   FAKE_CLAUDE_MODEL_PLAYS  path: JSON by --model value, read each turn: "refused", or the rate_limit_info of its usage limit
+//     (its `said`: text the turn answers before that limit)
 //   FAKE_CLAUDE_MCP_FAILED  comma list of MCP servers init reports as failed (`mcp_servers`)
 //   FAKE_CLAUDE_ANSWER_MODEL  the `model` of its assistant frames, as when the CLI answers with another model than asked
 //   FAKE_CLAUDE_RELEASE  with hang: the turn ends normally once this file exists; a scripted call's `hold` ends then too
@@ -1184,7 +1186,9 @@ const playTurnNow = (prompt: JsonValue, late = false) => {
   if (!announcedInit) out({ type: "system", subtype: "init", session_id: sessionId, model, permissionMode, tools, ...mcpStatus() });
   announcedInit = false;
   const limitedFile = process.env.FAKE_CLAUDE_LIMITED_FILE;
-  const limited = limitedFile && existsSync(limitedFile) ? readFileSync(limitedFile, "utf8") : null;
+  const playsFile = process.env.FAKE_CLAUDE_MODEL_PLAYS;
+  const modelPlay = playsFile && existsSync(playsFile) ? JSON.parse(readFileSync(playsFile, "utf8"))[model] : undefined;
+  const limited = limitedFile && existsSync(limitedFile) ? readFileSync(limitedFile, "utf8") : modelPlay && modelPlay !== "refused" ? JSON.stringify(modelPlay) : null;
   const rateLimit = limited !== null ? JSON.parse(limited) : process.env.FAKE_CLAUDE_RATE_LIMIT ? JSON.parse(process.env.FAKE_CLAUDE_RATE_LIMIT) : null;
   if (rateLimit) out({ type: "rate_limit_event", rate_limit_info: rateLimit, session_id: sessionId });
 
@@ -1202,6 +1206,7 @@ const playTurnNow = (prompt: JsonValue, late = false) => {
   const resumedError = process.env.FAKE_CLAUDE_RESUMED_API_ERROR === "1" && argv.includes("--resume") && !resumedErrorPlayed;
   if (resumedError) resumedErrorPlayed = true;
   if (mode === "usage-limit" || limited !== null) {
+    if (modelPlay?.said) out({ type: "assistant", message: { model, content: [{ type: "text", text: modelPlay.said }] } });
     // captured from 2.1.295 for an account past its weekly limit
     const text = process.env.FAKE_CLAUDE_API_ERROR ?? "You've hit your weekly limit \u00b7 resets Oct 12 at 2:30pm (Asia/Calcutta)";
     out({
@@ -1214,8 +1219,8 @@ const playTurnNow = (prompt: JsonValue, late = false) => {
     finishIfDone();
     return;
   }
-  if (mode === "api-error" || resumedError) {
-    const text = process.env.FAKE_CLAUDE_API_ERROR ?? "API Error: 529 Overloaded. This is a server-side issue, usually temporary.";
+  if (mode === "api-error" || resumedError || modelPlay === "refused") {
+    const text = modelPlay === "refused" ? `There's an issue with the selected model (${model}). It may not exist or you may not have access to it.` : process.env.FAKE_CLAUDE_API_ERROR ?? "API Error: 529 Overloaded. This is a server-side issue, usually temporary.";
     out({ type: "assistant", message: { model: "<synthetic>", stop_reason: "stop_sequence", content: [{ type: "text", text }] }, error: process.env.FAKE_CLAUDE_API_ERROR_KIND ?? "unknown", is_api_error_message: true });
     const status = Number(process.env.FAKE_CLAUDE_API_ERROR_STATUS) || undefined;
     out({ type: "result", subtype: "success", is_error: true, stop_reason: "stop_sequence", ...(process.env.FAKE_CLAUDE_NO_TERMINAL_REASON === "1" ? {} : { terminal_reason: "api_error" }), ...(status ? { api_error_status: status } : {}), result: text });
