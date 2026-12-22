@@ -9,7 +9,7 @@
 | Escopo | plataforma |
 | Mudanças | 2026-12-13-04; base para 2026-12-13-05, 2026-12-13-10, 2026-12-13-11, 2026-12-13-12 e 2026-12-13-14 |
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/grilling.md), Q78 a Q102 |
-| Emenda | 2026-12-14: no modo servidor não há conversa de equipe (itens 2.1 e 2.7), [decisão](../../changes/decisions.md#defeito-1-da-04); a rotina nascida numa conversa privada é da pessoa dessa conversa (item 2.1), [decisão](../../changes/decisions.md#rotinas-da-04); 2026-12-15: a conversa sem pessoa é lida só por quem tem `bots.manage` e lê o bot, e o registro ilegível impede a partida (itens 2.1, 2.7 e 3.3), [plano](../../changes/decisions.md#plano-da-14-16) da 2026-12-14-16; 2026-12-17: a conversa de rotina, webhook e gatilho de app é do autor, não do dono do bot (item 2.7), [decisão](../../changes/decisions.md#automacao-de-quem-criou) da 2026-12-17-39 |
+| Emenda | 2026-12-14: no modo servidor não há conversa de equipe (itens 2.1 e 2.7), [decisão](../../changes/decisions.md#defeito-1-da-04); a rotina nascida numa conversa privada é da pessoa dessa conversa (item 2.1), [decisão](../../changes/decisions.md#rotinas-da-04); 2026-12-15: a conversa sem pessoa é lida só por quem tem `bots.manage` e lê o bot, e o registro ilegível impede a partida (itens 2.1, 2.7 e 3.3), [plano](../../changes/decisions.md#plano-da-14-16) da 2026-12-14-16; 2026-12-17: a conversa de rotina, webhook e gatilho de app é do autor, não do dono do bot (item 2.7), [decisão](../../changes/decisions.md#automacao-de-quem-criou) da 2026-12-17-39; 2026-12-22: as tabelas de dados de um bot seguem a audiência da conversa (item 2.8), [registro](../../changes/registro/2026-12-14-13.md) da 2026-12-14-13 |
 | Complementa | [ADR 0005](0005-identidade-e-acesso-e-cliente-servidor.md) (item 2) e [ADR 0010](0010-portao-de-permissoes-por-rota.md) (item 4.2) |
 
 ## Contexto e problema
@@ -48,6 +48,11 @@ Vale só no modo servidor (`DMZ_MODE=server`). Emenda de 2026-12-14 ([ADR 0016](
 5. A regra é extensível: a 11 acrescenta a unidade da empresa como mais uma audiência, sem mudar as duas de hoje.
 6. Fica fora: o loopback e a confiança `service`, que a 2026-12-13-05 trata.
 7. Uma conversa sem pessoa gravada, seja de antes desta regra, seja porque a pessoa se perdeu (registro ilegível removido, gravação perdida antes de um reinício, cópia de dados mais antiga), é lida só por quem tem `bots.manage` e lê o bot, sem conversão de dados. O dono sem `bots.manage` não a lê, e num bot sem dono ninguém a lê. Não há instalação em funcionamento no modo servidor (Q79). (Até a emenda de 2026-12-15, ela era lida pelo dono atual do bot.)
+8. As tabelas de dados de um bot (banco DuckDB, folha da aba Dados e resultados) seguem a audiência da conversa: uma camada por pessoa e uma por sala, e nenhuma comum a quem usa o bot (emenda de 2026-12-22):
+   - a aba Dados, o turno, as páginas, as atualizações ao vivo, a carga e o export resolvem a camada pela conversa, e um pedido de uma pessoa só a abre depois de conferir que ela vê a conversa;
+   - as conversas privadas de uma pessoa com o mesmo bot dividem a camada dela;
+   - a camada de uma conversa sem pessoa segue o item 2.7;
+   - o banco comum anterior não é lido nem migrado.
 
 ### 3. Acesso aos bots
 
@@ -82,6 +87,7 @@ O código passa a perguntar “os dados são separados por pessoa?”, e não �
 - **Riscos:**
   - Um ponto esquecido que ainda leia `CLOUD_TEAM` não separa os dados. Mitigação: teste de privacidade ponta a ponta e a catraca do escopo `admin`.
   - O loopback continua vendo tudo até a 2026-12-13-05.
+  - Cada camada de dados aberta é uma instância DuckDB, com a própria reserva de memória (item 2.8). O teto conjunto é da 2026-12-22-06.
 - **Segurança:** o admin perde a leitura de conversas. Investigar abuso passa pela Auditoria e pela Atividade, não pelo conteúdo.
 - **Contextos afetados:** Servidor e conversas (audiência, memória, dono, rotas), Identidade e acesso (chave, catálogo de permissões) e Interface e desktop (o que cada pessoa vê).
 
