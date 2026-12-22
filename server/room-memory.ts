@@ -71,9 +71,11 @@ export function createRoomMemory(deps: RoomMemoryDeps) {
     };
   }
 
+  const automated = (turn: RoomTurn): boolean => deps.byAutomation(turn.threadId, turn.generation ?? "");
+
   return {
     /** For the turn gate: the room a turn writes into as a member who reads it may. */
-    ownRoom: (turn: RoomTurn): string | null => (deps.byAutomation(turn.threadId, turn.generation ?? "") ? null : writes(turn.threadId)),
+    ownRoom: (turn: RoomTurn): string | null => (automated(turn) ? null : writes(turn.threadId)),
     reads: deps.reads,
     /** Runs memory_update's or memory_log's write. Outside a room's layer it is only run. A preference goes to the
      * asker's own About me, not to the room. */
@@ -82,7 +84,7 @@ export function createRoomMemory(deps: RoomMemoryDeps) {
       if (room === null || body?.action === "prefer") return run();
       const spend = deps.manages(turn) ? null : judge(spentBy(turn), log, body ?? {});
       if (spend && typeof spend !== "function") return spend;
-      const result = journalRequest(layerId(turn.botId, roomAudience(room)), turn.threadId, turn.actor, run);
+      const result = journalRequest(layerId(turn.botId, roomAudience(room)), turn.threadId, automated(turn) ? undefined : turn.actor, run);
       if (result.ok) spend?.();
       return result;
     },
