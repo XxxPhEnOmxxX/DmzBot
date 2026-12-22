@@ -2,16 +2,17 @@
 // slowest shard sets how long every PR waits. These pin that the configured
 // sequencer splits by recorded seconds, still runs every file exactly once,
 // and that its weights stay keyed to files that exist.
-import { globSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from "vitest/node";
-import { VITEST_SHARDS } from "../ci-scope.mjs";
-import { DurationSequencer, NODE_TESTS_SECONDS, SHARD_WEIGHTS_FILE, loadPlatformShardWeights, loadShardWeights, planShards, weightKey } from "./duration-sequencer.ts";
+import { parse } from "yaml";
+import { JOB_TESTS, VITEST_SHARDS } from "../ci-scope.mjs";
+import { DurationSequencer, NODE_TESTS_SECONDS, SHARD_WEIGHTS_FILE, UI_SMOKE_WEIGHTS_FILE, WEB_APP_TEST, loadPlatformShardWeights, loadShardWeights, planShards, weightKey } from "./duration-sequencer.ts";
 import { isPortableE2e } from "./host-e2e.ts";
 import { vitestConfig } from "./vitest-config.ts";
-import { buildWeights, mergePlatformWeights, parseVitestLog, RUNNER_PLATFORMS } from "./update-shard-weights.mjs";
+import { buildWeights, mergePlatformWeights, parseVitestLog, RUNNER_PLATFORMS, uiSmokeWeights } from "./update-shard-weights.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const WEIGHTS = loadShardWeights(ROOT);
@@ -145,7 +146,59 @@ describe("vitest shard balance", () => {
   });
 });
 
+describe("the renderer smoke's parts", () => {
+  const job = parse(readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8")).jobs["ui-smoke"];
+  const parts: number[] = job.strategy?.matrix.part ?? [];
+  const steps = job.steps as { name?: string; run?: string; if?: string; env?: Record<string, string> }[];
+  const files = (step?: { run?: string }) => (step?.run ?? "").split(/\s+/).filter((word) => /^(?:scripts|server)\/\S+\.test\.ts$/.test(word));
+  const shared = steps.find((step) => step.run?.includes("--shard="));
+  const weights = () => JSON.parse(readFileSync(path.join(ROOT, UI_SMOKE_WEIGHTS_FILE), "utf8")) as Record<string, number>;
+  const splitParts = () => {
+    vi.stubEnv("DMZ_VITEST_WEIGHTS", shared!.env!.DMZ_VITEST_WEIGHTS);
+    vi.stubEnv("DMZ_VITEST_SUBSET", "");
+    return split(DurationSequencer, files(shared), parts.length);
+  };
+
+  it("runs every one of its test files in exactly one part, the web app's test in the part that builds the app", async () => {
+    expect(parts).toEqual([1, 2, 3, 4]);
+    expect(shared?.run).toContain(` --shard=\${{ matrix.part }}/${parts.length}`);
+    expect(shared?.if).toBeUndefined();
+    const own = steps.filter((step) => step !== shared && files(step).length > 0);
+    expect(own.map((step) => [step.if, files(step)])).toEqual([["matrix.part == 1", [WEB_APP_TEST]]]);
+    const ran = [...(await splitParts()).flat(), WEB_APP_TEST];
+    expect(ran.sort()).toEqual([...JOB_TESTS["ui-smoke"]].sort());
+    // vitest takes each word as a filter: one that also matched another file would run it too.
+    for (const file of files(shared)) expect(FILES.filter((other) => other.includes(file)), file).toEqual([file]);
+  });
+
+  it("gives no part much more recorded time than the others, the web app's build and test counted in the first", async () => {
+    const logs: string[] = [];
+    vi.stubEnv("DMZ_VITEST_WEIGHTS", shared!.env!.DMZ_VITEST_WEIGHTS);
+    for (const part of parts) await new DurationSequencer(context(part, parts.length, (line) => logs.push(line))).shard(specs(files(shared)));
+    const loads = logs.map((line) => Number(/~(\d+)s recorded/.exec(line)?.[1]));
+    const total = Object.values(weights()).reduce((sum, seconds) => sum + seconds, 0);
+    expect(loads.reduce((sum, load) => sum + load, 0), "the build is counted too").toBeGreaterThan(total + 30);
+    expect(Math.max(...loads) / (loads.reduce((sum, load) => sum + load, 0) / loads.length), loads.join(", ")).toBeLessThan(1.05);
+  });
+
+  it("keeps the slowest file away from the next slowest ones", async () => {
+    const [slowest, ...rest] = Object.entries(weights()).sort(([, a], [, b]) => b - a).map(([file]) => file);
+    const part = (await splitParts()).find((list) => list.includes(slowest))!;
+    expect(rest.slice(0, 7).filter((file) => part.includes(file))).toEqual([]);
+  });
+
+  it("weighs only the files the job runs", () => {
+    expect(Object.keys(weights()).filter((file) => !JOB_TESTS["ui-smoke"].includes(file)), `remove these from ${UI_SMOKE_WEIGHTS_FILE}`).toEqual([]);
+  });
+});
+
 describe("update-shard-weights", () => {
+  it("weighs a renderer smoke file by its slowest run, and only the files of that job", () => {
+    const [first, second] = JOB_TESTS["ui-smoke"];
+    const runs = [new Map([[first, 183.2], [second, 3.6], ["server/other.e2e.test.ts", 40]]), new Map([[first, 214.6], [second, 0.2]]), new Map([[first, 180]])];
+    expect(uiSmokeWeights(runs)).toEqual({ [first]: 215, [second]: 4 });
+  });
+
   it("reads each file's time from a CI log, colour codes and skipped files included", () => {
     const log = [
       "vitest (windows-latest, shard 4/4)\tUNKNOWN STEP\t2026-10-05T22:52:23.1Z  ✓ server/drivers/acp/acp.test.ts (150 tests) 41750ms",
