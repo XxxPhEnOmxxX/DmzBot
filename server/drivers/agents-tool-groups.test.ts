@@ -1,13 +1,16 @@
-// Every agents tool sits in exactly one switchable group or in the core, and turning a group off takes out that group's
+// Every agents tool sits in exactly one capability or in the always-on list, and turning one off takes out that group's
 // tools and nothing else, byte for byte.
 import { describe, expect, it } from "vitest";
 
-import { TOOL_GROUP_TOKENS, TOOL_GROUPS, type ToolGroup } from "../../shared/tool-groups.ts";
+import { AGENTS_ACTION_TOOLS, AGENTS_TOOL_ALIASES } from "../../shared/agents-tool-names.ts";
+import { CAPABILITIES, CAPABILITY_IDS } from "../../shared/capabilities.ts";
+import { SETTINGS_TOOL_GROUPS, TOOL_GROUP_TOKENS, type SettingsToolGroup } from "../../shared/tool-groups.ts";
 import { WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
 import { DATA_TOOLS } from "../data/tools.ts";
 import { EMAIL_TOOLS } from "../email/tools.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
-import { CORE_TOOLS, OWN_SWITCH_TOOLS, serverTurnedOff, TOOL_GROUP_MEMBERS, toolsOffNames } from "./agents-tool-groups.ts";
+import { agentsMcp } from "./agents-mcp.ts";
+import { ALWAYS_ON_TOOLS, serverTurnedOff } from "./agents-tool-groups.ts";
 
 /** Every host switch on: a Chief's DmzBot on a server with a cloud computer, images, hosting and research. */
 const FULLEST = {
@@ -23,13 +26,14 @@ const EVERY_TOOL = new Set([
   ...names({ ...FULLEST, DMZ_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID }),
 ]);
 const buckets: Array<[string, ReadonlySet<string>]> = [
-  ...TOOL_GROUPS.map((group): [string, ReadonlySet<string>] => [group, TOOL_GROUP_MEMBERS[group].tools]),
-  ...Object.entries(OWN_SWITCH_TOOLS),
-  ["core", CORE_TOOLS],
+  ...CAPABILITY_IDS.map((id): [string, ReadonlySet<string>] => [id, new Set(CAPABILITIES[id].tools)]),
+  ["always on", ALWAYS_ON_TOOLS],
 ];
+/** The capabilities whose tools the agents server lists. */
+const LISTED = CAPABILITY_IDS.filter((id) => CAPABILITIES[id].tools.length);
 
 describe("tool groups on the agents server", () => {
-  it("puts every catalog tool in exactly one group or the core, and names no tool the catalog lacks", () => {
+  it("puts every catalog tool in exactly one capability or the always-on list, and names no tool the catalog lacks", () => {
     for (const tool of EVERY_TOOL) {
       expect(buckets.filter(([, members]) => members.has(tool)).map(([bucket]) => bucket), tool).toHaveLength(1);
     }
@@ -38,25 +42,42 @@ describe("tool groups on the agents server", () => {
 
   it("leaves out each group's tools and nothing else, the rest byte for byte", () => {
     const full = listed(FULLEST);
-    for (const group of TOOL_GROUPS) {
+    for (const group of LISTED) {
       const without = listed({ ...FULLEST, DMZ_TOOLS_OFF: group });
-      expect(JSON.stringify(without), group).toBe(JSON.stringify(full.filter((tool) => !TOOL_GROUP_MEMBERS[group].tools.has(tool.name))));
-      if (TOOL_GROUP_MEMBERS[group].tools.size) expect(without.length, group).toBeLessThan(full.length);
+      expect(JSON.stringify(without), group).toBe(JSON.stringify(full.filter((tool) => !CAPABILITIES[group].tools.includes(tool.name))));
+      expect(without.length, group).toBeLessThan(full.length);
     }
   });
 
-  it("with every group off keeps the core and the tools with switches of their own", () => {
-    const left = names({ ...FULLEST, DMZ_TOOLS_OFF: TOOL_GROUPS.join(",") });
-    expect(left).toEqual(names(FULLEST).filter((tool) => !toolsOffNames(TOOL_GROUPS).has(tool)));
-    for (const tool of ["show_html", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "generate_image"]) {
-      expect(left).not.toContain(tool);
+  it("with every capability off keeps only what is always on", () => {
+    expect(names({ ...FULLEST, DMZ_TOOLS_OFF: CAPABILITY_IDS.join(",") }).sort()).toEqual([...ALWAYS_ON_TOOLS].sort());
+    expect([...ALWAYS_ON_TOOLS]).toEqual(expect.arrayContaining(["tool_result_read", "skill_read", "attach_file"]));
+  });
+
+  it("refuses a turned-off tool by every name it answers to, saying what is off and where it comes back", async () => {
+    for (const id of LISTED) {
+      const tools = CAPABILITIES[id].tools;
+      const answer = (name: string) => agentsMcp({ ...FULLEST, DMZ_TOOLS_OFF: id, ...(name === "create_options_card" ? { DMZ_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID } : {}) });
+      const spelled = [...tools, ...tools.flatMap((tool) => AGENTS_ACTION_TOOLS[tool]?.members ?? [])]
+        .filter((name) => tools.includes(name) || AGENTS_TOOL_ALIASES[name]);
+      for (const name of new Set(spelled)) {
+        const { error } = await answer(name)({ id: 1, method: "tools/call", params: { name, arguments: {} } }) as { error: { code: number; message: string } };
+        expect(error.code, name).toBe(-32602);
+        expect(error.message, name).toBe(`${name} is turned off for you (${CAPABILITIES[id].label}). The person can turn it back on in your Settings (Access, Tools).`);
+      }
     }
-    expect(left).toEqual(expect.arrayContaining(["show_widget", "memory_update", "x_search", "message_person", "app_settings"]));
+    const unknown = await agentsMcp({ ...FULLEST, DMZ_TOOLS_OFF: "pages" })({ id: 1, method: "tools/call", params: { name: "made_up", arguments: {} } });
+    expect(unknown).toMatchObject({ error: { message: "Unknown tool: made_up" } });
+  });
+
+  it("does not call a tool turned off that this bot never had", async () => {
+    const plain = await agentsMcp({ DMZ_BOT_ID: "bot", DMZ_TOOLS_OFF: "setup" })({ id: 1, method: "tools/call", params: { name: "create_bot", arguments: {} } });
+    expect(plain).toMatchObject({ error: { message: "Unknown tool: create_bot" } });
   });
 
   it("is the same list for a variable naming no group, an unknown one or none", () => {
     const full = JSON.stringify(listed(FULLEST));
-    for (const value of ["", "browser", ",,"]) expect(JSON.stringify(listed({ ...FULLEST, DMZ_TOOLS_OFF: value })), value).toBe(full);
+    for (const value of ["", "browser", "meetings", "email", ",,"]) expect(JSON.stringify(listed({ ...FULLEST, DMZ_TOOLS_OFF: value })), value).toBe(full);
   });
 
   it("stands Data and Email for their own servers", () => {
@@ -68,17 +89,16 @@ describe("tool groups on the agents server", () => {
   });
 
   it("says roughly what each group costs a request, a token being about four bytes of definitions", () => {
-    const full = listed(FULLEST);
-    const bytes: Record<ToolGroup, number> = {
-      meetings: 0, pages: 0, images: 0,
+    const full = listed({ ...FULLEST, DMZ_VIDEO_GENERATION: "0" });
+    const bytes: Record<SettingsToolGroup, number> = {
+      pages: 0, images: 0,
       data: JSON.stringify(DATA_TOOLS).length,
       email: JSON.stringify(EMAIL_TOOLS).length,
     };
-    for (const group of ["pages", "images"] as const) {
-      bytes[group] = full.filter((tool) => TOOL_GROUP_MEMBERS[group].tools.has(tool.name)).reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
+    for (const group of ["data", "pages", "images"] as const) {
+      bytes[group] += full.filter((tool) => CAPABILITIES[group].tools.includes(tool.name)).reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
     }
-    // "meetings" stands for no tool here: the app lists the group until step 7 of 2026-12-14-26.
-    for (const group of TOOL_GROUPS.filter((one) => one !== "meetings")) {
+    for (const group of SETTINGS_TOOL_GROUPS) {
       const tokens = bytes[group] / 4;
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeGreaterThan(tokens * 0.8);
       expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeLessThan(tokens * 1.25);

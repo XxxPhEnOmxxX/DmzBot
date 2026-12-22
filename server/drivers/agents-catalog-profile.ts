@@ -1,4 +1,5 @@
-import { toolsOffFromEnv, type ToolGroup } from "../../shared/tool-groups.ts";
+import type { CapabilityId } from "../../shared/capabilities.ts";
+import { toolsOffFromEnv } from "../../shared/tool-groups.ts";
 
 // The DMZ_* switches the harness gives the agents proxy, read into the profile agents-catalog.ts lists tools for.
 
@@ -45,8 +46,8 @@ export interface CatalogProfile {
   meetings?: boolean;
   /** The plan's included app hosting reaches this server: publish_app is mounted. */
   appHosting?: boolean;
-  /** The tool groups this bot's person turned off: none of their tools is mounted. */
-  toolsOff?: readonly ToolGroup[];
+  /** The capabilities this bot's person turned off: none of their tools is mounted. */
+  toolsOff?: readonly CapabilityId[];
 }
 
 /** Everything is off unless the harness says "1". */

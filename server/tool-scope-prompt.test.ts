@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { CORE_TOOLS, OWN_SWITCH_TOOLS, TOOL_GROUP_MEMBERS } from "./drivers/agents-tool-groups.ts";
+import { AGENTS_TOOLS } from "./drivers/agents-tool-groups.ts";
 import { PROVENANCE_PROMPT } from "./provenance-label.ts";
 import { computerSelectionPrompt } from "./surface.ts";
 import * as prompts from "./system-prompt.ts";
@@ -15,7 +15,6 @@ const HARNESS = [
 ];
 const deny = (...names: string[]) => toolScopePrompt({ deny: names.map((name) => `mcp:agents:${name}`) });
 const part = (id: string, text: string) => ({ id, label: id, text });
-const agentsTools = [...CORE_TOOLS, ...OWN_SWITCH_TOOLS.memory, ...OWN_SWITCH_TOOLS.research, ...Object.values(TOOL_GROUP_MEMBERS).flatMap((group) => [...group.tools])];
 
 describe("toolScopePrompt", () => {
   // Golden: the harness text as it was before the selection reached the prompt. A bot without one gets these bytes.
@@ -45,7 +44,7 @@ describe("toolScopePrompt", () => {
   it("names no denied tool when the selection leaves none", () => {
     const can = toolScopePrompt({ allow: ["native:*"] });
     const said = HARNESS.map((text) => can.say(text)).join("\n");
-    for (const name of agentsTools.filter((one) => one.includes("_"))) expect(said, name).not.toContain(name);
+    for (const name of AGENTS_TOOLS.filter((one) => one.includes("_"))) expect(said, name).not.toContain(name);
     expect(said).not.toMatch(/trigger action|use burst/);
   });
 

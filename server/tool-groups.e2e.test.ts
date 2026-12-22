@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { CAPABILITIES } from "../shared/capabilities.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 // The owner's session: an answer outside 2xx throws, as the API client it stands for does.
@@ -72,6 +73,13 @@ it("lists a bot none of the groups its person turned off, from its next turn, an
       expect(Object.keys(dataOff.launch.mcpConfig.mcpServers)).not.toContain("data");
       expect(dataOff.tools).toEqual(expect.arrayContaining(PAGES));
     }
+
+    await api(`/api/bots/${quiet.id}`, { toolsOff: ["automations"] }, "PATCH");
+    const noRoutines = await turn(quiet);
+    const automations = CAPABILITIES.automations.tools;
+    expect(before.tools).toEqual(expect.arrayContaining(["trigger", "wait_until"]));
+    expect(noRoutines.tools).toEqual(before.tools.filter((tool) => !automations.includes(tool)));
+    expect(noRoutines.launch.systemPrompt).toContain("to keep requests small: Routines and waits.");
 
     await api(`/api/bots/${quiet.id}`, { toolsOff: [] }, "PATCH");
     expect((await turn(quiet)).tools).toEqual(before.tools);
