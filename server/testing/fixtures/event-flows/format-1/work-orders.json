@@ -1,0 +1,228 @@
+{
+  "format": 1,
+  "id": "work-orders",
+  "version": "1.0.0",
+  "name": "Ordens de serviço",
+  "perDay": 500,
+  "nodes": [
+    {
+      "id": "in",
+      "type": "source",
+      "mode": "webhook",
+      "auth": {
+        "kind": "header-secret"
+      },
+      "body": "json",
+      "verify": {
+        "kind": "none"
+      },
+      "event": {
+        "type": "event",
+        "types": [
+          "OrderChanged",
+          "NoteAdded"
+        ],
+        "id": [
+          "eventId"
+        ],
+        "at": "sentAt"
+      },
+      "fields": {
+        "order": {
+          "kind": "id",
+          "path": {
+            "NoteAdded": "note.order.id",
+            "*": "order.id"
+          }
+        },
+        "status": {
+          "kind": "choice",
+          "values": [
+            "new",
+            "doing",
+            "closed",
+            "canceled"
+          ],
+          "path": {
+            "NoteAdded": "note.order.status",
+            "*": "order.status"
+          }
+        },
+        "assignee": {
+          "kind": "id",
+          "path": {
+            "NoteAdded": "note.order.assigneeId",
+            "*": "order.assigneeId"
+          }
+        },
+        "region": {
+          "kind": "id",
+          "read": [
+            "lowercase"
+          ],
+          "path": {
+            "NoteAdded": "note.order.region",
+            "*": "order.region"
+          }
+        },
+        "updated": {
+          "kind": "date",
+          "path": {
+            "NoteAdded": "note.createdAt",
+            "*": "order.updatedAt"
+          }
+        },
+        "note": {
+          "kind": "text",
+          "path": {
+            "NoteAdded": "note.text"
+          }
+        }
+      }
+    },
+    {
+      "id": "order",
+      "type": "subject",
+      "key": [
+        "order"
+      ],
+      "order": "updated",
+      "keep": [
+        "status"
+      ],
+      "conversation": "per-subject",
+      "idleHours": 168
+    },
+    {
+      "id": "rules",
+      "type": "decide",
+      "cases": [
+        {
+          "port": "done",
+          "when": [
+            {
+              "field": "status",
+              "is": "in",
+              "value": [
+                "closed",
+                "canceled"
+              ]
+            }
+          ]
+        },
+        {
+          "port": "taken",
+          "when": [
+            {
+              "field": "assignee",
+              "is": "filled"
+            }
+          ]
+        },
+        {
+          "port": "opened",
+          "when": [
+            {
+              "field": "status",
+              "is": "equals",
+              "value": "new"
+            }
+          ]
+        },
+        {
+          "port": "news",
+          "when": [
+            {
+              "field": "status",
+              "is": "changed"
+            }
+          ]
+        },
+        {
+          "port": "noted",
+          "when": [
+            {
+              "field": "note",
+              "is": "filled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "type": "state",
+      "set": "closed"
+    },
+    {
+      "id": "mute",
+      "type": "state",
+      "set": "silenced"
+    },
+    {
+      "id": "gather",
+      "type": "wait",
+      "ms": 4000
+    },
+    {
+      "id": "call",
+      "type": "wake",
+      "by": "region",
+      "to": [
+        {
+          "value": "north",
+          "slot": "north-team"
+        },
+        {
+          "value": "south",
+          "slot": "south-team"
+        }
+      ],
+      "fields": [
+        "order",
+        "status",
+        "note"
+      ],
+      "distribute": "least-busy",
+      "needs": [
+        "mcp:orders"
+      ],
+      "instructions": "Leia a ordem e diga o próximo passo.",
+      "perMinute": 20
+    }
+  ],
+  "links": [
+    [
+      "in",
+      "order"
+    ],
+    [
+      "order",
+      "rules"
+    ],
+    [
+      "rules.done",
+      "close"
+    ],
+    [
+      "rules.taken",
+      "mute"
+    ],
+    [
+      "rules.opened",
+      "gather"
+    ],
+    [
+      "rules.news",
+      "gather"
+    ],
+    [
+      "rules.noted",
+      "gather"
+    ],
+    [
+      "gather",
+      "call"
+    ]
+  ]
+}

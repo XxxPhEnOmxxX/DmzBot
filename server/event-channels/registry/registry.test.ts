@@ -1,0 +1,64 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+
+import { CHANNEL_LISTS, FORM_CONTROLS, type ChannelListName, type FormField } from "../../../shared/event-channel.ts";
+import { optionProblems } from "../format.ts";
+import type { ChannelEntry } from "./contract.ts";
+import { channelLists } from "./index.ts";
+
+const FIRST_DELIVERY: Record<ChannelListName, string[]> = {
+  nodes: ["source", "split", "subject", "decide", "state", "wait", "wake"],
+  operators: ["equals", "not-equals", "in", "not-in", "filled", "null", "absent", "changed", "above", "below"],
+  sources: ["webhook", "poll"],
+  auth: ["header-secret", "path-secret", "hmac-sha256", "hmac-timestamp"],
+  verify: ["none", "query-echo", "body-echo"],
+  body: ["json", "form"],
+  read: ["trim", "lowercase", "digits", "epoch-seconds", "epoch-ms"],
+  kinds: ["id", "number", "boolean", "date", "choice", "text"],
+  distribute: ["least-busy", "round-robin"],
+  calls: ["mcp", "app", "http", "script"],
+};
+
+const version = (text: string) => text.split(".").map(Number).reduce((sum, part) => sum * 10_000 + part, 0);
+const app = (JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { version: string }).version;
+
+function leaves(shape: z.ZodRawShape, prefix = ""): { name: string; optional: boolean }[] {
+  return Object.entries(shape).flatMap(([key, type]) => {
+    const optional = type instanceof z.ZodOptional;
+    const inner = optional ? type.unwrap() : type;
+    return inner instanceof z.ZodObject ? leaves(inner.shape, `${prefix}${key}.`) : [{ name: `${prefix}${key}`, optional }];
+  });
+}
+
+const entries = CHANNEL_LISTS.flatMap((list) => (channelLists[list] as readonly ChannelEntry[]).map((entry) => ({ list, entry, id: `${list}/${entry.name}` })));
+
+describe("the registries of an event channel", () => {
+  it.each(CHANNEL_LISTS)("%s holds the first delivery's entries, each once", (list) => {
+    expect(channelLists[list].map((entry) => entry.name)).toEqual(FIRST_DELIVERY[list]);
+  });
+
+  it("gives every option one control the page has, and every control an option", () => {
+    const wrong = entries.flatMap(({ entry, id }) => {
+      const options = leaves(entry.options(channelLists)).map(({ name, optional }) => `${name}${optional ? "?" : ""}`).sort();
+      const controls = entry.form.map((field: FormField) => `${field.name}${field.optional ? "?" : ""}`).sort();
+      const unknown = entry.form.filter((field) => !FORM_CONTROLS.includes(field.control)
+        || (field.control === "choice") !== Boolean(field.choices) || ["entry", "entries"].includes(field.control) !== Boolean(field.list));
+      return JSON.stringify(options) === JSON.stringify(controls) && !unknown.length ? [] : [`${id}: ${options} / ${controls}`];
+    });
+    expect(wrong).toEqual([]);
+    expect(entries.length).toBeGreaterThan(0);
+  });
+
+  it("takes each entry's valid example and refuses its invalid one", () => {
+    expect(entries.filter(({ list, entry }) => optionProblems(channelLists, list, entry.name, entry.examples.valid).length).map(({ id }) => id)).toEqual([]);
+    expect(entries.filter(({ list, entry }) => !optionProblems(channelLists, list, entry.name, entry.examples.invalid).length).map(({ id }) => id)).toEqual([]);
+    expect(entries.length).toBeGreaterThan(0);
+  });
+
+  it("dates each entry with a DmzBot version that exists, and explains it to a bot", () => {
+    expect(entries.filter(({ entry }) => !/^\d+\.\d+\.\d+$/.test(entry.since) || version(entry.since) > version(app)).map(({ id }) => id)).toEqual([]);
+    expect(entries.filter(({ entry }) => !entry.guide.line || entry.guide.line.length > 100 || entry.guide.detail.length < 20).map(({ id }) => id)).toEqual([]);
+    expect(entries.length).toBeGreaterThan(0);
+  });
+});
