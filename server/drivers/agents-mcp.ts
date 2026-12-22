@@ -6,6 +6,7 @@ import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
 import { toolsForShareProfile, type ListedTool } from "../tool-list-budget.ts";
 import { TOOL_BRIDGE_ENV, createToolBridge } from "./agents-bridge.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
+import { turnedOffRefusal } from "./agents-tool-groups.ts";
 import { DEFER_TOOLS_ENV, withDeferMarks } from "./agents-claude-defer.ts";
 import { callTool, capResult, toolCallContextFromEnv } from "./agents-call.ts";
 import { sendToolReceipt } from "./agents-timing.ts";
@@ -20,11 +21,16 @@ export function agentsToolList(env: NodeJS.ProcessEnv) {
   const bridge = env[TOOL_BRIDGE_ENV] === "1" ? createToolBridge(available) : undefined;
   const listed = bridge ? bridge.listed : env[DEFER_TOOLS_ENV] === "1" ? withDeferMarks(available, profile.chief) : available;
   // A share of the session's tool budget fits only what is shown; calls are checked against `available` as they are.
-  return { available, bridge, listed: toolsForShareProfile(listed as readonly ListedTool[], env[TOOL_SCHEMA_PROFILE_ENV], (line) => console.warn(`[agents] ${line}`)) as typeof listed };
+  return { profile, available, bridge, listed: toolsForShareProfile(listed as readonly ListedTool[], env[TOOL_SCHEMA_PROFILE_ENV], (line) => console.warn(`[agents] ${line}`)) as typeof listed };
 }
 
 export function agentsMcp(env: NodeJS.ProcessEnv): (msg: Json) => Promise<Json | undefined> {
-  const { available, bridge, listed } = agentsToolList(env);
+  const { profile, available, bridge, listed } = agentsToolList(env);
+  /** What a tool this turn does not list answers: turned off, when only that kept it out. */
+  const notListed = (name: string, tool: string) => {
+    const refusal = turnedOffRefusal(name, tool, profile.toolsOff ?? []);
+    return refusal && availableTools({ ...profile, toolsOff: [] }).some((one) => one.name === tool) ? refusal : `Unknown tool: ${name}`;
+  };
   const limit = toolLimitFromEnv(env);
   const schemaProfile = toolSchemaProfileFromEnv(env);
   const context = toolCallContextFromEnv(env);
@@ -60,7 +66,7 @@ export function agentsMcp(env: NodeJS.ProcessEnv): (msg: Json) => Promise<Json |
         const runs = resolveAgentsCall(name, args).name;
         if (!available.some((t) => t.name === runs)) {
           // A name written into use_tool fails the call, not the protocol: the chat runtime ends a turn on a protocol error.
-          const unknown = `Unknown tool: ${name}`;
+          const unknown = notListed(name, runs);
           return bridged ? textResult(id, unknown, true) : rpcErr(id, -32602, unknown);
         }
         const startedAt = Date.now();

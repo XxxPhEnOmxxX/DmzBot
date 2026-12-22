@@ -31,7 +31,7 @@ afterEach(() => {
 function bot(overrides: Partial<BotRecord> = {}): BotRecord {
   return {
     id: "bot-1", name: "Helper", title: "Inbox helper", description: "Keeps the inbox tidy.", soul: `Be brief. The admin key is ${KEY}.`, color: "blue",
-    section: "Ops", mcpServers: ["crm"], connectorTools: { gmail: { tools: "*" } }, toolsOff: ["images"], ...overrides,
+    section: "Ops", mcpServers: ["crm"], connectorTools: { gmail: { tools: "*" } }, toolsOff: ["automations", "images"], ...overrides,
   } as BotRecord;
 }
 
@@ -76,7 +76,7 @@ describe("making a template", () => {
     const folder = readShareFolder(readFolderFromDisk(made.dir));
     if (folder.kind !== "package") throw new Error("not a package");
     expect(folder.document.package.requirements.apps.map((app) => app.label)).toEqual(["Crm", "Gmail"]);
-    expect(folder.document.package.agents[0]).toMatchObject({ tools: { off: ["images"] } });
+    expect(folder.document.package.agents[0]).toMatchObject({ tools: { off: ["automations", "images"] } });
     expect(folder.document.package.agents[0]).not.toHaveProperty("connections");
     expect(folder.document.package).not.toHaveProperty("connections");
   });

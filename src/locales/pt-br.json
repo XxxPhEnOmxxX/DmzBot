@@ -5567,8 +5567,6 @@
   "botAccess.toolGroups.title": "Ferramentas",
   "botAccess.toolGroups.description": "Desative o que este bot não usa. Assim, cada mensagem para a IA dele fica menor.",
   "botAccess.toolGroups.size": "cerca de {tokens} tokens por mensagem",
-  "botAccess.toolGroups.meetings": "Reuniões",
-  "botAccess.toolGroups.meetingsHint": "Entrar em reuniões online e fazer anotações",
   "botAccess.toolGroups.data": "Dados",
   "botAccess.toolGroups.dataHint": "Carregar arquivos e planilhas em tabelas e consultá-las",
   "botAccess.toolGroups.pages": "Páginas e apps",
