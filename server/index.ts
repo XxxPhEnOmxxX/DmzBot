@@ -536,7 +536,7 @@ import { gzipTunnelReplies, json, onJsonBody, parsedBodyOf, readBody } from "./h
 import { PASS, ROUTES, dispatchRoutes } from "./routes/table.ts"; import { createSecretCards } from "./host/secret-cards.ts"; import { createInternalCredentialRequestRoutes, createSecretCardRoutes } from "./routes/secret-cards.ts"; import { createPublishedPages } from "./pages/service.ts"; import { createInternalToolRoutes } from "./routes/internal-tools.ts"; import { readsExactCaps } from "./routes/bot-usage.ts"; import { createHelperSuggestionRoutes } from "./routes/helper-suggestion.ts"; import { createXConnectorRoutes } from "./routes/x-connector.ts"; import { createRestartHold } from "./restart-hold.ts"; import { installConfigReloadSignal } from "./config-reload.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts"; import { createWorkspaceBannerRoutes, workspaceBannerStore, workspaceBannerSummary } from "./routes/workspace-banner.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts"; import { createMemoryHistoryRoutes } from "./routes/memory-history.ts"; import { createBotLibraryRoutes } from "./routes/bot-library.ts";
-import { createCalendarCallRoutes } from "./routes/calendar-calls.ts";
+import { createCalendarCallRoutes } from "./routes/calendar-calls.ts"; import { createCallReaders } from "./host/call-readers.ts";
 import { createBotCreateRoutes } from "./routes/bots-create.ts"; import { privateUntilShared } from "./new-bot-sharing.ts"; import { createBotDeleteRefusal } from "./host/bot-delete-refusal.ts";
 import { createTeamOwnerRoutes } from "./routes/team-owners.ts";
 import { createBotSettingsRoutes } from "./routes/bot-settings.ts";
@@ -7403,12 +7403,12 @@ store.reconcileInterruptedGroupGoals((runId, threadId) => {
   );
   return { status, detail, finishedAt: run.finishedAt ?? groupGoalRecoveryAt };
 });
-calendarCalls = new CalendarCallManager({
+const callReaders = createCallReaders({ visibleFor: (auth) => visibleTo(viewerFor(auth)), visibleTo, people: identity.people }); calendarCalls = new CalendarCallManager({
   botExists: (botId) => Boolean(store.bot(botId)),
-  onDue: deliverCalendarCall,
+  onDue: (call, scheduledFor) => { if (callReaders.mayRun(call)) deliverCalendarCall(call, scheduledFor); },
 });
 ROUTES.push(createCalendarCallRoutes({
-  calls: calendarCalls,
+  calls: calendarCalls, readers: callReaders,
   audienceConflict: calendarAudienceConflict,
   ensureRoom: ensureCalendarCallRoom,
   roomView: (auth, group) => personRooms.groupForAuth(auth, publicGroupState(group)),

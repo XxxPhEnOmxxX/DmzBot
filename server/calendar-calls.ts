@@ -32,6 +32,8 @@ export interface CalendarCall {
   durationMinutes: number;
   attachments: CalendarCallAttachment[];
   roomId?: string;
+  /** The key of whoever last saved it: at its time it runs as theirs. Taken from the session, never from a request. */
+  createdBy?: string;
   nextRunAt: number | null;
   createdAt: number;
   updatedAt: number;
@@ -87,6 +89,7 @@ const callSchema = z.object({
   durationMinutes: z.number().int().min(5).max(240),
   attachments: z.array(attachmentSchema).max(MAX_ATTACHMENTS),
   roomId: z.string().min(1).optional(),
+  createdBy: z.string().min(1).optional(),
   nextRunAt: z.number().finite().nonnegative().nullable().optional(),
   createdAt: z.number().finite().nonnegative(),
   updatedAt: z.number().finite().nonnegative(),
@@ -146,7 +149,7 @@ function cleanAttachments(value: CalendarCallAttachment[] | undefined): Calendar
 function cleanInput(
   input: CalendarCallInput,
   botExists: CalendarCallManagerOptions["botExists"],
-): Omit<CalendarCall, "id" | "roomId" | "nextRunAt" | "createdAt" | "updatedAt"> {
+): Omit<CalendarCall, "id" | "roomId" | "createdBy" | "nextRunAt" | "createdAt" | "updatedAt"> {
   const name = String(input.name ?? "").trim().slice(0, 120);
   const description = String(input.description ?? "").trim().slice(0, 20_000);
   if (!name) throw new Error("Give the call a title");
@@ -221,12 +224,13 @@ export class CalendarCallManager {
     return call ? cloneCall(call) : null;
   }
 
-  create(input: CalendarCallInput): CalendarCall {
+  create(input: CalendarCallInput, author?: string): CalendarCall {
     const clean = cleanInput(input, this.botExists);
     const timestamp = this.now();
     const call: CalendarCall = {
       id: randomUUID(),
       ...clean,
+      ...(author ? { createdBy: author } : {}),
       nextRunAt: this.initialOccurrence(clean.schedule, timestamp),
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -248,7 +252,7 @@ export class CalendarCallManager {
     return cloneCall(call);
   }
 
-  update(id: string, patch: CalendarCallPatch): CalendarCall {
+  update(id: string, patch: CalendarCallPatch, author?: string): CalendarCall {
     const index = this.calls.findIndex((call) => call.id === id);
     if (index < 0) throw new Error("Call not found");
     const previous = this.calls[index]!;
@@ -264,6 +268,7 @@ export class CalendarCallManager {
       id: previous.id,
       ...clean,
       roomId: patch.botIds && !sameRoster(clean.botIds, previous.botIds) ? undefined : previous.roomId,
+      createdBy: author ?? previous.createdBy,
       nextRunAt: this.initialOccurrence(clean.schedule, this.now()),
       createdAt: previous.createdAt,
       updatedAt: this.now(),
