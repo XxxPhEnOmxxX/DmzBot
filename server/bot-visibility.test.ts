@@ -605,6 +605,11 @@ describe("a Team Cloud's audiences", () => {
     expect([ben.seesAudience("hr", bens), benManages.seesAudience("hr", bens), benManages.seesAudience("hr", lost)], "HR is not shared with Ben").toEqual([false, false, false]);
   });
 
+  it("whoever is let into one conversation is not let into what its person keeps with the bot across the others", () => {
+    const ben = new VisibleSet(bots, openGroups, { ...BOB, person: BEN_KEY } as Viewer, undefined, { of: () => `member:${ADA_KEY}` as const, person: BEN_KEY, readers: () => [BEN_KEY] });
+    expect([ben.thread("t-pub-2"), ben.seesAudience("pub", `member:${ADA_KEY}`)]).toEqual([true, false]);
+  });
+
   it("a bot's reorder is no bot's route", () => {
     expect(pathSubject("/api/bots/order")).toBeNull();
     expect(pathSubject("/api/bots/order-1/tasks")).toEqual({ kind: "bot", id: "order-1" });

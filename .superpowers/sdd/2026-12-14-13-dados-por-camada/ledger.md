@@ -66,3 +66,10 @@ Servidor da fixture com duas pessoas sem permissão administrativa, um bot e uma
 - A aba mostra a cada pessoa só as tabelas e o SQL dela.
 - Na sala, a pessoa que não carregou os dados vê título e gráfico, sem “Abrir em Dados”.
 - Não visto na tela: o fluxo com um modelo real e a conversa sem pessoa, que o e2e cobre pela rota.
+
+## Revisão final (Tarefa 10)
+
+Revisão própria, do autor, sem revisor separado: a execução não usa subagentes.
+
+- **Corrigido:** a rota da aba decidia só pela conversa visível. O código de visibilidade tem um campo `readers`, que daria a alguém a leitura de uma única conversa alheia; ninguém o preenche hoje. Se passasse a ser usado, essa pessoa abriria a camada inteira do dono da conversa. A rota agora exige também que a pessoa seja da audiência da camada (`bot-visibility.test.ts`). Quem usar `readers` tem de olhar também as páginas, que decidem pela conversa.
+- **Custo por turno:** a economia medida no fim é de 750 bytes (guia de 908 e linha curta de 158), e não de 752: o guia perdeu 2 bytes na Tarefa 4.

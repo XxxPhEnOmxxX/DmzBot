@@ -10556,8 +10556,8 @@ const liveCalls = new LiveCallController({
 });
 sessions.onSessionRevoked((sessionId) => liveCalls.sessionRevoked(sessionId));
 ROUTES.push(createDataRoutes({
-  bot: (id) => store.bot(id), conversation: (auth, botId, threadId) => connectorThread(botId, threadId) && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visibleTo(viewerFor(auth)).thread(threadId) ? dataLayers.of(botId, threadId) : null,
-  engine: dataEngine,
+  bot: (id) => store.bot(id), conversation: (auth, botId, threadId) => {
+    const visible = visibleTo(viewerFor(auth)), layer = connectorThread(botId, threadId) && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visible.thread(threadId) ? dataLayers.of(botId, threadId) : null; return layer && visible.seesAudience(botId, layer.audience) ? layer : null; }, engine: dataEngine,
   sheets: dataSheets,
   compileChart, validateVegaLite, renderer: chartRenderer,
   exportRoots: (botId, threadId) => [dataFoldersOf(botId, threadId).exportTo],
