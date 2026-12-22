@@ -25,6 +25,15 @@ export interface CalendarCall {
   nextRunAt: number | null;
   createdAt: number;
   updatedAt: number;
+  /** The person does not read all its bots: the server sent when it is and nothing else, and it can only be deleted. */
+  timeOnly?: true;
+}
+
+/** A call as the list answers it, filled in when it came by its time alone. A repeating one is drawn from `since`: when
+ * it was made is not known. */
+export function listedCall(call: CalendarCall | Pick<CalendarCall, "id" | "schedule">, since: number): CalendarCall {
+  if ("botIds" in call) return call;
+  return { ...call, name: "", description: "", botIds: [], durationMinutes: 30, attachments: [], nextRunAt: null, createdAt: since, updatedAt: since, timeOnly: true };
 }
 
 export interface CalendarCallInput {
