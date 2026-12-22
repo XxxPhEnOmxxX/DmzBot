@@ -1,173 +1,130 @@
-# Plano — Tabelas de dados por pessoa e por sala no modo servidor (2026-12-14-13)
+# Plano — Tabelas de dados por pessoa e por sala (2026-12-14-13)
 
-> Execução por um executor do canvas, uma tarefa por vez, na ordem abaixo. O orquestrador revisa cada commit e devolve as correções ao mesmo executor antes da tarefa seguinte. Sem subagentes. Cada passo usa `- [ ]` para acompanhamento.
+> Execução inline, uma tarefa por vez, na ordem. O orquestrador revisa cada commit. Sem subagentes.
 
-**Objetivo:** no modo servidor, o banco DuckDB e a folha da aba Dados de um bot passam a existir um por pessoa e um por sala, pela audiência da conversa. Nenhum caminho (aba, turno, página, atualização, export) alcança a camada de outra conversa. O modo local fica como está.
+**Objetivo:** cumprir a [spec](../specs/2026-12-14-dados-por-camada.md): um banco e uma folha por camada, e nenhum caminho que alcance a camada de outra conversa.
 
-**Arquitetura aprovada:** [ADR 0011](../../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md), emendada na Tarefa 1, e a [spec](../specs/2026-12-14-dados-por-camada.md). Fonte das decisões: [grilling](../../../../.superpowers/sdd/2026-12-14-13-dados-por-camada/grilling.md), Q126 a Q139.
+**Decisões:** [registro da mudança](../../../changes/registro/2026-12-14-13.md) e [grilling](../../../../.superpowers/sdd/2026-12-14-13-dados-por-camada/grilling.md). **Arquitetura:** [ADR 0011](../../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md), emendada na Tarefa 1.
 
-**Stack:** Node 24, TypeScript, DuckDB (`@duckdb/node-api`, já no lockfile), zod, React, Vitest e Oxlint. Nenhuma dependência nova.
+**Stack:** a do projeto. Nenhuma dependência nova.
 
-**Quando:** depois do merge da 2026-12-13-05 e antes da 2026-12-14-02 (Q137).
+**Quando:** depois do merge da 2026-12-22-03. A Tarefa 0 confere.
 
 ## Restrições globais
 
-- **Escopo:** só o da spec. Sem teto de bancos abertos (fica para a 2026-12-14-02), sem migração do banco antigo e sem mudança visual.
-- **Modo local intacto:** sem `DMZ_MODE`, nenhum comportamento, arquivo ou rota muda. Os testes atuais de `server/data/` e `src/components/data/` passam. Só mudam a assinatura de `DATA_ROUTES` e as chamadas dela.
-- **TDD em toda tarefa de produto:** o teste vermelho é escrito e rodado antes da implementação, e o corpo do commit diz qual teste falhou antes.
-- **Depois de cada tarefa:** `pnpm lint`, `pnpm typecheck` e `pnpm vitest run <testes da tarefa>`. Cada commit compila e passa. `pnpm test` inteiro não roda na máquina.
-- **`server/index.ts` não cresce** além do número da catraca (`scripts/testing/file-size-ratchet.test.ts`). A lógica nova vai para `server/data/` e `server/host/`, e o `index.ts` só liga as peças.
-- **Catraca de rotas:** toda linha mudada em `server/identity/route-permissions.ts` passa em `scripts/testing/route-permission-ratchet.test.ts` e em `server/identity/route-gate.test.ts`.
-- **Segredos:** nenhum teste, log ou commit tem dado real. Pessoas sintéticas em `@acme.test`.
-- **Greps:** `git grep`, porque os worktrees em `.claude/worktrees/` têm cópias antigas.
-- **Commits:** locais, ao fim de cada tarefa, `tipo(contexto): resumo (2026-12-14-13)`, com autoria de Isaque Gonsalves <isaquegonsalves00@gmail.com> e **sem coautoria** (nada de `Co-Authored-By`). O executor não faz push nem mexe no PR antes da Tarefa 12.
-- **Dúvida fora do plano:** o executor para e descreve a dúvida ao orquestrador, com evidência. Não escolhe alternativa.
+- **Escopo:** só o da spec. Teto de memória, aba na sala, download, limpeza e tabelas comuns têm mudança própria.
+- **TDD:** o teste vermelho é visto antes de cada implementação, e o corpo do commit diz qual falhou.
+- **Depois de cada tarefa:** `pnpm lint`, `pnpm typecheck` e `pnpm exec vitest run <testes da tarefa>`. Cada commit compila e passa.
+- **`server/index.ts`** só recebe ligações; a catraca de tamanho não sobe.
+- **Dados de teste:** pessoas em `@example.test` ou `@acme.test` e rótulos neutros (pessoa A, pessoa B). Nunca `/srv/dmzbot-teste`, nunca modelo real.
+- **Commits:** `tipo(contexto): resumo (2026-12-14-13)`, autoria de Isaque Gonsalves, sem coautoria.
+- **Desvio relevante** da spec para a execução e volta ao orquestrador.
 
 ## Detalhes que o plano fixa
 
-Cumprem a spec sem mudá-la. Se algum não se sustentar no código, a execução para e volta ao orquestrador.
-
-1. **Fonte da audiência:** o `audienceOf(threadId)` do modo servidor é o de `server/host/conversation-person.ts` (sobre `serverThreadAudience`), o mesmo que a memória usa por `server/host/cloud-team-host.ts`. A camada de dados não tem regra própria de audiência.
-2. **Módulo da camada:** `server/data/layer.ts` exporta `createDataLayer({ perPerson, audienceOf })`, com `layer(botId, threadId): string` e `scope(botId, threadId): string`. `scope` vale `""` no modo local, `"member"` na camada pessoal (inclusive a de ninguém) e `"room:<sala>"` na de sala.
-3. **Pasta:** a camada usa `botFolder(camada)`, ou seja, `bots/<bot>--member-<chave>/` e `bots/<bot>--room-<sala>/`, fora da pasta de trabalho. `DataEngine.forBot` e `DataSheetRegistry.for` recebem a camada sem mudar de nome.
-4. **Conversa na rota:** a query `thread`. A rota confere, nesta ordem: o bot existe; no modo servidor há `thread`, senão `400`; a conversa é do bot da rota e a pessoa pode vê-la (a regra de `threadVisible`), senão `404`.
-5. **Entrega das atualizações:** a camada pessoal usa `broadcast(..., { person })` com a chave da camada. A camada de sala reusa a checagem de sala que já filtra os quadros `group` por cliente em `streamJson`/`memberPayload` (`server/index.ts`). Se essa checagem não puder ser reusada sem regra nova, o executor para.
-6. **Apagar camadas:** uma função `deleteDataLayers(match)` em `server/data/layers-cleanup.ts` fecha as instâncias e apaga as pastas `bots/<bot>--member-<pessoa>`, `bots/<bot>--room-<sala>` ou `bots/<bot>--*`. Falha vai ao log e é repetida na subida seguinte.
+1. **Módulo da camada:** `server/data/layer.ts` exporta `createDataLayer({ audienceOf, nobody })`, com `of(botId, threadId): { id, audience, scope }`.
+2. **Chaves:** `DataEngine.forBot` e `DataSheetRegistry.for` recebem o id da camada. A folha recebe também `botId` e `scope`, para que `sheet.botId` continue sendo o do bot.
+3. **Entrega:** `broadcast(payload, { audience })`; o `ReplayFrame` guarda `audience`; `streamJson` pergunta a um método novo de `VisibleSet`, `seesAudience(botId, audience)`, extraído de `audienceShows` sem mudar a regra das conversas.
+4. **Rota:** `DataRouteDeps` ganha `conversation(auth, botId, threadId)`, que devolve a camada ou `null`; `null` é sempre o mesmo 404.
+5. **Pastas:** `server/data/folders.ts` devolve as pastas de carga e de export de uma conversa. A carga usa o que a 2026-12-22-03 criou em `server/data/files.ts`, sem a pasta comum do bot.
 
 ## Tarefas
 
 ### Tarefa 0: base
 
-- [ ] Worktree `.claude/worktrees/2026-12-14-13-dados-por-camada`, branch `dev/2026-12-14-13-dados-por-camada`, a partir da `main` com a 05.
-- [ ] Linha da 2026-12-14-13 em `em andamento`, com os links do grilling, da spec e do plano. Ledger em `.superpowers/sdd/2026-12-14-13-dados-por-camada/ledger.md`.
-- [ ] Commit `docs(changes): 2026-12-14-13 em andamento (2026-12-14-13)`.
+- [ ] Conferir a 2026-12-22-03 na `main`, trazer a `main` para a branch e reler `server/data/`. Se as interfaces citadas aqui mudaram, ajustar o plano no ledger.
+- [ ] Refazer no código entregue as provas de 22/12: os casos de arquivo passam, inclusive por VIEW gravada, e os de camada continuam vermelhos. Um caso de arquivo vermelho para a execução.
+- [ ] Registro `em andamento`; `ledger.md` criado. Commit `docs(changes): 2026-12-14-13 em andamento (2026-12-14-13)`.
 
 ### Tarefa 1: emenda da ADR 0011
 
-- [ ] Em `docs/architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md`, seção 2, acrescentar o item:
-  > 8. As tabelas de dados de um bot (o banco DuckDB e a folha da aba Dados) seguem a audiência: uma camada por pessoa e uma por sala. A aba Dados, o turno, as páginas, as atualizações e o export resolvem a camada pela conversa. O banco comum anterior não é lido nem migrado no modo servidor (2026-12-14-13).
-- [ ] Em "Consequências → Riscos", acrescentar: cada camada aberta é uma instância DuckDB; o teto de instâncias abertas fica com a 2026-12-14-02.
-- [ ] Commit `docs(servidor): emenda da ADR 0011 com as tabelas de dados por camada (2026-12-14-13)`.
+- [ ] Na seção 2, item novo: as tabelas de dados de um bot seguem a audiência da conversa, uma camada por pessoa e uma por sala; aba, turno, páginas, atualizações, carga e export resolvem a camada pela conversa; o banco comum anterior não é lido nem migrado. Em Riscos: cada camada aberta é uma instância DuckDB, com teto na 2026-12-22-06.
+- [ ] Commit `docs(servidor): emenda da ADR 0011 com as tabelas de dados (2026-12-14-13)`.
 
-### Tarefa 2: camada de dados
+### Tarefa 2: camada
 
-- **Arquivos:** `server/data/layer.ts` (novo) e `server/data/layer.test.ts` (novo).
-- **Consome:** `layerId`, `audienceRoom` e `audienceMember` de `server/audience.ts`.
-- **Produz:** `createDataLayer` (detalhe 2).
-- [ ] **Vermelho:** modo local devolve o bot e `""`; servidor com pessoa devolve `<bot>--member-<chave>` e `"member"`; com sala, `<bot>--room-<sala>` e `"room:<sala>"`; com ninguém, a camada de ninguém e `"member"`; nunca devolve o bot puro no servidor.
-- [ ] Implementar e passar.
-- [ ] Commit `feat(servidor): camada de dados pela audiência da conversa (2026-12-14-13)`.
+**Arquivos:** `server/data/layer.ts` e `layer.test.ts` (novos).
 
-### Tarefa 3: contrato e rotas da aba Dados
+- [ ] **Vermelho:** pessoa, sala, `BOT_MANAGERS_KEY` e ninguém dão a camada e o `scope` da tabela da spec; nunca sai o id puro do bot; o `scope` não contém a chave da pessoa.
+- [ ] Implementar. Commit `feat(servidor): camada de dados pela audiência da conversa (2026-12-14-13)`.
 
-- **Arquivos:** `packages/phone-protocol/src/data-surface.ts`, `server/data/routes.ts`, `server/data/routes.test.ts`, a ligação em `server/index.ts` (só deps), `src/components/data/DataPanel.tsx`, `DataGrid.tsx`, `DataChart.tsx`, `DataCard.tsx`, `src/state/store.tsx` e os testes deles.
-- **Produz:** `DATA_ROUTES.*(botId, threadId, ...)` com `thread=` na query; `DataRouteDeps` com `layer`, `threadOfBot` e `threadVisible`.
-- [ ] **Vermelho em `routes.test.ts`:**
-  - no servidor, sem `thread` é `400`;
-  - com conversa de outro bot ou que a pessoa não vê é `404`;
-  - cada rota (`sheet`, `page`, `run`, `cancel`, `card`, `stats`, `histogram`, `export`, `image`) abre `forBot` e `sheets.for` com a camada da conversa;
-  - no modo local, `thread` é ignorado e a camada é o bot.
-- [ ] Implementar as rotas (detalhe 4) e trocar as chamadas do cliente para passar `bot.threadId`.
-- [ ] Commit `feat(servidor): rotas da aba Dados pela conversa (2026-12-14-13)`.
+**Prova:** a regra da camada, isolada.
 
-### Tarefa 4: folha e atualizações por camada
+### Tarefa 3: folha e entrega
 
-- **Arquivos:** `packages/phone-protocol/src/data-surface.ts` (`DataSheet.scope`, `DataBroadcast.scope`), `server/data/sheet.ts`, `server/data/sheet-delivery.ts` (novo, entrega pelo detalhe 5), a ligação em `server/index.ts`, `src/state/store.tsx` (`dataSheets` por bot e `scope`, `openDataResult` com `threadId`), `src/components/DataResultChip.tsx` e os testes.
-- [ ] **Vermelho:**
-  - folha antiga sem `scope` é lida como `""`;
-  - `GET` devolve `scope`;
-  - a atualização da camada de A não chega à sessão de B;
-  - a de uma sala chega só a quem vê a sala;
-  - a de ninguém não chega a ninguém;
-  - o store guarda duas folhas do mesmo bot com `scope` diferentes;
-  - o atalho do resultado abre o cartão na conversa da mensagem.
-- [ ] Implementar e passar.
-- [ ] Commit `feat(servidor): folha da aba Dados e atualizações por camada (2026-12-14-13)`.
+**Arquivos:** `server/data/sheet.ts`, `server/bot-visibility.ts`, `server/host/sse-replay.ts`, a opção de `broadcast` em `server/index.ts`, `packages/phone-protocol/src/data-surface.ts` (`scope`) e os testes.
 
-### Tarefa 5: turno e páginas
+- [ ] **Vermelho:** duas camadas do mesmo bot não dividem cartões nem contador; a folha traz o id do bot e o `scope`; `seesAudience` para pessoa, sala, quem gerencia bots e ninguém; quem deixou de ler o bot não recebe nem a própria; a repetição do stream aplica a mesma regra; a audiência não aparece no quadro.
+- [ ] Implementar, mantendo verdes os testes de visibilidade das conversas. Commit `feat(servidor): folha de dados por camada e entregue só à audiência (2026-12-14-13)`.
 
-- **Arquivos:** o endpoint interno de dados (`DATA_INTERNAL_MCP_PATH` em `server/index.ts`, com a lógica movida para `server/data/` se crescer), `dataIntegration` e `server/data/instructions.ts`, `server/routes/bot-page-rpc.ts`, o `dropResult` do `DataSheetRegistry`, e os testes.
-- [ ] **Vermelho:**
-  - o endpoint interno abre a camada da conversa da capacidade (`threadId` em `mintInternalCapability`), e não `internalSender.id`;
-  - `dmzbot.data.query` abre a camada de `call.threadId`;
-  - `dropResult` apaga na camada certa.
-- [ ] Implementar e passar.
-- [ ] Commit `feat(servidor): turno e páginas leem a camada da conversa (2026-12-14-13)`.
+**Prova:** o critério 1 no stream e o 7.
 
-### Tarefa 6: export e carga de arquivos
+### Tarefa 4: turno, páginas e prompt
 
-- **Arquivos:** `dataExportRoots` (sai de `server/index.ts` para `server/data/export-roots.ts`), as rotas e o endpoint interno que o usam, e os testes.
-- [ ] **Vermelho:**
-  - no servidor, as raízes são só `workspaceDir(camada)`;
-  - um caminho na `~/Downloads`, no `bot.cwd` ou na pasta comum do bot é recusado;
-  - no modo local, as raízes de hoje continuam.
-- [ ] Implementar e passar.
-- [ ] Commit `fix(servidor): export e carga de dados só na pasta da camada (2026-12-14-13)`.
+**Arquivos:** a rota interna de dados e o `dropResult` em `server/index.ts`, `server/routes/bot-page-rpc.ts`, `server/data-prompt.ts`, `server/data/instructions.ts`, `server/data/tools.ts` (descrições) e os testes, inclusive o golden `server/drivers/agents-catalog-goldens/`, se mudar.
 
-### Tarefa 7: apagar camadas
+- [ ] **Vermelho:** a rota interna abre a camada da conversa da capacidade; `dmzbot.data.query` abre a de `call.threadId`; `dropResult` apaga na camada certa; com dados só na camada de A, a conversa de B sem pedido de dados recebe a linha curta (158 bytes) e a de A, o guia.
+- [ ] Implementar. O guia e as instruções não crescem em bytes. Commit `feat(servidor): turno, páginas e prompt de dados pela conversa (2026-12-14-13)`.
 
-- **Arquivos:** `server/data/layers-cleanup.ts` (novo), `server/host/team-member-left.ts`, a ligação de `group.deleted` e `bot.deleted`, a repetição na subida, e os testes.
-- [ ] **Vermelho:**
-  - a pessoa que sai leva `bots/<bot>--member-<pessoa>` de cada bot;
-  - a sala apagada leva `bots/<bot>--room-<sala>` de cada bot dela;
-  - o bot apagado leva `bots/<bot>--*`;
-  - uma instância aberta é fechada antes;
-  - uma falha é repetida na subida seguinte.
-- [ ] Implementar e passar.
-- [ ] Commit `feat(servidor): camadas de dados saem com a pessoa, a sala e o bot (2026-12-14-13)`.
+**Prova:** o critério 1 no turno e na página, o 4 e o 8.
 
-### Tarefa 8: permissões das rotas da aba Dados (Q139)
+### Tarefa 5: rotas e cliente
 
-- **Arquivos:** `server/identity/route-permissions.ts`, `server/identity/route-gate.test.ts` e `scripts/testing/route-permission-ratchet.test.ts`.
-- [ ] **Vermelho:** uma pessoa sem `bots.manage` chega a `run`, `cancel`, `cards/:id` (PATCH e DELETE), `tables/:table/stats`, `tables/:table/histogram` e `export`.
-- [ ] Declarar as rotas como `base` e passar as catracas.
-- [ ] Commit `feat(identidade): rotas da aba Dados para quem vê a conversa (2026-12-14-13)`.
+**Arquivos:** `packages/phone-protocol/src/data-surface.ts` (`DATA_ROUTES`), `server/data/routes.ts`, a ligação em `server/index.ts`; `src/state/store.tsx`, `src/components/data/DataPanel.tsx`, `DataGrid.tsx`, `DataChart.tsx`, `DataCard.tsx`, `InlineDataChart.tsx`, `src/components/DataResultChip.tsx`, `ChatView.tsx`, `GroupView.tsx`; os testes deles, `server/data/data.e2e.test.ts` e `scripts/verify-data.ts`.
 
-### Tarefa 9: e2e de privacidade
+- [ ] **Vermelho no servidor:** 400 sem conversa; o mesmo 404 para conversa de outro bot, de sala sem o bot e que a pessoa não vê; nenhuma recusa abre banco; cada rota, inclusive a da imagem, usa a camada da conversa.
+- [ ] **Vermelho no cliente:** duas folhas do mesmo bot com `scope` diferente convivem; um quadro de outra camada não muda a aba aberta; trocar de conversa carrega a folha certa; o gráfico na mensagem usa a conversa dela, e uma falha numa conversa não marca a outra; em sala o chip não mostra “Abrir em Dados” e mantém título, SQL e gráfico.
+- [ ] Implementar servidor e cliente no mesmo commit, porque `DATA_ROUTES` é um só. Commit `feat(servidor): aba Dados pela conversa aberta (2026-12-14-13)`.
 
-- **Arquivo:** `server/data/per-layer.e2e.test.ts` (novo), no molde de `server/identity/per-person.e2e.test.ts`.
-- [ ] Cenário com duas pessoas sintéticas (A e B), um bot usado pelas duas e uma sala com A e B:
-  - A carrega uma planilha na conversa privada. B não a vê no `GET` da aba, no turno, na página nem nas atualizações.
-  - Uma tabela carregada na sala aparece para A e B na conversa da sala e não aparece nas conversas privadas.
-  - Ninguém com `bots.manage` ou `server.manage` vê a camada pessoal de outra pessoa.
+**Prova:** os critérios 1 e 3 na aba.
+
+### Tarefa 6: permissões das rotas
+
+**Arquivos:** `server/identity/route-permissions.ts`, `server/identity/route-gate.test.ts` e a catraca `scripts/testing/route-permission-ratchet.test.ts`.
+
+- [ ] **Vermelho:** sem permissão administrativa, `run`, `cancel`, `cards/:id` (PATCH e DELETE), `stats`, `histogram` e `export` funcionam na própria conversa e dão 404 na de outra pessoa.
+- [ ] Declarar como `base`. Só depois da Tarefa 5, que põe a conferência da conversa. Commit `feat(identidade): aba Dados para quem vê a conversa (2026-12-14-13)`.
+
+**Prova:** o critério 5.
+
+### Tarefa 7: pastas de carga e de export
+
+**Arquivos:** `server/data/folders.ts` e teste (novos), `server/data/files.ts` ou a ligação dele, `dataExportRoots` sai de `server/index.ts`.
+
+- [ ] **Vermelho:** carregam o arquivo da pasta da conversa e o anexo dela; não carregam o anexo de outra conversa, a pasta comum do bot nem `bots/<outra camada>/`; o export cai na pasta da conversa, ou na da camada quando a de trabalho é configurada; caminho em Downloads, na pasta configurada ou na comum é recusado.
+- [ ] Implementar. Commit `feat(servidor): carga e export de dados nas pastas da conversa (2026-12-14-13)`.
+
+**Prova:** o critério 6.
+
+### Tarefa 8: e2e de privacidade e medição
+
+**Arquivo:** `server/data/per-layer.e2e.test.ts` (novo), sobre `server/testing/identity-server.ts`, a partir da prova de 22/12.
+
+- [ ] Pessoas A e B, dono, alguém com `bots.manage`, um bot e uma sala: os critérios 1 a 7 pelo servidor real, com stream ao vivo e repetido. Conferir que o teste falha na `main` anterior.
+- [ ] Medir no motor real a abertura e a reabertura de uma camada, pequena e com 1 milhão de linhas, antes e depois; anotar no ledger. Uma reabertura acima de 500 ms volta ao orquestrador.
 - [ ] Commit `test(servidor): privacidade das tabelas de dados por camada (2026-12-14-13)`.
 
-### Tarefa 10: conferência na tela
+### Tarefa 9: tela e documentos
 
-- [ ] Pela skill `verify-dmz`, a fixture isolada em modo servidor com duas pessoas sintéticas: refazer o cenário da Tarefa 9 pela interface.
-- [ ] Fotos da aba Dados em Marinho e Marfim, larga (1440 px) e estreita (390 px), em `docs/pr-screenshots/2026-12-14-13-dados-por-camada/`.
-- [ ] O que foi visto e o que não pôde ser visto vai ao ledger.
-- [ ] Commit `docs(interface): conferência da aba Dados por camada (2026-12-14-13)`.
+- [ ] Pela skill `verify-dmz`, com `scripts/verify-data.ts` e a fixture com duas pessoas: a aba nas duas conversas e o resultado em sala sem o botão, em Marinho e Marfim, 1440 e 390 px. Fotos em `docs/pr-screenshots/2026-12-14-13-dados-por-camada/`. O que não pôde ser visto vai ao ledger.
+- [ ] Charter de Servidor e conversas: sai o risco das tabelas comuns; entram as camadas de dados nos dados por pessoa e os riscos de memória (2026-12-22-06) e de pastas que sobram (2026-12-22-08). A linha 4.2.1 do `asvs-l2.md` deixa de citar as tabelas. Roteiros em `docs/verification/identity.md` e `data.md`.
+- [ ] Commit `docs(servidor): charter e roteiros das tabelas por camada (2026-12-14-13)`.
 
-### Tarefa 11: documentos
+### Tarefa 10: fechamento
 
-- [ ] **Charter de Servidor e conversas:**
-  - tirar o risco aberto da 2026-12-14-13;
-  - acrescentar as camadas de dados à lista do que é por pessoa;
-  - registrar o risco de memória com muitas camadas abertas (teto na 2026-12-14-02).
-- [ ] **`docs/verification/identity.md`:** o roteiro da aba Dados por pessoa.
-- [ ] Commit `docs(servidor): charter e roteiro das tabelas de dados por camada (2026-12-14-13)`.
-
-### Tarefa 12: fechamento (orquestrador e executor)
-
-- [ ] **Revisão** do diff inteiro da branch contra a spec, pelo orquestrador.
-- [ ] **Ledger e relatório:** `ledger.md` com as revisões por tarefa e `report.md` no formato de `docs/contexts/_templates/report.md`.
-- [ ] **Registro:** a linha da 14-13 `entregue`, com o link do PR, a spec, o plano e o relatório.
-- [ ] **Branch atualizada:** `git merge main` (a `main` local) e `git merge origin/main`. Depois, o gate local: `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check` e os testes focados de todas as tarefas.
-- [ ] **GitHub:** push da branch, PR em rascunho com `--repo XxxPhEnOmxxX/DmzBot`, auto-fix ligado, label `full-ci` e marcar pronto uma vez. Se o job `static` pedir `verify Windows locally`, rodar no Windows as checagens de [`pull-requests.md`](../../../changes/pull-requests.md) antes de marcar pronto.
-- [ ] **CI e merge:** CI vermelho, conflito ou revisão são corrigidos com teste até ficar verde. Com todos os requisitos da ADR 0006, `gh pr merge <n> --merge --repo XxxPhEnOmxxX/DmzBot`.
+- [ ] Revisão do diff inteiro contra a spec; `ledger.md` e `report.md`; registro `entregue`, com o PR.
+- [ ] `main` atual na branch e gate local: `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check` e os testes focados de todas as tarefas.
+- [ ] PR com `--repo XxxPhEnOmxxX/DmzBot`, `full-ci` e merge conforme o `AGENTS.md` e [`pull-requests.md`](../../../changes/pull-requests.md).
 
 ## Efeitos e segurança
 
-- **Migrações:** nenhuma. `sheet.json` ganha `scope`, lido como `""` quando falta.
-- **Dados:** pastas novas `bots/<bot>--member-*` e `bots/<bot>--room-*` no modo servidor. O banco antigo do bot não é lido nem apagado. Os testes usam diretórios temporários e recusam o diretório real (`server/data-dir.ts`).
-- **Serviços, dependências e plugins:** nenhum.
-- **Subagentes:** nenhum.
-- **Git:** só o liberado pelo `AGENTS.md` com o plano aprovado (commits locais, push da branch, PR, `full-ci`, pronto uma vez e merge pela ADR 0006).
+- **Dados:** pastas novas `bots/<bot>--member-*` e `bots/<bot>--room-*`. O banco comum antigo não é lido nem apagado. Nenhuma migração e nenhuma exclusão.
+- **Custo:** 752 bytes a menos por turno, cerca de 190 tokens, nas conversas sem dados de bots que já têm dados em outra camada. Latência de abertura por camada, medida na Tarefa 8.
+- **Serviços, dependências, plugins e subagentes:** nenhum.
+- **Git:** só o que o `AGENTS.md` libera com o plano aprovado.
 
 ## Verificação e entrega
 
-- **Testes focados:** `server/data/` (`layer`, `routes`, `sheet`, `sheet-delivery`, `export-roots`, `layers-cleanup`, `per-layer.e2e`), `server/routes/bot-page-rpc`, `server/host/team-member-left`, `server/identity/route-gate`, as catracas de rotas e de tamanho, `src/components/data/` e `src/state/store`.
-- **Gate:** `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check`. O CI completo roda com `full-ci`.
-- **Na tela:** a Tarefa 10.
-- **Saída:** o teste funcional do usuário no ambiente funcional, que marca a mudança como `verificada`.
+- **Testes focados:** os citados em cada tarefa, mais `server/data/`, `server/bot-visibility*.test.ts`, `server/data-prompt.test.ts`, `server/routes/bot-page-rpc.test.ts`, `src/components/data/`, `src/components/DataResultChip*.test.ts` e `src/state/data-sheets.test.ts`.
+- **Tamanho estimado:** 25 a 30 arquivos, com os testes, num PR.
+- **Saída:** o teste do usuário no ambiente funcional, que marca a mudança como `verificada`.
