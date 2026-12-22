@@ -22,6 +22,7 @@ import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { makeFakeDriver } from "../testing/fake-driver.ts";
 import { ownerTestSession, testSession } from "../testing/session.ts";
 import { appUpdateLock } from "../cli-updates.ts";
+import { lightModelRefusals } from "../host/light-model-refusals.ts";
 import { createInstanceRoutes, type InstanceRouteDeps } from "./instances.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -513,6 +514,64 @@ describe("a server's reply wait", () => {
         ],
       },
     });
+  });
+});
+
+describe("an instance's light model", () => {
+  it("saves a model from the instance's catalog, clears it with null, refuses others and a member without providers.manage", async () => {
+    const persisted: Array<Record<string, { driver: string; lightModel?: string }>> = [];
+    const cfg = { instances: { a: { driver: "fake" } } };
+    const deps = {
+      cfg: cfg as unknown as AppConfig,
+      persistProviderInstance: async (_id: string, instances: typeof persisted[number]) => {
+        persisted.push(structuredClone(instances));
+        (cfg as { instances: unknown }).instances = instances;
+      },
+    };
+    const { call, base } = await serve(deps);
+    const saved = await call("PATCH", "/api/instances/a", { lightModel: "fake-1" });
+    expect(persisted.at(-1)!.a).toEqual({ driver: "fake", lightModel: "fake-1" });
+    expect(saved.instances.find((row: { instanceId: string }) => row.instanceId === "a")).toMatchObject({ lightModel: "fake-1" });
+    const status = async (url: string, body: unknown) => (await fetch(`${url}/api/instances/a`, {
+      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    })).status;
+    expect(await status(base, { lightModel: "not-in-catalog" })).toBe(400);
+    expect(await status(base, { lightModel: "" })).toBe(400);
+    const member = await serve(deps, testSession());
+    expect(await status(member.base, { lightModel: "fake-1" })).toBe(403);
+    await call("PATCH", "/api/instances/a", { lightModel: null });
+    expect(persisted.at(-1)!.a).toEqual({ driver: "fake" });
+    expect(persisted).toHaveLength(2);
+  });
+
+  it("says when the instance refused its light model, until the light model is saved again", async () => {
+    const cfg = { instances: { a: { driver: "fake", lightModel: "fake-1" } } };
+    const { call } = await serve({
+      cfg: cfg as unknown as AppConfig,
+      persistProviderInstance: async (_id: string, instances: unknown) => { (cfg as { instances: unknown }).instances = instances; },
+    });
+    lightModelRefusals().remember("a", "fake-1");
+    const row = async () => (await call("GET", "/api/instances")).instances.find((one: { instanceId: string }) => one.instanceId === "a");
+    expect(await row()).toMatchObject({ lightModel: "fake-1", lightModelRefused: true });
+    await call("PATCH", "/api/instances/a", { lightModel: "fake-1" });
+    expect(lightModelRefusals().refused("a")).toBe(false);
+    expect(await row()).not.toHaveProperty("lightModelRefused");
+  });
+
+  it("closes the live consult conversations of the bots on the instance when its light model changes", async () => {
+    const cfg = { instances: { a: { driver: "fake" } } };
+    const consult = { threadId: "t-consult", openedBy: { botId: "writer", name: "Redatora", kind: "consult" } };
+    const closed: Array<[string, string, unknown]> = [];
+    const bots = [{ id: "counter", modelSelection: { instanceId: "a", model: "fake-1" } }, { id: "elsewhere", modelSelection: { instanceId: "b", model: "m" } }];
+    const { call } = await serve({
+      cfg: cfg as unknown as AppConfig,
+      store: { bots, tasks: () => [consult], setTaskClosedBy: (botId: string, threadId: string, by: unknown) => { closed.push([botId, threadId, by]); return null; } } as never,
+      persistProviderInstance: async (_id: string, instances: unknown) => { (cfg as { instances: unknown }).instances = instances; },
+    });
+    await call("PATCH", "/api/instances/a", { hidden: false });
+    expect(closed).toEqual([]);
+    await call("PATCH", "/api/instances/a", { lightModel: "fake-1" });
+    expect(closed).toEqual([["counter", "t-consult", expect.objectContaining({ botId: "writer", name: "Redatora" })]]);
   });
 });
 

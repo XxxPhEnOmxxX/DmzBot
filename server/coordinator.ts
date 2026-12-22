@@ -18,6 +18,8 @@ export type CoordinateBotsCall = {
   thread: string;
   reply: "resume" | "none";
   consult: boolean;
+  /** consult and reply none: "light" (the default) may run on the recipient's light model (ADR 0018); "default" never does. */
+  modelTier?: "light" | "default";
   inMyFolder?: boolean;
   doneWhen?: string;
   title?: string;

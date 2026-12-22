@@ -70,6 +70,13 @@
           "consult": {
             "type": "boolean"
           },
+          "model_tier": {
+            "type": "string",
+            "enum": [
+              "light",
+              "default"
+            ]
+          },
           "done_when": {
             "type": "string"
           },

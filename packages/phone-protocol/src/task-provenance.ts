@@ -5,8 +5,9 @@ export interface TaskOpenedBy {
   delegationId?: string;
   /** What kind of conversation the opener made this: "pair" is the one
    * durable conversation between two bots; "work" closes itself once its
-   * result has been reported. */
-  kind?: "pair" | "work";
+   * result has been reported; "consult" is the one conversation, on the instance's light model, that takes a sender's
+   * consults and notices from one audience (ADR 0018). */
+  kind?: "pair" | "work" | "consult";
   /** coordinate_bots opened it with thread "new" for one hand-off: it closes, and leaves the sidebar, once its result is
    * back (server/host/finished-work.ts). start_thread never sets it. */
   oneShot?: true;

@@ -3315,3 +3315,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   | 300.000 (100x) | 128 / 130 ms | 11,5 / 10,2 s | 154 / 179 ms |
 
 - **Desvios aceitos pelo orquestrador em 21/12, dentro do mesmo objetivo e critério:** no lugar dos passos 2 e 3, a leitura do mês interpreta só as linhas acrescentadas ao arquivo. (1) A mudança fica em `server/usage-ledger.ts`, e `server/routes/bot-usage.ts` não muda. (2) A leitura é compartilhada, então a página de Uso também ganha, com as mesmas linhas. (3) O teste que exigia uma releitura inteira depois de um registro do próprio servidor passa a exigir nenhuma. (4) Um arquivo editado no lugar e também aumentado, com o mesmo inode, só é percebido se a edição alcança o último 1 KB já lido; nada no código reescreve esses arquivos. Se o arquivo encolheu, foi substituído, teve o horário recuado ou não confere nesse trecho, a leitura recomeça do zero.
+
+<a id="plano-da-21-14"></a>
+
+## 2026-12-21 — 2026-12-21-14: spec, plano e ADR 0018 do modelo leve entre bots (Q442–Q446)
+
+- **Citação:** "Todas recomendações", em 21/12, às Q442 a Q446.
+- **Q442:** ajusta a Q417: uma conversa de consulta por destinatário, remetente e audiência de origem, não só por par de bots.
+- **Q443:** o aviso (`reply: none`) com `thread: "standing"` vai para a conversa de consulta leve; a resposta a quem pediu, um id de conversa e `thread: "new"` seguem como hoje.
+- **Q444:** a conversa separada só existe quando a rota leve vale; desligada, ou com `model_tier: "default"`, tudo segue como hoje.
+- **Q445:** a conversa fica com o modelo com que nasceu; uma mudança de escolha a fecha; recusa ou limite `model` rodam o turno de novo no modelo do bot, uma vez, com aviso, e a fecham; recusa guardada por instância até salvar de novo, limite pelo relógio de limites.
+- **Q446:** exceção à Q405: Haiku 5.5 como modelo leve só em `chefe-consulta-leve` e `chefe-aviso-leve`, com autorização a cada rodada.
+- **Fatos do código (`011c5dec20`):** o modelo reserva da ADR 0017 §6 ainda não existe (2026-12-14-27 aberta), e o modelo leve não depende dele; `server/store.ts` está no teto da catraca de tamanho (2.246), e a lógica nova vai para módulos de `server/host/`; o `kind: "pair"` de `TaskOpenedBy` não é reaproveitado, porque o reparo de duplicadas (`server/store.ts:595-615`) junta por remetente sem audiência; nasce `kind: "consult"`.
+- **Ordem:** antes da 2026-12-21-12 e da 2026-12-16-03 (Q396); em paralelo com a 2026-12-21-13 e a 2026-12-21-17; o caso de qualidade (T10) depois do merge da 2026-12-21-15.
+- **Documentos:** [spec](../contexts/provedores-e-ferramentas/specs/2026-12-21-modelo-leve-entre-bots.md) · [plano](../contexts/provedores-e-ferramentas/plans/2026-12-21-modelo-leve-entre-bots.md) · [ADR 0018](../architecture/decisions/0018-modelo-leve-por-instancia.md) (proposta).
+- **Q447 e Q448:** "Todas recomendações", em 21/12. **Q447:** plano aprovado e ADR 0018 aceita pelo usuário; o arquivo da ADR passa a `accepted` na entrega, junto com os charters (T11). **Q448:** esta mudança entrega o servidor, os casos de qualidade e os documentos (T1–T7, T10 e T11) num PR; as telas (T8 e T9) saem para a 2026-12-21-22, construída só se a medida mostrar que a qualidade se mantém; até lá a função se liga só pela API e segue desligada em todo padrão.

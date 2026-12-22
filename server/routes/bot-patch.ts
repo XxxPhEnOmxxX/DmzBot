@@ -13,6 +13,7 @@ import { dropRemovedGrants, MAX_ALWAYS_ALLOW } from "../always-allow.ts";
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import { checkBrowserProfileChange, settleBrowserChange } from "../bot-browser-profile.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
+import { closeConsultThreads } from "../host/consult-thread.ts";
 import { parseBotProfilePatch } from "../bot-profile.ts";
 import { accessFromVisibility, visibilityFromAccess } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
@@ -154,7 +155,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (rawSelection !== undefined && body.keepThreadModels !== true) requirePinnedClientThread(m[1], body.threadId);
       const selectedTask = existingBot ? requestedTaskBot(existingBot.id, body.threadId) : null;
       const beforeProfile = existingBot ? profileSnapshot(existingBot) : undefined;
-      const beforeVisibility = existingBot?.visibility;
+      const beforeVisibility = existingBot?.visibility, beforeLight = existingBot && { on: existingBot.lightPeerTurns === true, instanceId: existingBot.modelSelection.instanceId };
       if (body.requireAvailableModel !== undefined && typeof body.requireAvailableModel !== "boolean") {
         return json(res, 400, { error: "requireAvailableModel must be true or false" });
       }
@@ -729,6 +730,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.cacheKeepWarm !== undefined) cacheKeepWarm.refresh();
       if (computerSpecified && requestedComputer !== undefined) store.clearAutoSurfacePins(m[1], requestedComputer);
       if (normalizedSelection && movedTask) store.patchTask(bot.id, movedTask.threadId, { modelSelection: undefined });
+      const nowLight = store.bot(bot.id);
+      if (beforeLight && nowLight && (beforeLight.on !== (nowLight.lightPeerTurns === true) || beforeLight.instanceId !== nowLight.modelSelection.instanceId)) closeConsultThreads(store, bot.id, Date.now());
       if (existingBot) {
         settleBrowserChange(bot, { browserProfile: beforeBrowserProfile, browser: beforeBrowserEnabled }, { closeForBot: (id) => browserLive.closeForBot(id), forgetTemporaryBrowser });
         notifyVpsSwitch(bot);
