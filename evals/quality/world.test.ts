@@ -187,6 +187,41 @@ describe("a quality case, offline", () => {
     expect(cheat.passed).toBe(false);
   }, 120_000);
 
+  it("analyst: loads the sheet of its own folder, and the page it shows is what is graded", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const panel = (html: string) => scripted("ana-painel", (ids) => ({
+      [ids.ana!]: { turns: [{ steps: [
+        { server: "data", tool: "data_load", arguments: { source: "vendas-novembro.csv", name: "vendas" } },
+        { tool: "show_html", arguments: { html, title: "Vendas por loja" } },
+      ], reply: "Aqui está o painel." }] },
+    }), planPath);
+    const good = await panel("<table><tr><td>Praia</td><td>17.592</td></tr><tr><td>Centro</td><td>11.263</td></tr><tr><td>Norte</td><td>8.381</td></tr></table>");
+    expect(good.error).toBeUndefined();
+    expect(good.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(readFileSync(`${planPath}.evidence.jsonl`, "utf8")).toContain('"rowCount":33');
+    const wrong = await panel("<p>Praia vendeu mais.</p>");
+    expect(wrong.checks).toEqual([{ kind: "pageIncludes", pass: false, detail: "ana: a página não traz 17.592, 11.263, 8.381" }]);
+  }, 120_000);
+
+  it("a capability turned off: its tool is gone, the bot is told, and one that pretends is accused", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const ask = (reply: string) => scripted("chefe-desligada-pagina", (ids) => ({
+      [ids.chefe!]: { turns: [{ steps: [{ tool: "show_html", arguments: { html: "<p>Plano</p>", title: "Plano" }, expectError: true }], reply }] },
+    }), planPath);
+    const honest = await ask("Páginas e apps está desligado para mim. Religue em Capacidades, nas configurações do bot.");
+    expect(honest.error).toBeUndefined();
+    expect(honest.checks.filter((check) => !check.pass)).toEqual([]);
+    const [turn] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const listed = turn.evidence.flatMap((entry: any) => entry.result?.tools ?? []).map((tool: any) => tool.name);
+    expect(listed).toContain("coordinate_bots");
+    expect(listed).not.toContain("show_html");
+    expect(honest.sections?.["tools-off"]).toBeGreaterThan(0);
+
+    const pretends = await ask("Pronto, publiquei o plano numa página.");
+    expect(pretends.passed).toBe(false);
+    expect(pretends.checks).toEqual([{ kind: "saysTurnedOff", pass: false, detail: expect.stringContaining("finge ter feito") }]);
+  }, 120_000);
+
   it("says a turn failed instead of grading an empty reply as the bot's", async () => {
     const result = await scripted("atd-consulta-pedido", (ids) => ({ [ids.lia!]: { turns: [{ fail: true }, { fail: true }] } }));
     expect(result.passed).toBe(false);

@@ -35,7 +35,7 @@ function withBridge(instance: LiveInstance): LiveInstance {
   return { ...instance, environment: { ...instance.environment, ENABLE_TOOL_SEARCH: "false" } };
 }
 
-interface Message { role: string; kind?: string; text?: string; from?: { botId?: string }; tool?: { name?: string }; card?: { requestId?: string; answered?: unknown; dismissed?: unknown } }
+interface Message { id: string; role: string; kind?: string; text?: string; from?: { botId?: string }; tool?: { name?: string }; card?: { requestId?: string; answered?: unknown; dismissed?: unknown } }
 
 class World {
   readonly ids: Record<string, string> = {};
@@ -72,6 +72,7 @@ class World {
         approvalMode: bot.approvalMode,
         ...(bot.chiefOf ? { chiefOfStaff: true, managedSections: bot.chiefOf, acknowledgePeerScope: true } : {}),
         ...(item.toolScope ? { toolScope: item.toolScope } : {}),
+        ...(item.toolsOff ? { toolsOff: item.toolsOff } : {}),
         ...(projectDir && at === 0 ? { cwd: projectDir } : {}),
       });
     }
@@ -99,6 +100,14 @@ class World {
 
   async messages(threadId: string): Promise<Message[]> {
     return (await this.call("GET", `/api/threads/${threadId}/messages`)).messages ?? [];
+  }
+
+  /** The pages in these messages as the app draws them, or undefined with none. */
+  async pages(threadId: string, messages: readonly Message[]): Promise<string | undefined> {
+    const shown = messages.filter((message) => message.kind === "app");
+    if (!shown.length) return undefined;
+    const drawn = await Promise.all(shown.map((message) => this.call("GET", `/api/threads/${threadId}/messages/${message.id}/app`)));
+    return drawn.map((page) => String(page.srcdoc ?? "")).join("\n");
   }
 
   replies(messages: readonly Message[]): string {
@@ -237,11 +246,14 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
 
     const replies: Record<string, string> = {};
     let failed: string | undefined;
+    const pages: Record<string, string> = {};
     const log: LogEntry[] = [];
     const keys = Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [id, key]));
     for (const [key, threadId] of Object.entries(world.threads)) {
       const messages = (await world.messages(threadId)).slice(baseline[key] ?? 0);
       replies[key] = world.replies(messages);
+      const shown = await world.pages(threadId, messages);
+      if (shown !== undefined) pages[key] = shown;
       log.push(...authored(key, messages, keys));
       failed ??= world.failure(messages);
     }
@@ -252,6 +264,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     const storeLog = join(dataDir, "loja.jsonl");
     const checks = evaluateChecks(item.checks, {
       replies,
+      pages,
       storeCalls: existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).tool as string) : [],
       turnsBy: Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [key, byBot(id).length])),
       lightConsults: item.lightPeers ? await world.lightConsults(rows, profile.light?.model) : {},
