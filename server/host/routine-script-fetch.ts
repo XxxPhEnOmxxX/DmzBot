@@ -11,6 +11,7 @@ import { isIP, type LookupFunction } from "node:net";
 
 import { isPublicDomainAddress } from "../custom-domain.ts";
 import type { ScriptTools } from "../routine-script.ts";
+import { CROSS_ORIGIN_HEADERS } from "../safe-fetch.ts";
 
 const MAX_REDIRECTS = 5;
 export const FETCH_BYTES = 1024 * 1024;
@@ -69,8 +70,8 @@ async function bodyOf(response: IncomingMessage, maxBytes: number): Promise<stri
 const headersOf = (response: IncomingMessage): Record<string, string> =>
   Object.fromEntries(Object.entries(response.headers).flatMap(([name, value]) => (value === undefined ? [] : [[name, Array.isArray(value) ? value.join(", ") : value]])));
 
-const withoutHeaders = (headers: Record<string, string>, names: readonly string[]): Record<string, string> =>
-  Object.fromEntries(Object.entries(headers).filter(([name]) => !names.includes(name.toLowerCase())));
+const headersWhere = (headers: Record<string, string>, keep: (name: string) => boolean): Record<string, string> =>
+  Object.fromEntries(Object.entries(headers).filter(([name]) => keep(name.toLowerCase())));
 
 /** A fetch that reaches public http and https addresses only, following up to five redirects, each one checked. */
 export async function publicFetch(input: FetchInput, options: PublicFetchOptions = {}): Promise<FetchAnswer> {
@@ -87,12 +88,12 @@ export async function publicFetch(input: FetchInput, options: PublicFetchOptions
       response.resume();
       if (hop >= MAX_REDIRECTS) throw new Error(`fetch followed ${MAX_REDIRECTS} redirects and stopped.`);
       const next = new URL(location, url);
-      // As a browser does: credentials never follow a redirect to another site.
-      if (next.origin !== url.origin) headers = withoutHeaders(headers, ["authorization", "cookie", "proxy-authorization"]);
+      // Security invariant: a redirect to another site takes only the headers safeFetch lets go along.
+      if (next.origin !== url.origin) headers = headersWhere(headers, (name) => CROSS_ORIGIN_HEADERS.has(name));
       if (status === 303 || ((status === 301 || status === 302) && method === "POST")) {
         method = "GET";
         body = undefined;
-        headers = withoutHeaders(headers, ["content-type", "content-length"]);
+        headers = headersWhere(headers, (name) => name !== "content-type" && name !== "content-length");
       }
       url = next;
       continue;
