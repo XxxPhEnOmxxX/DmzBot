@@ -18,5 +18,6 @@
     "make this repeatable",
     "save this as a script"
   ],
-  "requiredCapabilities": []
+  "requiredCapabilities": [],
+  "needs": ["skill-authoring"]
 }
