@@ -10,7 +10,7 @@ import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
 import { filterDepartmentMeta, type DepartmentMetaSnapshot } from "../shared/departments.ts";
 import type { BotVisibility } from "../shared/wire.ts";
-import { audienceIncludes, BOT_MANAGERS_KEY, memberAudience, type Audience } from "./audience.ts";
+import { audienceIncludes, audienceSubject, BOT_MANAGERS_KEY, memberAudience, type Audience } from "./audience.ts";
 import { mainThread } from "./main-thread.ts";
 
 export type { BotVisibility };
@@ -272,7 +272,22 @@ export class VisibleSet {
     if (this.viewer.kind === "all" || this.viewer.manages) return "edit";
     const bot = this.audiences ? this.bots.get(id) : undefined;
     if (!bot) return "chat";
-    return higherLevel(memberLevel(bot, this.viewer), this.department?.level(bot, this.viewer.email) ?? "none");
+    return this.sharedLevel(bot, this.viewer);
+  }
+
+  /** What the bot's own sharing and its department give the person, whatever they manage. */
+  private sharedLevel(bot: VisibilityBot, who: { person?: string; email?: string }): BotAccessLevel {
+    return higherLevel(memberLevel(bot, who), this.department?.level(bot, who.email) ?? "none");
+  }
+
+  /** Security invariant: a subject's conversation is read by who uses the bot it was given to: seeing the bot, or
+   * managing bots, is not enough, since it carries an outsider's data (ADR 0020, item 7). */
+  private usesSubject(threadId: string): boolean {
+    const id = this.ownerOf(threadId)?.bot, bot = id === undefined ? undefined : this.bots.get(id);
+    if (!bot || !this.reads(bot.id)) return false;
+    const { email } = this.viewer, person = this.viewer.kind === "member" ? this.viewer.person : undefined;
+    const level = this.sharedLevel(bot, { ...(person ? { person } : {}), ...(email ? { email } : {}) });
+    return level === "chat" || level === "edit";
   }
 
   /** The bot's department has people who see it: its shared chats are read by them. */
@@ -369,12 +384,12 @@ export class VisibleSet {
     const audience = this.audiences?.of(threadId);
     if (audience === undefined) return true;
     const person = this.audiences!.person;
-    return this.includedIn(audience, ofBot) || (audience !== LOST_PERSON && person !== null && this.audiences!.readers?.(threadId)?.includes(person) === true);
+    return this.includedIn(audience, ofBot) || (audience !== LOST_PERSON && audienceSubject(audience) === null && person !== null && this.audiences!.readers?.(threadId)?.includes(person) === true);
   }
 
   private includedIn(audience: Audience, ofBot: boolean): boolean {
     if (audience === LOST_PERSON) return ofBot && this.viewer.kind === "member" && this.viewer.manages === true;
-    return audienceIncludes(audience, { admin: this.viewer.kind === "all", person: this.audiences?.person ?? null, seesRoom: (groupId) => this.group(groupId) });
+    return audienceIncludes(audience, { admin: this.viewer.kind === "all", person: this.audiences?.person ?? null, seesRoom: (groupId) => this.group(groupId), usesSubject: (id) => this.usesSubject(id) });
   }
 
   /** Whether something of a bot kept for one audience, and tied to no one conversation, is the viewer's to see. */

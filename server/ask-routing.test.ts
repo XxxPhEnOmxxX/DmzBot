@@ -12,7 +12,7 @@ const bots: Record<string, { createdBy?: string; reportsTo?: string; defaultBot?
   stray: {},
 };
 const audiences: Record<string, Audience> = {
-  "fox-main": "team", "fox-olive": memberAudience(OLIVE), "lead-main": "team", "stray-main": "team", "room-1": roomAudience("r1"),
+  "fox-main": "team", "fox-olive": memberAudience(OLIVE), "lead-main": "team", "stray-main": "team", "room-1": roomAudience("r1"), "fox-subject": "subject:fox-subject",
 };
 
 function routing(gone: string[] = []) {
@@ -45,6 +45,13 @@ describe("whose a bot's ask is", () => {
     expect(route.askedPerson("fox", "fox-olive")).toBe(OLIVE);
     expect([ada, bob, olive].map((viewer) => route.asks(viewer, "fox", "fox-olive"))).toEqual([false, false, true]);
   });
+
+  it("in a subject's conversation: nobody's until the channel names its author, never the bot's owner's or an Admin's", () => {
+    const route = routing(), question = { kind: "question", botId: "fox", threadId: "fox-subject" };
+    expect([ada, bob, olive].map((viewer) => route.asks(viewer, "fox", "fox-subject"))).toEqual([false, false, false]);
+    expect([ada, bob, olive].map((viewer) => route.notificationReaches(viewer, question))).toEqual([false, false, false]);
+  });
+  it.todo("in a subject's conversation: the channel's author's (F5 of the entry channel)");
 
   it("notifies only the asked person of an ask, and everyone who sees it of anything else", () => {
     const route = routing();

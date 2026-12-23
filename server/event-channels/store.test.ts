@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { FlowDocument, FlowNode } from "../../shared/event-channel.ts";
 import { decide } from "./engine.ts";
 import { CHANNELS_KEY_FILE } from "./seal.ts";
-import { CHANNELS_DB_FILE, type EventChannels, type NewRevision, openEventChannels } from "./store.ts";
+import { CHANNELS_DB_FILE, type EventChannels, type NewRevision, openEventChannels, SAMPLE_KEEP_MS } from "./store.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
@@ -317,6 +317,91 @@ describe("a backlog", () => {
   });
 });
 
+describe("a channel that only watches", () => {
+  it("decides, remembers and logs, and wakes nobody", () => {
+    const { box, send, run } = world();
+    box.store.setState(box.id, "watching");
+    expect(send(order()).results).toEqual([{ effect: "would-wake", why: null }]);
+    expect(box.store.trail(box.id)).toMatchObject([{ effect: "would-wake", slot: "north-team" }]);
+    expect([box.store.nextDue(), run(), box.store.missed(box.id)]).toEqual([null, [], []]);
+    expect(send(order({ assigneeId: "9" })).results).toEqual([{ effect: "state", why: null }]);
+    box.store.setState(box.id, "on");
+    expect(send(note("oi")).results).toEqual([{ effect: "ignored", why: "silenced" }]);
+  });
+
+  it("keeps no batch of when it was on, and marks what that leaves unsaid", () => {
+    const { box, send } = world();
+    send(order());
+    box.store.setState(box.id, "watching");
+    expect(box.store.nextDue()).toBeNull();
+    expect(box.store.missed(box.id)).toMatchObject([{ count: 1 }]);
+  });
+
+  it("is paused too when the key is gone", () => {
+    const one = world();
+    one.box.store.setState(one.box.id, "watching");
+    one.box.store.close();
+    rmSync(join(one.dir, CHANNELS_KEY_FILE));
+    one.box.store = openEventChannels(one.dir);
+    open.push(one.box.store);
+    expect(one.box.store.get(one.box.id)).toMatchObject({ state: "paused", pausedReason: "key-lost" });
+  });
+
+  it("needs a secret, as one that is on", () => {
+    const { box, revision } = world(), draft = box.store.create(revision()).id;
+    expect(() => box.store.setState(draft, "watching")).toThrow(expect.objectContaining({ status: 409 }));
+  });
+});
+
+describe("the samples of a channel not turned on yet", () => {
+  const draftOf = () => {
+    const one = world(), { id } = one.box.store.create(one.revision());
+    one.box.store.newSecret(id, "secret");
+    one.box.id = id;
+    return { ...one, collect: (body: unknown) => one.box.store.collect(id, { body, header: () => undefined }), samples: () => one.box.store.samples(id) };
+  };
+
+  it("are its first fifty events as names and types, by the types of the flow, across a restart", () => {
+    const one = draftOf();
+    for (let at = 0; at < 60; at++) one.collect(at % 2 ? note("palavra-sintetica-91") : order());
+    one.restart();
+    expect(one.samples().map(({ type, sample }) => [type, sample.events])).toEqual([["NoteAdded", 25], ["OrderChanged", 25]]);
+    expect(one.samples()[0]!.sample.fields).toContainEqual({ path: "note.text", types: ["text"], present: 25, of: 25 });
+    expect(one.bytes()).not.toContain("palavra-sintetica-91");
+    expect([one.box.store.trail(one.box.id), one.box.store.nextDue()]).toEqual([[], null]);
+  });
+
+  it("keep an unknown type without its name anywhere, and start again when forgotten", () => {
+    const one = draftOf();
+    one.collect({ ...order(), event: "tipo-secreto" });
+    expect(one.samples()).toMatchObject([{ type: null, sample: { events: 1 } }]);
+    expect(JSON.stringify(one.samples())).not.toContain("tipo-secreto");
+    expect(one.bytes()).not.toContain("tipo-secreto");
+    one.box.store.forgetSamples(one.box.id);
+    expect(one.samples()).toEqual([]);
+  });
+
+  it.each(["on", "watching"] as const)("go when it is turned to %s, which collects no more", (state) => {
+    const one = draftOf();
+    one.collect(order());
+    one.box.store.setState(one.box.id, state);
+    expect(one.samples()).toEqual([]);
+    expect(() => one.collect(order())).toThrow(expect.objectContaining({ status: 409 }));
+  });
+
+  it("last a day", () => {
+    const one = draftOf(), rows = () => { const raw = new DatabaseSync(join(one.dir, CHANNELS_DB_FILE), { readOnly: true }); try { return raw.prepare("SELECT count(*) AS n FROM samples").get(); } finally { raw.close(); } };
+    one.collect(order());
+    one.clock.now += SAMPLE_KEEP_MS - 1;
+    one.collect(order());
+    expect(one.samples()).toMatchObject([{ sample: { events: 2 } }]);
+    one.clock.now += 1;
+    expect(one.samples()).toEqual([]);
+    one.box.store.sweep();
+    expect(rows()).toEqual({ n: 0 });
+  });
+});
+
 describe("the limits", () => {
   const many = (one: ReturnType<typeof world>, count: number, from = 0) => { for (let at = from; at < from + count; at++) one.send(order({ id: 100 + at })); };
 
@@ -497,7 +582,7 @@ describe("deleting", () => {
     expect(box.store.get(box.id)).toBeNull();
     expect(box.store.list().map(({ id }) => id)).toEqual([other]);
     const raw = new DatabaseSync(join(dir, CHANNELS_DB_FILE), { readOnly: true });
-    for (const table of ["subjects", "batches", "batch_events", "receipts", "trail", "releases"]) expect(raw.prepare(`SELECT count(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
+    for (const table of ["subjects", "batches", "batch_events", "receipts", "trail", "releases", "samples"]) expect(raw.prepare(`SELECT count(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
     raw.close();
   });
 });

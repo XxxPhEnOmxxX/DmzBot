@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { Audience } from "../audience.ts";
+import { type Audience, audienceSubject } from "../audience.ts";
 import type { AppConfig } from "../config.ts";
 import { browserEngineAttachCdpUrl, browserProfilePartitionId, browserProfilePartitionTarget, builtInBrowserEnabled, DATA_DIR } from "../config.ts";
 import { BrowserRuntime, TransportError, attachesToChrome, browserRuntimeEnv, formatBrowserTiming, type BrowserSpawnSpec } from "../browser-runtime.ts";
@@ -326,6 +326,9 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const target = profile ? browserProfilePartitionTarget(cfg, profile) : null;
     return browserSessionId(botId + suffix, target ? target.partitionId + suffix : "");
   }
+  /** Security invariant: a bot's subjects would share one browser, its tabs and downloads with it, so a subject's
+   * conversation gets none until each sees only what it opened (Q558; F5c of the entry channel). */
+  const withoutBrowser = (audience: Audience): boolean => audienceSubject(audience) !== null;
   function currentBrowserSession(botId: string, profile: string | undefined, audience: Audience = "team"): string {
     return sessionFor(botId, profile, noted(audience));
   }
@@ -419,6 +422,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     };
   }
   async function browserIntegration(botId: string, profile: string | undefined, turn?: { threadId: string; generation: string }, audience = browserAudience(turn?.threadId)) {
+    if (withoutBrowser(audience)) return null;
     const profileTarget = profile && profile !== "guest" ? browserProfilePartitionTarget(cfg, profile) : null;
     const partitionId = profile === "guest" ? "guest" : (profileTarget?.partitionId ?? "");
     const browserProfileId = profileTarget?.profileId ?? profile;
@@ -447,6 +451,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   }
   /** A bot's browser as it runs or would run now, without preparing it; null while its engine is not installed. */
   async function currentBrowserSpec(botId: string, profile: string | undefined, audience: Audience = "team"): Promise<{ session: string; spec: Spec } | null> {
+    if (withoutBrowser(audience)) return null;
     if (onChrome(profile)) return chromeSpec(botId, profile, audience);
     const engine = browserEngineStatus();
     if (engine.kind !== "ready") return null;

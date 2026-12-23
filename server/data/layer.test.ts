@@ -12,7 +12,7 @@ import { DATA_RESULTS_SCHEMA } from "../../shared/data-surface.ts";
 const PERSON_A = `p_${"a".repeat(22)}`, PERSON_B = `p_${"b".repeat(22)}`, NOBODY = `p_${"n".repeat(22)}`;
 const threads: Record<string, Audience> = {
   "a-1": memberAudience(PERSON_A), "a-2": memberAudience(PERSON_A), "b-1": memberAudience(PERSON_B), room: roomAudience("g_1"),
-  lost: memberAudience(BOT_MANAGERS_KEY), nobody: memberAudience(NOBODY), team: TEAM_AUDIENCE,
+  lost: memberAudience(BOT_MANAGERS_KEY), nobody: memberAudience(NOBODY), team: TEAM_AUDIENCE, "s-1": "subject:s-1",
 };
 const layers = createDataLayer({ audienceOf: (threadId) => threads[threadId]!, nobody: NOBODY });
 
@@ -21,6 +21,7 @@ describe("a conversation's data layer", () => {
     ["a person's", "a-1", `bot--member-${PERSON_A}`, "member"],
     ["a room's", "room", "bot--room-g_1", "room:g_1"],
     ["one whose person was lost", "lost", `bot--member-${BOT_MANAGERS_KEY}`, "managers"],
+    ["a subject's", "s-1", "bot--subject-s-1", "subject:s-1"],
     ["nobody's", "nobody", `bot--member-${NOBODY}`, "none"],
   ])("is %s", (_name, threadId, id, scope) => {
     expect(layers.of("bot", threadId)).toEqual({ id, audience: threads[threadId], scope });
