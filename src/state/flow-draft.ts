@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { FlowProblem } from "../../shared/event-channel";
 import { type ChannelContent, type ChannelEdit, editChannel, type EditRefusal, NEW_CHANNEL } from "../../shared/event-channel-edits";
-import type { ChannelConfirmation, ChannelDetail, ChannelDraftCheck, ChannelView } from "../../shared/event-channel-view";
+import type { ChannelConfirmation, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelLack, ChannelTested, ChannelView } from "../../shared/event-channel-view";
 import { type DraftSteps, readDraft, saveDraft } from "@/lib/flow-draft-store";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
@@ -15,10 +15,19 @@ const CHECK_AFTER_MS = 600;
 export type SaveOutcome =
   | { is: "saved"; channel: ChannelView }
   | { is: "confirm"; confirmation: ChannelConfirmation }
+  /** On or watching, it would be missing something: pause it, or change what is missing. */
+  | { is: "lacks"; lacks: readonly ChannelLack[] }
   /** The changes are now on the newer channel, unsaved. */
   | { is: "moved" }
   | { is: "problems"; problems: readonly FlowProblem[] }
   | { is: "failed"; error: string };
+
+/** What a system would send. It goes to the server's test and is kept nowhere. */
+export interface TestRequest { body: string; headers?: Record<string, string> }
+/** What came of trying events. The server's test saves nothing, calls nobody and wakes no bot. */
+export type TestOutcome =
+  | { is: "tested"; tested: ChannelTested[] }
+  | Extract<SaveOutcome, { is: "moved" | "problems" | "failed" }>;
 
 export interface FlowDraft {
   content: ChannelContent;
@@ -33,6 +42,7 @@ export interface FlowDraft {
   undo: () => void;
   discard: () => void;
   save: (confirmed?: boolean) => Promise<SaveOutcome>;
+  test: (requests: readonly TestRequest[]) => Promise<TestOutcome>;
 }
 
 /** What an edit changes, when the next one to the same thing takes its place, as typing does. */
@@ -47,10 +57,12 @@ export function addToDraft(steps: DraftSteps, edits: readonly ChannelEdit[]): Dr
   return [...(again ? steps.slice(0, -1) : steps), edits];
 }
 
-interface Kept { id: string; steps: DraftSteps; saved: ChannelDetail | null; problems: readonly FlowProblem[]; kept: boolean }
+/** Without what only the server works out from the saved flow: right after a save it would be the old one. */
+type Saved = Omit<ChannelDetail, "fileValues">;
+interface Kept { id: string; steps: DraftSteps; saved: Saved | null; problems: readonly FlowProblem[]; kept: boolean }
 
 /** `person` is the key of who edits, and `saved` null for a channel not created yet. */
-export function useFlowDraft(person: string, channel: string | null, saved: ChannelDetail | null): FlowDraft {
+export function useFlowDraft(person: string, channel: string | null, saved: Saved | null): FlowDraft {
   const id = JSON.stringify([person, channel]);
   const open = (): Kept => ({ id, steps: readDraft(person, channel), saved, problems: [], kept: true });
   const [held, setHeld] = useState(open), [saving, setSaving] = useState(false);
@@ -95,20 +107,35 @@ export function useFlowDraft(person: string, channel: string | null, saved: Chan
     } catch (cause) {
       const { status, body: refusal, message } = cause as { status?: number; body?: Record<string, unknown>; message?: string };
       if (status === 409 && refusal?.confirm) return { is: "confirm", confirmation: refusal.confirm as ChannelConfirmation };
+      if (status === 409 && Array.isArray(refusal?.lacks)) return { is: "lacks", lacks: refusal.lacks as ChannelLack[] };
       if (status === 400 && Array.isArray(refusal?.problems)) {
         const found = refusal.problems as FlowProblem[];
         put({ problems: found });
         return { is: "problems", problems: found };
       }
-      if (status === 409 && typeof refusal?.revision === "number") {
-        try { put({ saved: await api<ChannelDetail>(path) }); return { is: "moved" }; } catch (again) { return { is: "failed", error: (again as Error).message }; }
-      }
+      if (status === 409 && typeof refusal?.revision === "number") return newer();
       return { is: "failed", error: message || t("eventChannels.board.notSaved") };
     }
   }
 
+  /** Takes in the channel as it is now, with the changes still on it. */
+  async function newer(): Promise<{ is: "moved" } | { is: "failed"; error: string }> {
+    try { put({ saved: await api<Saved>(path) }); return { is: "moved" }; } catch (cause) { return { is: "failed", error: (cause as Error).message }; }
+  }
+
+  async function test(requests: readonly TestRequest[]): Promise<TestOutcome> {
+    try {
+      const { problems: found, tested } = await api<ChannelDraftTest>(`${path}/test`, { method: "POST", body: JSON.stringify({ ...asked(), requests }) });
+      return tested ? { is: "tested", tested } : { is: "problems", problems: found };
+    } catch (cause) {
+      const { status, body: refusal, message } = cause as { status?: number; body?: Record<string, unknown>; message?: string };
+      if (status === 409 && typeof refusal?.revision === "number") return newer();
+      return { is: "failed", error: message || t("eventChannels.test.failed") };
+    }
+  }
+
   return {
-    content, refused, problems, kept, saving, changes: steps.length,
+    test, content, refused, problems, kept, saving, changes: steps.length,
     edit: (...more) => keep(addToDraft(latest.current.steps, more)),
     undo: () => keep(latest.current.steps.slice(0, -1)),
     discard: () => keep([]),
