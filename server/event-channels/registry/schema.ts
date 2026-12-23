@@ -74,9 +74,18 @@ export const headerName = z.string().regex(/^[A-Za-z0-9-]{1,80}$/, "A header's n
 /** Names joined by dots, never an expression. */
 export const valuePath = z.string().max(300).regex(/^(?:@header\.[A-Za-z0-9-]+|@body|(?:@body\.)?[^\s.@[\](){}*?]+(?:\.[^\s.@[\](){}*?]+)*)$/, "Names joined by dots, such as order.id.");
 
+const KEEP_IT = "A flow never holds one: keep it in the channel and name it in \"secret\", which sends it in a header. A system that takes it only in the address needs a connected app instead.";
+
 const secretNames = (value: unknown): string[] => (typeof value === "object" && value !== null
   ? Object.entries(value).flatMap(([key, one]) => (typeof one === "string" ? (one && !one.startsWith("@") && isSecretName(key) ? [key] : []) : secretNames(one)))
   : []);
 /** What a call sends. A value under a secret's name is refused, unless it only marks a place, such as "@cursor". */
 export const args = z.record(z.string().max(100), z.unknown()).superRefine((value, ctx) => report(ctx, secretNames(value).map((name) =>
-  ({ code: "secret", name, path: [], message: `"${name}" looks like it holds a password or key. A flow never holds one.` }))));
+  ({ code: "secret", name, path: [], message: `"${name}" looks like it holds a password or key. ${KEEP_IT}` }))));
+
+/** An address a call may name. Security: a key in it would end up in the other system's own logs. */
+export const publicUrl = z.url({ protocol: /^https?$/ }).max(2_000).superRefine((value, ctx) => {
+  if (!URL.canParse(value)) return;
+  const { username, password, searchParams } = new URL(value);
+  if (username || password || [...searchParams].some(([name, one]) => one && isSecretName(name))) report(ctx, [{ code: "secret", path: [], message: `This address holds a password or key. ${KEEP_IT}` }]);
+});
