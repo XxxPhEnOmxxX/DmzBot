@@ -59,6 +59,7 @@ function waysTried(checks: NonNullable<ChannelTestedEvent["steps"][number]["chec
 export function FlowTest({ catalog, draft: { content, test, query }, onTested, onOpen }: FlowTestProps) {
   const [events, setEvents] = useState<Pasted[]>([{ key: 0, body: "", headers: "" }]), [running, setRunning] = useState<"test" | "query" | null>(null), [at, setAt] = useState(0);
   const [came, setCame] = useState<{ outcome: TestOutcome | QueryOutcome; of: ChannelContent } | null>(null);
+  const [wait, setWait] = useState<"busy" | "too-soon" | null>(null);
   const who = useContext(SlotNames), id = useId(), next = useRef(1), fields = useRef<HTMLDivElement>(null), headers = readsHeaders(content.flow), asks = content.flow.nodes.some(({ poll }) => poll !== undefined);
   // A result is of the flow it was tried on.
   const outcome = came && (came.of === content || came.outcome.is === "moved") ? came.outcome : null;
@@ -77,8 +78,10 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
     if (running) return;
     setRunning(kind);
     const answer = await ask();
-    setCame({ outcome: answer, of: content });
-    setAt(0);
+    const waits = answer.is === "queried" && answer.queried.is === "wait" ? answer.queried.why : null;
+    setWait(waits);
+    // Nothing was asked: what is on screen still holds.
+    if (!waits) { setCame({ outcome: answer, of: content }); setAt(0); }
     setRunning(null);
   }
   function run(event: FormEvent) {
@@ -93,6 +96,31 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
   };
   const problem = (one: FlowProblem, index: number) => <li key={index}>{one.node !== undefined && nodeById(content.flow, one.node) && <>{step(one.node)}{": "}</>}{problemText(one)}</li>;
 
+  const form = (
+    <form onSubmit={run} className="space-y-3">
+      <div ref={fields} className="space-y-3">{events.map(({ key, body, headers: text }, index) => {
+        const number = index + 1, many = events.length > 1;
+        return (
+          <div key={key} className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor={`${id}-body-${key}`} className="text-ink-secondary">{many ? t("eventChannels.test.bodyAt", { number }) : t("eventChannels.test.body")}</label>
+              {many && <button type="button" aria-label={t("eventChannels.test.remove", { number })} onClick={() => { setEvents(events.filter((one) => one.key !== key)); focusOn(Math.max(0, index - 1)); }} className="ui-icon-button ui-button-ghost"><X size={14} aria-hidden="true" /></button>}
+            </div>
+            <textarea id={`${id}-body-${key}`} data-test-body={index} rows={6} dir="ltr" required autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={body} onChange={(event) => change(key, { body: event.target.value })} className={cn(CHANNEL_AREA, "font-mono text-[12px] leading-[18px]")} />
+            {headers && <>
+              <label htmlFor={`${id}-headers-${key}`} className="block text-ink-secondary">{many ? t("eventChannels.test.headersAt", { number }) : t("eventChannels.test.headers")}</label>
+              <textarea id={`${id}-headers-${key}`} data-test-headers={index} rows={2} dir="ltr" placeholder="X-Event: value" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={text} onChange={(event) => change(key, { headers: event.target.value })} className={cn(CHANNEL_AREA, "font-mono text-[12px] leading-[18px]")} />
+            </>}
+          </div>
+        );
+      })}</div>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" aria-disabled={running !== null} className={cn("ui-button ui-button-md", !asks && "ui-button-primary")}>{t(running === "test" ? "eventChannels.test.running" : "eventChannels.test.run")}</button>
+        {events.length < MOST && <button type="button" onClick={() => { setEvents([...events, { key: next.current++, body: "", headers: "" }]); focusOn(events.length); }} className="ui-button ui-button-md ui-button-ghost"><Plus size={14} aria-hidden="true" />{t("eventChannels.test.add")}</button>}
+      </div>
+    </form>
+  );
+
   return (
     <section aria-labelledby={`${id}-title`} data-flow-test="" className="space-y-4 text-[13px] leading-[18px]">
       {asks && <div data-flow-query="" className="space-y-2 border-b border-hairline/40 pb-4">
@@ -101,35 +129,20 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
           <p className="mt-0.5 text-ink-secondary">{t(query ? "eventChannels.query.about" : "eventChannels.query.saveFirst")}</p>
         </div>
         {query && <button type="button" aria-disabled={running !== null} onClick={() => void show("query", query)} className="ui-button ui-button-md ui-button-primary">{t(running === "query" ? "eventChannels.query.running" : "eventChannels.query.run")}</button>}
-        {queried && queried.is !== "read" && <p role="alert" data-query-said={queried.is} className="text-ink">{queried.is === "failed" ? t("eventChannels.query.didNot", { why: whyText(queried.why, "poll-failed") ?? t("eventChannels.query.failed") }) : t(`eventChannels.query.${queried.why}`)}</p>}
+        {wait && <p role="alert" data-query-said="wait" className="text-ink">{t(`eventChannels.query.${wait}`)}</p>}
+        {!wait && queried && queried.is !== "read" && queried.is !== "wait" && <p role="alert" data-query-said={queried.is} className="text-ink">{queried.is === "failed" ? t("eventChannels.query.didNot", { why: whyText(queried.why, "poll-failed") ?? t("eventChannels.query.failed") }) : t(`eventChannels.query.${queried.why}`)}</p>}
         {queried && (queried.is === "read" || queried.is === "failed") && queried.seen && <Seen seen={queried.seen} />}
       </div>}
-      <form onSubmit={run} className="space-y-3">
-        <div>
-          <h3 id={`${id}-title`} className={HEADING}>{t("eventChannels.test.title")}</h3>
-          <p className="mt-0.5 text-ink-secondary">{t("eventChannels.test.about")}</p>
-        </div>
-        <div ref={fields} className="space-y-3">{events.map(({ key, body, headers: text }, index) => {
-          const number = index + 1, many = events.length > 1;
-          return (
-            <div key={key} className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor={`${id}-body-${key}`} className="text-ink-secondary">{many ? t("eventChannels.test.bodyAt", { number }) : t("eventChannels.test.body")}</label>
-                {many && <button type="button" aria-label={t("eventChannels.test.remove", { number })} onClick={() => { setEvents(events.filter((one) => one.key !== key)); focusOn(Math.max(0, index - 1)); }} className="ui-icon-button ui-button-ghost"><X size={14} aria-hidden="true" /></button>}
-              </div>
-              <textarea id={`${id}-body-${key}`} data-test-body={index} rows={6} dir="ltr" required autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={body} onChange={(event) => change(key, { body: event.target.value })} className={cn(CHANNEL_AREA, "font-mono text-[12px] leading-[18px]")} />
-              {headers && <>
-                <label htmlFor={`${id}-headers-${key}`} className="block text-ink-secondary">{many ? t("eventChannels.test.headersAt", { number }) : t("eventChannels.test.headers")}</label>
-                <textarea id={`${id}-headers-${key}`} data-test-headers={index} rows={2} dir="ltr" placeholder="X-Event: value" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={text} onChange={(event) => change(key, { headers: event.target.value })} className={cn(CHANNEL_AREA, "font-mono text-[12px] leading-[18px]")} />
-              </>}
-            </div>
-          );
-        })}</div>
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" aria-disabled={running !== null} className={cn("ui-button ui-button-md", !asks && "ui-button-primary")}>{t(running === "test" ? "eventChannels.test.running" : "eventChannels.test.run")}</button>
-          {events.length < MOST && <button type="button" onClick={() => { setEvents([...events, { key: next.current++, body: "", headers: "" }]); focusOn(events.length); }} className="ui-button ui-button-md ui-button-ghost"><Plus size={14} aria-hidden="true" />{t("eventChannels.test.add")}</button>}
-        </div>
-      </form>
+      {/* Where the system can be asked, pasting is the other way: its form stands aside for what came. */}
+      {query && asks ? <details>
+        <summary className="cursor-pointer rounded font-medium text-ink focus-visible:outline-2 focus-visible:outline-focus"><h3 id={`${id}-title`} className="inline">{t("eventChannels.test.title")}</h3></summary>
+        <p className="mb-3 mt-0.5 text-ink-secondary">{t("eventChannels.test.about")}</p>
+        {form}
+      </details> : <div>
+        <h3 id={`${id}-title`} className={HEADING}>{t("eventChannels.test.title")}</h3>
+        <p className="mb-3 mt-0.5 text-ink-secondary">{t("eventChannels.test.about")}</p>
+        {form}
+      </div>}
 
       {outcome && ((outcome.is !== "tested" && outcome.is !== "queried") || unread.length > 0) && <div role="alert" className="space-y-1 text-ink">
         {outcome.is === "moved" && <p>{t("eventChannels.test.moved")}</p>}
