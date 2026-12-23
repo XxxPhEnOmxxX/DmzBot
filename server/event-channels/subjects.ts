@@ -16,9 +16,9 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
     put: db.prepare("INSERT INTO subjects (channel, ref, status, sealed, idle_ms, apart, last_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (channel, ref) DO UPDATE SET status = excluded.status, sealed = excluded.sealed, idle_ms = excluded.idle_ms, apart = excluded.apart, last_at = excluded.last_at"),
     close: db.prepare(`UPDATE subjects SET status = 'closed', last_at = ?1 WHERE ${IDLE.replaceAll("?", "?1")} RETURNING channel, ref AS subject`),
     prune: db.prepare("DELETE FROM subjects WHERE status = 'closed' AND last_at < ?"),
-    miss: db.prepare("INSERT INTO missed (channel, subject, count, first_at) VALUES (?, ?, ?, ?) ON CONFLICT (channel, subject) DO UPDATE SET count = count + excluded.count, first_at = min(first_at, excluded.first_at)"),
+    miss: db.prepare("INSERT INTO missed (channel, subject, count, first_at, node, slot) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (channel, subject) DO UPDATE SET count = count + excluded.count, first_at = min(first_at, excluded.first_at), node = excluded.node, slot = excluded.slot"),
     unmiss: db.prepare("DELETE FROM missed WHERE channel = ? AND subject = ? RETURNING count, first_at AS since"),
-    missed: db.prepare("SELECT subject, count, first_at AS since FROM missed WHERE channel = ? ORDER BY first_at, subject"),
+    missed: db.prepare("SELECT subject, count, first_at AS since, node, slot FROM missed WHERE channel = ? ORDER BY first_at, subject"),
     pruneMissed: db.prepare("DELETE FROM missed WHERE first_at < ?"),
   };
   const bound = (channel: string, ref: string) => `${channel}/${ref}`;
@@ -33,12 +33,12 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
     },
     closeIdle: (now: number) => (rows.close.all(now) as { channel: string; subject: string }[]).map((row) => ({ ...row })),
     prune(before: number): void { rows.prune.run(before); rows.pruneMissed.run(before); },
-    /** Counts notices a pause kept from a subject; "" stands for events without one. */
-    miss(channel: string, subject: string | null, count: number, at: number): void { rows.miss.run(channel, subject ?? "", count, at); },
+    /** Counts notices a pause kept from a subject, with where the last would have gone; "" stands for events without one. */
+    miss(channel: string, subject: string | null, count: number, at: number, to: { node: string; slot: string }): void { rows.miss.run(channel, subject ?? "", count, at, to.node, to.slot); },
     unmiss(channel: string, subject: string): { count: number; since: number } | null {
       const row = rows.unmiss.get(channel, subject) as { count: number; since: number } | undefined;
       return row ? { ...row } : null;
     },
-    missed: (channel: string) => (rows.missed.all(channel) as { subject: string; count: number; since: number }[]).map((row) => ({ ...row, subject: row.subject || null })),
+    missed: (channel: string) => (rows.missed.all(channel) as { subject: string; count: number; since: number; node: string; slot: string }[]).map((row) => ({ ...row, subject: row.subject || null })),
   };
 }
