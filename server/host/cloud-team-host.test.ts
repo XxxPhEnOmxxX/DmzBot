@@ -106,6 +106,16 @@ describe("server mode: memory and folders by audience", () => {
   });
 });
 
+describe("server mode: a channel's subject", () => {
+  it("is told that the shared folder is read-only, and never to save there what it learns", () => {
+    const bot = { id: "scout", name: "Scout", tasks: [{ threadId: "s-1", openedBy: { kind: "channel", botId: "scout", name: "Scout", at: 1 } }] };
+    const host = createCloudTeamHost({ dataDir: mkdtempSync(join(tmpdir(), "dmz-server-host-")), store: { groupByThread: () => undefined, botByThread: (id: string) => (id === "s-1" ? bot : undefined), bots: [bot] } as never, starters: new Map(), markers: new Set(["nobody"]) });
+    const text = host.sharedNotesPrompt("scout", "s-1");
+    expect(text).toContain("read-only");
+    expect(text).not.toContain("Save what you learn");
+  });
+});
+
 describe("server mode: folders, git and the consolidation follow the audience", () => {
   const ANA = personKeyOf("user-ana");
   const build = () => {

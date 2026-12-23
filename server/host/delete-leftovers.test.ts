@@ -1,9 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAttachmentReferences } from "../attachment-references.ts";
+import { subjectAudience } from "../audience.ts";
+import { EngineHomes } from "../engine-homes/engine-homes.ts";
+import { audienceHome } from "../engine-homes/layout.ts";
 import { rowsOfConversations } from "../testing/message-rows-fixture.ts";
 import { linkTestDirectory } from "../testing/symlink-capability.ts";
 import { createDeleteLeftovers, engineSessionFolders, instanceEnvironment, plainlyUnder, removeMemoryLayer, removeUnder, type DeleteLeftoversDeps } from "./delete-leftovers.ts";
@@ -160,6 +163,83 @@ describe("a deleted conversation's uploads", () => {
     const index = put(join(memory, "MEMORY.md"));
     await deleteThreads("t1");
     expect([existsSync(mine), existsSync(others), existsSync(index)]).toEqual([false, true, true]);
+  });
+});
+
+describe("a deleted subject's conversation", () => {
+  const layerOf = (threadId: string) => `counsel--subject-${threadId}`;
+  const subjects = (over: Partial<DeleteLeftoversDeps> = {}) => {
+    const one = fixture(over);
+    one.bots.push({ id: "counsel", tasks: [{ threadId: "s1" }, { threadId: "s2" }] });
+    const kept = ["s1", "s2"].map((threadId) => [
+      put(join(one.dataDir, "workspaces", layerOf(threadId), "memory", "threads", `${threadId}.md`)), put(join(one.dataDir, "workspaces", layerOf(threadId), "data.duckdb")),
+      put(join(audienceHome(one.dataDir, subjectAudience(threadId)), ".codex", "notes.txt")),
+    ]);
+    const common = put(join(one.dataDir, "workspaces", "counsel", "MEMORY.md"));
+    return { ...one, common, there: () => kept.map((files) => files.map((file) => existsSync(file))) };
+  };
+
+  it("takes its notes, tables and engine home, and nothing of another subject or of the bot", async () => {
+    const steps: string[] = [], one = subjects({ closeData: async (layer) => { steps.push(layer); expect(one.there()[0]![1]).toBe(true); }, keepSignIns: (audience) => { steps.push(audience); expect(one.there()[0]![2]).toBe(true); } });
+    await one.deleteThreads("s1");
+    expect(one.there()).toEqual([[false, false, false], [true, true, true]]);
+    expect(existsSync(one.common)).toBe(true);
+    expect(one.forgotten).toEqual([layerOf("s1")]);
+    expect(steps.sort()).toEqual([layerOf("s1"), "subject:s1"]);
+  });
+
+  it("leaves the engine home, with a warning, while its sign-ins could not be kept, and the tables go all the same", async () => {
+    const one = subjects({ closeData: () => Promise.reject(new Error("busy")), keepSignIns: () => { throw new Error("no team file"); } });
+    await one.deleteThreads("s1");
+    expect(one.there()[0]).toEqual([false, false, true]);
+    expect(one.warnings.join("\n")).toContain("no team file");
+  });
+
+  describe("whose engine renewed the team's sign-in", () => {
+    /** Real homes and the real cleanup. `renews`: the engine of that conversation wrote its own copy, as it does outside a box. */
+    const signedIn = () => {
+      const homes = new EngineHomes(), one = subjects({ keepSignIns: (audience) => homes.keepSignIns(audience, [{ HOME: one.home }]) });
+      homes.start({ dataDir: one.dataDir, serverHome: one.home, audienceOf: subjectAudience, threads: () => [], log: () => {}, commonSignIns: true });
+      const minutesAgo = (path: string, text: string, minutes: number) => { writeFileSync(path, text); const at = Date.now() / 1000 - minutes * 60; utimesSync(path, at, at); };
+      const team = put(join(one.home, ".codex", "auth.json"));
+      minutesAgo(team, '{"token":"first"}', 60);
+      const copy = (threadId: string) => join(audienceHome(one.dataDir, subjectAudience(threadId)), ".codex", "auth.json");
+      const starts = (threadId: string) => { homes.within(threadId, () => homes.forSpawn({ HOME: one.home })); return JSON.parse(readFileSync(copy(threadId), "utf8")).token; };
+      for (const threadId of ["s1", "s2"]) starts(threadId);
+      return { ...one, starts, team: (token: string, minutes: number) => minutesAgo(team, JSON.stringify({ token }), minutes), renews: (threadId: string, token: string, minutes: number) => minutesAgo(copy(threadId), JSON.stringify({ token }), minutes) };
+    };
+
+    it("leaves it to the next conversation", async () => {
+      const one = signedIn();
+      one.renews("s1", "renewed", 5);
+      await one.deleteThreads("s1");
+      expect(one.starts("s3")).toBe("renewed");
+    });
+
+    it("never puts an older one over the team's, as after a turn in the box, which writes the team's own file", async () => {
+      const one = signedIn();
+      one.renews("s1", "older", 30);
+      one.team("renewed", 5);
+      await one.deleteThreads("s1");
+      expect(one.starts("s3")).toBe("renewed");
+    });
+
+    it("leaves the newest of two deleted one after the other, in either order", async () => {
+      for (const order of [["s1", "s2"], ["s2", "s1"]] as const) {
+        const one = signedIn();
+        one.renews("s1", "second", 20);
+        one.renews("s2", "third", 5);
+        for (const threadId of order) await one.deleteThreads(threadId);
+        expect(one.starts("s3"), order.join()).toBe("third");
+      }
+    });
+  });
+
+  it("never follows the engine home's link to the team's sign-in", async () => {
+    const one = subjects(), team = put(join(one.outside, "auth.json"));
+    linkTestDirectory(one.outside, join(audienceHome(one.dataDir, subjectAudience("s1")), "credentials"));
+    await one.deleteThreads("s1");
+    expect([one.there()[0]![2], existsSync(team)]).toEqual([false, true]);
   });
 });
 

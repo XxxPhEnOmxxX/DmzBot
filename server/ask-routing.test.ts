@@ -15,8 +15,8 @@ const audiences: Record<string, Audience> = {
   "fox-main": "team", "fox-olive": memberAudience(OLIVE), "lead-main": "team", "stray-main": "team", "room-1": roomAudience("r1"), "fox-subject": "subject:fox-subject",
 };
 
-function routing(gone: string[] = []) {
-  return createAskRouting({ audienceOf: (threadId) => audiences[threadId] ?? "team", bot: (id) => bots[id], personKeyOf: key, gone: (email) => gone.includes(email) });
+function routing(gone: string[] = [], channelAuthor?: (threadId: string) => string | null) {
+  return createAskRouting({ ...(channelAuthor ? { channelAuthor } : {}), audienceOf: (threadId) => audiences[threadId] ?? "team", bot: (id) => bots[id], personKeyOf: key, gone: (email) => gone.includes(email) });
 }
 const ada = { person: ADA, admin: true }, bob = { person: BOB, admin: false }, olive = { person: OLIVE, admin: true };
 
@@ -51,7 +51,16 @@ describe("whose a bot's ask is", () => {
     expect([ada, bob, olive].map((viewer) => route.asks(viewer, "fox", "fox-subject"))).toEqual([false, false, false]);
     expect([ada, bob, olive].map((viewer) => route.notificationReaches(viewer, question))).toEqual([false, false, false]);
   });
-  it.todo("in a subject's conversation: the channel's author's (F5 of the entry channel)");
+
+  it("in a subject's conversation: its channel's author's alone, and nobody's when there is none", () => {
+    const route = routing([], (threadId) => (threadId === "fox-subject" ? OLIVE : null)), question = { kind: "question", botId: "fox", threadId: "fox-subject" };
+    expect(route.askedPerson("fox", "fox-subject")).toBe(OLIVE);
+    expect([ada, bob, olive].map((viewer) => route.asks(viewer, "fox", "fox-subject"))).toEqual([false, false, true]);
+    expect([ada, bob, olive].map((viewer) => route.notificationReaches(viewer, question))).toEqual([false, false, true]);
+    const none = routing([], () => null);
+    expect([ada, bob, olive].map((viewer) => none.asks(viewer, "fox", "fox-subject"))).toEqual([false, false, false]);
+    expect(route.askedPerson("fox", "fox-main"), "any other conversation is asked as before").toBe(BOB);
+  });
 
   it("notifies only the asked person of an ask, and everyone who sees it of anything else", () => {
     const route = routing();

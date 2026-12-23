@@ -1,7 +1,7 @@
 // Whose inbox a bot's own asks reach. An ask is a question or approval card, a sign-in request, a
 // failure, or a routine's result. In a member's private chat it is that member's, always: private means private.
 // Anywhere else (the bot's shared chats, a group chat, a routine the team made) it is the bot's owner's, or the Admins'
-// (whoever manages bots) when nobody active owns it. Everyone who sees the conversation still sees the
+// (whoever manages bots) when nobody active owns it. In an entry channel's conversation it is the channel's author's. Everyone who sees the conversation still sees the
 // card there; this decides only whose Needs you, brief and notifications it reaches.
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import type { NotifyKind } from "../shared/notification.ts";
@@ -26,6 +26,8 @@ export interface AskRoutingDeps {
   audienceOf(threadId: string): Audience;
   bot(botId: string): OwnedBot | undefined;
   personKeyOf(email: string): string;
+  /** The person key of whoever answers for the channel that opened a subject's conversation, while they may read it. */
+  channelAuthor?(threadId: string): string | null;
   /** A member who left, or a disabled account: their bots' asks go to the Admins until they are back or someone else
    * owns them. Asked again for every question. */
   gone?(email: string): boolean;
@@ -36,9 +38,9 @@ export function createAskRouting(deps: AskRoutingDeps) {
   function askedPerson(botId: string | undefined, threadId: string): string | null {
     const audience = deps.audienceOf(threadId), member = audienceMember(audience);
     if (member) return member;
-    // Security: a subject's asks are its channel's author's, whom nothing names before F5: nobody's until then, as the
-    // bot's owner or the Admins may not read the conversation.
-    if (audienceSubject(audience) !== null) return CLOUD_NOBODY_KEY;
+    // Security: a subject's asks are its channel's author's, else nobody's: the bot's owner or the Admins may not read
+    // the conversation.
+    if (audienceSubject(audience) !== null) return deps.channelAuthor?.(threadId) ?? CLOUD_NOBODY_KEY;
     const bot = botId ? deps.bot(botId) : undefined;
     const owner = bot ? botOwner(bot) : null;
     return owner && !deps.gone?.(owner) ? deps.personKeyOf(owner) : null;
