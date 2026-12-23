@@ -91,6 +91,7 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
     if (outcome.is === "declined") throw new Refused(409, "The person said no.");
     switch (outcome.why) {
       case "outside": throw new Refused(403, OUTSIDE);
+      case "forbidden": throw new Refused(403, FORBIDDEN);
       case "gone": throw new Refused(404, NONE);
       case "stale": throw new Refused(409, "The channel is at another revision. Use action=read, then send the change with that revision.");
       case "invalid": throw new Refused(400, `Nothing was saved. What is wrong:\n${problemsOf(outcome.problems ?? [])}`);

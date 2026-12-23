@@ -11,7 +11,7 @@ import { type CardNames, channelCard } from "../event-channels/card.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import type { ChannelRequest, RequestedChange } from "../event-channels/request-rows.ts";
 import { pollCallOf, sharingWith } from "../event-channels/poll-call.ts";
-import type { Asker, ChannelRequests, RequestOutcome } from "../event-channels/requests.ts";
+import { type Asker, type ChannelRequests, type RequestOutcome, unlessForbidden } from "../event-channels/requests.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "../server-lines.ts";
@@ -148,7 +148,8 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
     return true;
   }
 
-  async function resultOf(request: ChannelRequestCard, asks: RequestedChange | null, person: string, approved: boolean): Promise<Result> {
+  /** Null when this person may not answer for the channel, and someone else still may. */
+  async function resultOf(request: ChannelRequestCard, asks: RequestedChange | null, person: string, approved: boolean): Promise<Result | null> {
     if (!asks) return { state: "expired", text: EXPIRED };
     const channel = channels.get(request.channel), called = channel !== null && !pollCallOf(channel.flow);
     let outcome: RequestOutcome;
@@ -163,6 +164,7 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
     if (outcome.is === "declined") return { state: "denied", text: KEPT };
     const without = outcome.is === "done" && request.action === "on" && channel ? leftOut(channel, person) : [];
     if (outcome.is === "done") return { state: "applied", text: `The person approved it. ${DONE[request.action]}${without.length ? ` Left out of their group, until fixed: ${JSON.stringify(without)}.` : ""}${"turnOn" in asks && called ? ADDRESS : ""}` };
+    if (outcome.is === "refused" && outcome.why === "forbidden") return null;
     channels.takeRequest(request.requestId);
     if (outcome.is === "refused" && outcome.unready?.length) return { state: "failed", text: `The person approved it, but it could not be applied. Missing: ${JSON.stringify(outcome.unready)}` };
     return { state: "expired", text: EXPIRED };
@@ -185,6 +187,7 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
         answering.add(requestId);
         try {
           const result = await resultOf(request, kept?.asks ?? null, askerOf(auth), behavior === "allow");
+          if (!result) return { status: 403, body: { error: FORBIDDEN } };
           const closed = result.state === "applied" || result.state === "denied" ? { answered: behavior } : { expired: true, options: [], held: serverLine(conversationLanguage(threadId), "server.eventChannels.card.notApplied") };
           store.patchMessage(threadId, message.id, { card: { ...card, ...closed, channelRequest: { ...request, result } } });
           log(request, card.title, behavior === "allow" ? "user-approved" : "user-denied", "user");
@@ -205,7 +208,7 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
       if (!channel || channel.revision !== undo.revision) return no(UNDO_STALE, 409, true);
       const before = action === "update" ? channels.contentAt(channel.id, undo.revision - 1) : null;
       if (!mayAnswer(who, channel, before && { change: before })) return no(FORBIDDEN, 403);
-      const lacks = (content: Pick<Channel, "flow" | "slots">, to: "on" | "watching", author: string) => ready({ id: channel.id, flow: content.flow, slots: content.slots }, author, to).length > 0;
+      const lacks = (content: Pick<Channel, "flow" | "slots">, to: "on" | "watching") => ready({ id: channel.id, flow: content.flow, slots: content.slots }, who.person, to).length > 0;
       const LACKS = "The channel would lack something it needs to work, so this can't be undone here. Open the channel.";
 
       if (action === "create") {
@@ -213,12 +216,12 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
         void wake.applied(channels.delete(channel.id, "channel"));
       } else if (action === "update") {
         if (!before) return no(UNDO_STALE, 409, true);
-        if ((channel.state === "on" || channel.state === "watching") && lacks(before, channel.state, channel.author)) return no(LACKS);
-        channels.revise(channel.id, channel.revision, { ...before, by: who.person });
+        if ((channel.state === "on" || channel.state === "watching") && lacks(before, channel.state)) return no(LACKS);
+        if (unlessForbidden(() => channels.revise(channel.id, channel.revision, { ...before, by: who.person })) === "forbidden") return no(FORBIDDEN, 403);
         void wake.applied({ cancelled: [] });
       } else if (action === "pause") {
         if (channel.state !== "paused" || channel.pausedReason !== null || !undo.state) return no(UNDO_STALE, 409, true);
-        if (lacks(channel, undo.state, who.person)) return no(LACKS);
+        if (lacks(channel, undo.state)) return no(LACKS);
         void wake.applied(channels.setState(channel.id, undo.state, undefined, undo.state === "on" ? who.person : undefined));
         if (undo.state === "on") wake.turnedOn(channel.id);
       } else {

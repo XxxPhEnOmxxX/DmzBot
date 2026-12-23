@@ -32,7 +32,7 @@ const DEPARTMENTS = new Map([["Field support", "Support"], ["Support", "Support-
 
 function world() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-tool-")), lent = fakeChannelHost(["a", "b", "c"]), names: Record<string, string> = { a: "Ana", b: "Bia", c: "Caio" };
-  const lines: { id: string; at: number; card?: OptionCardData }[] = [], parked: string[] = [];
+  const lines: { id: string; at: number; card?: OptionCardData }[] = [], parked: string[] = [], trusted = new Set<string>();
   const store = Object.assign(lent.deps.store, {
     messagesFor: () => lines, activePath: () => lines,
     appendMessage: (_thread: string, message: { card?: OptionCardData }) => { const line = { id: `m${lines.length + 1}`, at: 1, ...message }; lines.push(line); return line; },
@@ -42,7 +42,7 @@ function world() {
   const host = createEventChannelHost({
     ...lent.deps, store: store as never, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
     visible: (auth) => ({ bot: (id) => id in levels(keyOf(auth)), level: (id) => levels(keyOf(auth))[id] ?? "none" }),
-    people: { permissionsOf: (who) => new Set<Permission>(who === keyOf(boss) ? ["webhooks.create", "bots.manage"] : ["webhooks.create"]) }, level: (who, id) => levels(who)[id] ?? "none",
+    people: { permissionsOf: (who) => new Set<Permission>([...(who === keyOf(boss) ? ["webhooks.create", "bots.manage"] as const : ["webhooks.create"] as const), ...(trusted.has(who) ? ["bots.trust"] as const : [])]) }, level: (who, id) => levels(who)[id] ?? "none",
     bot: (id) => (names[id] ? { name: names[id], ready: true, owner: null, open: false } : null), departments: () => DEPARTMENTS,
     team: (key) => { const name = [...DEPARTMENTS].find(([, one]) => one === key)?.[0]; return name === undefined ? null : { name, open: true }; },
     parked: (_thread, _message, text) => { parked.push(text); return true; },
@@ -61,7 +61,7 @@ function world() {
   const ask = async (body: object) => { const answer = await call(body); return { ...answer, card: lines.at(-1)?.card }; };
   /** On, by Ana's yes. */
   const on = async (...more: object[]) => { const id = await make(...more); await call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" }); await say("allow"); expect(only().state).toBe("on"); return id; };
-  return { host, lent, lines, parked, call, only, make, card, say, ask, on, store };
+  return { host, lent, lines, parked, trusted, call, only, make, card, say, ask, on, store };
 }
 const change = (id: string, revision: number, ...edits: object[]) => ({ action: "change", channel_id: id, revision, edits });
 
@@ -314,4 +314,46 @@ it("says before the yes which bots of a group are left out, and tells the bot af
   await one.call({ action: "turn_on", channel_id: id, revision: 2, mode: "on" });
   expect(one.card().channelRequest?.confirm?.leftOut).toEqual([{ key: "eventChannels.lack.bot-off", values: { slot: "north-team", bot: "gone", need: "" } }]);
   expect(await one.say("allow")).toMatchObject({ status: 200, body: { result: { state: "applied", text: expect.stringContaining('"gone"') } } });
+});
+
+describe("whoever changes a channel answers for it from then on", () => {
+  const SMALL = { set: "gather", options: { ms: 9_000 } }, ASKS = { set: "call", options: { perMinute: 100 } };
+  const refuse = () => { throw Object.assign(new Error("You can't take this over."), { status: 403 }); };
+
+  it("by the bot at their request, by a yes on its card, or by an undo", async () => {
+    const one = world(), id = await one.on();
+    expect((await one.call(change(id, 1, SMALL), { by: boss })).status).toBe(200);
+    expect(one.only()).toMatchObject({ revision: 2, state: "on", author: keyOf(boss) });
+    expect(await one.host.cards.undo({ threadId: "t1", requestId: one.card().requestId!, person: keyOf(ana) })).toMatchObject({ state: "undone" });
+    expect(one.only()).toMatchObject({ revision: 3, state: "on", author: keyOf(ana) });
+    await one.call(change(id, 3, ASKS));
+    expect(await one.say("allow", boss)).toMatchObject({ status: 200 });
+    expect(one.only()).toMatchObject({ revision: 4, author: keyOf(boss) });
+  });
+
+  it("so what it lacks is looked at for them, not for who it had", async () => {
+    const one = world(), id = await one.on();
+    one.lent.seen.need = "by-trust";
+    one.trusted.add(keyOf(ana));
+    expect(await one.call(change(id, 1, SMALL), { by: boss })).toMatchObject({ status: 409, text: expect.stringContaining("author-lacks-trust") });
+    expect(one.only()).toMatchObject({ revision: 1, author: keyOf(ana) });
+    expect((await one.call(change(id, 1, SMALL))).status).toBe(200);
+    expect(await one.host.cards.undo({ threadId: "t1", requestId: one.card().requestId!, person: keyOf(boss) })).toMatchObject({ state: "invalid", status: 409 });
+    expect(one.only()).toMatchObject({ revision: 2, author: keyOf(ana) });
+  });
+
+  it("and a refusal to take it over changes nothing, and leaves the card and the undo to who may", async () => {
+    const one = world(), id = await one.on(), { channels } = one.host;
+    expect((await one.call(change(id, 1, SMALL))).status).toBe(200);
+    const receipt = one.card(), undo = () => one.host.cards.undo({ threadId: "t1", requestId: receipt.requestId!, person: keyOf(ana) });
+    await one.call(change(id, 2, ASKS));
+    const revise = vi.spyOn(channels, "revise").mockImplementation(refuse);
+    expect((await one.call(change(id, 2, SMALL, { set: "gather", options: { ms: 8_000 } }))).status).toBe(403);
+    expect(await one.say("allow")).toMatchObject({ status: 403 });
+    expect(await undo()).toMatchObject({ state: "invalid", status: 403 });
+    expect([one.only().revision, one.card().answered, one.card().expired]).toEqual([2, undefined, undefined]);
+    revise.mockRestore();
+    expect(await one.say("allow")).toMatchObject({ status: 200, body: { result: { state: "applied" } } });
+    expect(one.only().revision).toBe(3);
+  });
 });
