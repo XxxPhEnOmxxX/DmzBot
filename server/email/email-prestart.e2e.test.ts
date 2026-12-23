@@ -6,9 +6,10 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { engineFate, engineReady, engineUp } from "../testing/prestarted-engine.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-mail-prestart-"));
-const launchesFile = join(dir, "launches.jsonl");
+const launchesFile = join(dir, "launches.jsonl"), probeLog = join(dir, "probes.log");
 type Launch = { pid: number; argv: string[] };
 const launches = (): Launch[] => (existsSync(launchesFile) ? readFileSync(launchesFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Launch) : [])
   .filter((launch) => launch.argv.includes("--input-format"));
@@ -40,7 +41,7 @@ beforeAll(async () => {
   server = await startIdentityServer({
     NODE_OPTIONS: `--import=${new URL("../testing/fake-mail-hooks.mjs", import.meta.url).href}`, DMZ_TEST_MAIL_LOG: join(dir, "mail.jsonl"),
     DMZ_TEST_BOT_BOX_KEY: "TestOnly_mail-prestart_0123456789abcdefAB", DMZ_TEST_PERSONAL_BOX: "1",
-    DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "800",
+    DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROBE_LOG: probeLog, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "800",
   });
   const owner = server.ownerCookie();
   ana = server.cookieFor(["connections.own"]);
@@ -67,13 +68,14 @@ describe("an engine started ahead with their own mailbox", () => {
     const before = launches().length;
     const fresh = await newThread(ana);
     await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(before + 1);
-    const prestarted = launches().at(-1)!.pid;
-    await pause();
+    const ahead = launches().at(-1)!, prestarted = ahead.pid;
+    await engineReady(probeLog, prestarted);
+    const up = engineUp(prestarted);
     await say(ana, fresh, "ANA_2");
     const perf = (await server.answer("GET", "/api/diagnostics/performance", server.ownerCookie())).body as { text?: string } | string;
     const lines = String(typeof perf === "string" ? perf : perf.text ?? JSON.stringify(perf)).split("\n").filter((line) => line.includes(fresh));
     if (process.env.PRESTART_MEASURE_FILE) appendFileSync(process.env.PRESTART_MEASURE_FILE, `${JSON.stringify({ lines, body: lines.length ? undefined : JSON.stringify(perf).slice(0, 600) })}\n`);
-    expect(launches(), "her message ran in it").toHaveLength(before + 1);
+    expect(launches(), engineFate(ahead, up, launches())).toHaveLength(before + 1);
     expect(dumpPid(), "her message ran in the engine started ahead for her").toBe(prestarted);
     expect(mounted()).toContain("email");
     expect(existsSync(keptLaunches())).toBe(true);
