@@ -31,13 +31,14 @@ function world(call: Record<string, unknown>, { items = "data", app = async () =
   const box = { app, blocked: undefined as AutomationPause | undefined };
   const asked: { channel: string; botId: string; server: unknown }[] = [], calls: AppCall[] = [], opened: { id: string; botId: string }[] = [], closed: string[] = [];
   const no = () => Promise.reject(new Error("not in this test"));
-  const polls = createChannelPolls({
+  const pollsWith = (tools: Parameters<typeof createChannelPolls>[0]["tools"]) => createChannelPolls({
     mcp: { starts: () => false, ask: async (channel, botId, { server }) => { asked.push({ channel, botId, server }); return []; } },
     channels, check: () => box.blocked, now: () => clock.now, ...(timeoutMs ? { http: { timeoutMs } } : {}),
-    tools: (who) => { opened.push(who); return { app: (input) => { calls.push(input); return box.app(input); }, shell: no, browser: no, fetch: no, close: () => { closed.push(who.id); } }; },
+    tools,
   });
+  const polls = pollsWith((who) => { opened.push(who); return { app: (input) => { calls.push(input); return box.app(input); }, shell: no, browser: no, fetch: no, close: () => { closed.push(who.id); } }; });
   return {
-    channels, id, flow, slots, box, polls, add, asked, calls, opened, closed, clock,
+    channels, id, flow, slots, box, polls, pollsWith, add, asked, calls, opened, closed, clock,
     async round() {
       clock.now = Math.max(clock.now, channels.nextPoll() ?? 0);
       await polls.run();
@@ -109,6 +110,61 @@ describe("a poll that runs a script", () => {
     expect(one.whys()).toEqual(["script-failed"]);
     // The flow holds the code itself, so only the log is looked at.
     expect(JSON.stringify(one.channels.trail(one.id))).not.toContain("palavra-do-script");
+  });
+});
+
+describe("a call of a flow that was not saved", () => {
+  /** What it answers, and what the script's own doors were asked. */
+  function trying(call: Record<string, unknown>, { readOnly = true, slots }: { readOnly?: boolean; slots?: Record<string, { bots: string[] }> } = {}) {
+    const one = world(APP), went: string[] = [], polls = one.pollsWith((who) => ({
+      app: async ({ tool }) => { went.push(`${who.botId} app ${tool}`); return { data: [] }; }, shell: async () => { went.push("shell"); return { ok: true, output: "" }; },
+      browser: async () => { went.push("browser"); return ""; }, fetch: async ({ method }) => { went.push(`fetch ${method}`); return { status: 200, headers: {}, body: "[]" }; },
+    }));
+    const flow = structuredClone(one.flow);
+    Object.assign(flow.nodes[0]!.poll as object, { call });
+    const run = () => polls.runner.run(call as { kind: string }, { channel: one.id, content: { flow, slots: slots ?? { ...one.slots, reader: { bots: ["draft-bot"] } } }, readOnly, items: "@body", cursor: null, state: null, secret: () => null });
+    return { ...one, went, run };
+  }
+  const why = (code: string) => trying(script(code)).run().then(() => null, (error: { why?: string }) => error.why);
+
+  it("goes as the bot the draft names, and writes nothing of it", async () => {
+    const one = trying(APP);
+    expect(await one.run()).toEqual({ pages: [{ data: [] }] });
+    expect(one.went).toEqual(["draft-bot app ORDERS_LIST"]);
+    await trying({ kind: "mcp", server: "orders", tool: "list_orders" }).run();
+    await expect(trying(APP, { slots: { reader: { bots: [] } } }).run()).rejects.toMatchObject({ why: "no-bot" });
+    expect(one.channels.trail(one.id)).toEqual([]);
+    expect(one.channels.get(one.id)!.flow).toEqual(one.flow);
+  });
+
+  it("refuses a tool that does more than read, as a round does, and says that is why", async () => {
+    const hidden = script("const name = 'ORDERS_' + 'DELETE'; try { await tools.app('orders', name, {}); } catch (error) { } return [];");
+    for (const call of [hidden, { kind: "app", app: "orders", tool: "ORDERS_DELETE" }, { kind: "mcp", server: "orders", tool: "delete_order" }]) {
+      const one = trying(call);
+      await expect(one.run(), call.kind).rejects.toMatchObject({ why: "only-reads" });
+      expect([one.went, one.asked], call.kind).toEqual([[], []]);
+    }
+    await expect(trying({ kind: "app", app: "orders", tool: "ORDERS_DELETE" }, { readOnly: false }).run()).rejects.toMatchObject({ why: "call-refused" });
+  });
+
+  it("lets a script that only reads look at an address, and do nothing else, even when it hides the refusal", async () => {
+    const get = trying(script("await fetch('https://api.example.com'); await fetch('https://api.example.com', { method: 'head' }); return [];"));
+    expect(await get.run()).toEqual({ pages: [[]] });
+    expect(get.went).toEqual(["fetch GET", "fetch HEAD"]);
+    for (const act of ["tools.shell('date')", "tools.browser.open('https://example.com')", "fetch('https://api.example.com', { method: 'po' + 'st' })", "fetch('https://api.example.com', { method: 'delete' })",
+      "fetch('https://api.example.com', { body: 'x' })", "fetch('https://api.example.com', { method: 'GET', body: { a: 1 } })", "fetch('https://api.example.com', { body: '' })"]) {
+      const one = trying(script(`try { await ${act}; } catch (error) { } return [];`));
+      await expect(one.run(), act).rejects.toMatchObject({ why: "only-reads" });
+      expect(one.went, act).toEqual([]);
+      expect(await why(`await ${act}; return [];`), act).toBe("only-reads");
+    }
+    expect(await why("await fetch({ url: 'https://api.example.com', method: 'POST' }); return [];")).toBe("script-failed");
+  });
+
+  it("holds a round of a channel that is on to none of that", async () => {
+    const one = trying(script("await tools.shell('date'); await fetch('https://api.example.com', { method: 'POST', body: 'x' }); return [];"), { readOnly: false });
+    await one.run();
+    expect(one.went).toEqual(["shell", "fetch POST"]);
   });
 });
 

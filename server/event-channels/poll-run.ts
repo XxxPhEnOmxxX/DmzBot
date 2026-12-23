@@ -1,5 +1,6 @@
 import type { RoutineScriptJson } from "../../shared/routines.ts";
 import { FIXED_BLOCK_CODE, type SafeFetch, safeFetch } from "../safe-fetch.ts";
+import type { PollContent } from "./poll-call.ts";
 import { PollFailed } from "./poll-failed.ts";
 import { type NextPage, pagesOf } from "./poll-pages.ts";
 import { askedWait } from "./poll-wait.ts";
@@ -13,8 +14,10 @@ export const MAX_POLL_BYTES = 1024 * 1024;
 
 export interface PollCall { kind: string; [option: string]: unknown }
 
-/** `items`: where the list is in each page. `state`: what a script left last. */
-export interface PollGiven { channel: string; items: string; cursor: string | number | null; state: RoutineScriptJson | null; secret(name: string, origin: string): string | null }
+/** `content`: what the call belongs to, which says as whom it goes; a draft's, when a person tries it before saving.
+ * `readOnly`: nobody said yes to this call yet, so its script may only look. `items`: where the list is in each page.
+ * `state`: what a script left last. */
+export interface PollGiven { channel: string; content: PollContent; readOnly?: boolean; items: string; cursor: string | number | null; state: RoutineScriptJson | null; secret(name: string, origin: string): string | null }
 /** A body for each page. Without `state`, what was kept stays. */
 export interface PollAnswer { pages: unknown[]; state?: RoutineScriptJson }
 /** Throws PollFailed, or anything else when its system was not reached. Past `signal` nothing it does counts. */

@@ -75,7 +75,7 @@ it("has words for all that can be missing to turn a channel on", () => {
 
 /** Typed whole, so a new reason of the server's asks for its words here. */
 const FAILURES: Record<PollFailure, true> = {
-  "call-not-available": true, "not-allowed": true, "no-bot": true, "call-refused": true, "script-failed": true, "no-secret": true, "secret-in-clear": true, "blocked-address": true, unreachable: true, timeout: true,
+  "call-not-available": true, "not-allowed": true, "no-bot": true, "call-refused": true, "script-failed": true, "only-reads": true, "no-secret": true, "secret-in-clear": true, "blocked-address": true, unreachable: true, timeout: true,
   status: true, busy: true, denied: true, "too-large": true, "not-json": true, "page-not-sent": true, "page-elsewhere": true, "same-page": true, "too-many-pages": true, "no-items": true, "too-many-items": true,
   "no-key": true, "same-key": true, cursor: true, internal: true,
 };

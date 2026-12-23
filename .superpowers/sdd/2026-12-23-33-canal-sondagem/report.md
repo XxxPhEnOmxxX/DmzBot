@@ -16,7 +16,7 @@
 
 ## Fora desta fatia
 
-- A tela ainda não tem o campo do segredo de saída nem textos para os códigos de falha da sondagem.
-- Consulta por servidor MCP (F11).
-- Amostra e modo de teste da sondagem.
+- O campo do segredo de saída e os textos dos códigos de falha: entregues depois, na 2026-12-23-43.
+- Consulta por servidor MCP (F11): 2026-12-23-45.
+- Amostra e modo de teste da sondagem: 2026-12-23-47.
 - Um app conectado de verdade não foi testado: nos testes, o app é falso ou ausente.

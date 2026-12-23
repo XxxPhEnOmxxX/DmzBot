@@ -608,6 +608,7 @@
   "eventChannels.pollWhy.no-bot": "falta um bot, e só um, para usar o acesso",
   "eventChannels.pollWhy.call-refused": "o app recusou ou falhou",
   "eventChannels.pollWhy.script-failed": "o script falhou",
+  "eventChannels.pollWhy.only-reads": "o script tentou fazer mais do que ler",
   "eventChannels.pollWhy.no-secret": "o segredo não foi informado para este endereço",
   "eventChannels.pollWhy.secret-in-clear": "o endereço precisa ser https para receber um segredo",
   "eventChannels.pollWhy.blocked-address": "o endereço não é público",

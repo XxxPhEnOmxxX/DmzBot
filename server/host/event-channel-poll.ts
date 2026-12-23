@@ -2,11 +2,11 @@
 // of the bot in the slot its flow names, as a routine's script does; its author is checked right before each round, and an
 // app's tool that does more than read is refused here too, since a program may work out its name as it runs.
 import type { AutomationPause } from "../../shared/routines.ts";
-import { CURSOR, filled, MAX_POLL_BYTES, POLL_TIMEOUT_MS, type PollCaller, createPollRunner, type PollRunnerOptions } from "../event-channels/poll-run.ts";
+import { CURSOR, filled, MAX_POLL_BYTES, POLL_TIMEOUT_MS, type PollCaller, type PollGiven, createPollRunner, type PollRunnerOptions } from "../event-channels/poll-run.ts";
 import { PollFailed } from "../event-channels/poll-failed.ts";
 import { createPoller, type PollerOptions } from "../event-channels/poll.ts";
-import { appToolProblem } from "../event-channels/read-only.ts";
-import { mcpToolOf, pollBotOf } from "../event-channels/poll-call.ts";
+import { appToolProblem, mcpToolProblem } from "../event-channels/read-only.ts";
+import { mcpToolOf, pollBotOf, type PollContent } from "../event-channels/poll-call.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import { jsonWithin, scanScript, SCRIPT_STATE_BYTES, type ScriptTools } from "../routine-script.ts";
 import { runProgram } from "../routine-script-runner.ts";
@@ -31,13 +31,13 @@ export const channelPollTools = (host: RoutineScriptHost): ChannelPollDeps["tool
 const reads = (value: unknown): { ok: true; value: unknown } => ({ ok: true, value });
 
 export function createChannelPolls({ channels, tools, mcp, check, http, now = Date.now, stored, failed, skipped }: ChannelPollDeps) {
-  function botOf(id: string): string {
-    const channel = channels.get(id), bot = channel && pollBotOf(channel);
+  function botOf(content: PollContent): string {
+    const bot = pollBotOf(content);
     if (!bot) throw new PollFailed("no-bot");
     return bot;
   }
-  function doors(id: string): ScriptTools {
-    const own = tools({ id, botId: botOf(id) });
+  function doors({ channel, content }: PollGiven): ScriptTools {
+    const own = tools({ id: channel, botId: botOf(content) });
     return {
       ...own,
       async app(input) {
@@ -48,8 +48,23 @@ export function createChannelPolls({ channels, tools, mcp, check, http, now = Da
     };
   }
 
-  const app: PollCaller = async (call, { channel, cursor }, signal) => {
-    const own = doors(channel);
+  /** Security: held at the doors, since a program may work out what it asks for as it runs, and `refused` says so even
+   * when the program hid it. A body goes with no method: a server may act on one whatever the method says. */
+  function onlyLooking(own: ScriptTools): { tools: ScriptTools; refused(): boolean } {
+    let refused = false;
+    const refuse = async (): Promise<never> => { refused = true; throw new Error("This script may only read while it is being tried."); };
+    return {
+      refused: () => refused,
+      tools: {
+        ...own, shell: refuse, browser: refuse, fetch: (input) => (["GET", "HEAD"].includes(input.method.toUpperCase()) && input.body === undefined ? own.fetch(input) : refuse()),
+        app: (input) => (appToolProblem(input.tool, input.app) ? refuse() : own.app(input)),
+      },
+    };
+  }
+
+  const app: PollCaller = async (call, given, signal) => {
+    if (given.readOnly === true && appToolProblem(call.tool as string, call.app as string)) throw new PollFailed("only-reads");
+    const own = doors(given), { cursor } = given;
     try {
       return { pages: [await own.app({ app: call.app as string, tool: call.tool as string, args: filled(call.args ?? {}, { [CURSOR]: cursor }) as Record<string, unknown>, signal })] };
     } catch (error) {
@@ -57,13 +72,19 @@ export function createChannelPolls({ channels, tools, mcp, check, http, now = Da
     } finally { own.close?.(); }
   };
 
-  const server: PollCaller = async (call, { channel, cursor }, signal) => ({ pages: [await mcp.ask(channel, botOf(channel), call, cursor, signal)] });
+  const server: PollCaller = async (call, { channel, content, cursor, readOnly }, signal) => {
+    if (readOnly === true && mcpToolProblem(call.tool as string)) throw new PollFailed("only-reads");
+    return { pages: [await mcp.ask(channel, botOf(content), call, cursor, signal)] };
+  };
 
-  const script: PollCaller = async (call, { channel, cursor, state }) => {
+  const script: PollCaller = async (call, given) => {
+    const { cursor, state } = given;
     const code = call.code as string, scan = scanScript(code), args = jsonWithin(filled(call.args ?? {}, { [CURSOR]: cursor }), SCRIPT_STATE_BYTES, "args");
     if (!scan.ok || !args.ok) throw new PollFailed("script-failed");
+    const own = doors(given), looking = given.readOnly === true ? onlyLooking(own) : null;
     // Its own limit comes after the round's, which says what happened; it is what ends the thread. The run closes its tools.
-    const outcome = await runProgram({ code, args: args.value, uses: scan.uses, state, now: now(), runs: 0, tools: doors(channel), timeoutMs: (http?.timeoutMs ?? POLL_TIMEOUT_MS) + 1_000 }, reads);
+    const outcome = await runProgram({ code, args: args.value, uses: scan.uses, state, now: now(), runs: 0, tools: looking?.tools ?? own, timeoutMs: (http?.timeoutMs ?? POLL_TIMEOUT_MS) + 1_000 }, reads);
+    if (looking?.refused()) throw new PollFailed("only-reads");
     if (!outcome.ok) throw new PollFailed("script-failed");
     const { value } = outcome, left = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as { state?: unknown }).state : undefined;
     if (left === undefined) return { pages: [value] };
@@ -72,8 +93,10 @@ export function createChannelPolls({ channels, tools, mcp, check, http, now = Da
     return { pages: [value], state: kept.value };
   };
 
-  return createPoller(channels, createPollRunner({ ...http, calls: { app, mcp: server, script } }), {
-    now, apart(id) { const channel = channels.get(id), tool = channel && mcpToolOf(channel); return Boolean(tool && mcp.starts(tool.bot, tool.server)); },
+  const runner = createPollRunner({ ...http, calls: { app, mcp: server, script } });
+  const poller = createPoller(channels, runner, {
+    now, apart(content) { const tool = mcpToolOf(content); return tool !== null && mcp.starts(tool.bot, tool.server); },
     allowed: (id) => check(id) === undefined, ...(stored ? { stored } : {}), ...(failed ? { failed } : {}), ...(skipped ? { skipped } : {}),
   });
+  return { ...poller, runner };
 }

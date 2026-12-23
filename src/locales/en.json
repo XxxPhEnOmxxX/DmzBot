@@ -557,6 +557,7 @@
   "eventChannels.pollWhy.no-bot": "no single bot to use the access of",
   "eventChannels.pollWhy.call-refused": "the app refused or failed",
   "eventChannels.pollWhy.script-failed": "the script failed",
+  "eventChannels.pollWhy.only-reads": "the script tried to do more than read",
   "eventChannels.pollWhy.no-secret": "the secret wasn't given for this address",
   "eventChannels.pollWhy.secret-in-clear": "the address must be https to receive a secret",
   "eventChannels.pollWhy.blocked-address": "the address isn't public",

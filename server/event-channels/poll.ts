@@ -1,3 +1,4 @@
+import { type PollContent, pollCallOf } from "./poll-call.ts";
 import { pollReading } from "./poll-diff.ts";
 import { PollFailed, type PollFailure } from "./poll-failed.ts";
 import type { PollCall, PollRunner } from "./poll-run.ts";
@@ -26,8 +27,8 @@ export interface PollerOptions {
   skipped?(channel: string, rounds: number): void;
   /** Whether the channel may ask now, read right before each round. One that may not is a failed round: nothing is asked. */
   allowed?(channel: string): boolean;
-  /** Whether its call starts a program on this server, whatever its kind: those run one at a time, in a line of their own. */
-  apart?(channel: string): boolean;
+  /** Whether this call starts a program on this server, whatever its kind: those run one at a time, in a line of their own. */
+  apart?(content: PollContent): boolean;
   /** After each part of a round that made events is stored, as for a request (intake.ts). */
   stored?(channel: string, applied: Applied): void;
   /** `tell`: its owner should know now, since it keeps failing or was just paused for it. `cancelled`: runs that must not start. */
@@ -66,7 +67,7 @@ export function createPoller(store: EventChannels, runner: PollRunner, { now = D
     try {
       if (allowed && !allowed(id)) throw new PollFailed("not-allowed");
       const cursor = store.pollCursor(id);
-      const { pages, state } = await runner.run(call, { channel: id, items, state: store.pollState(id), cursor: sentCursor(cursor, cursorAs), secret: (name, origin) => store.callSecret(id, name, origin) });
+      const { pages, state } = await runner.run(call, { channel: id, content: channel, items, state: store.pollState(id), cursor: sentCursor(cursor, cursorAs), secret: (name, origin) => store.callSecret(id, name, origin) });
       const reading = pollReading(channel.flow, cursor);
       for (const page of pages) { await others(); reading.add(page); }
       await others();
@@ -82,14 +83,14 @@ export function createPoller(store: EventChannels, runner: PollRunner, { now = D
     }
   }
 
-  const lineOf = (id: string): string | null => {
-    if (apart?.(id)) return APART;
-    const call = store.get(id)?.flow.nodes.find(({ poll }) => poll !== undefined)?.poll as { call: PollCall } | undefined;
-    return call && findEntry(channelLists, "calls", call.call.kind)?.atOnce !== undefined ? call.call.kind : null;
+  const lineOf = (content: PollContent): string | null => {
+    if (apart?.(content)) return APART;
+    const kind = pollCallOf(content.flow)?.kind;
+    return kind !== undefined && findEntry(channelLists, "calls", kind)?.atOnce !== undefined ? kind : null;
   };
 
   async function all(line: string | null, atOnce: number): Promise<void> {
-    const due = dueNow().filter((id) => lineOf(id) === line);
+    const due = dueNow().filter((id) => { const channel = store.get(id); return (channel && lineOf(channel)) === line; });
     await Promise.all(Array.from({ length: Math.min(atOnce, due.length) }, async () => {
       for (let id = due.shift(); id !== undefined; id = due.shift()) {
         asking.add(id);

@@ -513,6 +513,10 @@ O script é lido ao salvar, e só as famílias de ferramentas que o código usa 
 
 Trocar o script ou a chamada de uma sondagem já ligada pede cartão, como ligar de novo (Q528, caso 1).
 
+### Consulta de um fluxo ainda não salvo
+
+Quem consulta recebe o conteúdo, fluxo e vagas, e não só o canal salvo: a chamada vai como o bot que o rascunho nomeia, com as mesmas recusas de uma rodada. Com `readOnly`, para a chamada a que ninguém disse sim ainda, o script só olha: `shell`, navegador, `fetch` que não seja GET ou HEAD e `fetch` com corpo são recusados nas portas dele, no momento da chamada. O motivo é `only-reads`, mesmo que o script esconda o erro, e vale também para ferramenta de app ou MCP que não seja de leitura. **Limite:** um GET ainda pode mudar algo num sistema que não respeita o método.
+
 ### MCP fora de um turno
 
 A prova pedida pela F11 passou em 2026-12-23. A sondagem chama uma ferramenta de um servidor MCP do bot da vaga `as`, em `server/host/event-channel-mcp.ts`:

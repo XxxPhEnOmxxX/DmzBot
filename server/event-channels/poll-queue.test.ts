@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import { pollCallOf } from "./poll-call.ts";
 import type { PollRunner } from "./poll-run.ts";
 import { createPoller } from "./poll.ts";
 import { openEventChannels } from "./store.ts";
@@ -37,7 +38,7 @@ function server(scripts: number, https: number) {
   const poller = createPoller(store, runner, { now: () => clock.now, skipped: (id, rounds) => { skipped.push({ id, rounds }); } });
   const settle = async () => { for (let at = 0; at < 60; at++) await new Promise((free) => { setImmediate(free); }); };
   return {
-    store, clock, slow, quick, asked, skipped, box, add, settle, starts: new Set<string>(),
+    store, clock, slow, quick, asked, skipped, box, add, settle,
     async step(ms = STEP) {
       clock.now += ms;
       for (const done of box.running.splice(0)) done();
@@ -67,9 +68,8 @@ describe("more scripts than there is time for", () => {
   }, 60_000);
 
   it("takes in turns, apart from the scripts, the servers it has to start, and asks the others with the addresses", async () => {
-    const one = server(1, 0), starts = [one.add(MCP), one.add(MCP)], remote = one.add(MCP), running: string[] = [], ended: (() => void)[] = [];
-    for (const id of starts) one.starts.add(id);
-    const poller = createPoller(one.store, { run: async (_call, { channel }) => { running.push(channel); await new Promise<void>((done) => { ended.push(done); }); return { pages: [{ data: [] }] }; } }, { now: () => one.clock.now, apart: (id) => one.starts.has(id) });
+    const one = server(1, 0), starts = [one.add(MCP), one.add(MCP)], remote = one.add({ ...MCP, server: "remote" }), running: string[] = [], ended: (() => void)[] = [];
+    const poller = createPoller(one.store, { run: async (_call, { channel }) => { running.push(channel); await new Promise<void>((done) => { ended.push(done); }); return { pages: [{ data: [] }] }; } }, { now: () => one.clock.now, apart: ({ flow }) => pollCallOf(flow)?.server === MCP.server });
     for (const line of poller.lines) void line();
     await one.settle();
     expect(new Set(running)).toEqual(new Set([one.slow[0], remote, running.find((id) => starts.includes(id))]));
