@@ -53,6 +53,8 @@ Os comandos e resultados estão no corpo do PR. O CI roda no PR.
 
 ## Conferência
 
+O editor foi conferido no Chrome, na fixture isolada, com o servidor real e motor falso: criar, testar, salvar, exportar e importar; salvar com o canal ligado, com e sem confirmação e com um bot faltando; a mudança de outra pessoa no meio da edição; e o acesso só de leitura.
+
 A F12b não tem interface. A F12a foi conferida pelas cenas acima, na fixture isolada, com pasta de dados temporária e motor falso.
 
 ## Desvios
