@@ -463,6 +463,27 @@ describe("PATCH /api/bots/:id toolsOff", () => {
   });
 });
 
+describe("PATCH /api/bots/:id capabilityProfile and toolsOn", () => {
+  it("ties a bot to a ready-made profile and lets it go, with the exceptions it had", async () => {
+    const { store, bot, patch } = fixture();
+    expect((await patch(bot.id, { capabilityProfile: "analyst", toolsOn: ["voice", "data", "voice"] })).status).toBe(200);
+    expect(store.bot(bot.id)).toMatchObject({ capabilityProfile: "analyst", toolsOn: ["data", "voice"] });
+    expect(new Store(() => sonnet).bot(bot.id)).toMatchObject({ capabilityProfile: "analyst", toolsOn: ["data", "voice"] });
+    expect((await patch(bot.id, { capabilityProfile: "chief" })).status).toBe(200);
+    expect(store.bot(bot.id)?.toolsOn, "another profile keeps the exceptions").toEqual(["data", "voice"]);
+    expect((await patch(bot.id, { capabilityProfile: null })).status).toBe(200);
+    expect(store.bot(bot.id)?.capabilityProfile).toBeUndefined();
+    expect(store.bot(bot.id)?.toolsOn).toBeUndefined();
+  });
+
+  it("refuses a profile or an exception there is not", async () => {
+    const { store, bot, patch } = fixture();
+    for (const body of [{ capabilityProfile: "mine" }, { capabilityProfile: 1 }, { toolsOn: "voice" }, { toolsOn: ["browser"] }, { toolsOn: ["memory"] }, { toolsOn: ["mcp:crm"] }]) expect((await patch(bot.id, body)).status, JSON.stringify(body)).toBe(400);
+    expect(store.bot(bot.id)?.capabilityProfile).toBeUndefined();
+    expect(store.bot(bot.id)?.toolsOn).toBeUndefined();
+  });
+});
+
 describe("PATCH /api/bots/:id lightPeerTurns", () => {
   it("is off when absent, saves true and false, and refuses anything but a boolean", async () => {
     const { store, bot, patch } = fixture();

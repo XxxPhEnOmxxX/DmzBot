@@ -10219,7 +10219,8 @@
       "botAccess.capabilities.web.lost": "ead0375f2d8820877d6af68b65dcc3a107316cfbd6446eddd1f300b20f3c97b6",
       "botAccess.capabilities.subagents": "88296ab3d6665a8e2999e36693b616af3c2262be9a91616d2c27d16f9b3786b0",
       "botAccess.capabilities.subagents.hint": "1a54b98533e6e964b8d3da865205281c4f1d2ff5a101f65d0735c4678c58e8f4",
-      "botAccess.capabilities.subagents.lost": "52de3efeb7d28a485843a13d6a69993f05d54a38b096f2c019f70024dd9494ea"
+      "botAccess.capabilities.subagents.lost": "52de3efeb7d28a485843a13d6a69993f05d54a38b096f2c019f70024dd9494ea",
+      "activity.action.capability-profile.update": "4da184d120e772fec6fa6abae634cea9663658bf1ef2ef2b899626d521285e56"
     }
   }
 }

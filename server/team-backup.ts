@@ -55,7 +55,7 @@ function messageText(message: Message) {
 }
 
 /** `shown`: on a Team Cloud someone else's private chat is never in the exporting person's backup. */
-export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true): TeamBackup {
+export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot): TeamBackup {
   const warnings: string[] = [];
   const history = (record: BotRecord | GroupRecord): BackupTask[] => {
     const tasks = record.tasks?.length ? record.tasks : [{ threadId: record.threadId, title: "Conversation", createdAt: record.createdAt }];
@@ -124,6 +124,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       // Grants travel so the team's shape survives, but the import still lands every bot grant-less.
       ...(bot.connectorTools ? { connectorTools: structuredClone(bot.connectorTools) } : {}),
       ...(bot.toolScope !== undefined ? { toolScope: structuredClone(bot.toolScope) } : {}),
+      // What it goes without travels; the profile that says so is this installation's.
+      ...(({ toolsOff, memoryEnabled }) => ({ ...(toolsOff?.length ? { toolsOff: [...toolsOff] } : {}), ...(memoryEnabled === false ? { memoryEnabled } : {}) }))(effective(bot)),
       // A bot kept off the helper model stays off it wherever its notes and chats land.
       ...(helperModelAllowed(bot) ? {} : { helperModel: false }),
       memory: memoryFor(bot.id),
@@ -204,6 +206,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       botIds.set(source.key, bot.id);
       store.patchBot(bot.id, { composio: false, computer: "off", browser: false, autoApprove: false,
         connectorTools: {}, toolScope: source.toolScope, hidden: source.hidden, chiefOfStaff: source.chiefOfStaff, playbooks: source.playbooks,
+        ...(source.toolsOff?.length ? { toolsOff: source.toolsOff } : {}), ...(source.memoryEnabled === false ? { memoryEnabled: false } : {}),
         ...(source.helperModel === false ? { helperModel: false } : {}) });
       if (source.memory) restoreMemory(bot.id, source.memory);
     }

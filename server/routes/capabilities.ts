@@ -23,6 +23,8 @@ export interface CapabilitiesRouteDeps {
   promptParts(bot: BotRecord): PromptPart[];
   skills(): { skills: readonly BundledSkill[]; capabilities: readonly string[] };
   use(botId: string): CapabilityUse;
+  /** What the bot's profile turns off, its exceptions included. */
+  profileOff(bot: BotRecord): readonly CapabilityId[];
 }
 
 /** Parts that go whole with a capability; toolScopePrompt cuts the others by what they name. */
@@ -52,7 +54,7 @@ export function createCapabilitiesRoutes(deps: CapabilitiesRouteDeps): RouteHand
     const full: BotRecord = { ...bot, toolsOff: undefined, memoryEnabled: true, xResearch: true };
     const { loading, claude, ...mounted } = deps.mounted(bot), scope = deps.scope(id), { skills, capabilities } = deps.skills();
     return json(res, 200, botCapabilities({
-      bot, scope, loading, claude, use: deps.use(id),
+      bot, profileOff: deps.profileOff(bot), scope, loading, claude, use: deps.use(id),
       tools: {
         agents: mounted.agents ? agentsToolList(deps.agentsEnv(full)).available as readonly ListedTool[] : [],
         data: mounted.data ? DATA_TOOLS as readonly ListedTool[] : [], email: mounted.email ? EMAIL_TOOLS as readonly ListedTool[] : [],

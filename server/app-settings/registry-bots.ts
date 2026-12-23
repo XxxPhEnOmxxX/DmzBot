@@ -71,7 +71,6 @@ const OTHER = {
 } as const;
 type OtherField = keyof typeof OTHER;
 const toolGroups = z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional();
-const offNow = (one: BotRecord): ToolGroup[] => TOOL_GROUPS.filter((group) => one.toolsOff?.includes(group));
 const groupNames = (groups: readonly ToolGroup[]) => groups.map((group) => CAPABILITIES[group].label).join(", ");
 /** Research has two switches here. Turning one on says who still goes without it by the other. */
 const researchStaysOff = (bots: readonly BotRecord[], held: (one: BotRecord) => boolean, until: string) => {
@@ -104,7 +103,14 @@ const stripTarget = <V extends BotInput>(value: V, id: string): SingleTarget<V> 
 const isRestore = <V extends BotInput>(value: unknown): value is { restore: Array<SingleTarget<V>> } =>
   Boolean(value && typeof value === "object" && "restore" in value && Array.isArray((value as { restore?: unknown }).restore));
 
-export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchBot" | "restoreThreadMode">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
+export function botEntries(deps: Pick<RegistryDeps, "bots" | "profileOff" | "engines" | "patchBot" | "restoreThreadMode">, writable: (spec: WritableSpec) => SettingEntry): SettingEntry[] {
+  const byProfile = (one: BotRecord, group: ToolGroup) => Boolean(deps.profileOff?.(one).includes(group));
+  const offNow = (one: BotRecord) => TOOL_GROUPS.filter((group) => one.toolsOff?.includes(group) || (byProfile(one, group) && !one.toolsOn?.includes(group)));
+  /** What the profile already turns off is only an exception made or taken back, so Undo leaves the bot as it was. */
+  const switched = (one: BotRecord, turnOff: readonly ToolGroup[], turnOn: readonly ToolGroup[]) => ({
+    toolsOff: TOOL_GROUPS.filter((group) => one.toolsOff?.includes(group) ? !turnOn.includes(group) : turnOff.includes(group) && !byProfile(one, group)),
+    ...(one.capabilityProfile ? { toolsOn: TOOL_GROUPS.filter((group) => turnOn.includes(group) ? byProfile(one, group) || one.toolsOn?.includes(group) : one.toolsOn?.includes(group) && !turnOff.includes(group)) } : {}),
+  });
   const bot = (id: string) => deps.bots().find((candidate) => candidate.id === id);
   const missing = (id: string) => ({ refusal: `No bot has the id ${id}. Use list_bots for the ids.` });
   const everyBot = (line: (one: BotRecord) => string) => () => deps.bots().map((one) => `${one.name}: ${line(one)}`).join("; ");
@@ -309,7 +315,7 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
       bulkEffect: (bots, { turnOff = [], turnOn = [] }) => `${[turnOff.length ? `Turn off ${groupNames(turnOff)}` : "", turnOn.length ? `Turn on ${groupNames(turnOn)}` : ""].filter(Boolean).join("; ")} for ${formatBots(bots)}${afterTrim(bots, turnOn)}`,
       was: (one, { botId }) => ({ botId, turnOff: offNow(one), turnOn: TOOL_GROUPS.filter((group) => !offNow(one).includes(group)) }),
       // What the bot has off beyond these groups stays off.
-      patch: (one, { turnOff = [], turnOn = [] }: { turnOff?: readonly ToolGroup[]; turnOn?: readonly ToolGroup[] }) => ({ toolsOff: TOOL_GROUPS.filter((group) => turnOff.includes(group) || (one.toolsOff?.includes(group) && !turnOn.includes(group))) }),
+      patch: (one, { turnOff = [], turnOn = [] }: { turnOff?: readonly ToolGroup[]; turnOn?: readonly ToolGroup[] }) => switched(one, turnOff, turnOn),
     }),
     perBot({
       id: "bots.settings", label: "Other bot settings", help: `More of one or more bots' own settings: ${Object.values(OTHER).map((field) => field.label).join(", ")}.`, where: "bot-settings",

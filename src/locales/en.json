@@ -3698,6 +3698,7 @@
   "activity.action.engine.account-add": "Added a Claude account",
   "activity.action.bot.create": "Created a bot",
   "activity.action.bot.update": "Changed a bot's permissions",
+  "activity.action.capability-profile.update": "Changed a capability profile",
   "activity.action.bot.delete": "Deleted a bot",
   "activity.action.visibility.update": "Changed who can see a bot",
   "activity.action.access.update": "Changed who can use a bot",

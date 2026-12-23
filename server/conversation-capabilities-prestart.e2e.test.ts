@@ -52,4 +52,12 @@ it("starts a new conversation ahead only from a launch with the same capabilitie
 
   await say(threadId, "third");
   expect((await startedAhead()).count, "that first cold start left a launch with the new list, Claude's own tools included").toBe(1);
-}, 120_000);
+
+  await api("PATCH", `/api/bots/${bot.id}`, { toolsOff: [], capabilityProfile: "chief" });
+  const profiled = await startedAhead();
+  expect(profiled.count, "the last launch has another list than the profile").toBe(0);
+  await say(profiled.threadId, "fourth");
+  expect((await startedAhead()).count, "a bot with a profile starts ahead too").toBe(1);
+  await api("PATCH", "/api/capability-profiles/chief", { off: ["voice"] });
+  expect((await startedAhead()).count, "the profile changed under it").toBe(0);
+}, 180_000);

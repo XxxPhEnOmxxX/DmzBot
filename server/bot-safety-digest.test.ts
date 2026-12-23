@@ -216,3 +216,8 @@ describe("botSafetyDigest", () => {
     }
   });
 });
+
+it("moves when a bot's profile or its exceptions do", () => {
+  const plain = digest({ id: "b" });
+  for (const bot of [{ capabilityProfile: "chief" }, { toolsOn: ["voice"] }]) expect(digest({ id: "b", ...bot })).not.toBe(plain);
+});

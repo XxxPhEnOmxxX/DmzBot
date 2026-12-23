@@ -15,7 +15,9 @@ type Server = "agents" | "data" | "email";
 const NATIVE_BYTES: Partial<Record<CapabilityId, number>> = { files: 7_723, web: 21, subagents: 6_305 };
 
 export interface BotCapabilitiesInput {
-  bot: { toolsOff?: readonly string[]; memoryEnabled?: boolean; xResearch?: boolean; chiefOfStaff?: boolean };
+  bot: { toolsOff?: readonly string[]; memoryEnabled?: boolean; xResearch?: boolean; chiefOfStaff?: boolean; toolsOn?: readonly string[] };
+  /** What the bot's profile turns off, its exceptions included. */
+  profileOff?: readonly CapabilityId[];
   scope?: ToolScope;
   /** What the bot's servers would list with nothing off. */
   tools: Readonly<Record<Server, readonly ListedTool[]>>;
@@ -29,9 +31,10 @@ export interface BotCapabilitiesInput {
   use: CapabilityUse;
 }
 
-export function botCapabilities({ bot, scope, tools, loading, claude = false, promptBytes, use }: BotCapabilitiesInput): BotCapabilities {
-  const off = new Set(capabilitiesWithout(bot));
-  const own = (id: CapabilityId) => {
+export function botCapabilities({ bot, profileOff = [], scope, tools, loading, claude = false, promptBytes, use }: BotCapabilitiesInput): BotCapabilities {
+  const own = new Set(capabilitiesWithout(bot)), kept = new Set(profileOff.filter((id) => bot.toolsOn?.includes(id)));
+  const off = new Set([...own, ...profileOff.filter((id) => !kept.has(id))]);
+  const serversOf = (id: CapabilityId) => {
     const { tools: names, servers = [] } = CAPABILITIES[id];
     return [
       { server: "agents" as Server, list: tools.agents.filter((tool) => names.includes(tool.name)) },
@@ -48,14 +51,14 @@ export function botCapabilities({ bot, scope, tools, loading, claude = false, pr
   const capabilities = CAPABILITY_IDS.flatMap((id): BotCapability[] => {
     const { natives } = CAPABILITIES[id];
     if (natives && !claude) return [];
-    const servers = own(id), all = [
+    const servers = serversOf(id), all = [
       ...servers.flatMap(({ server, list }) => list.map(({ name }) => allowsTool(scope, { kind: "mcp", server, name }))),
       ...(natives ?? []).map((name) => allowsTool(scope, { kind: "native", name })),
     ];
     if (!all.length && !off.has(id)) return [];
     const allowed = all.filter(Boolean).length, on = !off.has(id);
     return [{
-      id, on,
+      id, on, ...(on ? kept.has(id) ? { exception: true as const } : {} : { offBy: own.has(id) ? "bot" as const : "profile" as const }),
       ...(allowed < all.length ? { restricted: allowed ? "part" as const : "whole" as const } : {}),
       tokens: Math.round((promptBytes(id) + (NATIVE_BYTES[id] ?? 0) + servers.reduce((sum, { server, list }) => sum + toolBytes(server, list), 0)) / 4),
       calls: use.calls[id] ?? 0, refused: use.refused[id] ?? 0,

@@ -343,7 +343,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   /** Whether this bot uses native memory. Absent/true = enabled. */
   memoryEnabled?: boolean;
   /** Built-in tool groups turned off for this bot (shared/tool-groups.ts). Absent or empty: all on. */
-  toolsOff?: ToolGroup[];
+  toolsOff?: ToolGroup[]; /** The profile whose capabilities it goes without too, in new conversations. */ capabilityProfile?: import("./capability-profiles.ts").CapabilityProfileId;
+  /** Its exceptions: what the profile turns off and this bot keeps. */ toolsOn?: import("./capabilities.ts").CapabilityId[];
   /** Queue direct-chat messages behind outstanding delegated work. */
   parkDirectMessages?: boolean;
   /** true after an edit/branch-switch rewound the visible conversation. */

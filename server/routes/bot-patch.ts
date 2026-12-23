@@ -8,6 +8,7 @@ import { sameModelSelection } from "../../shared/thread-model.ts";
 import { parseToolScope } from "../../shared/tool-scope.ts";
 import type { MemoryModelSelection } from "../../shared/memory-model.ts";
 import { parseToolsOff, toolsOffRefusal } from "../../shared/tool-groups.ts";
+import { isCapabilityProfileId, parseProfileList, profileListRefusal } from "../../shared/capability-profiles.ts";
 import { isMascotColor, MASCOT_COLOR_NAMES, type BotUpdateResponse, type WireBot, type WireGroup } from "../../shared/wire.ts";
 import { dropRemovedGrants, MAX_ALWAYS_ALLOW } from "../always-allow.ts";
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
@@ -361,6 +362,16 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const toolsOff = body.toolsOff === null ? [] : parseToolsOff(body.toolsOff);
         if (!toolsOff) return json(res, 400, { error: toolsOffRefusal() });
         patch.toolsOff = toolsOff.length ? toolsOff : undefined;
+      }
+      if (body.toolsOn !== undefined) {
+        const toolsOn = body.toolsOn === null ? [] : parseProfileList(body.toolsOn);
+        if (!toolsOn) return json(res, 400, { error: profileListRefusal("toolsOn", body.toolsOn) });
+        patch.toolsOn = toolsOn.length ? toolsOn : undefined;
+      }
+      if (body.capabilityProfile !== undefined) {
+        if (body.capabilityProfile !== null && !isCapabilityProfileId(body.capabilityProfile)) return json(res, 400, { error: "no such profile" });
+        patch.capabilityProfile = body.capabilityProfile ?? undefined;
+        if (body.capabilityProfile === null) patch.toolsOn = undefined; // exceptions to no profile
       }
       if (body.memoryEnabled !== undefined) {
         if (typeof body.memoryEnabled !== "boolean") return json(res, 400, { error: "memoryEnabled must be true or false" });

@@ -26,6 +26,15 @@ describe("a bot's capabilities", () => {
     expect(row("memory", { bot: { memoryEnabled: false } })?.on).toBe(false);
   });
 
+  it("says who turned one off and which are the bot's exceptions to its profile", () => {
+    const seen = (bot: BotCapabilitiesInput["bot"], profileOff: CapabilityId[]) => Object.fromEntries(rows({ bot, profileOff }).map(({ id, on, offBy, exception }) => [id, { on, offBy, exception }]));
+    expect(seen({ toolsOff: ["automations"] }, ["pages", "automations"])).toEqual({
+      memory: { on: true }, pages: { on: false, offBy: "profile" }, automations: { on: false, offBy: "bot" } });
+    expect(seen({ toolsOn: ["pages", "automations"], toolsOff: ["automations"] }, ["pages", "automations"])).toEqual({
+      memory: { on: true }, pages: { on: true, exception: true }, automations: { on: false, offBy: "bot" } });
+    expect(seen({ toolsOn: ["memory"] }, []), "an exception to nothing is none").toMatchObject({ memory: { on: true } });
+  });
+
   it("has research off with either of its two switches", () => {
     const tools = { agents: toolsOf("research"), data: [], email: [] };
     expect(row("research", { tools })?.on).toBe(true);
