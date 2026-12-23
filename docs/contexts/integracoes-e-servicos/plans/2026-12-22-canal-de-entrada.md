@@ -245,7 +245,7 @@ Dividida pelo orquestrador em 2026-12-23. A primeira parte é a [2026-12-23-21](
 
 ### F12 — Quadro por nós
 
-Em fatias, a partir de 2026-12-23. A F12b é a primeira, na [2026-12-23-23](../../../changes/registro/2026-12-23-23.md): `ways` e `icon` no registro, o catálogo com o que a tela precisa para desenhar um nó, e o teste do tipo registrado só no teste. A F12a, em seguida, tira a mecânica do quadro do mapa da equipe para `src/components/node-canvas/`, sem mudar o mapa. A ordem das outras espera as respostas do usuário às Q587 a Q592.
+Em fatias, a partir de 2026-12-23. A F12b é a primeira, na [2026-12-23-23](../../../changes/registro/2026-12-23-23.md): `ways` e `icon` no registro, o catálogo com o que a tela precisa para desenhar um nó, e o teste do tipo registrado só no teste. A F12a, em seguida, tira a mecânica do quadro do mapa da equipe para `src/components/node-canvas/`, sem mudar o mapa. A ordem das outras espera as respostas do usuário às Q587 a Q592, salvo a parte pura da F12c, adiantada: `shared/event-channel-edits.ts` aplica as alterações, na página e no servidor, e `server/event-channels/draft.ts` confere e testa um rascunho sem gravar.
 
 - **Extração primeiro:** a mecânica do quadro (mover, zoom, arrastar, teclado) sai de `src/components/TeamCanvas.tsx` e `src/lib/team-canvas.ts` para `src/components/node-canvas/`, com o mapa da equipe igual. É um commit próprio, com os testes atuais sem edição.
 - **Arquivos novos em `src/components/event-channels/`:** `FlowCanvas.tsx`, `FlowLinks.tsx`, `NodePanel.tsx`; em `src/lib/`, `flow-layout.ts` (colunas) e `flow-links.ts` (quais portas se ligam).
