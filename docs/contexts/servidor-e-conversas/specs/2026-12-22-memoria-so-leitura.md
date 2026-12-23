@@ -94,7 +94,7 @@ O processo compartilhado entre conversas (`sharedThreadsKey`) também inclui a c
 
 Num turno de sala com a pasta só para leitura e a caixa ligada, a seção `memory` ganha uma frase. O texto proposto, em inglês como o resto do prompt, tem 149 bytes:
 
-> The files in this room's memory are read-only in this turn, topic notes included. If you have memory_update, save with it, one short line at a time.
+> The files in this conversation's memory are read-only in this turn, topic notes included. If you have memory_update, save with it, one short line at a time.
 
 - O teto é de 200 bytes, fixado em teste.
 - A frase vai na parte variável do prompt, nunca na fixa.
