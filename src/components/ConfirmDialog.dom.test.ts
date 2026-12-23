@@ -1,0 +1,33 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { ConfirmDialog } from "./ConfirmDialog";
+
+let root: Root;
+const onCancel = vi.fn();
+beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); onCancel.mockReset(); root = createRoot(document.body.appendChild(document.createElement("div"))); });
+afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.unstubAllGlobals(); });
+
+const show = (pending?: boolean) => act(async () => root.render(createElement(ConfirmDialog, { open: true, title: "Delete?", body: "All of it.", confirmLabel: "Delete", pending, onCancel, onConfirm: () => {} })));
+const escape = () => act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })); });
+const outside = () => act(async () => { document.querySelector("[role=alertdialog]")!.parentElement!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+
+it("closes with Escape and with a press outside", async () => {
+  await show();
+  await escape();
+  expect(onCancel).toHaveBeenCalledTimes(1);
+  await outside();
+  expect(onCancel).toHaveBeenCalledTimes(2);
+});
+
+it("stays, like its Cancel button, while what was confirmed is under way", async () => {
+  await show(true);
+  await escape();
+  await outside();
+  expect(onCancel).not.toHaveBeenCalled();
+  await show(false);
+  await escape();
+  expect(onCancel).toHaveBeenCalledOnce();
+});

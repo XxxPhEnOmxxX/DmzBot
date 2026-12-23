@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { conversationServerRank, flushToolUsage, noteToolStep, noteToolUse, recentServers, toolUsageOf, useScore, useToolUsageFile } from "./tool-usage.ts";
+import { conversationServerRank, dropBotToolUsage, flushToolUsage, noteToolStep, noteToolUse, recentServers, toolUsageOf, useScore, useToolUsageFile } from "./tool-usage.ts";
 
 const DAY = 24 * 60 * 60_000;
 let dir: string;
@@ -61,5 +61,30 @@ describe("per-bot tool usage", () => {
     expect(conversationServerRank("bot-1", "thread-1")).toEqual(["github"]);
     expect(conversationServerRank("bot-1", "thread-2")).toEqual(["linear", "github"]);
     expect(conversationServerRank(undefined, "thread-3")).toEqual([]);
+  });
+
+  it("forgets a deleted bot, on disk and in its conversations' order, and leaves the others", () => {
+    noteToolUse("bot-1", "github", "a");
+    noteToolUse("bot-2", "linear", "a");
+    expect(conversationServerRank("bot-1", "thread-1")).toEqual(["github"]);
+    flushToolUsage();
+    dropBotToolUsage("bot-1");
+    flushToolUsage();
+    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).bots)).toEqual(["bot-2"]);
+    expect(toolUsageOf("bot-1")).toEqual({ servers: {}, tools: {} });
+    expect(conversationServerRank("bot-1", "thread-1")).toEqual([]);
+  });
+
+  it("writes the file again by itself after a bot goes, and not for a bot it never counted", () => {
+    vi.useFakeTimers();
+    try {
+      noteToolUse("bot-1", "github", "a");
+      flushToolUsage();
+      dropBotToolUsage("bot-9");
+      expect(vi.getTimerCount()).toBe(0);
+      dropBotToolUsage("bot-1");
+      vi.advanceTimersByTime(2_000);
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ bots: {} });
+    } finally { vi.useRealTimers(); }
   });
 });

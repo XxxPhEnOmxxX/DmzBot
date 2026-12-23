@@ -1,5 +1,6 @@
 // What a person changed in an entry channel and has not saved, in this browser alone. It may hold instructions they
-// wrote, so it goes on saving, discarding and signing out. It never holds an event tested or a channel's secret.
+// wrote, so it goes on saving, discarding and signing out. It never holds an event tested or a channel's
+// secret, and goes too when the server finds in it what looks like one.
 import type { ChannelEdit } from "../../shared/event-channel-edits";
 
 /** Each item is one gesture, which undo takes back whole. */
@@ -31,12 +32,22 @@ export function readDraft(person: string, channel: string | null, store: Store =
   } catch { return []; }
 }
 
-/** False when it could not be kept: too large, or a browser that keeps nothing. No older version of it stays behind. */
+const SIGNED_OUT = "dmz-channel-drafts-cleared";
+let signedOut = false;
+/** Listens for another tab signing out: this one then keeps nothing more until it loads again, which signing in does. */
+export function hearSignOut(): () => void {
+  const hear = ({ key, newValue }: StorageEvent) => { if (key === SIGNED_OUT && newValue !== null) signedOut = true; };
+  window.addEventListener("storage", hear);
+  return () => window.removeEventListener("storage", hear);
+}
+
+/** False when it could not be kept: too large, a browser that keeps nothing, or a person who signed out. No older version of it stays behind. */
 export function saveDraft(person: string, channel: string | null, steps: DraftSteps, store: Store = localStorage): boolean {
   const key = draftKey(person, channel), text = JSON.stringify(steps);
   try {
     store.removeItem(key);
     if (!steps.length) return true;
+    if (signedOut) return false;
     if (text.length > DRAFT_LIMIT) return false;
     store.setItem(key, text);
     return true;
@@ -45,5 +56,10 @@ export function saveDraft(person: string, channel: string | null, steps: DraftSt
 
 /** Everyone's in this browser: whoever signs out leaves none behind. */
 export function clearDrafts(): void {
-  try { for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key); } catch {}
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) localStorage.removeItem(key);
+    // Written for the other tabs to hear, and gone at once.
+    localStorage.setItem(SIGNED_OUT, "1");
+    localStorage.removeItem(SIGNED_OUT);
+  } catch {}
 }
