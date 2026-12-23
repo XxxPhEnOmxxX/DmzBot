@@ -11,6 +11,7 @@ const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE channels (
   id TEXT PRIMARY KEY, author TEXT NOT NULL, state TEXT NOT NULL, paused_reason TEXT, connected INTEGER NOT NULL DEFAULT 0,
+  was_on INTEGER NOT NULL DEFAULT 0,
   revision INTEGER NOT NULL, secret BLOB, token BLOB, created_at INTEGER NOT NULL
 ) STRICT;
 CREATE TABLE revisions (
@@ -55,6 +56,11 @@ CREATE TABLE polled (
 CREATE TABLE call_secrets (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, name TEXT NOT NULL, sealed BLOB NOT NULL, PRIMARY KEY (channel, name)
 ) STRICT;
+CREATE TABLE requests (
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, revision INTEGER NOT NULL, kind TEXT NOT NULL,
+  asks TEXT NOT NULL, lines TEXT NOT NULL, person TEXT NOT NULL, bot TEXT NOT NULL, thread TEXT NOT NULL, at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX requests_channel ON requests(channel);
 CREATE TABLE trail (
   id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, at INTEGER NOT NULL, effect TEXT NOT NULL,
   why TEXT, node TEXT, slot TEXT, subject TEXT, bytes INTEGER NOT NULL, count INTEGER NOT NULL

@@ -16,6 +16,8 @@ export interface Channel {
   pausedReason: string | null;
   /** It has had an address with a secret, or has asked its system. */
   connected: boolean;
+  /** The last state a person approved was on, not only watching: a pause may go back to it. */
+  wasOn: boolean;
   revision: number;
   /** The same object until the next revision, and frozen: the engine keeps what it built from it. */
   flow: FlowDocument;
@@ -43,21 +45,21 @@ function frozen<T>(value: T): T {
   return value;
 }
 
-type ChannelRow = { id: string; author: string; state: ChannelState; paused_reason: string | null; connected: number; revision: number };
+type ChannelRow = { id: string; author: string; state: ChannelState; paused_reason: string | null; connected: number; was_on: number; revision: number };
 type RevisionRow = { flow: string; slots: string; log: number };
 
 /** The channels as set up. Every write runs inside the store's transaction. */
 export function channelRows(db: DatabaseSync) {
   const rows = {
     all: db.prepare("SELECT id FROM channels ORDER BY created_at, id"),
-    one: db.prepare("SELECT id, author, state, paused_reason, connected, revision FROM channels WHERE id = ?"),
+    one: db.prepare("SELECT id, author, state, paused_reason, connected, was_on, revision FROM channels WHERE id = ?"),
     add: db.prepare("INSERT INTO channels (id, author, state, revision, created_at) VALUES (?, ?, 'draft', 1, ?)"),
     revision: db.prepare("SELECT flow, slots, log FROM revisions WHERE channel = ? AND number = ?"),
     addRevision: db.prepare("INSERT INTO revisions (channel, number, flow, slots, log, by, card, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
     revisions: db.prepare("SELECT number, by, at, card FROM revisions WHERE channel = ? ORDER BY number DESC"),
     current: db.prepare("UPDATE channels SET revision = ? WHERE id = ?"),
     prune: db.prepare("DELETE FROM revisions WHERE channel = ? AND number <= ?"),
-    state: db.prepare("UPDATE channels SET state = ?, paused_reason = ? WHERE id = ?"),
+    state: db.prepare("UPDATE channels SET was_on = CASE ?1 WHEN 'paused' THEN was_on WHEN 'on' THEN 1 ELSE 0 END, state = ?1, paused_reason = ?2 WHERE id = ?3"),
     remove: db.prepare("DELETE FROM channels WHERE id = ?"),
     secrets: db.prepare("SELECT secret, token FROM channels WHERE id = ?"),
     connect: db.prepare("UPDATE channels SET connected = 1 WHERE id = ?"),
@@ -75,7 +77,7 @@ export function channelRows(db: DatabaseSync) {
       kept = { revision: row.revision, flow: frozen(JSON.parse(flow) as FlowDocument), slots: frozen(JSON.parse(slots) as Channel["slots"]), log: log === 1 };
       current.set(id, kept);
     }
-    return { id, author: row.author, state: row.state, pausedReason: row.paused_reason, connected: row.connected === 1, ...kept };
+    return { id, author: row.author, state: row.state, pausedReason: row.paused_reason, connected: row.connected === 1, wasOn: row.was_on === 1, ...kept };
   }
   const need = (id: string): Channel => get(id) ?? refuse(404, "There is no such channel.");
 

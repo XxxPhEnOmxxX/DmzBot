@@ -4,6 +4,7 @@ import { APPROVAL_CASES, type ApprovalLine, optionLabelKey } from "../../shared/
 import type { Channel } from "./channels.ts";
 import { type ChannelRevision, DEFAULT_PER_DAY } from "./diff.ts";
 import { graphOf, optionAt } from "./registry/graph.ts";
+import { channelLists } from "./registry/index.ts";
 import { DEFAULT_PER_MINUTE } from "./registry/nodes/wake.ts";
 import type { ChannelRequest } from "./request-rows.ts";
 
@@ -35,5 +36,40 @@ export const CARD_KEYS: readonly string[] = [
 ];
 const text = (name: string, values?: CardText["values"], labels?: CardText["labels"]): CardText => ({ key: `${PREFIX}.${name}`, ...(values ? { values } : {}), ...(labels ? { labels } : {}) });
 
-export function approvalTexts(_lines: readonly ApprovalLine[], _before: Content, _after: Content, _names: CardNames): CardText[] { return [text("case.connect")]; }
-export function channelCard(_request: Pick<ChannelRequest, "asks" | "lines">, _channel: Pick<Channel, "flow" | "slots" | "log">, _names: CardNames): ChannelCard { return { title: text("title.change"), says: [], asks: [] }; }
+const isShort = (value: unknown): value is string | number => typeof value === "number" || (typeof value === "string" && value.length <= 80);
+
+/** One phrase for each thing that needs a yes: the same on the card and on the page. */
+export function approvalTexts(lines: readonly ApprovalLine[], before: Content, after: Content, names: CardNames): CardText[] {
+  const was = graphOf(before.flow, channelLists).nodes, is = graphOf(after.flow, channelLists).nodes;
+  return lines.map(({ case: which, node, option, name }): CardText => {
+    if (which === "connect" && !node) return text("case.connect");
+    if (which === "delete") return text("case.delete");
+    if (which === "personal" && name) return text("case.personal", { name });
+    if (!node && option === "perDay") return text("case.perDay", { before: before.flow.perDay ?? DEFAULT_PER_DAY, after: after.flow.perDay ?? DEFAULT_PER_DAY });
+    if (!node && option === "log") return text("case.log");
+    if (!node && name && which === "destination") return text("case.destination.slot", { slot: name, before: names.who(before.slots[name]), after: names.who(after.slots[name]) });
+    const now = node === undefined ? undefined : is.get(node) ?? was.get(node), old = node === undefined ? undefined : was.get(node);
+    if (!now || !option) return text(`case.${which}`, { node: node ?? "", name: name ?? "" });
+    const one = old && optionAt(old.node, option), other = optionAt(now.node, option);
+    return text("case.changed", { node: now.node.id, name: name ?? "", before: isShort(one) ? one : "", after: isShort(other) ? other : "" }, { option: optionLabelKey("nodes", now.node.type, option) });
+  });
+}
+
+export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "lines">, channel: Pick<Channel, "flow" | "slots" | "log">, names: CardNames): ChannelCard {
+  const name = channel.flow.name;
+  if ("delete" in asks) return { title: text(`title.delete.${asks.delete}`, { name }), says: [], asks: approvalTexts(lines, channel, channel, names) };
+  if ("change" in asks) return { title: text("title.change", { name }), says: [], asks: approvalTexts(lines, channel, asks.change, names) };
+  const { start, nodes } = graphOf(channel.flow, channelLists), minutes = optionAt(start.node, "poll.everyMinutes");
+  const says: CardText[] = [typeof minutes === "number" ? text("asksSystem", { minutes }) : text("address")];
+  if (asks.turnOn === "collect") return { title: text("title.collect", { name }), says: [...says, text("collects")], asks: [] };
+  if (asks.turnOn === "watch") says.push(text("watches"));
+  for (const { node, entry } of nodes.values()) {
+    if (!entry.links.wakes) continue;
+    for (const { slot, value } of node.to as { slot: string; value?: string | number }[]) {
+      const filling = channel.slots[slot], who = names.who(filling);
+      says.push(value === undefined ? text("wakes", { who }) : text("wakesBy", { who, field: node.by as string, value }), names.openToAll(filling) ? text("readersAll", { who }) : text("readers", { who }));
+    }
+    says.push(text("tells", { fields: (node.fields as string[]).join(", ") }), text("limits", { perMinute: (node.perMinute as number | undefined) ?? DEFAULT_PER_MINUTE, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY }));
+  }
+  return { title: text(`title.${asks.turnOn}`, { name }), says, asks: approvalTexts(lines, channel, channel, names) };
+}
