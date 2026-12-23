@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import type { ApprovalLine } from "../../shared/event-channel.ts";
 import type { ChannelContent } from "../../shared/event-channel-edits.ts";
-import type { ChannelAddress, ChannelConflict, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelLack, ChannelList, ChannelTarget } from "../../shared/event-channel-view.ts";
+import type { ChannelAddress, ChannelConflict, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelFileConflict, ChannelLack, ChannelList, ChannelTarget } from "../../shared/event-channel-view.ts";
 import { type CardNames, channelCard } from "../event-channels/card.ts";
 import { channelCatalog } from "../event-channels/catalog.ts";
 import type { Channel } from "../event-channels/channels.ts";
@@ -15,6 +15,7 @@ import { DEFAULT_SECRET_HEADER } from "../event-channels/registry/auth.ts";
 import { needsCard } from "../event-channels/requests.ts";
 import type { RequestedChange } from "../event-channels/request-rows.ts";
 import type { EventChannels } from "../event-channels/store.ts";
+import { exportFlow, fileName, importedContent, otherFlow, readFlowFile, textsOf, valuesOf } from "../event-channels/transfer.ts";
 import { editorOf } from "../host/automation-authority.ts";
 import type { ChannelViews } from "../host/event-channel-view.ts";
 import type { EventChannelWake } from "../host/event-channel-wake.ts";
@@ -33,7 +34,7 @@ export interface EventChannelRouteDeps {
 }
 
 const BASE = "/api/event-channels";
-const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|state|secret|call-secret|address|samples|trail))?$/;
+const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|state|secret|call-secret|address|samples|trail|file))?$/;
 const TRAIL_PAGE = 50;
 const MAX_TESTED = 20;
 const GONE = { error: "There is no such channel." };
@@ -51,6 +52,8 @@ const shapes = {
   state: z.strictObject({ revision, to: z.enum(["on", "watching", "paused"]), confirmed }),
   secret: z.strictObject({ revision, confirmed }),
   callSecret: z.strictObject({ revision, name: z.string(), value: z.string().min(1) }),
+  newFile: z.strictObject({ file: z.string(), confirmed }),
+  file: z.strictObject({ revision, file: z.string(), confirmed }),
   remove: z.strictObject({ revision, what: z.enum(["channel", "history"]), confirmed }),
 };
 
@@ -60,7 +63,7 @@ class Answer extends Error {
   readonly body: unknown;
   constructor(status: number, body: unknown) { super("answered"); this.status = status; this.body = body; }
 }
-const conflict = (body: ChannelConflict) => new Answer(409, body);
+const conflict = (body: ChannelConflict | ChannelFileConflict) => new Answer(409, body);
 
 function read<T>(shape: z.ZodType<T>, sent: unknown): T {
   const parsed = shape.safeParse(sent);
@@ -113,6 +116,27 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
     void wake.applied({ cancelled: [] });
   }
 
+  /** The secrets this channel keeps, for its file to be checked against. */
+  function held({ id, flow }: Channel): string[] {
+    const { poll } = flow.nodes.find(({ type }) => type === "source")! as { poll?: { call?: { url?: unknown; secret?: unknown } } }, { url, secret } = poll?.call ?? {};
+    const sent = typeof url === "string" && typeof secret === "string" && URL.canParse(url) ? channels.callSecret(id, secret, new URL(url).origin) : null;
+    return [channels.secret(id, "secret"), channels.secret(id, "token"), sent].filter((one) => one !== null);
+  }
+
+  /** What a file would make of the channel, once a person read it. `slots` is the channel's own, as whoever asks sees them. */
+  function fromFile(channel: Channel | null, file: string, yes: boolean | undefined, slots: ChannelDetail["channel"]["slots"] = []): ChannelContent {
+    const read = readFlowFile(file);
+    if (!read.ok) throw new Answer(400, { problems: read.problems });
+    const after = importedContent(channel, read.flow);
+    if (channel) holds(channel, after);
+    if (yes === true) return after;
+    const lines = channel ? needsCard(channel, { change: after }) : [];
+    throw conflict({
+      confirm: channel && lines.length ? card(channel, { change: after }, lines) : null, texts: textsOf(read.flow), otherFlow: channel && otherFlow(channel.flow, read.flow),
+      leaving: slots.filter(({ slot }) => !(slot in after.slots)),
+    });
+  }
+
   async function answer({ req, res, url, path, method, auth, json, readBody }: RouteContext): Promise<typeof PASS | void> {
     const person = editorOf(auth)?.person ?? "";
     /** The body once whoever asks may ask, and may put in it the bots it names. */
@@ -143,13 +167,18 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
       return json(res, 200, tested);
     }
 
+    if (path === `${BASE}/file` && method === "POST") {
+      const { file, confirmed: yes } = read(shapes.newFile, await sentBy());
+      return json(res, 201, detail(channels.create({ ...fromFile(null, file, yes), by: person })));
+    }
+
     const [, id, part] = ONE.exec(path) ?? [];
     if (!id) return PASS;
     const channel = channels.get(id);
     if (!channel || !views.sees(auth, channel)) throw new Answer(404, GONE);
 
     if (method === "GET" && !part) {
-      const { flow, slots, log } = channel, whole: ChannelDetail = { ...detail(channel), flow, slots, log };
+      const { flow, slots, log } = channel, whole: ChannelDetail = { ...detail(channel), flow, slots, log, fileValues: valuesOf(flow) };
       return json(res, 200, whole);
     }
     if (method === "GET" && part === "trail") {
@@ -157,6 +186,13 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
       const before = url.searchParams.get("before");
       if (before !== null && !/^\d{1,15}$/.test(before)) throw new Answer(400, { error: "`before` is the id of a line." });
       return json(res, 200, channels.trailPage(id, before === null ? null : Number(before), TRAIL_PAGE));
+    }
+    if (method === "GET" && part === "file") {
+      const file = exportFlow(channel.flow, held(channel));
+      if (!file.ok) throw new Answer(400, { problems: file.problems });
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="${fileName(channel.flow)}"`, "cache-control": "no-store" });
+      res.end(file.text);
+      return;
     }
 
     if (!views.mayChange(auth, channel)) throw new Answer(403, FORBIDDEN);
@@ -177,6 +213,11 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
       holds(channel, after);
       if (lines.length && sent.confirmed !== true) throw conflict({ confirm: card(channel, { change: after }, lines) });
       save(channel, after, person);
+      return now();
+    }
+    if (method === "PUT" && part === "file") {
+      const { file, confirmed: yes } = about(shapes.file, await sentBy());
+      save(channel, fromFile(channel, file, yes, views.view(auth, channel).slots), person);
       return now();
     }
     if (method === "POST" && part === "check") {

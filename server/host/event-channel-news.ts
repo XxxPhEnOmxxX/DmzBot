@@ -1,5 +1,5 @@
 // What the author of an entry channel hears in their Inbox about what the channel could not do by itself. Security
-// invariant: the names of the channel and the bot, and counts; nothing an event brought.
+// invariant: the names of the channel, the bot and a tool, and counts; nothing an event brought.
 import { serverLine } from "../server-lines.ts";
 import type { ChannelNews } from "./event-channel-wake.ts";
 
@@ -46,9 +46,13 @@ export function createChannelNews({ channel, botName, isActive, language, delive
       const count = spaced(id, "poll-late", 24 * HOUR_MS, rounds);
       return count === null ? null : { text: serverLine(tongue, "server.eventChannels.pollLate", { count }) };
     },
-    stalled({ bot }, tongue) {
+    failed({ channel: id, bot }, tongue) {
+      const name = botName(bot), count = name === null ? null : spaced(id, "failed", 24 * HOUR_MS);
+      return count === null ? null : { text: serverLine(tongue, "server.eventChannels.failed", { bot: name!, count }), bot };
+    },
+    stalled({ bot, tool }, tongue) {
       const name = botName(bot);
-      return name === null ? null : { text: serverLine(tongue, "server.eventChannels.stalled", { bot: name }), bot };
+      return name === null ? null : { text: tool === undefined ? serverLine(tongue, "server.eventChannels.stalled", { bot: name }) : serverLine(tongue, "server.eventChannels.stalledTool", { bot: name, tool }), bot };
     },
   };
 
@@ -59,7 +63,7 @@ export function createChannelNews({ channel, botName, isActive, language, delive
       const tongue = language(about.author), told = (lines[news.type] as (one: ChannelNews, tongue: string | undefined) => Told | null)(news, tongue);
       if (!told?.text) return;
       const from = told.bot === undefined ? { name: "DmzBot" } : { name: botName(told.bot) ?? "DmzBot", botId: told.bot };
-      deliver(about.author, { kind: "message", from, text: told.text, title: serverLine(tongue, "server.eventChannels.title", { name: about.name }), notify: "incident" });
+      deliver(about.author, { kind: "message", from, text: `${about.name}: ${told.text}`, title: serverLine(tongue, "server.eventChannels.title", { name: about.name }), notify: "incident" });
     } catch (error) {
       console.error(`event channels: could not tell the author of ${news.channel} (${error instanceof Error ? error.name : "error"})`);
     }

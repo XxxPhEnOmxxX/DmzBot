@@ -1,5 +1,6 @@
 // A step in words, from the catalog alone, for the board, the list, the panel and the test to say the same.
 import { type CatalogField, type ChannelCatalog, type FlowDocument, type FlowNode, type FlowProblem } from "../../shared/event-channel";
+import type { ChannelContent } from "../../shared/event-channel-edits";
 import { activeLocale, t } from "@/lib/i18n";
 import { stepEntry } from "@/lib/flow-links";
 import { en, type LocaleKey } from "@/locales";
@@ -16,8 +17,20 @@ export function durationText(ms: number): string {
   return new Intl.NumberFormat(activeLocale(), { style: "unit", unit: whole ? "minute" : "second", unitDisplay: "short", maximumFractionDigits: 3 }).format(ms / (whole ? 60_000 : 1_000));
 }
 
-function valueText(catalog: ChannelCatalog, field: CatalogField, value: unknown): string {
+/** Who is in each slot that has someone, by name. */
+export type SlotNaming = Readonly<Record<string, string>>;
+export function slotNames(slots: ChannelContent["slots"], botName: (id: string) => string, teamName: (key: string) => string): SlotNaming {
+  const names = new Intl.ListFormat(activeLocale(), { type: "conjunction" });
+  return Object.fromEntries(Object.entries(slots).flatMap(([slot, now]) => {
+    const who = "team" in now ? [teamName(now.team)] : now.bots.map(botName);
+    return who.length ? [[slot, names.format(who)]] : [];
+  }));
+}
+
+function valueText(catalog: ChannelCatalog, field: CatalogField, value: unknown, who: SlotNaming): string {
+  const inSlot = (slot: unknown) => (typeof slot === "string" && Object.hasOwn(who, slot) ? who[slot]! : list(slot));
   switch (field.control) {
+    case "slot": return inSlot(value);
     case "choice": return word(field.choiceLabels?.[String(value)], list(value));
     case "entry": {
       const name = record(value) ? value.kind : value;
@@ -25,26 +38,28 @@ function valueText(catalog: ChannelCatalog, field: CatalogField, value: unknown)
     }
     case "duration": return typeof value === "number" ? durationText(value) : "";
     case "named-fields": return record(value) ? Object.keys(value).join(", ") : "";
-    case "destinations": return Array.isArray(value) ? value.filter(record).map(({ value: when, slot }) => (when === undefined ? list(slot) : `${list(when)} → ${list(slot)}`)).join(", ") : "";
+    case "destinations": return Array.isArray(value) ? value.filter(record).map(({ value: when, slot }) => (when === undefined ? inSlot(slot) : `${list(when)} → ${inSlot(slot)}`)).join(", ") : "";
     case "long-text": case "cases": case "json": case "paths": case "switch": return "";
     default: return list(value);
   }
 }
 
 /** Its first two required options that have a value, in words. */
-export function stepSummary(catalog: ChannelCatalog, node: FlowNode): { label: string; value: string }[] {
+export function stepSummary(catalog: ChannelCatalog, node: FlowNode, who: SlotNaming = {}): { label: string; value: string }[] {
   return (stepEntry(catalog, node)?.form ?? []).filter(({ optional }) => !optional).flatMap((field) => {
-    const value = valueText(catalog, field, optionAt(node, field.name));
+    const value = valueText(catalog, field, optionAt(node, field.name), who);
     return value ? [{ label: word(field.label, field.name), value }] : [];
   }).slice(0, 2);
 }
 
+export const optionName = (catalog: ChannelCatalog, node: FlowNode, option: string): string => word(stepEntry(catalog, node)?.form.find(({ name }) => name === option)?.label, option);
+
 export const typeName = (catalog: ChannelCatalog, type: string): string => word(stepEntry(catalog, { type })?.label, type);
 
 /** The name a person gave it, or its type; with another of that type in the flow, also what sets it apart. */
-export function stepName(catalog: ChannelCatalog, flow: FlowDocument, node: FlowNode): string {
+export function stepName(catalog: ChannelCatalog, flow: FlowDocument, node: FlowNode, who: SlotNaming = {}): string {
   if (typeof node.name === "string" && node.name.trim()) return node.name;
-  const type = typeName(catalog, node.type), [first] = stepSummary(catalog, node);
+  const type = typeName(catalog, node.type), [first] = stepSummary(catalog, node, who);
   return first && flow.nodes.filter((one) => one.type === node.type).length > 1 ? `${type}: ${first.value}` : type;
 }
 

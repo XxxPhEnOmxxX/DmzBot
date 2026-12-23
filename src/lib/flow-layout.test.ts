@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { channelCatalog } from "../../server/event-channels/catalog";
 import type { FlowDocument } from "../../shared/event-channel";
-import { layoutFlow, readPositions, savePositions } from "./flow-layout";
+import { intoView, layoutFlow, readPositions, savePositions } from "./flow-layout";
 import type { Tile } from "./node-canvas";
 
 const FLOWS = new URL("../../server/testing/fixtures/event-flows/format-1/", import.meta.url);
@@ -52,5 +52,20 @@ describe("where a person left the steps", () => {
   it("leaves nothing behind once all are back in place", () => {
     savePositions("p_ada", "ch_1", flow("work-orders.json"), {}, store);
     expect(kept.size).toBe(0);
+  });
+});
+
+describe("bringing a step into view", () => {
+  const tile = { key: "a", x: 1000, y: 100, width: 248, height: 80 }, size = { width: 1200, height: 700 };
+  it("moves no more than it has to, and not at all for one in view", () => {
+    const at = { x: 0, y: 0, scale: 1 };
+    expect(intoView(at, { ...tile, x: 500 }, size)).toBe(at);
+    expect(intoView(at, tile, size)).toEqual({ x: -64, y: 0, scale: 1 });
+    expect(intoView({ x: -1100, y: 0, scale: 1 }, tile, size).x).toBe(-984);
+    expect(intoView(at, { ...tile, x: 500, y: 690 }, size).y).toBe(-140);
+  });
+  it("keeps it clear of a panel over the board, and shows the start of one that does not fit", () => {
+    expect(intoView({ x: 0, y: 0, scale: 1 }, { ...tile, x: 700 }, size, 380).x).toBe(-144);
+    expect(intoView({ x: 0, y: 0, scale: 1 }, tile, { width: 300, height: 700 }, 200).x).toBe(-984);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Plus, WandSparkles } from "lucide-react";
 
 import type { ChannelCatalog, FlowProblem } from "../../../shared/event-channel";
@@ -7,7 +7,7 @@ import type { ChannelTestedEvent } from "../../../shared/event-channel-view";
 import { CanvasZoom } from "@/components/node-canvas/CanvasZoom";
 import { useCanvasGesture } from "@/components/node-canvas/useCanvasGesture";
 import { type CanvasContent, useCanvasView } from "@/components/node-canvas/useCanvasView";
-import { type FlowLine, layoutFlow, linePath, readPositions, savePositions, wayAt } from "@/lib/flow-layout";
+import { type FlowLine, intoView, layoutFlow, linePath, readPositions, savePositions, wayAt } from "@/lib/flow-layout";
 import { linkRefusal, nodeById, stepOf, targetOf } from "@/lib/flow-links";
 import { stepName } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
@@ -15,6 +15,7 @@ import { fitTiles, type Point } from "@/lib/node-canvas";
 import { AddStep, type StepEdit } from "./AddStep";
 import { FlowLinks } from "./FlowLinks";
 import { FlowStep } from "./FlowStep";
+import { SlotNames } from "./slot-names";
 
 export interface FlowCanvasProps {
   catalog: ChannelCatalog;
@@ -29,6 +30,8 @@ export interface FlowCanvasProps {
   /** Whose places these are, and of which channel. */
   person: string;
   channel: string;
+  /** The width of a panel drawn over the end of the board. */
+  covered?: number;
 }
 
 type Held = { step: string; at: Point } | { from: string; at: Point };
@@ -37,14 +40,14 @@ const NUDGES: Record<string, Point> = { ArrowLeft: { x: -NUDGE, y: 0 }, ArrowRig
 
 /** An entry channel's flow as a board of steps. It draws any type from the catalog and names none. Where a person puts
  * the steps is theirs alone and never part of the flow. */
-export function FlowCanvas({ catalog, content: { flow }, problems = [], selected, onSelect, onEdit, tested, person, channel }: FlowCanvasProps) {
-  const [moved, setMoved] = useState<Record<string, Point>>(() => readPositions(person, channel));
+export function FlowCanvas({ catalog, content: { flow }, problems = [], selected, onSelect, onEdit, tested, person, channel, covered = 0 }: FlowCanvasProps) {
+  const who = useContext(SlotNames), [moved, setMoved] = useState<Record<string, Point>>(() => readPositions(person, channel));
   const [drawing, setDrawing] = useState<{ from: string; to: Point } | null>(null), [said, setSaid] = useState(""), [first, setFirst] = useState(false);
   const { tiles, lines } = useMemo(() => layoutFlow(catalog, flow, moved), [catalog, flow, moved]);
   const board = useRef<CanvasContent>({ tiles }), firstStep = useRef<HTMLButtonElement>(null), hintId = useId();
   board.current = { tiles, bottomInset: 56 };
   const canvas = useCanvasView(board), { viewport, view, setView } = canvas;
-  const nameOf = (id: string) => stepName(catalog, flow, nodeById(flow, id) ?? { id, type: id }), tileOf = (id: string) => tiles.find(({ key }) => key === id)!;
+  const nameOf = (id: string) => stepName(catalog, flow, nodeById(flow, id) ?? { id, type: id }, who), tileOf = (id: string) => tiles.find(({ key }) => key === id)!;
 
   useLayoutEffect(() => {
     const bounds = viewport.current?.getBoundingClientRect(), start = tiles[0];
@@ -52,7 +55,12 @@ export function FlowCanvas({ catalog, content: { flow }, problems = [], selected
     const whole = fitTiles(tiles, bounds.width, bounds.height - 56);
     // A flow too long to be read whole opens where it begins.
     setView(whole.scale >= OPENS_AT ? whole : { scale: OPENS_AT, x: 40 - start.x * OPENS_AT, y: bounds.height / 2 - (start.y + start.height / 2) * OPENS_AT });
-  }, []);
+  }, [tiles.length > 0]);
+  // The chosen step stays in view: when it is new, and when a panel takes the board's place.
+  useLayoutEffect(() => {
+    const bounds = viewport.current?.getBoundingClientRect(), tile = tiles.find(({ key }) => key === selected);
+    if (bounds && tile) setView((previous) => intoView(previous, tile, bounds, covered));
+  }, [selected, tiles.some(({ key }) => key === selected), canvas.size.width, canvas.size.height, covered]);
 
   /** Focus waits for the step to be drawn. */
   const wanted = useRef<string | null>(null);

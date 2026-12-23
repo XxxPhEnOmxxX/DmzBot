@@ -113,6 +113,19 @@ it("finishes after a restart what a stop cut, in the same conversation", async (
   for (const { threadId } of after) expect(new Set((await asked(threadId)).flatMap((text) => text.match(/cherry-\d/g) ?? [])).size).toBe(1);
 }, 180_000);
 
+it("tells the author in the inbox of a turn that failed, and of none that ended well", async () => {
+  const one = await channel("Told"), told = async () => ((await ok("GET", "/api/inbox")).rows as { kind: string; text: string; origin?: { title: string } }[]).filter((row) => JSON.stringify([row.text, row.origin?.title]).includes("Told"));
+  await one.post("t1", { id: "lemon-1" });
+  await idle(one, 1);
+  await quiet();
+  expect(await told()).toEqual([]);
+  writeFileSync(gate, "fail");
+  await one.post("t2", { id: "lemon-2" });
+  await until(async () => { expect((await told()).length).toBeGreaterThan(0); });
+  finish(true);
+  expect(JSON.stringify(await told())).not.toContain("lemon");
+}, 180_000);
+
 it("deletes the conversations with the history", async () => {
   const one = await channel("Gone");
   await one.post("g1", { id: "grape-1" });

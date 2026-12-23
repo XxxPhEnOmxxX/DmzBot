@@ -72,7 +72,7 @@ export interface ChannelFileConflict {
 export interface ChannelAddress { url: string; header?: string; secret?: string }
 
 export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean } }
-export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean }
+export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean; fileValues: ChannelFileValues[] }
 export interface ChannelTrailPage { lines: ChannelTrailLine[]; more: boolean }
 
 /** A change tried and not saved. `confirm` only without problems. */

@@ -1,11 +1,15 @@
 // Dev-only: the board of an entry channel on a fixture's real routes, for scripts that mount it with preview-fixture.ts.
-// ?channel=<id>, or none for a new one · skin=midnight|daylight · lang=pt-br · read=1 · tested=<JSON of a tested event> · problems=<JSON>
+// ?channel=<id>, or none for a new one · skin=midnight|daylight · lang=pt-br · read=1 · test=1 · file=1 · tested=<JSON of a tested event> · problems=<JSON>
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { ChannelCatalog } from "../../shared/event-channel";
-import type { ChannelDetail } from "../../shared/event-channel-view";
+import type { ChannelDetail, ChannelTestedEvent } from "../../shared/event-channel-view";
 import { FlowCanvas } from "../../src/components/event-channels/FlowCanvas";
+import { ChannelExport } from "../../src/components/event-channels/ChannelExport";
+import { ChannelImport } from "../../src/components/event-channels/ChannelImport";
+import { DraftNotice } from "../../src/components/event-channels/DraftNotice";
+import { FlowTest } from "../../src/components/event-channels/FlowTest";
 import { NextSteps } from "../../src/components/event-channels/NextSteps";
 import { stepName } from "../../src/lib/flow-words";
 import { loadLocale } from "../../src/lib/i18n";
@@ -18,7 +22,7 @@ const params = new URLSearchParams(location.search), channel = params.get("chann
 const tested = given("tested"), problems = given("problems");
 
 function Board({ catalog, saved }: { catalog: ChannelCatalog; saved: ChannelDetail | null }) {
-  const draft = useFlowDraft("p_preview", channel, saved), [selected, setSelected] = useState<string | null>(params.get("step")), [outcome, setOutcome] = useState("");
+  const draft = useFlowDraft("p_preview", channel, saved), [selected, setSelected] = useState<string | null>(params.get("step")), [outcome, setOutcome] = useState(""), [tried, setTried] = useState<ChannelTestedEvent | null>(null);
   const node = draft.content.flow.nodes.find(({ id }) => id === selected), onEdit = params.has("read") ? undefined : draft.edit;
   return (
     <div className="flex h-dvh w-full bg-app text-ink">
@@ -28,8 +32,15 @@ function Board({ catalog, saved }: { catalog: ChannelCatalog; saved: ChannelDeta
           <button type="button" className="ui-button ui-button-sm" onClick={draft.undo}>Undo</button>
           <button type="button" className="ui-button ui-button-sm" onClick={() => void draft.save().then(({ is }) => setOutcome(is))}>Save</button>
         </header>
-        <div className="min-h-0 flex-1"><FlowCanvas catalog={catalog} content={draft.content} problems={problems ?? draft.problems} selected={selected} onSelect={setSelected} onEdit={onEdit} tested={tested} person="p_preview" channel={channel ?? "new"} /></div>
+        <div className="px-4 py-2 empty:hidden"><DraftNotice draft={draft} /></div>
+        <div className="min-h-0 flex-1"><FlowCanvas catalog={catalog} content={draft.content} problems={problems ?? draft.problems} selected={selected} onSelect={setSelected} onEdit={onEdit} tested={tested ?? tried} person="p_preview" channel={channel ?? "new"} /></div>
       </main>
+      {params.has("test") && <aside data-preview-test="" className="w-[min(360px,100vw)] shrink-0 overflow-y-auto border-s border-hairline bg-panel p-4"><FlowTest catalog={catalog} draft={draft} onTested={setTried} onOpen={setSelected} /></aside>}
+      {params.has("file") && <aside data-preview-file="" className="w-[320px] shrink-0 space-y-4 border-s border-hairline bg-panel p-4">
+        {saved && <ChannelExport channel={saved.channel} />}
+        {saved && <ChannelImport channel={saved.channel} botName={(id) => id} onImported={({ id }) => setOutcome(`updated ${id}`)} />}
+        <ChannelImport botName={(id) => id} onImported={({ id }) => setOutcome(`made ${id}`)} />
+      </aside>}
       {node && <aside className="w-[320px] shrink-0 space-y-4 border-s border-hairline bg-panel p-4">
         <h2 className="text-[17px] font-semibold">{stepName(catalog, draft.content.flow, node)}</h2>
         <NextSteps catalog={catalog} content={draft.content} node={node} onEdit={onEdit} onOpen={setSelected} />
