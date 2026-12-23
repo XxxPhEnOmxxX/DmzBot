@@ -17,7 +17,7 @@ import { mcpConnector } from "./postiz/release.ts";
 import type { McpKeys } from "./vault/mcp-keys.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredMcpServer } from "./mcp-registry.ts";
 import { lenientToolValidator, schemaProblems } from "./mcp-schema-validator.ts";
-import { redactSecretsInText } from "./redact.ts";
+import { redactSecretsInText, redactTechnicalText } from "./redact.ts";
 import type { McpRpcAnswer, McpRpcRequest } from "./routes/chat-apps.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
 import type { GateServers } from "./connector-gate.ts";
@@ -348,7 +348,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     let text = detail.slice(0, REMOTE_ERROR_CHARS * 4);
     const configured = "url" in server ? [server.url, ...Object.values(server.headers)] : Object.values(server.env);
     for (const value of configured) if (value && value.length >= 4) text = text.split(value).join("«redacted»");
-    return clip(redactSecretsInText(text, botId).trim(), REMOTE_ERROR_CHARS) || "The app's server refused this.";
+    return clip(redactTechnicalText(text, botId).trim(), REMOTE_ERROR_CHARS) || "The app's server refused this.";
   };
 
   async function answer(request: McpRpcRequest, name: string, server: McpServerSpec, held?: HeldMcp): Promise<McpRpcAnswer> {

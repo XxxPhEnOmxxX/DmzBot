@@ -9,7 +9,7 @@ export function isSecretName(name: string): boolean {
   return /(^|[_.-])keys?$/.test(lower);
 }
 
-import { mask, redactSecretsInText, redactTechnicalText } from "../shared/redact.ts";
+import { mask, maskAddressSignatures, redactSecretsInText, redactTechnicalText } from "../shared/redact.ts";
 
 export { addHeldSecretScrubber, HELD_SECRET_MASK, mask, redactParams, redactSecretsInText, redactTechnicalText, scrubHeldSecrets, setHeldSecretMates } from "../shared/redact.ts";
 
@@ -17,6 +17,14 @@ export const redactSecrets = (input: unknown): unknown => redacted(input, redact
 
 /** For a log's record: a signed address loses its signature too. */
 export const redactForLog = (input: unknown): unknown => redacted(input, redactTechnicalText);
+
+/** Rows kept with their addresses whole, as a screen reads them; an export takes the rows themselves. */
+export function forScreen<T>(rows: T): T {
+  if (typeof rows === "string") return maskAddressSignatures(rows) as T;
+  if (rows === null || typeof rows !== "object") return rows;
+  if (Array.isArray(rows)) return rows.map(forScreen) as T;
+  return Object.fromEntries(Object.entries(rows).map(([key, value]) => [key, forScreen(value)])) as T;
+}
 
 function redacted(input: unknown, clean: (text: string) => string, depth = 0): unknown {
   if (typeof input === "string") return clean(input);
