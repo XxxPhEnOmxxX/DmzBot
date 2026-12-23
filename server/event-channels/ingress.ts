@@ -80,7 +80,7 @@ export function createChannelIngress(store: EventChannels, intake: Intake, { now
       if (check && "echo" in check) { text(res, check.echo); return true; }
       if (check || !proven || req.method !== "POST") { refuse(res, id, channel !== null); return true; }
       if (!parsed) { intake.unreadable(id); return answer(400, "The body is not what this channel takes"); }
-      intake.take(id, { header: (name) => header(req, name.toLowerCase()), body: parsed.value });
+      intake.take(id, { header: (name) => header(req, name.toLowerCase()), body: parsed.value, headers: Object.keys(req.headers) });
       json(res, 202, { accepted: true });
       return true;
     } catch (error) {

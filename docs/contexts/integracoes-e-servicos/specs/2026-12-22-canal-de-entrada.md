@@ -293,15 +293,14 @@ O teste de vocabulário lê também os nomes, os guias e os rótulos.
 3. **Achar o assunto,** se o fluxo tiver um. Sem valor para a chave, é formato inesperado.
 4. **Decidir.** O motor é puro: recebe o fluxo, o evento e o estado; devolve o efeito e o caminho percorrido. O modo de teste usa o mesmo motor.
 5. **Aplicar numa transação:** repetido, estado, lote em espera e registro.
-6. **Responder `202`** depois da gravação e antes do turno, sem dizer o que o evento fez.
+6. **Responder `202`** depois da gravação e antes do turno, sem dizer o que o evento fez. Num canal nunca ligado, o evento com o segredo certo só vira [amostra](#amostra-e-modo-de-teste), e a verificação do endereço já responde.
 
 | Resposta | Quando |
 | --- | --- |
 | 401 | segredo errado, ausente ou no lugar errado; canal que não existe; `GET` que não é verificação; verificação recusada. É a mesma resposta, depois da mesma conferência, feita contra um segredo fictício quando o canal não existe |
 | 413 | corpo acima do limite, antes da autenticação e em qualquer endereço de canal |
 | 503 | a chave do canal se perdeu: em todos os endereços de canal, para o sistema tentar de novo |
-| 409 | segredo certo num canal nunca ligado; nada é gravado. A verificação do endereço já responde |
-| 400 | segredo certo e corpo ilegível; o registro ganha uma linha sem conteúdo |
+| 400 | segredo certo e corpo ilegível; o registro ganha uma linha sem conteúdo, se o canal já foi ligado |
 | 500 | falha ao gravar, sem detalhe |
 
 Uma recusa não vai para o banco: só a contagem e a hora da última ficam, na memória.
@@ -526,9 +525,9 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 ### Amostra e modo de teste
 
 - **Colar uma amostra:** a pessoa ou o bot entrega um corpo de exemplo. O servidor o usa na memória e responde com nomes e tipos dos campos. Um fluxo com vários tipos de evento pede uma amostra por tipo.
-- **Coletar do sistema:** com o endereço já aprovado, até 50 eventos entram só como nomes, tipos e presença de campos (Q506). Nenhum valor é guardado, nem o do tipo do evento; os valores das regras vêm da pessoa ou da documentação do sistema. Nome de campo que parece telefone ou e-mail é trocado por “campo omitido”.
-- **Modo de teste (Q513):** passa a amostra pelo motor e mostra, nó a nó, o nome e o caminho de cada campo, o que casou, o estado, o destino, o que o bot receberia e os bytes. Não grava, não acorda e não gasta modelo.
-- **Só observar:** um canal ligado pode decidir e registrar “acordaria” sem acordar. É assim que ele roda ao lado da ponte.
+- **Coletar do sistema:** com o endereço já aprovado, até 50 eventos entram só como nomes, tipos e presença de campos (Q506). Nenhum valor é guardado, nem o do tipo do evento; os valores das regras vêm da pessoa ou da documentação do sistema. A amostra se separa pelos tipos que já estão escritos no fluxo; um tipo desconhecido entra sem nome. Nome de campo que parece dado de alguém, ou que o fluxo não conseguiria escrever, fica de fora e é contado. Tentativa recusada não entra nem conta. A coleta vale para um canal nunca ligado, exige um fluxo válido, some em 24 horas e é apagada quando o canal é ligado ou passa a só observar.
+- **Modo de teste (Q513):** passa a amostra pelo motor e mostra, nó a nó, o nome e o caminho de cada campo, o que casou, o estado, o destino, o que o bot receberia e os bytes. Não grava, não acorda e não gasta modelo. Os valores que ele mostra são só os da amostra colada na própria chamada. Sobre a amostra coletada, que não tem valor, ele mostra onde cada campo do fluxo está, com que tipo e em quantos eventos.
+- **Só observar:** o canal decide, lembra do assunto e registra “acordaria” sem acordar, sem lote e sem marca de aviso perdido. Passar de ligado a só observar trata o lote em espera como na pausa. É assim que ele roda ao lado da ponte.
 
 ### Ferramenta do bot
 
@@ -563,6 +562,7 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 | perdidos na pausa | HMAC do assunto, contagem e hora do primeiro |
 | lotes | campos em espera, cifrados, e a execução ligada a eles |
 | recebidos | HMAC do tipo e do id, por sete dias |
+| amostras | nomes, tipos e presença de campos, por 24 horas, num canal nunca ligado |
 | liberados | destino e hora de cada aviso, por 24 horas, para os tetos |
 | registro | hora, tipo de efeito, motivo, nó, HMAC do assunto, destino, bytes |
 

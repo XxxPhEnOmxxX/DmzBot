@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { importGraph } from "./ci-import-graph.mjs";
 import {
-  ALL_OS, AREA_CHECKS, ciOutputs, codeOfLine, DRAFT_SCOPE, FULL_CI_LABEL, FULL_LANE_EVENTS, FULL_SCOPE, IMPORT_SCOPED_JOBS, JOB_TESTS, jobReach, laneOf, LINUX_OS,
+  ALL_OS, AREA_CHECKS, ciOutputs, codeOfLine, DRAFT_SCOPE, FULL_CI_LABEL, FULL_LANE_EVENTS, FULL_SCOPE, IMPORT_SCOPED_JOBS, JOB_PATHS, JOB_TESTS, jobReach, laneOf, LINUX_OS,
   MACOS_CHECKS, MAIN_SCOPE, moveLinuxIntoStatic, PR_DEFERRED_E2E, prDeferredE2e, QUEUED_SCOPE, RENDERER_TESTS_ELSEWHERE, SELECTABLE_JOBS, selectCiScope,
   selectPushScope, SRC_OUTSIDE_RENDERER, versionOnlyPackageJson, VITEST_SUBSETS, vitestMatrix, WEB_SHARED, WINDOWS_LABEL, WINDOWS_OS, windowsReason,
   withoutMacos, WINDOWS_CHECKS, withoutWindows,
@@ -330,7 +330,7 @@ describe("CI outputs", () => {
     expect(out).toEqual(mainLane());
     expect(out.vitest_matrix.include.map((entry: { os: string }) => entry.os)).toEqual([...Array(12).fill("ubuntu-latest"), ...Array(8).fill("windows-latest")]);
     expect(out.packaged_server_os).toEqual(LINUX);
-    expect(SELECTABLE_JOBS.filter((job) => !out.jobs.includes(job))).toEqual(["cloudflared-linux-arm64"]);
+    expect(SELECTABLE_JOBS.filter((job) => !out.jobs.includes(job))).toEqual(["cloudflared-linux-arm64", "database-load"]);
     expect(MAIN_SCOPE.checks.every((check) => FULL_SCOPE.checks.includes(check))).toBe(true);
   });
 
@@ -668,6 +668,7 @@ describe("jobs that load only part of the server", () => {
     expect(runOf("behavior-evals", "Eval vitest gate (redaction, trace, golden replay)")).toContain("--config evals/vitest.config.ts");
     // The real-box job names its suites once, in its env, for the run and for the check that every one of them ran.
     expect(ci.jobs["bot-box"].env.BOX_SUITES.split(/\s+/).filter(Boolean)).toEqual(JOB_TESTS["bot-box"]);
+    expect(ci.jobs["database-load"].env.DATABASE_SUITES.split(/\s+/).filter(Boolean)).toEqual(JOB_TESTS["database-load"]);
   });
 });
 
@@ -1277,5 +1278,25 @@ describe("the real-box job", () => {
       .filter((file) => file.endsWith(".test.ts") && asksTheMachine(file));
     expect(suites).toContain("server/bot-box/self-check.linux.test.ts");
     expect(suites.filter((file) => !JOB_TESTS["bot-box"].includes(file)), "add each to JOB_TESTS[\"bot-box\"] and to BOX_SUITES in ci.yml").toEqual([]);
+  });
+});
+
+describe("the database load job", () => {
+  it("runs for a change under server/data/ and for every check, never for the rest of the server nor on main", () => {
+    expect(JOB_PATHS["database-load"]).toEqual(["server/data/"]);
+    for (const file of ["server/data/tools.ts", "server/data/a-new-asset.sql", ...JOB_TESTS["database-load"]]) {
+      expect(selectCiScope([file], { reach: reachNothing }).checks, file).toContain("database-load");
+    }
+    for (const file of ["server/config.ts", "server/data-dir.ts", "src/App.tsx", "docs/ci.md"]) expect(selectCiScope([file]).checks, file).not.toContain("database-load");
+    expect(selectCiScope([".github/workflows/ci.yml"]).checks).toContain("database-load");
+    expect(ciOutputs(FULL_SCOPE, LINUX).jobs).toContain("database-load");
+    // It downloads two images and four extensions: an outage of theirs must not turn main red and hold every merge.
+    expect(MAIN_SCOPE.checks).not.toContain("database-load");
+  });
+
+  it("runs every test that asks for DuckDB's real extensions, but the one that starts the whole server", () => {
+    const suites = codeFiles(join(ROOT, "server")).map((file) => relative(ROOT, file).split("\\").join("/"))
+      .filter((file) => file.endsWith(".test.ts") && readFileSync(join(ROOT, file), "utf8").includes("DMZ_TEST_DUCKDB_EXTENSIONS"));
+    expect(suites.sort()).toEqual([...JOB_TESTS["database-load"], "server/data/data.e2e.test.ts"].sort());
   });
 });

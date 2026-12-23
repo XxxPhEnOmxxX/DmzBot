@@ -10,6 +10,7 @@ import { DATA_DIR, type AppConfig } from "./config.ts";
 import { githubSkillOriginSchema, skillFolderDigest, skillFolderRecordSchema, writeSkillFolder } from "./skill-folder.ts";
 import { entryExistsWithoutFollowing } from "./skill-storage.ts";
 import type { GitHubSkillOrigin } from "../shared/skill-import.ts";
+import { CAPABILITY_IDS, type CapabilityId } from "../shared/capabilities.ts";
 import { allowsTool } from "../shared/tool-scope.ts";
 import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../shared/skill-md.ts";
 import type { SkillPackageStamp } from "./skills.ts";
@@ -29,6 +30,8 @@ export interface SkillManifest {
   defaultEnabled: boolean;
   triggerTerms: string[];
   requiredCapabilities: string[];
+  /** What the bot must not have turned off for the skill to work. */
+  needs?: CapabilityId[];
 }
 
 export interface BundledSkill {
@@ -58,6 +61,8 @@ export function parseSkillManifest(value: unknown, directory: string): SkillMani
   if (typeof raw.defaultEnabled !== "boolean") throw new Error(`${directory}/manifest.json has no defaultEnabled flag`);
   if (!triggerTerms?.length) throw new Error(`${directory}/manifest.json has no trigger terms`);
   if (!requiredCapabilities) throw new Error(`${directory}/manifest.json has invalid capabilities`);
+  const needs = raw.needs === undefined ? [] : strings(raw.needs);
+  if (!needs?.every((id): id is CapabilityId => (CAPABILITY_IDS as readonly string[]).includes(id))) throw new Error(`${directory}/manifest.json has invalid needs`);
   return {
     id,
     name: raw.name.trim(),
@@ -66,6 +71,7 @@ export function parseSkillManifest(value: unknown, directory: string): SkillMani
     defaultEnabled: raw.defaultEnabled,
     triggerTerms,
     requiredCapabilities,
+    ...(needs.length ? { needs } : {}),
   };
 }
 
@@ -155,7 +161,8 @@ export function renderSkillInstructions(
   ).join("");
 }
 
-const offeredSkills = (skills: readonly BundledSkill[], capabilities: Iterable<string>): BundledSkill[] => {
+/** The skills whose own switch and turn capabilities let this turn have them. */
+export const offeredSkills = (skills: readonly BundledSkill[], capabilities: Iterable<string>): BundledSkill[] => {
   const available = new Set(capabilities);
   return skills.filter(({ manifest }) =>
     manifest.defaultEnabled && manifest.requiredCapabilities.every((capability) => available.has(capability)));
@@ -165,18 +172,24 @@ const BUNDLED_INDEX_INTRO = "\n\nBuilt-in skills. Before starting a task one of 
 const TURN_INDEX_INTRO = "\n\nBuilt-in skills this turn can also load with skill_read, for a task one of these covers:\n";
 const skillIndex = (intro: string, skills: readonly BundledSkill[]) => skills.length ? intro + skills.map(({ manifest }) => `- ${manifest.id}: ${manifest.description}`).join("\n") : "";
 
+/** What a skill needs that the bot has turned off. */
+export const missingNeeds = ({ manifest }: BundledSkill, off: readonly CapabilityId[]) => (manifest.needs ?? []).filter((id) => off.includes(id));
+
 /** A turn's built-in skills: the index the bot loads them from with skill_read, or, where it cannot call that tool, the
  * bodies the words of the turn name. A skill that needs a capability is indexed apart, in a volatile section. */
-export function bundledSkillParts({ agents, toolScope, skills, capabilities, texts, botNames, includeRoot }: {
+export function bundledSkillParts({ agents, toolScope, skills: all, capabilities, off = [], texts, botNames, includeRoot }: {
   agents: boolean;
   toolScope: unknown;
   skills: readonly BundledSkill[];
   capabilities: readonly string[];
+  /** What the bot has turned off: a skill that needs any of it is neither indexed nor injected. */
+  off?: readonly CapabilityId[];
   /** The words that trigger a skill; only the last one's turn has `capabilities`. */
   texts: readonly string[];
   botNames: readonly string[];
   includeRoot: boolean;
 }): PromptPart[] {
+  const skills = all.filter((skill) => !missingNeeds(skill, off).length);
   const loads = agents && allowsTool(toolScope, { kind: "mcp", server: "agents", name: "skill_read" });
   const offered = loads ? offeredSkills(skills, capabilities) : [];
   const injected = loads ? [] : texts
@@ -187,32 +200,6 @@ export function bundledSkillParts({ agents, toolScope, skills, capabilities, tex
     { id: "turn-skills", label: "Built-in skills for this turn", text: skillIndex(TURN_INDEX_INTRO, offered.filter(({ manifest }) => manifest.requiredCapabilities.length)) },
     { id: "skill-instructions", label: "Skill instructions", text: renderSkillInstructions(injected, { includeRoot }) },
   ];
-}
-
-/** Regular files beside SKILL.md; a link is never followed. */
-function skillSideFiles(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name !== "SKILL.md" && entry.name !== "manifest.json")
-    .map((entry) => entry.name)
-    .sort();
-}
-
-export function readBundledSkill(
-  skills: readonly BundledSkill[],
-  name: string,
-  file: string | undefined,
-  capabilities: Iterable<string>,
-): { ok: true; text: string } | { ok: false; error: string } {
-  const offered = offeredSkills(skills, capabilities);
-  const skill = offered.find(({ manifest }) => manifest.id === name);
-  if (!skill) return { ok: false, error: `No built-in skill ${JSON.stringify(name)} here. Built-in skills: ${offered.map(({ manifest }) => manifest.id).join(", ")}.` };
-  const files = skillSideFiles(skill.directory);
-  if (file !== undefined) {
-    if (!files.includes(file)) return { ok: false, error: `Skill ${name} has no file ${JSON.stringify(file)}. Its files: ${files.join(", ") || "none"}.` };
-    return { ok: true, text: readFileSync(join(skill.directory, file), "utf8") };
-  }
-  const listed = files.length ? `\nOther files there (read one with skill_read file): ${files.join(", ")}.` : "";
-  return { ok: true, text: `${skill.instructions}\n\nThis skill's folder (root): ${JSON.stringify(skill.directory)}${listed}` };
 }
 
 export type LibraryReviewState = "approved" | "disabled";

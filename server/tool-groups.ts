@@ -1,11 +1,20 @@
-// The tool groups a person turned off for a bot, as the bot's prompt and the app's Settings see them.
-import { CAPABILITIES } from "../shared/capabilities.ts";
-import { SETTINGS_TOOL_GROUPS, TOOL_GROUPS, type SettingsToolGroup } from "../shared/tool-groups.ts";
+// What a person turned off for a bot, as the bot's prompt and the app's Settings see it.
+import { CAPABILITIES, CAPABILITY_IDS, type CapabilityId } from "../shared/capabilities.ts";
+import { isToolGroup, SETTINGS_TOOL_GROUPS, type SettingsToolGroup } from "../shared/tool-groups.ts";
 
-/** The prompt part that tells a bot which of its tools the person turned off, so it can say so instead of guessing. */
-export function toolsOffPart(bot: { toolsOff?: readonly string[] } | null | undefined): { id: string; label: string; text: string } {
-  const off = TOOL_GROUPS.filter((group) => bot?.toolsOff?.includes(group));
-  const text = off.length === 0 ? "" : ` The person turned off some of your tools to keep requests small: ${off.map((group) => CAPABILITIES[group].label).join(", ")}. When they ask for something those tools do, tell them in one line that it is turned off for you and that they can turn it back on in your Settings (Access, Tools), or ask you to.`;
+type SwitchedBot = { toolsOff?: readonly string[]; memoryEnabled?: boolean } | null | undefined;
+
+/** The capabilities `bot` has off: its `toolsOff`, and Memory by its own switch. X research is a permission, off until
+ * someone gives it, so a bot without it has nothing turned off. */
+export function capabilitiesOff(bot: SwitchedBot): CapabilityId[] {
+  return CAPABILITY_IDS.filter((id) => id === "memory" ? bot?.memoryEnabled === false : isToolGroup(id) && bot?.toolsOff?.includes(id));
+}
+
+/** The prompt part that tells a bot what is turned off for it, so it can say so instead of guessing. It names no screen:
+ * most capabilities have no switch on one yet. */
+export function toolsOffPart(bot: SwitchedBot): { id: string; label: string; text: string } {
+  const off = capabilitiesOff(bot);
+  const text = off.length === 0 ? "" : ` Turned off for you: ${off.map((id) => CAPABILITIES[id].label).join(", ")}. If asked for what they do, say in one line that it is turned off for you and that whoever manages this bot can turn it back on.`;
   return { id: "tools-off", label: "Tools turned off", text };
 }
 
