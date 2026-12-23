@@ -11,7 +11,7 @@ Mudança 2026-12-13-04 (feature). Grilling: [Q78 a Q102](../../../../.superpower
 **Pessoas:**
 - **Membro:** conversa no privado com os bots que pode usar, cria bots próprios e menciona colegas nas salas.
 - **Quem gerencia bots (`bots.manage`):** libera quem usa cada bot e troca o dono, sem ler conversas.
-- **Dono de um bot:** recebe as perguntas do bot e pode passá-lo a outra pessoa.
+- **Dono de um bot:** recebe as perguntas do bot. (Até a [Q477](../../../changes/decisions/2026-12-22-analise-das-abertas.md), podia passá-lo a outra pessoa.)
 
 **Jornadas:**
 1. **Conversa privada.** A Ana conversa com o bot Financeiro. O Diego, que também usa o bot, vê só as conversas dele. A admin não vê nenhuma das duas.
@@ -115,7 +115,7 @@ Ficam desligados:
 ### Dono do bot
 
 - **Quem é o dono:** `botOwner` (`defaultBot.person`, senão `reportsTo`, senão `createdBy`), com as três por chave no modo servidor. `createdBy` recebe a chave de quem cria, também pela importação de pacote.
-- **Quem troca:** `PUT /api/bots/:id/reports-to` aceita o dono atual ou quem tem `bots.manage`. O novo dono precisa ser uma pessoa ativa, e ganha o nível editar no acesso. `defaultBot.person` não muda.
+- **Quem troca:** `PUT /api/bots/:id/reports-to` aceita o dono atual ou quem tem `bots.manage` (desde a 2026-12-17-41, só quem tem `bots.manage`: [Q477](../../../changes/decisions/2026-12-22-analise-das-abertas.md)). O novo dono precisa ser uma pessoa ativa, e ganha o nível editar no acesso. `defaultBot.person` não muda.
 - **O dono anterior:** a troca não tira o acesso de ninguém. Quem era dono continua podendo editar, com o nível gravado no acesso do bot, até que `bots.manage` o remova na tela de acesso (Q93). A conversa privada continua de quem a iniciou.
 - **Registro:** a troca grava `owner.update` na Atividade do servidor, com o bot, o dono anterior e o novo.
 - **Perguntas do bot** (`server/ask-routing.ts`):
@@ -153,7 +153,7 @@ Só no modo servidor. Mudanças na tabela `server/identity/route-permissions.ts`
 | `PUT /api/bots/:id/access` | `content.share` | `bots.manage` |
 | `GET/POST /api/bots/:id/tasks/:id/share` | `content.share` | `off` |
 | `POST /api/bots/:id/access-request` | `base` | `off` |
-| `PUT /api/bots/:id/reports-to` | `base` | `base`; o handler exige o dono atual ou `bots.manage` |
+| `PUT /api/bots/:id/reports-to` | `base` | `bots.manage` (até a [Q477](../../../changes/decisions/2026-12-22-analise-das-abertas.md), `base`, e o handler exigia o dono atual ou `bots.manage`) |
 | `PUT /api/team/reports-to` (em lote) | `server.manage` | `bots.manage` |
 | `GET /api/team/people` | `base` | `base`; vem do `identity.db` |
 | `GET /api/team/people/:id/picture` | `base` | `off`: o `identity.db` não guarda foto, e a interface usa as iniciais |
@@ -164,7 +164,7 @@ Só no modo servidor. Mudanças na tabela `server/identity/route-permissions.ts`
 - `PUT /api/bots/:id/reports-to` recebe `{ person: <chave> }` no modo servidor. O modo local mantém o contrato de hoje.
 
 **Recusas novas,** com frase e chave em `serverError.*`:
-- só o dono ou quem gerencia bots troca o dono;
+- só quem gerencia bots troca o dono (até a [Q477](../../../changes/decisions/2026-12-22-analise-das-abertas.md), também o dono);
 - o novo dono precisa ser uma pessoa ativa.
 
 ### Eventos
@@ -178,7 +178,7 @@ Só no modo servidor. Mudanças na tabela `server/identity/route-permissions.ts`
 Com `usePerPerson()`:
 
 **Voltam:**
-- **Dono do bot:** a escolha de dono em `TeamOwner.tsx` e o item do menu do bot (`SidebarBotMenu`), para o dono atual e `bots.manage`. O seletor traz só pessoas ativas.
+- **Dono do bot:** a escolha de dono em `TeamOwner.tsx` e o item do menu do bot (`SidebarBotMenu`), para `bots.manage` (até a [Q477](../../../changes/decisions/2026-12-22-analise-das-abertas.md), também para o dono atual). O seletor traz só pessoas ativas.
 - **Bot novo:** não pede dono; o dono é quem cria.
 - **Lista de conversas do bot:** só as conversas da pessoa, sem o seletor “Só eu” / “Equipe” (Q101).
 - **Pessoas e menções em salas:** `MentionMenu`, `TeammateChip` e a faixa de pessoas da barra lateral, com iniciais no lugar da foto.
@@ -258,7 +258,7 @@ Com `usePerPerson()`:
 **Critérios de aceite:**
 1. Ninguém recebe a conversa privada de outra pessoa, nem com todas as permissões administrativas.
 2. Trocar o e-mail não muda a chave nem o que a pessoa vê.
-3. Só quem tem `bots.manage` muda o acesso a um bot. O dono atual ou `bots.manage` troca o dono, e a troca fica na Atividade.
+3. Só quem tem `bots.manage` muda o acesso a um bot. Só `bots.manage` troca o dono (até a [Q477](../../../changes/decisions/2026-12-22-analise-das-abertas.md), também o dono atual), e a troca fica na Atividade.
 4. Cada pessoa tem o próprio DmzBot, e o DmzBot compartilhado não existe no modo servidor.
 5. O catálogo tem 18 permissões, e o membro cria bots.
 6. O modo local passa nos mesmos testes de antes.

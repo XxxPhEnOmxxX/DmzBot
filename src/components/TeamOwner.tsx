@@ -1,4 +1,4 @@
-// A team bot's owner on a Team Cloud: the picker that changes it (for an Admin, or its owner now), a teammate's face,
+// A team bot's owner on a Team Cloud: the picker that changes it (for an Admin), a teammate's face,
 // and this person's Needs you.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";

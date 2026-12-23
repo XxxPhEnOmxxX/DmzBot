@@ -1,6 +1,6 @@
 import { liveToolIds, type LiveToolRun } from "./tool-liveness.js";
 import { failedTurnCause } from "../../shared/failed-turn.js";
-import { redactSecretsInText } from "../../shared/redact.js";
+import { redactTechnicalText } from "../../shared/redact.js";
 
 export interface TimelineMessage {
   id: string;
@@ -44,8 +44,8 @@ export function timelineEvents(messages: TimelineMessage[], run?: LiveToolRun): 
       events.push({
         id: message.id,
         at: message.at,
-        label: redactSecretsInText(cause ?? message.tool.name),
-        ...(message.tool.summary ? { command: redactSecretsInText(message.tool.summary) } : {}),
+        label: redactTechnicalText(cause ?? message.tool.name),
+        ...(message.tool.summary ? { command: redactTechnicalText(message.tool.summary) } : {}),
         state: failed ? "failed" : message.tool.ok === true ? "complete" : live.has(message.id) ? "running" : "unverified",
         kind: "tool",
       });
@@ -60,7 +60,7 @@ export function timelineEvents(messages: TimelineMessage[], run?: LiveToolRun): 
 
 /** Only the displayed activity, never chat text or raw provider data; scrubs again for older messages. */
 export function runLogText(events: TimelineEvent[]): string {
-  return redactSecretsInText(events.map((event) =>
+  return redactTechnicalText(events.map((event) =>
     `[${new Date(event.at).toISOString()}] ${event.state} · ${event.label}${event.command ? `\n  ${event.command}` : ""}`,
   ).join("\n"));
 }

@@ -139,7 +139,7 @@ describe("an owner configuring their own bot, on a server", () => {
   it("no longer undoes for someone who stopped being the owner", async () => {
     await set(ana, hers, hers.threadId, "bots.settings", { botId: second.id, voiceNotes: false });
     const card = (await cards(ana, hers.threadId)).at(-1)!;
-    expect((await server.answer("PUT", `/api/bots/${second.id}/reports-to`, ana, {}, { person: his.createdBy })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/bots/${second.id}/reports-to`, manager, {}, { person: his.createdBy })).status).toBe(200);
     const undone = await server.answer("POST", `/api/threads/${hers.threadId}/undo`, ana, {}, { requestId: card.requestId });
     expect(undone.status, JSON.stringify(undone.body)).toBeGreaterThanOrEqual(400);
     expect((await bot(second.id)).voiceNotes).toBe(false);

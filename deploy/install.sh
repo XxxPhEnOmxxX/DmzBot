@@ -44,6 +44,7 @@ settings() {
   DATA_COPIES=3
   QUOTA_GB=""
   MAX_CLOCK_SKEW_S=300
+  OUTBOUND_PAUSE_S=2
   HEALTH_WAIT_S="${DMZ_INSTALL_HEALTH_WAIT_S:-240}"
   HTTPS_WAIT_S="${DMZ_INSTALL_HTTPS_WAIT_S:-180}"
 
@@ -568,9 +569,21 @@ check_outbound() {
   targets="https://ghcr.io/v2/ https://github.com/ https://pkg-containers.githubusercontent.com/ https://registry-1.docker.io/v2/ https://auth.docker.io/ https://production.cloudflare.docker.com/ https://acme-v02.api.letsencrypt.org/directory"
   if [ "$DOCKER_STATE" = missing ]; then targets="$targets https://get.docker.com/ https://download.docker.com/"; fi
   case "${SOURCE_ASKED:-$REPOSITORY_FILES}" in https://*) targets="$targets https://$(host_of "${SOURCE_ASKED:-$REPOSITORY_FILES}")/" ;; esac
-  blocked=""
+  silent=""
   for url in $targets; do
-    reachable "$url" || blocked="$blocked $(host_of "$url")"
+    reachable "$url" || silent="$silent $url"
+  done
+  # A moment's loss of the network isn't a firewall: what gave no answer is asked once more, all at once, so that a
+  # blocked server waits for one more timeout and not for one per address.
+  [ -z "$silent" ] || sleep "$OUTBOUND_PAUSE_S"
+  asking=""
+  for url in $silent; do
+    reachable "$url" &
+    asking="$asking $!=$url"
+  done
+  blocked=""
+  for one in $asking; do
+    wait "${one%%=*}" || blocked="$blocked $(host_of "${one#*=}")"
   done
   if [ -n "$blocked" ]; then
     if [ -n "${https_proxy:-}${HTTPS_PROXY:-}" ]; then

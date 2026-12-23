@@ -9,7 +9,7 @@ import { execFile } from "node:child_process";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync } from "node:fs";
 import { join } from "node:path";
 
-import { redactSecretsInText } from "../../redact.ts";
+import { redactTechnicalText } from "../../redact.ts";
 // The usage-limit wait (DMZ_ACP_LIMIT_QUIET_MS) lives with the failure words, so reading a failure loads no ACP driver.
 import { limitQuietMs, usageLimitWait } from "../engine-errors.ts";
 
@@ -98,7 +98,7 @@ export function parseOpenCodeLogLine(line: string, sessionId: string): LogSignal
   const provider = /\bproviderID=(\S+)/.exec(line)?.[1];
   const modelId = /\bmodelID=(\S+)/.exec(line)?.[1];
   const model = provider && modelId ? `${provider}/${modelId}` : undefined;
-  return { kind: "provider-error", message: redactSecretsInText(error.replace(/^AI_APICallError:\s*/, "")).slice(0, 200), ...(model ? { model } : {}) };
+  return { kind: "provider-error", message: redactTechnicalText(error.replace(/^AI_APICallError:\s*/, "")).slice(0, 200), ...(model ? { model } : {}) };
 }
 
 export class LogTail {

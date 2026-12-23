@@ -65,7 +65,7 @@ describe.each([["keeps the key's case", true], ["lowercases it", false]])("with 
   it("finds a bot's owner and what the viewer may do with it", () => {
     expect(ownerOf(mine, TEAM)?.name).toBe("Bia");
     expect(departmentOwner([mine, { createdBy: BIA_KEY }], TEAM)?.name).toBe("Bia");
-    expect(mayChangeOwner(mine, TEAM)).toBe(true);
+    expect(mayChangeOwner(mine, TEAM)).toBe(false);
     expect(mayRename({ yourAccess: "chat", ...myDmzBot }, TEAM)).toBe(true);
     expect(teamBotName(myDmzBot, TEAM)).toBe("DmzBot");
     expect(teamBotName(herDmzBot, TEAM)).toBe("DmzBot · Ada");

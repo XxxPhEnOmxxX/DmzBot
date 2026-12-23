@@ -1,5 +1,5 @@
-// Who a bot reports to, its owner. In server mode PUT /api/bots/<id>/reports-to {person} hands one bot on, for its owner
-// now or whoever manages bots, and PUT /api/team/reports-to {botIds, person} many at once, for whoever manages bots; the
+// Who a bot reports to, its owner. In server mode PUT /api/bots/<id>/reports-to {person} hands one bot on, and
+// PUT /api/team/reports-to {botIds, person} many at once, only for whoever manages bots, never for its owner now; the
 // person is a key, and must have an active account. GET /api/team/people lists the directory: each active person's key,
 // name, address and whether they are here, to anyone signed in, and to who manages bots also which of them do.
 // Security: these are client-scoped, so the checks here are the gate. Off server mode they answer 400, and a picture 404.
@@ -12,7 +12,6 @@ import { botOwner } from "../../shared/bot-owner.ts";
 import { setReportsTo } from "../bot-owners.ts";
 import { sameAudience } from "../bot-visibility.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
-import { personKey } from "../person-key.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { userError } from "../user-errors.ts";
@@ -82,9 +81,8 @@ export function createTeamOwnerRoutes(deps: TeamOwnerRouteDeps): RouteHandler {
     const parsed = serverOwnerBody.safeParse(body);
     if (!parsed.success) return json(res, 400, { error: "Send the key of the person who will own it." });
     if (bot.defaultBot?.person) return json(res, 409, userError("serverError.owner.personal", { bot: bot.name, name: directory.nameOf(bot.defaultBot.person) ?? "" }));
-    const self = auth.kind === "session" ? personKey(auth.session) : null;
     // Asked here, after the body: who managed bots when it began may not now.
-    if (!may(auth, "bots.manage") && (self === null || serverOwner(bot) !== self)) return json(res, 403, userError("serverError.owner.notAllowed"));
+    if (!may(auth, "bots.manage")) return json(res, 403, userError("serverError.owner.notAllowed"));
     const changed = handOn(auth, directory, [bot.id], parsed.data.person);
     return changed.ok ? json(res, 200, { bot: deps.publicBot(changed.bots[0]!) }) : json(res, changed.status, changed.body);
   };

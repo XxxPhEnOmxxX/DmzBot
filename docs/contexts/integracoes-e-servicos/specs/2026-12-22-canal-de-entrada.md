@@ -525,6 +525,8 @@ O servidor compara a revisão nova com a atual e classifica a diferença. O mode
 | 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
 | 5. Apagar | fluxo ligado, ou o histórico dele |
 
+- **De só observar para ligado** pede o cartão de ligar, também quando há uma pausa no meio: o banco guarda se o canal pausado estava ligado. Voltar de uma pausa comum é livre.
+- **Pedido à espera:** fica no banco do canal, sobrevive a um reinício e vale 7 dias. Guarda a revisão, a configuração pedida e as linhas do caso, sem evento nem segredo. Pedir de novo na mesma conversa substitui o anterior. O sim confere outra vez o que falta para ligar.
 - O cartão diz em frases quem acorda, com que campos, os tetos e o que muda, e traz o atalho para a tela. Ele vale para aquela revisão: se o fluxo mudar antes da resposta, o cartão expira.
 - Só responde uma pessoa que poderia fazer a mudança pela tela. A mudança comum que vier no mesmo pedido espera junto.
 - O resto vale na hora, com o cartão de desfazer que os gatilhos já têm (Q523).
@@ -551,8 +553,9 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 ### Ferramenta do bot
 
 - Uma ferramenta, `event_channel`, com `action`: `guide`, `list`, `read`, `change`, `test`, `sample`, `turn_on`, `pause` e `delete`.
-- `change` leva a `revision` lida e alterações por nó (adicionar, alterar, ligar, remover). Revisão velha é recusada, para bot e pessoa não se sobrescreverem.
-- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. A definição no catálogo tem até 1.000 bytes, é adiada no Claude e fica na busca da ponte nos outros motores.
+- `turn_on` leva um `mode`: `collect` gera o endereço e guarda só o formato do que chega, sem conferir o que falta para ligar; `watch` só observa; `on` liga. `collect` vale para canal por webhook nunca ligado.
+- `change` leva a `revision` lida e alterações por nó, ligação, vaga ou canal. Uma alteração errada, e nada é gravado. Revisão velha é recusada, para bot e pessoa não se sobrescreverem.
+- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. Para começar a coletar basta uma fonte com um campo e um nó de acordar, com a vaga vazia. A definição no catálogo tem até 700 bytes, é adiada no Claude e fica na busca da ponte nos outros motores.
 - `read` nunca devolve segredo nem endereço com segredo.
 
 ### Importar e exportar
@@ -564,7 +567,7 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 ## Interfaces e UX
 
-- **Rotas**, em `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, testar, ligar, pausar, apagar, amostra, registro, exportar e ler o endereço e o catálogo de tipos. Leitura para quem gerencia os bots de destino; mudança também com `webhooks.create`. Cada rota tem linha em `server/identity/route-permissions.ts`.
+- **Rotas**, em dois arquivos. `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, ligar, pausar, apagar, registro, exportar e ler o endereço e o catálogo de tipos. `server/routes/event-channel-tool.ts`: amostra, modo de teste e a rota interna da ferramenta. Leitura para quem gerencia os bots de destino; mudança também com `webhooks.create`. Cada rota tem linha em `server/identity/route-permissions.ts`.
 - **Tela em lista (F8):** uma seção “Canais” na página de gatilhos. Cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
 - **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista.
 - Textos em `en` e `pt-br`; Midnight e Daylight, tela larga e estreita ([DESIGN.md](../../../../DESIGN.md)).
@@ -583,6 +586,7 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 | recebidos | HMAC do tipo e do id, por sete dias |
 | amostras | nomes, tipos e presença de campos, por 24 horas, num canal nunca ligado |
 | liberados | destino e hora de cada aviso, por 24 horas, para os tetos |
+| pedidos | o que um bot pediu e ninguém respondeu, por 7 dias |
 | registro | hora, tipo de efeito, motivo, nó, HMAC do assunto, destino, bytes |
 
 - **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado com o banco e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
@@ -624,7 +628,7 @@ Medir na fixture isolada, com motor falso, pelo mesmo método da base. Motor fal
 | Turnos para evento que só muda estado | 1, se passar no filtro | 0 |
 | Turnos em 12 rodadas de sondagem sem mudança | 12 numa rotina sem script | 0 |
 | Resposta HTTP | 51 a 64 ms em regime, local | p95 de até 100 ms, com 10.000 assuntos no banco |
-| Definição da ferramenta no catálogo | 0 | até 1.000 bytes; adiada no Claude |
+| Definição da ferramenta no catálogo | 0 | até 700 bytes; adiada no Claude |
 | Dado pessoal em arquivo depois do turno | presente em `webhooks.json` e `routines.json` | ausente dos arquivos do canal e de `routines.json` |
 
 A qualidade se confere no piloto, na fila de teste, com autorização do usuário: respostas comparadas às da ponte nos mesmos assuntos.
