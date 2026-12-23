@@ -51,6 +51,24 @@ describe("what the author of an entry channel hears", () => {
     }
   });
 
+  it("hears of subjects with no free bot, and of those nobody will be woken for, once an hour with all in between", () => {
+    const one = world();
+    for (const type of ["waiting", "crowded"] as const) {
+      one.tell({ channel: "1", type, count: 7 });
+      one.tell({ channel: "1", type, count: 2 });
+      vi.advanceTimersByTime(HOUR);
+      one.tell({ channel: "1", type, count: 3 });
+      expect(one.inbox.splice(0).map(({ text }) => Number(/\d+/.exec(text.replace("Orders 1: ", ""))![0])), type).toEqual(type === "waiting" ? [7, 3] : [7, 5]);
+    }
+  });
+
+  it("hears the names of the bots that joined a team, and nothing of one that is gone", () => {
+    const one = world();
+    one.tell({ channel: "1", type: "joined", slot: "north-team", bots: ["a", "gone"] });
+    one.tell({ channel: "1", type: "joined", slot: "north-team", bots: ["gone"] });
+    expect(one.inbox.map(({ text }) => [text.includes("Ana"), text.includes("north-team")])).toEqual([[true, true]]);
+  });
+
   it("hears, when it is on again, how many were woken and how many were not", () => {
     const one = world();
     one.tell({ channel: "1", type: "missed", woken: 2, left: 0 });

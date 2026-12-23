@@ -1,12 +1,13 @@
 // What the server lends the entry channels, faked: a queue that keeps its runs, conversations of two fields, and an
 // author nobody stops.
+import type { SlotFilling } from "../../shared/event-channel-edits.ts";
 import type { NeedState } from "../host/event-channel-readiness.ts";
 import type { EventChannelHostDeps } from "../host/event-channel-host.ts";
 import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 
-type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "conversation" | "need" | "tell" | "busy" | "deleteTasks">;
+type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "conversation" | "need" | "members" | "botState" | "tell" | "busy" | "deleteTasks">;
 type FakeRun = EventRunInput & { id: string; status: RoutineRun["status"] };
 
 export function fakeChannelHost(botIds: readonly string[]) {
@@ -32,6 +33,7 @@ export function fakeChannelHost(botIds: readonly string[]) {
       runById: (id: string) => seen.runs.find((one) => one.id === id),
     },
     check: () => undefined, conversation: () => ({ messages: [], said: () => false }), need: () => seen.need, tell: (news: unknown) => { seen.news.push(news); },
+    members: (filling: SlotFilling) => ("bots" in filling ? filling.bots : []), botState: () => "ready",
     busy: (_bot: string, thread: string) => seen.busy.has(thread),
     deleteTasks(id: string, threads: readonly string[]) {
       tasks.set(id, tasks.get(id)!.filter(({ threadId }) => !threads.includes(threadId)));

@@ -19,7 +19,7 @@ export function useChannelChange(channelId: string, onChanged: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lacks, setLacks] = useState<ChannelLack[]>([]);
-  const [confirming, setConfirming] = useState<{ change: ChannelChange; confirmation: ChannelConfirmation } | null>(null);
+  const [confirming, setConfirming] = useState<{ change: ChannelChange; confirmation: ChannelConfirmation; leftOut: ChannelLack[] } | null>(null);
   const running = useRef(false);
   /** What had the keyboard when the change was asked for. */
   const pressed = useRef<HTMLElement | null>(null);
@@ -38,7 +38,7 @@ export function useChannelChange(channelId: string, onChanged: () => void) {
     } catch (cause) {
       const { status, body, message } = cause as { status?: number; body?: Record<string, unknown>; message?: string };
       const conflict = status === 409 ? body : undefined;
-      if (conflict?.confirm && !confirmed) { setConfirming({ change, confirmation: conflict.confirm as ChannelConfirmation }); return; }
+      if (conflict?.confirm && !confirmed) { setConfirming({ change, confirmation: conflict.confirm as ChannelConfirmation, leftOut: (conflict.leftOut as ChannelLack[] | undefined) ?? [] }); return; }
       setConfirming(null);
       if (Array.isArray(conflict?.lacks)) setLacks(conflict.lacks as ChannelLack[]);
       else if (conflict?.confirm || typeof conflict?.revision === "number") { setError(t("eventChannels.changed")); onChanged(); }

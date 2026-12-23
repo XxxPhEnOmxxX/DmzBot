@@ -39,8 +39,7 @@ export interface ChannelText { key: string; values?: Record<string, string | num
 export interface ChannelConfirmation { title: ChannelText; says: ChannelText[]; asks: ChannelText[] }
 export type ReadinessCode =
   | "polls" | "no-secret" | "author-inactive" | "author-lacks-permission"
-  /** A slot with several bots or a team waits for groups (F5b). */
-  | "slot-empty" | "slot-group" | "bot-off" | "bot-personal" | "author-lacks-access"
+  | "slot-empty" | "bot-off" | "bot-personal" | "author-lacks-access"
   | "need-missing" | "need-asks" | "author-lacks-trust";
 export interface ChannelLack { code: ReadinessCode; slot?: string; bot?: string; need?: string }
 
@@ -48,7 +47,7 @@ export interface ChannelTrailLine { id: number; at: number; effect: ChannelEffec
 
 export type ChannelTarget = "on" | "watching" | "paused";
 /** Why a change did not happen: it needs a yes, something is missing, or the channel is at another revision. */
-export type ChannelConflict = { confirm: ChannelConfirmation } | { lacks: ChannelLack[] } | { revision: number };
+export type ChannelConflict = { confirm: ChannelConfirmation; /** The bots of a group that get no subject for now, and why. */ leftOut?: ChannelLack[] } | { lacks: ChannelLack[] } | { revision: number };
 
 /** A text of a flow that a bot or the server follows word for word. */
 export interface ChannelFileText { node: string; option: string; text: string }
