@@ -14,6 +14,8 @@ export interface TeamBoxScopeDeps {
   bots(): TeamBoxBots;
   /** The team's shared folder as this bot's boxes get it (server/host/team-files-host.ts), whatever the audience. */
   teamFiles?(botId: string | null): BoxAudience["teamFiles"] | null;
+  /** This conversation's own memory folder and whether its turn may write it; null when it has none of its own. */
+  memory?(botId: string, threadId: string): BoxAudience["memory"] | null;
 }
 
 /** Every conversation the store has for this bot; one it no longer has (deleted) is never put back. */
@@ -26,8 +28,8 @@ export function botConversations(bots: TeamBoxBots, botId: string): string[] {
 export function createTeamBoxScope(deps: TeamBoxScopeDeps): BoxAudienceScope {
   return ({ threadId, botId, sharedProcess }): BoxAudience => {
     const turn = deps.audienceOf(threadId);
-    const files = deps.teamFiles?.(botId) ?? null;
-    const audience: BoxAudience = { teamReadOnly: turn !== TEAM_AUDIENCE, ...(files ? { teamFiles: files } : {}) };
+    const files = deps.teamFiles?.(botId) ?? null, memory = botId ? deps.memory?.(botId, threadId) ?? null : null;
+    const audience: BoxAudience = { teamReadOnly: turn !== TEAM_AUDIENCE, ...(files ? { teamFiles: files } : {}), ...(memory ? { memory } : {}) };
     if (!sharedProcess || !botId) return audience;
     const rw: string[] = [], ro: string[] = [];
     for (const other of botConversations(deps.bots(), botId)) {

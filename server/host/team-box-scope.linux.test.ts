@@ -1,7 +1,7 @@
 // The audience rule in a real box, where one can run: Linux with an unprivileged bubblewrap (a Cloud home, the Fly test
 // machine). Elsewhere the suite says so and skips, like the box's own self-check; team-box-scope.test.ts proves the plan.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -19,8 +19,9 @@ const home = join(root, "home"), dataDir = join(home, ".dmzbot");
 const team = join(dataDir, "workspaces", "bot-a"), miraLayer = join(dataDir, "workspaces", "bot-a--member-p_mira");
 const conversation = (threadId: string) => join(dataDir, "task-workspaces", "bot-a", threadId);
 const put = (path: string, text: string) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
-const audiences: Record<string, "team" | `member:${string}`> = { "t-team": "team", "t-mira": "member:p_mira", "t-ben": "member:p_ben" };
-const scope = createTeamBoxScope({ audienceOf: (threadId) => audiences[threadId] ?? "team", bots: () => [{ id: "bot-a", tasks: Object.keys(audiences).map((threadId) => ({ threadId })) }] });
+const audiences: Record<string, "team" | `member:${string}` | `room:${string}`> = { "t-team": "team", "t-mira": "member:p_mira", "t-ben": "member:p_ben", "t-room": "room:g1" };
+const roomLayer = join(dataDir, "workspaces", "bot-a--room-g1"), memory = new Map<string, { source: string; write: boolean }>();
+const scope = createTeamBoxScope({ audienceOf: (threadId) => audiences[threadId] ?? "team", bots: () => [{ id: "bot-a", tasks: Object.keys(audiences).map((threadId) => ({ threadId })) }], memory: (_botId, threadId) => memory.get(threadId) ?? null });
 
 function shellIn(threadId: string, script: string, more: Partial<BoxRequest> = {}): string {
   const cwd = conversation(threadId);
@@ -67,6 +68,33 @@ describe.skipIf(!available)(`the audience rule in a real box (${available ? "bub
     expect(output).not.toContain("t-ben");
     expect(output).toContain("t-team: sardine");
     expect(output).toContain("TEAM-CHAT-REFUSED");
+  }, 60_000);
+
+  it("a room's turn reads that room's memory and writes nothing in it while the folder is read-only, and writes it when it is not", () => {
+    put(join(roomLayer, "MEMORY.md"), "room notes\n");
+    put(join(roomLayer, "memory", "clients.md"), "clients: sardine\n");
+    const script = [
+      `cat "${join(roomLayer, "MEMORY.md")}" "${join(roomLayer, "memory", "clients.md")}"`,
+      `(echo more >> "${join(roomLayer, "MEMORY.md")}") && echo APPENDED`,
+      `(echo x > "${join(roomLayer, "memory", "new.md")}") && echo CREATED`,
+      `(echo x > /tmp/swap && mv -f /tmp/swap "${join(roomLayer, "MEMORY.md")}") && echo SWAPPED`,
+      `rm -f "${join(roomLayer, "memory", "clients.md")}" && echo DELETED`,
+      `echo done > "${join(conversation("t-room"), "draft.md")}" && echo OWN-FOLDER-WRITTEN`,
+    ].join("\n");
+    memory.set("t-room", { source: roomLayer, write: false });
+    // The folder is also asked for read-write, as a turn's lent folders are: read-only still wins.
+    const refused = shellIn("t-room", script, { rw: [roomLayer] });
+    expect(refused).toContain("room notes\nclients: sardine");
+    expect(refused).toMatch(/Read-only file system/);
+    expect(refused).toContain("OWN-FOLDER-WRITTEN");
+    expect(refused).not.toMatch(/^(?:APPENDED|CREATED|SWAPPED|DELETED)$/m);
+    expect(readFileSync(join(roomLayer, "MEMORY.md"), "utf8")).toBe("room notes\n");
+    expect(readdirSync(join(roomLayer, "memory"))).toEqual(["clients.md"]);
+
+    memory.set("t-room", { source: roomLayer, write: true });
+    const written = shellIn("t-room", script);
+    for (const step of ["APPENDED", "CREATED", "SWAPPED", "DELETED"]) expect(written).toMatch(new RegExp(`^${step}$`, "m"));
+    expect(readdirSync(join(roomLayer, "memory"))).toEqual(["new.md"]);
   }, 60_000);
 
   it("the team's chat still writes the team's notes", () => {

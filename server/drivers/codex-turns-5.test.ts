@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { botBox } from "../bot-box/box.ts";
 import { type ProviderInstance } from "../contracts.ts";
 import { NATIVE_DIR } from "../config.ts";
 import { flushNativeLog } from "./native.ts";
@@ -303,6 +304,23 @@ describe("CodexDriver turns (fake app-server)", () => {
       expect(closed.close).toBe("spawn contract changed");
       expect(closed.contractChanged).toContain(changed);
       expect(JSON.stringify(closed)).not.toContain("bearer-secret");
+    });
+
+    it("starts again when what the audience rule gives its box changes, and only then", async () => {
+      // The box's own report of the audience: the memory folder read-only for one turn, writable for the next.
+      const enabled = vi.spyOn(botBox, "enabled").mockReturnValue(true), key = vi.spyOn(botBox, "audienceKey");
+      try {
+        await fx.create({ mode: "resume" });
+        const pids: number[] = [];
+        for (const write of [false, false, true, true, false]) {
+          key.mockReturnValue(JSON.stringify([true, null, ["/data/workspaces/bot-a--room-g1", write]]));
+          const { done } = await runTurn({ threadId: "t-audience", text: "one", ...(pids.length ? { resumeCursor: "codex-thread-1" } : {}) });
+          expect(done).toMatchObject({ ok: true });
+          pids.push(seen().pid);
+        }
+        expect(pids.map((pid) => pids.indexOf(pid)), "which turn started each turn's process").toEqual([0, 0, 2, 2, 4]);
+        expect(closes("t-audience")).toEqual([1, 2].map(() => ({ close: "spawn contract changed", contractChanged: ["box"] })));
+      } finally { key.mockRestore(); enabled.mockRestore(); }
     });
 
     it("starts again for another native session, and never serves another conversation", async () => {
