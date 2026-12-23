@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import type { FlowDocument } from "../../shared/event-channel.ts";
+import { FLOW_MAX_BYTES, type FlowDocument } from "../../shared/event-channel.ts";
 import { applyEdits, NEW_CHANNEL } from "./edits.ts";
-import { documentShape, FLOW_MAX_BYTES } from "./format.ts";
+import { documentShape } from "./format.ts";
 import type { ChannelLists } from "./registry/contract.ts";
 import { channelLists } from "./registry/index.ts";
 import { exportFlow, fileName, importedContent, otherFlow, readFlowFile, textsOf, valuesOf } from "./transfer.ts";
@@ -53,8 +53,8 @@ describe("a flow as a file", () => {
     const shaped = load("work-orders.json"), kept = load("work-orders.json"), wake = (flow: FlowDocument) => flow.nodes.find(({ type }) => type === "wake")!;
     wake(shaped).instructions = `Call it with ${KEY}`;
     wake(kept).instructions = "Say sardine-and-olive to be let in.";
-    for (const file of [exportFlow(shaped), exportFlow(kept, ["sardine-and-olive"])]) {
-      expect(file).toMatchObject({ ok: false, problems: [{ code: "secret", node: "call" }] });
+    for (const [file, code] of [[exportFlow(shaped), "secret"], [exportFlow(kept, ["sardine-and-olive"]), "kept-secret"]] as const) {
+      expect(file).toMatchObject({ ok: false, problems: [{ code, node: "call" }] });
       expect(JSON.stringify(file)).not.toMatch(/sardine|sk-ant/);
     }
     expect(exportFlow(kept, ["another-secret-of-it"]).ok).toBe(true);

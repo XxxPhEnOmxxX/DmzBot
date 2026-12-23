@@ -1,10 +1,10 @@
 // A channel's flow as a file, out and in. Security: the file is the flow alone. Who made the channel, its secrets and the
 // bots in its slots are kept elsewhere and are never handed to what writes it.
-import type { FlowDocument, FlowProblem, FormControl } from "../../shared/event-channel.ts";
+import { FLOW_MAX_BYTES, type FlowDocument, type FlowProblem, type FormControl } from "../../shared/event-channel.ts";
 import type { ChannelContent } from "../../shared/event-channel-edits.ts";
 import type { ChannelFileText, ChannelFileValues, ChannelOtherFlow } from "../../shared/event-channel-view.ts";
 import { NEW_CHANNEL } from "./edits.ts";
-import { FLOW_MAX_BYTES, validateFlow } from "./format.ts";
+import { validateFlow } from "./format.ts";
 import type { ChannelEntry, ChannelLists, Options } from "./registry/contract.ts";
 import { formOf, graphOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
@@ -31,8 +31,8 @@ export function exportFlow(flow: FlowDocument, held: readonly string[] = [], lis
   const { format, id, version, requires: _old, name, nodes, links, ...rest } = carried(flow);
   const message = "This repeats a secret the channel keeps. Take it out of the flow first.";
   const leaky = nodes.find((node) => repeats(node, held));
-  if (leaky) return refuse({ code: "secret", node: leaky.id, message });
-  if (repeats([name, links, rest], held)) return refuse({ code: "secret", message });
+  if (leaky) return refuse({ code: "kept-secret", node: leaky.id, message });
+  if (repeats([name, links, rest], held)) return refuse({ code: "kept-secret", message });
   const others = Object.fromEntries(Object.entries(rest).sort(([one], [other]) => (one < other ? -1 : 1)));
   const file = { format, id, version, requires: { dmzbot: checked.requires }, name, ...others, nodes, links };
   const text = [`${JSON.stringify(file, null, 2)}\n`, JSON.stringify(file)].find((one) => Buffer.byteLength(one) <= FLOW_MAX_BYTES);

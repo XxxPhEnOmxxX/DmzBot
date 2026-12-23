@@ -64,8 +64,8 @@ export interface ChannelFileConflict {
   texts: ChannelFileText[];
   /** The file is of another flow than the one the channel has. */
   otherFlow: ChannelOtherFlow | null;
-  /** The slots the flow no longer has, and who is taken out of them. */
-  leaving: { slot: string; who: string }[];
+  /** The slots the flow no longer has, with who is taken out of them. */
+  leaving: ChannelView["slots"];
 }
 
 /** `url` carries the secret itself when the system can send no header. */

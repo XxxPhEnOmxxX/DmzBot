@@ -2,14 +2,13 @@
 // and names no type (ADR 0020, decision 13).
 import { z } from "zod";
 
-import { type ChannelListName, FLOW_FORMAT, type FlowDocument, type FlowNode, type FlowProblem, waysOut } from "../../shared/event-channel.ts";
+import { type ChannelListName, FLOW_FORMAT, FLOW_MAX_BYTES, type FlowDocument, type FlowNode, type FlowProblem, waysOut } from "../../shared/event-channel.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import type { ChannelLists, NamedField, NodeEntry, Options, Stage } from "./registry/contract.ts";
 import { formOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { entryIssues, findEntry, isRecord, issuesOf, watchLists } from "./registry/schema.ts";
 
-export const FLOW_MAX_BYTES = 64 * 1024;
 export const FLOW_MAX_NODES = 30;
 const MAX_DEPTH = 20;
 
