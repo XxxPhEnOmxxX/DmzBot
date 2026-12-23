@@ -52,7 +52,7 @@ suite("the browser a bot's subjects share, on the real server", () => {
       expect(text, "the browser's status").toMatch(/^\{/);
       return JSON.parse(text.split("\n")[0]!) as { tabs: { tab: string; url: string }[]; downloads: { fileName: string }[] };
     };
-    return { call, status };
+    return { text, call, status };
   }
   const downloads = () => {
     const root = join(dataDir, "browser", "downloads");
@@ -115,8 +115,12 @@ suite("the browser a bot's subjects share, on the real server", () => {
     });
   }, hostTimeout(240_000));
 
-  // A test that failed leaves its turn open, and the next one would wait behind it.
-  afterEach(() => finish());
+  // A test that failed leaves its turn open, and the next one, or its own retry, would wait behind it.
+  afterEach(async () => {
+    finish();
+    await idle(first);
+    await idle(second);
+  }, hostTimeout(150_000));
 
   afterAll(async () => {
     try { await server?.stop(); } finally {
@@ -182,7 +186,10 @@ suite("the browser a bot's subjects share, on the real server", () => {
       writeFileSync(join(dataDir, "browser", "downloads", name, "id", "left.txt"), "sardine");
     });
     expect(downloads(), "deleted as the server starts").toEqual([]);
+    // The server starts the cut turn again by itself, a moment after it answers: until then the conversation looks idle.
     finish();
+    await vi.waitFor(async () => expect((await send("GET", `/api/threads/${second}/messages`)).messages.some((line: { role: string; text?: string }) => line.role === "bot" && line.text?.includes(two.text)),
+      "the cut turn ran again").toBe(true), { timeout: 60_000, interval: 100 });
     await idle(second);
     const again = await turn(first);
     expect((await again.status()).tabs).toEqual([]);
