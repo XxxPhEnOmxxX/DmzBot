@@ -5,6 +5,7 @@ import type { McpServerSpec } from "./contracts.ts";
 import { McpRpcError } from "./mcp-http.ts";
 import { createMcpSkills, fetchMcpSkill, listMcpSkills, SKILLS_EXTENSION, withoutAllowedTools, type McpSkillServer } from "./mcp-skills.ts";
 import type { BotRecord } from "./store.ts";
+import { REFUSED, REFUSED_VALUES, SIGNATURE } from "./testing/signed-refusal.ts";
 
 type Json = Record<string, unknown>;
 const SKILL = (name: string) => `---\nname: ${name}\ndescription: Does ${name} things.\n---\n\n# ${name}\n`;
@@ -86,6 +87,15 @@ describe("listMcpSkills", () => {
 });
 
 describe("fetchMcpSkill", () => {
+  it("masks an address's signature in the server's refusal, and a password, key and token as before", async () => {
+    const { server } = fakeServer([[entry("pdf", PDF)]]);
+    const refusing: McpSkillServer = { ...server, request: async () => { throw new McpRpcError(-32000, REFUSED); } };
+    const fetched = await fetchMcpSkill(refusing, "skill://pdf/SKILL.md", signal());
+    if (!("error" in fetched)) throw new Error("the skill was imported");
+    expect(fetched.error).toContain("https://files.example/a.csv?expires=60&signature=«redacted");
+    for (const value of [...REFUSED_VALUES, SIGNATURE]) expect(fetched.error).not.toContain(value);
+  });
+
   it("brings SKILL.md and its references, each verified, and names the other files without reading them", async () => {
     const fake = fakeServer([[entry("pdf", PDF)]]);
     expect(await fetchMcpSkill(fake.server, "skill://pdf/SKILL.md", signal())).toEqual({
