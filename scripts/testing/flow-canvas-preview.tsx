@@ -1,5 +1,5 @@
 // Dev-only: the board of an entry channel on a fixture's real routes, for scripts that mount it with preview-fixture.ts.
-// ?channel=<id>, or none for a new one · skin=midnight|daylight · lang=pt-br · read=1 · test=1 · file=1 · secret=1 · editor=1 for the whole editor · tested=<JSON of a tested event> · problems=<JSON>
+// ?channel=<id>, or none for a new one · skin=midnight|daylight · lang=pt-br · read=1 · test=1 · file=1 · panel=1 (&advanced=1) · editor=1 for the whole editor · tested=<JSON of a tested event> · problems=<JSON>
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -7,8 +7,7 @@ import type { ChannelCatalog } from "../../shared/event-channel";
 import type { ChannelDetail, ChannelTestedEvent } from "../../shared/event-channel-view";
 import { FlowEditor } from "../../src/components/event-channels/FlowEditor";
 import { FlowCanvas } from "../../src/components/event-channels/FlowCanvas";
-import { CallSecret } from "../../src/components/event-channels/CallSecret";
-import { ChannelTrail } from "../../src/components/event-channels/ChannelTrail";
+import { ChannelPanel } from "../../src/components/event-channels/ChannelPanel";
 import { ChannelExport } from "../../src/components/event-channels/ChannelExport";
 import { ChannelImport } from "../../src/components/event-channels/ChannelImport";
 import { DraftNotice } from "../../src/components/event-channels/DraftNotice";
@@ -25,7 +24,7 @@ import "../../src/styles.css";
 const params = new URLSearchParams(location.search), channel = params.get("channel"), given = (name: string) => JSON.parse(params.get(name) ?? "null");
 const tested = given("tested"), problems = given("problems");
 
-function Board({ catalog, saved }: { catalog: ChannelCatalog; saved: ChannelDetail | null }) {
+function Board({ catalog, saved, onReload }: { catalog: ChannelCatalog; saved: ChannelDetail | null; onReload: () => void }) {
   const draft = useFlowDraft("p_preview", channel, saved), [selected, setSelected] = useState<string | null>(params.get("step")), [outcome, setOutcome] = useState(""), [tried, setTried] = useState<ChannelTestedEvent | null>(null);
   const node = draft.content.flow.nodes.find(({ id }) => id === selected), onEdit = params.has("read") ? undefined : draft.edit;
   return (
@@ -40,10 +39,9 @@ function Board({ catalog, saved }: { catalog: ChannelCatalog; saved: ChannelDeta
         <div className="min-h-0 flex-1"><FlowCanvas catalog={catalog} content={draft.content} problems={problems ?? draft.problems} selected={selected} onSelect={setSelected} onEdit={onEdit} tested={tested ?? tried} person="p_preview" channel={channel ?? "new"} /></div>
       </main>
       {params.has("test") && <aside data-preview-test="" className="w-[min(360px,100vw)] shrink-0 overflow-y-auto border-s border-hairline bg-panel p-4"><FlowTest catalog={catalog} draft={draft} onTested={setTried} onOpen={setSelected} /></aside>}
-      {params.has("secret") && saved && <aside data-preview-secret="" className="w-[min(380px,100vw)] shrink-0 space-y-5 border-s border-hairline bg-panel p-4">
-        <CallSecret channel={saved.channel} onChanged={() => setOutcome("secret kept")} />
-        <ChannelTrail channelId={saved.channel.id} />
-      </aside>}
+      {params.has("panel") && saved && <div data-preview-panel="" className="h-full shrink-0">
+        <ChannelPanel channel={saved.channel} advanced={params.has("advanced")} botName={(id) => id} onChanged={onReload} onClose={() => {}} onFlow={() => {}} />
+      </div>}
       {params.has("file") && <aside data-preview-file="" className="w-[320px] shrink-0 space-y-4 border-s border-hairline bg-panel p-4">
         {saved && <ChannelExport channel={saved.channel} />}
         {saved && <ChannelImport channel={saved.channel} botName={(id) => id} onImported={({ id }) => setOutcome(`updated ${id}`)} />}
@@ -59,8 +57,9 @@ function Board({ catalog, saved }: { catalog: ChannelCatalog; saved: ChannelDeta
 
 function Preview() {
   const [read, setRead] = useState<{ catalog: ChannelCatalog; saved: ChannelDetail | null } | null>(null);
-  useEffect(() => { void Promise.all([api<ChannelCatalog>("/api/event-channels/catalog"), channel ? api<ChannelDetail>(`/api/event-channels/${channel}`) : null]).then(([catalog, saved]) => setRead({ catalog, saved })); }, []);
-  return read && <Board {...read} />;
+  const load = () => void Promise.all([api<ChannelCatalog>("/api/event-channels/catalog"), channel ? api<ChannelDetail>(`/api/event-channels/${channel}`) : null]).then(([catalog, saved]) => setRead({ catalog, saved }));
+  useEffect(load, []);
+  return read && <Board {...read} onReload={load} />;
 }
 
 applySkinChoice((params.get("skin") ?? "midnight") as SkinId);
