@@ -6,4 +6,19 @@ Branch: `dev/2026-12-23-03-canal-recepcao`, empilhada na ponta da 2026-12-22-21 
 
 ## Estado
 
-Em execução. Executora `exec-canaldoc`, orquestrada pelo CHEFE.
+Implementada, à espera do PR. Executora `exec-canaldoc`, orquestrada pelo CHEFE.
+
+## Tarefas
+
+| Tarefa | Teste que falhou primeiro |
+| --- | --- |
+| Receber, autenticar, verificar o endereço, decidir e gravar | `ingress.test.ts`, 18 casos |
+| Teto da contagem de recusas | `ingress.test.ts`, com o teto levantado |
+
+O caso da conferência igual sem canal e o dos limites do receptor foram escritos com o código, e não antes.
+
+## Decisões de execução
+
+- **O corpo é lido antes de procurar o canal,** e o canal que não existe segue o mesmo código, com fonte e segredo fictícios.
+- **`server/webhook-ingress.ts`** só passa a exportar a leitura dos bytes do corpo.
+- **O que vem depois da gravação** (`stored`) não desfaz o evento quando falha.
