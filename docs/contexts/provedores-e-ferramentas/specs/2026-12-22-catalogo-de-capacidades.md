@@ -162,7 +162,7 @@ Três perfis prontos, definidos no código. Guardam **só o que está desligado*
 | Analista de dados | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice` | dados, páginas, cartões, memória, equipe, conversas | — |
 | Chefe | `skill-authoring`, `credentials`, `images`, `voice`, `pages`, `data` | trabalho entre bots, rotinas, conversas, configuração e equipe | navegador desligado |
 
-- Nenhum dos três desliga `files`, `web` ou `subagents`. O atendimento sem as três é medido como variante; só vira parte do perfil se passar, e a tela diz o que se perde (Q497).
+- Nenhum dos três desliga `files`, `web` ou `subagents`. O atendimento sem `files` e `subagents` é medido como variante; só vira parte do perfil se passar, e a tela diz o que se perde (Q497). `web` fica fora da variante: desligá-la não diminui o pedido.
 - **Vínculo vivo** (Q494): o bot guarda o id do perfil (`capabilityProfile`), nunca uma cópia. Ajustar o perfil vale para todos os bots dele, em conversa nova.
 - O ajuste fica em `capability-profiles.json`: só os perfis alterados, com a lista e a data. Perfil não alterado segue o código.
 - **Três perfis** (Q532): na primeira entrega se aplicam e ajustam os três; criar outros fica para a segunda.
@@ -232,6 +232,7 @@ Três medidas, antes e depois de cada fatia que mexe no pedido:
    | --- | --- | --- | --- | --- |
    | Atendimento | 64.852 | 51.814 (−20%) | ~53.600 (−17%) | 73.109 → 61.186 (−16,3%) |
    | Atendimento sem as nativas | 64.852 | 35.761 (−45%) | ~37.500 (−42%) | 73.109 → 44.998 (−38,4%), na F6 |
+   | Atendimento sem `files` e `subagents` | — | — | — | 73.111 → 45.015 (−38,4%), na F8 |
    | Analista | 64.852 | 55.064 (−15%) | ~56.800 (−12%) | 73.109 → 64.380 (−11,9%) |
    | Chefe | 72.030 | 64.329 (−11%) | ~65.900 (−9%) | 78.499 → 71.642 (−8,7%) |
 

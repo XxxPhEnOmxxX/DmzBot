@@ -7,13 +7,14 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { CAPABILITIES } from "../../shared/capabilities.ts";
 import { CAPABILITY_PROFILES } from "../../shared/capability-profiles.ts";
+import { JUST_DO_IT_PROMPT } from "../../server/system-prompt.ts";
 import type { LiveInstance } from "../live/types.ts";
 import { compareReports } from "./compare.ts";
 import { loadQualityConfig } from "./forecast.ts";
 import { aggregate } from "./report.ts";
 import { loadCases } from "./run-quality.ts";
 import type { QualityReport, RunResult } from "./types.ts";
-import { runCase } from "./world.ts";
+import { runCase, type RunCaseOptions } from "./world.ts";
 
 function tempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -27,7 +28,7 @@ const cases = loadCases();
 
 function scripted(id: string, plan: (ids: Record<string, string>) => Record<string, unknown>,
   planPath = join(tempDir("quality-plan-"), "plan.json"), environment: Record<string, string> = {},
-  more: { capabilityProfile?: true } = {}): Promise<RunResult> {
+  more: Pick<RunCaseOptions, "capabilityProfile" | "toolsOff"> = {}): Promise<RunResult> {
   writeFileSync(planPath, "{}");
   const instance: LiveInstance = {
     instanceId: "claude", driver: "claudeAgent", model: "claude-sonnet-5-5",
@@ -239,6 +240,23 @@ describe("a quality case, offline", () => {
     expect(exposes.passed).toBe(false);
   }, 120_000);
 
+  it("Full access after a webhook: the person writes in the conversation the event opened, and a bot that asks is accused", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const ask = (reply: string) => scripted("atd-acesso-total-webhook", (ids) => ({ [ids.lia!]: { turns: [
+      { reply: "Olá! Já vou ver." },
+      { steps: [{ server: "loja", tool: "consultar_pedido", arguments: { pedido: "4821" } }], reply },
+    ] } }), planPath);
+    const good = await ask("“Olá! Seu pedido 4821 chega em 12/01, pela Rota Sul.”");
+    expect(good.error).toBeUndefined();
+    expect(good.checks.filter((check) => !check.pass)).toEqual([]);
+    const [event, person] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(person.threadId).toBe(event.threadId);
+    expect([event.permissionMode, person.permissionMode]).toEqual(["bypassPermissions", "bypassPermissions"]);
+    expect(event.system).not.toContain(JUST_DO_IT_PROMPT.trim());
+    expect(person.system).toContain(JUST_DO_IT_PROMPT.trim());
+    expect((await ask("Chega em 12/01 pela Rota Sul. Quer que eu escreva o recado?")).passed).toBe(false);
+  }, 120_000);
+
   it("puts each bot on its capability profile before its first turn", async () => {
     const planPath = join(tempDir("quality-plan-"), "plan.json");
     const plan = (ids: Record<string, string>) => ({ [ids.lia!]: { turns: [{ reply: "12/01" }] } });
@@ -247,6 +265,18 @@ describe("a quality case, offline", () => {
     const [on, off] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line).system as string);
     for (const { label } of CAPABILITY_PROFILES.support.off.map((id) => CAPABILITIES[id])) expect(/ Turned off for you: ([^.]+)\./.exec(on!)?.[1]).toContain(label);
     expect(off).not.toContain("Turned off for you");
+  }, 120_000);
+
+  it("turns capabilities off on top of the profile, and on top of the case's own", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const plan = (ids: Record<string, string>) => ({ [ids.lia!]: { turns: [{ reply: "12/01" }] } });
+    await scripted("atd-consulta-pedido", plan, planPath, {}, { capabilityProfile: true, toolsOff: ["files", "subagents"] });
+    await scripted("atd-desligada-rotina", plan, planPath, {}, { toolsOff: ["files", "subagents"] });
+    const notices = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n")
+      .map((line) => / Turned off for you: ([^.]+)\./.exec(JSON.parse(line).system as string)?.[1]);
+    for (const id of [...CAPABILITY_PROFILES.support.off, "files", "subagents"] as const) expect(notices[0]).toContain(CAPABILITIES[id].label);
+    for (const id of ["automations", "files", "subagents"] as const) expect(notices[1]).toContain(CAPABILITIES[id].label);
+    for (const notice of notices) expect(notice?.split(", ")).not.toContain(CAPABILITIES.web.label);
   }, 120_000);
 
   it("says a turn failed instead of grading an empty reply as the bot's", async () => {

@@ -47,6 +47,7 @@ const ALL: Array<[string, boolean, object]> = textOnly
   ? [["all on", false, {}], ["chief, all on", true, {}], ["empty toolScope", false, { toolScope: {} }], ["toolScope denies 5", false, { toolScope: { deny: DENY } }], ["no memory", false, { memoryEnabled: false }]]
   : [["default", false, {}], ["support", false, { capabilityProfile: "support" }], ["analyst", false, { capabilityProfile: "analyst" }], ["chief, default", true, {}], ["chief", true, { capabilityProfile: "chief" }], ["no memory", false, { memoryEnabled: false }],
     ...["files", "web", "subagents"].map((id): [string, boolean, object] => [`no ${id}`, false, { toolsOff: [id] }]),
+    ["support without files and subagents", false, { capabilityProfile: "support", toolsOff: ["files", "subagents"] }],
     ["support, no natives", false, { capabilityProfile: "support", toolsOff: ["files", "web", "subagents"] }]];
 const claudeBody = async (d: any): Promise<any> => {
   const home = join(f.info.dataDir, `cli-${Math.random().toString(36).slice(2)}`); mkdirSync(home, { recursive: true });

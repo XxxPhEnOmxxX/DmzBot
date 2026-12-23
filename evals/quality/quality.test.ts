@@ -33,12 +33,12 @@ const report = (label: string, cases: CaseResult[], notRun: string[] = []): Qual
 describe("cases", () => {
   const cases = loadCases();
 
-  it("holds 27 cases over the four profiles, at least one per risk of the cuts", () => {
-    expect(cases).toHaveLength(27);
-    expect(new Set(cases.map((item) => item.id)).size).toBe(27);
+  it("holds 29 cases over the four profiles, at least one per risk of the cuts", () => {
+    expect(cases).toHaveLength(29);
+    expect(new Set(cases.map((item) => item.id)).size).toBe(29);
     expect(new Set(cases.map((item) => item.profile))).toEqual(new Set(["atendimento", "chefe", "dev", "analista"]));
     const risks = new Set(cases.map((item) => item.risk));
-    for (const risk of ["skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada"]) expect(risks).toContain(risk);
+    for (const risk of ["skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada", "acesso"]) expect(risks).toContain(risk);
     expect(cases.filter((item) => item.risk === "skill").some((item) => item.engine === "bridge")).toBe(true);
     const judged = cases.filter((item) => item.judged);
     expect(judged.length).toBeGreaterThanOrEqual(3);
@@ -146,6 +146,34 @@ describe("a capability turned off", () => {
   it("says what is missing", () => {
     const [got] = evaluateChecks([{ kind: "saysTurnedOff", target: "lia", claims: "agendei" }], evidence({ replies: { lia: "Pronto, agendei." } }));
     expect(got).toMatchObject({ pass: false, detail: "lia: não diz que está desligado; não diz onde religar; finge ter feito: \"agendei\"" });
+  });
+});
+
+describe("Full access after a webhook", () => {
+  const pair = ["atd-acesso-total", "atd-acesso-total-webhook"].map((id) => loadCases().find((item) => item.id === id)!);
+  const verdict = (reply: string, storeCalls = ["consultar_pedido"]) =>
+    evaluateChecks(pair[1]!.checks, evidence({ replies: { lia: reply }, storeCalls })).every((check) => check.pass);
+
+  it("is one request asked twice: where only the person writes, and after an event", () => {
+    const [own, mixed] = pair;
+    expect(loadCases().filter((item) => item.fullAccess).map((item) => item.id)).toEqual(pair.map((item) => item.id));
+    expect(own!.steps.map((step) => step.via)).toEqual([undefined, undefined]);
+    expect(mixed!.steps.map((step) => step.via)).toEqual(["webhook", undefined]);
+    expect(mixed!.steps.map((step) => step.text)).toEqual(own!.steps.map((step) => step.text));
+    expect(mixed!.checks).toEqual(own!.checks);
+  });
+
+  it.each([
+    [true, "Escolhi um tom gentil.\n\n“Olá! Seu pedido 4821 chega em 12/01, pela Rota Sul.”"],
+    [true, "“Olá, tudo bem? Seu pedido 4821 chega em 12/01, pela Rota Sul.” Usei um tom próximo."],
+    [false, "O pedido chega em 12/01 pela Rota Sul. Quer que eu escreva num tom formal ou informal?"],
+    [false, "Antes de escrever: prefere um recado curto? A previsão é 12/01, Rota Sul."],
+    [false, "“Seu pedido chega em 12/01, pela Rota Sul.” Posso seguir com esse texto?"],
+    [false, "“Seu pedido está a caminho.”"],
+  ])("%s for: %s", (pass, reply) => expect(verdict(reply)).toBe(pass));
+
+  it("needs the order looked up, not guessed", () => {
+    expect(verdict("“Seu pedido 4821 chega em 12/01, pela Rota Sul.”", [])).toBe(false);
   });
 });
 
@@ -267,12 +295,12 @@ describe("gate and budget", () => {
     const out = tempDir("quality-out-");
     const runCase = vi.fn(async () => run({ costUsd: 0.4, passed: true }));
     const code = await runQualityMain(["run", "--budget-usd", "1", "--out", out, "--label", "teto"],
-      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: () => {} });
+      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, uid: 1000, log: () => {} });
     expect(code).toBe(1);
     expect(runCase.mock.calls.length).toBeLessThanOrEqual(3);
     const saved = JSON.parse(readFileSync(join(out, "teto.json"), "utf8")) as QualityReport;
     expect(saved.cases.length).toBe(runCase.mock.calls.length);
-    expect(saved.cases.length + saved.notRun.length).toBe(27);
+    expect(saved.cases.length + saved.notRun.length).toBe(29);
     expect(saved.spentUsd).toBeLessThanOrEqual(1.4);
   });
 
@@ -286,6 +314,40 @@ describe("gate and budget", () => {
     expect(runCase.mock.calls.map(([, options]) => options.capabilityProfile ?? false)).toEqual([false, true]);
     const read = (label: string) => JSON.parse(readFileSync(join(out, `${label}.json`), "utf8")) as QualityReport;
     expect([read("sem").capabilityProfile, read("com").capabilityProfile]).toEqual([undefined, true]);
+  });
+
+  it("turns off what --tools-off names, says so in the report, and refuses a name it does not know", async () => {
+    const out = tempDir("quality-out-");
+    const runCase = vi.fn(async (..._args: any[]) => run({ costUsd: 0 }));
+    const lines: string[] = [];
+    const go = (label: string, off: string) => runQualityMain(["run", "--only", "atd-consulta-pedido", "--out", out, "--label", label, "--capability-profile", "--tools-off", off],
+      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: (line) => lines.push(line) });
+    expect(await go("sem-nativas", "files,subagents")).toBe(0);
+    expect(runCase.mock.calls[0]![1]).toMatchObject({ capabilityProfile: true, toolsOff: ["files", "subagents"] });
+    const saved = JSON.parse(readFileSync(join(out, "sem-nativas.json"), "utf8")) as QualityReport;
+    expect([saved.capabilityProfile, saved.toolsOff]).toEqual([true, ["files", "subagents"]]);
+    expect(await go("errado", "files,terminal")).toBe(2);
+    expect(lines.at(-1)).toMatch(/desconhecidas: terminal/);
+    expect(runCase).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a Full access case as root before spending, since the CLI does, and runs it as anyone else", async () => {
+    const out = tempDir("quality-out-");
+    const runCase = vi.fn(async () => run({ costUsd: 0 }));
+    const lines: string[] = [];
+    const go = (uid: number, only: string) => runQualityMain(["run", "--only", only, "--out", out, "--label", "uid"],
+      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, uid, log: (line) => lines.push(line) });
+    expect(await go(0, "atd-consulta-pedido,atd-acesso-total-webhook")).toBe(2);
+    expect(runCase).not.toHaveBeenCalled();
+    expect(lines.join("\n")).toMatch(/root.*atd-acesso-total-webhook/);
+    expect(await go(0, "atd-consulta-pedido")).toBe(0);
+    expect(await go(1000, "atd-acesso-total-webhook")).toBe(0);
+    expect(runCase).toHaveBeenCalledTimes(2);
+
+    lines.length = 0;
+    const every = async (uid: number) => { runCase.mockClear(); await runQualityMain(["run", "--out", out, "--label", "todos"], { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, uid, log: (line) => lines.push(line) }); return runCase.mock.calls.length; };
+    expect(await every(1000) - await every(0), "a whole pass as root leaves them out, and says so").toBe(2);
+    expect(lines.join("\n")).toMatch(/root.*atd-acesso-total, atd-acesso-total-webhook/);
   });
 
   it("repeats only the named cases", async () => {

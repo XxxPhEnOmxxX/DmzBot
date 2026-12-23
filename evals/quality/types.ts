@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { CapabilityId } from "../../shared/capabilities.ts";
+
 /** The quality reference: the same cases run on two versions of the product with a real model, compared case by case. */
 
 export const checkSchema = z.discriminatedUnion("kind", [
@@ -25,7 +27,7 @@ export const caseSchema = z.object({
   id: z.string(),
   profile: z.enum(["atendimento", "chefe", "dev", "analista"]),
   /** The cut this case watches. */
-  risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada"]),
+  risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada", "acesso"]),
   /** "bridge": the turn reaches the app's tools through find_tool / use_tool. */
   engine: z.literal("bridge").optional(),
   /** The profile's light model is on for the bots it names (ADR 0018). */
@@ -33,6 +35,8 @@ export const caseSchema = z.object({
   /** Turns the case is expected to take, for the cost forecast only. */
   expectedTurns: z.number().int().min(1),
   toolScope: z.object({ deny: z.array(z.string()) }).optional(),
+  /** Every bot of the profile runs at Full access, whatever its own level. */
+  fullAccess: z.literal(true).optional(),
   /** Capabilities turned off for every bot of the profile (Capacidades). */
   toolsOff: z.array(z.string()).min(1).optional(),
   /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". `via`: a customer's message a webhook
@@ -117,4 +121,6 @@ export interface QualityReport {
   budgetUsd: number;
   /** The bots ran on their capability profiles. */
   capabilityProfile?: true;
+  /** Turned off as well, by `--tools-off`. */
+  toolsOff?: CapabilityId[];
 }

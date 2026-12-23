@@ -12,6 +12,7 @@ import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "../live/j
 import { spawnLiveServer, type LiveServerSession } from "../live/live-server.ts";
 import type { LiveInstance } from "../live/types.ts";
 import { evaluateChecks } from "./checks.ts";
+import type { CapabilityId } from "../../shared/capabilities.ts";
 import { authored, rowMetrics, spentUsd, toolNames, usageRows, type Row } from "./metrics.ts";
 import { PROFILES, type Profile } from "./profiles.ts";
 import type { CaseDef, LogEntry, QualityConfig, RunResult } from "./types.ts";
@@ -23,6 +24,8 @@ export interface RunCaseOptions {
   config: QualityConfig;
   /** Puts each bot on the capability profile made for its role. */
   capabilityProfile?: true;
+  /** Turned off as well in each bot that has a role (`Profile.capabilityProfile`), on top of its profile and the case's own. */
+  toolsOff?: CapabilityId[];
   /** What the ceiling still allows; the case is cut off once what it booked passes it. */
   budgetLeftUsd?: number;
   /** After the bots exist and before the first message: where a test writes the fake engine's plan. */
@@ -71,13 +74,14 @@ class World {
   async setUp(profile: Profile, item: CaseDef, projectDir: string | null): Promise<void> {
     for (const bot of profile.bots) await this.createBot(bot.key, bot.name, bot.section);
     for (const [at, bot] of profile.bots.entries()) {
+      const toolsOff = [...new Set([...(item.toolsOff ?? []), ...(bot.capabilityProfile ? this.options.toolsOff ?? [] : [])])];
       await this.call("PATCH", `/api/bots/${this.ids[bot.key]}`, {
         soul: bot.soul,
-        approvalMode: bot.approvalMode,
+        approvalMode: item.fullAccess ? "full" : bot.approvalMode,
         ...(bot.chiefOf ? { chiefOfStaff: true, managedSections: bot.chiefOf, acknowledgePeerScope: true } : {}),
         ...(item.toolScope ? { toolScope: item.toolScope } : {}),
         ...(this.options.capabilityProfile && bot.capabilityProfile ? { capabilityProfile: bot.capabilityProfile } : {}),
-        ...(item.toolsOff ? { toolsOff: item.toolsOff } : {}),
+        ...(toolsOff.length ? { toolsOff } : {}),
         ...(projectDir && at === 0 ? { cwd: projectDir } : {}),
       });
     }

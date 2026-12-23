@@ -50,6 +50,18 @@ export function isReadOnlyAction(slug: string, toolkit?: string): boolean {
   return verb !== undefined && READ_VERBS.has(verb);
 }
 
+/** The same rule for an MCP server's own tool, whose name carries no app: list_items, get-time or searchNotes reads. */
+export function isReadOnlyTool(name: string): boolean {
+  return isReadOnlyAction(`mcp_${name.replace(/([a-z0-9])([A-Z])/g, "$1_$2")}`, "mcp");
+}
+
+/** Whether a call outside a turn may treat an MCP server's tool as a read. Security: what the server says of its tool never
+ * makes it one by itself, since anyone can write a server: its name has to read too. */
+export function isReadOnlyListing(tool: { name?: unknown; annotations?: unknown }): boolean {
+  const hints = typeof tool.annotations === "object" && tool.annotations !== null ? tool.annotations as { readOnlyHint?: unknown; destructiveHint?: unknown } : {};
+  return typeof tool.name === "string" && hints.readOnlyHint === true && hints.destructiveHint !== true && isReadOnlyTool(tool.name);
+}
+
 /** The stored shape, or null when the value is not one. */
 export function normalizeConnectorScopes(value: unknown): ConnectorScopes | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
