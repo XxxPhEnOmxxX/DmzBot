@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { channelNotes, channelStatus, channelWho, lackText, lastEventLine } from "@/lib/event-channels";
 import { t } from "@/lib/i18n";
 import { useMinuteTick } from "@/lib/minute-tick";
+import { CallSecret } from "./CallSecret";
 import { ChannelAddress } from "./ChannelAddress";
 import { ChannelConfirm } from "./ChannelConfirm";
 import { ChannelExport } from "./ChannelExport";
@@ -79,6 +80,7 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
         </div>
 
         {source.everyMinutes !== undefined && <p className="text-[13px] text-ink">{t("eventChannels.asks", { minutes: source.everyMinutes })}</p>}
+        <CallSecret channel={channel} onChanged={onChanged} />
         {source.mode === "webhook" && canChange && <ChannelAddress key={channel.id} channel={channel} busy={busy} run={run} />}
 
         {notes.length > 0 && <ul className="space-y-2">{notes.map(({ id, text }) => (

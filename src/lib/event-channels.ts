@@ -34,7 +34,10 @@ export function whyText(why: string | null, effect?: ChannelEffect): string | nu
 
 /** null when there is nothing to add: the log is not theirs to see, never set up to receive, or its sample already says what arrived. */
 export function lastEventLine({ last, log, state, collecting, sample, canRead }: ChannelView, now = Date.now()): string | null {
-  if (last) return t("eventChannels.last", { when: lastWhen(last.at, now), effect: effectText(last.effect) });
+  if (last) {
+    const why = last.effect === "poll-failed" ? whyText(last.why, last.effect) : null;
+    return t("eventChannels.last", { when: lastWhen(last.at, now), effect: [effectText(last.effect), why].filter(Boolean).join(": ") });
+  }
   if (!canRead || sample || (state === "draft" && !collecting)) return null;
   return t(log ? "eventChannels.noEvents" : "eventChannels.noLog");
 }
