@@ -9,7 +9,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 import { engineFate, engineLaunches, engineReady, engineUp } from "../testing/prestarted-engine.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-prestart-people-"));
-const launchesFile = join(dir, "launches.jsonl"), probeLog = join(dir, "probes.log");
+const launchesFile = join(dir, "launches.jsonl"), readyFile = join(dir, "ready");
 const launches = () => engineLaunches(launchesFile);
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 /** Every engine so far has gone idle and closed. */
@@ -32,7 +32,7 @@ const say = async (cookie: string, threadId: string, text: string) => {
 };
 
 beforeAll(async () => {
-  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROBE_LOG: probeLog,
+  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_READY: readyFile,
     FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl") });
   server.ownerCookie();
   admin = server.cookieFor(["bots.manage", "bots.create"]);
@@ -68,7 +68,7 @@ describe("an engine started ahead on a server", () => {
     await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(before + 1);
     expect(launches().at(-1)!.argv).toContain("--resume");
     const ahead = launches().at(-1)!;
-    await engineReady(probeLog, ahead.pid);
+    await engineReady(readyFile, ahead.pid, () => server.answer("GET", "/api/health"));
     const up = engineUp(ahead.pid);
     await say(ana, anas, "ANA_2");
     expect(launches(), engineFate(ahead, up, launches())).toHaveLength(before + 1);

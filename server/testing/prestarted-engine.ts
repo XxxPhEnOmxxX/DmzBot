@@ -12,9 +12,12 @@ export function engineLaunches(file: string): EngineLaunch[] {
     .filter(({ argv }) => argv.includes("--input-format") && !argv.includes("--no-session-persistence"));
 }
 
-/** `probeLog`: the fake's FAKE_CLAUDE_PROBE_LOG, where each process says it answered. */
-export async function engineReady(probeLog: string, pid: number, timeout = 30_000): Promise<void> {
-  await expect.poll(() => existsSync(probeLog) && readFileSync(probeLog, "utf8").split("\n").includes(`init ${pid}`), { timeout, interval: 50, message: "the engine started ahead became ready" }).toBe(true);
+/** `file`: the fake's FAKE_CLAUDE_READY. The server takes the engine only once it has read that answer, and tells nobody
+ * when: the answer is already in its pipe, so it reads it before the second of two requests (`ask`) made after it. */
+export async function engineReady(file: string, pid: number, ask: () => Promise<unknown>, timeout = 30_000): Promise<void> {
+  await expect.poll(() => existsSync(file) && readFileSync(file, "utf8").split("\n").includes(String(pid)), { timeout, interval: 50, message: "the engine started ahead became ready" }).toBe(true);
+  await ask();
+  await ask();
 }
 
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -30,11 +33,12 @@ const options = (argv: readonly string[]) => {
   return found;
 };
 
-/** Read right before the message and after its answer. It names only options, whose values may be secret. */
+/** Read right before the message and after its answer. It names only options, whose values may be secret, and not those
+ * whose value is a file made for each launch. */
 export function engineFate(ahead: EngineLaunch, aliveBefore: boolean, launches: readonly EngineLaunch[]): string {
   const mine = options(ahead.argv), last = options(launches.at(-1)!.argv);
-  const differs = [...new Set([...mine.keys(), ...last.keys()])].filter((option) => mine.get(option) !== last.get(option));
-  return `her message ran in it (the engine started ahead was ${aliveBefore ? "up" : "gone"} before the message and is ${alive(ahead.pid) ? "up" : "gone"} now; the last launch differs in: ${differs.join(", ") || "nothing"})`;
+  const differs = [...new Set([...mine.keys(), ...last.keys()])].filter((option) => !["--mcp-config", "--settings"].includes(option) && mine.get(option) !== last.get(option));
+  return `her message ran in it (the engine started ahead was ${aliveBefore ? "up" : "gone"} before the message and is ${alive(ahead.pid) ? "up" : "gone"} now; besides its private files, the last launch differs in: ${differs.join(", ") || "nothing"})`;
 }
 
 export const engineUp = alive;
