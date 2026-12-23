@@ -18,6 +18,7 @@ const FIRST_DELIVERY: Record<ChannelListName, string[]> = {
   kinds: ["id", "number", "boolean", "date", "choice", "text"],
   distribute: ["least-busy", "round-robin"],
   calls: ["mcp", "app", "http", "script"],
+  pages: ["link", "url", "token", "number"],
 };
 
 const version = (text: string) => text.split(".").map(Number).reduce((sum, part) => sum * 10_000 + part, 0);
