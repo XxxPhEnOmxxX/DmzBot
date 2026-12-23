@@ -385,6 +385,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   ownerToo(["POST"], "soul/discard-file"),
   ownerToo(["GET"], "system-prompt"),
   ownerToo(["GET"], "overview"),
+  ownerToo(["GET"], "capabilities"),
   ownerToo(["GET"], "history"),
   ownerToo(["POST"], "history/rollback"),
   ownerToo(["GET", "POST"], "skills"),

@@ -108,7 +108,7 @@ import { boatCreateRecoverySnapshot } from "./boat-create-idempotency.ts";
 import { boatDeletionSnapshot } from "./boat-delete-journal.ts";
 import { liveDecisionRefusal } from "../shared/live-approval.ts"; import type { PersonWaitKind } from "../shared/person-wait.ts";
 import { vpsLeftBehindNotice, vpsNotChosenReason } from "./cloud-backend.ts";
-import * as composio from "./composio.ts"; import { createConnectorListingRoutes } from "./routes/connectors-listing.ts"; import { createConnectorRoutes } from "./routes/connectors.ts"; import { createRoutineRoutes } from "./routes/routines.ts"; import { createBotSoulHistoryRoutes } from "./routes/bot-soul-history.ts"; import { createComposioUserRoutes } from "./routes/composio-users.ts"; import { createComposioSignIn } from "./composio-sign-in.ts"; import { choosePersonalOrganization as choosePersonalComposioOrganization, personalOrganizations as personalComposioOrganizations, rediscoverUser as rediscoverComposioUser, sharedProject as sharedComposioProject, switchUser as switchComposioUser, usersState as composioUsersState } from "./composio-users.ts"; import { createGhTools } from "./github/gh-cli.ts"; import { createGithubHost } from "./host/person-github-host.ts"; import { gitActor } from "./github/git-access.ts"; import { createGithubSignInRoutes, githubAudience } from "./routes/github-sign-in.ts"; import { createGithubSignInCards } from "./host/github-sign-in-cards.ts"; import { provideGithubSignInCards } from "./github/sign-in-card.ts"; import { githubSignedIn } from "./github/token.ts"; import { personalConnectionsAvailable } from "./personal-connections.ts";
+import * as composio from "./composio.ts"; import { createConnectorListingRoutes } from "./routes/connectors-listing.ts"; import { createConnectorRoutes } from "./routes/connectors.ts"; import { createRoutineRoutes } from "./routes/routines.ts"; import { createBotSoulHistoryRoutes } from "./routes/bot-soul-history.ts"; import { createCapabilitiesRoutes } from "./routes/capabilities.ts"; import { createComposioUserRoutes } from "./routes/composio-users.ts"; import { createComposioSignIn } from "./composio-sign-in.ts"; import { choosePersonalOrganization as choosePersonalComposioOrganization, personalOrganizations as personalComposioOrganizations, rediscoverUser as rediscoverComposioUser, sharedProject as sharedComposioProject, switchUser as switchComposioUser, usersState as composioUsersState } from "./composio-users.ts"; import { createGhTools } from "./github/gh-cli.ts"; import { createGithubHost } from "./host/person-github-host.ts"; import { gitActor } from "./github/git-access.ts"; import { createGithubSignInRoutes, githubAudience } from "./routes/github-sign-in.ts"; import { createGithubSignInCards } from "./host/github-sign-in-cards.ts"; import { provideGithubSignInCards } from "./github/sign-in-card.ts"; import { githubSignedIn } from "./github/token.ts"; import { personalConnectionsAvailable } from "./personal-connections.ts";
 import { appSandboxRule, connectorCallFromFrame, connectorRefusalText, connectorScopeRefusalText, connectorUnrecognizedText, evaluateConnectorTools } from "./connector-verdict.ts";
 import { signInCardText } from "./connector-card-text.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts"; import { createBotHolds } from "./host/bot-holds.ts"; import { createBotHoldRoutes } from "./routes/bot-holds.ts"; import { heldKind } from "./perf/turn-record.ts"; import { chiefOfStaffPrompt, chiefOfStaffSystemPrompt } from "./chief-of-staff.ts"; import { coordinateMessageMax, coordinateTooLong, reportBackTooLong } from "./too-long.ts"; import { chiefAbsentFrom, createChiefRooms } from "./host/chief-rooms.ts"; import { chiefLevel, readPersonChiefWith } from "./chief-level.ts"; import { createOwnDmzBot } from "./host/own-dmzbot.ts"; import { isPersonKey } from "../shared/bot-access.ts"; import { defaultBotRefusal, ensureDefaultBot } from "./default-bot.ts";
@@ -381,7 +381,7 @@ import {
   ROUTINE_EXECUTION_PROMPT, READ_ONLY_ROUTINE_EXECUTION_PROMPT,
   provenancePrompt, AUTOMATION_REPLY_PROMPT,
   resolveComputerPromptKind,
-  savedLoginsPrompt, heavyPrompt,
+  savedLoginsPrompt, heavyPrompt, type PromptPart,
   teamAvailabilityPart, teamRosterPart,
 } from "./system-prompt.ts";
 import { shellTimeoutHookResult } from "./shell-timeout-hint.ts";
@@ -452,7 +452,7 @@ import { WebhookManager } from "./webhooks.ts";
 import { tieAutomationsToBots } from "./bot-automations.ts"; import { WaitManager } from "./waits.ts"; import { cancelWaitFromCard, createWaitHost, waitContinuationCheck, waitLineFields, waitRunChat, waitTurnRunId } from "./wait-host.ts"; import { continuedConversation, previousEventThread } from "./routine-same-conversation.ts"; import { createWaitRoutes, findWaitPeer, handedAssignment, hostWaitRefusal, waitSourceRefusal, type WaitRouteContext } from "./routes/waits.ts";
 import type { WebhookTrigger } from "../shared/webhooks.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "./proxy-paths.ts";
-import { agentsProxyLaunch, agentsToolBridgeEnv, applyAgentsBridge, bridgedToolTitle, turnEngine } from "./agents-bridge-switch.ts"; import { serverTurnedOff } from "./drivers/agents-tool-groups.ts"; import { toolScopePrompt } from "./tool-scope-prompt.ts"; import { capabilitiesOff, availableToolGroups, toolsOffPart } from "./tool-groups.ts"; import { agentsServerEnv, botDrivenConversation, COMPUTER_OFF_REFUSAL, computerPickRefusal, directTurnKind, handRoomSkills, roomSkillsRefusal, roomSkillsTurn, takeRoomSkills, type RoomSkillsClaim, type TurnKind } from "./agents-turn.ts";
+import { agentsProxyLaunch, agentsToolBridgeEnv, agentsToolsLoading, applyAgentsBridge, bridgedToolTitle, turnEngine } from "./agents-bridge-switch.ts"; import { serverTurnedOff } from "./drivers/agents-tool-groups.ts"; import { toolScopePrompt } from "./tool-scope-prompt.ts"; import { capabilitiesOff, availableToolGroups, toolsOffPart } from "./tool-groups.ts"; import { agentsServerEnv, botDrivenConversation, COMPUTER_OFF_REFUSAL, computerPickRefusal, directTurnKind, handRoomSkills, roomSkillsRefusal, roomSkillsTurn, takeRoomSkills, type RoomSkillsClaim, type TurnKind } from "./agents-turn.ts";
 import { harnessMcpTokenEnv } from "./harness-mcp-token.ts";
 import { vpsComputerTools, vpsComputerTurn } from "./vps-computer-rpc.ts";
 import { bundledSkillParts, loadBundledSkills, loadUserSkills, mergeSkills, skillsLibraryEnabled, recoverLibrarySkillRename, skillsLibraryRoot } from "./skill-library.ts"; import { skillRenameRecoveryPending } from "./skill-rename-recovery.ts"; import { restoreChatGptPlanSignIn } from "./chatgpt-plan-migration.ts";
@@ -1370,6 +1370,9 @@ const MAX_COMMS_DEPTH = 1;
 const MAX_WORKSPACE_BOTS = 100;
 
 const researchAvailability = createResearchAvailability({ credential: () => researchCredential(cfg.treg?.key) }); researchAvailability.available();
+// Only advertises the tools; the routes behind them refuse regardless.
+const agentsHostFacts = (speaking: BotRecord | null | undefined) => ({ skillAuthoring: skillAuthoringEnabled(cfg), skillBurger: skillBurgerEnabled(cfg), sharedComputers: false, team: false,
+    voiceNotes: tts.voiceReady(cfg, speaking?.voice) && speaking?.voiceNotes !== false, speech: tts.speechReady(cfg, speaking?.voice), x: Boolean(researchCredential(cfg.treg?.key)), research: researchAvailability.available(), imageGeneration: true, videoGeneration: true, meetings: boat.boatConfigured(cfg), appHosting: hostingCredential() !== null, localVm: false, teammateSkills: liveTeammateSkillsMode() });
 function agentsIntegration(
   asked: BotRecord,
   threadId: string,
@@ -1379,10 +1382,7 @@ function agentsIntegration(
   roomHandoffId?: string,
   hostFiles = false, automated = false,
 ) {
-  const botId = asked.id, bot = store.bot(botId), speaking = botForThread(botId, threadId) ?? bot;
-  // Only advertises the tools; the routes behind them refuse regardless.
-  const host = { skillAuthoring: skillAuthoringEnabled(cfg), skillBurger: skillBurgerEnabled(cfg), sharedComputers: false, team: false,
-    voiceNotes: tts.voiceReady(cfg, speaking?.voice) && speaking?.voiceNotes !== false, speech: tts.speechReady(cfg, speaking?.voice), x: Boolean(researchCredential(cfg.treg?.key)), research: researchAvailability.available(), imageGeneration: true, videoGeneration: true, meetings: boat.boatConfigured(cfg), appHosting: hostingCredential() !== null, localVm: false, teammateSkills: liveTeammateSkillsMode() };
+  const botId = asked.id, bot = store.bot(botId), host = agentsHostFacts(botForThread(botId, threadId) ?? bot);
   return { ...agentsProxyLaunch(), env: agentsServerEnv({ threadId, bot: bot ? { ...bot, toolsOff: asked.toolsOff, memoryEnabled: asked.memoryEnabled, computer: botPlace(bot) } : { id: botId }, room: Boolean(store.groupByThread(threadId)), teamComputer: Boolean(bot && inheritedTeamComputer(bot)), botDriven: automated || botDrivenConversation(store.taskByThread(botId, threadId)), host },
     { generation, depth, skillAuthoring, roomHandoffId, ...(hostFiles ? { deliversSavedFiles: true } : {}) },
     (turn) => mintInternalCapability({ botId, threadId, kind: "agents", createdBots: 0, openedThreads: 0, ...turn }), `http://127.0.0.1:${PORT}`) };
@@ -2389,7 +2389,7 @@ function toolScopeForTurn(botId: string) {
 }
 
 
-function previewSystemPrompt(bot: BotRecord) {
+function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => parts) {
   const persona = botPersona(bot);
   const instance = registry.get(bot.modelSelection.instanceId);
   const caps = instance?.adapter.capabilities;
@@ -2411,7 +2411,7 @@ function previewSystemPrompt(bot: BotRecord) {
     browserOn: browserAllowed(bot),
   });
   const privateWorkspace = instance && supportsWorkspaceFiles(instance.driverKind); const can = toolScopePrompt(toolScopeForTurn(bot.id), capabilitiesOff(bot)), memoryOpts = can.memory({ managedWrites: agentsMounted, fileTools: Boolean(privateWorkspace), enabled: bot.memoryEnabled !== false });
-  const built = buildSystemPrompt(persona, bot.soul ?? "", can.parts([
+  const built = buildSystemPrompt(persona, bot.soul ?? "", can.parts(seen([
     { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(undefined) }, // each person's own goes to their turns alone
     {
       id: "setup",
@@ -2444,7 +2444,7 @@ function previewSystemPrompt(bot: BotRecord) {
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(bot.id, memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(bot.id, memoryOpts) },
     { id: "skills", label: "Skills index", text: privateWorkspace ? skillsHost.skillsIndex(bot, undefined, instance) : "" }, ...bundledSkillParts({ agents: agentsMounted, toolScope: bot.toolScope, skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [], off: can.off, texts: [], botNames: [], includeRoot: false }),
-  ]), agentsMounted ? { env: agentsToolBridgeEnv(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) } : undefined, { replyStyle: bot.replyStyle, rules: cfg.everyBotRules, pagesOff: !can.allows("publish_page") });
+  ])), agentsMounted ? { env: agentsToolBridgeEnv(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) } : undefined, { replyStyle: bot.replyStyle, rules: cfg.everyBotRules, pagesOff: !can.allows("publish_page") });
   const totalBytes = built.sections.reduce((n, s) => n + s.bytes, 0);
   return {
     sections: built.sections,
@@ -10597,9 +10597,9 @@ ROUTES.push(
     visibleFor: (auth) => visibleTo(viewerFor(auth)),
     wireBot,
     broadcastBot: (bot) => broadcast({ kind: "bot", bot }),
-    previewSystemPrompt,
+    previewSystemPrompt: (bot) => previewSystemPrompt(bot),
     botOverview,
-  }),
+  }), createCapabilitiesRoutes({ bot: (id) => store.bot(id), scope: toolScopeForTurn, use: capabilityUsage.last30, skills: () => ({ skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [] }), promptParts: (bot) => { let parts: PromptPart[] = []; previewSystemPrompt(bot, (all) => parts = all); return parts; }, agentsEnv: (bot) => agentsServerEnv({ threadId: bot.threadId, bot: { ...bot, computer: botPlace(bot) }, room: false, teamComputer: Boolean(inheritedTeamComputer(bot)), host: agentsHostFacts(bot) }, { generation: "", depth: 0, skillAuthoring: true }, () => "", ""), mounted: (bot) => { const instance = registry.get(bot.modelSelection.instanceId), caps = instance?.adapter.capabilities; return { agents: !caps || caps.agentsMcp === true, data: (!caps || caps.dataMcp === true) && dataEngine.installed(), email: (!caps || caps.emailMcp === true) && emailHost.available(), loading: agentsToolsLoading(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) }; }, }),
   createConnectorRoutes({
     cfg: () => cfg,
     composio,

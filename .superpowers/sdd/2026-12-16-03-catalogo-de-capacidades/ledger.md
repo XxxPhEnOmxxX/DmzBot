@@ -64,6 +64,15 @@ Em duas etapas: o módulo primeiro, a ligação em `server/index.ts` depois da f
 - **Reinícios de motor:** três mudanças de `toolsOff` com a conversa aberta davam três reinícios na F4 e dão zero aqui; a conversa nova parte uma vez, como antes.
 - **Bytes:** com nada desligado, o prompt é o mesmo da F4, comparado com `bench-first-request.ts … text` sem ids e hora; guarda em `conversation-capabilities.test.ts`.
 
+## Decisões de execução da F5
+
+Primeiro o servidor; a tela, os textos e o aviso ao bot esperam as respostas do usuário.
+
+- **Rota:** `GET /api/bots/:id/capabilities`, para o dono do bot e `bots.manage`, como as vizinhas. Lista o que o bot poderia ter neste servidor e o que está desligado. As nativas do Claude ficam para a F6.
+- **Peso:** o prompt é montado uma vez, com tudo ligado, e cortado uma vez por capacidade. As definições contam como o motor as recebe: inteiras; no Claude com busca de ferramentas e na ponte, só os nomes das que ficam sob demanda. Tokens são bytes ÷ 4.
+- **Custo da rota:** p50 de 24 ms e p97 de 36 ms na fixture, com HTTP; a prévia do prompt sozinha leva 12 e 22 ms, e uma rota vazia, 5 e 14 ms. Só roda ao abrir a tela.
+- **Seleção avançada:** “restrita” compara cada ferramenta com o `toolScope`. Negar uma ferramenta de várias ações por um só nome a deixa em parte.
+
 ## A abrir nas próximas fatias
 
 - **F5:** devolver à linha e à recusa onde religar e, com `setup` ligada, que o bot religa a pedido (Q492). Hoje nove capacidades só se desligam e religam pela API. Os tokens do cartão são fixos, e os de `images` não contam `generate_video` (com chave de vídeo, cerca de 1.060 em vez de 480).

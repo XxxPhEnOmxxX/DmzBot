@@ -27,6 +27,9 @@ it("counts a turn's calls by capability and day, and forgets a deleted bot", asy
       files: { calls: { [today]: 1 } }, web: { calls: { [today]: 1 } }, automations: { calls: { [today]: 2 }, refused: { [today]: 1 } },
     });
     expect(readFileSync(file, "utf8")).not.toMatch(/private-words|Counter/);
+    const { capabilities, since } = (await session.api!("GET", `/api/bots/${bot.id}/capabilities`)).body as any;
+    expect(capabilities.find((one: any) => one.id === "automations")).toMatchObject({ on: true, calls: 2, refused: 1 });
+    expect(since).toBe(today);
 
     expect((await session.api!("DELETE", `/api/bots/${bot.id}`)).status).toBeLessThan(300);
     await expect.poll(() => Object.keys(bots()), { timeout: 10_000 }).not.toContain(bot.id);
