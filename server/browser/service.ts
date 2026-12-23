@@ -33,6 +33,7 @@ import { HealthShown, pageHealthLine } from "./health.ts";
 import type { HoldLimits } from "./hold.ts";
 import { loginFrames } from "./login-frames.ts";
 import { errorResult, shapeResult, textResult, withParts, type ToolResult } from "./shape.ts";
+import { clearSubjectDownloads, downloadsName, sharedBySubjects, SubjectTabs, type TabOwner } from "./subject-tabs.ts";
 import { TabRegistry, type Tab } from "./tabs.ts";
 import type { ServerSteps } from "./steps.ts";
 import { parseToolCall, RESTART_TOOL, TOOL_LIST } from "./tools.ts";
@@ -104,6 +105,8 @@ export class ProfileState {
   readonly key: string;
   readonly session: string;
   readonly tabs = new TabRegistry();
+  /** Only on the browser a bot's subjects share: whose each tab is. */
+  readonly subjects: SubjectTabs | null;
   readonly control: ProfileControl<Tab>;
   readonly hub: ViewerHub;
   readonly downloadDir: string;
@@ -126,8 +129,9 @@ export class ProfileState {
   constructor(target: BrowserTarget, dataDir: string, hub: (profile: ProfileState) => ViewerHub, takeoverMs: number) {
     this.key = target.key;
     this.session = target.session;
+    this.subjects = sharedBySubjects(target.key) ? new SubjectTabs(this.tabs) : null;
     this.control = new ProfileControl<Tab>(() => this.tabs.list(), { takeoverMs });
-    this.downloadDir = join(browserRoot(dataDir), "downloads", profileHash(workspaceId(dataDir), target.key));
+    this.downloadDir = join(browserRoot(dataDir), "downloads", downloadsName(target.key, profileHash(workspaceId(dataDir), target.key)));
     this.hub = hub(this);
   }
 
@@ -135,8 +139,9 @@ export class ProfileState {
     return profileKind(this.key) === "temp";
   }
 
-  active(): Tab | null {
+  active(owner: TabOwner | null = null): Tab | null {
     const page = this.run?.browser.activePage;
+    if (this.subjects) return owner && this.subjects.active(owner, page);
     return (page && this.tabs.byPage(page)) ?? this.tabs.list().at(-1) ?? null;
   }
 }
@@ -181,6 +186,7 @@ export class BrowserService {
   constructor(options: BrowserServiceOptions) {
     this.#options = { callBudgetMs: BROWSER_CALL_DEFAULTS.callBudgetMs, laneWaitMs: BROWSER_CALL_DEFAULTS.laneWaitMs, takeoverMs: 15_000, capacityWaitMs: CAPACITY_WAIT_MS, ...options };
     this.#scrub = options.scrub ?? scrubHeldSecrets;
+    clearSubjectDownloads(join(browserRoot(options.dataDir), "downloads"));
   }
 
   profile(target: BrowserTarget): ProfileState {
@@ -233,7 +239,7 @@ export class BrowserService {
   }
 
   async #open(profile: ProfileState, epoch: number): Promise<Running> {
-    const fresh = profile.fresh;
+    const fresh = profile.fresh || profile.subjects !== null;
     profile.fresh = false;
     rmSync(profile.downloadDir, { recursive: true, force: true });
     mkdirSync(profile.downloadDir, { recursive: true, mode: 0o700 });
@@ -249,6 +255,7 @@ export class BrowserService {
     const browser = opened.browser;
     const adopt = (page: CdpPage, origin: Tab["origin"]) => {
       if (page.closed || run.closing) return;
+      if (profile.subjects?.adopted(page, browser) === false) return void browser.closePage(page).catch(() => undefined);
       const opener = page.openerId ? profile.tabs.list().find((tab) => tab.page.targetId === page.openerId) : undefined;
       const known = profile.tabs.byPage(page);
       const tab = known ?? profile.tabs.add(page, opener ? "page" : origin, opener?.id ?? null);
@@ -275,7 +282,7 @@ export class BrowserService {
     run.offs.push(browser.onPageClosed((page) => {
       if (profile.tabs.remove(page.targetId)) profile.hub.tabsChanged();
     }));
-    if (browser.downloads) run.offs.push(browser.downloads.onChange((download) => profile.hub.downloaded(download)));
+    if (browser.downloads) run.offs.push(browser.downloads.onChange((download) => profile.subjects ? profile.subjects.downloaded(download, browser) : profile.hub.downloaded(download)));
     if (opened.onPersonInput) run.offs.push(opened.onPersonInput(() => { profile.lastUsed = Date.now(); }));
     // A display the person resized goes back to its usual size when they hand the browser back, as the page does.
     const display = opened.display;
@@ -334,6 +341,7 @@ export class BrowserService {
     for (const off of run.offs) off();
     profile.run = null;
     profile.tabs.clear();
+    profile.subjects?.clear();
     this.#lastCookieSnapshot.delete(profile.key);
     if (run.closing) return;
     void Promise.resolve(this.#options.releaseEgress?.(profile.key, { forget: profile.temporary })).catch(() => undefined);
@@ -376,6 +384,7 @@ export class BrowserService {
       } finally {
         if (profile.run === run) profile.run = null;
         profile.tabs.clear();
+        profile.subjects?.clear();
         if (reopened) profile.reopened = reopened;
         if (run || opening || erase) {
           await Promise.resolve(this.#options.releaseEgress?.(profile.key, { forget: erase || profile.temporary })).catch(() => undefined);
@@ -410,7 +419,7 @@ export class BrowserService {
     const root = browserRoot(this.#options.dataDir);
     const hash = profileHash(workspaceId(this.#options.dataDir), key);
     removeProfile(profileDir(this.#options.dataDir, key));
-    for (const folder of ["downloads", "screenshots"]) rmSync(join(root, folder, hash), { recursive: true, force: true });
+    for (const folder of [join("downloads", downloadsName(key, hash)), join("screenshots", hash)]) rmSync(join(root, folder), { recursive: true, force: true });
   }
 
   #pruneClosedTempProfiles(): void {
@@ -487,6 +496,17 @@ export class BrowserService {
     }
   }
 
+  /** A turn is over: what it opened in a browser its bot's subjects share closes. Nothing for any other turn or browser. */
+  async endTurn(turn: Pick<StepContext, "threadId" | "generation">): Promise<void> {
+    await Promise.all(this.profiles().map(async (profile) => {
+      const ending = profile.subjects?.end(turn, profile.run?.browser ?? null);
+      if (!ending) return;
+      this.#options.steps?.forget(`${profile.key} ${turn.threadId} ${turn.generation}`);
+      await ending;
+      if (profile.run) this.#options.egressNotice?.(profile.key);
+    }));
+  }
+
   async closeAll(): Promise<void> {
     await Promise.all(this.profiles().map((profile) => this.#stop(profile, null)));
   }
@@ -536,7 +556,7 @@ export class BrowserService {
 
   async #call(profile: ProfileState, params: unknown, deadline: number, beforeDispatch?: () => void, botId?: string, ctx?: StepContext): Promise<ToolResult> {
     const name = toolNameOf(params);
-    const control = profile.control;
+    const control = profile.control, owner = profile.subjects?.join(ctx) ?? null;
     if (name === RESTART_TOOL) {
       beforeDispatch?.();
       await this.#agentRestart(profile);
@@ -548,7 +568,7 @@ export class BrowserService {
       const lost = control.lostCall;
       if (lost === null) return errorResult(BROWSER_STUCK);
       beforeDispatch?.();
-      const url = await this.#probe(profile);
+      const url = await this.#probe(profile, owner);
       return url === null ? stillBusyResult(lost) : recoveredResult(lost, url);
     }
     const parsed = parseToolCall(name, (params as { arguments?: unknown } | null)?.arguments);
@@ -565,18 +585,18 @@ export class BrowserService {
     if (control.owner !== null && !readsDuringHold(parsed.call)) throw new Error(BROWSER_CONTROL_REFUSAL);
     // A pane tab the person holds takes the same reads; the pane's endpoint refuses any other command to it as well.
     const asked = (parsed.call.input as { tab?: string }).tab;
-    const paneTab = asked === "new" ? null : asked ? profile.tabs.get(asked) : profile.active();
+    const paneTab = asked === "new" ? null : asked ? profile.tabs.get(asked) : profile.active(owner);
     if (paneTab && run.opened.personControl?.held(paneTab.page.targetId) && !readsDuringHold(parsed.call)) return errorResult(PERSON_HOLDS_TAB);
     control.call = parsed.call.name;
     try {
       profile.reported = null;
-      const context = this.#context(profile, run, deadline, botId);
+      const context = this.#context(profile, run, deadline, botId, owner);
       const steps = this.#options.steps;
       // A recording bot's call is wrapped so its step is written after the action; a thrown tool failure comes back as its answer.
       const recorded = steps && ctx?.record
-        ? await steps.around(profile.key, ctx, parsed.call, context, { run: () => executeTool(context, parsed.call), failure: toolFailure, reported: () => profile.reported })
+        ? await steps.around(owner ? `${profile.key} ${owner.id}` : profile.key, ctx, parsed.call, context, { run: () => executeTool(context, parsed.call), failure: toolFailure, reported: () => profile.reported })
         : { result: await executeTool(context, parsed.call), failed: false };
-      if (recorded.failed) return withParts(recorded.result, this.#options.egressNotice?.(profile.key));
+      if (recorded.failed) return withParts(recorded.result, this.#notice(profile, owner));
       const result = recorded.result;
       if (
         !profile.temporary &&
@@ -607,7 +627,7 @@ export class BrowserService {
       const failure = toolFailure(error);
       if (!failure) throw error;
       // A navigation the egress gate refused (a redirect into Reddit from the cloud) says why.
-      return withParts(failure, this.#options.egressNotice?.(profile.key));
+      return withParts(failure, this.#notice(profile, owner));
     } finally {
       if (control.call === parsed.call.name) control.call = null;
     }
@@ -628,33 +648,39 @@ export class BrowserService {
     }
   }
 
-  #context(profile: ProfileState, run: Running, deadline: number, botId?: string): ToolContext {
+  #context(profile: ProfileState, run: Running, deadline: number, botId: string | undefined, owner: TabOwner | null): ToolContext {
+    const { subjects } = profile;
     return {
       control: profile.control,
-      tabs: profile.tabs,
+      tabs: subjects && owner ? subjects.view(owner) : profile.tabs,
       browser: run.browser,
       deadline,
-      active: () => profile.active(),
-      openTab: () => this.#openTab(profile, "agent"),
+      active: () => profile.active(owner),
+      openTab: () => this.#openTab(profile, "agent", owner),
       closeTab: (tab) => this.#closeTab(profile, tab),
-      closeBrowser: () => this.#stop(profile, null),
+      closeBrowser: async () => { if (subjects && owner) for (const tab of subjects.list(owner)) await this.#closeTab(profile, tab); else await this.#stop(profile, null); },
       pointer: (tab) => profile.hub.pointer(tab),
       paused: (tab, work) => profile.hub.paused(tab, work),
-      health: (tab) => this.#health(profile, tab, botId),
+      health: (tab) => this.#health(profile, tab, botId, owner),
       secretOnPage: (tab) => this.#holds.refuses(profile.session, async () => tab.page.url(), tab.page.targetId),
       saveScreenshot: (data, pageUrl) => this.#saveScreenshot(profile, data, pageUrl),
-      downloads: () => run.browser.downloads?.list() ?? [],
+      downloads: () => (subjects && owner ? subjects.downloads(owner) : run.browser.downloads?.list() ?? []),
       personHolds: () => run.opened.personControl?.holding() ?? false,
     };
   }
 
-  #health(profile: ProfileState, tab: Tab, botId?: string): string | null {
+  #notice(profile: ProfileState, owner: TabOwner | null): string | null {
+    const line = this.#options.egressNotice?.(profile.key) ?? null;
+    return profile.subjects ? profile.subjects.notice(line, owner) : line;
+  }
+
+  #health(profile: ProfileState, tab: Tab, botId: string | undefined, owner: TabOwner | null): string | null {
     let shown = profile.shown.get(tab);
     if (!shown) profile.shown.set(tab, shown = new HealthShown());
     const report = tab.page.takeHealth();
     profile.reported = report;
     const line = pageHealthLine(report, { pageUrl: tab.page.url(), loaderId: tab.page.lifecycle.loaderId, shown }, botId);
-    const gate = this.#options.egressNotice?.(profile.key) ?? null;
+    const gate = this.#notice(profile, owner);
     return [line, gate].filter(Boolean).join(" ") || null;
   }
 
@@ -683,12 +709,13 @@ export class BrowserService {
     } catch {}
   }
 
-  async #openTab(profile: ProfileState, origin: Tab["origin"]): Promise<Tab> {
+  async #openTab(profile: ProfileState, origin: Tab["origin"], owner: TabOwner | null = null): Promise<Tab> {
     const run = await this.running(profile);
     if (profile.tabs.list().length >= PROFILE_TAB_LIMIT) throw new Error(`This browser already has ${PROFILE_TAB_LIMIT} tabs open, the most it keeps. Close one with agent_browser_tabs first.`);
     const open = this.profiles().reduce((sum, other) => sum + other.tabs.list().length, 0);
     if (open >= SERVER_TAB_LIMIT) throw new Error(`The browsers on this computer have ${SERVER_TAB_LIMIT} tabs open, the most they keep. Close a tab first.`);
     const page = await run.browser.newPage();
+    if (owner) await profile.subjects?.opened(page, owner, run.browser);
     const tab = profile.tabs.byPage(page) ?? profile.tabs.add(page, origin, null);
     profile.hub.tabsChanged();
     return tab;
@@ -703,7 +730,7 @@ export class BrowserService {
   }
 
   /** A read that answers proves the call that did not has ended; it is never replayed. */
-  async #probe(profile: ProfileState): Promise<string | null> {
+  async #probe(profile: ProfileState, owner: TabOwner | null): Promise<string | null> {
     const control = profile.control;
     if (control.agents > 0) return null;
     const run = profile.run;
@@ -713,7 +740,7 @@ export class BrowserService {
     }
     try {
       await run.browser.connection.root.send("Target.getTargets", {}, { timeoutMs: PROBE_MS });
-      const tab = profile.active();
+      const tab = profile.active(owner);
       if (tab) await tab.page.session.send("Page.getNavigationHistory", {}, { timeoutMs: PROBE_MS });
       control.settle();
       return tab ? tab.page.url().slice(0, 500) : "about:blank";
@@ -753,15 +780,17 @@ export class BrowserService {
   /** Runs in the browser's lane, so no capture or read happens while a secret is typed; a hold it leaves is the typing tab's. */
   async withSecretInput<T extends { ok: boolean; text: string; held?: SecretHold }>(target: BrowserTarget, fn: () => Promise<T>, ctx?: StepContext): Promise<T> {
     const profile = this.profile(target);
+    const { subjects } = profile, owner = subjects?.join(ctx) ?? null;
     const outcome = await this.#lanes.run(profile.key, async () => {
       await this.running(profile);
+      if (subjects) subjects.typing = owner;
       const value = await profile.control.agent(null, async () => {
-        const tab = profile.active();
+        const tab = profile.active(owner);
         const filled = await fn();
         if (filled.held) this.#holds.hold(profile.session, { ...filled.held, ...(tab ? { tab: tab.page.targetId } : {}) });
         return filled;
-      });
-      const step = await this.#options.steps?.signIn(profile.key, ctx, value as { ok: boolean; host?: string; filled?: string[] }, profile.active()).catch(() => null);
+      }).finally(() => { if (subjects) subjects.typing = null; });
+      const step = await this.#options.steps?.signIn(owner ? `${profile.key} ${owner.id}` : profile.key, ctx, value as { ok: boolean; host?: string; filled?: string[] }, profile.active(owner)).catch(() => null);
       return step ? { ...value, text: `${value.text} Recorded as step ${step}.` } : value;
     }, this.#options.laneWaitMs);
     if (outcome === null) throw new Error(LANE_BUSY);
@@ -772,13 +801,13 @@ export class BrowserService {
   loginDeps(target: BrowserTarget): LoginBrowserInput {
     const profile = this.profile(target);
     const tab = () => {
-      const active = profile.run ? profile.active() : null;
+      const active = profile.run ? profile.active(profile.subjects?.typing) : null;
       if (!active) throw new Error("The browser has no page open.");
       return active;
     };
     return {
       engine: async (args) => {
-        const active = profile.run ? profile.active() : null;
+        const active = profile.run ? profile.active(profile.subjects?.typing) : null;
         if (!active) return null;
         if (args[0] === "get" && args[1] === "url") return { url: active.page.url() };
         if (args[0] === "eval" && typeof args[1] === "string") return { result: await active.page.evaluate(args[1]) };
@@ -795,6 +824,7 @@ export class BrowserService {
 
   async attachViewer(target: BrowserTarget, options: ViewerOptions, push: (output: ViewerOutput) => void): Promise<Viewer> {
     const profile = this.profile(target);
+    if (profile.subjects) throw new Error("No live view shows a browser that subjects share.");
     return profile.hub.attach(options, push);
   }
 
@@ -867,7 +897,8 @@ export class BrowserService {
 
   /** A file this session's browser finished downloading. */
   download(session: string, id: string): Download | undefined {
-    const download = this.#bySession(session)?.run?.browser.downloads?.list().find((candidate) => candidate.id === id);
+    const profile = this.#bySession(session);
+    const download = profile?.subjects ? undefined : profile?.run?.browser.downloads?.list().find((candidate) => candidate.id === id);
     return download?.state === "completed" && download.path ? download : undefined;
   }
 
