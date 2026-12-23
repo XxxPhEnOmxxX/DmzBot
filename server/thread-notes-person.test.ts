@@ -2,6 +2,7 @@
 // (2026-12-17-02).
 import { describe, expect, it } from "vitest";
 
+import { isForgotten, rememberForgotten } from "./profile-learned.ts";
 import { createThreadNotesHome, createThreadScope, readThreadNotes, scopedMemoryUpdate, threadSaveTarget, updateThreadNotes } from "./thread-notes.ts";
 import { ensureWorkspace } from "./workspace.ts";
 
@@ -58,5 +59,15 @@ describe("where a conversation's notes live", () => {
     expect(target).toEqual({ botId: layer, threadId: "ana-second" });
     scopedMemoryUpdate(layer, { action: "forget", oldText: "Meadow" }, { source: "test", aboutMe: null }, target);
     expect(readThreadNotes(layer, "ana-second")).not.toContain("Meadow");
+  });
+
+  it("lifts a forget only in the memory its notes belong to, never in a common one they are kept apart from", () => {
+    const common = "notes-common--room-g1", apart = "notes-apart--room-g2";
+    for (const layer of [common, apart]) { ensureWorkspace(layer); rememberForgotten("Meadow", () => false, layer); }
+    const save = (layer: string, home: string) => scopedMemoryUpdate(layer, { action: "append", text: "The Meadow clause", scope: "thread" }, { source: "test", aboutMe: null }, { botId: home, threadId: "ana-second" });
+    expect(save(common, apart).ok).toBe(true);
+    expect(isForgotten("The Meadow clause", common), "the common memory still holds the forget").toBe(true);
+    expect(save(apart, apart).ok).toBe(true);
+    expect(isForgotten("The Meadow clause", apart), "notes kept in the memory itself lift it, as before").toBe(false);
   });
 });

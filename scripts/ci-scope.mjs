@@ -315,7 +315,7 @@ export const JOB_TESTS = {
     "server/bot-box/tool-caches.linux.test.ts", "server/browser/chrome/launch.linux.test.ts", "server/bot-box/credential-ratchet.linux.test.ts",
     "server/bot-box/fixed-blocks.linux.test.ts", "server/drivers/claude-keepwarm-box.linux.test.ts", "server/box-attachments.linux.test.ts",
     "server/drivers/antigravity-staging.linux.test.ts", "server/drivers/antigravity-box.linux.test.ts", "server/engine-homes/box.linux.test.ts",
-    "server/host/team-box-scope.linux.test.ts",
+    "server/host/team-box-scope.linux.test.ts", "server/memory-read-only.linux.test.ts",
   ],
 };
 

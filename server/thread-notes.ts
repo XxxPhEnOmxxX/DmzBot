@@ -159,7 +159,8 @@ export function scopedMemoryUpdate(
   if (body.scope !== "thread" && passage?.trim() && !readThreadNotes(thread.botId, thread.threadId).includes(passage)) return botMemoryUpdate(layer, body, opts);
   const update = { action: body.action, text: body.text, oldText: body.oldText, ...(body.until !== undefined ? { until: body.until } : {}) } as MemoryUpdate;
   const result = updateThreadNotes(thread.botId, thread.threadId, update, { source: opts.source });
-  if ((body.action === "append" || body.action === "supersede") && result.ok && typeof body.text === "string") clearForgotten(body.text, layer);
+  // Notes kept apart from the layer say nothing of what the layer was asked to forget.
+  if (thread.botId === layer && (body.action === "append" || body.action === "supersede") && result.ok && typeof body.text === "string") clearForgotten(body.text, layer);
   return result;
 }
 

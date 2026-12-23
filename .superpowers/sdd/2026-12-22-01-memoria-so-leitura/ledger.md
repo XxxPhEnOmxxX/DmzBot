@@ -6,7 +6,7 @@ Branches: `dev/2026-12-22-01-f1-medida` (fatias 1 a 3, [PR #268](https://github.
 
 ## Estado
 
-Fatia 1 feita. A mediana passou do limite de 2 s por 0,1 s, e a execução parou; o usuário trocou o critério (Q554): a mudança não aumenta o tempo da troca em relação à `main`. Fatias 2 e 3 prontas, sem efeito no servidor em execução: ninguém passa a camada à caixa antes da fatia 5. As duas estão na `main` pelo PR #268, com o CI verde. A fatia 4 está pronta, também sem efeito até a ligação. Próxima: fatia 5.
+Fatia 1 feita. A mediana passou do limite de 2 s por 0,1 s, e a execução parou; o usuário trocou o critério (Q554): a mudança não aumenta o tempo da troca em relação à `main`. Fatias 2 e 3 prontas, sem efeito no servidor em execução: ninguém passa a camada à caixa antes da fatia 5. As duas estão na `main` pelo PR #268, com o CI verde. A fatia 4 está pronta, também sem efeito até a ligação. A fatia 5 liga tudo no servidor. Próxima: fatia 6.
 
 ## Fatia 1: medida do reinício (Claude)
 
@@ -56,3 +56,18 @@ Pendências:
 
 - **Fatia 5:** guardar a nota da própria conversa numa conversa fechada limpa hoje a lista de esquecidos da camada comum (`clearForgotten`, em `server/thread-notes.ts`). Corrigir depois do PR #264.
 - **F5 do canal:** a conversa fechada precisa de texto próprio no prompt. `noWrites` diz que não há ferramenta de memória, o que deixa de ser verdade com as notas da conversa.
+
+## Fatia 5: ligação
+
+Branch `dev/2026-12-22-01-f5-ligacao`, sobre a `main`, a 2026-12-16-03 (PR #264) e a fatia 4.
+
+- `server/memory-read-only.linux.test.ts` sobe o servidor inteiro com a caixa real. Antes da mudança, os cinco pedidos (membro, dono, membro, membro, dono) gravavam na memória da sala por comando de shell. Depois, só os dois do dono.
+- A decisão nasce logo depois do registro do autor, antes da compactação do turno direto.
+- O aviso vale também no turno direto que usa a memória de uma sala. A conversa privada comum não recebe nenhum byte a mais.
+- A captura é barrada só em `mayCapture`, que cobre também os turnos guardados antes de um reinício.
+- A pendência da lista de esquecidos está resolvida: a limpeza só ocorre quando as notas moram na própria camada.
+- O teste novo entrou também em `scripts/ci-scope.mjs`, que espelha a lista do workflow.
+
+**Reinícios do motor** (Claude 2.1.356 contra um servidor falso, mesma sequência): 4 por volta antes e 4 depois. Só o segundo pedido seguido do membro reaproveita o motor. Em 48 trocas de cada versão, alternadas na mesma máquina: mediana de 2.118 ms antes e 2.218 ms depois; média de 2.228 e 2.204; pior caso de 3.139 e 3.114. A oscilação entre rodadas é maior que a diferença. O critério da Q554 se decide na fatia 6.
+
+**Fora do escopo, achado na leitura:** `sharedNotesPrompt` (`server/host/cloud-team-host.ts`) não olha `memoryEnabled`. Com a memória do bot desligada, o prompt ainda traz as notas comuns do servidor e a frase que manda guardar com as ferramentas de memória. Visto no código, não rodado. A regra para memória desligada está na Q561.
