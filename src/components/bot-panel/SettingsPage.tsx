@@ -24,6 +24,7 @@ import { Layer } from "../Layer";
 import { offersReasoning } from "../model-picker-reasoning";
 import { SoulField } from "../SoulField";
 import { BotApiCard } from "../bot-settings/BotApiCard";
+import { useProfileOff } from "../bot-settings/bot-capabilities";
 import { CapabilitiesCard, capabilitiesOffCount } from "../bot-settings/CapabilitiesCard";
 import { CheckWorkSetting } from "../bot-settings/CheckWorkSetting";
 import { PackageProvenance } from "../bot-settings/PackageProvenance";
@@ -74,6 +75,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const openComputer = useOpenComputer(bot);
   const places = usePlaceChoices(bot);
   const showsVault = useShowsBotVault();
+  const profileOff = useProfileOff(bot, popup === "capabilities", flushBotPatches);
   const [jobDraft, setJobDraft] = useState<string | null>(null);
   const { patch, approvalMode, engine } = derived;
   const name = bot.name;
@@ -130,7 +132,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
     ...apps.apps.filter((app) => app.scope !== null).map((app) => app.label),
     ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id).map((server) => server.name) : []),
   ];
-  const off = capabilitiesOffCount(bot);
+  const off = capabilitiesOffCount(bot, profileOff);
   const manages = !bot.defaultBot && canManageBots === true;
   const ownDelete = offersOwnDelete(bot, useTeamPeople());
 

@@ -42,7 +42,7 @@ describe("the Capabilities card", () => {
   it("groups the switches, all on", async () => {
     fixture.answer = answer([line("memory"), line("pages"), line("automations"), line("setup")]);
     await render();
-    expect(fixture.asked).toEqual(["/api/bots/nib/capabilities"]);
+    expect(fixture.asked).toEqual(["/api/bots/nib/capabilities", "/api/capability-profiles"]);
     expect([...host.querySelectorAll("[data-capability-block]")].map((block) => block.getAttribute("data-capability-block"))).toEqual(["work", "create", "manage"]);
     expect(toggle("automations").getAttribute("aria-checked")).toBe("true");
     expect(toggle("automations").getAttribute("aria-label")).toBe("Routines and waits");

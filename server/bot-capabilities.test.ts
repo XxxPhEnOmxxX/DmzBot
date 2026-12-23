@@ -35,6 +35,11 @@ describe("a bot's capabilities", () => {
     expect(seen({ toolsOn: ["memory"] }, []), "an exception to nothing is none").toMatchObject({ memory: { on: true } });
   });
 
+  it("carries the profile's whole list, so the card answers a click without asking again", () => {
+    expect(botCapabilities(input({ bot: { capabilityProfile: "support", toolsOff: ["pages"] }, profileOff: ["pages", "voice"] })).profile).toEqual({ id: "support", off: ["pages", "voice"] });
+    expect(botCapabilities(input())).not.toHaveProperty("profile");
+  });
+
   it("has research off with either of its two switches", () => {
     const tools = { agents: toolsOf("research"), data: [], email: [] };
     expect(row("research", { tools })?.on).toBe(true);
