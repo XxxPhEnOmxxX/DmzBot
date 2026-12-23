@@ -37,15 +37,16 @@ async function newBot(name: string, toolsOff: string[]) {
 }
 
 /** Everything one turn gave its engine. */
-async function turn(bot: any, text = "Hello.", send = () => cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", text), settled = ["--bot", bot.id, "--task", bot.activeTaskId]) {
+async function turn(bot: any, text = "Hello.", send = () => cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", text), settled = ["--bot", bot.id, "--task", bot.activeTaskId], steps: object[] = []) {
   const planPath = join(session.info.dataDir, "room-plan.json");
-  writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [], reply: "Done." } }));
+  writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps, reply: "Done." } }));
   await send();
   expect((await cli("wait", ...settled, "--timeout", "30")).status).toBe("settled");
   const row = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line)).findLast((one: any) => one.botId === bot.id);
   const launch = JSON.parse(readFileSync(session.fixtureDumpPath, "utf8")), at = launch.argv.indexOf("--disallowedTools");
   const tools = row.evidence[0].result.tools as Array<{ name: string }>;
   return {
+    evidence: JSON.stringify(row.evidence),
     denied: (launch.argv[at + 1] as string).split(","), gated: launch.mcpConfig.mcpServers.agents.env.DMZ_GATE_TOOL_SCOPE as string | undefined,
     tools: tools.map(({ name }) => name), system: launch.systemPromptFile as string, message: JSON.stringify(launch.prompt), definitions: JSON.stringify(tools),
   };
@@ -83,11 +84,27 @@ it("puts a text attachment and a called skill in the message itself", async () =
   expect(strays(called)).toEqual([]);
 }, 180_000);
 
+it("still lists the bot's own skills without files, and hands them over by name", async () => {
+  const bot = await newBot("Skilled", ["files"]), other = await newBot("Other", ["files"]);
+  await api(`/api/bots/${bot.id}/skill-template`, { name: "late-order", description: "When an order is late.", source: "fixture", enabled: true, text: "---\nname: late-order\ndescription: When an order is late.\n---\n\nGIVE THE COUPON\n" });
+  const load = (name: string, expectError = false) => ({ tool: "skill_read", arguments: { name }, ...(expectError ? { expectError } : {}) });
+  const ask = (who: any, ...steps: object[]) => turn(who, undefined, undefined, undefined, steps);
+  const own = await ask(bot, load("late-order"), load("monthly-report"));
+  for (const line of ["- late-order: When an order is late.", "- monthly-report: Writes the monthly report."]) expect(own.system.split("\n")).toContain(line);
+  expect(own.evidence).toContain("GIVE THE COUPON");
+  expect(own.evidence).toContain("STEPS OF THE REPORT");
+  expect(strays(own)).toEqual([]);
+  const others = await ask(other, load("late-order", true));
+  expect(others.system).not.toContain("late-order");
+  expect(others.evidence).not.toContain("GIVE THE COUPON");
+}, 180_000);
+
 it("does the same in a room", async () => {
   const bot = await newBot("Roomy", ["files", "subagents"]);
   const { channel } = await cli("new-channel", "--name", "Studio", "--members", bot.id);
   const said = await turn(bot, "", () => cli("send-channel", "--channel", channel.id, "--text", `@${bot.name} hello`), ["--channel", channel.id]);
   expect(said.denied).toEqual(expect.arrayContaining([...FILES, "Agent"]));
+  expect(said.system.split("\n")).toContain("- monthly-report: Writes the monthly report.");
   expect(strays(said)).toEqual([]);
 }, 180_000);
 

@@ -34,6 +34,7 @@ import {
 } from "../skill-share.ts";
 import { enabledSkillFiles, listSkills, readSkillFile, resolveBotSkills, type SkillListing } from "../skills.ts";
 import { type SkillViewContext } from "../skills-owner-view.ts";
+import { readOwnSkill } from "../own-skill-read.ts";
 import { skillsSystemPrompt } from "../skills-index.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { claudeUserSkillsEnabled, settingsTurnFields } from "../turn-settings.ts";
@@ -382,17 +383,24 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     conversationSkills,
 
     /** A turn's skills index, or the preview's without a thread: the bot's own and library skills, then the ones from
-     * this computer, then the ones the project in `cwd` ships, each with a budget of its own. */
-    skillsIndex(bot: BotRecord, threadId: string | undefined, instance?: TurnInstance, cwd?: string | null, person?: string | null): string {
+     * this computer, then the ones the project in `cwd` ships, each with a budget of its own. `opensFiles` false leaves only
+     * the first, by name: the others are read by path alone. */
+    skillsIndex(bot: BotRecord, threadId: string | undefined, instance?: TurnInstance, cwd?: string | null, person?: string | null, opensFiles = true): string {
       const assigned = threadId === undefined ? (skillsLibraryEnabled(cfg) ? bot.assignedSkills ?? [] : undefined) : conversationSkills(bot, threadId);
+      const own = skillsSystemPrompt(liveBot(bot), assigned, threadId === undefined ? undefined : conversationStartedAt(threadId), { ...(threadId !== undefined ? { threadId } : {}), ...(person !== undefined ? { person } : {}) }, opensFiles);
+      if (!opensFiles) return own;
       const available = importsFor(bot, assigned, instance);
       const listed = listedImports(bot, available);
       const thread = threadId ?? bot.threadId;
       const project = thread ? projectInUse(bot, thread, cwd, instance, assigned) : [];
-      return skillsSystemPrompt(liveBot(bot), assigned, threadId === undefined ? undefined : conversationStartedAt(threadId), { ...(threadId !== undefined ? { threadId } : {}), ...(person !== undefined ? { person } : {}) }) +
+      return own +
         importedSkillsPrompt(listed, available.length - listed.length) + projectSkillsPrompt(project) +
         (skillsLibraryEnabled(cfg) || !skillBurgerEnabled(cfg) ? "" : workflowSkillsPrompt(bot.id, undefined, new Set(listSkills(bot.id).map((skill) => skill.name)))); // with the library on, saved workflows are every-bot library skills already
     },
+
+    /** What skill_read answers for a skill of the bot's in this conversation; null when it has none of that name on. */
+    readOwnSkill: (bot: BotRecord, threadId: string, name: string, file?: string) =>
+      readOwnSkill(liveBot(bot), name, file, skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined, { threadId }),
 
     /** The imported skills a turn links into its task folder: the same ones its index lists, so an engine that loads
      * skill folders by itself sees no more than the prompt does. */

@@ -115,7 +115,7 @@ O catálogo é um módulo de dados em `shared/`, lido pelo servidor e pela tela.
 | `automations` | “me avise quando terminar” deixa de funcionar |
 | `skill-authoring` | o bot deixa de gravar como regra o jeito de fazer que a pessoa ensina |
 | `memory` | o bot deixa de aprender entre conversas |
-| `files` | o bot deixa de rodar comandos, mexer em pastas e ler as próprias skills em arquivo; anexos de texto passam a ir dentro da mensagem |
+| `files` | o bot deixa de rodar comandos, mexer em pastas e abrir arquivos; as próprias skills passam a vir por `skill_read` (Q616), mas o script que uma delas manda rodar não roda; anexos de texto passam a ir dentro da mensagem |
 
 ### O que vale num turno
 
@@ -133,7 +133,7 @@ ferramentas do turno = (o que o bot já pode − desligadas) ∩ toolScope
   - É fato da conversa, não do turno: vale para a que um webhook, um aplicativo ou um canal de entrada abriu, e para o que saiu dela (trabalho repassado, conversa ao lado, cópia). Não muda quando uma pessoa escreve ali pelo app, para o prompt de sistema não ser reescrito.
   - Ficam com o aviso de dentro: o webhook que entra numa conversa que já existia, as salas e, por ora, a API do bot.
 - **Nativas do Claude** (Q497): vão num campo novo do turno, `builtInsOff`, que o driver junta a `--disallowedTools`. Não passam pelo `toolScope`, então não exigem o `mcp-gate` nem desligam o pré-arranque. Em outro motor os três itens não aparecem, e um perfil que os desligue não tem efeito.
-- **Terminal e arquivos desligados:** saem junto o texto de comandos longos, as instruções de arquivo da memória (ficam as de `memory_update`); o índice das skills lidas por caminho; os locais de arquivos; e as skills embutidas que mandam rodar comando (`needs: ["files"]`: `create-verification-skill`, `publish-to-netlify`, `video-studio` e `wrap-api`). Uma skill chamada com `/nome` vai inteira dentro da mensagem, até 64 KB. A ferramenta `Skill` da CLI fica: ela entrega o texto da skill sem abrir arquivo, mas uma skill que manda ler outro arquivo recebe da CLI “No such tool available: Read”, e o bot segue sem ele.
+- **Terminal e arquivos desligados:** saem junto o texto de comandos longos, as instruções de arquivo da memória (ficam as de `memory_update`); o índice das skills deste computador, do projeto aberto e dos fluxos salvos, lidas só por caminho; os locais de arquivos; e as skills embutidas que mandam rodar comando (`needs: ["files"]`: `create-verification-skill`, `publish-to-netlify`, `video-studio` e `wrap-api`). As skills do próprio bot e as da biblioteca atribuídas a ele continuam no índice, sem o caminho, e vêm por `skill_read`: só as ligadas, só os arquivos registrados na entrada, com o hash conferido, sem link e até 128 KB (Q616). Uma skill chamada com `/nome` vai inteira dentro da mensagem, até 64 KB. A ferramenta `Skill` da CLI fica: ela entrega o texto da skill sem abrir arquivo, mas uma skill que manda ler outro arquivo recebe da CLI “No such tool available: Read”, e o bot segue sem ele.
 - **Subagentes desligados:** o DmzBot não usa o `SendMessage` da CLI. A conversa entre bots é das ferramentas dele (`coordinate_bots`, `post_to_thread`, `post_to_room`, `message_person`), que ficam.
 - **Custo de alternar uma nativa:** a conversa aberta não reinicia. A primeira conversa nova parte sem pré-arranque (~0,65 s até o primeiro pedido da CLI, na VM, com servidor falso) e grava o começo do pedido no cache de novo. A tela já diz que a mudança vale em conversa nova.
 

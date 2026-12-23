@@ -2443,7 +2443,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
     { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (agentsMounted ? TEAM_MEMORY_PROMPT : "") },
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(bot.id, memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(bot.id, memoryOpts) },
-    { id: "skills", label: "Skills index", text: privateWorkspace ? skillsHost.skillsIndex(bot, undefined, instance) : "" }, ...bundledSkillParts({ agents: agentsMounted, toolScope: bot.toolScope, skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [], off: can.off, texts: [], botNames: [], includeRoot: false }),
+    { id: "skills", label: "Skills index", text: privateWorkspace && (can.opensFiles || agentsMounted) ? skillsHost.skillsIndex(bot, undefined, instance, undefined, undefined, can.opensFiles) : "" }, ...bundledSkillParts({ agents: agentsMounted, toolScope: bot.toolScope, skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [], off: can.off, texts: [], botNames: [], includeRoot: false }),
   ])), agentsMounted ? { env: agentsToolBridgeEnv(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) } : undefined, { replyStyle: bot.replyStyle, rules: cfg.everyBotRules, pagesOff: !can.allows("publish_page") });
   const totalBytes = built.sections.reduce((n, s) => n + s.bytes, 0);
   return {
@@ -6876,7 +6876,7 @@ async function beginTurn(
         { id: "recent", label: "Recent work", text: recentWorkPrompt(recentWork(recentWorkSources(bot), bot, { userName: cfg.profile?.name?.trim() || "User", currentThreadId: threadId, ...recentWorkFilter(threadId) })) },
         { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) + threadNotesPrompt(threadNotesHome(bot.id, threadId) ?? bot.id, threadId, { ...memoryOpts, enabled: memoryOpts.enabled !== false && threadNotesHome(bot.id, threadId) !== null, scoped: threadScoped(bot.id, threadId), consult: isConsultThread(store.taskByThread(bot.id, threadId)) }) + teamHost.sharedNotesPrompt(bot.id, threadId) + memoryFolderNotice({ writable: memoryPolicy.folder(bot.id, threadId), boxOn: botBox.enabled(), ...memoryOpts }) },
         // liveBot predates awaited setup work; an assignment PUT in that window must still reach this prompt.
-        { id: "skills", label: "Skills index", text: privateWorkspace ? skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null)
+        { id: "skills", label: "Skills index", text: privateWorkspace && (can.opensFiles || integrations.agents) ? skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null, undefined, can.opensFiles)
           : "" },
         ...bundledSkillParts({ agents: Boolean(integrations.agents), toolScope, skills, capabilities: skillAuthoring ? ["skillAuthoring"] : [], off: can.off, texts: [providerText], botNames: store.bots.map((candidate) => candidate.name), includeRoot: worksInWorkspace && can.opensFiles }),
         { id: "playbooks", label: "Playbooks", text: packagePlaybooks },
@@ -8479,7 +8479,7 @@ async function runClaimedGroupMemberTurn(
     { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
     { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (integrations.agents ? TEAM_MEMORY_PROMPT : "") },
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), roomMemoryOpts) }, { id: "memory", label: "Memory", text: roomMemory ? `\n${roomMemory.trim()}` : "" },
-    { id: "skills", label: "Skills index", text: workspace ? skillsHost.skillsIndex(bot, threadId, instance, cwd ?? null)
+    { id: "skills", label: "Skills index", text: workspace && (can.opensFiles || integrations.agents) ? skillsHost.skillsIndex(bot, threadId, instance, cwd ?? null, undefined, can.opensFiles)
       : "" },
     ...bundledSkillParts({ agents: Boolean(integrations.agents), toolScope: toolScopeForTurn(readyBot.id), skills, capabilities: skillAuthoring ? ["skillAuthoring"] : [], off: can.off, texts: [roomContext, latestUser?.text ?? ""], botNames: store.bots.map((candidate) => candidate.name), includeRoot: Boolean(workspace) && can.opensFiles }),
     { id: "playbooks", label: "Playbooks", text: installedPlaybookInstructions(text, bot.playbooks) },
@@ -12088,7 +12088,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       }
       if (await dispatchRoutes([createInternalMcpRoutes({
         ...mcpServerDeps(internalSender, internalCapability.threadId, internalCapability.generation), readBody: readInternalBody,
-      }), createInternalSkillReadRoutes({ skills: availableSkills, capabilities: internalCapability.skillAuthoring ? ["skillAuthoring"] : [], off: offOnEngine(conversationCapabilities.offInTurn(internalSender, internalCapability.threadId), registry.get(internalSender.modelSelection.instanceId)?.driverKind) }), createInternalAppSettingsRoutes({ readBody: readInternalBody, handle: (body) => appSettings.handle(body, internalCapability, internalTurnGate.holds(internalCapability)) })], { req, res, url, path, method, auth, json, readBody })) return;
+      }), createInternalSkillReadRoutes({ skills: availableSkills, own: (name, file) => skillsHost.readOwnSkill(internalSender, internalCapability.threadId, name, file), capabilities: internalCapability.skillAuthoring ? ["skillAuthoring"] : [], off: offOnEngine(conversationCapabilities.offInTurn(internalSender, internalCapability.threadId), registry.get(internalSender.modelSelection.instanceId)?.driverKind) }), createInternalAppSettingsRoutes({ readBody: readInternalBody, handle: (body) => appSettings.handle(body, internalCapability, internalTurnGate.holds(internalCapability)) })], { req, res, url, path, method, auth, json, readBody })) return;
       if (await dispatchRoutes([createInternalCredentialRequestRoutes({ readBody: readInternalBody, request: (body) => secretCards.requestCredential(internalSender, internalCapability.threadId, body) })], { req, res, url, path, method, auth, json, readBody })) return;
       if (await dispatchRoutes([createInternalSignInRoutes({
         readBody: readInternalBody,

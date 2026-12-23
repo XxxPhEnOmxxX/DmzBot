@@ -124,10 +124,13 @@ describe("toolScopePrompt", () => {
   it("leaves out what only a bot with files of its own can follow", () => {
     const text = surfacePrompt({ computer: null, browser: true }, { canSelect: false }), files = toolScopePrompt(undefined, ["files"]);
     const parts = files.parts([{ id: "files", label: "", text: "paths" }, { id: "shell", label: "", text: "Bash" }, { id: "skills", label: "", text: "Read it" }, { id: "plan", label: "", text }]);
-    expect(parts.map((part) => part.text)).toEqual(["", "", "", text.replace(", but your own shell and file tools still work for ordinary code and file tasks, if you have them", "")]);
+    expect(parts.map((part) => part.text)).toEqual(["", "", "Read it", text.replace(", but your own shell and file tools still work for ordinary code and file tasks, if you have them", "")]);
     expect(parts[3]!.text).toContain("there is no desktop computer this turn. If you need");
     expect(files.memory({ fileTools: true })).toEqual({ fileTools: false });
     expect(toolScopePrompt(undefined, ["web"]).memory({ fileTools: true })).toEqual({ fileTools: true });
+    const refused = { deny: ["mcp:agents:skill_read"] }, index = [{ id: "skills", label: "", text: "Load it" }];
+    expect(toolScopePrompt(refused, ["files"]).parts(index)[0]!.text, "nothing left to load them with").toBe("");
+    expect(toolScopePrompt(refused).parts(index)[0]!.text).toBe("Load it");
   });
 
   it("cues only the tools the selection leaves", () => {

@@ -34,6 +34,18 @@ describe("GET /api/internal/skill-read", () => {
     expect(body.error).toContain("turned off for you (Pages and apps)");
   });
 
+  it("answers the bot's own skill before a built-in one of the same name, and a refusal of it as it is", async () => {
+    const own = (name: string, file?: string) => name === "data-dashboards" ? { ok: true as const, text: `MINE ${file ?? ""}` } : name === "mine" ? { ok: false as const, error: "too long" } : null;
+    let status = 0, body: any;
+    const ask = async (query: string) => {
+      await createInternalSkillReadRoutes({ skills: () => skills, capabilities: [], off: [], own })({ method: "GET", path: "/api/internal/skill-read", url: new URL(`http://x/?${query}`), res: {} as never, json: (_res: unknown, code: number, value: unknown) => { status = code; body = value; } } as never);
+      return [status, body];
+    };
+    expect(await ask("name=data-dashboards&file=a.md")).toEqual([200, { text: "MINE a.md" }]);
+    expect(await ask("name=mine")).toEqual([404, { error: "too long" }]);
+    expect((await ask("name=nobodys"))[1].error).toContain("No built-in skill");
+  });
+
   it("passes on another route", async () => {
     expect((await call("", [], "POST")).answer).toBe(PASS);
   });

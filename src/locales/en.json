@@ -6047,7 +6047,7 @@
   "botAccess.capabilities.credentials.lost": "The browser and MCP servers lose the safe way to ask for a sign-in or a key.",
   "botAccess.capabilities.files": "Terminal and files",
   "botAccess.capabilities.files.hint": "Run commands and work with files and folders",
-  "botAccess.capabilities.files.lost": "When off, the bot can't run commands, change folders or read its own skills and notes from files. Text attachments go inside the message instead.",
+  "botAccess.capabilities.files.lost": "When off, the bot can't run commands, change folders or open files, and a skill of its own can't run its scripts. Text attachments go inside the message instead.",
   "botAccess.capabilities.web": "Web",
   "botAccess.capabilities.web.hint": "Search the web and read pages",
   "botAccess.capabilities.web.lost": "The bot no longer looks things up on the web by itself. The browser stays.",

@@ -46,8 +46,8 @@ const SENTENCE_PARTS = new Set(["setup", "files", "shell", "computer", "computer
 const INTROS: Readonly<Record<string, string>> = { recent: RECENT_WORK_INTRO, memory: SCOPE_RULES };
 /** Parts about working with other bots, empty for one that cannot hand work on. */
 const TEAM_PARTS = new Set(["roster", "availability", "mentions"]);
-/** What only a bot with a terminal and files of its own can follow: where they are, long commands, skills read by path. */
-const FILE_PARTS = new Set(["files", "shell", "skills"]);
+/** What only a bot with a terminal and files of its own can follow: where they are, long commands. */
+const FILE_PARTS = new Set(["files", "shell"]);
 const SERVER_PARTS: Readonly<Record<string, string>> = { composio: "composio", browser: "browser", data: "data" };
 
 export function toolScopePrompt(scope: ToolScope | undefined, off: readonly CapabilityId[] = []) {
@@ -68,7 +68,7 @@ export function toolScopePrompt(scope: ToolScope | undefined, off: readonly Capa
   const say = (text: string) => whole(text).split(/(?<=[.!?;])(?=\s)/).filter((sentence) => !namesDenied(sentence)).join("");
 
   const partText = ({ id, text }: PromptPart): string => {
-    if (!opensFiles && FILE_PARTS.has(id)) return "";
+    if (!opensFiles && (FILE_PARTS.has(id) || (id === "skills" && !allows("skill_read")))) return "";
     if (SERVER_PARTS[id] && !uses(SERVER_PARTS[id])) return "";
     if (TEAM_PARTS.has(id) && !allows("coordinate_bots")) return "";
     if (id === "coordination") {

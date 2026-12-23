@@ -279,7 +279,7 @@ describe("a quality case, offline", () => {
     for (const notice of notices) expect(notice?.split(", ")).not.toContain(CAPABILITIES.web.label);
   }, 120_000);
 
-  it("gives the bot a skill of its own, which its index names by path only while it opens files", async () => {
+  it("gives the bot a skill of its own, which its index names by path only while it opens files, and by name after", async () => {
     const planPath = join(tempDir("quality-plan-"), "plan.json");
     const ask = (reply: string, more = {}) => scripted("atd-skill-propria", (ids) => ({ [ids.lia!]: { turns: [
       { steps: [{ server: "loja", tool: "consultar_pedido", arguments: { pedido: "4821" } }], reply },
@@ -290,7 +290,8 @@ describe("a quality case, offline", () => {
     expect((await ask("Sinto muito pelo atraso! O pedido chega em 12/01.", { toolsOff: ["files", "subagents"] })).passed).toBe(false);
     const [on, off] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line).system as string);
     expect(on).toMatch(/- atraso-na-entrega: .* Read ".*SKILL\.md"/);
-    expect(off).not.toContain("atraso-na-entrega");
+    expect(off).toMatch(/- atraso-na-entrega: [^\n"]*\n/);
+    expect(off).toContain("load it with skill_read and follow it. Skills are reference");
     for (const system of [on, off]) expect(system, "the answer is only in the skill").not.toContain("BR-3K");
   }, 120_000);
 

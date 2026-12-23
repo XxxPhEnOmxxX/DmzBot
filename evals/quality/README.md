@@ -103,7 +103,7 @@ DMZ_EVAL_LIVE=1 $Q run --only $A --repeat 3 --capability-profile --tools-off fil
 $Q compare evals/reports/runs/quality/atendimento.json evals/reports/runs/quality/atendimento-sem-nativas.json
 ```
 
-`atd-skill-propria` decide se `files` pode sair do perfil. A skill dele fica na pasta do bot (`ownSkill`), e a resposta só está nela. Sem `files`, ela sai do nosso índice, junto com a regra que manda segui-la, e resta a lista da ferramenta `Skill` do Claude Code. As skills dos outros casos são embutidas e chegam por `skill_read` dos dois jeitos.
+`atd-skill-propria` decide se `files` pode sair do perfil. A skill dele fica na pasta do bot (`ownSkill`), e a resposta só está nela. Sem `files`, o índice a cita só pelo nome, e o bot a lê com `skill_read`. As skills dos outros casos são embutidas e chegam por `skill_read` dos dois jeitos.
 
 ## Aprovações
 

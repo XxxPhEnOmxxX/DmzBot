@@ -5860,7 +5860,7 @@
   "botAccess.capabilities.credentials.lost": "O navegador e os servidores MCP perdem o caminho seguro para pedir login e chave.",
   "botAccess.capabilities.files": "Terminal e arquivos",
   "botAccess.capabilities.files.hint": "Rodar comandos e mexer em arquivos e pastas",
-  "botAccess.capabilities.files.lost": "Desligado, o bot não roda comandos, não mexe em pastas nem lê as próprias habilidades e notas em arquivo. Anexos de texto passam a ir dentro da mensagem.",
+  "botAccess.capabilities.files.lost": "Desligado, o bot não roda comandos, não mexe em pastas nem abre arquivos, e as habilidades dele não rodam scripts. Anexos de texto passam a ir dentro da mensagem.",
   "botAccess.capabilities.web": "Web",
   "botAccess.capabilities.web.hint": "Pesquisar na web e ler páginas",
   "botAccess.capabilities.web.lost": "O bot deixa de pesquisar na web por conta própria. O navegador continua.",
