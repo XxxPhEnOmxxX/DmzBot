@@ -371,6 +371,7 @@ jobs:
         server/host/team-box-scope.linux.test.ts
         server/host/subject-box.linux.test.ts
         server/browser/subject-tabs.linux.test.ts
+        server/memory-read-only.linux.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

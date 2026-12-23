@@ -4,8 +4,10 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { BOT_MANAGERS_KEY } from "../audience.ts";
+import type { BoxAudienceScope } from "../bot-box/box.ts";
 import { gitAudience } from "../github/git-access.ts";
 import { personKeyOf } from "../person-key.ts";
+import { workspaceDir } from "../workspace.ts";
 import { createCloudTeamHost } from "./cloud-team-host.ts";
 
 // Server mode (2026-12-13-04, Task 5): no Cloud team, each person's conversations carry their own memory layer, folders and
@@ -137,6 +139,23 @@ describe("server mode: folders, git and the consolidation follow the audience", 
     build();
     expect(gitAudience("ana-chat")).toBe(ANA);
     expect(gitAudience("main-chat")).toBeNull();
+  });
+
+  it("gives each box its conversation's own memory folder, written as the turn's policy says at that moment", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-host-")), box = { scopeAudiences: vi.fn() }, asked: string[] = [];
+    let write = false;
+    createCloudTeamHost({
+      dataDir, box, store: { groupByThread: (threadId) => (threadId === "room-chat" ? { id: "launch" } : undefined) },
+      starters: new Map([["ana-chat", ANA]]), markers: new Set(["nobody"]),
+      memoryWrites: (botId, threadId) => { asked.push(`${botId}/${threadId}`); return write; },
+    });
+    const scope = box.scopeAudiences.mock.calls[0]![0] as BoxAudienceScope;
+    const memory = (threadId: string) => scope({ threadId, botId: "scout", sharedProcess: false })?.memory;
+    expect(memory("room-chat")).toEqual({ source: workspaceDir("scout--room-launch"), write: false });
+    write = true;
+    expect(memory("room-chat")).toEqual({ source: workspaceDir("scout--room-launch"), write: true });
+    expect(memory("ana-chat")).toEqual({ source: workspaceDir(`scout--member-${ANA}`), write: true });
+    expect(asked).toEqual(["scout/room-chat", "scout/room-chat", "scout/ana-chat"]);
   });
 
   it("keeps a person's About you in people/<person>/about.json, one file for each", () => {
