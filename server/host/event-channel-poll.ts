@@ -1,11 +1,15 @@
 // The polls of the entry channels on this server: what a call reaches, and as whom. Security: a call goes through the doors
 // of the bot in the slot its flow names, as a routine's script does; its author is checked right before each round, and an
 // app's tool that does more than read is refused here too, since a program may work out its name as it runs.
+import type { ChannelQueried } from "../../shared/event-channel-view.ts";
 import type { AutomationPause } from "../../shared/routines.ts";
 import { CURSOR, filled, MAX_POLL_BYTES, POLL_TIMEOUT_MS, type PollCaller, createPollRunner, type PollRunnerOptions } from "../event-channels/poll-run.ts";
 import { PollFailed } from "../event-channels/poll-failed.ts";
 import { createPoller, type PollerOptions } from "../event-channels/poll.ts";
+import { createPollQueries } from "../event-channels/poll-queries.ts";
+import { type TriedContent, tryPoll } from "../event-channels/poll-try.ts";
 import { appToolProblem } from "../event-channels/read-only.ts";
+import type { Channel } from "../event-channels/channels.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import { jsonWithin, scanScript, SCRIPT_STATE_BYTES, type ScriptTools } from "../routine-script.ts";
 import { runProgram } from "../routine-script-runner.ts";
@@ -65,5 +69,11 @@ export function createChannelPolls({ channels, tools, check, http, now = Date.no
     return { pages: [value], state: kept.value };
   };
 
-  return createPoller(channels, createPollRunner({ ...http, calls: { app, script } }), { now, allowed: (id) => check(id) === undefined, ...(stored ? { stored } : {}), ...(failed ? { failed } : {}), ...(skipped ? { skipped } : {}) });
+  const runner = createPollRunner({ ...http, calls: { app, script } }), alone = createPollQueries({ now });
+  const poller = createPoller(channels, runner, { now, allowed: (id) => check(id) === undefined, ...(stored ? { stored } : {}), ...(failed ? { failed } : {}), ...(skipped ? { skipped } : {}) });
+  return {
+    ...poller,
+    /** What the system answers to this content, saved or not: nothing of it is kept. */
+    query: (channel: Channel, content: TriedContent): Promise<ChannelQueried> => alone(channel.id, async () => await poller.beside(content.flow, () => tryPoll(channel, content, runner, { now: now(), secret: (name, origin) => channels.callSecret(channel.id, name, origin) })) ?? { is: "wait", why: "busy" }),
+  };
 }
