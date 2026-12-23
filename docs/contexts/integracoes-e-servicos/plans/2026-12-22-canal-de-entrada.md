@@ -23,7 +23,7 @@ Cada fatia é uma mudança própria, com id, registro, branch e PR, e com as evi
 | F1b (2026-12-22-19) | motor e comparação de revisões | F1a | F0, F2, F5a |
 | F2 (2026-12-22-16) | fila por assunto | nada | F0, F1a, F1b |
 | F3 (2026-12-22-21) | banco do canal | F1b | F2 |
-| F4 | recepção por webhook | F3 | F2 |
+| F4 (2026-12-23-03) | recepção por webhook | F3 | F2 |
 | F5a | audiência “quem usa o bot” | nada | F0 a F4 |
 | F5c | navegador por assunto | F5a | F5, F5b, F6 |
 | F5 | conversa por assunto, ponta a ponta | F2, F4, F5a | F6 |
@@ -109,8 +109,8 @@ Módulos puros, sem IO. Restrição da Q547: nenhum `switch` por tipo fora dos r
 
 ### F4 — Recepção por webhook
 
-- **Arquivos novos:** `server/event-channels/ingress.ts` (atende `/hooks/ch_…`), `connector.ts` (o contrato que todo modo de fonte cumpre: entregar cabeçalhos, corpo e hora ao `intake.ts`), `intake.ts` (normaliza, decide e grava pelo `store.ts` da F3).
-- **Ligação:** o encaixe `door` de `server/webhook-ingress.ts`, hoje só da API do bot (`server/index.ts:7892`), passa a receber uma lista por uma função de composição em `server/event-channels/door.ts`, na mesma linha.
+- **Arquivos novos:** `server/event-channels/ingress.ts` (atende `/hooks/ch_…`), `connector.ts` (o contrato que todo modo de fonte cumpre: entregar cabeçalhos e corpo ao `intake.ts`; a hora é a do banco), `intake.ts` (normaliza, decide e grava pelo `store.ts` da F3).
+- **Sem ligação ao servidor:** ela é da F5. A prova sobe o receptor do produto (`listenWebhookIngress`) numa porta de loopback do teste, com o banco em pasta temporária.
 - **Verificação do endereço (Q541):** a autenticação, o eco e a leitura do corpo vêm das listas da F1a. O encaixe `door` já recebe `GET`, antes da recusa de método do receptor.
 - **Testes vermelhos:** `ingress.test.ts` e `intake.test.ts`:
   - verificação: sem token ou assinatura não há eco; valor fora do formato é recusado; nada é gravado;
@@ -118,7 +118,7 @@ Módulos puros, sem IO. Restrição da Q547: nenhum `switch` por tipo fora dos r
   - id no corpo ou no cabeçalho evita o repetido; repetido que silencia ainda aplica o estado;
   - no teto e em pausa, o estado muda e ninguém acorda;
   - `202` só depois da gravação;
-  - medida de latência com 10.000 assuntos sintéticos.
+- **Medida:** latência com 10.000 assuntos sintéticos, por script, no relatório.
 - **Também rodar:** `webhook-ingress.test.ts`, `webhook-github.test.ts` e os testes da API do bot.
 
 ### F5a — Audiência “quem usa o bot”
@@ -147,6 +147,7 @@ Decisão Q557: a alternativa A do [isolamento entre assuntos](../specs/2026-12-2
 
 - **Arquivos novos:** `server/host/event-channel-host.ts` (composição), `event-channel-wake.ts` (espera, lote, execução), `event-channel-thread.ts` (acha, abre e encerra a conversa), `event-channel-prompt.ts` (proveniência, instruções na abertura, dados não confiáveis), `event-channel-readiness.ts` (conferência ao ligar), `server/routes/event-channels.ts`.
 - **Alterados:** `server/host/automation-authority.ts` (espécie `channel`, com as vagas em `botIds`); `server/identity/route-permissions.ts`; `server/index.ts`, com extração que compense a composição.
+- **Ligação do endereço:** o encaixe `door` de `server/index.ts`, hoje só da API do bot, passa a `firstDoor(botApi.door, …)`, de `server/event-channels/ingress.ts`, na mesma linha.
 - **Notas da conversa (Q552):** pasta só do assunto, fora da camada comum; `createThreadNotesHome` e `createThreadScope` passam a reconhecer a conversa de assunto; a gravação sem escopo é recusada quando cairia na memória do bot; `server/host/delete-leftovers.ts` limpa a pasta com a conversa. A 2026-12-22-01 entrega a política, que recusa a nota enquanto não houver pasta própria.
 - **Memória (Q526):** a escrita fica fechada nessas conversas, na ferramenta e na pasta montada. A montagem só de leitura é a da 2026-12-22-01; se ela não estiver pronta, esta fatia a espera.
 - **Testes vermelhos:** `server/event-channels.e2e.test.ts`, com o driver em memória: critérios 1 a 5, 9, 10, 14, 15, 19 e 20 da spec. `event-channel-prompt.test.ts`: instruções na abertura, na mudança e depois de compactar. `event-channel-readiness.test.ts`: cada motivo de recusa.
@@ -188,6 +189,8 @@ Decisões Q536 a Q539. O campo `distribute` e os tipos de vaga entram no formato
 - **Alterados:** `src/components/TriggersPage.tsx`, `src/locales/en.json`, `pt-br` e os hashes pelo gerador.
 - **Testes vermelhos:** testes DOM: montar um fluxo só com teclado; motivo da recusa no nó certo; conflito de revisão sem perder o que a pessoa escreveu; aviso dos cinco casos; esconder o que a pessoa não pode usar.
 - **Conferência na tela:** Midnight e Daylight, larga e estreita, com Impeccable; `pnpm i18n:check`.
+
+- **Tentativas recusadas:** `refused(canal)`, de `server/event-channels/ingress.ts`, dá a contagem e a hora da última. Vive na memória, zera quando o servidor reinicia e lembra os mil canais recusados por último. A tela diz “desde que o servidor iniciou” e não trata a falta de contagem como prova de que ninguém tentou.
 
 ### F9 — Importar, exportar e paridade
 
