@@ -20,11 +20,12 @@ Cada fatia é uma mudança própria, com id, registro, branch e PR, e com as evi
 | --- | --- | --- | --- |
 | F0 | teste do firewall em `/hooks/*` | nada | todas |
 | F1a (2026-12-22-17) | registros, formato e validação | nada | F0, F2, F5a |
-| F1b | motor e comparação de revisões | F1a | F0, F2, F5a |
+| F1b (2026-12-22-19) | motor e comparação de revisões | F1a | F0, F2, F5a |
 | F2 (2026-12-22-16) | fila por assunto | nada | F0, F1a, F1b |
-| F3 | banco do canal | F1b | F2 |
+| F3 (2026-12-22-21) | banco do canal | F1b | F2 |
 | F4 | recepção por webhook | F3 | F2 |
 | F5a | audiência “quem usa o bot” | nada | F0 a F4 |
+| F5c | navegador por assunto | F5a | F5, F5b, F6 |
 | F5 | conversa por assunto, ponta a ponta | F2, F4, F5a | F6 |
 | F5b | destino em grupo | F5 | F6 |
 | F6 | amostra, modo de teste e só observar | F4 | F5, F5b |
@@ -37,7 +38,7 @@ Cada fatia é uma mudança própria, com id, registro, branch e PR, e com as evi
 
 **Agenda.** O usuário quis o quadro por nós (F12) logo depois da tela em lista (F8), ao lado da F10. As dependências acima já permitem isso.
 
-A **primeira entrega** da Q522 é F1a a F9, com F5a e F5b. Até a F5, nada fica acessível: as fatias anteriores não montam rota nem abrem endereço.
+A **primeira entrega** da Q522 é F1a a F9, com F5a, F5b e F5c. Até a F5, nada fica acessível: as fatias anteriores não montam rota nem abrem endereço.
 
 Em toda fatia: teste vermelho primeiro, implementação mínima, testes focados verdes, `pnpm lint`, `pnpm typecheck` e as catracas que ela aciona. O label `full-ci` vale nas de trilha feature.
 
@@ -93,19 +94,22 @@ Módulos puros, sem IO. Restrição da Q547: nenhum `switch` por tipo fora dos r
 
 ### F3 — Banco do canal
 
-- **Arquivos novos em `server/event-channels/`:** `db.ts` (abre `event-channels.db` com `node:sqlite`, esquema versão 1), `seal.ts` (chave em `event-channels-key`, AES-256-GCM e HMAC por finalidade), `channels.ts` (instalações e revisões), `subjects.ts`, `batches.ts`, `receipts.ts`, `trail.ts`.
+- **Arquivos novos em `server/event-channels/`:** `db.ts` (abre `event-channels.db` com `node:sqlite`, esquema versão 1), `seal.ts` (chave em `event-channels-key`, AES-256-GCM e HMAC por finalidade), `channels.ts` (instalações e revisões), `subjects.ts`, `batches.ts`, `receipts.ts` (repetidos e tetos), `trail.ts` e `store.ts`, a única porta para os outros.
+- **Tetos:** ficam aqui, e não na F4, porque contar e liberar o lote têm de ser a mesma transação.
 - **Testes vermelhos:**
   - revisão velha é recusada;
   - efeito, estado, lote e registro entram juntos ou não entram;
   - o arquivo do banco não contém o valor sintético de um campo em espera, nem a chave do assunto;
   - lote apagado não deixa o valor no arquivo nem no diário do SQLite (`secure_delete` e checkpoint);
   - chave ausente ou danificada pausa os canais sem impedir a partida;
+  - tetos por destino e por canal seguram o lote, e silenciar o apaga mesmo segurado;
+  - em pausa, o estado muda, ninguém acorda, nenhum lote fica guardado e o assunto fica marcado com quantos avisos perdeu e desde quando;
   - prazos de sete e de 90 dias.
 - **Contrato de dados:** arquivo novo, sem alterar `DATA_FORMAT`; conferir com `server/data-format.test.ts`.
 
 ### F4 — Recepção por webhook
 
-- **Arquivos novos:** `server/event-channels/ingress.ts` (atende `/hooks/ch_…`), `connector.ts` (o contrato que todo modo de fonte cumpre: entregar cabeçalhos, corpo e hora ao `intake.ts`), `intake.ts` (normaliza, decide e grava), `limits.ts` (tetos por destino e por dia).
+- **Arquivos novos:** `server/event-channels/ingress.ts` (atende `/hooks/ch_…`), `connector.ts` (o contrato que todo modo de fonte cumpre: entregar cabeçalhos, corpo e hora ao `intake.ts`), `intake.ts` (normaliza, decide e grava pelo `store.ts` da F3).
 - **Ligação:** o encaixe `door` de `server/webhook-ingress.ts`, hoje só da API do bot (`server/index.ts:7892`), passa a receber uma lista por uma função de composição em `server/event-channels/door.ts`, na mesma linha.
 - **Verificação do endereço (Q541):** a autenticação, o eco e a leitura do corpo vêm das listas da F1a. O encaixe `door` já recebe `GET`, antes da recusa de método do receptor.
 - **Testes vermelhos:** `ingress.test.ts` e `intake.test.ts`:
@@ -126,9 +130,18 @@ Decisão Q525: lê a conversa do canal quem pode conversar com o bot de destino.
 - **Testes vermelhos:** `server/audience.test.ts` e os de `bot-visibility`, com cada nível e com `bots.manage` sozinho; `server/identity/per-person.e2e.test.ts`, com o critério 10 da spec, pela API, pela busca e pelo stream; perder o acesso ao bot fecha a leitura na hora; um turno privado não lê a conversa do canal, nem o contrário.
 - **Isolamento entre assuntos:** no turno de um assunto, nenhuma leitura entre conversas alcança outro assunto, nem mensagens nem notas. A regra entra em `readableFrom` (`server/host/cloud-team-host.ts`), por onde passam a busca, a leitura de conversa, a lembrança automática e as listas. O motor que atende várias conversas num processo só tem regra à parte, em `server/host/team-box-scope.ts`: a caixa recebe só a pasta do próprio assunto.
 - **Nomes das camadas (Q553):** arquivos e tabelas por assunto; navegador por bot, para os canais, separado do das outras conversas.
-- **Navegador:** sem a alternativa escolhida para o [risco aberto](../specs/2026-12-22-canal-de-entrada.md#isolamento-entre-assuntos), o turno de assunto não o recebe. A alternativa A é fatia própria, depois da F5a.
+- **Navegador (Q558):** o turno de assunto não o recebe até a F5c, com teste.
 - **Testes vermelhos do isolamento:** o critério 19 da spec, um caso por caminho de leitura, e um na caixa real com processo compartilhado.
 - **Nada a usa** até a F5: nenhuma rota cria conversa desse tipo.
+
+### F5c — Navegador por assunto
+
+Decisão Q557: a alternativa A do [isolamento entre assuntos](../specs/2026-12-22-canal-de-entrada.md#isolamento-entre-assuntos). O login continua comum aos assuntos do bot.
+
+- **Entrega:** cada assunto só vê as abas e os downloads que abriu, e tudo fecha ao fim do turno. A regra fica no serviço do navegador (`server/browser/`), e não na ferramenta. Com ela, o turno de assunto passa a receber o navegador.
+- **Conferir antes:** se o turno consegue abrir o arquivo baixado por outro assunto, o que depende da caixa.
+- **Testes vermelhos:** dois assuntos do mesmo bot ao mesmo tempo não veem aba, histórico de aba nem download um do outro, por nenhuma ação do navegador; o fim do turno, também por erro ou parada, fecha tudo; o login feito num assunto vale no outro; as conversas comuns do bot não mudam.
+- **Continua comum:** o que os sites guardam ou mostram a quem entrou.
 
 ### F5 — Conversa por assunto, ponta a ponta
 
