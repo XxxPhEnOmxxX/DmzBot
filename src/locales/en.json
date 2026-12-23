@@ -329,7 +329,7 @@
   "eventChannel.card.tells": "Sends these fields: {fields}.",
   "eventChannel.card.limits": "At most {perMinute} notices a minute per destination and {perDay} a day.",
   "eventChannel.card.readers": "Read by whoever uses {who}.",
-  "eventChannel.card.readersAll": "Anyone in this workspace can read it, because {who} is open to everyone.",
+  "eventChannel.card.readersAll": "Anyone in the Organization can read it, because {who} is open to everyone.",
   "eventChannel.card.watches": "Only watches: it logs what it would do and wakes nobody.",
   "eventChannel.card.collects": "Only the names and types of the fields that arrive are kept, for 24 hours. Nobody is woken.",
   "eventChannel.card.address": "Another system will send events to this channel's address.",

@@ -380,7 +380,7 @@
   "eventChannel.card.tells": "Envia estes campos: {fields}.",
   "eventChannel.card.limits": "No máximo {perMinute} avisos por minuto em cada destino e {perDay} por dia.",
   "eventChannel.card.readers": "Lido por quem usa {who}.",
-  "eventChannel.card.readersAll": "Qualquer pessoa deste espaço pode ler, porque {who} é aberto a todos.",
+  "eventChannel.card.readersAll": "Qualquer pessoa da organização pode ler, porque {who} é aberto a todos.",
   "eventChannel.card.watches": "Só observa: registra o que faria e não acorda ninguém.",
   "eventChannel.card.collects": "Só os nomes e os tipos dos campos que chegam são guardados, por 24 horas. Ninguém é acordado.",
   "eventChannel.card.address": "Outro sistema vai enviar eventos ao endereço deste canal.",

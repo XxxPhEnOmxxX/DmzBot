@@ -10129,7 +10129,6 @@
       "eventChannel.card.tells": "31956239ee1a0a73cfc68e838151f208cd70d276c736fdf85c5fbf96190b7c95",
       "eventChannel.card.limits": "38c66eac6489fef700b421c7b77618782a951d7f30ed480408f8062ef7ead7db",
       "eventChannel.card.readers": "a6705c002e8a81dc899ec2f577e70e98eb89de7b2fd835e2335d18d082e6f7eb",
-      "eventChannel.card.readersAll": "c9013b761c33ed4a34a92f7771628045a8bb949ecfb635e8d8889028941865e2",
       "eventChannel.card.watches": "f76834828ac15747cff6f7cade90736dfa773c1f4524bb1aaf9dd9056d7bd9d2",
       "eventChannel.card.collects": "86f3813ea029f2e61e73f976f24152bce4b982fda9554a89c070b59c6302cc6e",
       "eventChannel.card.address": "dd820c4d85aa78c81a70e3320f0d670f1518ac76ae9e0961f625576024d0ef7d",
@@ -10153,7 +10152,8 @@
       "lightModel.busy": "e515bf9861b61094652418fe3ecbefca40e0d1489bc8349dee7284b0fb484545",
       "lightModel.failed": "e07b7824e36b5b17e487848f755fb5a15446ece9fbb994df459c36c0a448f5ff",
       "memory.journal.actor.outside": "ba4764d009d87f21efe3c77330314873bd84e69b2f3e87bb45dd723a8ae7af27",
-      "memory.journal.changed": "2c7d935da80b3ed0a5a063db241905739c4c4192c46192dc2db679aba2fc2bce"
+      "memory.journal.changed": "2c7d935da80b3ed0a5a063db241905739c4c4192c46192dc2db679aba2fc2bce",
+      "eventChannel.card.readersAll": "19d2a524e2e70f4af21653d6d949b77de5c689622ca2cb62eb4516d03caa1d44"
     }
   }
 }
