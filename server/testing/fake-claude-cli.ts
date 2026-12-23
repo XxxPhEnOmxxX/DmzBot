@@ -102,6 +102,7 @@
 //   FAKE_CLAUDE_RESUMED_API_ERROR  1: a --resume launch's first turn plays `api-error`
 //   FAKE_CLAUDE_EXIT_DELAY_MS  ms to keep running after SIGTERM, like a slow taskkill on Windows
 //   FAKE_CLAUDE_PROBE_LOG  path: each snapshot probe appends `<version|help|auth> <pid>`
+//   FAKE_CLAUDE_READY  path: a stream-json process appends its pid once its answer to the SDK's initialize is written
 //   FAKE_CLAUDE_HOLD_VERSION / _HELP / _AUTH  path: that snapshot probe answers only once it exists
 //   FAKE_CLAUDE_MODE=slow-write: says it will build the page, then streams a Write of index.html as partial
 //     input_json_delta frames (2.1.306 with --include-partial-messages) before its tool_use, runs it and replies.
@@ -1683,6 +1684,7 @@ function answerSdkControl(control: { request_id: unknown; request: Record<string
       if (process.env.FAKE_CLAUDE_INIT_DUMP) writeDumpAtomic(process.env.FAKE_CLAUDE_INIT_DUMP, JSON.stringify({ pid: process.pid, argv, request }, null, 2));
       const account = initializeAccount();
       ok({ commands: [], agents: [], models: [], output_style: "default", available_output_styles: ["default"], pid: process.pid, ...(account ? { account } : {}) });
+      if (process.env.FAKE_CLAUDE_READY) appendFileSync(process.env.FAKE_CLAUDE_READY, `${process.pid}\n`);
       return true;
     }
     case "mcp_set_servers": {

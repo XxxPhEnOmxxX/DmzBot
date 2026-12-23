@@ -1,16 +1,15 @@
 // A new conversation's engine is started ahead from the bot's last launch. When that launch was an open conversation's,
 // made before the person turned something off, it is not a new conversation's: nothing starts until a launch has its list.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { engineLaunches, engineReady } from "./testing/prestarted-engine.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "capabilities-prestart-")), launchesFile = join(dir, "launches.jsonl");
-/** Conversations' engines only: a title or a sign-in check runs with no session. */
-const launches = () => (existsSync(launchesFile) ? readFileSync(launchesFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [])
-  .filter((launch: { argv: string[] }) => launch.argv.includes("--session-id")).length;
+const dir = mkdtempSync(join(tmpdir(), "capabilities-prestart-")), launchesFile = join(dir, "launches.jsonl"), readyFile = join(dir, "ready");
+const launches = () => engineLaunches(launchesFile);
 const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
 let server: IdentityServer, owner: string;
 
@@ -21,7 +20,7 @@ const api = async (method: string, path: string, body: unknown = {}): Promise<an
 };
 
 beforeAll(async () => {
-  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "60000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "300" });
+  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "60000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_READY: readyFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "300" });
   owner = server.ownerCookie();
 }, 120_000);
 afterAll(async () => { await server?.stop(); rmSync(dir, { recursive: true, force: true }); });
@@ -37,19 +36,26 @@ it("starts a new conversation ahead only from a launch with the same capabilitie
       return messages.slice(messages.findIndex((message) => message.role === "user" && message.text === text)).some((message) => message.turnSucceeded === true);
     }, { timeout: 30_000 }).toBe(true);
   };
-  /** How many engines a conversation nobody wrote in yet started. */
-  const startedAhead = async () => { const before = launches(); const threadId = await newThread(); await pause(); return { count: launches() - before, threadId }; };
+  /** Opens a conversation nobody writes in, which starts one engine. */
+  const startsOneAhead = async (why: string) => {
+    const before = launches().length;
+    await newThread();
+    await expect.poll(() => launches().length, { timeout: 15_000, message: why }).toBeGreaterThan(before);
+    await engineReady(readyFile, launches().at(-1)!.pid, () => api("GET", "/api/health"));
+    expect(launches(), why).toHaveLength(before + 1);
+  };
 
   const open = await newThread();
   await pause();
   await say(open, "first");
-  expect((await startedAhead()).count, "the same list starts ahead").toBe(1);
+  await startsOneAhead("the same list starts ahead");
 
   await api("PATCH", `/api/bots/${bot.id}`, { toolsOff: ["pages"] });
   await say(open, "second");
-  const { count, threadId } = await startedAhead();
-  expect(count, "the open conversation's launch still has Pages").toBe(0);
+  const before = launches().length, threadId = await newThread();
+  await pause();
+  expect(launches(), "the open conversation's launch still has Pages").toHaveLength(before);
 
   await say(threadId, "third");
-  expect((await startedAhead()).count, "that first cold start left a launch with the new list").toBe(1);
+  await startsOneAhead("that first cold start left a launch with the new list");
 }, 120_000);
