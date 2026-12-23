@@ -57,7 +57,7 @@ function moves(channel: Channel, mode: TurnOnMode): boolean {
   return channel.state !== (mode === "on" ? "on" : "watching");
 }
 
-export function createChannelRequests(store: EventChannels, { readiness, now = Date.now }: { readiness(channel: string, author: string): Unready[]; now?: () => number }): ChannelRequests {
+export function createChannelRequests(store: EventChannels, { readiness, now = Date.now }: { /** Of a channel as it is, or as a change would leave it. */ readiness(channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching"): Unready[]; now?: () => number }): ChannelRequests {
   const done = (channel: string, revision: number, cancelled: string[] = []): RequestOutcome => ({ is: "done", channel, revision, cancelled });
 
   function apply(channel: Channel, asks: RequestedChange, person: string, card?: string): RequestOutcome {
@@ -65,14 +65,18 @@ export function createChannelRequests(store: EventChannels, { readiness, now = D
     if ("change" in asks) return done(id, store.revise(id, revision, { ...asks.change, by: person, ...(card === undefined ? {} : { card }) }).revision);
     if ("delete" in asks) return done(id, revision, store.delete(id, asks.delete).cancelled);
     if (!polls(channel) && store.secret(id, "secret") === null) store.newSecret(id, "secret");
-    return done(id, revision, asks.turnOn === "collect" ? [] : store.setState(id, asks.turnOn === "on" ? "on" : "watching").cancelled);
+    return done(id, revision, asks.turnOn === "collect" ? [] : (asks.turnOn === "on" ? store.setState(id, "on", undefined, person) : store.setState(id, "watching")).cancelled);
   }
 
   /** What keeps it from happening, whether or not a person says yes. */
   function blocked(channel: Channel, asks: RequestedChange, person: string): RequestOutcome | null {
-    if (!("turnOn" in asks)) return null;
+    if ("delete" in asks) return null;
+    if ("change" in asks) {
+      const lacks = channel.state === "on" || channel.state === "watching" ? readiness({ id: channel.id, ...asks.change }, channel.author, channel.state) : [];
+      return lacks.length ? refused("unready", { unready: lacks }) : null;
+    }
     if (!moves(channel, asks.turnOn)) return refused("state");
-    const unready = asks.turnOn === "collect" ? [] : readiness(channel.id, person);
+    const unready = asks.turnOn === "collect" ? [] : readiness(channel, person, asks.turnOn === "on" ? "on" : "watching");
     return unready.length ? refused("unready", { unready }) : null;
   }
 

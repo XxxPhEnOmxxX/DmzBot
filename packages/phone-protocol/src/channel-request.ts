@@ -1,0 +1,20 @@
+/** A phrase as a translation key, for each screen to write in its person's language. */
+export interface ChannelPhrase { key: string; values?: Record<string, string | number>; labels?: Record<string, string> }
+
+/** A bot's change to an entry channel, on the card in its conversation. Display data only: what is asked for is kept in
+ * the server's file of channels, and an answer is held to that. No secret and no value of an event. */
+export interface ChannelRequestCard {
+  requestId: string;
+  botId: string;
+  threadId: string;
+  channel: string;
+  name: string;
+  action: "create" | "update" | "collect" | "watch" | "on" | "pause" | "resume" | "delete" | "delete-history";
+  /** What waits for a yes; none on a change that applied at once. */
+  confirm?: { title: ChannelPhrase; says: ChannelPhrase[]; asks: ChannelPhrase[] };
+  /** What an Undo goes back from: the channel as the change left it, and the state it was in before. */
+  undo?: { revision: number; state?: "on" | "watching" };
+  result?: { state: "applied" | "denied" | "expired" | "failed"; text: string };
+  /** The bot's parked turn took the result. */
+  resumed?: boolean;
+}

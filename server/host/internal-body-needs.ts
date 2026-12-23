@@ -98,6 +98,7 @@ export function createBodyNeeds(deps: BodyNeedsDeps) {
     },
     "app-settings": (body, turn) => deps.settingNeeds(body, turn),
     "mcp-servers": (body) => (body.action === "list" ? [] : ["connectors.manage", ...(runsProgram(body) ? ["bots.trust" as const] : [])]),
+    "event-channel": (body) => (["change", "turn_on", "pause", "delete"].includes(String(body.action)) ? ["webhooks.create"] : []),
     "share": (body) => [SHARE.get(body.action) ?? "bots.manage"],
     "profile-requests": editing,
     "model-requests": editing,

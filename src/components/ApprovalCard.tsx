@@ -11,6 +11,7 @@ import { approvalDetailText, composioActionPhrase, outboundSummary } from "@/lib
 import { niceDate, niceTime, scheduleLabel } from "@/lib/schedule-label";
 import { cronPresetText, cronText } from "@/lib/cron-text";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/profile-request";
+import type { ChannelRequestCard } from "../../shared/channel-request";
 import { RESERVED_MCP_NAMES } from "../../shared/mcp-name";
 import { awaitsScriptApproval, type RoutineRequestSchedule } from "../../shared/routine-request";
 import { isSkillSwitchAction, type SkillShareRecord } from "../../shared/skill-request";
@@ -19,6 +20,7 @@ import { useCan } from "@/lib/use-permission";
 import { yourComputerAsk } from "@/lib/your-computer";
 import { computerAskWords } from "@/lib/computer-ask";
 import { mcpRequestActionLabel } from "@/lib/mcp-request-label";
+import { useStoreDispatch } from "@/state/store-select";
 import { TriggerCard } from "./TriggerCard";
 import { CardHint } from "./CardHint";
 
@@ -53,6 +55,12 @@ const AUTOMATION_APPLIED_LINE = {
   run_now: "approval.applied.automation.runNow",
   delete: "approval.applied.automation.delete",
 } as const;
+/** What the button of a channel's card says; the ones that never wait for a yes read as a plain confirmation. */
+const CHANNEL_ACTION: Record<ChannelRequestCard["action"], LocaleKey> = {
+  create: "approval.action.confirm", pause: "approval.action.confirm", resume: "approval.action.confirm",
+  update: "mcp.request.change", collect: "eventChannels.address.create", watch: "eventChannels.watch", on: "eventChannels.turnOn",
+  delete: "eventChannels.delete", "delete-history": "eventChannels.deleteHistory",
+};
 const WAIT_APPLIED_LINE = {
   waiting: "approval.applied.wait",
   fired: "approval.applied.waitFired",
@@ -85,10 +93,11 @@ const staleRoutineCard = (card: OptionCardData) => Boolean(card.routineRequest &
 
 /** Cards whose server-written title and first option say what approving does. */
 export const titledCard = (card: OptionCardData | undefined) =>
-  Boolean(card?.teamSetupRequest || card?.mcpRequest || card?.lendingLift || isSkillSwitchAction(card?.skillRequest?.action) || card?.skillRequest?.allBots);
+  Boolean(card?.teamSetupRequest || card?.mcpRequest || card?.channelRequest?.confirm || card?.lendingLift || isSkillSwitchAction(card?.skillRequest?.action) || card?.skillRequest?.allBots);
 
 export function titledCardAction(card: OptionCardData): string {
   if (card.mcpRequest) return mcpRequestActionLabel(card.mcpRequest.action);
+  if (card.channelRequest) return t(CHANNEL_ACTION[card.channelRequest.action]);
   if (card.teamSetupRequest) return t(card.teamSetupRequest.deletion ? "approval.action.deleteBot" : "approval.action.applySetup");
   return card.options[0] ?? t("approval.action.confirm");
 }
@@ -191,6 +200,11 @@ export function appliedChange(card: OptionCardData, name: string): { line: strin
   if (webhook) {
     const target = webhook.operation.forBot ? ` · ${t("approval.applied.forBot", { target: `@${webhook.operation.forBot.name}` })}` : "";
     return { line: t(AUTOMATION_APPLIED_LINE[webhook.operation.action], { name, title: `${webhook.undo?.name ?? ""}${target}` }), canUndo: webhook.operation.action !== "run_now" };
+  }
+  const channel = card.channelRequest;
+  if (channel) {
+    const action = channel.action === "delete-history" ? "delete" : channel.action;
+    return action in AUTOMATION_APPLIED_LINE ? { line: t(AUTOMATION_APPLIED_LINE[action as keyof typeof AUTOMATION_APPLIED_LINE], { name, title: channel.name }), canUndo: Boolean(channel.undo) } : undefined;
   }
   const skill = card.skillRequest;
   if (skill) {
@@ -453,6 +467,12 @@ function CompactApprovalRow({
   );
 }
 
+/** To the channel itself, under Automations. */
+function ChannelLink({ id }: { id: string }) {
+  const dispatch = useStoreDispatch();
+  return <button type="button" onClick={() => dispatch({ type: "showRoutines", view: "list", routineId: id })} className={cn(TEXT_ACTION, "mt-1.5 text-[13px] text-accent")}>{t("eventChannels.openChannel")}</button>;
+}
+
 export function ApprovalCard({
   bot,
   message,
@@ -575,6 +595,7 @@ export function ApprovalCard({
         {approvalDetailText(card)}
       </pre>
 
+      {card.channelRequest && !card.channelRequest.action.startsWith("delete") && <ChannelLink id={card.channelRequest.channel} />}
       {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
       {card.skillBatch && <SkillBatchPreview batch={card.skillBatch} />}
 

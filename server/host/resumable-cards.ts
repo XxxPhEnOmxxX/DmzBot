@@ -4,6 +4,7 @@ import type { Store } from "../store.ts";
 function decision(card: OptionCardData | undefined): { kind: string; request: { result?: unknown; resumed?: boolean } } | null {
   if (card?.teamSetupRequest) return { kind: "team setup decision", request: card.teamSetupRequest };
   if (card?.mcpRequest) return { kind: "MCP server decision", request: card.mcpRequest };
+  if (card?.channelRequest) return { kind: "entry channel decision", request: card.channelRequest };
   if (card?.skillBatch) return { kind: "skill batch decision", request: card.skillBatch };
   if (card?.skillRequest && !card.skillRequest.allBots && !card.skillRequest.teammates && (card.skillRequest.action === "create" || card.skillRequest.action === "update")) {
     return { kind: "skill decision", request: card.skillRequest };

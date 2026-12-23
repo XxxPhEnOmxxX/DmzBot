@@ -540,8 +540,9 @@ O servidor compara a revisão nova com a atual e classifica a diferença. O mode
 - **De só observar para ligado** pede o cartão de ligar, também quando há uma pausa no meio: o banco guarda se o canal pausado estava ligado. Voltar de uma pausa comum é livre.
 - **Pedido à espera:** fica no banco do canal, sobrevive a um reinício e vale 7 dias. Guarda a revisão, a configuração pedida e as linhas do caso, sem evento nem segredo. Pedir de novo na mesma conversa substitui o anterior. O sim confere outra vez o que falta para ligar.
 - O cartão diz em frases quem acorda, com que campos, os tetos e o que muda, e traz o atalho para a tela. Ele vale para aquela revisão: se o fluxo mudar antes da resposta, o cartão expira.
-- Só responde uma pessoa que poderia fazer a mudança pela tela. A mudança comum que vier no mesmo pedido espera junto.
-- O resto vale na hora, com o cartão de desfazer que os gatilhos já têm (Q523).
+- As frases que pedem o sim vêm primeiro no cartão.
+- Só responde, aceitando ou recusando, uma pessoa que poderia fazer a mudança pela tela. A mudança comum que vier no mesmo pedido espera junto.
+- O resto vale na hora, com o cartão de desfazer que os gatilhos já têm (Q523). Desfazer pede a mesma permissão e vale enquanto o canal está como a mudança o deixou; um canal apagado não volta.
 - Pela tela, a própria pessoa confirma a mudança num aviso com o mesmo texto.
 
 ### Conferência ao ligar

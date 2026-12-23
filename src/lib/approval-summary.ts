@@ -1,8 +1,12 @@
 import { t } from "@/lib/i18n";
 import type { OptionCardData } from "@/state/store";
 import { noticeText } from "./activity-text";
+import { serverText } from "./event-channels";
 
-export function approvalDetailText(card: Pick<OptionCardData, "subtitle" | "summaryCode" | "summaryParams">): string {
+export function approvalDetailText(card: Pick<OptionCardData, "subtitle" | "summaryCode" | "summaryParams" | "channelRequest">): string {
+  const confirm = card.channelRequest?.confirm;
+  // What needs the yes comes first: a panel that cuts the text short still shows it.
+  if (confirm) return [...confirm.asks, ...confirm.says].flatMap((phrase) => serverText(phrase) ?? []).join("\n");
   return noticeText(card.summaryCode, card.subtitle, card.summaryParams);
 }
 

@@ -18,7 +18,7 @@ Servidor isolado, pasta temporária e motor falso, com o canal usado pelas rotas
 
 | Passo | O que se viu |
 | --- | --- |
-| Criar o canal **pelo bot** | **não provado:** a ferramenta do bot é da 2026-12-23-41 |
+| Criar o canal **pelo bot** | provado na [2026-12-23-41](../2026-12-23-41-canal-ferramenta/report.md#prova-de-ponta-a-ponta) |
 | Criar pelas rotas e ligar | `draft`, depois `on` |
 | Evento no endereço | HTTP 202; um turno na conversa do assunto |
 | O mesmo evento de novo | nenhum turno; registro `ignored/repeated` |
