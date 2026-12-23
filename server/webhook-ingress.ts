@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { parseJson, type JsonValue } from "./schema.ts";
 import type { WebhookManager } from "./webhooks.ts";
+import { holdBodyDeadline } from "./body-deadline.ts";
 import { IDLE_HTTP_SERVER } from "./due-timer.ts";
 import { openEdgeSocket } from "./edge-socket.ts";
 
@@ -102,8 +103,32 @@ function eventName(req: IncomingMessage): string | undefined {
 /** Another public door on this receiver (a bot's API): true when it answered the request. */
 export type IngressDoor = (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>;
 
-export function createWebhookIngressHandler(manager: WebhookManager, door?: IngressDoor) {
+/** The largest body any door of this receiver takes: an image sent to a bot's API. */
+export const MAX_DOOR_BODY_BYTES = Math.ceil(5 * 1024 * 1024 / 3) * 4 + 128 * 1024;
+/** Requests whose body is still arriving, over the whole receiver: its port and its socket, every webhook and every door. */
+export const MAX_BODIES_ARRIVING = 64;
+
+export function createWebhookIngressHandler(manager: WebhookManager, door?: IngressDoor, bodyDeadlineMs?: number) {
+  let arriving = 0;
+  /** False when it answered: too many bodies are arriving. The place is given back once the body is here or the request is over. */
+  const takesBody = (req: IncomingMessage, res: ServerResponse): boolean => {
+    if (req.headers["transfer-encoding"] === undefined && !(Number(req.headers["content-length"] ?? 0) > 0)) return true;
+    if (arriving >= MAX_BODIES_ARRIVING) {
+      res.setHeader("retry-after", "1");
+      res.setHeader("connection", "close");
+      json(res, 503, { error: "Too many requests at once. Try again shortly." });
+      return false;
+    }
+    arriving += 1;
+    let here = true;
+    const leave = () => { if (here) { here = false; arriving -= 1; } };
+    req.once("end", leave);
+    req.once("close", leave);
+    holdBodyDeadline(req, res, bodyDeadlineMs, /^\/hooks\/(?:wh|ch)_/.test(req.url ?? "") ? MAX_WEBHOOK_BODY_BYTES : MAX_DOOR_BODY_BYTES);
+    return true;
+  };
   return async (req: IncomingMessage, res: ServerResponse) => {
+    if (!takesBody(req, res)) return;
     let url: URL;
     try {
       url = new URL(req.url ?? "/", "http://localhost");
@@ -201,11 +226,11 @@ function listenOn(server: Server, where: number | string, host?: string): Promis
 
 export async function listenWebhookIngress(
   manager: WebhookManager,
-  options: { host?: string; port: number; socketPath?: string; publicBaseUrl?: string; door?: IngressDoor },
+  options: { host?: string; port: number; socketPath?: string; publicBaseUrl?: string; door?: IngressDoor; bodyDeadlineMs?: number },
 ): Promise<WebhookIngress> {
   const host = options.host ?? "127.0.0.1";
   const advertised = options.publicBaseUrl === undefined ? undefined : advertisedWebhookBase(options.publicBaseUrl);
-  const handle = createWebhookIngressHandler(manager, options.door);
+  const handle = createWebhookIngressHandler(manager, options.door, options.bodyDeadlineMs);
   const receive = (req: IncomingMessage, res: ServerResponse) => {
     handle(req, res).catch((error: unknown) => {
       console.error("webhooks: receiver failed", error);
