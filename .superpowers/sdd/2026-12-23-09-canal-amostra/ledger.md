@@ -6,4 +6,20 @@ Branch: `dev/2026-12-23-09-canal-amostra`, empilhada na ponta da 2026-12-23-03 (
 
 ## Estado
 
-Em execução. Executora `exec-canaldoc`, orquestrada pelo CHEFE.
+Implementada, à espera do PR. Executora `exec-canaldoc`, orquestrada pelo CHEFE.
+
+## Tarefas
+
+| Tarefa | Teste que falhou primeiro |
+| --- | --- |
+| Forma de um corpo, sem valor | `sample.test.ts` |
+| Modo de teste | `simulate.test.ts` |
+| Só observar e coleta | `store.test.ts` |
+
+Escritos com o código, e não antes: prazo da amostra, tentativa recusada fora dela, conferência da amostra coletada, chave perdida em “só observar” e o critério 16 no modo de teste.
+
+## Decisões de execução
+
+- **As 24 horas contam do primeiro evento de cada tipo.** Se o sistema continua mandando, uma amostra nova começa depois.
+- **Um nó que divide uma lista diz onde ela está** (`itemsAt`, no registro), para a conferência da amostra não citar tipo nenhum.
+- **Nome só de dígitos, ou com oito dígitos ou mais,** conta como dado de alguém e fica de fora.
