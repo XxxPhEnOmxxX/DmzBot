@@ -6,24 +6,29 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import { channelCatalog } from "./catalog.ts";
 import { channelGuide } from "./guide.ts";
-import { type Asker, type ChannelRequests, createChannelRequests, type Outcome, type Unready } from "./requests.ts";
+import { REQUEST_KEEP_MS } from "./request-rows.ts";
+import { type Asker, type ChannelRequests, createChannelRequests, needsCard, type RequestOutcome, type Unready } from "./requests.ts";
 import { type EventChannels, openEventChannels } from "./store.ts";
 
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
 const ask: Asker = { person: "ana", bot: "helper", thread: "t1", outside: false };
 const slots = { sales: { bots: ["a"] }, press: { bots: ["b"] } };
-let dir = "", store: EventChannels, requests: ChannelRequests, unready: Unready[] = [];
+let dir = "", store: EventChannels, requests: ChannelRequests, unready: Unready[] = [], clock = 0;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-channel-requests-"));
-  store = openEventChannels(dir);
   unready = [];
-  requests = createChannelRequests(store, { readiness: () => unready });
+  clock = Date.UTC(2026, 11, 23);
+  open();
 });
+function open(): void {
+  store = openEventChannels(dir, { now: () => clock });
+  requests = createChannelRequests(store, { readiness: () => unready, now: () => clock });
+}
 afterEach(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
 
 const draft = () => store.create({ flow: load("contact-form"), slots, log: true, by: "ana" }).id;
-const asked = (outcome: Outcome) => { if (outcome.is !== "asks") throw new Error(JSON.stringify(outcome)); return outcome.request; };
+const asked = (outcome: RequestOutcome) => { if (outcome.is !== "asks") throw new Error(JSON.stringify(outcome)); return outcome.request; };
 const at = (id: string) => store.get(id)!.revision;
 function on(): string {
   const id = draft();
@@ -123,13 +128,51 @@ describe("what a person confirms", () => {
     expect(requests.turnOn(ask, id, 1, "on")).toMatchObject({ is: "asks" });
   });
 
-  it("stays free to edit while it only collects a sample, and turning it on then shows everything", () => {
+  it.each(["ask", "free"] as const)("while it only collects a sample is as the policy %s says, and turning it on shows everything", (policy) => {
     const id = draft();
     expect(asked(requests.turnOn(ask, id, 1, "collect")).lines).toEqual([{ case: "connect" }]);
     requests.answer(requests.pending(id)[0]!.id, "ana", true);
-    expect(store.get(id)).toMatchObject({ state: "draft", connected: true });
-    expect(change(id, louder)).toMatchObject({ is: "done" });
-    expect(asked(requests.turnOn(ask, id, at(id), "on")).lines.map((line) => line.case)).toEqual(["connect", "personal"]);
+    const channel = store.get(id)!, edited = structuredClone({ flow: channel.flow, slots: channel.slots, log: channel.log });
+    expect(channel).toMatchObject({ state: "draft", connected: true });
+    edited.flow.nodes.find((node) => node.id === "call")!.perMinute = 6;
+    expect(needsCard(channel, { change: edited }, policy).map((line) => line.case)).toEqual(policy === "free" ? [] : ["loosen"]);
+    expect(needsCard(channel, { delete: "channel" }, policy)).toHaveLength(1);
+    expect(needsCard(channel, { turnOn: "on" }, policy).map((line) => line.case)).toEqual(["connect", "personal"]);
+  });
+
+  it("asks by default for an edit while it only collects, as the spec says", () => {
+    const id = draft();
+    requests.answer(asked(requests.turnOn(ask, id, 1, "collect")).id, "ana", true);
+    expect(change(id, louder)).toMatchObject({ is: "asks" });
+    expect(change(id, quieter)).toMatchObject({ is: "done" });
+  });
+
+  it("collects without asking whether it could be turned on, and never from a channel that asks its system", () => {
+    const id = draft(), poll = store.create({ flow: load("poll-orders"), slots: {}, log: true, by: "ana" }).id;
+    unready = [{ code: "no-bot" }];
+    expect(requests.turnOn(ask, id, 1, "collect")).toMatchObject({ is: "asks" });
+    expect(requests.turnOn(ask, poll, 1, "collect")).toEqual({ is: "refused", why: "state" });
+  });
+
+  it("outlives a restart, holds set-up only and ends after a week", () => {
+    const id = on(), request = asked(change(id, louder));
+    store.close();
+    open();
+    expect(requests.pending(id)).toEqual([request]);
+    expect(Object.keys(request).sort()).toEqual(["asks", "at", "by", "channel", "id", "lines", "revision"]);
+    clock += REQUEST_KEEP_MS;
+    expect(requests.pending(id)).toEqual([]);
+    expect(requests.answer(request.id, "ana", true)).toEqual({ is: "refused", why: "gone" });
+    store.sweep();
+    clock -= REQUEST_KEEP_MS;
+    expect(requests.pending(id)).toEqual([]);
+  });
+
+  it("takes the place of what the same conversation asked before, and not of another's", () => {
+    const id = on(), first = asked(change(id, louder)), second = asked(change(id, { set: "call", options: { perMinute: 8 } }));
+    const other = asked(requests.change({ ...ask, thread: "t2" }, { channel: id, revision: at(id), edits: [louder] }));
+    expect(requests.pending(id).map((one) => one.id)).toEqual([second.id, other.id]);
+    expect(requests.answer(first.id, "ana", true)).toEqual({ is: "refused", why: "gone" });
   });
 
   it("expires when the channel changes first, and is answered once", () => {
