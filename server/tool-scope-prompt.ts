@@ -1,18 +1,21 @@
-// What a bot's tool selection takes out of its system prompt, so it is never told to use a tool it was denied. Each
-// stretch of harness text is tied to the tools it teaches. A person's own words are never rewritten, and with no
-// selection every byte stays as it was.
+// What a bot's tool selection and the capabilities it has off take out of its system prompt, so it is never told to use
+// a tool it does not have. Each stretch of harness text is tied to the tools it teaches. A person's own words are never
+// rewritten, and with no selection and nothing off every byte stays as it was.
+import type { CapabilityId } from "../shared/capabilities.ts";
 import { allowsTool, canUseMcpServer, type ToolScope } from "../shared/tool-scope.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
 import { toolCues } from "./drivers/agents-tool-cues.ts";
-import { AGENTS_TOOLS } from "./drivers/agents-tool-groups.ts";
+import { AGENTS_TOOLS, toolsOffNames } from "./drivers/agents-tool-groups.ts";
 import { HANDOFF_BROWSER_NOTE } from "./host/handoff-browser.ts";
 import { PROVENANCE_PROMPT } from "./provenance-label.ts";
+import { RECENT_WORK_INTRO } from "./recent-work.ts";
 import { computerSelectionPrompt } from "./surface.ts";
 import {
   AUTOMATION_COMPLETION_PROMPT, CREDENTIAL_PROMPT, LEARN_PROMPT, LEARN_RULES_PROMPT, PROFILE_PROMPT, ROOM_CLOSE_PROMPT,
   TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, WIDGET_CARDS_PROMPT, type PromptPart,
 } from "./system-prompt.ts";
-import { SESSION_SEARCH_SYSTEM_PROMPT } from "./workspace.ts";
+import { SCOPE_RULES } from "./thread-notes.ts";
+import { SESSION_SEARCH_SYSTEM_PROMPT, TOPIC_LOOKUP } from "./workspace.ts";
 
 /** Stretches that make no sense without all of their tools: they leave whole. */
 const STRETCHES: ReadonlyArray<{ text(): string; needs: readonly string[] }> = [
@@ -37,22 +40,26 @@ const ONE_WORD_CALLS: ReadonlyArray<[tool: string, call: RegExp]> = [["trigger",
 
 /** Parts that are all harness text, where a sentence naming a denied tool can leave on its own. */
 const SENTENCE_PARTS = new Set(["setup", "files", "shell", "computer", "computer-selection", "plan", "composio", "browser", "data",
-  "meetings", "assignment", "credential", "recall", "routine", "routine-execution", "profile", "learn", "images"]);
+  "meetings", "assignment", "credential", "recall", "routine", "routine-execution", "profile", "learn", "images",
+  "mcp", "memory-rules", "automation-reply"]);
+/** The harness text inside parts that also carry the person's notes and past messages, which stay as they are. */
+const INTROS: Readonly<Record<string, string>> = { recent: RECENT_WORK_INTRO, memory: SCOPE_RULES };
 /** Parts about working with other bots, empty for one that cannot hand work on. */
 const TEAM_PARTS = new Set(["roster", "availability", "mentions"]);
 const SERVER_PARTS: Readonly<Record<string, string>> = { composio: "composio", browser: "browser", data: "data" };
 
-export function toolScopePrompt(scope: ToolScope | undefined) {
-  const allows = (name: string) => allowsTool(scope, { kind: "mcp", server: "agents", name });
+export function toolScopePrompt(scope: ToolScope | undefined, off: readonly CapabilityId[] = []) {
+  const offNames = toolsOffNames(off), untouched = scope === undefined && off.length === 0;
+  const allows = (name: string) => !offNames.has(name) && allowsTool(scope, { kind: "mcp", server: "agents", name });
   const uses = (server: string) => canUseMcpServer(scope, server);
-  const denied = scope === undefined ? [] : [
+  const denied = untouched ? [] : [
     ...NAMED_TOOLS.filter((name) => !allows(name)).map((name) => new RegExp(`\\b${name}\\b`)),
     ...ONE_WORD_CALLS.filter(([name]) => !allows(name)).map(([, call]) => call),
     // Connected apps' own tools, which a setup turn names.
     ...(uses("composio") ? [] : [/\bCOMPOSIO_/]),
   ];
   const namesDenied = (text: string) => denied.some((call) => call.test(text));
-  const whole = (text: string) => scope === undefined ? text : STRETCHES.reduce((out, { text: stretch, needs }) =>
+  const whole = (text: string) => untouched ? text : STRETCHES.reduce((out, { text: stretch, needs }) =>
     needs.every(allows) ? out : out.replaceAll(stretch(), "").replaceAll(stretch().trim(), ""), text);
   /** Harness text as this selection leaves it. */
   const say = (text: string) => whole(text).split(/(?<=[.!?;])(?=\s)/).filter((sentence) => !namesDenied(sentence)).join("");
@@ -69,14 +76,20 @@ export function toolScopePrompt(scope: ToolScope | undefined) {
     if (id === "active-routines") return allows("trigger_info") ? text : "";
     // The team's own notes ride in front of the rule about saving to them.
     if (id === "team-memory") return whole(text);
+    const intro = INTROS[id];
+    if (intro) {
+      const kept = text.replace(intro, () => say(intro));
+      return allows("session_search") ? kept : kept.replace(`; ${TOPIC_LOOKUP}`, "");
+    }
     return SENTENCE_PARTS.has(id) ? say(text) : text;
   };
 
   return {
+    off,
     allows,
     uses,
     say,
-    parts: (parts: PromptPart[]): PromptPart[] => scope === undefined ? parts : parts.map((part) => ({ ...part, text: partText(part) })),
+    parts: (parts: PromptPart[]): PromptPart[] => untouched ? parts : parts.map((part) => ({ ...part, text: partText(part) })),
     /** "When to use tools", cueing only what is left. */
     cues: (env: NodeJS.ProcessEnv) => toolCues(availableTools(catalogProfileFromEnv(env)).filter((tool) => allows(tool.name))),
     memory: <T extends object>(opts: T): T & { noWrites?: true } => allows("memory_update") ? opts : { ...opts, noWrites: true },

@@ -103,7 +103,7 @@ export function whenLabel(at: number, now: number): string {
   return `${dayOf(then)} ${time}`;
 }
 
-const RECENT_WORK_INTRO =
+export const RECENT_WORK_INTRO =
   " Your recent work — the newest thing you said in each of your other conversations over the last two days, so you know" +
   " what you have already done and where. Newest first; this conversation is not listed. For detail, use session_search with" +
   " since (for example \"2d\") or a few words; for one line's full message, session_search with its thread and msg ids as thread_id and message_id." +

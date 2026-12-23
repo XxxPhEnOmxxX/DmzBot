@@ -47,5 +47,6 @@
     "voice-over",
     "add a voiceover"
   ],
-  "requiredCapabilities": []
+  "requiredCapabilities": [],
+  "needs": ["images"]
 }

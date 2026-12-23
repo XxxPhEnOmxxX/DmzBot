@@ -49,5 +49,6 @@
     "publish an app",
     "publish a website"
   ],
-  "requiredCapabilities": []
+  "requiredCapabilities": [],
+  "needs": ["pages"]
 }
