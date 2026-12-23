@@ -1,8 +1,20 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { clearHeldReasons, recordHeldReason, withHeldReason } from "./routine-held-reasons.ts";
-import { settleAsk } from "./routine-waits.ts";
+import { openAsk, settleAsk } from "./routine-waits.ts";
 import type { RoutineRun } from "./routines.ts";
+
+describe("the tool an approval waits for", () => {
+  const asked = (more: object) => openAsk({} as RoutineRun, { eventId: "e", provider: "p", threadId: "t", createdAt: "", type: "request.opened", requestType: "permission", tool: "", summary: "rm secret-argument", ...more } as Parameters<typeof openAsk>[1], 1).tool;
+
+  it("is its name alone, never what it was called with", () => {
+    expect([asked({ tool: "mcp__orders__save_order" }), asked({ tool: "Bash" })]).toEqual(["orders: save_order", "Bash"]);
+  });
+
+  it("is not said when the engine only names a kind, or when it is a question", () => {
+    expect([asked({ tool: "other" }), asked({ tool: "" }), asked({ tool: "Bash", requestType: "question" })]).toEqual([undefined, undefined, undefined]);
+  });
+});
 
 describe("routine-waits heldReason propagation", () => {
   beforeEach(() => {

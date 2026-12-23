@@ -52,6 +52,8 @@ export function stepSummary(catalog: ChannelCatalog, node: FlowNode, who: SlotNa
   }).slice(0, 2);
 }
 
+export const optionName = (catalog: ChannelCatalog, node: FlowNode, option: string): string => word(stepEntry(catalog, node)?.form.find(({ name }) => name === option)?.label, option);
+
 export const typeName = (catalog: ChannelCatalog, type: string): string => word(stepEntry(catalog, { type })?.label, type);
 
 /** The name a person gave it, or its type; with another of that type in the flow, also what sets it apart. */

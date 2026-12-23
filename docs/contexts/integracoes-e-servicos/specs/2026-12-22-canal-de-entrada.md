@@ -441,8 +441,9 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 
 ### Falhas
 
-- A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, e o assunto continua aberto.
-- Turno parado em pergunta ou aprovação por 5 minutos avisa o autor, uma vez por espera; o lote seguinte espera.
+- A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, no máximo uma vez por canal a cada 24 horas, com quantas houve, e o assunto continua aberto.
+- Turno que termina bem não gera aviso de “concluído” ao autor (Q609): ele ouve de falha, limite atingido e turno parado. Se a resposta termina com uma pergunta à pessoa, ela chega como antes. Rotina e evento externo comum não mudam.
+- Turno parado em pergunta ou aprovação por 5 minutos avisa o autor, uma vez por espera, e diz qual ferramenta pediu, só pelo nome; o lote seguinte espera.
 - Se a conversa do assunto não abre, a execução falha: ela nunca cai numa conversa comum do bot.
 - Reinício: assuntos, lotes e repetidos estão no banco. Um lote cuja execução se perdeu antes de o turno ler o aviso sai de novo.
 
@@ -553,7 +554,7 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 Mudar um canal ligado, ou que só observa, repete essa conferência sobre o que ficaria gravado.
 
-Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem acesso total (e o autor, `bots.trust`) ou se alguma ferramenta dela está em “sempre permitir”. A que cada pessoa conecta com a própria conta conta como ausente: não há pessoa por trás do turno do canal.
+Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem acesso total (e o autor, `bots.trust`) ou se alguma ferramenta dela está em “sempre permitir”. `needs` não diz qual ferramenta: outra da mesma conexão ainda pode parar o turno para perguntar, e então vale o aviso de 5 minutos. A que cada pessoa conecta com a própria conta conta como ausente: não há pessoa por trás do turno do canal.
 
 **Só observar** exige menos: fonte por webhook, segredo e quem pede ativo e com `webhooks.create`. Os bots das vagas não são conferidos, porque ninguém é acordado. O que o canal registra continua lido só por quem vê esses bots.
 
@@ -595,6 +596,7 @@ Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem ace
 - **Tela em lista (F8):** uma seção “Canais de entrada” na página de Automações, no Simples e no Avançado, com o painel de cada canal: estado, endereço, avisos e ações. “Pausar todas” não inclui canais, e “Apagar histórico” é separado de apagar o canal. A tela relê os canais ao abrir, depois de cada ação e a cada minuto. Editar vem com a F12: cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
 - **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista. O quadro não cita tipo de nó: desenha pelo catálogo. As mudanças ficam num rascunho no navegador, por pessoa e canal, até salvar de uma vez (Q587, Q588); salvar, descartar e sair da conta apagam o rascunho. Acima de 256 KiB ele não é guardado, e a tela avisa.
 - **Teste na tela:** a pessoa cola um ou mais eventos, na ordem em que chegariam, e vê o que foi lido, o que aconteceria, o que o bot receberia e o caminho aceso no quadro. Usa só as rotas `/test`, com as mudanças ainda não salvas: não acorda bot, não usa modelo e não grava. O evento fica na memória da tela; não vai para o rascunho.
+- **Arquivo na tela:** exportar baixa o fluxo salvo e avisa antes quais regras levam valores. Importar cria um canal ou atualiza um, e só grava depois de a pessoa ver tudo o que o servidor devolve: as mudanças do cartão, os textos inteiros, se é outro fluxo e quem deixa de ser acordado.
 - **Tempo:** a opção com o controle `duration` é escrita em segundos ou minutos na tela e guardada em milissegundos. A guia do bot continua a pedir o número.
 - Textos em `en` e `pt-br`; Midnight e Daylight, tela larga e estreita ([DESIGN.md](../../../../DESIGN.md)).
 

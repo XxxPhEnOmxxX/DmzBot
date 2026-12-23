@@ -274,9 +274,29 @@ describe("the author of a channel", () => {
 
 describe("a turn that waits on a person", () => {
   const ask = (one: ReturnType<typeof world>, type: "request.opened" | "request.resolved") => one.box.routines.handleRuntimeEvent({
-    eventId: `q${++tick}`, provider: "fake", threadId: "a-1", createdAt: "", requestId: "r1", ...(type === "request.opened" ? { type, requestType: "permission", tool: "Bash", summary: WORD } : { type, behavior: "allow" }),
+    eventId: `q${++tick}`, provider: "fake", threadId: "a-1", createdAt: "", requestId: "r1", ...(type === "request.opened" ? { type, requestType: "permission", tool: "mcp__orders__save", summary: WORD } : { type, behavior: "allow" }),
   } as never);
   const stalled = (one: ReturnType<typeof world>) => one.news.filter(({ type }) => type === "stalled");
+
+  it("is told to the author when it fails, once, and never when it ends well or is cancelled", async () => {
+    const one = world(), failed = () => one.news.filter(({ type }) => type === "failed");
+    one.send(order());
+    await one.pass();
+    one.end("a-1");
+    one.send(note());
+    await one.pass();
+    one.end("a-1", false);
+    const told = [{ channel: one.at.channel, type: "failed", bot: "a" }];
+    expect(failed()).toEqual(told);
+    const run = one.box.routines.listRuns().find(({ status }) => status === "failed")!;
+    one.box.wake.runChanged(run);
+    expect(failed()).toEqual(told);
+    one.send(order());
+    await one.pass();
+    one.box.channels.setState(one.at.channel, "paused");
+    await one.pass(HOUR);
+    expect(failed()).toEqual(told);
+  });
 
   it("is told to the author once, after five minutes, with nothing it asked", async () => {
     const one = world();
@@ -287,7 +307,7 @@ describe("a turn that waits on a person", () => {
     expect(stalled(one)).toEqual([]);
     await one.pass(2 * 60_000);
     await one.pass(HOUR);
-    expect(stalled(one)).toEqual([{ channel: one.at.channel, type: "stalled", bot: "a", thread: "a-1" }]);
+    expect(stalled(one)).toEqual([{ channel: one.at.channel, type: "stalled", bot: "a", thread: "a-1", tool: "orders: save" }]);
   });
 
   it("is not when the answer comes in time, or the run ends", async () => {

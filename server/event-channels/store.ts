@@ -99,7 +99,8 @@ export interface EventChannels {
    * batch. Null when the run has no batch. */
   start(run: string): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null;
   /** The run ended for good: nothing of its batch is left in the file. */
-  finished(run: string): void;
+  /** False when that run held no batch, as once it was settled. */
+  finished(run: string): boolean;
   /** At the start: settles the batches a stop left tied to a run. */
   recover(state: (run: string) => "live" | "ended" | "gone"): void;
   /** Wakes once each subject a pause kept a notice from that is still open and in conversation with the bot of its
@@ -339,7 +340,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     nextDue: () => (unqueued.length ? now() : batches.next()),
     queued(batch, run) { if (!batches.queued(batch, run)) refuse(409, "This batch is not waiting for a run."); },
     start: (run) => transaction(() => batches.start(run, ({ channel, subject }) => (subject === null ? null : subjects.unmiss(channel, subject)))),
-    finished(run) { if (batches.endRun(run)) file.erased(); },
+    finished(run) { const held = batches.endRun(run); if (held) file.erased(); return held; },
     recover(state) {
       transaction(() => { batches.recover(state); });
       unqueued = seal ? batches.unqueued() : [];

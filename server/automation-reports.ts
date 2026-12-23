@@ -431,7 +431,8 @@ export function createAutomationReports(deps: AutomationReportDeps) {
           deps.routines()?.noteReport(run.id, { state: "quiet" });
           if (target) settleAsks(run, target.threadId);
         }
-        else if (bot) deps.notify("done", bot, run.threadId, reply.text, run);
+        // An entry channel's turns are too many to tell of one by one: only a question to the person is.
+        else if (bot && (run.batchRef === undefined || reply.question !== undefined)) deps.notify("done", bot, run.threadId, reply.text, run);
         marks.delete(run.id);
       }
     },
