@@ -500,21 +500,25 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(second.calls.filter((call) => call.startsWith("cosign verify")).every((call) => call.includes("docker.yml@refs/tags/v0.1.152"))).toBe(true);
   });
 
-  it("says so when the server does not come up, or HTTPS does not answer", () => {
+  it("says so when the server does not come up", () => {
     const sick = run([...INSTALL], { env: { FAKE_HEALTH: "starting", DMZ_INSTALL_HEALTH_WAIT_S: "10" } });
     expect(sick.status).toBe(1);
     expect(sick.stderr).toContain("DmzBot started but did not report healthy within 10 seconds.");
+  });
+
+  it("says so when HTTPS does not answer", () => {
     const noCertificate = run([...INSTALL], { env: { FAKE_HTTPS: "", DMZ_INSTALL_HTTPS_WAIT_S: "10" } });
     expect(noCertificate.status).toBe(1);
     expect(noCertificate.stderr).toContain("DmzBot is running, but https://bots.example.com did not answer within 10 seconds, usually because the certificate could not be issued.");
     expect(noCertificate.all).not.toContain("DmzBot is running at");
-    // Through Caddy, the server in server mode says only {"ok":true} (Q235); what it tells its own machine, or a page
-    // that merely names DmzBot, is not that.
-    for (const body of ['{"app":"dmzbot","pid":7}', '{"ok":false}', '<html>dmzbot</html>', '{"ok":true}x']) {
-      const other = run([...INSTALL], { env: { FAKE_HTTPS: body, DMZ_INSTALL_HTTPS_WAIT_S: "5" } });
-      expect(other.status, body).toBe(1);
-      expect(other.stderr, body).toContain("DmzBot is running, but https://bots.example.com did not answer within 5 seconds");
-    }
+  });
+
+  // Through Caddy, the server in server mode says only {"ok":true} (Q235); what it tells its own machine, or a page
+  // that merely names DmzBot, is not that.
+  it.each(['{"app":"dmzbot","pid":7}', '{"ok":false}', "<html>dmzbot</html>", '{"ok":true}x'])("does not take %s over HTTPS for the server's answer", (body) => {
+    const other = run([...INSTALL], { env: { FAKE_HTTPS: body, DMZ_INSTALL_HTTPS_WAIT_S: "5" } });
+    expect(other.status).toBe(1);
+    expect(other.stderr).toContain("DmzBot is running, but https://bots.example.com did not answer within 5 seconds");
   });
 
   it("gives what it makes fixed modes whatever the umask it is started with, and closes a folder others could change", () => {
@@ -586,19 +590,25 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (const word of ["security_opt", "seccomp=", "apparmor="]) expect(script, word).not.toContain(word);
   });
 
-  it("says so, stops the server it started, and does not finish, when the sandbox does not hold or the server cannot be prepared", () => {
+  it("says so, stops the server it started, and does not finish, when the sandbox does not hold", () => {
     const failed = run([...INSTALL], { env: { FAKE_BOX_CHECK: BOX_FAILED } });
     expect(failed.status).toBe(1);
     expect(failed.stderr).toContain("DmzBot's sandbox self-check did not show that a bot cannot read the server's settings (config-hidden)");
     expect(failed.stderr).toContain("DmzBot was stopped, so no bot runs until this is fixed. To see why: cd ");
     expect(failed.calls.indexOf("docker compose stop dmz")).toBeGreaterThan(failed.calls.indexOf("docker compose up -d --remove-orphans"));
     expect(failed.all).not.toContain("DmzBot is running at");
+  });
+
+  it("takes a sandbox self-check without an answer as one that does not hold", () => {
     const silent = run([...INSTALL], { env: { FAKE_BOX_CHECK: '{"box":"bwrap","failed":[],"results":[]}' } });
     expect(silent.status).toBe(1);
     expect(silent.stderr).toContain("DmzBot's bots' sandbox gave no answer to its self-check");
     expect(silent.calls).toContain("docker compose stop dmz");
     const off = run([...INSTALL], { env: { FAKE_BOX_CHECK: '{"box":"off","reason":"userns-refused"}' } });
     expect(off.stderr).toContain("gave no answer to its self-check");
+  });
+
+  it("says so and starts nothing when the server cannot be prepared for the sandbox", () => {
     const refused = run([...INSTALL], { env: { FAKE_PREPARE: "1" } });
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain("This server could not be prepared for the bots' sandbox (the reason is above).");
