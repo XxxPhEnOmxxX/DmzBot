@@ -268,6 +268,9 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/vault"),
   base(["DELETE"], "/api/vault/logins/:id"),
   base(["DELETE"], "/api/vault/secrets/:id"),
+  base(["GET"], "/api/event-channels"),
+  base(["GET"], "/api/event-channels/:id"),
+  base(["GET"], "/api/event-channels/:id/trail"),
   base(["GET"], "/api/webhooks"),
   base(["GET"], "/api/workspace/banner"),
   base(["GET"], "/api/x/status"),
@@ -287,6 +290,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // Security: until each person's sign-in to a provider is kept apart, this one writes what the server's owner uses (Q367).
   { ...need("connections.own", "/api/instances/:id/own-auth/*", ALL, "a person's own sign-in to a provider"), also: "bots.manage" },
   need("webhooks.create", "/api/webhooks/*", ALL, "a webhook is a way in from outside"),
+  need("webhooks.create", "/api/event-channels/*", ALL, "an entry channel is a way in from outside"),
   need("webhooks.create", "/api/app-triggers/*", ALL, "an app event that starts a conversation"),
   need("webhooks.create", "/api/bots/:id/bot-api/*", ALL, "a bot's API is a way in from outside"),
   need("publish.create", "/api/published-apps/delete", ["POST"], "taking a page off the web"),

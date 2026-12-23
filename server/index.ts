@@ -445,7 +445,7 @@ import { createOutboundHold, OUTBOUND_HOLD_MS, type OutboundHoldAnswer } from ".
 import { connectorCallsIn, outboundCallsIn } from "../shared/outbound.ts";
 import { connectorAccessDecision, describeConnectorScopes } from "../shared/connector-scopes.ts";
 import { bindThreadLogCapProvider, threadLogCapOrDefault } from "./thread-log-rotation.ts";
-import { listenWebhookIngress, type WebhookIngress } from "./webhook-ingress.ts"; import { createBotApiHost } from "./bot-api-host.ts"; import { BotApiManager } from "./bot-api.ts"; import { BOT_API_PARTS, BOT_API_REFUSAL, BOT_API_TOOLS, botApiRouteRefused } from "./bot-api-fence.ts";
+import { listenWebhookIngress, type WebhookIngress } from "./webhook-ingress.ts"; import { firstDoor } from "./event-channels/ingress.ts"; import { channelParties, createEventChannelHost } from "./host/event-channel-host.ts"; import { createBotApiHost } from "./bot-api-host.ts"; import { BotApiManager } from "./bot-api.ts"; import { BOT_API_PARTS, BOT_API_REFUSAL, BOT_API_TOOLS, botApiRouteRefused } from "./bot-api-fence.ts";
 import { addressFor } from "./webhook-address.ts";
 import { assertModelVariantSupported, memberTurnSelection } from "./member-turn.ts";
 import { WebhookManager } from "./webhooks.ts";
@@ -1208,7 +1208,7 @@ const MAX_CREATED_BOT_INSTRUCTIONS = 4_000;
 const INTERNAL_CAPABILITY_ORPHAN_MS = 30 * 24 * 60 * 60_000;
 const internalCapabilities = new Map<string, InternalCapability>(); const lateToolResults = createLateToolResults();
 const activeInternalGenerationByThread = new Map<string, string>();
-const automationAuthority = createAutomationAuthority({ people: identity.people, level: (person, botId) => visibleTo({ kind: "member", email: identity.people.byKey(person)?.email, person, ...(identity.people.canManageBots(person) ? { manages: true as const } : {}) }).level(botId), homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null), watch: [identity.onPermissionsChanged, identity.onPersonChanged], report: createAutomationReport({ people: identity.people, audit: identity.recordAudit, deliver: (to, delivery) => teamMessages.inbox.deliver(to, delivery), language: (person) => personLanguages.forLine(person), homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null) }) }); const turnActors = createTurnActors({
+const personBotLevel = (person: string, botId: string) => visibleTo({ kind: "member", email: identity.people.byKey(person)?.email, person, ...(identity.people.canManageBots(person) ? { manages: true as const } : {}) }).level(botId); const automationAuthority = createAutomationAuthority({ people: identity.people, level: personBotLevel, homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null), watch: [identity.onPermissionsChanged, identity.onPersonChanged], report: createAutomationReport({ people: identity.people, audit: identity.recordAudit, deliver: (to, delivery) => teamMessages.inbox.deliver(to, delivery), language: (person) => personLanguages.forLine(person), homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null) }) }); const turnActors = createTurnActors({
   lines: (threadId) => store.messagesFor(threadId), handedFor: (workId) => actingPeople.askerOfWork(workId), routineAuthor: (id) => automationAuthority.item(id)?.createdBy, routineOfWork: (workId) => { const origin = coordinator.node(workId)?.origin; return origin?.kind === "outside" ? origin.routine : undefined; },
   root: (workId) => { const node = coordinator.node(workId); return node && coordinator.node(node.rootId); }, runAuthor: (runId) => automationAuthority.authorOfRun(runId),
 });
@@ -7871,7 +7871,7 @@ const webhookRequests = new WebhookRequestService({ store, webhooks, botName: (b
 const appTriggers = createAppTriggerHost({ authority: automationAuthority, store, webhooks, canChooseEventThread: automationDestinations.canChooseEventThread, webhookBase: () => webhookIngressStatus().baseUrl, routines: () => routines!, botState: unattendedDispatchState, timeZone: routineTimeZone, emit: (frame) => broadcast(frame), connectionMode: () => composio.connectionMode(cfg),
   connectedApps: () => composio.connectedServices(cfg), visible: (auth) => visibleTo(viewerFor(auth)),
   audit: (row) => appendDecision(DATA_DIR, { ...row, decision: "auto-approved", source: "routine" }) });
-rememberEventReport = (run, threadId) => (run.eventSource === "app" ? appTriggers.manager : webhooks).rememberReport(run.routineId, run.botId, threadId); automationAuthority.reconcile();
+rememberEventReport = (run, threadId) => (run.eventSource === "app" ? appTriggers.manager : webhooks).rememberReport(run.routineId, run.botId, threadId); automationAuthority.reconcile(); const eventChannels = createEventChannelHost({ dataDir: DATA_DIR, ingress: () => webhookIngressStatus(), visible: (auth) => visibleTo(viewerFor(auth)), people: identity.people, level: personBotLevel, ...channelParties(store) });
 tieAutomationsToBots(store, { routines: routines!, webhooks, apps: appTriggers.manager, waits: botWaits });
 ROUTES.push(appTriggers.routes);
 ROUTES.push(createPerfDiagnosticsRoutes({ text: perf.text, bots: perf.bots, storage: () => withCacheCounters(perf.storage(), cacheSweeper), serverId: ENVIRONMENT_ID, storageNow: perf.storageNow, storageMeasureInS: perf.storageMeasureInS, measureStorage: perf.measureStorage })); ROUTES.push(createCachesRoutes(cacheSweeper)); limitResetDeps = { clock: limitClock, routines: routines!, requests: routineRequests, engineName, threadEngine: (botId, threadId) => turnSelection(botId, threadId)?.instanceId,
@@ -7882,7 +7882,7 @@ let webhookIngressError: string | null = null;
 try {
   webhookIngress = await listenWebhookIngress(webhooks, {
     port: WEBHOOK_PORT, socketPath: process.env.DMZ_WEBHOOK_SOCKET?.trim() || undefined, publicBaseUrl: WEBHOOK_PUBLIC_URL,
-    door: botApi.door,
+    door: firstDoor(botApi.door, eventChannels.door),
   });
   const advertised = WEBHOOK_PUBLIC_URL ? ` (advertised as ${webhookIngress.baseUrl})` : "";
   console.log(`dmzbot webhook receiver on http://${webhookIngress.host}:${webhookIngress.port}${webhookIngress.socketServer ? ` and ${process.env.DMZ_WEBHOOK_SOCKET?.trim()}` : ""}${advertised}`);
@@ -7896,7 +7896,7 @@ const webhookIngressStatus = () => ({
   baseUrl: webhookIngress?.baseUrl ?? `http://127.0.0.1:${WEBHOOK_PORT}`,
   ...(webhookIngressError ? { error: webhookIngressError } : {}),
 });
-ROUTES.push(createTeamFilesRoutes({ files: teamFilesHost.files, actor: (auth) => auth.kind === "session" && auth.session.email ? { person: personKey(auth.session), admin: may(auth, "bots.manage") } : null, personName: (person) => teamHost.personName(person), botName: (botId) => store.bot(botId)?.name })); ROUTES.push(createWebhookRoutes({ webhooks, ingress: webhookIngressStatus, visible: (auth) => visibleTo(viewerFor(auth)) }), botApi.routes, createRemoteTeammateRoutes({ teammates: remoteTeammates }));
+ROUTES.push(createTeamFilesRoutes({ files: teamFilesHost.files, actor: (auth) => auth.kind === "session" && auth.session.email ? { person: personKey(auth.session), admin: may(auth, "bots.manage") } : null, personName: (person) => teamHost.personName(person), botName: (botId) => store.bot(botId)?.name })); ROUTES.push(createWebhookRoutes({ webhooks, ingress: webhookIngressStatus, visible: (auth) => visibleTo(viewerFor(auth)) }), botApi.routes, eventChannels.routes, createRemoteTeammateRoutes({ teammates: remoteTeammates }));
 
 const RUNTIME_KEEP_MS = 30 * 24 * 60 * 60_000;
 let runtimePrunedAt = 0;
@@ -12785,7 +12785,7 @@ const gracefulShutdown = createGracefulShutdown({
       memoryUpkeep.stop();
       cacheKeepWarm.dispose(); warmSummaries.dispose();
       skillReview.stop();
-      webhookIngress?.server.close(); webhookIngress?.socketServer?.close();
+      webhookIngress?.server.close(); webhookIngress?.socketServer?.close(); eventChannels.close();
       tunnelListener?.close();
     },
     async () => { await managedDesktop.close(); await registry.disposeAll(); },
