@@ -426,7 +426,12 @@ Writes, credential requests, proposals, and third-party tools do not inherit
 these hints. The metadata is available to every engine using this integration;
 whether an engine consumes it remains that engine's behavior. Arbitrary MCP
 display titles or `readOnlyHint` claims from a third-party server are not
-authorization to bypass a prompt.
+authorization to bypass a prompt. The same holds outside a turn, for a bot's
+page and an app's view. Below Full access, a tool its server marks read-only
+runs there only when its name also begins by reading (`list_items`,
+`get-time`) and "Always allow" is saved for it. At Full access, a page runs it
+without a click only when its name begins by reading. A mark that says it
+changes something counts as said.
 
 The level set follows the provider-boundary approach in
 [T3 Code's permission modes](https://github.com/pingdotgg/t3code/blob/e16b8b059c9f5ff6dfed1addecffb831c6aee043/docs/user/permission-modes.md):
