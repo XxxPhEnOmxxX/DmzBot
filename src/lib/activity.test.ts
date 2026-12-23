@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "./i18n";
 
-import { activityApp, activityLabel, groupActivityByDay, outcomeChip, type ActivityRow } from "./activity";
+import { activityApp, activityLabel, describeEntry, groupActivityByDay, outcomeChip, type ActivityRow } from "./activity";
 
 const row = (overrides: Partial<ActivityRow> = {}): ActivityRow => ({
   at: "2026-09-07T09:00:00.000Z",
@@ -97,6 +97,25 @@ describe("activityLabel", () => {
       .toEqual(["Equipe", "Pesquisa", "X", "Gmail", null]);
     setLocale("en");
     expect(activityApp(row({ app: "Computer", appKey: "activity.app.computer" }))).toBe("Computer");
+  });
+});
+
+describe("describeEntry", () => {
+  const changed = (target: { kind: string; id?: string; name?: string }) =>
+    describeEntry({ type: "admin", at: "2026-12-23T12:00:00.000Z", who: "Bia", what: "bot", action: "capability-profile.update", target });
+  afterEach(() => { setLocale("en"); });
+
+  it("names a capability profile as its card does, in the app language", () => {
+    const support = { kind: "capability-profile", id: "support", name: "Customer support" };
+    expect(changed(support)).toBe("Changed a capability profile: Customer support");
+    setLocale("pt-br");
+    expect(changed(support)).toBe("Alterou um perfil de capacidades: Atendimento");
+    expect(changed({ kind: "capability-profile", id: "chief", name: "Chief" })).toBe("Alterou um perfil de capacidades: Chefe de gabinete");
+  });
+
+  it("keeps the recorded name of a profile this app does not know, and of anything else", () => {
+    expect(changed({ kind: "capability-profile", id: "title", name: "Night shift" })).toContain(": Night shift");
+    expect(changed({ kind: "bot", id: "support", name: "Nib" })).toContain(": Nib");
   });
 });
 
