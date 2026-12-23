@@ -2,7 +2,7 @@
 // its conversation (`within`, set around each adapter's sendTurn and keep-warm ping), and procs.ts asks `forSpawn` for the
 // home of that conversation's audience. Off both nothing is started and every spawn keeps the server's HOME.
 import { AsyncLocalStorage } from "node:async_hooks";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 
@@ -11,7 +11,7 @@ import type { ProviderInstance } from "../contracts.ts";
 import { audienceHome, audienceHomeKey, audienceHomes, homedSpawn, type HomedSpawn } from "./layout.ts";
 import { migrateEngineHomes, type MigrationResult, type MigrationThread } from "./migrate.ts";
 import { ownSignInIn, settleOwnSignIns } from "./own-sign-ins.ts";
-import { linkSignInFolder, syncSignIns } from "./sign-ins.ts";
+import { linkSignInFolder, SETTLED_MS, syncSignIn, syncSignIns } from "./sign-ins.ts";
 
 export interface EngineHomesSetup {
   dataDir: string;
@@ -128,6 +128,19 @@ export class EngineHomes {
     syncSignIns(shared, (target) => others.map((dir) => join(dir, relative(home, target))));
     settleOwnSignIns(homed.personal, this.#own(setup, setup.audienceOf(threadId)));
     return { ...homed, shared, signInFolders: linked };
+  }
+
+  /** Before an audience's home goes: a sign-in an engine renewed in its copy there, outside a box, becomes the server's
+   * when it is the newest, as at the next spawn. In a box the server's own file is the one written. `envs`: every
+   * environment an engine starts with. Its engine is closed, so a copy just written is whole. */
+  keepSignIns(audience: Audience, envs: ReadonlyArray<Record<string, string | undefined>>): void {
+    const setup = this.#setup;
+    if (!setup) return;
+    const home = audienceHome(setup.dataDir, audience);
+    for (const env of envs) {
+      const homed = this.#homed(setup, env, home);
+      for (const file of [...homed.shared, ...homed.signInFolders.flatMap((folder) => folder.files)]) if (existsSync(file.target)) syncSignIn(file, [], Date.now() + SETTLED_MS);
+    }
   }
 
   #homed(setup: EngineHomesSetup & { serverHome: string }, env: Record<string, string | undefined>, home: string): HomedSpawn {

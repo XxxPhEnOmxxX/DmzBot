@@ -12,7 +12,7 @@ import { passageMatcher, withoutExpired } from "./memory-entries.ts";
 import { botMemoryUpdate, withoutMentions, type BotMemoryResult } from "./memory-forget.ts";
 import { clearForgotten } from "./profile-learned.ts";
 import { MemoryStoreError, readMemoryDoc, threadNotesPath, writeMemoryDoc } from "./memory-store.ts";
-import { editMemoryText, MEMORY_MATCH_CONFLICT, memoryDate, workspaceDir, type MemoryUpdate, type MemoryUpdateOptions, type MemoryUpdateResult } from "./workspace.ts";
+import { editMemoryText, isSubjectLayer, MEMORY_MATCH_CONFLICT, memoryDate, workspaceDir, type MemoryUpdate, type MemoryUpdateOptions, type MemoryUpdateResult } from "./workspace.ts";
 import { join } from "node:path";
 
 export const THREAD_NOTES_MAX_LINES = 100;
@@ -36,6 +36,8 @@ export interface ThreadScopeDeps {
   routineRun(threadId: string): boolean;
   /** Server mode: whose conversation this is, null when it is no one person's. Absent: every one is the same person's. */
   personOf?(threadId: string): string | null;
+  /** Whether an entry channel opened it for a subject, which always keeps its own notes: its runs all come back to it. */
+  subject?(threadId: string): boolean;
 }
 
 /** Whether saves in this conversation default to its own notes: a 1:1 conversation of the bot other than its main one.
@@ -43,6 +45,7 @@ export interface ThreadScopeDeps {
  * memory, as do rooms and the main conversation. In server mode each person has their own main one, among their own. */
 export function createThreadScope(deps: ThreadScopeDeps): (botId: string, threadId: string) => boolean {
   return (botId, threadId) => {
+    if (deps.subject?.(threadId)) return deps.tasks(botId).some((task) => task.threadId === threadId);
     if (deps.room(threadId) || deps.routineRun(threadId)) return false;
     const person = deps.personOf?.(threadId);
     if (person === null) return false;
@@ -65,6 +68,8 @@ export interface ThreadNotesHomeDeps {
   personOf(threadId: string): string | null;
   /** Whether that person is active and sees the conversation now. */
   allowed(person: string, threadId: string): boolean;
+  /** Whether an entry channel opened it for a subject: nobody's, with notes of its own in its own layer. */
+  subject?(threadId: string): boolean;
   layer(botId: string, threadId: string): string;
 }
 
@@ -72,6 +77,7 @@ export interface ThreadNotesHomeDeps {
  * it. Null: this conversation has no notes to read or write. */
 export function createThreadNotesHome(deps: ThreadNotesHomeDeps) {
   return (botId: string, threadId: string): string | null => {
+    if (deps.subject?.(threadId)) return deps.layer(botId, threadId);
     const person = deps.personOf(threadId);
     return person !== null && deps.allowed(person, threadId) ? deps.layer(botId, threadId) : null;
   };
@@ -186,7 +192,7 @@ export function threadNotesPrompt(
   const notes = loadedThreadNotes(readThreadNotes(botId, threadId));
   const canWrite = !opts.noWrites && opts.scoped && (opts.managedWrites || opts.fileTools !== false);
   if (!notes.text && !canWrite) return "";
-  const rules = !canWrite ? "" : opts.consult ? consultRules(opts.managedWrites) : opts.managedWrites
+  const rules = !canWrite || isSubjectLayer(botId) ? "" : opts.consult ? consultRules(opts.managedWrites) : opts.managedWrites
     ? SCOPE_RULES
     : ` This is one of several conversations you keep with the person. Keep facts about the matter it is about (the client, the parties, terms, deadlines, what was decided) in ${JSON.stringify(join(workspaceDir(botId), threadNotesPath(threadId)))} with your file tools, as dated bullet lines; that file loads here and in no other conversation. Facts about the person and how they like to work still go to MEMORY.md. Choose yourself; never ask the person which.`;
   if (opts.consult && !notes.text) return rules;

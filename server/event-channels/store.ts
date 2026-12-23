@@ -3,8 +3,9 @@
 import { randomBytes } from "node:crypto";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
-import { batchRows, type BatchEvent, type ReadyBatch } from "./batches.ts";
+import { batchRows, type BatchEvent, type MissedCount, type ReadyBatch } from "./batches.ts";
 import { type Channel, channelRows, type ChannelState, type NewRevision, refuse, type SecretKind } from "./channels.ts";
+import { conversationRows, type SubjectConversations } from "./conversations.ts";
 import { openChannelsDb } from "./db.ts";
 import { DEFAULT_PER_DAY } from "./diff.ts";
 import { decide, type Decision, type Known, type Outcome } from "./engine.ts";
@@ -13,7 +14,7 @@ import { pollBasis, type Polled } from "./poll-diff.ts";
 import { pollRows } from "./poll-rows.ts";
 import type { PollFailure } from "./poll-failed.ts";
 import { type CursorAs, startCursor } from "./poll-since.ts";
-import { receiptRows } from "./receipts.ts";
+import { type FullWhy, receiptRows } from "./receipts.ts";
 import { type ChannelRequest, requestRows } from "./request-rows.ts";
 import type { HeaderReader } from "./registry/contract.ts";
 import { graphOf } from "./registry/graph.ts";
@@ -24,7 +25,7 @@ import { findEntry } from "./registry/schema.ts";
 import { joinSamples, MAX_SAMPLE_EVENTS, type Sample, sampleOf } from "./sample.ts";
 import { createSeal, readSeal, type Seal } from "./seal.ts";
 import { takenType } from "./source-fields.ts";
-import { subjectRows } from "./subjects.ts";
+import { type SubjectRules, subjectRows } from "./subjects.ts";
 import { type TrailLine, trailRows } from "./trail.ts";
 
 export { CHANNELS_DB_FILE } from "./db.ts";
@@ -48,6 +49,8 @@ export const POLL_PART_ITEMS = 50;
 const POLL_PART_MS = 5;
 const POLL_FAILING = "poll-failing";
 const MAX_CALL_SECRET = 4_096;
+/** The most notices one subject gets in 24 hours, so one caught in a loop does not take the whole channel's day. */
+export const PER_SUBJECT = 50;
 const KEY_LOST = "key-lost";
 
 export interface Applied {
@@ -63,6 +66,8 @@ export interface Missed {
   count: number;
   since: number;
 }
+
+export type HeldBatch = ReadyBatch & { why: FullWhy };
 
 export interface EventChannels {
   /** The key was missing, damaged or another one when this opened: every channel that was on is paused. */
@@ -82,18 +87,26 @@ export interface EventChannels {
   apply(id: string, decide: (known: Known) => Decision): Applied;
   /** The batches whose wait is over and that may go now, a part at a time: `nextDue` says whether there are more. A silenced or closed subject's are dropped, and those over a
    * limit wait for room; `held` lists the ones that just began to. */
-  due(): { ready: ReadyBatch[]; held: ReadyBatch[] };
+  due(): { ready: ReadyBatch[]; held: HeldBatch[] };
   /** When `due` has something to look at again, or null. */
   nextDue(): number | null;
   /** Ties a batch to its queued run. Events still join it until it starts. */
   queued(batch: string, run: string): void;
-  /** What the turn is told, read as it starts. Later events make the next batch. */
-  start(batch: string): { events: BatchEvent[]; omitted: number; missed: { count: number; since: number } | null } | null;
-  /** The message is in the conversation: nothing of the batch is left in the file. */
-  done(batch: string): void;
+  /** What the turn of a run is told, read as it starts and the same when it starts again. Later events make the next
+   * batch. Null when the run has no batch. */
+  start(run: string): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null;
+  /** The run ended for good: nothing of its batch is left in the file. */
+  finished(run: string): void;
+  /** At the start: settles the batches a stop left tied to a run. */
+  recover(state: (run: string) => "live" | "ended" | "gone"): void;
+  /** Wakes once each subject a pause kept a notice from that is still open and in conversation with the bot of its
+   * destination (`botOf`, by slot), through the same limits as any notice. `left`: how many it wakes nobody for. */
+  wakeMissed(id: string, botOf: (slot: string) => string | null): { woken: number; left: number };
   /** What pauses kept from waking anyone and nobody was told of since, oldest first. */
   missed(id: string): Missed[];
   trail(id: string, limit?: number): TrailLine[];
+  /** The conversations of the subjects. They end in the same write as their subject, their channel or its key. */
+  readonly conversations: SubjectConversations;
   /** Keeps what an event of a channel not turned on yet looks like, for the first fifty. */
   collect(id: string, delivery: { body: unknown; header: HeaderReader; headers?: readonly string[] }): void;
   /** What `collect` kept, by the event types its flow names; null: any other. Never a value. */
@@ -132,9 +145,9 @@ export interface EventChannels {
 const present = (runs: readonly { run: string | null }[]): string[] => runs.flatMap(({ run }) => (run === null ? [] : [run]));
 const optionOf = (flow: FlowDocument, node: string, option: string): unknown => flow.nodes.find(({ id }) => id === node)?.[option];
 
-function idleMs(flow: FlowDocument, node: string): number | null {
+function rulesOf(flow: FlowDocument, node: string): SubjectRules {
   const hours = (optionOf(flow, node, "idleHours") ?? DEFAULT_IDLE_HOURS) as number | "never";
-  return hours === "never" ? null : hours * HOUR;
+  return { idleMs: hours === "never" ? null : hours * HOUR, apart: optionOf(flow, node, "conversation") === "per-event" };
 }
 
 export function openEventChannels(dataDir: string, { now = Date.now }: { now?: () => number } = {}): EventChannels {
@@ -146,7 +159,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
   else if (seal?.ref("check") !== expected) seal = null;
 
   const sealed = (): Seal => seal ?? refuse(409, "The key of the event channels is gone. Give each channel a new secret, or put the key's file back and restart.");
-  const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db), polls = pollRows(db), asked = requestRows(db);
+  const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db), polls = pollRows(db), asked = requestRows(db), conversations = conversationRows(db, now);
   if (!seal) db.prepare("UPDATE channels SET state = 'paused', paused_reason = ? WHERE state IN ('on', 'watching')").run(KEY_LOST);
   let unqueued = seal ? batches.unqueued() : [];
 
@@ -164,6 +177,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     for (const { channel, events } of batches.counts()) trail.add(channels.need(channel), { at: now(), effect: "lost", why: KEY_LOST, count: events });
     db.exec("DELETE FROM batches; DELETE FROM subjects; DELETE FROM missed; DELETE FROM receipts; DELETE FROM call_secrets");
     polls.forget();
+    conversations.endAll();
     channels.forgetSecrets();
     check.set.run(next.ref("check"));
     return next;
@@ -181,7 +195,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
   /** What had not started is dropped and counted as missed. */
   function quiet(id: string): string[] {
     const dropped = batches.drop(id);
-    for (const { subject, events, since } of dropped) subjects.miss(id, subject, events, since);
+    for (const one of dropped) if (one.events) subjects.miss(id, one.subject, one.events, one.since, one);
     return present(dropped);
   }
 
@@ -198,21 +212,22 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     const again = repeat !== null && receipts.repeated(channel.id, sealed().ref("event", channel.id, event.type ?? "", event.id, String(repeat)), at);
     const ends = effect.is === "state" && (effect.set === "silenced" || effect.set === "closed");
     if (again && !ends) return answer("ignored", "repeated");
-    if (subject && ref) subjects.write(channel.id, ref, again && subject.before ? { ...subject.before, status: subject.after.status } : subject.after, idleMs(channel.flow, subject.node), at);
+    if (subject && ref) subjects.write(channel.id, ref, again && subject.before ? { ...subject.before, status: subject.after.status } : subject.after, rulesOf(channel.flow, subject.node), at);
+    if (subject && ref && !again && subject.fresh) conversations.endSubject(channel.id, ref);
     if (ref && ends) {
       cancelled.push(...present(batches.drop(channel.id, ref)));
-      if (effect.set === "closed") subjects.unmiss(channel.id, ref);
+      if (effect.set === "closed") { subjects.unmiss(channel.id, ref); conversations.endSubject(channel.id, ref); }
     }
     if (effect.is !== "wake") return answer(effect.is, again ? "repeated" : effect.is === "unexpected" ? effect.what : effect.is === "ignored" ? effect.why : null);
     if (channel.state === "paused") {
-      subjects.miss(channel.id, ref, 1, at);
+      subjects.miss(channel.id, ref, 1, at, effect);
       return answer("ignored", "paused", { slot: effect.slot });
     }
     if (channel.state === "watching") return answer("would-wake", null, { slot: effect.slot });
     const fields = noticeFields(effect.fields, graphOf(channel.flow, channelLists).fields, event.fields);
     const added = batches.add({ channel: channel.id, subject: ref, node: effect.node, slot: effect.slot }, effect.waitMs, { type: event.type, at: event.at, fields }, at);
     if (added.cancelled !== null) cancelled.push(added.cancelled);
-    return answer("wake", null, { slot: effect.slot, bytes: added.chars });
+    return answer("wake", null, { slot: effect.slot, bytes: added.bytes });
   }
 
   return {
@@ -281,23 +296,23 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       return { results, cancelled };
     },
     due() {
-      const ready = unqueued, held: ReadyBatch[] = [];
+      const ready = unqueued, held: HeldBatch[] = [];
       unqueued = [];
       if (!seal) return { ready, held };
       transaction(() => {
         const at = now();
-        for (const { id, channel: owner, subject, node, slot, status } of batches.due(at)) {
-          const channel = channels.need(owner), batch: ReadyBatch = { id, channel: owner, subject, node, slot };
+        for (const { id, channel: owner, subject, node, slot, round, status } of batches.due(at)) {
+          const channel = channels.need(owner), batch: ReadyBatch = { id, channel: owner, subject, node, slot, round };
           const state = subject === null ? null : subjects.read(owner, subject, at)?.status;
           if (state === "silenced" || state === "closed") { batches.remove(id); trail.add(channel, { at, effect: "ignored", why: state, node, slot, subject }); continue; }
-          const full = receipts.full(owner, slot, { perMinute: (optionOf(channel.flow, node, "perMinute") ?? DEFAULT_PER_MINUTE) as number, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY }, at);
+          const full = receipts.full(owner, slot, subject, { perMinute: (optionOf(channel.flow, node, "perMinute") ?? DEFAULT_PER_MINUTE) as number, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY, perSubject: PER_SUBJECT }, at);
           if (full) {
             batches.hold(id, full.until);
-            if (status !== "held") { held.push(batch); trail.add(channel, { at, effect: "held", why: full.why, node, slot, subject }); }
+            if (status !== "held") { held.push({ ...batch, why: full.why }); trail.add(channel, { at, effect: "held", why: full.why, node, slot, subject }); }
             continue;
           }
           batches.release(id, at);
-          receipts.release(owner, slot, at);
+          receipts.release(owner, slot, subject, at);
           trail.add(channel, { at, effect: "sent", node, slot, subject });
           ready.push(batch);
         }
@@ -306,14 +321,26 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     },
     nextDue: () => (unqueued.length ? now() : batches.next()),
     queued(batch, run) { if (!batches.queued(batch, run)) refuse(409, "This batch is not waiting for a run."); },
-    start: (id) => transaction(() => {
-      const started = batches.start(id);
-      if (!started) return null;
-      const { batch: { channel, subject }, events, omitted } = started;
-      return { events, omitted, missed: subject === null ? null : subjects.unmiss(channel, subject) };
+    start: (run) => transaction(() => batches.start(run, ({ channel, subject }) => (subject === null ? null : subjects.unmiss(channel, subject)))),
+    finished(run) { if (batches.endRun(run)) file.erased(); },
+    recover(state) {
+      transaction(() => { batches.recover(state); });
+      unqueued = seal ? batches.unqueued() : [];
+      file.erased();
+    },
+    wakeMissed: (id, botOf) => transaction(() => {
+      const channel = channels.need(id), at = now();
+      let woken = 0, left = 0;
+      for (const { subject, node, slot } of channel.state === "on" ? subjects.missed(id) : []) {
+        const goes = (optionOf(channel.flow, node, "to") as { slot: string }[] | undefined)?.some((to) => to.slot === slot);
+        const talks = subject === null ? null : conversations.door.current(id, subject);
+        if (!goes || !talks || talks.bot !== botOf(slot) || subjects.read(id, subject!, at)?.status !== "open") left++;
+        else if (batches.open({ channel: id, subject: subject!, node, slot }, at)) woken++;
+      }
+      return { woken, left };
     }),
-    done(batch) { batches.remove(batch); file.erased(); },
-    missed: subjects.missed,
+    missed: (id) => subjects.missed(id).map(({ subject, count, since }) => ({ subject, count, since })),
+    conversations: conversations.door,
     setCallSecret(id, name, origin, value) {
       const at = URL.canParse(origin) ? new URL(origin) : null;
       if (at?.protocol !== "https:" && at?.protocol !== "http:") refuse(400, "Say which http or https address this secret is for.");
@@ -408,6 +435,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     takeRequest: (id) => asked.take(id, now()),
     sweep: () => transaction(() => {
       const at = now(), closed = subjects.closeIdle(at);
+      for (const { channel, subject } of closed) conversations.endSubject(channel, subject);
       rows.oldSamples.run(at - SAMPLE_KEEP_MS);
       subjects.prune(at - KEEP_MS);
       trail.prune(at - KEEP_MS);
@@ -420,6 +448,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       const cancelled = transaction(() => {
         channels.need(id);
         const runs = present(batches.drop(id));
+        conversations.endChannel(id);
         if (what === "channel") channels.remove(id);
         // The notices already sent still count for the limits.
         else for (const table of ["batches", "subjects", "missed", "receipts", "trail", "samples"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(id);
