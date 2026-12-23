@@ -1,9 +1,14 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
+
+import { createWebhookIngressHandler } from "../../server/webhook-ingress.ts";
+import { WebhookManager } from "../../server/webhooks.ts";
 
 // What the VM's e2e (deploy/e2e/run.sh, 2026-12-12-09 Task 8) is held to here, where only the GitHub runner can run it: that it
 // goes by the installer's contract (a package, signed images, the owner's link, no pairing), that what it changes in the
@@ -334,5 +339,104 @@ describe("the workflow that runs it", () => {
 
   it("leaves room for the data's file system, an update's copy and a backup", () => {
     expect(step(/Leave the room/)?.run).toContain("-lt 45");
+  });
+});
+
+describe("ordinary messages sent to a hook", () => {
+  interface HookBody { category: string; sender: "secret" | "address" | "signed"; type: string; body: string }
+  const bodies = JSON.parse(read("deploy", "e2e", "hook-bodies.json")) as HookBody[];
+  const sends = run.slice(run.indexOf("# ---- hook bodies: begin"), run.indexOf("# ---- hook bodies: end"));
+
+  /** Runs the e2e's own function against `listener`, in place of the edge. */
+  async function send(listener: RequestListener, endpointId: string, secret: string) {
+    const server = createServer(listener);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const folder = mkdtempSync(join(work, "hooks-")), table = join(folder, "table.txt");
+    const script = `set -euo pipefail\nROOT=$1 WORK=$2\nweb() { curl -sS "$@"; }\n${sends}\nIFS= read -r secret\nstatus=0\nhook_bodies "$3" "$4" "$secret" "$5" || status=$?\nexit "$status"`;
+    try {
+      const status = await new Promise<number>((resolve) => {
+        const child = execFile("bash", ["-c", script, "bash", ROOT, folder, `http://127.0.0.1:${(server.address() as AddressInfo).port}`, endpointId, table],
+          (error, _stdout, stderr) => { if (stderr) console.error(stderr); resolve(error ? Number(error.code) : 0); });
+        child.stdin!.end(`${secret}\n`);
+      });
+      return { status, rows: readFileSync(table, "utf8").trimEnd().split("\n") };
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  function receiver() {
+    const received: unknown[] = [];
+    const manager = new WebhookManager({ file: join(mkdtempSync(join(work, "hooks-data-")), "webhooks.json"), botState: () => "ready", enqueue: () => { throw new Error("a paused webhook started a run"); } });
+    const { webhook, secret } = manager.create({ name: "E2E hook", prompt: "Read it", botId: "bot-1" });
+    manager.update(webhook.id, { enabled: false });
+    const receive = manager.receive.bind(manager);
+    manager.receive = (endpointId, given, event) => { received.push(event.payload); return receive(endpointId, given, event); };
+    return { received, endpointId: webhook.endpointId, secret, handle: createWebhookIngressHandler(manager) };
+  }
+
+  it("cover each kind of ordinary message, in Portuguese, with nobody's real data", () => {
+    expect(new Set(bodies.map(({ category }) => category)).size).toBe(bodies.length);
+    for (const word of ["punctuation", "emoji", "website address", "code snippet", "nested JSON", "form", "signature", "long text"]) {
+      expect(bodies.some(({ category }) => category.includes(word)), word).toBe(true);
+    }
+    for (const { category, type, body } of bodies) {
+      if (type === "application/json") expect(() => JSON.parse(body), category).not.toThrow();
+      for (const [host] of body.matchAll(/(?<=https?:\/\/|@)[\w.-]+/g)) expect(host, category).toMatch(/(^|\.)example\.(com|org)$/);
+    }
+    expect(bodies.some(({ body }) => /[ãçé]/.test(body))).toBe(true);
+  });
+
+  it.runIf(posix)("reach the receiver whole: it reads each one, and a paused webhook starts no run", async () => {
+    const hook = receiver();
+    const { status, rows } = await send((req, res) => void hook.handle(req, res), hook.endpointId, hook.secret);
+    expect(rows).toEqual(bodies.map(({ category }) => `arrived  ${category}`));
+    expect(status).toBe(0);
+    expect(hook.received).toEqual(bodies.map(({ type, body }) => type === "application/json" ? JSON.parse(body)
+      : type === "application/x-www-form-urlencoded" ? Object.fromEntries(new URLSearchParams(body)) : body));
+  });
+
+  it.runIf(posix)("are all sent and listed by category when some are refused, and the step then fails", async () => {
+    const hook = receiver();
+    let sent = 0;
+    const { status, rows } = await send((req, res) => {
+      sent += 1;
+      if (sent === 2) { req.resume(); res.writeHead(403).end(); return; }
+      if (sent === 3) { req.resume(); res.writeHead(502).end(); return; }
+      void hook.handle(req, res);
+    }, hook.endpointId, hook.secret);
+    expect(status).toBe(1);
+    expect(rows).toHaveLength(bodies.length);
+    expect(rows.slice(0, 4)).toEqual([`arrived  ${bodies[0]!.category}`, `blocked  ${bodies[1]!.category}`, `error 502  ${bodies[2]!.category}`, `arrived  ${bodies[3]!.category}`]);
+  });
+
+  it("are the only thing the edge lets by: an attack outside a hook's body, or in the body of another route, is still blocked", () => {
+    const edge = run.slice(run.indexOf('step "the edge: HSTS'), run.indexOf("# ---- hook bodies: begin"));
+    for (const check of [
+      'edge_refuses -A "$ATTACK" -H \'content-type: application/json\' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e" ||',
+      'edge_refuses -H \'content-type: application/json\' --data "$ORDINARY" "https://$DOMAIN/hooks/e2e?$ATTACK_QUERY" ||',
+      'edge_refuses --data-urlencode "$ATTACK" "https://$DOMAIN$path" ||',
+      '! edge_refuses --data-urlencode "q=hello" "https://$DOMAIN$path" ||',
+      // Plain text is taken on the hooks alone (Q556), where any other type stays blocked.
+      '! edge_refuses -H \'content-type: text/plain\' --data "hello" "https://$DOMAIN/hooks/e2e" ||',
+      'edge_refuses -H \'content-type: application/octet-stream\' --data "hello" "https://$DOMAIN/hooks/e2e" ||',
+      'edge_refuses -H \'content-type: text/plain\' --data "hello" "https://$DOMAIN$path" ||',
+    ]) expect(edge, check).toContain(check);
+    expect(edge).toContain("for path in / /api/identity/me; do");
+    // The server has 403s of its own, with a body: only the edge's, which has none, counts.
+    expect(edge).toMatch(/^edge_refuses\(\) \{ .*'%\{http_code\} %\{size_download\}'.* = "403 0" \]; \}$/m);
+    // What a hook's body matches is still written in Caddy's log.
+    const step = run.slice(run.indexOf('step "ordinary messages to a hook'), run.indexOf('step "the limit'));
+    expect(step.indexOf("before=$(caddy_log_lines)")).toBeGreaterThan(0);
+    expect(step.indexOf("before=$(caddy_log_lines)")).toBeLessThan(step.indexOf("hook_bodies "));
+    expect(step.indexOf("after=$(caddy_log_lines)")).toBeGreaterThan(step.indexOf("hook_bodies "));
+  });
+
+  it("are sent through the edge, to a paused webhook, with the table kept as evidence", () => {
+    const step = run.slice(run.indexOf('step "ordinary messages to a hook'), run.indexOf('step "the limit'));
+    expect(step).toContain('hook_bodies "https://$DOMAIN"');
+    expect(step).toContain('"$OUT/hook-bodies.txt"');
+    expect(step).toContain("enabled: false");
+    expect(step.indexOf("cat ")).toBeLessThan(step.indexOf("fail \"the edge"));
   });
 });
