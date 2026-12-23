@@ -27,5 +27,4 @@ Implementada, à espera do PR. Executora `exec-fila`, orquestrada pelo CHEFE.
 - Ao pausar, apagar ou passar a só observar, cancelar as execuções que `setState` e `delete` devolvem; hoje não há fila.
 - Mudar a revisão de um canal ligado repete a conferência.
 - Apagar o histórico apaga também as conversas.
-- Ajuste dos 50 turnos por dia por assunto no documento do fluxo (Q566): mexe em edições e validador; avisar a exec-canaldoc.
 - O restante da lista está no [ledger da 2026-12-23-15](../2026-12-23-15-canal-acordar/ledger.md).

@@ -10153,7 +10153,9 @@
       "lightModel.failed": "e07b7824e36b5b17e487848f755fb5a15446ece9fbb994df459c36c0a448f5ff",
       "memory.journal.actor.outside": "ba4764d009d87f21efe3c77330314873bd84e69b2f3e87bb45dd723a8ae7af27",
       "memory.journal.changed": "2c7d935da80b3ed0a5a063db241905739c4c4192c46192dc2db679aba2fc2bce",
-      "eventChannel.card.readersAll": "19d2a524e2e70f4af21653d6d949b77de5c689622ca2cb62eb4516d03caa1d44"
+      "eventChannel.card.readersAll": "19d2a524e2e70f4af21653d6d949b77de5c689622ca2cb62eb4516d03caa1d44",
+      "eventChannel.nodes.subject.option.perDay": "590a99d72f57cab54bbb2cb020f3c5b871dad939b3fb7112fcf0ee1ac4898d4b",
+      "eventChannel.card.limitsSubject": "8c24c981d2e40f029a0585a83923dbe621497102d24e1c72147c2c6c6da5c6e7"
     }
   }
 }
