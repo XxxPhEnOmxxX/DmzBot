@@ -305,7 +305,7 @@ O teste de vocabulário lê também os nomes, os guias e os rótulos.
 
 O risco é devolver o que veio de fora. O eco só sai depois de conferir o segredo, a assinatura ou o token. Ele tem até 256 letras, números e `._~-`, vai como texto puro e não é guardado. A verificação não cria evento, não muda estado e não acorda ninguém. O token é segredo do canal, fora do documento. Um sistema que exige resposta calculada fica com adaptador.
 
-**Repetidos.** O mesmo id no mesmo canal, em sete dias, não gera aviso novo. Um repetido que silencia ou encerra ainda aplica o estado, o que é seguro repetir.
+**Repetidos.** O mesmo tipo de evento com o mesmo id, no mesmo canal, em sete dias, não gera aviso novo. Dois itens de um corpo com o mesmo id não são repetidos um do outro. Um repetido que silencia ou encerra ainda aplica o estado, o que é seguro repetir.
 
 **Fora de ordem.** Com `order`, um evento mais velho que o último aplicado não reabre nem altera o estado; fica como “atrasado”. Com `order` nulo, não há o que conferir.
 
@@ -313,7 +313,11 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 
 **Reabrir.** Só um nó `state` com `open` tira o silêncio. Um evento que leve a `wake` num assunto encerrado abre um assunto novo com a mesma chave, em conversa nova. A memória continua: uma ordem encerrada que volta a mudar de situação conta como `changed`.
 
-**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`) e 500 por dia por canal (`perDay`, no documento), ambos ajustáveis. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
+**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`) e 500 por dia por canal (`perDay`, no documento), ambos ajustáveis. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
+
+**Pausa.** Com o canal pausado, ninguém acorda e nenhum campo fica guardado: o lote que esperava é apagado, com a execução que já estava na fila. O assunto fica marcado com quantos avisos perdeu e a hora do primeiro, sem valores, e o canal mostra os marcados. A marca sai quando o próximo turno do assunto começa, que a recebe, ou quando um evento encerra o assunto. O que fazer com os marcados ao retomar é decisão da F5 e da F8.
+
+**Destino que muda na espera.** O lote vai para o destino mais novo.
 
 **Laço.** Quando o bot age no sistema, o sistema pode mandar um evento de volta. O fluxo precisa distinguir a origem por um campo. Se a pessoa declara que o sistema não a distingue, ligar exige `perMinute` de no máximo 5.
 
@@ -367,11 +371,11 @@ Quem pode **abrir** a conversa e o que o **turno** alcança são perguntas difer
 | Arquivos e tabelas (Q553) | só os do assunto; o bot não junta numa tabela dados de vários assuntos |
 | Processo do motor que atende várias conversas | só a pasta do próprio assunto |
 | Memória de longo prazo do bot | lê a comum, não grava (Q526) |
-| Navegador (Q553) | comum, com o login; ver o risco abaixo |
+| Navegador (Q553, Q557, Q558) | nenhum até a F5c; depois, o login comum e só as abas e os downloads que o próprio assunto abriu |
 
 A regra fica no servidor, onde a leitura entre conversas é decidida. Esconder uma ferramenta ou avisar no prompt não basta.
 
-**Risco aberto: o navegador comum.** Conferido no código em 2026-12-22: o que um assunto deixa no navegador fica à vista do seguinte.
+**O navegador comum (Q557 e Q558).** Conferido no código em 2026-12-22: hoje, o que um assunto deixa no navegador fica à vista do seguinte.
 
 | O que fica | Dado de outro assunto? |
 | --- | --- |
@@ -383,11 +387,11 @@ A regra fica no servidor, onde a leitura entre conversas é decidida. Esconder u
 
 | Alternativa | Custo |
 | --- | --- |
-| **A, recomendada:** cada assunto só vê as abas e os downloads que abriu, e eles fecham quando o turno termina | mudança no serviço do navegador; páginas não ficam abertas entre avisos; o que os sites guardam continua comum |
+| **A, escolhida (Q557):** cada assunto só vê as abas e os downloads que abriu, e eles fecham quando o turno termina | mudança no serviço do navegador; páginas não ficam abertas entre avisos; o que os sites guardam continua comum |
 | B: um navegador por assunto | um login por assunto, e cerca de 350 MB por navegador aberto |
 | C: aceitar e avisar no cartão de ligar | o dado de um terceiro pode chegar ao assunto de outro |
 
-Enquanto a alternativa não for escolhida e entregue, o turno de assunto não recebe o navegador. É uma proposta da spec, à espera do usuário.
+A alternativa A é a fatia F5c. Até ela ser entregue, o turno de um assunto não recebe o navegador (Q558). O que os sites guardam e mostram a quem entrou continua comum aos assuntos do bot, também depois dela.
 
 ### Espera e junção
 
@@ -541,13 +545,15 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 | --- | --- |
 | canais | instalação, revisão ativa, segredo selado |
 | revisões | o documento, quem mudou, quando e por qual cartão; as 50 últimas |
-| assuntos | HMAC da chave, estado, campos de `keep`, ordem, conversa, bot |
+| assuntos | HMAC da chave, estado, campos de `keep` e ordem cifrados; conversa e bot, a partir da F5 |
+| perdidos na pausa | HMAC do assunto, contagem e hora do primeiro |
 | lotes | campos em espera, cifrados, e a execução ligada a eles |
-| recebidos | HMAC do id, por sete dias |
+| recebidos | HMAC do tipo e do id, por sete dias |
+| liberados | destino e hora de cada aviso, por 24 horas, para os tetos |
 | registro | hora, tipo de efeito, motivo, nó, HMAC do assunto, destino, bytes |
 
-- **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado na primeira gravação e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
-- **Chave perdida ou danificada:** os canais pausam com o motivo, o servidor sobe, e a pessoa gera segredos novos. Os lotes em espera se perdem e são contados.
+- **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado com o banco e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
+- **Chave perdida ou danificada:** os canais pausam com o motivo, o servidor sobe, e nada é apagado: devolver o arquivo e reiniciar recupera tudo. Quando a pessoa gera o primeiro segredo novo, nasce outra chave, e o que a antiga protegia sai: segredos, assuntos, repetidos e lotes em espera, estes contados no registro. Uma chave válida de outra instalação conta como perdida.
 - **Dado pessoal:** os campos do aviso ficam cifrados do recebimento até a mensagem entrar na conversa, e aí o lote é apagado. `routines.json` guarda só a referência do lote. Depois disso, o texto existe só na conversa.
 - **Registro:** sem valores, por 90 dias; padrão, ajustável. Assuntos encerrados saem no mesmo prazo.
 - **Apagar:** apagar o canal remove o canal, os assuntos e o registro; as conversas ficam. Apagar o histórico remove também as conversas dos assuntos. Com a conversa saem as notas, os arquivos e as tabelas do assunto.
@@ -555,10 +561,10 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 ## Segurança
 
 - O valor de um evento só escolhe entre os destinos de `to`. Valor fora da lista não acorda ninguém e aparece no registro.
-- O segredo é por canal, trocável, guardado com hash e cópia selada, fora de log, documento, amostra e ferramenta.
+- O segredo é por canal, trocável, guardado só em cópia selada, fora de log, documento, amostra e ferramenta.
 - Os campos chegam ao bot no bloco de dados não confiáveis. A política de aprovação de ação de risco é da 2026-12-13-13; o canal só marca a proveniência.
 - Turnos do canal não usam a conexão pessoal de ninguém, como os de webhook hoje.
-- O turno de um assunto não lê mensagem, nota, arquivo nem tabela de outro, mesmo com o mesmo bot e os mesmos leitores. O navegador comum é [risco aberto](#isolamento-entre-assuntos).
+- O turno de um assunto não lê mensagem, nota, arquivo nem tabela de outro, mesmo com o mesmo bot e os mesmos leitores. O navegador só chega a esses turnos com a F5c, e o que os sites guardam [continua comum](#isolamento-entre-assuntos).
 - **Firewall:** `/hooks/*` passa pelo firewall de aplicação em bloqueio (`deploy/caddy/Caddyfile.template`). Um texto legítimo barrado ali não chega ao receptor nem ao registro do canal. Um teste com corpos legítimos sintéticos roda antes do piloto (F0). Se algum for barrado, o corpo em `/hooks/*` passa a só ser registrado pelo firewall, e o resto da requisição segue bloqueando (Q529).
 
 ## Sobreposições

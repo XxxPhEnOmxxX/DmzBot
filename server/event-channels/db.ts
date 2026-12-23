@@ -1,0 +1,85 @@
+import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+export const CHANNELS_DB_FILE = "event-channels.db";
+const SCHEMA_VERSION = 1;
+
+/** `ref` and `subject` are keyed references (seal.ts), and every blob is sealed. */
+const SCHEMA = `
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+CREATE TABLE channels (
+  id TEXT PRIMARY KEY, author TEXT NOT NULL, state TEXT NOT NULL, paused_reason TEXT, connected INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL, secret BLOB, token BLOB, created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE revisions (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, number INTEGER NOT NULL, flow TEXT NOT NULL, slots TEXT NOT NULL,
+  log INTEGER NOT NULL, by TEXT NOT NULL, card TEXT, at INTEGER NOT NULL, PRIMARY KEY (channel, number)
+) STRICT;
+CREATE TABLE subjects (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, status TEXT NOT NULL, sealed BLOB NOT NULL,
+  idle_ms INTEGER, last_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
+) STRICT;
+CREATE INDEX subjects_last ON subjects(status, last_at);
+CREATE TABLE missed (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT NOT NULL, count INTEGER NOT NULL, first_at INTEGER NOT NULL,
+  PRIMARY KEY (channel, subject)
+) STRICT;
+CREATE TABLE batches (
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT, node TEXT NOT NULL, slot TEXT NOT NULL,
+  status TEXT NOT NULL, due_at INTEGER NOT NULL, first_at INTEGER NOT NULL, omitted INTEGER NOT NULL DEFAULT 0, run TEXT
+) STRICT;
+CREATE INDEX batches_due ON batches(status, due_at);
+CREATE INDEX batches_subject ON batches(channel, subject);
+CREATE TABLE batch_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, batch TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE, chars INTEGER NOT NULL, sealed BLOB NOT NULL
+) STRICT;
+CREATE INDEX batch_events_batch ON batch_events(batch);
+CREATE TABLE receipts (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
+) STRICT;
+CREATE INDEX receipts_at ON receipts(at);
+CREATE TABLE releases (channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, slot TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE INDEX releases_at ON releases(channel, at);
+CREATE TABLE trail (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, at INTEGER NOT NULL, effect TEXT NOT NULL,
+  why TEXT, node TEXT, slot TEXT, subject TEXT, bytes INTEGER NOT NULL, count INTEGER NOT NULL
+) STRICT;
+CREATE INDEX trail_channel ON trail(channel, id);
+CREATE INDEX trail_at ON trail(at);
+`;
+
+const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+
+/** Security: what is deleted is overwritten (secure_delete), and `erased` empties the journal that may still hold it. */
+export function openChannelsDb(dataDir: string) {
+  const file = join(dataDir, CHANNELS_DB_FILE);
+  mkdirSync(dataDir, { recursive: true });
+  closeSync(openSync(file, "a", 0o600));
+  chmodSync(file, 0o600);
+  const db = new DatabaseSync(file);
+  const transaction = <T>(work: () => T): T => {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = work();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  };
+  try {
+    db.exec("PRAGMA busy_timeout = 5000");
+    if (versionOf(db) > SCHEMA_VERSION) throw new Error(`${CHANNELS_DB_FILE} was written by a newer version of DmzBot (schema ${versionOf(db)}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
+    // FULL, since a system that got its 202 never sends the event again.
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
+    transaction(() => { if (versionOf(db) === 0) db.exec(`${SCHEMA} PRAGMA user_version = ${SCHEMA_VERSION};`); });
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return { db, transaction, erased: () => { db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get(); } };
+}
+
+export type ChannelsDb = ReturnType<typeof openChannelsDb>;

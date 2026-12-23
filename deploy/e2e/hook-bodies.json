@@ -1,0 +1,110 @@
+[
+  {
+    "category": "short text",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"Olá, bom dia! Meu pedido já saiu?\"}"
+  },
+  {
+    "category": "punctuation and quotes",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"Não recebi o pedido nº 1.234/2026 (de novo...); o atendente disse: \\\"chega amanhã\\\". É isso mesmo? Pago R$ 59,90 + frete, ou 10% de desconto & frete grátis?! Ass.: D'Ávila - setor #3\"}"
+  },
+  {
+    "category": "emoji",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"Adorei!!! 😍🎉 Chegou antes do prazo 🚚💨 Nota 10 👏🏽 ❤️\"}"
+  },
+  {
+    "category": "line breaks and a list",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"Preciso trocar:\\n- 2 camisetas (M -> G)\\n- 1 boné\\n\\n--\\nMaria Exemplo\\nCompras\"}"
+  },
+  {
+    "category": "website address",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"O link não abre: https://loja.example.com/produtos/cafeteira?cor=preta&tamanho=2l&ref=email#avaliacoes. Podem ver?\"}"
+  },
+  {
+    "category": "e-mail address and phone",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"Meu e-mail é cliente@example.com e o telefone é (11) 90000-0000. Podem ligar depois das 18h?\"}"
+  },
+  {
+    "category": "code snippet, database query",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"O relatório parou de abrir. A consulta é esta:\\nSELECT nome, total FROM pedidos WHERE status = 'aberto' AND total > 100 ORDER BY total DESC;\"}"
+  },
+  {
+    "category": "code snippet, web page",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"Como centralizo este botão no site?\\n<div class=\\\"topo\\\"><a href=\\\"/contato\\\" onclick=\\\"abrir()\\\">Fale conosco</a></div>\\n<script>function abrir() { alert('oi'); }</script>\"}"
+  },
+  {
+    "category": "code snippet, terminal command",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"Segui o manual e deu erro neste passo:\\ncd /var/www/loja && npm install && cat package.json | grep version\"}"
+  },
+  {
+    "category": "error log",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"O sistema mostrou: Error: ENOENT: no such file or directory, open '/etc/loja/config.json' at Object.openSync (node:fs:601:3)\"}"
+  },
+  {
+    "category": "nested JSON",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"order.updated\",\"order\":{\"id\":1234,\"customer\":{\"name\":\"João Exemplo\",\"address\":{\"street\":\"Rua das Flores, 10\",\"city\":\"São Paulo\"}},\"items\":[{\"sku\":\"CAF-01\",\"qty\":2,\"price\":59.9,\"notes\":null},{\"sku\":\"BON-07\",\"qty\":1,\"price\":29,\"notes\":\"embrulhar p/ presente\"}],\"tags\":[\"vip\",\"1ª compra\"]},\"meta\":{\"attempt\":1,\"test\":false}}"
+  },
+  {
+    "category": "JSON inside a JSON text",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"log\",\"payload\":\"{\\\"usuario\\\":\\\"joão\\\",\\\"acao\\\":\\\"login\\\",\\\"detalhes\\\":{\\\"ip\\\":\\\"192.0.2.10\\\",\\\"ok\\\":true}}\"}"
+  },
+  {
+    "category": "long text",
+    "sender": "secret",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção. Bom dia! Comprei uma cafeteira na semana passada e, quando abri a caixa, a jarra estava trincada. Já tentei falar pelo chat, mas a conversa caiu duas vezes; por isso escrevo aqui. Podem trocar a peça ou preciso devolver tudo? Se for devolução, quem paga o frete? Obrigado pela atenção.\"}"
+  },
+  {
+    "category": "form",
+    "sender": "secret",
+    "type": "application/x-www-form-urlencoded",
+    "body": "nome=Jos%C3%A9+da+Concei%C3%A7%C3%A3o&assunto=D%C3%BAvida+sobre+a+garantia&mensagem=Ol%C3%A1%21+A+garantia+%C3%A9+de+1+ano%3F+Comprei+em+10%2F12%2F2026."
+  },
+  {
+    "category": "form with a website address and a code snippet",
+    "sender": "secret",
+    "type": "application/x-www-form-urlencoded",
+    "body": "nome=Ana+Exemplo&site=https%3A%2F%2Fwww.example.org%2Fblog%3Fp%3D42&mensagem=Meu+c%C3%B3digo+%C3%A9%3A+if+%28total+%3E+100+%26%26+cupom+%21%3D+null%29+%7B+aplicar%28cupom%29%3B+%7D"
+  },
+  {
+    "category": "plain text",
+    "sender": "secret",
+    "type": "text/plain",
+    "body": "Alarme: temperatura da câmara fria em 9,5 °C (limite: 8 °C) às 14:32."
+  },
+  {
+    "category": "secret in the address",
+    "sender": "address",
+    "type": "application/json",
+    "body": "{\"event\":\"message.created\",\"conversation\":\"conv-0001\",\"from\":\"Cliente Exemplo\",\"text\":\"Consegue me mandar a 2ª via do boleto?\"}"
+  },
+  {
+    "category": "signature in the header",
+    "sender": "signed",
+    "type": "application/json",
+    "body": "{\"action\":\"opened\",\"repository\":{\"full_name\":\"exemplo/loja\"},\"issue\":{\"number\":7,\"title\":\"Botão \\\"Comprar\\\" não funciona\",\"body\":\"Passos:\\n1. Abrir https://loja.example.com\\n2. Clicar em `Comprar`\\n\\nErro: `TypeError: cart.items is undefined`\"}}"
+  }
+]
