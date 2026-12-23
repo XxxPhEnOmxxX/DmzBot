@@ -111,8 +111,8 @@ return the stored message's `messageId` and `at`, or `queued: true` when the mes
 running there. When every bot of the channel is paused, `send_channel_message` still stores the message and returns
 `willReply: false` with the `reason`; `send_bot_message` to a paused bot is refused.
 
-`set_bot_model` without `task_id` changes only the bot's default model, which new tasks start on; existing tasks keep the
-model they have.
+`set_bot_model` without `task_id` changes only the bot's default model, which new tasks start on. Tasks already in use
+keep the model they have; one where nobody has asked anything yet follows the default.
 
 ## Safety and data scope
 

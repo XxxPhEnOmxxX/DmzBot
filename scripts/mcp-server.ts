@@ -309,7 +309,7 @@ export const TOOLS: McpToolDefinition[] = [
   },
   {
     name: "set_bot_model",
-    description: "Change an idle bot's default model, which new tasks start on, or only one idle task's model when task_id is provided. Existing tasks keep the model they have.",
+    description: "Change an idle bot's default model, which new tasks start on, or only one idle task's model when task_id is provided. Tasks already in use keep the model they have.",
     inputSchema: {
       type: "object",
       properties: {

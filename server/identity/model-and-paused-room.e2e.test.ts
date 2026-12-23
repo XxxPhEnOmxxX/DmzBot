@@ -37,11 +37,31 @@ const newThread = async (botId: string): Promise<string> => (await send("POST", 
 const read = async (botId: string): Promise<Json> => (await send("GET", "/api/bots?messages=0")).bots.find((bot: Json) => bot.id === botId);
 const modelOf = async (botId: string, threadId: string) => (await read(botId)).tasks.find((task: Json) => task.threadId === threadId).modelSelection.model;
 
+/** Someone wrote there, and the turn was stopped. */
+async function used(botId: string, threadId: string): Promise<void> {
+  const busy = async () => (await read(botId)).tasks.find((task: Json) => task.threadId === threadId).busy;
+  await send("POST", `/api/bots/${botId}/messages`, { text: "WORK", threadId });
+  await expect.poll(busy, { timeout: 30_000 }).toBe(true);
+  await call("interrupt_conversation", { target_type: "bot", target_id: botId, task_id: threadId });
+  await expect.poll(async () => (await read(botId)).busy, { timeout: 30_000 }).toBe(false);
+}
+
 describe("set_bot_model without a conversation", () => {
-  it("changes only the bot's default: every conversation there is keeps its model, and a new one starts on the default", async () => {
+  it("takes along a conversation nobody has asked anything in, greeted or empty", async () => {
+    const bot = await newBot();
+    const empty = await newThread(bot.id);
+
+    await call("set_bot_model", { bot_id: bot.id, instance_id: "claude", model: AFTER });
+
+    expect(await modelOf(bot.id, bot.threadId)).toBe(AFTER);
+    expect(await modelOf(bot.id, empty)).toBe(AFTER);
+  });
+
+  it("changes only the bot's default: every conversation in use keeps its model, and a new one starts on the default", async () => {
     const bot = await newBot();
     const [picked, follower] = [await newThread(bot.id), await newThread(bot.id)];
     await send("PATCH", `/api/bots/${bot.id}/tasks/${picked}`, { modelSelection: selection(OWN) });
+    for (const threadId of [bot.threadId, follower]) await used(bot.id, threadId);
 
     const result = await call("set_bot_model", { bot_id: bot.id, instance_id: "claude", model: AFTER });
 
