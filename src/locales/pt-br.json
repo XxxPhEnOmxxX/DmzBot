@@ -453,6 +453,7 @@
   "eventChannels.board.problem.unknown-entry": "Este servidor não conhece {name}.",
   "eventChannels.board.problem.unknown-option": "{name} não é uma opção daqui.",
   "eventChannels.board.problem.secret": "Há uma senha ou chave aqui. Tire-a.",
+  "eventChannels.board.problem.kept-secret": "Aqui se repete um segredo guardado no canal. Tire-o.",
   "eventChannels.board.problem.duplicate-id": "Dois passos têm o mesmo id.",
   "eventChannels.board.problem.too-many-nodes": "O fluxo tem passos demais.",
   "eventChannels.board.problem.source-count": "Um fluxo tem uma origem só.",

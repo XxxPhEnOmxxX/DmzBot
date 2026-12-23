@@ -402,6 +402,7 @@
   "eventChannels.board.problem.unknown-entry": "This server doesn't know {name}.",
   "eventChannels.board.problem.unknown-option": "{name} is not an option here.",
   "eventChannels.board.problem.secret": "There is a password or key here. Take it out.",
+  "eventChannels.board.problem.kept-secret": "This repeats a secret the channel keeps. Take it out.",
   "eventChannels.board.problem.duplicate-id": "Two steps have the same id.",
   "eventChannels.board.problem.too-many-nodes": "The flow has too many steps.",
   "eventChannels.board.problem.source-count": "A flow has one source.",
