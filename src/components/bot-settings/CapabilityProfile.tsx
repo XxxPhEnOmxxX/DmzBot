@@ -102,7 +102,7 @@ export function CapabilityProfile({ bot, profiles, patch }: { bot: Bot; profiles
   return (
     <section data-capability-profile="" aria-labelledby={`${id}-title`} className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
+        <div className="min-w-44 flex-1">
           <h4 id={`${id}-title`} className="text-[13px] font-medium text-ink">{t("botAccess.profile.title")}</h4>
           <div className="text-[13px] text-ink-secondary">{unmeasured ? `${name(current)} · ${t("botAccess.profile.unmeasured")}` : t("botAccess.profile.hint")}</div>
         </div>
@@ -111,7 +111,7 @@ export function CapabilityProfile({ bot, profiles, patch }: { bot: Bot; profiles
           : (
             <Select className="w-52 max-w-full" size="sm" aria-labelledby={`${id}-title`} value={current?.id ?? ""} onChange={(event) => apply((event.target.value || null) as CapabilityProfileId | null)}>
               <option value="">{t("botAccess.profile.none")}</option>
-              {offered.map((one) => <option key={one.id} value={one.id}>{one.altered ? t("botAccess.profile.optionAltered", { name: name(one) }) : name(one)}</option>)}
+              {offered.map((one) => <option key={one.id} value={one.id}>{one.altered && one !== current ? t("botAccess.profile.optionAltered", { name: name(one) }) : name(one)}</option>)}
             </Select>
           )}
       </div>
@@ -157,11 +157,11 @@ function Adjust({ bot, profile, profiles }: { bot: Bot; profile: Profile; profil
         )}
       </div>
       {profiles.failed === "save" && <p role="alert" className="mt-2 text-[13px] text-danger">{t("botAccess.profile.saveError")}</p>}
-      <div className="mt-3 flex flex-col gap-2">
+      <div className="mt-3 flex flex-col gap-3">
         {TOOL_GROUPS.map((id) => (
           <div key={id} data-profile-capability={id} className="flex items-center justify-between gap-4 text-[13px] text-ink">
             {label(id)}
-            <Switch compact checked={!profile.off.includes(id)} aria-label={`${t("botAccess.profile.title")}: ${label(id)}`} onClick={() => toggle(id)} />
+            <Switch checked={!profile.off.includes(id)} aria-label={`${t("botAccess.profile.title")}: ${label(id)}`} onClick={() => toggle(id)} />
           </div>
         ))}
       </div>
