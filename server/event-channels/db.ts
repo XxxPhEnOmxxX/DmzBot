@@ -48,7 +48,7 @@ CREATE TABLE samples (
 ) STRICT;
 CREATE TABLE polls (
   channel TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE, every_ms INTEGER NOT NULL, asked_at INTEGER, wait_ms INTEGER NOT NULL DEFAULT 0,
-  failures INTEGER NOT NULL DEFAULT 0, basis TEXT, cursor BLOB, read_at INTEGER, summary TEXT, compared_at INTEGER
+  failures INTEGER NOT NULL DEFAULT 0, denied INTEGER NOT NULL DEFAULT 0, basis TEXT, cursor BLOB, read_at INTEGER, summary TEXT, compared_at INTEGER
 ) STRICT;
 CREATE TABLE polled (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, compared TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)

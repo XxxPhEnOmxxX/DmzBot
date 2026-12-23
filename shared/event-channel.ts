@@ -29,7 +29,7 @@ export interface FlowDocument {
   links: FlowLink[];
 }
 
-export const CHANNEL_LISTS = ["nodes", "operators", "sources", "auth", "verify", "body", "read", "kinds", "distribute", "calls"] as const;
+export const CHANNEL_LISTS = ["nodes", "operators", "sources", "auth", "verify", "body", "read", "kinds", "distribute", "calls", "pages"] as const;
 export type ChannelListName = (typeof CHANNEL_LISTS)[number];
 
 export const FLOW_PROBLEMS = [

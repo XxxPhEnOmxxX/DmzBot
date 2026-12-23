@@ -200,6 +200,16 @@ export interface KindEntry extends ChannelEntry {
   samples: { takes: readonly [raw: unknown, value: FlowScalar][]; refuses: readonly unknown[] };
 }
 
+/** One page of a poll's answer. */
+export interface AnswerPage { body: unknown; header: HeaderReader }
+
+export interface PagesEntry extends ChannelEntry {
+  /** What the first call sends as its page, when it names one. */
+  first?(options: Options): number;
+  /** Where the next page is, or what to ask for it with. Nothing there: this was the last one. */
+  next(page: AnswerPage, options: Options, reading: { items: string; count: number }): { url: unknown } | { page: unknown };
+}
+
 export interface ChannelLists {
   nodes: readonly NodeEntry[];
   operators: readonly OperatorEntry[];
@@ -211,4 +221,5 @@ export interface ChannelLists {
   kinds: readonly KindEntry[];
   distribute: readonly ChannelEntry[];
   calls: readonly ChannelEntry[];
+  pages: readonly PagesEntry[];
 }
