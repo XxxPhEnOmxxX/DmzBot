@@ -1,0 +1,339 @@
+// The person's side of the entry channels: who sees and changes one, in what order a request is refused, and what
+// checking or testing a draft must never do.
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { ChannelLack } from "../../shared/event-channel-view.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { CHANNELS_DB_FILE } from "../event-channels/store.ts";
+import { json, readBody } from "../harness/http.ts";
+import { createEventChannelHost } from "../host/event-channel-host.ts";
+import { personKey } from "../person-key.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { routeRule } from "../testing/route-rule.ts";
+import { testSession } from "../testing/session.ts";
+import { dispatchRoutes } from "./table.ts";
+
+const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+const cleanup: (() => unknown)[] = [];
+afterEach(async () => { vi.restoreAllMocks(); for (const undo of cleanup.splice(0).toReversed()) await undo(); });
+
+const person = (name: string, ...permissions: Permission[]): RequestAuth => testSession({ email: `${name}@acme.test`, permissions });
+const keyOf = (auth: RequestAuth): string => personKey((auth as Extract<RequestAuth, { kind: "session" }>).session);
+const boss = person("boss", "bots.manage", "webhooks.create"), maker = person("maker", "webhooks.create"), reader = person("reader", "webhooks.create"), stranger = person("stranger", "webhooks.create");
+const LEVELS: Record<string, Record<string, "view" | "chat" | "edit">> = {
+  [keyOf(boss)]: { a: "edit", b: "edit", c: "edit" }, [keyOf(maker)]: { a: "edit", b: "edit" }, [keyOf(reader)]: { a: "chat", b: "chat" }, [keyOf(stranger)]: {},
+};
+
+async function world({ wakes = false, slots = { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } } as Record<string, { bots: string[] }>, author = maker } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-channel-routes-"));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const bots: Record<string, { name: string }> = { a: { name: "Ana" }, b: { name: "Bia" }, c: { name: "Caio" } };
+  const host = createEventChannelHost({
+    dataDir: dir, wakes, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
+    visible: (auth) => { const levels = LEVELS[keyOf(auth)]!; return { bot: (id) => id in levels, level: (id) => levels[id] ?? "none" }; },
+    people: { permissionsOf: () => new Set<Permission>(["webhooks.create"]) }, level: (who, id) => LEVELS[who]?.[id] ?? "none",
+    bot: (id) => (bots[id] ? { ...bots[id], ready: true, owner: null, open: false } : null), team: () => null,
+  });
+  cleanup.push(() => host.close());
+  const { channels } = host, { id } = channels.create({ flow, slots, log: true, by: keyOf(author) });
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url!, "http://localhost"), auth = [boss, maker, reader, stranger].find((one) => keyOf(one) === req.headers["x-who"])!;
+    if (!await dispatchRoutes([host.routes], { req, res, url, path: url.pathname, method: req.method!, auth, json, readBody })) json(res, 418, {});
+  });
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  cleanup.push(() => new Promise((done) => server.close(done)));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/event-channels`;
+  const as = (who: RequestAuth) => async (method: string, path = "", body?: unknown) => {
+    const response = await fetch(base + path, { method, headers: { "x-who": keyOf(who), "content-type": "application/json" }, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
+    const text = await response.text();
+    return { status: response.status, body: JSON.parse(text) as any, text, cache: response.headers.get("cache-control") };
+  };
+  /** Everything the file holds, row by row. */
+  const rows = () => {
+    const db = new DatabaseSync(join(dir, CHANNELS_DB_FILE), { readOnly: true });
+    try {
+      const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map(({ name }) => name);
+      return Object.fromEntries(tables.map((name) => [name, db.prepare(`SELECT * FROM "${name}"`).all()]));
+    } finally { db.close(); }
+  };
+  return { dir, host, channels, id, as, rows };
+}
+
+const rename = (name: string) => ({ channel: { name } });
+const event = (id = 7, more: object = {}) => JSON.stringify({ event: "OrderChanged", eventId: "e1", sentAt: "2026-12-23T12:00:00Z", order: { id, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-23T12:00:00Z", ...more } });
+const SECRET_HEADER = "x-dmzbot-secret";
+
+describe("who sees and changes a channel", () => {
+  it("shows it to its author, to whoever sees all its bots, and to nobody else", async () => {
+    const { as, id } = await world({ author: maker });
+    const seen = async (who: RequestAuth) => ((await as(who)("GET")).body.channels as { id: string; canChange: boolean }[]).map(({ id: one, canChange }) => [one, canChange]);
+    expect(await Promise.all([boss, maker, reader, stranger].map(seen))).toEqual([[[id, true]], [[id, true]], [[id, false]], []]);
+  });
+
+  it("hides one with a bot the person does not see, but not from its author", async () => {
+    const { as, id } = await world({ slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["c"] } }, author: maker });
+    expect((await as(reader)("GET")).body.channels).toEqual([]);
+    expect((await as(maker)("GET", `/${id}`)).body.channel).toMatchObject({ id, canChange: false });
+  });
+
+  it("shows what came of its events only to whoever sees its bots, its author included", async () => {
+    const { as, id, channels, host } = await world({ slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["c"] } }, author: maker });
+    channels.newSecret(id, "secret");
+    channels.setState(id, "watching");
+    host.intake.take(id, { body: JSON.parse(event()), header: () => undefined, headers: [] });
+    expect((await as(maker)("GET", `/${id}`)).body.channel).toMatchObject({ canRead: false, last: null, day: null, missed: null });
+    expect((await as(maker)("GET", `/${id}/trail`)).status).toBe(403);
+    expect((await as(boss)("GET", `/${id}`)).body.channel).toMatchObject({ canRead: true, last: { effect: "would-wake" }, day: { wouldWake: 1 } });
+    expect((await as(boss)("GET", `/${id}/trail`)).body.lines).toHaveLength(1);
+  });
+
+  const calls = (id: string): [string, string, unknown?][] => [
+    ["GET", `/${id}`], ["GET", `/${id}/trail`], ["GET", `/${id}/address`], ["PUT", `/${id}`, { revision: 1, edits: [rename("x")] }], ["PUT", `/${id}`, "{not json"], ["PUT", `/${id}`, { nonsense: 1 }],
+    ["POST", `/${id}/check`, { revision: 1, edits: [rename("x")] }], ["POST", `/${id}/check`, { flow: {} }], ["POST", `/${id}/test`, { revision: 1, edits: [], requests: [{ body: event() }] }], ["POST", `/${id}/test`, {}],
+    ["POST", `/${id}/state`, { to: "paused", revision: 1 }], ["POST", `/${id}/state`, { to: "nowhere" }], ["POST", `/${id}/secret`, { revision: 1 }],
+    ["DELETE", `/${id}/samples`], ["DELETE", `/${id}?what=channel&revision=1&confirmed=true`], ["DELETE", `/${id}?what=nothing`],
+  ];
+  it("answers one the person does not see as one that does not exist, whatever the request says", async () => {
+    const { as, id, rows } = await world(), before = rows(), call = as(stranger);
+    const hidden = calls(id), gone = calls("ch_AAAAAAAAAAAAAAAA");
+    for (const [at, one] of hidden.entries()) {
+      const there = await call(...one), nowhere = await call(...gone[at]!);
+      expect({ ...there, what: one }).toEqual({ ...nowhere, what: one });
+      expect(there.status, one.join(" ")).toBe(404);
+    }
+    expect(rows()).toEqual(before);
+  });
+
+  it("refuses in one order: not seen, not theirs, another revision, and only then what is wrong", async () => {
+    const { as, id } = await world(), stale = { revision: 9, edits: [{ nonsense: 1 }], extra: 1 };
+    for (const [method, path] of [["PUT", `/${id}`], ["POST", `/${id}/check`], ["POST", `/${id}/test`]] as const) {
+      expect((await as(stranger)(method, path, stale)).status).toBe(404);
+      expect((await as(reader)(method, path, stale)).status).toBe(403);
+      expect(await as(maker)(method, path, stale)).toMatchObject({ status: 409, body: { revision: 1 } });
+      expect((await as(maker)(method, path, { ...stale, revision: 1 })).status).toBe(400);
+    }
+    for (const [method, path, body] of [["POST", `/${id}/state`, { to: "nowhere", revision: 9 }], ["POST", `/${id}/secret`, { revision: 9, extra: 1 }], ["DELETE", `/${id}?what=nothing&revision=9`]] as const) {
+      expect((await as(reader)(method, path, body)).status).toBe(403);
+      expect(await as(maker)(method, path, body)).toMatchObject({ status: 409, body: { revision: 1 } });
+    }
+  });
+
+  it("refuses a draft that names a bot the person may not edit, the same as one that does not exist", async () => {
+    const { as, id } = await world(), into = (bot: string) => ({ slot: "north-team", to: { bots: [bot] } });
+    for (const path of [`/${id}`, `/${id}/check`, `/${id}/test`, "", "/check", "/test"]) {
+      const method = path === `/${id}` ? "PUT" : "POST", more = { ...(path.startsWith(`/${id}`) ? { revision: 1 } : {}), ...(path.endsWith("test") ? { requests: [{ body: "{}" }] } : {}) };
+      const [hidden, gone] = [await as(maker)(method, path, { ...more, edits: [into("c")] }), await as(maker)(method, path, { ...more, edits: [into("ghost")] })];
+      expect(hidden, path).toEqual(gone);
+      expect(hidden.status, path).toBe(403);
+      expect((await as(maker)(method, path, { ...more, edits: [{ slot: "north-team", to: { team: "sales" } }] })).status, path).toBe(403);
+    }
+  });
+
+  it("asks the server's own table for what opens each route", () => {
+    expect([routeRule("GET", "/api/event-channels"), routeRule("GET", "/api/event-channels/ch_1"), routeRule("GET", "/api/event-channels/ch_1/trail"), routeRule("GET", "/api/event-channels/catalog")]).toEqual(["base", "base", "base", "base"]);
+    for (const [method, path] of [["GET", "/ch_1/address"], ["POST", ""], ["POST", "/check"], ["POST", "/test"], ["PUT", "/ch_1"], ["DELETE", "/ch_1"], ["DELETE", "/ch_1/samples"], ["POST", "/ch_1/check"], ["POST", "/ch_1/test"], ["POST", "/ch_1/state"], ["POST", "/ch_1/secret"]] as const) {
+      expect(routeRule(method, `/api/event-channels${path}`), `${method} ${path}`).toBe("webhooks.create");
+    }
+  });
+});
+
+describe("saving a change", () => {
+  it("makes a new channel from edits alone, in the name of who asked", async () => {
+    const { as, channels } = await world(), source = flow.nodes.find((node) => node.type === "source")!;
+    const edits = [rename("Orders"), ...flow.nodes.map((node) => ({ add: node })), ...flow.links.map((link) => ({ link })), { slot: "north-team", to: { bots: ["a"] } }, { slot: "south-team", to: { bots: ["b"] } }];
+    const made = await as(maker)("POST", "", { edits });
+    expect(made).toMatchObject({ status: 201, body: { channel: { name: "Orders", state: "draft", revision: 1, collecting: false, canChange: true, source: { mode: "webhook" } } } });
+    expect(channels.get(made.body.channel.id)).toMatchObject({ author: keyOf(maker), connected: false });
+    expect(channels.get(made.body.channel.id)!.flow.nodes[0]).toEqual(source);
+  });
+
+  it("writes the change on the revision it was made from, and says what is wrong with one that cannot be", async () => {
+    const { as, id, channels } = await world();
+    expect(await as(maker)("PUT", `/${id}`, { revision: 1, edits: [rename("Renamed")] })).toMatchObject({ status: 200, body: { channel: { name: "Renamed", revision: 2 } } });
+    expect(await as(maker)("PUT", `/${id}`, { revision: 1, edits: [rename("Late")] })).toMatchObject({ status: 409, body: { revision: 2 } });
+    const wrong = await as(maker)("PUT", `/${id}`, { revision: 2, edits: [{ remove: "nothing" }] });
+    expect(wrong).toMatchObject({ status: 400, body: { problems: [{ node: "nothing" }] } });
+    expect(channels.get(id)).toMatchObject({ revision: 2, flow: { name: "Renamed" } });
+  });
+
+  it("takes nothing but edits: a flow, or slots, a page hands over whole is refused", async () => {
+    const { as, id, rows } = await world(), before = rows();
+    for (const forged of [{ flow }, { after: { flow, slots: {}, log: true } }, { slots: {} }, { by: keyOf(boss) }, { log: false }]) {
+      expect((await as(maker)("PUT", `/${id}`, { revision: 1, edits: [rename("x")], ...forged })).status).toBe(400);
+      expect((await as(maker)("POST", "", { edits: [rename("x")], ...forged })).status).toBe(400);
+      expect((await as(maker)("POST", `/${id}/check`, { revision: 1, edits: [rename("x")], ...forged })).status).toBe(400);
+      expect((await as(maker)("POST", "/test", { edits: [rename("x")], requests: [{ body: "{}" }], ...forged })).status).toBe(400);
+    }
+    expect((await as(maker)("PUT", `/${id}`, { revision: 1, edits: [{ ...rename("x"), flow }] })).status).toBe(400);
+    expect(rows()).toEqual(before);
+  });
+
+  it("asks for a yes on a connected channel, with the card's own phrases, and saves nothing until it comes", async () => {
+    const { as, id, channels } = await world(), change = { revision: 1, edits: [{ slot: "north-team", to: { bots: ["b"] } }] };
+    channels.newSecret(id, "secret");
+    channels.setState(id, "watching");
+    const asked = await as(maker)("PUT", `/${id}`, change);
+    expect(asked).toMatchObject({ status: 409, body: { confirm: { title: { key: "eventChannel.card.title.change" }, asks: [{ key: "eventChannel.card.case.destination.slot", values: { before: "Ana", after: "Bia" } }] } } });
+    expect(channels.get(id)!.revision).toBe(1);
+    expect(await as(maker)("PUT", `/${id}`, { ...change, confirmed: true })).toMatchObject({ status: 200, body: { channel: { revision: 2 } } });
+  });
+});
+
+describe("checking and testing a draft", () => {
+  it("says what is wrong, or what a yes would be needed for", async () => {
+    const { as, id, channels } = await world();
+    channels.newSecret(id, "secret");
+    channels.setState(id, "watching");
+    expect(await as(maker)("POST", `/${id}/check`, { revision: 1, edits: [rename("Fine")] })).toMatchObject({ status: 200, body: { problems: [], confirm: null } });
+    expect((await as(maker)("POST", `/${id}/check`, { revision: 1, edits: [{ slot: "north-team", to: { bots: ["b"] } }] })).body).toMatchObject({ problems: [], confirm: { asks: [{ values: { after: "Bia" } }] } });
+    expect((await as(maker)("POST", `/${id}/check`, { revision: 1, edits: [{ remove: "nothing" }] })).body).toMatchObject({ problems: [{ node: "nothing" }], confirm: null });
+    expect(await as(maker)("POST", "/check", { edits: [] })).toMatchObject({ status: 200, body: { problems: expect.arrayContaining([expect.objectContaining({ code: "shape" })]), confirm: null } });
+  });
+
+  it("runs events through the draft, or the channel as it is, and answers to nobody's cache", async () => {
+    const { as, id } = await world(), requests = [{ body: event() }, { body: event(8, { region: "south" }), headers: { "x-any": "1" } }];
+    const tested = await as(maker)("POST", `/${id}/test`, { revision: 1, edits: [], requests });
+    expect(tested).toMatchObject({ status: 200, cache: "no-store", body: { problems: [], tested: [{ read: true, events: [{ effect: { is: "wake", slot: "north-team" } }] }, { read: true, events: [{ effect: { slot: "south-team" } }] }] } });
+    expect((await as(maker)("POST", `/${id}/test`, { revision: 1, edits: [{ remove: "nothing" }], requests })).body).toMatchObject({ problems: [{}], tested: null });
+    expect((await as(maker)("POST", "/test", { edits: [], requests })).body).toMatchObject({ problems: expect.arrayContaining([expect.objectContaining({ code: "shape" })]), tested: null });
+    for (const many of [0, 21]) expect((await as(maker)("POST", `/${id}/test`, { revision: 1, edits: [], requests: Array.from({ length: many }, () => ({ body: "{}" })) })).status).toBe(400);
+  });
+
+  it("changes nothing, calls nobody and wakes nobody, in a channel that is called and in one that asks", async () => {
+    const { as, id, channels, rows } = await world({ wakes: true }), fetched = vi.fn();
+    const asks = structuredClone(flow), at = asks.nodes.findIndex((node) => node.type === "source");
+    asks.nodes[at] = { ...asks.nodes[at]!, ...(JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument).nodes.find((node) => node.type === "source")!, id: asks.nodes[at]!.id };
+    channels.newSecret(id, "secret");
+    channels.setState(id, "on");
+    const before = rows(), real = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string, init: RequestInit) => { if (!String(input).includes("/api/event-channels")) fetched(input); return real(input, init); });
+    cleanup.push(() => vi.unstubAllGlobals());
+    for (let round = 0; round < 3; round++) {
+      expect((await as(maker)("POST", `/${id}/check`, { revision: 1, edits: [rename("x")] })).status).toBe(200);
+      expect((await as(maker)("POST", `/${id}/test`, { revision: 1, edits: [], requests: [{ body: event() }] })).body.tested).toMatchObject([{ events: [{ effect: { is: "wake" } }] }]);
+      expect((await as(maker)("POST", "/test", { edits: [{ add: asks.nodes[at] }], requests: [{ body: event() }] })).status).toBe(200);
+    }
+    expect(rows()).toEqual(before);
+    expect([fetched.mock.calls.length, channels.due(), channels.nextDue(), channels.trail(id)]).toEqual([0, { ready: [], held: [] }, null, []]);
+  });
+});
+
+describe("running a channel", () => {
+  it("gives a draft its address after a yes, and from then on without one", async () => {
+    const { as, id, channels } = await world();
+    expect(await as(maker)("GET", `/${id}/address`)).toMatchObject({ status: 404 });
+    expect(await as(maker)("POST", `/${id}/secret`, { revision: 1 })).toMatchObject({ status: 409, body: { confirm: { title: { key: "eventChannel.card.title.collect" } } } });
+    expect(channels.secret(id, "secret")).toBeNull();
+    const made = await as(maker)("POST", `/${id}/secret`, { revision: 1, confirmed: true }), secret = channels.secret(id, "secret");
+    expect(made).toMatchObject({ status: 200, cache: "no-store", body: { url: `https://bots.example.com/hooks/${id}`, header: SECRET_HEADER, secret } });
+    expect(await as(maker)("GET", `/${id}/address`)).toEqual({ ...made, status: 200 });
+    expect((await as(maker)("GET", `/${id}`)).body.channel).toMatchObject({ collecting: true, state: "draft" });
+    const again = await as(maker)("POST", `/${id}/secret`, { revision: 1 });
+    expect(again.status).toBe(200);
+    expect(again.body.secret).not.toBe(secret);
+  });
+
+  it("shows no secret in any other answer", async () => {
+    const { as, id, channels } = await world(), secret = channels.newSecret(id, "secret");
+    for (const [method, path, body] of [["GET", ""], ["GET", `/${id}`], ["GET", `/${id}/trail`], ["POST", `/${id}/state`, { to: "watching", revision: 1, confirmed: true }], ["PUT", `/${id}`, { revision: 1, edits: [rename("x")], confirmed: true }]] as const) {
+      const answer = await as(maker)(method, path, body);
+      expect(answer.status).toBe(200);
+      expect(answer.text).not.toContain(secret);
+    }
+  });
+
+  it("only watches while this server wakes nobody, and says so when asked to turn it on", async () => {
+    const { as, id, channels } = await world(), to = (state: string, more: object = {}) => as(maker)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
+    expect(await to("watching", { confirmed: true })).toMatchObject({ status: 409, body: { lacks: [{ code: "no-secret" }] } });
+    channels.newSecret(id, "secret");
+    expect((await to("on", { confirmed: true })).body).toEqual({ lacks: [{ code: "waking-off" }] satisfies ChannelLack[] });
+    expect(channels.get(id)!.state).toBe("draft");
+    expect(await to("watching")).toMatchObject({ status: 409, body: { confirm: { title: { key: "eventChannel.card.title.watch" } } } });
+    expect(await to("watching", { confirmed: true })).toMatchObject({ status: 200, body: { channel: { state: "watching" } } });
+    expect(await to("paused")).toMatchObject({ status: 200, body: { channel: { state: "paused", pausedReason: null, wasOn: false } } });
+    expect(await to("watching")).toMatchObject({ status: 200, body: { channel: { state: "watching" } } });
+  });
+
+  it("turns on, where bots are woken, in the name of who said yes; and goes back to on without another", async () => {
+    const { as, id, channels } = await world({ wakes: true }), to = (state: string, more: object = {}) => as(boss)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
+    channels.newSecret(id, "secret");
+    expect(await to("on")).toMatchObject({ status: 409, body: { confirm: { title: { key: "eventChannel.card.title.on" }, says: expect.arrayContaining([expect.objectContaining({ values: expect.objectContaining({ who: "Ana" }) })]) } } });
+    expect(await to("on", { confirmed: true })).toMatchObject({ status: 200, body: { channel: { state: "on", wasOn: true } } });
+    expect(channels.get(id)!.author).toBe(keyOf(boss));
+    await to("paused");
+    expect(await to("on")).toMatchObject({ status: 200, body: { channel: { state: "on" } } });
+  });
+
+  it("keeps answering in the name of whoever turned it on when another person pauses it or only watches", async () => {
+    const { as, id, channels } = await world({ wakes: true }), to = (who: RequestAuth, state: string) => as(who)("POST", `/${id}/state`, { to: state, revision: 1, confirmed: true });
+    channels.newSecret(id, "secret");
+    const after: string[] = [];
+    for (const [who, state] of [[boss, "watching"], [boss, "paused"], [boss, "on"], [maker, "paused"], [maker, "watching"], [maker, "on"]] as const) {
+      expect((await to(who, state)).status).toBe(200);
+      after.push(channels.get(id)!.author);
+    }
+    expect(after).toEqual([maker, maker, boss, boss, boss, maker].map(keyOf));
+  });
+
+  it("does not pause what was never turned on", async () => {
+    const { as, id, channels } = await world();
+    expect((await as(maker)("POST", `/${id}/state`, { to: "paused", revision: 1 })).status).toBe(400);
+    expect(channels.get(id)!.state).toBe("draft");
+  });
+
+  it("deletes the history or the channel, after a yes", async () => {
+    const { as, id, channels, host } = await world();
+    channels.newSecret(id, "secret");
+    channels.setState(id, "watching");
+    host.intake.take(id, { body: JSON.parse(event()), header: () => undefined, headers: [] });
+    expect(await as(maker)("GET", `/${id}/trail`)).toMatchObject({ body: { lines: [{ effect: "would-wake", why: null, count: 1 }], more: false } });
+    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1`)).body).toMatchObject({ confirm: { title: { key: "eventChannel.card.title.delete.history" } } });
+    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1&confirmed=true`)).status).toBe(200);
+    expect((await as(maker)("GET", `/${id}/trail`)).body).toEqual({ lines: [], more: false });
+    expect((await as(maker)("DELETE", `/${id}?what=channel&revision=1&confirmed=true&extra=1`)).status).toBe(400);
+    expect((await as(maker)("DELETE", `/${id}?what=channel&revision=1&confirmed=true`)).status).toBe(200);
+    expect(channels.get(id)).toBeNull();
+  });
+
+  it("forgets a sample, and tells its size and age while there is one", async () => {
+    const { as, id, channels, host } = await world();
+    channels.newSecret(id, "secret");
+    host.intake.take(id, { body: JSON.parse(event()), header: () => undefined, headers: [] });
+    const { sample } = (await as(maker)("GET", `/${id}`)).body.channel;
+    expect(sample).toEqual({ events: 1, since: expect.any(Number) });
+    expect((await as(maker)("DELETE", `/${id}/samples`)).status).toBe(200);
+    expect((await as(maker)("GET", `/${id}`)).body.channel.sample).toBeNull();
+  });
+
+  it("gives the log fifty lines at a time, newest first, without subject, node or slot", async () => {
+    const { as, id, channels, host } = await world();
+    channels.newSecret(id, "secret");
+    channels.setState(id, "watching");
+    for (let at = 0; at < 60; at++) host.intake.take(id, { body: { ...JSON.parse(event(at)), eventId: `e${at}` }, header: () => undefined, headers: [] });
+    const page = (await as(maker)("GET", `/${id}/trail`)).body, rest = (await as(maker)("GET", `/${id}/trail?before=${page.lines.at(-1).id}`)).body;
+    expect([page.lines.length, page.more, rest.lines.length, rest.more]).toEqual([50, true, 10, false]);
+    expect(new Set([...page.lines, ...rest.lines].map(({ id: line }: { id: number }) => line)).size).toBe(60);
+    expect(Object.keys(page.lines[0]).sort()).toEqual(["at", "count", "effect", "id", "why"]);
+    expect((await as(maker)("GET", `/${id}/trail?before=x`)).status).toBe(400);
+    expect((await as(maker)("GET", `/${id}`)).body.channel).toMatchObject({ day: { wouldWake: 60, woke: 0, held: 0, heldWhy: null }, last: { effect: "would-wake" } });
+  });
+
+  it("keeps every value out of the server's log when something fails", async () => {
+    const { as, id, channels } = await world(), secret = channels.newSecret(id, "secret"), logged: string[] = [];
+    for (const name of ["log", "warn", "error"] as const) vi.spyOn(console, name).mockImplementation((...parts) => { logged.push(parts.map((part) => (part instanceof Error ? `${part.message} ${part.stack}` : String(part))).join(" ")); });
+    vi.spyOn(channels, "secret").mockImplementation(() => { throw new Error(`could not open ${secret} for sardine`); });
+    vi.spyOn(channels, "revise").mockImplementation(() => { throw new Error("could not write sardine"); });
+    const answers = [await as(maker)("GET", `/${id}/address`), await as(maker)("PUT", `/${id}`, { revision: 1, edits: [rename("sardine")] })];
+    expect(answers.map(({ status }) => status)).toEqual([500, 500]);
+    expect(logged).toHaveLength(2);
+    expect(`${logged.join("\n")}${answers.map(({ text }) => text).join("")}`).not.toMatch(new RegExp(`${secret}|sardine`));
+    expect(logged[0]).toContain(id);
+  });
+});

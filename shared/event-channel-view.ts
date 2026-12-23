@@ -1,0 +1,80 @@
+// What the server tells a person's screen about its entry channels. No value of an event and no secret, except in
+// ChannelAddress, which only a person's own request gets, and in a test, which answers the person who sent the events.
+import type { FlowDocument, FlowProblem } from "./event-channel.ts";
+import type { SlotFilling } from "./event-channel-edits.ts";
+
+export type ChannelViewState = "draft" | "on" | "watching" | "paused";
+export type ChannelPause = "no-author" | "author-inactive" | "author-lacks-permission" | "author-lacks-access" | "key-lost" | "poll-failing";
+export type ChannelEffect = "wake" | "would-wake" | "state" | "ignored" | "unexpected" | "held" | "sent" | "lost" | "poll-failed" | "paused";
+
+export interface ChannelView {
+  id: string;
+  name: string;
+  revision: number;
+  state: ChannelViewState;
+  /** null when a person paused it. */
+  pausedReason: ChannelPause | null;
+  /** Before the pause it was on, not only watching: it may go back to on without a new approval. */
+  wasOn: boolean;
+  /** Never turned on, with an address that keeps only the shape of what arrives. */
+  collecting: boolean;
+  canChange: boolean;
+  /** Whether the person reads what came of its events. False: `last`, `day` and `missed` are null for that alone. */
+  canRead: boolean;
+  log: boolean;
+  source: { mode: string; everyMinutes?: number; askedAt?: number | null };
+  slots: { slot: string; bots?: string[]; team?: string; name?: string }[];
+  last: { at: number; effect: ChannelEffect; why: string | null } | null;
+  /** The last 24 hours; null while the channel keeps no record. */
+  day: { woke: number; wouldWake: number; ignored: number; held: number; heldWhy: "per-minute" | "per-day" | "per-subject" | null } | null;
+  /** Since the server started. */
+  refused: { count: number; lastAt: number } | null;
+  sample: { since: number; events: number } | null;
+  missed: { subjects: number; events: number; since: number } | null;
+  /** What a bot asked for and nobody answered. */
+  requests: { id: string; at: number; bot: string; thread: string }[];
+}
+
+export interface ChannelText { key: string; values?: Record<string, string | number>; labels?: Record<string, string> }
+export interface ChannelConfirmation { title: ChannelText; says: ChannelText[]; asks: ChannelText[] }
+export type ReadinessCode =
+  | "polls" | "no-secret" | "author-inactive" | "author-lacks-permission"
+  /** A slot with several bots or a team waits for groups (F5b). */
+  | "slot-empty" | "slot-group" | "bot-off" | "bot-personal" | "author-lacks-access"
+  | "need-missing" | "need-asks" | "author-lacks-trust"
+  /** This server does not wake bots from a channel yet. */
+  | "waking-off";
+export interface ChannelLack { code: ReadinessCode; slot?: string; bot?: string; need?: string }
+
+export interface ChannelTrailLine { id: number; at: number; effect: ChannelEffect; why: string | null; count: number }
+
+export type ChannelTarget = "on" | "watching" | "paused";
+/** Why a change did not happen: it needs a yes, something is missing, or the channel is at another revision. */
+export type ChannelConflict = { confirm: ChannelConfirmation } | { lacks: ChannelLack[] } | { revision: number };
+
+/** `url` carries the secret itself when the system can send no header. */
+export interface ChannelAddress { url: string; header?: string; secret?: string }
+
+export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean } }
+export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean }
+export interface ChannelTrailPage { lines: ChannelTrailLine[]; more: boolean }
+
+/** A change tried and not saved. `confirm` only without problems. */
+export interface ChannelDraftCheck { problems: FlowProblem[]; confirm: ChannelConfirmation | null }
+
+export type ChannelTestedReading = { is: "value"; value: string | number | boolean } | { is: "null" | "missing" | "mismatch" | "not-in-type" };
+export interface ChannelTestedEvent {
+  type: string | null;
+  fields: { name: string; path: string | null; reading: ChannelTestedReading }[];
+  steps: readonly { node: string; type: string; port?: string; checks?: readonly { port: string; field: string; is: string; held: boolean }[] }[];
+  effect:
+    | { is: "wake"; node: string; slot: string; waitMs: number; fields: readonly string[] }
+    | { is: "state"; node: string; set: "noted" | "silenced" | "open" | "closed" }
+    | { is: "ignored"; why: string; node?: string }
+    | { is: "unexpected"; what: string; node?: string };
+  subject: { key: string; before: "open" | "silenced" | "closed" | null; after: "open" | "silenced" | "closed"; fresh: boolean } | null;
+  notice: { slot: string; waitMs: number; fields: ({ name: string; value: string | number | boolean | null } | { name: string; omitted: "missing" | "unexpected-kind" | "looks-personal" })[]; bytes: number } | null;
+}
+export type ChannelTested = { read: true; events: ChannelTestedEvent[]; omitted: number } | { read: false };
+/** `tested` is null with problems. */
+export interface ChannelDraftTest { problems: FlowProblem[]; tested: ChannelTested[] | null }

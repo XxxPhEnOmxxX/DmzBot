@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { ChannelTrailPage, ChannelView } from "../../shared/event-channel-view.ts";
 import { batchRows, type BatchEvent, type MissedCount, type ReadyBatch } from "./batches.ts";
 import { type Channel, channelRows, type ChannelState, type NewRevision, refuse, type SecretKind } from "./channels.ts";
 import { conversationRows, type SubjectConversations } from "./conversations.ts";
@@ -78,8 +79,9 @@ export interface EventChannels {
   /** Refused with status 409 when `expected` is not the current revision. */
   revise(id: string, expected: number, revision: NewRevision): Channel;
   revisions(id: string): { number: number; by: string; at: number; card: string | null }[];
-  /** A pause keeps nobody's data waiting: what had not started is dropped and counted as missed. */
-  setState(id: string, state: "on" | "watching" | "paused", reason?: string): { channel: Channel; cancelled: string[] };
+  /** A pause keeps nobody's data waiting: what had not started is dropped and counted as missed. `by`: who answers for
+   * the channel from now on. */
+  setState(id: string, state: "on" | "watching" | "paused", reason?: string, by?: string): { channel: Channel; cancelled: string[] };
   /** A new secret in place of the old one. The first connects the channel. */
   newSecret(id: string, kind: SecretKind): string;
   secret(id: string, kind: SecretKind): string | null;
@@ -105,12 +107,17 @@ export interface EventChannels {
   /** What pauses kept from waking anyone and nobody was told of since, oldest first. */
   missed(id: string): Missed[];
   trail(id: string, limit?: number): TrailLine[];
+  trailPage(id: string, before: number | null, limit: number): ChannelTrailPage;
+  /** What the last 24 hours came to. */
+  day(id: string): NonNullable<ChannelView["day"]>;
   /** The conversations of the subjects. They end in the same write as their subject, their channel or its key. */
   readonly conversations: SubjectConversations;
   /** Keeps what an event of a channel not turned on yet looks like, for the first fifty. */
   collect(id: string, delivery: { body: unknown; header: HeaderReader; headers?: readonly string[] }): void;
   /** What `collect` kept, by the event types its flow names; null: any other. Never a value. */
   samples(id: string): { type: string | null; sample: Sample }[];
+  /** How many events `samples` is made of, and when the first came; null without any. */
+  sampled(id: string): { since: number; events: number } | null;
   forgetSamples(id: string): void;
   /** A secret the channel's calls send, sealed with the origin it is for: a call to any other never gets it. */
   setCallSecret(id: string, name: string, origin: string, value: string): void;
@@ -164,7 +171,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
   let unqueued = seal ? batches.unqueued() : [];
 
   const rows = {
-    samples: db.prepare("SELECT type, sample FROM samples WHERE channel = ? AND at > ? ORDER BY type"),
+    samples: db.prepare("SELECT type, sample, at FROM samples WHERE channel = ? AND at > ? ORDER BY type"),
     putSample: db.prepare("INSERT INTO samples (channel, type, sample, at) VALUES (?, ?, ?, ?) ON CONFLICT (channel, type) DO UPDATE SET sample = excluded.sample"),
     dropSamples: db.prepare("DELETE FROM samples WHERE channel = ?"),
     oldSamples: db.prepare("DELETE FROM samples WHERE at <= ?"),
@@ -248,7 +255,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       return channel;
     }),
     revisions: channels.revisions,
-    setState(id, state, reason) {
+    setState(id, state, reason, by) {
       const cancelled = transaction(() => {
         const asks = findEntry(channelLists, "sources", sourceOf(channels.need(id).flow).mode)?.asks === true;
         if (state !== "paused") {
@@ -256,6 +263,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
           if (asks) { channels.connect(id); polls.retry(id); }
         }
         channels.setState(id, state, state === "paused" ? reason ?? null : null);
+        if (by !== undefined) channels.setAuthor(id, by);
         if (state !== "paused") rows.dropSamples.run(id);
         if (state === "on" || !seal) return [];
         return quiet(id);
@@ -427,8 +435,14 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       rows.putSample.run(id, type ?? "", JSON.stringify(last ? joinSamples(last, fresh) : fresh), at);
     }),
     samples: samplesOf,
+    sampled(id) {
+      const kept = rows.samples.all(id, now() - SAMPLE_KEEP_MS) as { sample: string; at: number }[];
+      return kept.length ? { since: Math.min(...kept.map(({ at }) => at)), events: kept.reduce((sum, { sample }) => sum + (JSON.parse(sample) as Sample).events, 0) } : null;
+    },
     forgetSamples: (id) => { rows.dropSamples.run(id); },
     trail: (id, limit = 100) => trail.last(id, limit),
+    trailPage: trail.page,
+    day: (id) => trail.since(id, now() - 24 * HOUR),
     addRequest: (request) => transaction(() => { asked.add(request); }),
     request: (id) => asked.get(id, now()),
     requests: (id) => asked.of(id, now()),
