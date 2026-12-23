@@ -1,10 +1,10 @@
-import { CAPABILITIES, CAPABILITY_IDS, type CapabilityId } from "./capabilities.ts";
+import { CAPABILITY_IDS, type CapabilityId } from "./capabilities.ts";
 
 /** What a person can turn off for one bot (`Bot.toolsOff`), so its model is not sent those definitions on every request:
- * the capabilities but Memory, which has a switch of its own (`memoryEnabled`), and Claude's own tools, which nothing
- * leaves out yet. A trim, not a permission: a bot with a group on is held to the same rules as before. */
-export type ToolGroup = Exclude<CapabilityId, "memory" | "files" | "web" | "subagents">;
-export const TOOL_GROUPS: readonly ToolGroup[] = CAPABILITY_IDS.filter((id): id is ToolGroup => id !== "memory" && !CAPABILITIES[id].natives);
+ * the capabilities but Memory, which has a switch of its own (`memoryEnabled`). Claude's own tools (`natives`) are kept
+ * for a bot on another AI, and count again when it is back on Claude. A trim, not a permission: a bot with a group on is held to the same rules as before. */
+export type ToolGroup = Exclude<CapabilityId, "memory">;
+export const TOOL_GROUPS: readonly ToolGroup[] = CAPABILITY_IDS.filter((id): id is ToolGroup => id !== "memory");
 
 /** The agents server's environment variable that carries `toolsOff`: ids joined with commas. */
 export const TOOLS_OFF_ENV = "DMZ_TOOLS_OFF";
@@ -20,11 +20,8 @@ export function parseToolsOff(value: unknown): ToolGroup[] | null {
 }
 
 /** Why `parseToolsOff` refused `value`. */
-export function toolsOffRefusal(value: unknown): string {
-  const natives = CAPABILITY_IDS.filter((id) => CAPABILITIES[id].natives && Array.isArray(value) && value.includes(id));
-  return natives.length
-    ? `${natives.join(", ")} can't be turned off yet: Claude's own tools don't follow this list`
-    : `toolsOff must be a list of ${TOOL_GROUPS.join(", ")}`;
+export function toolsOffRefusal(): string {
+  return `toolsOff must be a list of ${TOOL_GROUPS.join(", ")}`;
 }
 
 /** The capabilities DMZ_TOOLS_OFF names; an unknown name is ignored, so an older proxy never fails a turn. */

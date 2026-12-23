@@ -9,8 +9,9 @@ describe("tool groups", () => {
     for (const bad of [["browser"], ["meetings"], "pages", null, [1], { pages: true }]) expect(parseToolsOff(bad)).toBeNull();
   });
 
-  it("refuses what a bot turns off with a switch of its own, and Claude's own tools until its driver takes them", () => {
-    for (const id of ["memory", "mcp:crm", "files", "web", "subagents"]) expect(parseToolsOff([id]), id).toBeNull();
+  it("takes Claude's own tools, and refuses what a bot turns off with a switch of its own", () => {
+    expect(parseToolsOff(["subagents", "files", "pages", "web"])).toEqual(["pages", "files", "web", "subagents"]);
+    for (const id of ["memory", "mcp:crm"]) expect(parseToolsOff([id]), id).toBeNull();
   });
 
   it("reads the proxy's variable, ignoring a name it does not know", () => {

@@ -854,6 +854,25 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(JSON.parse(readFileSync(inherited, "utf8")).argv).not.toContain("--disallowedTools");
   });
 
+  it("denies Claude's own tools a turn goes without, on a process of its own, and asks for no tool selection", async () => {
+    const dump = join(fx.scratch, "built-ins-off.json");
+    await fx.create(undefined, { FAKE_CLAUDE_DUMP: dump });
+    const launch = async (builtInsOff?: string[]) => {
+      const { turnId } = await fx.instance.adapter.sendTurn({ threadId: "t-built-ins-off", text: "hi", ...(builtInsOff ? { builtInsOff } : {}) });
+      await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      const { argv, pid, mcpConfig } = JSON.parse(readFileSync(dump, "utf8"));
+      return { denied: argv[argv.indexOf("--disallowedTools") + 1].split(","), argv, pid, mcp: JSON.stringify(mcpConfig ?? {}) };
+    };
+    const all = await launch(), none = await launch([]);
+    expect(none.pid, "nothing off is the same launch").toBe(all.pid);
+    const bare = await launch(["Read", "Glob"]);
+    expect(bare.denied).toEqual(["Read", "Glob", ...all.denied]);
+    expect(bare.denied).not.toContain("ToolSearch");
+    expect(bare.argv).not.toContain("--tools");
+    expect(bare.mcp).not.toContain("DMZ_GATE_TOOL_SCOPE");
+    expect(bare.pid).not.toBe(all.pid);
+  });
+
   it("denies the native skills this bot switched off, and only for that bot", async () => {
     const { setNativeSkillEnabled } = await import("../native-skill-choices.ts");
     setNativeSkillEnabled("bot-skills-off", "pdf", false);

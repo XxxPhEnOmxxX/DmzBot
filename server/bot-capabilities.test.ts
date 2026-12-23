@@ -46,9 +46,18 @@ describe("a bot's capabilities", () => {
     for (const bot of [{ xResearch: false }, { toolsOff: ["research"] }, { xResearch: false, toolsOff: ["research"] }]) expect(row("research", { tools, bot })?.on, JSON.stringify(bot)).toBe(false);
   });
 
-  it("has no line for Claude's own tools, which nothing turns off yet, nor for a group that is gone", () => {
-    const ids = rows({ bot: { toolsOff: ["files", "web", "subagents", "meetings", "pages"] } }).map(({ id }) => id);
-    expect(ids).toEqual(["memory", "pages", "automations"]);
+  it("has a line for Claude's own tools on Claude alone, even while off, and none for a group that is gone", () => {
+    const bot = { toolsOff: ["files", "meetings", "pages"] };
+    expect(rows({ bot }).map(({ id }) => id)).toEqual(["memory", "pages", "automations"]);
+    expect(rows({ bot, claude: true }).map(({ id, on }) => [id, on])).toEqual([["memory", true], ["pages", false], ["automations", true], ["files", false], ["web", true], ["subagents", true]]);
+  });
+
+  it("weighs Claude's own tools by what its request loses, and says when the advanced selection denies them", () => {
+    expect(row("files", { claude: true })!.tokens).toBeGreaterThan(1_500);
+    expect(row("subagents", { claude: true })!.tokens).toBeGreaterThan(1_200);
+    expect(row("web", { claude: true })!.tokens, "only two names until it needs them").toBeLessThan(20);
+    expect(row("web", { claude: true, scope: { deny: ["native:WebFetch"] } })).toMatchObject({ on: true, restricted: "part" });
+    expect(row("subagents", { claude: true, scope: { allow: ["native:Read"] } })).toMatchObject({ restricted: "whole" });
   });
 
   it("says when the advanced selection denies all of it or some, and leaves its own switch as it is", () => {

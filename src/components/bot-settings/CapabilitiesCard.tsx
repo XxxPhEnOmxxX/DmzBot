@@ -14,10 +14,12 @@ import { usageLine, useBotCapabilities } from "./bot-capabilities";
 import { CapabilityProfile, useCapabilityProfiles, type ProfilePatch } from "./CapabilityProfile";
 
 type Switchable = ToolGroup | "memory";
-const BLOCKS: ReadonlyArray<{ id: "work" | "create" | "manage"; items: readonly Switchable[] }> = [
+const BLOCKS: ReadonlyArray<{ id: "work" | "create" | "manage" | "claude"; items: readonly Switchable[] }> = [
   { id: "work", items: ["memory", "data", "email", "research", "conversations", "teamwork", "automations"] },
   { id: "create", items: ["pages", "cards", "images", "voice"] },
   { id: "manage", items: ["skill-authoring", "setup", "credentials"] },
+  // Listed by the server for a bot on Claude only.
+  { id: "claude", items: ["files", "web", "subagents"] },
 ];
 
 /** What the bot stops doing while one is off. The ones that only weaken another say it while that other is on. */
@@ -25,7 +27,10 @@ const LOST: Partial<Record<Switchable, LocaleKey>> = {
   memory: "botAccess.capabilities.memory.lost", data: "botAccess.capabilities.data.lost", pages: "botAccess.capabilities.pages.lost",
   teamwork: "botAccess.capabilities.teamwork.lost", automations: "botAccess.capabilities.automations.lost",
   "skill-authoring": "botAccess.capabilities.skill-authoring.lost", credentials: "botAccess.capabilities.credentials.lost",
+  files: "botAccess.capabilities.files.lost", web: "botAccess.capabilities.web.lost", subagents: "botAccess.capabilities.subagents.lost",
 };
+/** What is lost here is most of what a bot does on its own, so it is said before the switch is touched. */
+const SAID_FIRST: ReadonlySet<Switchable> = new Set(["files"]);
 
 /** What to save when `group` is switched. A saved name that is no longer a group is left out: the server refuses it. */
 export function toolsOffAfter(saved: readonly ToolGroup[] | undefined, group: ToolGroup): ToolGroup[] {
@@ -68,7 +73,7 @@ export function CapabilitiesCard({ bot, patch, bare = false }: { bot: Bot; /** I
   const shown = (id: Switchable) => profileOff === null ? id === "memory" && answer !== "loading" : id === "research" ? answer !== "loading" : read ? lines.has(id) : answer === "failed" && (id === "memory" || known?.includes(id) || !isOn(id));
   const lost = (id: Switchable) => {
     const others = CAPABILITIES[id].weakens;
-    return isOn(id) || (others && !others.some((other) => shown(other as Switchable) && isOn(other))) ? undefined : LOST[id];
+    return (isOn(id) && !SAID_FIRST.has(id)) || (others && !others.some((other) => shown(other as Switchable) && isOn(other))) ? undefined : LOST[id];
   };
   const toggle = (id: Switchable) => {
     if (id === "memory") return patch({ memoryEnabled: !isOn("memory") });

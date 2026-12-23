@@ -136,6 +136,19 @@ describe("the Capabilities card", () => {
     expect(row("data")!.querySelector("[data-capability-warning]"), "nothing left to weaken").toBeNull();
   });
 
+  it("has a block for Claude's own tools when the server lists them, and says what is lost before anyone cuts the terminal", async () => {
+    fixture.answer = answer([line("memory")]);
+    await render();
+    expect(host.querySelector('[data-capability-block="claude"]')).toBeNull();
+    fixture.answer = answer([line("memory"), line("files"), line("web"), line("subagents")]);
+    await render({ id: "claude-bot" });
+    expect([...host.querySelectorAll('[data-capability-block="claude"] [data-capability]')].map((one) => one.getAttribute("data-capability"))).toEqual(["files", "web", "subagents"]);
+    expect(row("files")!.querySelector("[data-capability-warning]")!.textContent, "while it is still on").toContain("can't run commands");
+    expect(row("web")!.querySelector("[data-capability-warning]")).toBeNull();
+    await act(async () => toggle("files").click());
+    expect(patch).toHaveBeenLastCalledWith({ toolsOff: ["files"] });
+  });
+
   it("says a line is held by the advanced selection", async () => {
     fixture.answer = answer([line("pages", { restricted: "whole" }), line("automations", { restricted: "part" })]);
     await render();

@@ -6,7 +6,7 @@ import { CAPABILITIES, CAPABILITY_IDS } from "../shared/capabilities.ts";
 import { AGENTS_TOOLS } from "./drivers/agents-tool-groups.ts";
 import { peerRosterPrompt } from "./peer-roster.ts";
 import { PROVENANCE_PROMPT } from "./provenance-label.ts";
-import { computerSelectionPrompt } from "./surface.ts";
+import { computerSelectionPrompt, surfacePrompt } from "./surface.ts";
 import * as prompts from "./system-prompt.ts";
 import { toolScopePrompt } from "./tool-scope-prompt.ts";
 import { recentWorkPrompt } from "./recent-work.ts";
@@ -119,6 +119,15 @@ describe("toolScopePrompt", () => {
     const kept = toolScopePrompt(undefined, ["conversations"]).parts(turnParts());
     expect(kept.find((one) => one.id === "memory")!.text).toContain("memory_update takes scope");
     expect(kept.find((one) => one.id === "recent")!.text).toContain("Use session_search, she said");
+  });
+
+  it("leaves out what only a bot with files of its own can follow", () => {
+    const text = surfacePrompt({ computer: null, browser: true }, { canSelect: false }), files = toolScopePrompt(undefined, ["files"]);
+    const parts = files.parts([{ id: "files", label: "", text: "paths" }, { id: "shell", label: "", text: "Bash" }, { id: "skills", label: "", text: "Read it" }, { id: "plan", label: "", text }]);
+    expect(parts.map((part) => part.text)).toEqual(["", "", "", text.replace(", but your own shell and file tools still work for ordinary code and file tasks, if you have them", "")]);
+    expect(parts[3]!.text).toContain("there is no desktop computer this turn. If you need");
+    expect(files.memory({ fileTools: true })).toEqual({ fileTools: false });
+    expect(toolScopePrompt(undefined, ["web"]).memory({ fileTools: true })).toEqual({ fileTools: true });
   });
 
   it("cues only the tools the selection leaves", () => {

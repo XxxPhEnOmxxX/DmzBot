@@ -89,7 +89,7 @@ describe("ClaudeDriver keep-warm (fake CLI)", () => {
   });
 
   it("forks the live session with its launch contract and sends nothing to the thread", async () => {
-    await instance.adapter.sendTurn({ threadId: "t-warm", botId: "b1", text: "hi", model: "claude-sonnet-5", system: "You are Editor." });
+    await instance.adapter.sendTurn({ threadId: "t-warm", botId: "b1", text: "hi", model: "claude-sonnet-5", system: "You are Editor.", builtInsOff: ["Read", "Glob"] });
     await recorder.until((e) => e.type === "turn.completed");
     const sessionId = (recorder.events.find((e) => e.type === "session.started") as { sessionId: string }).sessionId;
     const before = recorder.events.length;
@@ -104,6 +104,7 @@ describe("ClaudeDriver keep-warm (fake CLI)", () => {
     expect(argv[argv.indexOf("--resume") + 1]).toBe(sessionId);
     expect(argv).toContain("--fork-session");
     expect(argv).toContain("--no-session-persistence");
+    expect(argv[argv.indexOf("--disallowedTools") + 1], "the same tools left out, or the cache is another").toMatch(/^Read,Glob,/);
     expect(argv[argv.indexOf("--model") + 1]).toBe("claude-sonnet-5");
     expect(argv[argv.indexOf("--permission-prompt-tool") + 1]).toBe("stdio");
     expect(dump.systemPrompt).toBe("You are Editor.");
