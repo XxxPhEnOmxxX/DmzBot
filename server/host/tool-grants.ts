@@ -41,6 +41,21 @@ export function createToolGrants(deps: ToolGrantDeps) {
     const { people } = deps.connections;
     return people.key(person, server, at.key) !== null || (at.signIn !== null && people.oauth(person).authState(server, at.signIn) === "signed-in");
   };
+  const lookup = (input: Omit<ToolGrantAsk, "threadId" | "generation">, personOf: () => string | null): { key: string | null; allowed: boolean } => {
+    const { tool } = input;
+    if (tool && own(tool.server)) {
+      // Security: never from a list of the bot's, nor under the engine's own name for it.
+      const person = personOf();
+      const spec = person ? storedGrantSpec(tool.server, deps.stored(tool.server)) : null;
+      const base = spec ? providerResolvedToolAllowKey(input.instanceId, tool, input.name, spec, input.summary) : null;
+      if (!person || !base) return { key: null, allowed: false };
+      const key = `own-tool:${person}:${tool.server}:${base}`;
+      return { key, allowed: deps.connections.people.toolGrants(person, input.botId).includes(key) };
+    }
+    const config = tool ? providerToolConfig(tool.server, input.configured, input.provider) : undefined;
+    const key = config === undefined ? null : providerResolvedToolAllowKey(input.instanceId, tool, input.name, config, input.summary);
+    return { key, allowed: savedToolGrant(key, ...input.lists) };
+  };
   return {
     /** The servers each person connects, so a flattened tool name is still told apart. */
     named: (): Record<string, true> => Object.fromEntries(deps.connections.personMcp().map((name) => [name, true])),
@@ -48,21 +63,11 @@ export function createToolGrants(deps: ToolGrantDeps) {
     /** Which of a bot's servers are each person's: what the preview of its prompt names. */
     ownOf: (bot: { id: string; name: string }): string[] => Object.keys(deps.mounted(bot)).filter(own),
 
-    ask(input: ToolGrantAsk): { key: string | null; allowed: boolean } {
-      const { tool } = input;
-      if (tool && own(tool.server)) {
-        // Security: never from a list of the bot's, nor under the engine's own name for it.
-        const person = deps.connections.turnPerson(input.threadId, input.generation, input.botId);
-        const spec = person ? storedGrantSpec(tool.server, deps.stored(tool.server)) : null;
-        const base = spec ? providerResolvedToolAllowKey(input.instanceId, tool, input.name, spec, input.summary) : null;
-        if (!person || !base) return { key: null, allowed: false };
-        const key = `own-tool:${person}:${tool.server}:${base}`;
-        return { key, allowed: deps.connections.people.toolGrants(person, input.botId).includes(key) };
-      }
-      const config = tool ? providerToolConfig(tool.server, input.configured, input.provider) : undefined;
-      const key = config === undefined ? null : providerResolvedToolAllowKey(input.instanceId, tool, input.name, config, input.summary);
-      return { key, allowed: savedToolGrant(key, ...input.lists) };
-    },
+    ask: (input: ToolGrantAsk) => lookup(input, () => deps.connections.turnPerson(input.threadId, input.generation, input.botId)),
+
+    /** Whether a tool of an MCP server is already allowed for a call no turn makes; `person`: whose own server it is. */
+    saved: ({ tool, person, ...input }: Pick<ToolGrantAsk, "botId" | "instanceId" | "configured" | "lists"> & { tool: ProviderMcpTool; person: string | null }): boolean =>
+      lookup({ ...input, tool, name: `mcp__${tool.server}__${tool.tool}` }, () => person).allowed,
 
     /** Saves a person's own grant; null for a key that is the bot's. */
     save(auth: RequestAuth, botId: string, key: string): { status: 200 | 400 | 403 } | null {
