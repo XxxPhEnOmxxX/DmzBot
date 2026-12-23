@@ -1,7 +1,7 @@
 // The whole server with its bots in real boxes (Linux with an unprivileged bubblewrap): what a turn's shell can do to the
 // memory it reads, by who asked for the turn (2026-12-22-01). Elsewhere the suite says so and skips.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -83,19 +83,22 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
     const { task } = await send(ana, "POST", `/api/bots/${bot.id}/tasks`, {});
     const folder = join(dirname(server.dumpPath), "task-workspaces", bot.id, task.threadId);
     const lines = (name: string) => read(join(folder, name)).split("\n").filter(Boolean);
-    const told: boolean[] = [];
+    const told: boolean[][] = [], own = join(dirname(server.dumpPath), "workspaces");
     for (const off of [false, false, true, false]) {
       if (off) await send(owner, "PATCH", `/api/bots/${bot.id}`, { memoryEnabled: false });
       const before = lines("turns.txt").length;
       await send(ana, "POST", `/api/bots/${bot.id}/messages`, { text: "Go on.", threadId: task.threadId, sendId: randomUUID() });
       await expect.poll(() => lines("turns.txt").length, { timeout: 60_000 }).toBe(before + 1);
-      // The note as a line: the dump also has this test's own script, which names it.
-      told.push(/- common-herring|Save what you learn/.test(read(join(folder, "dump.json"))));
+      // The common note as a line: the dump also has this test's own script, which names it.
+      const dump = read(join(folder, "dump.json"));
+      told.push([/- common-herring/, /- own-herring/, /Save what you learn/].map((one) => one.test(dump)));
+      if (told.length === 1) appendFileSync(join(own, readdirSync(own).find((name) => name.startsWith(`${bot.id}--member-`))!, "MEMORY.md"), "- own-herring\n");
       await new Promise((resolve) => setTimeout(resolve, 1_500)); // the turn ends before the next one
     }
     expect(lines("turns.txt")).toEqual(["written", "written", "unseen", "unseen"]);
     expect(lines("common.txt")).toEqual(["common", "common", "none", "none"]);
-    expect(told).toEqual([true, true, false, false]);
+    expect(told.slice(2)).toEqual([[false, false, false], [false, false, false]]);
+    expect(told[0]).toEqual([true, false, true]);
     const engines = lines("engines.txt");
     expect(engines.map((at, turn) => at === engines[turn - 1])).toEqual([false, true, false, true]);
   }, 300_000);
