@@ -18,6 +18,11 @@ describe.each([["en", en], ["pt-br", pt]] as [string, Record<string, string>][])
     expect(mine(words).map(([key]) => key).sort()).toEqual(used.sort());
   });
 
+  it("fill the same values as in English in every phrase of the card", () => {
+    const holes = (phrase: string | undefined) => [...(phrase ?? "").matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort();
+    for (const key of CARD_KEYS) expect(holes(words[key]), key).toEqual(holes((en as Record<string, string>)[key]));
+  });
+
   it("name no trade", () => {
     expect(mine(words).filter(([, text]) => TRADE_WORDS.test(text))).toEqual([]);
   });

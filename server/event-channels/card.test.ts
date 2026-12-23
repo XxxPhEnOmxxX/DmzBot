@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
-import { approvalTexts, CARD_KEYS, type CardNames, type ChannelCard, channelCard } from "./card.ts";
+import { approvalTexts, type CardNames, type ChannelCard, channelCard } from "./card.ts";
 import { approvalCases, type ChannelRevision } from "./diff.ts";
 import { applyEdits } from "./edits.ts";
 import type { RequestedChange } from "./request-rows.ts";
@@ -46,10 +46,7 @@ describe("the card of a channel", () => {
     expect(changed({ channel: { perDay: 900, log: false } }).asks).toEqual([{ key: "eventChannel.card.case.perDay", values: { before: 500, after: 900 } }, { key: "eventChannel.card.case.log" }]);
   });
 
-  it("has every phrase in both languages, with the same values", () => {
-    const [en, pt] = ["en", "pt-br"].map((name) => JSON.parse(readFileSync(new URL(`../../src/locales/${name}.json`, import.meta.url), "utf8")) as Record<string, string>);
-    const holes = (phrase: string) => [...phrase.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort();
-    for (const key of CARD_KEYS) { expect(en![key], key).toBeTruthy(); expect(holes(pt![key]!), key).toEqual(holes(en![key]!)); }
+  it("says what it can of a step that is gone", () => {
     expect(approvalTexts([{ case: "loosen", node: "gone" }], channel, channel, names)[0]!.key).toBe("eventChannel.card.case.loosen");
   });
 });
