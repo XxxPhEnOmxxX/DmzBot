@@ -6,4 +6,4 @@ Branch: `dev/2026-12-23-21-canal-sondagem-b`, sobre a `origin/main` em `a49e76fc
 
 ## Estado
 
-Implementada e testada. Executora `exec-canaldoc`, orquestrada pelo CHEFE. As perguntas Q583 a Q586 esperam o usuário.
+Primeira parte entregue no [PR #287](https://github.com/XxxPhEnOmxxX/DmzBot/pull/287). A segunda ainda não começou. Executora `exec-canaldoc`, orquestrada pelo CHEFE. As perguntas Q583 a Q586 esperam o usuário.
