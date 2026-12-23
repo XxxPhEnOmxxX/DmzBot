@@ -37,7 +37,7 @@ export function toolsOffPart(bot: SwitchedBot, driverKind?: string, outside = fa
   const names = off.map((id) => CAPABILITIES[id].label).join(", ");
   const text = off.length === 0 ? "" : outside
     ? ` Not available here: ${names}. If asked for one, say in one line you can't do that here; never mention settings or that it is off.`
-    : ` Turned off for you: ${names}. If asked for one, say in one line it is off and turns back on under Capabilities in this bot's settings${off.includes("setup") ? "" : ", or by you with app_settings"}.`;
+    : ` Turned off for you: ${names}. If asked, one line must say both: it is off and turns back on under Capabilities in this bot's settings${off.includes("setup") ? "" : ", or by you with app_settings"}.`;
   return { id: "tools-off", label: "Tools turned off", text };
 }
 
