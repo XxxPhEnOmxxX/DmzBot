@@ -154,6 +154,46 @@ describe("saving", () => {
   });
 });
 
+it("saves on a yes only the revision its card was about", async () => {
+  let refuse!: (cause: unknown) => void, asking!: Promise<unknown>, outcome: unknown;
+  const confirm = { title: { key: "a" }, says: [], asks: [] };
+  server.api.mockImplementation((path, init) => {
+    if (path.endsWith("/query")) return new Promise((_done, no) => { refuse = no; });
+    if (init?.method === "PUT") return init.body!.includes("confirmed") ? Promise.resolve({ channel: { id: "ch_1", revision: 5 } }) : Promise.reject(refusal(409, { confirm }));
+    return Promise.resolve(path.endsWith("/check") ? { problems: [], confirm: null } : detail(4));
+  });
+  await act(async () => draft.edit({ set: "gather", options: { ms: 4000 } }));
+  await act(async () => { asking = draft.query!(); await draft.save(); });
+  await act(async () => { refuse(refusal(409, { revision: 4 })); await asking; });
+  await act(async () => { outcome = await draft.save(true); });
+  expect(outcome).toEqual({ is: "moved" });
+  expect(sent().filter(([, body]) => (body as { confirmed?: boolean }).confirmed)).toEqual([]);
+});
+
+it("shows who may only look the channel as it is saved, and keeps their draft", async () => {
+  await act(async () => draft.edit({ set: "gather", options: { ms: 4000 } }));
+  channel = { ...detail(3), channel: { id: "ch_1", revision: 3, canChange: false } as ChannelView };
+  await reopen();
+  expect([ms(), draft.changes]).toEqual([0, 0]);
+  expect(readDraft("p_ada", "ch_1")).toHaveLength(1);
+});
+
+it("keeps no draft in the browser while it holds what looks like a secret, and says so", async () => {
+  vi.useFakeTimers();
+  try {
+    let problems: object[] = [{ code: "secret", node: "in", message: "" }];
+    server.api.mockImplementation(async () => ({ problems, confirm: null }));
+    const typed = async (url: string) => { await act(async () => draft.edit({ set: "in", options: { url } })); await act(async () => { await vi.advanceTimersByTimeAsync(700); }); };
+    await typed("https://u:hunter2@orders.test/");
+    expect([JSON.stringify({ ...localStorage }).includes("hunter2"), draft.kept]).toEqual([false, false]);
+    await act(async () => draft.edit({ set: "gather", options: { ms: 5 } }));
+    expect(localStorage).toHaveLength(0);
+    problems = [];
+    await typed("https://orders.test/");
+    expect([readDraft("p_ada", "ch_1").length, draft.kept]).toEqual([draft.changes, true]);
+  } finally { vi.useRealTimers(); }
+});
+
 it("reads nothing out of a stored draft that is not one", () => {
   saveDraft("p_ada", "ch_1", addToDraft([], [{ remove: "in" }]));
   const [key] = Object.keys(localStorage);
@@ -243,4 +283,11 @@ describe("asking the system", () => {
     await ask();
     expect(outcome).toEqual({ is: "failed", error: "offline" });
   });
+});
+
+// Last in the file: a page that heard it keeps nothing more until it loads again.
+it("stops keeping the draft when another tab signs out, and says so", async () => {
+  await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: "dmz-channel-drafts-cleared", newValue: "1" })); });
+  await act(async () => draft.edit({ set: "gather", options: { ms: 4000 } }));
+  expect([draft.kept, ms(), localStorage.length]).toEqual([false, 4000, 0]);
 });
