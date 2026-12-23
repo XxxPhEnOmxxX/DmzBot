@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { CAPABILITY_PROFILE_IDS, CAPABILITY_PROFILES } from "../../shared/capability-profiles.ts";
 import { createCapabilityProfiles } from "../capability-profiles.ts";
 import type { BotRecord } from "../store.ts";
 import { ownerTestSession } from "../testing/session.ts";
@@ -30,7 +31,7 @@ function fixture() {
 it("lists the profiles, measured or not, with the bots of each the asker sees and what each keeps", async () => {
   const { ask } = fixture(), { status, body } = await ask("GET", "/api/capability-profiles") as any;
   expect(status).toBe(200);
-  expect(body.profiles.map((one: any) => [one.id, one.measured, one.altered])).toEqual([["support", false, false], ["analyst", false, false], ["chief", false, false]]);
+  expect(body.profiles.map((one: any) => [one.id, one.measured, one.altered])).toEqual(CAPABILITY_PROFILE_IDS.map((id) => [id, CAPABILITY_PROFILES[id].measured !== undefined, false]));
   expect(body.profiles[0].bots).toEqual([{ id: "one", name: "Lia", keeps: ["pages"] }]);
   expect(body.profiles[1].bots).toEqual([]);
 });
