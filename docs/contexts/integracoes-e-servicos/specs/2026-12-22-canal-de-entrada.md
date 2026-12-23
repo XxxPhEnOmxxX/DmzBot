@@ -139,7 +139,7 @@ O documento é a parte que viaja. A **instalação** do canal guarda à parte o 
 | --- | --- | --- |
 | `source` | recebe ou busca; diz onde está cada dado | `mode`, `auth`, `body` e `verify`, ou `poll`; `event`; `fields` |
 | `split` | separa uma lista do corpo em eventos | `items`; valem os 100 primeiros, e o registro diz quantos ficaram de fora e por quê |
-| `subject` | acha o assunto, um por caminho; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours` |
+| `subject` | acha o assunto, um por caminho; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours`, `perDay` |
 | `decide` | casos em ordem; vale o primeiro que casa | `cases` |
 | `state` | muda o estado do assunto | `set`: `noted`, `silenced`, `open`, `closed` |
 | `wait` | junta eventos do assunto; depois dele só vem `wake` | `ms`, de 0 a 600.000 |
@@ -326,7 +326,7 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 
 **Reabrir.** Só um nó `state` com `open` tira o silêncio. Um evento que leve a `wake` num assunto encerrado abre um assunto novo com a mesma chave, em conversa nova. A memória continua: uma ordem encerrada que volta a mudar de situação conta como `changed`.
 
-**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`) e 500 por dia por canal (`perDay`, no documento), ambos ajustáveis, e de 50 por dia por assunto, ainda sem ajuste no fluxo. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
+**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`), 500 por dia por canal (`perDay`, no documento) e 50 por dia por assunto (`perDay`, no nó `subject`), todos ajustáveis no fluxo. Se mais de um nó `subject` leva ao mesmo `wake`, vale o menor. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
 
 **Pausa.** Com o canal pausado, ninguém acorda e nenhum campo fica guardado: o lote que esperava é apagado, com a execução que já estava na fila. O assunto fica marcado com quantos avisos perdeu e a hora do primeiro, sem valores, e o canal mostra os marcados. A marca sai quando o próximo turno do assunto começa, que a recebe, ou quando um evento encerra o assunto. Ao retomar, acorda uma vez cada assunto marcado que segue aberto e tem conversa com o bot do destino, dentro dos mesmos tetos; dos demais, o autor recebe só a contagem.
 
@@ -525,7 +525,7 @@ O servidor compara a revisão nova com a atual e classifica a diferença. O mode
 | 1. Ligar a um sistema real | gerar o primeiro endereço com segredo, a primeira rodada de sondagem, ou trocar o script ou a chamada de sondagem ligada |
 | 2. Mudar o destino de fluxo ligado | vaga que troca de bot, de lista de bots ou de departamento; caminho ou leitura do campo de `by`; valor ou destino novo em `to`, `by` diferente, `wake` novo; saída que passa de um `wake` a outro, mesmo que os dois já existam |
 | 3. Incluir dado pessoal ou texto de terceiros | campo novo em `fields` com `personal` ou `text`; campo que passa a ser um deles ou perde a marca `personal`; caminho ou leitura trocados num campo assim |
-| 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
+| 4. Afrouxar proteção | subir `perMinute` ou `perDay`, do canal ou do assunto; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
 | 5. Apagar | fluxo que já tem endereço ou já foi ligado, ou o histórico dele |
 
 - **Canal nunca ligado nem observado** muda sem cartão, também quando já tem endereço e só coleta amostra (Q576): ele não acorda ninguém, e o cartão de ligar mostra tudo. Apagar um canal com endereço continua a pedir. Depois que passou a observar, valem os cinco casos.

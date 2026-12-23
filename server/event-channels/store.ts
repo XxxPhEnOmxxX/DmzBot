@@ -20,7 +20,7 @@ import { type ChannelRequest, requestRows } from "./request-rows.ts";
 import type { HeaderReader } from "./registry/contract.ts";
 import { graphOf } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
-import { DEFAULT_IDLE_HOURS } from "./registry/nodes/subject.ts";
+import { DEFAULT_IDLE_HOURS, DEFAULT_PER_SUBJECT } from "./registry/nodes/subject.ts";
 import { DEFAULT_PER_MINUTE } from "./registry/nodes/wake.ts";
 import { findEntry } from "./registry/schema.ts";
 import { joinSamples, MAX_SAMPLE_EVENTS, type Sample, sampleOf } from "./sample.ts";
@@ -50,8 +50,6 @@ export const POLL_PART_ITEMS = 50;
 const POLL_PART_MS = 5;
 const POLL_FAILING = "poll-failing";
 const MAX_CALL_SECRET = 4_096;
-/** The most notices one subject gets in 24 hours, so one caught in a loop does not take the whole channel's day. */
-export const PER_SUBJECT = 50;
 const KEY_LOST = "key-lost";
 
 export interface Applied {
@@ -155,6 +153,14 @@ const optionOf = (flow: FlowDocument, node: string, option: string): unknown => 
 function rulesOf(flow: FlowDocument, node: string): SubjectRules {
   const hours = (optionOf(flow, node, "idleHours") ?? DEFAULT_IDLE_HOURS) as number | "never";
   return { idleMs: hours === "never" ? null : hours * HOUR, apart: optionOf(flow, node, "conversation") === "per-event" };
+}
+
+/** How many notices a day one subject may take to that `wake` node: the strictest of the subject nodes that lead to it. */
+export function perSubjectOf(flow: FlowDocument, node: string): number {
+  const before = new Set([node]);
+  for (const id of before) for (const [from, to] of flow.links) if (to === id) before.add(from.split(".")[0]!);
+  const limits = flow.nodes.filter(({ id, type }) => type === "subject" && before.has(id)).map(({ perDay }) => (perDay ?? DEFAULT_PER_SUBJECT) as number);
+  return limits.length ? Math.min(...limits) : DEFAULT_PER_SUBJECT;
 }
 
 export function openEventChannels(dataDir: string, { now = Date.now }: { now?: () => number } = {}): EventChannels {
@@ -313,7 +319,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
           const channel = channels.need(owner), batch: ReadyBatch = { id, channel: owner, subject, node, slot, round };
           const state = subject === null ? null : subjects.read(owner, subject, at)?.status;
           if (state === "silenced" || state === "closed") { batches.remove(id); trail.add(channel, { at, effect: "ignored", why: state, node, slot, subject }); continue; }
-          const full = receipts.full(owner, slot, subject, { perMinute: (optionOf(channel.flow, node, "perMinute") ?? DEFAULT_PER_MINUTE) as number, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY, perSubject: PER_SUBJECT }, at);
+          const full = receipts.full(owner, slot, subject, { perMinute: (optionOf(channel.flow, node, "perMinute") ?? DEFAULT_PER_MINUTE) as number, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY, perSubject: perSubjectOf(channel.flow, node) }, at);
           if (full) {
             batches.hold(id, full.until);
             if (status !== "held") { held.push({ ...batch, why: full.why }); trail.add(channel, { at, effect: "held", why: full.why, node, slot, subject }); }
