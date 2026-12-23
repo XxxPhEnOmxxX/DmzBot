@@ -28,6 +28,16 @@ describe("the card of a channel", () => {
     expect(limits(load("contact-form"))).toEqual([]);
   });
 
+  it("says how many subjects may wait for a bot, and when its author hears of it, only where several bots share a slot", () => {
+    const line = (slots: ChannelRevision["slots"], more: object = {}) => {
+      const flow = load("contact-form"), nodes = flow.nodes.map((node) => (node.type === "wake" ? { ...node, ...more } : node));
+      return channelCard({ asks: { turnOn: "on" }, lines: [] }, { ...channel, flow: { ...flow, nodes }, slots }, names).says.filter(({ key }) => key === "eventChannel.card.group").map(({ values }) => values);
+    };
+    expect(line(channel.slots)).toEqual([]);
+    expect(line({ ...channel.slots, sales: { bots: ["a", "b"] } })).toEqual([{ maxWaiting: 100, minutes: 10 }]);
+    expect(line({ sales: { team: "t" }, press: { team: "t" } }, { maxWaiting: 900, tellAfterMinutes: 60 })).toEqual([{ maxWaiting: 900, minutes: 60 }]);
+  });
+
   it("says who is woken, by what, with which fields, who reads it and the limits", () => {
     const card = channelCard({ asks: { turnOn: "on" }, lines: [{ case: "connect" }, { case: "personal", node: "call", option: "fields", name: "words" }] }, channel, names);
     expect(card.title).toEqual({ key: "eventChannel.card.title.on", values: { name: "Contact form" } });

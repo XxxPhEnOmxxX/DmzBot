@@ -37,6 +37,18 @@ export function createChannelNews({ channel, botName, isActive, language, delive
     missed: ({ woken, left }, tongue) => ({
       text: [...(woken ? [serverLine(tongue, "server.eventChannels.missedWoken", { count: woken })] : []), ...(left ? [serverLine(tongue, "server.eventChannels.missedLeft", { count: left })] : [])].join(" "),
     }),
+    waiting({ channel: id, count }, tongue) {
+      // Those kept back wait still, so they are in the next count.
+      return spaced(id, "waiting", HOUR_MS, 0) === null ? null : { text: serverLine(tongue, "server.eventChannels.waiting", { count }) };
+    },
+    crowded(news, tongue) {
+      const count = spaced(news.channel, "crowded", HOUR_MS, news.count);
+      return count === null ? null : { text: serverLine(tongue, "server.eventChannels.crowded", { count }) };
+    },
+    joined({ slot, bots }, tongue) {
+      const names = bots.flatMap((id) => botName(id) ?? []);
+      return names.length ? { text: serverLine(tongue, "server.eventChannels.joined", { slot, bots: names.join(", ") }) } : null;
+    },
     // One that pauses it is always told: nothing is asked again until a person turns it on.
     "poll-failing": ({ channel: id, why, paused }, tongue) => {
       if (paused) return { text: serverLine(tongue, why === "denied" ? "server.eventChannels.pollDenied" : "server.eventChannels.pollPaused") };

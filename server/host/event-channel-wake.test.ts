@@ -56,6 +56,7 @@ function world({ started = true } = {}) {
         cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id),
       },
       conversation: (thread) => ({ messages: talk.get(thread) ?? [], said: () => true }),
+      members: (filling) => ("bots" in filling ? filling.bots : []), botNow: () => "free",
     });
     return { channels, threads, routines, wake, stop() { if (!live) return; live = false; wake.stop(); routines.close(); channels.close(); } };
   };

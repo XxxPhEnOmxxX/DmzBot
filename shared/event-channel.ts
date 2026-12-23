@@ -97,6 +97,9 @@ export interface FormField {
   choices?: readonly string[];
   /** For "entry" and "entries": the list they are picked from. */
   list?: ChannelListName;
+  /** For "entry", how the flow writes the pick: its name alone, or its name with the entry's own options beside it in the
+   * step. Left out, an object that has the name in `kind` and the options with it. */
+  writes?: "name" | "beside";
   optional?: true;
 }
 

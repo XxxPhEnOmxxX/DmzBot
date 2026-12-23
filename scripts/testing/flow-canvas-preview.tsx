@@ -1,11 +1,14 @@
 // Dev-only: the board of an entry channel on a fixture's real routes, for scripts that mount it with preview-fixture.ts.
-// ?channel=<id>, or none for a new one · skin=midnight|daylight · lang=pt-br · read=1 · test=1 · file=1 · tested=<JSON of a tested event> · problems=<JSON>
+// ?channel=<id>, or none for a new one · skin=midnight|daylight · lang=pt-br · read=1 · test=1 · file=1 · secret=1 · editor=1 for the whole editor · tested=<JSON of a tested event> · problems=<JSON>
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { ChannelCatalog } from "../../shared/event-channel";
 import type { ChannelDetail, ChannelTestedEvent } from "../../shared/event-channel-view";
+import { FlowEditor } from "../../src/components/event-channels/FlowEditor";
 import { FlowCanvas } from "../../src/components/event-channels/FlowCanvas";
+import { CallSecret } from "../../src/components/event-channels/CallSecret";
+import { ChannelTrail } from "../../src/components/event-channels/ChannelTrail";
 import { ChannelExport } from "../../src/components/event-channels/ChannelExport";
 import { ChannelImport } from "../../src/components/event-channels/ChannelImport";
 import { DraftNotice } from "../../src/components/event-channels/DraftNotice";
@@ -13,6 +16,7 @@ import { FlowTest } from "../../src/components/event-channels/FlowTest";
 import { NextSteps } from "../../src/components/event-channels/NextSteps";
 import { stepName } from "../../src/lib/flow-words";
 import { loadLocale } from "../../src/lib/i18n";
+import { setTeamPeople } from "../../src/state/team-people";
 import { applySkinChoice, type SkinId } from "../../src/lib/skins";
 import { useFlowDraft } from "../../src/state/flow-draft";
 import { api } from "../../src/state/store";
@@ -36,6 +40,10 @@ function Board({ catalog, saved }: { catalog: ChannelCatalog; saved: ChannelDeta
         <div className="min-h-0 flex-1"><FlowCanvas catalog={catalog} content={draft.content} problems={problems ?? draft.problems} selected={selected} onSelect={setSelected} onEdit={onEdit} tested={tested ?? tried} person="p_preview" channel={channel ?? "new"} /></div>
       </main>
       {params.has("test") && <aside data-preview-test="" className="w-[min(360px,100vw)] shrink-0 overflow-y-auto border-s border-hairline bg-panel p-4"><FlowTest catalog={catalog} draft={draft} onTested={setTried} onOpen={setSelected} /></aside>}
+      {params.has("secret") && saved && <aside data-preview-secret="" className="w-[min(380px,100vw)] shrink-0 space-y-5 border-s border-hairline bg-panel p-4">
+        <CallSecret channel={saved.channel} onChanged={() => setOutcome("secret kept")} />
+        <ChannelTrail channelId={saved.channel.id} />
+      </aside>}
       {params.has("file") && <aside data-preview-file="" className="w-[320px] shrink-0 space-y-4 border-s border-hairline bg-panel p-4">
         {saved && <ChannelExport channel={saved.channel} />}
         {saved && <ChannelImport channel={saved.channel} botName={(id) => id} onImported={({ id }) => setOutcome(`updated ${id}`)} />}
@@ -57,4 +65,7 @@ function Preview() {
 
 applySkinChoice((params.get("skin") ?? "midnight") as SkinId);
 await loadLocale(params.get("lang") ?? "en");
-createRoot(document.getElementById("root")!).render(<Preview />);
+if (params.has("editor")) setTeamPeople({ people: [], me: { key: "p_preview", name: "Preview", you: true } } as never);
+createRoot(document.getElementById("root")!).render(params.has("editor")
+  ? <div className="flex h-dvh w-full bg-app text-ink"><FlowEditor channel={channel} bots={given("bots") ?? []} onClose={() => {}} onSaved={() => {}} /></div>
+  : <Preview />);

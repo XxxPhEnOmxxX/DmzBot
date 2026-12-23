@@ -17,10 +17,10 @@ function world() {
     channel, bots, secret: true, held: new Set<Permission>(["webhooks.create", "bots.trust"]) as ReadonlySet<Permission> | null,
     levels: { a: "chat", b: "edit" } as Record<string, "none" | "view" | "chat" | "edit">, need: "allowed" as NeedState, tool: "allowed" as NeedState,
   };
-  const ready = createChannelReadiness({
+  const { lacks: ready } = createChannelReadiness({
     channels: { secret: () => (one.secret ? "s" : null), callSecret: () => null },
     people: { permissionsOf: (person) => (person === "p_new" ? one.held : null) },
-    level: (_person, bot) => one.levels[bot] ?? "none", bot: (id) => bots[id] ?? null, need: () => one.need, tool: () => one.tool,
+    level: (_person, bot) => one.levels[bot] ?? "none", bot: (id) => bots[id] ?? null, need: () => one.need, tool: () => one.tool, members: (filling) => ("bots" in filling ? filling.bots : []),
   });
   return Object.assign(one, { check: (to?: "on" | "watching") => ready(channel, "p_new", to) });
 }
@@ -55,6 +55,14 @@ describe("what a channel lacks to be turned on", () => {
       for (const to of ["on", "watching"] as const) expect(one.check(to), to).toEqual([{ code: "slot-empty", slot: "reader" }]);
     });
 
+    it("is one bot alone to ask as, even where that slot is also woken", () => {
+      const one = polling(app);
+      one.channel.slots.reader = { bots: ["a", "b"] };
+      for (const to of ["on", "watching"] as const) expect(one.check(to), to).toEqual([{ code: "slot-group", slot: "reader" }]);
+      one.channel.slots.reader = { team: "t" };
+      expect(one.check()).toEqual([{ code: "slot-group", slot: "reader" }]);
+    });
+
     it("is the secret its call names and nobody gave", () => {
       expect(polling({ kind: "http", url: "https://api.example.com/orders", secret: "orders-key" }).check()).toEqual([{ code: "no-call-secret" }]);
     });
@@ -79,12 +87,12 @@ describe("what a channel lacks to be turned on", () => {
     expect(one.check()).toContainEqual({ code: "author-inactive" });
   });
 
-  it("is one bot in each slot the flow names", () => {
+  it("is somebody in each slot the flow names", () => {
     const one = world();
-    one.channel.slots = { "north-team": { bots: ["a", "b"] }, unused: { team: "t" } };
-    expect(one.check()).toEqual([{ code: "slot-group", slot: "north-team" }, { code: "slot-empty", slot: "south-team" }]);
-    one.channel.slots = { "north-team": { team: "t" }, "south-team": { bots: [] } };
-    expect(one.check()).toEqual([{ code: "slot-group", slot: "north-team" }, { code: "slot-empty", slot: "south-team" }]);
+    one.channel.slots = { "north-team": { bots: ["a", "b"] }, unused: { team: "nobody" } };
+    expect(one.check()).toEqual([{ code: "slot-empty", slot: "south-team" }]);
+    one.channel.slots = { "north-team": { team: "nobody" }, "south-team": { bots: [] } };
+    expect(one.check()).toEqual([{ code: "slot-empty", slot: "north-team" }, { code: "slot-empty", slot: "south-team" }]);
   });
 
   it("is a bot that works, that is the organization's and that the author talks to", () => {

@@ -39,11 +39,21 @@ Prova de que o mapa não muda:
 - **Rascunho forjado:** com o canal num banco temporário, alterações que só caberiam num rascunho inventado, ou que trazem um fluxo pronto, são recusadas ao gravar, e o canal fica como estava.
 - **10 quebras propositais** são acusadas pelos testes.
 
+## O editor e a segunda parte da F8
+
+- **`FlowEditor.tsx`:** lê o catálogo e o canal, guarda o rascunho com `useFlowDraft` e mostra o quadro ou a lista, com o painel do passo, as opções do canal ou o teste ao lado.
+- **`NodePanel.tsx`, `OptionForm.tsx` e `controls/`:** um controle para cada tipo de campo do catálogo. Nenhum cita tipo de nó.
+- **`FlowList.tsx`:** os mesmos passos do quadro, na mesma ordem.
+- **`FormField.writes`, em `shared/event-channel.ts`:** o registro diz como uma escolha de lista é escrita no documento, para a tela não precisar saber de cada tipo.
+- **Página:** o editor ocupa o lugar de Automações e, ao voltar, o painel do canal continua aberto.
+
 ## Testes e gate
 
 Os comandos e resultados estão no corpo do PR. O CI roda no PR.
 
 ## Conferência
+
+O editor foi conferido no Chrome, na fixture isolada, com o servidor real e motor falso: criar, testar, salvar, exportar e importar; salvar com o canal ligado, com e sem confirmação e com um bot faltando; a mudança de outra pessoa no meio da edição; e o acesso só de leitura.
 
 A F12b não tem interface. A F12a foi conferida pelas cenas acima, na fixture isolada, com pasta de dados temporária e motor falso.
 
@@ -53,4 +63,4 @@ Nenhum.
 
 ## Pendências
 
-- **Usuário:** Q587 a Q592.
+- **Q587 a Q592:** aprovadas em 2026-12-23.

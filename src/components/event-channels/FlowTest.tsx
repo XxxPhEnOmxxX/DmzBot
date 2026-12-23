@@ -4,13 +4,13 @@ import { Check, Minus, Plus, X } from "lucide-react";
 import type { ChannelCatalog, FlowDocument, FlowProblem } from "../../../shared/event-channel";
 import type { ChannelContent } from "../../../shared/event-channel-edits";
 import type { ChannelTestedEvent } from "../../../shared/event-channel-view";
-import { FIELD_EDGE } from "@/components/SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { whyText } from "@/lib/event-channels";
 import { nodeById } from "@/lib/flow-links";
 import { durationText, problemText, stepName, wayText } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
 import type { FlowDraft, TestOutcome, TestRequest } from "@/state/flow-draft";
+import { CHANNEL_FIELD } from "./field";
 import { SlotNames } from "./slot-names";
 
 interface FlowTestProps {
@@ -24,7 +24,7 @@ interface Pasted { key: number; body: string; headers: string }
 
 /** As many as the server takes in one test. */
 const MOST = 20;
-const AREA = `w-full resize-y rounded-lg ${FIELD_EDGE} bg-app px-2 py-1.5 font-mono text-[12px] leading-[18px] text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus`;
+const AREA = `resize-y py-1.5 font-mono text-[12px] leading-[18px] ${CHANNEL_FIELD}`;
 const HEADING = "text-[13px] font-medium text-ink";
 const readsHeaders = ({ nodes }: FlowDocument): boolean => JSON.stringify(nodes).includes('"@header.');
 

@@ -28,11 +28,11 @@ const conflict = (body: object) => Object.assign(new Error("conflict"), { status
 const confirm = { title: { key: "eventChannel.card.title.on", values: { name: "Orders" } }, says: [{ key: "eventChannel.card.wakes", values: { who: "Ana" } }], asks: [{ key: "eventChannel.card.case.connect" }] };
 
 let container: HTMLDivElement, root: Root;
-const changed = vi.fn(), retry = vi.fn(), open = vi.fn(), toggle = vi.fn();
+const flowOpened = vi.fn(), changed = vi.fn(), retry = vi.fn(), open = vi.fn(), toggle = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   server.calls = []; server.answers = []; server.asked = () => {};
-  for (const spy of [changed, retry, open, toggle]) spy.mockReset();
+  for (const spy of [flowOpened, changed, retry, open, toggle]) spy.mockReset();
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.unstubAllGlobals(); });
@@ -40,7 +40,7 @@ afterEach(async () => { await act(async () => root.unmount()); document.body.rep
 const list = (channels: ChannelView[], status: "loading" | "ready" | "failed" = "ready") =>
   act(async () => root.render(createElement(ChannelsSection, { channels, status, botName: () => "Ana", onRetry: retry, onOpen: open, onSwitch: toggle })));
 const panel = (over: Partial<ChannelView> = {}, advanced = false) =>
-  act(async () => root.render(createElement(ChannelPanel, { channel: channel(over), advanced, botName: () => "Ana", onChanged: changed, onClose: () => {} })));
+  act(async () => root.render(createElement(ChannelPanel, { channel: channel(over), advanced, botName: () => "Ana", onChanged: changed, onClose: () => {}, onFlow: flowOpened })));
 const button = (name: string) => [...document.body.querySelectorAll("button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
 async function click(name: string) {
   const found = button(name);
@@ -114,6 +114,15 @@ it("says what is missing to turn it on, in words", async () => {
   expect(alert).not.toContain("slot-empty");
 });
 
+it("says, before the yes, which bots of a group are left out and why", async () => {
+  server.answers = [conflict({ confirm, leftOut: [{ code: "need-missing", slot: "main", bot: "b1", need: "mcp:orders" }] })];
+  await panel({ state: "watching", wasOn: false });
+  await click("Turn on");
+  const dialog = document.body.querySelector('[role="alertdialog"]')?.textContent ?? "";
+  expect(dialog).toContain("Left out for now");
+  expect(dialog).toContain("mcp:orders");
+});
+
 it("a channel changed by someone else is read again, and nothing is sent twice", async () => {
   server.answers = [conflict({ revision: 4 })];
   await panel({ state: "watching", wasOn: false });
@@ -181,7 +190,7 @@ it("says the log is not theirs to see, instead of that nothing came or was misse
 it("does at once what the list was asked for, so that its question or what is missing shows here", async () => {
   server.answers = [conflict({ lacks: [{ code: "no-secret" }] })];
   const asked = vi.fn();
-  await act(async () => root.render(createElement(ChannelPanel, { channel: channel({ state: "paused" }), advanced: false, asked: "on", onAsked: asked, botName: () => "Ana", onChanged: changed, onClose: () => {} })));
+  await act(async () => root.render(createElement(ChannelPanel, { channel: channel({ state: "paused" }), advanced: false, asked: "on", onAsked: asked, botName: () => "Ana", onChanged: changed, onClose: () => {}, onFlow: flowOpened })));
   expect(server.calls.map(({ body }) => body)).toEqual([{ to: "on", revision: 3 }]);
   expect(asked).toHaveBeenCalledOnce();
   expect(page()).toContain("Create the channel's address.");
@@ -214,7 +223,7 @@ it("gives the keyboard back to the button when its question is left with Escape"
 
 it("keeps the keyboard in the panel when the button pressed is gone", async () => {
   await panel();
-  changed.mockImplementation(() => { void root.render(createElement(ChannelPanel, { channel: channel({ state: "paused" }), advanced: false, botName: () => "Ana", onChanged: changed, onClose: () => {} })); });
+  changed.mockImplementation(() => { void root.render(createElement(ChannelPanel, { channel: channel({ state: "paused" }), advanced: false, botName: () => "Ana", onChanged: changed, onClose: () => {}, onFlow: flowOpened })); });
   await press("Pause");
   expect(button("Pause")).toBeUndefined();
   expect(document.activeElement).toBe(container.querySelector("aside"));
@@ -274,4 +283,29 @@ it("Advanced adds the numbers of the last 24 hours in the same place", async () 
   expect(page()).not.toContain("30 ignored");
   await panel({ day }, true);
   expect(page()).toContain("30 ignored");
+});
+
+it("opens the flow, to change it or only to look", async () => {
+  await panel();
+  await click("Edit");
+  await panel({ canChange: false });
+  await click("See the flow");
+  expect(flowOpened).toHaveBeenCalledTimes(2);
+});
+
+it("with no channel yet, offers the first to who may create one", async () => {
+  const create = vi.fn();
+  await act(async () => root.render(createElement(ChannelsSection, { channels: [], status: "ready", botName: () => "Ana", onRetry: retry, onOpen: open, onSwitch: toggle, onNew: create })));
+  expect(page()).toContain("A channel wakes a bot when another system sends an event.");
+  await click("New channel");
+  expect(create).toHaveBeenCalledOnce();
+});
+
+it("the panel gives the flow as a file to who may look, and takes one in only from who may change it", async () => {
+  const buttons = () => [...document.querySelectorAll("[data-event-channel-panel] button")].map(({ textContent }) => textContent);
+  await panel();
+  expect(buttons()).toEqual(expect.arrayContaining(["Export", "Update from a file"]));
+  await panel({ canChange: false });
+  expect(buttons()).toContain("Export");
+  expect(buttons()).not.toContain("Update from a file");
 });

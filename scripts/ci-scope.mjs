@@ -142,6 +142,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/thread-notes-person.e2e.test.ts",
   "server/thread-page-frames.e2e.test.ts",
   "server/email-card.e2e.test.ts",
+  "server/event-channel-group.e2e.test.ts",
   "server/event-channel-routes.e2e.test.ts",
   "server/event-channel-wake.e2e.test.ts",
   "server/identity/chief-other-persons-bot.e2e.test.ts",
