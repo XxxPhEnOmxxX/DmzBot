@@ -10,6 +10,7 @@ import { type CardNames, channelCard } from "../event-channels/card.ts";
 import { channelCatalog } from "../event-channels/catalog.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { checkDraft, testDraft } from "../event-channels/draft.ts";
+import { callSecretOf, pollCallOf } from "../event-channels/poll-call.ts";
 import { DEFAULT_SECRET_HEADER } from "../event-channels/registry/auth.ts";
 import { needsCard } from "../event-channels/requests.ts";
 import type { RequestedChange } from "../event-channels/request-rows.ts";
@@ -35,7 +36,7 @@ export interface EventChannelRouteDeps {
 }
 
 const BASE = "/api/event-channels";
-const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|state|secret|address|samples|trail|file))?$/;
+const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|state|secret|call-secret|address|samples|trail|file))?$/;
 const TRAIL_PAGE = 50;
 const MAX_TESTED = 20;
 const GONE = { error: "There is no such channel." };
@@ -52,6 +53,7 @@ const shapes = {
   test: z.strictObject({ revision, edits, requests }),
   state: z.strictObject({ revision, to: z.enum(["on", "watching", "paused"]), confirmed }),
   secret: z.strictObject({ revision, confirmed }),
+  callSecret: z.strictObject({ revision, name: z.string(), value: z.string().min(1) }),
   newFile: z.strictObject({ file: z.string(), confirmed }),
   file: z.strictObject({ revision, file: z.string(), confirmed }),
   remove: z.strictObject({ revision, what: z.enum(["channel", "history"]), confirmed }),
@@ -80,7 +82,9 @@ export function createEventChannelRoutes({ channels, ready, leftOut, ingress, na
     return auth?.kind === "path-secret" ? { url, secret } : { url: endpointUrl, header: auth?.header ?? DEFAULT_SECRET_HEADER, secret };
   }
 
-  const card = (channel: Channel, asks: RequestedChange, lines: ApprovalLine[]) => channelCard({ asks, lines }, channel, names);
+  const card = (channel: Channel, asks: RequestedChange, lines: ApprovalLine[]) => channelCard({ asks, lines }, channel, names, {
+    sharing: (kind) => channels.list().filter((one) => one.id !== channel.id && (one.state === "on" || one.state === "watching") && pollCallOf(one.flow)?.kind === kind).length,
+  });
   /** Whoever says yes says it to this revision. */
   function approved(channel: Channel, asks: RequestedChange, yes: boolean | undefined, without: ChannelLack[] = []): void {
     const lines = needsCard(channel, asks);
@@ -233,7 +237,15 @@ export function createEventChannelRoutes({ channels, ready, leftOut, ingress, na
       turn(channel, sent.to, person, sent.confirmed);
       return now();
     }
+    if (method === "PUT" && part === "call-secret") {
+      const { name, value } = about(shapes.callSecret, await sentBy()), named = callSecretOf(channel.flow);
+      if (named?.name !== name) throw new Answer(400, { error: "This channel's call names no such secret." });
+      channels.setCallSecret(id, name, named.origin, value);
+      void wake.applied({ cancelled: [] });
+      return now();
+    }
     if (method === "POST" && part === "secret") {
+      if (pollCallOf(channel.flow)) throw new Answer(400, { error: "This channel asks its system, so it has no address." });
       approved(channel, { turnOn: "collect" }, about(shapes.secret, await sentBy()).confirmed);
       channels.newSecret(id, "secret");
       res.setHeader("cache-control", "no-store");

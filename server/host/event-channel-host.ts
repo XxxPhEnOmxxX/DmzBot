@@ -7,11 +7,13 @@ import { createChannelIngress } from "../event-channels/ingress.ts";
 import { type GroupWorld, membersOf } from "../event-channels/groups.ts";
 import { createIntake } from "../event-channels/intake.ts";
 import { openEventChannels } from "../event-channels/store.ts";
+import { type DueTimer, startDueTimer } from "../due-timer.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createEventChannelRoutes } from "../routes/event-channels.ts";
 import { isRestricted } from "../bot-visibility.ts";
 import { departmentKeys, readSections } from "../section-context.ts";
 import type { Store } from "../store.ts";
+import { type ChannelPollDeps, createChannelPolls } from "./event-channel-poll.ts";
 import { type ChannelBot, createChannelReadiness, type ReadinessDeps } from "./event-channel-readiness.ts";
 import { createEventChannelThreads, type EventChannelThreadsDeps } from "./event-channel-thread.ts";
 import { createChannelViews, type SeenBots } from "./event-channel-view.ts";
@@ -19,7 +21,7 @@ import { createEventChannelWake, type EventChannelWakeDeps } from "./event-chann
 
 const STOPPING_MS = 10_000, LOOK_MS = 50;
 
-export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" | "check" | "conversation" | "members" | "tell">, Pick<ReadinessDeps, "need"> {
+export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" | "check" | "conversation" | "members" | "tell">, Pick<ReadinessDeps, "need">, Pick<ChannelPollDeps, "tools"> {
   dataDir: string;
   ingress(): { available: boolean; baseUrl: string };
   visible(auth: RequestAuth): SeenBots;
@@ -55,7 +57,7 @@ export function channelParties(bots: ServerBots, departments: () => GroupWorld["
 
 export type EventChannelHost = ReturnType<typeof createEventChannelHost>;
 
-export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, team, need, store, busy, botState, deleteTasks, ...lent }: EventChannelHostDeps) {
+export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, team, need, tools, store, busy, botState, deleteTasks, ...lent }: EventChannelHostDeps) {
   const channels = openEventChannels(dataDir), threads = createEventChannelThreads({ channels, store });
   const { lacks: ready, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, members: lent.members });
   const wake = createEventChannelWake({
@@ -63,6 +65,18 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     botNow: (id, channel, slot) => { const state = botState(id); return state === "missing" || !takes(id, channel, slot) ? "off" : state === "ready" ? "free" : "busy"; },
   });
   const intake = createIntake(channels, { stored: (_channel, applied) => { void wake.applied(applied); } }), { door, refused } = createChannelIngress(channels, intake);
+  const polls = createChannelPolls({
+    channels, tools, check: lent.check,
+    stored: (_channel, applied) => { void wake.applied(applied); },
+    failed(channel, { why, paused, tell, cancelled }) {
+      if (paused) void wake.applied({ cancelled });
+      if (tell) lent.tell({ channel, type: "poll-failing", why, paused });
+    },
+    skipped: (channel, rounds) => { lent.tell({ channel, type: "poll-late", rounds }); },
+  });
+  let clocks: DueTimer[] = [];
+  /** After a person's change, which may bring a round forward. */
+  const applied: typeof wake.applied = (what) => { for (const clock of clocks) clock.poke(); return wake.applied(what); };
   const forget = store.onChange((change) => { if (change.type === "thread.deleted") threads.deleted(change.threadId); });
   let closed = false;
 
@@ -82,9 +96,12 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     channels, intake, door, wake,
     /** The person key of whom this conversation's asks are for; null when no channel opened it. */
     authorOf: (threadId: string): string | null => (closed ? null : threads.authorOf(threadId)),
-    routes: createEventChannelRoutes({ channels, ready, leftOut, ingress, wake, remove, names: createCardNames({ bot, team }), views: createChannelViews({ channels, refused, visible, bot, team }) }),
+    routes: createEventChannelRoutes({ channels, ready, leftOut, ingress, wake: { applied, turnedOn: wake.turnedOn }, remove, names: createCardNames({ bot, team }), views: createChannelViews({ channels, refused, visible, bot, team }) }),
     /** Once the routine queue is there. */
-    start: wake.start,
-    close(): void { if (closed) return; closed = true; wake.stop(); forget(); channels.close(); },
+    start(): void {
+      wake.start();
+      clocks = polls.lines.map((run) => startDueTimer({ run, next: polls.next, onError: (error) => { console.error(`event channels: could not look at which system to ask (${error instanceof Error ? error.name : "error"})`); } }));
+    },
+    close(): void { if (closed) return; closed = true; wake.stop(); for (const clock of clocks) clock.stop(); forget(); channels.close(); },
   };
 }

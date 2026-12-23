@@ -11,7 +11,7 @@ const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/fo
 
 function world(team: readonly string[], needs: Record<string, NeedState>) {
   const { lacks, leftOut } = createChannelReadiness({
-    channels: { secret: () => "x" }, people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: (_person, id) => (id === "far" ? "none" : "chat"),
+    channels: { secret: () => "x", callSecret: () => null }, people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: (_person, id) => (id === "far" ? "none" : "chat"),
     bot: (): ChannelBot => ({ ready: true, owner: null }), need: (id) => needs[id] ?? "allowed", members: (one) => ("team" in one ? team : one.bots),
   } satisfies ReadinessDeps);
   const channel = { id: "ch", flow, slots: { "north-team": { team: "sales" }, "south-team": { bots: ["s"] } } as Record<string, SlotFilling> };

@@ -21,6 +21,7 @@ import { testSession } from "../testing/session.ts";
 import { dispatchRoutes } from "./table.ts";
 
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+const asking = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => { vi.restoreAllMocks(); for (const undo of cleanup.splice(0).toReversed()) await undo(); });
 
@@ -98,7 +99,7 @@ describe("who sees and changes a channel", () => {
   const calls = (id: string): [string, string, unknown?][] => [
     ["GET", `/${id}`], ["GET", `/${id}/trail`], ["GET", `/${id}/address`], ["PUT", `/${id}`, { revision: 1, edits: [rename("x")] }], ["PUT", `/${id}`, "{not json"], ["PUT", `/${id}`, { nonsense: 1 }],
     ["POST", `/${id}/check`, { revision: 1, edits: [rename("x")] }], ["POST", `/${id}/check`, { flow: {} }], ["POST", `/${id}/test`, { revision: 1, edits: [], requests: [{ body: event() }] }], ["POST", `/${id}/test`, {}],
-    ["POST", `/${id}/state`, { to: "paused", revision: 1 }], ["POST", `/${id}/state`, { to: "nowhere" }], ["POST", `/${id}/secret`, { revision: 1 }],
+    ["POST", `/${id}/state`, { to: "paused", revision: 1 }], ["POST", `/${id}/state`, { to: "nowhere" }], ["POST", `/${id}/secret`, { revision: 1 }], ["PUT", `/${id}/call-secret`, { revision: 1, name: "orders-key", value: "v" }],
     ["DELETE", `/${id}/samples`], ["DELETE", `/${id}?what=channel&revision=1&confirmed=true`], ["DELETE", `/${id}?what=nothing`],
   ];
   it("answers one the person does not see as one that does not exist, whatever the request says", async () => {
@@ -139,7 +140,7 @@ describe("who sees and changes a channel", () => {
 
   it("asks the server's own table for what opens each route", () => {
     expect([routeRule("GET", "/api/event-channels"), routeRule("GET", "/api/event-channels/ch_1"), routeRule("GET", "/api/event-channels/ch_1/trail"), routeRule("GET", "/api/event-channels/catalog")]).toEqual(["base", "base", "base", "base"]);
-    for (const [method, path] of [["GET", "/ch_1/address"], ["POST", ""], ["POST", "/check"], ["POST", "/test"], ["PUT", "/ch_1"], ["DELETE", "/ch_1"], ["DELETE", "/ch_1/samples"], ["POST", "/ch_1/check"], ["POST", "/ch_1/test"], ["POST", "/ch_1/state"], ["POST", "/ch_1/secret"]] as const) {
+    for (const [method, path] of [["GET", "/ch_1/address"], ["POST", ""], ["POST", "/check"], ["POST", "/test"], ["PUT", "/ch_1"], ["DELETE", "/ch_1"], ["DELETE", "/ch_1/samples"], ["POST", "/ch_1/check"], ["POST", "/ch_1/test"], ["POST", "/ch_1/state"], ["POST", "/ch_1/secret"], ["PUT", "/ch_1/call-secret"]] as const) {
       expect(routeRule(method, `/api/event-channels${path}`), `${method} ${path}`).toBe("webhooks.create");
     }
   });
@@ -223,6 +224,62 @@ describe("checking and testing a draft", () => {
     }
     expect(rows()).toEqual(before);
     expect([fetched.mock.calls.length, channels.due(), channels.nextDue(), channels.trail(id)]).toMatchObject([0, { ready: [], held: [] }, null, []]);
+  });
+});
+
+describe("a channel that asks its system", () => {
+  const VALUE = "Bearer palavra-secreta";
+  async function asks(call: Record<string, unknown>) {
+    const one = await world(), make = (name: string, made = call) => {
+      const own = structuredClone(asking);
+      own.name = name;
+      (own.nodes[0]!.poll as { call: unknown }).call = made;
+      return one.channels.create({ flow: own, slots: { planner: { bots: ["a"] }, reader: { bots: ["b"] } }, log: true, by: keyOf(maker) }).id;
+    };
+    const id = make("Asks"), put = (body: object, who = maker) => one.as(who)("PUT", `/${id}/call-secret`, { revision: 1, name: "orders-key", value: VALUE, ...body });
+    return { ...one, id, make, put, to: (state: string, more: object = {}) => one.as(maker)("POST", `/${id}/state`, { to: state, revision: 1, ...more }) };
+  }
+  const http = { kind: "http", url: "https://api.example.com/orders", secret: "orders-key" }, script = { kind: "script", code: "return { data: [] };" };
+
+  it("takes the secret its call names, for that address alone, and never says it back", async () => {
+    const { as, id, channels, put, to } = await asks(http), shown = async () => (await as(maker)("GET", `/${id}`)).body.channel.source.callSecret;
+    expect(await shown()).toEqual({ name: "orders-key", origin: "https://api.example.com", kept: false });
+    expect(await to("watching", { confirmed: true })).toMatchObject({ status: 409, body: { lacks: [{ code: "no-call-secret" }] } });
+    const kept = await put({});
+    expect(kept).toMatchObject({ status: 200, body: { channel: { id, source: { callSecret: { kept: true } } } } });
+    expect([channels.callSecret(id, "orders-key", "https://api.example.com"), channels.callSecret(id, "orders-key", "https://other.example.com")]).toEqual([VALUE, null]);
+    const on = await to("watching", { confirmed: true }), read = await as(maker)("GET", `/${id}`);
+    expect(on).toMatchObject({ status: 200, body: { channel: { state: "watching" } } });
+    for (const answer of [kept, on, read]) expect(answer.text).not.toContain("palavra-secreta");
+  });
+
+  it("refuses a secret its call does not name, one no header carries, and one from who may not change it", async () => {
+    const { put, rows } = await asks(http), before = rows(), logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const wrong of [{ name: "another" }, { value: "" }, { value: "palavra-secreta\nx: y" }, { origin: "https://evil.example.com" }]) {
+      const refused = await put(wrong);
+      expect(refused.status, JSON.stringify(wrong)).toBe(400);
+      expect(refused.text).not.toContain("palavra-secreta");
+    }
+    expect((await put({}, reader)).status).toBe(403);
+    expect((await put({ revision: 9 })).status).toBe(409);
+    expect(rows()).toEqual(before);
+    expect(logged).not.toHaveBeenCalled();
+    expect((await (await asks(script)).put({})).status).toBe(400);
+  });
+
+  it("says before it is on how many others take turns with it, counting only those that ask now", async () => {
+    const { channels, make, to } = await asks(script), says = async () => (await to("on")).body.confirm.says.find(({ key }: { key: string }) => key.endsWith("takesTurns"));
+    expect(await says()).toMatchObject({ values: { count: 0 } });
+    make("Draft");
+    make("App", { kind: "app", app: "orders", tool: "ORDERS_LIST" });
+    for (const [name, state] of [["On", "on"], ["Watching", "watching"], ["Paused", "paused"]] as const) { const other = make(name); channels.setState(other, "on"); channels.setState(other, state); }
+    channels.setState(make("Another call", { kind: "app", app: "orders", tool: "ORDERS_LIST" }), "on");
+    expect(await says()).toMatchObject({ values: { count: 2 } });
+  });
+
+  it("has no address to collect at", async () => {
+    const { as, id } = await asks(script);
+    expect((await as(maker)("POST", `/${id}/secret`, { revision: 1, confirmed: true })).status).toBe(400);
   });
 });
 

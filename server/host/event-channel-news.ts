@@ -49,6 +49,15 @@ export function createChannelNews({ channel, botName, isActive, language, delive
       const names = bots.flatMap((id) => botName(id) ?? []);
       return names.length ? { text: serverLine(tongue, "server.eventChannels.joined", { slot, bots: names.join(", ") }) } : null;
     },
+    // One that pauses it is always told: nothing is asked again until a person turns it on.
+    "poll-failing": ({ channel: id, why, paused }, tongue) => {
+      if (paused) return { text: serverLine(tongue, why === "denied" ? "server.eventChannels.pollDenied" : "server.eventChannels.pollPaused") };
+      return spaced(id, `poll-failing ${why}`, 24 * HOUR_MS) === null ? null : { text: serverLine(tongue, "server.eventChannels.pollFailing") };
+    },
+    "poll-late": ({ channel: id, rounds }, tongue) => {
+      const count = spaced(id, "poll-late", 24 * HOUR_MS, rounds);
+      return count === null ? null : { text: serverLine(tongue, "server.eventChannels.pollLate", { count }) };
+    },
     failed({ channel: id, bot }, tongue) {
       const name = botName(bot), count = name === null ? null : spaced(id, "failed", 24 * HOUR_MS);
       return count === null ? null : { text: serverLine(tongue, "server.eventChannels.failed", { bot: name!, count }), bot };

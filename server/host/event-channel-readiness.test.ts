@@ -8,6 +8,8 @@ import { type ChannelBot, createChannelReadiness, type NeedState } from "./event
 
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 
+const asking = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument;
+
 function world() {
   const channel: Channel = { id: "ch_1", author: "p_old", state: "draft", pausedReason: null, connected: true, wasOn: false, revision: 1, flow: structuredClone(flow), slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true };
   const bots: Record<string, ChannelBot> = { a: { ready: true, owner: null }, b: { ready: true, owner: null } };
@@ -16,7 +18,7 @@ function world() {
     levels: { a: "chat", b: "edit" } as Record<string, "none" | "view" | "chat" | "edit">, need: "allowed" as NeedState
   };
   const { lacks: ready } = createChannelReadiness({
-    channels: { secret: () => (one.secret ? "s" : null) },
+    channels: { secret: () => (one.secret ? "s" : null), callSecret: () => null },
     people: { permissionsOf: (person) => (person === "p_new" ? one.held : null) },
     level: (_person, bot) => one.levels[bot] ?? "none", bot: (id) => bots[id] ?? null, need: () => one.need, members: (filling) => ("bots" in filling ? filling.bots : []),
   });
@@ -26,11 +28,48 @@ function world() {
 describe("what a channel lacks to be turned on", () => {
   it("is nothing when all holds", () => { expect(world().check()).toEqual([]); });
 
-  it("is a secret, and a source that sends by webhook", () => {
+  it("is a secret, for a source that is called", () => {
     const one = world();
     one.secret = false;
-    one.channel.flow.nodes.find((node) => node.type === "source")!.mode = "poll";
-    expect(one.check()).toEqual([{ code: "polls" }, { code: "no-secret" }]);
+    expect(one.check()).toEqual([{ code: "no-secret" }]);
+  });
+
+  describe("when it asks its system", () => {
+    const polling = (call: Record<string, unknown>) => {
+      const one = world();
+      one.secret = false;
+      one.channel.flow = structuredClone(asking);
+      (one.channel.flow.nodes[0]!.poll as { call: unknown }).call = call;
+      one.channel.slots = { planner: { bots: ["a"] }, reader: { bots: ["b"] } };
+      return one;
+    };
+    const app = { kind: "app", app: "orders", tool: "ORDERS_LIST" };
+
+    it("is no incoming secret", () => { expect(polling(app).check()).toEqual([]); });
+
+    it("is the bot it asks as, even to only watch", () => {
+      const one = polling(app);
+      one.levels.b = "view";
+      for (const to of ["on", "watching"] as const) expect(one.check(to), to).toEqual([{ code: "author-lacks-access", slot: "reader", bot: "b" }]);
+      delete one.channel.slots.reader;
+      for (const to of ["on", "watching"] as const) expect(one.check(to), to).toEqual([{ code: "slot-empty", slot: "reader" }]);
+    });
+
+    it("is one bot alone to ask as, even where that slot is also woken", () => {
+      const one = polling(app);
+      one.channel.slots.reader = { bots: ["a", "b"] };
+      for (const to of ["on", "watching"] as const) expect(one.check(to), to).toEqual([{ code: "slot-group", slot: "reader" }]);
+      one.channel.slots.reader = { team: "t" };
+      expect(one.check()).toEqual([{ code: "slot-group", slot: "reader" }]);
+    });
+
+    it("is the secret its call names and nobody gave", () => {
+      expect(polling({ kind: "http", url: "https://api.example.com/orders", secret: "orders-key" }).check()).toEqual([{ code: "no-call-secret" }]);
+    });
+
+    it("is a call this server cannot make yet", () => {
+      expect(polling({ kind: "mcp", server: "orders", tool: "list" }).check()).toEqual([{ code: "call-not-available" }]);
+    });
   });
 
   it("is whoever turns it on being active, with the permission", () => {

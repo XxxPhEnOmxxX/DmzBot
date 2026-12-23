@@ -4,6 +4,10 @@ import { atLeast } from "../../shared/bot-access.ts";
 import type { SlotFilling } from "../../shared/event-channel-edits.ts";
 import type { ChannelLack } from "../../shared/event-channel-view.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
+import { callSecretOf } from "../event-channels/poll-call.ts";
+import { optionAt } from "../event-channels/registry/graph.ts";
+import { channelLists } from "../event-channels/registry/index.ts";
+import { findEntry } from "../event-channels/registry/schema.ts";
 import type { Channel, EventChannels } from "../event-channels/store.ts";
 
 /** `by-trust`: allowed without asking only because the bot is trusted with it, which its author has to be able to give. */
@@ -11,8 +15,11 @@ export type NeedState = "allowed" | "by-trust" | "asks" | "missing";
 /** `owner`: the person it belongs to, or null for the organization's. */
 export interface ChannelBot { ready: boolean; owner: string | null }
 
+/** Calls a flow may name and this server does not make yet. */
+const NOT_MADE: ReadonlySet<string> = new Set(["mcp"]);
+
 export interface ReadinessDeps {
-  channels: Pick<EventChannels, "secret">;
+  channels: Pick<EventChannels, "secret" | "callSecret">;
   people: { permissionsOf(person: string): ReadonlySet<Permission> | null };
   level(person: string, botId: string): BotAccessLevel;
   bot(id: string): ChannelBot | null;
@@ -50,9 +57,9 @@ export function createChannelReadiness({ channels, people, level, bot, need, mem
   }
   const trusts = (author: string) => people.permissionsOf(author)?.has("bots.trust") === true;
   /** For each slot, what each of its bots lacks. */
-  const bySlot = (channel: Asked, author: string) => {
+  const bySlot = (channel: Asked, author: string, needed: ReadonlyMap<string, Iterable<string>> = slotNeeds(channel)) => {
     const trust = trusts(author);
-    return [...slotNeeds(channel)].map(([slot, needs]) => {
+    return [...needed].map(([slot, needs]) => {
       const filling = channel.slots[slot];
       return { slot, bots: (!filling ? [] : "bots" in filling ? filling.bots : members(filling)).map((id) => botLacks(id, slot, needs, author, trust)) };
     });
@@ -60,17 +67,27 @@ export function createChannelReadiness({ channels, people, level, bot, need, mem
 
   return {
     /** `channel`: as it is, or as a change would leave it. `author`: who would answer for it from now on. Empty: it may be
-     * turned on, which takes one bot of each group. Only watching wakes nobody, so its bots do not matter. */
+     * turned on, which takes one bot of each group. Only watching wakes nobody, so of its bots only the one it asks its
+     * system as matters, and that one is always a bot alone. */
     lacks(channel: Asked, author: string, to: "on" | "watching" = "on"): ChannelLack[] {
       const held = people.permissionsOf(author);
       const lacks: ChannelLack[] = [];
-      if (channel.flow.nodes.some((node) => node.type === "source" && node.mode !== "webhook")) lacks.push({ code: "polls" });
-      if (channels.secret(channel.id, "secret") === null) lacks.push({ code: "no-secret" });
+      const source = channel.flow.nodes.find((node) => node.type === "source")!, needs = new Map<string, Iterable<string>>();
+      let asker: string | null = null;
+      if (findEntry(channelLists, "sources", source.mode as string)?.asks) {
+        const secret = callSecretOf(channel.flow);
+        if (NOT_MADE.has((optionAt(source, "poll.call") as { kind: string }).kind)) lacks.push({ code: "call-not-available" });
+        if (secret && channels.callSecret(channel.id, secret.name, secret.origin) === null) lacks.push({ code: "no-call-secret" });
+        needs.set(asker = optionAt(source, "poll.as") as string, []);
+      } else if (channels.secret(channel.id, "secret") === null) lacks.push({ code: "no-secret" });
       if (!held) lacks.push({ code: "author-inactive" });
       else if (!held.has("webhooks.create")) lacks.push({ code: "author-lacks-permission" });
-      if (to === "watching") return lacks;
-      for (const { slot, bots } of bySlot(channel, author)) {
-        if (!bots.length) lacks.push({ code: "slot-empty", slot });
+
+      if (to === "on") for (const [slot, asked] of slotNeeds(channel)) needs.set(slot, asked);
+      for (const { slot, bots } of bySlot(channel, author, needs)) {
+        const filling = channel.slots[slot];
+        if (slot === asker && filling && ("team" in filling || filling.bots.length > 1)) lacks.push({ code: "slot-group", slot });
+        else if (!bots.length) lacks.push({ code: "slot-empty", slot });
         else if (bots.every((one) => one.length)) lacks.push(...bots.flat());
       }
       return lacks;

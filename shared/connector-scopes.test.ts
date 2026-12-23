@@ -5,6 +5,8 @@ import {
   describeConnectorScopes,
   grantScopedApps,
   isReadOnlyAction,
+  isReadOnlyListing,
+  isReadOnlyTool,
   normalizeConnectorScopes,
   toolkitOf,
   widensConnectorScopes,
@@ -16,6 +18,23 @@ describe("toolkitOf", () => {
     expect(toolkitOf("GOOGLESHEETS_BATCH_UPDATE")).toBe("googlesheets");
     expect(toolkitOf("COMPOSIO_PROXY_EXECUTE")).toBe("composio");
     expect(toolkitOf("_1PASSWORD_GET_ITEM")).toBe("_1password");
+  });
+});
+
+describe("isReadOnlyTool", () => {
+  it("reads only by a tool's own first word, however its server writes names", () => {
+    for (const name of ["search", "list_items", "get-time", "searchNotes", "LIST_ORDERS"]) expect(isReadOnlyTool(name), name).toBe(true);
+    for (const name of ["", "wipe", "show_board", "create_view", "notes_search", "delete_list", "getaway"]) expect(isReadOnlyTool(name), name).toBe(false);
+  });
+});
+
+describe("isReadOnlyListing", () => {
+  it("needs both the server's mark and a name that reads, and any mark of a change wins", () => {
+    expect(isReadOnlyListing({ name: "list_items", annotations: { readOnlyHint: true } })).toBe(true);
+    for (const tool of [
+      { name: "list_items" }, { name: "wipe", annotations: { readOnlyHint: true } }, { name: "list_items", annotations: { readOnlyHint: false } },
+      { name: "list_items", annotations: { readOnlyHint: true, destructiveHint: true } }, { name: "list_items", annotations: "read" }, { annotations: { readOnlyHint: true } },
+    ]) expect(isReadOnlyListing(tool), JSON.stringify(tool)).toBe(false);
   });
 });
 

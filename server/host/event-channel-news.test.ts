@@ -99,6 +99,30 @@ describe("what the author of an entry channel hears", () => {
     expect(one.inbox[0]!.text).not.toContain("{tool}");
   });
 
+  it("hears that its system cannot be read once a day, and always when that paused it", () => {
+    const one = world(), failing = (paused: boolean, why: "unreachable" | "denied" = "unreachable") => { one.tell({ channel: "1", type: "poll-failing", why, paused }); };
+    failing(false);
+    failing(false);
+    expect(one.inbox).toHaveLength(1);
+    failing(true);
+    failing(true, "denied");
+    failing(true);
+    expect(new Set(one.inbox.map(({ text }) => text)).size).toBe(3);
+    expect(one.inbox).toHaveLength(4);
+    vi.advanceTimersByTime(24 * HOUR);
+    failing(false);
+    expect(one.inbox).toHaveLength(5);
+  });
+
+  it("hears once a day of the rounds that were skipped, with all of them", () => {
+    const one = world(), counts = () => one.inbox.splice(0).map(({ text }) => Number(/\d+/.exec(text.replace(/^Orders \d: /, ""))![0]));
+    for (const rounds of [2, 3, 4]) one.tell({ channel: "1", type: "poll-late", rounds });
+    expect(counts()).toEqual([2]);
+    vi.advanceTimersByTime(24 * HOUR);
+    one.tell({ channel: "1", type: "poll-late", rounds: 1 });
+    expect(counts()).toEqual([8]);
+  });
+
   it("hears nothing once gone, and a failed delivery stops nobody and logs no text", () => {
     const one = world(), logged = vi.spyOn(console, "error").mockImplementation(() => {});
     one.tell({ channel: "gone", type: "missed", woken: 1, left: 0 });

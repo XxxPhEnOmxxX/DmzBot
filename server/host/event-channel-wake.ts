@@ -3,6 +3,7 @@
 import type { SlotFilling } from "../../shared/event-channel-edits.ts";
 import type { AutomationPause } from "../../shared/routines.ts";
 import type { ReadyBatch } from "../event-channels/batches.ts";
+import type { PollFailure } from "../event-channels/poll-failed.ts";
 import type { FullWhy } from "../event-channels/receipts.ts";
 import type { Applied, Channel, ChannelGroups, EventChannels } from "../event-channels/store.ts";
 import type { EventRunInput } from "../routine-events.ts";
@@ -25,8 +26,9 @@ const LEFT_BEHIND = "A later event ended this notice before it started";
 
 /** What the author of a channel is to hear. `missed`: what a pause kept back, once the channel is on again. `waiting`:
  * subjects no bot of their group is free for; `crowded`: notices lost because too many already wait; `joined`: bots that
- * came into a team, and get its subjects from now on. */
-export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number } | { type: "waiting"; count: number } | { type: "crowded"; count: number } | { type: "joined"; slot: string; bots: string[] } | { type: "stalled"; bot: string; thread: string; /** What it stopped to ask to use, when that is known. */ tool?: string } | { type: "failed"; bot: string });
+ * came into a team, and get its subjects from now on. `poll-late`: `rounds` of its own went by while it waited for its turn. */
+export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number } | { type: "waiting"; count: number } | { type: "crowded"; count: number } | { type: "joined"; slot: string; bots: string[] } | { type: "stalled"; bot: string; thread: string; /** What it stopped to ask to use, when that is known. */ tool?: string } | { type: "failed"; bot: string }
+  | { type: "poll-failing"; why: PollFailure; paused: boolean } | { type: "poll-late"; rounds: number });
 
 export interface EventChannelWakeDeps {
   channels: EventChannels;

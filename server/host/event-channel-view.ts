@@ -4,6 +4,7 @@ import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import type { ChannelPause, ChannelView } from "../../shared/event-channel-view.ts";
 import type { ChannelIngress } from "../event-channels/ingress.ts";
 import type { Channel } from "../event-channels/channels.ts";
+import { callSecretOf } from "../event-channels/poll-call.ts";
 import { optionAt } from "../event-channels/registry/graph.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
@@ -60,12 +61,12 @@ export function createChannelViews({ channels, refused, visible, bot, team }: Ch
   }
 
   function view(auth: RequestAuth, channel: Channel): ChannelView {
-    const { id, flow, slots, state, log } = channel, source = flow.nodes.find(({ type }) => type === "source"), minutes = source && optionAt(source, "poll.everyMinutes");
+    const { id, flow, slots, state, log } = channel, source = flow.nodes.find(({ type }) => type === "source"), minutes = source && optionAt(source, "poll.everyMinutes"), secret = callSecretOf(flow);
     const reads = readsLog(auth, channel), [last] = reads ? channels.trailPage(id, null, 1).lines : [], missed = reads ? channels.missed(id) : [];
     return {
       id, name: flow.name, revision: channel.revision, state, pausedReason: state === "paused" ? channel.pausedReason as ChannelPause | null : null, wasOn: channel.wasOn,
       collecting: state === "draft" && channels.secret(id, "secret") !== null, canChange: mayChange(auth, channel), canRead: reads, log,
-      source: { mode: String(source?.mode ?? ""), ...(typeof minutes === "number" ? { everyMinutes: minutes } : {}) },
+      source: { mode: String(source?.mode ?? ""), ...(typeof minutes === "number" ? { everyMinutes: minutes } : {}), ...(secret ? { callSecret: { ...secret, kept: channels.callSecret(id, secret.name, secret.origin) !== null } } : {}) },
       slots: Object.entries(slots).map(([slot, one]) => { const name = "team" in one ? team(one.team)?.name : undefined; return { slot, ...("bots" in one ? { bots: [...one.bots] } : one), ...(name === undefined ? {} : { name }) }; }),
       last: last ? { at: last.at, effect: last.effect, why: last.why } : null,
       day: log && reads ? channels.day(id) : null, refused: refused(id), sample: channels.sampled(id),
