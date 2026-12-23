@@ -1,13 +1,13 @@
 import { useId, useState } from "react";
 import { Plus, X } from "lucide-react";
 
-import { SETTINGS_INPUT } from "@/components/SettingsPrimitives";
 import { isRecord, optionAt, type Options } from "@/lib/flow-options";
 import { t, tFromServer } from "@/lib/i18n";
 import type { ControlProps } from "./control";
 import { EntriesControl, Pick, SwitchControl } from "./picks";
 import { TextControl, TextsControl } from "./typed";
 import { OptionForm } from "../OptionForm";
+import { CHANNEL_INPUT } from "../field";
 
 const ANY = "*", NAME = /^[a-z][A-Za-z0-9_]{0,39}$/;
 
@@ -52,7 +52,7 @@ export function NamedFieldsControl({ form, field, path, value, onChange }: Contr
           <span dir="auto" className="min-w-0 break-words font-medium text-ink">{one}</span><span className={wrongHere ? "text-danger" : "text-ink-secondary"}>{wrongHere ? t("eventChannels.edit.check") : tFromServer(kind?.label, String(now.kind ?? ""))}</span>
         </button>
         {open === one && <div className="flex flex-col gap-3 pb-2 pt-1">
-          <label className="flex flex-col gap-1.5 text-[13px] text-ink">{t("eventChannels.edit.kind")}<Pick value={kind?.name ?? ""} options={kinds.map((entry) => ({ value: entry.name, label: tFromServer(entry.label, entry.name) }))} onChange={(next) => onChange({ ...fields, [one]: { kind: next, path: now.path, ...(now.read ? { read: now.read } : {}), ...(now.personal ? { personal: true } : {}), ...(now.optional ? { optional: true } : {}) } })} /></label>
+          <label className="flex flex-col gap-1.5 text-[13px] text-ink">{t("eventChannels.edit.kind")}<Pick label={t("eventChannels.edit.kind")} value={kind?.name ?? ""} options={kinds.map((entry) => ({ value: entry.name, label: tFromServer(entry.label, entry.name) }))} onChange={(next) => onChange({ ...fields, [one]: { kind: next, path: now.path, ...(now.read ? { read: now.read } : {}), ...(now.personal ? { personal: true } : {}), ...(now.optional ? { optional: true } : {}) } })} /></label>
           {kind && kind.form.length > 0 && <OptionForm key={kind.name} form={form} fields={kind.form} path={`${path}.${one}.`} options={now} onPatch={(patch) => put(one, patch)} />}
           <div role="group" aria-label={t("eventChannels.edit.place")} className="flex flex-col gap-1.5 text-[13px] text-ink">{t("eventChannels.edit.place")}<ByType {...sub("path", one, "path")} label={t("eventChannels.edit.place")} control={TextControl} value={isRecord(now.path) ? now.path : {}} onChange={(next) => put(one, { path: next })} /></div>
           <div role="group" aria-label={t("eventChannels.edit.clean")} className="flex flex-col gap-1.5 text-[13px] text-ink">{t("eventChannels.edit.clean")}<EntriesControl {...sub("entries", one, "read")} label={t("eventChannels.edit.clean")} value={now.read} onChange={(next) => put(one, { read: next })} /></div>
@@ -63,7 +63,7 @@ export function NamedFieldsControl({ form, field, path, value, onChange }: Contr
     })}</ul>
     <div className="flex gap-2">
       <input type="text" value={adding} aria-label={t("eventChannels.edit.fieldName")} placeholder={t("eventChannels.edit.fieldName")} spellCheck={false} autoComplete="off" aria-invalid={wrong || undefined} aria-describedby={wrong ? wrongId : undefined}
-        onChange={(event) => setAdding(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); add(); } }} className={SETTINGS_INPUT} />
+        onChange={(event) => setAdding(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); add(); } }} className={CHANNEL_INPUT} />
       <button type="button" disabled={!name || wrong} onClick={add} className="ui-button ui-button-sm shrink-0"><Plus size={14} aria-hidden="true" />{t("eventChannels.edit.addField")}</button>
     </div>
     {wrong && <p id={wrongId} role="alert" className="text-[12px] text-danger">{t(Object.hasOwn(fields, name) ? "eventChannels.edit.fieldTaken" : "eventChannels.edit.fieldNameWrong")}</p>}

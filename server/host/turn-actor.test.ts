@@ -9,13 +9,14 @@ type Line = ReturnType<TurnRecords["lines"]>[number];
 const said = (id: string, person?: string, more: Partial<Line> = {}): Line => ({ id, role: "user", ...(person ? { sender: { id: person } } : {}), ...more });
 const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes", ...(person ? { person } : {}) });
 
-function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string> } = {}) {
+function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string>; runs?: Record<string, string> } = {}) {
   return createTurnActors({
     lines: (threadId) => records.threads?.[threadId] ?? [],
     root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
     handedFor: (workId) => records.handed?.[workId],
     routineOfWork: (workId) => records.routines?.[workId],
     routineAuthor: (routineId) => records.authors?.[routineId],
+    runAuthor: (runId) => records.runs?.[runId],
   });
 }
 const request = (generation: string, more: { messageId?: string; generations?: string[]; automation?: string; automationRunId?: string; origin?: WorkOrigin } = {}) =>
@@ -190,6 +191,24 @@ describe("a room turn", () => {
     expect(turns.turnActorOf("room", "g1")).toBe(ANA);
     expect(turns.turnActorOf("room", "g2")).toBe(ANA);
     expect(turns.turnActorOf("room", "g3")).toBeNull();
+  });
+
+  it("acts for the author of the routine whose goal it works on, as an automation's turn, and hands that on (2026-12-23-39)", () => {
+    const turns = world({ threads: { room: [said("goal"), ...room] }, runs: { "run-1": DIEGO }, nodes: { child: { id: "child", rootId: "g1", root: "room" } } });
+    turns.roomTurn("room", "g1", { openingMessageId: "goal", goalRun: { runId: "run-1" } });
+    turns.roomTurn("other", "g2", undefined, "child");
+    expect([turns.turnActorOf("room", "g1"), turns.byAutomation("room", "g1")]).toEqual([DIEGO, true]);
+    expect([turns.turnActorOf("other", "g2"), turns.byAutomation("other", "g2")]).toEqual([DIEGO, true]);
+    turns.turnEnded("room", "g1", "t1");
+    expect([turns.endedTurnActor("room", "t1"), turns.endedRequester("room", "t1")]).toEqual([DIEGO, null]);
+  });
+
+  it("acts for whoever set the goal themselves, and for nobody when its routine has no author now", () => {
+    const turns = world({ threads: { room: [said("goal"), ...room] } });
+    turns.roomTurn("room", "g1", { openingMessageId: "m3", goalRun: { runId: "goal-1" } });
+    turns.roomTurn("room", "g2", { openingMessageId: "goal", goalRun: { runId: "run-gone" } });
+    expect([turns.turnActorOf("room", "g1"), turns.byAutomation("room", "g1")]).toEqual([ANA, false]);
+    expect(turns.turnActorOf("room", "g2")).toBeNull();
   });
 
   it("acts for nobody when no person's line opened the run", () => {

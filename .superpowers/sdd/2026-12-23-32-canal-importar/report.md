@@ -26,5 +26,5 @@ Os dois só rodam quando uma pessoa pede. O caminho de um evento e o que o bot r
 
 ## Fora
 
-- Os controles na tela.
-- O piloto, que depende de autorização do usuário.
+- Os controles na tela, entregues pela 2026-12-23-40.
+- O piloto, que depende de autorização do usuário: pendência `piloto-do-canal`, no registro.

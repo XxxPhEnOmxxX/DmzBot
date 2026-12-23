@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import type { ChannelView } from "../../../shared/event-channel-view";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
-import { CHANNEL_FIELD } from "./field";
+import { CHANNEL_INPUT } from "./field";
 
 type Named = NonNullable<ChannelView["source"]["callSecret"]>;
 interface CallSecretProps { channel: Pick<ChannelView, "id" | "revision" | "canChange" | "source">; onChanged: () => void }
@@ -58,7 +58,7 @@ function Asks({ id, revision, named: { name, origin, kept }, onChanged }: { id: 
         <form noValidate onSubmit={(event) => void save(event)} className="space-y-2">
           <label htmlFor={ids} className="block font-medium text-ink">{t("eventChannels.callSecret.value")}</label>
           {/* Security: uncontrolled, because React writes the value of a controlled field into the page's markup. */}
-          <input ref={field} id={ids} type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} readOnly={busy} aria-describedby={`${ids}-hint${error ? ` ${ids}-error` : ""}`} aria-invalid={error !== null} className={`h-8 text-[13px] ${CHANNEL_FIELD}`} />
+          <input ref={field} id={ids} type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} readOnly={busy} aria-describedby={`${ids}-hint${error ? ` ${ids}-error` : ""}`} aria-invalid={error !== null} className={CHANNEL_INPUT} />
           <p id={`${ids}-hint`} className="text-[12px] text-ink-secondary">{t("eventChannels.callSecret.hint")}</p>
           {error && <p id={`${ids}-error`} role="alert" className="text-danger">{error}</p>}
           <div className="flex flex-wrap gap-2">
