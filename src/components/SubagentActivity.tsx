@@ -5,6 +5,7 @@ import { formatElapsed } from "@/lib/working-time";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { useSignedAddresses } from "./SignedAddresses";
 import { WorkingDots, WorkingTimer } from "./WorkingIndicator";
 
 export function subagentCounts(agents: readonly SubagentRecord[]) {
@@ -20,63 +21,70 @@ function StatusIcon({ status }: { status: SubagentStatus }) {
   return status === "done" ? <Check size={13} className="text-success" aria-hidden="true" /> : <X size={13} className="text-danger" aria-hidden="true" />;
 }
 
+function SubagentDetails({ agent, advanced }: { agent: SubagentRecord; advanced: boolean }) {
+  const status = statusText(agent.status);
+  const addresses = useSignedAddresses([
+    agent.description, agent.prompt, agent.liveText, agent.output,
+    ...agent.entries.flatMap((entry) => entry.kind === "text" ? [entry.text] : [entry.name, entry.input, entry.output]),
+  ]);
+  return (
+    <details onToggle={(event) => { if (!event.currentTarget.open) addresses.hide(); }} data-testid="subagent-record" data-status={agent.status} className="group/agent rounded-lg bg-inset">
+      <summary
+        aria-label={t("subagents.details", { description: addresses.shown(agent.description), status })}
+        className="flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] hover:bg-ink/[0.06] focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"
+      >
+        <span className="shrink-0" aria-hidden="true"><StatusIcon status={agent.status} /></span>
+        <span className={cn("min-w-0 flex-1 truncate font-medium", agent.status === "failed" ? "text-danger" : "text-ink")}>{addresses.shown(agent.description)}</span>
+        {agent.subagentType && <span className="shrink-0 text-[12px] text-ink-secondary">{agent.subagentType}</span>}
+        <span className="shrink-0 text-[12px] tabular-nums text-ink-secondary">
+          {agent.status === "running" ? <WorkingTimer since={agent.startedAt} /> : formatElapsed((agent.completedAt ?? agent.startedAt) - agent.startedAt)}
+        </span>
+        <ChevronRight size={12} className="shrink-0 transition-transform motion-reduce:transition-none group-open/agent:rotate-90" aria-hidden="true" />
+      </summary>
+      <div className="space-y-3 border-t border-hairline/40 p-2.5 text-[13px] text-ink-secondary">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+          <span>{status}</span>
+          {advanced && agent.model && <span>{agent.model}</span>}
+          {advanced && agent.usage && <span className="tabular-nums">{t("subagents.tokens", { input: agent.usage.input, output: agent.usage.output })}</span>}
+        </div>
+        {agent.prompt && <section>
+          <h4 className="mb-1 text-[12px] font-medium">{t("subagents.prompt")}</h4>
+          <pre dir="auto" className="max-h-52 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ink">{addresses.shown(agent.prompt)}</pre>
+        </section>}
+        {(agent.omittedEntries ?? 0) > 0 && <p className="text-[12px]">{t("subagents.omitted", { count: agent.omittedEntries! })}</p>}
+        {agent.entries.length > 0 && <section data-testid="subagent-entries" className="space-y-2">
+          <h4 className="text-[12px] font-medium">{t("subagents.activity")}</h4>
+          {agent.entries.map((entry, index) => entry.kind === "text" ? (
+            <p key={index} dir="auto" className="whitespace-pre-wrap break-words text-ink">{addresses.shown(entry.text)}</p>
+          ) : (
+            <div key={entry.itemId} data-testid="subagent-tool" className="space-y-1 border-s-2 border-hairline ps-2">
+              <div className="flex items-center gap-2 font-medium text-ink">
+                <span>{addresses.shown(entry.name ?? "tool")}</span>
+                {entry.ok !== undefined && <span className={entry.ok ? "text-success" : "text-danger"}>{statusText(entry.ok ? "done" : "failed")}</span>}
+              </div>
+              {entry.input && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{addresses.shown(entry.input)}</pre>}
+              {entry.output && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{addresses.shown(entry.output)}</pre>}
+            </div>
+          ))}
+        </section>}
+        {agent.liveText && <p dir="auto" aria-live="polite" data-testid="subagent-live-text" className="whitespace-pre-wrap break-words text-ink">{addresses.shown(agent.liveText)}</p>}
+        {!agent.entries.length && !agent.liveText && agent.status === "running" && <p className="text-[12px]">{t("subagents.noActivity")}</p>}
+        {agent.output && <section>
+          <h4 className="mb-1 text-[12px] font-medium">{t("subagents.finalReport")}</h4>
+          <pre dir="auto" className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ink">{addresses.shown(agent.output)}</pre>
+        </section>}
+        {addresses.button}
+      </div>
+    </details>
+  );
+}
+
 export function SubagentList({ agents }: { agents: readonly SubagentRecord[] }) {
   const advanced = useAdvancedMode();
   if (!agents.length) return null;
   return (
     <div data-testid="subagent-list" className="space-y-2">
-      {agents.map((agent) => {
-        const status = statusText(agent.status);
-        return (
-          <details key={agent.agentId} data-testid="subagent-record" data-status={agent.status} className="group/agent rounded-lg bg-inset">
-            <summary
-              aria-label={t("subagents.details", { description: agent.description, status })}
-              className="flex min-h-8 cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] hover:bg-ink/[0.06] focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"
-            >
-              <span className="shrink-0" aria-hidden="true"><StatusIcon status={agent.status} /></span>
-              <span className={cn("min-w-0 flex-1 truncate font-medium", agent.status === "failed" ? "text-danger" : "text-ink")}>{agent.description}</span>
-              {agent.subagentType && <span className="shrink-0 text-[12px] text-ink-secondary">{agent.subagentType}</span>}
-              <span className="shrink-0 text-[12px] tabular-nums text-ink-secondary">
-                {agent.status === "running" ? <WorkingTimer since={agent.startedAt} /> : formatElapsed((agent.completedAt ?? agent.startedAt) - agent.startedAt)}
-              </span>
-              <ChevronRight size={12} className="shrink-0 transition-transform motion-reduce:transition-none group-open/agent:rotate-90" aria-hidden="true" />
-            </summary>
-            <div className="space-y-3 border-t border-hairline/40 p-2.5 text-[13px] text-ink-secondary">
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
-                <span>{status}</span>
-                {advanced && agent.model && <span>{agent.model}</span>}
-                {advanced && agent.usage && <span className="tabular-nums">{t("subagents.tokens", { input: agent.usage.input, output: agent.usage.output })}</span>}
-              </div>
-              {agent.prompt && <section>
-                <h4 className="mb-1 text-[12px] font-medium">{t("subagents.prompt")}</h4>
-                <pre dir="auto" className="max-h-52 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ink">{agent.prompt}</pre>
-              </section>}
-              {(agent.omittedEntries ?? 0) > 0 && <p className="text-[12px]">{t("subagents.omitted", { count: agent.omittedEntries! })}</p>}
-              {agent.entries.length > 0 && <section data-testid="subagent-entries" className="space-y-2">
-                <h4 className="text-[12px] font-medium">{t("subagents.activity")}</h4>
-                {agent.entries.map((entry, index) => entry.kind === "text" ? (
-                  <p key={index} dir="auto" className="whitespace-pre-wrap break-words text-ink">{entry.text}</p>
-                ) : (
-                  <div key={entry.itemId} data-testid="subagent-tool" className="space-y-1 border-s-2 border-hairline ps-2">
-                    <div className="flex items-center gap-2 font-medium text-ink">
-                      <span>{entry.name ?? "tool"}</span>
-                      {entry.ok !== undefined && <span className={entry.ok ? "text-success" : "text-danger"}>{statusText(entry.ok ? "done" : "failed")}</span>}
-                    </div>
-                    {entry.input && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{entry.input}</pre>}
-                    {entry.output && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{entry.output}</pre>}
-                  </div>
-                ))}
-              </section>}
-              {agent.liveText && <p dir="auto" aria-live="polite" data-testid="subagent-live-text" className="whitespace-pre-wrap break-words text-ink">{agent.liveText}</p>}
-              {!agent.entries.length && !agent.liveText && agent.status === "running" && <p className="text-[12px]">{t("subagents.noActivity")}</p>}
-              {agent.output && <section>
-                <h4 className="mb-1 text-[12px] font-medium">{t("subagents.finalReport")}</h4>
-                <pre dir="auto" className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ink">{agent.output}</pre>
-              </section>}
-            </div>
-          </details>
-        );
-      })}
+      {agents.map((agent) => <SubagentDetails key={agent.agentId} agent={agent} advanced={advanced} />)}
     </div>
   );
 }

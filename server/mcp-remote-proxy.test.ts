@@ -21,6 +21,7 @@ import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool-schema-profile.ts";
 import { TOOL_LIMIT_ENV } from "./tool-count-limit.ts";
 import { TEXT_ONLY_TOOLS_ENV } from "./mcp-text-only.ts";
 import { allowLoopbackFakes, plainFetchBundle } from "./testing/loopback-fakes.ts";
+import { REFUSED, REFUSED_VALUES, SIGNATURE } from "./testing/signed-refusal.ts";
 
 // The fakes this test starts listen on loopback, which the server never reaches.
 allowLoopbackFakes();
@@ -80,7 +81,8 @@ async function remoteFixture(mode: "http" | "event-stream" | "sse", options: { s
           if (mode === "event-stream") return res.writeHead(200, { "content-type": "text/event-stream", "mcp-session-id": "disposable-session" }).end();
           return res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "disposable-session" }).end(JSON.stringify({ jsonrpc: "2.0", id: "not-the-request", result: {} }));
         }
-        if ((frame.params?.arguments as Record<string, unknown>)?.error) error = { code: -32000, message: TOKEN };
+        const refusal = (frame.params?.arguments as Record<string, unknown> | undefined)?.error;
+        if (refusal) error = { code: -32000, message: refusal === true ? TOKEN : refusal };
         else result = { content: [{ type: "text", text: (frame.params?.arguments as Record<string, unknown>)?.large ? "x".repeat(2_000_000) : "read completed" }] };
       } else {
         if (frame.method === "notifications/cancelled") events.emit("cancelled", frame);
@@ -151,6 +153,16 @@ describe("scoped remote MCP subprocess", () => {
     await fixture?.close(); fixture = undefined;
     if (scratch) await removeTempDir(scratch);
     scratch = undefined;
+  });
+
+  it("masks an address's signature in a remote error, and a password, key and token as before", async () => {
+    fixture = await remoteFixture("http");
+    start(gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] } })!);
+    await initialize();
+    send({ id: 2, method: "tools/call", params: { name: "read", arguments: { error: REFUSED } } });
+    const message = (await answer()).error.message as string;
+    expect(message).toContain("https://files.example/a.csv?expires=60&signature=«redacted");
+    for (const value of [...REFUSED_VALUES, SIGNATURE]) for (const seen of [message, stderr]) expect(seen).not.toContain(value);
   });
 
   it.each(["http", "event-stream", "sse"] as const)("filters and executes over %s with private headers and orderly shutdown", async (mode) => {
