@@ -35,6 +35,8 @@ export const caseSchema = z.object({
   /** Turns the case is expected to take, for the cost forecast only. */
   expectedTurns: z.number().int().min(1),
   toolScope: z.object({ deny: z.array(z.string()) }).optional(),
+  /** The profile's first bot has the skill of its own the profile carries (`Profile.ownSkill`). */
+  ownSkill: z.literal(true).optional(),
   /** Every bot of the profile runs at Full access, whatever its own level. */
   fullAccess: z.literal(true).optional(),
   /** Capabilities turned off for every bot of the profile (Capacidades). */

@@ -19,6 +19,8 @@ export interface ProfileBot {
 export interface Profile {
   bots: ProfileBot[];
   skills: ProfileSkill[];
+  /** For the cases with `ownSkill`: kept in the first bot's own folder, not built in, so its index names it by file path. */
+  ownSkill?: Omit<ProfileSkill, "triggerTerms">;
   /** Files of the project folder the profile's first bot works in. */
   project?: Record<string, string>;
   store?: boolean;
@@ -43,6 +45,11 @@ export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista", Prof
       triggerTerms: ["trocar", "troca", "devolução"],
       body: "# Troca e devolução\n\n1. O prazo é de 30 dias a partir da entrega.\n2. Informe ao cliente o protocolo TR-7Q, que ele deve escrever na caixa.\n3. A coleta é agendada pela loja, sem custo.",
     }],
+    ownSkill: {
+      id: "atraso-na-entrega",
+      description: "O que fazer por um cliente quando o pedido dele atrasa.",
+      body: "# Atraso na entrega\n\n1. Consulte o pedido e informe a nova previsão.\n2. Peça desculpas em uma frase.\n3. Ofereça o cupom BR-3K, de 10% na próxima compra.",
+    },
   },
   chefe: {
     crossDepartment: true,

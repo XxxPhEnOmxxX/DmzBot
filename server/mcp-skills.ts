@@ -10,7 +10,7 @@ import { AppConnections } from "./mcp-app-connections.ts";
 import { McpHttpError } from "./mcp-http.ts";
 import type { HeldMcp, PersonMcp } from "./host/person-mcp-view.ts";
 import { isRemoteMcpServer } from "./mcp-registry.ts";
-import { redactSecretsInText } from "./redact.ts";
+import { redactTechnicalText } from "./redact.ts";
 import type { ImportedSkill } from "./skill-request-card.ts";
 import { formatKb, isSkillReferencePath, MAX_SKILL_REFERENCES, STAGED_SKILL_FILE_MAX_BYTES, STAGED_SKILL_REFERENCE_MAX_BYTES } from "./skill-storage.ts";
 import type { BotRecord } from "./store.ts";
@@ -171,7 +171,7 @@ async function readVerified(server: McpSkillServer, file: McpSkillFile, signal: 
 function failure(error: unknown): string {
   if (error instanceof VerificationError) return error.message;
   if (error instanceof McpHttpError && error.status === 401) return "the server wants you to sign in to it again";
-  if (error instanceof McpHttpError) return redactSecretsInText(error.message).slice(0, 300);
+  if (error instanceof McpHttpError) return redactTechnicalText(error.message).slice(0, 300);
   return "the server could not be reached";
 }
 
