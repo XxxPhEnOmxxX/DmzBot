@@ -30,6 +30,7 @@ describe("plan() keeps the rows equal to the list near its fast paths", () => {
   it("keeps the rows equal to next's first occurrences in order, across 60,000 random transitions", () => {
     const rnd = seededRandom(12345).next;
     const pick = (n: number) => Math.floor(rnd() * n);
+    let transitions = 0;
     for (let trial = 0; trial < 5000; trial++) {
       const table = new Map<string, Row>();
       let held: { ids: (string | undefined)[]; texts: string[]; seqs: (number | undefined)[] } | undefined;
@@ -64,13 +65,17 @@ describe("plan() keeps the rows equal to the list near its fast paths", () => {
         const seen = new Set<string>();
         ids.forEach((id, i) => { if (id !== undefined && !seen.has(id)) { seen.add(id); expected.push([id, tasks[i]!]); } });
         const actual = [...table.entries()].filter(([, r]) => r.owner === "o").sort((x, y) => x[1].seq - y[1].seq);
-        const ctx = JSON.stringify({ trial, step, held, ids, tasks, ops });
-        expect(actual.map(([id, r]) => [id, r.record]), ctx).toEqual(expected);
-        for (let k = 1; k < actual.length; k++) expect(actual[k]![1].seq, ctx).toBeGreaterThan(actual[k - 1]![1].seq);
-        // seqs returned for the held record match the table
-        ids.forEach((id, i) => { if (id !== undefined && seqs[i] !== undefined) expect(table.get(id)?.seq, ctx).toBe(seqs[i]); });
+        // Compared by hand: an `expect` on each of these half a million values took most of the test's time.
+        const rows = actual.map(([id, r]) => [id, r.record]);
+        const wrong = JSON.stringify(rows) !== JSON.stringify(expected) ? { rows, expected }
+          : actual.some(([, r], k) => k > 0 && !(r.seq > actual[k - 1]![1].seq)) ? { notIncreasing: actual }
+          // seqs returned for the held record match the table
+          : ids.some((id, i) => id !== undefined && seqs[i] !== undefined && table.get(id)?.seq !== seqs[i]) ? { seqs, actual } : null;
+        if (wrong) expect.fail(JSON.stringify({ ...wrong, trial, step, held, ids, tasks, ops }));
+        transitions++;
         held = { ids, texts: tasks, seqs };
       }
     }
+    expect(transitions).toBe(60_000);
   });
 });
