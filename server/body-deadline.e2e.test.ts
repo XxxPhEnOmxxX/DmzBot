@@ -14,7 +14,7 @@ import { freePortBlock } from "./testing/ports.ts";
 import { type FixtureOwner, seedOwner } from "./testing/server-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url)), HOOK = join(ROOT, "server/testing/body-deadline-clock-hooks.mjs");
-let home = "", data = "", port = 0, child: ChildProcess, owner: FixtureOwner;
+let home = "", data = "", output = "", port = 0, child: ChildProcess, owner: FixtureOwner;
 const sockets: Socket[] = [];
 
 beforeAll(async () => {
@@ -22,7 +22,6 @@ beforeAll(async () => {
   data = join(home, "data");
   mkdirSync(join(data, "tmp"), { recursive: true });
   port = await freePortBlock([0, 1]);
-  let output = "";
   child = spawn(process.execPath, ["--experimental-strip-types", "--import", HOOK, join(ROOT, "server/index.ts")], {
     cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
     env: { ...verificationServerEnvironment({ ...process.env }, data, port), HOME: home, DMZ_TEST_BODY_DEADLINE_CLOCK: "1" },
@@ -65,10 +64,16 @@ describe("a request to the server whose body stops arriving", () => {
     expect(seen.closed).toBe(true);
   });
 
-  it("is ended in an upload, which leaves no file behind", async () => {
-    const seen = await after(8_000, ["POST /api/files?name=notes.txt HTTP/1.1", "Content-Type: text/plain", "Content-Length: 100", ...from(owner.auth)], [{ at: 0, data: "half" }]);
+  it("is ended as soon before anyone signs in, however large the body says it is", async () => {
+    const seen = await after(14_000, ["POST /api/identity/sign-in HTTP/1.1", "Content-Type: application/json", `Content-Length: ${100 * 1024 * 1024}`, ...from(null)], [{ at: 0, data: "{" }]);
+    expect(seen.closed).toBe(true);
+  }, 20_000);
+
+  it("is ended in an upload, which leaves no file behind and nothing of it in the server's output", async () => {
+    const seen = await after(8_000, ["POST /api/files?name=notes.txt HTTP/1.1", "Content-Type: text/plain", "Content-Length: 100", ...from(owner.auth)], [{ at: 0, data: "half-of-the-notes" }]);
     expect(seen.text).toMatch(/^HTTP\/1\.1 408/);
     expect(readdirSync(data, { recursive: true, encoding: "utf8" }).filter((file) => /notes/.test(file))).toEqual([]);
+    expect(output).not.toContain("half-of-the-notes");
   });
 
   it("is not ended while it arrives at the pace a slow line has, nor is a stream without a body", async () => {
