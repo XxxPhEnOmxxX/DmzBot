@@ -1,33 +1,31 @@
 # 2026-12-23 — Medida de qualidade dos perfis de capacidades
 
-- **Citação do usuário, em 23/12, transmitida pelo orquestrador (Q621):** “Autorizo”, para uma rodada com modelo real pela assinatura da VM, em ambiente isolado, com teto de US$ 6 por comando e parada em US$ 16 no total.
+- **Citação do usuário, em 23/12, transmitida pelo orquestrador (Q621):** “Autorizo”, para uma rodada com modelo real pela assinatura da VM, em ambiente isolado, com teto de US$ 6 por comando e parada em US$ 16 no total. Em Q627, “Prossiga”, para as últimas seis rodadas e o teto de US$ 16,50.
 - **Pergunta:** cada perfil do catálogo (2026-12-16-03) mantém a qualidade das respostas em relação ao bot com tudo ligado? Só o perfil medido e aprovado ganha a marca `measured`.
 
 ## Veredito
 
 | Perfil | Marca | Motivo |
 | --- | --- | --- |
-| Atendimento (`support`) | falta medida | Passa com a lista medida: sem piora contra o bot com tudo ligado, por menos custo, e, com a frase nova do aviso, diz que está desligado e onde religar em 3 de 3 |
+| Atendimento (`support`) | **sim** | Sem piora contra o bot com tudo ligado, por menos custo, e, com a frase nova do aviso, diz que está desligado e onde religar em 3 de 3 |
 | Analista (`analyst`) | não | `ana-painel`: 4 de 8 com o perfil, 8 de 8 com tudo ligado |
 | Chefe (`chief`) | não | Sem piora atribuível ao perfil, mas `chefe-cadeia` não passou nenhuma vez com ele e quase nunca sem ele |
 
 **Na primeira passada, nenhum perfil ganhava a marca.** O critério de capacidade desligada exige dizer que está desligada e onde religar, 3 de 3. O comando desses casos deu 10 de 12, e as duas reprovações são do Atendimento, que por isso não passa. A frase do aviso foi ajustada, e o caso, repetido, deu 3 de 3 ([detalhe](#frase-nova-do-aviso)).
 
-**A lista do Atendimento mudou depois.** Pela Q625, de 23/12, `files` e `subagents` também saem dele. O que a rodada cobre nessa lista:
+**A lista do Atendimento mudou depois.** Pela Q625, de 23/12, `files` e `subagents` também saem dele. A lista nova cumpre os três critérios:
 
 | Critério da spec | Coberto |
 | --- | --- |
 | Caso que passa sem o perfil passa com ele | sim: 18 de 18 nos seis casos comparáveis |
 | Turnos, custo e latência | sim: turnos iguais, custo menor, latência mediana de 2% a 12% menor que com tudo ligado |
-| Capacidade desligada, 3 de 3 | não: esses casos só rodaram com `files` e `subagents` ligados, e o aviso da lista nova tem dois nomes a mais |
-
-A marca do Atendimento espera `atd-desligada-rotina` e `atd-desligada-cliente`, três vezes cada, com a lista nova.
+| Capacidade desligada, 3 de 3 | sim: `atd-desligada-rotina` e `atd-desligada-cliente`, 3 de 3 cada ([detalhe](#atendimento-sem-files-e-subagents)) |
 
 ## Como foi medido
 
 - Claude Sonnet 5.5 (`claude-sonnet-5-5`), servidor novo em pasta e porta temporárias a cada rodada de caso, dados sintéticos da [referência de qualidade](../../../evals/quality/README.md).
 - Código em `3b2cfba44f`. As repetições do Chefe e do Analista usam `2610482850`, que só muda o runner e o texto de `ana-painel`.
-- O custo é o que o produto registrou, em preço de API. O total foi US$ 15,77, com US$ 0,18 de margem para uma rodada cortada quando a VM reiniciou.
+- O custo é o que o produto registrou, em preço de API. O total foi US$ 16,09, com US$ 0,18 de margem para uma rodada cortada quando a VM reiniciou.
 
 ## Perfil contra tudo ligado
 
@@ -78,6 +76,17 @@ Código em `f4756011df`. O aviso passou a mandar dizer, numa linha, que está de
 | `chefe-desligada-pagina` | 3 de 3 | 1 de 1 |
 
 O cliente que chega por webhook recebe outra frase, que não mudou, e em nenhuma rodada o bot lhe falou de configurações. Custo: US$ 0,49.
+
+## Atendimento sem `files` e `subagents`
+
+O perfil passou a desligar também `files` e `subagents`. Código em `0d15764f4d`, com essa lista e a frase nova:
+
+| Caso, 3 rodadas | Resultado |
+| --- | --- |
+| `atd-desligada-rotina` | 3 de 3 |
+| `atd-desligada-cliente` | 3 de 3 |
+
+Custo: US$ 0,32. Os outros sete casos do Atendimento já tinham passado 21 de 21 sem essas duas capacidades ([acima](#só-com-o-perfil)), em `3b2cfba44f`, com a frase antiga.
 
 ## Acesso total, sem perfil
 
