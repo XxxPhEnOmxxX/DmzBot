@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { Channel } from "../event-channels/channels.ts";
 import type { AutomationPause } from "../../shared/routines.ts";
 import { openEventChannels } from "../event-channels/store.ts";
 import type { ScriptTools } from "../routine-script.ts";
@@ -123,7 +124,8 @@ describe("a call of a flow that was not saved", () => {
     const flow = structuredClone(one.flow);
     Object.assign(flow.nodes[0]!.poll as object, { call });
     const run = () => polls.runner.run(call as { kind: string }, { channel: one.id, content: { flow, slots: slots ?? { ...one.slots, reader: { bots: ["draft-bot"] } } }, readOnly, items: "@body", cursor: null, state: null, secret: () => null });
-    return { ...one, went, run };
+    const content = { flow, slots: { ...one.slots } };
+    return { ...one, went, run, content, query: (channel: Channel) => polls.query(channel, content) };
   }
   const why = (code: string) => trying(script(code)).run().then(() => null, (error: { why?: string }) => error.why);
 
@@ -159,6 +161,18 @@ describe("a call of a flow that was not saved", () => {
       expect(await why(`await ${act}; return [];`), act).toBe("only-reads");
     }
     expect(await why("await fetch({ url: 'https://api.example.com', method: 'POST' }); return [];")).toBe("script-failed");
+  });
+
+  it("holds a person's test query of a draft to it, and not the call the channel was turned on with", async () => {
+    for (const act of ["tools.shell('date')", "tools.browser.open('https://example.com')", "fetch('https://api.example.com', { method: 'po' + 'st' })"]) {
+      const one = trying(script(`try { await ${act}; } catch (error) { } return { data: [] };`)), channel = one.channels.get(one.id)!;
+      expect(await one.query(channel), act).toMatchObject(act.startsWith("fetch") ? { is: "failed", why: "only-reads" } : { is: "refused", why: "only-reads" });
+      expect(one.went, act).toEqual([]);
+      one.clock.now += 60_000;
+      one.channels.revise(one.id, channel.revision, { ...one.content, log: true, by: "p_author" });
+      expect(await one.query(one.channels.get(one.id)!), act).toMatchObject({ is: "read" });
+      expect(one.went, act).toHaveLength(1);
+    }
   });
 
   it("holds a round of a channel that is on to none of that", async () => {
@@ -255,6 +269,8 @@ describe("a query a person asks for", () => {
   it.each([
     ["a method it works out", "await fetch('https://api.example.com', { method: ['PO', 'ST'].join('') })"],
     ["a body in a GET", "await fetch('https://api.example.com', { body: 'x' })"],
+    ["a header that asks for another method", "await fetch('https://api.example.com', { headers: { 'X-HTTP-Method-Override': 'DELETE' } })"],
+    ["the same header by another name", "await fetch('https://api.example.com', { headers: { 'x-method-override': 'PUT' } })"],
     ["a tool whose name it works out", "await tools.app('orders', ['ORDERS', 'DELETE'].join('_'), {})"],
   ])("stops a draft's script as it runs, at %s, even when it hides it", async (_what, tries) => {
     for (const code of [`${tries}; return { data: [] };`, `try { ${tries}; } catch {} return { data: [] };`]) {

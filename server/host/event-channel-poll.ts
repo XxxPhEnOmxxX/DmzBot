@@ -32,6 +32,11 @@ export interface ChannelPollDeps extends Pick<PollerOptions, "stored" | "failed"
 /** What a poll reaches on this server: what a routine's script of that bot would, with room for a whole list. */
 export const channelPollTools = (host: RoutineScriptHost): ChannelPollDeps["tools"] => createRoutineScriptTools({ ...routineScriptTools(host), appBytes: MAX_POLL_BYTES });
 
+/** Headers by which some servers take a GET for another method. */
+const OTHER_METHOD = new Set(["x-http-method-override", "x-http-method", "x-method-override"]);
+const onlyLooks = ({ method, headers, body }: Parameters<ScriptTools["fetch"]>[0]): boolean =>
+  ["GET", "HEAD"].includes(method.toUpperCase()) && body === undefined && !Object.keys(headers).some((name) => OTHER_METHOD.has(name.trim().toLowerCase()));
+
 const reads = (value: unknown): { ok: true; value: unknown } => ({ ok: true, value });
 
 export function createChannelPolls({ channels, tools, mcp, check, http, now = Date.now, stored, failed, skipped }: ChannelPollDeps) {
@@ -60,7 +65,7 @@ export function createChannelPolls({ channels, tools, mcp, check, http, now = Da
     return {
       refused: () => refused,
       tools: {
-        ...own, shell: refuse, browser: refuse, fetch: (input) => (["GET", "HEAD"].includes(input.method.toUpperCase()) && input.body === undefined ? own.fetch(input) : refuse()),
+        ...own, shell: refuse, browser: refuse, fetch: (input) => (onlyLooks(input) ? own.fetch(input) : refuse()),
         app: (input) => (appToolProblem(input.tool, input.app) ? refuse() : own.app(input)),
       },
     };
