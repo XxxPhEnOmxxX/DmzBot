@@ -8707,6 +8707,7 @@
   "settings.capabilityProfiles.failed": "Não foi possível alterar {names}. Tente de novo.",
   "settings.capabilityProfiles.browser.one": "Esta função costuma trabalhar sem o navegador, e 1 destes bots está com ele ligado.",
   "settings.capabilityProfiles.browser": "Esta função costuma trabalhar sem o navegador, e {count} destes bots estão com ele ligado.",
+  "settings.capabilityProfiles.browserDone": "Navegador desligado.",
   "settings.bots.newBots": "Novos bots",
   "settings.data.bringIn": "Trazer coisas",
   "settings.page.importExport": "Importar e exportar",

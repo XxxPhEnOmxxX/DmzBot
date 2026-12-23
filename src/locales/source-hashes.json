@@ -10259,7 +10259,8 @@
       "settings.capabilityProfiles.undone": "dc16676623c41e87659bac36a19b91addf09b622f19f304194119211e57757e4",
       "settings.capabilityProfiles.failed": "ccc77697b9f6832652b4ec6a1fa5467bbd7ba52837405654f4aa26ef3b586bae",
       "settings.capabilityProfiles.browser.one": "d2080ef1b08a0d1fed42f2d09fb16aa8a7d8c031aecfcf5e5aeb8344bef6e1d5",
-      "settings.capabilityProfiles.browser": "86fbd0aeb0c388982b3b9fe29de4fb1f37e25e5be512b72ed79c232a68f4f46a"
+      "settings.capabilityProfiles.browser": "86fbd0aeb0c388982b3b9fe29de4fb1f37e25e5be512b72ed79c232a68f4f46a",
+      "settings.capabilityProfiles.browserDone": "3e77a71d75e9f86407e563204dd0fbac407897915e9de38036288d562770bebd"
     }
   }
 }

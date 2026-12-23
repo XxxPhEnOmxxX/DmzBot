@@ -9047,6 +9047,7 @@
   "settings.capabilityProfiles.failed": "Couldn't change {names}. Try again.",
   "settings.capabilityProfiles.browser.one": "This role usually works without the browser, and 1 of these bots has it on.",
   "settings.capabilityProfiles.browser": "This role usually works without the browser, and {count} of these bots have it on.",
+  "settings.capabilityProfiles.browserDone": "Browser turned off.",
   "settings.bots.newBots": "New bots",
   "settings.data.bringIn": "Bring things in",
   "settings.page.importExport": "Import & export",

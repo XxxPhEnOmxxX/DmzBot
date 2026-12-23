@@ -114,6 +114,10 @@ describe("applying a profile to several bots", () => {
     fixture.calls = [];
     await press(button("Turn off the browser"));
     expect(changes()).toEqual([["/api/bots/nib", { browser: false }]]);
+    expect(row("support")!.textContent).toContain("Browser turned off.");
+    fixture.calls = [];
+    await press(button("Undo"));
+    expect(changes(), "the browser comes back with it").toEqual([["/api/bots/nib", { capabilityProfile: null, browser: true }], ["/api/bots/ada", { capabilityProfile: "analyst" }]]);
   });
 });
 

@@ -20,6 +20,8 @@ interface Outcome {
   failed: Bot[];
   /** What puts each changed bot back. */
   back: Map<string, ProfilePatch>;
+  /** The browser was turned off with it. */
+  browserOff?: boolean;
   /** Bots the browser suggestion is still open for. */
   browser: Bot[];
 }
@@ -85,7 +87,7 @@ export function CapabilityProfilesSettings() {
     if (!result) return;
     const back = new Map(now.back);
     for (const bot of result.changed) back.set(bot.id, { ...back.get(bot.id), browser: true });
-    setOutcome({ ...now, back, failed: result.failed, browser: result.failed });
+    setOutcome({ ...now, back, failed: result.failed, browser: result.failed, browserOff: result.failed.length === 0 });
   };
   const undo = async (now: Outcome) => {
     const result = await run(now.profile, now.changed.map((bot) => ({ bot, patch: now.back.get(bot.id)! })));
@@ -140,8 +142,8 @@ function ProfileRow({ profile, bots, profiles, busy, panel, show, progress, outc
         <div role="status">
           {progress ? <p className="pb-3 text-[13px] text-ink-secondary">{t("settings.capabilityProfiles.progress", progress)}</p>
             : outcome && outcome.changed.length > 0 && (
-              <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-inset px-3 py-2 text-[13px] text-ink-secondary">
-                <span className="min-w-0 flex-1">{done(outcome)}</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-3 text-[13px] text-ink-secondary">
+                <span className="min-w-0 flex-1">{done(outcome)}{outcome.kind === "applied" && outcome.browserOff && ` ${t("settings.capabilityProfiles.browserDone")}`}</span>
                 {outcome.kind !== "undone" && <button type="button" onClick={andStay(() => { void undo(outcome); })} className="font-medium text-accent-text hover:underline">{t("common.undo")}</button>}
               </div>
             )}
@@ -180,7 +182,7 @@ function ChooseBots({ profile, bots, busy, apply }: { profile: Profile; bots: Bo
   const toggle = (id: string) => setPicked((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; });
   return (
     <div className="px-4 pb-4">
-      <ul className="flex max-h-64 flex-col gap-0.5 overflow-y-auto" aria-label={t("settings.capabilityProfiles.choose")}>
+      <ul className="-mx-1 flex max-h-64 flex-col gap-0.5 overflow-y-auto p-1" aria-label={t("settings.capabilityProfiles.choose")}>
         {bots.map((bot) => {
           const here = bot.capabilityProfile === profile.id, on = here || picked.has(bot.id);
           return (

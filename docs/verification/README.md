@@ -255,6 +255,9 @@ against an isolated server, synthetic desktop and VPS SSH forward.
 The [bot settings fixture](bot-settings.md) checks profile saves, standing
 instructions, history restore, skill/memory refresh, and stale-response isolation.
 
+The [capabilities guide](capabilities.md) checks a bot's switches and the capability profiles, in the bot's card and in
+Settings.
+
 The [chat and settings polish fixture](chat-polish.md) exercises attachment
 galleries, opt-in video playback, persisted tool details, and responsive settings
 through the real renderer in an isolated fake-engine workspace.
