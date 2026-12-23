@@ -30,6 +30,8 @@ export interface CloudTeamHostDeps {
   engineHomes?: Pick<EngineHomes, "start">;
   /** Given the audience rule, for every box (server/host/team-box-scope.ts). */
   box?: { scopeAudiences(scope: BoxAudienceScope | null): void };
+  /** Whether this conversation's turn may write its memory layer by file, as of now (memory-write-policy.ts); without it, never. */
+  memoryWrites?(botId: string, threadId: string): boolean;
 }
 
 /** "You" for a person signed in to a team: their own name, picture and About you, and the address of their verified claim. */
@@ -53,7 +55,10 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     return person && person !== nobody && person !== BOT_MANAGERS_KEY ? person : null;
   };
   deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null, commonSignIns: true });
-  deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [] }));
+  deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [], memory: (botId, threadId) => {
+    const own = layerId(botId, audienceOf(threadId));
+    return own === botId ? null : { source: workspaceDir(own), write: deps.memoryWrites?.(botId, threadId) ?? false };
+  } }));
   // A bot's git uses the GitHub sign-in of the member whose own conversation it is, and nobody's elsewhere.
   provideGitAudience((threadId) => ownPerson(audienceOf(threadId)));
   /** The layer a turn in this conversation writes into: the bot's own folder for the shared conversations, a sibling
@@ -95,11 +100,6 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     memoryIds(botId: string, threadId: string): string[] {
       const own = layer(botId, threadId);
       return own === botId ? [botId] : [own, botId];
-    },
-    /** The folders a turn's box must put back besides the bot's own: its layer, when it has one. */
-    layerDirs(botId: string, threadId: string): string[] {
-      const own = layer(botId, threadId);
-      return own === botId ? [] : [workspaceDir(own)];
     },
     /** Captured facts about the person, into that person's own "About you"; nothing for the shared or a room's layer. */
     learnAbout(layerOrBotId: string, plan: (current: string, person: string) => { next: string; count: number } | null, saved?: (person: string, text: string) => void): number {
