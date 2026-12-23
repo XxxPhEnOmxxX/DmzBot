@@ -7,7 +7,7 @@ import type { FlowDocument } from "../../shared/event-channel.ts";
 import { channelCatalog } from "./catalog.ts";
 import { channelGuide } from "./guide.ts";
 import { REQUEST_KEEP_MS } from "./request-rows.ts";
-import { type Asker, type ChannelRequests, createChannelRequests, needsCard, type RequestOutcome, type Unready } from "./requests.ts";
+import { type Asker, type ChannelRequests, createChannelRequests, type RequestOutcome, type Unready } from "./requests.ts";
 import { type EventChannels, openEventChannels } from "./store.ts";
 
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
@@ -128,23 +128,23 @@ describe("what a person confirms", () => {
     expect(requests.turnOn(ask, id, 1, "on")).toMatchObject({ is: "asks" });
   });
 
-  it.each(["ask", "free"] as const)("while it only collects a sample is as the policy %s says, and turning it on shows everything", (policy) => {
+  it("is not an edit while it only collects a sample, and turning it on shows everything", () => {
     const id = draft();
     expect(asked(requests.turnOn(ask, id, 1, "collect")).lines).toEqual([{ case: "connect" }]);
     requests.answer(requests.pending(id)[0]!.id, "ana", true);
-    const channel = store.get(id)!, edited = structuredClone({ flow: channel.flow, slots: channel.slots, log: channel.log });
-    expect(channel).toMatchObject({ state: "draft", connected: true });
-    edited.flow.nodes.find((node) => node.id === "call")!.perMinute = 6;
-    expect(needsCard(channel, { change: edited }, policy).map((line) => line.case)).toEqual(policy === "free" ? [] : ["loosen"]);
-    expect(needsCard(channel, { delete: "channel" }, policy)).toHaveLength(1);
-    expect(needsCard(channel, { turnOn: "on" }, policy).map((line) => line.case)).toEqual(["connect", "personal"]);
+    expect(store.get(id)).toMatchObject({ state: "draft", connected: true });
+    expect(change(id, louder)).toMatchObject({ is: "done" });
+    expect(store.get(id)).toMatchObject({ state: "draft", connected: true });
+    expect(asked(requests.turnOn(ask, id, at(id), "on")).lines.map((line) => line.case)).toEqual(["connect", "personal"]);
+    expect(asked(requests.remove(ask, id, "channel")).lines).toHaveLength(1);
   });
 
-  it("asks by default for an edit while it only collects, as the spec says", () => {
+  it("is an edit once it has only watched, also through a pause", () => {
     const id = draft();
-    requests.answer(asked(requests.turnOn(ask, id, 1, "collect")).id, "ana", true);
+    requests.answer(asked(requests.turnOn(ask, id, 1, "watch")).id, "ana", true);
     expect(change(id, louder)).toMatchObject({ is: "asks" });
-    expect(change(id, quieter)).toMatchObject({ is: "done" });
+    requests.pause(ask, id);
+    expect(change(id, louder)).toMatchObject({ is: "asks" });
   });
 
   it("collects without asking whether it could be turned on, and never from a channel that asks its system", () => {
