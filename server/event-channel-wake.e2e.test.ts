@@ -2,10 +2,12 @@
 // turn in its subject's conversation, and what should wake nobody opens nothing.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
+import { CHANNELS_DB_FILE } from "./event-channels/store.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
@@ -133,3 +135,29 @@ it("deletes the conversations with the history", async () => {
   expect(await one.threads()).toEqual([]);
   expect((await api("GET", `/api/threads/${open!.threadId}/messages`)).status).toBe(404);
 }, 120_000);
+
+it("asks a system by a script, in turns of its own, and wakes the bot only for what changed", async () => {
+  const asks = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument;
+  const make = async (name: string, call: object) => {
+    const nodes = asks.nodes.map((node) => (node.type === "source" ? { ...node, poll: { ...(node.poll as object), call } } : node));
+    const { id } = (await ok("POST", "/api/event-channels", { edits: [{ channel: { name } }, ...nodes.map((node) => ({ add: node })), ...asks.links.map((link) => ({ link })), { slot: "planner", to: { bots: [bot] } }, { slot: "reader", to: { bots: [bot] } }] })).channel as { id: string };
+    return { id, state: (to: string) => ok("POST", `/api/event-channels/${id}/state`, { to, revision: 1, confirmed: true }), trail: async () => (await ok("GET", `/api/event-channels/${id}/trail`)).lines as { effect: string; why: string | null }[] };
+  };
+  const tasks = async () => (await ok("GET", "/api/bots")).bots.find((one: any) => one.id === bot).tasks.filter((task: any) => task.title.startsWith("Asked")) as { threadId: string }[];
+  const one = await make("Asked", { kind: "script", code: "const seen = (state ?? 0) + 1; return { state: seen, data: [{ id: 'mango-1', status: seen < 3 ? 'new' : 'doing', assigneeId: null, updatedAt: '2026-12-23T12:00:00Z' }] };" });
+  const polls = <T>(use: (db: DatabaseSync) => T): T => { const db = new DatabaseSync(join(dirname(server.dumpPath), CHANNELS_DB_FILE)); try { return use(db); } finally { db.close(); } };
+  const asksOnce = () => until(async () => { expect(polls((db) => db.prepare("SELECT asked_at FROM polls WHERE channel = ?").get(one.id) as { asked_at: number }).asked_at).toBeGreaterThan(1); });
+  /** As if its five minutes had passed while the server was off. */
+  const later = () => server.restart(() => { polls((db) => db.prepare("UPDATE polls SET asked_at = 1 WHERE channel = ?").run(one.id)); });
+  await one.state("on");
+  for (let round = 0; round < 2; round++) { await asksOnce(); await quiet(); expect(await tasks()).toEqual([]); await later(); }
+  const [thread] = await until(async () => { const found = await tasks(); expect(found).toHaveLength(1); expect(await asked(found[0]!.threadId)).toHaveLength(1); return found; });
+  expect((await asked(thread!.threadId))[0]).toContain("mango-1");
+  expect((await one.trail()).filter(({ effect }) => effect === "poll-failed")).toEqual([]);
+
+  // No app is connected here: the bot's own door is what refuses.
+  const refused = await make("Refused", { kind: "app", app: "orders", tool: "ORDERS_LIST" });
+  await refused.state("on");
+  await until(async () => { expect(await refused.trail()).toMatchObject([{ effect: "poll-failed", why: "call-refused" }]); });
+  expect(server.output()).not.toContain("mango");
+}, 180_000);

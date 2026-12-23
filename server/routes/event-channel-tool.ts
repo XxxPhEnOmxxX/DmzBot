@@ -7,6 +7,7 @@ import type { FlowProblem } from "../../shared/event-channel.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { testDraft } from "../event-channels/draft.ts";
 import { channelGuide } from "../event-channels/guide.ts";
+import { callSecretOf } from "../event-channels/poll-call.ts";
 import type { ChannelRequests, RequestOutcome } from "../event-channels/requests.ts";
 import { joinSamples, type Sample, sampleOf } from "../event-channels/sample.ts";
 import type { EventChannels } from "../event-channels/store.ts";
@@ -65,8 +66,9 @@ function touched(edits: readonly unknown[]): string {
 
 export function createEventChannelTool({ channels, requests, views, cards }: EventChannelToolDeps) {
   /** Security: a secret someone also wrote inside the flow must not leave by it. */
-  function hide(text: string, { id }: Channel): string {
-    return (["secret", "token"] as const).reduce((said, kind) => { const held = channels.secret(id, kind); return held ? said.replaceAll(held, "[hidden]") : said; }, text);
+  function hide(text: string, { id, flow }: Channel): string {
+    const call = callSecretOf(flow), held = [channels.secret(id, "secret"), channels.secret(id, "token"), call && channels.callSecret(id, call.name, call.origin)];
+    return held.reduce<string>((said, one) => (one ? said.replaceAll(one, "[hidden]") : said), text);
   }
 
   function told(outcome: RequestOutcome, done: string): string {

@@ -10,6 +10,7 @@ import { UNDO_STALE } from "../direct-apply.ts";
 import { type CardNames, channelCard } from "../event-channels/card.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import type { ChannelRequest, RequestedChange } from "../event-channels/request-rows.ts";
+import { pollCallOf, sharingWith } from "../event-channels/poll-call.ts";
 import type { Asker, ChannelRequests, RequestOutcome } from "../event-channels/requests.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -98,7 +99,7 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
       if (same === kind) store.patchMessage(turn.thread, id, { card: { ...card, expired: true, options: [] } });
     }
     const title = titleOf(turn.thread, action, name);
-    append(turn, { requestId, botId: turn.bot, threadId: turn.thread, channel: channel.id, name, action, confirm: channelCard({ asks, lines }, channel, names) },
+    append(turn, { requestId, botId: turn.bot, threadId: turn.thread, channel: channel.id, name, action, confirm: channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id) }) },
       { title, subtitle: name, options: ["Confirm", "Cancel"], fixedOptions: true });
     log({ threadId: turn.thread, requestId, botId: turn.bot }, title, "card-shown", "no-grant");
   }
@@ -143,6 +144,7 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
 
   async function resultOf(request: ChannelRequestCard, asks: RequestedChange | null, person: string, approved: boolean): Promise<Result> {
     if (!asks) return { state: "expired", text: EXPIRED };
+    const channel = channels.get(request.channel), called = channel !== null && !pollCallOf(channel.flow);
     let outcome: RequestOutcome;
     try {
       outcome = await carry(request.channel, asks, () => requests.answer(request.requestId, person, approved));
@@ -153,7 +155,7 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
       return { state: "failed", text: "The person approved it, but it could not be saved. Read the channel before asking again." };
     }
     if (outcome.is === "declined") return { state: "denied", text: KEPT };
-    if (outcome.is === "done") return { state: "applied", text: `The person approved it. ${DONE[request.action]}${"turnOn" in asks ? ADDRESS : ""}` };
+    if (outcome.is === "done") return { state: "applied", text: `The person approved it. ${DONE[request.action]}${"turnOn" in asks && called ? ADDRESS : ""}` };
     channels.takeRequest(request.requestId);
     if (outcome.is === "refused" && outcome.unready?.length) return { state: "failed", text: `The person approved it, but it could not be applied. Missing: ${JSON.stringify(outcome.unready)}` };
     return { state: "expired", text: EXPIRED };

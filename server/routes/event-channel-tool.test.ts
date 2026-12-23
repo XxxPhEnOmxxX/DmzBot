@@ -17,6 +17,7 @@ import { fakeChannelHost } from "../testing/event-channel-host.ts";
 import { testSession } from "../testing/session.ts";
 
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+const polling = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => { vi.restoreAllMocks(); for (const undo of cleanup.splice(0).toReversed()) await undo(); });
 
@@ -234,5 +235,48 @@ describe("the card a change waits on", () => {
     expect(closedByStop(one.card())).toMatchObject({ dismissed: true });
     await one.say("allow");
     expect(waits()).toEqual([]);
+  });
+});
+
+describe("a channel that asks its system", () => {
+  function asks(call?: Record<string, unknown>) {
+    const one = world(), make = (name = "Asks") => {
+      const own = structuredClone(polling);
+      own.name = name;
+      if (call) (own.nodes[0]!.poll as { call: unknown }).call = call;
+      return one.host.channels.create({ flow: own, slots: { planner: { bots: ["a"] }, reader: { bots: ["b"] } }, log: true, by: keyOf(ana) }).id;
+    };
+    return { ...one, make };
+  }
+
+  it("is asked from the yes on, and no address is spoken of", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    cleanup.push(() => vi.useRealTimers());
+    const one = asks(), id = one.make();
+    one.host.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "collect" })).status).toBe(409);
+    await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
+    await one.say("allow");
+    expect(one.only().state).toBe("on");
+    expect(one.parked).toHaveLength(1);
+    expect(one.parked[0]).not.toContain("address");
+    for (let step = 0; step < 6; step++) { await vi.advanceTimersByTimeAsync(60_000); for (let turn = 0; turn < 30; turn++) await new Promise((next) => { setImmediate(next); }); }
+    expect(one.lent.seen.asked).toContainEqual({ id, botId: "b" });
+  });
+
+  it("never says the secret its call sends", async () => {
+    const one = asks({ kind: "http", url: "https://api.example.com/orders", secret: "orders-key" }), id = one.make("Asks palavra-secreta-da-chamada");
+    one.host.channels.setCallSecret(id, "orders-key", "https://api.example.com", "palavra-secreta-da-chamada");
+    const { text } = await one.call({ action: "read", channel_id: id });
+    expect(text).toContain("orders-key");
+    expect(text).not.toContain("palavra-secreta-da-chamada");
+  });
+
+  it("says on its card how many others take turns with it, as the page does", async () => {
+    const one = asks({ kind: "script", code: "return { data: [] };" }), id = one.make(), other = one.make("Other");
+    one.host.channels.setState(other, "on");
+    await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
+    expect(one.card().channelRequest?.confirm?.says).toContainEqual({ key: "eventChannel.card.takesTurns", values: { count: 1 } });
   });
 });

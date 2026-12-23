@@ -30,7 +30,7 @@ export function ChannelTrail({ channelId }: { channelId: string }) {
           {lines.map((line) => (
             <li key={line.id} className="flex items-baseline gap-2">
               <span className="shrink-0 tabular-nums text-ink-secondary">{capital(lastWhen(line.at))}</span>
-              <span className="min-w-0 text-ink">{[effectText(line.effect), whyText(line.why)].filter(Boolean).join(": ")}{line.count > 1 && ` × ${line.count}`}</span>
+              <span className="min-w-0 text-ink">{[effectText(line.effect), whyText(line.why, line.effect)].filter(Boolean).join(": ")}{line.count > 1 && ` × ${line.count}`}</span>
             </li>
           ))}
         </ul>

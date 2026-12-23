@@ -22,7 +22,8 @@ export interface ChannelView {
   /** Whether the person reads what came of its events. False: `last`, `day` and `missed` are null for that alone. */
   canRead: boolean;
   log: boolean;
-  source: { mode: string; everyMinutes?: number; askedAt?: number | null };
+  /** `callSecret`: what its call sends to `origin`, and whether it was given. Never the value. */
+  source: { mode: string; everyMinutes?: number; askedAt?: number | null; callSecret?: { name: string; origin: string; kept: boolean } };
   slots: { slot: string; bots?: string[]; team?: string; name?: string }[];
   last: { at: number; effect: ChannelEffect; why: string | null } | null;
   /** The last 24 hours; null while the channel keeps no record. */
@@ -38,7 +39,8 @@ export interface ChannelView {
 export interface ChannelText { key: string; values?: Record<string, string | number>; labels?: Record<string, string> }
 export interface ChannelConfirmation { title: ChannelText; says: ChannelText[]; asks: ChannelText[] }
 export type ReadinessCode =
-  | "polls" | "no-secret" | "author-inactive" | "author-lacks-permission"
+  /** `no-call-secret`: the one its call to the system sends. `call-not-available`: a kind of call this server cannot make. */
+  | "no-secret" | "no-call-secret" | "call-not-available" | "author-inactive" | "author-lacks-permission"
   /** A slot with several bots or a team waits for groups (F5b). */
   | "slot-empty" | "slot-group" | "bot-off" | "bot-personal" | "author-lacks-access"
   | "need-missing" | "need-asks" | "author-lacks-trust";

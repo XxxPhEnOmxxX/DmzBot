@@ -450,7 +450,7 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 
 ## Sondagem
 
-O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com o motivo, até a execução existir e a conferência ao ligar a aceitar (F10).
+Um canal de sondagem liga com `app`, `http` e `script`. Com `mcp`, ligar é recusado, com o motivo, até a F11.
 
 ```json
 { "id": "in", "type": "source", "mode": "poll",
@@ -485,11 +485,13 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
 - **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Depois de 20 seguidas, perto de três dias, o canal é pausado, com o motivo no canal e no registro. Religar ou editar zera a conta.
 - **Sistema ocupado** (429, 503 ou 403 com `Retry-After`): espera o que ele pede, até 24 horas, e nunca menos que o intervalo do canal e o recuo acima.
 - **Credencial recusada** (401 ou 403): depois de 3 recusas seguidas, em 45 minutos, o canal é pausado, porque insistir pode bloquear a conta no outro sistema (Q584).
-- **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583). O núcleo só dá o sinal; a entrega é da segunda parte da F10b.
+- **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583). Vai para a Caixa de entrada dele: a falha, no máximo uma vez a cada 24 horas por motivo; a pausa, sempre. O texto não traz nada do que o sistema respondeu.
 - **No servidor,** até 4 canais consultam ao mesmo tempo. Os que rodam script têm fila própria, um por vez, e não seguram os outros.
 - **Rodada atrasada é pulada, nunca acumulada.** Um canal está na fila no máximo uma vez, e o intervalo seguinte conta do fim da rodada. Se ele espera a vez por mais que o próprio intervalo, os intervalos que passaram contam como rodadas puladas, e o autor é avisado do atraso, no máximo uma vez a cada 24 horas por canal. Canal pausado e servidor desligado não contam. O cartão de ligar diz quantos outros canais com script estão ligados. Com 50 scripts que levem os 30 s do limite, cada canal consulta a cada 25 minutos, em vez de 5.
 - **Resposta que não serve:** mais de 500 itens (Q585), mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. Os três limites somam todas as páginas da rodada. O registro guarda só um código, nunca um pedaço da resposta nem um cabeçalho.
 - **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo. Chave no endereço ou nos argumentos é recusada ao salvar, com a alternativa na mensagem (Q586).
+- **Segredo de saída:** a pessoa que pode mudar o canal o entrega por `PUT /api/event-channels/<id>/call-secret`, com o nome que o fluxo cita. A origem sai do fluxo, nunca do pedido. Nenhuma resposta devolve o valor: a tela só sabe se ele foi dado. Ela diz para qual origem ele vai, pede de novo quando a origem muda e explica como parar de usá-lo. Não há rota para apagar: o valor sai com o canal ou quando outro é dado com o mesmo nome.
+- **Motivo da falha:** o registro diz em palavras o código de cada rodada que falhou, sem endereço nem resposta.
 - **Ligar:** não pede segredo de entrada, porque o canal não tem endereço.
 - **Sem mudança, zero turnos.**
 
@@ -552,13 +554,14 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 - cada vaga tem pelo menos um bot ativo que o autor alcança;
 - cada item de `needs` está permitido ao bot sem pedir aprovação, e o autor tem `bots.trust` se algum pediria;
 - o dono é a organização;
-- a fonte é webhook, até a F10.
+- a fonte por webhook tem o segredo de entrada;
+- a fonte por sondagem tem a vaga `as` com um bot ativo que o autor alcança, uma chamada que o servidor já faz e o segredo de saída que ela cita.
 
 Mudar um canal ligado, ou que só observa, repete essa conferência sobre o que ficaria gravado.
 
 Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem acesso total (e o autor, `bots.trust`) ou se alguma ferramenta dela está em “sempre permitir”. `needs` não diz qual ferramenta: outra da mesma conexão ainda pode parar o turno para perguntar, e então vale o aviso de 5 minutos. A que cada pessoa conecta com a própria conta conta como ausente: não há pessoa por trás do turno do canal.
 
-**Só observar** exige menos: fonte por webhook, segredo e quem pede ativo e com `webhooks.create`. Os bots das vagas não são conferidos, porque ninguém é acordado. O que o canal registra continua lido só por quem vê esses bots.
+**Só observar** exige menos: o que a fonte pede e quem pede ativo e com `webhooks.create`. Dos bots, só o da vaga `as` é conferido, porque é como ele que a sondagem consulta; os outros não, porque ninguém é acordado. O que o canal registra continua lido só por quem vê esses bots.
 
 `needs` só declara. Ele não concede ferramenta nem escolhe perfil de capacidades.
 

@@ -2,13 +2,15 @@
 // of the bot in the slot its flow names, as a routine's script does; its author is checked right before each round, and an
 // app's tool that does more than read is refused here too, since a program may work out its name as it runs.
 import type { AutomationPause } from "../../shared/routines.ts";
-import { CURSOR, filled, POLL_TIMEOUT_MS, type PollCaller, createPollRunner, type PollRunnerOptions } from "../event-channels/poll-run.ts";
+import { CURSOR, filled, MAX_POLL_BYTES, POLL_TIMEOUT_MS, type PollCaller, createPollRunner, type PollRunnerOptions } from "../event-channels/poll-run.ts";
 import { PollFailed } from "../event-channels/poll-failed.ts";
 import { createPoller, type PollerOptions } from "../event-channels/poll.ts";
 import { appToolProblem } from "../event-channels/read-only.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import { jsonWithin, scanScript, SCRIPT_STATE_BYTES, type ScriptTools } from "../routine-script.ts";
 import { runProgram } from "../routine-script-runner.ts";
+import { type RoutineScriptHost, routineScriptTools } from "./routine-script-host.ts";
+import { createRoutineScriptTools } from "./routine-script-tools.ts";
 
 export interface ChannelPollDeps extends Pick<PollerOptions, "stored" | "failed" | "skipped"> {
   channels: EventChannels;
@@ -19,6 +21,9 @@ export interface ChannelPollDeps extends Pick<PollerOptions, "stored" | "failed"
   http?: Omit<PollRunnerOptions, "calls">;
   now?(): number;
 }
+
+/** What a poll reaches on this server: what a routine's script of that bot would, with room for a whole list. */
+export const channelPollTools = (host: RoutineScriptHost): ChannelPollDeps["tools"] => createRoutineScriptTools({ ...routineScriptTools(host), appBytes: MAX_POLL_BYTES });
 
 const reads = (value: unknown): { ok: true; value: unknown } => ({ ok: true, value });
 

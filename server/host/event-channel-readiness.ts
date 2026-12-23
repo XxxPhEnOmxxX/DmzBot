@@ -3,6 +3,10 @@ import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import { atLeast } from "../../shared/bot-access.ts";
 import type { ChannelLack } from "../../shared/event-channel-view.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
+import { callSecretOf } from "../event-channels/poll-call.ts";
+import { optionAt } from "../event-channels/registry/graph.ts";
+import { channelLists } from "../event-channels/registry/index.ts";
+import { findEntry } from "../event-channels/registry/schema.ts";
 import type { Channel, EventChannels } from "../event-channels/store.ts";
 
 /** `by-trust`: allowed without asking only because the bot is trusted with it, which its author has to be able to give. */
@@ -10,8 +14,11 @@ export type NeedState = "allowed" | "by-trust" | "asks" | "missing";
 /** `owner`: the person it belongs to, or null for the organization's. */
 export interface ChannelBot { ready: boolean; owner: string | null }
 
+/** Calls a flow may name and this server does not make yet. */
+const NOT_MADE: ReadonlySet<string> = new Set(["mcp"]);
+
 export interface ReadinessDeps {
-  channels: Pick<EventChannels, "secret">;
+  channels: Pick<EventChannels, "secret" | "callSecret">;
   people: { permissionsOf(person: string): ReadonlySet<Permission> | null };
   level(person: string, botId: string): BotAccessLevel;
   bot(id: string): ChannelBot | null;
@@ -19,19 +26,22 @@ export interface ReadinessDeps {
 }
 
 export function createChannelReadiness({ channels, people, level, bot, need }: ReadinessDeps) {
-  /** `channel`: as it is, or as a change would leave it. `author`: who would answer for it from now on. Empty: it may be turned on. Only watching wakes nobody, so its bots
-   * do not matter. */
+  /** `channel`: as it is, or as a change would leave it. `author`: who would answer for it from now on. Empty: it may be turned on. Only watching wakes nobody, so of its
+   * bots only the one it asks its system as matters. */
   return (channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching" = "on"): ChannelLack[] => {
     const held = people.permissionsOf(author);
     const lacks: ChannelLack[] = [];
-    if (channel.flow.nodes.some((node) => node.type === "source" && node.mode !== "webhook")) lacks.push({ code: "polls" });
-    if (channels.secret(channel.id, "secret") === null) lacks.push({ code: "no-secret" });
+    const source = channel.flow.nodes.find((node) => node.type === "source")!, slots = new Map<string, Set<string>>();
+    if (findEntry(channelLists, "sources", source.mode as string)?.asks) {
+      const secret = callSecretOf(channel.flow);
+      if (NOT_MADE.has((optionAt(source, "poll.call") as { kind: string }).kind)) lacks.push({ code: "call-not-available" });
+      if (secret && channels.callSecret(channel.id, secret.name, secret.origin) === null) lacks.push({ code: "no-call-secret" });
+      slots.set(optionAt(source, "poll.as") as string, new Set());
+    } else if (channels.secret(channel.id, "secret") === null) lacks.push({ code: "no-secret" });
     if (!held) lacks.push({ code: "author-inactive" });
     else if (!held.has("webhooks.create")) lacks.push({ code: "author-lacks-permission" });
 
-    if (to === "watching") return lacks;
-    const slots = new Map<string, Set<string>>();
-    for (const node of channel.flow.nodes) {
+    for (const node of to === "on" ? channel.flow.nodes : []) {
       if (node.type !== "wake") continue;
       for (const { slot } of node.to as { slot: string }[]) slots.set(slot, new Set([...slots.get(slot) ?? [], ...(node.needs as string[] | undefined) ?? []]));
     }
