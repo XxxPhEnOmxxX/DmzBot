@@ -2,7 +2,7 @@
 // and names no type (ADR 0020, decision 13).
 import { z } from "zod";
 
-import { type ChannelListName, FLOW_FORMAT, type FlowDocument, type FlowNode, type FlowProblem } from "../../shared/event-channel.ts";
+import { type ChannelListName, FLOW_FORMAT, type FlowDocument, type FlowNode, type FlowProblem, waysOut } from "../../shared/event-channel.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import type { ChannelLists, NamedField, NodeEntry, Options, Stage } from "./registry/contract.ts";
 import { formOf, optionAt } from "./registry/graph.ts";
@@ -64,7 +64,7 @@ const WITH_SUBJECT: ReadonlySet<Stage> = new Set(["followed", "gathered"]);
 function linked(flow: FlowDocument, lists: ChannelLists, problems: FlowProblem[]): Map<string, Step> {
   const steps = new Map(flow.nodes.map((node): [string, Step] => {
     const entry = findEntry(lists, "nodes", node.type)!;
-    return [node.id, { node, entry, ports: entry.links.ports?.(node) ?? null, out: new Map(), into: [] }];
+    return [node.id, { node, entry, ports: waysOut(entry.links.ways, node), out: new Map(), into: [] }];
   }));
   for (const [from, to] of flow.links) {
     const [id, ...rest] = from.split("."), port = rest.join(".");

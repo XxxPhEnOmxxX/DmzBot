@@ -241,12 +241,15 @@ Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena te
 | `approval`, por opção: livre, um dos casos, `guard` (pede cartão só onde a entrada decide silenciar ou encerrar) ou uma função de antes, depois e uso | os cinco casos da Q514 |
 | `examples`: um válido e um inválido; numa entrada sem opções, o inválido é uma opção a mais | testes e `guide` |
 | `samples`, nas listas `body`, `read` e `kinds`: o que a função aceita, devolve e recusa | testes |
-| **nó:** `links` (estágio que recebe e entrega, e saídas; nunca o nome de outro nó), `run` ou `unpack`, e `reads`: os campos que lê e para quê | grafo, motor, modo de teste e comparação |
+| **nó:** `links` (estágio que recebe e entrega, e `ways`, as saídas; nunca o nome de outro nó), `run` ou `unpack`, e `reads`: os campos que lê e para quê | grafo, motor, modo de teste e comparação |
+| **nó:** `icon`, de uma lista fechada de ícones do Lucide | quadro e lista |
 | **operador:** `kinds`, `needs` e `test` | regras; `needs` diz se exige valor, assunto ou memória |
 | **modo de fonte:** `connector` | qual conector entrega o evento |
 
 - **`run` é uma função pura** e devolve uma de quatro coisas: seguir por uma porta, terminar num efeito, **pausar** ou dizer que o formato é inesperado. `wait` usa a pausa. Separar é de `unpack`, que roda antes de o tipo, o id e os campos serem lidos.
 - **`memory`, opcional:** a entrada declara o que guarda por assunto e como atualiza a cada evento, antes da decisão. `changed` é o primeiro uso. A regra vê o valor de antes e o de depois. Fica numa coluna só do assunto, com até 8 KB por entrada, sem texto nem dado pessoal: 20 campos de 200 caracteres passam de 4 KB. Acima do limite, fica a memória anterior.
+- **`ways` é dado, e não função:** nomes fixos, ou uma saída para cada item de uma opção. O servidor e a tela leem o mesmo. Uma saída de nome fixo tem texto em `en` e `pt-br`.
+- **O catálogo diz, de cada nó,** o que ele recebe e entrega, as saídas e o ícone. Com isso a tela oferece só os próximos passos possíveis; quem decide continua sendo o validador.
 - **A tela** recebe a descrição em `GET /api/event-channels/catalog`. Um tipo novo aparece na lista e no quadro sem código próprio, desde que use os controles que já existem.
 - **O `guide`** sem argumento traz só uma linha por entrada; o detalhe vem por nome. Assim, um tipo novo quase não pesa na conversa.
 - **As proteções do núcleo ficam fora dos registros.** Nenhuma entrada as desliga.

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { icons } from "lucide-react";
 
-import { CHANNEL_LISTS, FORM_CONTROLS, type ChannelListName, type FormField } from "../../../shared/event-channel.ts";
+import { CHANNEL_LISTS, FLOW_ICONS, FORM_CONTROLS, type ChannelListName, type FormField } from "../../../shared/event-channel.ts";
 import { optionProblems } from "../format.ts";
 import type { ChannelEntry } from "./contract.ts";
 import { channelLists } from "./index.ts";
@@ -65,6 +66,13 @@ describe("the registries of an event channel", () => {
   it("says of every option whether changing it asks a person", () => {
     const wrong = entries.filter(({ entry }) => JSON.stringify(Object.keys(entry.approval ?? { "none said": 1 }).sort()) !== JSON.stringify(entry.form.map((field) => field.name).sort()));
     expect(wrong.map(({ id }) => id)).toEqual([]);
+  });
+
+  it("draws every node with an icon there is, and takes its ways out from an option it has", () => {
+    expect(FLOW_ICONS.filter((name) => !Object.hasOwn(icons, name.replace(/(?:^|-)(\w)/g, (_all, letter: string) => letter.toUpperCase())))).toEqual([]);
+    expect(channelLists.nodes.filter(({ icon }) => !FLOW_ICONS.includes(icon)).map((node) => node.name)).toEqual([]);
+    const each = channelLists.nodes.flatMap(({ name, links: { ways }, form }) => (ways && "each" in ways ? [{ name, there: form.some((field) => field.name === ways.each) }] : []));
+    expect(each).toEqual([{ name: "decide", there: true }]);
   });
 
   it("gives every node a part to play and every operator a test", () => {
