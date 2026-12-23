@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { FlowProblem } from "../../shared/event-channel";
 import { type ChannelContent, type ChannelEdit, editChannel, type EditRefusal, NEW_CHANNEL } from "../../shared/event-channel-edits";
-import type { ChannelConfirmation, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelLack, ChannelTested, ChannelView } from "../../shared/event-channel-view";
+import type { ChannelConfirmation, ChannelDetail, ChannelDraftCheck, ChannelDraftQuery, ChannelDraftTest, ChannelLack, ChannelQueried, ChannelTested, ChannelView } from "../../shared/event-channel-view";
 import { type DraftSteps, readDraft, saveDraft } from "@/lib/flow-draft-store";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
@@ -29,6 +29,9 @@ export type TestOutcome =
   | { is: "tested"; tested: ChannelTested[] }
   | Extract<SaveOutcome, { is: "moved" | "problems" | "failed" }>;
 
+/** What came of asking the system once. */
+export type QueryOutcome = { is: "queried"; queried: ChannelQueried } | Extract<SaveOutcome, { is: "moved" | "problems" | "failed" }>;
+
 export interface FlowDraft {
   content: ChannelContent;
   /** Changes that no longer fit, after the channel changed under them. */
@@ -43,6 +46,8 @@ export interface FlowDraft {
   discard: () => void;
   save: (confirmed?: boolean) => Promise<SaveOutcome>;
   test: (requests: readonly TestRequest[]) => Promise<TestOutcome>;
+  /** Asks the channel's system what the draft says. None for a channel not created yet. */
+  query?: () => Promise<QueryOutcome>;
 }
 
 /** What an edit changes, when the next one to the same thing takes its place, as typing does. */
@@ -134,8 +139,19 @@ export function useFlowDraft(person: string, channel: string | null, saved: Save
     }
   }
 
+  async function query(): Promise<QueryOutcome> {
+    try {
+      const { problems: found, queried } = await api<ChannelDraftQuery>(`${path}/query`, { method: "POST", body: JSON.stringify(asked()) });
+      return queried ? { is: "queried", queried } : { is: "problems", problems: found };
+    } catch (cause) {
+      const { status, body: refusal, message } = cause as { status?: number; body?: Record<string, unknown>; message?: string };
+      if (status === 409 && typeof refusal?.revision === "number") return newer();
+      return { is: "failed", error: message || t("eventChannels.query.failed") };
+    }
+  }
+
   return {
-    test, content, refused, problems, kept, saving, changes: steps.length,
+    ...(channel ? { query } : {}), test, content, refused, problems, kept, saving, changes: steps.length,
     edit: (...more) => keep(addToDraft(latest.current.steps, more)),
     undo: () => keep(latest.current.steps.slice(0, -1)),
     discard: () => keep([]),

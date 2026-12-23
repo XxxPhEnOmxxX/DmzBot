@@ -239,7 +239,7 @@ Dividida pelo orquestrador em 2026-12-23. A primeira parte é a [2026-12-23-21](
 - **Modo de teste e amostra:** `simulate.ts` passa a tirar os itens da resposta colada, e a coleta ganha uma primeira leitura.
 - **Testes vermelhos:** troca de script ou chamada pede cartão (Q528); o bot da vaga `as` e a perda de permissão do autor valem na rodada seguinte.
 
-**Segunda parte, na [2026-12-23-33](../../../changes/registro/2026-12-23-33.md):** `app`, `script`, conferência ao ligar, segredo de saída e entrega do aviso. `server/host/event-channel-host.ts` dá um relógio a cada fila. A tela do segredo e os textos dos códigos de falha estão na [2026-12-23-43](../../../changes/registro/2026-12-23-43.md). A amostra e o modo de teste da sondagem ficam para uma fatia própria, por decisão do orquestrador em 2026-12-23.
+**Segunda parte, na [2026-12-23-33](../../../changes/registro/2026-12-23-33.md):** `app`, `script`, conferência ao ligar, segredo de saída e entrega do aviso. `server/host/event-channel-host.ts` dá um relógio a cada fila. A tela do segredo e os textos dos códigos de falha estão na [2026-12-23-43](../../../changes/registro/2026-12-23-43.md). A amostra e o modo de teste da sondagem são a [2026-12-23-47](../../../changes/registro/2026-12-23-47.md), por decisão do orquestrador em 2026-12-23.
 
 ### F11 — MCP na sondagem
 
