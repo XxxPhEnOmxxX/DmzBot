@@ -16,14 +16,14 @@ vi.mock("@/state/store", async (importOriginal) => ({
     fixture.calls.push(`${init.method ?? "GET"} ${path}${init.body ? ` ${init.body}` : ""}`);
     const answer = init.method ? fixture.change() : await fixture.channels;
     if (answer instanceof Error) throw answer;
-    return init.method ? answer : { channels: answer, ingress: { available: true } };
+    return init.method ? answer : { channels: answer, ingress: { available: true }, departments: [{ key: "k-sales", name: "Sales" }, { key: "k-empty", name: "Empty" }] };
   },
 }));
 const allowed = vi.hoisted(() => ({ create: true }));
 vi.mock("@/lib/use-permission", () => ({ useCan: () => allowed.create }));
 vi.mock("./ChannelImport", () => ({ ChannelImport: ({ channel, onImported }: { channel?: object; onImported: (one: ChannelView) => void }) => (channel ? null : createElement("div", null,
   createElement("button", null, "Take in a file"), createElement("button", { onClick: () => onImported({ id: "ch_file" } as ChannelView) }, "Taken in"))) }));
-vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, bots, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify(bots), "data-created": String(created ?? false) },
+vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, bots, teams, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify({ bots, teams }), "data-created": String(created ?? false) },
   createElement("button", { onClick: onClose }, "Back"), createElement("button", { onClick: () => onSaved({ id: "ch_new" } as ChannelView) }, "Create it")) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
 const { TriggersPage } = await import("../TriggersPage");
@@ -179,13 +179,13 @@ it("a bot's request opens the conversation it was made in", async () => {
   expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "bia", threadId: "t9" });
 });
 
-it("opens the flow of a channel in place of the page, with the bots of each department, and comes back to its panel", async () => {
+it("opens the flow of a channel in place of the page, with its bots and the departments that have one, and comes back to its panel", async () => {
   await show();
   await click("Orders");
   await click("Edit");
   const editor = () => container.querySelector<HTMLElement>("[data-flow-editor]");
   expect(editor()?.dataset.flowEditor).toBe("ch_1");
-  expect(JSON.parse(editor()!.dataset.bots!)).toEqual([{ id: "ana", name: "Ana", team: "Sales" }, { id: "bia", name: "Bia", team: "Support" }]);
+  expect(JSON.parse(editor()!.dataset.bots!)).toEqual({ bots: [{ id: "ana", name: "Ana" }, { id: "bia", name: "Bia" }], teams: [{ key: "k-sales", name: "Sales" }] });
   expect(container.querySelector("[data-automation]")).toBeNull();
   await click("Back");
   expect(panels()).toEqual(["ch_1"]);

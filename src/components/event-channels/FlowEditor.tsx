@@ -28,6 +28,7 @@ export interface FlowEditorProps {
   /** Null for a channel not created yet. */
   channel: string | null;
   bots: StepForm["bots"];
+  teams: StepForm["teams"];
   /** Just created here: it is said, and the keyboard goes on from the name. */
   created?: boolean;
   onClose: () => void;
@@ -58,12 +59,14 @@ export function FlowEditor(props: FlowEditorProps) {
 const SIDE = "absolute inset-y-0 end-0 z-30 flex shadow-2xl [&[hidden]]:hidden lg:static lg:shadow-none";
 type Notice = { tone: "done" | "wrong"; text: string; list?: string[] };
 
-function Editor({ person, channel, bots, catalog, saved, created, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
+function Editor({ person, channel, bots, teams: offered, catalog, saved, created, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
   const draft = useFlowDraft(person, channel, saved), { content, problems, changes, saving, refused } = draft, readOnly = saved !== null && !saved.channel.canChange, onEdit = readOnly ? undefined : draft.edit;
   const [step, setStep] = useState<string | null>(null), [options, setOptions] = useState(false), [asked, setAsked] = useState<ChannelConfirmation | null>(null), [last, setNotice] = useState<Notice | null>(null), notice = last?.tone === "done" && changes > 0 ? null : last;
   const wide = useMediaQuery(SIDEBAR_INLINE, true), [view, setView] = useState<"board" | "list">("board"), board = wide && view === "board", beside = useMediaQuery(PANEL_BESIDE_BOARD, true);
   const nameOf = (id: string) => bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
-  const who = useMemo(() => slotNames(content.slots, nameOf, (name) => t("eventChannels.edit.department", { name })), [content.slots, bots]);
+  // The channel's own are named too, where this person is offered none.
+  const teams = useMemo(() => [...new Map([...(saved?.channel.slots ?? []).flatMap(({ team, name }) => (team && name ? [{ key: team, name }] : [])), ...offered].map((one) => [one.key, one])).values()], [saved, offered]);
+  const who = useMemo(() => slotNames(content.slots, nameOf, (key) => t("eventChannels.edit.department", { name: teams.find((one) => one.key === key)?.name ?? key })), [content.slots, bots, teams]);
   const [testing, setTesting] = useState(false), [tested, setTested] = useState<ChannelTestedEvent | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => { if (created) { setNotice({ tone: "done", text: t("eventChannels.edit.saved") }); nameInput.current?.focus({ preventScroll: true }); } }, [created]);
@@ -89,8 +92,8 @@ function Editor({ person, channel, bots, catalog, saved, created, onClose, onSav
     }
     if (outcome.is !== "confirm" && document.activeElement === document.body) saveButton.current?.focus();
   };
-  const form: StepForm | null = node ? { catalog, content, node, bots, problems, onEdit: draft.edit } : null;
-  const panel = options ? <ChannelOptions form={{ catalog, content, node: { id: "", type: "" }, bots, problems, onEdit: draft.edit }} readOnly={readOnly} onClose={() => setOptions(false)} />
+  const form: StepForm | null = node ? { catalog, content, node, bots, teams, problems, onEdit: draft.edit } : null;
+  const panel = options ? <ChannelOptions form={{ catalog, content, node: { id: "", type: "" }, bots, teams, problems, onEdit: draft.edit }} readOnly={readOnly} onClose={() => setOptions(false)} />
     : form && <NodePanel {...form} onEdit={onEdit} onOpen={open} onClose={close} />;
   const showTest = () => { const shown = testing && !panel; setStep(null); setOptions(false); setTesting(!shown); };
   return (

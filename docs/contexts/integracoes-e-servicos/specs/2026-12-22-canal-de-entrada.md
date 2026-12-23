@@ -145,7 +145,7 @@ Todo nó aceita `name`, opcional, com até 60 letras (Q590): é como a pessoa ch
 | `decide` | casos em ordem; vale o primeiro que casa | `cases` |
 | `state` | muda o estado do assunto | `set`: `noted`, `silenced`, `open`, `closed` |
 | `wait` | junta eventos do assunto; depois dele só vem `wake` | `ms`, de 0 a 600.000 |
-| `wake` | acorda o destino | `by`, `to`, `fields`, `needs`, `instructions`, `perMinute`, `distribute` |
+| `wake` | acorda o destino | `by`, `to`, `fields`, `needs`, `instructions`, `perMinute`, `distribute`, `tellAfterMinutes`, `maxWaiting` |
 
 **Os três efeitos da Q503:** chegar a `wake` acorda; chegar a `state` só atualiza; porta sem ligação, ou nenhum caso que case, ignora. Todo ignorado é contado com o motivo.
 
@@ -211,7 +211,7 @@ Uma função só, usada pela tela, pela ferramenta do bot e pela importação. E
 - nome de campo desconhecido, tipo fora de `types`, ou chave do assunto sem caminho para algum tipo aceito;
 - tipo, operador, modo ou opção desconhecidos, ou chave a mais;
 - documento acima de 64 KB ou de 20 níveis, instruções acima de 20.000 caracteres ou algo com forma de segredo;
-- `perMinute` fora de 1 a 120, `perDay` fora de 1 a 10.000.
+- `perMinute` fora de 1 a 120, `perDay` fora de 1 a 10.000, `tellAfterMinutes` fora de 1 a 1.440, `maxWaiting` fora de 1 a 1.000.
 
 Repetidos, estado silenciado, tetos, pausa e registro são do núcleo. Não são nós, e um fluxo não consegue omiti-los.
 
@@ -355,7 +355,7 @@ Um grupo funciona como fila (Q536 a Q539). O documento continua nomeando vagas; 
 - **Equipe (Q536)** é o departamento de hoje, citado pela chave estável, que sobrevive a renomear. A lista de bots é lida na hora. Bot oculto e DmzBot próprio ficam de fora.
 - **Mudança de composição (Q539):** o bot que entra na equipe passa a receber na hora, com aviso ao autor, e só se o autor tiver acesso a ele. Trocar a equipe ou a lista de bots do canal é o caso 2 da Q514. Um bot sem acesso do autor é pulado, sem pausar o canal.
 - **Distribuição (Q537):** cada assunto novo vai a um só bot. Entre os que podem começar um turno, vai ao que tem menos assuntos abertos do canal; empate, rodízio.
-- **Todos ocupados:** o lote espera, cifrado, no canal, e a execução só nasce quando há bot. Padrões, ajustáveis: aviso ao autor em 10 minutos e até 100 assuntos à espera. Acima disso, o assunto novo não acorda ninguém, e isso é registrado e avisado.
+- **Todos ocupados:** o lote espera, cifrado, no canal, e a execução só nasce quando há bot. Padrões, ajustáveis no nó `wake`: aviso ao autor em 10 minutos (`tellAfterMinutes`) e até 100 assuntos à espera (`maxWaiting`). Quem espera há mais tempo sai primeiro. Acima disso, o assunto novo não acorda ninguém, e isso é registrado e avisado.
 - **Fixação (Q538):** o assunto fica com o bot até encerrar. O bot que sai do grupo termina os abertos e não recebe novos. Se ele é pausado, apagado ou perde o acesso do autor, o próximo aviso vai a outro, em conversa nova, que relê a situação com as ferramentas dele.
 - **Leitura:** cada conversa segue o bot que a recebeu, então quem usa só um bot da equipe vê só os assuntos dele.
 - **Ao ligar:** pelo menos um bot do grupo tem de cumprir `needs`; a tela lista os que ficam de fora e por quê.
@@ -535,7 +535,7 @@ O servidor compara a revisão nova com a atual e classifica a diferença. O mode
 | 1. Ligar a um sistema real | gerar o primeiro endereço com segredo, a primeira rodada de sondagem, ou trocar o script ou a chamada de sondagem ligada |
 | 2. Mudar o destino de fluxo ligado | vaga que troca de bot, de lista de bots ou de departamento; caminho ou leitura do campo de `by`; valor ou destino novo em `to`, `by` diferente, `wake` novo; saída que passa de um `wake` a outro, mesmo que os dois já existam |
 | 3. Incluir dado pessoal ou texto de terceiros | campo novo em `fields` com `personal` ou `text`; campo que passa a ser um deles ou perde a marca `personal`; caminho ou leitura trocados num campo assim |
-| 4. Afrouxar proteção | subir `perMinute` ou `perDay`, do canal ou do assunto; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
+| 4. Afrouxar proteção | subir `perMinute` ou `perDay`, do canal ou do assunto; subir `maxWaiting` ou `tellAfterMinutes`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
 | 5. Apagar | fluxo que já tem endereço ou já foi ligado, ou o histórico dele |
 
 - **Canal nunca ligado nem observado** muda sem cartão, também quando já tem endereço e só coleta amostra (Q576): ele não acorda ninguém, e o cartão de ligar mostra tudo. Apagar um canal com endereço continua a pedir. Depois que passou a observar, valem os cinco casos.

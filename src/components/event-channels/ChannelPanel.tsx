@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Pause, Pencil, Play, Trash2, Workflow, X } from "lucide-react";
 
-import type { ChannelTarget, ChannelView } from "../../../shared/event-channel-view";
+import type { ChannelLack, ChannelTarget, ChannelView } from "../../../shared/event-channel-view";
 import { StatusMark } from "@/components/automations/parts";
 import { cn } from "@/lib/cn";
 import { channelNotes, channelStatus, channelWho, lackText, lastEventLine } from "@/lib/event-channels";
@@ -45,6 +45,7 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
     pressed.current = null;
     if (document.activeElement === document.body) (from.isConnected ? from : panel.current)?.focus();
   }, [busy, confirming]);
+  const reasons = (lacks: readonly ChannelLack[]) => [...new Set(lacks.map((lack) => lackText(lack, botName)))];
 
   return (
     <aside ref={panel} tabIndex={-1} data-event-channel-panel={channel.id} aria-label={t("eventChannels.panel")} className="flex outline-none h-full w-[min(380px,100vw)] shrink-0 flex-col border-s border-hairline/40 bg-panel">
@@ -96,7 +97,7 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
           {error && <p className="text-danger">{error}</p>}
           {lacks.length > 0 && <>
             <p className="font-medium text-ink">{t("eventChannels.lacks")}</p>
-            <ul className="mt-1 list-disc space-y-0.5 ps-4 text-ink">{[...new Set(lacks.map((lack) => lackText(lack, botName)))].map((text) => <li key={text} className="break-words">{text}</li>)}</ul>
+            <ul className="mt-1 list-disc space-y-0.5 ps-4 text-ink">{reasons(lacks).map((text) => <li key={text} className="break-words">{text}</li>)}</ul>
           </>}
         </div>
       )}
@@ -112,7 +113,7 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
           </div>
         </div>
       )}
-      <ChannelConfirm asked={confirming?.confirmation ?? null} name={channel.name} danger={confirming?.change.danger} confirmLabel={confirming?.change.confirmLabel ?? t("eventChannels.turnOn")} busy={busy} onCancel={cancel} onConfirm={confirm} />
+      <ChannelConfirm asked={confirming?.confirmation ?? null} without={confirming ? reasons(confirming.leftOut) : []} name={channel.name} danger={confirming?.change.danger} confirmLabel={confirming?.change.confirmLabel ?? t("eventChannels.turnOn")} busy={busy} onCancel={cancel} onConfirm={confirm} />
     </aside>
   );
 }

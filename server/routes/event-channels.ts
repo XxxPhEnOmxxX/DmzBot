@@ -25,6 +25,8 @@ import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 export interface EventChannelRouteDeps {
   channels: EventChannels;
   ready(channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching"): ChannelLack[];
+  /** The bots of a group that would get nothing while another does. */
+  leftOut(channel: Pick<Channel, "id" | "flow" | "slots">, author: string): ChannelLack[];
   ingress(): { available: boolean; baseUrl: string };
   names: CardNames;
   views: ChannelViews;
@@ -71,7 +73,7 @@ function read<T>(shape: z.ZodType<T>, sent: unknown): T {
   throw new Answer(400, { error: "This request is not in the shape this server takes." });
 }
 
-export function createEventChannelRoutes({ channels, ready, ingress, names, views, wake, remove }: EventChannelRouteDeps): RouteHandler {
+export function createEventChannelRoutes({ channels, ready, leftOut, ingress, names, views, wake, remove }: EventChannelRouteDeps): RouteHandler {
   function address(channel: Channel): ChannelAddress {
     const secret = channels.secret(channel.id, "secret");
     if (secret === null) throw new Answer(404, { error: "This channel has no address yet." });
@@ -82,9 +84,9 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
 
   const card = (channel: Channel, asks: RequestedChange, lines: ApprovalLine[]) => channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id) });
   /** Whoever says yes says it to this revision. */
-  function approved(channel: Channel, asks: RequestedChange, yes: boolean | undefined): void {
+  function approved(channel: Channel, asks: RequestedChange, yes: boolean | undefined, without: ChannelLack[] = []): void {
     const lines = needsCard(channel, asks);
-    if (lines.length && yes !== true) throw conflict({ confirm: card(channel, asks, lines) });
+    if (lines.length && yes !== true) throw conflict({ confirm: card(channel, asks, lines), ...(without.length ? { leftOut: without } : {}) });
   }
 
   function turn(channel: Channel, to: ChannelTarget, person: string, yes: boolean | undefined): void {
@@ -96,7 +98,7 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
     }
     const lacks = ready(channel, person, to);
     if (lacks.length) throw conflict({ lacks });
-    approved(channel, { turnOn: to === "on" ? "on" : "watch" }, yes);
+    approved(channel, { turnOn: to === "on" ? "on" : "watch" }, yes, to === "on" ? leftOut(channel, person) : []);
     void wake.applied(channels.setState(channel.id, to, undefined, to === "on" ? person : undefined));
     if (to === "on") wake.turnedOn(channel.id);
   }
@@ -146,7 +148,7 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
     const detail = (channel: Channel): { channel: ChannelDetail["channel"] } => ({ channel: views.view(auth, channel) });
 
     if (path === BASE && method === "GET") {
-      const list: ChannelList = { channels: channels.list().filter((channel) => views.sees(auth, channel)).map((channel) => views.view(auth, channel)), ingress: { available: ingress().available } };
+      const list: ChannelList = { channels: channels.list().filter((channel) => views.sees(auth, channel)).map((channel) => views.view(auth, channel)), ingress: { available: ingress().available }, departments: views.departments(auth) };
       return json(res, 200, list);
     }
     if (path === `${BASE}/catalog` && method === "GET") return json(res, 200, channelCatalog());

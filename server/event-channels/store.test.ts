@@ -201,7 +201,7 @@ describe("a batch", () => {
     send(order());
     expect(send(order({ assigneeId: "9" })).cancelled).toEqual([]);
     clock.now += 5_000;
-    expect(box.store.due()).toEqual({ ready: [], held: [] });
+    expect(box.store.due()).toMatchObject({ ready: [], held: [] });
   });
 
   it("keeps the newest twenty events and says how many it left out", () => {
@@ -536,7 +536,7 @@ describe("the limits", () => {
     one.clock.now += 5_000;
     const first = one.box.store.due();
     expect([first.ready.length, first.held.length]).toEqual([2, 1]);
-    expect(one.box.store.due()).toEqual({ ready: [], held: [] });
+    expect(one.box.store.due()).toMatchObject({ ready: [], held: [] });
     expect(one.box.store.nextDue()).toBe(one.clock.now + 60_000);
     one.clock.now += 60_000;
     expect(one.box.store.due().ready).toHaveLength(1);

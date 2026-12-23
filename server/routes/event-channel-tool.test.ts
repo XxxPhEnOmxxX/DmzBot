@@ -27,6 +27,9 @@ const ana = person("ana", "webhooks.create"), boss = person("boss", "webhooks.cr
 const LEVELS: Record<string, Record<string, "chat" | "edit">> = { [keyOf(ana)]: { a: "edit", b: "edit" }, [keyOf(boss)]: { a: "edit", b: "edit", c: "edit" }, [keyOf(reader)]: { a: "chat", b: "chat" } };
 const EDITS = [{ channel: { name: "Orders" } }, ...flow.nodes.map((add) => ({ add })), ...flow.links.map((link) => ({ link })), { slot: "north-team", to: { bots: ["a"] } }, { slot: "south-team", to: { bots: ["b"] } }];
 
+/** Renamed since: its key stayed, and another took its old name. */
+const DEPARTMENTS = new Map([["Field support", "Support"], ["Support", "Support-2"]]);
+
 function world() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-tool-")), lent = fakeChannelHost(["a", "b", "c"]), names: Record<string, string> = { a: "Ana", b: "Bia", c: "Caio" };
   const lines: { id: string; at: number; card?: OptionCardData }[] = [], parked: string[] = [];
@@ -40,7 +43,8 @@ function world() {
     ...lent.deps, store: store as never, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
     visible: (auth) => ({ bot: (id) => id in levels(keyOf(auth)), level: (id) => levels(keyOf(auth))[id] ?? "none" }),
     people: { permissionsOf: (who) => new Set<Permission>(who === keyOf(boss) ? ["webhooks.create", "bots.manage"] : ["webhooks.create"]) }, level: (who, id) => levels(who)[id] ?? "none",
-    bot: (id) => (names[id] ? { name: names[id], ready: true, owner: null, open: false } : null), team: () => null,
+    bot: (id) => (names[id] ? { name: names[id], ready: true, owner: null, open: false } : null), departments: () => DEPARTMENTS,
+    team: (key) => { const name = [...DEPARTMENTS].find(([, one]) => one === key)?.[0]; return name === undefined ? null : { name, open: true }; },
     parked: (_thread, _message, text) => { parked.push(text); return true; },
   });
   cleanup.push(async () => { host.close(); await flushDecisionLog(dir); rmSync(dir, { recursive: true, force: true }); });
@@ -279,4 +283,32 @@ describe("a channel that asks its system", () => {
     await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
     expect(one.card().channelRequest?.confirm?.says).toContainEqual({ key: "eventChannel.card.takesTurns", values: { count: 1 } });
   });
+});
+
+describe("a department in a slot", () => {
+  it("is named by the bot and kept by its key, though it was renamed or another has its old name", async () => {
+    const one = world(), id = await one.make();
+    for (const [at, name, key] of [[1, "Field support", "Support"], [2, "Support", "Support-2"]] as const) {
+      expect(await one.call(change(id, at, { slot: "north-team", to: { team: name } }), { by: boss })).toMatchObject({ status: 200 });
+      expect(one.only().slots["north-team"]).toEqual({ team: key });
+      expect(JSON.parse((await one.call({ action: "read", channel_id: id }, { by: boss })).text).slots["north-team"]).toEqual({ team: name });
+      expect((await one.call({ action: "list" }, { by: boss })).text).toContain(`north-team: ${name};`);
+    }
+  });
+
+  it("is refused when there is none by that name, and to who could not choose it on the screen", async () => {
+    const one = world(), id = await one.make(), put = (team: string) => change(id, 1, { slot: "north-team", to: { team } });
+    expect(await one.call(put("Sales"), { by: boss })).toMatchObject({ status: 400, text: expect.stringContaining("Sales") });
+    const [there, not] = [await one.call(put("Support")), await one.call(put("Sales"))];
+    expect(there).toMatchObject({ status: 403 });
+    expect(not).toEqual(there);
+    expect(one.only().revision).toBe(1);
+  });
+});
+
+it("tells the bot which ones of a group a channel just on leaves out", async () => {
+  const one = world(), id = await one.make({ slot: "north-team", to: { bots: ["a"] } });
+  one.host.channels.revise(id, 1, { flow: one.only().flow, slots: { ...one.only().slots, "north-team": { bots: ["a", "gone"] } }, log: true, by: keyOf(ana) });
+  await one.call({ action: "turn_on", channel_id: id, revision: 2, mode: "on" });
+  expect(await one.say("allow")).toMatchObject({ status: 200, body: { result: { state: "applied", text: expect.stringContaining('"gone"') } } });
 });

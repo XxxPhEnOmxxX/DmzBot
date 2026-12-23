@@ -71,8 +71,9 @@ it("says who asked for a turn's change, and enters an outside edit made between 
   expect(JSON.stringify([await room.rows(), own])).not.toMatch(/"by":"p_/);
 }, 300_000);
 
-// Not what is wanted: the known limit that 2026-12-22-01 is to close. It fails, and goes, once that change does.
-it("known limit: with a file tool, a member's turn passes the five saves and 2 000 characters of memory_update", async () => {
+// Known limit, not what is wanted: this server runs without the bot box, the only thing that keeps a shell from a room's
+// memory files (2026-12-22-01). With the box, memory-read-only.linux.test.ts shows the same turn write none of them.
+it("without the bot box, a member's turn passes the five saves and 2 000 characters of memory_update with a file tool", async () => {
   const room = await office();
   await room.turn(`i=0; while [ $i -lt 40 ]; do echo "Line $i ${"x".repeat(200)}" >> '${room.file}'; i=$((i+1)); done`);
   const [row] = await room.notes();

@@ -23,7 +23,7 @@ function world(slots: Record<string, SlotFilling>, levels: Record<string, "view"
   const views = createChannelViews({
     channels, refused: () => null, visible: () => ({ bot: (id) => id in levels, level: (id) => levels[id] ?? "none" }),
     people: { permissionsOf: () => new Set<Permission>(["webhooks.create"]) }, level: (_person, id) => levels[id] ?? "none",
-    bot: (id) => (["a", "b", "theirs"].includes(id) ? {} : null), team: (key) => (key === "sales" ? { name: "Sales" } : null),
+    bot: (id) => (["a", "b", "theirs"].includes(id) ? {} : null), team: (key) => (key === "sales" ? { name: "Sales" } : null), departments: () => new Map([["Sales", "sales"]]),
   });
   const of = (...permissions: Permission[]) => { const auth = testSession({ email: "me@acme.test", permissions }); return [views.sees(auth, channel), views.mayChange(auth, channel)]; };
   return { channel, channels, views, of };
@@ -47,6 +47,12 @@ describe("a channel's readers and editors", () => {
       const { of } = world(slots, { a: "edit" });
       expect([of("webhooks.create")[0], of("webhooks.create", "bots.manage")]).toEqual([false, [true, true]]);
     }
+  });
+
+  it("are offered the departments, by key and name, only when they may put one in it", () => {
+    const { views } = world({}, {});
+    expect(views.departments(testSession({ permissions: ["webhooks.create", "bots.manage"] }))).toEqual([{ key: "sales", name: "Sales" }]);
+    expect(views.departments(testSession({ permissions: ["webhooks.create"] }))).toEqual([]);
   });
 
   it("put in it only bots they edit, whatever is sent as an edit", () => {
@@ -76,14 +82,14 @@ it("gives a bot's turn exactly what its person has on the screen", () => {
   const views = createChannelViews({
     channels, refused: () => null, people: { permissionsOf: (person) => of(person).permissions }, level,
     visible: (auth) => { const { person } = editorOf(auth)!; return { bot: (id) => level(person, id) !== "none", level: (id) => level(person, id) }; },
-    bot: (id) => (["a", "b", "theirs"].includes(id) ? {} : null), team: () => null,
+    bot: (id) => (["a", "b", "theirs"].includes(id) ? {} : null), team: () => null, departments: () => new Map([["Sales", "sales"]]),
   });
   const fillings: Record<string, SlotFilling>[] = [{}, { s: { bots: ["a"] } }, { s: { bots: ["b"] } }, { s: { bots: ["b", "theirs"] } }, { s: { team: "sales" } }, { s: { bots: ["gone"] } }];
   let allowed = 0;
   for (const slots of fillings) for (const by of ["p_someone", people[0]!.person]) {
     const channel = channels.create({ flow, slots, log: true, by }), edits = Object.entries(slots).map(([slot, to]) => ({ slot, to }));
     for (const { auth, person } of people) {
-      const [screen, turn] = [auth, { person }].map((who) => [views.sees(who, channel), views.readsLog(who, channel), views.mayChange(who, channel), views.mayCreate(who), views.mayPut(who, edits), views.view(who, channel)]);
+      const [screen, turn] = [auth, { person }].map((who) => [views.sees(who, channel), views.readsLog(who, channel), views.mayChange(who, channel), views.mayCreate(who), views.mayPut(who, edits), views.view(who, channel), views.departments(who)]);
       expect(turn).toEqual(screen);
       if (turn![2]) allowed += 1;
     }

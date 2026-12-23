@@ -114,6 +114,15 @@ it("says what is missing to turn it on, in words", async () => {
   expect(alert).not.toContain("slot-empty");
 });
 
+it("says, before the yes, which bots of a group are left out and why", async () => {
+  server.answers = [conflict({ confirm, leftOut: [{ code: "need-missing", slot: "main", bot: "b1", need: "mcp:orders" }] })];
+  await panel({ state: "watching", wasOn: false });
+  await click("Turn on");
+  const dialog = document.body.querySelector('[role="alertdialog"]')?.textContent ?? "";
+  expect(dialog).toContain("Left out for now");
+  expect(dialog).toContain("mcp:orders");
+});
+
 it("a channel changed by someone else is read again, and nothing is sent twice", async () => {
   server.answers = [conflict({ revision: 4 })];
   await panel({ state: "watching", wasOn: false });

@@ -28,6 +28,8 @@ export interface EventChannelCardsDeps {
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
   wake: Pick<EventChannelWake, "applied" | "turnedOn">;
   ready(channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching"): ChannelLack[];
+  /** The bots of a group that would not take turns, when others would. */
+  leftOut(channel: Pick<Channel, "id" | "flow" | "slots">, author: string): ChannelLack[];
   /** Deletes what `erase` does, with the conversations of a history. */
   remove(id: string, what: "channel" | "history", erase: () => { cancelled: string[] } | null): Promise<void>;
   /** Hands the decision to the turn parked on this card; false when none took it. */
@@ -64,7 +66,7 @@ const ADDRESS = " Its address is on the channel's page, under Automations, for a
 
 export type EventChannelCards = ReturnType<typeof createEventChannelCards>;
 
-export function createEventChannelCards({ dataDir, channels, requests, views, names, store, wake, ready, remove, parked }: EventChannelCardsDeps) {
+export function createEventChannelCards({ dataDir, channels, requests, views, names, store, wake, ready, leftOut, remove, parked }: EventChannelCardsDeps) {
   const answering = new Set<string>();
   const find = (threadId: string, requestId: string) => store.messagesFor(threadId).find(({ card }) => card?.requestId === requestId && card.channelRequest);
   const log = (card: Pick<ChannelRequestCard, "threadId" | "requestId" | "botId">, summary: string, decision: DecisionRow["decision"], source: DecisionRow["source"]) =>
@@ -155,7 +157,8 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
       return { state: "failed", text: "The person approved it, but it could not be saved. Read the channel before asking again." };
     }
     if (outcome.is === "declined") return { state: "denied", text: KEPT };
-    if (outcome.is === "done") return { state: "applied", text: `The person approved it. ${DONE[request.action]}${"turnOn" in asks && called ? ADDRESS : ""}` };
+    const without = outcome.is === "done" && request.action === "on" && channel ? leftOut(channel, person) : [];
+    if (outcome.is === "done") return { state: "applied", text: `The person approved it. ${DONE[request.action]}${without.length ? ` Left out of their group, until fixed: ${JSON.stringify(without)}.` : ""}${"turnOn" in asks && called ? ADDRESS : ""}` };
     channels.takeRequest(request.requestId);
     if (outcome.is === "refused" && outcome.unready?.length) return { state: "failed", text: `The person approved it, but it could not be applied. Missing: ${JSON.stringify(outcome.unready)}` };
     return { state: "expired", text: EXPIRED };

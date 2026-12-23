@@ -23,6 +23,8 @@ export interface EventChannelToolDeps {
   requests: ChannelRequests;
   views: ChannelViews;
   cards: Pick<EventChannelCards, "ask" | "receipt">;
+  /** The key of each department, by its name: a bot knows only names, and a slot keeps the key. */
+  departments(): ReadonlyMap<string, string>;
 }
 /** The turn that calls, from the server's own records. */
 export interface EventChannelToolTurn {
@@ -64,7 +66,19 @@ function touched(edits: readonly unknown[]): string {
   return [...new Set(names)].join(", ").slice(0, 300);
 }
 
-export function createEventChannelTool({ channels, requests, views, cards }: EventChannelToolDeps) {
+export function createEventChannelTool({ channels, requests, views, cards, departments }: EventChannelToolDeps) {
+  /** The same edits, with each department by its key. */
+  function keyed(edits: readonly unknown[]): unknown[] {
+    return edits.map((edit) => {
+      const name = (edit as { slot?: unknown; to?: { team?: unknown } | null } | null)?.to?.team;
+      if (typeof name !== "string") return edit;
+      const key = departments().get(name);
+      if (key === undefined) throw new Refused(400, `There is no department named ${JSON.stringify(name)}. Nothing was saved.`);
+      return { ...(edit as object), to: { team: key } };
+    });
+  }
+  const named = (slots: Channel["slots"]) => Object.fromEntries(Object.entries(slots).map(([slot, one]) => [slot, "team" in one ? { team: [...departments()].find(([, key]) => key === one.team)?.[0] ?? one.team } : one]));
+
   /** Security: a secret someone also wrote inside the flow must not leave by it. */
   function hide(text: string, { id, flow }: Channel): string {
     const call = callSecretOf(flow), held = [channels.secret(id, "secret"), channels.secret(id, "token"), call && channels.callSecret(id, call.name, call.origin)];
@@ -114,13 +128,13 @@ export function createEventChannelTool({ channels, requests, views, cards }: Eve
       case "list": {
         const lines = channels.list().filter((channel) => views.sees(who, channel)).map((channel) => {
           const { id, name, revision, state, canChange, slots } = views.view(who, channel);
-          return `${id} · ${name} · ${state} · revision ${revision} · ${slots.map(({ slot, bots, team }) => `${slot}: ${bots?.join(", ") || team || "empty"}`).join("; ") || "no slots filled"}${canChange ? "" : " · can't be changed by who asked"}`;
+          return `${id} · ${name} · ${state} · revision ${revision} · ${slots.map(({ slot, bots, team, name: department }) => `${slot}: ${bots?.join(", ") || department || team || "empty"}`).join("; ") || "no slots filled"}${canChange ? "" : " · can't be changed by who asked"}`;
         });
         return lines.join("\n") || "There are no channels yet. Use action=guide to make one.";
       }
       case "read": {
         const channel = needed(), { slots: _named, requests: waiting, ...view } = views.view(who, channel);
-        return hide(JSON.stringify({ ...view, waitingForAnswer: waiting.length, slots: channel.slots, flow: channel.flow }), channel);
+        return hide(JSON.stringify({ ...view, waitingForAnswer: waiting.length, slots: named(channel.slots), flow: channel.flow }), channel);
       }
       case "sample": {
         if (events.length) return JSON.stringify(examples().map(({ body }) => { try { return sampleOf(JSON.parse(body)); } catch { throw new Refused(400, "An example in events is not JSON."); } }).reduce((one: Sample, other) => joinSamples(one, other)));
@@ -138,11 +152,12 @@ export function createEventChannelTool({ channels, requests, views, cards }: Eve
         const channel = seen();
         changes(channel);
         if (!edits.length) throw new Refused(400, "action=change needs edits. Use action=guide to see how they are written.");
+        const wanted = keyed(edits);
         if (channel) {
-          const revision = at(channel), outcome = await cards.ask(asker, channel.id, { change: channel }, () => requests.change(asker, { channel: channel.id, revision, edits }), touched(edits));
+          const revision = at(channel), outcome = await cards.ask(asker, channel.id, { change: channel }, () => requests.change(asker, { channel: channel.id, revision, edits: wanted }), touched(edits));
           return told(outcome, outcome.is === "done" ? `Saved. The channel is at revision ${outcome.revision}.` : "");
         }
-        const outcome = requests.change(asker, { edits });
+        const outcome = requests.change(asker, { edits: wanted });
         const made = outcome.is === "done" ? channels.get(outcome.channel) : null;
         if (made) cards.receipt(asker, made, "create", { revision: made.revision }, "");
         return told(outcome, made ? `Made channel ${made.id}, at revision ${made.revision}. It is off: try it with action=test, then ask with action=turn_on.` : "");

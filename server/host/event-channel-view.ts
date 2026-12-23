@@ -1,7 +1,7 @@
 // What each person sees of the entry channels, and which they may change. Security: a channel with a bot the person does
 // not see is hidden whole, since its flow and its log tell of that bot's work.
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
-import type { ChannelPause, ChannelView } from "../../shared/event-channel-view.ts";
+import type { ChannelDepartment, ChannelPause, ChannelView } from "../../shared/event-channel-view.ts";
 import type { ChannelIngress } from "../event-channels/ingress.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { callSecretOf } from "../event-channels/poll-call.ts";
@@ -28,11 +28,13 @@ export interface ChannelViewDeps {
   /** Null for a bot that is gone. */
   bot(id: string): unknown;
   team(key: string): { name: string } | null;
+  /** The key of each department, by its name. */
+  departments(): ReadonlyMap<string, string>;
 }
 
 export type ChannelViews = ReturnType<typeof createChannelViews>;
 
-export function createChannelViews({ channels, refused, visible, people, level, bot, team }: ChannelViewDeps) {
+export function createChannelViews({ channels, refused, visible, people, level, bot, team, departments }: ChannelViewDeps) {
   const holds = (who: ChannelAsker, permission: Permission): boolean => ("person" in who ? people.permissionsOf(who.person)?.has(permission) === true : may(who, permission));
   const seenBy = (who: ChannelAsker): SeenBots => {
     if (!("person" in who)) return visible(who);
@@ -76,6 +78,9 @@ export function createChannelViews({ channels, refused, visible, people, level, 
     });
   }
 
+  /** The departments the person may put in a channel. */
+  const offered = (who: ChannelAsker): ChannelDepartment[] => (manages(who) ? [...departments()].map(([name, key]) => ({ key, name })) : []);
+
   function view(who: ChannelAsker, channel: Channel): ChannelView {
     const { id, flow, slots, state, log } = channel, source = flow.nodes.find(({ type }) => type === "source"), minutes = source && optionAt(source, "poll.everyMinutes"), secret = callSecretOf(flow);
     const reads = readsLog(who, channel), [last] = reads ? channels.trailPage(id, null, 1).lines : [], missed = reads ? channels.missed(id) : [];
@@ -91,5 +96,5 @@ export function createChannelViews({ channels, refused, visible, people, level, 
     };
   }
 
-  return { sees, readsLog, mayChange, mayCreate, mayPut, view };
+  return { sees, readsLog, mayChange, mayCreate, mayPut, departments: offered, view };
 }
