@@ -547,6 +547,13 @@ describe("whose browser a view shows on a Team Cloud", () => {
     expect(fixture.opened).toEqual(["member:p_ada", "room:launch", "member:p_ada"]);
   });
 
+  it("opens no view on the browser an entry channel's subjects share", async () => {
+    const fixture = await serve({ audience: () => "subject:s-1", download: () => ({ path: "/x", fileName: "x" }) as Download });
+    const get = (path: string) => fetch(`http://${fixture.origin}/api/bots/pepper/browser/${path}?threadId=s-1`).then((res) => res.status);
+    expect(await get("live")).toBe(409);
+    expect(fixture.opened).toEqual([]);
+  });
+
   it("ends a view once its conversation is hidden from the person, and checks the browser for that same audience", async () => {
     let sees = true;
     const fixture = await serve({ audience: (threadId) => (threadId === "ada-chat" && sees ? "member:p_ada" : threadId === null ? "team" : null) });
