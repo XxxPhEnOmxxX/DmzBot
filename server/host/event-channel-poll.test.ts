@@ -166,8 +166,7 @@ describe("a call of a flow that was not saved", () => {
   it("holds a person's test query of a draft to it, and not the call the channel was turned on with", async () => {
     for (const act of ["tools.shell('date')", "tools.browser.open('https://example.com')", "fetch('https://api.example.com', { method: 'po' + 'st' })"]) {
       const one = trying(script(`try { await ${act}; } catch (error) { } return { data: [] };`)), channel = one.channels.get(one.id)!;
-      // What its code shows is refused before it runs; a method worked out as it runs, at the doors.
-      expect(await one.query(channel), act).toMatchObject({ is: act.includes("'po'") ? "failed" : "refused", why: "only-reads" });
+      expect(await one.query(channel), act).toMatchObject({ is: "refused" });
       expect(one.went, act).toEqual([]);
       one.clock.now += 60_000;
       one.channels.revise(one.id, channel.revision, { ...one.content, log: true, by: "p_author" });

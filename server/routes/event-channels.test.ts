@@ -472,11 +472,12 @@ describe("asking the system once, to see what it answers", () => {
   const slots = { planner: { bots: ["a"] }, reader: { bots: ["a"] } };
   async function asked(more: Parameters<typeof world>[0] = {}) {
     const one = await world(more), { id } = one.channels.create({ flow: poll(), slots, log: true, by: keyOf(maker) });
+    one.channels.setState(id, "watching");
     one.lent.seen.items = () => [{ id: 7, status: "new", assigneeId: null, updatedAt: "2026-12-23T12:00:00Z", customer: "valor-de-fora" }];
     return { ...one, poll: id, query: (who: RequestAuth, edits: unknown[] = [], revision = one.channels.get(id)!.revision) => one.as(who)("POST", `/${id}/query`, { revision, edits }) };
   }
 
-  it("shows what came and what the flow does with it, and leaves the file as it was, on or off", async () => {
+  it("shows what came and what the flow does with it, and leaves the file as it was, on or watching", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const on of [false, true]) {
       const one = await asked();
@@ -502,6 +503,12 @@ describe("asking the system once, to see what it answers", () => {
     expect((await one.query(reader)).status).toBe(403);
     expect((await one.query(stranger)).status).toBe(404);
     expect((await one.query(maker, [{ slot: "reader", to: { bots: ["c"] } }])).status).toBe(403);
+    expect(one.lent.seen.asked).toEqual([]);
+  });
+
+  it("refuses an app's tool that nobody approved, and says so", async () => {
+    const one = await asked(), { id } = one.channels.create({ flow: poll(), slots, log: true, by: keyOf(maker) });
+    expect((await one.as(maker)("POST", `/${id}/query`, { revision: 1, edits: [] })).body).toEqual({ problems: [], queried: { is: "refused", why: "not-approved" } });
     expect(one.lent.seen.asked).toEqual([]);
   });
 

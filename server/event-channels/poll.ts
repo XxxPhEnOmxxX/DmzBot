@@ -103,20 +103,20 @@ export function createPoller(store: EventChannels, runner: PollRunner, { now = D
     }));
   }
 
-  const tracks = [{ name: null, atOnce: POLLS_AT_ONCE }, { name: APART, atOnce: 1 }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
+  const lines = [{ name: null, atOnce: POLLS_AT_ONCE }, { name: APART, atOnce: 1 }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
     let running: Promise<void> | null = null;
     const hold = (work: Promise<void>) => (running = work.finally(() => { running = null; }));
     return { name, run: () => running ?? hold(all(name, atOnce)), hold, held: () => running !== null };
-  }), lines = tracks.map(({ run }) => run);
+  });
   return {
-    lines,
-    run: async () => { await Promise.all(lines.map((line) => line())); },
+    lines: lines.map(({ run }) => run),
+    run: async () => { await Promise.all(lines.map(({ run }) => run())); },
     beside(content, work) {
-      const name = lineOf(content), track = tracks.find((one) => one.name === name)!;
+      const name = lineOf(content), line = lines.find((one) => one.name === name)!;
       if (name === null) return work();
-      if (track.held()) return null;
+      if (line.held()) return null;
       const done = work();
-      void track.hold(done.then(() => {}, () => {}));
+      void line.hold(done.then(() => {}, () => {}));
       return done;
     },
     next: () => store.nextPoll(),
