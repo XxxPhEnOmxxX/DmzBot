@@ -1283,6 +1283,8 @@
   "toolDetail.loadingFull": "Carregando o resultado completo…",
   "toolDetail.partial": "Só o início do resultado aparece: não foi possível carregar o restante.",
   "toolDetail.previewHint": "Prévia parcial, com dados sensíveis ocultados automaticamente. Revise antes de compartilhar.",
+  "toolDetail.showAddress": "Mostrar endereço completo",
+  "toolDetail.hideAddress": "Ocultar parte do endereço",
   "toolDetail.tool": "Ferramenta",
   "toolStep.runCommand": "Executar um comando",
   "toolStep.readFile": "Ler um arquivo",
