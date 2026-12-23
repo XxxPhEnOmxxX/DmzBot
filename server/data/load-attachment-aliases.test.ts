@@ -27,7 +27,7 @@ function harness(options: { concurrent?: boolean; failFirst?: boolean } = {}) {
   const run = database.run.bind(database);
   database.run = async (sql, runOptions) => {
     if (sql.startsWith("ATTACH") && ++attempts === 2) secondAttempt();
-    if (options.concurrent && sql.startsWith("CREATE")) {
+    if (options.concurrent && sql.startsWith("CREATE OR REPLACE TABLE")) {
       await bothAttempted;
       if (options.failFirst && sql.startsWith('CREATE OR REPLACE TABLE "beta"')) await firstFinished;
     }

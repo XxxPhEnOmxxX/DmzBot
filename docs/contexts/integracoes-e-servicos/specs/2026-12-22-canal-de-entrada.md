@@ -293,7 +293,18 @@ O teste de vocabulário lê também os nomes, os guias e os rótulos.
 3. **Achar o assunto,** se o fluxo tiver um. Sem valor para a chave, é formato inesperado.
 4. **Decidir.** O motor é puro: recebe o fluxo, o evento e o estado; devolve o efeito e o caminho percorrido. O modo de teste usa o mesmo motor.
 5. **Aplicar numa transação:** repetido, estado, lote em espera e registro.
-6. **Responder `202`** depois da gravação e antes do turno.
+6. **Responder `202`** depois da gravação e antes do turno, sem dizer o que o evento fez.
+
+| Resposta | Quando |
+| --- | --- |
+| 401 | segredo errado, ausente ou no lugar errado; canal que não existe; `GET` que não é verificação; verificação recusada. É a mesma resposta, depois da mesma conferência, feita contra um segredo fictício quando o canal não existe |
+| 413 | corpo acima do limite, antes da autenticação e em qualquer endereço de canal |
+| 503 | a chave do canal se perdeu: em todos os endereços de canal, para o sistema tentar de novo |
+| 409 | segredo certo num canal nunca ligado; nada é gravado. A verificação do endereço já responde |
+| 400 | segredo certo e corpo ilegível; o registro ganha uma linha sem conteúdo |
+| 500 | falha ao gravar, sem detalhe |
+
+Uma recusa não vai para o banco: só a contagem e a hora da última ficam, na memória.
 
 **Verificação do endereço (Q541).** Alguns sistemas só aceitam o endereço depois de um teste. `verify.kind` diz como responder:
 
