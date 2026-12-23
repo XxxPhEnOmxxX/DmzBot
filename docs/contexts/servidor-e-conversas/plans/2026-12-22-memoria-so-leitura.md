@@ -65,16 +65,17 @@ Vem antes do código de produto, porque o resultado pode mudar a Q549.
 
 A única fatia que toca `server/index.ts`. Antes dela, trazer a `main` atual e reler os pontos: o catálogo mexe na mesma montagem do turno.
 
-- **`server/index.ts`:**
+- **`server/index.ts`** (sem crescer):
   - criar a política ao lado de `createRoomMemory`;
-  - nos dois inícios de turno (`:6591` e `:8445`), trocar `botBox.lend(...)` por `begin(turn)`, depois de o autor ser registrado e antes de qualquer processo nascer;
-  - acrescentar `memoryFolderNotice` à seção `memory` do prompt da sala (`:8450`);
-  - conferir `toolRefusal` nas rotas `memory` e `memory/log` (`:10934`), também quando o trecho a mudar não está nas notas e a gravação cairia no `MEMORY.md`;
-  - conferir `serverWrites` na captura (`:4280` e `:4287`) e no diário (`:4370`);
-  - se faltar espaço, extrair a captura para `server/host/`, num commit próprio e antes.
-- **`server/thread-notes.ts`:** numa conversa fechada, guardar a nota da própria conversa não limpa a lista de esquecidos da camada comum (`clearForgotten`). Depois do PR #264, que mexe no mesmo arquivo.
+  - chamar `begin(turn)` nos dois inícios de turno, logo depois de o autor ser registrado (`turnActors.directTurn` e `turnActors.roomTurn`). No turno direto, a compactação roda antes da montagem da pasta de trabalho, e ali a decisão ainda seria a do turno anterior;
+  - tirar `botBox.lend(...)`;
+  - acrescentar `memoryFolderNotice` à seção `memory` dos dois prompts. O trabalho que um bot abre a partir de uma sala é conversa direta e usa a memória da sala;
+  - conferir `toolRefusal` nas rotas `memory` e `memory/log`, com o texto das notas só quando a gravação iria para elas (`threadSaveTarget`);
+  - conferir `serverWrites` em `mayCapture`, consultada na hora de gravar, e no diário.
+- **`server/thread-notes.ts`:** guardar uma nota só limpa a lista de esquecidos (`clearForgotten`) quando as notas moram na própria camada.
 - **`server/host/cloud-team-host.ts`:** passa a camada e a direção à regra da caixa; `layerDirs` sai.
 - **`server/bot-box/box.ts`:** `lend` e `lentTo` saem, e o teste deles passa a provar a regra nova.
+- **CI:** `server/memory-read-only.linux.test.ts` entra na lista de testes com caixa real (`BOX_SUITES` e `scripts/ci-scope.mjs`).
 - **`closed`** responde sempre não, até a F5 do canal.
 - **Testes vermelhos:** os critérios 4, 6, 7 e 8 da spec, com o servidor isolado e o motor falso onde a caixa não é necessária.
 - **Também rodar:** `room-memory`, `memory-room-*`, `memory-outside`, `thread-memory`, `independent-threads-*`, `claude-prestart`, `engine-prestart` e `file-size-ratchet`.
