@@ -8,6 +8,11 @@
 - Servidor real com motor falso: ligar é recusado enquanto o bot pediria aprovação; com Acesso total, o cartão diz o servidor e a ferramenta; a rodada abre o servidor, lê e o encerra; o bot acorda só quando a lista muda. Este caso foi escrito depois do código.
 - Gate curto: sobre a integração com a consulta de teste (`f2e7a701d0`): fatia e tela do canal, 58 arquivos, 944 testes passaram, com o servidor real; `scripts/*.test.ts` com os testes de textos, 26 arquivos, 776 passaram. Typecheck, lint e textos sem erro.
 
+Depois da entrega, a pedido do orquestrador:
+
+- O pedido de uma página do bot ao servidor MCP leva os mesmos bytes antes (`f2e7a701d0`) e depois da conexão própria: 455 bytes por comando e 1.729 por endereço, iguais por inteiro. `server/chat-apps-mcp.test.ts` guarda esses bytes, menos os cabeçalhos que o próprio Node acrescenta.
+- `email-prestart.e2e` e `engine-prestart-people.e2e` esperam o motor adiantado responder ao servidor, no lugar de três segundos. A falha do CI não foi reproduzida na VM; se voltar, a mensagem diz se o motor ainda estava vivo e que opções mudaram.
+
 ## Medidas
 
 Feitas na prova, antes do código da fatia, com servidores falsos. Não foram repetidas depois da ligação.
