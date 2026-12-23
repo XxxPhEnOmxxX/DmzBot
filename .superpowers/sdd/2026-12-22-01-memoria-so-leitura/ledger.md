@@ -33,3 +33,11 @@ Tempo do envio da mensagem até a primeira requisição ao modelo, em dez altern
 - Com só leitura, a pasta sai também da lista `writable` da caixa.
 - A spec dizia que Codex e Pi passariam a perceber a permissão de editar arquivos da equipe. O código a compara, mas sem efeito: esses arquivos estão desligados no servidor.
 - O teste que cobre os quatro motores lê o código em vez de rodar um turno em cada um. Ele acha sozinho os motores que pedem tempo de ociosidade, e um novo entra na regra sem ser listado.
+
+## Verificação das fatias 2 e 3
+
+Typecheck e lint sem erros. Testes relacionados em até dois saltos: 4.230 passaram e 6 falharam, em três arquivos, por causa da VM. O CI precisa confirmá-los:
+  - `server/bot-box/retained-upload.linux.test.ts` (1): a caixa não pode escutar na porta 1 (`EACCES`). Falha igual com o código da `main`;
+  - `server/bot-box/command-line-paths.linux.test.ts` (4): param no limite de 60 s. Um deles, repetido com o código da `main`, para igual; os outros três não foram comparados;
+  - `server/drivers/chat-direct-mcp.test.ts` (1): o teste supõe que `/usr/bin/node` não é o Node em uso, e nesta VM é.
+  - Metade desses testes rodou antes do último merge da `main`, que só trouxe o canal de entrada e documentos.
