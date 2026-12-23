@@ -981,6 +981,13 @@ describe("a bot's change to an entry channel", () => {
     expect(actions).not.toContain("Always allow");
   });
 
+  it("says which bots of a group are left out, once each, after what needs the yes", () => {
+    const off = { key: "eventChannels.lack.bot-off", values: { slot: "team", bot: "Lima", need: "" } }, asked = message({ fixedOptions: true }, { action: "on", confirm: { ...confirm, leftOut: [off, off] } }), [pending] = pendingApprovals([asked]);
+    for (const shown of [markup(createElement(PendingApprovalPanel, { pending: pending!, count: 1, index: 0, botName: "Kiwi" })), markup(createElement(ApprovalCard, { bot, message: asked, threadId: "thread-1" }))]) {
+      expect(shown).toContain("The channel starts to receive from a real system.\nLeft out for now:\nTurn on Lima, in “team”.\nWakes: Kiwi.");
+    }
+  });
+
   it("is one line with Undo when it applied at once, and none for what can't come back", () => {
     const applied = { answered: "allow", autoApplied: true, options: [] };
     const paused = markup(createElement(ApprovalCard, { bot, threadId: "thread-1", message: message(applied, { action: "pause", undo: { revision: 2, state: "on" } }) }));

@@ -100,8 +100,12 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
       const same = older.action === "update" ? "change" : older.action.startsWith("delete") ? "delete" : "turnOn";
       if (same === kind) store.patchMessage(turn.thread, id, { card: { ...card, expired: true, options: [] } });
     }
-    const title = titleOf(turn.thread, action, name);
-    append(turn, { requestId, botId: turn.bot, threadId: turn.thread, channel: channel.id, name, action, confirm: channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id) }) },
+    const title = titleOf(turn.thread, action, name), without = action === "on" ? leftOut(channel, turn.person) : [];
+    const confirm = {
+      ...channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id) }),
+      ...(without.length ? { leftOut: without.map(({ code, slot = "", bot, need = "" }) => ({ key: `eventChannels.lack.${code}`, values: { slot, bot: bot ? names.who({ bots: [bot] }) : "", need } })) } : {}),
+    };
+    append(turn, { requestId, botId: turn.bot, threadId: turn.thread, channel: channel.id, name, action, confirm },
       { title, subtitle: name, options: ["Confirm", "Cancel"], fixedOptions: true });
     log({ threadId: turn.thread, requestId, botId: turn.bot }, title, "card-shown", "no-grant");
   }

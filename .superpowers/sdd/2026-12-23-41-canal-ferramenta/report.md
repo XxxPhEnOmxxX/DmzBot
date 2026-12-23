@@ -46,4 +46,4 @@ Os comandos e resultados estão no corpo do PR.
 
 ## Pendências
 
-- Capacidade própria para os canais, separada de `automations`. Até lá, bots com os perfis Atendimento e Analista, que desligam `automations`, ficam sem a ferramenta.
+- `capacidade-propria-dos-canais`: capacidade só para os canais, separada de `automations`. Até lá, bots com os perfis Atendimento e Analista, que desligam `automations`, ficam sem a ferramenta.

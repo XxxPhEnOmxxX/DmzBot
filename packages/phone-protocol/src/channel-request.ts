@@ -11,7 +11,7 @@ export interface ChannelRequestCard {
   name: string;
   action: "create" | "update" | "collect" | "watch" | "on" | "pause" | "resume" | "delete" | "delete-history";
   /** What waits for a yes; none on a change that applied at once. */
-  confirm?: { title: ChannelPhrase; says: ChannelPhrase[]; asks: ChannelPhrase[] };
+  confirm?: { title: ChannelPhrase; says: ChannelPhrase[]; asks: ChannelPhrase[]; /** The bots of a group that would get no subject for now, and why. */ leftOut?: ChannelPhrase[] };
   /** What an Undo goes back from: the channel as the change left it, and the state it was in before. */
   undo?: { revision: number; state?: "on" | "watching" };
   result?: { state: "applied" | "denied" | "expired" | "failed"; text: string };

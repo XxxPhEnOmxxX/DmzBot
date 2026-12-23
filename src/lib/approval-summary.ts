@@ -1,3 +1,4 @@
+import type { ChannelPhrase } from "../../shared/channel-request";
 import { t } from "@/lib/i18n";
 import type { OptionCardData } from "@/state/store";
 import { noticeText } from "./activity-text";
@@ -6,7 +7,10 @@ import { serverText } from "./event-channels";
 export function approvalDetailText(card: Pick<OptionCardData, "subtitle" | "summaryCode" | "summaryParams" | "channelRequest">): string {
   const confirm = card.channelRequest?.confirm;
   // What needs the yes comes first: a panel that cuts the text short still shows it.
-  if (confirm) return [...confirm.asks, ...confirm.says].flatMap((phrase) => serverText(phrase) ?? []).join("\n");
+  if (confirm) {
+    const texts = (phrases: readonly ChannelPhrase[]) => phrases.flatMap((phrase) => serverText(phrase) ?? []), without = [...new Set(texts(confirm.leftOut ?? []))];
+    return [...texts(confirm.asks), ...(without.length ? [t("eventChannels.leftOut"), ...without] : []), ...texts(confirm.says)].join("\n");
+  }
   return noticeText(card.summaryCode, card.subtitle, card.summaryParams);
 }
 

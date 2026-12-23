@@ -306,9 +306,12 @@ describe("a department in a slot", () => {
   });
 });
 
-it("tells the bot which ones of a group a channel just on leaves out", async () => {
+it("says before the yes which bots of a group are left out, and tells the bot after it", async () => {
   const one = world(), id = await one.make({ slot: "north-team", to: { bots: ["a"] } });
   one.host.channels.revise(id, 1, { flow: one.only().flow, slots: { ...one.only().slots, "north-team": { bots: ["a", "gone"] } }, log: true, by: keyOf(ana) });
+  await one.call({ action: "turn_on", channel_id: id, revision: 2, mode: "watch" });
+  expect(one.card().channelRequest?.confirm).not.toHaveProperty("leftOut");
   await one.call({ action: "turn_on", channel_id: id, revision: 2, mode: "on" });
+  expect(one.card().channelRequest?.confirm?.leftOut).toEqual([{ key: "eventChannels.lack.bot-off", values: { slot: "north-team", bot: "gone", need: "" } }]);
   expect(await one.say("allow")).toMatchObject({ status: 200, body: { result: { state: "applied", text: expect.stringContaining('"gone"') } } });
 });
