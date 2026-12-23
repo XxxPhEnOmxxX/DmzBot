@@ -442,7 +442,7 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 ### Falhas
 
 - A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, e o assunto continua aberto.
-- Turno parado em pergunta ou aprovação por 5 minutos avisa o autor, uma vez por espera; o lote seguinte espera.
+- Turno parado em pergunta ou aprovação por 5 minutos avisa o autor, uma vez por espera, e diz qual ferramenta pediu, só pelo nome; o lote seguinte espera.
 - Se a conversa do assunto não abre, a execução falha: ela nunca cai numa conversa comum do bot.
 - Reinício: assuntos, lotes e repetidos estão no banco. Um lote cuja execução se perdeu antes de o turno ler o aviso sai de novo.
 
@@ -553,7 +553,7 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 Mudar um canal ligado, ou que só observa, repete essa conferência sobre o que ficaria gravado.
 
-Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem acesso total (e o autor, `bots.trust`) ou se alguma ferramenta dela está em “sempre permitir”. A que cada pessoa conecta com a própria conta conta como ausente: não há pessoa por trás do turno do canal.
+Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem acesso total (e o autor, `bots.trust`) ou se alguma ferramenta dela está em “sempre permitir”. `needs` não diz qual ferramenta: outra da mesma conexão ainda pode parar o turno para perguntar, e então vale o aviso de 5 minutos. A que cada pessoa conecta com a própria conta conta como ausente: não há pessoa por trás do turno do canal.
 
 **Só observar** exige menos: fonte por webhook, segredo e quem pede ativo e com `webhooks.create`. Os bots das vagas não são conferidos, porque ninguém é acordado. O que o canal registra continua lido só por quem vê esses bots.
 

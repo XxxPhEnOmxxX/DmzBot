@@ -21,7 +21,7 @@ const nameOf = (error: unknown): string => (error instanceof Error ? error.name 
 const LEFT_BEHIND = "A later event ended this notice before it started";
 
 /** What the author of a channel is to hear. `missed`: what a pause kept back, once the channel is on again. */
-export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number } | { type: "stalled"; bot: string; thread: string });
+export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number } | { type: "stalled"; bot: string; thread: string; /** What it stopped to ask to use, when that is known. */ tool?: string });
 
 export interface EventChannelWakeDeps {
   channels: EventChannels;
@@ -125,7 +125,10 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       clearTimeout(asking.get(id));
       asking.delete(id);
     } else if (!asking.has(id) && !stopped) {
-      const clock = setTimeout(() => { if (runs.runById(id)?.asked) tell({ channel: webhookId, type: "stalled", bot: botId, thread: threadId }); }, Math.max(0, asked.since + STALLED_MS - Date.now()));
+      const clock = setTimeout(() => {
+        const now = runs.runById(id)?.asked;
+        if (now) tell({ channel: webhookId, type: "stalled", bot: botId, thread: threadId, ...(now.tool === undefined ? {} : { tool: now.tool }) });
+      }, Math.max(0, asked.since + STALLED_MS - Date.now()));
       clock.unref?.();
       asking.set(id, clock);
     }

@@ -1,5 +1,5 @@
 // What the author of an entry channel hears in their Inbox about what the channel could not do by itself. Security
-// invariant: the names of the channel and the bot, and counts; nothing an event brought.
+// invariant: the names of the channel, the bot and a tool, and counts; nothing an event brought.
 import { serverLine } from "../server-lines.ts";
 import type { ChannelNews } from "./event-channel-wake.ts";
 
@@ -37,9 +37,9 @@ export function createChannelNews({ channel, botName, isActive, language, delive
     missed: ({ woken, left }, tongue) => ({
       text: [...(woken ? [serverLine(tongue, "server.eventChannels.missedWoken", { count: woken })] : []), ...(left ? [serverLine(tongue, "server.eventChannels.missedLeft", { count: left })] : [])].join(" "),
     }),
-    stalled({ bot }, tongue) {
+    stalled({ bot, tool }, tongue) {
       const name = botName(bot);
-      return name === null ? null : { text: serverLine(tongue, "server.eventChannels.stalled", { bot: name }), bot };
+      return name === null ? null : { text: tool === undefined ? serverLine(tongue, "server.eventChannels.stalled", { bot: name }) : serverLine(tongue, "server.eventChannels.stalledTool", { bot: name, tool }), bot };
     },
   };
 

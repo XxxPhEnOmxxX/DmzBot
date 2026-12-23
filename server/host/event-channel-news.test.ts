@@ -64,6 +64,9 @@ describe("what the author of an entry channel hears", () => {
     const one = world();
     one.tell({ channel: "1", type: "stalled", bot: "a", thread: "t" });
     expect(one.inbox).toMatchObject([{ text: expect.stringContaining("Ana"), from: { name: "Ana", botId: "a" } }]);
+    one.tell({ channel: "1", type: "stalled", bot: "a", thread: "t", tool: "orders: save" });
+    expect(one.inbox[1]!.text).toContain("orders: save");
+    expect(one.inbox[0]!.text).not.toContain("{tool}");
   });
 
   it("hears nothing once gone, and a failed delivery stops nobody and logs no text", () => {

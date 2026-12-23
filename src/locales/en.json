@@ -8781,6 +8781,7 @@
   "server.eventChannels.missedWoken": "Conversations woken to catch up with what came during the pause: {count}.",
   "server.eventChannels.missedLeft": "Subjects with notices lost in the pause and no open conversation: {count}. Nobody was woken for them.",
   "server.eventChannels.stalled": "{bot} has been waiting for an answer or an approval for more than 5 minutes. The next notices on this subject wait too.",
+  "server.eventChannels.stalledTool": "{bot} stopped to ask before using {tool}, and has been waiting for more than 5 minutes. The next notices on this subject wait too.",
   "server.routines.cron.monthlyDay": "Monthly on day {day} at {time}",
   "server.routines.cron.yearly": "Yearly on {month} {day} at {time}",
   "server.routines.cron.weekdays": "Every weekday at {time}",
