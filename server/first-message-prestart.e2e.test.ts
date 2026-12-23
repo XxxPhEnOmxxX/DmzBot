@@ -7,14 +7,13 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
-
-const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+import { engineFate, engineLaunches, engineReady, engineUp as alive } from "./testing/prestarted-engine.ts";
 
 it("after a restart, typing in a blank chat starts its engine from the bot's kept launch, the send runs in it, and the conversation never shows before it", async () => {
   const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
-  const launchesFile = join(dataDir, "launches.jsonl");
+  const launchesFile = join(dataDir, "launches.jsonl"), readyFile = join(dataDir, "ready");
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000) }, fixture.auth!);
     const value = await response.json() as any;
@@ -22,11 +21,10 @@ it("after a restart, typing in a blank chat starts its engine from the bot's kep
     return value;
   };
   const control = async (...args: string[]) => await runControlDmz(args, { env: fixture.auth!.env }) as any;
-  const launches = () => (existsSync(launchesFile) ? readFileSync(launchesFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [])
-    .filter((launch: { argv: string[] }) => launch.argv.includes("--input-format")) as Array<{ pid: number; argv: string[] }>;
+  const launches = () => engineLaunches(launchesFile);
   const start = async () => {
     const log = openSync(logPath, "a", 0o600);
-    const env = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile,
+    const env = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_READY: readyFile,
       FAKE_CLAUDE_MCP_RECONNECT: join(dataDir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "800" };
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
     closeSync(log);
@@ -48,7 +46,7 @@ it("after a restart, typing in a blank chat starts its engine from the bot's kep
       const reader = response.body!.getReader();
       for (;;) { const { value, done } = await reader.read(); if (done) return; frames.push(Buffer.from(value).toString("utf8")); }
     }).catch(() => {});
-    const key = randomUUID();
+    const key = randomUUID(), launched = launches().length;
     const threadId = (await api("POST", `/api/bots/${bot.id}/tasks`, { sendId: key, select: false, prepare: true })).prepared as string;
     expect(typeof threadId).toBe("string");
     await new Promise((resolve) => setTimeout(resolve, 2_500));
@@ -58,23 +56,25 @@ it("after a restart, typing in a blank chat starts its engine from the bot's kep
     const landed = await api("POST", `/api/bots/${bot.id}/tasks`, { sendId: key });
     expect(landed.bot.threadId).toBe(threadId);
     // A message that arrives before the engine started ahead has started up discards it by design (a process started
-    // ahead is taken only once it is ready: claude.ts, "never used"). Nothing shows that readiness from outside: the fake
-    // CLI writes nothing until it reads its first input, FAKE_CLAUDE_STARTUP_MS (800) after it launches, and the server
-    // keeps it in memory. So the send waits, well past that start-up, for the one the typing began.
-    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    // ahead is taken only once it is ready: claude.ts, "never used"), so the send waits for the one the typing began.
+    await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(launched + 1);
+    const ahead = launches().at(-1)!;
+    await engineReady(readyFile, ahead.pid, () => api("GET", "/api/health"));
+    const up = alive(ahead.pid);
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "FIRST_AFTER_RESTART");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
     const native = readFileSync(join(dataDir, "native", `${threadId}.ndjson`), "utf8");
-    expect(native, "the first message ran in the engine started while it was typed").toContain('"took":"prestarted"');
+    expect(native, engineFate(ahead, up, launches())).toContain('"took":"prestarted"');
     const perf = (await api("GET", "/api/diagnostics/performance")).text as string;
     expect(perf.split("\n").find((line) => line.includes(threadId))).toMatch(/prestarted start: driver \d+ms, firstToken/);
 
     const running = () => new Set(launches().filter((launch) => alive(launch.pid)).map((launch) => launch.pid));
     const before = running();
     const unused = (await api("POST", `/api/bots/${bot.id}/tasks`, { sendId: randomUUID(), select: false, prepare: true })).prepared as string;
-    await new Promise((resolve) => setTimeout(resolve, 2_500));
-    const started = [...running()].filter((pid) => !before.has(pid));
-    expect(started.length).toBeGreaterThan(0);
+    const fresh = () => [...running()].filter((pid) => !before.has(pid));
+    await expect.poll(() => fresh().length, { timeout: 15_000 }).toBeGreaterThan(0);
+    const started = fresh();
+    await engineReady(readyFile, started[0]!, () => api("GET", "/api/health"));
     expect(await api("DELETE", `/api/bots/${bot.id}/prepared-tasks/${unused}`)).toEqual({ discarded: true });
     await expect.poll(() => started.filter(alive), { timeout: 15_000, interval: 250 }).toEqual([]);
     stream.abort();
