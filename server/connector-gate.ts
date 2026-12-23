@@ -2,12 +2,12 @@
 // page today). Security invariant: such a call is never allowed more than the bot's own turn would be. It runs only a tool
 // the caller declared by exact name; only on a connected app or MCP server the bot is granted, with the same grant checks a
 // turn's call meets; only with the calling person's own connection, chosen here and never named by the caller; and a tool
-// that changes something only when its own listing does not say it reads, the person clicked just now, and the bot's
-// access level would let a turn run it without asking. Nothing that would ask is turned into a question here: it is
-// refused with the reason.
+// that changes something only when the person clicked just now and the bot's access level would let a turn run it without
+// asking. An MCP server's word that its tool only reads is not enough (isReadOnlyListing). Nothing that would ask is
+// turned into a question here: it is refused with the reason.
 import { APP_LIMITS, type AppConnectorUse } from "../shared/app.ts";
 import { pageConnectorUndeclared } from "../shared/app-frame/bridge.ts";
-import { accountLimit, connectorAccessDecision } from "../shared/connector-scopes.ts";
+import { accountLimit, connectorAccessDecision, isReadOnlyListing } from "../shared/connector-scopes.ts";
 import { isOutboundTool } from "../shared/outbound.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
 import { allowsTool, canUseMcpServer } from "../shared/tool-scope.ts";
@@ -91,6 +91,8 @@ export interface ConnectorGateDeps {
   bot(id: string): GateBot | undefined;
   apps?: GateApps;
   servers?: GateServers;
+  /** Whether the person saved "Always allow" for this MCP tool, as a turn in that conversation would find it. */
+  granted?(botId: string, threadId: string, server: string, tool: string): boolean;
   decide(row: Omit<DecisionRow, "at">): void;
   log?(line: string): void;
   now?(): number;
@@ -307,8 +309,8 @@ export function createConnectorGate(deps: ConnectorGateDeps): ConnectorGate {
     const definition = tools.find((one) => one.name === tool);
     // A tool only an MCP server's own app may call is not one of the bot's tools.
     if (!definition || !modelVisible(definition)) return refusal("not-granted", 403, `${server.label} has no tool ${tool} for ${bot.name}.`);
-    const annotations = isRecord(definition.annotations) ? definition.annotations : {};
-    if (annotations.readOnlyHint !== true) {
+    const reads = isReadOnlyListing(definition) && (caller.fullAccess() || deps.granted?.(caller.botId, caller.audit.threadId ?? "", name, tool) === true);
+    if (!reads) {
       const refused = accessRefusal(caller, bot, server.label, false);
       if (refused) return refusal("needs-access", 403, refused);
       if (!caller.engaged) return refusal("needs-click", 403, NEEDS_CLICK(caller, server.label));
