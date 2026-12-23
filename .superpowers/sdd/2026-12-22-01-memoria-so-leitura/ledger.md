@@ -2,11 +2,11 @@
 
 [Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-22-memoria-so-leitura.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-22-memoria-so-leitura.md) · [grilling](grilling.md)
 
-Branch: `dev/2026-12-22-01-f1-medida`
+Branches: `dev/2026-12-22-01-f1-medida` (fatias 1 a 3, [PR #268](https://github.com/XxxPhEnOmxxX/DmzBot/pull/268)) e `dev/2026-12-22-01-f4-politica` (fatia 4)
 
 ## Estado
 
-Fatia 1 feita. A mediana passou do limite de 2 s por 0,1 s, e a execução parou; o usuário trocou o critério (Q554): a mudança não aumenta o tempo da troca em relação à `main`. Fatias 2 e 3 prontas, sem efeito no servidor em execução: ninguém passa a camada à caixa antes da fatia 5. Próxima: fatia 4, à espera do orquestrador.
+Fatia 1 feita. A mediana passou do limite de 2 s por 0,1 s, e a execução parou; o usuário trocou o critério (Q554): a mudança não aumenta o tempo da troca em relação à `main`. Fatias 2 e 3 prontas, sem efeito no servidor em execução: ninguém passa a camada à caixa antes da fatia 5. As duas estão na `main` pelo PR #268, com o CI verde. A fatia 4 está pronta, também sem efeito até a ligação. Próxima: fatia 5.
 
 ## Fatia 1: medida do reinício (Claude)
 
@@ -41,3 +41,18 @@ Typecheck e lint sem erros. Testes relacionados em até dois saltos: 4.230 passa
   - `server/bot-box/command-line-paths.linux.test.ts` (4): param no limite de 60 s. Um deles, repetido com o código da `main`, para igual; os outros três não foram comparados;
   - `server/drivers/chat-direct-mcp.test.ts` (1): o teste supõe que `/usr/bin/node` não é o Node em uso, e nesta VM é.
   - Metade desses testes rodou antes do último merge da `main`, que só trouxe o canal de entrada e documentos.
+
+## Fatia 4: política por turno e aviso
+
+`server/memory-write-policy.ts`, puro, e a regra `manages` exposta por `server/room-memory.ts`. Com uma casca do módulo, os 16 testes novos falharam um a um antes da implementação.
+
+Desvios aceitos pelo orquestrador:
+
+- O aviso nasce no módulo novo, e não em `server/workspace.ts`, para não disputar o arquivo com a 2026-12-16-03. Os testes de tamanho e de parte fixa foram junto.
+- A conversa que não é sala, nem de uma pessoa, nem fechada segue a regra da sala. A tabela da spec não a cobria.
+- Sem resposta sobre a conversa ser fechada, a ferramenta, a captura e o diário também são recusados.
+
+Pendências:
+
+- **Fatia 5:** guardar a nota da própria conversa numa conversa fechada limpa hoje a lista de esquecidos da camada comum (`clearForgotten`, em `server/thread-notes.ts`). Corrigir depois do PR #264.
+- **F5 do canal:** a conversa fechada precisa de texto próprio no prompt. `noWrites` diz que não há ferramenta de memória, o que deixa de ser verdade com as notas da conversa.

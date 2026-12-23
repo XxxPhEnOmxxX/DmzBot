@@ -77,6 +77,7 @@ export function createRoomMemory(deps: RoomMemoryDeps) {
     /** For the turn gate: the room a turn writes into as a member who reads it may. */
     ownRoom: (turn: RoomTurn): string | null => (automated(turn) ? null : writes(turn.threadId)),
     reads: deps.reads,
+    manages: deps.manages,
     /** Runs memory_update's or memory_log's write. Outside a room's layer it is only run. A preference goes to the
      * asker's own About me, not to the room. */
     write<T extends { ok: boolean }>(turn: RoomTurn & { botId: string }, log: boolean, body: Record<string, unknown> | undefined, run: () => T): T | Refusal {

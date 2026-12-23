@@ -41,6 +41,14 @@ function start(botId: string, manages = false, text = "- The gate code changed\n
   return { layer, update, log, text: () => workspace.readMemoryFile(layer).text };
 }
 
+it("hands out the rule it holds a turn to, so the folder's is the same one", () => {
+  const manages = vi.fn(() => true);
+  const guard = room.createRoomMemory({ roomOf: () => null, audienceOf: () => "team", layer: (botId) => botId, byAutomation: () => false, reads: () => true, manages });
+  const turn = { botId: "bot", threadId: "office", generation: "1", actor: ANA };
+  expect(guard.manages(turn)).toBe(true);
+  expect(manages).toHaveBeenCalledWith(turn);
+});
+
 describe("a room's memory, for who doesn't manage bots", () => {
   it("is not emptied in one call, and says what can be done instead", () => {
     const one = start("wipe");
