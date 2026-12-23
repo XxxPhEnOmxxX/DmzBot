@@ -71,7 +71,10 @@ export interface ChannelFileConflict {
 /** `url` carries the secret itself when the system can send no header. */
 export interface ChannelAddress { url: string; header?: string; secret?: string }
 
-export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean } }
+/** A department, by the key it keeps when it is renamed: what a slot is filled with. */
+export interface ChannelDepartment { key: string; name: string }
+/** `departments`: those this person may put in a channel. */
+export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean }; departments: ChannelDepartment[] }
 export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean; fileValues: ChannelFileValues[] }
 export interface ChannelTrailPage { lines: ChannelTrailLine[]; more: boolean }
 

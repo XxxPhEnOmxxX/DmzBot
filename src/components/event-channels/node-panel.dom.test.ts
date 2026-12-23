@@ -13,7 +13,7 @@ import { NodePanel, type NodePanelProps } from "./NodePanel";
 
 const FLOWS = ["alarms", "contact-form", "poll-orders", "repository", "shared-inbox", "stock", "work-orders"];
 const load = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, `../../../server/testing/fixtures/event-flows/format-1/${name}.json`), "utf8")) as FlowDocument;
-const catalog = channelCatalog(), bots = [{ id: "ana", name: "Ana", team: "Sales" }, { id: "bia", name: "Bia", team: "Sales" }, { id: "caio", name: "Caio" }];
+const catalog = channelCatalog(), bots = [{ id: "ana", name: "Ana" }, { id: "bia", name: "Bia" }, { id: "caio", name: "Caio" }], teams = [{ key: "k-sales", name: "Sales" }];
 
 let container: HTMLDivElement, root: Root, content: ChannelContent, step: string, gestures: ChannelEdit[][];
 const onOpen = vi.fn(), onClose = vi.fn();
@@ -26,7 +26,7 @@ afterEach(async () => { await act(async () => root.unmount()); document.body.rep
 
 const draw = (more: Partial<NodePanelProps> = {}) => {
   const node = content.flow.nodes.find(({ id }) => id === step);
-  root.render(node ? createElement(NodePanel, { catalog, content, node, bots, problems: [], onOpen, onClose, onEdit: (...edits) => { gestures.push(edits); const next = editChannel(content, edits); expect(next.refused).toEqual([]); content = next.content; draw(more); }, ...more }) : null);
+  root.render(node ? createElement(NodePanel, { catalog, content, node, bots, teams, problems: [], onOpen, onClose, onEdit: (...edits) => { gestures.push(edits); const next = editChannel(content, edits); expect(next.refused).toEqual([]); content = next.content; draw(more); }, ...more }) : null);
 };
 /** The panel over a real draft: what it asks for is applied, and it is drawn again. */
 async function open(flow: string | FlowDocument, id: string, more: Partial<NodePanelProps> = {}) {
@@ -299,8 +299,10 @@ describe("fields, rules and destinations", () => {
     await write(one(container, '[data-destination="0"] select[aria-label="Add another bot"]'), "caio");
     expect(content.slots).toEqual({ sales: { bots: ["ana", "caio"] } });
     await click(named(container, "button", "Remove Ana"));
-    await write(who(), "team:Sales");
-    expect(content.slots).toEqual({ sales: { team: "Sales" } });
+    await write(who(), "team:k-sales");
+    // By the key the department keeps when it is renamed, and said by its name.
+    expect(content.slots).toEqual({ sales: { team: "k-sales" } });
+    expect(who().selectedOptions[0]!.textContent).toBe("Sales department");
     await write(who(), "");
     expect(content.slots).toEqual({});
   });

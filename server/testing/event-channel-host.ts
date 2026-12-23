@@ -7,7 +7,7 @@ import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 
-type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "conversation" | "need" | "members" | "botState" | "tell" | "busy" | "deleteTasks" | "tools">;
+type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "conversation" | "need" | "members" | "departments" | "botState" | "tell" | "busy" | "deleteTasks" | "tools">;
 type FakeRun = EventRunInput & { id: string; status: RoutineRun["status"] };
 
 export function fakeChannelHost(botIds: readonly string[]) {
@@ -36,7 +36,7 @@ export function fakeChannelHost(botIds: readonly string[]) {
     /** A connected app that answers `seen.items()`. */
     tools: (who: { id: string; botId: string }) => { seen.asked.push(who); return { app: async () => ({ data: seen.items() }), shell: no, browser: no, fetch: no }; },
     check: () => undefined, conversation: () => ({ messages: [], said: () => false }), need: () => seen.need, tell: (news: unknown) => { seen.news.push(news); },
-    members: (filling: SlotFilling) => ("bots" in filling ? filling.bots : []), botState: () => "ready",
+    departments: () => new Map(), members: (filling: SlotFilling) => ("bots" in filling ? filling.bots : []), botState: () => "ready",
     busy: (_bot: string, thread: string) => seen.busy.has(thread),
     deleteTasks(id: string, threads: readonly string[]) {
       tasks.set(id, tasks.get(id)!.filter(({ threadId }) => !threads.includes(threadId)));

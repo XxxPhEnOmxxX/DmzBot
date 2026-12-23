@@ -117,7 +117,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const editApp = editing?.kind === "app" ? appTriggers.triggers.find((trigger) => trigger.id === editing.id) : undefined;
 
   if (flow) return (
-    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} bots={visibleBots.map(({ id, name, section }) => ({ id, name, team: section?.trim() || undefined }))} onClose={() => setFlow(null)}
+    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} bots={visibleBots.map(({ id, name }) => ({ id, name }))} teams={entry.departments.filter(({ name }) => visibleBots.some((bot) => bot.section?.trim() === name))} onClose={() => setFlow(null)}
       onSaved={({ id }) => { setOpenId(id); if (flow.channel === null) setFlow({ channel: id, created: true }); void entry.reload(); }} />
   );
   return (
