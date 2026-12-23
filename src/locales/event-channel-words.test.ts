@@ -13,7 +13,7 @@ describe.each([["en", en], ["pt-br", pt]] as [string, Record<string, string>][])
   it("cover every entry, option, choice and phrase of the card, and none is left from a type that is gone", () => {
     const { lists } = channelCatalog();
     const used = CHANNEL_LISTS.flatMap((list) => lists[list]).flatMap((entry) => [entry.label, entry.help,
-      ...entry.form.flatMap((field) => [field.label, ...Object.values(field.choiceLabels ?? {})])]).concat(CARD_KEYS);
+      ...entry.form.flatMap((field) => [field.label, ...Object.values(field.choiceLabels ?? {})])]).concat(lists.nodes.flatMap((node) => Object.values(node.wayLabels ?? {})), CARD_KEYS);
     expect(used.length).toBeGreaterThan(0);
     expect(mine(words).map(([key]) => key).sort()).toEqual(used.sort());
   });

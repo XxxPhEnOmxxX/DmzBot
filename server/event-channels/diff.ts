@@ -2,7 +2,7 @@
 // revisions and each entry's own classification. A model has no say, and an option nobody classified asks.
 import { isDeepStrictEqual } from "node:util";
 
-import type { ApprovalCase, ApprovalLine, FlowDocument } from "../../shared/event-channel.ts";
+import { type ApprovalCase, type ApprovalLine, type FlowDocument, waysOut } from "../../shared/event-channel.ts";
 import type { ApprovalHit, ChangeUse, ChannelEntry, ChannelLists, Options } from "./registry/contract.ts";
 import { type FlowGraph, formOf, graphOf, type GraphNode, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
@@ -89,7 +89,7 @@ function linkLines({ before, after, guards }: Compared): ApprovalLine[] {
     const old = before.nodes.get(from)!, now = after.nodes.get(from), guarded = guards.has(to), name = port ? { name: port } : {};
     if (now?.node.type !== old.node.type) return guarded ? [{ case: "loosen", node: from, ...name }] : [];
     // A port that is gone is its node's to judge.
-    if (port && !now.entry.links.ports?.(now.node).includes(port)) return [];
+    if (port && !waysOut(now.entry.links.ways, now.node)?.includes(port)) return [];
     const target = after.edges.find((edge) => edge.from === from && edge.port === port)?.to;
     if (target === to) return [];
     const wakes = wakesFrom(before, to), moved = target !== undefined && wakes.size > 0 && [...wakesFrom(after, target)].some((wake) => !wakes.has(wake));

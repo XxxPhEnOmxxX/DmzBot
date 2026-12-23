@@ -118,7 +118,7 @@ describe("a new type", () => {
     examples: { valid: { value: 3 }, invalid: { value: "x" } },
   };
   const node: NodeEntry = {
-    approval: { field: "free" }, run: () => ({ move: "go" }), name: "tag", since: "0.2.0", options: () => ({ field: z.string() }), form: [{ name: "field", control: "field" }],
+    approval: { field: "free" }, run: () => ({ move: "go" }), name: "tag", since: "0.2.0", icon: "bell", options: () => ({ field: z.string() }), form: [{ name: "field", control: "field" }],
     guide: { line: "Passes an event on.", detail: "Only for the test that grows a registry." }, examples: { valid: { field: "note" }, invalid: {} },
     links: { takes: ["followed"], gives: (stage) => stage },
   };
