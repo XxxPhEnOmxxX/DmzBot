@@ -3,7 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { bundledSkillParts, loadBundledSkills, readBundledSkill, type BundledSkill } from "./skill-library.ts";
+import type { CapabilityId } from "../shared/capabilities.ts";
+import { readBundledSkill } from "./bundled-skill-read.ts";
+import { bundledSkillParts, loadBundledSkills, type BundledSkill } from "./skill-library.ts";
 import { buildSystemPrompt } from "./system-prompt.ts";
 
 const skills = loadBundledSkills(join(process.cwd(), "skills"));
@@ -54,6 +56,32 @@ describe("built-in skills loaded on demand", () => {
     expect(turn!.text).toBe("");
     expect(injected!.id).toBe("skill-instructions");
     expect(injected!.text).toContain("# Data dashboards and pages");
+  });
+
+  const listed = (off: readonly CapabilityId[]) => parts({ off, capabilities: ["skillAuthoring"] }).slice(0, 2).flatMap((one) => [...one.text.matchAll(/^- ([\w-]+):/gm)].map((match) => match[1]));
+
+  it("leaves out, and refuses to read, a skill that needs what the bot has off", () => {
+    const all = listed([]);
+    for (const [off, gone] of [
+      [["pages"], ["connected-app-pages", "data-dashboards", "publish-to-netlify"]],
+      [["data"], ["data-dashboards"]],
+      [["skill-authoring"], ["create-verification-skill", "script-burgers"]],
+      [["images"], ["animated-avatar", "video-studio"]],
+      [["setup"], ["wrap-api"]],
+      [["automations", "credentials", "voice"], []],
+    ] as Array<[CapabilityId[], string[]]>) {
+      expect(all.filter((id) => !listed(off).includes(id)).sort(), off.join()).toEqual(gone);
+      for (const id of gone) {
+        const answer = readBundledSkill(skills, id, undefined, ["skillAuthoring"], off);
+        expect(answer, id).toMatchObject({ ok: false, error: expect.stringMatching(/turned off for you/) });
+        expect((answer as { error: string }).error).not.toContain("your Settings");
+      }
+    }
+  });
+
+  it("does not inject the body of such a skill either", () => {
+    expect(parts({ agents: false, off: ["pages"] })[2]!.text).toBe("");
+    expect(parts({ agents: false })[2]!.text).toContain("# Data dashboards and pages");
   });
 
   it("reads a skill's guide, folder and other files", () => {

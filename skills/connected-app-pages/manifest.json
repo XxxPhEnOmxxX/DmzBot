@@ -20,5 +20,6 @@
     "triage app",
     "connectors.call"
   ],
-  "requiredCapabilities": []
+  "requiredCapabilities": [],
+  "needs": ["pages"]
 }

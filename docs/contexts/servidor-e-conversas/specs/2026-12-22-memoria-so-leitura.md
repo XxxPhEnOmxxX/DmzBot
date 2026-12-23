@@ -37,11 +37,12 @@ Um módulo novo, `server/memory-write-policy.ts`, responde por turno a três per
 | Privada de uma pessoa | escrita, como hoje | como hoje | como hoje |
 | Sala, quem pede gerencia bots | escrita, como hoje | sem teto, como hoje | como hoje |
 | Sala, quem pede não gerencia | **só leitura** | com teto, como hoje | como hoje |
+| Outra conversa que não é de uma pessoa | como sala: escrita só se quem pede gerencia bots; na dúvida, só leitura | como hoje | como hoje |
 | Fechada (assunto do canal) | **só leitura** | **só as notas da própria conversa**; o resto é recusado | **não gravam** |
 
 - **“Gerencia”** é a regra `manages` da ferramenta, reusada e não copiada: quem pediu e o dono do bot têm `bots.manage`. Rotina, webhook e evento de app contam pelo autor. Turno sem autor conhecido é só leitura.
 - **A resposta vale pelo turno inteiro.** Se outra pessoa escreve durante o turno, vale quem o pediu, como já acontece na ferramenta.
-- **Na dúvida, só leitura.** Antes de o primeiro turno decidir, a camada de uma sala é só leitura. A da conversa privada é de escrita, porque só a pessoa dela pede turnos ali.
+- **Na dúvida, só leitura.** Antes de o primeiro turno decidir, a camada de uma sala é só leitura. Se não há resposta sobre a conversa ser fechada, ela conta como fechada, também para a ferramenta, a captura e o diário. A da conversa privada é de escrita, porque só a pessoa dela pede turnos ali.
 
 ### Conversa fechada
 
@@ -99,7 +100,7 @@ Num turno de sala com a pasta só para leitura e a caixa ligada, a seção `memo
 - A frase vai na parte variável do prompt, nunca na fixa.
 - Os outros turnos não ganham nenhum byte.
 - Com a caixa desligada a frase não aparece, porque seria falsa.
-- Numa conversa fechada, o prompt usa a forma que já existe para turno sem gravação (`noWrites`).
+- Numa conversa fechada, a F5 do canal traz um texto próprio: o bot guarda as notas da conversa e não grava na memória de longo prazo. A forma que já existe para turno sem gravação (`noWrites`) não serve, porque diz que não há ferramenta de memória.
 
 ## Segurança e operação
 
