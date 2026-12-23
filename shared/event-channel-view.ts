@@ -97,3 +97,16 @@ export interface ChannelTestedEvent {
 export type ChannelTested = { read: true; events: ChannelTestedEvent[]; omitted: number } | { read: false };
 /** `tested` is null with problems. */
 export interface ChannelDraftTest { problems: FlowProblem[]; tested: ChannelTested[] | null }
+
+/** A field seen in what a system answered: its name, never a value. `in`: the lists it is inside of. */
+export interface ChannelSeenField { path: string; in?: string[]; types: ("text" | "number" | "switch" | "null" | "object" | "list")[]; present: number; of: number }
+/** What the answer looks like. `of`: the items of the list the flow reads, or, when that list was not there, the answer itself. */
+export interface ChannelSeen { of: "items" | "answer"; count: number; fields: ChannelSeenField[]; hiddenNames: number; leftOut: number }
+/** A system asked once, to see what it answers. Nothing is kept and no bot wakes. `tested`: the first items through the flow. */
+export type ChannelQueried =
+  | { is: "read"; seen: ChannelSeen; tested: ChannelTested[]; more: number }
+  | { is: "failed"; why: string; seen: ChannelSeen | null }
+  /** Not asked: it could change something outside, and this is not the call a person already approved. */
+  | { is: "refused"; why: "only-reads" };
+/** `queried` is null with problems. */
+export interface ChannelDraftQuery { problems: FlowProblem[]; queried: ChannelQueried | null }
