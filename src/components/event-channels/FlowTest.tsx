@@ -59,6 +59,7 @@ function waysTried(checks: NonNullable<ChannelTestedEvent["steps"][number]["chec
 export function FlowTest({ catalog, draft: { content, test, query }, onTested, onOpen }: FlowTestProps) {
   const [events, setEvents] = useState<Pasted[]>([{ key: 0, body: "", headers: "" }]), [running, setRunning] = useState<"test" | "query" | null>(null), [at, setAt] = useState(0);
   const [came, setCame] = useState<{ outcome: TestOutcome | QueryOutcome; of: ChannelContent } | null>(null);
+  const [wait, setWait] = useState<"busy" | "too-soon" | null>(null);
   const who = useContext(SlotNames), id = useId(), next = useRef(1), fields = useRef<HTMLDivElement>(null), headers = readsHeaders(content.flow), asks = content.flow.nodes.some(({ poll }) => poll !== undefined);
   // A result is of the flow it was tried on.
   const outcome = came && (came.of === content || came.outcome.is === "moved") ? came.outcome : null;
@@ -77,8 +78,10 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
     if (running) return;
     setRunning(kind);
     const answer = await ask();
-    setCame({ outcome: answer, of: content });
-    setAt(0);
+    const waits = answer.is === "queried" && answer.queried.is === "wait" ? answer.queried.why : null;
+    setWait(waits);
+    // Nothing was asked: what is on screen still holds.
+    if (!waits) { setCame({ outcome: answer, of: content }); setAt(0); }
     setRunning(null);
   }
   function run(event: FormEvent) {
@@ -101,7 +104,8 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
           <p className="mt-0.5 text-ink-secondary">{t(query ? "eventChannels.query.about" : "eventChannels.query.saveFirst")}</p>
         </div>
         {query && <button type="button" aria-disabled={running !== null} onClick={() => void show("query", query)} className="ui-button ui-button-md ui-button-primary">{t(running === "query" ? "eventChannels.query.running" : "eventChannels.query.run")}</button>}
-        {queried && queried.is !== "read" && <p role="alert" data-query-said={queried.is} className="text-ink">{queried.is === "failed" ? t("eventChannels.query.didNot", { why: whyText(queried.why, "poll-failed") ?? t("eventChannels.query.failed") }) : t(`eventChannels.query.${queried.why}`)}</p>}
+        {wait && <p role="alert" data-query-said="wait" className="text-ink">{t(`eventChannels.query.${wait}`)}</p>}
+        {!wait && queried && queried.is !== "read" && queried.is !== "wait" && <p role="alert" data-query-said={queried.is} className="text-ink">{queried.is === "failed" ? t("eventChannels.query.didNot", { why: whyText(queried.why, "poll-failed") ?? t("eventChannels.query.failed") }) : t(`eventChannels.query.${queried.why}`)}</p>}
         {queried && (queried.is === "read" || queried.is === "failed") && queried.seen && <Seen seen={queried.seen} />}
       </div>}
       <form onSubmit={run} className="space-y-3">

@@ -181,6 +181,18 @@ describe("asking the system", () => {
     expect(container.querySelector("[data-test-result]")).toBeNull();
   });
 
+  it("keeps what came on screen when it is asked again too soon", async () => {
+    await use("poll-orders"); readAll(); await show();
+    await click(/^Ask now$/);
+    answers({ is: "wait", why: "too-soon" }); await show();
+    await click(/^Ask now$/);
+    expect(find("[role=alert]").textContent).toContain("10 seconds");
+    expect(container.querySelector("[data-query-seen]")).not.toBeNull();
+    readAll(); await show();
+    await click(/^Ask now$/);
+    expect(container.querySelector("[role=alert]")).toBeNull();
+  });
+
   it("asks once at a time, and what came goes when the flow changes", async () => {
     let free!: () => void;
     await use("poll-orders"); readAll();
