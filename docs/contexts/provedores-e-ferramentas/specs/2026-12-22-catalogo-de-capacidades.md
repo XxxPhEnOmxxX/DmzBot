@@ -178,8 +178,8 @@ Sem migração. O comportamento é:
 
 `server/tool-usage.ts` guarda um total acumulado e a data do último uso, sem as nativas. Não responde “quantas vezes em 30 dias”, então nasce uma contagem diária por capacidade:
 
-- **Onde:** `capability-usage.json`, no diretório de dados, escrito com o mesmo atraso de 2 s do `tool-usage.json`.
-- **O quê:** bot, id da capacidade, dia (UTC) e número de chamadas. Sem conversa, pessoa, argumento ou texto.
+- **Onde:** `capability-usage.json`, no diretório de dados, escrito com o mesmo atraso de 2 s do `tool-usage.json`, fora do caminho do turno, por arquivo temporário e troca de nome. Uma queda perde os últimos segundos de contagem e nunca deixa o arquivo pela metade.
+- **O quê:** bot, id da capacidade ou `mcp:<nome>` (até 50 servidores por bot), dia (UTC) e dois números: `calls`, as chamadas terminadas, com sucesso ou não, e `refused`, as recusadas porque a capacidade está desligada. No arquivo inteiro, um só dia a mais, `since`: desde quando conta. Sem conversa, pessoa, ferramenta, argumento ou texto.
 - **Retenção:** 30 dias; sai com o bot; no máximo 1.000 bots, como o `tool-usage.json`.
 - **Tamanho [E]:** cerca de 17 bytes por capacidade e dia com uso. Um bot que usasse as 17 todos os dias teria cerca de 9 KB; cinquenta bots com cinco por dia, cerca de 130 KB.
 - **Leitura:** “usada 12 vezes em 30 dias” ou “sem uso em 30 dias”. A tela não conclui que pode desligar: uso zero pode ser capacidade rara e essencial, como credenciais. Nos primeiros 30 dias ela diz desde quando conta.
