@@ -4,6 +4,8 @@ import type { SubjectState } from "./engine.ts";
 import type { Seal } from "./seal.ts";
 
 type Row = { status: SubjectState["status"]; sealed: Uint8Array; idle_ms: number | null; last_at: number };
+/** What the flow says of a subject, kept with it. `apart`: each notice has a conversation of its own. */
+export interface SubjectRules { idleMs: number | null; apart: boolean }
 /** A subject with a batch not finished is in use, however long ago its last event came. */
 const IDLE = "status <> 'closed' AND idle_ms IS NOT NULL AND last_at + idle_ms <= ? AND NOT EXISTS (SELECT 1 FROM batches WHERE batches.channel = subjects.channel AND batches.subject = subjects.ref)";
 
@@ -11,7 +13,7 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
   const rows = {
     one: db.prepare("SELECT status, sealed, idle_ms, last_at FROM subjects WHERE channel = ? AND ref = ?"),
     idle: db.prepare(`SELECT 1 FROM subjects WHERE channel = ? AND ref = ? AND ${IDLE}`),
-    put: db.prepare("INSERT INTO subjects (channel, ref, status, sealed, idle_ms, last_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (channel, ref) DO UPDATE SET status = excluded.status, sealed = excluded.sealed, idle_ms = excluded.idle_ms, last_at = excluded.last_at"),
+    put: db.prepare("INSERT INTO subjects (channel, ref, status, sealed, idle_ms, apart, last_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (channel, ref) DO UPDATE SET status = excluded.status, sealed = excluded.sealed, idle_ms = excluded.idle_ms, apart = excluded.apart, last_at = excluded.last_at"),
     close: db.prepare(`UPDATE subjects SET status = 'closed', last_at = ?1 WHERE ${IDLE.replaceAll("?", "?1")} RETURNING channel, ref AS subject`),
     prune: db.prepare("DELETE FROM subjects WHERE status = 'closed' AND last_at < ?"),
     miss: db.prepare("INSERT INTO missed (channel, subject, count, first_at) VALUES (?, ?, ?, ?) ON CONFLICT (channel, subject) DO UPDATE SET count = count + excluded.count, first_at = min(first_at, excluded.first_at)"),
@@ -26,8 +28,8 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
       if (!row || !text) return null;
       return { ...JSON.parse(text) as Omit<SubjectState, "status">, status: rows.idle.get(channel, ref, now) ? "closed" : row.status };
     },
-    write(channel: string, ref: string, { status, order, memory }: SubjectState, idleMs: number | null, now: number): void {
-      rows.put.run(channel, ref, status, seal().seal("subject", bound(channel, ref), JSON.stringify({ order, memory })), idleMs, now);
+    write(channel: string, ref: string, { status, order, memory }: SubjectState, { idleMs, apart }: SubjectRules, now: number): void {
+      rows.put.run(channel, ref, status, seal().seal("subject", bound(channel, ref), JSON.stringify({ order, memory })), idleMs, Number(apart), now);
     },
     closeIdle: (now: number) => (rows.close.all(now) as { channel: string; subject: string }[]).map((row) => ({ ...row })),
     prune(before: number): void { rows.prune.run(before); rows.pruneMissed.run(before); },

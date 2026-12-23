@@ -335,8 +335,8 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 
 ### Conversa
 
-- Uma conversa por canal, bot e assunto, reaproveitada a cada aviso (Q504). `conversation: "per-event"` abre uma nova por aviso.
-- Encerra por `state: closed` ou depois de `idleHours` sem evento. O próximo aviso abre outra.
+- Uma conversa por canal, bot e assunto, reaproveitada a cada aviso (Q504). `conversation: "per-event"` abre uma nova por aviso, que encerra quando o turno termina.
+- Encerra por `state: closed` ou depois de `idleHours` sem evento. O próximo aviso abre outra. Também encerra quando o canal ou o histórico é apagado, ou quando a chave de cifra é trocada. Se uma pessoa apaga ou fecha a conversa, o próximo aviso abre outra.
 - Se o destino muda, a conversa anterior encerra e o novo bot abre a dele, sem herdar a outra.
 - Lê a conversa quem usa o bot que a recebeu (Q525), como descrito em [Quem lê](#quem-lê).
 - Nessas conversas o bot lê a memória comum dele e não grava memória de longo prazo (Q526). A camada de memória seria uma só para todos os assuntos, e o dado de um apareceria em outro.
@@ -370,7 +370,7 @@ Proposta do usuário (Q525): o acesso segue o bot de destino, sem lista separada
 - **Chave por assunto (2026-12-23-01):** a audiência é uma por conversa de assunto, e não uma por bot. Quem lê não muda; a separação entre assuntos passa a vir da mesma comparação que já separa pessoas e salas.
 - **Navegador por turno (2026-12-23-10):** a aba e o download são do turno que os abriu, e não do assunto, porque um trabalho aberto pelo assunto pode usar o mesmo navegador ao mesmo tempo. No fim do turno as abas fecham, e o download em andamento é cancelado e apagado. O painel ao vivo dessas conversas fica fechado na primeira entrega (Q563); um painel só com as abas do turno foi adiado, e só vira fatia se fizer falta.
 - **Trabalho aberto em outro bot** a partir de um assunto: lê quem conversa com o bot do assunto e também lê o outro bot.
-- **Perguntas e avisos** do turno vão ao autor do canal, não ao dono do bot.
+- **Perguntas e avisos** do turno vão ao autor do canal, não ao dono do bot. Se ele está desativado ou não lê a conversa, não vão a ninguém.
 - **Camadas (Q553):** a conversa não usa a pasta comum do bot. Arquivos e tabelas são de cada assunto. O navegador é um só para os assuntos do bot nos canais, porque guarda o login, e é separado do navegador das conversas privadas e das salas.
 
 ### Isolamento entre assuntos
@@ -570,7 +570,8 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 | --- | --- |
 | canais | instalação, revisão ativa, segredo selado |
 | revisões | o documento, quem mudou, quando e por qual cartão; as 50 últimas |
-| assuntos | HMAC da chave, estado, campos de `keep` e ordem cifrados; conversa e bot, a partir da F5 |
+| assuntos | HMAC da chave, estado, campos de `keep` e ordem cifrados |
+| conversas | id da conversa, bot, canal, HMAC do assunto, autor e fim; a linha fica até a conversa ser apagada |
 | perdidos na pausa | HMAC do assunto, contagem e hora do primeiro |
 | lotes | campos em espera, cifrados, e a execução ligada a eles |
 | recebidos | HMAC do tipo e do id, por sete dias |

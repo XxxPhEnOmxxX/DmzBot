@@ -586,3 +586,46 @@ describe("deleting", () => {
     raw.close();
   });
 });
+
+describe("a subject's conversation", () => {
+  const opened = (one: ReturnType<typeof world>, thread: string) => {
+    one.send(order());
+    const [batch] = one.run();
+    one.box.store.conversations.opened({ thread, bot: "a", channel: one.box.id, subject: batch!.subject });
+    one.box.store.done(batch!.id);
+    return batch!.subject!;
+  };
+
+  it("is known after a restart, and ends in the same write as its subject", () => {
+    const one = world(), subject = opened(one, "t1");
+    one.restart();
+    expect(one.box.store.conversations.current(one.box.id, subject)).toEqual({ thread: "t1", bot: "a" });
+    one.send(order({ status: "closed" }));
+    one.restart();
+    expect(one.box.store.conversations.current(one.box.id, subject)).toBeNull();
+    expect(one.box.store.conversations.ended()).toEqual([{ thread: "t1", bot: "a" }]);
+    one.box.store.conversations.settled("t1");
+    expect(one.box.store.conversations.ended()).toEqual([]);
+  });
+
+  it("ends with a key that is gone, since no event finds its subject again", () => {
+    const one = world();
+    opened(one, "t1");
+    one.box.store.close();
+    rmSync(join(one.dir, CHANNELS_KEY_FILE));
+    one.restart();
+    expect(one.box.store.conversations.ended()).toEqual([]);
+    one.box.store.newSecret(one.box.id, "secret");
+    expect(one.box.store.conversations.ended()).toEqual([{ thread: "t1", bot: "a" }]);
+  });
+
+  it("is listed for its channel, to be deleted with the history, and ends with either delete", () => {
+    for (const what of ["history", "channel"] as const) {
+      const one = world();
+      opened(one, "t1");
+      expect(one.box.store.conversations.of(one.box.id)).toEqual([{ thread: "t1", bot: "a" }]);
+      one.box.store.delete(one.box.id, what);
+      expect(one.box.store.conversations.ended(), what).toEqual([{ thread: "t1", bot: "a" }]);
+    }
+  });
+});

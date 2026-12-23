@@ -20,9 +20,14 @@ CREATE TABLE revisions (
 ) STRICT;
 CREATE TABLE subjects (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, status TEXT NOT NULL, sealed BLOB NOT NULL,
-  idle_ms INTEGER, last_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
+  idle_ms INTEGER, apart INTEGER NOT NULL, last_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
 ) STRICT;
 CREATE INDEX subjects_last ON subjects(status, last_at);
+CREATE TABLE conversations (
+  thread TEXT PRIMARY KEY, bot TEXT NOT NULL, channel TEXT NOT NULL, subject TEXT, author TEXT NOT NULL, ended INTEGER, settled INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE UNIQUE INDEX conversations_open ON conversations(channel, subject) WHERE ended IS NULL;
+CREATE INDEX conversations_ended ON conversations(ended) WHERE settled = 0;
 CREATE TABLE missed (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT NOT NULL, count INTEGER NOT NULL, first_at INTEGER NOT NULL,
   PRIMARY KEY (channel, subject)
