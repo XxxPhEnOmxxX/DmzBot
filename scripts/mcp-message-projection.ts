@@ -10,6 +10,7 @@ export function sendReceipt(receipt: unknown) {
     ...(message && typeof message.id === "string" ? { messageId: message.id, at: message.at } : {}),
     ...(body.queued === true ? { queued: true, queueId: body.queueId, ...(typeof body.at === "number" ? { at: body.at } : {}) } : {}),
     ...(body.steered === true ? { steered: true } : {}),
+    ...(body.willReply === false ? { willReply: false, reason: body.reason } : {}),
   };
 }
 

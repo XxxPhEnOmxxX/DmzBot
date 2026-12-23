@@ -271,6 +271,17 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
      * with it. */
     recheck,
 
+    /** A bot changed: `recheck`. A bot or a conversation was deleted: the launches kept of it go, on disk too. */
+    storeChanged(change: { type: string; botId?: string; threadId?: string }): void {
+      if (change.type === "bot") return recheck();
+      const gone = change.type === "bot.deleted" ? (key: string) => key.startsWith(`${change.botId}|`)
+        : change.type === "thread.deleted" ? (_key: string, launch: SavedLaunch) => launch.threadId === change.threadId : null;
+      if (!gone) return;
+      let forgot = false;
+      for (const [key, launch] of launches) if (gone(key, launch)) forgot = launches.delete(key);
+      if (forgot) kept.save(() => launches);
+    },
+
     /** A person is typing in the conversation: an engine that went unused there before may start again. */
     typedIn(threadId: string): void {
       unused.delete(threadId);

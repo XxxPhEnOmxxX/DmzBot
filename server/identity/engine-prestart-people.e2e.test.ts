@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { engineFate, engineReady, engineUp } from "../testing/prestarted-engine.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-prestart-people-"));
-const launchesFile = join(dir, "launches.jsonl");
+const launchesFile = join(dir, "launches.jsonl"), probeLog = join(dir, "probes.log");
 type Launch = { pid: number; argv: string[] };
 const launches = (): Launch[] => (existsSync(launchesFile) ? readFileSync(launchesFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Launch) : [])
   .filter((launch) => launch.argv.includes("--input-format"));
@@ -33,7 +34,7 @@ const say = async (cookie: string, threadId: string, text: string) => {
 };
 
 beforeAll(async () => {
-  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile,
+  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROBE_LOG: probeLog,
     FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl") });
   server.ownerCookie();
   admin = server.cookieFor(["bots.manage", "bots.create"]);
@@ -68,10 +69,11 @@ describe("an engine started ahead on a server", () => {
     await open(ana, anas);
     await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(before + 1);
     expect(launches().at(-1)!.argv).toContain("--resume");
-    // The engine finishes starting up before she sends.
-    await pause();
+    const ahead = launches().at(-1)!;
+    await engineReady(probeLog, ahead.pid);
+    const up = engineUp(ahead.pid);
     await say(ana, anas, "ANA_2");
-    expect(launches(), "her message ran in it").toHaveLength(before + 1);
+    expect(launches(), engineFate(ahead, up, launches())).toHaveLength(before + 1);
   }, 120_000);
 
   it("is thrown away when Ana loses the bot before her message", async () => {

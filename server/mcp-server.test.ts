@@ -415,7 +415,7 @@ describe("MCP tool execution", () => {
       if (path === "/api/bots/bot-1") {
         expect(JSON.parse(String(options?.body))).toEqual({
           modelSelection: { instanceId: "codex", model: "gpt-5.6-sol", effort: "high" },
-          requireAvailableModel: true,
+          requireAvailableModel: true, defaultModelOnly: true,
         });
         return {
           bot: {

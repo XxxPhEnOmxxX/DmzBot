@@ -524,6 +524,37 @@ describe("a bot's last launch, kept across a restart", () => {
     expect(after.started).toEqual([]);
   });
 
+  it("forgets a deleted bot's launches, whoever's they are, and leaves other bots'", () => {
+    const file = join(dir, "engine-launches.json"), OTHER = "66666666-ffff-4fff-8fff-666666666666";
+    const { prestart, started } = host({ file, owner: (_bot, threadId) => (threadId === OTHER ? "member:p_bia" : "") });
+    prestart.note("claude", firstTurn(), true);
+    prestart.note("claude", firstTurn({ threadId: OTHER, integrations: {} }), true);
+    prestart.note("claude", firstTurn({ botId: "bot-2", threadId: "t-2", integrations: {} }), true);
+    vi.advanceTimersByTime(1_500);
+    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["bot|", "bot|member:p_bia", "bot-2|"]);
+    prestart.storeChanged({ type: "bot.deleted", botId: "bot" });
+    vi.advanceTimersByTime(1_500);
+    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual(["bot-2|"]);
+    prestart.threadMade("bot", NEXT);
+    expect(started).toEqual([]);
+  });
+
+  it("forgets the launch that came from a deleted conversation, and no other conversation's", () => {
+    const file = join(dir, "engine-launches.json");
+    const { prestart, started } = host({ file });
+    prestart.note("claude", firstTurn(), true);
+    vi.advanceTimersByTime(1_500);
+    prestart.storeChanged({ type: "thread.deleted", threadId: NEXT });
+    prestart.storeChanged({ type: "bot", botId: "bot" });
+    vi.advanceTimersByTime(1_500);
+    expect(readFileSync(file, "utf8")).toContain("You are Testy.");
+    prestart.storeChanged({ type: "thread.deleted", threadId: FIRST });
+    vi.advanceTimersByTime(1_500);
+    expect(readFileSync(file, "utf8")).toBe("{}");
+    prestart.threadMade("bot", NEXT);
+    expect(started).toEqual([]);
+  });
+
   it("keeps a launch with connected apps and a gated mount, whose bearers are placeholders, but not one whose own server holds a key", () => {
     const connectors = "c".repeat(48), control = "e".repeat(48);
     const input = { integrations: {
