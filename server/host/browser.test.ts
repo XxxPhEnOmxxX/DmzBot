@@ -65,7 +65,7 @@ function setup(engine: "chrome" | "agent-browser" | undefined, { holder, audienc
   const host = createBrowserHost({
     cfg,
     store: () => ({ bots, bot: (id: string) => bots.find((bot) => bot.id === id), botByThread: () => bots[0] }) as unknown as Pick<Store, "bots" | "bot" | "botByThread">,
-    turnResources: turnResources ?? { free: () => true, holder: holder ?? (() => undefined) },
+    turnResources: turnResources ?? { free: () => true, holder: holder ?? (() => undefined), onRelease: () => () => {} },
     activeInternalGenerationByThread: new Map([[turn.threadId, turn.generation]]),
     mintInternalCapability: (capability) => { minted.push(capability); return "capability-token"; },
     PORT: 4100,
@@ -84,7 +84,7 @@ describe("the bots' browser host and the engine memory guard", () => {
     const host = createBrowserHost({
       cfg: { features: { browser: true } } as unknown as AppConfig,
       store: () => ({ bots: [], bot: () => undefined, botByThread: () => undefined }) as unknown as Pick<Store, "bots" | "bot" | "botByThread">,
-      turnResources: { free: () => true, holder: () => undefined },
+      turnResources: { free: () => true, holder: () => undefined, onRelease: () => () => {} },
       activeInternalGenerationByThread: new Map(),
       mintInternalCapability: () => "capability-token",
       PORT: 4100,
@@ -359,7 +359,7 @@ describe("a running turn's agent-browser browser", () => {
     vi.spyOn(Date, "now").mockImplementation(() => real() + HOUR);
   }
   const holding = (sessions: string[]): BrowserHostDeps["turnResources"] => ({
-    free: (resource) => !sessions.some((session) => resource === `browser:${session}`), holder: () => undefined,
+    free: (resource) => !sessions.some((session) => resource === `browser:${session}`), holder: () => undefined, onRelease: () => () => {},
   });
   const closedSessions = () => vi.mocked(closeBrowserSession).mock.calls.map(([, env]) => env.AGENT_BROWSER_SESSION);
   const keepsSignIns = { command: ENGINE, env: { AGENT_BROWSER_RESTORE_SAVE: "auto" } };
@@ -427,12 +427,37 @@ function forgetAudiences() { rmSync(AUDIENCES_FILE, { force: true }); }
 describe("a Team Cloud's browsers, one per audience", () => {
   afterEach(forgetAudiences);
 
-  it("gives a subject's conversation no browser, by a turn, a later call or the live view", async () => {
-    const { host, minted } = setup("chrome", { audienceOf: (threadId) => `subject:${threadId}` });
-    expect(await host.browserIntegration("scout", undefined, turn)).toBeNull();
-    expect(await host.browserIntegration("scout", undefined, undefined, "subject:thread-1")).toBeNull();
-    expect(await host.currentBrowserSpec("scout", undefined, "subject:thread-1")).toBeNull();
-    expect(minted).toEqual([]);
+  it("gives the subjects of a bot one browser, each turn its own tabs until it ends", async () => {
+    const backend = new FakeBackend();
+    const open = vi.spyOn(LocalBackend.prototype, "open").mockImplementation((request) => backend.open(request));
+    try {
+      const resources = new TurnResources();
+      const { host } = setup("chrome", { turnResources: resources, audienceOf: (threadId) => `subject:${threadId}` });
+      const one = (await host.browserIntegration("scout", undefined, at("s-1")))!, two = (await host.browserIntegration("scout", undefined, at("s-2")))!;
+      expect(two.session).toBe(one.session);
+      expect(one.session).toMatch(/--entry-/);
+      const call = async (thread: string, name: string, args = {}) => JSON.stringify(await host.browserRuntime.agentRpc(one.session, one.spec, "tools/call", { name, arguments: args }, undefined,
+        { ...at(thread), botId: "scout", botName: "scout", turnId: () => null, record: false }));
+      await call("s-1", "agent_browser_open", { url: "https://one.example/a" });
+      expect(await call("s-2", "agent_browser_status")).not.toContain("one.example");
+      expect(await call("s-1", "agent_browser_status")).toContain("one.example");
+      resources.claim(`browser:${one.session}`, at("s-1"));
+      resources.release(at("s-1"));
+      expect(await call("s-1", "agent_browser_status")).not.toContain("one.example");
+    } finally { open.mockRestore(); }
+  });
+
+  it("keeps the subjects of a bot with a temporary browser apart in it too", async () => {
+    const { host } = setup("chrome", { audienceOf: (threadId) => (threadId.startsWith("s-") ? `subject:${threadId}` : "team") });
+    const subject = (await host.browserIntegration("scout", "guest", at("s-1")))!, team = (await host.browserIntegration("scout", "guest", at("t-1")))!;
+    expect(subject.spec.args[0]).toMatch(/^temp:.+--entry-[0-9a-f]{16}$/);
+    expect(team.spec.args[0]).toBe(`temp:${team.session}`);
+  });
+
+  it("gives a subject no browser where it would be the person's own Chrome", async () => {
+    const own = setup("chrome", { audienceOf: (threadId) => `subject:${threadId}` });
+    own.cfg.browserProfiles!.find((profile) => profile.id === "mine")!.cdpUrl = "http://127.0.0.1:9222";
+    expect(await own.host.browserIntegration("scout", "mine", turn)).toBeNull();
   });
 
   it("gives each member's private chat, a group chat and the team's chat a profile of its own", async () => {
