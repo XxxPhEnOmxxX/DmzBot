@@ -21,7 +21,7 @@ import type { ProfileRequestCardData } from "./profile-request.ts";
 import type { ServerTextLine, ServerTextParams } from "./server-text.ts";
 import type { WireTool } from "./wire-tool.ts";
 import type { ModelRequestCardData } from "./model-request.ts";
-import type { ConnectorCardData } from "./connector-card.ts"; import type { McpChangeRequest } from "./mcp-request.ts"; import type { AppSettingCardField, WindowPrefFrame } from "./app-settings.ts"; import type { EmailDraftField } from "./email-draft.ts"; import type { DraftBlockField } from "./draft-block.ts";
+import type { ConnectorCardData } from "./connector-card.ts"; import type { McpChangeRequest } from "./mcp-request.ts"; import type { ChannelRequestCard } from "./channel-request.ts"; import type { AppSettingCardField, WindowPrefFrame } from "./app-settings.ts"; import type { EmailDraftField } from "./email-draft.ts"; import type { DraftBlockField } from "./draft-block.ts";
 import type { SkillRequestCardData } from "./skill-request.ts";
 import type { QuestionRequestCardData } from "./ask-question.ts";
 import type { AutomationLine, RoutineRunCardData } from "./routine-run.ts";
@@ -678,6 +678,8 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   teamSetupRequest?: TeamSetupRequest;
   /** A bot's MCP server change waiting on the person (Ask, Edits or Auto). */
   mcpRequest?: McpChangeRequest;
+  /** A bot's change to an entry channel: waiting for a yes, or applied with an Undo. */
+  channelRequest?: ChannelRequestCard;
   /** A durable learned-skill proposal. */
   skillRequest?: SkillRequestCardData;
   /** A learned-skill set reviewed together, with a decision per item. */

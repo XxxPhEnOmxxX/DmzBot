@@ -23,7 +23,7 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, Capability>> = {
   memory: { label: "Memory", tools: ["memory_update", "memory_log"] },
   data: { label: "Data and extraction", tools: ["extract", "decide"], servers: ["data"], weakens: ["pages"] },
   pages: { label: "Pages and apps", tools: ["show_html", "publish_page", "unpublish_page", "publish_app", "check_app_hosting", "share"], weakens: ["data"] },
-  automations: { label: "Routines and waits", tools: ["trigger_info", "trigger", "delete_trigger", "wait_until", "list_waits", "cancel_wait", "check_back"] },
+  automations: { label: "Routines and waits", tools: ["trigger_info", "trigger", "delete_trigger", "wait_until", "list_waits", "cancel_wait", "check_back", "event_channel"] },
   teamwork: {
     label: "Work between bots",
     tools: ["coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_room_targets", "post_to_room", "manage_room", "burst", "message_person"],

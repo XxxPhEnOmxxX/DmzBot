@@ -81,6 +81,7 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   list_waits: "activity.tool.team.listWaits",
   wait_until: "activity.tool.team.waitUntil",
   check_back: "activity.tool.team.checkBack",
+  event_channel: "activity.tool.team.eventChannel",
   add_mcp_server: "activity.tool.team.addMcpServer",
   app_settings: "activity.tool.team.appSettings",
   ask_bot: "activity.tool.team.askBot",

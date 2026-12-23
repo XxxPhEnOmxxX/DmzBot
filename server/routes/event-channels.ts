@@ -11,7 +11,7 @@ import { type CardNames, channelCard } from "../event-channels/card.ts";
 import { channelCatalog } from "../event-channels/catalog.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { checkDraft, draftOf, testDraft } from "../event-channels/draft.ts";
-import { callSecretOf, mcpToolOf, pollCallOf, type PollMcpTool } from "../event-channels/poll-call.ts";
+import { callSecretOf, mcpToolOf, pollCallOf, type PollMcpTool, sharingWith } from "../event-channels/poll-call.ts";
 import { DEFAULT_SECRET_HEADER } from "../event-channels/registry/auth.ts";
 import { needsCard } from "../event-channels/requests.ts";
 import type { RequestedChange } from "../event-channels/request-rows.ts";
@@ -89,9 +89,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     return auth?.kind === "path-secret" ? { url, secret } : { url: endpointUrl, header: auth?.header ?? DEFAULT_SECRET_HEADER, secret };
   }
 
-  const card = (channel: Channel, asks: RequestedChange, lines: ApprovalLine[]) => channelCard({ asks, lines }, channel, names, {
-    sharing: (kind) => channels.list().filter((one) => one.id !== channel.id && (one.state === "on" || one.state === "watching") && pollCallOf(one.flow)?.kind === kind).length,
-  });
+  const card = (channel: Channel, asks: RequestedChange, lines: ApprovalLine[]) => channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id) });
   /** Whoever says yes says it to this revision. */
   function approved(channel: Channel, asks: RequestedChange, yes: boolean | undefined, without: ChannelLack[] = []): void {
     const lines = needsCard(channel, asks);

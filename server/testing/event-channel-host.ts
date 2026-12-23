@@ -7,7 +7,7 @@ import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 
-type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "authority" | "conversation" | "need" | "members" | "departments" | "botState" | "tell" | "busy" | "deleteTasks" | "tools" | "mcp">;
+type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "authority" | "conversation" | "need" | "members" | "departments" | "botState" | "tell" | "busy" | "deleteTasks" | "tools" | "mcp" | "parked">;
 type FakeRun = EventRunInput & { id: string; status: RoutineRun["status"] };
 
 export function fakeChannelHost(botIds: readonly string[]) {
@@ -24,6 +24,7 @@ export function fakeChannelHost(botIds: readonly string[]) {
       tasks.get(id)!.push(task);
       return task;
     },
+    messagesFor: () => [], appendMessage: () => ({ id: "m1" }), patchMessage: () => undefined,
     onChange(listener: typeof listeners[number]) { listeners.push(listener); return () => { listeners.splice(listeners.indexOf(listener), 1); }; },
   };
   const deps = {
@@ -40,6 +41,7 @@ export function fakeChannelHost(botIds: readonly string[]) {
       ask: async (id: string, botId: string) => { seen.asked.push({ id, botId }); return { data: seen.items() }; },
     },
     check: () => undefined, authority: { editing: () => ({}), claim: () => {} }, conversation: () => ({ messages: [], said: () => false }), need: () => seen.need, tell: (news: unknown) => { seen.news.push(news); },
+    parked: () => false,
     departments: () => new Map(), members: (filling: SlotFilling) => ("bots" in filling ? filling.bots : []), botState: () => "ready",
     busy: (_bot: string, thread: string) => seen.busy.has(thread),
     deleteTasks(id: string, threads: readonly string[]) {

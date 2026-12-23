@@ -46,6 +46,11 @@ describe("app-settings", () => {
   });
 });
 
+it("asks for webhooks.create to change an entry channel, and for nothing more to read one", () => {
+  for (const action of ["change", "turn_on", "pause", "delete"]) expect(asked("event-channel", { action })).toEqual(["webhooks.create"]);
+  for (const action of ["guide", "list", "read", "test", "sample"]) expect(asked("event-channel", { action })).toEqual([]);
+});
+
 describe("mcp-servers", () => {
   it("lists for anyone who chats, and changes for who manages connectors", () => {
     expect(asked("mcp-servers", { action: "list" })).toEqual([]);

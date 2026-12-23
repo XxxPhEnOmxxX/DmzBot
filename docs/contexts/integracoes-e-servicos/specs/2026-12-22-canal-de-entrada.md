@@ -442,9 +442,10 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 ### Falhas
 
 - A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, no máximo uma vez por canal a cada 24 horas, com quantas houve, e o assunto continua aberto.
-- Turno que termina bem não gera aviso de “concluído” ao autor (Q609): ele ouve de falha, limite atingido e turno parado. Se a resposta termina com uma pergunta à pessoa, ela chega como antes. Rotina e evento externo comum não mudam.
+- Turno que termina bem não gera aviso de “concluído” ao autor (Q609): ele ouve de falha, limite atingido e turno parado. Se a resposta termina com uma pergunta à pessoa (`NEEDS INPUT`), ela chega como antes, por decisão do orquestrador. Rotina e evento externo comum não mudam.
 - Turno parado em pergunta ou aprovação por 5 minutos avisa o autor, uma vez por espera, e diz qual ferramenta pediu, só pelo nome; o lote seguinte espera.
 - Se a conversa do assunto não abre, a execução falha: ela nunca cai numa conversa comum do bot.
+- Turno cortado por reinício continua na mesma conversa: se a sessão do motor ainda tem o aviso, recebe só uma nota curta; senão, recebe o aviso de novo com o pedido de conferir o que já foi feito. O texto de um evento nunca conta como `/comando`, nem para decidir isso.
 - Reinício: assuntos, lotes e repetidos estão no banco. Um lote cuja execução se perdeu antes de o turno ler o aviso sai de novo.
 
 ## Sondagem
@@ -554,8 +555,9 @@ O servidor compara a revisão nova com a atual e classifica a diferença. O mode
 - **De só observar para ligado** pede o cartão de ligar, também quando há uma pausa no meio: o banco guarda se o canal pausado estava ligado. Voltar de uma pausa comum é livre.
 - **Pedido à espera:** fica no banco do canal, sobrevive a um reinício e vale 7 dias. Guarda a revisão, a configuração pedida e as linhas do caso, sem evento nem segredo. Pedir de novo na mesma conversa substitui o anterior. O sim confere outra vez o que falta para ligar.
 - O cartão diz em frases quem acorda, com que campos, os tetos e o que muda, e traz o atalho para a tela. Ele vale para aquela revisão: se o fluxo mudar antes da resposta, o cartão expira.
-- Só responde uma pessoa que poderia fazer a mudança pela tela. A mudança comum que vier no mesmo pedido espera junto.
-- O resto vale na hora, com o cartão de desfazer que os gatilhos já têm (Q523).
+- As frases que pedem o sim vêm primeiro no cartão.
+- Só responde, aceitando ou recusando, uma pessoa que poderia fazer a mudança pela tela. A mudança comum que vier no mesmo pedido espera junto.
+- O resto vale na hora, com o cartão de desfazer que os gatilhos já têm (Q523). Desfazer pede a mesma permissão e vale enquanto o canal está como a mudança o deixou; um canal apagado não volta.
 - Pela tela, a própria pessoa confirma a mudança num aviso com o mesmo texto.
 
 ### Conferência ao ligar
