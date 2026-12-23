@@ -1,7 +1,7 @@
 // A tiny real message through an engine the person just connected, so setup can say it works or what to fix.
 import type { ProviderInstance } from "./contracts.ts";
 import { engineFailureKind, engineFailureMessage } from "./drivers/engine-errors.ts";
-import { redactSecretsInText } from "./redact.ts";
+import { redactTechnicalText } from "./redact.ts";
 import { userError } from "./user-errors.ts";
 import type { ServerErrorBody } from "../shared/server-text.ts";
 import type { AiTestReason } from "../shared/ai-ranking.ts";
@@ -18,7 +18,7 @@ export function engineCheckError(name: string, message: string): string {
   if (SIGNED_OUT.test(message)) return `${name} isn't signed in on this computer anymore. Sign in again, then check again.`;
   const plain = engineFailureMessage(name, message);
   if (plain) return plain;
-  const said = redactSecretsInText(message.replace(/\s+/g, " ").trim()).slice(0, 300);
+  const said = redactTechnicalText(message.replace(/\s+/g, " ").trim()).slice(0, 300);
   return said ? `${name} couldn't answer: ${said}` : `${name} didn't answer. Check again in a minute.`;
 }
 

@@ -3,7 +3,7 @@
 import { stripVTControlCharacters } from "node:util";
 
 import { classifyQuiet, quietNoticeMs, quietTickMs, sampleProcessTree, type ProcessSample } from "../drivers/acp/quiet-status.ts";
-import { redactSecretsInText } from "../redact.ts";
+import { redactTechnicalText } from "../redact.ts";
 import { toolStep } from "../step-summary.ts";
 import { newId, type RuntimeEvent } from "../contracts.ts";
 import type { StepQuiet } from "../../shared/turn-progress.ts";
@@ -51,7 +51,7 @@ export function outputTail(output: string): string[] {
     .filter(Boolean)
     .slice(-TAIL_LINES)
     .map((line) => {
-      const safe = redactSecretsInText(line).replace(ENV_LINE, "$1…");
+      const safe = redactTechnicalText(line).replace(ENV_LINE, "$1…");
       return safe.length > TAIL_LINE_MAX ? `${safe.slice(0, TAIL_LINE_MAX - 1)}…` : safe;
     });
 }
