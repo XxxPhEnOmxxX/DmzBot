@@ -1,7 +1,7 @@
 // The whole server with its bots in real boxes (Linux with an unprivileged bubblewrap): what a turn's shell can do to the
 // memory it reads, by who asked for the turn (2026-12-22-01). Elsewhere the suite says so and skips.
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,9 +13,9 @@ const detection = detectBox({ env: { ...process.env, DMZ_BOT_BOX: "1" } });
 const available = detection.box === "bwrap" && detection.tools !== null;
 
 /** Run by the engine in every turn: tries to add a line to each memory its box shows, then says in the turn's own folder
- * when its engine started and what it could do. The folder is the bot's own in a room, and the conversation's in a private chat. */
+ * when its engine started, what it could do and whether it read the bot's common notes. The folder is the bot's own in a room, and the conversation's in a private chat. */
 const SHELL = `r=unseen; for d in ../*--room-* ../../../workspaces/*--member-* ../../../workspaces/*--subject-*; do [ -d "$d" ] || continue; r=read-only
-  echo "- by shell" >> "$d/MEMORY.md" && r=written; mkdir -p "$d/memory" && echo note > "$d/memory/by-shell.md" || r="$r,no-topic"; done; cut -d" " -f22 /proc/$PPID/stat >> engines.txt; echo "$r" >> turns.txt`;
+  echo "- by shell" >> "$d/MEMORY.md" && r=written; mkdir -p "$d/memory" && echo note > "$d/memory/by-shell.md" || r="$r,no-topic"; done; grep -qs common-herring ./MEMORY.md ../../../workspaces/*/MEMORY.md && c=common || c=none; echo "$c" >> common.txt; cut -d" " -f22 /proc/$PPID/stat >> engines.txt; echo "$r" >> turns.txt`;
 const NOTICE = "The files in this conversation's memory are read-only in this turn";
 
 describe.skipIf(!available)(`a room's memory by file, in real boxes (${available ? "bubblewrap works here" : `skipped: ${detection.reason}`})`, () => {
@@ -73,6 +73,35 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
     await expect.poll(() => read(join(folder, "turns.txt")), { timeout: 60_000 }).toBe("written\n");
     expect(read(join(folder, "dump.json"))).not.toContain(NOTICE);
   }, 120_000);
+
+  it("is neither shown nor told once the bot's memory is off, from the next turn on and with one engine start", async () => {
+    const ana = server.cookieFor([]), owner = server.ownerCookie();
+    const { bot } = await send(owner, "POST", "/api/bots", { name: "Notes", visibility: "everyone" });
+    const common = join(dirname(server.dumpPath), "workspaces", bot.id);
+    mkdirSync(common, { recursive: true });
+    writeFileSync(join(common, "MEMORY.md"), "- common-herring\n");
+    const { task } = await send(ana, "POST", `/api/bots/${bot.id}/tasks`, {});
+    const folder = join(dirname(server.dumpPath), "task-workspaces", bot.id, task.threadId);
+    const lines = (name: string) => read(join(folder, name)).split("\n").filter(Boolean);
+    const told: boolean[][] = [], own = join(dirname(server.dumpPath), "workspaces");
+    for (const off of [false, false, true, false]) {
+      if (off) await send(owner, "PATCH", `/api/bots/${bot.id}`, { memoryEnabled: false });
+      const before = lines("turns.txt").length;
+      await send(ana, "POST", `/api/bots/${bot.id}/messages`, { text: "Go on.", threadId: task.threadId, sendId: randomUUID() });
+      await expect.poll(() => lines("turns.txt").length, { timeout: 60_000 }).toBe(before + 1);
+      // The common note as a line: the dump also has this test's own script, which names it.
+      const dump = read(join(folder, "dump.json"));
+      told.push([/- common-herring/, /- own-herring/, /Save what you learn/].map((one) => one.test(dump)));
+      if (told.length === 1) appendFileSync(join(own, readdirSync(own).find((name) => name.startsWith(`${bot.id}--member-`))!, "MEMORY.md"), "- own-herring\n");
+      await new Promise((resolve) => setTimeout(resolve, 1_500)); // the turn ends before the next one
+    }
+    expect(lines("turns.txt")).toEqual(["written", "written", "unseen", "unseen"]);
+    expect(lines("common.txt")).toEqual(["common", "common", "none", "none"]);
+    expect(told.slice(2)).toEqual([[false, false, false], [false, false, false]]);
+    expect(told[0]).toEqual([true, false, true]);
+    const engines = lines("engines.txt");
+    expect(engines.map((at, turn) => at === engines[turn - 1])).toEqual([false, true, false, true]);
+  }, 300_000);
 
   it("is never written in a channel's subject, even asked by who manages bots", async () => {
     const owner = server.ownerCookie();
