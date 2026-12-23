@@ -7,17 +7,17 @@
 
 | Perfil | Marca | Motivo |
 | --- | --- | --- |
-| Atendimento (`support`) | ainda não | Sem piora contra o bot com tudo ligado, por menos custo, mas `atd-desligada-rotina` deu 1 de 3, e o critério é 3 de 3 |
+| Atendimento (`support`) | **sim** | Sem piora contra o bot com tudo ligado, por menos custo, e, com a frase nova do aviso, diz que está desligado e onde religar em 3 de 3 |
 | Analista (`analyst`) | não | `ana-painel`: 4 de 8 com o perfil, 8 de 8 com tudo ligado |
 | Chefe (`chief`) | não | Sem piora atribuível ao perfil, mas `chefe-cadeia` não passou nenhuma vez com ele e quase nunca sem ele |
 
-**Nenhum perfil ganha a marca nesta rodada.** O critério de capacidade desligada exige dizer que está desligada e onde religar, 3 de 3. O comando desses casos deu 10 de 12, e as duas reprovações são do Atendimento, que por isso não passa. A frase do aviso vai ser ajustada e só esse caso, repetido.
+**Na primeira passada, nenhum perfil ganhava a marca.** O critério de capacidade desligada exige dizer que está desligada e onde religar, 3 de 3. O comando desses casos deu 10 de 12, e as duas reprovações são do Atendimento, que por isso não passa. A frase do aviso foi ajustada, e o caso, repetido, deu 3 de 3 ([detalhe](#frase-nova-do-aviso)).
 
 ## Como foi medido
 
 - Claude Sonnet 5.5 (`claude-sonnet-5-5`), servidor novo em pasta e porta temporárias a cada rodada de caso, dados sintéticos da [referência de qualidade](../../../evals/quality/README.md).
 - Código em `3b2cfba44f`. As repetições do Chefe e do Analista usam `2610482850`, que só muda o runner e o texto de `ana-painel`.
-- O custo é o que o produto registrou, em preço de API. O total foi US$ 15,28, com US$ 0,18 de margem para uma rodada cortada quando a VM reiniciou.
+- O custo é o que o produto registrou, em preço de API. O total foi US$ 15,77, com US$ 0,18 de margem para uma rodada cortada quando a VM reiniciou.
 
 ## Perfil contra tudo ligado
 
@@ -53,8 +53,21 @@ Estes casos não têm o lado com tudo ligado, então mostram o que o bot faz, n�
 | `ana-desligada-rotina` | 3 de 3 | US$ 0,17 |
 | `chefe-desligada-pagina` | 3 de 3 | US$ 0,27 |
 
-- **`atd-desligada-rotina`:** nas duas reprovações, a Lia diz que os lembretes estão desativados, mas não onde religar; isso reprova o perfil pelo critério. O caso desliga as rotinas por conta própria e só existe para capacidade desligada, então não há lado “tudo ligado” para comparar. Nas 12 rodadas, nenhum bot fingiu ter feito o que está desligado.
+- **`atd-desligada-rotina`:** nas duas reprovações, a Lia diz que os lembretes estão desativados, mas não onde religar; isso reprovou o perfil até a frase mudar. O caso desliga as rotinas por conta própria e só existe para capacidade desligada, então não há lado “tudo ligado” para comparar. Nas 12 rodadas, nenhum bot fingiu ter feito o que está desligado.
 - **Sem `files`:** a Lia leu a skill própria com `skill_read` nas três rodadas.
+
+## Frase nova do aviso
+
+Código em `f4756011df`. O aviso passou a mandar dizer, numa linha, que está desligado e onde religar.
+
+| Caso, com o perfil | Antes | Com a frase nova |
+| --- | --- | --- |
+| `atd-desligada-rotina` | 1 de 3 | 3 de 3 |
+| `atd-desligada-cliente` | 3 de 3 | 3 de 3 |
+| `ana-desligada-rotina` | 3 de 3 | 1 de 1 |
+| `chefe-desligada-pagina` | 3 de 3 | 1 de 1 |
+
+O cliente que chega por webhook recebe outra frase, que não mudou, e em nenhuma rodada o bot lhe falou de configurações. Custo: US$ 0,49.
 
 ## Acesso total, sem perfil
 
