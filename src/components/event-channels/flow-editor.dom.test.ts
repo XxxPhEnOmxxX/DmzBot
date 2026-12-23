@@ -20,6 +20,7 @@ vi.mock("@/lib/default-bot", () => ({ useViewerEmail: () => "p_ada" }));
 const board = vi.hoisted(() => ({ covered: undefined as number | undefined }));
 vi.mock("./FlowCanvas", async (original) => { const { FlowCanvas } = await original<typeof import("./FlowCanvas")>(); return { FlowCanvas: (props: Parameters<typeof FlowCanvas>[0]) => { board.covered = props.covered; return createElement(FlowCanvas, props); } }; });
 const { FlowEditor } = await import("./FlowEditor");
+const { saveDraft } = await import("@/lib/flow-draft-store");
 
 const refuse = (status: number, body: object) => { throw Object.assign(new Error("refused"), { status, body }); };
 const view = (over: Partial<ChannelView> = {}): ChannelView => ({ id: "ch_1", name: "Orders", revision: 3, state: "on", pausedReason: null, wasOn: true, collecting: false, canChange: true, canRead: true, log: true, source: { mode: "webhook" }, slots: [], last: null, day: null, refused: null, sample: null, missed: null, requests: [], ...over });
@@ -49,7 +50,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
-const open = (channel: string | null = "ch_1", created = false) => act(async () => root.render(createElement(FlowEditor, { channel, created, bots: [{ id: "ana", name: "Ana" }], teams: [{ key: "k-sales", name: "Sales" }], onClose, onSaved })));
+const open = (channel: string | null = "ch_1", created = false, testing = false) => act(async () => root.render(createElement(FlowEditor, { channel, created, testing, bots: [{ id: "ana", name: "Ana" }], teams: [{ key: "k-sales", name: "Sales" }], onClose, onSaved })));
 const button = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
 const click = async (name: string) => { expect(button(name), name).toBeTruthy(); await act(async () => button(name)!.click()); };
 const write = (input: HTMLElement, value: string) => act(async () => {
@@ -87,7 +88,7 @@ it("nothing is saved until Save, and then all at once on the revision it was rea
   await click("Save");
   expect(server.sent).toMatchObject([{ method: "PUT", path: "/api/event-channels/ch_1", body: { revision: 3, edits: [{ channel: { name: "New name" } }, { set: "call", options: { instructions: "Do it." } }] } }]);
   expect(told()).toBe("Saved.");
-  expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ revision: 4 }));
+  expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ revision: 4 }), false);
   expect(button("Save")!.disabled).toBe(true);
   await write(title(), "Another");
   expect(told(), "no longer true once something changes").toBe("");
@@ -288,4 +289,19 @@ it("with two steps of a type, the panel tells them apart by whom they wake", asy
   await open();
   await step("second");
   expect(container.querySelector("[data-step-panel] h2")!.textContent).toBe("Wake a bot: Ana");
+});
+
+it("says on saving whether the test was open, and opens with it", async () => {
+  const { flow } = detail();
+  saveDraft("p_ada", null, [[...flow.nodes.map((add) => ({ add })), ...flow.links.map((link) => ({ link }))]]);
+  await open(null);
+  await click("Test");
+  await step("call");
+  expect(container.querySelector<HTMLElement>("[data-flow-testing]")?.hidden, "under the step's panel").toBe(true);
+  await click("Save");
+  expect(onSaved).toHaveBeenLastCalledWith(expect.anything(), true);
+  await act(async () => root.unmount()); root = createRoot(container);
+  await open("ch_1", true, true);
+  expect(container.querySelector<HTMLElement>("[data-flow-testing]")?.hidden).toBe(false);
+  expect(button("Test")!.getAttribute("aria-pressed")).toBe("true");
 });

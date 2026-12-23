@@ -23,8 +23,8 @@ const allowed = vi.hoisted(() => ({ create: true }));
 vi.mock("@/lib/use-permission", () => ({ useCan: () => allowed.create }));
 vi.mock("./ChannelImport", () => ({ ChannelImport: ({ channel, onImported }: { channel?: object; onImported: (one: ChannelView) => void }) => (channel ? null : createElement("div", null,
   createElement("button", null, "Take in a file"), createElement("button", { onClick: () => onImported({ id: "ch_file" } as ChannelView) }, "Taken in"))) }));
-vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, bots, teams, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify({ bots, teams }), "data-created": String(created ?? false) },
-  createElement("button", { onClick: onClose }, "Back"), createElement("button", { onClick: () => onSaved({ id: "ch_new" } as ChannelView) }, "Create it")) }));
+vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, testing, bots, teams, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify({ bots, teams }), "data-created": String(created ?? false), "data-testing": String(testing ?? false) },
+  createElement("button", { onClick: onClose }, "Back"), createElement("button", { onClick: () => onSaved({ id: "ch_new" } as ChannelView, true) }, "Create it")) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
 const { TriggersPage } = await import("../TriggersPage");
 
@@ -198,7 +198,7 @@ it("a channel created stays open to be edited, and its panel is there on the way
   expect(container.querySelector<HTMLElement>("[data-flow-editor]")?.dataset.flowEditor).toBe("new");
   fixture.channels = [channel({ id: "ch_new" })];
   await click("Create it");
-  expect(container.querySelector<HTMLElement>("[data-flow-editor]")?.dataset).toMatchObject({ flowEditor: "ch_new", created: "true" });
+  expect(container.querySelector<HTMLElement>("[data-flow-editor]")?.dataset).toMatchObject({ flowEditor: "ch_new", created: "true", testing: "true" });
   await click("Back");
   expect(panels()).toEqual(["ch_new"]);
 });

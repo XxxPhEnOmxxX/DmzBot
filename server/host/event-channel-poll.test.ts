@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { SlotFilling } from "../../shared/event-channel-edits.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import type { AutomationPause } from "../../shared/routines.ts";
 import { openEventChannels } from "../event-channels/store.ts";
@@ -116,7 +117,7 @@ describe("a poll that runs a script", () => {
 
 describe("a call of a flow that was not saved", () => {
   /** What it answers, and what the script's own doors were asked. */
-  function trying(call: Record<string, unknown>, { readOnly = true, slots }: { readOnly?: boolean; slots?: Record<string, { bots: string[] }> } = {}) {
+  function trying(call: Record<string, unknown>, { readOnly = true, slots }: { readOnly?: boolean; slots?: Record<string, SlotFilling> } = {}) {
     const one = world(APP), went: string[] = [], polls = one.pollsWith((who) => ({
       app: async ({ tool }) => { went.push(`${who.botId} app ${tool}`); return { data: [] }; }, shell: async () => { went.push("shell"); return { ok: true, output: "" }; },
       browser: async () => { went.push("browser"); return ""; }, fetch: async ({ method }) => { went.push(`fetch ${method}`); return { status: 200, headers: {}, body: "[]" }; },
@@ -134,7 +135,11 @@ describe("a call of a flow that was not saved", () => {
     expect(await one.run()).toEqual({ pages: [{ data: [] }] });
     expect(one.went).toEqual(["draft-bot app ORDERS_LIST"]);
     await trying({ kind: "mcp", server: "orders", tool: "list_orders" }).run();
-    await expect(trying(APP, { slots: { reader: { bots: [] } } }).run()).rejects.toMatchObject({ why: "no-bot" });
+    for (const reader of [{ bots: [] }, { bots: ["one", "two"] }, { team: "k-sales" }]) {
+      const none = trying(APP, { slots: { reader } });
+      await expect(none.run(), JSON.stringify(reader)).rejects.toMatchObject({ why: "no-bot" });
+      expect(none.went).toEqual([]);
+    }
     expect(one.channels.trail(one.id)).toEqual([]);
     expect(one.channels.get(one.id)!.flow).toEqual(one.flow);
   });
