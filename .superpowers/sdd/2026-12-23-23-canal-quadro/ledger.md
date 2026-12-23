@@ -6,4 +6,4 @@ Branch: `dev/2026-12-23-23-canal-quadro`.
 
 ## Estado
 
-F12b implementada e testada. Executora `exec-canaldoc`, orquestrada pelo CHEFE. As outras fatias esperam as Q587 a Q592 ou aprovação própria.
+F12b implementada e testada. Executora `exec-canaldoc`, orquestrada pelo CHEFE. A parte pura da F12c está implementada em `dev/2026-12-23-23-rascunho`. As outras fatias esperam as Q587 a Q592 ou aprovação própria.
