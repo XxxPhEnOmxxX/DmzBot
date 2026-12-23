@@ -1,4 +1,4 @@
-// Who each routine, webhook and app event of server mode belongs to (ADR 0012, item 6): the person who made it, taken
+// Who each routine, webhook, app event and entry channel of server mode belongs to (ADR 0012, item 6): the person who made it, taken
 // from the server's own records and never from a request's fields. Its turns act with what that person may do, and it
 // is paused while they may not. Security invariant: nothing here keeps a permission; every answer reads identity.db again.
 import type { AutomationPause } from "../../shared/routines.ts";
@@ -10,7 +10,7 @@ import type { RequestAuth } from "../request-auth.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
 export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true }
-export type AutomationKind = "routine" | "webhook" | "app";
+export type AutomationKind = "routine" | "webhook" | "app" | "channel";
 export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
 /** How a manager lets its items be paused and resumed. */
 export interface AutomationSource {
@@ -25,7 +25,7 @@ export interface AutomationSource {
   runs?(): ReadonlyArray<{ id: string; routineId: string }>;
 }
 
-const AREA: Record<AutomationKind, Permission> = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create" };
+const AREA: Record<AutomationKind, Permission> = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create", channel: "webhooks.create" };
 const PERSON = /^p_[\w-]{22}$/;
 
 export const editorOf = (auth: RequestAuth): Editor | undefined =>

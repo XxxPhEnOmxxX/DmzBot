@@ -10,7 +10,7 @@ import type { BrokerEvent } from "../app-trigger-broker.ts";
 import { RoutineManager } from "../routines.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { WebhookManager } from "../webhooks.ts";
-import { createAutomationAuthority } from "./automation-authority.ts";
+import { type AutomationItem, createAutomationAuthority } from "./automation-authority.ts";
 
 const ANA = `p_${"a".repeat(22)}`, DIEGO = `p_${"d".repeat(22)}`;
 const folder = mkdtempSync(join(tmpdir(), "dmz-authority-"));
@@ -258,5 +258,30 @@ describe("the rest of a stopped turn", () => {
     held.set(DIEGO, new Set(["routines.create"]));
     const changed = routines.update(made.id, { prompt: "Something new every hour." }, undefined, { person: DIEGO })!;
     expect(changed.continuation).toBeUndefined();
+  });
+});
+
+describe("an entry channel", () => {
+  it("is paused with the reason while its author may not, and turned on again when they may", () => {
+    let held: ReadonlySet<"webhooks.create" | "routines.create"> | null = new Set(["webhooks.create"]);
+    const levels: Record<string, "chat" | "view"> = { a: "chat", b: "chat" }, seen: string[] = [];
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => held }, level: (_person, bot) => levels[bot]! });
+    const item: AutomationItem = { id: "ch_1", name: "Orders", botId: "a", botIds: ["a", "b"], createdBy: DIEGO, enabled: true };
+    authority.register({
+      kind: "channel", list: () => [item], cancelQueued: () => {},
+      pause: (_id, reason) => { Object.assign(item, { enabled: false, pausedReason: reason }); seen.push(reason); },
+      resume: () => { item.enabled = true; delete item.pausedReason; seen.push("resumed"); },
+    });
+    held = new Set(["routines.create"]);
+    expect(authority.check("channel", "ch_1")).toBe("author-lacks-permission");
+    held = new Set(["webhooks.create"]);
+    authority.reconcile();
+    levels.b = "view";
+    expect(authority.check("channel", "ch_1")).toBe("author-lacks-access");
+    levels.b = "chat";
+    held = null;
+    authority.reconcile();
+    expect(authority.check("channel", "ch_1")).toBe("author-inactive");
+    expect(seen).toEqual(["author-lacks-permission", "resumed", "author-lacks-access", "author-inactive"]);
   });
 });
