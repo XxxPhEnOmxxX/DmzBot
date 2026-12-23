@@ -11,7 +11,7 @@
 | Escopo | plataforma |
 | Mudanças | 2026-12-13-04; base para 2026-12-13-05, 2026-12-13-10, 2026-12-13-11, 2026-12-13-12 e 2026-12-13-14 |
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/grilling.md), Q78 a Q102 |
-| Emenda | 2026-12-14: no modo servidor não há conversa de equipe (itens 2.1 e 2.7), [decisão](../../changes/decisions.md#defeito-1-da-04); a rotina nascida numa conversa privada é da pessoa dessa conversa (item 2.1), [decisão](../../changes/decisions.md#rotinas-da-04); 2026-12-15: a conversa sem pessoa é lida só por quem tem `bots.manage` e lê o bot, e o registro ilegível impede a partida (itens 2.1, 2.7 e 3.3), [plano](../../changes/decisions.md#plano-da-14-16) da 2026-12-14-16; 2026-12-17: a conversa de rotina, webhook e gatilho de app é do autor, não do dono do bot (item 2.7), [decisão](../../changes/decisions.md#automacao-de-quem-criou) da 2026-12-17-39; 2026-12-22: as tabelas de dados de um bot seguem a audiência da conversa (item 2.8), [registro](../../changes/registro/2026-12-14-13.md) da 2026-12-14-13 |
+| Emenda | 2026-12-14: no modo servidor não há conversa de equipe (itens 2.1 e 2.7), [decisão](../../changes/decisions.md#defeito-1-da-04); a rotina nascida numa conversa privada é da pessoa dessa conversa (item 2.1), [decisão](../../changes/decisions.md#rotinas-da-04); 2026-12-15: a conversa sem pessoa é lida só por quem tem `bots.manage` e lê o bot, e o registro ilegível impede a partida (itens 2.1, 2.7 e 3.3), [plano](../../changes/decisions.md#plano-da-14-16) da 2026-12-14-16; 2026-12-17: a conversa de rotina, webhook e gatilho de app é do autor, não do dono do bot (item 2.7), [decisão](../../changes/decisions.md#automacao-de-quem-criou) da 2026-12-17-39; 2026-12-22: as tabelas de dados de um bot seguem a audiência da conversa (item 2.8), [registro](../../changes/registro/2026-12-14-13.md) da 2026-12-14-13; 2026-12-22: só quem tem `bots.manage` troca o dono de um bot (item 4.2), [decisão Q477](../../changes/decisions/2026-12-22-analise-das-abertas.md), aplicada na [2026-12-17-41](../../changes/registro/2026-12-17-41.md) |
 | Complementa | [ADR 0005](0005-identidade-e-acesso-e-cliente-servidor.md) (item 2) e [ADR 0010](0010-portao-de-permissoes-por-rota.md) (item 4.2) |
 
 ## Contexto e problema
@@ -67,7 +67,7 @@ Vale só no modo servidor (`DMZ_MODE=server`). Emenda de 2026-12-14 ([ADR 0016](
 ### 4. Dono do bot
 
 1. Todo bot tem um dono, a pessoa que o criou, até uma troca. Cada pessoa tem o próprio DmzBot, privado.
-2. Troca o dono o dono atual ou quem tem `bots.manage`, e o novo dono é uma pessoa ativa.
+2. Só quem tem `bots.manage` troca o dono, e o novo dono é uma pessoa ativa (emenda de 2026-12-22, [Q477](../../changes/decisions/2026-12-22-analise-das-abertas.md)). O dono atual sem essa permissão não o troca. (Antes: “Troca o dono o dono atual ou quem tem `bots.manage`”.)
 3. A pessoa desativada continua dona. Os bots dela ficam visíveis só para `bots.manage`, e as perguntas deles vão para quem tem essa permissão.
 
 ### 5. O interruptor
