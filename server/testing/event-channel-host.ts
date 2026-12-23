@@ -6,12 +6,12 @@ import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 
-type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "conversation" | "need" | "tell" | "busy" | "deleteTasks" | "tools">;
+type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "conversation" | "need" | "tell" | "busy" | "deleteTasks" | "tools" | "mcp">;
 type FakeRun = EventRunInput & { id: string; status: RoutineRun["status"] };
 
 export function fakeChannelHost(botIds: readonly string[]) {
   const tasks = new Map(botIds.map((id) => [id, [] as TaskRecord[]])), listeners: ((change: { type: string; threadId?: string }) => void)[] = [];
-  const seen = { runs: [] as FakeRun[], news: [] as unknown[], need: "allowed" as NeedState, busy: new Set<string>(), asked: [] as { id: string; botId: string }[], items: (): unknown => [] };
+  const seen = { runs: [] as FakeRun[], news: [] as unknown[], need: "allowed" as NeedState, busy: new Set<string>(), asked: [] as { id: string; botId: string }[], items: (): unknown => [], tool: "allowed" as NeedState, taken: [] as unknown[] };
   const no = () => Promise.reject(new Error("not lent"));
   const store = {
     bot: (id: string) => (tasks.has(id) ? { id, name: id } : null),
@@ -34,6 +34,10 @@ export function fakeChannelHost(botIds: readonly string[]) {
     },
     /** A connected app that answers `seen.items()`. */
     tools: (who: { id: string; botId: string }) => { seen.asked.push(who); return { app: async () => ({ data: seen.items() }), shell: no, browser: no, fetch: no }; },
+    mcp: {
+      state: () => seen.tool, starts: () => false, taken: (...what: unknown[]) => { seen.taken.push(what); },
+      ask: async (id: string, botId: string) => { seen.asked.push({ id, botId }); return { data: seen.items() }; },
+    },
     check: () => undefined, conversation: () => ({ messages: [], said: () => false }), need: () => seen.need, tell: (news: unknown) => { seen.news.push(news); },
     busy: (_bot: string, thread: string) => seen.busy.has(thread),
     deleteTasks(id: string, threads: readonly string[]) {

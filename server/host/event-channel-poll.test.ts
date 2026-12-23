@@ -29,14 +29,15 @@ function world(call: Record<string, unknown>, { items = "data", app = async () =
   const add = (one: Record<string, unknown>, at: string) => { const made = channels.create({ flow: flowOf(one, at), slots, log: true, by: "p_author" }).id; channels.setState(made, "on"); return made; };
   const id = add(call, items);
   const box = { app, blocked: undefined as AutomationPause | undefined };
-  const calls: AppCall[] = [], opened: { id: string; botId: string }[] = [], closed: string[] = [];
+  const asked: { channel: string; botId: string; server: unknown }[] = [], calls: AppCall[] = [], opened: { id: string; botId: string }[] = [], closed: string[] = [];
   const no = () => Promise.reject(new Error("not in this test"));
   const polls = createChannelPolls({
+    mcp: { starts: () => false, ask: async (channel, botId, { server }) => { asked.push({ channel, botId, server }); return []; } },
     channels, check: () => box.blocked, now: () => clock.now, ...(timeoutMs ? { http: { timeoutMs } } : {}),
     tools: (who) => { opened.push(who); return { app: (input) => { calls.push(input); return box.app(input); }, shell: no, browser: no, fetch: no, close: () => { closed.push(who.id); } }; },
   });
   return {
-    channels, id, flow, slots, box, polls, add, calls, opened, closed, clock,
+    channels, id, flow, slots, box, polls, add, asked, calls, opened, closed, clock,
     async round() {
       clock.now = Math.max(clock.now, channels.nextPoll() ?? 0);
       await polls.run();
@@ -121,6 +122,16 @@ describe("who a poll acts for", () => {
       expect(one.calls, state).toEqual([]);
       expect(one.whys(), state).toEqual(["not-allowed"]);
     }
+  });
+
+  it("asks an MCP server as the bot in its slot, until its author may not run it", async () => {
+    const one = world({ kind: "mcp", server: "orders", tool: "list_orders" }, { items: "@body" });
+    await one.round();
+    expect(one.asked).toEqual([{ channel: one.id, botId: "reader-bot", server: "orders" }]);
+    one.box.blocked = "author-lacks-permission";
+    await one.round();
+    expect(one.asked).toHaveLength(1);
+    expect(one.whys()).toEqual(["not-allowed"]);
   });
 
   it("asks nothing without a single bot in its slot", async () => {

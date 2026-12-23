@@ -39,8 +39,8 @@ export interface ChannelView {
 export interface ChannelText { key: string; values?: Record<string, string | number>; labels?: Record<string, string> }
 export interface ChannelConfirmation { title: ChannelText; says: ChannelText[]; asks: ChannelText[] }
 export type ReadinessCode =
-  /** `no-call-secret`: the one its call to the system sends. `call-not-available`: a kind of call this server cannot make. */
-  | "no-secret" | "no-call-secret" | "call-not-available" | "author-inactive" | "author-lacks-permission"
+  /** `no-call-secret`: the one its call to the system sends. */
+  | "no-secret" | "no-call-secret" | "author-inactive" | "author-lacks-permission"
   /** A slot with several bots or a team waits for groups (F5b). */
   | "slot-empty" | "slot-group" | "bot-off" | "bot-personal" | "author-lacks-access"
   | "need-missing" | "need-asks" | "author-lacks-trust";

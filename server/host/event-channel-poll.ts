@@ -6,9 +6,11 @@ import { CURSOR, filled, MAX_POLL_BYTES, POLL_TIMEOUT_MS, type PollCaller, creat
 import { PollFailed } from "../event-channels/poll-failed.ts";
 import { createPoller, type PollerOptions } from "../event-channels/poll.ts";
 import { appToolProblem } from "../event-channels/read-only.ts";
+import { mcpToolOf, pollBotOf } from "../event-channels/poll-call.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import { jsonWithin, scanScript, SCRIPT_STATE_BYTES, type ScriptTools } from "../routine-script.ts";
 import { runProgram } from "../routine-script-runner.ts";
+import type { ChannelMcp } from "./event-channel-mcp.ts";
 import { type RoutineScriptHost, routineScriptTools } from "./routine-script-host.ts";
 import { createRoutineScriptTools } from "./routine-script-tools.ts";
 
@@ -16,6 +18,7 @@ export interface ChannelPollDeps extends Pick<PollerOptions, "stored" | "failed"
   channels: EventChannels;
   /** What one round of a channel reaches, as this bot; `close` ends it. */
   tools(who: { id: string; botId: string }): ScriptTools;
+  mcp: Pick<ChannelMcp, "ask" | "starts">;
   /** Why the channel's author may not run it. */
   check(channel: string): AutomationPause | undefined;
   http?: Omit<PollRunnerOptions, "calls">;
@@ -27,12 +30,14 @@ export const channelPollTools = (host: RoutineScriptHost): ChannelPollDeps["tool
 
 const reads = (value: unknown): { ok: true; value: unknown } => ({ ok: true, value });
 
-export function createChannelPolls({ channels, tools, check, http, now = Date.now, stored, failed, skipped }: ChannelPollDeps) {
+export function createChannelPolls({ channels, tools, mcp, check, http, now = Date.now, stored, failed, skipped }: ChannelPollDeps) {
+  function botOf(id: string): string {
+    const channel = channels.get(id), bot = channel && pollBotOf(channel);
+    if (!bot) throw new PollFailed("no-bot");
+    return bot;
+  }
   function doors(id: string): ScriptTools {
-    const channel = channels.get(id), poll = channel?.flow.nodes.find((node) => node.poll !== undefined)?.poll as { as: string } | undefined;
-    const filling = poll && channel?.slots[poll.as];
-    if (!filling || !("bots" in filling) || filling.bots.length !== 1) throw new PollFailed("no-bot");
-    const own = tools({ id, botId: filling.bots[0]! });
+    const own = tools({ id, botId: botOf(id) });
     return {
       ...own,
       async app(input) {
@@ -52,6 +57,8 @@ export function createChannelPolls({ channels, tools, check, http, now = Date.no
     } finally { own.close?.(); }
   };
 
+  const server: PollCaller = async (call, { channel, cursor }, signal) => ({ pages: [await mcp.ask(channel, botOf(channel), call, cursor, signal)] });
+
   const script: PollCaller = async (call, { channel, cursor, state }) => {
     const code = call.code as string, scan = scanScript(code), args = jsonWithin(filled(call.args ?? {}, { [CURSOR]: cursor }), SCRIPT_STATE_BYTES, "args");
     if (!scan.ok || !args.ok) throw new PollFailed("script-failed");
@@ -65,5 +72,8 @@ export function createChannelPolls({ channels, tools, check, http, now = Date.no
     return { pages: [value], state: kept.value };
   };
 
-  return createPoller(channels, createPollRunner({ ...http, calls: { app, script } }), { now, allowed: (id) => check(id) === undefined, ...(stored ? { stored } : {}), ...(failed ? { failed } : {}), ...(skipped ? { skipped } : {}) });
+  return createPoller(channels, createPollRunner({ ...http, calls: { app, mcp: server, script } }), {
+    now, apart(id) { const channel = channels.get(id), tool = channel && mcpToolOf(channel); return Boolean(tool && mcp.starts(tool.bot, tool.server)); },
+    allowed: (id) => check(id) === undefined, ...(stored ? { stored } : {}), ...(failed ? { failed } : {}), ...(skipped ? { skipped } : {}),
+  });
 }

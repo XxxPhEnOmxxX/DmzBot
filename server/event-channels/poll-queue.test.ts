@@ -9,7 +9,7 @@ import { createPoller } from "./poll.ts";
 import { openEventChannels } from "./store.ts";
 
 const STEP = 30_000, EVERY = 300_000;
-const SCRIPT = { kind: "script", code: "return [];" }, HTTP = { kind: "http", url: "https://api.example.com/orders" };
+const SCRIPT = { kind: "script", code: "return [];" }, HTTP = { kind: "http", url: "https://api.example.com/orders" }, MCP = { kind: "mcp", server: "orders", tool: "list_orders" };
 
 /** Channels that ask every 5 minutes, on a clock that moves 30 s at a time: what one script takes. */
 function server(scripts: number, https: number) {
@@ -37,7 +37,7 @@ function server(scripts: number, https: number) {
   const poller = createPoller(store, runner, { now: () => clock.now, skipped: (id, rounds) => { skipped.push({ id, rounds }); } });
   const settle = async () => { for (let at = 0; at < 60; at++) await new Promise((free) => { setImmediate(free); }); };
   return {
-    store, clock, slow, quick, asked, skipped, box,
+    store, clock, slow, quick, asked, skipped, box, add, settle, starts: new Set<string>(),
     async step(ms = STEP) {
       clock.now += ms;
       for (const done of box.running.splice(0)) done();
@@ -65,6 +65,20 @@ describe("more scripts than there is time for", () => {
       expect(last.has(id)).toBe(false);
     }
   }, 60_000);
+
+  it("takes in turns, apart from the scripts, the servers it has to start, and asks the others with the addresses", async () => {
+    const one = server(1, 0), starts = [one.add(MCP), one.add(MCP)], remote = one.add(MCP), running: string[] = [], ended: (() => void)[] = [];
+    for (const id of starts) one.starts.add(id);
+    const poller = createPoller(one.store, { run: async (_call, { channel }) => { running.push(channel); await new Promise<void>((done) => { ended.push(done); }); return { pages: [{ data: [] }] }; } }, { now: () => one.clock.now, apart: (id) => one.starts.has(id) });
+    for (const line of poller.lines) void line();
+    await one.settle();
+    expect(new Set(running)).toEqual(new Set([one.slow[0], remote, running.find((id) => starts.includes(id))]));
+    for (const done of ended.splice(0)) done();
+    await one.settle();
+    expect(running).toHaveLength(4);
+    for (const done of ended) done();
+    await one.settle();
+  });
 
   it("counts no round skipped while the channel was paused or the server was off", async () => {
     const one = server(1, 0), id = one.slow[0]!;

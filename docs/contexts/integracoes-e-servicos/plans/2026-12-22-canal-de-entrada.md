@@ -246,6 +246,8 @@ Dividida pelo orquestrador em 2026-12-23. A primeira parte é a [2026-12-23-21](
 - **Primeiro, a prova:** chamar uma ferramenta de um servidor MCP falso, por comando e por endereço, fora de um turno, com a credencial, o escopo de ferramentas do bot e o registro que um turno teria. A prova vai ao orquestrador antes de qualquer código de produto.
 - **Se falhar:** parar e levar as alternativas ao usuário. `mcp` continua recusado ao ligar, com o motivo.
 - **Se passar:** `poll-run.ts` ganha `mcp`, pela porta que a prova indicar, em módulo de Provedores e ferramentas (`server/mcp-*`).
+**Entregue na [2026-12-23-45](../../../changes/registro/2026-12-23-45.md).** A prova passou. A chamada ficou em `server/host/event-channel-mcp.ts`, e não em `poll-run.ts`, porque conhece o bot e as permissões dele; a porta é `openServerAlone`, em `server/chat-apps-mcp.ts`.
+
 - **Testes vermelhos:** ferramenta fora do escopo do bot é recusada; conexão pessoal nunca é usada; perda de permissão do autor vale na rodada seguinte; o processo do servidor MCP termina com a rodada.
 
 ### F12 — Quadro por nós

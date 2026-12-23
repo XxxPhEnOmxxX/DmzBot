@@ -7,6 +7,8 @@ import { type CursorAs, sentCursor } from "./poll-since.ts";
 import type { Applied, EventChannels } from "./store.ts";
 
 export const POLLS_AT_ONCE = 4;
+/** No kind of call is named like this. */
+const APART = "(apart)";
 
 export interface Poller {
   /** Runs what is due, one round at a time for each channel. */
@@ -24,6 +26,8 @@ export interface PollerOptions {
   skipped?(channel: string, rounds: number): void;
   /** Whether the channel may ask now, read right before each round. One that may not is a failed round: nothing is asked. */
   allowed?(channel: string): boolean;
+  /** Whether its call starts a program on this server, whatever its kind: those run one at a time, in a line of their own. */
+  apart?(channel: string): boolean;
   /** After each part of a round that made events is stored, as for a request (intake.ts). */
   stored?(channel: string, applied: Applied): void;
   /** `tell`: its owner should know now, since it keeps failing or was just paused for it. `cancelled`: runs that must not start. */
@@ -34,7 +38,7 @@ export interface PollerOptions {
 const report = (id: string, what: string, error: unknown) =>
   console.error(`event channels: ${id} ${what} (${error instanceof Error ? error.name : "error"}${(error as { code?: unknown } | null)?.code ? ` ${String((error as { code: unknown }).code)}` : ""})`);
 
-export function createPoller(store: EventChannels, runner: PollRunner, { now = Date.now, allowed, stored, failed, skipped }: PollerOptions = {}): Poller {
+export function createPoller(store: EventChannels, runner: PollRunner, { now = Date.now, allowed, apart, stored, failed, skipped }: PollerOptions = {}): Poller {
   let turn = Promise.resolve();
   /** Whatever else the server has to do goes first. Taken in turns, so rounds of several channels do not add up. */
   const others = () => (turn = turn.then(() => new Promise((free) => { setImmediate(free); })));
@@ -79,6 +83,7 @@ export function createPoller(store: EventChannels, runner: PollRunner, { now = D
   }
 
   const lineOf = (id: string): string | null => {
+    if (apart?.(id)) return APART;
     const call = store.get(id)?.flow.nodes.find(({ poll }) => poll !== undefined)?.poll as { call: PollCall } | undefined;
     return call && findEntry(channelLists, "calls", call.call.kind)?.atOnce !== undefined ? call.call.kind : null;
   };
@@ -94,7 +99,7 @@ export function createPoller(store: EventChannels, runner: PollRunner, { now = D
     }));
   }
 
-  const lines = [{ name: null, atOnce: POLLS_AT_ONCE }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
+  const lines = [{ name: null, atOnce: POLLS_AT_ONCE }, { name: APART, atOnce: 1 }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
     let running: Promise<void> | null = null;
     return () => (running ??= all(name, atOnce).finally(() => { running = null; }));
   });

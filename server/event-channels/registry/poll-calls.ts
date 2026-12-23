@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { scanScript } from "../../routine-script.ts";
-import { appToolProblem, scriptProblem } from "../read-only.ts";
+import { appToolProblem, mcpToolProblem, scriptProblem } from "../read-only.ts";
 import type { CallEntry } from "./contract.ts";
 import { args, headerName, oneOf, publicUrl, slotName } from "./schema.ts";
 
@@ -17,7 +17,9 @@ export const pollCalls: readonly CallEntry[] = [
     name: "mcp", since: "0.2.0", options: () => ({ server: name, tool: name, args: args.optional() }),
     form: [{ name: "server", control: "text" }, { name: "tool", control: "text" }, { name: "args", control: "json", optional: true }],
     approval: { server: "connect", tool: "connect", args: "connect" },
-    guide: { line: "A tool of one of the bot's MCP servers.", detail: "Names the `server` and its `tool`. \"@cursor\" in `args` is the last value read." },
+    guide: { line: "A tool of one of the bot's MCP servers.", detail: "Names the `server` and its `tool`, one whose name says it only reads. \"@cursor\" in `args` is the last value read." },
+    fits: ({ tool }) => { const message = mcpToolProblem(tool as string); return message ? { option: "tool", message } : null; },
+    card: ({ server, tool }) => ({ server: server as string, tool: tool as string }),
     examples: { valid: { server: "orders", tool: "list_orders", args: { since: "@cursor" } }, invalid: { server: "orders" } },
   },
   {

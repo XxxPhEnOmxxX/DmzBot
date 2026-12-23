@@ -50,6 +50,7 @@ describe("the card of a channel", () => {
       return channelCard({ asks: { turnOn: "on" }, lines: [] }, { flow, slots: { planner: { bots: ["a"] }, reader: { bots: ["reader-bot"] } }, log: true }, names).says;
     };
     expect(says({ kind: "app", app: "orders", tool: "ORDERS_LIST" })).toContainEqual({ key: "eventChannel.card.calls.app", values: { who: "reader-bot", app: "orders", tool: "ORDERS_LIST" } });
+    expect(says({ kind: "mcp", server: "orders", tool: "list_orders" })).toContainEqual({ key: "eventChannel.card.calls.mcp", values: { who: "reader-bot", server: "orders", tool: "list_orders" } });
     expect(says({ kind: "http", url: "https://api.example.com/orders?limit=5" })).toContainEqual({ key: "eventChannel.card.calls.http", values: { address: "https://api.example.com" } });
     expect(says({ kind: "script", code: "await tools.shell('date'); return fetch('https://example.com');" })).toContainEqual({ key: "eventChannel.card.calls.script", values: { who: "reader-bot", uses: "fetch, shell" } });
   });

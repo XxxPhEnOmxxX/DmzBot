@@ -71,6 +71,12 @@ async function textOf(response: Response, room: { left: number }): Promise<strin
   return text + decoder.decode();
 }
 
+/** What kind of failure a round ended with, from whatever it threw. */
+export function failureOf(error: unknown, signal: AbortSignal): PollFailed {
+  if (error instanceof PollFailed) return error;
+  return new PollFailed(signal.aborted ? "timeout" : ((error as Error).cause as { code?: string } | undefined)?.code === FIXED_BLOCK_CODE ? "blocked-address" : "unreachable");
+}
+
 export function createPollRunner({ calls: others = {}, fetch = safeFetch, plainSecretTo = () => false, timeoutMs = POLL_TIMEOUT_MS, now = Date.now }: PollRunnerOptions = {}): PollRunner {
   async function http(call: PollCall, { items, cursor, secret }: PollGiven, signal: AbortSignal): Promise<PollAnswer> {
     const first = new URL(call.url as string), post = call.method === "POST", room = { left: MAX_POLL_BYTES };
@@ -113,8 +119,7 @@ export function createPollRunner({ calls: others = {}, fetch = safeFetch, plainS
       try {
         return await Promise.race([made(call, given, late.signal), over]);
       } catch (error) {
-        if (error instanceof PollFailed) throw error;
-        throw new PollFailed(late.signal.aborted ? "timeout" : ((error as Error).cause as { code?: string } | undefined)?.code === FIXED_BLOCK_CODE ? "blocked-address" : "unreachable");
+        throw failureOf(error, late.signal);
       } finally { clearTimeout(timer); }
     },
   };
