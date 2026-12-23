@@ -558,10 +558,10 @@ describe("asking the system once, to see what it answers", () => {
     expect(one.lent.seen.asked).toEqual([]);
   });
 
-  it("refuses an app's tool that nobody approved, and says so", async () => {
+  it("asks for a channel that was never turned on, which stays off", async () => {
     const one = await asked(), { id } = one.channels.create({ flow: poll(), slots, log: true, by: keyOf(maker) });
-    expect((await one.as(maker)("POST", `/${id}/query`, { revision: 1, edits: [] })).body).toEqual({ problems: [], queried: { is: "refused", why: "not-approved" } });
-    expect(one.lent.seen.asked).toEqual([]);
+    expect((await one.as(maker)("POST", `/${id}/query`, { revision: 1, edits: [] })).body).toMatchObject({ problems: [], queried: { is: "read" } });
+    expect(one.channels.get(id)!.state).toBe("draft");
   });
 
   it("refuses a tool that does more than read before it is called", async () => {

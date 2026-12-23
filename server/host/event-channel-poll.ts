@@ -6,11 +6,11 @@ import type { AutomationPause } from "../../shared/routines.ts";
 import { CURSOR, filled, MAX_POLL_BYTES, POLL_TIMEOUT_MS, type PollCaller, type PollGiven, createPollRunner, type PollRunnerOptions } from "../event-channels/poll-run.ts";
 import { PollFailed } from "../event-channels/poll-failed.ts";
 import { createPoller, type PollerOptions } from "../event-channels/poll.ts";
-import { appToolProblem, mcpToolProblem } from "../event-channels/read-only.ts";
-import { mcpToolOf, pollBotOf, type PollContent } from "../event-channels/poll-call.ts";
 import { createPollQueries } from "../event-channels/poll-queries.ts";
 import { type TriedContent, tryPoll } from "../event-channels/poll-try.ts";
 import type { Channel } from "../event-channels/channels.ts";
+import { appToolProblem, mcpToolProblem } from "../event-channels/read-only.ts";
+import { mcpToolOf, pollBotOf, type PollContent } from "../event-channels/poll-call.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import { jsonWithin, scanScript, SCRIPT_STATE_BYTES, type ScriptTools } from "../routine-script.ts";
 import { runProgram } from "../routine-script-runner.ts";
@@ -31,6 +31,11 @@ export interface ChannelPollDeps extends Pick<PollerOptions, "stored" | "failed"
 
 /** What a poll reaches on this server: what a routine's script of that bot would, with room for a whole list. */
 export const channelPollTools = (host: RoutineScriptHost): ChannelPollDeps["tools"] => createRoutineScriptTools({ ...routineScriptTools(host), appBytes: MAX_POLL_BYTES });
+
+/** Headers by which some servers take a GET for another method. */
+const OTHER_METHOD = new Set(["x-http-method-override", "x-http-method", "x-method-override"]);
+const onlyLooks = ({ method, headers, body }: Parameters<ScriptTools["fetch"]>[0]): boolean =>
+  ["GET", "HEAD"].includes(method.toUpperCase()) && body === undefined && !Object.keys(headers).some((name) => OTHER_METHOD.has(name.trim().toLowerCase()));
 
 const reads = (value: unknown): { ok: true; value: unknown } => ({ ok: true, value });
 
@@ -60,7 +65,7 @@ export function createChannelPolls({ channels, tools, mcp, check, http, now = Da
     return {
       refused: () => refused,
       tools: {
-        ...own, shell: refuse, browser: refuse, fetch: (input) => (["GET", "HEAD"].includes(input.method.toUpperCase()) && input.body === undefined ? own.fetch(input) : refuse()),
+        ...own, shell: refuse, browser: refuse, fetch: (input) => (onlyLooks(input) ? own.fetch(input) : refuse()),
         app: (input) => (appToolProblem(input.tool, input.app) ? refuse() : own.app(input)),
       },
     };
@@ -97,7 +102,8 @@ export function createChannelPolls({ channels, tools, mcp, check, http, now = Da
     return { pages: [value], state: kept.value };
   };
 
-  const runner = createPollRunner({ ...http, calls: { app, mcp: server, script } }), alone = createPollQueries({ now });
+  const runner = createPollRunner({ ...http, calls: { app, mcp: server, script } });
+  const alone = createPollQueries({ now });
   const poller = createPoller(channels, runner, {
     now, apart(content) { const tool = mcpToolOf(content); return tool !== null && mcp.starts(tool.bot, tool.server); },
     allowed: (id) => check(id) === undefined, ...(stored ? { stored } : {}), ...(failed ? { failed } : {}), ...(skipped ? { skipped } : {}),

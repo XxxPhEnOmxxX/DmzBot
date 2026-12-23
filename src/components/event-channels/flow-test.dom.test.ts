@@ -163,6 +163,7 @@ describe("asking the system", () => {
     expect(find("[data-query-seen]").textContent).toContain("1 field name looks like someone's data");
     expect(container.textContent).toContain("3 more items came.");
     expect(container.querySelectorAll("[data-test-outcome]")).toHaveLength(2);
+    expect(find("form").closest("details")!.open, "pasting stands aside").toBe(false);
     expect(onTested.mock.lastCall![0]!.steps.map(({ node }) => node)).toEqual(["in", "order", "call"]);
   });
 
@@ -174,11 +175,23 @@ describe("asking the system", () => {
     expect(find("[data-query-seen=answer] details").hasAttribute("open")).toBe(true);
   });
 
-  it.each([["refused", "only-reads", "Only watch"], ["refused", "not-approved", "hasn't been approved yet"], ["wait", "busy", "already running"], ["wait", "too-soon", "10 seconds"]] as const)("tells %s: %s", async (is, why, words) => {
+  it.each([["refused", "only-reads", "Only watch"], ["wait", "busy", "already running"], ["wait", "too-soon", "10 seconds"]] as const)("tells %s: %s", async (is, why, words) => {
     await use("poll-orders"); answers({ is, why } as never); await show();
     await click(/^Ask now$/);
     expect(find("[role=alert]").textContent).toContain(words);
     expect(container.querySelector("[data-test-result]")).toBeNull();
+  });
+
+  it("keeps what came on screen when it is asked again too soon", async () => {
+    await use("poll-orders"); readAll(); await show();
+    await click(/^Ask now$/);
+    answers({ is: "wait", why: "too-soon" }); await show();
+    await click(/^Ask now$/);
+    expect(find("[role=alert]").textContent).toContain("10 seconds");
+    expect(container.querySelector("[data-query-seen]")).not.toBeNull();
+    readAll(); await show();
+    await click(/^Ask now$/);
+    expect(container.querySelector("[role=alert]")).toBeNull();
   });
 
   it("asks once at a time, and what came goes when the flow changes", async () => {

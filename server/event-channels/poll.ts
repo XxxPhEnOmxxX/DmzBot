@@ -17,7 +17,7 @@ export interface Poller {
   /** The same, a line at a time: one for each kind of call that has its own, so a slow one keeps no other waiting. Each
    * takes a clock of its own (due-timer.ts), and does nothing when what is due is for another. */
   readonly lines: readonly (() => Promise<void>)[];
-  /** Does `work`, which asks what this flow says, in its call's own line: null, and not done, while a round or another work
+  /** Does `work`, which asks what this content says, in its call's own line: null, and not done, while a round or another work
    * has it. A round due meanwhile waits. */
   beside<T>(content: PollContent, work: () => Promise<T>): Promise<T> | null;
   /** When the next round is due, or null. */

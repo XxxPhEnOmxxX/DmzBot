@@ -6,6 +6,6 @@ Branch: `dev/2026-12-23-47-canal-consulta`, para a branch de integração do can
 
 ## Estado
 
-O código já está na branch de integração do canal. Até a trava existir, a consulta recusa app, script e MCP de um rascunho (`not-approved`).
+Servidor, tela e junção com a 2026-12-23-45 prontos. A recusa provisória de app, script e MCP num rascunho, que durou até essa junção, saiu. O teste que bloqueava o PR do canal, “stops a draft's script as it runs”, está em `server/host/event-channel-poll.test.ts` e falha sem a trava de só leitura.
 
-Servidor e tela escritos. Falta a parte da 2026-12-23-45: as chamadas de app, script e MCP receberem o conteúdo do rascunho e a trava de só leitura. Sem ela, o PR do canal não abre. O teste “stops a draft's script as it runs” está como `todo` em `poll-try.test.ts`.
+O CI completo roda uma vez, no PR da branch de integração do canal.
