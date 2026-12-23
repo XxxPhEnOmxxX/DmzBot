@@ -14,7 +14,7 @@ export function createIntake(store: EventChannels, { stored }: IntakeOptions = {
       if (!channel) throw Object.assign(new Error("There is no such channel."), { status: 404 });
       if (channel.state === "draft") { store.collect(id, delivery); return { results: [], cancelled: [] }; }
       const applied = store.apply(id, (known) => decide(channel.flow, delivery, known));
-      try { stored?.(id, applied); } catch (error) { console.error(`event channels: ${id} stored an event, and what follows it failed`, error); }
+      try { stored?.(id, applied); } catch (error) { console.error(`event channels: ${id} stored an event, and what follows it failed (${error instanceof Error ? error.name : "error"})`); }
       return applied;
     },
     unreadable(id) {

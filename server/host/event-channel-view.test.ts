@@ -1,0 +1,64 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { SlotFilling } from "../../shared/event-channel-edits.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { openEventChannels } from "../event-channels/store.ts";
+import { testSession } from "../testing/session.ts";
+import { editorOf } from "./automation-authority.ts";
+import { createChannelViews } from "./event-channel-view.ts";
+
+const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+const cleanup: (() => unknown)[] = [];
+afterEach(() => { for (const undo of cleanup.splice(0).toReversed()) undo(); });
+
+function world(slots: Record<string, SlotFilling>, levels: Record<string, "view" | "chat" | "edit">) {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-channel-view-")), channels = openEventChannels(dir);
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }), () => channels.close());
+  const channel = channels.create({ flow, slots, log: true, by: "p_someone" });
+  const views = createChannelViews({
+    channels, refused: () => null, visible: () => ({ bot: (id) => id in levels, level: (id) => levels[id] ?? "none" }),
+    bot: (id) => (["a", "b", "theirs"].includes(id) ? {} : null), team: (key) => (key === "sales" ? { name: "Sales" } : null),
+  });
+  const of = (...permissions: Permission[]) => { const auth = testSession({ email: "me@acme.test", permissions }); return [views.sees(auth, channel), views.mayChange(auth, channel)]; };
+  return { channel, channels, views, of };
+}
+
+describe("a channel's readers and editors", () => {
+  it("are kept out by a bot they do not see, a manager too", () => {
+    const { of } = world({ x: { bots: ["a"] }, y: { bots: ["theirs"] } }, { a: "edit" });
+    expect([of("webhooks.create"), of("webhooks.create", "bots.manage")]).toEqual([[false, false], [false, false]]);
+  });
+
+  it("change it only with the permission and every bot of its own to edit", () => {
+    const slots = { x: { bots: ["a"] }, y: { bots: ["b"] } };
+    expect(world(slots, { a: "edit", b: "chat" }).of("webhooks.create")).toEqual([true, false]);
+    expect(world(slots, { a: "edit", b: "edit" }).of()).toEqual([true, false]);
+    expect(world(slots, { a: "edit", b: "edit" }).of("webhooks.create")).toEqual([true, true]);
+  });
+
+  it("are managers alone for a department, an empty channel, or one whose bots are gone", () => {
+    for (const slots of [{ x: { team: "sales" } }, {}, { x: { bots: ["gone"] } }] as Record<string, SlotFilling>[]) {
+      const { of } = world(slots, { a: "edit" });
+      expect([of("webhooks.create")[0], of("webhooks.create", "bots.manage")]).toEqual([false, [true, true]]);
+    }
+  });
+
+  it("put in it only bots they edit, whatever is sent as an edit", () => {
+    const { views } = world({}, { a: "edit", b: "chat" }), me = testSession({ permissions: ["webhooks.create"] }), boss = testSession({ permissions: ["webhooks.create", "bots.manage"] });
+    const put = (auth: typeof me, to: unknown) => views.mayPut(auth, [{ slot: "x", to }]);
+    expect([put(me, { bots: ["a"] }), put(me, null), put(me, { bots: ["a", "b"] }), put(me, { bots: ["gone"] }), put(me, { team: "sales" }), put(boss, { team: "sales" })]).toEqual([true, true, false, false, false, true]);
+    for (const odd of [undefined, null, "x", {}, [null], [7], [{ slot: "x" }], [{ slot: "x", to: { bots: "a" } }]]) expect(views.mayPut(me, odd)).toBe(true);
+  });
+});
+
+it("names a department and tells how often a channel asks", () => {
+  const { channel, views } = world({ x: { team: "sales" }, y: { bots: ["a"] } }, { a: "edit" }), auth = testSession({ permissions: ["bots.manage"] });
+  const polled = structuredClone(channel);
+  Object.assign(polled.flow.nodes.find(({ type }) => type === "source")!, { mode: "poll", poll: { everyMinutes: 5 } });
+  expect(views.view(auth, polled)).toMatchObject({ source: { mode: "poll", everyMinutes: 5 }, slots: [{ slot: "x", team: "sales", name: "Sales" }, { slot: "y", bots: ["a"] }], sample: null, missed: null, requests: [], refused: null });
+  expect(editorOf(auth)).toBeTruthy();
+});

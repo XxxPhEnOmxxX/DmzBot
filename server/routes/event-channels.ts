@@ -1,0 +1,209 @@
+// The entry channels as a person sets them up. Security invariants: a channel the person does not see is answered as one
+// that is not there, before anything of the request is read; a page sends edits, never a flow; what fails is logged by
+// name alone, since a message could carry a secret or an event.
+import { z } from "zod";
+
+import type { ApprovalLine } from "../../shared/event-channel.ts";
+import type { ChannelAddress, ChannelConflict, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelLack, ChannelList, ChannelTarget } from "../../shared/event-channel-view.ts";
+import { type CardNames, channelCard } from "../event-channels/card.ts";
+import { channelCatalog } from "../event-channels/catalog.ts";
+import type { Channel } from "../event-channels/channels.ts";
+import { checkDraft, testDraft } from "../event-channels/draft.ts";
+import { DEFAULT_SECRET_HEADER } from "../event-channels/registry/auth.ts";
+import { needsCard } from "../event-channels/requests.ts";
+import type { RequestedChange } from "../event-channels/request-rows.ts";
+import type { EventChannels } from "../event-channels/store.ts";
+import { editorOf } from "../host/automation-authority.ts";
+import type { ChannelViews } from "../host/event-channel-view.ts";
+import { webhookCredential } from "../webhook-ingress.ts";
+import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
+
+export interface EventChannelRouteDeps {
+  channels: EventChannels;
+  ready(channel: string, author: string, to: "on" | "watching"): ChannelLack[];
+  ingress(): { available: boolean; baseUrl: string };
+  names: CardNames;
+  views: ChannelViews;
+}
+
+const BASE = "/api/event-channels";
+const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|state|secret|address|samples|trail))?$/;
+const TRAIL_PAGE = 50;
+const MAX_TESTED = 20;
+const GONE = { error: "There is no such channel." };
+const FORBIDDEN = { error: "You can't change this channel, or put one of those bots in it." };
+
+const edits = z.array(z.unknown()), revision = z.number().int(), confirmed = z.boolean().optional();
+const requests = z.array(z.strictObject({ body: z.string(), headers: z.record(z.string(), z.string()).optional() })).min(1).max(MAX_TESTED);
+const shapes = {
+  create: z.strictObject({ edits }),
+  checkNew: z.strictObject({ edits }),
+  testNew: z.strictObject({ edits, requests }),
+  save: z.strictObject({ revision, edits, confirmed }),
+  check: z.strictObject({ revision, edits }),
+  test: z.strictObject({ revision, edits, requests }),
+  state: z.strictObject({ revision, to: z.enum(["on", "watching", "paused"]), confirmed }),
+  secret: z.strictObject({ revision, confirmed }),
+  remove: z.strictObject({ revision, what: z.enum(["channel", "history"]), confirmed }),
+};
+
+/** An answer that ends the request here. */
+class Answer extends Error {
+  readonly status: number;
+  readonly body: unknown;
+  constructor(status: number, body: unknown) { super("answered"); this.status = status; this.body = body; }
+}
+const conflict = (body: ChannelConflict) => new Answer(409, body);
+
+function read<T>(shape: z.ZodType<T>, sent: unknown): T {
+  const parsed = shape.safeParse(sent);
+  if (parsed.success) return parsed.data;
+  throw new Answer(400, { error: "This request is not in the shape this server takes." });
+}
+
+export function createEventChannelRoutes({ channels, ready, ingress, names, views }: EventChannelRouteDeps): RouteHandler {
+  function address(channel: Channel): ChannelAddress {
+    const secret = channels.secret(channel.id, "secret");
+    if (secret === null) throw new Answer(404, { error: "This channel has no address yet." });
+    const auth = channel.flow.nodes.find(({ type }) => type === "source")?.auth as { kind?: string; header?: string } | undefined;
+    const { endpointUrl, url } = webhookCredential(ingress().baseUrl, channel.id, secret);
+    return auth?.kind === "path-secret" ? { url, secret } : { url: endpointUrl, header: auth?.header ?? DEFAULT_SECRET_HEADER, secret };
+  }
+
+  const card = (channel: Channel, asks: RequestedChange, lines: ApprovalLine[]) => channelCard({ asks, lines }, channel, names);
+  /** Whoever says yes says it to this revision. */
+  function approved(channel: Channel, asks: RequestedChange, yes: boolean | undefined): void {
+    const lines = needsCard(channel, asks);
+    if (lines.length && yes !== true) throw conflict({ confirm: card(channel, asks, lines) });
+  }
+
+  function turn(channel: Channel, to: ChannelTarget, person: string, yes: boolean | undefined): void {
+    if (channel.state === to) return;
+    // Nothing is queued while no bot is woken, so there is no run to cancel.
+    if (to === "paused") {
+      if (channel.state === "draft") throw new Answer(400, { error: "This channel was never turned on." });
+      channels.setState(channel.id, "paused");
+      return;
+    }
+    const lacks = ready(channel.id, person, to);
+    if (lacks.length) throw conflict({ lacks });
+    approved(channel, { turnOn: to === "on" ? "on" : "watch" }, yes);
+    channels.setState(channel.id, to, undefined, to === "on" ? person : undefined);
+  }
+
+  async function answer({ req, res, url, path, method, auth, json, readBody }: RouteContext): Promise<typeof PASS | void> {
+    const person = editorOf(auth)?.person ?? "";
+    /** The body once whoever asks may ask, and may put in it the bots it names. */
+    const sentBy = async (): Promise<Record<string, unknown>> => {
+      const body = await readBody(req) as Record<string, unknown> | null;
+      if (!views.mayPut(auth, body?.edits)) throw new Answer(403, FORBIDDEN);
+      return body ?? {};
+    };
+    const detail = (channel: Channel): { channel: ChannelDetail["channel"] } => ({ channel: views.view(auth, channel) });
+
+    if (path === BASE && method === "GET") {
+      const list: ChannelList = { channels: channels.list().filter((channel) => views.sees(auth, channel)).map((channel) => views.view(auth, channel)), ingress: { available: ingress().available } };
+      return json(res, 200, list);
+    }
+    if (path === `${BASE}/catalog` && method === "GET") return json(res, 200, channelCatalog());
+    if (path === BASE && method === "POST") {
+      const { problems, after } = checkDraft(null, read(shapes.create, await sentBy()).edits);
+      if (!after) throw new Answer(400, { problems });
+      return json(res, 201, detail(channels.create({ ...after, by: person })));
+    }
+    if (path === `${BASE}/check` && method === "POST") {
+      const checked: ChannelDraftCheck = { problems: checkDraft(null, read(shapes.checkNew, await sentBy()).edits).problems, confirm: null };
+      return json(res, 200, checked);
+    }
+    if (path === `${BASE}/test` && method === "POST") {
+      const sent = read(shapes.testNew, await sentBy()), tested: ChannelDraftTest = testDraft(null, sent.edits, sent.requests, { now: Date.now() });
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, tested);
+    }
+
+    const [, id, part] = ONE.exec(path) ?? [];
+    if (!id) return PASS;
+    const channel = channels.get(id);
+    if (!channel || !views.sees(auth, channel)) throw new Answer(404, GONE);
+
+    if (method === "GET" && !part) {
+      const { flow, slots, log } = channel, whole: ChannelDetail = { ...detail(channel), flow, slots, log };
+      return json(res, 200, whole);
+    }
+    if (method === "GET" && part === "trail") {
+      if (!views.readsLog(auth, channel)) throw new Answer(403, { error: "You don't see every bot of this channel, so you can't read what came of its events." });
+      const before = url.searchParams.get("before");
+      if (before !== null && !/^\d{1,15}$/.test(before)) throw new Answer(400, { error: "`before` is the id of a line." });
+      return json(res, 200, channels.trailPage(id, before === null ? null : Number(before), TRAIL_PAGE));
+    }
+
+    if (!views.mayChange(auth, channel)) throw new Answer(403, FORBIDDEN);
+    /** What was sent, about the channel as it is now. */
+    const about = <T>(shape: z.ZodType<T>, sent: Record<string, unknown>): T => {
+      if (typeof sent.revision === "number" && sent.revision !== channel.revision) throw conflict({ revision: channel.revision });
+      return read(shape, sent);
+    };
+    const now = () => json(res, 200, detail(channels.get(id)!));
+
+    if (method === "GET" && part === "address") {
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, address(channel));
+    }
+    if (method === "PUT" && !part) {
+      const sent = about(shapes.save, await sentBy()), { problems, lines, after } = checkDraft(channel, sent.edits);
+      if (!after) throw new Answer(400, { problems });
+      if (lines.length && sent.confirmed !== true) throw conflict({ confirm: card(channel, { change: after }, lines) });
+      channels.revise(id, channel.revision, { ...after, by: person });
+      return now();
+    }
+    if (method === "POST" && part === "check") {
+      const { problems, lines, after } = checkDraft(channel, about(shapes.check, await sentBy()).edits);
+      const checked: ChannelDraftCheck = { problems, confirm: after && lines.length ? card(channel, { change: after }, lines) : null };
+      return json(res, 200, checked);
+    }
+    if (method === "POST" && part === "test") {
+      const sent = about(shapes.test, await sentBy()), tested: ChannelDraftTest = testDraft(channel, sent.edits, sent.requests, { now: Date.now() });
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, tested);
+    }
+    if (method === "POST" && part === "state") {
+      const sent = about(shapes.state, await sentBy());
+      turn(channel, sent.to, person, sent.confirmed);
+      return now();
+    }
+    if (method === "POST" && part === "secret") {
+      approved(channel, { turnOn: "collect" }, about(shapes.secret, await sentBy()).confirmed);
+      channels.newSecret(id, "secret");
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, address(channel));
+    }
+    if (method === "DELETE" && part === "samples") {
+      channels.forgetSamples(id);
+      return now();
+    }
+    if (method === "DELETE" && !part) {
+      const asked = Object.fromEntries(url.searchParams) as Record<string, unknown>;
+      if (/^\d{1,15}$/.test(String(asked.revision))) asked.revision = Number(asked.revision);
+      if (asked.confirmed === "true") asked.confirmed = true;
+      const { what, confirmed: yes } = about(shapes.remove, asked);
+      approved(channel, { delete: what }, yes);
+      channels.delete(id, what);
+      return json(res, 200, { ok: true });
+    }
+    return PASS;
+  }
+
+  return async (context) => {
+    if (context.path !== BASE && !context.path.startsWith(`${BASE}/`)) return PASS;
+    const { res, json, method, path } = context;
+    try { return await answer(context); } catch (error) {
+      if (error instanceof Answer) return json(res, error.status, error.body);
+      const id = ONE.exec(path)?.[1], { status } = error as { status?: unknown };
+      // Another change came in between, or what was sent could not be read.
+      if (status === 409 && id) { const now = channels.get(id); return now ? json(res, 409, { revision: now.revision }) : json(res, 404, GONE); }
+      if (status === 400 || status === 413) return json(res, status, { error: status === 413 ? "This request is too large." : "This request could not be read." });
+      console.error(`event channels: ${method} for ${id ?? "a new channel"} failed (${error instanceof Error ? error.name : "error"})`);
+      return json(res, 500, { error: "The channel could not be read or saved. Try again." });
+    }
+  };
+}

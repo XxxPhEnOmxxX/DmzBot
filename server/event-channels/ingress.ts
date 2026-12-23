@@ -85,7 +85,8 @@ export function createChannelIngress(store: EventChannels, intake: Intake, { now
       return true;
     } catch (error) {
       if (statusOf(error) === 409) return answer(409, "This channel is not on");
-      console.error(`event channels: a request to ${id} failed`, error);
+      // The error's name alone: its message could carry the event.
+      console.error(`event channels: a request to ${id} failed (${error instanceof Error ? error.name : "error"})`);
       return answer(500, "Webhook receiver failed");
     }
   };
