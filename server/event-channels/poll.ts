@@ -1,5 +1,7 @@
-import { readPoll } from "./poll-diff.ts";
-import { type PollCall, PollFailed, type PollFailure, type PollRunner } from "./poll-run.ts";
+import { pollReading } from "./poll-diff.ts";
+import { PollFailed, type PollFailure } from "./poll-failed.ts";
+import type { PollCall, PollRunner } from "./poll-run.ts";
+import { type CursorAs, sentCursor } from "./poll-since.ts";
 import type { Applied, EventChannels } from "./store.ts";
 
 export const POLLS_AT_ONCE = 4;
@@ -14,8 +16,8 @@ export interface Poller {
 export interface PollerOptions {
   /** After each part of a round that made events is stored, as for a request (intake.ts). */
   stored?(channel: string, applied: Applied): void;
-  /** `paused`: it failed too many times in a row, and its owner should know. `cancelled`: runs that must not start. */
-  failed?(channel: string, outcome: { why: PollFailure; paused: boolean; cancelled: string[] }): void;
+  /** `tell`: its owner should know now, since it keeps failing or was just paused for it. `cancelled`: runs that must not start. */
+  failed?(channel: string, outcome: { why: PollFailure; paused: boolean; tell: boolean; cancelled: string[] }): void;
 }
 
 /** Security: only what kind of error it was, since its message may quote what the system sent. */
@@ -30,19 +32,21 @@ export function createPoller(store: EventChannels, runner: PollRunner, { stored,
   async function round(id: string): Promise<void> {
     const channel = store.get(id);
     if (!channel || (channel.state !== "on" && channel.state !== "watching")) return;
-    const { call } = channel.flow.nodes.find(({ poll }) => poll !== undefined)!.poll as { call: PollCall };
+    const { call, items, cursorAs = "value" } = channel.flow.nodes.find(({ poll }) => poll !== undefined)!.poll as { call: PollCall; items: string; cursorAs?: CursorAs };
     try {
       const cursor = store.pollCursor(id);
-      const answer = await runner.run(call, { cursor, secret: (name, origin) => store.callSecret(id, name, origin) });
+      const pages = await runner.run(call, { items, cursor: sentCursor(cursor, cursorAs), secret: (name, origin) => store.callSecret(id, name, origin) });
+      const reading = pollReading(channel.flow, cursor);
+      for (const page of pages) { await others(); reading.add(page); }
       await others();
-      for (const applied of store.polled(id, channel.revision, readPoll(channel.flow, answer, cursor))) {
+      for (const applied of store.polled(id, channel.revision, reading.done())) {
         try { if (applied.results.length) stored?.(id, applied); } catch (error) { report(id, "stored a poll, and what follows it failed", error); }
         await others();
       }
     } catch (error) {
       const why = error instanceof PollFailed ? error.why : "internal";
       if (why === "internal") report(id, "could not finish a poll", error);
-      const outcome = store.pollFailed(id, channel.revision, why);
+      const outcome = store.pollFailed(id, channel.revision, why, error instanceof PollFailed ? error.askedMs : 0);
       failed?.(id, { why, ...outcome });
     }
   }

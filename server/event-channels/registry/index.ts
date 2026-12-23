@@ -20,6 +20,7 @@ import { isIn } from "./operators/in.ts";
 import { notEquals } from "./operators/not-equals.ts";
 import { notIn } from "./operators/not-in.ts";
 import { isNull } from "./operators/null.ts";
+import { pages } from "./pages.ts";
 import { pollCalls } from "./poll-calls.ts";
 import { read } from "./read.ts";
 import { poll } from "./sources/poll.ts";
@@ -31,5 +32,5 @@ export const channelLists: ChannelLists = {
   nodes: [source, split, subject, decide, state, wait, wake],
   operators: [equals, notEquals, isIn, notIn, filled, isNull, absent, changed, above, below],
   sources: [webhook, poll],
-  auth, verify, body, read, kinds, distribute, calls: pollCalls,
+  auth, verify, body, read, kinds, distribute, calls: pollCalls, pages,
 };

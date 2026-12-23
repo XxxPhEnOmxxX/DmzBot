@@ -29,7 +29,7 @@ export interface FlowDocument {
   links: FlowLink[];
 }
 
-export const CHANNEL_LISTS = ["nodes", "operators", "sources", "auth", "verify", "body", "read", "kinds", "distribute", "calls"] as const;
+export const CHANNEL_LISTS = ["nodes", "operators", "sources", "auth", "verify", "body", "read", "kinds", "distribute", "calls", "pages"] as const;
 export type ChannelListName = (typeof CHANNEL_LISTS)[number];
 
 export const FLOW_PROBLEMS = [
@@ -66,6 +66,17 @@ export interface ApprovalLine {
   name?: string;
 }
 
+/** What a node is handed: the whole body, one item of its list, an event some rule already read, an event with its
+ * subject, or several of them gathered by a wait. */
+export type FlowStage = "body" | "item" | "event" | "followed" | "gathered";
+
+/** A step's named ways out: always these, or one for each item of an option, named by what the item has at `name`. */
+export type FlowWays = readonly string[] | { each: string; name: string };
+
+/** The pictures a step may have, by their Lucide name. The page has a component for each. */
+export const FLOW_ICONS = ["antenna", "list-tree", "message-square", "signpost", "circle-dot", "hourglass", "bell"] as const;
+export type FlowIcon = (typeof FLOW_ICONS)[number];
+
 /** The controls a page has; "hours" is a number of hours or "never". An entry that needs another one needs page code too. */
 export const FORM_CONTROLS = [
   "text", "long-text", "number", "hours", "switch", "choice", "texts", "json",
@@ -99,12 +110,34 @@ export interface CatalogEntry {
   guide: { line: string; detail: string };
 }
 
+/** What a page needs to draw a step and to know what may come after it. The validator still has the last word. */
+export interface CatalogNode extends CatalogEntry {
+  icon: FlowIcon;
+  /** What a flow that starts here hands on; null for a step that needs one before it. */
+  start: FlowStage | null;
+  /** For each thing it takes, what it hands on; null where the flow ends. */
+  gives: Partial<Record<FlowStage, FlowStage | null>>;
+  ways?: FlowWays;
+  /** Only for ways out with a fixed name. */
+  wayLabels?: Record<string, string>;
+}
+
 export interface ChannelCatalog {
   format: typeof FLOW_FORMAT;
-  lists: Record<ChannelListName, CatalogEntry[]>;
+  lists: Record<Exclude<ChannelListName, "nodes">, CatalogEntry[]> & { nodes: CatalogNode[] };
 }
 
 export const entryLabelKey = (list: ChannelListName, name: string): string => `eventChannel.${list}.${name}`;
 export const entryHelpKey = (list: ChannelListName, name: string): string => `${entryLabelKey(list, name)}.help`;
 export const optionLabelKey = (list: ChannelListName, name: string, option: string): string => `${entryLabelKey(list, name)}.option.${option}`;
 export const choiceLabelKey = (list: ChannelListName, name: string, option: string, choice: string): string => `${optionLabelKey(list, name, option)}.${choice}`;
+/** A way out with a fixed name. One that comes from an option is worded by what is in it. */
+export const wayLabelKey = (name: string, way: string): string => `${entryLabelKey("nodes", name)}.way.${way}`;
+
+/** A step's ways out as they are now, also in a flow half written; null when it has a single one, without a name. */
+export function waysOut(ways: FlowWays | undefined, node: FlowNode): readonly string[] | null {
+  if (!ways) return null;
+  if (!("each" in ways)) return ways;
+  const items = node[ways.each];
+  return Array.isArray(items) ? items.flatMap((one: Record<string, unknown> | null) => (typeof one?.[ways.name] === "string" ? [one[ways.name] as string] : [])) : [];
+}

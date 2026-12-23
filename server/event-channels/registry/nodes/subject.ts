@@ -12,7 +12,7 @@ const hours = (value: unknown): number => (value === "never" ? Infinity : value 
 const ORDER_KINDS = ["date", "number"];
 
 export const subject: NodeEntry = {
-  name: "subject", since: "0.2.0",
+  name: "subject", since: "0.2.0", icon: "message-square",
   options: () => ({
     key: z.array(fieldName).min(1).max(5), order: fieldName.optional(), keep: z.array(fieldName).min(1).max(20).optional(),
     conversation: conversation.optional(), idleHours: z.union([z.number().int().min(1).max(8_760), z.literal("never")]).optional(),

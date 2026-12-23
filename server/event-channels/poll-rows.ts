@@ -9,16 +9,16 @@ const ASKING = "FROM polls JOIN channels ON channels.id = polls.channel WHERE ch
 /** When each channel asks its system, and what it compares the next answer with. Every write runs inside the store's transaction. */
 export function pollRows(db: DatabaseSync) {
   const rows = {
-    set: db.prepare("INSERT INTO polls (channel, every_ms) VALUES (?, ?) ON CONFLICT (channel) DO UPDATE SET every_ms = excluded.every_ms, wait_ms = 0, failures = 0"),
+    set: db.prepare("INSERT INTO polls (channel, every_ms) VALUES (?, ?) ON CONFLICT (channel) DO UPDATE SET every_ms = excluded.every_ms, wait_ms = 0, failures = 0, denied = 0"),
     drop: db.prepare("DELETE FROM polls WHERE channel = ?"),
     due: db.prepare(`SELECT channel ${ASKING} AND ${DUE} <= ? ORDER BY ${DUE}, channel`),
     next: db.prepare(`SELECT min(${DUE}) AS at ${ASKING}`),
-    last: db.prepare("SELECT failures, basis, cursor, summary, compared_at FROM polls WHERE channel = ?"),
-    same: db.prepare("UPDATE polls SET asked_at = ?1, read_at = ?1, wait_ms = 0, failures = 0 WHERE channel = ?2"),
+    last: db.prepare("SELECT failures, denied, basis, cursor, summary, compared_at FROM polls WHERE channel = ?"),
+    same: db.prepare("UPDATE polls SET asked_at = ?1, read_at = ?1, wait_ms = 0, failures = 0, denied = 0 WHERE channel = ?2"),
     begin: db.prepare("UPDATE polls SET summary = NULL, basis = CASE WHEN ? THEN NULL ELSE basis END WHERE channel = ?"),
-    read: db.prepare("UPDATE polls SET asked_at = ?1, read_at = ?1, compared_at = ?1, wait_ms = 0, failures = 0, basis = ?2, summary = ?3, cursor = ?4 WHERE channel = ?5"),
-    failed: db.prepare("UPDATE polls SET asked_at = ?, wait_ms = ?, failures = ? WHERE channel = ?"),
-    retry: db.prepare("UPDATE polls SET asked_at = CASE WHEN failures > 0 THEN NULL ELSE asked_at END, wait_ms = 0, failures = 0 WHERE channel = ?"),
+    read: db.prepare("UPDATE polls SET asked_at = ?1, read_at = ?1, compared_at = ?1, wait_ms = 0, failures = 0, denied = 0, basis = ?2, summary = ?3, cursor = ?4 WHERE channel = ?5"),
+    failed: db.prepare("UPDATE polls SET asked_at = ?, wait_ms = ?, failures = ?, denied = ? WHERE channel = ?"),
+    retry: db.prepare("UPDATE polls SET asked_at = CASE WHEN failures > 0 THEN NULL ELSE asked_at END, wait_ms = 0, failures = 0, denied = 0 WHERE channel = ?"),
     item: db.prepare("SELECT compared, seen_at FROM polled WHERE channel = ? AND ref = ?"),
     keep: db.prepare("INSERT OR REPLACE INTO polled (channel, ref, compared, seen_at) VALUES (?, ?, ?, ?)"),
     forgetItems: db.prepare("DELETE FROM polled WHERE channel = ?"),
@@ -33,7 +33,7 @@ export function pollRows(db: DatabaseSync) {
     drop: (channel: string) => { rows.drop.run(channel); rows.forgetItems.run(channel); },
     due: (now: number): string[] => (rows.due.all(now) as { channel: string }[]).map(({ channel }) => channel),
     next: (): number | null => (rows.next.get() as { at: number | null }).at,
-    last: (channel: string) => rows.last.get(channel) as { failures: number; basis: string | null; cursor: Uint8Array | null; summary: string | null; compared_at: number | null } | undefined,
+    last: (channel: string) => rows.last.get(channel) as { failures: number; denied: number; basis: string | null; cursor: Uint8Array | null; summary: string | null; compared_at: number | null } | undefined,
     /** Whether the list is the one last compared whole, and not so long ago that its items would be taken for gone. */
     same(channel: string, basis: string, summary: string, at: number): boolean {
       const last = this.last(channel);
@@ -46,7 +46,7 @@ export function pollRows(db: DatabaseSync) {
     read: (channel: string, { basis, summary, cursor, at }: { basis: string; summary: string; cursor: Uint8Array | null; at: number }) => { rows.read.run(at, basis, summary, cursor, channel); },
     /** Forgets some of the channel's items; false when none is left. */
     clear: (channel: string): boolean => Number(rows.clear.run(channel).changes) === CLEARED_AT_ONCE,
-    failed: (channel: string, failures: number, waitMs: number, at: number) => { rows.failed.run(at, waitMs, failures, channel); },
+    failed: (channel: string, { failures, denied, waitMs, at }: { failures: number; denied: number; waitMs: number; at: number }) => { rows.failed.run(at, waitMs, failures, denied, channel); },
     /** What failed no longer counts, and it asks at once. */
     retry: (channel: string) => { rows.retry.run(channel); },
     /** Whether the item is as it was; if not, from now on it is. */

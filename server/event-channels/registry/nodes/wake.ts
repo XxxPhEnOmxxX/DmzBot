@@ -9,7 +9,7 @@ export const DEFAULT_PER_MINUTE = 20;
 type Destination = { value?: string | number | boolean; slot: string };
 
 export const wake: NodeEntry = {
-  name: "wake", since: "0.2.0",
+  name: "wake", since: "0.2.0", icon: "bell",
   options: (lists) => ({
     by: fieldName.optional(),
     to: z.array(z.strictObject({ value: z.union([z.string().min(1).max(200), z.number(), z.boolean()]).optional(), slot: slotName })).min(1).max(100),
