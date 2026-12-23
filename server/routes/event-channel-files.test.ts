@@ -100,6 +100,16 @@ describe("a channel as a file", () => {
     expect(refused.text).not.toContain(secret);
   });
 
+  it("is refused too when it repeats a secret kept for an address its call no longer has", async () => {
+    const { as, channels } = await world(), kept = "sardine-and-olive";
+    const asks = (url: string) => { const one = load("poll-orders"); (one.nodes.find(({ type }) => type === "source")! as unknown as { poll: { call: object } }).poll.call = { kind: "http", url, secret: "orders-key" }; wakeOf(one).instructions = `Say ${kept}.`; return one; };
+    const { id } = channels.create({ flow: asks("https://api.example.com/orders"), slots: {}, log: true, by: keyOf(maker) });
+    channels.setCallSecret(id, "orders-key", "https://api.example.com", kept);
+    channels.revise(id, 1, { flow: asks("https://other.example.com/orders"), slots: {}, log: true, by: keyOf(maker) });
+    const refused = await as(maker)("GET", `/${id}/file`);
+    expect([refused.status, refused.body.problems?.[0]?.code, refused.text.includes(kept)]).toEqual([400, "kept-secret", false]);
+  });
+
   it("leaves the channel, its flow and its file out of reach of who only sees its bots", async () => {
     const { as, add } = await world(), id = add(), asks = (who: RequestAuth) => Promise.all(["", `/${id}`, `/${id}/file`, `/${id}/trail`].map(async (path) => { const { status, body } = await as(who)("GET", path); return path ? status : body.channels.length; }));
     expect(await asks(reader)).toEqual([1, 200, 200, 200]);

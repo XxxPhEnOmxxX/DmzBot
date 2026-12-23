@@ -536,7 +536,7 @@ A prova pedida pela F11 passou em 2026-12-23. A sondagem chama uma ferramenta de
 ### Autoridade
 
 - Cria, edita e liga quem tem `webhooks.create` e gerencia os bots das vagas. Com um bot, vale a permissão de quem pediu.
-- O autor responsável é quem ligou o canal: antes disso, quem o criou. Pausar ou só observar não troca o autor. O canal entra em `server/host/automation-authority.ts` como mais uma espécie: pausa se o autor é desativado, perde a permissão ou o acesso ao bot de uma vaga, e volta ou é assumido como hoje. Numa vaga com grupo, o bot sem acesso é pulado, e o canal só pausa se não sobrar nenhum.
+- O autor responsável é quem ligou o canal ou quem mudou o conteúdo dele por último: antes disso, quem o criou. Vale a regra das rotinas e dos webhooks: quem muda assume, com a conferência feita para essa pessoa, ou a mudança é recusada. O autor anterior é avisado na Caixa de entrada. Pausar ou só observar não troca o autor. O canal entra em `server/host/automation-authority.ts` como mais uma espécie: pausa se o autor é desativado, perde a permissão ou o acesso ao bot de uma vaga, e volta ou é assumido como hoje. Antes de voltar sozinho, ele passa de novo pela conferência de ligar: se falta algo, continua pausado, com esse motivo, e o autor é avisado. Numa vaga com grupo, o bot sem acesso é pulado, e o canal só pausa se não sobrar nenhum.
 - Um bot só muda um canal numa conversa com uma pessoa. Um turno aberto por evento externo não muda canal nenhum, nem para pausar (Q527). O endereço com segredo já segue essa regra (`server/webhook-address.ts`).
 
 ### Os cinco casos
@@ -606,7 +606,7 @@ Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem ace
 - **Segredo:** exportar é recusado, com o nó e sem mostrar o valor, quando o fluxo tem algo com forma de segredo ou repete um segredo guardado no canal. **Limite:** uma senha comum escrita à mão nas instruções, que o canal não guarda, não é reconhecida.
 - **Valores das regras:** vão no arquivo, também os de campo pessoal, como uma lista de telefones permitidos; sem eles, a cópia decidiria outra coisa. Antes de baixar, a tela avisa, pede para conferir se as instruções não têm senha e diz quais regras e destinos levam valores, com destaque para os de campo pessoal (Q603).
 - Importar cria um canal desligado, com as vagas vazias. As instruções e o código de script aparecem inteiros para a pessoa, porque o bot e o servidor os tomarão como texto de confiança. Nada é gravado antes do sim.
-- Atualizar um canal a partir de arquivo passa pela mesma comparação dos cinco casos. A confirmação diz também se o arquivo é de outro fluxo e quais bots saem com as vagas que deixam de existir. Segredo e autor não mudam.
+- Atualizar um canal a partir de arquivo passa pela mesma comparação dos cinco casos. A confirmação diz também se o arquivo é de outro fluxo e quais bots saem com as vagas que deixam de existir. O segredo não muda, e quem importa passa a ser o autor, como em qualquer mudança.
 - **Outro fluxo:** o `id` é diferente. Um canal criado na tela ou pelo bot tem sempre o mesmo `id`; nele, o nome diferente é que diz.
 - Os fluxos prontos moram no ToolBox. O repositório do DmzBot só tem exemplos sintéticos nos testes.
 
@@ -644,7 +644,7 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 
 - **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado com o banco e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
 - **Chave perdida ou danificada:** os canais pausam com o motivo, o servidor sobe, e nada é apagado: devolver o arquivo e reiniciar recupera tudo. Quando a pessoa gera o primeiro segredo novo, nasce outra chave, e o que a antiga protegia sai: segredos, assuntos, repetidos e lotes em espera, estes contados no registro. Uma chave válida de outra instalação conta como perdida.
-- **Dado pessoal:** os campos do aviso ficam cifrados do recebimento até a execução dele terminar de vez, e aí o lote é apagado. Uma segunda tentativa recebe o mesmo texto. Na partida saem os lotes cuja execução já terminou. `routines.json` guarda só a referência do lote. Depois disso, o texto existe só na conversa.
+- **Dado pessoal:** os campos do aviso ficam cifrados do recebimento até a execução dele terminar de vez, e aí o lote é apagado. Uma segunda tentativa recebe o mesmo texto. Na partida saem os lotes cuja execução já terminou. `routines.json` guarda só a referência do lote: a resposta do turno e o texto das perguntas dele também ficam fora. Depois disso, o texto existe só na conversa.
 - **Registro:** sem valores, por 90 dias; padrão, ajustável. Assuntos encerrados saem no mesmo prazo.
 - **Apagar:** apagar o canal remove o canal, os assuntos e o registro; as conversas ficam. Apagar o histórico remove também as conversas dos assuntos. Com a conversa saem as notas, os arquivos e as tabelas do assunto.
 

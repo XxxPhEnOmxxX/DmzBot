@@ -274,6 +274,9 @@ describe("a channel that asks its system", () => {
     one.host.channels.setCallSecret(id, "orders-key", "https://api.example.com", "palavra-secreta-da-chamada");
     const { text } = await one.call({ action: "read", channel_id: id });
     expect(text).toContain("orders-key");
+    const { poll } = one.only().flow.nodes[0]!;
+    expect((await one.call(change(id, 1, { set: "in", options: { poll: { ...poll as object, call: { kind: "http", url: "https://other.example.com/orders" } } } }))).status).toBe(200);
+    expect((await one.call({ action: "read", channel_id: id })).text, "for an address it no longer calls").not.toContain("palavra-secreta-da-chamada");
     expect(text).not.toContain("palavra-secreta-da-chamada");
   });
 
@@ -373,6 +376,12 @@ describe("whoever changes a channel answers for it from then on", () => {
     expect((await one.call(change(id, 1, SMALL))).status).toBe(200);
     expect(await one.host.cards.undo({ threadId: "t1", requestId: one.card().requestId!, person: keyOf(boss) })).toMatchObject({ state: "invalid", status: 409 });
     expect(one.only()).toMatchObject({ revision: 2, author: keyOf(ana) });
+  });
+
+  it("and the one who had it is told", async () => {
+    const one = world(), id = await one.on();
+    await one.call(change(id, 1, SMALL), { by: boss });
+    expect(one.lent.seen.news).toEqual([{ channel: id, type: "taken", previous: keyOf(ana) }]);
   });
 
   it("and a refusal to take it over changes nothing, and leaves the card and the undo to who may", async () => {

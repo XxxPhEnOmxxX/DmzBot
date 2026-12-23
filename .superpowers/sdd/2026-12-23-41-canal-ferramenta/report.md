@@ -33,6 +33,8 @@ A definição tem 698 bytes, com teto de 700. No Claude ela é adiada. No Antigr
 ## Quem pode o quê
 
 - **Aprovar o cartão:** qualquer pessoa que poderia mudar o canal pela tela; ao aprovar a ligação, ela passa a ser o autor. Ninguém perde um poder que tinha, porque antes desta entrega não havia cartão. Ser o autor não basta: quem criou o canal e já não edita os bots dele é recusado.
+- **Mudar pelo bot ou desfazer:** quem pede ou desfaz também passa a ser o autor, com a conferência feita para essa pessoa. Se ela não pode responder pelo canal, nada é gravado e o cartão continua aberto para quem pode.
+- **Ler pelo bot:** pede poder conversar com todos os bots do canal, como na página (Q624).
 - **Turno do bot:** vê e muda o mesmo que a pessoa por trás dele na tela. Um teste compara os dois em 12 perfis de acesso e 12 canais.
 - **Desfazer:** a resposta não traz conteúdo do canal, e o recibo guarda só nomes de passos e o número da revisão. Voltar a uma revisão com um bot que a pessoa não edita é recusado. O segredo não faz parte das revisões.
 

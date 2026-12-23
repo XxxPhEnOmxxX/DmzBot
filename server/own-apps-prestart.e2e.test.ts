@@ -9,14 +9,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { OWN_APPS_SERVER } from "../shared/own-apps.ts";
 import { startFakeComposioProject, type FakeComposioProject } from "./testing/fake-composio-project.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { engineFate, engineLaunches, engineReady, engineUp as alive } from "./testing/prestarted-engine.ts";
 
 const MARKER = "ANA_GIT_MARKER_7391";
 const dir = mkdtempSync(join(tmpdir(), "dmz-own-apps-prestart-"));
-const launchesFile = join(dir, "launches.jsonl");
-type Launch = { pid: number; argv: string[] };
-const launches = (): Launch[] => (existsSync(launchesFile) ? readFileSync(launchesFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Launch) : [])
-  .filter((launch) => launch.argv.includes("--input-format"));
-const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const launchesFile = join(dir, "launches.jsonl"), probeLog = join(dir, "probes.log");
+const launches = () => engineLaunches(launchesFile);
 const closed = async () => { for (const end = Date.now() + 40_000; launches().some((launch) => alive(launch.pid)); ) { if (Date.now() > end) throw new Error("an engine stayed up"); await new Promise((resolve) => setTimeout(resolve, 250)); } };
 const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
 const dumpText = () => readFileSync(server.dumpPath, "utf8");
@@ -51,13 +49,14 @@ const connected = async (permissions: Parameters<IdentityServer["cookieFor"]>[0]
   expect((await server.answer("PUT", `/api/team/my-connections/bots/${botId}`, cookie, {}, { allowed: true })).status).toBe(200);
   return cookie;
 };
-/** Starts a new conversation and waits for the engine started ahead for it: its process id. */
+/** Starts a new conversation and waits until the engine started ahead for it is ready. */
 const startedAhead = async (cookie: string) => {
   const before = launches().length;
   const threadId = await newThread(cookie);
   await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(before + 1);
-  await pause();
-  return { threadId, pid: launches().at(-1)!.pid };
+  const launch = launches().at(-1)!;
+  await engineReady(probeLog, launch.pid);
+  return { threadId, pid: launch.pid, launch, up: alive(launch.pid) };
 };
 
 beforeAll(async () => {
@@ -66,7 +65,7 @@ beforeAll(async () => {
     NODE_OPTIONS: `--import=${new URL("./testing/fake-mail-hooks.mjs", import.meta.url).href}`, DMZ_TEST_MAIL_LOG: join(dir, "mail.jsonl"),
     DMZ_TEST_BOT_BOX_KEY: "TestOnly_own-apps-prestart_0123456789abcdefAB", DMZ_TEST_PERSONAL_BOX: "1",
     DMZ_COMPOSIO_API: fake.api, DMZ_COMPOSIO_TOOLKITS_API: fake.api,
-    DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"),
+    DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROBE_LOG: probeLog, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"),
   });
   owner = server.ownerCookie();
   expect((await server.answer("PATCH", "/api/config", owner, {}, { composio: { apiKey: "ak_fake_project" } })).status).toBe(200);
@@ -93,7 +92,7 @@ describe("an engine started ahead with their own connected apps", () => {
 
     const first = await startedAhead(ana);
     await say(ana, first.threadId, "ANA_2");
-    expect(dumpPid(), "her message ran in the engine started ahead for her").toBe(first.pid);
+    expect(dumpPid(), engineFate(first.launch, first.up, launches())).toBe(first.pid);
     expect(mounted()).toContain(OWN_APPS_SERVER);
     await closed();
 

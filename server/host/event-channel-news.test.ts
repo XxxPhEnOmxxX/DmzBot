@@ -135,3 +135,15 @@ describe("what the author of an entry channel hears", () => {
     expect(JSON.stringify(logged.mock.calls)).not.toContain("palavra");
   });
 });
+
+it("tells the former author, and nobody else, that a channel changed hands", () => {
+  const one = world();
+  one.tell({ channel: "1", type: "taken", previous: "p_former" });
+  expect(one.inbox).toMatchObject([{ to: "p_former", title: "Entry channel: Orders 1" }]);
+});
+
+it("tells the author that a channel stays paused for what it lacks", () => {
+  const one = world();
+  one.tell({ channel: "1", type: "not-ready" });
+  expect(one.inbox).toMatchObject([{ to: "p_author" }]);
+});

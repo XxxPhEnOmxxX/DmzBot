@@ -46,11 +46,13 @@ function toolName(tool: string): string | undefined {
 
 export function openAsk(run: RoutineRun, event: Opened, now: number): RoutineRunAsk {
   const approval = event.requestType === "permission" && !event.questions?.length;
+  // Privacy: an entry channel's turn may repeat what its events brought, which only its conversation keeps.
+  const summary = run.batchRef === undefined ? event.summary : "";
   const tool = approval ? toolName(event.tool) : undefined;
   const ask: RoutineAsk = {
     ...(event.requestId ? { requestId: event.requestId } : {}),
     approval,
-    subject: approval ? approvalSubject(event.tool, event.summary) : plain(event.summary, 500),
+    subject: approval ? approvalSubject(event.tool, summary) : plain(summary, 500),
     ...(tool === undefined ? {} : { tool }),
   };
   const current = run.asked;

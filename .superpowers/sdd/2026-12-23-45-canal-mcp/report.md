@@ -11,7 +11,8 @@
 Depois da entrega, a pedido do orquestrador:
 
 - O pedido de uma página do bot ao servidor MCP leva os mesmos bytes antes (`f2e7a701d0`) e depois da conexão própria: 455 bytes por comando e 1.729 por endereço, iguais por inteiro. `server/chat-apps-mcp.test.ts` guarda esses bytes, menos os cabeçalhos que o próprio Node acrescenta.
-- `email-prestart.e2e` e `engine-prestart-people.e2e` esperam o motor adiantado responder ao servidor, no lugar de três segundos. A falha do CI não foi reproduzida na VM; se voltar, a mensagem diz se o motor ainda estava vivo e que opções mudaram.
+- A falha do `email-prestart.e2e` no CI era do teste. O processo a mais é o que escreve o título da conversa nova, em segundo plano, depois da primeira resposta; o teste o contava como motor. Na main (`c7b897166c`), conferir 1,5 s mais tarde repete a falha (7 processos em vez de 6), com ou sem a espera pelo motor pronto; contando só motores de conversa, passa.
+- Os seis testes de motor adiantado contam só motores de conversa e esperam o motor responder ao servidor, no lugar de uma pausa fixa. Ficam as pausas que provam que nada começa.
 
 ## Medidas
 

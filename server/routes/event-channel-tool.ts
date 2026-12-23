@@ -7,7 +7,6 @@ import type { FlowProblem } from "../../shared/event-channel.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { testDraft } from "../event-channels/draft.ts";
 import { channelGuide } from "../event-channels/guide.ts";
-import { callSecretOf } from "../event-channels/poll-call.ts";
 import type { ChannelRequests, RequestOutcome } from "../event-channels/requests.ts";
 import { joinSamples, type Sample, sampleOf } from "../event-channels/sample.ts";
 import type { EventChannels } from "../event-channels/store.ts";
@@ -80,8 +79,8 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
   const named = (slots: Channel["slots"]) => Object.fromEntries(Object.entries(slots).map(([slot, one]) => [slot, "team" in one ? { team: [...departments()].find(([, key]) => key === one.team)?.[0] ?? one.team } : one]));
 
   /** Security: a secret someone also wrote inside the flow must not leave by it. */
-  function hide(text: string, { id, flow }: Channel): string {
-    const call = callSecretOf(flow), held = [channels.secret(id, "secret"), channels.secret(id, "token"), call && channels.callSecret(id, call.name, call.origin)];
+  function hide(text: string, { id }: Channel): string {
+    const held = [channels.secret(id, "secret"), channels.secret(id, "token"), ...channels.callSecrets(id)];
     return held.reduce<string>((said, one) => (one ? said.replaceAll(one, "[hidden]") : said), text);
   }
 

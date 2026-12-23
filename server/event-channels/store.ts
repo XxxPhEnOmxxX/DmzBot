@@ -73,6 +73,8 @@ export interface Missed {
   since: number;
 }
 
+/** Sealed as one, so the value cannot be told apart from the address it is for. */
+interface CallSecret { origin: string; value: string }
 interface PollLeft { cursor: string | number | null; state: RoutineScriptJson | null }
 export type HeldBatch = ReadyBatch & { why: FullWhy };
 /** What one look came to. `waiting`: subjects that have waited for a bot longer than their flow lets pass in silence, told
@@ -85,13 +87,23 @@ export interface Due {
   joined: Joined[];
 }
 
+/** What the server says of a change of author, for every way a channel changes. */
+export interface Authorship {
+  /** Before a revision by someone else: throws when they may not answer for the channel as it would be. `unpause`: it was
+   * paused for its former author, which no longer holds; a person turns it on. */
+  taking(channel: Channel, after: Pick<NewRevision, "slots">, by: string): { unpause?: boolean };
+  /** Once it is written. */
+  taken(channel: Channel, previous: string): void;
+}
+
 export interface EventChannels {
   /** The key was missing, damaged or another one when this opened: every channel that was on is paused. */
   readonly keyLost: boolean;
   list(): Channel[];
   get(id: string): Channel | null;
   create(revision: NewRevision): Channel;
-  /** Refused with status 409 when `expected` is not the current revision. */
+  /** Refused with status 409 when `expected` is not the current revision. Security: whoever changes what a channel does
+   * answers for it from then on, so what one person wrote never acts in another's name. */
   revise(id: string, expected: number, revision: NewRevision): Channel;
   contentAt(id: string, revision: number): Pick<Channel, "flow" | "slots" | "log"> | null;
   revisions(id: string): { number: number; by: string; at: number; card: string | null }[];
@@ -145,6 +157,8 @@ export interface EventChannels {
   /** A secret the channel's calls send, sealed with the origin it is for: a call to any other never gets it. */
   setCallSecret(id: string, name: string, origin: string, value: string): void;
   callSecret(id: string, name: string, origin: string): string | null;
+  /** All of them, also those for an address the channel no longer calls. */
+  callSecrets(id: string): string[];
   /** Channels that ask their system, on or only watching, whose time has come: the one waiting longest first. */
   duePolls(): string[];
   nextPoll(): number | null;
@@ -182,7 +196,7 @@ function rulesOf(flow: FlowDocument, node: string): SubjectRules {
   return { idleMs: hours === "never" ? null : hours * HOUR, apart: optionOf(flow, node, "conversation") === "per-event" };
 }
 
-export function openEventChannels(dataDir: string, { now = Date.now }: { now?: () => number } = {}): EventChannels {
+export function openEventChannels(dataDir: string, { now = Date.now, authorship }: { now?: () => number; authorship?: Authorship } = {}): EventChannels {
   const file = openChannelsDb(dataDir), { db, transaction, unhurried } = file;
   let seal: Seal | null = readSeal(dataDir);
   const check = { get: db.prepare("SELECT value FROM meta WHERE key = 'check'"), set: db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('check', ?)") };
@@ -215,6 +229,10 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     return next;
   }
 
+  function openCall(id: string, name: string, kept: Uint8Array): CallSecret | null {
+    const opened = seal?.open("call", JSON.stringify([id, name]), kept) ?? null;
+    return opened === null ? null : JSON.parse(opened) as CallSecret;
+  }
   const assign = (groups: ChannelGroups) => assigning({ batches, subjects, members, conversations: conversations.door }, groups, now());
   const sourceOf = (flow: FlowDocument) => flow.nodes.find((node) => node.type === "source")!;
   /** Any edit may be the repair, so what failed before it no longer counts. */
@@ -285,19 +303,28 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       setPoll(channel);
       return channel;
     }),
-    revise: (id, expectedRevision, revision) => transaction(() => {
-      const before = channels.need(id).slots;
-      channels.revise(id, expectedRevision, revision, now());
-      for (const slot of Object.keys(before)) if (!isDeepStrictEqual(before[slot], revision.slots[slot])) members.forget(id, slot);
-      asked.end(id);
-      batches.recheck(id, now());
-      const channel = channels.need(id);
-      setPoll(channel);
-      return channel;
-    }),
+    revise(id, expectedRevision, revision) {
+      const before = channels.need(id), { flow, slots, log, by } = revision;
+      const takes = by !== before.author && !isDeepStrictEqual([before.flow, before.slots, before.log], [flow, slots, log]);
+      const after = transaction(() => {
+        channels.revise(id, expectedRevision, revision, now());
+        const { unpause = false } = (takes && authorship?.taking(before, revision, by)) || {};
+        if (takes) channels.setAuthor(id, by);
+        if (unpause && before.state === "paused") channels.setState(id, "paused", null);
+        for (const slot of Object.keys(before.slots)) if (!isDeepStrictEqual(before.slots[slot], slots[slot])) members.forget(id, slot);
+        asked.end(id);
+        batches.recheck(id, now());
+        const channel = channels.need(id);
+        setPoll(channel);
+        return channel;
+      });
+      if (takes) authorship?.taken(after, before.author);
+      return after;
+    },
     contentAt: channels.contentAt,
     revisions: channels.revisions,
     setState(id, state, reason, by) {
+      const previous = channels.need(id).author;
       const cancelled = transaction(() => {
         const asks = findEntry(channelLists, "sources", sourceOf(channels.need(id).flow).mode)?.asks === true;
         if (state !== "paused") {
@@ -311,7 +338,9 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
         return quiet(id);
       });
       if (state !== "on") file.erased();
-      return { channel: channels.need(id), cancelled };
+      const channel = channels.need(id);
+      if (channel.author !== previous) authorship?.taken(channel, previous);
+      return { channel, cancelled };
     },
     newSecret(id, kind) {
       const secret = randomBytes(32).toString("base64url");
@@ -419,16 +448,17 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       transaction(() => {
         channels.need(id);
         const key = seal ?? renewKey();
-        polls.setSecret(id, name, key.seal("call", JSON.stringify([id, name, at.origin]), value));
+        polls.setSecret(id, name, key.seal("call", JSON.stringify([id, name]), JSON.stringify({ origin: at.origin, value } satisfies CallSecret)));
         polls.retry(id);
         seal = key;
       });
       file.erased();
     },
     callSecret(id, name, origin) {
-      const kept = polls.secret(id, name);
-      return kept && seal ? seal.open("call", JSON.stringify([id, name, origin]), kept) : null;
+      const kept = polls.secret(id, name), opened = kept && openCall(id, name, kept);
+      return opened?.origin === origin ? opened.value : null;
     },
+    callSecrets: (id) => polls.secrets(id).flatMap(({ name, sealed: kept }) => openCall(id, name, kept)?.value ?? []),
     duePolls: () => polls.due(now()),
     nextPoll: polls.next,
     pollCursor(id) {
