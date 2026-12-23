@@ -14,7 +14,7 @@ const launches = () => (existsSync(launchesFile) ? readFileSync(launchesFile, "u
 const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
 let server: IdentityServer, owner: string;
 
-const api = async (method: string, path: string, body: unknown = {}) => {
+const api = async (method: string, path: string, body: unknown = {}): Promise<any> => {
   const answer = await server.answer(method, path, owner, {}, body);
   expect(answer.status, `${method} ${path}`).toBeLessThan(300);
   return answer.body;

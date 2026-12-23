@@ -55,7 +55,11 @@ Em duas etapas: o módulo primeiro, a ligação em `server/index.ts` depois da f
 - **Uma hora:** conta do fim do último pedido, para um turno longo não vencer a lista.
 - **Memória desligada em conversa aberta:** `memory_update` é recusada na hora; o texto da memória fica, e o diário segue a lista da conversa, para registrar o que o bot gravar por arquivo. Impedir também essa gravação está em aberto com o usuário; o lugar natural é a fatia 5 da 2026-12-22-01 (pasta de memória só leitura por turno).
 - **`server/tool-groups.e2e.test.ts`:** esperava efeito no turno seguinte da mesma conversa; passa a abrir uma conversa por mudança.
-- **Pré-arranque:** `engine-prestart.test.ts` já cobria o `shape` diferente, que lá é injetado; a guarda da lista fica ponta a ponta.
+- **Pré-arranque:** `engine-prestart.test.ts` já cobria o `shape` diferente, que lá é injetado; a guarda da lista fica ponta a ponta, em `server/conversation-capabilities-prestart.e2e.test.ts`. Sem a lista no `shape`, ele falha: a conversa nova partia com a lista da antiga.
+- **Ligação:** `agentsIntegration` e `dataIntegration` recebem o bot com a lista da conversa em vez do id, então montar o turno sem ela não compila. A gravação ocorre no envio ao motor, dentro da chamada que o faz.
+- **Fim da bifurcação:** a herança vale até o bot ter um turno próprio na bifurcada (`forkOrigin`). Sem isso, uma bifurcada podada depois de 24 horas voltaria a herdar.
+- **`skill_read` num turno longo:** responde pela lista do turno em curso, mesmo passada a hora.
+- **Prévia do prompt:** mostra a lista atual do bot, a que uma conversa nova recebe.
 
 ## A abrir nas próximas fatias
 
