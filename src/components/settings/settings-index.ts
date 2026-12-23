@@ -3,6 +3,7 @@ import {
   Archive, ArrowLeftRight, Bot, Coins, HardDrive, IdCard, LockKeyhole, Monitor, Network, Palette, ScrollText, Server, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, Users,
   type LucideIcon,
 } from "lucide-react";
+import { CAPABILITY_PROFILES } from "../../../shared/capability-profiles.ts";
 import type { Permission } from "../../../shared/identity/permissions";
 import type { LocaleKey } from "@/locales";
 import type { AppSettingsSection, SettingsPageId } from "@/state/store";
@@ -224,6 +225,11 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "about-you", page: "bots", anchor: "about-you", labelKey: "settings.bots.aboutYou", topFor: ["name", "my name", "photo", "avatar", "picture", "profile", "profile picture", "about me"], synonyms: ["rules", "rules for every bot"] },
   { id: "away-emails", page: "bots", anchor: "about-you", labelKey: "settings.profile.awayEmails", sectionKey: "settings.bots.aboutYou", synonyms: ["away", "emails", "email me"] },
   { id: "new-bots", page: "bots", anchor: "new-bots", labelKey: "settings.bots.newBots", when: server, synonyms: ["defaults", "effort", "reasoning", "preset", "share as preset"] },
+  // Not a place at all until a profile is measured: neither the search nor a bot (shared/settings-places.ts) sends anyone there.
+  ...(Object.values(CAPABILITY_PROFILES).some((profile) => profile.measured) ? [{
+    id: "capability-profiles", page: "bots", anchor: "capability-profiles", labelKey: "settings.capabilityProfiles.title", when: byPermission("bots.manage"),
+    synonyms: ["capability profile", "capabilities", "tools off", "customer support", "data analyst", "apply to several bots"],
+  } satisfies SettingsIndexEntry] : []),
   { id: "remote-teammates", page: "bots", anchor: "remote-teammates", labelKey: "settings.remoteTeammates.title", advanced: true, when: byPermission("connectors.manage"), synonyms: ["other servers", "remote", "another server", "bot api key", "teammates"] },
   { id: "limits", page: "bots", anchor: "limits", labelKey: "settings.simple.more.limits", advanced: true, when: (ctx) => server(ctx) || ctx.can("connectors.manage") || ctx.can("providers.manage"), synonyms: ["group turns", "timeout", "tool time limit", "parallel threads", "concurrency", "keep warm"] },
   { id: "parallel", page: "bots", anchor: "parallel", labelKey: "settings.threads.title", sectionKey: "settings.simple.more.limits", advanced: true, when: server, synonyms: ["parallel", "threads", "concurrency"] },

@@ -2,7 +2,6 @@ import { useEffect } from "react";
 
 import { activeLocale, t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import type { LocaleKey } from "@/locales";
 import { useCan } from "@/lib/use-permission";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -11,7 +10,7 @@ import { isToolGroup, type ToolGroup } from "../../../shared/tool-groups";
 import { openKeySettings } from "../keys/key-focus";
 import { Switch } from "../SettingsPrimitives";
 import { usageLine, useBotCapabilities } from "./bot-capabilities";
-import { CapabilityProfile, useCapabilityProfiles, type ProfilePatch } from "./CapabilityProfile";
+import { CapabilityProfile, lostWithout, useCapabilityProfiles, type ProfilePatch } from "./CapabilityProfile";
 
 type Switchable = ToolGroup | "memory";
 const BLOCKS: ReadonlyArray<{ id: "work" | "create" | "manage" | "claude"; items: readonly Switchable[] }> = [
@@ -21,16 +20,6 @@ const BLOCKS: ReadonlyArray<{ id: "work" | "create" | "manage" | "claude"; items
   // Listed by the server for a bot on Claude only.
   { id: "claude", items: ["files", "web", "subagents"] },
 ];
-
-/** What the bot stops doing while one is off. The ones that only weaken another say it while that other is on. */
-const LOST: Partial<Record<Switchable, LocaleKey>> = {
-  memory: "botAccess.capabilities.memory.lost", data: "botAccess.capabilities.data.lost", pages: "botAccess.capabilities.pages.lost",
-  teamwork: "botAccess.capabilities.teamwork.lost", automations: "botAccess.capabilities.automations.lost",
-  "skill-authoring": "botAccess.capabilities.skill-authoring.lost", credentials: "botAccess.capabilities.credentials.lost",
-  files: "botAccess.capabilities.files.lost", web: "botAccess.capabilities.web.lost", subagents: "botAccess.capabilities.subagents.lost",
-};
-/** What is lost here is most of what a bot does on its own, so it is said before the switch is touched. */
-const SAID_FIRST: ReadonlySet<Switchable> = new Set(["files"]);
 
 /** What to save when `group` is switched. A saved name that is no longer a group is left out: the server refuses it. */
 export function toolsOffAfter(saved: readonly ToolGroup[] | undefined, group: ToolGroup): ToolGroup[] {
@@ -73,10 +62,7 @@ export function CapabilitiesCard({ bot, patch, bare = false }: { bot: Bot; /** I
   // Research always has its line: it says where to add the key that brings it.
   // With a profile nobody could read, only Memory: no profile touches it.
   const shown = (id: Switchable) => profileOff === null ? id === "memory" && answer !== "loading" : id === "research" ? answer !== "loading" : read ? lines.has(id) : answer === "failed" && (id === "memory" || known?.includes(id) || !isOn(id));
-  const lost = (id: Switchable) => {
-    const others = CAPABILITIES[id].weakens;
-    return (isOn(id) && !SAID_FIRST.has(id)) || (others && !others.some((other) => shown(other as Switchable) && isOn(other))) ? undefined : LOST[id];
-  };
+  const lost = (id: Switchable) => lostWithout(id, isOn, (other) => shown(other as Switchable));
   const toggle = (id: Switchable) => {
     if (id === "memory") return patch({ memoryEnabled: !isOn("memory") });
     // Whoever manages bots gives and takes research itself, which stops at once; its owner only trims it from new conversations.
