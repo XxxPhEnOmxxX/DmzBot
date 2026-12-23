@@ -57,8 +57,9 @@ Vem antes do código de produto, porque o resultado pode mudar a Q549.
   - `toolRefusal(threadId, call)` recebe a ferramenta, a ação, o alcance e se a conversa tem lugar próprio para notas. Na conversa fechada, deixa passar só a nota da própria conversa e recusa o resto; nas outras, devolve nada;
   - `serverWrites(threadId)` diz se a captura e o diário gravam;
   - as decisões guardadas têm um teto de quantidade, como as de `server/room-memory.ts`.
-- **Alterados:** `server/room-memory.ts` expõe a regra `manages`, sem cópia; `server/workspace.ts` (`memoryNotesPrompt` recebe a opção da pasta só para leitura e acrescenta a frase).
-- **Testes vermelhos:** `server/memory-write-policy.test.ts`, com cada linha da tabela da spec, automação com e sem autor, turno sem autor, erro na dependência e padrão antes do primeiro turno; `server/workspace.test.ts`, com a frase só onde deve; `server/turn-prompt-budget.test.ts`, com o teto de 200 bytes e a parte fixa idêntica.
+  - `memoryFolderNotice` devolve a frase do aviso, ou nada. Ela nasce aqui, e não em `server/workspace.ts`, para não disputar o arquivo com a 2026-12-16-03.
+- **Alterado:** `server/room-memory.ts` expõe a regra `manages`, sem cópia.
+- **Testes vermelhos:** `server/memory-write-policy.test.ts`, com cada linha da tabela da spec, automação com e sem autor, turno sem autor, erro na dependência, padrão antes do primeiro turno, o teto de 200 bytes da frase e a parte fixa do prompt idêntica.
 
 ## Fatia 5 — Ligação
 
@@ -67,10 +68,11 @@ A única fatia que toca `server/index.ts`. Antes dela, trazer a `main` atual e r
 - **`server/index.ts`:**
   - criar a política ao lado de `createRoomMemory`;
   - nos dois inícios de turno (`:6591` e `:8445`), trocar `botBox.lend(...)` por `begin(turn)`, depois de o autor ser registrado e antes de qualquer processo nascer;
-  - passar a opção ao prompt da sala (`:8450`);
+  - acrescentar `memoryFolderNotice` à seção `memory` do prompt da sala (`:8450`);
   - conferir `toolRefusal` nas rotas `memory` e `memory/log` (`:10934`), também quando o trecho a mudar não está nas notas e a gravação cairia no `MEMORY.md`;
   - conferir `serverWrites` na captura (`:4280` e `:4287`) e no diário (`:4370`);
   - se faltar espaço, extrair a captura para `server/host/`, num commit próprio e antes.
+- **`server/thread-notes.ts`:** numa conversa fechada, guardar a nota da própria conversa não limpa a lista de esquecidos da camada comum (`clearForgotten`). Depois do PR #264, que mexe no mesmo arquivo.
 - **`server/host/cloud-team-host.ts`:** passa a camada e a direção à regra da caixa; `layerDirs` sai.
 - **`server/bot-box/box.ts`:** `lend` e `lentTo` saem, e o teste deles passa a provar a regra nova.
 - **`closed`** responde sempre não, até a F5 do canal.
