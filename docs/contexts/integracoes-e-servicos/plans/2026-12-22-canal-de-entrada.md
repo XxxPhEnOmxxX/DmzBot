@@ -93,19 +93,22 @@ Módulos puros, sem IO. Restrição da Q547: nenhum `switch` por tipo fora dos r
 
 ### F3 — Banco do canal
 
-- **Arquivos novos em `server/event-channels/`:** `db.ts` (abre `event-channels.db` com `node:sqlite`, esquema versão 1), `seal.ts` (chave em `event-channels-key`, AES-256-GCM e HMAC por finalidade), `channels.ts` (instalações e revisões), `subjects.ts`, `batches.ts`, `receipts.ts`, `trail.ts`.
+- **Arquivos novos em `server/event-channels/`:** `db.ts` (abre `event-channels.db` com `node:sqlite`, esquema versão 1), `seal.ts` (chave em `event-channels-key`, AES-256-GCM e HMAC por finalidade), `channels.ts` (instalações e revisões), `subjects.ts`, `batches.ts`, `receipts.ts` (repetidos e tetos), `trail.ts` e `store.ts`, a única porta para os outros.
+- **Tetos:** ficam aqui, e não na F4, porque contar e liberar o lote têm de ser a mesma transação.
 - **Testes vermelhos:**
   - revisão velha é recusada;
   - efeito, estado, lote e registro entram juntos ou não entram;
   - o arquivo do banco não contém o valor sintético de um campo em espera, nem a chave do assunto;
   - lote apagado não deixa o valor no arquivo nem no diário do SQLite (`secure_delete` e checkpoint);
   - chave ausente ou danificada pausa os canais sem impedir a partida;
+  - tetos por destino e por canal seguram o lote, e silenciar o apaga mesmo segurado;
+  - em pausa, o estado muda, ninguém acorda, nenhum lote fica guardado e o assunto fica marcado com quantos avisos perdeu e desde quando;
   - prazos de sete e de 90 dias.
 - **Contrato de dados:** arquivo novo, sem alterar `DATA_FORMAT`; conferir com `server/data-format.test.ts`.
 
 ### F4 — Recepção por webhook
 
-- **Arquivos novos:** `server/event-channels/ingress.ts` (atende `/hooks/ch_…`), `connector.ts` (o contrato que todo modo de fonte cumpre: entregar cabeçalhos, corpo e hora ao `intake.ts`), `intake.ts` (normaliza, decide e grava), `limits.ts` (tetos por destino e por dia).
+- **Arquivos novos:** `server/event-channels/ingress.ts` (atende `/hooks/ch_…`), `connector.ts` (o contrato que todo modo de fonte cumpre: entregar cabeçalhos, corpo e hora ao `intake.ts`), `intake.ts` (normaliza, decide e grava pelo `store.ts` da F3).
 - **Ligação:** o encaixe `door` de `server/webhook-ingress.ts`, hoje só da API do bot (`server/index.ts:7892`), passa a receber uma lista por uma função de composição em `server/event-channels/door.ts`, na mesma linha.
 - **Verificação do endereço (Q541):** a autenticação, o eco e a leitura do corpo vêm das listas da F1a. O encaixe `door` já recebe `GET`, antes da recusa de método do receptor.
 - **Testes vermelhos:** `ingress.test.ts` e `intake.test.ts`:
