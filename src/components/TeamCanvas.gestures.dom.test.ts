@@ -237,6 +237,8 @@ it("a drag starts at 5 pixels, and only then takes the pointer", async () => {
   expect(captured.size).toBe(0);
   await pointer(canvas(), "pointermove", 300, 300);
   near(view(), { x: before.x + 10, y: before.y + 20 });
+  await wheel(canvas(), { deltaY: 45 });
+  near(view(), { x: before.x + 10, y: before.y - 25 });
 });
 
 it("another button starts no drag, nor does a press on a department's own space", async () => {
