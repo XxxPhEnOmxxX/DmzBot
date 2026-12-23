@@ -37,6 +37,10 @@ export function createChannelNews({ channel, botName, isActive, language, delive
     missed: ({ woken, left }, tongue) => ({
       text: [...(woken ? [serverLine(tongue, "server.eventChannels.missedWoken", { count: woken })] : []), ...(left ? [serverLine(tongue, "server.eventChannels.missedLeft", { count: left })] : [])].join(" "),
     }),
+    failed({ channel: id, bot }, tongue) {
+      const name = botName(bot), count = name === null ? null : spaced(id, "failed", 24 * HOUR_MS);
+      return count === null ? null : { text: serverLine(tongue, "server.eventChannels.failed", { bot: name!, count }), bot };
+    },
     stalled({ bot, tool }, tongue) {
       const name = botName(bot);
       return name === null ? null : { text: tool === undefined ? serverLine(tongue, "server.eventChannels.stalled", { bot: name }) : serverLine(tongue, "server.eventChannels.stalledTool", { bot: name, tool }), bot };

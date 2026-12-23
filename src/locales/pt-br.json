@@ -8456,6 +8456,7 @@
   "server.eventChannels.heldSubject": "Avisos segurados: {count}. Um assunto chegou ao limite dele de 24 horas, e eles saem assim que houver espaço. Os outros assuntos continuam.",
   "server.eventChannels.missedWoken": "Conversas acordadas para retomar o que chegou durante a pausa: {count}.",
   "server.eventChannels.missedLeft": "Assuntos com avisos perdidos na pausa e sem conversa aberta: {count}. Ninguém foi acordado por eles.",
+  "server.eventChannels.failed": "Turnos que falharam: {count}. O último foi de {bot}; a conversa mostra o motivo.",
   "server.eventChannels.stalled": "{bot} espera uma resposta ou aprovação há mais de 5 minutos. Os próximos avisos desse assunto também esperam.",
   "server.eventChannels.stalledTool": "{bot} parou para pedir aprovação antes de usar {tool} e espera há mais de 5 minutos. Os próximos avisos desse assunto também esperam.",
   "server.routines.cron.monthlyDay": "Todo mês no dia {day} às {time}",

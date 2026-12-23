@@ -8780,6 +8780,7 @@
   "server.eventChannels.heldSubject": "Notices held: {count}. One subject reached its own limit for 24 hours, and they go out as soon as there is room. The other subjects go on.",
   "server.eventChannels.missedWoken": "Conversations woken to catch up with what came during the pause: {count}.",
   "server.eventChannels.missedLeft": "Subjects with notices lost in the pause and no open conversation: {count}. Nobody was woken for them.",
+  "server.eventChannels.failed": "Turns that failed: {count}. The latest was {bot}'s; its conversation shows why.",
   "server.eventChannels.stalled": "{bot} has been waiting for an answer or an approval for more than 5 minutes. The next notices on this subject wait too.",
   "server.eventChannels.stalledTool": "{bot} stopped to ask before using {tool}, and has been waiting for more than 5 minutes. The next notices on this subject wait too.",
   "server.routines.cron.monthlyDay": "Monthly on day {day} at {time}",

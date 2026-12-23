@@ -62,6 +62,16 @@ describe("what the author of an entry channel hears", () => {
     expect(both).toBe(`${woken} ${left!.replace("Orders 1: ", "")}`);
   });
 
+  it("hears of turns that failed once a day, with which bot and how many", () => {
+    const one = world(), fail = () => { one.tell({ channel: "1", type: "failed", bot: "a" }); };
+    fail(); fail(); fail();
+    expect(one.inbox).toMatchObject([{ text: expect.stringMatching(/^Orders 1: .*1.*Ana|^Orders 1: .*Ana.*1/), from: { name: "Ana", botId: "a" } }]);
+    vi.advanceTimersByTime(24 * HOUR);
+    fail();
+    expect(one.inbox).toHaveLength(2);
+    expect(one.inbox[1]!.text).toContain("3");
+  });
+
   it("hears which bot is stopped waiting on a person", () => {
     const one = world();
     one.tell({ channel: "1", type: "stalled", bot: "a", thread: "t" });

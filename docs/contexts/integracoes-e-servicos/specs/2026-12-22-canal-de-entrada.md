@@ -441,7 +441,8 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 
 ### Falhas
 
-- A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, e o assunto continua aberto.
+- A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, no máximo uma vez por canal a cada 24 horas, com quantas houve, e o assunto continua aberto.
+- Turno que termina bem não gera aviso de “concluído” ao autor (Q609): ele ouve de falha, limite atingido e turno parado. Se a resposta termina com uma pergunta à pessoa, ela chega como antes. Rotina e evento externo comum não mudam.
 - Turno parado em pergunta ou aprovação por 5 minutos avisa o autor, uma vez por espera, e diz qual ferramenta pediu, só pelo nome; o lote seguinte espera.
 - Se a conversa do assunto não abre, a execução falha: ela nunca cai numa conversa comum do bot.
 - Reinício: assuntos, lotes e repetidos estão no banco. Um lote cuja execução se perdeu antes de o turno ler o aviso sai de novo.

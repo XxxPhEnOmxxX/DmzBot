@@ -278,6 +278,26 @@ describe("a turn that waits on a person", () => {
   } as never);
   const stalled = (one: ReturnType<typeof world>) => one.news.filter(({ type }) => type === "stalled");
 
+  it("is told to the author when it fails, once, and never when it ends well or is cancelled", async () => {
+    const one = world(), failed = () => one.news.filter(({ type }) => type === "failed");
+    one.send(order());
+    await one.pass();
+    one.end("a-1");
+    one.send(note());
+    await one.pass();
+    one.end("a-1", false);
+    const told = [{ channel: one.at.channel, type: "failed", bot: "a" }];
+    expect(failed()).toEqual(told);
+    const run = one.box.routines.listRuns().find(({ status }) => status === "failed")!;
+    one.box.wake.runChanged(run);
+    expect(failed()).toEqual(told);
+    one.send(order());
+    await one.pass();
+    one.box.channels.setState(one.at.channel, "paused");
+    await one.pass(HOUR);
+    expect(failed()).toEqual(told);
+  });
+
   it("is told to the author once, after five minutes, with nothing it asked", async () => {
     const one = world();
     one.send(order());
