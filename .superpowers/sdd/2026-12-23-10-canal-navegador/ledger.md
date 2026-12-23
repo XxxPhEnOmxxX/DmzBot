@@ -16,7 +16,7 @@ Implementada, à espera do PR. Executora `exec-fila`, orquestrada pelo CHEFE.
 | Aviso de fim de turno | `server/turn-resources.test.ts` |
 | Turno de assunto com navegador, também o temporário | `server/host/browser.test.ts` |
 | Painel ao vivo fechado | `server/routes/browser-viewers.test.ts` |
-| Servidor e Chrome reais, um caso por fim de turno | `server/browser/subject-tabs.e2e.test.ts`, escrito com o código |
+| Servidor e Chrome reais, um caso por fim de turno | `server/browser/subject-tabs.linux.test.ts`, escrito com o código |
 
 ## Decisões de execução
 

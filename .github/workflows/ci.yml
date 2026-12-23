@@ -370,6 +370,7 @@ jobs:
         server/drivers/antigravity-staging.linux.test.ts server/drivers/antigravity-box.linux.test.ts server/engine-homes/box.linux.test.ts
         server/host/team-box-scope.linux.test.ts
         server/host/subject-box.linux.test.ts
+        server/browser/subject-tabs.linux.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -649,7 +650,7 @@ jobs:
           DESKTOP_E2E_SHOTS: ${{ runner.temp }}/desktop-e2e-pictures
         shell: bash
         run: |
-          run=(pnpm exec vitest run server/browser/cdp/s4- server/browser/checklist.e2e server/browser/passkey-wall.e2e server/browser/viewers/viewers.e2e server/browser/viewers/stream-v2.e2e server/browser/desktop/desktop.e2e server/browser/subject-tabs.e2e --reporter=verbose --silent=false --reporter=github-actions)
+          run=(pnpm exec vitest run server/browser/cdp/s4- server/browser/checklist.e2e server/browser/passkey-wall.e2e server/browser/viewers/viewers.e2e server/browser/viewers/stream-v2.e2e server/browser/desktop/desktop.e2e --reporter=verbose --silent=false --reporter=github-actions)
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
       - name: Upload the desktop view's pictures on failure
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

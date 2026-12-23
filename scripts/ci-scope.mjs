@@ -59,7 +59,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/host/room-engine-person-change.e2e.test.ts",
   "server/host/session-bearer.e2e.test.ts",
   "server/host/subject-audience.e2e.test.ts",
-  "server/browser/subject-tabs.e2e.test.ts",
+  "server/browser/subject-tabs.linux.test.ts",
   "server/turn-auth-internal.e2e.test.ts",
   "server/forgotten-per-person.e2e.test.ts",
   "server/memory-history.e2e.test.ts",
@@ -308,7 +308,7 @@ export const JOB_TESTS = {
   "browser-identity": ["server/browser/cdp/s4-identity.e2e.test.ts", "server/browser/passkey-wall.e2e.test.ts"],
   "browser-driver": [
     "server/browser/cdp/s4-", "server/browser/checklist.e2e", "server/browser/passkey-wall.e2e", "server/browser/viewers/viewers.e2e",
-    "server/browser/viewers/stream-v2.e2e", "server/browser/desktop/desktop.e2e", "server/browser/subject-tabs.e2e",
+    "server/browser/viewers/stream-v2.e2e", "server/browser/desktop/desktop.e2e",
   ],
   "behavior-evals": ["evals/"],
   // The suites that need a real bubblewrap box, which the vitest shards have no bwrap for and skip.
@@ -320,6 +320,7 @@ export const JOB_TESTS = {
     "server/drivers/antigravity-staging.linux.test.ts", "server/drivers/antigravity-box.linux.test.ts", "server/engine-homes/box.linux.test.ts",
     "server/host/team-box-scope.linux.test.ts",
     "server/host/subject-box.linux.test.ts",
+    "server/browser/subject-tabs.linux.test.ts",
   ],
 };
 
