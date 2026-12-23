@@ -21,6 +21,8 @@ export interface ChannelEntry {
   guide: { line: string; detail: string };
   /** Options the validator takes and options it refuses. */
   examples: { valid: Options; invalid: Options };
+  /** What its options must be together, once each is right on its own. */
+  fits?(options: Options): { option: string; message: string } | null;
   /** For each option of the form, whether changing it on a connected channel asks a person. One left out always asks. */
   approval: Record<string, Approval>;
   memory?: EntryMemory;
@@ -199,6 +201,13 @@ export interface KindEntry extends ChannelEntry {
   samples: { takes: readonly [raw: unknown, value: FlowScalar][]; refuses: readonly unknown[] };
 }
 
+export interface CallEntry extends ChannelEntry {
+  /** What a person reads of it before it runs, as values of the phrase eventChannel.card.calls.<name>. Never a secret. */
+  card?(options: Options): Record<string, string>;
+  /** For a call that costs the server much more than asking does: how many may run at once, in a line of their own. */
+  atOnce?: number;
+}
+
 /** One page of a poll's answer. */
 export interface AnswerPage { body: unknown; header: HeaderReader }
 
@@ -219,6 +228,6 @@ export interface ChannelLists {
   read: readonly ReadEntry[];
   kinds: readonly KindEntry[];
   distribute: readonly ChannelEntry[];
-  calls: readonly ChannelEntry[];
+  calls: readonly CallEntry[];
   pages: readonly PagesEntry[];
 }

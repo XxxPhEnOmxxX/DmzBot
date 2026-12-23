@@ -237,6 +237,8 @@ Dividida pelo orquestrador em 2026-12-23. A primeira parte é a [2026-12-23-21](
 - **Modo de teste e amostra:** `simulate.ts` passa a tirar os itens da resposta colada, e a coleta ganha uma primeira leitura.
 - **Testes vermelhos:** troca de script ou chamada pede cartão (Q528); o bot da vaga `as` e a perda de permissão do autor valem na rodada seguinte.
 
+**Segunda parte, na [2026-12-23-33](../../../changes/registro/2026-12-23-33.md):** `app`, `script`, conferência ao ligar, segredo de saída e entrega do aviso. A amostra e o modo de teste da sondagem ficam para uma fatia própria, por decisão do orquestrador em 2026-12-23.
+
 ### F11 — MCP na sondagem
 
 - **Primeiro, a prova:** chamar uma ferramenta de um servidor MCP falso, por comando e por endereço, fora de um turno, com a credencial, o escopo de ferramentas do bot e o registro que um turno teria. A prova vai ao orquestrador antes de qualquer código de produto.
