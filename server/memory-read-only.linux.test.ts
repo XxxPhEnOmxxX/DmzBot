@@ -14,7 +14,7 @@ const available = detection.box === "bwrap" && detection.tools !== null;
 
 /** Run by the engine in every turn: tries to add a line to each memory its box shows, then says in the turn's own folder
  * when its engine started, what it could do and whether it read the bot's common notes. The folder is the bot's own in a room, and the conversation's in a private chat. */
-const SHELL = `r=unseen; for d in ../*--room-* ../../../workspaces/*--member-*; do [ -d "$d" ] || continue; r=read-only
+const SHELL = `r=unseen; for d in ../*--room-* ../../../workspaces/*--member-* ../../../workspaces/*--subject-*; do [ -d "$d" ] || continue; r=read-only
   echo "- by shell" >> "$d/MEMORY.md" && r=written; mkdir -p "$d/memory" && echo note > "$d/memory/by-shell.md" || r="$r,no-topic"; done; grep -qs common-herring ./MEMORY.md ../../../workspaces/*/MEMORY.md && c=common || c=none; echo "$c" >> common.txt; cut -d" " -f22 /proc/$PPID/stat >> engines.txt; echo "$r" >> turns.txt`;
 const NOTICE = "The files in this conversation's memory are read-only in this turn";
 
@@ -99,4 +99,19 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
     const engines = lines("engines.txt");
     expect(engines.map((at, turn) => at === engines[turn - 1])).toEqual([false, true, false, true]);
   }, 300_000);
+
+  it("is never written in a channel's subject, even asked by who manages bots", async () => {
+    const owner = server.ownerCookie();
+    const { bot } = await send(owner, "POST", "/api/bots", { name: "Desk", visibility: "everyone" });
+    const { task } = await send(owner, "POST", `/api/bots/${bot.id}/tasks`, {});
+    await server.restart((dataDir) => {
+      const file = join(dataDir, "bots.json"), saved = JSON.parse(read(file));
+      (Array.isArray(saved) ? saved : saved.bots).find((one: any) => one.id === bot.id).tasks.find((one: any) => one.threadId === task.threadId).openedBy = { kind: "channel", botId: bot.id, name: "Desk", at: 1 };
+      writeFileSync(file, JSON.stringify(saved));
+    });
+    await send(server.ownerCookie(), "POST", `/api/bots/${bot.id}/messages`, { text: "Go on.", threadId: task.threadId, sendId: randomUUID() });
+    const data = dirname(server.dumpPath), folder = join(data, "task-workspaces", bot.id, task.threadId);
+    await expect.poll(() => read(join(folder, "turns.txt")), { timeout: 60_000, message: server.output().slice(-2_000) }).toBe("read-only,no-topic\n");
+    expect(read(join(data, "workspaces", `${bot.id}--subject-${task.threadId}`, "MEMORY.md"))).not.toContain("by shell");
+  }, 120_000);
 });

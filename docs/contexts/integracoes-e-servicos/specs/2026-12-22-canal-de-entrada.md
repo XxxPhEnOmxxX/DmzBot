@@ -477,11 +477,11 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
 - **Cursor de tempo:** `cursorAs` diz se o cursor é `date`, `epoch-seconds` ou `epoch-ms`; sem ela, é um valor qualquer. Quando é tempo, a leitura de base começa da hora atual, em vez de pedir tudo, e cada consulta volta 5 minutos, para alcançar o que o sistema grava com atraso. Um item anterior à base gera evento na primeira vez que aparece, mesmo que os campos comparados não tenham mudado.
 - **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Depois de 20 seguidas, perto de três dias, o canal é pausado, com o motivo no canal e no registro. Religar ou editar zera a conta.
 - **Sistema ocupado** (429, 503 ou 403 com `Retry-After`): espera o que ele pede, até 24 horas, e nunca menos que o intervalo do canal e o recuo acima.
-- **Credencial recusada** (401 ou 403): depois de 3 recusas seguidas, em 45 minutos, o canal é pausado, porque insistir pode bloquear a conta no outro sistema (Q584, à espera do usuário).
-- **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583, à espera do usuário). O núcleo só dá o sinal; a entrega é da segunda parte da F10b.
+- **Credencial recusada** (401 ou 403): depois de 3 recusas seguidas, em 45 minutos, o canal é pausado, porque insistir pode bloquear a conta no outro sistema (Q584).
+- **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583). O núcleo só dá o sinal; a entrega é da segunda parte da F10b.
 - **No servidor,** até 4 canais consultam ao mesmo tempo.
-- **Resposta que não serve:** mais de 500 itens (Q585, à espera do usuário), mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. Os três limites somam todas as páginas da rodada. O registro guarda só um código, nunca um pedaço da resposta nem um cabeçalho.
-- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo. Chave no endereço ou nos argumentos é recusada ao salvar, com a alternativa na mensagem (Q586, à espera do usuário).
+- **Resposta que não serve:** mais de 500 itens (Q585), mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. Os três limites somam todas as páginas da rodada. O registro guarda só um código, nunca um pedaço da resposta nem um cabeçalho.
+- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo. Chave no endereço ou nos argumentos é recusada ao salvar, com a alternativa na mensagem (Q586).
 - **Ligar:** não pede segredo de entrada, porque o canal não tem endereço.
 - **Sem mudança, zero turnos.**
 
@@ -513,7 +513,7 @@ Os servidores MCP do bot são montados pelo motor para um turno. Chamá-los sem 
 ### Autoridade
 
 - Cria, edita e liga quem tem `webhooks.create` e gerencia os bots das vagas. Com um bot, vale a permissão de quem pediu.
-- O autor responsável é quem ligou o canal. O canal entra em `server/host/automation-authority.ts` como mais uma espécie: pausa se o autor é desativado, perde a permissão ou o acesso ao bot de uma vaga, e volta ou é assumido como hoje. Numa vaga com grupo, o bot sem acesso é pulado, e o canal só pausa se não sobrar nenhum.
+- O autor responsável é quem ligou o canal: antes disso, quem o criou. Pausar ou só observar não troca o autor. O canal entra em `server/host/automation-authority.ts` como mais uma espécie: pausa se o autor é desativado, perde a permissão ou o acesso ao bot de uma vaga, e volta ou é assumido como hoje. Numa vaga com grupo, o bot sem acesso é pulado, e o canal só pausa se não sobrar nenhum.
 - Um bot só muda um canal numa conversa com uma pessoa. Um turno aberto por evento externo não muda canal nenhum, nem para pausar (Q527). O endereço com segredo já segue essa regra (`server/webhook-address.ts`).
 
 ### Os cinco casos
@@ -526,8 +526,9 @@ O servidor compara a revisão nova com a atual e classifica a diferença. O mode
 | 2. Mudar o destino de fluxo ligado | vaga que troca de bot, de lista de bots ou de departamento; caminho ou leitura do campo de `by`; valor ou destino novo em `to`, `by` diferente, `wake` novo; saída que passa de um `wake` a outro, mesmo que os dois já existam |
 | 3. Incluir dado pessoal ou texto de terceiros | campo novo em `fields` com `personal` ou `text`; campo que passa a ser um deles ou perde a marca `personal`; caminho ou leitura trocados num campo assim |
 | 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
-| 5. Apagar | fluxo ligado, ou o histórico dele |
+| 5. Apagar | fluxo que já tem endereço ou já foi ligado, ou o histórico dele |
 
+- **Canal nunca ligado nem observado** muda sem cartão, também quando já tem endereço e só coleta amostra (Q576): ele não acorda ninguém, e o cartão de ligar mostra tudo. Apagar um canal com endereço continua a pedir. Depois que passou a observar, valem os cinco casos.
 - **De só observar para ligado** pede o cartão de ligar, também quando há uma pausa no meio: o banco guarda se o canal pausado estava ligado. Voltar de uma pausa comum é livre.
 - **Pedido à espera:** fica no banco do canal, sobrevive a um reinício e vale 7 dias. Guarda a revisão, a configuração pedida e as linhas do caso, sem evento nem segredo. Pedir de novo na mesma conversa substitui o anterior. O sim confere outra vez o que falta para ligar.
 - O cartão diz em frases quem acorda, com que campos, os tetos e o que muda, e traz o atalho para a tela. Ele vale para aquela revisão: se o fluxo mudar antes da resposta, o cartão expira.
@@ -542,7 +543,10 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 - cada vaga tem pelo menos um bot ativo que o autor alcança;
 - cada item de `needs` está permitido ao bot sem pedir aprovação, e o autor tem `bots.trust` se algum pediria;
 - o dono é a organização;
-- a fonte é webhook, até a F10.
+- a fonte é webhook, até a F10;
+- este servidor já acorda bots por canal. Até a 2026-12-23-16, ligar é sempre recusado por isso (`waking-off`).
+
+**Só observar** exige menos: fonte por webhook, segredo e quem pede ativo e com `webhooks.create`. Os bots das vagas não são conferidos, porque ninguém é acordado. O que o canal registra continua lido só por quem vê esses bots.
 
 `needs` só declara. Ele não concede ferramenta nem escolhe perfil de capacidades.
 
@@ -570,7 +574,11 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 ## Interfaces e UX
 
-- **Rotas**, em dois arquivos. `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, ligar, pausar, apagar, registro, exportar e ler o endereço e o catálogo de tipos. `server/routes/event-channel-tool.ts`: amostra, modo de teste e a rota interna da ferramenta. Leitura para quem gerencia os bots de destino; mudança também com `webhooks.create`. Cada rota tem linha em `server/identity/route-permissions.ts`.
+- **Rotas**, em dois arquivos. `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, ligar, pausar, apagar, registro, exportar e ler o endereço e o catálogo de tipos, com a conferência e o teste de um rascunho; exportar é da F9. `server/routes/event-channel-tool.ts`: a rota interna da ferramenta do bot. Cada rota tem linha em `server/identity/route-permissions.ts`.
+- **Quem vê um canal:** o autor, quem vê todos os bots das vagas e, com departamento na vaga ou sem bot nenhum, só quem tem `bots.manage` (além do autor). Um bot que a pessoa não vê esconde o canal, também de quem gerencia; bot apagado não conta. O registro e os números do dia pedem ver os bots, até do autor.
+- **Quem muda:** quem tem `webhooks.create` e edita todos os bots, os atuais e os do rascunho. Departamento pede `bots.manage`.
+- **Ordem da recusa:** 404 de quem não vê, igual ao de canal que não existe e antes de ler o corpo; 403; 409 de revisão velha; 400 do que está errado; 409 com o texto do cartão, quando falta o sim. A página manda só alterações: um fluxo pronto é recusado.
+- **Conferir e testar um rascunho** não grava, não chama ninguém e não acorda bot.
 - **Tela em lista (F8):** uma seção “Canais” na página de gatilhos. Cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
 - **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista.
 - Textos em `en` e `pt-br`; Midnight e Daylight, tela larga e estreita ([DESIGN.md](../../../../DESIGN.md)).

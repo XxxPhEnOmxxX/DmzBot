@@ -675,6 +675,13 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { memoryEnabled: false, computer: "browser" } }, { botId: "kiwi", body: { memoryEnabled: true, computer: null } }]);
   });
 
+  it("research never saved is on, so Undo of turning it off gives it back", async () => {
+    const fx = fixture();
+    await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", xResearch: false }));
+    expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
+    expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { xResearch: false } }, { botId: "kiwi", body: { xResearch: true } }]);
+  });
+
   it("no longer offers this computer or a private desktop, and Undo still sets an older bot's saved one back", async () => {
     const fx = fixture();
     for (const computer of ["local", "vm"]) expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer }))).status, computer).toBe(400);
