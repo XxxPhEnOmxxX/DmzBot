@@ -149,7 +149,7 @@ export function validateFlow(input: unknown, lists: ChannelLists = channelLists)
     problems.push(...worded(entryIssues(watched, "nodes", "type", node, { id: nodeId }), id, requires));
     if (ids.has(id)) problems.push({ code: "duplicate-id", node: id, message: `Two nodes are named "${id}".` });
     ids.add(id);
-    if (holdsSecret(node)) problems.push({ code: "secret", node: id, message: "This looks like a password or key. A flow never holds one: keep it in the channel." });
+    if (holdsSecret(node) && !problems.some((one) => one.code === "secret" && one.node === id)) problems.push({ code: "secret", node: id, message: "This looks like a password or key. A flow never holds one: keep it in the channel." });
   });
   if (holdsSecret([input.name, input.links])) problems.push({ code: "secret", message: "This looks like a password or key. A flow never holds one: keep it in the channel." });
   if (problems.length) return refuse(...problems);

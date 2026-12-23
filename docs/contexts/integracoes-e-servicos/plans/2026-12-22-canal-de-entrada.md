@@ -33,7 +33,8 @@ Cada fatia é uma mudança própria, com id, registro, branch e PR, e com as evi
 | F8 | tela em lista | F5b, F6 | F7 |
 | F9 | importar, exportar e paridade | F7 | F8, F10b |
 | F10a | sondagem: agenda, comparação e chamada `http` | F6 | F5, F5b, F7, F8 |
-| F10b | sondagem: `app`, `script`, conferência ao ligar e tela | F5, F8, F10a | F9, F12 |
+| F10b, 1ª parte | sondagem: páginas, cursor de tempo, espera pedida e credencial recusada | F10a | F5, F7, F8 |
+| F10b, 2ª parte | sondagem: `app`, `script`, conferência ao ligar, tela e aviso ao autor | F5, F7, F8, F10a | F9, F12 |
 | F11 | MCP na sondagem | F10b | F12 |
 | F12 | quadro por nós | F8 | F9, F10b, F11 |
 
@@ -218,10 +219,20 @@ Em dois PRs, por decisão do orquestrador em 2026-12-23:
 - **Testes vermelhos:** critério 12; 12 rodadas sem mudança dão zero turnos; cursor só depois da gravação; mais de 500 itens é falha; endereço interno nunca é alcançado; o segredo não aparece no documento, no erro nem no registro; pausa depois de 20 falhas seguidas.
 - **Para a F5:** ligar `createPoller` a `server/due-timer.ts`, com `stored` como no receptor; em `failed`, cancelar as execuções e avisar o autor quando o canal for pausado. `event-channel-readiness.ts` recusa a sondagem até a F10b.
 
-### F10b — Sondagem: `app`, `script`, conferência ao ligar e tela
+### F10b — Sondagem: o que falta
+
+Dividida pelo orquestrador em 2026-12-23. A primeira parte é a [2026-12-23-21](../../../changes/registro/2026-12-23-21.md).
+
+**Primeira parte,** só em `server/event-channels/`:
+
+- **Arquivos novos:** `poll-failed.ts` (os motivos), `poll-pages.ts` (segue as páginas), `poll-since.ts` (cursor de tempo), `poll-wait.ts` (`Retry-After`) e `registry/pages.ts`.
+- **Alterados:** `poll.ts`, `poll-run.ts`, `poll-diff.ts`, `poll-rows.ts`, `store.ts`, `db.ts`, `format.ts` e o registro, com a lista `pages`.
+- **Testes vermelhos:** cada tipo de página; outra origem; limites somados na rodada; falha no meio não grava nada; `Retry-After`; pausa por credencial recusada; sinal do aviso; cursor de tempo.
+
+**Segunda parte:**
 
 - **Reuso:** `server/host/routine-script-tools.ts` e `server/routine-script-runner.ts`. O leitor do retorno do script é próprio, porque ele devolve itens; `readResult` das rotinas não muda.
-- **Alterados:** `poll-run.ts`, com `app` e `script`; `event-channel-readiness.ts`, que passa a aceitar a fonte por sondagem; a tela e o `guide` da ferramenta, com o segredo de saída.
+- **Alterados:** `poll-run.ts`, com `app` e `script`; `event-channel-readiness.ts`, que passa a aceitar a fonte por sondagem; a tela e o `guide` da ferramenta, com o segredo de saída; `server/host/event-channel-wake.ts`, que entrega o aviso quando `failed` traz `tell`.
 - **Modo de teste e amostra:** `simulate.ts` passa a tirar os itens da resposta colada, e a coleta ganha uma primeira leitura.
 - **Testes vermelhos:** troca de script ou chamada pede cartão (Q528); o bot da vaga `as` e a perda de permissão do autor valem na rodada seguinte.
 

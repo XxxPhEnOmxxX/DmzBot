@@ -1,12 +1,14 @@
 // What a poll read, as its flow compares it. An item the flow never sees changed makes no event, whatever else it says.
 import type { FlowDocument, FlowNode } from "../../shared/event-channel.ts";
-import { PollFailed } from "./poll-run.ts";
+import { PollFailed } from "./poll-failed.ts";
+import { type CursorAs, sentCursor } from "./poll-since.ts";
 import type { NamedField } from "./registry/contract.ts";
 import { graphOf } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { isoDate } from "./registry/kinds.ts";
 import { rawAt, readEvent } from "./source-fields.ts";
 
+/** Of all the pages of a round together. */
 export const MAX_POLL_ITEMS = 500;
 const MAX_CURSOR = 1_000;
 
@@ -19,7 +21,7 @@ export interface PolledItem {
 
 export interface Polled { items: PolledItem[]; cursor: string | number | null }
 
-interface PollOptions { items: string; cursor?: string; compare: string[]; key?: string[]; [option: string]: unknown }
+interface PollOptions { items: string; cursor?: string; cursorAs?: CursorAs; compare: string[]; key?: string[]; [option: string]: unknown }
 
 const noHeader = () => undefined;
 
@@ -54,27 +56,44 @@ function cursorOf(items: readonly unknown[], path: string, last: string | number
   return last !== null && typeof last === typeof found && !newer(found, last) ? last : found;
 }
 
-/** The items of an answer as the flow compares them. Throws PollFailed. */
-export function readPoll(flow: FlowDocument, answer: unknown, last: string | number | null): Polled {
+/** A list read page by page, as the flow compares its items. `add` and `done` throw PollFailed. */
+export function pollReading(flow: FlowDocument, last: string | number | null): { add(answer: unknown): void; done(): Polled } {
   const source: FlowNode = graphOf(flow, channelLists).start.node, poll = source.poll as PollOptions, by = keyFields(flow, poll);
-  const list = rawAt({ body: answer, header: noHeader }, poll.items);
-  if (!Array.isArray(list)) throw new PollFailed("no-items");
-  if (list.length > MAX_POLL_ITEMS) throw new PollFailed("too-many-items");
-  const seen = new Set<string>(), used = new Set([...by ?? [], ...poll.compare]);
-  const items = list.flatMap((item): PolledItem[] => {
-    const event = readEvent(source, { body: item, header: noHeader }, channelLists, used);
-    if (event.is === "other-type") return [];
-    if (event.is === "unexpected") throw new PollFailed("no-key");
-    const key = by === null ? event.id : JSON.stringify(by.map((name) => {
-      const reading = event.fields[name];
-      if (reading?.is !== "value") throw new PollFailed("no-key");
-      return reading.value;
-    }));
-    if (seen.has(key)) throw new PollFailed("same-key");
-    seen.add(key);
-    return [{ key, compared: JSON.stringify(poll.compare.map((name) => event.fields[name])), item }];
-  });
-  return { items, cursor: poll.cursor === undefined ? null : cursorOf(list, poll.cursor, last) };
+  const used = new Set([...by ?? [], ...poll.compare]), items = new Map<string, PolledItem>();
+  let cursor = poll.cursor === undefined ? null : last, count = 0;
+  return {
+    add(answer) {
+      const list = rawAt({ body: answer, header: noHeader }, poll.items), seen = new Set<string>();
+      if (!Array.isArray(list)) throw new PollFailed("no-items");
+      if ((count += list.length) > MAX_POLL_ITEMS) throw new PollFailed("too-many-items");
+      for (const item of list as unknown[]) {
+        const event = readEvent(source, { body: item, header: noHeader }, channelLists, used);
+        if (event.is === "other-type") continue;
+        if (event.is === "unexpected") throw new PollFailed("no-key");
+        const key = by === null ? event.id : JSON.stringify(by.map((name) => {
+          const reading = event.fields[name];
+          if (reading?.is !== "value") throw new PollFailed("no-key");
+          return reading.value;
+        }));
+        if (seen.has(key)) throw new PollFailed("same-key");
+        seen.add(key);
+        // An item moves to a later page when the list changes while it is read: it counts once, as last read.
+        items.set(key, { key, compared: JSON.stringify(poll.compare.map((name) => event.fields[name])), item });
+      }
+      if (poll.cursor !== undefined) cursor = cursorOf(list, poll.cursor, cursor);
+    },
+    done() {
+      if (cursor !== null && sentCursor(cursor, poll.cursorAs ?? "value") === null) throw new PollFailed("cursor");
+      return { items: [...items.values()], cursor };
+    },
+  };
+}
+
+/** The items of an answer that comes whole. Throws PollFailed. */
+export function readPoll(flow: FlowDocument, answer: unknown, last: string | number | null): Polled {
+  const reading = pollReading(flow, last);
+  reading.add(answer);
+  return reading.done();
 }
 
 /** Changes whenever what was kept of the last reading can no longer be compared with a new one. */
