@@ -15,7 +15,7 @@ import type { ChannelDetail, ChannelView } from "../../../shared/event-channel-v
 const server = vi.hoisted(() => ({ detail: null as unknown, catalog: null as unknown, asks: null as object | null, lacks: null as object[] | null, down: false, sent: [] as { method: string; path: string; body: { revision?: number; edits: unknown[]; confirmed?: boolean } }[], answer: (_path: string, _method: string, _body: unknown): unknown => ({}) }));
 vi.mock("@/state/store", () => ({ api: async (path: string, init: { method?: string; body?: string } = {}) => server.answer(path, init.method ?? "GET", init.body ? JSON.parse(init.body) : undefined) }));
 const media = vi.hoisted(() => ({ width: 1440 }));
-vi.mock("@/lib/use-media-query", async (original) => ({ ...await original<object>(), useMediaQuery: (query: string) => media.width >= Number(/min-width: (\d+)/.exec(query)![1]) }));
+vi.mock("@/lib/use-media-query", async (original) => ({ ...await original<object>(), useMediaQuery: (query: string) => { const from = /min-width: (\d+)/.exec(query)?.[1]; return from !== undefined && media.width >= Number(from); } }));
 vi.mock("@/lib/default-bot", () => ({ useViewerEmail: () => "p_ada" }));
 const board = vi.hoisted(() => ({ covered: undefined as number | undefined }));
 vi.mock("./FlowCanvas", async (original) => { const { FlowCanvas } = await original<typeof import("./FlowCanvas")>(); return { FlowCanvas: (props: Parameters<typeof FlowCanvas>[0]) => { board.covered = props.covered; return createElement(FlowCanvas, props); } }; });

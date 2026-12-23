@@ -3,7 +3,7 @@
 const EDGE = "rounded-lg border px-2 text-ink outline-none placeholder:text-ink-tertiary aria-invalid:border-danger";
 const BOX = `w-full border-hairline bg-app text-[13px] disabled:opacity-40 ${EDGE}`;
 
-/** One line, or a list to pick from. */
+/** One line. A list to pick from is the app's <Select>, which shows its own focus. */
 export const CHANNEL_INPUT = `h-8 leading-5 ${BOX}`;
 export const CHANNEL_AREA = `resize-y py-1.5 leading-5 ${BOX}`;
 /** A name in the page's header, with no box until it is reached. */

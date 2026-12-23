@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { Select } from "@/components/Select";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { type ControlProps, INVALID, useTyped } from "./control";
@@ -56,10 +57,10 @@ export function DurationControl({ label, value, onChange, describedBy }: Control
   return <>
     <span className="flex gap-2">
       <input type="text" inputMode="decimal" aria-label={label} value={text} autoComplete="off" aria-invalid={invalid || undefined} aria-describedby={describedBy} onChange={(event) => type(event.target.value)} className={cn(CHANNEL_INPUT, "max-w-24 tabular-nums")} />
-      <select aria-label={t("eventChannels.edit.unit")} value={unit} onChange={(event) => change(Number(event.target.value))} className={cn(CHANNEL_INPUT, "w-auto")}>
+      <Select size="sm" className="shrink-0" aria-label={t("eventChannels.edit.unit")} value={unit} onChange={(event) => change(Number(event.target.value))}>
         <option value={1_000}>{t("eventChannels.edit.seconds")}</option>
         <option value={60_000}>{t("eventChannels.edit.minutes")}</option>
-      </select>
+      </Select>
     </span>
     {invalid && <Wrong>{t("eventChannels.edit.number")}</Wrong>}
   </>;
