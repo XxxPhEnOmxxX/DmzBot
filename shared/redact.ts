@@ -183,11 +183,16 @@ export function redactSecretsInText(text: string, botId?: string): string {
   return out;
 }
 
+/** Only the signature of a signed address: a screen shows the rest as it was kept. */
+export function maskAddressSignatures(text: string): string {
+  return text.replace(ADDRESS_SIGNATURE, (_m, lead: string, value: string) => `${lead}${mask(value)}`);
+}
+
 /** `redactSecretsInText` and the signature of a signed address, for what nobody opens or reuses from: a log, an error, a
  * tool's title or line. Not for the conversation's text, a tool's input or result, or a choice that compares the two. */
 export function redactTechnicalText(text: string, botId?: string): string {
   if (!text) return text;
-  return redactSecretsInText(text.replace(ADDRESS_SIGNATURE, (_m, lead: string, value: string) => `${lead}${mask(value)}`), botId);
+  return redactSecretsInText(maskAddressSignatures(text), botId);
 }
 
 /** Security invariant: a sentence's params are scrubbed like the English they fill, so a secret survives in neither. */

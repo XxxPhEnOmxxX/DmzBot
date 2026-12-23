@@ -12,6 +12,7 @@ import { noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
 import { loadPlanUsage, planAccountsFromInstances } from "../plan-usage.ts";
 import { tregProviderApi } from "../included-services.ts";
 import { checkProviderKey, PROVIDER_KEY_KINDS, providerBaseUrl, type ProviderKeyKind } from "../provider-key-check.ts";
+import { forScreen } from "../redact.ts";
 import { checkTregKey } from "../research.ts";
 import type { Store } from "../store.ts";
 import { readThreadEvents } from "../thread-events.ts";
@@ -156,7 +157,7 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       if (parsedLimit !== undefined && (!Number.isInteger(parsedLimit) || parsedLimit <= 0)) {
         return json(res, 400, { error: "limit must be a positive whole number" });
       }
-      return json(res, 200, { decisions: readDecisions(DATA_DIR, parsedLimit ?? 200).map(decision) });
+      return json(res, 200, { decisions: forScreen(readDecisions(DATA_DIR, parsedLimit ?? 200).map(decision)) });
     }
     if (method === "GET" && (path === "/api/admin-activity" || path === "/api/admin-activity.csv")) {
       const fromParam = url.searchParams.get("from") || new Date(Date.now() - 29 * 24 * 60 * 60_000).toISOString().slice(0, 10);
@@ -183,7 +184,7 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 5_000) : 500;
       res.setHeader("cache-control", "no-store");
       return json(res, 200, {
-        entries: entries.slice(0, limit),
+        entries: forScreen(entries.slice(0, limit)),
         total: entries.length,
         from: range.from.toISOString(),
         to: range.to.toISOString(),
@@ -215,7 +216,7 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       }
       const threadIds = [...new Set([bot.threadId, ...store.tasks(bot.id).map((task) => task.threadId)])].filter(shown);
       return json(res, 200, {
-        rows: readBotActivity({ dataDir: DATA_DIR, eventsDir: EVENTS_DIR, botId: bot.id, threadIds, limit: parsedLimit ?? 300, shown, redact: decision }),
+        rows: forScreen(readBotActivity({ dataDir: DATA_DIR, eventsDir: EVENTS_DIR, botId: bot.id, threadIds, limit: parsedLimit ?? 300, shown, redact: decision })),
       });
     }
     return PASS;

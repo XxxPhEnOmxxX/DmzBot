@@ -653,6 +653,53 @@ describe("waiting on a conversation's job", () => {
     })).toMatchObject({ status: "failed" });
   });
 
+  describe("when the job moves between its state and the messages (2026-12-23-46)", () => {
+    const line = (id: string, patch: Record<string, unknown>) => ({ id, at: 1, role: "bot", kind: "activity", ...patch });
+    const asked = line("u1", { role: "user", kind: "text", text: "Go" }), broke = line("e1", { tool: { name: "error: Internal error", ok: false } });
+    const retried = line("u2", { role: "user", kind: "text", text: "[From DmzBot · retry]" }), brokeAgain = { ...broke, id: "e2" };
+    /** Every read of the messages gives the next of `tails`; every read of the job, the next of `jobs`. */
+    function moving(jobs: Array<Record<string, unknown>>, tails: unknown[][]) {
+      const { fetcher, reads } = server({ fleet: bot(), jobs });
+      let tailReads = 0;
+      const wrapped = vi.fn(async (path: string, init?: RequestInit) => path === "/api/threads/task-1/messages?limit=10"
+        ? { messages: tails[Math.min(tailReads++, tails.length - 1)] } : fetcher(path, init));
+      return { reads, tailReads: () => tailReads, wait: (timeout = 30, onProgress?: (job: Record<string, any>) => void) => handleToolCall("wait_for_conversation",
+        { target_type: "bot", target_id: "bot-1", timeout_seconds: timeout }, wrapped, undefined, { onProgress }) as Promise<any> };
+    }
+
+    it("waits for the automatic retry of a failed turn instead of calling it settled", async () => {
+      const seen: string[] = [];
+      const h = moving([{ state: "failed", version: "v1" }, { state: "running", version: "v2" }, { state: "failed", version: "v3" }],
+        [[asked, broke, retried], [asked, broke, retried, brokeAgain]]);
+      expect(await h.wait(30, (job) => seen.push(job.version))).toMatchObject({ status: "failed", state: "failed", job: { version: "v3" }, messages: [{ id: "u1" }, { id: "e1" }, { id: "u2" }, { id: "e2" }] });
+      expect(seen).toEqual(["v1", "v2", "v3"]);
+      expect(h.reads.slice(1).every((params) => params.get("since") === "100")).toBe(true);
+    });
+
+    it("says what the retry came to when it worked", async () => {
+      const h = moving([{ state: "failed", version: "v1" }, { state: "completed", version: "v2" }], [[asked, broke, retried, line("m2", { kind: "text", text: "Done" })]]);
+      expect(await h.wait()).toMatchObject({ status: "settled", state: "completed", job: { version: "v2" } });
+    });
+
+    it("times out while the retry still runs", async () => {
+      const h = moving([{ state: "failed", version: "v1" }, { state: "running", version: "v2" }], [[asked, broke, retried]]);
+      expect(await h.wait(1)).toMatchObject({ status: "timed-out", state: "timed-out" });
+    });
+
+    it("reads the job again only when the two disagree, once when it did not move, and never without end", async () => {
+      const agree = moving([{ state: "completed", version: "v1" }], [[asked, line("m1", { kind: "text", text: "Done" })]]);
+      await agree.wait();
+      expect([agree.reads.length, agree.tailReads()]).toEqual([1, 1]);
+      const seen: string[] = [];
+      const still = moving([{ state: "failed", version: "v1" }], [[asked, line("m1", { kind: "text", text: "Partial" })]]);
+      expect(await still.wait(30, (job) => seen.push(job.version))).toMatchObject({ status: "settled", state: "failed" });
+      expect([still.reads.length, still.tailReads(), seen]).toEqual([2, 1, ["v1"]]);
+      const restless = moving(Array.from({ length: 50 }, (_, i) => ({ state: "failed", version: `v${i}` })), [[asked, broke, retried]]);
+      await restless.wait();
+      expect(restless.reads.length).toBeLessThanOrEqual(5);
+    });
+  });
+
   it("waits on a pinned task and projects the bot as it is at the end", async () => {
     let fleetReads = 0;
     const { fetcher } = server({ thread: "task-a", fleet: undefined, jobs: [{ state: "running", version: "v1" }, { state: "completed", version: "v2" }],

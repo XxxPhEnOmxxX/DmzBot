@@ -6,10 +6,6 @@ Branch: `dev/2026-12-23-47-canal-consulta`, para a branch de integração do can
 
 ## Estado
 
-Servidor e tela escritos e testados, com uma passada no navegador em servidor isolado: ler, consultar cedo demais, lista em outro lugar, script com comando recusado, canal igual antes e depois, tela estreita em português.
+O código já está na branch de integração do canal. Até a trava existir, a consulta recusa app, script e MCP de um rascunho (`not-approved`).
 
-**Não entregue.** Falta, na 2026-12-23-45, que as chamadas de app, script e MCP recebam o conteúdo do rascunho e a trava de só leitura (`content` e `readOnly`). Sem isso, um script do rascunho não é barrado enquanto roda. Depois de juntar:
-
-1. testes de app, script e MCP com o conteúdo do rascunho e a trava;
-2. gate curto e outra passada no navegador;
-3. relatório.
+Servidor e tela escritos. Falta a parte da 2026-12-23-45: as chamadas de app, script e MCP receberem o conteúdo do rascunho e a trava de só leitura. Sem ela, o PR do canal não abre. O teste “stops a draft's script as it runs” está como `todo` em `poll-try.test.ts`.

@@ -1,6 +1,6 @@
 // The upstream handshake is DMZ's own, never the engine's: an engine's client adds capability fields a strict server
 // refuses. stdout carries only protocol frames.
-import { redactSecretsInText } from "../shared/redact.ts";
+import { redactTechnicalText } from "../shared/redact.ts";
 import { allowsTool, parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
 
 import type { ValidateFunction } from "ajv";
@@ -139,7 +139,7 @@ const configured: string[] = (() => {
 function remoteErrorText(detail: string): string {
   let text = detail.slice(0, REMOTE_ERROR_CHARS * 8);
   for (const value of configured) text = text.split(value).join("«redacted»");
-  text = redactSecretsInText(text).trim();
+  text = redactTechnicalText(text).trim();
   if (text.length > REMOTE_ERROR_CHARS) text = `${text.slice(0, REMOTE_ERROR_CHARS - 1)}…`;
   return text || "Remote MCP request failed";
 }
