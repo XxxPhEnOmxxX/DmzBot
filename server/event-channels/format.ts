@@ -2,14 +2,13 @@
 // and names no type (ADR 0020, decision 13).
 import { z } from "zod";
 
-import { type ChannelListName, FLOW_FORMAT, type FlowDocument, type FlowNode, type FlowProblem, waysOut } from "../../shared/event-channel.ts";
+import { type ChannelListName, FLOW_FORMAT, FLOW_MAX_BYTES, type FlowDocument, type FlowNode, type FlowProblem, waysOut } from "../../shared/event-channel.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import type { ChannelLists, NamedField, NodeEntry, Options, Stage } from "./registry/contract.ts";
 import { formOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { entryIssues, findEntry, isRecord, issuesOf, watchLists } from "./registry/schema.ts";
 
-export const FLOW_MAX_BYTES = 64 * 1024;
 export const FLOW_MAX_NODES = 30;
 const MAX_DEPTH = 20;
 
@@ -18,7 +17,7 @@ export type FlowCheck = { ok: true; flow: FlowDocument; requires: string } | { o
 const NAME_KEY: Partial<Record<ChannelListName, string>> = { nodes: "type", operators: "is", sources: "mode" };
 const nodeId = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "A name: lower-case letters, digits or -.");
 const version = z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/, "A version, such as 1.0.0.");
-const documentShape = z.strictObject({
+export const documentShape = z.strictObject({
   format: z.literal(FLOW_FORMAT), id: nodeId, version, name: z.string().trim().min(1).max(80),
   perDay: z.number().int().min(1).max(10_000).optional(), requires: z.strictObject({ dmzbot: version }).optional(),
   nodes: z.array(z.unknown()).min(1), links: z.array(z.tuple([z.string().max(100), z.string().max(100)])).max(400),

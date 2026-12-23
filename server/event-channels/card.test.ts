@@ -20,6 +20,14 @@ function changed(...edits: unknown[]): ChannelCard {
 }
 
 describe("the card of a channel", () => {
+  it("says how many notices a day each subject may take, also when the flow leaves it out", () => {
+    const flow = load("work-orders"), more = { ...flow, nodes: flow.nodes.map((node) => (node.type === "subject" ? { ...node, perDay: 400 } : node)) };
+    const limits = (of: FlowDocument) => channelCard({ asks: { turnOn: "on" }, lines: [] }, { ...channel, flow: of }, names).says.filter(({ key }) => key === "eventChannel.card.limitsSubject");
+    expect(limits(flow)).toEqual([{ key: "eventChannel.card.limitsSubject", values: { perDay: 50 } }]);
+    expect(limits(more)).toEqual([{ key: "eventChannel.card.limitsSubject", values: { perDay: 400 } }]);
+    expect(limits(load("contact-form"))).toEqual([]);
+  });
+
   it("says who is woken, by what, with which fields, who reads it and the limits", () => {
     const card = channelCard({ asks: { turnOn: "on" }, lines: [{ case: "connect" }, { case: "personal", node: "call", option: "fields", name: "words" }] }, channel, names);
     expect(card.title).toEqual({ key: "eventChannel.card.title.on", values: { name: "Contact form" } });
