@@ -13,7 +13,7 @@ it("opening a conversation whose engine has closed starts it from the bot's last
   const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
-  const launchesFile = join(dataDir, "launches.jsonl"), promptsFile = join(dataDir, "prompts.jsonl"), probeLog = join(dataDir, "probes.log");
+  const launchesFile = join(dataDir, "launches.jsonl"), promptsFile = join(dataDir, "prompts.jsonl"), readyFile = join(dataDir, "ready");
   const evidence: unknown[] = [{ url, dataDir }];
   const api = async (method: string, path: string, body?: unknown) => {
     const answer = await fixture.api!(method, path, body, { signal: AbortSignal.timeout(30_000) });
@@ -33,7 +33,7 @@ it("opening a conversation whose engine has closed starts it from the bot's last
     await waitForExit(fixture.child, { signal: "SIGTERM" });
     const log = openSync(logPath, "a", 0o600);
     const env = { ...verificationServerEnvironment(process.env, dataDir, Number(new URL(url).port)), DMZ_SESSION_IDLE_MS: "10000",
-      DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROBE_LOG: probeLog, FAKE_CLAUDE_PROMPTS: promptsFile, FAKE_CLAUDE_MCP_RECONNECT: join(dataDir, "relists.jsonl") };
+      DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_READY: readyFile, FAKE_CLAUDE_PROMPTS: promptsFile, FAKE_CLAUDE_MCP_RECONNECT: join(dataDir, "relists.jsonl") };
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
     closeSync(log);
     await expect.poll(async () => {
@@ -64,7 +64,7 @@ it("opening a conversation whose engine has closed starts it from the bot's last
     const spare = launches().at(-1)!;
     expect(spare.argv).toContain("--resume");
     expect(spare.argv.join(" ")).not.toContain(second);
-    await engineReady(probeLog, spare.pid);
+    await engineReady(readyFile, spare.pid, () => api("GET", "/api/health"));
     expect(alive(spare.pid)).toBe(true);
     // Started, and nothing said: no prompt reached the engine, nothing was written to the conversation.
     expect(jsonLines(promptsFile)).toHaveLength(2);

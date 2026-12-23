@@ -13,7 +13,7 @@ it("after a restart, typing in a blank chat starts its engine from the bot's kep
   const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
-  const launchesFile = join(dataDir, "launches.jsonl"), probeLog = join(dataDir, "probes.log");
+  const launchesFile = join(dataDir, "launches.jsonl"), readyFile = join(dataDir, "ready");
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000) }, fixture.auth!);
     const value = await response.json() as any;
@@ -24,7 +24,7 @@ it("after a restart, typing in a blank chat starts its engine from the bot's kep
   const launches = () => engineLaunches(launchesFile);
   const start = async () => {
     const log = openSync(logPath, "a", 0o600);
-    const env = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROBE_LOG: probeLog,
+    const env = { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_READY: readyFile,
       FAKE_CLAUDE_MCP_RECONNECT: join(dataDir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "800" };
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
     closeSync(log);
@@ -59,7 +59,7 @@ it("after a restart, typing in a blank chat starts its engine from the bot's kep
     // ahead is taken only once it is ready: claude.ts, "never used"), so the send waits for the one the typing began.
     await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(launched + 1);
     const ahead = launches().at(-1)!;
-    await engineReady(probeLog, ahead.pid);
+    await engineReady(readyFile, ahead.pid, () => api("GET", "/api/health"));
     const up = alive(ahead.pid);
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "FIRST_AFTER_RESTART");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
@@ -74,7 +74,7 @@ it("after a restart, typing in a blank chat starts its engine from the bot's kep
     const fresh = () => [...running()].filter((pid) => !before.has(pid));
     await expect.poll(() => fresh().length, { timeout: 15_000 }).toBeGreaterThan(0);
     const started = fresh();
-    await engineReady(probeLog, started[0]!);
+    await engineReady(readyFile, started[0]!, () => api("GET", "/api/health"));
     expect(await api("DELETE", `/api/bots/${bot.id}/prepared-tasks/${unused}`)).toEqual({ discarded: true });
     await expect.poll(() => started.filter(alive), { timeout: 15_000, interval: 250 }).toEqual([]);
     stream.abort();
