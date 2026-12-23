@@ -58,6 +58,8 @@ export function createChannelNews({ channel, botName, isActive, language, delive
       const count = spaced(id, "poll-late", 24 * HOUR_MS, rounds);
       return count === null ? null : { text: serverLine(tongue, "server.eventChannels.pollLate", { count }) };
     },
+    taken: (_news, tongue) => ({ text: serverLine(tongue, "server.eventChannels.taken") }),
+    "not-ready": (_news, tongue) => ({ text: serverLine(tongue, "server.eventChannels.notReady") }),
     failed({ channel: id, bot }, tongue) {
       const name = botName(bot), count = name === null ? null : spaced(id, "failed", 24 * HOUR_MS);
       return count === null ? null : { text: serverLine(tongue, "server.eventChannels.failed", { bot: name!, count }), bot };
@@ -70,12 +72,12 @@ export function createChannelNews({ channel, botName, isActive, language, delive
 
   return (news) => {
     try {
-      const about = channel(news.channel);
-      if (!about || !isActive(about.author)) return;
-      const tongue = language(about.author), told = (lines[news.type] as (one: ChannelNews, tongue: string | undefined) => Told | null)(news, tongue);
+      const about = channel(news.channel), to = news.type === "taken" ? news.previous : about?.author;
+      if (!about || !to || !isActive(to)) return;
+      const tongue = language(to), told = (lines[news.type] as (one: ChannelNews, tongue: string | undefined) => Told | null)(news, tongue);
       if (!told?.text) return;
       const from = told.bot === undefined ? { name: "DmzBot" } : { name: botName(told.bot) ?? "DmzBot", botId: told.bot };
-      deliver(about.author, { kind: "message", from, text: `${about.name}: ${told.text}`, title: serverLine(tongue, "server.eventChannels.title", { name: about.name }), notify: "incident" });
+      deliver(to, { kind: "message", from, text: `${about.name}: ${told.text}`, title: serverLine(tongue, "server.eventChannels.title", { name: about.name }), notify: "incident" });
     } catch (error) {
       console.error(`event channels: could not tell the author of ${news.channel} (${error instanceof Error ? error.name : "error"})`);
     }

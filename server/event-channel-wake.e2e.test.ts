@@ -131,10 +131,30 @@ it("deletes the conversations with the history", async () => {
   const one = await channel("Gone");
   await one.post("g1", { id: "grape-1" });
   const [open] = await idle(one, 1);
+  const kept = async (listed: number) => {
+    const runs = (await ok("GET", "/api/routines")).runs.filter((run: any) => run.webhookId === one.id), saved = JSON.parse(readFileSync(join(dirname(server.dumpPath), "routines.json"), "utf8")).runs.filter((run: any) => run.webhookId === one.id);
+    expect([runs.length, saved.length]).toEqual([listed, 1]);
+    for (const run of [...runs, ...saved]) { expect(run).not.toHaveProperty("output"); expect(JSON.stringify(run)).not.toContain("grape"); }
+  };
+  expect(JSON.stringify(await ok("GET", `/api/threads/${open!.threadId}/messages`))).toContain("reply to");
+  await quiet();
+  await kept(1);
   await ok("DELETE", `/api/event-channels/${one.id}?what=history&revision=1&confirmed=true`);
   expect(await one.threads()).toEqual([]);
   expect((await api("GET", `/api/threads/${open!.threadId}/messages`)).status).toBe(404);
+  await quiet();
+  await kept(0); // whose conversation is gone is listed no more
 }, 120_000);
+
+it("acts for whoever changed it, and its former author hears that it changed hands", async () => {
+  const one = await channel("Handed"), ana = server.cookieFor(["webhooks.create", "bots.manage"]);
+  const before = (await ok("GET", "/api/routines")).runs.find((run: any) => run.createdBy)?.createdBy;
+  const changed = await api("PUT", `/api/event-channels/${one.id}`, { revision: 1, edits: [{ set: flow.nodes.find(({ type }) => type === "wake")!.id, options: { instructions: "Say what is next." } }], confirmed: true }, ana);
+  expect(changed).toMatchObject({ status: 200, body: { channel: { state: "on" } } });
+  await until(async () => { expect(((await ok("GET", "/api/inbox")).rows as { text: string }[]).filter(({ text }) => text.startsWith("Handed: "))).toHaveLength(1); });
+  await one.post("h1", { id: "melon-1" });
+  await until(async () => { const run = (await api("GET", "/api/routines", undefined, ana)).body.runs.find((each: any) => each.webhookId === one.id); expect(run?.status).toBe("completed"); expect(run.createdBy).toBeTruthy(); expect(run.createdBy).not.toBe(before); });
+}, 180_000);
 
 /** A channel that asks its system by this call, as `reader`. */
 async function asking(name: string, call: object, reader = bot) {

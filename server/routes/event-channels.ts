@@ -114,15 +114,16 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     if (tool) toolTaken(channel.id, tool);
   }
 
-  /** Refuses what a channel in use would lack with this content. It comes before the yes, which could not help. */
-  function holds(channel: Channel, after: ChannelContent): void {
-    const lacks = channel.state === "on" || channel.state === "watching" ? ready({ id: channel.id, ...after }, channel.author, channel.state) : [];
+  /** Refuses what a channel in use would lack with this content, in the name of whoever changes it: they answer for it
+   * from then on. It comes before the yes, which could not help. */
+  function holds(channel: Channel, after: ChannelContent, person: string): void {
+    const lacks = channel.state === "on" || channel.state === "watching" ? ready({ id: channel.id, ...after }, person, channel.state) : [];
     if (lacks.length) throw conflict({ lacks });
   }
 
   /** The one way a change of content is written: over the revision `channel` was read at. The yes is the caller's to ask. */
   function save(channel: Channel, after: ChannelContent, person: string): void {
-    holds(channel, after);
+    holds(channel, after, person);
     channels.revise(channel.id, channel.revision, { ...after, by: person });
     void wake.applied({ cancelled: [] });
     const tool = channel.state === "on" || channel.state === "watching" ? mcpToolOf(after) : null;
@@ -130,18 +131,14 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
   }
 
   /** The secrets this channel keeps, for its file to be checked against. */
-  function held({ id, flow }: Channel): string[] {
-    const { poll } = flow.nodes.find(({ type }) => type === "source")! as { poll?: { call?: { url?: unknown; secret?: unknown } } }, { url, secret } = poll?.call ?? {};
-    const sent = typeof url === "string" && typeof secret === "string" && URL.canParse(url) ? channels.callSecret(id, secret, new URL(url).origin) : null;
-    return [channels.secret(id, "secret"), channels.secret(id, "token"), sent].filter((one) => one !== null);
-  }
+  const held = ({ id }: Channel): string[] => [channels.secret(id, "secret"), channels.secret(id, "token"), ...channels.callSecrets(id)].filter((one) => one !== null);
 
   /** What a file would make of the channel, once a person read it. `slots` is the channel's own, as whoever asks sees them. */
-  function fromFile(channel: Channel | null, file: string, yes: boolean | undefined, slots: ChannelDetail["channel"]["slots"] = []): ChannelContent {
+  function fromFile(channel: Channel | null, file: string, person: string, yes: boolean | undefined, slots: ChannelDetail["channel"]["slots"] = []): ChannelContent {
     const read = readFlowFile(file);
     if (!read.ok) throw new Answer(400, { problems: read.problems });
     const after = importedContent(channel, read.flow);
-    if (channel) holds(channel, after);
+    if (channel) holds(channel, after, person);
     if (yes === true) return after;
     const lines = channel ? needsCard(channel, { change: after }) : [];
     throw conflict({
@@ -182,7 +179,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
 
     if (path === `${BASE}/file` && method === "POST") {
       const { file, confirmed: yes } = read(shapes.newFile, await sentBy());
-      return json(res, 201, detail(channels.create({ ...fromFile(null, file, yes), by: person })));
+      return json(res, 201, detail(channels.create({ ...fromFile(null, file, person, yes), by: person })));
     }
 
     const [, id, part] = ONE.exec(path) ?? [];
@@ -223,14 +220,14 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     if (method === "PUT" && !part) {
       const sent = about(shapes.save, await sentBy()), { problems, lines, after } = checkDraft(channel, sent.edits);
       if (!after) throw new Answer(400, { problems });
-      holds(channel, after);
+      holds(channel, after, person);
       if (lines.length && sent.confirmed !== true) throw conflict({ confirm: card(channel, { change: after }, lines) });
       save(channel, after, person);
       return now();
     }
     if (method === "PUT" && part === "file") {
       const { file, confirmed: yes } = about(shapes.file, await sentBy());
-      save(channel, fromFile(channel, file, yes, views.view(auth, channel).slots), person);
+      save(channel, fromFile(channel, file, person, yes, views.view(auth, channel).slots), person);
       return now();
     }
     if (method === "POST" && part === "check") {
@@ -293,6 +290,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
       const id = ONE.exec(path)?.[1], { status } = error as { status?: unknown };
       // Another change came in between, or what was sent could not be read.
       if (status === 409 && id) { const now = channels.get(id); return now ? json(res, 409, { revision: now.revision }) : json(res, 404, GONE); }
+      if (status === 403) return json(res, 403, FORBIDDEN);
       if (status === 400 || status === 413) return json(res, status, userError(status === 413 ? "serverError.eventChannel.tooLarge" : "serverError.eventChannel.unreadable"));
       console.error(`event channels: ${method} for ${id ?? "a new channel"} failed (${error instanceof Error ? error.name : "error"})`);
       return json(res, 500, userError("serverError.eventChannel.failed"));

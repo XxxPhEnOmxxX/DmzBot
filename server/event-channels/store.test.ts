@@ -20,12 +20,12 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function world(name = "work-orders", edit?: Edit) {
+function world(name = "work-orders", edit?: Edit, more: Omit<Parameters<typeof openEventChannels>[1] & object, "now"> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-store-")), clock = { now: Date.UTC(2026, 11, 22, 12) };
   dirs.push(dir);
   const flow = load(name);
   edit?.((id) => flow.nodes.find((node) => node.id === id)!, flow);
-  const start = () => { const one = openEventChannels(dir, { now: () => clock.now }); open.push(one); return one; };
+  const start = () => { const one = openEventChannels(dir, { now: () => clock.now, ...more }); open.push(one); return one; };
   const box = { store: start(), id: "" };
   const revision = (more: Partial<NewRevision> = {}): NewRevision => ({ flow, slots: { "north-team": { bots: ["a"] } }, log: true, by: "p_author", ...more });
   box.id = box.store.create(revision()).id;
@@ -796,4 +796,45 @@ it("answers for a channel from then on whoever turned it on", () => {
   expect(box.store.get(box.id)!.author).toBe("p_author");
   box.store.setState(box.id, "on", undefined, "p_other");
   expect(box.store.get(box.id)!.author).toBe("p_other");
+});
+
+describe("whoever changes what a channel does", () => {
+  function owned(taking: (by: string) => { unpause?: boolean } = () => ({})) {
+    const taken: [string, string][] = [], { box, revision } = world(undefined, undefined, { authorship: { taking: (_channel, _after, by) => taking(by), taken: ({ author }, previous) => { taken.push([previous, author]); } } });
+    return { store: box.store, id: box.id, revision, taken, author: () => box.store.get(box.id)!.author };
+  }
+
+  it("answers for it from then on, and saving the same leaves it as it was", () => {
+    const one = owned();
+    one.store.revise(one.id, 1, one.revision({ by: "p_other" }));
+    expect([one.author(), one.taken]).toEqual(["p_author", []]);
+    one.store.revise(one.id, 2, one.revision({ by: "p_other", log: false }));
+    expect([one.author(), one.taken]).toEqual(["p_other", [["p_author", "p_other"]]]);
+    one.store.setState(one.id, "on", undefined, "p_author");
+    one.store.setState(one.id, "paused");
+    expect([one.author(), one.taken.at(-1), one.taken.length]).toEqual(["p_author", ["p_other", "p_author"], 2]);
+  });
+
+  it("changes nothing when they may not answer for it, or when it changed meanwhile", () => {
+    const one = owned(() => { throw Object.assign(new Error("no"), { status: 403 }); });
+    expect(() => one.store.revise(one.id, 1, one.revision({ by: "p_other", log: false }))).toThrow(expect.objectContaining({ status: 403 }));
+    expect(() => one.store.revise(one.id, 7, one.revision({ by: "p_other", log: false }))).toThrow(expect.objectContaining({ status: 409 }));
+    expect(one.store.get(one.id)).toMatchObject({ revision: 1, author: "p_author", log: true });
+    expect(one.taken).toEqual([]);
+  });
+
+  it("leaves a channel paused for its former author to be turned on by a person", () => {
+    const one = owned(() => ({ unpause: true }));
+    one.store.setState(one.id, "paused", "author-inactive");
+    one.store.revise(one.id, 1, one.revision({ by: "p_other", log: false }));
+    expect(one.store.get(one.id)).toMatchObject({ state: "paused", pausedReason: null, author: "p_other" });
+  });
+});
+
+it("hands over every secret kept for a channel's calls, whatever address each is for", () => {
+  const { box } = world();
+  box.store.setCallSecret(box.id, "one", "https://a.example.com", "olive");
+  box.store.setCallSecret(box.id, "two", "https://b.example.com", "sardine");
+  expect(box.store.callSecrets(box.id).toSorted()).toEqual(["olive", "sardine"]);
+  expect(box.store.callSecret(box.id, "one", "https://b.example.com")).toBeNull();
 });
