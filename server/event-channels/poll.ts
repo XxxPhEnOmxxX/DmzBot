@@ -98,20 +98,20 @@ export function createPoller(store: EventChannels, runner: PollRunner, { now = D
     }));
   }
 
-  const queues = [{ name: null, atOnce: POLLS_AT_ONCE }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
+  const lines = [{ name: null, atOnce: POLLS_AT_ONCE }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
     let running: Promise<void> | null = null;
     const hold = (work: Promise<void>) => (running = work.finally(() => { running = null; }));
     return { name, run: () => running ?? hold(all(name, atOnce)), hold, held: () => running !== null };
-  }), lines = queues.map(({ run }) => run);
+  });
   return {
-    lines,
-    run: async () => { await Promise.all(lines.map((line) => line())); },
+    lines: lines.map(({ run }) => run),
+    run: async () => { await Promise.all(lines.map(({ run }) => run())); },
     beside(flow, work) {
-      const name = lineOf(flow), queue = queues.find((one) => one.name === name)!;
+      const name = lineOf(flow), line = lines.find((one) => one.name === name)!;
       if (name === null) return work();
-      if (queue.held()) return null;
+      if (line.held()) return null;
       const done = work();
-      void queue.hold(done.then(() => {}, () => {}));
+      void line.hold(done.then(() => {}, () => {}));
       return done;
     },
     next: () => store.nextPoll(),
