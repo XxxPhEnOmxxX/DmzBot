@@ -49,8 +49,9 @@ Consumidos: `config.json` (alias SSH, backend), bots e rotinas de [Servidor e co
 - **Pacote compartilhado:** `packages/phone-protocol/src/` hospeda o contrato de eventos de runtime e os frames do stream, possuídos por [Servidor e conversas](../servidor-e-conversas/context.md); o nome é herança do celular.
 - **Contratos compartilhados:** `shared/webhooks.ts`, `shared/share-folder.ts`, `shared/cloud-home.ts`; a sair, `shared/phone-apps.ts`, `shared/pairing-link.ts` e `shared/place-ids.ts`.
 - **Webhooks:** `server/webhook-ingress.ts` recebe chamadas externas com idempotência; criados por `server/webhooks.ts` e `server/routes/webhooks.ts`.
+- **Canais de entrada:** `server/host/event-channel-host.ts` abre o banco e monta o endereço `/hooks/ch_…` e as rotas `/api/event-channels` (`server/routes/event-channels.ts`); quem vê e muda cada canal está em `server/host/event-channel-view.ts`. Por enquanto um canal só coleta e observa ([spec](specs/2026-12-22-canal-de-entrada.md)).
 - **Rotas de computadores:** `server/routes/computers.ts`, `server/routes/bot-computers.ts` e `server/routes/cloud-computer-recovery.ts`.
-- **Outras rotas** (`server/routes/`): `connectors.ts`, `composio-users.ts`, `email.ts`, `github-sign-in.ts`, `postiz.ts`, `share.ts`, `network-connectors.ts`, `published-pages.ts`, `webhooks.ts`.
+- **Outras rotas** (`server/routes/`): `connectors.ts`, `composio-users.ts`, `email.ts`, `event-channels.ts`, `github-sign-in.ts`, `postiz.ts`, `share.ts`, `network-connectors.ts`, `published-pages.ts`, `webhooks.ts`.
 - **Eventos:** não produz eventos de runtime próprios.
 
 ## Operação e implementação
