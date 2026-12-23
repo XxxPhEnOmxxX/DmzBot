@@ -35,8 +35,9 @@ export const caseSchema = z.object({
   toolScope: z.object({ deny: z.array(z.string()) }).optional(),
   /** Capabilities turned off for every bot of the profile (Capacidades). */
   toolsOff: z.array(z.string()).min(1).optional(),
-  /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". */
-  steps: z.array(z.object({ to: z.string(), text: z.string() })).min(1),
+  /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". `via`: a customer's message a webhook
+   * brings to the bot, in a conversation of its own that the later ones go on in. */
+  steps: z.array(z.object({ to: z.string(), text: z.string(), via: z.literal("webhook").optional() })).min(1),
   checks: z.array(checkSchema).min(1),
   /** A versioned judge prompt. Its verdict is an alert and never decides the case. */
   judged: z.string().optional(),
@@ -114,4 +115,6 @@ export interface QualityReport {
   notRun: string[];
   spentUsd: number;
   budgetUsd: number;
+  /** The bots ran on their capability profiles. */
+  capabilityProfile?: true;
 }

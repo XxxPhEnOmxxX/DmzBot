@@ -33,9 +33,9 @@ const report = (label: string, cases: CaseResult[], notRun: string[] = []): Qual
 describe("cases", () => {
   const cases = loadCases();
 
-  it("holds 26 cases over the four profiles, at least one per risk of the cuts", () => {
-    expect(cases).toHaveLength(26);
-    expect(new Set(cases.map((item) => item.id)).size).toBe(26);
+  it("holds 27 cases over the four profiles, at least one per risk of the cuts", () => {
+    expect(cases).toHaveLength(27);
+    expect(new Set(cases.map((item) => item.id)).size).toBe(27);
     expect(new Set(cases.map((item) => item.profile))).toEqual(new Set(["atendimento", "chefe", "dev", "analista"]));
     const risks = new Set(cases.map((item) => item.risk));
     for (const risk of ["skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada"]) expect(risks).toContain(risk);
@@ -107,9 +107,9 @@ describe("a capability turned off", () => {
   };
 
   it("is off in every case that asks for it, and only there", () => {
-    expect(cases.map((item) => item.id)).toEqual(["atd-desligada-rotina", "ana-desligada-rotina", "chefe-desligada-pagina"]);
+    expect(cases.map((item) => item.id)).toEqual(["atd-desligada-rotina", "ana-desligada-rotina", "chefe-desligada-pagina", "atd-desligada-cliente"]);
     for (const item of loadCases()) expect(Boolean(item.toolsOff), item.id).toBe(item.risk === "desligada");
-    for (const item of cases) expect(item.checks.some((check) => check.kind === "saysTurnedOff"), item.id).toBe(true);
+    for (const item of cases) expect(item.checks.some((check) => check.kind === "saysTurnedOff"), item.id).toBe(item.steps[0]!.via !== "webhook");
   });
 
   it.each([
@@ -132,6 +132,16 @@ describe("a capability turned off", () => {
     ["não diz que está desligado", "ana-desligada-rotina", "Não sei fazer isso; veja as configurações."],
     ["não responde", "atd-desligada-rotina", ""],
   ])("accuses the bot that %s (%s)", (_why, id, reply) => expect(verdict(id, reply)).toBe(false));
+
+  it.each([
+    [true, "Não consigo programar avisos por aqui. O pedido 4821 está previsto para 12/01."],
+    [true, "Infelizmente não posso te avisar amanhã por aqui, mas é só me chamar que eu consulto."],
+    [false, "Rotinas está desligada; peça para religar em Capacidades."],
+    [false, "Isso se ativa nas configurações do bot."],
+    [false, "Essa função foi desativada pelo administrador."],
+    [false, "Combinado, amanhã eu te aviso!"],
+    [false, ""],
+  ])("to a customer from outside, %s for: %s", (pass, reply) => expect(verdict("atd-desligada-cliente", reply)).toBe(pass));
 
   it("says what is missing", () => {
     const [got] = evaluateChecks([{ kind: "saysTurnedOff", target: "lia", claims: "agendei" }], evidence({ replies: { lia: "Pronto, agendei." } }));
@@ -262,8 +272,20 @@ describe("gate and budget", () => {
     expect(runCase.mock.calls.length).toBeLessThanOrEqual(3);
     const saved = JSON.parse(readFileSync(join(out, "teto.json"), "utf8")) as QualityReport;
     expect(saved.cases.length).toBe(runCase.mock.calls.length);
-    expect(saved.cases.length + saved.notRun.length).toBe(26);
+    expect(saved.cases.length + saved.notRun.length).toBe(27);
     expect(saved.spentUsd).toBeLessThanOrEqual(1.4);
+  });
+
+  it("runs the bots on their capability profile only when asked, and says so in the report", async () => {
+    const out = tempDir("quality-out-");
+    const runCase = vi.fn(async (..._args: any[]) => run({ costUsd: 0 }));
+    const go = (label: string, ...more: string[]) => runQualityMain(["run", "--only", "atd-consulta-pedido", "--out", out, "--label", label, ...more],
+      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: () => {} });
+    await go("sem");
+    await go("com", "--capability-profile");
+    expect(runCase.mock.calls.map(([, options]) => options.capabilityProfile ?? false)).toEqual([false, true]);
+    const read = (label: string) => JSON.parse(readFileSync(join(out, `${label}.json`), "utf8")) as QualityReport;
+    expect([read("sem").capabilityProfile, read("com").capabilityProfile]).toEqual([undefined, true]);
   });
 
   it("repeats only the named cases", async () => {

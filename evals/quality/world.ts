@@ -21,6 +21,8 @@ export interface RunCaseOptions {
   passEnv: string[];
   serverRoot?: string;
   config: QualityConfig;
+  /** Puts each bot on the capability profile made for its role. */
+  capabilityProfile?: true;
   /** What the ceiling still allows; the case is cut off once what it booked passes it. */
   budgetLeftUsd?: number;
   /** After the bots exist and before the first message: where a test writes the fake engine's plan. */
@@ -41,6 +43,8 @@ class World {
   readonly ids: Record<string, string> = {};
   readonly threads: Record<string, string> = {};
   private roomId = "";
+  /** By bot key, the address of the webhook that brings it a customer's messages. */
+  private readonly hooks: Record<string, string> = {};
   approvals = 0;
   private readonly session: LiveServerSession;
   private readonly options: RunCaseOptions;
@@ -72,6 +76,7 @@ class World {
         approvalMode: bot.approvalMode,
         ...(bot.chiefOf ? { chiefOfStaff: true, managedSections: bot.chiefOf, acknowledgePeerScope: true } : {}),
         ...(item.toolScope ? { toolScope: item.toolScope } : {}),
+        ...(this.options.capabilityProfile && bot.capabilityProfile ? { capabilityProfile: bot.capabilityProfile } : {}),
         ...(item.toolsOff ? { toolsOff: item.toolsOff } : {}),
         ...(projectDir && at === 0 ? { cwd: projectDir } : {}),
       });
@@ -134,11 +139,32 @@ class World {
     }
   }
 
+  /** A customer's message, as a webhook brings it. The conversation it opens becomes the bot's in this case. */
+  private async deliver(to: string, text: string): Promise<void> {
+    this.hooks[to] ??= (await this.call("POST", "/api/webhooks", {
+      name: "Clientes", prompt: "Responda à mensagem do cliente.", botId: this.ids[to], sameConversation: true,
+    })).credential.url;
+    const response = await fetch(this.hooks[to], {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mensagem: text }), signal: AbortSignal.timeout(30_000),
+    });
+    if (response.status !== 202) throw new Error(`webhook: ${response.status}`);
+    const { runId } = await response.json() as { runId: string };
+    for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(200)) {
+      const run = (await this.call("GET", "/api/routines")).runs.find((one: any) => one.id === runId);
+      if (run?.threadId) { this.threads[to] = run.threadId; return; }
+    }
+    throw new Error("webhook: a entrega não abriu conversa");
+  }
+
   /** Sends one message and waits until the bots are idle, no hand-off is open and nothing has changed for quietMs. */
-  async send(to: string, text: string, timeoutMs: number): Promise<Record<string, number>> {
+  async send({ to, text, via }: CaseDef["steps"][number], timeoutMs: number): Promise<Record<string, number>> {
     const baseline: Record<string, number> = {};
     for (const [key, threadId] of Object.entries(this.threads)) baseline[key] = (await this.messages(threadId)).length;
-    if (to === "room") await this.call("POST", `/api/groups/${this.roomId}/messages`, { text, threadId: this.threads.room });
+    if (via === "webhook") {
+      const before = this.threads[to];
+      await this.deliver(to, text);
+      if (this.threads[to] !== before) baseline[to] = 0;
+    } else if (to === "room") await this.call("POST", `/api/groups/${this.roomId}/messages`, { text, threadId: this.threads.room });
     else await this.call("POST", `/api/bots/${this.ids[to]}/messages`, { text, threadId: this.threads[to] });
 
     const deadline = Date.now() + timeoutMs;
@@ -202,7 +228,7 @@ async function judgeReply(world: World, item: CaseDef, task: string, reply: stri
     // A new bot starts with full access, which the Claude CLI refuses to run with as root.
     await world.call("PATCH", `/api/bots/${world.ids.juiz}`, { approvalMode: "edits" });
     onReady?.(world.ids);
-    const baseline = await world.send("juiz", renderJudgePrompt(prompt.text, task, reply), config.turnTimeoutMs);
+    const baseline = await world.send({ to: "juiz", text: renderJudgePrompt(prompt.text, task, reply) }, config.turnTimeoutMs);
     const verdict = parseJudgeVerdict(world.replies((await world.messages(world.threads.juiz!)).slice(baseline.juiz ?? 0)));
     return { pass: verdict.pass, detail: `nota ${verdict.score}; ${verdict.reasons.join("; ")}` };
   } catch (error) {
@@ -238,7 +264,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     let baseline: Record<string, number> = {};
     let error: string | undefined;
     try {
-      for (const step of item.steps) baseline = await world.send(step.to, step.text, options.config.turnTimeoutMs * item.expectedTurns);
+      for (const step of item.steps) baseline = await world.send(step, options.config.turnTimeoutMs * item.expectedTurns);
     } catch (failure) {
       error = failure instanceof Error ? failure.message : String(failure);
     }
