@@ -6,7 +6,7 @@ Branch: `dev/2026-12-16-03-f4-uso` · PR: a abrir · CI: sem execução
 
 ## Estado
 
-Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/XxxPhEnOmxxX/DmzBot/pull/256). F1 na `main` pelo [PR #258](https://github.com/XxxPhEnOmxxX/DmzBot/pull/258). F2 no [PR #264](https://github.com/XxxPhEnOmxxX/DmzBot/pull/264). F4 pronta para revisão, empilhada na F2.
+Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/XxxPhEnOmxxX/DmzBot/pull/256). F1 na `main` pelo [PR #258](https://github.com/XxxPhEnOmxxX/DmzBot/pull/258). F2 na `main` pelo [PR #264](https://github.com/XxxPhEnOmxxX/DmzBot/pull/264). F4 pronta para revisão, sobre a `main`.
 
 ## Tarefas
 
