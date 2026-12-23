@@ -504,7 +504,6 @@
   "eventChannels.lack.need-missing": "{bot} precisa da ferramenta {need}.",
   "eventChannels.lack.need-asks": "{bot} ainda pede aprovação para usar {need}.",
   "eventChannels.lack.author-lacks-trust": "Você precisa da permissão para deixar {bot} usar {need} sem pedir.",
-  "eventChannels.lack.waking-off": "Este servidor ainda não acorda bots por um canal. Por enquanto, use só observar.",
   "eventChannels.lack.other": "Algo em “{slot}” não está pronto.",
   "eventChannels.log": "Registro",
   "eventChannels.log.show": "Ver registro",

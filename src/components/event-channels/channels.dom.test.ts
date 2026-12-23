@@ -179,12 +179,12 @@ it("says the log is not theirs to see, instead of that nothing came or was misse
 });
 
 it("does at once what the list was asked for, so that its question or what is missing shows here", async () => {
-  server.answers = [conflict({ lacks: [{ code: "waking-off" }] })];
+  server.answers = [conflict({ lacks: [{ code: "no-secret" }] })];
   const asked = vi.fn();
   await act(async () => root.render(createElement(ChannelPanel, { channel: channel({ state: "paused" }), advanced: false, asked: "on", onAsked: asked, botName: () => "Ana", onChanged: changed, onClose: () => {} })));
   expect(server.calls.map(({ body }) => body)).toEqual([{ to: "on", revision: 3 }]);
   expect(asked).toHaveBeenCalledOnce();
-  expect(page()).toContain("This server can't wake bots from a channel yet. For now, use watch only.");
+  expect(page()).toContain("Create the channel's address.");
 });
 
 it("a refusal that is no conflict is shown, and the button works again", async () => {

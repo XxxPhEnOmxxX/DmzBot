@@ -453,7 +453,6 @@
   "eventChannels.lack.need-missing": "{bot} needs the tool {need}.",
   "eventChannels.lack.need-asks": "{bot} still asks before using {need}.",
   "eventChannels.lack.author-lacks-trust": "You need permission to let {bot} use {need} without asking.",
-  "eventChannels.lack.waking-off": "This server can't wake bots from a channel yet. For now, use watch only.",
   "eventChannels.lack.other": "Something in “{slot}” isn't ready.",
   "eventChannels.log": "Log",
   "eventChannels.log.show": "Show log",
