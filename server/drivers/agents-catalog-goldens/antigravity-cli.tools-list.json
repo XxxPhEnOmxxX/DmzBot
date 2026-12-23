@@ -1561,10 +1561,9 @@
       }
     },
     {
-      "name": "event_channel",
+      "name": "event_flow",
       "inputSchema": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {
           "action": {
             "type": "string",
@@ -1598,24 +1597,9 @@
             "items": {}
           },
           "mode": {
-            "type": "string",
-            "enum": [
-              "collect",
-              "watch",
-              "on"
-            ]
-          },
-          "what": {
-            "type": "string",
-            "enum": [
-              "channel",
-              "history"
-            ]
+            "type": "string"
           }
-        },
-        "required": [
-          "action"
-        ]
+        }
       }
     },
     {

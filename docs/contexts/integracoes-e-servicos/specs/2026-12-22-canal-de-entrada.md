@@ -593,10 +593,11 @@ Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem ace
 
 ### Ferramenta do bot
 
-- Uma ferramenta, `event_channel`, com `action`: `guide`, `list`, `read`, `change`, `test`, `sample`, `turn_on`, `pause` e `delete`.
+- Uma ferramenta, `event_flow`, com `action`: `guide`, `list`, `read`, `change`, `test`, `sample`, `turn_on`, `pause` e `delete`.
 - `turn_on` leva um `mode`: `collect` gera o endereço e guarda só o formato do que chega, sem conferir o que falta para ligar; `watch` só observa; `on` liga. `collect` vale para canal por webhook nunca ligado.
+- `delete` também leva um `mode`: `channel` apaga o canal; `history`, só o histórico.
 - `change` leva a `revision` lida e alterações por nó, ligação, vaga ou canal. Uma alteração errada, e nada é gravado. Revisão velha é recusada, para bot e pessoa não se sobrescreverem.
-- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. Para começar a coletar basta uma fonte com um campo e um nó de acordar, com a vaga vazia. A definição no catálogo tem até 700 bytes, é adiada no Claude e fica na busca da ponte nos outros motores.
+- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. Para começar a coletar basta uma fonte com um campo e um nó de acordar, com a vaga vazia. A definição no catálogo tem até 700 bytes, ou 425 no corte mínimo, é adiada no Claude e fica na busca da ponte nos outros motores.
 - `read` nunca devolve segredo nem endereço com segredo.
 
 ### Importar e exportar

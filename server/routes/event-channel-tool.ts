@@ -1,4 +1,4 @@
-// The event_channel tool: a bot's turn setting up the entry channels of whoever it works for. Security: a channel that
+// The event_flow tool: a bot's turn setting up the entry channels of whoever it works for. Security: a channel that
 // person does not see is answered as one that is not there; no answer carries a secret or an address with one; and a turn
 // an outside event started, or that is over, changes nothing.
 import { z } from "zod";
@@ -42,7 +42,7 @@ const shape = z.strictObject({
   action: z.enum(["guide", "list", "read", "change", "test", "sample", "turn_on", "pause", "delete"]),
   topic: z.string().optional(), channel_id: z.string().optional(), revision: z.number().int().optional(),
   edits: z.array(z.unknown()).optional(), events: z.array(z.unknown()).max(MAX_TESTED).optional(),
-  mode: z.enum(["collect", "watch", "on"]).optional(), what: z.enum(["channel", "history"]).optional(),
+  mode: z.enum(["collect", "watch", "on", "channel", "history"]).optional(),
 });
 
 class Refused extends Error {
@@ -165,7 +165,7 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
       case "turn_on": {
         const channel = needed(), { mode } = sent;
         changes(channel);
-        if (!mode) throw new Refused(400, "action=turn_on needs mode: collect, watch or on.");
+        if (mode !== "collect" && mode !== "watch" && mode !== "on") throw new Refused(400, "action=turn_on needs mode: collect, watch or on.");
         const revision = at(channel);
         return told(await cards.ask(asker, channel.id, { turnOn: mode }, () => requests.turnOn(asker, channel.id, revision, mode)), "Done, without a card: a person had approved this channel before.");
       }
@@ -175,9 +175,9 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
         return told(await cards.ask(asker, channel.id, { pause: true }, () => requests.pause(asker, channel.id)), "Paused. What arrives now wakes nobody.");
       }
       case "delete": {
-        const channel = needed(), { what } = sent;
+        const channel = needed(), { mode: what } = sent;
         changes(channel);
-        if (!what) throw new Refused(400, "action=delete needs what: channel or history.");
+        if (what !== "channel" && what !== "history") throw new Refused(400, "action=delete needs mode: channel or history.");
         return told(await cards.ask(asker, channel.id, { delete: what }, () => requests.remove(asker, channel.id, what)), "Deleted.");
       }
     }
@@ -187,7 +187,7 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
     if (path !== EVENT_CHANNEL_TOOL_PATH) return PASS;
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
     const parsed = shape.safeParse(await turn.readBody());
-    if (!parsed.success) return json(res, 400, { error: "event_channel takes action, and what that action needs: topic, channel_id, revision, edits, events (at most 20), mode or what. Use action=guide." });
+    if (!parsed.success) return json(res, 400, { error: "event_flow takes action, and what that action needs: topic, channel_id, revision, edits, events (at most 20) or mode. Use action=guide." });
     try { return json(res, 200, { text: await run(parsed.data, turn) }); } catch (error) {
       if (error instanceof Refused) return json(res, error.status, { error: error.message });
       console.error(`event channels: the tool's ${parsed.data.action} failed (${error instanceof Error ? error.name : "error"})`);

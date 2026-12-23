@@ -960,7 +960,7 @@ describe("a bot's change to an entry channel", () => {
   const message = (card: Partial<NonNullable<Message["card"]>>, request: object): Message => ({
     id: "channel-card", role: "bot", kind: "options", at: 1,
     card: {
-      title: "Turn on the channel “Orders”", subtitle: "Orders", options: ["Confirm", "Cancel"], requestId: "cr_1", tool: "event_channel", ...card,
+      title: "Turn on the channel “Orders”", subtitle: "Orders", options: ["Confirm", "Cancel"], requestId: "cr_1", tool: "event_flow", ...card,
       channelRequest: { requestId: "cr_1", botId: "bot-1", threadId: "thread-1", channel: "ch_1", name: "Orders", ...request } as never,
     },
   });

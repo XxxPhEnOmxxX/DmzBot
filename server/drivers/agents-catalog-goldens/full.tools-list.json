@@ -2241,11 +2241,10 @@
       }
     },
     {
-      "name": "event_channel",
-      "description": "Set up an entry channel: another system's events (webhook or polling) wake bots by rules, one conversation per subject. For one simple event use trigger. Start with action=guide.",
+      "name": "event_flow",
+      "description": "Set up an entry channel: another system's events (webhook or polling) wake bots by rules, one conversation per subject. For one simple event use trigger. Start with action=guide. mode: collect, watch or on for turn_on; channel or history for delete.",
       "inputSchema": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {
           "action": {
             "type": "string",
@@ -2279,24 +2278,9 @@
             "items": {}
           },
           "mode": {
-            "type": "string",
-            "enum": [
-              "collect",
-              "watch",
-              "on"
-            ]
-          },
-          "what": {
-            "type": "string",
-            "enum": [
-              "channel",
-              "history"
-            ]
+            "type": "string"
           }
-        },
-        "required": [
-          "action"
-        ]
+        }
       }
     },
     {

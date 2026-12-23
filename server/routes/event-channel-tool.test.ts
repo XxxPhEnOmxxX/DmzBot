@@ -102,7 +102,7 @@ describe("a bot setting up a channel", () => {
     const one = world(), id = await one.on(), lines = one.lines.length;
     for (const turn of [{ outside: true }, { active: false }]) for (const body of [
       { action: "change", edits: EDITS }, change(id, 1, { set: "gather", options: { ms: 1 } }), { action: "turn_on", channel_id: id, revision: 1, mode: "watch" },
-      { action: "pause", channel_id: id }, { action: "delete", channel_id: id, what: "channel" },
+      { action: "pause", channel_id: id }, { action: "delete", channel_id: id, mode: "channel" },
     ]) expect((await one.call(body, turn)).status).toBe(403);
     expect([one.only().state, one.only().revision, one.lines.length, one.host.channels.list().length]).toEqual(["on", 1, lines, 1]);
   });
@@ -214,11 +214,11 @@ describe("the card a change waits on", () => {
   });
 
   it("deletes a channel with its conversations", async () => {
-    const one = world(), id = await one.on(), { card } = await one.ask({ action: "delete", channel_id: id, what: "history" });
+    const one = world(), id = await one.on(), { card } = await one.ask({ action: "delete", channel_id: id, mode: "history" });
     expect(card!.channelRequest!.confirm!.title.key).toBe("eventChannel.card.title.delete.history");
     await one.say("allow");
     expect(one.only().id).toBe(id);
-    await one.call({ action: "delete", channel_id: id, what: "channel" });
+    await one.call({ action: "delete", channel_id: id, mode: "channel" });
     await one.say("allow");
     expect(one.host.channels.list()).toEqual([]);
   });

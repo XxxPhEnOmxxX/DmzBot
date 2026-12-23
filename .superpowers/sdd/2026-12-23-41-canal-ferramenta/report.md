@@ -15,7 +15,15 @@
 | Motores com ponte | 24.290 bytes | 24.305 bytes |
 | Antigravity, sem ponte | 29.016 bytes | 29.520 bytes |
 
-A definição tem 698 bytes, com teto de 700. No Claude ela é adiada. No Antigravity nenhuma ferramenta saiu da lista nem teve o texto encurtado.
+O CI completo achou três falhas que o gate da VM não rodou. Medidas do conserto, em bytes:
+
+| Medida | Antes | Depois | Teto |
+| --- | --- | --- | --- |
+| Definição inteira | 698 | 629 | 700 |
+| Definição no corte mínimo | 554 | 414 | 425 |
+| Nomes adiados no Claude, bot especialista | 1.241 | 1.238 | 1.238 |
+
+Com a definição de antes, uma sessão do Antigravity com 74 ferramentas de aplicativos perdia uma delas. Agora não perde nenhuma. O terceiro conserto foi gerar de novo o `app-host.html`.
 
 ## Prova de ponta a ponta
 

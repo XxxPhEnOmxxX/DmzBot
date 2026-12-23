@@ -48,7 +48,7 @@ type Undone = { claimed: false } | { claimed: true; state: "undone" | "already_u
 type Action = ChannelRequestCard["action"];
 type Result = NonNullable<ChannelRequestCard["result"]>;
 
-const TOOL = "event_channel";
+const TOOL = "event_flow";
 const FORBIDDEN = "Only someone who can change this channel, and edit every bot in it, can answer this.";
 const EXPIRED = "The channel changed, or this waited for more than 7 days, so nothing was applied. Read the channel again and ask again if it is still needed.";
 const KEPT = "The person said no, so the channel is as it was. Don't ask again unless they want it.";
