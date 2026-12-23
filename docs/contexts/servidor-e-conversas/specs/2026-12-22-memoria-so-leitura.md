@@ -81,7 +81,7 @@ A montagem é fixada quando o processo nasce, e o motor o reaproveita entre turn
 | Claude e ACP | comparam a chave, que não inclui a camada | a chave inclui a camada e a direção |
 | Codex e Pi | não comparam a chave | passam a compará-la |
 
-O processo compartilhado entre conversas (`sharedThreadsKey`) também inclui a camada. No Codex e no Pi, a chave traz junto a permissão de editar arquivos da equipe, que hoje eles também não percebem mudar.
+O processo compartilhado entre conversas (`sharedThreadsKey`) também inclui a camada. A chave traz junto a permissão de editar arquivos da equipe, que Codex e Pi também não comparavam. Isso não tem efeito hoje, porque esses arquivos estão desligados no servidor.
 
 **Custo:** na sala, o motor já reinicia hoje quando muda a pessoa que pede, até entre dois membros que não gerenciam bots. Medido no Claude, em dez alternâncias numa conversa curta: mediana de 2,10 s a mais e pior caso de 2,91 s. Um pedido de quem gerencia seguido do de quem não gerencia já paga esse reinício, e a mudança usa o mesmo. Ela só reinicia a mais quando a mesma pessoa ganha ou perde a gestão, ou quando o reinício de hoje deixar de existir. A causa dele é investigada em mudança à parte (Q555).
 
