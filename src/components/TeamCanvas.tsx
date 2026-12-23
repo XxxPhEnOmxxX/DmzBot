@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowRight, BookOpen, Brain, Crown, MessageCircle, Minus, Monitor, MoreHorizontal, Pencil, Plus, Trash2, SlidersHorizontal, UserPlus, Users } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, BookOpen, Brain, Crown, MessageCircle, Monitor, MoreHorizontal, Pencil, Trash2, SlidersHorizontal, UserPlus, Users } from "lucide-react";
 import { api, openBot, type AppState, type Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { teamBotName, useTeamPeople } from "@/state/team-people";
@@ -7,7 +7,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { teamMapStatus, type TeamMapEdge, type TeamMapSection } from "@/lib/team-map";
-import { COMPUTER_DRAG_TYPE, fitTeams, layoutTeams, orderBots, parseBotOrders, parsePositions, reorderBot, teamSize, zoomAt, type Point, type View } from "@/lib/team-canvas";
+import { COMPUTER_DRAG_TYPE, layoutTeams, orderBots, parseBotOrders, parsePositions, reorderBot, teamSize, type Point } from "@/lib/team-canvas";
 import { bestColumns, polylinePath, teamGeometry, type TeamGeometry } from "@/lib/team-canvas-computers";
 import { botCardBoxes, handoffLines } from "@/lib/team-canvas-handoffs";
 import { departmentLinkLines, linkLabelSpot } from "@/lib/team-canvas-dept-links";
@@ -23,14 +23,11 @@ import { BotAvatar } from "./Avatar";
 import { ComputerNode } from "./ComputerNode";
 import { InstanceProviderMark, ProviderMark } from "./ProviderIcons";
 import { openBotSettings } from "./bot-panel/panel-link";
+import { CanvasZoom } from "./node-canvas/CanvasZoom";
+import { useCanvasGesture } from "./node-canvas/useCanvasGesture";
+import { type CanvasContent, useCanvasView } from "./node-canvas/useCanvasView";
 
-type Gesture = {
-  id: number;
-  start: Point;
-  view: View;
-  positions: Record<string, Point>;
-  moved: boolean;
-} & ({ kind: "pan" } | { kind: "team"; key: string; origin: Point } | { kind: "bot"; bot: Bot });
+type Held = { positions: Record<string, Point> } & ({ kind: "team"; key: string; origin: Point } | { kind: "bot"; bot: Bot });
 
 const iconButton = "flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink focus-visible:outline-2 focus-visible:outline-accent";
 const menuButton = "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] text-ink-secondary hover:bg-control hover:text-ink";
@@ -158,14 +155,12 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     computerStarts: store.computerStarts,
     instances: store.instances,
   }), sameFields);
-  const viewport = useRef<HTMLDivElement>(null);
-  const gesture = useRef<Gesture | null>(null);
-  const suppressClick = useRef(false);
-  const keyboardFocus = useRef(false);
   const storageKey = useRef<string | null>(null);
   const [positions, setPositions] = useState<Record<string, Point>>({});
   const [botOrders, setBotOrders] = useState<Record<string, string[]>>({});
-  const [view, setView] = useState<View>({ x: 40, y: 40, scale: 1 });
+  const content = useRef<CanvasContent>({ tiles: [] });
+  const canvas = useCanvasView(content);
+  const { viewport, view, fit, size: viewportSize } = canvas;
   const [dragged, setDragged] = useState<{ bot: Bot; point: Point } | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
   const [computerDropKey, setComputerDropKey] = useState<string | null>(null);
@@ -174,7 +169,6 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
   const [announcement, setAnnouncement] = useState("");
   const [layoutLoaded, setLayoutLoaded] = useState(false);
   const [menuAbove, setMenuAbove] = useState<string | null>(null);
-  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [settleLimitReached, setSettleLimitReached] = useState(false);
   const [settled, setSettled] = useState(false);
   const ready = settled || settleLimitReached || (layoutLoaded && !settling);
@@ -201,8 +195,10 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     return { ...line, label: linkLabelSpot(line, size, others, tiles) };
   }), [deptLinks, handoffs, liveDeptLinks, tiles]);
   const linkedPairs = useMemo(() => new Set(deptLinks.map((line) => departmentPairKey(line.from, line.to))), [deptLinks]);
-  const current = useRef({ view, positions, tiles, selectedId: state.selectedId, settingsOpen: state.settingsOpen, bottomInset });
-  current.current = { view, positions, tiles, selectedId: state.selectedId, settingsOpen: state.settingsOpen, bottomInset };
+  content.current = {
+    tiles, bottomInset,
+    anchor: (element) => state.settingsOpen ? [...element.querySelectorAll<HTMLElement>("[data-bot-id]")].find((node) => node.dataset.botId === state.selectedId) : undefined,
+  };
 
   // Keyed to the workspace's identity, so switching hosted workspaces never shares a layout.
   useEffect(() => {
@@ -246,37 +242,10 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     const lane = orderBots(bot.chiefOfStaff ? section.chiefs : section.members, personalOrder(section.key));
     saveBotOrder(section, lane, bot, lane.findIndex((item) => item.id === bot.id) + delta);
   };
-  const fit = useCallback(() => {
-    const bounds = viewport.current?.getBoundingClientRect();
-    if (bounds) setView(fitTeams(current.current.tiles, bounds.width, Math.max(200, bounds.height - current.current.bottomInset)));
-  }, []);
   useEffect(() => {
     const timer = window.setTimeout(() => setSettleLimitReached(true), SETTLE_LIMIT_MS);
     return () => window.clearTimeout(timer);
   }, []);
-  useLayoutEffect(() => {
-    const element = viewport.current;
-    if (!element) return;
-    const first = element.getBoundingClientRect();
-    let previousSize = { width: first.width, height: first.height };
-    setViewportSize(previousSize);
-    const observer = new ResizeObserver(() => {
-      const bounds = element.getBoundingClientRect();
-      if (bounds.width === previousSize.width && bounds.height === previousSize.height) return;
-      setViewportSize({ width: bounds.width, height: bounds.height });
-      if (!previousSize.width || !previousSize.height) fit();
-      else {
-        const card = current.current.settingsOpen ? [...element.querySelectorAll<HTMLElement>("[data-bot-id]")]
-          .find((node) => node.dataset.botId === current.current.selectedId)?.getBoundingClientRect() : undefined;
-        const dx = card ? bounds.width / 2 - (card.left - bounds.left + card.width / 2) : (bounds.width - previousSize.width) / 2;
-        const dy = card ? bounds.height / 2 - (card.top - bounds.top + card.height / 2) : (bounds.height - previousSize.height) / 2;
-        setView((previous) => ({ ...previous, x: previous.x + dx, y: previous.y + dy }));
-      }
-      previousSize = { width: bounds.width, height: bounds.height };
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [fit]);
   const teamSizes = JSON.stringify(tiles.map(({ key, width, height }) => [key, width, height]));
   const measured = viewportSize.width > 0 && viewportSize.height > 0;
   useLayoutEffect(() => { fit(); }, [fit, teamSizes, layoutLoaded, ready, measured]);
@@ -287,42 +256,6 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
       ? open.closest<HTMLElement>("[data-team-key]")?.dataset.teamKey ?? null : null);
   }, [view, teamSizes]);
 
-  useEffect(() => {
-    const element = viewport.current;
-    if (!element) return;
-    const wheel = (event: WheelEvent) => {
-      if ((event.target as HTMLElement).closest("details[open]")) return;
-      event.preventDefault();
-      if (gesture.current) return;
-      const previous = current.current.view;
-      const bounds = element.getBoundingClientRect();
-      if (event.ctrlKey || event.metaKey) {
-        const scale = Math.min(1.5, Math.max(0.3, previous.scale * Math.exp(-event.deltaY * 0.006)));
-        setView(zoomAt(previous, scale, { x: event.clientX - bounds.left, y: event.clientY - bounds.top }));
-      } else {
-        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
-        setView({ ...previous, x: previous.x - event.deltaX * unit, y: previous.y - event.deltaY * unit });
-      }
-    };
-    element.addEventListener("wheel", wheel, { passive: false });
-    return () => element.removeEventListener("wheel", wheel);
-  }, []);
-
-  const start = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !event.isPrimary || gesture.current) return;
-    const element = event.target as HTMLElement;
-    const botId = element.closest<HTMLElement>("[data-bot-id]")?.dataset.botId;
-    const teamKey = element.closest<HTMLElement>("[data-arrange-team]")?.dataset.arrangeTeam;
-    const bot = botId ? sections.flatMap((section) => [...section.chiefs, ...section.members]).find((item) => item.id === botId) : undefined;
-    if (!bot && teamKey === undefined && element.closest("button, details, a, input, [data-team-key]")) return;
-    if (bot && (moving || !layoutLoaded)) return;
-    if (teamKey !== undefined && !layoutLoaded) return;
-    const common = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, view, positions, moved: false };
-    const tile = teamKey === undefined ? undefined : tiles.find((item) => item.key === teamKey);
-    gesture.current = bot ? { ...common, kind: "bot", bot } : tile ? { ...common, kind: "team", key: tile.key, origin: tile } : { ...common, kind: "pan" };
-    suppressClick.current = false;
-    // Capture only after the drag threshold: capturing earlier retargets a plain click to the canvas.
-  };
   const destinationAt = (x: number, y: number) => {
     const section = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-team-key]");
     return section && viewport.current?.contains(section) ? section.dataset.teamKey ?? null : null;
@@ -339,65 +272,56 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     });
     return { section, lane, remaining, index: index < 0 ? remaining.length : index };
   };
-  const move = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const active = gesture.current;
-    if (!active || active.id !== event.pointerId) return;
-    if (event.buttons === 0) { finish(event, true); return; }
-    const dx = event.clientX - active.start.x, dy = event.clientY - active.start.y;
-    if (!active.moved && Math.hypot(dx, dy) < 5) return;
-    active.moved = true;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    if (active.kind === "pan") setView({ ...active.view, x: active.view.x + dx, y: active.view.y + dy });
-    if (active.kind === "team") setPositions({ ...active.positions, [active.key]: { x: active.origin.x + dx / view.scale, y: active.origin.y + dy / view.scale } });
-    if (active.kind === "bot") {
+  const drags = useCanvasGesture<Held>(canvas, {
+    pick: (event) => {
+      const element = event.target as HTMLElement;
+      const botId = element.closest<HTMLElement>("[data-bot-id]")?.dataset.botId;
+      const teamKey = element.closest<HTMLElement>("[data-arrange-team]")?.dataset.arrangeTeam;
+      const bot = botId ? sections.flatMap((section) => [...section.chiefs, ...section.members]).find((item) => item.id === botId) : undefined;
+      if (!bot && teamKey === undefined && element.closest("button, details, a, input, [data-team-key]")) return null;
+      if (bot && (moving || !layoutLoaded)) return null;
+      if (teamKey !== undefined && !layoutLoaded) return null;
+      const tile = teamKey === undefined ? undefined : tiles.find((item) => item.key === teamKey);
+      return bot ? { kind: "bot", bot, positions } : tile ? { kind: "team", key: tile.key, origin: tile, positions } : "pan";
+    },
+    move: (held, event, by) => {
+      if (held.kind === "team") {
+        setPositions({ ...held.positions, [held.key]: { x: held.origin.x + by.x / view.scale, y: held.origin.y + by.y / view.scale } });
+        return;
+      }
       const bounds = event.currentTarget.getBoundingClientRect();
-      setDragged({ bot: active.bot, point: { x: event.clientX - bounds.left, y: event.clientY - bounds.top } });
+      setDragged({ bot: held.bot, point: { x: event.clientX - bounds.left, y: event.clientY - bounds.top } });
       const destination = destinationAt(event.clientX, event.clientY);
-      const sameTeam = destination === (active.bot.section?.trim() ?? "");
+      const sameTeam = destination === (held.bot.section?.trim() ?? "");
       setDropKey(sameTeam || canManage ? destination : null);
-      const position = sameTeam ? insertionAt(active.bot, event.clientY) : null;
+      const position = sameTeam ? insertionAt(held.bot, event.clientY) : null;
       const anchor = position?.remaining[position.index] ?? position?.remaining.at(-1);
       setInsertion(position && anchor ? { botId: anchor.id, after: position.index === position.remaining.length } : null);
-    }
-  };
-  const finish = (event?: ReactPointerEvent<HTMLDivElement>, cancelled = false) => {
-    const active = gesture.current;
-    if (!active || (event && active.id !== event.pointerId)) return;
-    gesture.current = null;
-    suppressClick.current = active.moved;
-    window.setTimeout(() => { suppressClick.current = false; }, 0);
-    setDragged(null);
-    setDropKey(null);
-    setInsertion(null);
-    if (viewport.current?.hasPointerCapture(active.id)) viewport.current.releasePointerCapture(active.id);
-    if (cancelled) { setPositions(active.positions); setView(active.view); return; }
-    if (!active.moved) return;
-    if (active.kind === "team" && event) savePositions({ ...active.positions, [active.key]: {
-      x: active.origin.x + (event.clientX - active.start.x) / active.view.scale,
-      y: active.origin.y + (event.clientY - active.start.y) / active.view.scale,
-    } });
-    if (active.kind === "bot" && event) {
+    },
+    end: () => { setDragged(null); setDropKey(null); setInsertion(null); },
+    cancel: (held) => setPositions(held.positions),
+    drop: (held, event, by, from) => {
+      if (held.kind === "team") {
+        savePositions({ ...held.positions, [held.key]: { x: held.origin.x + by.x / from.scale, y: held.origin.y + by.y / from.scale } });
+        return;
+      }
       const destination = destinationAt(event.clientX, event.clientY);
       if (destination === null) return;
-      if (destination === (active.bot.section?.trim() ?? "")) {
-        const position = insertionAt(active.bot, event.clientY);
-        if (position) saveBotOrder(position.section, position.lane, active.bot, position.index);
+      if (destination === (held.bot.section?.trim() ?? "")) {
+        const position = insertionAt(held.bot, event.clientY);
+        if (position) saveBotOrder(position.section, position.lane, held.bot, position.index);
         return;
       }
       if (!canManage) return;
-      setMoving(active.bot.id);
-      setAnnouncement(t("canvas.reviewMove", { name: active.bot.name, team: destination || t("settings.section.general") }));
-      void onMove(active.bot, destination).then((moved) => {
-        setAnnouncement(moved === false ? t("canvas.moveCancelled") : t("canvas.moved", { name: active.bot.name, team: destination || t("settings.section.general") }));
+      setMoving(held.bot.id);
+      setAnnouncement(t("canvas.reviewMove", { name: held.bot.name, team: destination || t("settings.section.general") }));
+      void onMove(held.bot, destination).then((moved) => {
+        setAnnouncement(moved === false ? t("canvas.moveCancelled") : t("canvas.moved", { name: held.bot.name, team: destination || t("settings.section.general") }));
       }).catch((error: unknown) => {
         setAnnouncement(error instanceof Error ? error.message : String(error));
       }).finally(() => setMoving(null));
-    }
-  };
-  const zoom = (factor: number) => {
-    const bounds = viewport.current?.getBoundingClientRect();
-    if (bounds) setView(zoomAt(view, Math.max(0.3, Math.min(1.5, view.scale * factor)), { x: bounds.width / 2, y: bounds.height / 2 }));
-  };
+    },
+  });
   const botById = new Map(sections.flatMap((section) => [...section.chiefs, ...section.members]).map((bot) => [bot.id, bot] as const));
   const computerById = new Map(computers.map((computer) => [computer.id, computer] as const));
   const shownState = (computer: MapComputer): MapComputerState => {
@@ -415,7 +339,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
   return <div ref={viewport} role="region" aria-label={t("canvas.region")} tabIndex={0} data-team-canvas
     className="relative min-h-0 flex-1 touch-none overflow-clip outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
     style={{ backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--color-ink-secondary) 18%, transparent) 1px, transparent 1px)", backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
-    onPointerDown={start} onPointerMove={move} onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)}
+    {...drags.handlers}
     onDragOver={(event) => {
       if (!canManage || !onComputerDrop || !event.dataTransfer.types.includes(COMPUTER_DRAG_TYPE)) return;
       const target = (event.target as HTMLElement).closest<HTMLElement>("[data-team-key]");
@@ -438,32 +362,16 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     }}
     onDragEnd={() => setComputerDropKey(null)}
     onPointerDownCapture={(event) => {
-      keyboardFocus.current = false;
+      canvas.onPointerDownCapture();
       if (!(event.target as HTMLElement).closest("details")) event.currentTarget.querySelectorAll("details[open]").forEach((element) => element.removeAttribute("open"));
     }}
-    onKeyDownCapture={(event) => { if (event.key === "Tab") keyboardFocus.current = true; }}
-    onPointerLeave={() => { if (gesture.current && !gesture.current.moved) finish(undefined, true); }}
-    onLostPointerCapture={() => { if (gesture.current) finish(undefined, true); }}
-    onFocusCapture={(event) => {
-      if (!keyboardFocus.current || !(event.target instanceof HTMLElement) || !event.target.closest("[data-canvas-world]")) return;
-      const bounds = event.currentTarget.getBoundingClientRect(), target = event.target.getBoundingClientRect();
-      const dx = target.left < bounds.left + 16 ? bounds.left + 16 - target.left : target.right > bounds.right - 16 ? bounds.right - 16 - target.right : 0;
-      const dy = target.top < bounds.top + 16 ? bounds.top + 16 - target.top : target.bottom > bounds.bottom - 70 ? bounds.bottom - 70 - target.bottom : 0;
-      if (dx || dy) setView((previous) => ({ ...previous, x: previous.x + dx, y: previous.y + dy }));
-    }}
-    onClickCapture={(event) => { if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }}
+    onKeyDownCapture={canvas.onKeyDownCapture} onFocusCapture={canvas.onFocusCapture}
     onKeyDown={(event) => {
-      if (event.key === "Escape") { finish(undefined, true); event.currentTarget.querySelectorAll("details[open]").forEach((element) => {
+      if (event.key === "Escape") { drags.cancel(); event.currentTarget.querySelectorAll("details[open]").forEach((element) => {
         element.querySelector("summary")?.focus({ preventScroll: true });
         element.removeAttribute("open");
       }); }
-      if (event.target !== event.currentTarget) return;
-      const directions: Record<string, Point> = { ArrowLeft: { x: 60, y: 0 }, ArrowRight: { x: -60, y: 0 }, ArrowUp: { x: 0, y: 60 }, ArrowDown: { x: 0, y: -60 } };
-      const delta = directions[event.key];
-      if (delta) { event.preventDefault(); setView({ ...view, x: view.x + delta.x, y: view.y + delta.y }); }
-      if (event.key === "+" || event.key === "=") { event.preventDefault(); zoom(1.2); }
-      if (event.key === "-") { event.preventDefault(); zoom(1 / 1.2); }
-      if (event.key === "0") { event.preventDefault(); fit(); }
+      canvas.onKeyDown(event);
     }}>
     <div data-canvas-world className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, visibility: ready ? undefined : "hidden" }}>
       {sections.map((section, index) => {
@@ -582,11 +490,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
         {!bottomInset && <p className="max-sm:hidden">{t("canvas.hint")}</p>}
         <p role="status" aria-live="polite" className="max-w-[440px]">{dropHint ?? announcement}</p>
       </div>
-      <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-xl border border-hairline/60 bg-panel p-1 shadow-sm">
-        <button className={iconButton} aria-label={t("canvas.zoomOut")} onClick={() => zoom(1 / 1.2)}><Minus size={15} /></button>
-        <button className="min-w-12 rounded-md px-1 py-2 text-[11px] tabular-nums text-ink-secondary hover:bg-control" aria-label={t("canvas.fit")} title={t("canvas.fitHint")} onClick={fit}>{Math.round(view.scale * 100)}%</button>
-        <button className={iconButton} aria-label={t("canvas.zoomIn")} onClick={() => zoom(1.2)}><Plus size={15} /></button>
-      </div>
+      <CanvasZoom canvas={canvas} fitLabel={t("canvas.fit")} fitHint={t("canvas.fitHint")} />
     </div>
   </div>;
 }

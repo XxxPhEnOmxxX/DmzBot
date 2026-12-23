@@ -2,14 +2,16 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { withAttempts } from "./ci-duckdb-extensions.mjs";
 import { EVALS_LANE, PACKAGED_SERVER_LANE, vitestLane } from "./ci-linux-lanes.mjs";
 import { ciOutputs, JOB_TESTS, SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.mjs";
 import { evaluate, interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
-const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "bot-box"];
+const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "bot-box", "database-load"];
 /** Which runs start at all: the nightly run only while its repository variable is "on", a push to main unless its own is
  * "off" (docs/ci.md, DmzBot's repository). */
 const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH != 'off')";
@@ -427,6 +429,20 @@ describe("CI concurrency", () => {
     expect(pinned).toBeGreaterThanOrEqual(67);
   });
 
+  it("pins every service and container image to a version and its digest", () => {
+    const directory = new URL("../.github/workflows/", import.meta.url);
+    const images: string[] = [];
+    for (const file of readdirSync(directory).filter((name) => /\.ya?ml$/.test(name))) {
+      type Image = string | { image: string };
+      const jobs = (parse(readFileSync(new URL(file, directory), "utf8")).jobs ?? {}) as Record<string, { services?: Record<string, Image>; container?: Image }>;
+      for (const job of Object.values(jobs)) {
+        for (const from of [...Object.values(job.services ?? {}), ...(job.container ? [job.container] : [])]) images.push(typeof from === "string" ? from : from.image);
+      }
+    }
+    expect(images).toHaveLength(2);
+    for (const image of images) expect(image).toMatch(/^[\w./-]+:\d[\w.-]*@sha256:[0-9a-f]{64}$/);
+  });
+
   it("gives the build the 4 GB Node heap the release uses, because vite build runs out of memory at the default", () => {
     expect(workflow.jobs.build.env?.NODE_OPTIONS).toBe("--max-old-space-size=4096");
   });
@@ -608,24 +624,16 @@ describe("CI on Boat", () => {
   });
 });
 
-describe("the real-box job", () => {
-  type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
-  const job = workflow.jobs["bot-box"] as { "runs-on": string; needs: string; if: string; env: Record<string, string>; steps: Step[] };
-  const step = (name: string) => job.steps.find((candidate) => candidate.name === name)!;
-  const suites = () => job.env.BOX_SUITES.split(/\s+/).filter(Boolean);
-
-  /** Runs the job's own check over a vitest JSON report, as the job does. */
+describe("the check that every suite of a job ran", () => {
+  const suites = JOB_TESTS["bot-box"];
+  /** Runs the check over a vitest JSON report, as the jobs do. */
   function checkReport(report: unknown) {
-    const dir = mkdtempSync(join(tmpdir(), "dmz-box-report-"));
+    const dir = mkdtempSync(join(tmpdir(), "dmz-suites-report-"));
     try {
-      const file = join(dir, "bot-box.json");
+      const file = join(dir, "report.json");
       if (report !== undefined) writeFileSync(file, JSON.stringify(report));
-      const command = step("Every real-box test ran and passed, none skipped").run!;
-      const script = command.match(/node --input-type=module -e '([\s\S]+)'/);
-      expect(script).not.toBeNull();
-      const check = spawnSync(process.execPath, ["--input-type=module", "-e", script![1]!], {
-        env: { ...process.env, REPORT: file, BOX_SUITES: job.env.BOX_SUITES }, encoding: "utf8", timeout: 5_000,
-      });
+      const script = fileURLToPath(new URL("./ci-suites-ran.mjs", import.meta.url));
+      const check = spawnSync(process.execPath, [script, "Real-box suites", file, ...suites], { encoding: "utf8", timeout: 5_000 });
       expect(check.error).toBeUndefined();
       return check;
     } finally {
@@ -634,6 +642,43 @@ describe("the real-box job", () => {
   }
   const resultOf = (file: string, statuses: string[]) => ({ name: `/home/runner/work/DmzBot/DmzBot/${file}`, status: "passed", assertionResults: statuses.map((status, index) => ({ fullName: `${file} ${index}`, status })) });
   const reportOf = (results: ReturnType<typeof resultOf>[]) => ({ success: true, testResults: results });
+
+  it("passes only when every test of every suite ran and passed", () => {
+    const passed = checkReport(reportOf(suites.map((file) => resultOf(file, ["passed", "passed"]))));
+    expect(passed.status, passed.stderr).toBe(0);
+    expect(passed.stdout).toContain(`  2/2   ${suites[0]}\n`);
+  });
+
+  it.each([
+    ["a suite whose box was not there (every test skipped)", (file: string, index: number) => resultOf(file, index === 0 ? ["skipped", "skipped"] : ["passed"])],
+    ["one skipped test", (file: string, index: number) => resultOf(file, index === 3 ? ["passed", "skipped"] : ["passed"])],
+    ["a failed test", (file: string, index: number) => resultOf(file, index === 1 ? ["passed", "failed"] : ["passed"])],
+    ["a suite with no test", (file: string, index: number) => resultOf(file, index === 2 ? [] : ["passed"])],
+    ["a todo", (file: string, index: number) => resultOf(file, index === 4 ? ["passed", "todo"] : ["passed"])],
+  ])("fails on %s, naming the suite", (_label, result) => {
+    const check = checkReport(reportOf(suites.map(result)));
+    expect(check.status).toBe(1);
+    expect(check.stderr).toContain("::error title=Real-box suites::");
+    expect(check.stderr).toMatch(/\.linux\.test\.ts/);
+  });
+
+  it("fails on a suite left out of the report, on no report, and on no suite to look for", () => {
+    const missing = checkReport(reportOf(suites.slice(1).map((file) => resultOf(file, ["passed"]))));
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain(`${suites[0]}: not in the report`);
+    const none = checkReport(undefined);
+    expect(none.status).toBe(1);
+    expect(none.stderr).toContain("No vitest report: the real-box suites did not run.");
+    const script = fileURLToPath(new URL("./ci-suites-ran.mjs", import.meta.url));
+    expect(spawnSync(process.execPath, [script, "Real-box suites", "report.json"], { encoding: "utf8", timeout: 5_000 }).status).toBe(1);
+  });
+});
+
+describe("the real-box job", () => {
+  type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
+  const job = workflow.jobs["bot-box"] as { "runs-on": string; needs: string; if: string; env: Record<string, string>; steps: Step[] };
+  const step = (name: string) => job.steps.find((candidate) => candidate.name === name)!;
+  const suites = () => job.env.BOX_SUITES.split(/\s+/).filter(Boolean);
 
   it("runs on ubuntu-24.04 when static selects it, and the CI gate waits for it", () => {
     expect(job["runs-on"]).toBe("ubuntu-24.04");
@@ -673,27 +718,62 @@ describe("the real-box job", () => {
     expect(check.env?.REPORT).toBe("${{ runner.temp }}/bot-box.json");
   });
 
-  it("passes only when every test of every suite ran and passed", () => {
-    const passed = checkReport(reportOf(suites().map((file) => resultOf(file, ["passed", "passed"]))));
-    expect(passed.status, passed.stderr).toBe(0);
+  it("runs that check over its own suites", () => {
+    expect(step("Every real-box test ran and passed, none skipped").run).toBe('node scripts/ci-suites-ran.mjs "Real-box suites" "$REPORT" $BOX_SUITES');
+  });
+});
+
+describe("the database load job", () => {
+  type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
+  type Service = { image: string; env: Record<string, string>; ports: string[]; options: string };
+  const job = workflow.jobs["database-load"] as { "runs-on": string; "timeout-minutes": number; env: Record<string, string>; services: Record<string, Service>; steps: Step[] };
+  const step = (name: string) => job.steps.find((candidate) => candidate.name === name)!;
+
+  it("starts both databases on loopback alone, each with a health check that ends", () => {
+    expect(job["runs-on"]).toBe("ubuntu-24.04");
+    expect(job["timeout-minutes"]).toBe(10);
+    expect(Object.keys(job.services)).toEqual(["postgres", "mysql"]);
+    for (const [name, { ports, options }] of Object.entries(job.services)) {
+      expect(ports, name).toEqual([expect.stringMatching(/^127\.0\.0\.1:\d+:\d+$/)]);
+      // Over TCP: while an image prepares its folder, its first server answers on the socket only.
+      expect(options, name).toMatch(/--health-cmd "[^"]*-h 127\.0\.0\.1[^"]*"/);
+      for (const flag of ["--health-interval", "--health-timeout", "--health-retries"]) expect(options, name).toContain(flag);
+    }
+    // Every credential is a made-up one written in the workflow.
+    expect(JSON.stringify(job)).not.toContain("secrets.");
   });
 
-  it.each([
-    ["a suite whose box was not there (every test skipped)", (file: string, index: number) => resultOf(file, index === 0 ? ["skipped", "skipped"] : ["passed"])],
-    ["one skipped test", (file: string, index: number) => resultOf(file, index === 3 ? ["passed", "skipped"] : ["passed"])],
-    ["a failed test", (file: string, index: number) => resultOf(file, index === 1 ? ["passed", "failed"] : ["passed"])],
-    ["a suite with no test", (file: string, index: number) => resultOf(file, index === 2 ? [] : ["passed"])],
-    ["a todo", (file: string, index: number) => resultOf(file, index === 4 ? ["passed", "todo"] : ["passed"])],
-  ])("fails on %s, naming the suite", (_label, result) => {
-    const check = checkReport(reportOf(suites().map(result)));
-    expect(check.status).toBe(1);
-    expect(check.stderr).toMatch(/\.linux\.test\.ts/);
+  it("gives the tests the addresses of its own services", () => {
+    const { postgres, mysql } = job.services;
+    expect(job.env.DMZ_TEST_POSTGRES_URL).toBe(`postgres://${postgres!.env.POSTGRES_USER}:${postgres!.env.POSTGRES_PASSWORD}@127.0.0.1:5432/${postgres!.env.POSTGRES_DB}`);
+    expect(job.env.DMZ_TEST_MYSQL_URL).toBe(`mysql://${mysql!.env.MYSQL_USER}:${mysql!.env.MYSQL_PASSWORD}@127.0.0.1:3306/${mysql!.env.MYSQL_DATABASE}`);
   });
 
-  it("fails on a suite left out of the report, and on no report at all", () => {
-    const missing = checkReport(reportOf(suites().slice(1).map((file) => resultOf(file, ["passed"]))));
-    expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain(`${suites()[0]}: not in the report`);
-    expect(checkReport(undefined).status).toBe(1);
+  it("downloads the extensions first, then runs every suite and proves none skipped", () => {
+    const names = job.steps.map((candidate) => candidate.name);
+    const order = ["Download DuckDB's extensions", "Create the tables", "The load of real databases", "Every database test ran and passed, none skipped"];
+    expect(order.map((name) => names.indexOf(name))).toEqual(order.map((_name, index) => names.length - order.length + index));
+    expect(step(order[0]!).run).toBe('node scripts/ci-duckdb-extensions.mjs "$DMZ_TEST_DUCKDB_EXTENSION_CACHE"');
+    const run = step(order[2]!);
+    expect(run.env?.DMZ_TEST_DUCKDB_EXTENSIONS).toBe("1");
+    expect(run.run).toContain("vitest run $DATABASE_SUITES");
+    expect(run.run).toContain('--outputFile.json="$RUNNER_TEMP/database-load.json"');
+    const check = step(order[3]!);
+    expect(check.if).toBe("${{ !cancelled() }}");
+    expect(check.env?.REPORT).toBe("${{ runner.temp }}/database-load.json");
+    expect(check.run).toBe('node scripts/ci-suites-ran.mjs "Database suites" "$REPORT" $DATABASE_SUITES');
+  });
+});
+
+describe("the download of DuckDB's extensions", () => {
+  it("tries three times, waiting longer each time, and then gives the failure", async () => {
+    const waits: number[] = [];
+    const wait = async (ms: number) => { waits.push(ms); };
+    let calls = 0;
+    await withAttempts(async () => { if (++calls < 3) throw new Error("down"); }, { wait });
+    expect(calls).toBe(3);
+    expect(waits).toEqual([5_000, 15_000]);
+    await expect(withAttempts(async () => { calls++; throw new Error("still down"); }, { wait })).rejects.toThrow("still down");
+    expect(calls).toBe(6);
   });
 });

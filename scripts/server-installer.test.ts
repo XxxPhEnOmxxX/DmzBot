@@ -162,7 +162,9 @@ case "$*" in
   *"get.docker.com -o "*) exit 22 ;;
   *) for last; do :; done
     host=$(printf '%s' "$last" | sed -e 's#^[a-z]*://##' -e 's#/.*##')
-    if blocked "$host"; then exit 7; fi ;;
+    if blocked "$host"; then exit 7; fi
+    # FAKE_WAVERING: no answer the first time an address is asked, and one from then on.
+    case " \${FAKE_WAVERING:-} " in *" $host "*) [ -e "$FAKE_LOG.$host" ] || { : > "$FAKE_LOG.$host"; exit 28; } ;; esac ;;
 esac`,
   docker: `echo "docker $*" >> "$FAKE_LOG"
 case "$*" in
@@ -351,6 +353,24 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     ]);
   });
 
+  it("asks an address that gave no answer once more, and passes when it answers then", () => {
+    const result = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_WAVERING: "ghcr.io auth.docker.io" } });
+    expect(result.fixes).toEqual([]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("outbound: the image registries and Let's Encrypt are reachable");
+    expect(result.calls.filter((call) => call.startsWith("sleep "))).toEqual(["sleep 2"]);
+    expect(run(["--check", "--domain", "bots.example.com"]).calls.filter((call) => call.startsWith("sleep "))).toEqual([]);
+  });
+
+  it("asks only the addresses that gave no answer again, and names those still without one", () => {
+    const result = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_BLOCKED: "production.cloudflare.docker.com registry-1.docker.io", FAKE_WAVERING: "auth.docker.io" } });
+    expect(result.fixes).toEqual([
+      "This server can't reach registry-1.docker.io production.cloudflare.docker.com over HTTPS (port 443). Allow outbound HTTPS to them in your firewall, then run this again.",
+    ]);
+    const asked = (url: string) => result.calls.filter((call) => call.startsWith("curl -sS -o /dev/null --max-time") && call.endsWith(` ${url}`)).length;
+    expect(["https://registry-1.docker.io/v2/", "https://production.cloudflare.docker.com/", "https://auth.docker.io/", "https://github.com/"].map(asked)).toEqual([2, 2, 2, 1]);
+  });
+
   it("tells this install's own Caddy from another one by its process, since the edge shares the host's network", () => {
     const listening = 'LISTEN 0 4096 *:443 *:* users:(("caddy",pid=777,fd=7))';
     const other = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_SS_443: listening, FAKE_OURS: "c1", FAKE_EDGE_PID: "4242" } });
@@ -480,21 +500,25 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(second.calls.filter((call) => call.startsWith("cosign verify")).every((call) => call.includes("docker.yml@refs/tags/v0.1.152"))).toBe(true);
   });
 
-  it("says so when the server does not come up, or HTTPS does not answer", () => {
+  it("says so when the server does not come up", () => {
     const sick = run([...INSTALL], { env: { FAKE_HEALTH: "starting", DMZ_INSTALL_HEALTH_WAIT_S: "10" } });
     expect(sick.status).toBe(1);
     expect(sick.stderr).toContain("DmzBot started but did not report healthy within 10 seconds.");
+  });
+
+  it("says so when HTTPS does not answer", () => {
     const noCertificate = run([...INSTALL], { env: { FAKE_HTTPS: "", DMZ_INSTALL_HTTPS_WAIT_S: "10" } });
     expect(noCertificate.status).toBe(1);
     expect(noCertificate.stderr).toContain("DmzBot is running, but https://bots.example.com did not answer within 10 seconds, usually because the certificate could not be issued.");
     expect(noCertificate.all).not.toContain("DmzBot is running at");
-    // Through Caddy, the server in server mode says only {"ok":true} (Q235); what it tells its own machine, or a page
-    // that merely names DmzBot, is not that.
-    for (const body of ['{"app":"dmzbot","pid":7}', '{"ok":false}', '<html>dmzbot</html>', '{"ok":true}x']) {
-      const other = run([...INSTALL], { env: { FAKE_HTTPS: body, DMZ_INSTALL_HTTPS_WAIT_S: "5" } });
-      expect(other.status, body).toBe(1);
-      expect(other.stderr, body).toContain("DmzBot is running, but https://bots.example.com did not answer within 5 seconds");
-    }
+  });
+
+  // Through Caddy, the server in server mode says only {"ok":true} (Q235); what it tells its own machine, or a page
+  // that merely names DmzBot, is not that.
+  it.each(['{"app":"dmzbot","pid":7}', '{"ok":false}', "<html>dmzbot</html>", '{"ok":true}x'])("does not take %s over HTTPS for the server's answer", (body) => {
+    const other = run([...INSTALL], { env: { FAKE_HTTPS: body, DMZ_INSTALL_HTTPS_WAIT_S: "5" } });
+    expect(other.status).toBe(1);
+    expect(other.stderr).toContain("DmzBot is running, but https://bots.example.com did not answer within 5 seconds");
   });
 
   it("gives what it makes fixed modes whatever the umask it is started with, and closes a folder others could change", () => {
@@ -566,19 +590,25 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (const word of ["security_opt", "seccomp=", "apparmor="]) expect(script, word).not.toContain(word);
   });
 
-  it("says so, stops the server it started, and does not finish, when the sandbox does not hold or the server cannot be prepared", () => {
+  it("says so, stops the server it started, and does not finish, when the sandbox does not hold", () => {
     const failed = run([...INSTALL], { env: { FAKE_BOX_CHECK: BOX_FAILED } });
     expect(failed.status).toBe(1);
     expect(failed.stderr).toContain("DmzBot's sandbox self-check did not show that a bot cannot read the server's settings (config-hidden)");
     expect(failed.stderr).toContain("DmzBot was stopped, so no bot runs until this is fixed. To see why: cd ");
     expect(failed.calls.indexOf("docker compose stop dmz")).toBeGreaterThan(failed.calls.indexOf("docker compose up -d --remove-orphans"));
     expect(failed.all).not.toContain("DmzBot is running at");
+  });
+
+  it("takes a sandbox self-check without an answer as one that does not hold", () => {
     const silent = run([...INSTALL], { env: { FAKE_BOX_CHECK: '{"box":"bwrap","failed":[],"results":[]}' } });
     expect(silent.status).toBe(1);
     expect(silent.stderr).toContain("DmzBot's bots' sandbox gave no answer to its self-check");
     expect(silent.calls).toContain("docker compose stop dmz");
     const off = run([...INSTALL], { env: { FAKE_BOX_CHECK: '{"box":"off","reason":"userns-refused"}' } });
     expect(off.stderr).toContain("gave no answer to its self-check");
+  });
+
+  it("says so and starts nothing when the server cannot be prepared for the sandbox", () => {
     const refused = run([...INSTALL], { env: { FAKE_PREPARE: "1" } });
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain("This server could not be prepared for the bots' sandbox (the reason is above).");

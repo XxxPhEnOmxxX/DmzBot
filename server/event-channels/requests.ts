@@ -1,0 +1,132 @@
+// What a bot does to a channel, and what of it waits for a person (Q512, Q514). Security: the server decides that from
+// the two revisions; neither the model nor full access has a say, and a turn an outside event started changes nothing.
+import { randomBytes } from "node:crypto";
+
+import type { ApprovalLine, FlowProblem } from "../../shared/event-channel.ts";
+import type { Channel } from "./channels.ts";
+import { approvalCases } from "./diff.ts";
+import { applyEdits, NEW_CHANNEL } from "./edits.ts";
+import type { ChannelRequest, RequestedChange, TurnOnMode } from "./request-rows.ts";
+import { graphOf } from "./registry/graph.ts";
+import { channelLists } from "./registry/index.ts";
+import { findEntry } from "./registry/schema.ts";
+import type { EventChannels } from "./store.ts";
+
+/** Who a change is for. `outside`: an event from another system started this turn. */
+export interface Asker { person: string; bot: string; thread: string; outside: boolean }
+
+/** What still keeps a channel from being turned on, as codes (server/host/event-channel-readiness.ts). */
+export interface Unready { code: string; slot?: string; bot?: string; need?: string }
+
+export type Refusal = "outside" | "gone" | "stale" | "invalid" | "unready" | "state";
+export type RequestOutcome =
+  | { is: "done"; channel: string; revision: number; cancelled: string[] }
+  | { is: "asks"; request: ChannelRequest }
+  | { is: "declined"; channel: string }
+  | { is: "refused"; why: Refusal; problems?: FlowProblem[]; unready?: Unready[] };
+
+export interface ChannelRequests {
+  /** Without `channel`, a new one. */
+  change(ask: Asker, change: { channel?: string; revision?: number; edits: readonly unknown[] }): RequestOutcome;
+  turnOn(ask: Asker, channel: string, revision: number, mode: TurnOnMode): RequestOutcome;
+  pause(ask: Asker, channel: string): RequestOutcome;
+  remove(ask: Asker, channel: string, what: "channel" | "history"): RequestOutcome;
+  pending(channel: string): ChannelRequest[];
+  /** Whether this person may answer is for whoever calls to check. A request answered, expired or unknown is "gone". */
+  answer(request: string, person: string, approved: boolean): RequestOutcome;
+}
+
+/** Whether a channel that has its address and was never on is edited without a card ("free"), since it wakes nobody and
+ * turning it on shows everything, or as any connected one ("ask"). */
+export type CollectingPolicy = "ask" | "free";
+export const COLLECTING_POLICY: CollectingPolicy = "ask";
+
+/** What a person confirms before `change` happens; nothing when it applies at once. */
+export function needsCard(channel: Channel, change: RequestedChange, policy: CollectingPolicy = COLLECTING_POLICY): ApprovalLine[] {
+  const now = { flow: channel.flow, slots: channel.slots, log: channel.log, connected: channel.connected };
+  if ("delete" in change) return approvalCases(now, change);
+  if ("change" in change) return policy === "free" && channel.state === "draft" ? [] : approvalCases(now, { to: { ...change.change, connected: channel.connected } });
+  if (change.turnOn === "collect") return channel.connected ? [] : [{ case: "connect" }];
+  if (channel.state === "on" || (channel.state === "paused" && (channel.wasOn || change.turnOn === "watch"))) return [];
+  return approvalCases({ ...now, connected: false }, { to: { ...now, connected: true } });
+}
+
+const refused = (why: Refusal, more: { problems?: FlowProblem[]; unready?: Unready[] } = {}): RequestOutcome => ({ is: "refused", why, ...more });
+/** It asks its system, instead of being called at an address. */
+const polls = ({ flow }: Channel): boolean => findEntry(channelLists, "sources", graphOf(flow, channelLists).start.node.mode)?.asks === true;
+
+/** Whether this mode is a move from where the channel is. A channel that asks its system has nothing to collect. */
+function moves(channel: Channel, mode: TurnOnMode): boolean {
+  if (mode === "collect") return channel.state === "draft" && !polls(channel);
+  return channel.state !== (mode === "on" ? "on" : "watching");
+}
+
+export function createChannelRequests(store: EventChannels, { readiness, now = Date.now }: { readiness(channel: string, author: string): Unready[]; now?: () => number }): ChannelRequests {
+  const done = (channel: string, revision: number, cancelled: string[] = []): RequestOutcome => ({ is: "done", channel, revision, cancelled });
+
+  function apply(channel: Channel, asks: RequestedChange, person: string, card?: string): RequestOutcome {
+    const { id, revision } = channel;
+    if ("change" in asks) return done(id, store.revise(id, revision, { ...asks.change, by: person, ...(card === undefined ? {} : { card }) }).revision);
+    if ("delete" in asks) return done(id, revision, store.delete(id, asks.delete).cancelled);
+    if (!polls(channel) && store.secret(id, "secret") === null) store.newSecret(id, "secret");
+    return done(id, revision, asks.turnOn === "collect" ? [] : store.setState(id, asks.turnOn === "on" ? "on" : "watching").cancelled);
+  }
+
+  /** What keeps it from happening, whether or not a person says yes. */
+  function blocked(channel: Channel, asks: RequestedChange, person: string): RequestOutcome | null {
+    if (!("turnOn" in asks)) return null;
+    if (!moves(channel, asks.turnOn)) return refused("state");
+    const unready = asks.turnOn === "collect" ? [] : readiness(channel.id, person);
+    return unready.length ? refused("unready", { unready }) : null;
+  }
+
+  function ask({ person, bot, thread, outside }: Asker, id: string, revision: number | null, wants: (channel: Channel) => RequestedChange | FlowProblem[]): RequestOutcome {
+    if (outside) return refused("outside");
+    const channel = store.get(id);
+    if (!channel) return refused("gone");
+    if (revision !== null && channel.revision !== revision) return refused("stale");
+    const asks = wants(channel);
+    if (Array.isArray(asks)) return refused("invalid", { problems: asks });
+    const stop = blocked(channel, asks, person);
+    if (stop) return stop;
+    const lines = needsCard(channel, asks);
+    if (!lines.length) return apply(channel, asks, person);
+    const request: ChannelRequest = { id: `cr_${randomBytes(12).toString("base64url")}`, channel: id, revision: channel.revision, asks, lines, by: { person, bot, thread }, at: now() };
+    store.addRequest(request);
+    return { is: "asks", request };
+  }
+
+  return {
+    change(asker, { channel, revision, edits }) {
+      if (channel !== undefined) {
+        return ask(asker, channel, revision ?? 0, (current) => { const edited = applyEdits(current, edits); return edited.ok ? { change: { flow: edited.flow, slots: edited.slots, log: edited.log } } : edited.problems; });
+      }
+      if (asker.outside) return refused("outside");
+      const made = applyEdits(NEW_CHANNEL, edits);
+      if (!made.ok) return refused("invalid", { problems: made.problems });
+      const { id, revision: first } = store.create({ flow: made.flow, slots: made.slots, log: made.log, by: asker.person });
+      return done(id, first);
+    },
+    turnOn: (asker, channel, revision, mode) => ask(asker, channel, revision, () => ({ turnOn: mode })),
+    pause(asker, id) {
+      if (asker.outside) return refused("outside");
+      const channel = store.get(id);
+      if (!channel) return refused("gone");
+      if (channel.state !== "on" && channel.state !== "watching") return refused("state");
+      return done(id, channel.revision, store.setState(id, "paused").cancelled);
+    },
+    remove: (asker, channel, what) => ask(asker, channel, null, () => ({ delete: what })),
+    pending: store.requests,
+    answer(id, person, approved) {
+      const request = store.request(id), channel = request && store.get(request.channel);
+      if (!request || !channel || channel.revision !== request.revision) return refused("gone");
+      if (!approved) return store.takeRequest(id) ? { is: "declined", channel: channel.id } : refused("gone");
+      const stop = blocked(channel, request.asks, person);
+      if (stop) return stop;
+      // Yes is to what the card showed.
+      const lines = needsCard(channel, request.asks);
+      if (JSON.stringify(lines) !== JSON.stringify(request.lines)) { store.takeRequest(id); return refused("gone"); }
+      return store.takeRequest(id) ? apply(channel, request.asks, person, id) : refused("gone");
+    },
+  };
+}

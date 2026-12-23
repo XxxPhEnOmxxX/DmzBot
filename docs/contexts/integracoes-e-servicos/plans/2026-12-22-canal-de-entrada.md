@@ -28,15 +28,17 @@ Cada fatia é uma mudança própria, com id, registro, branch e PR, e com as evi
 | F5c | navegador por assunto | F5a | F5, F5b, F6 |
 | F5 | conversa por assunto, ponta a ponta | F2, F4, F5a | F6 |
 | F5b | destino em grupo | F5 | F6 |
-| F6 | amostra, modo de teste e só observar | F4 | F5, F5b |
+| F6 (2026-12-23-09) | amostra, modo de teste e só observar | F4 | F5, F5b |
 | F7 | ferramenta do bot e cartões | F5b, F6 | F8 |
 | F8 | tela em lista | F5b, F6 | F7 |
-| F9 | importar, exportar e paridade | F7 | F8, F10 |
-| F10 | execução da sondagem | F8 | F9, F12 |
-| F11 | MCP na sondagem | F10 | F12 |
-| F12 | quadro por nós | F8 | F9, F10, F11 |
+| F9 | importar, exportar e paridade | F7 | F8, F10b |
+| F10a | sondagem: agenda, comparação e chamada `http` | F6 | F5, F5b, F7, F8 |
+| F10b, 1ª parte | sondagem: páginas, cursor de tempo, espera pedida e credencial recusada | F10a | F5, F7, F8 |
+| F10b, 2ª parte | sondagem: `app`, `script`, conferência ao ligar, tela e aviso ao autor | F5, F7, F8, F10a | F9, F12 |
+| F11 | MCP na sondagem | F10b | F12 |
+| F12 | quadro por nós | F8 | F9, F10b, F11 |
 
-**Agenda.** O usuário quis o quadro por nós (F12) logo depois da tela em lista (F8), ao lado da F10. As dependências acima já permitem isso.
+**Agenda.** O usuário quis o quadro por nós (F12) logo depois da tela em lista (F8), ao lado da F10b. As dependências acima já permitem isso. Em 2026-12-23 o orquestrador adiantou a F10a, que não depende de turno nem de tela; a F12 continua logo depois da F8.
 
 A **primeira entrega** da Q522 é F1a a F9, com F5a, F5b e F5c. Até a F5, nada fica acessível: as fatias anteriores não montam rota nem abrem endereço.
 
@@ -166,14 +168,22 @@ Decisões Q536 a Q539. O campo `distribute` e os tipos de vaga entram no formato
 ### F6 — Amostra, modo de teste e só observar
 
 - **Arquivos novos em `server/event-channels/`:** `sample.ts` (nomes, tipos e presença), `simulate.ts` (o motor da F1b, com o caminho nó a nó e os bytes do aviso).
-- **Alterados:** `intake.ts` (modo “só observar”) e `server/routes/event-channels.ts`.
+- **Alterados:** `store.ts` (estado “só observar” e amostras) e `intake.ts` (coleta). As rotas são da F7, porque `server/routes/event-channels.ts` nasce na F5.
+- **Bytes do aviso:** aqui são os dos campos; a F5, que escreve o texto do aviso, troca a conta em `simulate.ts`.
 - **Testes vermelhos:** nenhum valor da amostra no banco, na resposta ou no log; nome de campo com forma de telefone ou e-mail é omitido; limite de 50 eventos; critério 8 da spec; “só observar” registra “acordaria” e não abre conversa.
 
 ### F7 — Ferramenta do bot e cartões
 
-- **Arquivos novos:** `server/drivers/agents-call-event-channel.ts`, `server/event-channels/requests.ts` (aplica alteração por nó, classifica com `approvalCases`, guarda o pedido) e `server/event-channels/card.ts` (frases do cartão).
-- **Alterados:** `server/drivers/agents-catalog.ts`, `agents-claude-defer.ts` (adiada), rota interna em `server/routes/`, `server/identity/internal-route-permissions.ts`, `server/host/internal-body-needs.ts`, `server/tool-scope-prompt.ts` e a tela do cartão.
-- **Goldens:** regravar `agents-catalog-goldens/` com o diff conferido, mover `BUDGET_BASELINE` pelo número medido e conferir o orçamento do Antigravity. A definição passa de 1.000 bytes: parar e rever o texto.
+Em dois PRs, por decisão do orquestrador em 2026-12-23:
+
+- **Núcleo (2026-12-23-18):** `edits.ts` (alterações), `requests.ts` e `request-rows.ts` (o que pede cartão e o que espera resposta), `guide.ts` e `card.ts`, em `server/event-channels/`, com os textos nas duas línguas. Nada o usa ainda.
+- **Ferramenta:** catálogo, rota interna, amostra e teste, autoridade e cartão na tela. Depende das rotas da F5 e das fatias F3 e F4 da 2026-12-16-03. Põe a ferramenta em `automations`, em `shared/capabilities.ts`, e a proíbe ao script de rotina, em `server/routine-script.ts`.
+
+- **De “só observar” para ligado:** pede o cartão de ligar, mesmo com o endereço já aprovado, porque é aí que o canal começa a acordar bots.
+- **Rotas da amostra e do modo de teste,** e um fluxo mínimo válido para começar a coleta antes de o fluxo estar pronto.
+- **Arquivos novos:** `server/drivers/agents-call-event-channel.ts` e `server/routes/event-channel-tool.ts` (rota interna, amostra e modo de teste), além dos do núcleo.
+- **Alterados:** `server/drivers/agents-catalog.ts`, `agents-claude-defer.ts` (adiada), `server/identity/internal-route-permissions.ts`, `server/host/internal-body-needs.ts`, `server/tool-scope-prompt.ts` e a tela do cartão.
+- **Goldens:** regravar `agents-catalog-goldens/` com o diff conferido, mover `BUDGET_BASELINE` pelo número medido e conferir o orçamento do Antigravity. A definição passa de 700 bytes: parar e rever o texto.
 - **Testes vermelhos:**
   - critério 6, também em acesso total;
   - o cartão expira se a revisão muda; quem não tem a permissão não o responde;
@@ -190,6 +200,8 @@ Decisões Q536 a Q539. O campo `distribute` e os tipos de vaga entram no formato
 - **Testes vermelhos:** testes DOM: montar um fluxo só com teclado; motivo da recusa no nó certo; conflito de revisão sem perder o que a pessoa escreveu; aviso dos cinco casos; esconder o que a pessoa não pode usar.
 - **Conferência na tela:** Midnight e Daylight, larga e estreita, com Impeccable; `pnpm i18n:check`.
 
+- **Amostra coletada:** a tela mostra há quanto tempo ela foi coletada e permite apagá-la (`forgetSamples`).
+- **Canal de sondagem:** a tela diz que, pausado, ele não consulta, e que a retomada traz o estado atual, sem as mudanças que se desfizeram no meio. Ao trocar a chamada, quem chama, o que se compara ou a chave, avisa que ele recomeça de uma leitura de base. Mostra a pausa por falhas (`poll-failing`) e o código da última falha.
 - **Tentativas recusadas:** `refused(canal)`, de `server/event-channels/ingress.ts`, dá a contagem e a hora da última. Vive na memória, zera quando o servidor reinicia e lembra os mil canais recusados por último. A tela diz “desde que o servidor iniciou” e não trata a falta de contagem como prova de que ninguém tentou.
 
 ### F9 — Importar, exportar e paridade
@@ -199,12 +211,30 @@ Decisões Q536 a Q539. O campo `distribute` e os tipos de vaga entram no formato
 - **Testes vermelhos:** critérios 17 e 18; importar não liga; as instruções aparecem inteiras; atualização por arquivo passa pelos cinco casos. A tabela de paridade da spec vira teste, com um fluxo sintético de campos equivalentes.
 - **Piloto, só com autorização do usuário:** F0 concluída; canal em “só observar” ao lado da ponte, na fila de teste; comparação das decisões dos dois; troca, com a ponte desligada naquela fila; volta à ponte se algo divergir. Retirar a ponte é mudança do ToolBox.
 
-### F10 — Execução da sondagem
+### F10a — Sondagem: agenda, comparação e chamada `http`
 
-- **Arquivos novos em `server/event-channels/`:** `poll.ts` (agenda, uma rodada por vez, recuo), `poll-diff.ts` (base, resumo por item, cursor) e `poll-run.ts` (executa `app`, `http` e `script`, declarados na F1a), atrás de `connector.ts`.
+- **Arquivos novos em `server/event-channels/`:** `poll.ts` (roda o que venceu, uma rodada por canal), `poll-diff.ts` (lê a lista e compara), `poll-run.ts` (faz a chamada `http`, por `server/safe-fetch.ts`) e `poll-rows.ts` (hora, base, cursor e segredos de saída).
+- **Alterados:** `store.ts`, `db.ts`, `seal.ts`, `trail.ts`, `channels.ts` e a fonte `poll` do registro, com a opção `key`.
+- **`mcp`, `app` e `script`** falham com o motivo `call-not-available`.
+- **Testes vermelhos:** critério 12; 12 rodadas sem mudança dão zero turnos; cursor só depois da gravação; mais de 500 itens é falha; endereço interno nunca é alcançado; o segredo não aparece no documento, no erro nem no registro; pausa depois de 20 falhas seguidas.
+- **Para a F5:** ligar `createPoller` a `server/due-timer.ts`, com `stored` como no receptor; em `failed`, cancelar as execuções e avisar o autor quando o canal for pausado. `event-channel-readiness.ts` recusa a sondagem até a F10b.
+
+### F10b — Sondagem: o que falta
+
+Dividida pelo orquestrador em 2026-12-23. A primeira parte é a [2026-12-23-21](../../../changes/registro/2026-12-23-21.md).
+
+**Primeira parte,** só em `server/event-channels/`:
+
+- **Arquivos novos:** `poll-failed.ts` (os motivos), `poll-pages.ts` (segue as páginas), `poll-since.ts` (cursor de tempo), `poll-wait.ts` (`Retry-After`) e `registry/pages.ts`.
+- **Alterados:** `poll.ts`, `poll-run.ts`, `poll-diff.ts`, `poll-rows.ts`, `store.ts`, `db.ts`, `format.ts` e o registro, com a lista `pages`.
+- **Testes vermelhos:** cada tipo de página; outra origem; limites somados na rodada; falha no meio não grava nada; `Retry-After`; pausa por credencial recusada; sinal do aviso; cursor de tempo.
+
+**Segunda parte:**
+
 - **Reuso:** `server/host/routine-script-tools.ts` e `server/routine-script-runner.ts`. O leitor do retorno do script é próprio, porque ele devolve itens; `readResult` das rotinas não muda.
-- **Alterados:** `event-channel-readiness.ts`, que passa a aceitar a fonte por sondagem, e a tela e o `guide` da ferramenta.
-- **Testes vermelhos:** critério 12; 12 rodadas sem mudança dão zero turnos; cursor só depois da gravação; mais de 500 itens é falha; o segredo do cabeçalho não aparece no documento, no erro nem no registro; troca de script ou chamada pede cartão (Q528).
+- **Alterados:** `poll-run.ts`, com `app` e `script`; `event-channel-readiness.ts`, que passa a aceitar a fonte por sondagem; a tela e o `guide` da ferramenta, com o segredo de saída; `server/host/event-channel-wake.ts`, que entrega o aviso quando `failed` traz `tell`.
+- **Modo de teste e amostra:** `simulate.ts` passa a tirar os itens da resposta colada, e a coleta ganha uma primeira leitura.
+- **Testes vermelhos:** troca de script ou chamada pede cartão (Q528); o bot da vaga `as` e a perda de permissão do autor valem na rodada seguinte.
 
 ### F11 — MCP na sondagem
 
@@ -214,6 +244,8 @@ Decisões Q536 a Q539. O campo `distribute` e os tipos de vaga entram no formato
 - **Testes vermelhos:** ferramenta fora do escopo do bot é recusada; conexão pessoal nunca é usada; perda de permissão do autor vale na rodada seguinte; o processo do servidor MCP termina com a rodada.
 
 ### F12 — Quadro por nós
+
+Em fatias, a partir de 2026-12-23. A F12b é a primeira, na [2026-12-23-23](../../../changes/registro/2026-12-23-23.md): `ways` e `icon` no registro, o catálogo com o que a tela precisa para desenhar um nó, e o teste do tipo registrado só no teste. A F12a, em seguida, tira a mecânica do quadro do mapa da equipe para `src/components/node-canvas/`, sem mudar o mapa. A ordem das outras espera as respostas do usuário às Q587 a Q592, salvo a parte pura da F12c, adiantada: `shared/event-channel-edits.ts` aplica as alterações, na página e no servidor, e `server/event-channels/draft.ts` confere e testa um rascunho sem gravar.
 
 - **Extração primeiro:** a mecânica do quadro (mover, zoom, arrastar, teclado) sai de `src/components/TeamCanvas.tsx` e `src/lib/team-canvas.ts` para `src/components/node-canvas/`, com o mapa da equipe igual. É um commit próprio, com os testes atuais sem edição.
 - **Arquivos novos em `src/components/event-channels/`:** `FlowCanvas.tsx`, `FlowLinks.tsx`, `NodePanel.tsx`; em `src/lib/`, `flow-layout.ts` (colunas) e `flow-links.ts` (quais portas se ligam).

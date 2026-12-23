@@ -1,0 +1,75 @@
+// What a person reads before a channel's change happens, on a card in the chat or on the page. Phrases are translation
+// keys, so both say the same in the person's language. Security: a flow's own words only fill values, never a phrase.
+import { APPROVAL_CASES, type ApprovalLine, optionLabelKey } from "../../shared/event-channel.ts";
+import type { Channel } from "./channels.ts";
+import { type ChannelRevision, DEFAULT_PER_DAY } from "./diff.ts";
+import { graphOf, optionAt } from "./registry/graph.ts";
+import { channelLists } from "./registry/index.ts";
+import { DEFAULT_PER_MINUTE } from "./registry/nodes/wake.ts";
+import type { ChannelRequest } from "./request-rows.ts";
+
+export interface CardText {
+  key: string;
+  values?: Record<string, string | number>;
+  /** Values that are translation keys themselves. */
+  labels?: Record<string, string>;
+}
+
+export interface ChannelCard { title: CardText; says: CardText[]; asks: CardText[] }
+
+type Content = Pick<ChannelRevision, "flow" | "slots" | "log">;
+type Filling = ChannelRevision["slots"][string];
+
+export interface CardNames {
+  /** The bots or the team in a slot. */
+  who(filling: Filling | undefined): string;
+  /** Whether everyone in the workspace reads what those bots are told. */
+  openToAll(filling: Filling | undefined): boolean;
+}
+
+const PREFIX = "eventChannel.card";
+/** Every phrase there is, for the catalogs to be checked against. */
+export const CARD_KEYS: readonly string[] = [
+  ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
+  ...["wakes", "wakesBy", "tells", "limits", "readers", "readersAll", "watches", "collects", "address", "asksSystem"].map((name) => `${PREFIX}.${name}`),
+  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.destination.slot`, `${PREFIX}.case.changed`, `${PREFIX}.case.perDay`, `${PREFIX}.case.log`,
+];
+const text = (name: string, values?: CardText["values"], labels?: CardText["labels"]): CardText => ({ key: `${PREFIX}.${name}`, ...(values ? { values } : {}), ...(labels ? { labels } : {}) });
+
+const isShort = (value: unknown): value is string | number => typeof value === "number" || (typeof value === "string" && value.length <= 80);
+
+/** One phrase for each thing that needs a yes: the same on the card and on the page. */
+export function approvalTexts(lines: readonly ApprovalLine[], before: Content, after: Content, names: CardNames): CardText[] {
+  const was = graphOf(before.flow, channelLists).nodes, is = graphOf(after.flow, channelLists).nodes;
+  return lines.map(({ case: which, node, option, name }): CardText => {
+    if (which === "connect" && !node) return text("case.connect");
+    if (which === "delete") return text("case.delete");
+    if (which === "personal" && name) return text("case.personal", { name });
+    if (!node && option === "perDay") return text("case.perDay", { before: before.flow.perDay ?? DEFAULT_PER_DAY, after: after.flow.perDay ?? DEFAULT_PER_DAY });
+    if (!node && option === "log") return text("case.log");
+    if (!node && name && which === "destination") return text("case.destination.slot", { slot: name, before: names.who(before.slots[name]), after: names.who(after.slots[name]) });
+    const now = node === undefined ? undefined : is.get(node) ?? was.get(node), old = node === undefined ? undefined : was.get(node);
+    if (!now || !option) return text(`case.${which}`, { node: node ?? "", name: name ?? "" });
+    const one = old && optionAt(old.node, option), other = optionAt(now.node, option);
+    return text("case.changed", { node: now.node.id, name: name ?? "", before: isShort(one) ? one : "", after: isShort(other) ? other : "" }, { option: optionLabelKey("nodes", now.node.type, option) });
+  });
+}
+
+export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "lines">, channel: Pick<Channel, "flow" | "slots" | "log">, names: CardNames): ChannelCard {
+  const name = channel.flow.name;
+  if ("delete" in asks) return { title: text(`title.delete.${asks.delete}`, { name }), says: [], asks: approvalTexts(lines, channel, channel, names) };
+  if ("change" in asks) return { title: text("title.change", { name }), says: [], asks: approvalTexts(lines, channel, asks.change, names) };
+  const { start, nodes } = graphOf(channel.flow, channelLists), minutes = optionAt(start.node, "poll.everyMinutes");
+  const says: CardText[] = [typeof minutes === "number" ? text("asksSystem", { minutes }) : text("address")];
+  if (asks.turnOn === "collect") return { title: text("title.collect", { name }), says: [...says, text("collects")], asks: [] };
+  if (asks.turnOn === "watch") says.push(text("watches"));
+  for (const { node, entry } of nodes.values()) {
+    if (!entry.links.wakes) continue;
+    for (const { slot, value } of node.to as { slot: string; value?: string | number }[]) {
+      const filling = channel.slots[slot], who = names.who(filling);
+      says.push(value === undefined ? text("wakes", { who }) : text("wakesBy", { who, field: node.by as string, value }), names.openToAll(filling) ? text("readersAll", { who }) : text("readers", { who }));
+    }
+    says.push(text("tells", { fields: (node.fields as string[]).join(", ") }), text("limits", { perMinute: (node.perMinute as number | undefined) ?? DEFAULT_PER_MINUTE, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY }));
+  }
+  return { title: text(`title.${asks.turnOn}`, { name }), says, asks: approvalTexts(lines, channel, channel, names) };
+}

@@ -99,6 +99,7 @@ O catálogo é um módulo de dados em `shared/`, lido pelo servidor e pela tela.
 | `connected-app-pages`, `publish-to-netlify` | `pages` |
 | `script-burgers`, `create-verification-skill` | `skill-authoring` |
 | `video-studio`, `animated-avatar` | `images` |
+| `wrap-api` (errata da F2: a skill se instala com `mcp_server`) | `setup` |
 | as demais | nenhuma |
 
 **Dependências entre capacidades.** Só avisam na tela; nunca ligam nem desligam outro item sozinhas:
@@ -135,8 +136,8 @@ Hoje toda chave que muda o pedido relança a conversa aberta no turno seguinte [
 
 1. No envio do **primeiro turno**, a conversa grava a lista efetiva de desligadas. Não é na criação, porque há conversa preparada antes de ser usada; nem na montagem, porque um turno que falha antes do envio não deve fixar nada.
 2. Os turnos seguintes usam a lista gravada. Mudar `toolsOff`, `toolsOn`, o perfil do bot ou o conteúdo do perfil **não** muda o pedido da conversa aberta.
-3. Em sala, a lista é por conversa **e** por bot. Uma conversa bifurcada nasce com a lista da original.
-4. **Conversa que nunca termina** (Q531, que ajusta a Q395 e a Q499): a conversa adota a lista atual quando a sessão do motor recomeça por outro motivo (`sessionReset`: “começar do zero”, compactação, troca de motor) ou quando passou 1 hora sem pedido ao motor, contando os do aquecimento de cache. Nos dois casos o começo do pedido já seria reescrito, então a adoção não paga escrita extra. Sem isso, sala, conversa principal e webhook com `sameConversation` podem nunca receber a mudança.
+3. Em sala, a lista é por conversa **e** por bot. Uma conversa bifurcada nasce com a lista da original: o primeiro envio de cada bot nela herda essa lista, embora sempre comece uma sessão nova do motor, e os seguintes seguem o item 4. Se a original foi apagada ou está há 1 hora sem pedido, vale a lista atual.
+4. **Conversa que nunca termina** (Q531, que ajusta a Q395 e a Q499): a conversa adota a lista atual quando a sessão do motor recomeça por outro motivo (`sessionReset`: “começar do zero”, compactação, troca de motor) ou quando passou 1 hora sem pedido ao motor, contando os do aquecimento de cache. A hora conta do fim do último pedido, não do envio. Nos dois casos o começo do pedido já seria reescrito, então a adoção não paga escrita extra. Sem isso, sala, conversa principal e webhook com `sameConversation` podem nunca receber a mudança.
 
 **Recorte não é revogação.** Continuam valendo no turno seguinte, mesmo em conversa aberta e com o relançamento de hoje: `toolScope`, tirar um servidor de `mcpServers`, `xResearch` e o navegador. Com `memoryEnabled` desligado, a conversa aberta mantém o texto que tinha, e o servidor recusa a gravação na hora, como já faz (`server/index.ts:10927`).
 
@@ -177,8 +178,8 @@ Sem migração. O comportamento é:
 
 `server/tool-usage.ts` guarda um total acumulado e a data do último uso, sem as nativas. Não responde “quantas vezes em 30 dias”, então nasce uma contagem diária por capacidade:
 
-- **Onde:** `capability-usage.json`, no diretório de dados, escrito com o mesmo atraso de 2 s do `tool-usage.json`.
-- **O quê:** bot, id da capacidade, dia (UTC) e número de chamadas. Sem conversa, pessoa, argumento ou texto.
+- **Onde:** `capability-usage.json`, no diretório de dados, escrito com o mesmo atraso de 2 s do `tool-usage.json`, fora do caminho do turno, por arquivo temporário e troca de nome. Uma queda perde os últimos segundos de contagem e nunca deixa o arquivo pela metade.
+- **O quê:** bot, id da capacidade ou `mcp:<nome>` (até 50 servidores por bot), dia (UTC) e dois números: `calls`, as chamadas terminadas, com sucesso ou não, e `refused`, as recusadas porque a capacidade está desligada. No arquivo inteiro, um só dia a mais, `since`: desde quando conta. Sem conversa, pessoa, ferramenta, argumento ou texto.
 - **Retenção:** 30 dias; sai com o bot; no máximo 1.000 bots, como o `tool-usage.json`.
 - **Tamanho [E]:** cerca de 17 bytes por capacidade e dia com uso. Um bot que usasse as 17 todos os dias teria cerca de 9 KB; cinquenta bots com cinco por dia, cerca de 130 KB.
 - **Leitura:** “usada 12 vezes em 30 dias” ou “sem uso em 30 dias”. A tela não conclui que pode desligar: uso zero pode ser capacidade rara e essencial, como credenciais. Nos primeiros 30 dias ela diz desde quando conta.
@@ -220,12 +221,14 @@ Três medidas, antes e depois de cada fatia que mexe no pedido:
 
 1. **Bytes do primeiro pedido**, por motor, pelo método do levantamento.
 
-   | Perfil, no Claude | Hoje [M] | Com o perfil pelo `toolScope` [M] | Esperado com o catálogo [E] |
-   | --- | --- | --- | --- |
-   | Atendimento | 64.852 | 51.814 (−20%) | ~53.600 (−17%) |
-   | Atendimento sem as nativas | 64.852 | 35.761 (−45%) | ~37.500 (−42%) |
-   | Analista | 64.852 | 55.064 (−15%) | ~56.800 (−12%) |
-   | Chefe | 72.030 | 64.329 (−11%) | ~65.900 (−9%) |
+   | Perfil, no Claude | Hoje [M]¹ | Com o perfil pelo `toolScope` [M]¹ | Esperado com o catálogo [E]¹ | Pedido real, medido na F2 [M] |
+   | --- | --- | --- | --- | --- |
+   | Atendimento | 64.852 | 51.814 (−20%) | ~53.600 (−17%) | 73.109 → 61.186 (−16,3%) |
+   | Atendimento sem as nativas | 64.852 | 35.761 (−45%) | ~37.500 (−42%) | na F6 |
+   | Analista | 64.852 | 55.064 (−15%) | ~56.800 (−12%) | 73.109 → 64.380 (−11,9%) |
+   | Chefe | 72.030 | 64.329 (−11%) | ~65.900 (−9%) | 78.499 → 71.642 (−8,7%) |
+
+   ¹ Prompt do produto, sem o do Claude Code (errata da F2): o produto soma os dois, e o pedido real tem cerca de 7 KB a mais. Os scripts do levantamento não existem mais, então essa causa da diferença é provável, não provada. A medida da F2 se repete com [bench-first-request.ts](../../../../scripts/bench-first-request.ts).
 
    O esperado é menor porque as ferramentas de computador (~1,5 KB) e o `attach_file` ficam, e o atendimento e o analista mantêm conversas. No motor sem adiamento, a medida de 22/12 (62.756 no atendimento) foi feita sem a ponte; com o catálogo a ponte continua, e o número novo sai da F2.
 

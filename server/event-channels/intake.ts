@@ -8,16 +8,17 @@ export interface IntakeOptions {
 }
 
 export function createIntake(store: EventChannels, { stored }: IntakeOptions = {}): Intake {
-  const flowOf = (id: string) => store.get(id)?.flow;
   return {
     take(id, delivery) {
-      const flow = flowOf(id);
-      if (!flow) throw Object.assign(new Error("There is no such channel."), { status: 404 });
-      const applied = store.apply(id, (known) => decide(flow, delivery, known));
+      const channel = store.get(id);
+      if (!channel) throw Object.assign(new Error("There is no such channel."), { status: 404 });
+      if (channel.state === "draft") { store.collect(id, delivery); return { results: [], cancelled: [] }; }
+      const applied = store.apply(id, (known) => decide(channel.flow, delivery, known));
       try { stored?.(id, applied); } catch (error) { console.error(`event channels: ${id} stored an event, and what follows it failed`, error); }
       return applied;
     },
     unreadable(id) {
+      if (store.get(id)?.state === "draft") return;
       store.apply(id, () => ({ omitted: 0, outcomes: [{ event: null, subject: null, effect: { is: "unexpected", what: "body" }, steps: [] }] }));
     },
   };

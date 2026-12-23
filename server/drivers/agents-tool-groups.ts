@@ -23,10 +23,20 @@ export function withoutToolsOff<T extends { name: string }>(tools: T[], off: rea
   return names.size ? tools.filter((tool) => !names.has(tool.name)) : tools;
 }
 
+/** What the bot is told when it reaches for `what`, which `ids` left out. It names no screen: most have no switch on one yet. */
+export function turnedOffText(what: string, ids: readonly CapabilityId[]): string {
+  return `${what} is turned off for you (${ids.map((id) => CAPABILITIES[id].label).join(", ")}). Whoever manages this bot can turn it back on.`;
+}
+
+/** Whether a failed call's `output` is turnedOffText's answer, as an engine may wrap or escape it. */
+export function saysTurnedOff(output: string): boolean {
+  return /\bis turned off for you \([^)]*\)\. Whoever manages this bot can turn it back on\./.test(output);
+}
+
 /** What a call to `tool`, spelled `name`, is told when a capability in `off` left it out; undefined when none did. */
 export function turnedOffRefusal(name: string, tool: string, off: readonly CapabilityId[]): string | undefined {
   const id = off.find((one) => CAPABILITIES[one].tools.includes(tool));
-  return id && `${name} is turned off for you (${CAPABILITIES[id].label}). The person can turn it back on in your Settings (Access, Tools).`;
+  return id && turnedOffText(name, [id]);
 }
 
 /** Whether the groups in `off` leave out the whole MCP server `server`. */

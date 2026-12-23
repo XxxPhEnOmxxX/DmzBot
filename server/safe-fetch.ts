@@ -19,7 +19,7 @@ export const FIXED_BLOCK_CODE = "DMZ_FIXED_BLOCK";
 const MAX_REDIRECTS = 5;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 /** What still goes along on a redirect to another origin: no credential, whatever its header is called. */
-const CROSS_ORIGIN_HEADERS = new Set(["accept", "accept-language", "content-language", "content-type", "user-agent"]);
+export const CROSS_ORIGIN_HEADERS: ReadonlySet<string> = new Set(["accept", "accept-language", "content-language", "content-type", "user-agent"]);
 
 /** Whether `address` is closed by the fixed blocks: anything but a public address that is not this machine's own.
  * IPv4-mapped, NAT64, IPv4-translated and 6to4 addresses are judged by the IPv4 address they carry; a name is never an address. */

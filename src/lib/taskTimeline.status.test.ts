@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { timelineEvents, type TimelineMessage } from "./taskTimeline";
+import { runLogText, timelineEvents, type TimelineMessage } from "./taskTimeline";
 
 const old: TimelineMessage = { id: "old", role: "bot", kind: "activity", at: 10, turnId: "old-turn", tool: { name: "Bash", summary: "npm run build" } };
 const live: TimelineMessage = { ...old, id: "live", at: 110, turnId: "live-turn" };
@@ -26,4 +26,11 @@ describe("tool run identity", () => {
   it("preserves explicit tool outcomes", () => {
     expect(timelineEvents([{ ...old, tool: { name: "Bash", ok: true } }, { ...live, tool: { name: "Read", ok: false } }]).map((e) => e.state)).toEqual(["complete", "failed"]);
   });
+});
+
+it("masks a signed address in a row an older version stored", () => {
+  const command = 'curl "https://files.example/a.csv?expires=60&signature=Synthetic%2FValue9"';
+  const events = timelineEvents([{ id: "m", at: 1, role: "bot", kind: "activity", tool: { name: command, summary: command, ok: true } }]);
+  expect(JSON.stringify(events) + runLogText(events)).not.toContain("Synthetic");
+  expect(runLogText(events)).toContain("expires=60&signature=«redacted 18 chars»");
 });

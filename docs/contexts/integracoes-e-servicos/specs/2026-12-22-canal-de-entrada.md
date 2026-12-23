@@ -228,7 +228,7 @@ Cada tipo é uma entrada num registro, em `server/event-channels/registry/`. O m
 | nós | os sete |
 | operadores | os dez |
 | modos de fonte | `webhook`, `poll` |
-| listas pequenas | autenticação, verificação do endereço, formato do corpo, leitura, tipo do valor, distribuição e chamada da sondagem |
+| listas pequenas | autenticação, verificação do endereço, formato do corpo, leitura, tipo do valor, distribuição, chamada da sondagem e páginas da sondagem |
 
 Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena tem um arquivo só. Toda entrada declara:
 
@@ -241,12 +241,15 @@ Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena te
 | `approval`, por opção: livre, um dos casos, `guard` (pede cartão só onde a entrada decide silenciar ou encerrar) ou uma função de antes, depois e uso | os cinco casos da Q514 |
 | `examples`: um válido e um inválido; numa entrada sem opções, o inválido é uma opção a mais | testes e `guide` |
 | `samples`, nas listas `body`, `read` e `kinds`: o que a função aceita, devolve e recusa | testes |
-| **nó:** `links` (estágio que recebe e entrega, e saídas; nunca o nome de outro nó), `run` ou `unpack`, e `reads`: os campos que lê e para quê | grafo, motor, modo de teste e comparação |
+| **nó:** `links` (estágio que recebe e entrega, e `ways`, as saídas; nunca o nome de outro nó), `run` ou `unpack`, e `reads`: os campos que lê e para quê | grafo, motor, modo de teste e comparação |
+| **nó:** `icon`, de uma lista fechada de ícones do Lucide | quadro e lista |
 | **operador:** `kinds`, `needs` e `test` | regras; `needs` diz se exige valor, assunto ou memória |
 | **modo de fonte:** `connector` | qual conector entrega o evento |
 
 - **`run` é uma função pura** e devolve uma de quatro coisas: seguir por uma porta, terminar num efeito, **pausar** ou dizer que o formato é inesperado. `wait` usa a pausa. Separar é de `unpack`, que roda antes de o tipo, o id e os campos serem lidos.
 - **`memory`, opcional:** a entrada declara o que guarda por assunto e como atualiza a cada evento, antes da decisão. `changed` é o primeiro uso. A regra vê o valor de antes e o de depois. Fica numa coluna só do assunto, com até 8 KB por entrada, sem texto nem dado pessoal: 20 campos de 200 caracteres passam de 4 KB. Acima do limite, fica a memória anterior.
+- **`ways` é dado, e não função:** nomes fixos, ou uma saída para cada item de uma opção. O servidor e a tela leem o mesmo. Uma saída de nome fixo tem texto em `en` e `pt-br`.
+- **O catálogo diz, de cada nó,** o que ele recebe e entrega, as saídas e o ícone. Com isso a tela oferece só os próximos passos possíveis; quem decide continua sendo o validador.
 - **A tela** recebe a descrição em `GET /api/event-channels/catalog`. Um tipo novo aparece na lista e no quadro sem código próprio, desde que use os controles que já existem.
 - **O `guide`** sem argumento traz só uma linha por entrada; o detalhe vem por nome. Assim, um tipo novo quase não pesa na conversa.
 - **As proteções do núcleo ficam fora dos registros.** Nenhuma entrada as desliga.
@@ -293,15 +296,14 @@ O teste de vocabulário lê também os nomes, os guias e os rótulos.
 3. **Achar o assunto,** se o fluxo tiver um. Sem valor para a chave, é formato inesperado.
 4. **Decidir.** O motor é puro: recebe o fluxo, o evento e o estado; devolve o efeito e o caminho percorrido. O modo de teste usa o mesmo motor.
 5. **Aplicar numa transação:** repetido, estado, lote em espera e registro.
-6. **Responder `202`** depois da gravação e antes do turno, sem dizer o que o evento fez.
+6. **Responder `202`** depois da gravação e antes do turno, sem dizer o que o evento fez. Num canal nunca ligado, o evento com o segredo certo só vira [amostra](#amostra-e-modo-de-teste), e a verificação do endereço já responde.
 
 | Resposta | Quando |
 | --- | --- |
 | 401 | segredo errado, ausente ou no lugar errado; canal que não existe; `GET` que não é verificação; verificação recusada. É a mesma resposta, depois da mesma conferência, feita contra um segredo fictício quando o canal não existe |
 | 413 | corpo acima do limite, antes da autenticação e em qualquer endereço de canal |
 | 503 | a chave do canal se perdeu: em todos os endereços de canal, para o sistema tentar de novo |
-| 409 | segredo certo num canal nunca ligado; nada é gravado. A verificação do endereço já responde |
-| 400 | segredo certo e corpo ilegível; o registro ganha uma linha sem conteúdo |
+| 400 | segredo certo e corpo ilegível; o registro ganha uma linha sem conteúdo, se o canal já foi ligado |
 | 500 | falha ao gravar, sem detalhe |
 
 Uma recusa não vai para o banco: só a contagem e a hora da última ficam, na memória.
@@ -368,6 +370,9 @@ Proposta do usuário (Q525): o acesso segue o bot de destino, sem lista separada
 - **Mudança de acesso ao bot** vale na hora, também para as conversas antigas.
 - **Vários destinos:** cada conversa segue o bot que a recebeu. Se o assunto troca de bot, a anterior continua com os leitores do primeiro.
 - **DmzBot próprio** de uma pessoa não pode ser destino, porque só ela o lê.
+- **Chave por assunto (2026-12-23-01):** a audiência é uma por conversa de assunto, e não uma por bot. Quem lê não muda; a separação entre assuntos passa a vir da mesma comparação que já separa pessoas e salas.
+- **Navegador por turno (2026-12-23-10):** a aba e o download são do turno que os abriu, e não do assunto, porque um trabalho aberto pelo assunto pode usar o mesmo navegador ao mesmo tempo. No fim do turno as abas fecham, e o download em andamento é cancelado e apagado. O painel ao vivo dessas conversas fica fechado na primeira entrega (Q563); um painel só com as abas do turno foi adiado, e só vira fatia se fizer falta.
+- **Trabalho aberto em outro bot** a partir de um assunto: lê quem conversa com o bot do assunto e também lê o outro bot.
 - **Perguntas e avisos** do turno vão ao autor do canal, não ao dono do bot.
 - **Camadas (Q553):** a conversa não usa a pasta comum do bot. Arquivos e tabelas são de cada assunto. O navegador é um só para os assuntos do bot nos canais, porque guarda o login, e é separado do navegador das conversas privadas e das salas.
 
@@ -440,7 +445,7 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 
 ## Sondagem
 
-O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com o motivo, até a execução existir (F10).
+O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com o motivo, até a execução existir e a conferência ao ligar a aceitar (F10).
 
 ```json
 { "id": "in", "type": "source", "mode": "poll",
@@ -453,12 +458,31 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
 ```
 
 - **O que pode chamar (Q519):** `mcp`, `app`, `http` ou `script`, sem lista de permitidos no canal. O script devolve a lista de itens, e não um aviso.
-- **Quem chama:** o bot da vaga `as`, com a autoridade do autor do canal e do dono do bot (ADR 0012). A chamada passa pelas mesmas portas que o script de rotina usa, em `server/host/routine-script-tools.ts`.
+- **Quem chama:** o bot da vaga `as`, com a autoridade do autor do canal e do dono do bot (ADR 0012). `app` e `script` passam pelas mesmas portas que o script de rotina usa, em `server/host/routine-script-tools.ts`. `http` sai do próprio servidor, por `server/safe-fetch.ts`: só alcança endereço público, também ao ser redirecionada, e não usa a lista de endereços internos liberados pela administração. A política de endereços internos é da mudança 2026-12-23-06.
 - **O que comparar:** `compare` lista os campos, pelo nome. O núcleo guarda por item só um resumo com chave (HMAC) desses campos, e gera evento quando ele muda.
+- **O que distingue um item:** os campos de `key`. Sem ela, a chave do assunto; num fluxo sem assunto, o id do evento. Dois itens com a mesma chave, ou um item sem ela, são falha visível. Quem não quer um evento a cada atualização não põe a hora da atualização na chave.
+- **Repetidos:** a regra dos sete dias não vale aqui, porque um item pode voltar a uma situação anterior. Quem evita a repetição é a comparação, gravada junto com os eventos.
+- **O que não aparece mais na lista** continua lembrado por 90 dias, contados da última leitura do canal.
 - **Primeira leitura:** guarda a base e não gera evento.
+- **Trocar a chamada, quem chama, o que se compara ou a chave** recomeça de uma leitura de base. O que mudou entre a última leitura e ela não é avisado, e quem edita vê esse aviso. Trocar só o intervalo não recomeça.
+- **Pausado, não consulta.** Diferente do webhook, que continua recebendo. A retomada traz o estado atual: o que mudou e continua mudado gera evento; mudanças intermediárias que se desfizeram não aparecem.
 - **Cursor:** só avança depois que os eventos da rodada foram gravados.
-- **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Mais de 500 itens é falha visível, sem avançar o cursor.
-- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome.
+- **Gravação em partes:** uma rodada longa é gravada em partes curtas, e o servidor atende os outros entre elas. Cada parte é uma transação, com os eventos e a comparação dos seus itens. O cursor muda só na última, porque a lista pode vir em qualquer ordem. Se o servidor cai no meio, a mesma consulta é refeita: o que já foi gravado não se repete, e o que faltava gera evento.
+- **Lista igual à anterior:** só a hora da rodada é gravada. Uma vez por dia os itens são conferidos um a um, para renovar os 90 dias.
+- **Páginas:** `pages`, na chamada `http`, diz onde está a próxima: no cabeçalho `Link` (`link`), num endereço da resposta (`url`), num código da resposta que volta em `@page` (`token`) ou num número que cresce até vir uma página vazia (`number`). Sem ela, só a primeira resposta é lida.
+  - São até 10 páginas, e a próxima só é seguida na mesma origem da chamada.
+  - Página repetida, em outra origem ou além do limite é falha visível.
+  - O mesmo item em duas páginas conta uma vez, como lido por último.
+  - A rodada só é gravada depois da última página.
+- **Cursor de tempo:** `cursorAs` diz se o cursor é `date`, `epoch-seconds` ou `epoch-ms`; sem ela, é um valor qualquer. Quando é tempo, a leitura de base começa da hora atual, em vez de pedir tudo, e cada consulta volta 5 minutos, para alcançar o que o sistema grava com atraso. Um item anterior à base gera evento na primeira vez que aparece, mesmo que os campos comparados não tenham mudado.
+- **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Depois de 20 seguidas, perto de três dias, o canal é pausado, com o motivo no canal e no registro. Religar ou editar zera a conta.
+- **Sistema ocupado** (429, 503 ou 403 com `Retry-After`): espera o que ele pede, até 24 horas, e nunca menos que o intervalo do canal e o recuo acima.
+- **Credencial recusada** (401 ou 403): depois de 3 recusas seguidas, em 45 minutos, o canal é pausado, porque insistir pode bloquear a conta no outro sistema (Q584, à espera do usuário).
+- **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583, à espera do usuário). O núcleo só dá o sinal; a entrega é da segunda parte da F10b.
+- **No servidor,** até 4 canais consultam ao mesmo tempo.
+- **Resposta que não serve:** mais de 500 itens (Q585, à espera do usuário), mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. Os três limites somam todas as páginas da rodada. O registro guarda só um código, nunca um pedaço da resposta nem um cabeçalho.
+- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo. Chave no endereço ou nos argumentos é recusada ao salvar, com a alternativa na mensagem (Q586, à espera do usuário).
+- **Ligar:** não pede segredo de entrada, porque o canal não tem endereço.
 - **Sem mudança, zero turnos.**
 
 ### Limites reais do script hoje
@@ -504,6 +528,8 @@ O servidor compara a revisão nova com a atual e classifica a diferença. O mode
 | 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
 | 5. Apagar | fluxo ligado, ou o histórico dele |
 
+- **De só observar para ligado** pede o cartão de ligar, também quando há uma pausa no meio: o banco guarda se o canal pausado estava ligado. Voltar de uma pausa comum é livre.
+- **Pedido à espera:** fica no banco do canal, sobrevive a um reinício e vale 7 dias. Guarda a revisão, a configuração pedida e as linhas do caso, sem evento nem segredo. Pedir de novo na mesma conversa substitui o anterior. O sim confere outra vez o que falta para ligar.
 - O cartão diz em frases quem acorda, com que campos, os tetos e o que muda, e traz o atalho para a tela. Ele vale para aquela revisão: se o fluxo mudar antes da resposta, o cartão expira.
 - Só responde uma pessoa que poderia fazer a mudança pela tela. A mudança comum que vier no mesmo pedido espera junto.
 - O resto vale na hora, com o cartão de desfazer que os gatilhos já têm (Q523).
@@ -523,15 +549,16 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 ### Amostra e modo de teste
 
 - **Colar uma amostra:** a pessoa ou o bot entrega um corpo de exemplo. O servidor o usa na memória e responde com nomes e tipos dos campos. Um fluxo com vários tipos de evento pede uma amostra por tipo.
-- **Coletar do sistema:** com o endereço já aprovado, até 50 eventos entram só como nomes, tipos e presença de campos (Q506). Nenhum valor é guardado, nem o do tipo do evento; os valores das regras vêm da pessoa ou da documentação do sistema. Nome de campo que parece telefone ou e-mail é trocado por “campo omitido”.
-- **Modo de teste (Q513):** passa a amostra pelo motor e mostra, nó a nó, o nome e o caminho de cada campo, o que casou, o estado, o destino, o que o bot receberia e os bytes. Não grava, não acorda e não gasta modelo.
-- **Só observar:** um canal ligado pode decidir e registrar “acordaria” sem acordar. É assim que ele roda ao lado da ponte.
+- **Coletar do sistema:** com o endereço já aprovado, até 50 eventos entram só como nomes, tipos e presença de campos (Q506). Nenhum valor é guardado, nem o do tipo do evento; os valores das regras vêm da pessoa ou da documentação do sistema. A amostra se separa pelos tipos que já estão escritos no fluxo; um tipo desconhecido entra sem nome. Nome de campo que parece dado de alguém, ou que o fluxo não conseguiria escrever, fica de fora e é contado. Tentativa recusada não entra nem conta. A coleta vale para um canal nunca ligado, exige um fluxo válido, some em 24 horas e é apagada quando o canal é ligado ou passa a só observar.
+- **Modo de teste (Q513):** passa a amostra pelo motor e mostra, nó a nó, o nome e o caminho de cada campo, o que casou, o estado, o destino, o que o bot receberia e os bytes. Não grava, não acorda e não gasta modelo. Os valores que ele mostra são só os da amostra colada na própria chamada. Sobre a amostra coletada, que não tem valor, ele mostra onde cada campo do fluxo está, com que tipo e em quantos eventos.
+- **Só observar:** o canal decide, lembra do assunto e registra “acordaria” sem acordar, sem lote e sem marca de aviso perdido. Passar de ligado a só observar trata o lote em espera como na pausa. É assim que ele roda ao lado da ponte.
 
 ### Ferramenta do bot
 
 - Uma ferramenta, `event_channel`, com `action`: `guide`, `list`, `read`, `change`, `test`, `sample`, `turn_on`, `pause` e `delete`.
-- `change` leva a `revision` lida e alterações por nó (adicionar, alterar, ligar, remover). Revisão velha é recusada, para bot e pessoa não se sobrescreverem.
-- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. A definição no catálogo tem até 1.000 bytes, é adiada no Claude e fica na busca da ponte nos outros motores.
+- `turn_on` leva um `mode`: `collect` gera o endereço e guarda só o formato do que chega, sem conferir o que falta para ligar; `watch` só observa; `on` liga. `collect` vale para canal por webhook nunca ligado.
+- `change` leva a `revision` lida e alterações por nó, ligação, vaga ou canal. Uma alteração errada, e nada é gravado. Revisão velha é recusada, para bot e pessoa não se sobrescreverem.
+- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. Para começar a coletar basta uma fonte com um campo e um nó de acordar, com a vaga vazia. A definição no catálogo tem até 700 bytes, é adiada no Claude e fica na busca da ponte nos outros motores.
 - `read` nunca devolve segredo nem endereço com segredo.
 
 ### Importar e exportar
@@ -543,7 +570,7 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 ## Interfaces e UX
 
-- **Rotas**, em `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, testar, ligar, pausar, apagar, amostra, registro, exportar e ler o endereço e o catálogo de tipos. Leitura para quem gerencia os bots de destino; mudança também com `webhooks.create`. Cada rota tem linha em `server/identity/route-permissions.ts`.
+- **Rotas**, em dois arquivos. `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, ligar, pausar, apagar, registro, exportar e ler o endereço e o catálogo de tipos. `server/routes/event-channel-tool.ts`: amostra, modo de teste e a rota interna da ferramenta. Leitura para quem gerencia os bots de destino; mudança também com `webhooks.create`. Cada rota tem linha em `server/identity/route-permissions.ts`.
 - **Tela em lista (F8):** uma seção “Canais” na página de gatilhos. Cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
 - **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista.
 - Textos em `en` e `pt-br`; Midnight e Daylight, tela larga e estreita ([DESIGN.md](../../../../DESIGN.md)).
@@ -560,7 +587,9 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 | perdidos na pausa | HMAC do assunto, contagem e hora do primeiro |
 | lotes | campos em espera, cifrados, e a execução ligada a eles |
 | recebidos | HMAC do tipo e do id, por sete dias |
+| amostras | nomes, tipos e presença de campos, por 24 horas, num canal nunca ligado |
 | liberados | destino e hora de cada aviso, por 24 horas, para os tetos |
+| pedidos | o que um bot pediu e ninguém respondeu, por 7 dias |
 | registro | hora, tipo de efeito, motivo, nó, HMAC do assunto, destino, bytes |
 
 - **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado com o banco e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
@@ -602,7 +631,7 @@ Medir na fixture isolada, com motor falso, pelo mesmo método da base. Motor fal
 | Turnos para evento que só muda estado | 1, se passar no filtro | 0 |
 | Turnos em 12 rodadas de sondagem sem mudança | 12 numa rotina sem script | 0 |
 | Resposta HTTP | 51 a 64 ms em regime, local | p95 de até 100 ms, com 10.000 assuntos no banco |
-| Definição da ferramenta no catálogo | 0 | até 1.000 bytes; adiada no Claude |
+| Definição da ferramenta no catálogo | 0 | até 700 bytes; adiada no Claude |
 | Dado pessoal em arquivo depois do turno | presente em `webhooks.json` e `routines.json` | ausente dos arquivos do canal e de `routines.json` |
 
 A qualidade se confere no piloto, na fila de teste, com autorização do usuário: respostas comparadas às da ponte nos mesmos assuntos.

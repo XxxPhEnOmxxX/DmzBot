@@ -24,5 +24,6 @@
     "mockup",
     "prototype"
   ],
-  "requiredCapabilities": []
+  "requiredCapabilities": [],
+  "needs": ["data", "pages"]
 }

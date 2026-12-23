@@ -18,7 +18,7 @@ import { createSession } from "./sessions.ts";
 import { activePerson } from "./test-fixtures.ts";
 
 type Room = { id: string; threadId: string };
-type Bot = { id: string; threadId: string; mainThreadId?: string; tasks: { threadId: string; unread?: boolean; private?: boolean; title?: string; sharedChat?: boolean }[] };
+type Bot = { id: string; threadId: string; reportsTo?: string; mainThreadId?: string; tasks: { threadId: string; unread?: boolean; private?: boolean; title?: string; sharedChat?: boolean }[] };
 
 const botFor = async (server: IdentityServer, cookie: string, id: string) =>
   ((await server.answer("GET", "/api/bots", cookie)).body.bots as Bot[]).find((bot) => bot.id === id)!;
@@ -189,16 +189,23 @@ describe("a member's own bot on a server", () => {
     expect([await sees(ana), await sees(diego)]).toEqual([false, true]);
   }, 90_000);
 
-  it("is handed on by its owner or who manages bots, and the Activity says so by key", async () => {
+  it("is handed on only by who manages bots, not by its owner, and the Activity says so by key", async () => {
     const [anaKey, diegoKey] = [await keyOf(server, ana), await keyOf(server, diego)], path = `/api/bots/${bot.id}/reports-to`;
-    expect((await server.answer("PUT", path, ana, {}, { person: anaKey })).status).toBe(404);
+    const refused = { status: 403, body: { code: "permission", permission: "bots.manage" } };
+    const unseen = await server.answer("PUT", path, ana, {}, { person: anaKey });
+    expect(unseen).toMatchObject(refused);
+    expect((await server.answer("PUT", "/api/bots/no-such-bot/reports-to", ana, {}, { person: anaKey })).body, "a bot she does not see answers as no bot").toEqual(unseen.body);
     await useBy(server, carla, bot, { everyone: "none", people: { [anaKey]: "chat" } });
-    expect((await server.answer("PUT", path, ana, {}, { person: anaKey })).body).toMatchObject({ errorKey: "serverError.owner.notAllowed" });
+    expect(await server.answer("PUT", path, ana, {}, { person: anaKey })).toMatchObject(refused);
     await useBy(server, carla, bot, { everyone: "none", people: {} });
+
+    expect(await server.answer("PUT", path, diego, {}, { person: anaKey }), "its owner").toMatchObject(refused);
+    await server.answer("PATCH", `/api/bots/${bot.id}`, diego, {}, { reportsTo: anaKey, createdBy: anaKey });
+    expect((await botFor(server, diego, bot.id))?.reportsTo, "nor by its other fields").toBeUndefined();
 
     const during = server.stream(ana);
     await during.waitFor((event) => event.event === "hello");
-    const given = await server.answer("PUT", path, diego, {}, { person: anaKey });
+    const given = await server.answer("PUT", path, carla, {}, { person: anaKey });
     expect([given.status, (given.body.bot as { reportsTo?: string }).reportsTo]).toEqual([200, anaKey]);
     await during.waitFor((event) => event.event === "bot" && (event.data.bot as { id?: string } | undefined)?.id === bot.id, 30_000);
     expect(await botFor(server, ana, bot.id)).toMatchObject({ yourAccess: "edit", reportsTo: anaKey });
