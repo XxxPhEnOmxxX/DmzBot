@@ -108,8 +108,6 @@ export type TurnBearerLookup = (value: string) => boolean;
 /** Wraps spawns for one setup (the server's, or a self-check fixture's). */
 export class BoxRunner {
   private readonly options: RunnerOptions;
-  /** Paths a conversation's turns may write besides the bot's own folder (a member's or a room's memory layer on a Team Cloud). */
-  private readonly lent = new Map<string, readonly string[]>();
   private audiences: BoxAudienceScope | null = null;
   private mintedBearer: TurnBearerLookup | null = null;
 
@@ -155,19 +153,9 @@ export class BoxRunner {
 
   get setup(): BoxSetup { return this.options.setup; }
 
-  /** Lends `rw` paths to every box of this conversation until `lend` is called again with none. */
-  lend(botId: string, threadId: string, rw: readonly string[]): void {
-    if (rw.length) this.lent.set(`${botId}/${threadId}`, [...rw]); else this.lent.delete(`${botId}/${threadId}`);
-  }
-
-  lentTo(botId: string, threadId: string): readonly string[] {
-    return this.lent.get(`${botId}/${threadId}`) ?? [];
-  }
-
   wrap(given: BoxRequest): WrappedSpawn {
     const uploads = boxUploadsConversation(given, resolve(this.options.setup.dataDir));
     const { botId, threadId } = this.conversation(given);
-    const lent = botId && threadId ? this.lentTo(botId, threadId) : [];
     const audience = this.audienceFor(given);
     // Made before the box starts, so an upload a later turn adds shows up in a box that is still running.
     if (uploads) try { mkdirSync(boxUploadsDir(this.options.setup.dataDir, uploads.botId, uploads.threadId), { recursive: true, mode: 0o700 }); } catch (error) {
@@ -185,7 +173,7 @@ export class BoxRunner {
       for (const name of TEAM_FOLDER_KEPT) if (name !== "MEMORY.md") try { mkdirSync(join(team, name), { recursive: true, mode: 0o700 }); } catch {}
     }
     const preview = this.previewRelay(given, threadId);
-    const request: BoxRequest = { ...given, ...(lent.length ? { rw: [...(given.rw ?? []), ...lent] } : {}), ...(audience ? { audience } : {}), ...(preview ? { relay: preview.socketPath } : {}) };
+    const request: BoxRequest = { ...given, ...(audience ? { audience } : {}), ...(preview ? { relay: preview.socketPath } : {}) };
     const extraFds: number[] = [];
     const seccomp = this.options.seccompFile && !this.options.setup.mutate?.has("no-seccomp") ? this.options.seccompFile : null;
     const signIns = request.home ? undefined : signInMasks({ home: this.options.setup.home, dataDir: this.options.setup.dataDir, env: request.env, engine: request.engine, serverMode: this.options.serverMode });
@@ -584,9 +572,6 @@ export class BotBox {
     const audience = this.runner?.audienceFor({ command: "", args: [], env: {}, ...request });
     return audience ? JSON.stringify([audience.teamReadOnly, audience.teamFiles?.write ?? null, memoryKey(audience)]) : null;
   }
-
-  /** More read-write folders for one conversation's boxes (a memory layer); nothing without a runner. */
-  lend(botId: string, threadId: string, rw: readonly string[]): void { this.runner?.lend(botId, threadId, rw); }
 
   tools(): { bwrap: string; socat: string | null } | null { return this.detection.tools; }
 
