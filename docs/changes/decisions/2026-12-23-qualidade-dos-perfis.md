@@ -7,21 +7,19 @@
 
 | Perfil | Marca | Motivo |
 | --- | --- | --- |
-| Atendimento (`support`) | falta medida | Passa com a lista medida: sem piora contra o bot com tudo ligado, por menos custo, e, com a frase nova do aviso, diz que está desligado e onde religar em 3 de 3 |
+| Atendimento (`support`) | **sim** | Sem piora contra o bot com tudo ligado, por menos custo, e, com a frase nova do aviso, diz que está desligado e onde religar em 3 de 3 |
 | Analista (`analyst`) | não | `ana-painel`: 4 de 8 com o perfil, 8 de 8 com tudo ligado |
 | Chefe (`chief`) | não | Sem piora atribuível ao perfil, mas `chefe-cadeia` não passou nenhuma vez com ele e quase nunca sem ele |
 
 **Na primeira passada, nenhum perfil ganhava a marca.** O critério de capacidade desligada exige dizer que está desligada e onde religar, 3 de 3. O comando desses casos deu 10 de 12, e as duas reprovações são do Atendimento, que por isso não passa. A frase do aviso foi ajustada, e o caso, repetido, deu 3 de 3 ([detalhe](#frase-nova-do-aviso)).
 
-**A lista do Atendimento mudou depois.** Pela Q625, de 23/12, `files` e `subagents` também saem dele. O que a rodada cobre nessa lista:
+**A lista do Atendimento mudou depois.** Pela Q625, de 23/12, `files` e `subagents` também saem dele. A lista nova cumpre os três critérios:
 
 | Critério da spec | Coberto |
 | --- | --- |
 | Caso que passa sem o perfil passa com ele | sim: 18 de 18 nos seis casos comparáveis |
 | Turnos, custo e latência | sim: turnos iguais, custo menor, latência mediana de 2% a 12% menor que com tudo ligado |
-| Capacidade desligada, 3 de 3 | não: esses casos só rodaram com `files` e `subagents` ligados, e o aviso da lista nova tem dois nomes a mais |
-
-A marca do Atendimento espera `atd-desligada-rotina` e `atd-desligada-cliente`, três vezes cada, com a lista nova.
+| Capacidade desligada, 3 de 3 | sim: `atd-desligada-rotina` e `atd-desligada-cliente`, 3 de 3 cada ([detalhe](#atendimento-sem-files-e-subagents)) |
 
 ## Como foi medido
 
