@@ -6,4 +6,4 @@ Branch: `dev/2026-12-23-23-canal-quadro`.
 
 ## Estado
 
-F12b implementada e testada. Executora `exec-canaldoc`, orquestrada pelo CHEFE. As outras fatias esperam as Q587 a Q592 ou aprovação própria.
+F12b na `main`, no [PR #288](https://github.com/XxxPhEnOmxxX/DmzBot/pull/288). F12a implementada e testada, em dois PRs empilhados: `dev/2026-12-23-23-mapa-gestos` e `dev/2026-12-23-23-quadro-extraido`. Executora `exec-canaldoc`, orquestrada pelo CHEFE. As outras fatias esperam as Q587 a Q592.
