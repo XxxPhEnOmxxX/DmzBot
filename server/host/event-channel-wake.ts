@@ -21,7 +21,7 @@ const nameOf = (error: unknown): string => (error instanceof Error ? error.name 
 const LEFT_BEHIND = "A later event ended this notice before it started";
 
 /** What the author of a channel is to hear. `missed`: what a pause kept back, once the channel is on again. */
-export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number } | { type: "stalled"; bot: string; thread: string });
+export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number } | { type: "stalled"; bot: string; thread: string; /** What it stopped to ask to use, when that is known. */ tool?: string } | { type: "failed"; bot: string });
 
 export interface EventChannelWakeDeps {
   channels: EventChannels;
@@ -125,7 +125,10 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       clearTimeout(asking.get(id));
       asking.delete(id);
     } else if (!asking.has(id) && !stopped) {
-      const clock = setTimeout(() => { if (runs.runById(id)?.asked) tell({ channel: webhookId, type: "stalled", bot: botId, thread: threadId }); }, Math.max(0, asked.since + STALLED_MS - Date.now()));
+      const clock = setTimeout(() => {
+        const now = runs.runById(id)?.asked;
+        if (now) tell({ channel: webhookId, type: "stalled", bot: botId, thread: threadId, ...(now.tool === undefined ? {} : { tool: now.tool }) });
+      }, Math.max(0, asked.since + STALLED_MS - Date.now()));
       clock.unref?.();
       asking.set(id, clock);
     }
@@ -174,7 +177,8 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       if (run.batchRef === undefined || stopped) return;
       hearAsk(run);
       if (!ENDED.has(run.status)) return;
-      channels.finished(run.id);
+      const first = channels.finished(run.id);
+      if (first && run.webhookId !== undefined && (run.status === "failed" || run.status === "missed")) tell({ channel: run.webhookId, type: "failed", bot: run.botId });
       if (run.threadId) threads.turnEnded(run.threadId);
     },
     stop(): void { stopped = true; clearTimeout(timer); for (const clock of asking.values()) clearTimeout(clock); asking.clear(); },
