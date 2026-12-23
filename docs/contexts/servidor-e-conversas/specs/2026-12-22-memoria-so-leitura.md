@@ -92,7 +92,7 @@ O processo compartilhado entre conversas (`sharedThreadsKey`) também inclui a c
 
 ### Aviso no prompt
 
-Num turno de sala com a pasta só para leitura e a caixa ligada, a seção `memory` ganha uma frase. O texto proposto, em inglês como o resto do prompt, tem 149 bytes:
+Num turno de sala com a pasta só para leitura e a caixa ligada, a seção `memory` ganha uma frase. O texto proposto, em inglês como o resto do prompt, tem 156 bytes:
 
 > The files in this conversation's memory are read-only in this turn, topic notes included. If you have memory_update, save with it, one short line at a time.
 
