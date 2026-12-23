@@ -13,6 +13,7 @@ import { instanceConfigs, type AppConfig } from "../config.ts";
 import { PROVIDER_CREDENTIAL_ENV, WORKSPACE_CREDENTIAL_ENV } from "../credential-env.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { ENGINE_FOLDERS } from "../engine-homes/layout.ts";
+import { WEBHOOK_KEY_FILE } from "../webhooks.ts";
 import { BOX_BROKER_PORT, BOX_EGRESS_PORT, BoxRunner, type WrappedSpawn } from "./box.ts";
 import { BROKERED_PROVIDERS, UNBROKERED_KEY_ENV } from "./broker-env.ts";
 import { CredentialRefusedError, PROTECTED_SERVER_FILES, assertProcessPlanIsBrokered } from "./brokered-spawn.ts";
@@ -289,6 +290,15 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
     const result = attempt(fixture.runner({ serverMode: true, mutate: "bind-data" }), fixture.request({}));
     expect(result).toHaveProperty("refused");
     if ("refused" in result) expect(result.refused.reason).toBe("server-file");
+  });
+
+  it.each([WEBHOOK_KEY_FILE, "event-channels-key", "event-channels.db", "event-channels.db-wal"])("refuses a plan that mounts %s, at its own place or elsewhere", (name) => {
+    const fixture = server(`protected-${name}`), file = join(fixture.dataDir, name);
+    put(file, secret(`data ${name}`));
+    for (const target of [file, "/elsewhere"]) {
+      const plan: BoxPlan = { ...planBox(fixture.setup(), fixture.request({})), mounts: [{ kind: "ro", source: file, target }] };
+      expect(() => assertProcessPlanIsBrokered({ plan, env: {} }, { home: fixture.home, dataDir: fixture.dataDir }), target).toThrow(expect.objectContaining({ reason: "server-file", subject: name }));
+    }
   });
 
   it("Claude's settings.json and settings.local.json keep a key: server mode masks them in HOME and in the folder CLAUDE_CONFIG_DIR names, and they refuse no instance", () => {

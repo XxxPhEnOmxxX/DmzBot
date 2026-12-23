@@ -12,8 +12,9 @@ import { under, visibleInBox, type BoxPlan } from "./plan.ts";
 import { CLAUDE_SETTINGS_FILES, serverModeSignIns } from "./sign-in-masks.ts";
 
 /** The server's own files in its data folder that no box may show: who may sign in and as whom, the settings with their
- * keys, the workspace's credentials and the external runtimes' tokens. */
-export const PROTECTED_SERVER_FILES = ["identity.db", "sessions.json", "config.json", "workspace-credentials.json", "external-runtimes.json"] as const;
+ * keys, the workspace's credentials, the external runtimes' tokens, and the webhooks' and event channels' keys and data. */
+export const PROTECTED_SERVER_FILES = ["identity.db", "sessions.json", "config.json", "workspace-credentials.json", "external-runtimes.json",
+  "webhook-key", "event-channels-key", "event-channels.db"] as const;
 /** Folders of the data folder that no box may show: copies of the files above (the doctor's backups and the company
  * backups) and each person's own connections (team-connections.ts). */
 export const PROTECTED_SERVER_FOLDERS = ["doctor-backups", ".backups", "people-connections"] as const;
