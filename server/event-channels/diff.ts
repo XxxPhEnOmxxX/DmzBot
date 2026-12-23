@@ -2,7 +2,8 @@
 // revisions and each entry's own classification. A model has no say, and an option nobody classified asks.
 import { isDeepStrictEqual } from "node:util";
 
-import { type ApprovalCase, type ApprovalLine, type FlowDocument, waysOut } from "../../shared/event-channel.ts";
+import { type ApprovalCase, type ApprovalLine, waysOut } from "../../shared/event-channel.ts";
+import type { ChannelContent, SlotFilling } from "../../shared/event-channel-edits.ts";
 import type { ApprovalHit, ChangeUse, ChannelEntry, ChannelLists, Options } from "./registry/contract.ts";
 import { type FlowGraph, formOf, graphOf, type GraphNode, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
@@ -10,15 +11,9 @@ import { findEntry, isRecord } from "./registry/schema.ts";
 
 export const DEFAULT_PER_DAY = 500;
 
-type Filling = { bots: readonly string[] } | { team: string };
-
-export interface ChannelRevision {
-  flow: FlowDocument;
+export interface ChannelRevision extends ChannelContent {
   /** It has an address with a secret, or its polling runs. A pause does not end it, or pausing first would skip the card. */
   connected: boolean;
-  /** Who fills each slot: bots by id, or a team by its key. */
-  slots: Record<string, Filling>;
-  log: boolean;
 }
 
 export type ChannelChange = { to: ChannelRevision } | { delete: "channel" | "history" };
@@ -97,7 +92,7 @@ function linkLines({ before, after, guards }: Compared): ApprovalLine[] {
   });
 }
 
-const filling = (one: Filling | undefined): unknown => (one && "bots" in one ? { bots: [...one.bots].sort() } : one);
+const filling = (one: SlotFilling | undefined): unknown => (one && "bots" in one ? { bots: [...one.bots].sort() } : one);
 
 export function approvalCases(before: ChannelRevision, change: ChannelChange, lists: ChannelLists = channelLists): ApprovalLine[] {
   if ("delete" in change) return before.connected ? [{ case: "delete", name: change.delete }] : [];
