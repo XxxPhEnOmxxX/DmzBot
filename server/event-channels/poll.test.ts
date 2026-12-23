@@ -1,17 +1,18 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import { createSafeFetch } from "../safe-fetch.ts";
 import { validateFlow } from "./format.ts";
-import { MAX_POLL_ITEMS } from "./poll-diff.ts";
+import { MAX_POLL_ITEMS, readPoll } from "./poll-diff.ts";
 import { createPollRunner, MAX_POLL_BYTES } from "./poll-run.ts";
 import { createPoller, POLLS_AT_ONCE } from "./poll.ts";
-import { type EventChannels, type NewRevision, MAX_POLL_FAILURES, openEventChannels, POLL_FIRST_RETRY_MS, POLL_LAST_RETRY_MS } from "./store.ts";
+import { type EventChannels, type NewRevision, MAX_POLL_FAILURES, openEventChannels, POLL_PART_ITEMS, POLL_FIRST_RETRY_MS, POLL_LAST_RETRY_MS } from "./store.ts";
 
 const MINUTE = 60_000, SECRET = "segredo-sintetico-de-saida-42";
 const cleanup: (() => unknown)[] = [];
@@ -203,6 +204,129 @@ describe("a channel that asks its system", () => {
     await one.round(60);
     expect(one.calls).toHaveLength(1);
     one.at.store.setState(one.id, "on");
+    expect(await one.round()).toHaveLength(1);
+  });
+});
+
+describe("a long list", () => {
+  const many = (status: string, count = 230) => ({ data: Array.from({ length: count }, (_one, at) => ({ id: at + 1, status, updatedAt: "2026-12-23T12:00:00Z" })) });
+  const answered = (one: Awaited<ReturnType<typeof world>>, answer: unknown) => one.at.store.polled(one.id, one.at.store.get(one.id)!.revision, readPoll(one.at.store.get(one.id)!.flow, answer, null));
+  const woken = (one: Awaited<ReturnType<typeof world>>) => one.at.store.trail(one.id, 10_000).filter(({ effect }) => effect === "wake").length;
+  const byId = (_poll: unknown, flow: FlowDocument) => { (flow.nodes[0]!.event as { id: string[] }).id = ["id"]; };
+
+  it("is stored in parts, with the server free for others between them", async () => {
+    const one = await world(), parts: number[] = [], seen: number[] = [];
+    let turns = 0, on = true;
+    const others = () => { turns++; if (on) setImmediate(others); };
+    const poller = createPoller(one.at.store, one.runner, { stored: (_id, { results }) => { parts.push(results.length); seen.push(turns); } });
+    one.box.answer = many("new");
+    await poller.run();
+    one.box.answer = many("doing");
+    one.clock.now += 5 * MINUTE;
+    setImmediate(others);
+    await poller.run();
+    on = false;
+    expect(parts.reduce((sum, count) => sum + count, 0)).toBe(230);
+    expect(Math.max(...parts)).toBeLessThanOrEqual(POLL_PART_ITEMS);
+    expect(new Set(seen).size).toBe(parts.length);
+  });
+
+  it("loses no event and repeats none when the server stops halfway", async () => {
+    const one = await world({ edit: (poll, flow) => { byId(poll, flow); } });
+    for (const _part of answered(one, many("new")));
+    const parts = answered(one, many("doing"));
+    while (!parts.next().value?.results.length);
+    const before = woken(one), cursor = one.at.store.pollCursor(one.id);
+    expect(before).toBeGreaterThan(0);
+    expect(before).toBeLessThan(230);
+    one.restart();
+    expect([woken(one), one.at.store.pollCursor(one.id)]).toEqual([before, cursor]);
+    for (const _part of answered(one, many("doing")));
+    expect(woken(one)).toBe(230);
+    for (const _part of answered(one, many("doing")));
+    expect(woken(one)).toBe(230);
+  });
+
+  it("keeps the cursor of the last whole reading until every part is stored", async () => {
+    const one = await world(), list = (from: number) => ({ data: Array.from({ length: 200 }, (_one, at) => ({ id: at + 1, status: "new", updatedAt: new Date(Date.UTC(2026, 11, from, 0, at)).toISOString() })).toReversed() });
+    for (const _part of answered(one, list(1)));
+    const whole = one.at.store.pollCursor(one.id);
+    const parts = answered(one, { data: list(2).data.map((item) => ({ ...item, status: "doing" })) });
+    while (!parts.next().value?.results.length);
+    one.restart();
+    expect(one.at.store.pollCursor(one.id)).toBe(whole);
+  });
+
+  it("wakes nobody after a first reading that stopped halfway, or a second one after its call changed", async () => {
+    const one = await world();
+    const first = answered(one, many("new"));
+    first.next(); first.next(); first.next();
+    one.restart();
+    for (const _part of answered(one, many("new")));
+    expect(woken(one)).toBe(0);
+    const flow = structuredClone(one.at.store.get(one.id)!.flow) as FlowDocument;
+    (flow.nodes[0]!.poll as Record<string, any>).call.args = { team: "b" };
+    one.at.store.revise(one.id, 1, one.revision({ flow }));
+    const again = answered(one, many("doing"));
+    for (let at = 0; at < 5; at++) again.next();
+    one.restart();
+    for (const _part of answered(one, many("done")));
+    expect(woken(one)).toBe(0);
+    for (const _part of answered(one, many("new")));
+    expect(woken(one)).toBe(230);
+  });
+
+  it("tells again what went back after a round that stopped halfway", async () => {
+    const one = await world({ edit: byId });
+    for (const _part of answered(one, many("new")));
+    const parts = answered(one, many("doing"));
+    while (!parts.next().value?.results.length);
+    const told = woken(one);
+    one.restart();
+    for (const _part of answered(one, many("new")));
+    expect(woken(one)).toBe(told * 2);
+    expect(told).toBeGreaterThan(0);
+  });
+
+  it("stops at the part where the channel changed or paused", async () => {
+    const one = await world();
+    for (const _part of answered(one, many("new")));
+    const parts = answered(one, many("doing"));
+    while (!parts.next().value?.results.length);
+    const told = woken(one);
+    one.at.store.setState(one.id, "paused");
+    for (const _part of parts);
+    expect(woken(one)).toBe(told);
+    one.at.store.setState(one.id, "on");
+    for (const _part of answered(one, many("doing")));
+    expect(woken(one)).toBe(230);
+  });
+
+  it("writes only the hour of the round when the list is the same, in any order", async () => {
+    const one = await world({ edit: byId });
+    one.box.answer = many("new");
+    await one.round();
+    const db = new DatabaseSync(join(one.dir, "event-channels.db"));
+    cleanup.push(() => db.close());
+    const rows = () => JSON.stringify(["polled", "subjects", "trail", "batches", "receipts"].map((table) => db.prepare(`SELECT rowid, * FROM ${table}`).all()));
+    const poll = () => ({ ...db.prepare("SELECT * FROM polls").get() as Record<string, unknown> }), before = [rows(), poll()] as const;
+    one.box.answer = { data: many("new").data.toReversed().map((item) => ({ ...item, note: "outra coisa" })) };
+    await one.round();
+    expect(rows()).toBe(before[0]);
+    expect(poll()).toEqual({ ...before[1], asked_at: one.clock.now, read_at: one.clock.now });
+  });
+
+  it("does not let the journal grow while nothing changes", async () => {
+    const one = await world();
+    for (let at = 0; at < 400; at++) for (const _part of answered(one, many("new", 1)));
+    expect(statSync(join(one.dir, "event-channels.db-wal")).size).toBeLessThan(400 * 4_096);
+  });
+
+  it("does not forget what is still listed, however long nothing changes", async () => {
+    const one = await world();
+    one.box.answer = many("new", 3);
+    for (let day = 0; day < 95; day++) { await one.round(24 * 60); one.at.store.sweep(); }
+    one.box.answer = { data: [...many("new", 3).data, order(9)] };
     expect(await one.round()).toHaveLength(1);
   });
 });

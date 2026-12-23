@@ -9,7 +9,7 @@ import { writeFileAtomic } from "../atomic.ts";
 export const CHANNELS_KEY_FILE = "event-channels-key";
 
 export type SealPurpose = "secret" | "token" | "subject" | "batch" | "call" | "cursor";
-export type RefPurpose = "subject" | "event" | "check" | "basis" | "item" | "compared";
+export type RefPurpose = "subject" | "event" | "check" | "basis" | "item" | "compared" | "summary";
 
 export interface Seal {
   /** `bound` ties the text to its row: a sealed value copied to another row does not open. */

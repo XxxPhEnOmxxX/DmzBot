@@ -30,8 +30,13 @@ function keyFields(flow: FlowDocument, poll: PollOptions): readonly string[] | n
   return null;
 }
 
+/** Written like this, dates sort as text. */
+const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+
 function newer(one: string | number, than: string | number): boolean {
+  if (one === than) return false;
   if (typeof one === "number" || typeof than === "number") return one > than;
+  if (one.length === than.length && PLAIN_DATE.test(one) && PLAIN_DATE.test(than)) return one > than;
   const [date, last] = [isoDate(one), isoDate(than)];
   if (date !== null && last !== null) return date > last;
   return /^\d+$/.test(one) && /^\d+$/.test(than) ? BigInt(one) > BigInt(than) : one > than;
@@ -55,9 +60,9 @@ export function readPoll(flow: FlowDocument, answer: unknown, last: string | num
   const list = rawAt({ body: answer, header: noHeader }, poll.items);
   if (!Array.isArray(list)) throw new PollFailed("no-items");
   if (list.length > MAX_POLL_ITEMS) throw new PollFailed("too-many-items");
-  const seen = new Set<string>();
+  const seen = new Set<string>(), used = new Set([...by ?? [], ...poll.compare]);
   const items = list.flatMap((item): PolledItem[] => {
-    const event = readEvent(source, { body: item, header: noHeader });
+    const event = readEvent(source, { body: item, header: noHeader }, channelLists, used);
     if (event.is === "other-type") return [];
     if (event.is === "unexpected") throw new PollFailed("no-key");
     const key = by === null ? event.id : JSON.stringify(by.map((name) => {

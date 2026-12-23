@@ -37,6 +37,9 @@ export const POLL_FIRST_RETRY_MS = HOUR / 4;
 export const POLL_LAST_RETRY_MS = 4 * HOUR;
 /** In a row: with the waits above, close to three days, so a system down for a weekend is still asked. */
 export const MAX_POLL_FAILURES = 20;
+/** A part of a reading ends at whichever comes first. */
+export const POLL_PART_ITEMS = 50;
+const POLL_PART_MS = 5;
 const POLL_FAILING = "poll-failing";
 const MAX_CALL_SECRET = 4_096;
 const KEY_LOST = "key-lost";
@@ -98,9 +101,12 @@ export interface EventChannels {
   nextPoll(): number | null;
   /** Where the last reading stopped; null when there was none, or none that can still be compared. */
   pollCursor(id: string): string | number | null;
-  /** One reading: its changed items decided, what to compare next time and the cursor, all in one transaction. The first
-   * one, and the first after the call or what is compared changed, only keeps what to compare. */
-  polled(id: string, revision: number, polled: Polled): Applied;
+  /** One reading, a part at a time, so whoever runs it can let the server attend to others between parts. Each part is one
+   * transaction: its changed items decided and what to compare next time. The cursor moves with the last part, since a
+   * list comes in any order: a reading that stops halfway is asked for again, and what was stored of it is not told
+   * twice. A list equal to the last one writes only the hour. The first reading, and the first after the call or what is
+   * compared changed, only keeps what to compare. */
+  polled(id: string, revision: number, polled: Polled): Generator<Applied, void>;
   /** The next round waits longer after each failure in a row, and after MAX_POLL_FAILURES the channel is paused. Nothing
    * read so far is forgotten. `cancelled`: as in `setState`. */
   pollFailed(id: string, revision: number, why: PollFailure): { paused: boolean; cancelled: string[] };
@@ -119,7 +125,7 @@ function idleMs(flow: FlowDocument, node: string): number | null {
 }
 
 export function openEventChannels(dataDir: string, { now = Date.now }: { now?: () => number } = {}): EventChannels {
-  const file = openChannelsDb(dataDir), { db, transaction } = file;
+  const file = openChannelsDb(dataDir), { db, transaction, unhurried } = file;
   let seal: Seal | null = readSeal(dataDir);
   const check = { get: db.prepare("SELECT value FROM meta WHERE key = 'check'"), set: db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('check', ?)") };
   const expected = (check.get.get() as { value: string } | undefined)?.value;
@@ -319,25 +325,39 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       const cursor = seal.open("cursor", id, last.cursor);
       return cursor === null ? null : JSON.parse(cursor) as string | number;
     },
-    polled(id, revision, { items, cursor }) {
-      const cancelled: string[] = [];
-      const results = transaction(() => {
-        const channel = asking(id, revision);
-        if (!channel) return [];
-        const key = sealed(), at = now(), basis = key.ref("basis", id, pollBasis(channel.flow)), first = polls.last(id)?.basis !== basis;
-        if (first) polls.forgetItems(id);
-        const all = items.flatMap(({ key: name, compared, item }) => {
-          const ref = key.ref("item", id, name), fresh = key.ref("compared", id, name, compared), same = polls.keep(id, ref, fresh, at);
-          if (first || same) return [];
-          const { outcomes, omitted } = decide(channel.flow, { body: item, header: () => undefined }, { now: at, subject: (subject) => subjects.read(id, key.ref("subject", id, subject), at) });
-          if (omitted) trail.add(channel, { at, effect: "ignored", why: "too-many-items", count: omitted });
-          return outcomes.map((outcome) => put(channel, outcome, null, cancelled));
+    *polled(id, revision, { items, cursor }) {
+      const channel = asking(id, revision);
+      if (!channel) return;
+      const key = sealed(), at = now(), basis = key.ref("basis", id, pollBasis(channel.flow));
+      const summary = key.ref("summary", id, ...items.map(({ key: name, compared }) => JSON.stringify([name, compared])).sort());
+      const nothing: Applied = { results: [], cancelled: [] };
+      if (unhurried(() => polls.same(id, basis, summary, at))) { yield nothing; file.settle(); return; }
+      const first = polls.last(id)?.basis !== basis;
+      unhurried(() => polls.begin(id, first));
+      yield nothing;
+      while (first && unhurried(() => polls.clear(id))) yield nothing;
+      let next = 0, states = false;
+      do {
+        const part = unhurried((): Applied | null => {
+          const current = asking(id, revision), until = performance.now() + POLL_PART_MS, cancelled: string[] = [], results: Applied["results"] = [];
+          if (!current) return null;
+          for (const end = Math.min(next + POLL_PART_ITEMS, items.length); next < end && performance.now() < until; next++) {
+            const { key: name, compared, item } = items[next]!;
+            const same = polls.keep(id, key.ref("item", id, name), key.ref("compared", id, name, compared), at);
+            if (first || same) continue;
+            const { outcomes, omitted } = decide(current.flow, { body: item, header: () => undefined }, { now: at, subject: (subject) => subjects.read(id, key.ref("subject", id, subject), at) });
+            if (omitted) trail.add(current, { at, effect: "ignored", why: "too-many-items", count: omitted });
+            results.push(...outcomes.map((outcome) => put(current, outcome, null, cancelled)));
+          }
+          if (next === items.length) polls.read(id, { basis, summary, cursor: cursor === null ? null : key.seal("cursor", id, JSON.stringify(cursor)), at });
+          return { results, cancelled };
         });
-        polls.read(id, { basis, cursor: cursor === null ? null : key.seal("cursor", id, JSON.stringify(cursor)), at });
-        return all;
-      });
-      if (results.some(({ effect }) => effect === "state")) file.erased();
-      return { results, cancelled };
+        if (!part) break;
+        states ||= part.results.some(({ effect }) => effect === "state");
+        yield part;
+        if (file.settle()) yield nothing;
+      } while (next < items.length);
+      if (states) file.erased();
     },
     pollFailed(id, revision, why) {
       const outcome = transaction(() => {

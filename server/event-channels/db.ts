@@ -4,8 +4,9 @@ import { DatabaseSync } from "node:sqlite";
 
 export const CHANNELS_DB_FILE = "event-channels.db";
 const SCHEMA_VERSION = 1;
+const SETTLE_EVERY = 4;
 
-/** `ref`, `subject`, `basis` and `compared` are keyed references (seal.ts), and every blob is sealed. */
+/** `ref`, `subject`, `basis`, `summary` and `compared` are keyed references (seal.ts), and every blob is sealed. */
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE channels (
@@ -46,7 +47,7 @@ CREATE TABLE samples (
 ) STRICT;
 CREATE TABLE polls (
   channel TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE, every_ms INTEGER NOT NULL, asked_at INTEGER, wait_ms INTEGER NOT NULL DEFAULT 0,
-  failures INTEGER NOT NULL DEFAULT 0, basis TEXT, cursor BLOB, read_at INTEGER
+  failures INTEGER NOT NULL DEFAULT 0, basis TEXT, cursor BLOB, read_at INTEGER, summary TEXT, compared_at INTEGER
 ) STRICT;
 CREATE TABLE polled (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, compared TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
@@ -82,6 +83,22 @@ export function openChannelsDb(dataDir: string) {
       throw error;
     }
   };
+  let unsettled = 0;
+  /** Does not wait for the disk. Only a power cut can undo it, and then with everything written after it: any later
+   * `transaction` waits for both. For what can be asked for again, such as a poll's answer. */
+  const unhurried = <T>(work: () => T): T => {
+    db.exec("PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0");
+    unsettled++;
+    try { return transaction(work); } finally { db.exec("PRAGMA synchronous = FULL; PRAGMA wal_autocheckpoint = 1000"); }
+  };
+  /** Moves the journal of `unhurried` work into the file once there is enough of it, and says whether it did. It waits for
+   * the disk, so it is a step of its own: SQLite would do it inside some commit, all at once. */
+  const settle = (): boolean => {
+    if (unsettled < SETTLE_EVERY) return false;
+    unsettled = 0;
+    db.prepare("PRAGMA wal_checkpoint(PASSIVE)").get();
+    return true;
+  };
   try {
     db.exec("PRAGMA busy_timeout = 5000");
     if (versionOf(db) > SCHEMA_VERSION) throw new Error(`${CHANNELS_DB_FILE} was written by a newer version of DmzBot (schema ${versionOf(db)}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
@@ -92,7 +109,7 @@ export function openChannelsDb(dataDir: string) {
     db.close();
     throw error;
   }
-  return { db, transaction, erased: () => { db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get(); } };
+  return { db, transaction, unhurried, settle, erased: () => { db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get(); } };
 }
 
 export type ChannelsDb = ReturnType<typeof openChannelsDb>;

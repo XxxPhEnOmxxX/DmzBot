@@ -30,7 +30,8 @@ export function takenType(source: FlowNode, delivery: Delivery): string | null {
   return found !== null && types?.includes(found) ? found : null;
 }
 
-export function readEvent(source: FlowNode, delivery: Delivery, lists: ChannelLists = channelLists): EventReading {
+/** `only`: these fields and no time, for whoever compares many events and hands on few. */
+export function readEvent(source: FlowNode, delivery: Delivery, lists: ChannelLists = channelLists, only?: ReadonlySet<string>): EventReading {
   const event = source.event as { type?: string; types?: string[]; id: string[] | Record<string, string[]>; at?: string };
   const type = event.type === undefined ? null : plain(rawAt(delivery, event.type));
   if (event.type !== undefined) {
@@ -40,7 +41,7 @@ export function readEvent(source: FlowNode, delivery: Delivery, lists: ChannelLi
   const idPaths = Array.isArray(event.id) ? event.id : (type !== null && Object.hasOwn(event.id, type) ? event.id[type] : event.id["*"]) ?? [];
   const parts = idPaths.map((path) => plain(rawAt(delivery, path)));
   if (!parts.length || parts.includes(null)) return { is: "unexpected", what: "id" };
-  const fields = Object.entries(source.fields as Record<string, NamedField>).map(([name, field]): [string, FieldReading] => {
+  const fields = Object.entries(source.fields as Record<string, NamedField>).filter(([name]) => !only || only.has(name)).map(([name, field]): [string, FieldReading] => {
     const path = pathFor(field.path, type);
     if (path === undefined) return [name, { is: "not-in-type" }];
     const raw = rawAt(delivery, path);
@@ -48,6 +49,6 @@ export function readEvent(source: FlowNode, delivery: Delivery, lists: ChannelLi
   });
   return {
     is: "event", type, id: parts.length === 1 ? parts[0]! : JSON.stringify(parts),
-    at: event.at === undefined ? null : isoDate(rawAt(delivery, event.at)), fields: Object.fromEntries(fields),
+    at: event.at === undefined || only ? null : isoDate(rawAt(delivery, event.at)), fields: Object.fromEntries(fields),
   };
 }
