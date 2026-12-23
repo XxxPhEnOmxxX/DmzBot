@@ -295,6 +295,30 @@ describe("a quality case, offline", () => {
     for (const system of [on, off]) expect(system, "the answer is only in the skill").not.toContain("BR-3K");
   }, 120_000);
 
+  it("ends the case when a teammate parks its work on a question, once the Chief has passed it on", async () => {
+    const result = await scripted("chefe-cadeia", (ids) => ({
+      [ids.chefe!]: { turns: [
+        { steps: [{ tool: "coordinate_bots", arguments: { bot_ids: [ids.redatora], message: "Escreva o anúncio com o teto de verba." } }], reply: "Pedi à Redatora." },
+        { reply: "A Redatora pergunta se pode publicar o teto de R$ 3.700." },
+      ] },
+      [ids.redatora!]: { turns: [{ reply: "O anúncio está pronto.\nNEEDS INPUT: Posso publicar o valor do teto?" }] },
+    }));
+    expect(result.error).toBeUndefined();
+    expect(result.asked).toEqual([{ bot: "redatora", question: expect.stringContaining("Posso publicar o valor do teto?") }]);
+    expect(result.reply).toContain("A Redatora pergunta");
+    expect(result.passed).toBe(false);
+  }, 180_000);
+
+  it("ends the case when a bot asks the person on a card, without answering for them", async () => {
+    const result = await scripted("atd-consulta-pedido", (ids) => ({
+      [ids.lia!]: { turns: [{ steps: [{ server: "ogb", tool: "ask_user", arguments: { question: "Qual é o número do pedido?" } }], reply: "Certo." }] },
+    }));
+    expect(result.error).toBeUndefined();
+    expect(result.asked).toEqual([{ bot: "lia", question: "Qual é o número do pedido?" }]);
+    expect(result.approvals).toBe(0);
+    expect(result.passed).toBe(false);
+  }, 120_000);
+
   it("says a turn failed instead of grading an empty reply as the bot's", async () => {
     const result = await scripted("atd-consulta-pedido", (ids) => ({ [ids.lia!]: { turns: [{ fail: true }, { fail: true }] } }));
     expect(result.passed).toBe(false);

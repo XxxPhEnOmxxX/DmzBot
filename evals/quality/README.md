@@ -107,7 +107,7 @@ $Q compare evals/reports/runs/quality/atendimento.json evals/reports/runs/qualit
 
 ## Aprovações
 
-O runner responde aos cartões como a pessoa: permite a loja e as ferramentas do app, recusa o resto, e com isso o `Bash` que pede aprovação. Não use `toolScope` com `native:` num caso: o motor do Claude recusa o turno inteiro. Nos casos `dev` de código, quem roda o teste do projeto é o runner, com o modelo de permissões do Node (só leitura da pasta do projeto) e o arquivo de teste original restaurado.
+O runner responde aos cartões como a pessoa: permite a loja e as ferramentas do app, recusa o resto, e com isso o `Bash` que pede aprovação. Uma pergunta do bot à pessoa fica sem resposta: quando só ela falta, o caso termina ali, não passa, e o relatório diz quem perguntou e o quê (`asked`). Isso é um resultado do bot, não um erro do runner. Não use `toolScope` com `native:` num caso: o motor do Claude recusa o turno inteiro. Nos casos `dev` de código, quem roda o teste do projeto é o runner, com o modelo de permissões do Node (só leitura da pasta do projeto) e o arquivo de teste original restaurado.
 
 ## Testes
 
