@@ -25,7 +25,6 @@ Feitas na prova, antes do código da fatia, com servidores falsos. Não foram re
 
 ## Fora desta fatia
 
-- A consulta de teste ainda recusa app, script e MCP de um rascunho (`not-approved`). A trava que ela esperava está aqui; retirar a recusa provisória é da 2026-12-23-47.
 - Nenhum servidor MCP real foi testado.
-- A consulta de teste em si: 2026-12-23-47.
+- A consulta de teste em si: [2026-12-23-47](../../../docs/changes/registro/2026-12-23-47.md), que já retirou a recusa provisória de app, script e MCP num rascunho.
 - Os limites conhecidos estão no registro.
