@@ -1,7 +1,7 @@
 // The whole server with its bots in real boxes (Linux with an unprivileged bubblewrap): what a turn's shell can do to the
 // memory it reads, by who asked for the turn (2026-12-22-01). Elsewhere the suite says so and skips.
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -77,7 +77,9 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
   it("is neither shown nor told once the bot's memory is off, from the next turn on and with one engine start", async () => {
     const ana = server.cookieFor([]), owner = server.ownerCookie();
     const { bot } = await send(owner, "POST", "/api/bots", { name: "Notes", visibility: "everyone" });
-    writeFileSync(join(dirname(server.dumpPath), "workspaces", bot.id, "MEMORY.md"), "- common-herring\n");
+    const common = join(dirname(server.dumpPath), "workspaces", bot.id);
+    mkdirSync(common, { recursive: true });
+    writeFileSync(join(common, "MEMORY.md"), "- common-herring\n");
     const { task } = await send(ana, "POST", `/api/bots/${bot.id}/tasks`, {});
     const folder = join(dirname(server.dumpPath), "task-workspaces", bot.id, task.threadId);
     const lines = (name: string) => read(join(folder, name)).split("\n").filter(Boolean);
