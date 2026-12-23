@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 
+import type { PollFailure } from "../../server/event-channels/poll-failed";
 import type { ChannelView, ReadinessCode } from "../../shared/event-channel-view";
-import { channelNotes, channelStatus, channelWho, lackText, lastEventLine } from "./event-channels";
+import { channelNotes, channelStatus, channelWho, lackText, lastEventLine, whyText } from "./event-channels";
 
 const NOW = new Date(2026, 11, 23, 15, 0).getTime(), HOUR = 3_600_000;
 const channel = (over: Partial<ChannelView> = {}): ChannelView => ({
@@ -70,4 +71,21 @@ it("has words for all that can be missing to turn a channel on", () => {
     "author-lacks-access": true, "need-missing": true, "need-asks": true, "author-lacks-trust": true,
   };
   for (const code of Object.keys(every) as ReadinessCode[]) expect(lackText({ code, slot: "main" }, () => "Ana"), code).not.toBe("Something in “main” isn't ready.");
+});
+
+/** Typed whole, so a new reason of the server's asks for its words here. */
+const FAILURES: Record<PollFailure, true> = {
+  "call-not-available": true, "not-allowed": true, "no-bot": true, "call-refused": true, "script-failed": true, "no-secret": true, "secret-in-clear": true, "blocked-address": true, unreachable: true, timeout: true,
+  status: true, busy: true, denied: true, "too-large": true, "not-json": true, "page-not-sent": true, "page-elsewhere": true, "same-page": true, "too-many-pages": true, "no-items": true, "too-many-items": true,
+  "no-key": true, "same-key": true, cursor: true, internal: true,
+};
+
+it("says why the system could not be read, each reason in words of its own", () => {
+  const words = Object.keys(FAILURES).map((why) => whyText(why, "poll-failed"));
+  for (const one of words) expect(one).toMatch(/\w{3,}/);
+  expect(new Set(words).size).toBe(words.length);
+  expect(whyText("not-known-yet", "poll-failed")).toBeNull();
+  // The same code of an event keeps its own meaning.
+  expect(whyText("no-items", "poll-failed")).not.toBe(whyText("no-items", "ignored"));
+  expect(whyText("no-items", "ignored")).toBe("empty list");
 });
