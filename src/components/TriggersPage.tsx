@@ -11,6 +11,7 @@ import type { ChannelTarget, ChannelView } from "../../shared/event-channel-view
 import { channelWho } from "@/lib/event-channels";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { type Bot, api } from "@/state/store";
+import { useCan } from "@/lib/use-permission";
 import { useEventChannels } from "@/state/event-channels";
 import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -25,6 +26,7 @@ import { NewAutomation, type SetUpKind } from "./automations/NewAutomation";
 import { groupByBot, matchesSearch } from "./automations/list-groups";
 import { FixButton, StatusMark } from "./automations/parts";
 import { usePausedByAll } from "./automations/paused-by-all";
+import { FlowEditor } from "./event-channels/FlowEditor";
 import { ChannelPanel } from "./event-channels/ChannelPanel";
 import { ChannelsSection } from "./event-channels/ChannelsSection";
 import { RoutineEditor } from "./RoutineCalendarPage";
@@ -62,6 +64,8 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const editorBots = useStoreSelector((s) => editing ? s.bots : NO_BOTS).filter((bot) => !bot.hidden);
   const team = useCloudTeamPeople();
   const botName = (botId: string) => bots.find((bot) => bot.id === botId)?.name ?? t("routines.unavailableBot");
+  // A bot of the channel this person does not see is there all the same: "unavailable" would be wrong.
+  const channelBotName = (id: string) => bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
   const botDepartment = (botId: string) => bots.find((bot) => bot.id === botId)?.section?.trim() || undefined;
 
   useEffect(() => {
@@ -95,8 +99,9 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const entry = useEventChannels(view === "list"), advanced = useAdvancedMode();
   const wakes = (channel: ChannelView, chosen: (botId: string) => boolean) => channel.slots.some(({ bots: ids, name }) => ids?.some(chosen) || (name !== undefined && visibleBots.some((bot) => bot.section?.trim() === name && chosen(bot.id))));
   const channels = entry.channels.filter((channel) => (activeDepartment === "all" || wakes(channel, inDepartment)) && (!showFilter || botFilter === "all" || wakes(channel, (id) => id === botFilter))
-    && matchesSearch(query, channel.name, channelWho(channel, botName), ""));
+    && matchesSearch(query, channel.name, channelWho(channel, channelBotName), ""));
   const openChannel = view === "list" ? entry.channels.find(({ id }) => id === openId) ?? null : null;
+  const mayCreate = useCan("webhooks.create") === true, [flow, setFlow] = useState<{ channel: string | null; created?: boolean } | null>(null);
   const [asked, setAsked] = useState<{ id: string; to: ChannelTarget } | null>(null);
   const switchChannel = async ({ id, state: now, wasOn, revision }: ChannelView) => {
     const to = now !== "paused" ? "paused" : wasOn ? "on" : "watching";
@@ -111,6 +116,10 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const editWebhook = editing?.kind === "webhook" ? state.webhooks.find((webhook) => webhook.id === editing.id) : undefined;
   const editApp = editing?.kind === "app" ? appTriggers.triggers.find((trigger) => trigger.id === editing.id) : undefined;
 
+  if (flow) return (
+    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} bots={visibleBots.map(({ id, name, section }) => ({ id, name, team: section?.trim() || undefined }))} onClose={() => setFlow(null)}
+      onSaved={({ id }) => { setOpenId(id); if (flow.channel === null) setFlow({ channel: id, created: true }); void entry.reload(); }} />
+  );
   return (
     <ToolPage>
       <ToolPageHeader backLabel={t("automations.back")} onBack={onBack} backRef={backButtonRef} besideSidebar={view === "list"}>
@@ -216,14 +225,14 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                 </>
               )}
               {!open && actions.error && !listed.some((automation) => actions.errorFor?.endsWith(`:${automation.id}`)) && <p role="alert" className="mt-3 text-[12px] text-danger">{actions.error}</p>}
-              <ChannelsSection channels={channels} status={entry.status} openId={openId} botName={botName} onRetry={() => void entry.reload()} onOpen={setOpenId} onSwitch={(channel) => void switchChannel(channel)} />
+              <ChannelsSection channels={channels} status={entry.status} openId={openId} botName={channelBotName} onRetry={() => void entry.reload()} onOpen={setOpenId} onSwitch={(channel) => void switchChannel(channel)} onNew={mayCreate ? () => setFlow({ channel: null }) : undefined} onImported={({ id }) => { setOpenId(id); void entry.reload(); }} />
             </div>
           </div>
         )}
         {openChannel && (
           <div className="absolute inset-y-0 end-0 z-30 flex shadow-2xl lg:static lg:shadow-none">
-            <ChannelPanel key={openChannel.id} channel={openChannel} advanced={advanced} botName={botName} asked={asked?.id === openChannel.id ? asked.to : null} onAsked={() => setAsked(null)}
-              onChanged={() => void entry.reload()} onClose={() => setOpenId(null)} onOpenRequest={({ bot, thread }) => dispatch({ type: "switchTask", botId: bot, threadId: thread })} />
+            <ChannelPanel key={openChannel.id} channel={openChannel} advanced={advanced} botName={channelBotName} asked={asked?.id === openChannel.id ? asked.to : null} onAsked={() => setAsked(null)}
+              onChanged={() => void entry.reload()} onClose={() => setOpenId(null)} onFlow={() => setFlow({ channel: openChannel.id })} onOpenRequest={({ bot, thread }) => dispatch({ type: "switchTask", botId: bot, threadId: thread })} />
           </div>
         )}
         {open && (

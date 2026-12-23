@@ -1,14 +1,16 @@
 import { useEffect, useRef } from "react";
-import { Pause, Play, Trash2, X } from "lucide-react";
+import { Pause, Pencil, Play, Trash2, Workflow, X } from "lucide-react";
 
 import type { ChannelLack, ChannelTarget, ChannelView } from "../../../shared/event-channel-view";
 import { StatusMark } from "@/components/automations/parts";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { cn } from "@/lib/cn";
-import { channelNotes, channelStatus, channelWho, lackText, lastEventLine, serverText } from "@/lib/event-channels";
+import { channelNotes, channelStatus, channelWho, lackText, lastEventLine } from "@/lib/event-channels";
 import { t } from "@/lib/i18n";
 import { useMinuteTick } from "@/lib/minute-tick";
 import { ChannelAddress } from "./ChannelAddress";
+import { ChannelConfirm } from "./ChannelConfirm";
+import { ChannelExport } from "./ChannelExport";
+import { ChannelImport } from "./ChannelImport";
 import { ChannelTrail } from "./ChannelTrail";
 import { useChannelChange } from "./use-channel-change";
 
@@ -21,11 +23,13 @@ export interface ChannelPanelProps {
   onAsked?: () => void;
   onChanged: () => void;
   onClose: () => void;
+  /** Opens the flow, to change it or only to look. */
+  onFlow: () => void;
   onOpenRequest?: (request: ChannelView["requests"][number]) => void;
 }
 
 /** One entry channel: its state, its address, what is worth knowing and what can be done to it. */
-export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onChanged, onClose, onOpenRequest }: ChannelPanelProps) {
+export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onChanged, onClose, onFlow, onOpenRequest }: ChannelPanelProps) {
   useMinuteTick();
   const { busy, error, lacks, confirming, pressed, run, confirm, cancel } = useChannelChange(channel.id, onChanged);
   const { state, revision, source, canChange, day } = channel, status = channelStatus(channel), notes = channelNotes(channel), lastEvent = lastEventLine(channel);
@@ -42,8 +46,6 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
     if (document.activeElement === document.body) (from.isConnected ? from : panel.current)?.focus();
   }, [busy, confirming]);
   const reasons = (lacks: readonly ChannelLack[]) => [...new Set(lacks.map((lack) => lackText(lack, botName)))];
-  const without = confirming ? reasons(confirming.leftOut) : [];
-  const phrases = confirming ? [...[...confirming.confirmation.says, ...confirming.confirmation.asks].flatMap((one) => serverText(one) ?? []), ...(without.length ? [t("eventChannels.leftOut"), ...without] : [])] : [];
 
   return (
     <aside ref={panel} tabIndex={-1} data-event-channel-panel={channel.id} aria-label={t("eventChannels.panel")} className="flex outline-none h-full w-[min(380px,100vw)] shrink-0 flex-col border-s border-hairline/40 bg-panel">
@@ -67,6 +69,13 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
           {onOpenRequest && channel.requests.map((request) => (
             <button key={request.id} type="button" onClick={() => onOpenRequest(request)} className="ui-button ui-button-sm">{t("eventChannels.openRequest")}</button>
           ))}
+        </div>
+
+        <button type="button" onClick={onFlow} className="ui-button ui-button-md">{canChange ? <Pencil size={14} aria-hidden="true" /> : <Workflow size={14} aria-hidden="true" />}{t(canChange ? "eventChannels.edit.open" : "eventChannels.edit.look")}</button>
+
+        <div className="flex flex-wrap items-start gap-2">
+          <ChannelExport channel={channel} />
+          {canChange && <ChannelImport channel={channel} botName={botName} onImported={onChanged} />}
         </div>
 
         {source.everyMinutes !== undefined && <p className="text-[13px] text-ink">{t("eventChannels.asks", { minutes: source.everyMinutes })}</p>}
@@ -104,9 +113,7 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
           </div>
         </div>
       )}
-      <ConfirmDialog open={confirming !== null} title={(confirming && serverText(confirming.confirmation.title)) || channel.name} tone={confirming?.change.danger ? "danger" : "neutral"}
-        body={phrases.map((phrase, index) => <span key={index} className="mt-1 block break-words first:mt-0">{phrase}</span>)}
-        confirmLabel={confirming?.change.confirmLabel ?? t("eventChannels.turnOn")} pending={busy} onCancel={cancel} onConfirm={confirm} />
+      <ChannelConfirm asked={confirming?.confirmation ?? null} without={confirming ? reasons(confirming.leftOut) : []} name={channel.name} danger={confirming?.change.danger} confirmLabel={confirming?.change.confirmLabel ?? t("eventChannels.turnOn")} busy={busy} onCancel={cancel} onConfirm={confirm} />
     </aside>
   );
 }

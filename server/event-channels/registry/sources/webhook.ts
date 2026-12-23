@@ -4,7 +4,7 @@ import { nameOf, oneOf } from "../schema.ts";
 export const webhook: SourceEntry = {
   name: "webhook", since: "0.2.0", connector: "webhook",
   options: (lists) => ({ auth: oneOf(lists, "auth"), body: nameOf(lists, "body").optional(), verify: oneOf(lists, "verify").optional() }),
-  form: [{ name: "auth", control: "entry", list: "auth" }, { name: "body", control: "entry", list: "body", optional: true }, { name: "verify", control: "entry", list: "verify", optional: true }],
+  form: [{ name: "auth", control: "entry", list: "auth" }, { name: "body", control: "entry", list: "body", writes: "name", optional: true }, { name: "verify", control: "entry", list: "verify", optional: true }],
   approval: {
     auth: (before, after, use) => {
       const kind = (value: unknown) => (value as { kind?: string } | undefined)?.kind;

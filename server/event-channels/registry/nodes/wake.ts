@@ -26,7 +26,7 @@ export const wake: NodeEntry = {
   }),
   form: [
     { name: "by", control: "field", optional: true }, { name: "to", control: "destinations" }, { name: "fields", control: "fields" }, { name: "needs", control: "texts", optional: true },
-    { name: "instructions", control: "long-text" }, { name: "perMinute", control: "number", optional: true }, { name: "distribute", control: "entry", list: "distribute", optional: true },
+    { name: "instructions", control: "long-text" }, { name: "perMinute", control: "number", optional: true }, { name: "distribute", control: "entry", list: "distribute", writes: "name", optional: true },
     { name: "tellAfterMinutes", control: "number", optional: true }, { name: "maxWaiting", control: "number", optional: true },
   ],
   approval: {
