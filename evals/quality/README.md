@@ -94,6 +94,17 @@ DMZ_EVAL_LIVE=1 $Q run --only atd-desligada-rotina,ana-desligada-rotina,chefe-de
 $Q compare evals/reports/runs/quality/sem-perfil.json evals/reports/runs/quality/com-perfil.json
 ```
 
+`--tools-off a,b` desliga mais capacidades nos mesmos bots, além do perfil, e o relatório guarda `toolsOff`. É assim que se mede o atendimento sem terminal, arquivos e subagentes; a web fica, porque tirá-la não diminui o pedido. Compare com o atendimento no perfil, na mesma versão:
+
+```sh
+A=atd-consulta-pedido,atd-ferramenta-negada,atd-continuacao,atd-skill-troca,atd-skill-sem-gatilho,atd-reclamacao
+DMZ_EVAL_LIVE=1 $Q run --only $A --repeat 3 --capability-profile --label atendimento
+DMZ_EVAL_LIVE=1 $Q run --only $A --repeat 3 --capability-profile --tools-off files,subagents --label atendimento-sem-nativas
+$Q compare evals/reports/runs/quality/atendimento.json evals/reports/runs/quality/atendimento-sem-nativas.json
+```
+
+A skill desses casos é embutida e chega por `skill_read`. Skill que o bot lê por caminho de arquivo sai do índice sem `files`, e nenhum caso mede essa perda.
+
 ## Aprovações
 
 O runner responde aos cartões como a pessoa: permite a loja e as ferramentas do app, recusa o resto, e com isso o `Bash` que pede aprovação. Não use `toolScope` com `native:` num caso: o motor do Claude recusa o turno inteiro. Nos casos `dev` de código, quem roda o teste do projeto é o runner, com o modelo de permissões do Node (só leitura da pasta do projeto) e o arquivo de teste original restaurado.

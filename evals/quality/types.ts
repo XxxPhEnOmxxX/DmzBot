@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { CapabilityId } from "../../shared/capabilities.ts";
+
 /** The quality reference: the same cases run on two versions of the product with a real model, compared case by case. */
 
 export const checkSchema = z.discriminatedUnion("kind", [
@@ -119,4 +121,6 @@ export interface QualityReport {
   budgetUsd: number;
   /** The bots ran on their capability profiles. */
   capabilityProfile?: true;
+  /** Turned off as well, by `--tools-off`. */
+  toolsOff?: CapabilityId[];
 }

@@ -1,6 +1,6 @@
 // The quality reference's runner. See README.md beside this file.
 //   node --experimental-strip-types evals/quality/run-quality.ts run [--only a,b | --only-changed a.json,b.json] [--repeat n]
-//     [--budget-usd x] [--server-root checkout] [--capability-profile] [--label name] [--out folder]
+//     [--budget-usd x] [--server-root checkout] [--capability-profile] [--tools-off a,b] [--label name] [--out folder]
 //   node --experimental-strip-types evals/quality/run-quality.ts compare before.json after.json [--out comparison.md]
 // Without DMZ_EVAL_LIVE=1, `run` prints the cost forecast and calls no model.
 import { execFileSync } from "node:child_process";
@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 
+import { CAPABILITY_IDS, type CapabilityId } from "../../shared/capabilities.ts";
 import { loadLiveInstance } from "../live/run-live.ts";
 import { liveInstanceSchema, type LiveInstance } from "../live/types.ts";
 import { compareReports, renderComparison } from "./compare.ts";
@@ -69,6 +70,10 @@ export async function runQualityMain(args: string[], env: Record<string, string 
   const budgetUsd = Number(option("--budget-usd") ?? config.budgetUsd);
   if (!Number.isInteger(repeat) || repeat < 1 || !(budgetUsd > 0)) { log("--repeat e --budget-usd precisam ser positivos"); return 2; }
 
+  const off = option("--tools-off")?.split(",") ?? [];
+  const strange = off.filter((id) => !(CAPABILITY_IDS as readonly string[]).includes(id));
+  if (strange.length) { log(`capacidades desconhecidas: ${strange.join(", ")}`); return 2; }
+
   const estimate = forecast(selected, repeat, config);
   log(`previsão: ${estimate.cases} rodada(s) de caso, ~${estimate.turns} turno(s), ~US$ ${estimate.usd.toFixed(2)} (teto US$ ${budgetUsd.toFixed(2)})`);
   if (env.DMZ_EVAL_LIVE !== "1") {
@@ -90,11 +95,12 @@ export async function runQualityMain(args: string[], env: Record<string, string 
 
   const serverRoot = option("--server-root");
   const capabilityProfile = args.includes("--capability-profile") ? { capabilityProfile: true as const } : {};
+  const toolsOff = off.length ? { toolsOff: off as CapabilityId[] } : {};
   const label = option("--label") ?? versionOf(serverRoot ? resolve(serverRoot) : join(HERE, "..", ".."));
   const out = option("--out") ?? join(HERE, "..", "reports", "runs", "quality");
   mkdirSync(out, { recursive: true });
   const file = join(out, `${label}.json`);
-  const report: QualityReport = { label, generatedAt: new Date().toISOString(), model: instance.model, cases: [], notRun: [], spentUsd: 0, budgetUsd, ...capabilityProfile };
+  const report: QualityReport = { label, generatedAt: new Date().toISOString(), model: instance.model, cases: [], notRun: [], spentUsd: 0, budgetUsd, ...capabilityProfile, ...toolsOff };
   const save = () => writeFileSync(file, JSON.stringify(report, null, 2) + "\n");
 
   for (const item of selected) {
@@ -106,7 +112,7 @@ export async function runQualityMain(args: string[], env: Record<string, string 
         result = await (deps.runCase ?? runCase)(item, {
           instance: item.engine === "bridge" ? bridge : instance, passEnv, config,
           budgetLeftUsd: budgetUsd - report.spentUsd,
-          ...capabilityProfile,
+          ...capabilityProfile, ...toolsOff,
           ...(serverRoot ? { serverRoot: resolve(serverRoot) } : {}),
         });
       } catch (error) {

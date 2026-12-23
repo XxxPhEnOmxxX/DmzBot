@@ -316,6 +316,21 @@ describe("gate and budget", () => {
     expect([read("sem").capabilityProfile, read("com").capabilityProfile]).toEqual([undefined, true]);
   });
 
+  it("turns off what --tools-off names, says so in the report, and refuses a name it does not know", async () => {
+    const out = tempDir("quality-out-");
+    const runCase = vi.fn(async (..._args: any[]) => run({ costUsd: 0 }));
+    const lines: string[] = [];
+    const go = (label: string, off: string) => runQualityMain(["run", "--only", "atd-consulta-pedido", "--out", out, "--label", label, "--capability-profile", "--tools-off", off],
+      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: (line) => lines.push(line) });
+    expect(await go("sem-nativas", "files,subagents")).toBe(0);
+    expect(runCase.mock.calls[0]![1]).toMatchObject({ capabilityProfile: true, toolsOff: ["files", "subagents"] });
+    const saved = JSON.parse(readFileSync(join(out, "sem-nativas.json"), "utf8")) as QualityReport;
+    expect([saved.capabilityProfile, saved.toolsOff]).toEqual([true, ["files", "subagents"]]);
+    expect(await go("errado", "files,terminal")).toBe(2);
+    expect(lines.at(-1)).toMatch(/desconhecidas: terminal/);
+    expect(runCase).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses a Full access case as root before spending, since the CLI does, and runs it as anyone else", async () => {
     const out = tempDir("quality-out-");
     const runCase = vi.fn(async () => run({ costUsd: 0 }));

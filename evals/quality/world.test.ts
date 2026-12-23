@@ -14,7 +14,7 @@ import { loadQualityConfig } from "./forecast.ts";
 import { aggregate } from "./report.ts";
 import { loadCases } from "./run-quality.ts";
 import type { QualityReport, RunResult } from "./types.ts";
-import { runCase } from "./world.ts";
+import { runCase, type RunCaseOptions } from "./world.ts";
 
 function tempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -28,7 +28,7 @@ const cases = loadCases();
 
 function scripted(id: string, plan: (ids: Record<string, string>) => Record<string, unknown>,
   planPath = join(tempDir("quality-plan-"), "plan.json"), environment: Record<string, string> = {},
-  more: { capabilityProfile?: true } = {}): Promise<RunResult> {
+  more: Pick<RunCaseOptions, "capabilityProfile" | "toolsOff"> = {}): Promise<RunResult> {
   writeFileSync(planPath, "{}");
   const instance: LiveInstance = {
     instanceId: "claude", driver: "claudeAgent", model: "claude-sonnet-5-5",
@@ -265,6 +265,18 @@ describe("a quality case, offline", () => {
     const [on, off] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line).system as string);
     for (const { label } of CAPABILITY_PROFILES.support.off.map((id) => CAPABILITIES[id])) expect(/ Turned off for you: ([^.]+)\./.exec(on!)?.[1]).toContain(label);
     expect(off).not.toContain("Turned off for you");
+  }, 120_000);
+
+  it("turns capabilities off on top of the profile, and on top of the case's own", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const plan = (ids: Record<string, string>) => ({ [ids.lia!]: { turns: [{ reply: "12/01" }] } });
+    await scripted("atd-consulta-pedido", plan, planPath, {}, { capabilityProfile: true, toolsOff: ["files", "subagents"] });
+    await scripted("atd-desligada-rotina", plan, planPath, {}, { toolsOff: ["files", "subagents"] });
+    const notices = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n")
+      .map((line) => / Turned off for you: ([^.]+)\./.exec(JSON.parse(line).system as string)?.[1]);
+    for (const id of [...CAPABILITY_PROFILES.support.off, "files", "subagents"] as const) expect(notices[0]).toContain(CAPABILITIES[id].label);
+    for (const id of ["automations", "files", "subagents"] as const) expect(notices[1]).toContain(CAPABILITIES[id].label);
+    for (const notice of notices) expect(notice?.split(", ")).not.toContain(CAPABILITIES.web.label);
   }, 120_000);
 
   it("says a turn failed instead of grading an empty reply as the bot's", async () => {
