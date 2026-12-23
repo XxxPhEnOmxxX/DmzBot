@@ -371,11 +371,11 @@ Quem pode **abrir** a conversa e o que o **turno** alcança são perguntas difer
 | Arquivos e tabelas (Q553) | só os do assunto; o bot não junta numa tabela dados de vários assuntos |
 | Processo do motor que atende várias conversas | só a pasta do próprio assunto |
 | Memória de longo prazo do bot | lê a comum, não grava (Q526) |
-| Navegador (Q553) | comum, com o login; ver o risco abaixo |
+| Navegador (Q553, Q557, Q558) | nenhum até a F5c; depois, o login comum e só as abas e os downloads que o próprio assunto abriu |
 
 A regra fica no servidor, onde a leitura entre conversas é decidida. Esconder uma ferramenta ou avisar no prompt não basta.
 
-**Risco aberto: o navegador comum.** Conferido no código em 2026-12-22: o que um assunto deixa no navegador fica à vista do seguinte.
+**O navegador comum (Q557 e Q558).** Conferido no código em 2026-12-22: hoje, o que um assunto deixa no navegador fica à vista do seguinte.
 
 | O que fica | Dado de outro assunto? |
 | --- | --- |
@@ -387,11 +387,11 @@ A regra fica no servidor, onde a leitura entre conversas é decidida. Esconder u
 
 | Alternativa | Custo |
 | --- | --- |
-| **A, recomendada:** cada assunto só vê as abas e os downloads que abriu, e eles fecham quando o turno termina | mudança no serviço do navegador; páginas não ficam abertas entre avisos; o que os sites guardam continua comum |
+| **A, escolhida (Q557):** cada assunto só vê as abas e os downloads que abriu, e eles fecham quando o turno termina | mudança no serviço do navegador; páginas não ficam abertas entre avisos; o que os sites guardam continua comum |
 | B: um navegador por assunto | um login por assunto, e cerca de 350 MB por navegador aberto |
 | C: aceitar e avisar no cartão de ligar | o dado de um terceiro pode chegar ao assunto de outro |
 
-Enquanto a alternativa não for escolhida e entregue, o turno de assunto não recebe o navegador. É uma proposta da spec, à espera do usuário.
+A alternativa A é a fatia F5c. Até ela ser entregue, o turno de um assunto não recebe o navegador (Q558). O que os sites guardam e mostram a quem entrou continua comum aos assuntos do bot, também depois dela.
 
 ### Espera e junção
 
@@ -564,7 +564,7 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 - O segredo é por canal, trocável, guardado só em cópia selada, fora de log, documento, amostra e ferramenta.
 - Os campos chegam ao bot no bloco de dados não confiáveis. A política de aprovação de ação de risco é da 2026-12-13-13; o canal só marca a proveniência.
 - Turnos do canal não usam a conexão pessoal de ninguém, como os de webhook hoje.
-- O turno de um assunto não lê mensagem, nota, arquivo nem tabela de outro, mesmo com o mesmo bot e os mesmos leitores. O navegador comum é [risco aberto](#isolamento-entre-assuntos).
+- O turno de um assunto não lê mensagem, nota, arquivo nem tabela de outro, mesmo com o mesmo bot e os mesmos leitores. O navegador só chega a esses turnos com a F5c, e o que os sites guardam [continua comum](#isolamento-entre-assuntos).
 - **Firewall:** `/hooks/*` passa pelo firewall de aplicação em bloqueio (`deploy/caddy/Caddyfile.template`). Um texto legítimo barrado ali não chega ao receptor nem ao registro do canal. Um teste com corpos legítimos sintéticos roda antes do piloto (F0). Se algum for barrado, o corpo em `/hooks/*` passa a só ser registrado pelo firewall, e o resto da requisição segue bloqueando (Q529).
 
 ## Sobreposições
