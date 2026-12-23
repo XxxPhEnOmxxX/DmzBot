@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { CACHE_TTL_MS } from "../cache-keepwarm.ts";
 import { capabilitiesOff } from "../tool-groups.ts";
-import { createConversationCapabilities, type SwitchedBot } from "./conversation-capabilities.ts";
+import { createConversationCapabilities, forkOrigin, type SwitchedBot } from "./conversation-capabilities.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 const plain: SwitchedBot = { id: "bot" }, noPages: SwitchedBot = { id: "bot", toolsOff: ["pages"] };
@@ -87,6 +87,14 @@ describe("the capabilities a conversation goes by", () => {
     expect(capabilitiesOff(host.forTurn(noPages, "a"))).toEqual([]);
   });
 
+  it("answers a running turn by its own list, even past the hour", () => {
+    const host = open();
+    expect(host.offInTurn(noPages, "a")).toEqual(["pages"]);
+    send(host, plain, "a");
+    clock += CACHE_TTL_MS * 2;
+    expect(host.offInTurn(noPages, "a")).toEqual([]);
+  });
+
   it("starts a fork with its source's list, though its first turn starts a session of its own", () => {
     const host = open();
     send(host, plain, "a");
@@ -147,5 +155,25 @@ describe("the capabilities a conversation goes by", () => {
     expect(send(host, noPages, "a")).toEqual(["pages"]);
     await host.flush();
     expect(saved().threads.a.bot.off).toEqual(["pages"]);
+  });
+});
+
+describe("where a fork's list comes from", () => {
+  const origin = { threadId: "a", messageId: "m1" };
+  const store = (task: object | undefined, room?: { messages: object[] }) => ({
+    groupByThread: () => room && { id: "room" }, groupTaskByThread: () => room && task, taskByThread: () => room ? undefined : task, messagesFor: () => room?.messages ?? [],
+  }) as unknown as Parameters<typeof forkOrigin>[0];
+
+  it("is the source until the bot has run there, and never for a conversation that is no fork", () => {
+    expect(forkOrigin(store({ origin }), "fork", "bot")).toBe("a");
+    expect(forkOrigin(store({ origin, lastInstanceId: "claude" }), "fork", "bot")).toBeUndefined();
+    expect(forkOrigin(store({}), "fork", "bot")).toBeUndefined();
+    expect(forkOrigin(store(undefined), "fork", "bot")).toBeUndefined();
+  });
+
+  it("counts, in a room, only what each bot said after the fork", () => {
+    const messages = [{ id: "m0", role: "bot", kind: "text", from: { botId: "bot" } }, { id: "m1", role: "user", kind: "text" }, { id: "m2", role: "bot", kind: "text", from: { botId: "other" } }];
+    expect(forkOrigin(store({ origin }, { messages }), "fork", "bot")).toBe("a");
+    expect(forkOrigin(store({ origin }, { messages }), "fork", "other")).toBeUndefined();
   });
 });

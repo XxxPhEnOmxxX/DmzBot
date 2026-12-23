@@ -9,7 +9,7 @@ import { rename, unlink, writeFile } from "node:fs/promises";
 
 import { CAPABILITY_IDS, type CapabilityId } from "../../shared/capabilities.ts";
 import { CACHE_TTL_MS } from "../cache-keepwarm.ts";
-import type { StoreChange } from "../store.ts";
+import type { Store, StoreChange } from "../store.ts";
 import { capabilitiesOff } from "../tool-groups.ts";
 
 export interface SwitchedBot { id: string; toolsOff?: readonly string[]; memoryEnabled?: boolean }
@@ -46,6 +46,19 @@ function load(file: string): Map<string, Map<string, Kept>> {
     }
   } catch {}
   return threads;
+}
+
+/** Where a fork came from, until `botId` has had a turn of its own in it. */
+export function forkOrigin(store: Pick<Store, "groupByThread" | "groupTaskByThread" | "taskByThread" | "messagesFor">, threadId: string, botId: string): string | undefined {
+  const room = store.groupByThread(threadId);
+  if (!room) {
+    const task = store.taskByThread(botId, threadId);
+    return task?.lastInstanceId === undefined ? task?.origin?.threadId : undefined;
+  }
+  const origin = store.groupTaskByThread(room.id, threadId)?.origin;
+  if (!origin) return undefined;
+  const messages = store.messagesFor(threadId), own = messages.slice(messages.findIndex((message) => message.id === origin.messageId) + 1);
+  return own.some((message) => message.role === "bot" && message.kind === "text" && message.from?.botId === botId) ? undefined : origin.threadId;
 }
 
 export function createConversationCapabilities({ file, now = Date.now, originOf }: ConversationCapabilitiesDeps) {
@@ -112,6 +125,8 @@ export function createConversationCapabilities({ file, now = Date.now, originOf 
       const off = offFor(bot, threadId, reset), toolsOff = off.filter((id) => id !== "memory");
       return { ...bot, toolsOff: toolsOff.length ? toolsOff : undefined, memoryEnabled: !off.includes("memory") };
     },
+    /** What the request running there was made without, however long it runs. */
+    offInTurn: (bot: SwitchedBot, threadId: string): CapabilityId[] => threads.get(threadId)?.get(bot.id)?.off ?? capabilitiesOff(bot),
     /** The turn prepared for `asked`, which forTurn returned, goes to the engine now. */
     sent(asked: SwitchedBot, threadId: string): void {
       const bots = threads.get(threadId) ?? new Map<string, Kept>();
