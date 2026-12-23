@@ -25,7 +25,7 @@ const order = (more: object = {}) => ({ event: "OrderChanged", eventId: `w${++ti
 const note = (text = WORD) => ({ event: "NoteAdded", eventId: `w${++tick}`, sentAt: "2026-12-22T12:00:00Z", note: { text, createdAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north" } } });
 
 /** The channel's file, its queue and its clock as the server has them; only the engine and the conversations are fake. */
-function world() {
+function world({ started = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-wake-"));
   const bots = ["a", "b"].map((id) => ({ id, name: id.toUpperCase(), tasks: [] as TaskRecord[] }));
   const talk = new Map<string, HeardMessage[]>(), turns: { bot: string; thread: string; prompt: string }[] = [], news: ChannelNews[] = [];
@@ -64,7 +64,7 @@ function world() {
   at.channel = box.channels.create({ flow, slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" }).id;
   box.channels.newSecret(at.channel, "secret");
   box.channels.setState(at.channel, "on");
-  box.wake.start();
+  if (started) box.wake.start();
   const send = (body: unknown) => box.wake.applied(box.channels.apply(at.channel, (known) => decide(box.channels.get(at.channel)!.flow, { body, header: () => undefined }, known)));
   const pass = async (ms = 5_000) => { await vi.advanceTimersByTimeAsync(ms); await box.routines.tick(); };
   const end = (thread: string, ok = true) => { box.routines.handleRuntimeEvent({ eventId: `e${++tick}`, provider: "fake", threadId: thread, createdAt: "", type: "turn.completed", ok, ...(ok ? {} : { stopReason: "refusal" }) }); };
@@ -272,7 +272,52 @@ describe("the author of a channel", () => {
   });
 });
 
+describe("a turn that waits on a person", () => {
+  const ask = (one: ReturnType<typeof world>, type: "request.opened" | "request.resolved") => one.box.routines.handleRuntimeEvent({
+    eventId: `q${++tick}`, provider: "fake", threadId: "a-1", createdAt: "", requestId: "r1", ...(type === "request.opened" ? { type, requestType: "permission", tool: "Bash", summary: WORD } : { type, behavior: "allow" }),
+  } as never);
+  const stalled = (one: ReturnType<typeof world>) => one.news.filter(({ type }) => type === "stalled");
+
+  it("is told to the author once, after five minutes, with nothing it asked", async () => {
+    const one = world();
+    one.send(order());
+    await one.pass();
+    ask(one, "request.opened");
+    await one.pass(4 * 60_000);
+    expect(stalled(one)).toEqual([]);
+    await one.pass(2 * 60_000);
+    await one.pass(HOUR);
+    expect(stalled(one)).toEqual([{ channel: one.at.channel, type: "stalled", bot: "a", thread: "a-1" }]);
+  });
+
+  it("is not when the answer comes in time, or the run ends", async () => {
+    for (const leaves of ["request.resolved", "end"] as const) {
+      const one = world();
+      one.send(order());
+      await one.pass();
+      ask(one, "request.opened");
+      await one.pass(60_000);
+      if (leaves === "end") one.end("a-1"); else ask(one, leaves);
+      await one.pass(HOUR);
+      expect(stalled(one)).toEqual([]);
+    }
+  });
+});
+
 describe("the clock", () => {
+  it("wakes nobody before it is started: a pause at the start may come first", async () => {
+    const one = world({ started: false });
+    one.send(order());
+    one.box.wake.source.pause(one.at.channel, "author-inactive");
+    one.box.wake.source.resume(one.at.channel);
+    one.send(order({ id: 8 }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(one.box.routines.listRuns()).toEqual([]);
+    one.box.wake.start();
+    await one.pass();
+    expect(one.turns).toHaveLength(1);
+  });
+
   it("closes the idle subjects' conversations by itself", async () => {
     const one = world();
     one.send(order());

@@ -1,0 +1,121 @@
+// An entry channel that is on, on a real server with a fake engine: what arrives at the receiver's own port becomes one
+// turn in its subject's conversation, and what should wake nobody opens nothing.
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+
+import type { FlowDocument } from "../shared/event-channel.ts";
+import { removeTempDir } from "./testing/cleanup.ts";
+import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+
+const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+const folder = mkdtempSync(join(tmpdir(), "dmz-channel-wake-e2e-")), gate = join(folder, "finish");
+const finish = (yes: boolean) => { if (yes) writeFileSync(gate, "finish"); else rmSync(gate, { force: true }); };
+const WAIT = 500, QUIET = 3_000;
+let server: IdentityServer, owner: string, bot: string;
+
+const api = async (method: string, path: string, body?: unknown, cookie = owner) => (await server.answer(method, path, cookie, {}, body)) as { status: number; body: any };
+const ok = async (method: string, path: string, body?: unknown) => { const answer = await api(method, path, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body; };
+
+async function channel(name: string) {
+  const nodes = flow.nodes.map((node) => { const { needs: _needs, ...rest } = node as typeof node & { needs?: unknown }; return rest.type === "wait" ? { ...rest, ms: WAIT } : rest; });
+  const edits = [{ channel: { name } }, ...nodes.map((node) => ({ add: node })), ...flow.links.map((link) => ({ link })), { slot: "north-team", to: { bots: [bot] } }, { slot: "south-team", to: { bots: [bot] } }];
+  const { id } = (await ok("POST", "/api/event-channels", { edits })).channel as { id: string };
+  const { secret } = await ok("POST", `/api/event-channels/${id}/secret`, { revision: 1, confirmed: true }) as { secret: string };
+  const state = (to: string) => ok("POST", `/api/event-channels/${id}/state`, { to, revision: 1, confirmed: true });
+  await state("on");
+  let minute = 0;
+  const post = async (eventId: string, order: object) => {
+    const port = Number(/dmzbot server on http:\/\/127\.0\.0\.1:(\d+)/.exec(server.output())![1]) + 1;
+    const body = { event: "OrderChanged", eventId, sentAt: "2026-12-23T12:00:00Z", order: { status: "new", assigneeId: null, region: "north", updatedAt: new Date(Date.UTC(2026, 11, 23, 12, ++minute)).toISOString(), ...order } };
+    expect((await fetch(`http://127.0.0.1:${port}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
+  };
+  const threads = async (): Promise<{ threadId: string; busy?: boolean; closedBy?: unknown; title: string }[]> =>
+    (await ok("GET", "/api/bots")).bots.find((one: any) => one.id === bot).tasks.filter((task: any) => task.title.startsWith(name));
+  return { id, state, post, threads };
+}
+const asked = async (threadId: string): Promise<string[]> => ((await ok("GET", `/api/threads/${threadId}/messages`)).messages as { role: string; text?: string }[]).filter(({ role }) => role === "user").map(({ text }) => text ?? "");
+const until = <T>(look: () => Promise<T>) => vi.waitFor(look, { timeout: 60_000, interval: 100 });
+const quiet = () => new Promise((resolve) => setTimeout(resolve, QUIET));
+const idle = (one: Awaited<ReturnType<typeof channel>>, count: number) => until(async () => {
+  const threads = await one.threads();
+  expect(threads).toHaveLength(count);
+  for (const { threadId, busy } of threads) { expect(busy ?? false).toBe(false); expect((await asked(threadId)).length).toBeGreaterThan(0); }
+  return threads;
+});
+
+beforeAll(async () => {
+  finish(true);
+  server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
+  owner = server.ownerCookie();
+  bot = (await ok("POST", "/api/bots", { name: "Support", visibility: "everyone" })).bot.id;
+}, 120_000);
+afterAll(async () => { finish(true); await server?.stop(); if (existsSync(folder)) await removeTempDir(folder); });
+
+it("makes one turn of an event, in the conversation of its subject, and none of the same event again", async () => {
+  const one = await channel("Orders");
+  await one.post("e1", { id: "pineapple-1" });
+  const [first] = await idle(one, 1);
+  expect(await asked(first!.threadId)).toEqual([expect.stringContaining("pineapple-1")]);
+  await one.post("e1", { id: "pineapple-1" });
+  await quiet();
+  expect(await asked(first!.threadId)).toHaveLength(1);
+
+  await one.post("e2", { id: "pineapple-1", status: "doing" });
+  await until(async () => { expect(await asked(first!.threadId)).toHaveLength(2); });
+  await one.post("e3", { id: "pineapple-2" });
+  const both = await idle(one, 2), other = both.find(({ threadId }) => threadId !== first!.threadId)!;
+  expect(JSON.stringify(await asked(other.threadId))).not.toContain("pineapple-1");
+  expect((await ok("GET", "/api/bots")).bots.find((each: any) => each.id === bot).tasks.filter((task: any) => / · Results$/.test(task.title))).toEqual([]);
+  expect(server.output()).not.toContain("pineapple");
+}, 180_000);
+
+it("wakes nobody for a subject that is silenced or closed, or while it is paused; and once for that when it is on again", async () => {
+  const one = await channel("Quiet");
+  await one.post("q1", { id: "plum-1", assigneeId: 9 });
+  await one.post("q2", { id: "plum-1", assigneeId: 9, status: "doing" });
+  await one.post("q3", { id: "plum-2", status: "closed" });
+  await quiet();
+  expect(await one.threads()).toEqual([]);
+
+  await one.post("q4", { id: "plum-3" });
+  const [open] = await idle(one, 1);
+  await one.state("paused");
+  await one.post("q5", { id: "plum-3", status: "doing" });
+  await one.post("q6", { id: "plum-4" });
+  await quiet();
+  expect(await asked(open!.threadId)).toHaveLength(1);
+  await one.state("on");
+  await until(async () => { expect(await asked(open!.threadId)).toHaveLength(2); });
+  await idle(one, 1);
+  await one.post("q7", { id: "plum-3", status: "closed" });
+  await until(async () => { expect((await one.threads())[0]!.closedBy).toBeTruthy(); });
+}, 180_000);
+
+it("finishes after a restart what a stop cut, in the same conversation", async () => {
+  const one = await channel("Cut");
+  finish(false);
+  await one.post("c1", { id: "cherry-1" });
+  const [cut] = await until(async () => { const threads = await one.threads(); expect(threads[0]?.busy).toBe(true); return threads; });
+  await one.post("c2", { id: "cherry-2" });
+  await server.restart();
+  finish(true);
+  const after = await until(async () => {
+    const threads = await one.threads();
+    expect(threads).toHaveLength(2);
+    for (const { threadId, busy } of threads) { expect(busy ?? false).toBe(false); expect(JSON.stringify(await ok("GET", `/api/threads/${threadId}/messages`))).toContain("fake claude"); }
+    return threads;
+  });
+  expect(after.map(({ threadId }) => threadId)).toContain(cut!.threadId);
+  for (const { threadId } of after) expect(new Set((await asked(threadId)).flatMap((text) => text.match(/cherry-\d/g) ?? [])).size).toBe(1);
+}, 180_000);
+
+it("deletes the conversations with the history", async () => {
+  const one = await channel("Gone");
+  await one.post("g1", { id: "grape-1" });
+  const [open] = await idle(one, 1);
+  await ok("DELETE", `/api/event-channels/${one.id}?what=history&revision=1&confirmed=true`);
+  expect(await one.threads()).toEqual([]);
+  expect((await api("GET", `/api/threads/${open!.threadId}/messages`)).status).toBe(404);
+}, 120_000);

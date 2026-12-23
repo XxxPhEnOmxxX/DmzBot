@@ -58,7 +58,7 @@ export class RoutineEvents {
       id: randomUUID(), routineId: input.webhookId, ...(input.createdBy ? { createdBy: input.createdBy } : {}), routineName: input.webhookName, ...(input.batchRef === undefined ? { prompt: input.prompt } : { batchRef: input.batchRef }), ...(input.subjectRef === undefined ? {} : { subjectRef: input.subjectRef }), target: "bot",
       botId: input.botId, runOn: input.runOn, scheduledFor: input.receivedAt, status: "queued", manual: false,
       triggerSource: "webhook", webhookId: input.webhookId, deliveryId: input.deliveryId, attachments: [], createdAt: this.host.now(),
-      resultsThreadId: input.resultsThreadId ?? this.host.options().eventResultsThread?.(input), ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.eventSource === "wait" && input.waitSetBy ? { waitSetBy: input.waitSetBy } : {}), ...(input.sameConversation ? { sameConversation: true } : {}), ...(input.byPerson ? { byPerson: true } : {}),
+      resultsThreadId: input.resultsThreadId ?? (input.batchRef === undefined ? this.host.options().eventResultsThread?.(input) : undefined), ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.eventSource === "wait" && input.waitSetBy ? { waitSetBy: input.waitSetBy } : {}), ...(input.sameConversation ? { sameConversation: true } : {}), ...(input.byPerson ? { byPerson: true } : {}),
     };
     this.commit(run, input.deliveryId, () => { this.host.held().runs.push(run); });
     return cloneRun(run);

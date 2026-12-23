@@ -13,16 +13,20 @@ import type { EventChannelThreads } from "./event-channel-thread.ts";
 const SWEEP_MS = 60 * 60_000;
 /** The queue refused a run, or the file could not be read. */
 const RETRY_MS = 60_000;
+/** How long a turn may wait on a person before the author hears that the subject is stopped. */
+const STALLED_MS = 5 * 60_000;
 const ENDED = new Set<RoutineRun["status"]>(["completed", "failed", "missed", "cancelled"]);
+/** Security invariant: what fails is logged by name alone, since a message could carry an event. */
+const nameOf = (error: unknown): string => (error instanceof Error ? error.name : "error");
 const LEFT_BEHIND = "A later event ended this notice before it started";
 
 /** What the author of a channel is to hear. `missed`: what a pause kept back, once the channel is on again. */
-export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number });
+export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number } | { type: "stalled"; bot: string; thread: string });
 
 export interface EventChannelWakeDeps {
   channels: EventChannels;
   threads: Pick<EventChannelThreads, "open" | "turnEnded" | "settle">;
-  runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): Pick<RoutineRun, "status"> | undefined };
+  runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): Pick<RoutineRun, "status" | "asked"> | undefined };
   /** Why this channel's author may not run it, asked right before; it is paused by then. */
   check(channel: string): AutomationPause | undefined;
   conversation(threadId: string): { messages: readonly HeardMessage[]; said(prompt: string): boolean };
@@ -30,12 +34,16 @@ export interface EventChannelWakeDeps {
 }
 
 export function createEventChannelWake({ channels, threads, runs, check, conversation, tell }: EventChannelWakeDeps) {
-  let timer: ReturnType<typeof setTimeout> | undefined, stopped = false, sweepAt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined, started = false, stopped = false, sweepAt = 0;
   let refused: { batches: ReadyBatch[]; at: number } | null = null;
+  /** Runs that wait on a person, each with its clock. One stays here after it was told, until the wait ends. */
+  const asking = new Map<string, ReturnType<typeof setTimeout>>();
 
   const ended = (run: string) => { const found = runs.runById(run); return found !== undefined && ENDED.has(found.status); };
   const botOf = (channel: Channel, slot: string): string | null => { const filling = channel.slots[slot]; return filling && "bots" in filling && filling.bots.length === 1 ? filling.bots[0]! : null; };
-  const cancel = (ids: readonly string[]) => { for (const id of ids) runs.cancelRun(id, LEFT_BEHIND).catch((error: unknown) => { console.error(`event channels: could not cancel run ${id}`, error); }); };
+  const cancel = async (ids: readonly string[]): Promise<void> => {
+    await Promise.all(ids.map((id) => runs.cancelRun(id, LEFT_BEHIND).catch((error: unknown) => { console.error(`event channels: could not cancel run ${id} (${nameOf(error)})`); })));
+  };
   const tied = (batch: string, run: string): boolean => { try { channels.queued(batch, run); return true; } catch { return false; } };
 
   /** False when the queue did not take it. */
@@ -52,19 +60,19 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
         deliveryId: `${batch.id}.${batch.round}`, batchRef: batch.id, ...(batch.subject === null ? {} : { subjectRef: batch.subject }),
       }).id;
     } catch (error) {
-      console.error(`event channels: a notice of ${batch.channel} waits, the queue did not take it`, error);
+      console.error(`event channels: a notice of ${batch.channel} waits, the queue did not take it (${nameOf(error)})`);
       return false;
     }
     if (!tied(batch.id, run)) {
       // It left, or was dropped, while the queue was refusing it. A run that already began has its batch.
-      if (runs.runById(run)?.status === "queued") cancel([run]);
+      if (runs.runById(run)?.status === "queued") void cancel([run]);
     } else if (ended(run)) channels.finished(run);
     return true;
   }
 
   function schedule(): void {
     clearTimeout(timer);
-    if (stopped) return;
+    if (!started || stopped) return;
     const at = Math.min(channels.nextDue() ?? Infinity, refused?.at ?? Infinity, sweepAt);
     timer = setTimeout(pass, Math.max(0, at - Date.now()));
     timer.unref?.();
@@ -88,17 +96,19 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       for (const one of news.values()) tell(one);
       schedule();
     } catch (error) {
-      console.error("event channels: could not look at what is due", error);
+      console.error(`event channels: could not look at what is due (${nameOf(error)})`);
       clearTimeout(timer);
       if (!stopped) { timer = setTimeout(pass, RETRY_MS); timer.unref?.(); }
     }
   }
 
-  /** After an event was applied, or a channel paused or deleted: stops the runs left behind and looks at what is due. */
-  function applied({ cancelled }: Pick<Applied, "cancelled">): void {
-    cancel(cancelled);
+  /** After an event was applied, or a channel paused or deleted: stops the runs left behind and looks at what is due.
+   * Resolves once those runs have stopped. */
+  function applied({ cancelled }: Pick<Applied, "cancelled">): Promise<void> {
+    const stopping = cancel(cancelled);
     threads.settle();
     schedule();
+    return stopping;
   }
 
   /** What a pause kept back, when the channel is on again. The one place that decides who is woken for it. */
@@ -110,14 +120,25 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
     schedule();
   }
 
+  function hearAsk({ id, webhookId, botId, threadId, asked, status }: Pick<RoutineRun, "id" | "webhookId" | "botId" | "threadId" | "asked" | "status">): void {
+    if (!asked || ENDED.has(status) || webhookId === undefined || !threadId) {
+      clearTimeout(asking.get(id));
+      asking.delete(id);
+    } else if (!asking.has(id) && !stopped) {
+      const clock = setTimeout(() => { if (runs.runById(id)?.asked) tell({ channel: webhookId, type: "stalled", bot: botId, thread: threadId }); }, Math.max(0, asked.since + STALLED_MS - Date.now()));
+      clock.unref?.();
+      asking.set(id, clock);
+    }
+  }
+
   /** For host/automation-authority.ts. One that only watches wakes nobody, so nobody's authority pauses it. */
   const source: AutomationSource = {
     kind: "channel",
-    list: () => channels.list().map(({ id, flow, slots, author, state, pausedReason }) => {
+    list: () => (stopped ? [] : channels.list()).map(({ id, flow, slots, author, state, pausedReason }) => {
       const botIds = [...new Set(Object.values(slots).flatMap((filling) => ("bots" in filling ? filling.bots : [])))];
       return { id, name: flow.name, botId: botIds[0] ?? "", botIds, createdBy: author, enabled: state === "on", pausedReason: state === "paused" ? savedPause(pausedReason) : undefined };
     }),
-    pause: (id, reason) => { applied(channels.setState(id, "paused", reason)); },
+    pause: (id, reason) => { void applied(channels.setState(id, "paused", reason)); },
     resume: (id) => { channels.setState(id, "on"); turnedOn(id); },
     // What is off holds no batch: `setState` dropped them.
     cancelQueued: () => {},
@@ -128,13 +149,14 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
     /** Once the routine queue is there: settles what a stop left behind, and starts the clock. */
     start(): void {
       channels.recover((run) => (runs.runById(run) === undefined ? "gone" : ended(run) ? "ended" : "live"));
+      started = true;
       pass();
     },
     /** The conversation a run of a channel works in; null for any other run, and when it cannot be opened. */
     threadOf(run: Pick<RoutineRun, "id" | "botId" | "webhookId" | "batchRef" | "subjectRef">): string | null {
       if (run.batchRef === undefined || run.webhookId === undefined) return null;
       try { return threads.open({ id: run.batchRef, channel: run.webhookId, subject: run.subjectRef ?? null }, run.botId); }
-      catch (error) { console.error(`event channels: no conversation for run ${run.id}`, error); return null; }
+      catch (error) { console.error(`event channels: no conversation for run ${run.id} (${nameOf(error)})`); return null; }
     },
     /** The text of a run, built as its turn starts and the same at a second start; null when there is nothing to tell. */
     prompt(run: Pick<RoutineRun, "id" | "webhookId" | "threadId" | "batchRef" | "retried">): string | null {
@@ -147,12 +169,15 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       return channelNotice({ name: channel.flow.name, instructions, heard: heardNotice(conversation(run.threadId), instructions, run.retried !== undefined), ...told });
     },
     /** Every change of a run: at its end for good, nothing an event brought stays in the channels' file. */
-    runChanged(run: Pick<RoutineRun, "id" | "batchRef" | "status" | "threadId">): void {
-      if (run.batchRef === undefined || !ENDED.has(run.status)) return;
+    runChanged(run: Pick<RoutineRun, "id" | "webhookId" | "botId" | "batchRef" | "status" | "threadId" | "asked">): void {
+      // Past the stop the file is closed: the next start settles what is left.
+      if (run.batchRef === undefined || stopped) return;
+      hearAsk(run);
+      if (!ENDED.has(run.status)) return;
       channels.finished(run.id);
       if (run.threadId) threads.turnEnded(run.threadId);
     },
-    stop(): void { stopped = true; clearTimeout(timer); },
+    stop(): void { stopped = true; clearTimeout(timer); for (const clock of asking.values()) clearTimeout(clock); asking.clear(); },
   };
 }
 
