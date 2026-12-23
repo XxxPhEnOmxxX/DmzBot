@@ -69,8 +69,10 @@ it("shows the same flow as a board or as a list, and only the list where there i
   expect(steps()).toEqual(board);
   await act(async () => [...container.querySelectorAll<HTMLElement>("[role=radio]")].find(({ textContent }) => textContent === "Board")!.click());
   expect(container.querySelector("[data-flow-canvas]")).toBeTruthy();
-  media.width = 390; await open();
-  expect(container.querySelector("[data-flow-canvas]")).toBeNull();
+  media.width = 924; await open();
+  expect(container.querySelector("[data-flow-canvas]"), "a step and its panel just fit").toBeTruthy();
+  media.width = 923; await open();
+  expect(container.querySelector("[data-flow-canvas]"), "the panel would cover part of the step").toBeNull();
   expect(container.querySelector("[role=radio]")).toBeNull();
   expect(container.querySelector("[data-flow-list]")).toBeTruthy();
 });
@@ -241,7 +243,7 @@ it("leaves room for the phone's drawer button", async () => {
 });
 
 it("tells the board how much of it the panel covers, only where the panel is over it", async () => {
-  media.width = 900; await open();
+  media.width = 1000; await open();
   expect(board.covered).toBe(0);
   await step("call");
   expect(board.covered).toBe(380);
