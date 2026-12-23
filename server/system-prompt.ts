@@ -46,8 +46,9 @@ export function heavyPrompt(sections: readonly PromptSection[]): boolean {
 // Three more ride the volatile half so a bot's stable half is the same bytes across its runs: the bridge rule (on for some
 // runs of a bot and not others), an automation run's reply rule ("automation-reply"), which otherwise makes every
 // routine run write a new cached prefix, and the Data guide or its pointer ("data"), chosen by what was asked.
+// "room-people" grows when someone writes in a group chat for the first time.
 const VOLATILE_SECTIONS = new Set(["memory", "computers-now", "mentions", "outstanding", "teammate-questions", "long-waits", "recent", "availability", "active-routines",
-  "plan", "assignment", "routine-execution", "automation-reply", "data", "turn-skills", "skill-instructions", "playbooks", "files", "tool-bridge"]);
+  "plan", "assignment", "routine-execution", "automation-reply", "data", "turn-skills", "skill-instructions", "playbooks", "files", "tool-bridge", "room-people"]);
 /** In the stable half, so it is not sent again whenever availability changes, but no part of what a per-thread process is
  * keyed on: a warm process gets a changed roster as a note instead of a relaunch (SendTurnInput.systemRoster). */
 const ROSTER_SECTION = "roster";
