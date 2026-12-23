@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { CircleAlert, Flag } from "lucide-react";
 
 import type { ChannelCatalog, FlowDocument, FlowNode, FlowProblem } from "../../../shared/event-channel";
@@ -9,6 +9,7 @@ import { problemText, stepName, stepSummary, wayText } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
 import type { Tile } from "@/lib/node-canvas";
 import { AddStep, type StepEdit } from "./AddStep";
+import { SlotNames } from "./slot-names";
 import { StepIcon } from "./StepIcon";
 
 const DOT = "size-3 rounded-full border-2 border-ink-tertiary bg-app group-hover/way:border-accent group-focus-visible/way:border-accent";
@@ -32,7 +33,7 @@ interface FlowStepProps {
 
 /** One step of a board: its name, what it is set to, and a button for each way out. */
 export function FlowStep({ catalog, flow, node, tile, selected, problem, lit, stopped, target, hintId, onOpen, onEdit }: FlowStepProps) {
-  const entry = stepEntry(catalog, node), name = stepName(catalog, flow, node), options = stepSummary(catalog, node), rows = rowsOf(catalog, node);
+  const who = useContext(SlotNames), entry = stepEntry(catalog, node), name = stepName(catalog, flow, node, who), options = stepSummary(catalog, node, who), rows = rowsOf(catalog, node);
   const single = waysFrom(catalog, node).find((from) => from === node.id);
   const note = problem ? problemText(problem) : stopped ? t("eventChannels.board.stopped") : null, Mark = problem ? CircleAlert : Flag;
   return (
@@ -63,9 +64,9 @@ export function FlowStep({ catalog, flow, node, tile, selected, problem, lit, st
 }
 
 function Way({ catalog, flow, node, from, row, onEdit }: Pick<FlowStepProps, "catalog" | "flow" | "node" | "onEdit"> & { from: string; row?: true }) {
-  const [open, setOpen] = useState(false), anchor = useRef<HTMLButtonElement>(null);
+  const who = useContext(SlotNames), [open, setOpen] = useState(false), anchor = useRef<HTMLButtonElement>(null);
   const way = row ? wayText(catalog, node, from.slice(node.id.length + 1)) : t("eventChannels.board.next"), next = nodeById(flow, targetOf(flow, from) ?? "");
-  const label = next ? t("eventChannels.board.way", { way, step: stepName(catalog, flow, next) }) : t("eventChannels.board.wayNone", { way });
+  const label = next ? t("eventChannels.board.way", { way, step: stepName(catalog, flow, next, who) }) : t("eventChannels.board.wayNone", { way });
   const shape = row ? "relative flex w-full items-center border-t border-hairline ps-3 pe-4 text-start text-[13px] leading-[18px] last-of-type:rounded-b-xl" : "absolute -end-4 flex w-8 items-center justify-center rounded-full";
   const style = row ? { height: STEP.way } : { top: STEP.head / 2 - 16, height: 32 };
   const inside = <>

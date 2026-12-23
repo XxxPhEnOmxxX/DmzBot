@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Unlink } from "lucide-react";
 
@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { addStep, linkRefusal, nextTypes, nodeById, stepEntry, targetOf } from "@/lib/flow-links";
 import { stepName, typeName } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
+import { SlotNames } from "./slot-names";
 import { StepIcon } from "./StepIcon";
 
 /** `added` is the step a gesture made, to open it. */
@@ -29,7 +30,7 @@ interface AddStepProps {
 
 /** The menu of a way out: a new step, one already there, or nothing. It offers only what may come there. */
 export function AddStep({ catalog, flow, from, anchor, label, onEdit, onClose }: AddStepProps) {
-  const sheet = useRef<HTMLDivElement>(null), [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const who = useContext(SlotNames), sheet = useRef<HTMLDivElement>(null), [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const types = nextTypes(catalog, flow, from), now = from === null ? undefined : targetOf(flow, from), linked = now === undefined ? undefined : nodeById(flow, now);
   const there = from === null ? [] : flow.nodes.filter(({ id }) => id !== now && linkRefusal(catalog, flow, from, id) === null);
 
@@ -65,12 +66,12 @@ export function AddStep({ catalog, flow, from, anchor, label, onEdit, onClose }:
         pick(edits, t("eventChannels.board.added", { step: typeName(catalog, name) }), id);
       }))}
       {there.length > 0 && <div className={cn(MENU_LABEL, "mt-1")} role="presentation">{t("eventChannels.board.thereStep")}</div>}
-      {there.map((node) => row(`to ${node.id}`, <StepIcon icon={stepEntry(catalog, node)?.icon} />, stepName(catalog, flow, node), () =>
-        pick([{ link: [from!, node.id] }], t("eventChannels.board.linked", { step: stepName(catalog, flow, node) }))))}
+      {there.map((node) => row(`to ${node.id}`, <StepIcon icon={stepEntry(catalog, node)?.icon} />, stepName(catalog, flow, node, who), () =>
+        pick([{ link: [from!, node.id] }], t("eventChannels.board.linked", { step: stepName(catalog, flow, node, who) }))))}
       {!types.length && !there.length && !linked && <p className={MENU_NOTE}>{t("eventChannels.board.noChoice")}</p>}
       {linked && <>
         {(types.length > 0 || there.length > 0) && <div role="separator" className={MENU_SEPARATOR} />}
-        {row("unlink", <Unlink size={16} aria-hidden="true" />, t("eventChannels.board.unlink"), () => pick([{ unlink: [from!, linked.id] }], t("eventChannels.board.unlinked", { step: stepName(catalog, flow, linked) })))}
+        {row("unlink", <Unlink size={16} aria-hidden="true" />, t("eventChannels.board.unlink"), () => pick([{ unlink: [from!, linked.id] }], t("eventChannels.board.unlinked", { step: stepName(catalog, flow, linked, who) })))}
       </>}
     </div>, document.body);
 }
