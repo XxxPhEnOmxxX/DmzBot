@@ -1,13 +1,13 @@
 import { useId, useState } from "react";
 import { Plus, X } from "lucide-react";
 
-import { SETTINGS_INPUT } from "@/components/SettingsPrimitives";
 import { isRecord, optionAt, type Options } from "@/lib/flow-options";
 import { t, tFromServer } from "@/lib/i18n";
 import type { ControlProps } from "./control";
 import { EntriesControl, Pick, SwitchControl } from "./picks";
 import { TextControl, TextsControl } from "./typed";
 import { OptionForm } from "../OptionForm";
+import { CHANNEL_INPUT } from "../field";
 
 const ANY = "*", NAME = /^[a-z][A-Za-z0-9_]{0,39}$/;
 
@@ -63,7 +63,7 @@ export function NamedFieldsControl({ form, field, path, value, onChange }: Contr
     })}</ul>
     <div className="flex gap-2">
       <input type="text" value={adding} aria-label={t("eventChannels.edit.fieldName")} placeholder={t("eventChannels.edit.fieldName")} spellCheck={false} autoComplete="off" aria-invalid={wrong || undefined} aria-describedby={wrong ? wrongId : undefined}
-        onChange={(event) => setAdding(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); add(); } }} className={SETTINGS_INPUT} />
+        onChange={(event) => setAdding(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); add(); } }} className={CHANNEL_INPUT} />
       <button type="button" disabled={!name || wrong} onClick={add} className="ui-button ui-button-sm shrink-0"><Plus size={14} aria-hidden="true" />{t("eventChannels.edit.addField")}</button>
     </div>
     {wrong && <p id={wrongId} role="alert" className="text-[12px] text-danger">{t(Object.hasOwn(fields, name) ? "eventChannels.edit.fieldTaken" : "eventChannels.edit.fieldNameWrong")}</p>}

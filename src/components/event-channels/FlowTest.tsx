@@ -10,7 +10,7 @@ import { nodeById } from "@/lib/flow-links";
 import { durationText, problemText, stepName, wayText } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
 import type { FlowDraft, TestOutcome, TestRequest } from "@/state/flow-draft";
-import { CHANNEL_FIELD } from "./field";
+import { CHANNEL_AREA } from "./field";
 import { SlotNames } from "./slot-names";
 
 interface FlowTestProps {
@@ -24,7 +24,6 @@ interface Pasted { key: number; body: string; headers: string }
 
 /** As many as the server takes in one test. */
 const MOST = 20;
-const AREA = `resize-y py-1.5 font-mono text-[12px] leading-[18px] ${CHANNEL_FIELD}`;
 const HEADING = "text-[13px] font-medium text-ink";
 const readsHeaders = ({ nodes }: FlowDocument): boolean => JSON.stringify(nodes).includes('"@header.');
 
@@ -105,10 +104,10 @@ export function FlowTest({ catalog, draft: { content, test }, onTested, onOpen }
                 <label htmlFor={`${id}-body-${key}`} className="text-ink-secondary">{many ? t("eventChannels.test.bodyAt", { number }) : t("eventChannels.test.body")}</label>
                 {many && <button type="button" aria-label={t("eventChannels.test.remove", { number })} onClick={() => { setEvents(events.filter((one) => one.key !== key)); focusOn(Math.max(0, index - 1)); }} className="ui-icon-button ui-button-ghost"><X size={14} aria-hidden="true" /></button>}
               </div>
-              <textarea id={`${id}-body-${key}`} data-test-body={index} rows={6} dir="ltr" required autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={body} onChange={(event) => change(key, { body: event.target.value })} className={AREA} />
+              <textarea id={`${id}-body-${key}`} data-test-body={index} rows={6} dir="ltr" required autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={body} onChange={(event) => change(key, { body: event.target.value })} className={cn(CHANNEL_AREA, "font-mono text-[12px] leading-[18px]")} />
               {headers && <>
                 <label htmlFor={`${id}-headers-${key}`} className="block text-ink-secondary">{many ? t("eventChannels.test.headersAt", { number }) : t("eventChannels.test.headers")}</label>
-                <textarea id={`${id}-headers-${key}`} data-test-headers={index} rows={2} dir="ltr" placeholder="X-Event: value" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={text} onChange={(event) => change(key, { headers: event.target.value })} className={AREA} />
+                <textarea id={`${id}-headers-${key}`} data-test-headers={index} rows={2} dir="ltr" placeholder="X-Event: value" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={text} onChange={(event) => change(key, { headers: event.target.value })} className={cn(CHANNEL_AREA, "font-mono text-[12px] leading-[18px]")} />
               </>}
             </div>
           );

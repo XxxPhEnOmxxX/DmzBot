@@ -18,6 +18,7 @@ import { ChannelConfirm } from "./ChannelConfirm";
 import { ChannelOptions } from "./ChannelOptions";
 import type { StepForm } from "./controls/control";
 import { DraftNotice } from "./DraftNotice";
+import { CHANNEL_TITLE } from "./field";
 import { FlowCanvas } from "./FlowCanvas";
 import { FlowList } from "./FlowList";
 import { FlowTest } from "./FlowTest";
@@ -97,7 +98,7 @@ function Editor({ person, channel, bots, catalog, saved, created, onClose, onSav
     <SlotNames value={who}><ToolPage label={t("eventChannels.edit.title")}>
       <ToolPageHeader backLabel={t("eventChannels.edit.back")} onBack={onClose}>
         <input ref={nameInput} type="text" dir="auto" value={untouched ? "" : content.flow.name} placeholder={t("eventChannels.edit.newName")} aria-label={t("eventChannels.edit.name")} readOnly={readOnly} maxLength={80} onChange={(event) => rename(event.target.value)}
-          className="h-8 min-w-32 flex-1 rounded-lg bg-transparent px-2 text-[15px] font-semibold text-ink outline-none placeholder:text-ink-tertiary hover:bg-ink/[0.04] focus-visible:outline-2 focus-visible:outline-focus" />
+          className={`min-w-32 flex-1 ${CHANNEL_TITLE}`} />
         <ToolPageActions>
         {wide && <Segmented label={t("eventChannels.edit.view")} value={view} onChange={setView} options={[{ value: "board", label: t("eventChannels.edit.board") }, { value: "list", label: t("eventChannels.edit.list") }]} />}
         <button type="button" aria-label={t("eventChannels.edit.options")} title={t("eventChannels.edit.options")} aria-pressed={options} onClick={() => { setStep(null); setOptions(!options); }} className="ui-icon-button ui-button-ghost"><Settings2 size={16} aria-hidden="true" /></button>

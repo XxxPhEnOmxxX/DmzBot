@@ -300,3 +300,12 @@ it("the panel gives the flow as a file to who may look, and takes one in only fr
   expect(buttons()).toContain("Export");
   expect(buttons()).not.toContain("Update from a file");
 });
+
+it("asks for the secret of a channel that sends one, only from who may change it", async () => {
+  const source = { mode: "poll", everyMinutes: 5, callSecret: { name: "orders-key", origin: "https://api.example.com", kept: false } };
+  await panel({ source });
+  expect(container.querySelector('input[type="password"]')).toBeTruthy();
+  expect(page()).toContain("https://api.example.com");
+  await panel({ source, canChange: false });
+  expect(container.querySelector('input[type="password"]')).toBeNull();
+});

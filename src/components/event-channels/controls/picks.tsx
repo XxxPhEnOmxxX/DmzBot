@@ -1,15 +1,16 @@
 import type { CatalogEntry } from "../../../../shared/event-channel";
-import { SETTINGS_INPUT, Switch } from "@/components/SettingsPrimitives";
+import { Switch } from "@/components/SettingsPrimitives";
 import { isRecord, sourceFields } from "@/lib/flow-options";
 import { t, tFromServer } from "@/lib/i18n";
 import type { ControlProps } from "./control";
+import { CHANNEL_INPUT } from "../field";
 
 const names = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one) => typeof one === "string") : []);
 
 /** A list to pick from. A value it does not have stays, and shows, until another is picked. */
 export function Pick({ value, options, optional, onChange, label, describedBy }: { value: string; options: readonly { value: string; label: string }[]; optional?: boolean; onChange: (value: string | undefined) => void; label?: string; describedBy?: string }) {
   return (
-    <select value={value} aria-label={label} aria-describedby={describedBy} onChange={(event) => onChange(event.target.value || undefined)} className={SETTINGS_INPUT}>
+    <select value={value} aria-label={label} aria-describedby={describedBy} onChange={(event) => onChange(event.target.value || undefined)} className={CHANNEL_INPUT}>
       {(optional || !value) && <option value="">{t(optional ? "eventChannels.edit.default" : "eventChannels.edit.choose")}</option>}
       {value && !options.some((one) => one.value === value) && <option value={value}>{value}</option>}
       {options.map((one) => <option key={one.value} value={one.value}>{one.label}</option>)}
