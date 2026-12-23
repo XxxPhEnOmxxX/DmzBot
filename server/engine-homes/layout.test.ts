@@ -18,6 +18,10 @@ linux("an audience's engine home", () => {
     expect(audienceHomeKey("room:r1")).toMatch(/^room-[0-9a-f]{16}$/);
     expect(audienceHome(dataDir, "team")).toBe("/data/.dmzbot/engine-homes/team");
     expect(new Set([bob, owner, audienceHome(dataDir, "room:r1"), audienceHome(dataDir, "team")]).size).toBe(4);
+    // A bot's subjects share a browser, never the engines' session files.
+    expect(audienceHomeKey("subject:t-1")).toMatch(/^entry-[0-9a-f]{16}$/);
+    expect(audienceHomeKey("subject:t-1")).not.toBe(audienceHomeKey("subject:t-2"));
+    expect(audienceHomeKey("subject:t-1")).not.toBe(audienceBrowserSuffix("subject:t-1").slice(2));
     expect(bob.startsWith(`${owner}/`) || owner.startsWith(`${bob}/`)).toBe(false);
   });
 
@@ -97,7 +101,7 @@ describe("the audience homes made so far", () => {
   const root = mkdtempSync(join(tmpdir(), "dmz-engine-homes-"));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
   it("are the team's, the group chats' and the people's, never the held folder or anything else there", () => {
-    for (const name of ["team", `member-${"a".repeat(16)}`, `room-${"b".repeat(16)}`, ".held", ".migrated-x", "member-xyz"]) mkdirSync(join(root, "engine-homes", name), { recursive: true });
-    expect(audienceHomes(root).map((dir) => dir.slice(join(root, "engine-homes").length + 1)).sort()).toEqual([`member-${"a".repeat(16)}`, `room-${"b".repeat(16)}`, "team"]);
+    for (const name of ["team", `member-${"a".repeat(16)}`, `room-${"b".repeat(16)}`, `entry-${"c".repeat(16)}`, ".held", ".migrated-x", "member-xyz"]) mkdirSync(join(root, "engine-homes", name), { recursive: true });
+    expect(audienceHomes(root).map((dir) => dir.slice(join(root, "engine-homes").length + 1)).sort()).toEqual([`entry-${"c".repeat(16)}`, `member-${"a".repeat(16)}`, `room-${"b".repeat(16)}`, "team"]);
   });
 });

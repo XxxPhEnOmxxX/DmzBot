@@ -2,7 +2,7 @@ import { processAlive } from "./browser-processes.ts";
 import type { ProviderAdapter, RuntimeEvent } from "./contracts.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { sampleProcessTree, type ProcessSample } from "./drivers/acp/quiet-status.ts";
-import { redactSecretsInText } from "../shared/redact.ts";
+import { redactTechnicalText } from "../shared/redact.ts";
 
 // A turn whose thread emits nothing for stallMs is wedged; waiting on a person or a computer is not a stall unless the
 // turn's engine is known to have no process left. Drivers report a tool only when it starts and when it ends, so a turn
@@ -37,7 +37,7 @@ function oldestCommand(turn: Partial<Pick<WatchedTurn, "runningTools">>): (Runni
  * looks stuck, with any secret in it scrubbed. null when no running tool runs a shell command. */
 export function stuckCommand(turn: Partial<Pick<WatchedTurn, "runningTools">>, stopAt: number): { command: string; minutes: number } | null {
   const oldest = oldestCommand(turn);
-  return oldest ? { command: redactSecretsInText(oldest.command), minutes: Math.max(1, Math.round((stopAt - oldest.startedAt) / 60_000)) } : null;
+  return oldest ? { command: redactTechnicalText(oldest.command), minutes: Math.max(1, Math.round((stopAt - oldest.startedAt) / 60_000)) } : null;
 }
 
 /** Why the watchdog stopped a turn: it went silent, or the process running its engine exited and the turn can never

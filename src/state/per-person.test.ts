@@ -79,8 +79,9 @@ describe("a bot's owner in server mode", () => {
     const team = await load();
     expect(ownerOf(mine, team)?.name).toBe("Bia");
     expect(departmentOwner([mine, { createdBy: BIA_KEY }], team)?.name).toBe("Bia");
-    expect(mayChangeOwner(mine, team)).toBe(true);
-    expect(mayChangeOwner({ createdBy: ADA_KEY }, team)).toBe(false);
+    expect(mayChangeOwner(mine, team), "its owner, who does not manage bots").toBe(false);
+    expect(mayChangeOwner(mine, { ...team, admin: true })).toBe(true);
+    expect(mayChangeOwner(dmzbot, { ...team, admin: true })).toBe(false);
     expect(mayRename({ yourAccess: "chat", ...dmzbot }, team)).toBe(true);
     expect(teamBotName(dmzbot, team)).toBe("DmzBot");
     expect(teamBotName({ name: "DmzBot", defaultBot: { person: ADA_KEY } }, team)).toBe("DmzBot · Ada");

@@ -4,12 +4,14 @@ import { DatabaseSync } from "node:sqlite";
 
 export const CHANNELS_DB_FILE = "event-channels.db";
 const SCHEMA_VERSION = 1;
+const SETTLE_EVERY = 4;
 
-/** `ref` and `subject` are keyed references (seal.ts), and every blob is sealed. */
+/** `ref`, `subject`, `basis`, `summary` and `compared` are keyed references (seal.ts), and every blob is sealed. */
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE channels (
   id TEXT PRIMARY KEY, author TEXT NOT NULL, state TEXT NOT NULL, paused_reason TEXT, connected INTEGER NOT NULL DEFAULT 0,
+  was_on INTEGER NOT NULL DEFAULT 0,
   revision INTEGER NOT NULL, secret BLOB, token BLOB, created_at INTEGER NOT NULL
 ) STRICT;
 CREATE TABLE revisions (
@@ -18,29 +20,54 @@ CREATE TABLE revisions (
 ) STRICT;
 CREATE TABLE subjects (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, status TEXT NOT NULL, sealed BLOB NOT NULL,
-  idle_ms INTEGER, last_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
+  idle_ms INTEGER, apart INTEGER NOT NULL, last_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
 ) STRICT;
 CREATE INDEX subjects_last ON subjects(status, last_at);
+CREATE TABLE conversations (
+  thread TEXT PRIMARY KEY, bot TEXT NOT NULL, channel TEXT NOT NULL, subject TEXT, author TEXT NOT NULL, ended INTEGER, settled INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE UNIQUE INDEX conversations_open ON conversations(channel, subject) WHERE ended IS NULL;
+CREATE INDEX conversations_ended ON conversations(ended) WHERE settled = 0;
 CREATE TABLE missed (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT NOT NULL, count INTEGER NOT NULL, first_at INTEGER NOT NULL,
-  PRIMARY KEY (channel, subject)
+  node TEXT NOT NULL, slot TEXT NOT NULL, PRIMARY KEY (channel, subject)
 ) STRICT;
 CREATE TABLE batches (
   id TEXT PRIMARY KEY, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT, node TEXT NOT NULL, slot TEXT NOT NULL,
-  status TEXT NOT NULL, due_at INTEGER NOT NULL, first_at INTEGER NOT NULL, omitted INTEGER NOT NULL DEFAULT 0, run TEXT
+  status TEXT NOT NULL, due_at INTEGER NOT NULL, first_at INTEGER NOT NULL, omitted INTEGER NOT NULL DEFAULT 0, run TEXT,
+  round INTEGER NOT NULL DEFAULT 0, missed INTEGER, missed_since INTEGER
 ) STRICT;
 CREATE INDEX batches_due ON batches(status, due_at);
 CREATE INDEX batches_subject ON batches(channel, subject);
+CREATE UNIQUE INDEX batches_run ON batches(run) WHERE run IS NOT NULL;
 CREATE TABLE batch_events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, batch TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE, chars INTEGER NOT NULL, sealed BLOB NOT NULL
+  id INTEGER PRIMARY KEY AUTOINCREMENT, batch TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE, bytes INTEGER NOT NULL, sealed BLOB NOT NULL
 ) STRICT;
 CREATE INDEX batch_events_batch ON batch_events(batch);
 CREATE TABLE receipts (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
 ) STRICT;
 CREATE INDEX receipts_at ON receipts(at);
-CREATE TABLE releases (channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, slot TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE TABLE releases (channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, slot TEXT NOT NULL, subject TEXT, at INTEGER NOT NULL) STRICT;
 CREATE INDEX releases_at ON releases(channel, at);
+CREATE TABLE samples (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, type TEXT NOT NULL, sample TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (channel, type)
+) STRICT;
+CREATE TABLE polls (
+  channel TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE, every_ms INTEGER NOT NULL, asked_at INTEGER, wait_ms INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0, denied INTEGER NOT NULL DEFAULT 0, basis TEXT, cursor BLOB, read_at INTEGER, summary TEXT, compared_at INTEGER
+) STRICT;
+CREATE TABLE polled (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, compared TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
+) STRICT;
+CREATE TABLE call_secrets (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, name TEXT NOT NULL, sealed BLOB NOT NULL, PRIMARY KEY (channel, name)
+) STRICT;
+CREATE TABLE requests (
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, revision INTEGER NOT NULL, kind TEXT NOT NULL,
+  asks TEXT NOT NULL, lines TEXT NOT NULL, person TEXT NOT NULL, bot TEXT NOT NULL, thread TEXT NOT NULL, at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX requests_channel ON requests(channel);
 CREATE TABLE trail (
   id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, at INTEGER NOT NULL, effect TEXT NOT NULL,
   why TEXT, node TEXT, slot TEXT, subject TEXT, bytes INTEGER NOT NULL, count INTEGER NOT NULL
@@ -69,6 +96,22 @@ export function openChannelsDb(dataDir: string) {
       throw error;
     }
   };
+  let unsettled = 0;
+  /** Does not wait for the disk. Only a power cut can undo it, and then with everything written after it: any later
+   * `transaction` waits for both. For what can be asked for again, such as a poll's answer. */
+  const unhurried = <T>(work: () => T): T => {
+    db.exec("PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 0");
+    unsettled++;
+    try { return transaction(work); } finally { db.exec("PRAGMA synchronous = FULL; PRAGMA wal_autocheckpoint = 1000"); }
+  };
+  /** Moves the journal of `unhurried` work into the file once there is enough of it, and says whether it did. It waits for
+   * the disk, so it is a step of its own: SQLite would do it inside some commit, all at once. */
+  const settle = (): boolean => {
+    if (unsettled < SETTLE_EVERY) return false;
+    unsettled = 0;
+    db.prepare("PRAGMA wal_checkpoint(PASSIVE)").get();
+    return true;
+  };
   try {
     db.exec("PRAGMA busy_timeout = 5000");
     if (versionOf(db) > SCHEMA_VERSION) throw new Error(`${CHANNELS_DB_FILE} was written by a newer version of DmzBot (schema ${versionOf(db)}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
@@ -79,7 +122,7 @@ export function openChannelsDb(dataDir: string) {
     db.close();
     throw error;
   }
-  return { db, transaction, erased: () => { db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get(); } };
+  return { db, transaction, unhurried, settle, erased: () => { db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get(); } };
 }
 
 export type ChannelsDb = ReturnType<typeof openChannelsDb>;

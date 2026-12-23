@@ -1,0 +1,120 @@
+// End to end on a disposable server and the real agents proxy: what a person turns off for a bot reaches its new
+// conversations and leaves an open one as it was, on the same engine process; what they deny holds from the next turn.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
+const PAGES = ["show_html", "publish_page", "unpublish_page", "share"];
+let session: Awaited<ReturnType<typeof launchVerificationServer>>;
+
+beforeAll(async () => {
+  session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
+  await api("/api/mcp/servers/import", { json: JSON.stringify({ mcpServers: { notes: { command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP] } } }) });
+  await api("/api/mcp/servers/notes", { enabled: true }, "PATCH");
+}, 120_000);
+afterAll(async () => { await session?.close(); });
+
+async function api(path: string, body?: unknown, method = "POST"): Promise<any> {
+  const response = await fixtureFetch(session.info.url + path, { method: body === undefined ? "GET" : method, ...(body === undefined ? {} : { body: JSON.stringify(body) }), headers: { "content-type": "application/json" } }, session.auth!);
+  const answer = await response.json() as any;
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(answer)}`);
+  return answer;
+}
+const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+
+async function newBot(name: string, patch: Record<string, unknown> = {}) {
+  const bot = (await cli("new-bot", "--name", name)).bot;
+  await api(`/api/bots/${bot.id}`, { computer: "off", ...patch }, "PATCH");
+  return bot;
+}
+
+/** One turn: the tools listed to it, its steps' answers, and the engine it ran on. */
+async function turn(botId: string, task: string, steps: unknown[] = [], send = () => cli("send", "--bot", botId, "--task", task, "--text", "Hello."), settled = ["--bot", botId, "--task", task]) {
+  const planPath = join(session.info.dataDir, "room-plan.json"), evidencePath = `${planPath}.evidence.jsonl`;
+  const rows = () => (existsSync(evidencePath) ? readFileSync(evidencePath, "utf8").trim().split("\n").filter(Boolean) : []).map((line) => JSON.parse(line)).filter((row: any) => row.botId === botId);
+  const before = rows().length;
+  writeFileSync(planPath, JSON.stringify({ [botId]: { steps, reply: "Done." } }));
+  await send();
+  expect((await cli("wait", ...settled, "--timeout", "30")).status).toBe("settled");
+  expect(rows().length).toBe(before + 1);
+  const evidence = rows().at(-1).evidence, launch = JSON.parse(readFileSync(session.fixtureDumpPath, "utf8"));
+  return {
+    tools: evidence[0].result.tools.map((tool: any) => tool.name) as string[],
+    answers: evidence.filter((entry: any) => entry.step).map((entry: any) => entry.response),
+    pid: launch.pid as number, stable: launch.systemPromptFile as string, scope: launch.mcpConfig.mcpServers.agents.env.DMZ_GATE_TOOL_SCOPE as string | undefined, servers: Object.keys(launch.mcpConfig.mcpServers),
+  };
+}
+const engine = ({ pid, stable, tools, servers }: Awaited<ReturnType<typeof turn>>) => ({ pid, stable, tools, servers });
+
+it("leaves an open conversation on its engine when capabilities are turned off, and starts a new one without them", async () => {
+  const bot = await newBot("Steady");
+  await turn(bot.id, bot.activeTaskId);
+  const second = await turn(bot.id, bot.activeTaskId);
+  expect(second.tools).toEqual(expect.arrayContaining(PAGES));
+  for (const toolsOff of [["pages"], ["pages", "data", "automations"], ["images"]]) {
+    await api(`/api/bots/${bot.id}`, { toolsOff }, "PATCH");
+    expect(engine(await turn(bot.id, bot.activeTaskId)), toolsOff.join()).toEqual(engine(second));
+  }
+  await api(`/api/bots/${bot.id}`, { toolsOff: ["pages"] }, "PATCH");
+  const { task } = await api(`/api/bots/${bot.id}/tasks`, { title: "Another" });
+  const fresh = await turn(bot.id, task.threadId);
+  for (const tool of PAGES) expect(fresh.tools).not.toContain(tool);
+  expect(fresh.stable).toContain("Turned off for you: Pages and apps.");
+}, 180_000);
+
+it("takes the current list when the person rewinds the conversation, which starts its session over", async () => {
+  const bot = await newBot("Rewound");
+  await turn(bot.id, bot.activeTaskId);
+  await api(`/api/bots/${bot.id}`, { toolsOff: ["pages"] }, "PATCH");
+  expect((await turn(bot.id, bot.activeTaskId)).tools).toEqual(expect.arrayContaining(PAGES));
+  const { messages } = await cli("messages", "--bot", bot.id, "--task", bot.activeTaskId);
+  const first = messages.find((message: any) => message.role === "user");
+  const again = await turn(bot.id, bot.activeTaskId, [], () => cli("edit", "--bot", bot.id, "--task", bot.activeTaskId, "--message", first.id, "--text", "Hello again."));
+  for (const tool of PAGES) expect(again.tools).not.toContain(tool);
+}, 180_000);
+
+it("starts a fork with its source's list", async () => {
+  const bot = await newBot("Forked");
+  await turn(bot.id, bot.activeTaskId);
+  await api(`/api/bots/${bot.id}`, { toolsOff: ["pages"] }, "PATCH");
+  const { task } = await api(`/api/bots/${bot.id}/tasks/${bot.activeTaskId}/forks`, { latest: true });
+  expect((await turn(bot.id, task.threadId)).tools).toEqual(expect.arrayContaining(PAGES));
+}, 180_000);
+
+it("holds a list for each bot in a room", async () => {
+  const one = await newBot("Pagemaker"), two = await newBot("Plain", { toolsOff: ["pages"] });
+  const { channel } = await cli("new-channel", "--name", "Studio", "--members", `${one.id},${two.id}`);
+  const say = (bot: any) => turn(bot.id, "", [], () => cli("send-channel", "--channel", channel.id, "--text", `@${bot.name} hello`), ["--channel", channel.id]);
+  expect((await say(one)).tools).toEqual(expect.arrayContaining(["show_html"]));
+  expect((await say(two)).tools).not.toContain("show_html");
+  await api(`/api/bots/${one.id}`, { toolsOff: ["pages"] }, "PATCH");
+  await api(`/api/bots/${two.id}`, { toolsOff: [] }, "PATCH");
+  expect((await say(one)).tools).toContain("show_html");
+  expect((await say(two)).tools).not.toContain("show_html");
+}, 180_000);
+
+it("refuses memory at once when it is turned off, and leaves the open conversation on its engine", async () => {
+  const bot = await newBot("Forgetful");
+  await turn(bot.id, bot.activeTaskId);
+  const second = await turn(bot.id, bot.activeTaskId);
+  expect(second.tools).toContain("memory_update");
+  await api(`/api/bots/${bot.id}`, { memoryEnabled: false }, "PATCH");
+  const third = await turn(bot.id, bot.activeTaskId, [{ server: "agents", tool: "memory_update", arguments: { action: "append", text: "Likes tea." }, expectError: true }]);
+  expect(engine(third)).toEqual(engine(second));
+  expect(JSON.stringify(third.answers)).toContain("Memory is disabled for this bot.");
+}, 180_000);
+
+it("takes away a server and denies a tool from the next turn of an open conversation", async () => {
+  const bot = await newBot("Revoked", { mcpServers: ["notes"] });
+  expect((await turn(bot.id, bot.activeTaskId)).servers).toContain("notes");
+  await api(`/api/bots/${bot.id}`, { mcpServers: [] }, "PATCH");
+  expect((await turn(bot.id, bot.activeTaskId)).servers).not.toContain("notes");
+  const toolScope = { deny: ["mcp:agents:trigger"] };
+  await api(`/api/bots/${bot.id}`, { toolScope }, "PATCH");
+  expect(JSON.parse((await turn(bot.id, bot.activeTaskId)).scope!)).toMatchObject(toolScope);
+}, 180_000);

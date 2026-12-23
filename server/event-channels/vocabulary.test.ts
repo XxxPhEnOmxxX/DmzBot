@@ -11,7 +11,7 @@ const files = readdirSync(here, { recursive: true, encoding: "utf8" })
 
 describe("the words of an event channel's code", () => {
   it("name no trade, guides included", () => {
-    const all = [...files, fileURLToPath(new URL("../../shared/event-channel.ts", import.meta.url))];
+    const all = [...files, ...["event-channel", "event-channel-edits"].map((name) => fileURLToPath(new URL(`../../shared/${name}.ts`, import.meta.url)))];
     const found = all.flatMap((file) => readFileSync(file, "utf8").split("\n").filter((line) => TRADE_WORDS.test(line)).map((line) => `${file}: ${line.trim()}`));
     expect(found).toEqual([]);
     expect(files.length).toBeGreaterThan(0);

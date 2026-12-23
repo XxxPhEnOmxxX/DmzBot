@@ -13,7 +13,14 @@ export class TurnResources {
   /** Only turns actually waiting: a lazy claim that failed once and moved on must not block the front. */
   private readonly waiters = new Map<string, TurnOwner[]>();
   private readonly waitStats = new Map<string, { ewmaMs: number; samples: number }>();
+  private readonly releaseListeners = new Set<(owner: TurnOwner) => void>();
   private readonly claimListeners = new Set<(resource: string, owner: TurnOwner) => void>();
+
+  /** Told each time a turn gives up all it holds, as every turn does when it ends, whether or not it still held anything. */
+  onRelease(listener: (owner: TurnOwner) => void): () => void {
+    this.releaseListeners.add(listener);
+    return () => { this.releaseListeners.delete(listener); };
+  }
 
   /** Told each time a claim makes a turn a resource's new holder; returns the way to stop listening. */
   onClaim(listener: (resource: string, owner: TurnOwner) => void): () => void {
@@ -114,6 +121,7 @@ export class TurnResources {
     for (const [key, current] of this.owners) {
       if (sameOwner(current, owner)) this.drop(key);
     }
+    for (const listener of this.releaseListeners) listener(owner);
   }
 
   releaseOne(resource: string, owner: TurnOwner): void {

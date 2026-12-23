@@ -30,7 +30,7 @@ Fica fora: o estado canônico de conversas, threads e turnos ([Servidor e conver
 - **Dados por pessoa:** a interface está sempre no modo servidor, em que os dados são separados por pessoa (2026-12-14-26, passos 4b e 7); `src/state/per-person.ts` já saiu e restam só as simulações de `usePerPerson` em alguns testes de tela. As superfícies de pessoa não perguntam a `config.team`, que fica para o que é do Cloud. Nelas:
   - a lista de conversas de um bot traz só as da pessoa, sem o seletor “Só eu” / “Equipe” e sem conversa compartilhada;
   - aparecem a faixa de pessoas com presença, as menções a pessoas nas salas, “Precisa de você” e o “Sobre você” de cada uma, com iniciais no lugar da foto;
-  - o dono do bot é mostrado e trocado pelo menu do bot, por quem é dono ou tem `bots.manage` (`src/components/TeamOwner.tsx`);
+  - o dono do bot é mostrado e trocado pelo menu do bot, só por quem tem `bots.manage` (`src/components/TeamOwner.tsx`);
   - “Quem pode ver”, nas configurações do bot, é a lista de níveis por pessoa, só para `bots.manage` (`src/components/bot-settings/PersonAccessSection.tsx`);
   - não aparece nenhum controle de compartilhar bot ou conversa, nem o pedido de acesso;
   - um bot sem conversa da pessoa abre vazio, e só convida a escrever quem pode conversar (`src/components/ChatEmptyState.tsx`).

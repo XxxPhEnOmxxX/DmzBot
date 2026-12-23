@@ -20,8 +20,14 @@ describe("the name an audience gives a bot's browser", () => {
     expect(audienceBrowserSuffix("room:x")).not.toBe(audienceBrowserSuffix("member:x"));
   });
 
+  it("is one for all of a bot's subjects, apart from every other conversation's", () => {
+    const subject = audienceBrowserSuffix("subject:t-1");
+    expect(subject).toMatch(/^--entry-[0-9a-f]{16}$/);
+    expect(audienceBrowserSuffix("subject:t-2")).toBe(subject);
+  });
+
   it("keeps agent-browser's socket path on a Cloud home under its 103 bytes, for a bot's or a shared profile's browser", () => {
-    const longest = ["room:0b8e2c4e-6c8f-4d0b-9e64-2f7a1c3d5e6f", `member:p_${"x".repeat(22)}`, `room:${"g".repeat(200)}`] as const;
+    const longest = ["room:0b8e2c4e-6c8f-4d0b-9e64-2f7a1c3d5e6f", `member:p_${"x".repeat(22)}`, `room:${"g".repeat(200)}`, "subject:t-1"] as const;
     for (const audience of longest) {
       for (const session of [browserSessionId(BOT + audienceBrowserSuffix(audience), ""), browserSessionId("", "p".repeat(40) + audienceBrowserSuffix(audience))]) {
         expect(session).toMatch(/^[A-Za-z0-9_.-]{1,96}$/);
@@ -38,13 +44,14 @@ describe("which audiences have had a browser", () => {
     const path = file();
     const kept = new AudienceBrowsers(path);
     expect(kept.variants()).toEqual([""]);
-    const ada = audienceBrowserSuffix("member:p_ada"), room = audienceBrowserSuffix("room:launch");
+    const ada = audienceBrowserSuffix("member:p_ada"), room = audienceBrowserSuffix("room:launch"), entry = audienceBrowserSuffix("subject:t-1");
     kept.note("");
     kept.note(ada);
     kept.note(ada);
     kept.note(room);
-    expect(kept.variants()).toEqual(["", ada, room]);
-    expect(new AudienceBrowsers(path).variants()).toEqual(["", ada, room]);
+    kept.note(entry);
+    expect(kept.variants()).toEqual(["", ada, room, entry]);
+    expect(new AudienceBrowsers(path).variants()).toEqual(["", ada, room, entry]);
   });
 
   it("drops what is not a suffix it writes, and refuses to write one", () => {

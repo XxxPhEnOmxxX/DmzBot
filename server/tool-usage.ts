@@ -5,8 +5,9 @@ import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
+import { BUILT_IN_SERVERS, capabilityOfCall, noteCapabilityUse, type UsageId } from "./capability-usage.ts";
+import { saysTurnedOff } from "./drivers/agents-tool-groups.ts";
 import { mcpServerOfTool } from "./mcp-failure.ts";
-import { OWN_APPS_SERVER } from "../shared/own-apps.ts";
 
 export interface ToolUse { count: number; /** Epoch milliseconds of the last call. */ last: number }
 export interface BotToolUsage {
@@ -25,7 +26,6 @@ const HALF_LIFE_MS = 7 * DAY_MS;
 /** Past this a server no longer counts as one the bot uses. */
 export const RECENT_MS = 30 * DAY_MS;
 const RANKED_CONVERSATIONS = 500;
-const BUILT_IN_SERVERS = ["agents", "browser", "computer", "composio", OWN_APPS_SERVER, "data", "email"];
 
 let file = join(DATA_DIR, "tool-usage.json");
 let usage: Map<string, BotToolUsage> | undefined;
@@ -79,9 +79,23 @@ function bump(record: Record<string, ToolUse>, key: string, at: number): void {
   record[key] = { count: (use?.count ?? 0) + 1, last: Math.max(at, use?.last ?? 0) };
 }
 
-/** One call `bot` made to `tool` on `server`. */
-export function noteToolUse(botId: string | undefined, server: string, tool: string, at = Date.now()): void {
+/** How a finished call went, as its engine reported it. */
+export interface CallOutcome { ok?: boolean; output?: string }
+
+/** What an engine or our own server answers for a tool the turn was never given: the call ran nowhere. */
+const NEVER_RAN = /\bNo such tool available: |\bUnknown tool: /;
+
+/** The same call in the bot's daily counts: a refused one apart, and one that never ran in neither. */
+function noteCapability(botId: string | undefined, id: UsageId | undefined, at: number, { ok, output = "" }: CallOutcome): void {
+  const refused = ok === false && !id?.startsWith("mcp:");
+  if (refused && NEVER_RAN.test(output)) return;
+  noteCapabilityUse(botId, id, at, refused && saysTurnedOff(output) ? "refused" : "calls");
+}
+
+/** One finished call `bot` made to `tool` on `server`; `id` is the capability it counts toward, null for none. */
+export function noteToolUse(botId: string | undefined, server: string, tool: string, at = Date.now(), outcome: CallOutcome = {}, id: UsageId | null | undefined = capabilityOfCall(server, tool)): void {
   if (!botId || !server || !tool || server.includes(":")) return;
+  noteCapability(botId, id ?? undefined, at, outcome);
   const bots = loaded();
   const entry = bots.get(botId) ?? { servers: {}, tools: {} };
   bots.delete(botId);
@@ -95,14 +109,15 @@ export function noteToolUse(botId: string | undefined, server: string, tool: str
   timer.unref?.();
 }
 
-/** A finished step named `step` as its engine spells it, counted when it names a tool of a built-in or one of `servers`. */
-export function noteToolStep(botId: string | undefined, step: string, servers: readonly string[], at = Date.now()): void {
+/** A finished step named `step` as its engine spells it, counted when it names a tool of a built-in or one of `servers`;
+ * one of Claude's own tools counts only toward its capability. */
+export function noteToolStep(botId: string | undefined, step: string, servers: readonly string[], at = Date.now(), outcome: CallOutcome = {}): void {
   const server = mcpServerOfTool(step, [...new Set([...BUILT_IN_SERVERS, ...servers])]);
-  if (!server) return;
+  if (!server) return noteCapability(botId, capabilityOfCall(undefined, step), at, outcome);
   const own = server.toLowerCase(), flat = own.replace(/[^a-z0-9_]+/g, "_"), name = step.toLowerCase();
   const prefix = [`mcp__${own}__`, `${own}__`, `${own}.`, `${flat}_`].find((start) => name.startsWith(start));
   const tool = prefix ? step.slice(prefix.length) : "";
-  if (tool) noteToolUse(botId, server, tool, at);
+  if (tool) noteToolUse(botId, server, tool, at, outcome);
 }
 
 /** What `bot` has called, newest first within the bounds kept; empty for a bot that has called nothing. */
