@@ -36,8 +36,8 @@ function world(name = "work-orders", edit?: Edit) {
   };
   const restart = () => { try { box.store.close(); } catch {} box.store = start(); };
   const bytes = () => readdirSync(dir).filter((file) => file.startsWith(CHANNELS_DB_FILE)).map((file) => readFileSync(join(dir, file)).toString("latin1")).join("");
-  /** Lets the wait pass and starts what may go. */
-  const run = (ms = 5_000) => { clock.now += ms; return box.store.due().ready.map((batch) => ({ ...batch, ...box.store.start(batch.id)! })); };
+  /** Lets the wait pass and starts what may go, each in a run named as its batch. */
+  const run = (ms = 5_000) => { clock.now += ms; return box.store.due().ready.map((batch) => { box.store.queued(batch.id, batch.id); return { ...batch, ...box.store.start(batch.id)! }; }); };
   return { dir, clock, box, secret, revision, send, restart, bytes, run };
 }
 
@@ -105,7 +105,7 @@ describe("one event", () => {
   it("wakes nobody the second time it comes, for seven days, but still silences", () => {
     const { send, clock, box, run } = world();
     send(order({}, "x1"));
-    for (const { id } of run()) box.store.done(id);
+    for (const { id } of run()) box.store.finished(id);
     expect(send(order({}, "x1")).results).toEqual([{ effect: "ignored", why: "repeated" }]);
     send(order({ assigneeId: "9" }, "x2"));
     expect(send(order({ assigneeId: "9" }, "x2")).results).toEqual([{ effect: "state", why: "repeated" }]);
@@ -184,9 +184,9 @@ describe("a batch", () => {
     const [first] = box.store.due().ready;
     box.store.queued(first!.id, "run1");
     send(note("na fila"));
-    expect(box.store.start(first!.id)!.events).toHaveLength(2);
+    expect(box.store.start("run1")!.events).toHaveLength(2);
     send(note("no turno"));
-    box.store.done(first!.id);
+    box.store.finished("run1");
     expect(run().map(({ events }) => events.length)).toEqual([1]);
   });
 
@@ -212,13 +212,17 @@ describe("a batch", () => {
     expect(batch!.events.at(-1)!.fields).toContainEqual({ name: "note", value: "n22" });
   });
 
-  it("keeps at most 48,000 characters, and always the last event", () => {
+  it("keeps at most 12,000 bytes, and always the last event", () => {
     const { send, run } = world();
-    for (let at = 0; at < 4; at++) send(note(String(at).repeat(20_000)));
+    for (let at = 0; at < 4; at++) send(note("ã".repeat(2_500)));
     const [batch] = run();
     expect([batch!.events.length, batch!.omitted]).toEqual([2, 2]);
-    send(note("x".repeat(90_000)));
-    expect(run()[0]!.events).toHaveLength(1);
+    send(note("antes"));
+    send(note("😀".repeat(30_000)));
+    const [long] = run(), field = long!.events[0]!.fields.find(({ name }) => name === "note") as { value: string };
+    expect([long!.events.length, long!.omitted]).toEqual([1, 1]);
+    expect(Buffer.byteLength(JSON.stringify(long!.events[0]))).toBeLessThanOrEqual(12_000);
+    expect(field.value).toMatch(/^(😀){1000,}… \(cut: \d+ characters left out\)$/u);
   });
 
   it("goes to the newest destination", () => {
@@ -235,6 +239,69 @@ describe("a batch", () => {
     box.store.queued(box.store.due().ready[0]!.id, "run1");
     expect(send(order({ region: "south" })).cancelled).toEqual(["run1"]);
     expect(run()).toMatchObject([{ slot: "south-team", events: [{}, {}] }]);
+  });
+
+  it("is not taken by the end of the run it left, and is another delivery for the next", () => {
+    const { send, clock, box, dir } = world();
+    send(order());
+    clock.now += 5_000;
+    const [first] = box.store.due().ready;
+    box.store.queued(first!.id, "run1");
+    send(order({ region: "south" }));
+    box.store.finished("run1");
+    expect(box.store.start("run1")).toBeNull();
+    clock.now += 5_000;
+    const [second] = box.store.due().ready;
+    expect([second!.id, second!.round === first!.round]).toEqual([first!.id, false]);
+    box.store.queued(second!.id, "run2");
+    box.store.finished("run1");
+    expect(box.store.start("run2")!.events).toHaveLength(2);
+    box.store.finished("run2");
+    box.store.finished("run1");
+    const raw = new DatabaseSync(join(dir, CHANNELS_DB_FILE), { readOnly: true });
+    expect(raw.prepare("SELECT (SELECT count(*) FROM batches) + (SELECT count(*) FROM batch_events) AS n").get()).toEqual({ n: 0 });
+    raw.close();
+  });
+
+  it("says the same again to a second start of its run, and nothing once the run ended", () => {
+    const { send, box, run, clock } = world(), since = clock.now;
+    box.store.setState(box.id, "paused");
+    send(order());
+    box.store.setState(box.id, "on");
+    send(note("de novo"));
+    const [batch] = run(), again = box.store.start(batch!.id);
+    expect(again).toMatchObject({ missed: { count: 1, since }, events: [{ type: "NoteAdded" }] });
+    box.store.finished(batch!.id);
+    expect(box.store.start(batch!.id)).toBeNull();
+  });
+
+  it("leaves none behind at a start: one whose run ended goes, one whose run was lost goes again", () => {
+    const one = world();
+    for (const id of [1, 2, 3, 4]) one.send(order({ id }));
+    one.clock.now += 5_000;
+    const ids = one.box.store.due().ready.map(({ id }) => id);
+    ids.forEach((id, at) => one.box.store.queued(id, `run${at + 1}`));
+    one.box.store.start("run4");
+    one.restart();
+    one.box.store.recover((run) => (run === "run1" ? "live" : run === "run2" ? "ended" : "gone"));
+    expect(one.box.store.due().ready).toMatchObject([{ id: ids[2], round: 1 }]);
+    expect(one.box.store.start("run1")!.events).toHaveLength(1);
+    expect([one.box.store.start("run2"), one.box.store.start("run4")]).toEqual([null, null]);
+    one.box.store.finished("run1");
+    one.box.store.recover(() => "gone");
+    expect(one.box.store.due().ready).toMatchObject([{ id: ids[2] }]);
+  });
+
+  it("goes at most fifty times a day for one subject, and the others go on", () => {
+    const { send, box, run, clock } = world("work-orders", (node) => { node("call").perMinute = 120; });
+    for (let at = 0; at < 50; at++) { send(note(`n${at}`)); expect(run()).toHaveLength(1); }
+    send(note("mais uma"));
+    clock.now += 5_000;
+    expect(box.store.due()).toMatchObject({ ready: [], held: [{ why: "per-subject" }] });
+    send(order({ id: 8 }));
+    expect(run()).toHaveLength(1);
+    clock.now += DAY;
+    expect(run()).toMatchObject([{ events: [{}] }]);
   });
 
   it("goes again after a restart when it was let go and nobody queued it", () => {
@@ -301,6 +368,44 @@ describe("what a pause kept from a subject", () => {
     box.store.setState(box.id, "paused");
     for (const id of ["1", "2"]) send({ form_id: id, sent_at: "2026-12-22", topic: "sales", phone: "", message: "Oi" });
     expect(box.store.missed(box.id)).toMatchObject([{ subject: null, count: 2 }]);
+  });
+});
+
+describe("a channel turned on again", () => {
+  const talked = (one: ReturnType<typeof world>, id: number, bot = "a") => {
+    one.send(order({ id }));
+    const [batch] = one.run();
+    one.box.store.conversations.opened({ thread: `t${id}`, bot, channel: one.box.id, subject: batch!.subject });
+    one.box.store.finished(batch!.id);
+    return batch!.subject;
+  };
+  const botOf = (slot: string) => (slot === "north-team" ? "a" : null);
+
+  it("wakes once each subject with an open conversation with the same bot, and counts the others", () => {
+    const one = world(), { box, send, run } = one, known = talked(one, 1);
+    talked(one, 2, "b");
+    talked(one, 3);
+    box.store.setState(box.id, "paused");
+    for (const id of [1, 1, 2, 4]) send(order({ id }));
+    send(order({ id: 3 }));
+    send(order({ id: 3, assigneeId: "9" }));
+    box.store.setState(box.id, "on");
+    expect(box.store.wakeMissed(box.id, botOf)).toEqual({ woken: 1, left: 3 });
+    expect(box.store.wakeMissed(box.id, botOf)).toEqual({ woken: 0, left: 3 });
+    expect(run(0)).toMatchObject([{ subject: known, slot: "north-team", events: [], missed: { count: 2 } }]);
+    expect(box.store.wakeMissed(box.id, botOf)).toEqual({ woken: 0, left: 3 });
+  });
+
+  it("wakes nobody through a destination the flow no longer has", () => {
+    const one = world(), { box, send, revision } = one;
+    talked(one, 1);
+    box.store.setState(box.id, "paused");
+    send(order({ id: 1 }));
+    const flow = structuredClone(revision().flow), call = flow.nodes.find((node) => node.id === "call")! as FlowNode & Record<string, any>;
+    call.to = [{ value: "north", slot: "other-team" }];
+    box.store.revise(box.id, 1, revision({ flow }));
+    box.store.setState(box.id, "on");
+    expect(box.store.wakeMissed(box.id, () => "a")).toEqual({ woken: 0, left: 1 });
   });
 });
 
@@ -464,7 +569,7 @@ describe("what the file holds", () => {
     const sealed = Buffer.from((raw.prepare("SELECT sealed FROM batch_events").get() as { sealed: Uint8Array }).sealed).toString("latin1");
     raw.close();
     expect(one.bytes()).toContain(sealed);
-    for (const { id } of one.run()) one.box.store.done(id);
+    for (const { id } of one.run()) one.box.store.finished(id);
     expect(one.bytes()).not.toContain(sealed);
   });
 
@@ -592,7 +697,7 @@ describe("a subject's conversation", () => {
     one.send(order());
     const [batch] = one.run();
     one.box.store.conversations.opened({ thread, bot: "a", channel: one.box.id, subject: batch!.subject });
-    one.box.store.done(batch!.id);
+    one.box.store.finished(batch!.id);
     return batch!.subject!;
   };
 
