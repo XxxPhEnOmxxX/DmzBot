@@ -162,7 +162,9 @@ case "$*" in
   *"get.docker.com -o "*) exit 22 ;;
   *) for last; do :; done
     host=$(printf '%s' "$last" | sed -e 's#^[a-z]*://##' -e 's#/.*##')
-    if blocked "$host"; then exit 7; fi ;;
+    if blocked "$host"; then exit 7; fi
+    # FAKE_WAVERING: no answer the first time an address is asked, and one from then on.
+    case " \${FAKE_WAVERING:-} " in *" $host "*) [ -e "$FAKE_LOG.$host" ] || { : > "$FAKE_LOG.$host"; exit 28; } ;; esac ;;
 esac`,
   docker: `echo "docker $*" >> "$FAKE_LOG"
 case "$*" in
@@ -349,6 +351,24 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(result.fixes).toEqual([
       "This server can't reach ghcr.io registry-1.docker.io over HTTPS (port 443). Allow outbound HTTPS to them in your firewall, then run this again.",
     ]);
+  });
+
+  it("asks an address that gave no answer once more, and passes when it answers then", () => {
+    const result = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_WAVERING: "ghcr.io auth.docker.io" } });
+    expect(result.fixes).toEqual([]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("outbound: the image registries and Let's Encrypt are reachable");
+    expect(result.calls.filter((call) => call.startsWith("sleep "))).toEqual(["sleep 2"]);
+    expect(run(["--check", "--domain", "bots.example.com"]).calls.filter((call) => call.startsWith("sleep "))).toEqual([]);
+  });
+
+  it("asks only the addresses that gave no answer again, and names those still without one", () => {
+    const result = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_BLOCKED: "production.cloudflare.docker.com registry-1.docker.io", FAKE_WAVERING: "auth.docker.io" } });
+    expect(result.fixes).toEqual([
+      "This server can't reach registry-1.docker.io production.cloudflare.docker.com over HTTPS (port 443). Allow outbound HTTPS to them in your firewall, then run this again.",
+    ]);
+    const asked = (url: string) => result.calls.filter((call) => call.startsWith("curl -sS -o /dev/null --max-time") && call.endsWith(` ${url}`)).length;
+    expect(["https://registry-1.docker.io/v2/", "https://production.cloudflare.docker.com/", "https://auth.docker.io/", "https://github.com/"].map(asked)).toEqual([2, 2, 2, 1]);
   });
 
   it("tells this install's own Caddy from another one by its process, since the edge shares the host's network", () => {
