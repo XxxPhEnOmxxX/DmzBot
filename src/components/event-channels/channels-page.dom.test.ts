@@ -230,3 +230,13 @@ it("a flow imported as a new channel opens in its panel, and only who may create
   await show();
   expect(container.querySelector("[data-event-channels]")!.textContent).not.toContain("Take in a file");
 });
+
+it("offers the file only to who the server gives it to", async () => {
+  const exports = () => [...container.querySelectorAll("[data-event-channel-panel] button")].filter(({ textContent }) => textContent === "Export").length;
+  await show();
+  await click("Orders");
+  expect(exports()).toBe(1);
+  allowed.create = false;
+  await show();
+  expect([panels(), exports()]).toEqual([["ch_1"], 0]);
+});

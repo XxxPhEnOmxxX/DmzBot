@@ -129,7 +129,7 @@ describe("testing an event", () => {
 });
 
 describe("the notice of a draft that is not kept", () => {
-  const notice = (kept: boolean, changes: number) => act(async () => root.render(createElement(DraftNotice, { draft: { kept, changes } })));
+  const notice = (kept: boolean, changes: number, secret = false) => act(async () => root.render(createElement(DraftNotice, { draft: { kept, changes, problems: secret ? [{ code: "secret", node: "in", message: "" }] : [] } })));
   it("says what leaving would lose, and nothing otherwise", async () => {
     await notice(false, 3);
     expect(container.textContent).toMatch(/if you leave.*3 changes/i);
@@ -139,6 +139,14 @@ describe("the notice of a draft that is not kept", () => {
     expect(container.textContent).toBe("");
     await notice(false, 0);
     expect(container.textContent).toBe("");
+  });
+  it("says why: a password in the draft, or the browser", async () => {
+    await notice(false, 1);
+    expect(container.textContent).toMatch(/^This browser can't keep your draft/);
+    await notice(false, 1, true);
+    expect(container.textContent).toMatch(/^The draft has a password or key.*the change you made/);
+    await notice(false, 3, true);
+    expect(container.textContent).toMatch(/^The draft has a password or key.*3 changes/);
   });
 });
 

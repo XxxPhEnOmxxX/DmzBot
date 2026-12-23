@@ -53,7 +53,7 @@ function Preview() {
           <ChannelsSection channels={channels} status={scenario === "failed" ? "failed" : "ready"} openId={open} botName={botName} onRetry={() => {}} onOpen={setOpen} onSwitch={({ id }) => setOpen(id)} />
         </div></div>
         {channel && <div className="absolute inset-y-0 end-0 z-30 flex shadow-2xl lg:static lg:shadow-none">
-          <ChannelPanel key={channel.id} channel={channel} advanced={params.get("advanced") === "1"} botName={botName} onChanged={() => {}} onFlow={() => {}} onClose={() => setOpen(null)} onOpenRequest={() => {}} />
+          <ChannelPanel key={channel.id} channel={channel} advanced={params.get("advanced") === "1"} mayExport botName={botName} onChanged={() => {}} onFlow={() => {}} onClose={() => setOpen(null)} onOpenRequest={() => {}} />
         </div>}
       </div>
     </ToolPage>

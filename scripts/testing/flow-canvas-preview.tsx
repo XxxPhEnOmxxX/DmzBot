@@ -40,10 +40,10 @@ function Board({ catalog, saved, onReload }: { catalog: ChannelCatalog; saved: C
       </main>
       {params.has("test") && <aside data-preview-test="" className="w-[min(360px,100vw)] shrink-0 overflow-y-auto border-s border-hairline bg-panel p-4"><FlowTest catalog={catalog} draft={draft} onTested={setTried} onOpen={setSelected} /></aside>}
       {params.has("panel") && saved && <div data-preview-panel="" className="h-full shrink-0">
-        <ChannelPanel channel={saved.channel} advanced={params.has("advanced")} botName={(id) => id} onChanged={onReload} onClose={() => {}} onFlow={() => {}} />
+        <ChannelPanel channel={saved.channel} advanced={params.has("advanced")} mayExport botName={(id) => id} onChanged={onReload} onClose={() => {}} onFlow={() => {}} />
       </div>}
       {params.has("file") && <aside data-preview-file="" className="w-[320px] shrink-0 space-y-4 border-s border-hairline bg-panel p-4">
-        {saved && <ChannelExport channel={saved.channel} />}
+        {saved && <ChannelExport channel={saved.channel} onChanged={onReload} />}
         {saved && <ChannelImport channel={saved.channel} botName={(id) => id} onImported={({ id }) => setOutcome(`updated ${id}`)} />}
         <ChannelImport botName={(id) => id} onImported={({ id }) => setOutcome(`made ${id}`)} />
       </aside>}

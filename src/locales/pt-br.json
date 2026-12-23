@@ -485,6 +485,8 @@
   "eventChannels.board.problem.destinations": "Os destinos não estão certos.",
   "eventChannels.draft.notKept.one": "Este navegador não consegue guardar o rascunho. Se você sair sem salvar, perde a mudança que fez.",
   "eventChannels.draft.notKept.other": "Este navegador não consegue guardar o rascunho. Se você sair sem salvar, perde as {count} mudanças que fez.",
+  "eventChannels.draft.secret.one": "O rascunho tem uma senha ou chave, por isso este navegador não o guarda. Se você sair sem salvar, perde a mudança que fez.",
+  "eventChannels.draft.secret.other": "O rascunho tem uma senha ou chave, por isso este navegador não o guarda. Se você sair sem salvar, perde as {count} mudanças que fez.",
   "eventChannels.test.title": "Testar um evento",
   "eventChannels.test.about": "Cole o que o sistema envia. Testar não acorda nenhum bot e não grava nada.",
   "eventChannels.test.body": "Evento",

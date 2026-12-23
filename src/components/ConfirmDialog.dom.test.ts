@@ -31,3 +31,13 @@ it("stays, like its Cancel button, while what was confirmed is under way", async
   await escape();
   expect(onCancel).toHaveBeenCalledOnce();
 });
+
+it("shows its Cancel button as off while it is, and only then", async () => {
+  const cancel = () => [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Cancel")!;
+  await show(true);
+  expect(cancel().disabled).toBe(true);
+  expect(cancel().className).toContain("disabled:opacity-50");
+  expect(cancel().className, "no fill under the pointer while it is off").not.toMatch(/(^| )hover:/);
+  await show();
+  expect(cancel().disabled).toBe(false);
+});

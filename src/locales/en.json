@@ -427,6 +427,8 @@
   "eventChannels.board.problem.destinations": "The destinations are not right.",
   "eventChannels.draft.notKept.one": "This browser can't keep your draft. If you leave without saving, you lose the change you made.",
   "eventChannels.draft.notKept.other": "This browser can't keep your draft. If you leave without saving, you lose the {count} changes you made.",
+  "eventChannels.draft.secret.one": "The draft has a password or key, so this browser doesn't keep it. If you leave without saving, you lose the change you made.",
+  "eventChannels.draft.secret.other": "The draft has a password or key, so this browser doesn't keep it. If you leave without saving, you lose the {count} changes you made.",
   "eventChannels.test.title": "Test an event",
   "eventChannels.test.about": "Paste what the system sends. Testing wakes no bot and saves nothing.",
   "eventChannels.test.body": "Event",

@@ -231,7 +231,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
         )}
         {openChannel && (
           <div className="absolute inset-y-0 end-0 z-30 flex shadow-2xl lg:static lg:shadow-none">
-            <ChannelPanel key={openChannel.id} channel={openChannel} advanced={advanced} botName={channelBotName} asked={asked?.id === openChannel.id ? asked.to : null} onAsked={() => setAsked(null)}
+            <ChannelPanel key={openChannel.id} channel={openChannel} advanced={advanced} mayExport={mayCreate} botName={channelBotName} asked={asked?.id === openChannel.id ? asked.to : null} onAsked={() => setAsked(null)}
               onChanged={() => void entry.reload()} onClose={() => setOpenId(null)} onFlow={() => setFlow({ channel: openChannel.id })} onOpenRequest={({ bot, thread }) => dispatch({ type: "switchTask", botId: bot, threadId: thread })} />
           </div>
         )}

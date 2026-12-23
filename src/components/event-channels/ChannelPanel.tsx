@@ -18,6 +18,8 @@ import { useChannelChange } from "./use-channel-change";
 export interface ChannelPanelProps {
   channel: ChannelView;
   advanced: boolean;
+  /** Whether the server gives this person the flow as a file. */
+  mayExport: boolean;
   botName: (id: string) => string;
   /** What the list's switch asked for and the server had a question about: asked again here, once. */
   asked?: ChannelTarget | null;
@@ -30,7 +32,7 @@ export interface ChannelPanelProps {
 }
 
 /** One entry channel: its state, its address, what is worth knowing and what can be done to it. */
-export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onChanged, onClose, onFlow, onOpenRequest }: ChannelPanelProps) {
+export function ChannelPanel({ channel, advanced, mayExport, botName, asked, onAsked, onChanged, onClose, onFlow, onOpenRequest }: ChannelPanelProps) {
   useMinuteTick();
   const { busy, error, lacks, confirming, pressed, run, confirm, cancel } = useChannelChange(channel.id, onChanged);
   const { state, revision, source, canChange, day } = channel, status = channelStatus(channel), notes = channelNotes(channel), lastEvent = lastEventLine(channel);
@@ -75,10 +77,10 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
 
         <button type="button" onClick={onFlow} className="ui-button ui-button-md">{canChange ? <Pencil size={14} aria-hidden="true" /> : <Workflow size={14} aria-hidden="true" />}{t(canChange ? "eventChannels.edit.open" : "eventChannels.edit.look")}</button>
 
-        <div className="flex flex-wrap items-start gap-2">
-          <ChannelExport channel={channel} />
+        {(mayExport || canChange) && <div className="flex flex-wrap items-start gap-2">
+          {mayExport && <ChannelExport channel={channel} onChanged={onChanged} />}
           {canChange && <ChannelImport channel={channel} botName={botName} onImported={onChanged} />}
-        </div>
+        </div>}
 
         {source.everyMinutes !== undefined && <p className="text-[13px] text-ink">{t("eventChannels.asks", { minutes: source.everyMinutes })}</p>}
         <CallSecret channel={channel} onChanged={onChanged} />

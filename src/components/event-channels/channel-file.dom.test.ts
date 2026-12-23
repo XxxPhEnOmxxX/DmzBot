@@ -21,7 +21,7 @@ const flow = { format: 1, id: "orders", version: "1.0.0", name: "Ordens de Servi
 const TEXT = `${JSON.stringify(flow)}  \n`;
 const refusal = (status: number, body: object) => Object.assign(new Error("refused"), { status, body });
 let container: HTMLDivElement, root: Root, values: ChannelFileValues[];
-const onImported = vi.fn<(channel: ChannelView) => void>(), botName = (id: string) => ({ b1: "Pepper" })[id] ?? "A bot you don't see";
+const onImported = vi.fn<(channel: ChannelView) => void>(), onChanged = vi.fn(), botName = (id: string) => ({ b1: "Pepper" })[id] ?? "A bot you don't see";
 const button = (name: RegExp) => [...document.querySelectorAll("button")].find((one) => name.test(one.textContent!))!;
 const click = (name: RegExp) => act(async () => button(name).click());
 const dialog = () => document.querySelector<HTMLElement>("[role=alertdialog]"), alert = () => container.querySelector("[role=alert]")?.textContent ?? "";
@@ -39,14 +39,14 @@ beforeEach(() => {
   values = [];
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
-  server.saved.mockReset(); onImported.mockReset();
+  server.saved.mockReset(); onImported.mockReset(); onChanged.mockReset();
   server.file.mockReset().mockImplementation(async () => new Response(TEXT, { headers: { "content-disposition": 'attachment; filename="ordens-de-servico.json"', "x-channel-revision": "3" } }));
   server.api.mockReset().mockImplementation(async (path) => (path.endsWith("/catalog") ? channelCatalog() : { channel: view, flow, slots: {}, log: true, fileValues: values }));
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
 
 describe("exporting a channel", () => {
-  const show = () => act(async () => root.render(createElement(ChannelExport, { channel: view })));
+  const show = () => act(async () => root.render(createElement(ChannelExport, { channel: view, onChanged })));
   it("downloads the server's file at once when its rules carry no value", async () => {
     await show();
     await click(/^Export/);
@@ -84,11 +84,13 @@ describe("exporting a channel", () => {
     await click(/^Export/);
     await click(/^Download/);
     expect(await server.saved.mock.lastCall![0].text()).toBe(TEXT);
+    expect(onChanged).not.toHaveBeenCalled();
     server.saved.mockReset(); values = [];
     server.file.mockImplementation(async () => new Response("older", { headers: { "x-channel-revision": "2" } }));
     await click(/^Export/);
     expect(server.saved).not.toHaveBeenCalled();
     expect(alert()).toContain("This channel changed");
+    expect(onChanged, "what the person is told to check is read again").toHaveBeenCalledOnce();
   });
   it("downloads nothing when the flow repeats a secret, and says so", async () => {
     server.file.mockImplementation(async () => Response.json({ problems: [{ code: "kept-secret", node: "rules", message: "" }] }, { status: 400 }));

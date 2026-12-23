@@ -13,7 +13,7 @@ import { fileWords, problemLine } from "./file-words";
 interface Ready { blob: Blob; name: string; lines: string[] }
 
 /** The saved flow of a channel as a file. It says first which rules carry values, which whoever gets the file reads. */
-export function ChannelExport({ channel }: { channel: Pick<ChannelView, "id"> }) {
+export function ChannelExport({ channel, onChanged }: { channel: Pick<ChannelView, "id">; onChanged: () => void }) {
   const [busy, setBusy] = useState(false), [ready, setReady] = useState<Ready | null>(null), [errors, setErrors] = useState<string[]>([]), button = useRef<HTMLButtonElement>(null);
   const path = `/api/event-channels/${channel.id}`;
 
@@ -26,7 +26,7 @@ export function ChannelExport({ channel }: { channel: Pick<ChannelView, "id"> })
       const apart = ({ response, channel: { revision } }: Awaited<ReturnType<typeof both>>) => response.ok && response.headers.get("x-channel-revision") !== String(revision);
       let got = await both();
       if (apart(got)) got = await both();
-      if (apart(got)) { setErrors([t("eventChannels.changed")]); return; }
+      if (apart(got)) { setErrors([t("eventChannels.changed")]); onChanged(); return; }
       const { response, flow, fileValues } = got, words = await fileWords(flow);
       if (!response.ok) {
         const { problems } = await response.json().catch(() => ({})) as { problems?: FlowProblem[] };

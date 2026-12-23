@@ -145,7 +145,7 @@ export function ConfirmDialogCard({
           type="button"
           onClick={onCancel}
           disabled={pending}
-          className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
+          className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary enabled:hover:bg-raised enabled:hover:text-ink disabled:opacity-50"
         >
           {cancelLabel}
         </button>
