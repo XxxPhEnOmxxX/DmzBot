@@ -165,10 +165,14 @@ describe.skipIf(!posix)("deploy/backup.sh", () => {
   it("keeps 7 daily and 4 weekly backups, the weekly one being the last of its week", () => {
     const machine = vm();
     const days = Array.from({ length: 30 }, (_, at) => new Date(Date.UTC(2026, 10, 1 + at)).toISOString().slice(0, 10));
-    for (const day of days) expect(machine.backup({ DMZ_BACKUP_DAY: day }).code).toBe(0);
+    // The folder as the first 27 days leave it: pruning reads only the names. The last three days are real backups: one more
+    // in its week, the last of its week, and the first of the next.
+    for (const day of days.slice(20, 27)) put(join(machine.backups, "daily", `dmzbot-${day}.tar.age`), day);
+    for (const week of ["W45", "W46", "W47", "W48"]) put(join(machine.backups, "weekly", `dmzbot-2026-${week}.tar.age`), week);
+    for (const day of days.slice(27)) expect(machine.backup({ DMZ_BACKUP_DAY: day }).code).toBe(0);
 
     expect(daily(machine)).toEqual(days.slice(-7).map((day) => `dmzbot-${day}.tar.age`));
-    // 1 November 2026 is a Sunday, the end of ISO week 44; 30 November is the Monday that starts week 49.
+    // 29 November 2026 is a Sunday, the end of ISO week 48; 30 November is the Monday that starts week 49.
     expect(weekly(machine)).toEqual(["dmzbot-2026-W46.tar.age", "dmzbot-2026-W47.tar.age", "dmzbot-2026-W48.tar.age", "dmzbot-2026-W49.tar.age"]);
     const inode = (folder: string, name: string) => statSync(join(machine.backups, folder, `dmzbot-${name}.tar.age`)).ino;
     expect(inode("weekly", "2026-W49")).toBe(inode("daily", "2026-11-30"));

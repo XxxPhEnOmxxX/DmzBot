@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -62,6 +62,24 @@ describe("engine homes at run time", () => {
     expect(homes.within("t-owner", () => homes.forSpawn({ HOME: home }))!.home).toBe(audienceHome(dataDir, "member:p_olive"));
     expect(homes.within("t-bob", () => homes.scope())).not.toBe(homes.within("t-owner", () => homes.scope()));
     expect(existsSync(join(dataDir, "engine-homes", ".migrated"))).toBe(true);
+  });
+
+  it("give the team back the sign-in an engine just renewed in a home that is about to go, and never an older or broken one", () => {
+    const homes = new EngineHomes(), team = join(home, ".codex", "auth.json"), env = { HOME: home };
+    homes.keepSignIns("member:p_bob", [env]);
+    homes.start(setup());
+    homes.within("t-bob", () => homes.forSpawn(env));
+    const copy = join(audienceHome(dataDir, "member:p_bob"), ".codex", "auth.json"), at = (path: string, seconds: number) => utimesSync(path, seconds, seconds);
+    const now = Date.now() / 1000, key = () => JSON.parse(readFileSync(team, "utf8")).OPENAI_API_KEY;
+    for (const [text, seconds, kept] of [['{"OPENAI_API_KEY":"old"}', now - 90, "team-key"], ['{"OPENAI', now, "team-key"], ['{"OPENAI_API_KEY":"renewed"}', now, "renewed"]] as const) {
+      at(team, now - 60);
+      writeFileSync(copy, text);
+      at(copy, seconds);
+      homes.keepSignIns("member:p_bob", [env]);
+      expect(key()).toBe(kept);
+    }
+    homes.keepSignIns("member:p_gone", [env]);
+    expect(existsSync(audienceHome(dataDir, "member:p_gone"))).toBe(false);
   });
 
   it("tell a driver the environment its engine sees in this conversation, without making the home or moving a sign-in", () => {

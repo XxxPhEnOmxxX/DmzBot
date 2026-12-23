@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SignInRequestCardData } from "../../shared/wire";
 const identity = vi.hoisted(() => ({ state: { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: [] } } as unknown }));
@@ -11,6 +11,9 @@ import { initialState, StoreContext, type AppState, type Bot, type Message } fro
 import { HandoffSuggestion } from "./HandoffSuggestion";
 import { SignInRequestCard } from "./SignInRequestCard";
 import { ViewerPill } from "./ViewerPill";
+
+// The card loads it on its first render, which can take longer than a test.
+beforeAll(async () => { await import("../../shared/app-sites"); });
 
 let container: HTMLDivElement, root: Root;
 let calls: Array<{ url: string; body: unknown }>;
@@ -103,6 +106,10 @@ describe("a step the bot handed to the person", () => {
 
   it("offers the app a sign-in site belongs to, and not for other kinds", async () => {
     await show([row("m1", handoff({ need: "sign_in", site: "github.com", url: "https://github.com/" }))], 0, { browserEngine: { cookieImport: true } });
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+      expect(container.querySelector("[data-handoff-suggestion]")).not.toBeNull();
+    });
     expect(container.querySelector("[data-handoff-suggestion]")?.textContent).toContain("Connect GitHub so Scout can work with it directly");
     expect(container.querySelector("[data-handoff-import]")).toBeNull();
     expect(button("Take over")).toBeDefined();

@@ -1,5 +1,5 @@
 // Deleting a conversation or a bot removes what it kept on disk outside its transcript: the files uploaded to the
-// conversation, its box uploads folder, its own notes, the session files the engines wrote for it, and for a bot its checkpoints and
+// conversation, its box uploads folder, its own notes, a channel subject's memory layer, tables and engine home, the session files the engines wrote for it, and for a bot its checkpoints and
 // the memory layers kept beside its own folder. A conversation's own folder (task-workspaces/<bot>/<thread>) holds
 // files the bot made for the person, and stays when the conversation or the bot is deleted: only its package
 // installs, and the conversation's full tool results, go (conversation-folder-cleanup.ts).
@@ -12,7 +12,8 @@ import { lstatSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import type { AttachmentReferences } from "../attachment-references.ts";
-import { baseBotId, isLayerId } from "../audience.ts";
+import { type Audience, baseBotId, isLayerId, layerAudience, subjectAudience } from "../audience.ts";
+import { audienceHome } from "../engine-homes/layout.ts";
 import { forgetBotMemoryJournal, journalFile } from "../memory-journal.ts";
 import { deleteBotMemoryFiles } from "../message-db.ts";
 
@@ -61,6 +62,10 @@ export interface DeleteLeftoversDeps {
   deleteAttachments(names: readonly string[]): void;
   engineFolders(): EngineSessionFolders;
   layers: MemoryLayerRecords;
+  /** Closes a memory layer's tables, before its folder goes. */
+  closeData?(layer: string): Promise<void>;
+  /** Gives the server back the sign-ins an engine renewed in an audience's home, before the home goes; it stays when this throws. */
+  keepSignIns?(audience: Audience): void;
   /** Resolves once no git is running on the bot's checkpoints: Windows cannot remove a folder a process still has open. */
   checkpointsQuiet?(botId: string): Promise<void>;
   /** Closes a conversation's idle engines, which would go on working in its folder; called before the delete is tried. */
@@ -338,6 +343,21 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     for (const bot of entries(root)) removeUnder(dataDir, join(root, bot, "memory", "threads", `${threadId}.md`));
   }
 
+  /** What only a channel's subject has: its memory layer, with its notes and tables, and its engine home. No other
+   * conversation has a layer or a home by its own id. */
+  async function removeSubject(threadId: string): Promise<void> {
+    const subject = subjectAudience(threadId), home = audienceHome(dataDir, subject);
+    attempt(`the engine home of ${threadId}`, () => {
+      if (!exists(home)) return;
+      deps.keepSignIns?.(subject);
+      removeUnder(dataDir, home);
+    });
+    for (const layer of entries(join(dataDir, "workspaces")).filter((name) => isLayerId(name) && layerAudience(name) === subject)) {
+      try { await deps.closeData?.(layer); } catch (error) { warn(`delete leftovers: the tables of ${layer} did not close: ${error instanceof Error ? error.message : String(error)}`); }
+      attempt(`the memory layer ${layer}`, () => removeMemoryLayer(dataDir, layer, deps.layers));
+    }
+  }
+
   function removeBot(botId: string): void {
     if (!ID.test(botId) || isLayerId(botId)) return;
     const removeCheckpoints = () => attempt(`checkpoints of ${botId}`, () => void removeUnder(dataDir, join(dataDir, "checkpoints", botId)));
@@ -351,7 +371,7 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     }
   }
 
-  /** The uploads go after the rest, off this call: the promise resolves once they have. */
+  /** The uploads and a subject's own folders go after the rest, off this call: the promise resolves once they have. */
   function flush(): Promise<void> {
     scheduled = false;
     const threads = new Map(gone);
@@ -363,13 +383,14 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     attempt("engine sessions", () => removeSessions(new Set([...threads.values()].flatMap((found) => [...found.sessions]))));
     for (const threadId of threads.keys()) attempt(`box uploads of ${threadId}`, () => removeBoxUploads(threadId));
     for (const threadId of threads.keys()) attempt(`notes of ${threadId}`, () => removeThreadNotes(threadId));
+    const subjects = [...threads.keys()].map(removeSubject);
     for (const botId of bots) removeBot(botId);
     if (deps.folders) {
       const folders = deps.folders;
       attempt("conversation folders", () => folders.conversationsGone(threads.keys(), [...threads.values()].flatMap((found) => [...found.folders])));
       for (const botId of bots) if (!isLayerId(botId)) attempt(`conversation folders of ${botId}`, () => folders.botGone(botId));
     }
-    return uploads;
+    return Promise.all([uploads, ...subjects]).then(() => {});
   }
 
   function schedule(): void {
