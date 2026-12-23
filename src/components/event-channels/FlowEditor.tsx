@@ -11,7 +11,7 @@ import { lackText } from "@/lib/event-channels";
 import { nodeById } from "@/lib/flow-links";
 import { slotNames } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
-import { PANEL_BESIDE_BOARD, SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
+import { PANEL_BESIDE_BOARD, STEP_AND_PANEL_FIT, useMediaQuery } from "@/lib/use-media-query";
 import { useFlowDraft } from "@/state/flow-draft";
 import { api } from "@/state/store";
 import { ChannelConfirm } from "./ChannelConfirm";
@@ -62,7 +62,7 @@ type Notice = { tone: "done" | "wrong"; text: string; list?: string[] };
 function Editor({ person, channel, bots, teams: offered, catalog, saved, created, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
   const draft = useFlowDraft(person, channel, saved), { content, problems, changes, saving, refused } = draft, readOnly = saved !== null && !saved.channel.canChange, onEdit = readOnly ? undefined : draft.edit;
   const [step, setStep] = useState<string | null>(null), [options, setOptions] = useState(false), [asked, setAsked] = useState<ChannelConfirmation | null>(null), [last, setNotice] = useState<Notice | null>(null), notice = last?.tone === "done" && changes > 0 ? null : last;
-  const wide = useMediaQuery(SIDEBAR_INLINE, true), [view, setView] = useState<"board" | "list">("board"), board = wide && view === "board", beside = useMediaQuery(PANEL_BESIDE_BOARD, true);
+  const wide = useMediaQuery(STEP_AND_PANEL_FIT, true), [view, setView] = useState<"board" | "list">("board"), board = wide && view === "board", beside = useMediaQuery(PANEL_BESIDE_BOARD, true);
   const nameOf = (id: string) => bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
   // The channel's own are named too, where this person is offered none.
   const teams = useMemo(() => [...new Map([...(saved?.channel.slots ?? []).flatMap(({ team, name }) => (team && name ? [{ key: team, name }] : [])), ...offered].map((one) => [one.key, one])).values()], [saved, offered]);
