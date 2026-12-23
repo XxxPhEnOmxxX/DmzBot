@@ -110,6 +110,7 @@ beforeAll(async () => {
     if (path === "/api/bots") return json({ bots: Array.from({ length: 12 }, (_, i) => ({ ...announced(i), messages: [] })), groups: [] });
     if (path in answers) return json(answers[path]);
     if (/^\/api\/bots\/[^/]+\/memory\/file$/.test(path)) return json({ path: "MEMORY.md", text: "" });
+    if (/^\/api\/bots\/[^/]+\/capabilities$/.test(path)) return json({ capabilities: [{ id: "pages", on: true, tokens: 800, calls: 0, refused: 0 }], mcpCalls: {} });
     return /^\/api\/bots\/[^/]+\/overview$/.test(path) ? missing() : json({});
   });
   const container = document.createElement("div");
@@ -152,6 +153,7 @@ describe("another bot's turn", () => {
     it(`draws nothing in the selected bot's settings → ${section}${advanced ? "" : " (Simple)"}`, async () => {
       mode.advanced = advanced;
       await show("bot-settings", () => dispatch({ type: "toggleSettings", open: true, section }));
+      expect(document.querySelectorAll("button").length, "a screen that crashed draws nothing either").toBeGreaterThan(0);
       expect(await drawnByAnotherBotsTurn()).toEqual([]);
       flushSync(() => dispatch({ type: "toggleSettings", open: false }));
     });
