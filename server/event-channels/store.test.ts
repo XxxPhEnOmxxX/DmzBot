@@ -734,3 +734,46 @@ describe("a subject's conversation", () => {
     }
   });
 });
+
+describe("what a person's screen reads of a channel", () => {
+  it("is its log a page at a time, newest first, by the id of the last line read", () => {
+    const { box, send } = world();
+    for (let at = 0; at < 5; at++) send(order({ id: at }));
+    const first = box.store.trailPage(box.id, null, 2), second = box.store.trailPage(box.id, first.lines.at(-1)!.id, 2), last = box.store.trailPage(box.id, second.lines.at(-1)!.id, 2);
+    expect([first, second, last].map(({ lines, more }) => [lines.length, more])).toEqual([[2, true], [2, true], [1, false]]);
+    const ids = [first, second, last].flatMap(({ lines }) => lines.map(({ id }) => id));
+    expect(ids).toEqual([...ids].sort((left, right) => right - left));
+    expect(Object.keys(first.lines[0]!).sort()).toEqual(["at", "count", "effect", "id", "why"]);
+  });
+
+  it("is the last 24 hours in numbers, and nothing older", () => {
+    const { box, clock, send } = world();
+    send(order());
+    clock.now += 25 * 3_600_000;
+    send(order({ id: 8 }));
+    box.store.setState(box.id, "watching");
+    send(order({ id: 9 }));
+    send({ event: "Unknown", eventId: "u1" });
+    expect(box.store.day(box.id)).toMatchObject({ woke: 1, wouldWake: 1, held: 0, heldWhy: null });
+  });
+
+  it("is how many events its sample has, and since when", () => {
+    const { box, clock } = world(), { id } = box.store.create({ flow: load("work-orders"), slots: {}, log: true, by: "p_author" });
+    expect(box.store.sampled(id)).toBeNull();
+    const since = clock.now;
+    box.store.collect(id, { body: order(), header: () => undefined });
+    clock.now += 60_000;
+    box.store.collect(id, { body: order(), header: () => undefined });
+    expect(box.store.sampled(id)).toEqual({ since, events: 2 });
+    clock.now += 24 * 3_600_000;
+    expect(box.store.sampled(id)).toBeNull();
+  });
+});
+
+it("answers for a channel from then on whoever turned it on", () => {
+  const { box } = world();
+  box.store.setState(box.id, "paused");
+  expect(box.store.get(box.id)!.author).toBe("p_author");
+  box.store.setState(box.id, "on", undefined, "p_other");
+  expect(box.store.get(box.id)!.author).toBe("p_other");
+});
