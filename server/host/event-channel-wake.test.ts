@@ -1,0 +1,292 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { AutomationPause } from "../../shared/routines.ts";
+import { decide } from "../event-channels/engine.ts";
+import { CHANNELS_DB_FILE, openEventChannels } from "../event-channels/store.ts";
+import { RoutineManager } from "../routines.ts";
+import type { TaskRecord } from "../store.ts";
+import type { HeardMessage } from "./event-channel-prompt.ts";
+import { createEventChannelThreads } from "./event-channel-thread.ts";
+import { type ChannelNews, createEventChannelWake } from "./event-channel-wake.ts";
+
+const HOUR = 3_600_000, WORD = "palavra-sintetica-73";
+const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+const cleanups: Array<() => void> = [];
+beforeEach(() => { vi.useFakeTimers({ now: Date.UTC(2026, 11, 22, 12), toFake: ["Date", "setTimeout", "clearTimeout"] }); });
+afterEach(() => { for (const clean of cleanups.splice(0).reverse()) clean(); vi.useRealTimers(); });
+
+let tick = 0;
+const order = (more: object = {}) => ({ event: "OrderChanged", eventId: `w${++tick}`, sentAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-22T12:00:00Z", ...more } });
+const note = (text = WORD) => ({ event: "NoteAdded", eventId: `w${++tick}`, sentAt: "2026-12-22T12:00:00Z", note: { text, createdAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north" } } });
+
+/** The channel's file, its queue and its clock as the server has them; only the engine and the conversations are fake. */
+function world() {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-channel-wake-"));
+  const bots = ["a", "b"].map((id) => ({ id, name: id.toUpperCase(), tasks: [] as TaskRecord[] }));
+  const talk = new Map<string, HeardMessage[]>(), turns: { bot: string; thread: string; prompt: string }[] = [], news: ChannelNews[] = [];
+  const at = { refuses: undefined as AutomationPause | undefined, full: false, channel: "" };
+  const store = {
+    bot: (id: string) => bots.find((bot) => bot.id === id) ?? null,
+    tasks: (id: string) => store.bot(id)?.tasks ?? [],
+    taskByThread: (id: string, thread: string) => store.tasks(id).find((task) => task.threadId === thread),
+    setTaskClosedBy: (id: string, thread: string, closedBy: TaskRecord["closedBy"]) => Object.assign(store.taskByThread(id, thread)!, { closedBy }),
+    createTask(id: string, title: string, ...rest: unknown[]) {
+      const task = { threadId: `${id}-${bots.flatMap((bot) => bot.tasks).length + 1}`, title, creationKey: rest.at(-1) } as unknown as TaskRecord;
+      store.tasks(id).push(task);
+      return task;
+    },
+  };
+  const open = () => {
+    const channels = openEventChannels(dir), threads = createEventChannelThreads({ channels, store: store as never });
+    let live = true;
+    const routines: RoutineManager = new RoutineManager({
+      file: join(dir, "routines.json"), botState: () => "ready", createTask: () => null, joinConversation: (run) => wake.threadOf(run),
+      batchPrompt: (run) => wake.prompt(run), onRunChanged: (run) => { if (live) wake.runChanged(run); },
+      startTurn: async (bot, thread, prompt) => { turns.push({ bot, thread, prompt }); talk.set(thread, [...talk.get(thread) ?? [], { role: "user", kind: "text", text: prompt }]); },
+    });
+    const wake = createEventChannelWake({
+      channels, threads, check: () => { if (at.refuses) wake.source.pause(at.channel, at.refuses); return at.refuses; }, tell: (one) => { news.push(one); },
+      runs: {
+        enqueueWebhook: (input) => { if (at.full) throw Object.assign(new Error("full"), { status: 429 }); return routines.enqueueWebhook(input); },
+        cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id),
+      },
+      conversation: (thread) => ({ messages: talk.get(thread) ?? [], said: () => true }),
+    });
+    return { channels, threads, routines, wake, stop() { if (!live) return; live = false; wake.stop(); routines.close(); channels.close(); } };
+  };
+  const box = open();
+  cleanups.push(() => { box.stop(); rmSync(dir, { recursive: true, force: true }); });
+  at.channel = box.channels.create({ flow, slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" }).id;
+  box.channels.newSecret(at.channel, "secret");
+  box.channels.setState(at.channel, "on");
+  box.wake.start();
+  const send = (body: unknown) => box.wake.applied(box.channels.apply(at.channel, (known) => decide(box.channels.get(at.channel)!.flow, { body, header: () => undefined }, known)));
+  const pass = async (ms = 5_000) => { await vi.advanceTimersByTimeAsync(ms); await box.routines.tick(); };
+  const end = (thread: string, ok = true) => { box.routines.handleRuntimeEvent({ eventId: `e${++tick}`, provider: "fake", threadId: thread, createdAt: "", type: "turn.completed", ok, ...(ok ? {} : { stopReason: "refusal" }) }); };
+  const left = () => { const raw = new DatabaseSync(join(dir, CHANNELS_DB_FILE), { readOnly: true }); const { n } = raw.prepare("SELECT count(*) AS n FROM batches").get() as { n: number }; raw.close(); return n; };
+  const files = () => readdirSync(dir).map((file) => readFileSync(join(dir, file)).toString("latin1")).join("");
+  const restart = () => { box.stop(); Object.assign(box, open()); };
+  return { dir, box, at, bots, turns, talk, news, send, pass, end, left, files, restart };
+}
+
+describe("a notice of an entry channel", () => {
+  it("starts one turn by itself when the wait is over, in the subject's conversation", async () => {
+    const one = world();
+    one.send(order());
+    one.send(note());
+    await one.pass(3_000);
+    expect(one.turns).toEqual([]);
+    await one.pass();
+    expect(one.turns).toMatchObject([{ bot: "a", prompt: expect.stringContaining(WORD) }]);
+    expect(one.bots[0]!.tasks).toHaveLength(1);
+  });
+
+  it("waits for the subject's turn to end, and then goes to the same conversation without the instructions", async () => {
+    const one = world();
+    one.send(order());
+    await one.pass();
+    one.send(note());
+    await one.pass();
+    expect(one.turns).toHaveLength(1);
+    one.end(one.turns[0]!.thread);
+    await one.pass();
+    expect(one.turns[1]).toMatchObject({ thread: one.turns[0]!.thread });
+    const rules = "Leia a ordem e diga o próximo passo.";
+    expect(one.turns.map(({ prompt }) => prompt.includes(rules))).toEqual([true, false]);
+  });
+
+  it("leaves nothing of the event in a file once its turn ended, well or not", async () => {
+    const one = world();
+    for (const ok of [true, false]) {
+      one.send(note());
+      await one.pass();
+      expect([one.left(), one.files().includes(WORD)]).toEqual([1, false]);
+      one.end(one.turns.at(-1)!.thread, ok);
+      expect(one.left()).toBe(0);
+    }
+    one.box.routines.close();
+    expect(one.files()).not.toContain(WORD);
+  });
+
+  it("does not start once a person takes the subject over, though it was in the queue", async () => {
+    const one = world();
+    one.send(order());
+    await one.pass();
+    one.send(note());
+    await one.pass();
+    one.send(order({ assigneeId: "9" }));
+    one.end("a-1");
+    await one.pass();
+    expect([one.turns.length, one.left()]).toEqual([1, 0]);
+    expect(one.box.routines.listRuns().map(({ status }) => status).sort()).toEqual(["cancelled", "completed"]);
+  });
+
+  it("is said again whole when its first start fails, and only then leaves the file", async () => {
+    const one = world();
+    one.box.channels.setState(one.at.channel, "paused");
+    one.send(order());
+    one.box.channels.setState(one.at.channel, "on");
+    one.send(note());
+    await one.pass();
+    one.box.routines.handleRuntimeEvent({ eventId: "crash", provider: "fake", threadId: "a-1", createdAt: "", type: "turn.completed", ok: false });
+    expect(one.left()).toBe(1);
+    await one.pass(20_000);
+    expect(one.turns).toHaveLength(2);
+    expect(one.turns[1]!.prompt.startsWith(`${one.turns[0]!.prompt}\n\n`)).toBe(true);
+    one.end("a-1");
+    expect(one.left()).toBe(0);
+  });
+
+  it("goes to the new destination alone when that changes while it waits in the queue", async () => {
+    const one = world();
+    one.send(order());
+    await one.pass();
+    one.send(order());
+    await one.pass();
+    one.send(order({ region: "south" }));
+    one.end("a-1");
+    await one.pass();
+    expect(one.turns.map(({ bot }) => bot)).toEqual(["a", "b"]);
+    one.end("b-2");
+    expect(one.left()).toBe(0);
+  });
+});
+
+describe("a stop of the server", () => {
+  it("sends again what was let go and not queued, and starts it once", async () => {
+    const one = world();
+    one.at.full = true;
+    one.send(order());
+    await one.pass();
+    one.at.full = false;
+    one.restart();
+    one.box.wake.start();
+    await one.pass(0);
+    expect(one.turns).toHaveLength(1);
+  });
+
+  it("starts a run saved right before it, though its batch was not told of it", async () => {
+    const one = world();
+    one.send(order());
+    vi.setSystemTime(Date.now() + 5_000);
+    const [batch] = one.box.channels.due().ready;
+    one.box.routines.enqueueWebhook({ webhookId: one.at.channel, webhookName: "x", botId: "a", runOn: "computer", receivedAt: 0, deliveryId: `${batch!.id}.${batch!.round}`, batchRef: batch!.id, subjectRef: batch!.subject! });
+    one.restart();
+    await one.box.routines.tick();
+    expect(one.turns).toHaveLength(1);
+    one.box.wake.start();
+    await one.pass();
+    expect(one.turns).toHaveLength(1);
+    one.end("a-1");
+    expect([one.box.routines.listRuns().map(({ status }) => status), one.left()]).toEqual([["completed"], 0]);
+  });
+
+  it("leaves no batch whose run ended while the file was closed", async () => {
+    const one = world();
+    one.send(order());
+    await one.pass();
+    one.box.wake.runChanged = () => {};
+    one.end("a-1");
+    expect(one.left()).toBe(1);
+    one.restart();
+    one.box.wake.start();
+    expect(one.left()).toBe(0);
+  });
+});
+
+describe("a queue that takes no more", () => {
+  it("is asked again, and the notice is not lost", async () => {
+    const one = world(), log = vi.spyOn(console, "error").mockImplementation(() => {});
+    one.at.full = true;
+    one.send(note());
+    await one.pass();
+    expect(one.turns).toEqual([]);
+    one.at.full = false;
+    await one.pass(60_000);
+    expect(one.turns).toHaveLength(1);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(WORD);
+    log.mockRestore();
+  });
+
+  it("sends it to the new destination alone, when that changed meanwhile", async () => {
+    const one = world(), log = vi.spyOn(console, "error").mockImplementation(() => {});
+    one.at.full = true;
+    one.send(order());
+    await one.pass();
+    one.send(order({ region: "south" }));
+    one.at.full = false;
+    await one.pass(120_000);
+    log.mockRestore();
+    expect(one.turns.map(({ bot }) => bot)).toEqual(["b"]);
+    one.end("b-1");
+    await one.pass();
+    expect([one.left(), one.bots[0]!.tasks, one.box.routines.listRuns().map(({ status }) => status).sort()]).toEqual([0, [], ["cancelled", "completed"]]);
+  });
+});
+
+describe("the author of a channel", () => {
+  it("is checked before each notice: without authority the channel pauses and the notice is counted", async () => {
+    const one = world();
+    one.send(order());
+    one.at.refuses = "author-inactive";
+    await one.pass();
+    expect(one.turns).toEqual([]);
+    expect(one.box.channels.get(one.at.channel)).toMatchObject({ state: "paused", pausedReason: "author-inactive" });
+    expect(one.box.channels.missed(one.at.channel)).toMatchObject([{ count: 1 }]);
+    expect(one.box.wake.source.list()).toMatchObject([{ id: one.at.channel, createdBy: "p_author", botIds: ["a", "b"], enabled: false, pausedReason: "author-inactive" }]);
+  });
+
+  it("may again: each subject in conversation is woken once, and the author hears how many were not", async () => {
+    const one = world();
+    one.send(order());
+    await one.pass();
+    one.end("a-1");
+    one.box.wake.source.pause(one.at.channel, "author-inactive");
+    one.send(order());
+    one.send(order({ id: 8 }));
+    one.box.wake.source.resume(one.at.channel);
+    await one.pass();
+    expect(one.turns).toHaveLength(2);
+    expect(one.turns[1]).toMatchObject({ thread: "a-1", prompt: expect.stringContaining("Read where this stands now") });
+    expect(one.news).toContainEqual({ channel: one.at.channel, type: "missed", woken: 1, left: 1 });
+  });
+
+  it("does not turn on again what a person paused, or what only watches", () => {
+    const { box, at } = world();
+    box.channels.setState(at.channel, "paused", "person");
+    expect(box.wake.source.list()).toMatchObject([{ enabled: false, pausedReason: undefined }]);
+    box.channels.setState(at.channel, "watching");
+    expect(box.wake.source.list()).toMatchObject([{ enabled: false, pausedReason: undefined }]);
+  });
+
+  it("hears once of all that a limit holds in one pass", async () => {
+    const one = world();
+    for (let id = 1; id <= 23; id++) one.send(order({ id }));
+    await one.pass();
+    expect(one.news).toEqual([{ channel: one.at.channel, type: "held", why: "per-minute", count: 3 }]);
+  });
+});
+
+describe("the clock", () => {
+  it("closes the idle subjects' conversations by itself", async () => {
+    const one = world();
+    one.send(order());
+    await one.pass();
+    one.end("a-1");
+    await one.pass(15 * 24 * HOUR);
+    expect(one.bots[0]!.tasks[0]!.closedBy).toBeDefined();
+  });
+
+  it("stops when told to", async () => {
+    const one = world();
+    one.send(order());
+    one.box.wake.stop();
+    await one.pass(60_000);
+    expect(one.turns).toEqual([]);
+  });
+});

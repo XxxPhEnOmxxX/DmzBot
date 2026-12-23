@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
-import { batchRows, type BatchEvent, type ReadyBatch } from "./batches.ts";
+import { batchRows, type BatchEvent, type MissedCount, type ReadyBatch } from "./batches.ts";
 import { type Channel, channelRows, type ChannelState, type NewRevision, refuse, type SecretKind } from "./channels.ts";
 import { conversationRows, type SubjectConversations } from "./conversations.ts";
 import { openChannelsDb } from "./db.ts";
@@ -13,7 +13,7 @@ import { noticeFields } from "./notice-fields.ts";
 import { pollBasis, type Polled } from "./poll-diff.ts";
 import { pollRows } from "./poll-rows.ts";
 import type { PollFailure } from "./poll-run.ts";
-import { receiptRows } from "./receipts.ts";
+import { type FullWhy, receiptRows } from "./receipts.ts";
 import { type ChannelRequest, requestRows } from "./request-rows.ts";
 import type { HeaderReader } from "./registry/contract.ts";
 import { graphOf } from "./registry/graph.ts";
@@ -44,6 +44,8 @@ export const POLL_PART_ITEMS = 50;
 const POLL_PART_MS = 5;
 const POLL_FAILING = "poll-failing";
 const MAX_CALL_SECRET = 4_096;
+/** The most notices one subject gets in 24 hours, so one caught in a loop does not take the whole channel's day. */
+export const PER_SUBJECT = 50;
 const KEY_LOST = "key-lost";
 
 export interface Applied {
@@ -59,6 +61,8 @@ export interface Missed {
   count: number;
   since: number;
 }
+
+export type HeldBatch = ReadyBatch & { why: FullWhy };
 
 export interface EventChannels {
   /** The key was missing, damaged or another one when this opened: every channel that was on is paused. */
@@ -78,15 +82,21 @@ export interface EventChannels {
   apply(id: string, decide: (known: Known) => Decision): Applied;
   /** The batches whose wait is over and that may go now, a part at a time: `nextDue` says whether there are more. A silenced or closed subject's are dropped, and those over a
    * limit wait for room; `held` lists the ones that just began to. */
-  due(): { ready: ReadyBatch[]; held: ReadyBatch[] };
+  due(): { ready: ReadyBatch[]; held: HeldBatch[] };
   /** When `due` has something to look at again, or null. */
   nextDue(): number | null;
   /** Ties a batch to its queued run. Events still join it until it starts. */
   queued(batch: string, run: string): void;
-  /** What the turn is told, read as it starts. Later events make the next batch. */
-  start(batch: string): { events: BatchEvent[]; omitted: number; missed: { count: number; since: number } | null } | null;
-  /** The message is in the conversation: nothing of the batch is left in the file. */
-  done(batch: string): void;
+  /** What the turn of a run is told, read as it starts and the same when it starts again. Later events make the next
+   * batch. Null when the run has no batch. */
+  start(run: string): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null;
+  /** The run ended for good: nothing of its batch is left in the file. */
+  finished(run: string): void;
+  /** At the start: settles the batches a stop left tied to a run. */
+  recover(state: (run: string) => "live" | "ended" | "gone"): void;
+  /** Wakes once each subject a pause kept a notice from that is still open and in conversation with the bot of its
+   * destination (`botOf`, by slot), through the same limits as any notice. `left`: how many it wakes nobody for. */
+  wakeMissed(id: string, botOf: (slot: string) => string | null): { woken: number; left: number };
   /** What pauses kept from waking anyone and nobody was told of since, oldest first. */
   missed(id: string): Missed[];
   trail(id: string, limit?: number): TrailLine[];
@@ -179,7 +189,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
   /** What had not started is dropped and counted as missed. */
   function quiet(id: string): string[] {
     const dropped = batches.drop(id);
-    for (const { subject, events, since } of dropped) subjects.miss(id, subject, events, since);
+    for (const one of dropped) if (one.events) subjects.miss(id, one.subject, one.events, one.since, one);
     return present(dropped);
   }
 
@@ -204,14 +214,14 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     }
     if (effect.is !== "wake") return answer(effect.is, again ? "repeated" : effect.is === "unexpected" ? effect.what : effect.is === "ignored" ? effect.why : null);
     if (channel.state === "paused") {
-      subjects.miss(channel.id, ref, 1, at);
+      subjects.miss(channel.id, ref, 1, at, effect);
       return answer("ignored", "paused", { slot: effect.slot });
     }
     if (channel.state === "watching") return answer("would-wake", null, { slot: effect.slot });
     const fields = noticeFields(effect.fields, graphOf(channel.flow, channelLists).fields, event.fields);
     const added = batches.add({ channel: channel.id, subject: ref, node: effect.node, slot: effect.slot }, effect.waitMs, { type: event.type, at: event.at, fields }, at);
     if (added.cancelled !== null) cancelled.push(added.cancelled);
-    return answer("wake", null, { slot: effect.slot, bytes: added.chars });
+    return answer("wake", null, { slot: effect.slot, bytes: added.bytes });
   }
 
   return {
@@ -280,23 +290,23 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       return { results, cancelled };
     },
     due() {
-      const ready = unqueued, held: ReadyBatch[] = [];
+      const ready = unqueued, held: HeldBatch[] = [];
       unqueued = [];
       if (!seal) return { ready, held };
       transaction(() => {
         const at = now();
-        for (const { id, channel: owner, subject, node, slot, status } of batches.due(at)) {
-          const channel = channels.need(owner), batch: ReadyBatch = { id, channel: owner, subject, node, slot };
+        for (const { id, channel: owner, subject, node, slot, round, status } of batches.due(at)) {
+          const channel = channels.need(owner), batch: ReadyBatch = { id, channel: owner, subject, node, slot, round };
           const state = subject === null ? null : subjects.read(owner, subject, at)?.status;
           if (state === "silenced" || state === "closed") { batches.remove(id); trail.add(channel, { at, effect: "ignored", why: state, node, slot, subject }); continue; }
-          const full = receipts.full(owner, slot, { perMinute: (optionOf(channel.flow, node, "perMinute") ?? DEFAULT_PER_MINUTE) as number, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY }, at);
+          const full = receipts.full(owner, slot, subject, { perMinute: (optionOf(channel.flow, node, "perMinute") ?? DEFAULT_PER_MINUTE) as number, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY, perSubject: PER_SUBJECT }, at);
           if (full) {
             batches.hold(id, full.until);
-            if (status !== "held") { held.push(batch); trail.add(channel, { at, effect: "held", why: full.why, node, slot, subject }); }
+            if (status !== "held") { held.push({ ...batch, why: full.why }); trail.add(channel, { at, effect: "held", why: full.why, node, slot, subject }); }
             continue;
           }
           batches.release(id, at);
-          receipts.release(owner, slot, at);
+          receipts.release(owner, slot, subject, at);
           trail.add(channel, { at, effect: "sent", node, slot, subject });
           ready.push(batch);
         }
@@ -305,14 +315,25 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     },
     nextDue: () => (unqueued.length ? now() : batches.next()),
     queued(batch, run) { if (!batches.queued(batch, run)) refuse(409, "This batch is not waiting for a run."); },
-    start: (id) => transaction(() => {
-      const started = batches.start(id);
-      if (!started) return null;
-      const { batch: { channel, subject }, events, omitted } = started;
-      return { events, omitted, missed: subject === null ? null : subjects.unmiss(channel, subject) };
+    start: (run) => transaction(() => batches.start(run, ({ channel, subject }) => (subject === null ? null : subjects.unmiss(channel, subject)))),
+    finished(run) { if (batches.endRun(run)) file.erased(); },
+    recover(state) {
+      transaction(() => { batches.recover(state); });
+      unqueued = seal ? batches.unqueued() : [];
+      file.erased();
+    },
+    wakeMissed: (id, botOf) => transaction(() => {
+      const channel = channels.need(id), at = now();
+      let woken = 0, left = 0;
+      for (const { subject, node, slot } of channel.state === "on" ? subjects.missed(id) : []) {
+        const goes = (optionOf(channel.flow, node, "to") as { slot: string }[] | undefined)?.some((to) => to.slot === slot);
+        const talks = subject === null ? null : conversations.door.current(id, subject);
+        if (!goes || !talks || talks.bot !== botOf(slot) || subjects.read(id, subject!, at)?.status !== "open") left++;
+        else if (batches.open({ channel: id, subject: subject!, node, slot }, at)) woken++;
+      }
+      return { woken, left };
     }),
-    done(batch) { batches.remove(batch); file.erased(); },
-    missed: subjects.missed,
+    missed: (id) => subjects.missed(id).map(({ subject, count, since }) => ({ subject, count, since })),
     conversations: conversations.door,
     setCallSecret(id, name, origin, value) {
       const at = URL.canParse(origin) ? new URL(origin) : null;

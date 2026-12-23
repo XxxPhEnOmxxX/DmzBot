@@ -52,7 +52,7 @@ async function world(options: { edit?: (poll: Record<string, any>, flow: FlowDoc
   const { id } = at.store.create(revision());
   at.store.setState(id, "on");
   /** Lets `minutes` pass and runs what is due. */
-  const round = async (minutes = 5) => { clock.now += minutes * MINUTE; await createPoller(at.store, runner).run(); return at.store.due().ready.map(({ id: batch }) => at.store.start(batch)!.events); };
+  const round = async (minutes = 5) => { clock.now += minutes * MINUTE; await createPoller(at.store, runner).run(); return at.store.due().ready.map(({ id: batch }) => { at.store.queued(batch, batch); return at.store.start(batch)!.events; }); };
   const restart = () => { at.store.close(); at.store = open(); };
   const bytes = () => readdirSync(dir).map((file) => readFileSync(join(dir, file)).toString("latin1")).join("");
   return { ...other, dir, open, box, at, id, flow, clock, runner, revision, round, restart, bytes, trail: () => at.store.trail(id) };

@@ -52,7 +52,7 @@ function world(edit?: (flow: FlowDocument) => void) {
     const [batch] = channels.due().ready;
     return batch!;
   };
-  const done = (batch: { id: string }) => { channels.start(batch.id); channels.done(batch.id); };
+  const done = (batch: { id: string }) => { channels.queued(batch.id, batch.id); channels.start(batch.id); channels.finished(batch.id); };
   return { channels, channel, clock, bots, store, threads, send, wake, done };
 }
 
