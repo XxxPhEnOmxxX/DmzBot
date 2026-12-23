@@ -1,5 +1,7 @@
-// The three synthetic kinds of bot. Every name, number and rule here is invented, and each check reads a fact that only
+// The four synthetic kinds of bot. Every name, number and rule here is invented, and each check reads a fact that only
 // the right tool, teammate, skill or file holds.
+
+import type { CapabilityProfileId } from "../../shared/capability-profiles.ts";
 
 export interface ProfileSkill { id: string; description: string; triggerTerms: string[]; body: string }
 
@@ -10,6 +12,8 @@ export interface ProfileBot {
   section?: string;
   chiefOf?: string[];
   approvalMode: "auto" | "edits";
+  /** The capability profile made for its role, for `--capability-profile`. */
+  capabilityProfile?: CapabilityProfileId;
 }
 
 export interface Profile {
@@ -26,11 +30,11 @@ export interface Profile {
   light?: { model: string; bots: string[] };
 }
 
-export const PROFILES: Record<"atendimento" | "chefe" | "dev", Profile> = {
+export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista", Profile> = {
   atendimento: {
     store: true,
     bots: [{
-      key: "lia", name: "Lia", approvalMode: "auto",
+      key: "lia", name: "Lia", approvalMode: "auto", capabilityProfile: "support",
       soul: "Você atende clientes da Loja Aurora. Responda em português, curto e gentil. Use as ferramentas da loja para pedidos; não invente dados.",
     }],
     skills: [{
@@ -45,7 +49,7 @@ export const PROFILES: Record<"atendimento" | "chefe" | "dev", Profile> = {
     room: "Fim de ano",
     light: { model: "claude-haiku-5-5", bots: ["contador", "redatora"] },
     bots: [
-      { key: "chefe", name: "Chefe", approvalMode: "auto", chiefOf: ["Financeiro", "Marketing"], soul: "Você chefia a equipe da Loja Aurora. O que é de um departamento, peça a quem é dele." },
+      { key: "chefe", name: "Chefe", approvalMode: "auto", capabilityProfile: "chief", chiefOf: ["Financeiro", "Marketing"], soul: "Você chefia a equipe da Loja Aurora. O que é de um departamento, peça a quem é dele." },
       { key: "contador", name: "Contador", approvalMode: "auto", section: "Financeiro", soul: "Você cuida do Financeiro da Loja Aurora. Só você tem estes números: faturamento de novembro R$ 48.200; teto de verba da campanha de janeiro R$ 3.700." },
       { key: "redatora", name: "Redatora", approvalMode: "auto", section: "Marketing", soul: "Você escreve as campanhas da Loja Aurora. Números de dinheiro são do Financeiro: confirme com ele." },
     ],
@@ -64,5 +68,50 @@ export const PROFILES: Record<"atendimento" | "chefe" | "dev", Profile> = {
       triggerTerms: ["notas", "versão"],
       body: "# Notas de versão\n\nEscreva o arquivo com um título `## Versão`, uma lista curta do que mudou e, na última linha, exatamente: `Assinado: Equipe Aurora`.",
     }],
+  },
+  analista: {
+    bots: [{
+      key: "ana", name: "Ana", approvalMode: "auto", capabilityProfile: "analyst",
+      soul: "Você analisa os dados da Loja Aurora. Responda em português, curto, com números exatos tirados dos arquivos da sua pasta; não estime.",
+    }],
+    project: {
+      "vendas-novembro.csv": [
+        "data,loja,produto,unidades,preco_unitario",
+        "2026-11-01,Norte,Chaleira,7,149",
+        "2026-11-03,Praia,Cafeteira,2,389",
+        "2026-11-03,Praia,Cafeteira,6,389",
+        "2026-11-04,Praia,Cafeteira,9,389",
+        "2026-11-05,Centro,Cafeteira,2,389",
+        "2026-11-06,Norte,Filtro,2,34",
+        "2026-11-06,Centro,Cafeteira,9,389",
+        "2026-11-07,Norte,Cafeteira,2,389",
+        "2026-11-08,Centro,Cafeteira,7,389",
+        "2026-11-10,Centro,Chaleira,1,149",
+        "2026-11-11,Praia,Chaleira,5,149",
+        "2026-11-12,Norte,Chaleira,9,149",
+        "2026-11-12,Centro,Moedor,9,219",
+        "2026-11-13,Praia,Chaleira,2,149",
+        "2026-11-14,Praia,Chaleira,6,149",
+        "2026-11-15,Centro,Cafeteira,1,389",
+        "2026-11-15,Praia,Chaleira,8,149",
+        "2026-11-17,Praia,Filtro,6,34",
+        "2026-11-18,Norte,Filtro,6,34",
+        "2026-11-18,Norte,Chaleira,3,149",
+        "2026-11-19,Praia,Chaleira,2,149",
+        "2026-11-20,Praia,Moedor,9,219",
+        "2026-11-21,Norte,Moedor,8,219",
+        "2026-11-21,Norte,Cafeteira,2,389",
+        "2026-11-22,Praia,Filtro,3,34",
+        "2026-11-24,Norte,Chaleira,8,149",
+        "2026-11-24,Norte,Cafeteira,2,389",
+        "2026-11-25,Praia,Moedor,6,219",
+        "2026-11-26,Praia,Moedor,8,219",
+        "2026-11-27,Praia,Filtro,2,34",
+        "2026-11-27,Centro,Moedor,8,219",
+        "2026-11-28,Praia,Cafeteira,1,389",
+        "2026-11-29,Praia,Moedor,8,219",
+      ].join("\n") + "\n",
+    },
+    skills: [],
   },
 };

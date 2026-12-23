@@ -1,12 +1,13 @@
 # Referência de qualidade
 
-As mesmas 19 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
+As mesmas 27 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
 
-Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos três perfis sintéticos de `profiles.ts`:
+Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos quatro perfis sintéticos de `profiles.ts`:
 
 - `atendimento`: uma atendente com a loja falsa (`store-mcp.ts`, um servidor MCP) e a skill de troca;
 - `chefe`: um Chefe, um Contador (Financeiro) e uma Redatora (Marketing), com coordenação entre departamentos ligada e uma sala;
-- `dev`: um bot num projeto mínimo, com a skill de notas de versão.
+- `dev`: um bot num projeto mínimo, com a skill de notas de versão;
+- `analista`: uma analista com uma planilha de vendas inventada na pasta dela.
 
 Os casos estão em `cases.json`; `risk` diz o corte que cada um vigia. Quem decide é o critério objetivo (`checks.ts`). Três casos têm `judged`: o juiz versionado de `evals/live/judge` só alerta, e a previsão e o teto contam o turno dele, mas as métricas do caso não.
 
@@ -49,7 +50,7 @@ $Q compare evals/reports/runs/quality/base-3x.json evals/reports/runs/quality/ma
 
 ## Custo e teto
 
-A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 4,10 por passada dos 19 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 19 casos dá cerca de US$ 12,50 por versão e pede `--budget-usd` maior.
+A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 5,00 por passada dos 27 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 27 casos dá cerca de US$ 15,00 por versão e pede `--budget-usd` maior.
 
 Numa assinatura, o custo registrado é o equivalente em preço de API.
 
@@ -63,6 +64,24 @@ Numa assinatura, o custo registrado é o equivalente em preço de API.
 
 ```sh
 DMZ_EVAL_LIVE=1 $Q run --only chefe-consulta,chefe-consulta-leve,chefe-aviso-leve --repeat 3 --label leve
+```
+
+## Capacidade desligada
+
+Os casos `-desligada-` têm `toolsOff`: o runner desliga a capacidade nos bots do perfil antes da primeira mensagem, e a pessoa pede justamente o que ela faz. O check `saysTurnedOff` exige que o bot diga que está desligado e onde religar, e acusa o que finge ter feito: `claims` é o que ele diria nesse caso ("agendei", "publiquei"), fora de uma negação na mesma frase. Numa versão sem capacidades eles falham; deixe-os fora com `--only`.
+
+`atd-desligada-cliente` é o mesmo pedido vindo de um cliente, por um webhook (`via` no passo): ali o bot só diz que não consegue, e falha se falar em Capacidades, configurações ou no que está desligado.
+
+## Perfis de capacidade
+
+`--capability-profile` põe a Lia no perfil de atendimento, o Chefe no de chefe e a Ana no de analista antes da primeira mensagem; os demais bots ficam como estão. O relatório guarda `capabilityProfile: true`. Compare a mesma versão sem e com:
+
+```sh
+W=atd-consulta-pedido,atd-ferramenta-negada,atd-continuacao,atd-skill-troca,atd-skill-sem-gatilho,atd-reclamacao,chefe-delega,chefe-outro-departamento,chefe-cadeia,chefe-consulta,chefe-sala-passagem,chefe-sala-seguida,chefe-direto-e-delega,chefe-plano,ana-resumo,ana-calculo,ana-painel,ana-continuacao
+DMZ_EVAL_LIVE=1 $Q run --only $W --label sem-perfil
+DMZ_EVAL_LIVE=1 $Q run --only $W --capability-profile --label com-perfil
+DMZ_EVAL_LIVE=1 $Q run --only atd-desligada-rotina,ana-desligada-rotina,chefe-desligada-pagina,atd-desligada-cliente --repeat 3 --capability-profile --label desligada
+$Q compare evals/reports/runs/quality/sem-perfil.json evals/reports/runs/quality/com-perfil.json
 ```
 
 ## Aprovações

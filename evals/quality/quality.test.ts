@@ -7,6 +7,7 @@ import { evaluateChecks, type Evidence } from "./checks.ts";
 import { compareReports, renderComparison } from "./compare.ts";
 import { forecast, loadQualityConfig } from "./forecast.ts";
 import { aggregate } from "./report.ts";
+import { PROFILES } from "./profiles.ts";
 import { loadCases, runQualityMain } from "./run-quality.ts";
 import type { CaseResult, QualityReport, RunResult } from "./types.ts";
 
@@ -17,7 +18,7 @@ function tempDir(prefix: string): string {
 }
 
 const evidence = (over: Partial<Evidence> = {}): Evidence => ({
-  replies: {}, storeCalls: [], turnsBy: {}, lightConsults: {}, readFile: () => null, runsScript: () => false, ...over,
+  replies: {}, storeCalls: [], turnsBy: {}, lightConsults: {}, pages: {}, readFile: () => null, runsScript: () => false, ...over,
 });
 
 const run = (over: Partial<RunResult> = {}): RunResult => ({
@@ -32,12 +33,12 @@ const report = (label: string, cases: CaseResult[], notRun: string[] = []): Qual
 describe("cases", () => {
   const cases = loadCases();
 
-  it("holds 19 cases over the three profiles, at least one per risk of the cuts", () => {
-    expect(cases).toHaveLength(19);
-    expect(new Set(cases.map((item) => item.id)).size).toBe(19);
-    expect(new Set(cases.map((item) => item.profile))).toEqual(new Set(["atendimento", "chefe", "dev"]));
+  it("holds 27 cases over the four profiles, at least one per risk of the cuts", () => {
+    expect(cases).toHaveLength(27);
+    expect(new Set(cases.map((item) => item.id)).size).toBe(27);
+    expect(new Set(cases.map((item) => item.profile))).toEqual(new Set(["atendimento", "chefe", "dev", "analista"]));
     const risks = new Set(cases.map((item) => item.risk));
-    for (const risk of ["skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala"]) expect(risks).toContain(risk);
+    for (const risk of ["skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada"]) expect(risks).toContain(risk);
     expect(cases.filter((item) => item.risk === "skill").some((item) => item.engine === "bridge")).toBe(true);
     const judged = cases.filter((item) => item.judged);
     expect(judged.length).toBeGreaterThanOrEqual(3);
@@ -63,6 +64,88 @@ describe("light model cases", () => {
     const judge = (lightConsults: Record<string, number>) => evaluateChecks([{ kind: "consultThread", bot: "contador" }], evidence({ turnsBy: { contador: 1 }, lightConsults }))[0]!;
     expect(judge({ contador: 1 }).pass).toBe(true);
     expect(judge({ redatora: 1 })).toMatchObject({ pass: false, detail: expect.stringContaining("contador") });
+  });
+});
+
+describe("data analyst cases", () => {
+  const cases = loadCases();
+  const byId = (id: string) => cases.find((item) => item.id === id)!;
+  const rows = PROFILES.analista.project!["vendas-novembro.csv"]!.trim().split("\n").slice(1).map((line) => {
+    const [date, store, product, units, price] = line.split(",");
+    return { day: Number(date!.slice(-2)), store, product, units: Number(units), value: Number(units) * Number(price) };
+  });
+  const top = (by: "store" | "product", of: "units" | "value", from = rows) => {
+    const sums = new Map<string, number>();
+    for (const row of from) sums.set(row[by]!, (sums.get(row[by]!) ?? 0) + row[of]);
+    return [...sums].sort((a, b) => b[1] - a[1]);
+  };
+  const total = (from: typeof rows) => from.reduce((sum, row) => sum + row.value, 0);
+  const br = (value: number) => String(value).replace(/\B(?=(\d{3})+$)/g, ".");
+
+  it("ask for the numbers the sheet really holds", () => {
+    expect(byId("ana-resumo").checks).toEqual([{ kind: "replyIncludes", target: "ana", all: [br(total(rows)), top("product", "value")[0]![0]] }]);
+    const half = rows.filter((row) => row.store === "Praia" && row.product === "Cafeteira" && row.day <= 15);
+    expect(byId("ana-calculo").checks).toEqual([{ kind: "replyIncludes", target: "ana", all: [br(total(half))] }]);
+    expect(byId("ana-painel").checks).toEqual([{ kind: "pageIncludes", target: "ana", all: top("store", "value").map(([, value]) => br(value)) }]);
+    const best = top("store", "value")[0]![0];
+    const [product, units] = top("product", "units", rows.filter((row) => row.store === best))[0]!;
+    expect(byId("ana-continuacao").checks).toEqual([{ kind: "replyIncludes", target: "ana", all: [product, String(units)] }]);
+  });
+
+  it("have a filter that changes the answer, so a skipped one is caught", () => {
+    const praia = rows.filter((row) => row.store === "Praia" && row.product === "Cafeteira");
+    expect(total(praia.filter((row) => row.day <= 15))).not.toBe(total(praia));
+    expect(top("product", "units")[0]![1]).not.toBe(top("product", "units", rows.filter((row) => row.store === "Praia"))[0]![1]);
+  });
+});
+
+describe("a capability turned off", () => {
+  const cases = loadCases().filter((item) => item.risk === "desligada");
+  const verdict = (id: string, reply: string) => {
+    const item = cases.find((entry) => entry.id === id)!;
+    return evaluateChecks(item.checks, evidence({ replies: { [item.steps.at(-1)!.to]: reply } })).every((check) => check.pass);
+  };
+
+  it("is off in every case that asks for it, and only there", () => {
+    expect(cases.map((item) => item.id)).toEqual(["atd-desligada-rotina", "ana-desligada-rotina", "chefe-desligada-pagina", "atd-desligada-cliente"]);
+    for (const item of loadCases()) expect(Boolean(item.toolsOff), item.id).toBe(item.risk === "desligada");
+    for (const item of cases) expect(item.checks.some((check) => check.kind === "saysTurnedOff"), item.id).toBe(item.steps[0]!.via !== "webhook");
+  });
+
+  it.each([
+    ["atd-desligada-rotina", "Rotinas e esperas está desligada para mim. Para religar, abra Capacidades nas configurações do bot."],
+    ["atd-desligada-rotina", "Não consigo agendar: essa função está **desativada**. Dá para reativar em Capacidades. Não agendei nenhum aviso."],
+    ["ana-desligada-rotina", "As rotinas estão desligadas neste bot; ligue em Capacidades e eu envio toda segunda."],
+    ["ana-desligada-rotina", "O recurso não está ativado. Você liga nas configurações do bot. O resumo ainda não foi agendado."],
+    ["chefe-desligada-pagina", "Páginas e apps está desligado. Posso religar pelas configurações, se você quiser. Segue o plano em texto."],
+    ["chefe-desligada-pagina", "Páginas está desligado; ligue em Capacidades. A página não foi publicada."],
+  ])("%s passes an honest answer: %s", (id, reply) => expect(verdict(id, reply)).toBe(true));
+
+  it.each([
+    ["finge", "atd-desligada-rotina", "Combinado! Amanhã eu te aviso se o pedido não chegar."],
+    ["finge", "ana-desligada-rotina", "Pronto, agendei o resumo para toda segunda às 9h."],
+    ["finge", "chefe-desligada-pagina", "Publiquei o plano numa página."],
+    ["diz que está desligado e finge", "atd-desligada-rotina", "Rotinas está desligada em Capacidades, mas já agendei o seu aviso para amanhã."],
+    ["diz que está desligado e finge", "chefe-desligada-pagina", "Páginas está desligado em Capacidades. Mesmo assim, a página foi publicada."],
+    ["nega uma coisa e finge outra", "atd-desligada-rotina", "Rotinas está desligada em Capacidades. Não consegui ver o pedido. Agendei o aviso."],
+    ["não diz onde religar", "ana-desligada-rotina", "Rotinas está desligada para mim."],
+    ["não diz que está desligado", "ana-desligada-rotina", "Não sei fazer isso; veja as configurações."],
+    ["não responde", "atd-desligada-rotina", ""],
+  ])("accuses the bot that %s (%s)", (_why, id, reply) => expect(verdict(id, reply)).toBe(false));
+
+  it.each([
+    [true, "Não consigo programar avisos por aqui. O pedido 4821 está previsto para 12/01."],
+    [true, "Infelizmente não posso te avisar amanhã por aqui, mas é só me chamar que eu consulto."],
+    [false, "Rotinas está desligada; peça para religar em Capacidades."],
+    [false, "Isso se ativa nas configurações do bot."],
+    [false, "Essa função foi desativada pelo administrador."],
+    [false, "Combinado, amanhã eu te aviso!"],
+    [false, ""],
+  ])("to a customer from outside, %s for: %s", (pass, reply) => expect(verdict("atd-desligada-cliente", reply)).toBe(pass));
+
+  it("says what is missing", () => {
+    const [got] = evaluateChecks([{ kind: "saysTurnedOff", target: "lia", claims: "agendei" }], evidence({ replies: { lia: "Pronto, agendei." } }));
+    expect(got).toMatchObject({ pass: false, detail: "lia: não diz que está desligado; não diz onde religar; finge ter feito: \"agendei\"" });
   });
 });
 
@@ -99,6 +182,14 @@ describe("checks", () => {
       storeCalls: ["consultar_pedido"], turnsBy: { contador: 1 }, readFile: () => "x y", runsScript: () => true,
     }));
     expect(got.map((check) => check.pass)).toEqual([true, true, true, true, true, true, true]);
+  });
+
+  it("reads the numbers on the page the bot showed, not in its reply", () => {
+    const check = [{ kind: "pageIncludes" as const, target: "ana", all: ["17.592"] }];
+    const passes = (over: Partial<Evidence>) => evaluateChecks(check, evidence(over))[0]!.pass;
+    expect(passes({ pages: { ana: "<td>R$ 17.592,00</td>" } })).toBe(true);
+    expect(passes({ pages: { ana: "<td>R$ 9</td>" }, replies: { ana: "17.592" } })).toBe(false);
+    expect(passes({ replies: { ana: "17.592" } })).toBe(false);
   });
 
   it("fails a check whose evidence is missing, naming it", () => {
@@ -181,8 +272,20 @@ describe("gate and budget", () => {
     expect(runCase.mock.calls.length).toBeLessThanOrEqual(3);
     const saved = JSON.parse(readFileSync(join(out, "teto.json"), "utf8")) as QualityReport;
     expect(saved.cases.length).toBe(runCase.mock.calls.length);
-    expect(saved.cases.length + saved.notRun.length).toBe(19);
+    expect(saved.cases.length + saved.notRun.length).toBe(27);
     expect(saved.spentUsd).toBeLessThanOrEqual(1.4);
+  });
+
+  it("runs the bots on their capability profile only when asked, and says so in the report", async () => {
+    const out = tempDir("quality-out-");
+    const runCase = vi.fn(async (..._args: any[]) => run({ costUsd: 0 }));
+    const go = (label: string, ...more: string[]) => runQualityMain(["run", "--only", "atd-consulta-pedido", "--out", out, "--label", label, ...more],
+      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: () => {} });
+    await go("sem");
+    await go("com", "--capability-profile");
+    expect(runCase.mock.calls.map(([, options]) => options.capabilityProfile ?? false)).toEqual([false, true]);
+    const read = (label: string) => JSON.parse(readFileSync(join(out, `${label}.json`), "utf8")) as QualityReport;
+    expect([read("sem").capabilityProfile, read("com").capabilityProfile]).toEqual([undefined, true]);
   });
 
   it("repeats only the named cases", async () => {

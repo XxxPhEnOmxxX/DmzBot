@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { OUTSIDE, OUTSIDE_EVENT, requestWorkOrigin, type WorkOrigin } from "../peer-provenance.ts";
 import type { RoutineRun } from "../routines.ts";
-import { createOutsideLineage, outsideEvent } from "./outside-lineage.ts";
+import { createOutsideLineage, outsideBorn, outsideEvent } from "./outside-lineage.ts";
 
 function world() {
   const runs = new Map<string, RoutineRun>();
@@ -64,5 +64,34 @@ describe("a request's origin", () => {
     expect(requestWorkOrigin({ trigger: "webhook" })).toEqual(OUTSIDE);
     expect(requestWorkOrigin({ guest: true, handed: OUTSIDE })).toEqual(OUTSIDE);
     expect(requestWorkOrigin({ line: { role: "user", kind: "text", text: "Summarise the payload above" } })).toEqual({ kind: "user", request: "Summarise the payload above" });
+  });
+});
+
+describe("a conversation born outside", () => {
+  const born = (threads: Record<string, Parameters<typeof outsideBorn>[1] extends (threadId: string) => infer T ? T : never>, threadId = "chat") =>
+    outsideBorn(threadId, (id) => threads[id]);
+
+  it("is one a webhook or an entry channel opened", () => {
+    expect(born({ chat: { outside: true } })).toBe(true);
+    expect(born({ chat: { openedBy: { botId: "b", name: "B", at: 1, kind: "channel" } } })).toBe(true);
+    expect(born({ chat: {} })).toBe(false);
+    expect(born({}), "a room, or a conversation that is gone").toBe(false);
+  });
+
+  it("is also what came out of one: handed work, a thread the bot opened, a side chat and a copy", () => {
+    const hook = { outside: true as const }, by = { botId: "b", name: "B", at: 1 };
+    expect(born({ hook, chat: { openedBy: { ...by, kind: "work", threadId: "hook" } } })).toBe(true);
+    expect(born({ hook, middle: { openedBy: { ...by, threadId: "hook" } }, chat: { openedBy: { ...by, parentThreadId: "middle" } } })).toBe(true);
+    expect(born({ hook, chat: { sideOf: "hook" } })).toBe(true);
+    expect(born({ hook, chat: { origin: { threadId: "hook", messageId: "m" } } })).toBe(true);
+    expect(born({ person: {}, chat: { openedBy: { ...by, kind: "work", threadId: "person" } } })).toBe(false);
+  });
+
+  it("is not the Bot API's, whose clients the notice does not tell apart yet", () => {
+    expect(born({ chat: { outside: true, botApi: true } })).toBe(false);
+  });
+
+  it("ends on records that point at each other", () => {
+    expect(born({ chat: { sideOf: "other" }, other: { sideOf: "chat" } })).toBe(false);
   });
 });

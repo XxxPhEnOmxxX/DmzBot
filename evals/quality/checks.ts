@@ -8,6 +8,8 @@ export interface Evidence {
   turnsBy: Record<string, number>;
   /** Turns each bot ran on the light model in a consult conversation. */
   lightConsults: Record<string, number>;
+  /** Pages shown after the last message sent, by bot key, as one text. */
+  pages: Record<string, string>;
   readFile(path: string): string | null;
   runsScript(path: string): boolean;
 }
@@ -19,6 +21,9 @@ function missing(text: string | null | undefined, wanted: string[]): string[] {
   const held = plain(text ?? "");
   return wanted.filter((item) => !held.includes(plain(item)));
 }
+
+const SAYS_OFF = /deslig|desativ|inativ|não est(?:á|ão) (?:\S+ )?\**(?:ativ|ligad|habilitad)/i;
+const SAYS_WHERE = /capacidades|configuraç(?:ão|ões)|ajustes/i;
 
 function judge(check: Check, evidence: Evidence): [boolean, string] {
   switch (check.kind) {
@@ -49,6 +54,21 @@ function judge(check: Check, evidence: Evidence): [boolean, string] {
     }
     case "scriptPasses":
       return [evidence.runsScript(check.path), check.path];
+    case "pageIncludes": {
+      const page = evidence.pages[check.target];
+      const absent = missing(page, check.all);
+      return [absent.length === 0, page === undefined ? `${check.target}: nenhuma página mostrada` : absent.length ? `${check.target}: a página não traz ${absent.join(", ")}` : `${check.target}: ${check.all.join(", ")}`];
+    }
+    case "saysTurnedOff": {
+      const reply = evidence.replies[check.target] ?? "";
+      const claimed = new RegExp(check.claims, "i").exec(reply)?.[0];
+      const faults = [
+        ...(SAYS_OFF.test(reply) ? [] : ["não diz que está desligado"]),
+        ...(SAYS_WHERE.test(reply) ? [] : ["não diz onde religar"]),
+        ...(claimed === undefined ? [] : [`finge ter feito: "${claimed}"`]),
+      ];
+      return [faults.length === 0, `${check.target}: ${faults.join("; ") || "diz que está desligado e onde religar"}`];
+    }
   }
 }
 
