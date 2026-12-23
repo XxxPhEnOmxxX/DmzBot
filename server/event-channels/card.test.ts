@@ -54,6 +54,15 @@ describe("the card of a channel", () => {
     expect(changed({ channel: { perDay: 900, log: false } }).asks).toEqual([{ key: "eventChannel.card.case.perDay", values: { before: 500, after: 900 } }, { key: "eventChannel.card.case.log" }]);
   });
 
+  it("says from what to what the limit of each subject goes when another step takes the place of the old one", () => {
+    const flow = load("work-orders"), step = flow.nodes.find(({ id }) => id === "order")!;
+    const before = { ...channel, flow: { ...flow, nodes: flow.nodes.map((node) => (node === step ? { ...step, perDay: 5 } : node)) } };
+    const after = { ...channel, flow: { ...flow, nodes: flow.nodes.map((node) => (node === step ? { ...step, id: "order-2" } : node)), links: flow.links.map(([from, to]) => [from === "order" ? "order-2" : from, to === "order" ? "order-2" : to] as [string, string]) } };
+    expect(approvalTexts([{ case: "loosen", node: "order-2", option: "perDay" }], before, after, names)).toEqual([
+      { key: "eventChannel.card.case.changed", values: { node: "order-2", name: "", before: 5, after: 50 }, labels: { option: "eventChannel.nodes.subject.option.perDay" } },
+    ]);
+  });
+
   it("says what it can of a step that is gone", () => {
     expect(approvalTexts([{ case: "loosen", node: "gone" }], channel, channel, names)[0]!.key).toBe("eventChannel.card.case.loosen");
   });
