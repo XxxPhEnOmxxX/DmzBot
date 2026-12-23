@@ -567,9 +567,13 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 ### Importar e exportar
 
-- O arquivo é o documento, com `format`, `version` e `requires` ([compatibilidade](#compatibilidade-do-formato)). Não leva dono, autor, segredo, bots nem posições.
-- Importar cria um canal desligado, com as vagas vazias. As instruções aparecem inteiras para a pessoa, porque o bot as tomará como texto de confiança.
-- Atualizar um canal a partir de arquivo passa pela mesma comparação dos cinco casos.
+- O arquivo é o documento, com `format`, `version` e `requires` ([compatibilidade](#compatibilidade-do-formato)). Não leva dono, autor, segredo, bots nem posições. `requires` entra ao exportar e sai ao importar.
+- **Teto:** 64 KB, o mesmo do documento, conferido antes de ler o conteúdo. Um fluxo perto do teto sai sem espaços; se com `requires` ele passar do teto, exportar é recusado.
+- **Segredo:** exportar é recusado, com o nó e sem mostrar o valor, quando o fluxo tem algo com forma de segredo ou repete um segredo guardado no canal. **Limite:** uma senha comum escrita à mão nas instruções, que o canal não guarda, não é reconhecida.
+- **Valores das regras:** vão no arquivo, também os de campo pessoal, como uma lista de telefones permitidos; sem eles, a cópia decidiria outra coisa. Antes de baixar, a tela avisa e diz quais regras e destinos levam valores, com destaque para os de campo pessoal (Q603).
+- Importar cria um canal desligado, com as vagas vazias. As instruções e o código de script aparecem inteiros para a pessoa, porque o bot e o servidor os tomarão como texto de confiança. Nada é gravado antes do sim.
+- Atualizar um canal a partir de arquivo passa pela mesma comparação dos cinco casos. A confirmação diz também se o arquivo é de outro fluxo e quais bots saem com as vagas que deixam de existir. Segredo e autor não mudam.
+- **Outro fluxo:** o `id` é diferente. Um canal criado na tela ou pelo bot tem sempre o mesmo `id`; nele, o nome diferente é que diz.
 - Os fluxos prontos moram no ToolBox. O repositório do DmzBot só tem exemplos sintéticos nos testes.
 
 ## Interfaces e UX
@@ -577,7 +581,7 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 - **Rotas**, em dois arquivos. `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, ligar, pausar, apagar, registro, exportar e ler o endereço e o catálogo de tipos, com a conferência e o teste de um rascunho; exportar é da F9. `server/routes/event-channel-tool.ts`: a rota interna da ferramenta do bot. Cada rota tem linha em `server/identity/route-permissions.ts`.
 - **Quem vê um canal:** o autor, quem vê todos os bots das vagas e, com departamento na vaga ou sem bot nenhum, só quem tem `bots.manage` (além do autor). Um bot que a pessoa não vê esconde o canal, também de quem gerencia; bot apagado não conta. O registro e os números do dia pedem ver os bots, até do autor.
 - **Quem muda:** quem tem `webhooks.create` e edita todos os bots, os atuais e os do rascunho. Departamento pede `bots.manage`.
-- **Ordem da recusa:** 404 de quem não vê, igual ao de canal que não existe e antes de ler o corpo; 403; 409 de revisão velha; 400 do que está errado; 409 com o texto do cartão, quando falta o sim. A página manda só alterações: um fluxo pronto é recusado.
+- **Ordem da recusa:** 404 de quem não vê, igual ao de canal que não existe e antes de ler o corpo; 403; 409 de revisão velha; 400 do que está errado; 409 com o texto do cartão, quando falta o sim. A página manda só alterações: um fluxo pronto é recusado, menos nas rotas `/file`, que recebem o arquivo e mostram os textos dele antes de gravar.
 - **Conferir e testar um rascunho** não grava, não chama ninguém e não acorda bot.
 - **Tela em lista (F8):** uma seção “Canais” na página de gatilhos. Cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
 - **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista.

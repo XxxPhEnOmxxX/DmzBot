@@ -207,6 +207,7 @@ Em dois PRs, por decisão do orquestrador em 2026-12-23:
 ### F9 — Importar, exportar e paridade
 
 - **Arquivos novos:** `server/event-channels/transfer.ts` (com `requires` e a recusa de tipo desconhecido), os controles na tela e `server/testing/fixtures/event-flows/` (fluxos sintéticos).
+- **Divisão (2026-12-23-32):** o servidor vem primeiro; os controles de importar e exportar na tela entram com a F8. As rotas são `GET` e `PUT /api/event-channels/:id/file` e `POST /api/event-channels/file`.
 - **Fora deste repositório:** o fluxo do ChatPro entra no ToolBox, em mudança própria de lá.
 - **Testes vermelhos:** critérios 17 e 18; importar não liga; as instruções aparecem inteiras; atualização por arquivo passa pelos cinco casos. A tabela de paridade da spec vira teste, com um fluxo sintético de campos equivalentes.
 - **Piloto, só com autorização do usuário:** F0 concluída; canal em “só observar” ao lado da ponte, na fila de teste; comparação das decisões dos dois; troca, com a ponte desligada naquela fila; volta à ponte se algo divergir. Retirar a ponte é mudança do ToolBox.
