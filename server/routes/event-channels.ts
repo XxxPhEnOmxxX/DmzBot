@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import type { ApprovalLine } from "../../shared/event-channel.ts";
+import type { ChannelContent } from "../../shared/event-channel-edits.ts";
 import type { ChannelAddress, ChannelConflict, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelLack, ChannelList, ChannelTarget } from "../../shared/event-channel-view.ts";
 import { type CardNames, channelCard } from "../event-channels/card.ts";
 import { channelCatalog } from "../event-channels/catalog.ts";
@@ -95,12 +96,15 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
     if (to === "on") wake.turnedOn(channel.id);
   }
 
-  /** Writes a change that was already worked out over the revision `channel` was read at: what a channel in use would
-   * lack comes first, then the yes. */
-  function save(channel: Channel, { after, lines }: { after: Extract<RequestedChange, { change: unknown }>["change"]; lines: ApprovalLine[] }, person: string, yes: boolean | undefined): void {
+  /** Refuses what a channel in use would lack with this content. It comes before the yes, which could not help. */
+  function holds(channel: Channel, after: ChannelContent): void {
     const lacks = channel.state === "on" || channel.state === "watching" ? ready({ id: channel.id, ...after }, channel.author, channel.state) : [];
     if (lacks.length) throw conflict({ lacks });
-    if (lines.length && yes !== true) throw conflict({ confirm: card(channel, { change: after }, lines) });
+  }
+
+  /** The one way a change of content is written: over the revision `channel` was read at. The yes is the caller's to ask. */
+  function save(channel: Channel, after: ChannelContent, person: string): void {
+    holds(channel, after);
     channels.revise(channel.id, channel.revision, { ...after, by: person });
     void wake.applied({ cancelled: [] });
   }
@@ -166,7 +170,9 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
     if (method === "PUT" && !part) {
       const sent = about(shapes.save, await sentBy()), { problems, lines, after } = checkDraft(channel, sent.edits);
       if (!after) throw new Answer(400, { problems });
-      save(channel, { after, lines }, person, sent.confirmed);
+      holds(channel, after);
+      if (lines.length && sent.confirmed !== true) throw conflict({ confirm: card(channel, { change: after }, lines) });
+      save(channel, after, person);
       return now();
     }
     if (method === "POST" && part === "check") {

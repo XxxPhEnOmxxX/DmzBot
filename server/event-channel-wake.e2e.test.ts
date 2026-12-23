@@ -67,7 +67,7 @@ it("makes one turn of an event, in the conversation of its subject, and none of 
   await one.post("e3", { id: "pineapple-2" });
   const both = await idle(one, 2), other = both.find(({ threadId }) => threadId !== first!.threadId)!;
   expect(JSON.stringify(await asked(other.threadId))).not.toContain("pineapple-1");
-  expect((await ok("GET", "/api/bots")).bots.find((each: any) => each.id === bot).tasks.filter((task: any) => / · Results$/.test(task.title))).toEqual([]);
+  expect((await ok("GET", "/api/bots")).bots.find((each: any) => each.id === bot).tasks.filter((task: any) => task.title.endsWith(" · Results"))).toEqual([]);
   expect(server.output()).not.toContain("pineapple");
 }, 180_000);
 

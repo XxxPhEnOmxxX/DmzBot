@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { addServerLinePacks } from "../server-lines.ts";
 import { createChannelNews } from "./event-channel-news.ts";
 
 const HOUR = 3_600_000;
+addServerLinePacks({ xx: { "server.eventChannels.title": "Canal {name}" } });
 beforeEach(() => { vi.useFakeTimers({ now: Date.UTC(2026, 11, 23, 12), toFake: ["Date"] }); });
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -26,9 +28,9 @@ describe("what the author of an entry channel hears", () => {
     expect(one.inbox.map(({ to, title }) => [to, title])).toEqual(Array(3).fill(["p_author", "Entry channel: Orders 1"]));
     expect(one.inbox[0]!.text).toContain("3");
     expect(new Set(one.inbox.map(({ text }) => text)).size).toBe(3);
-    one.language = "pt-br";
+    one.language = "xx";
     one.held("per-day", 1, "2");
-    expect(one.inbox.at(-1)!.title).toBe("Canal de entrada: Orders 2");
+    expect(one.inbox.at(-1)!.title).toBe("Canal Orders 2");
   });
 
   it("hears of a limit once a day, or once an hour for the one by the minute, with all it held in between", () => {
