@@ -57,6 +57,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/email/email-prestart.e2e.test.ts",
   "server/own-apps-prestart.e2e.test.ts",
   "server/host/session-bearer.e2e.test.ts",
+  "server/host/subject-audience.e2e.test.ts",
   "server/turn-auth-internal.e2e.test.ts",
   "server/forgotten-per-person.e2e.test.ts",
   "server/memory-history.e2e.test.ts",
@@ -316,6 +317,7 @@ export const JOB_TESTS = {
     "server/bot-box/fixed-blocks.linux.test.ts", "server/drivers/claude-keepwarm-box.linux.test.ts", "server/box-attachments.linux.test.ts",
     "server/drivers/antigravity-staging.linux.test.ts", "server/drivers/antigravity-box.linux.test.ts", "server/engine-homes/box.linux.test.ts",
     "server/host/team-box-scope.linux.test.ts",
+    "server/host/subject-box.linux.test.ts",
   ],
 };
 

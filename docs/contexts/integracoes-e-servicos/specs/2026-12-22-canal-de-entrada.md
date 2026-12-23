@@ -353,6 +353,8 @@ Proposta do usuário (Q525): o acesso segue o bot de destino, sem lista separada
 - **Mudança de acesso ao bot** vale na hora, também para as conversas antigas.
 - **Vários destinos:** cada conversa segue o bot que a recebeu. Se o assunto troca de bot, a anterior continua com os leitores do primeiro.
 - **DmzBot próprio** de uma pessoa não pode ser destino, porque só ela o lê.
+- **Chave por assunto (2026-12-23-01):** a audiência é uma por conversa de assunto, e não uma por bot. Quem lê não muda; a separação entre assuntos passa a vir da mesma comparação que já separa pessoas e salas.
+- **Trabalho aberto em outro bot** a partir de um assunto: lê quem conversa com o bot do assunto e também lê o outro bot.
 - **Perguntas e avisos** do turno vão ao autor do canal, não ao dono do bot.
 - **Camadas (Q553):** a conversa não usa a pasta comum do bot. Arquivos e tabelas são de cada assunto. O navegador é um só para os assuntos do bot nos canais, porque guarda o login, e é separado do navegador das conversas privadas e das salas.
 

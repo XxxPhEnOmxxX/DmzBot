@@ -44,6 +44,15 @@ describe("a bot's memory layers", () => {
     expect(layers(false).of(BOT)).toEqual([]);
   });
 
+  it("keeps no long-term memory of a subject's conversation: not tidied, not captured, not put back", () => {
+    const subject = layerId(BOT, "subject:t-1");
+    mkdirSync(join(WORKSPACES_DIR, subject), { recursive: true });
+    audience = "subject:t-1";
+    expect(layers().of(BOT)).toEqual([ANA, DIEGO, HALL]);
+    expect(layers().takes(subject, "t-1")).toBe(false);
+    expect(layers().restored(subject, "t-1")).toBeNull();
+  });
+
   it("leaves out the layer of an active person who no longer has the bot", () => {
     reads = false;
     expect(layers().of(BOT)).toEqual([ANA, HALL]);
