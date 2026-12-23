@@ -5,10 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { ChannelView } from "../../../shared/event-channel-view";
 
-const server = vi.hoisted(() => ({ calls: [] as { method: string; path: string; body: unknown }[], answers: [] as unknown[] }));
+const server = vi.hoisted(() => ({ calls: [] as { method: string; path: string; body: unknown }[], answers: [] as unknown[], asked: () => {} }));
 vi.mock("@/state/store", () => ({
   api: async (path: string, init: { method?: string; body?: string } = {}) => {
     server.calls.push({ method: init.method ?? "GET", path, body: init.body ? JSON.parse(init.body) : undefined });
+    server.asked();
     const answer = server.answers.shift() ?? {};
     if (answer instanceof Error) throw answer;
     return answer;
@@ -30,7 +31,7 @@ let container: HTMLDivElement, root: Root;
 const changed = vi.fn(), retry = vi.fn(), open = vi.fn(), toggle = vi.fn();
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  server.calls = []; server.answers = [];
+  server.calls = []; server.answers = []; server.asked = () => {};
   for (const spy of [changed, retry, open, toggle]) spy.mockReset();
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -193,6 +194,37 @@ it("a refusal that is no conflict is shown, and the button works again", async (
   expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("The server did not answer.");
   await click("Pause");
   expect(changed).toHaveBeenCalledOnce();
+});
+
+/** Chrome takes the focus off a button that turns disabled; happy-dom leaves it. */
+async function press(name: string) {
+  server.asked = () => (document.activeElement as HTMLElement).blur();
+  button(name)!.focus();
+  await click(name);
+}
+
+it("gives the keyboard back to the button when its question is left with Escape", async () => {
+  server.answers = [conflict({ confirm })];
+  await panel({ state: "paused" });
+  await press("Delete history");
+  await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+  expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(document.activeElement).toBe(button("Delete history"));
+});
+
+it("keeps the keyboard in the panel when the button pressed is gone", async () => {
+  await panel();
+  changed.mockImplementation(() => { void root.render(createElement(ChannelPanel, { channel: channel({ state: "paused" }), advanced: false, botName: () => "Ana", onChanged: changed, onClose: () => {} })); });
+  await press("Pause");
+  expect(button("Pause")).toBeUndefined();
+  expect(document.activeElement).toBe(container.querySelector("aside"));
+});
+
+it("draws the address and the log of one channel without a repeated key", async () => {
+  const said = vi.spyOn(console, "error").mockImplementation(() => {});
+  await panel({}, true);
+  expect(said.mock.calls).toEqual([]);
+  said.mockRestore();
 });
 
 it("Advanced shows the log a page at a time", async () => {

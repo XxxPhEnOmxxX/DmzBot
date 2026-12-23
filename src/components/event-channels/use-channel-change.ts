@@ -21,6 +21,8 @@ export function useChannelChange(channelId: string, onChanged: () => void) {
   const [lacks, setLacks] = useState<ChannelLack[]>([]);
   const [confirming, setConfirming] = useState<{ change: ChannelChange; confirmation: ChannelConfirmation } | null>(null);
   const running = useRef(false);
+  /** What had the keyboard when the change was asked for. */
+  const pressed = useRef<HTMLElement | null>(null);
 
   async function send(change: ChannelChange, confirmed: boolean): Promise<void> {
     if (running.current) return;
@@ -47,8 +49,12 @@ export function useChannelChange(channelId: string, onChanged: () => void) {
     }
   }
   return {
-    busy, error, lacks, confirming,
-    run: (change: ChannelChange) => void send(change, false),
+    busy, error, lacks, confirming, pressed,
+    run: (change: ChannelChange) => {
+      const { activeElement } = document;
+      if (activeElement instanceof HTMLElement && activeElement !== document.body) pressed.current = activeElement;
+      void send(change, false);
+    },
     confirm: () => { if (confirming) void send(confirming.change, true); },
     cancel: () => setConfirming(null),
   };

@@ -35,7 +35,7 @@ export function ChannelsSection({ channels, status, openId, botName, onRetry, on
             const shown = channelStatus(channel), running = channel.state === "on" || channel.state === "watching";
             return (
               <li key={channel.id} data-event-channel={channel.id} data-automation-status={shown.state} className={cn("relative flex items-start gap-3 px-4 py-3.5", openId === channel.id && "bg-raised/60")}>
-                <span className="mt-[5px] flex w-4 shrink-0 justify-center"><StatusMark status={{ state: shown.state }} /></span>
+                <span className="mt-[5px] flex shrink-0"><StatusMark status={{ state: shown.state }} /></span>
                 <div className="min-w-0 flex-1">
                   <button type="button" dir="auto" onClick={() => onOpen(channel.id)} className="block max-w-full break-words text-start text-[15px] font-medium leading-snug text-ink after:absolute after:inset-0 hover:text-accent-text">{channel.name}</button>
                   <div className="mt-0.5 break-words text-[13px] text-ink">{channelWho(channel, botName)}</div>

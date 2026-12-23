@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Pause, Play, Trash2, X } from "lucide-react";
 
 import type { ChannelTarget, ChannelView } from "../../../shared/event-channel-view";
@@ -27,16 +27,24 @@ export interface ChannelPanelProps {
 /** One entry channel: its state, its address, what is worth knowing and what can be done to it. */
 export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onChanged, onClose, onOpenRequest }: ChannelPanelProps) {
   useMinuteTick();
-  const { busy, error, lacks, confirming, run, confirm, cancel } = useChannelChange(channel.id, onChanged);
+  const { busy, error, lacks, confirming, pressed, run, confirm, cancel } = useChannelChange(channel.id, onChanged);
   const { state, revision, source, canChange, day } = channel, status = channelStatus(channel), notes = channelNotes(channel), lastEvent = lastEventLine(channel);
   const withHistory = state !== "draft";
   const turn = (to: ChannelTarget) => run({ method: "POST", path: "/state", asks: { to, revision }, ...(to === "on" || to === "watching" ? { confirmLabel: t(`eventChannels.confirm.${to}`) } : {}) });
   useEffect(() => { if (asked) { onAsked?.(); turn(asked); } }, [asked]);
   const remove = (what: "channel" | "history") => run({ method: "DELETE", path: "", asks: { what, revision }, danger: true, confirmLabel: t(what === "channel" ? "eventChannels.confirm.delete" : "eventChannels.confirm.history") });
+  const panel = useRef<HTMLElement>(null);
+  // The button pressed was disabled meanwhile, which drops the keyboard's place, and the change may have removed it.
+  useEffect(() => {
+    const from = pressed.current;
+    if (busy || confirming || !from) return;
+    pressed.current = null;
+    if (document.activeElement === document.body) (from.isConnected ? from : panel.current)?.focus();
+  }, [busy, confirming]);
   const phrases = confirming ? [...confirming.confirmation.says, ...confirming.confirmation.asks].flatMap((one) => serverText(one) ?? []) : [];
 
   return (
-    <aside data-event-channel-panel={channel.id} aria-label={t("eventChannels.panel")} className="flex h-full w-[min(380px,100vw)] shrink-0 flex-col border-s border-hairline/40 bg-panel">
+    <aside ref={panel} tabIndex={-1} data-event-channel-panel={channel.id} aria-label={t("eventChannels.panel")} className="flex outline-none h-full w-[min(380px,100vw)] shrink-0 flex-col border-s border-hairline/40 bg-panel">
       <div className="flex items-start gap-3 border-b border-hairline/40 px-5 py-4">
         <div className="min-w-0 flex-1">
           <h2 dir="auto" className="break-words text-[15px] font-semibold leading-snug text-ink">{channel.name}</h2>
@@ -70,7 +78,7 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
         ))}</ul>}
 
         {advanced && day && <p className="text-[13px] tabular-nums text-ink-secondary">{t("eventChannels.day", { woke: day.woke, wouldWake: day.wouldWake, ignored: day.ignored, held: day.held })}</p>}
-        {advanced && channel.log && channel.canRead && <ChannelTrail key={channel.id} channelId={channel.id} />}
+        {advanced && channel.log && channel.canRead && <ChannelTrail key={`${channel.id} log`} channelId={channel.id} />}
       </div>
 
       {(error || lacks.length > 0) && (
