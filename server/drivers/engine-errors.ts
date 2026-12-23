@@ -3,7 +3,7 @@
 // sentence keeps the words classifyError (retry.ts) reads, so retries, account switching and health codes are unchanged.
 import type { ServerText } from "../../shared/server-text.ts";
 import { chatNotice, noticeFailure } from "../chat-notices.ts";
-import { redactSecretsInText } from "../redact.ts";
+import { redactTechnicalText } from "../redact.ts";
 import { hostTimeZone } from "../turn-clock.ts";
 import { toolCountLimitFromError } from "../tool-count-limit.ts";
 import { MODEL_NO_ROUTE, USAGE_LIMIT } from "./retry.ts";
@@ -87,7 +87,7 @@ export function providerReason(text: string): string | null {
   const first = /^(.{20,}?[.!?])\s/.exec(reason)?.[1];
   if (first) reason = first;
   if (reason.length > REASON_CHARS) reason = `${reason.slice(0, REASON_CHARS - 1).replace(/\s+\S*$/, "")}…`;
-  reason = redactSecretsInText(reason).replaceAll('"', "'").replace(/[.\s]+$/, "");
+  reason = redactTechnicalText(reason).replaceAll('"', "'").replace(/[.\s]+$/, "");
   return reason && !STATUS_PHRASE.test(reason) ? reason : null;
 }
 

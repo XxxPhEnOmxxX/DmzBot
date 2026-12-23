@@ -1,5 +1,7 @@
 # Plano — Dados separados por pessoa no modo servidor
 
+> **Emenda de 2026-12-22 ([Q477](../../../changes/decisions/2026-12-22-analise-das-abertas.md), mudança 2026-12-17-41):** só quem tem `bots.manage` troca o dono de um bot. Onde este plano diz que o dono atual também o troca, vale a emenda; o texto das tarefas fica como foi executado.
+
 > Cada tarefa roda numa sessão própria com Sonnet 5.5 e esforço médio, em duas trilhas paralelas (seção “Trilhas paralelas”). O orquestrador revisa cada commit, devolve as correções à mesma sessão e só então abre a tarefa seguinte da trilha ([decisão](../../../changes/decisions.md#trilhas-da-04)). Cada passo usa `- [ ]` para acompanhamento.
 
 **Objetivo:** no modo servidor, cada pessoa tem conversas, memória e bots próprios, com uma chave que não muda com o e-mail. Ninguém lê a conversa privada de outra pessoa, só quem gerencia bots libera o acesso a eles, e cada bot tem um dono. O modo local fica como está.
