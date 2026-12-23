@@ -127,7 +127,7 @@ it("the switch takes a paused channel back to what it was", async () => {
 
 it("an older answer that comes late does not replace a newer one", async () => {
   vi.useFakeTimers({ now });
-  let late = (_: unknown) => {};
+  let late: (channels: unknown) => void = () => {};
   fixture.channels = new Promise((resolve) => { late = resolve; }) as never;
   await show();
   fixture.channels = [channel({ id: "ch_2" })];
