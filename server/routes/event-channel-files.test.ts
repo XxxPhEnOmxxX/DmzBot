@@ -25,8 +25,8 @@ afterEach(async () => { for (const undo of cleanup.splice(0).toReversed()) await
 
 const person = (name: string, ...permissions: Permission[]): RequestAuth => testSession({ email: `${name}@acme.test`, permissions });
 const keyOf = (auth: RequestAuth): string => personKey((auth as Extract<RequestAuth, { kind: "session" }>).session);
-const maker = person("maker", "webhooks.create"), reader = person("reader", "webhooks.create"), stranger = person("stranger", "webhooks.create");
-const level = (who: string) => (who === keyOf(maker) ? "edit" : who === keyOf(reader) ? "chat" : "none");
+const maker = person("maker", "webhooks.create"), reader = person("reader", "webhooks.create"), stranger = person("stranger", "webhooks.create"), onlooker = person("onlooker", "webhooks.create");
+const level = (who: string) => (who === keyOf(maker) ? "edit" : who === keyOf(reader) ? "chat" : who === keyOf(onlooker) ? "view" : "none");
 const SLOTS = { "first-sector": { bots: ["bot-of-first"] }, "second-sector": { bots: ["bot-of-second"] } };
 
 async function world() {
@@ -35,14 +35,14 @@ async function world() {
   const lent = fakeChannelHost(["bot-of-first", "bot-of-second"]);
   const host = createEventChannelHost({
     ...lent.deps, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
-    visible: (auth) => ({ bot: () => level(keyOf(auth)) !== "none", level: () => level(keyOf(auth)) }),
+    visible: (auth) => ({ level: () => level(keyOf(auth)), thread: () => true }),
     people: { permissionsOf: () => new Set<Permission>(["webhooks.create"]) }, level,
     bot: (id) => ({ name: id, ready: true, owner: null, open: false }), team: () => null,
   });
   cleanup.push(() => host.close());
   const { channels } = host;
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url!, "http://localhost"), auth = [maker, reader, stranger].find((one) => keyOf(one) === req.headers["x-who"])!;
+    const url = new URL(req.url!, "http://localhost"), auth = [maker, reader, stranger, onlooker].find((one) => keyOf(one) === req.headers["x-who"])!;
     if (!await dispatchRoutes([host.routes], { req, res, url, path: url.pathname, method: req.method!, auth, json, readBody })) json(res, 418, {});
   });
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
@@ -108,6 +108,12 @@ describe("a channel as a file", () => {
     channels.revise(id, 1, { flow: asks("https://other.example.com/orders"), slots: {}, log: true, by: keyOf(maker) });
     const refused = await as(maker)("GET", `/${id}/file`);
     expect([refused.status, refused.body.problems?.[0]?.code, refused.text.includes(kept)]).toEqual([400, "kept-secret", false]);
+  });
+
+  it("leaves the channel, its flow and its file out of reach of who only sees its bots", async () => {
+    const { as, add } = await world(), id = add(), asks = (who: RequestAuth) => Promise.all(["", `/${id}`, `/${id}/file`, `/${id}/trail`].map(async (path) => { const { status, body } = await as(who)("GET", path); return path ? status : body.channels.length; }));
+    expect(await asks(reader)).toEqual([1, 200, 200, 200]);
+    expect(await asks(onlooker)).toEqual([0, 404, 404, 404]);
   });
 
   it("is read by whoever sees the channel, and changed only by whoever may change it", async () => {

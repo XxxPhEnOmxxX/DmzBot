@@ -39,7 +39,7 @@ async function world({ slots = { "north-team": { bots: ["a"] }, "south-team": { 
   const lent = fakeChannelHost(Object.keys(bots));
   const host = createEventChannelHost({
     ...lent.deps, departments: () => departments, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
-    visible: (auth) => { const levels = LEVELS[keyOf(auth)]!; return { bot: (id) => id in levels, level: (id) => levels[id] ?? "none" }; },
+    visible: (auth) => { const levels = LEVELS[keyOf(auth)]!; return { level: (id) => levels[id] ?? "none", thread: () => true }; },
     people: { permissionsOf: (who) => new Set<Permission>(["webhooks.create", ...(trusts && keyOf(trusts) === who ? ["bots.trust" as const] : [])]) }, level: (who, id) => LEVELS[who]?.[id] ?? "none",
     bot: (id) => (bots[id] ? { ...bots[id], ready: !off.includes(id), owner: null, open: false } : null), team: () => null,
   });
@@ -136,6 +136,16 @@ describe("who sees and changes a channel", () => {
       expect(hidden.status, path).toBe(403);
       expect((await as(maker)(method, path, { ...more, edits: [{ slot: "north-team", to: { team: "sales" } }] })).status, path).toBe(403);
     }
+  });
+
+  it("words each refusal by key, for the page to say it in the person's language", async () => {
+    const { as, id } = await world(), key = async (who: RequestAuth, ...one: [string, string, unknown?]) => (await as(who)(...one)).body.errorKey;
+    expect(await key(stranger, "GET", `/${id}`)).toBe("serverError.eventChannel.gone");
+    expect(await key(reader, "GET", `/${id}/address`)).toBe("serverError.eventChannel.forbidden");
+    expect(await key(maker, "GET", `/${id}/address`)).toBe("serverError.eventChannel.noAddress");
+    expect(await key(maker, "PUT", `/${id}`, "{not json")).toBe("serverError.eventChannel.unreadable");
+    const apart = await world({ slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["c"] } }, author: maker });
+    expect((await apart.as(maker)("GET", `/${apart.id}/trail`)).body.errorKey).toBe("serverError.eventChannel.logHidden");
   });
 
   it("asks the server's own table for what opens each route", () => {
@@ -423,7 +433,8 @@ describe("running a channel", () => {
     channels.setState(id, "watching");
     host.intake.take(id, { body: JSON.parse(event()), header: () => undefined, headers: [] });
     expect(await as(maker)("GET", `/${id}/trail`)).toMatchObject({ body: { lines: [{ effect: "would-wake", why: null, count: 1 }], more: false } });
-    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1`)).body).toMatchObject({ confirm: { title: { key: "eventChannel.card.title.delete.history" } } });
+    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1`)).body).toMatchObject({ confirm: { title: { key: "eventChannel.card.title.delete.history" }, asks: [{ key: "eventChannel.card.case.delete.history" }] } });
+    expect((await as(maker)("DELETE", `/${id}?what=channel&revision=1`)).body).toMatchObject({ confirm: { asks: [{ key: "eventChannel.card.case.delete" }] } });
     expect((await as(maker)("DELETE", `/${id}?what=history&revision=1&confirmed=true`)).status).toBe(200);
     expect((await as(maker)("GET", `/${id}/trail`)).body).toEqual({ lines: [], more: false });
     expect((await as(maker)("DELETE", `/${id}?what=channel&revision=1&confirmed=true&extra=1`)).status).toBe(400);

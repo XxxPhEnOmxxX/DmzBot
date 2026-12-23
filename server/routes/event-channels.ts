@@ -20,6 +20,7 @@ import { exportFlow, fileName, importedContent, otherFlow, readFlowFile, textsOf
 import { editorOf } from "../host/automation-authority.ts";
 import type { ChannelViews } from "../host/event-channel-view.ts";
 import type { EventChannelWake } from "../host/event-channel-wake.ts";
+import { userError } from "../user-errors.ts";
 import { webhookCredential } from "../webhook-ingress.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
@@ -44,8 +45,8 @@ const BASE = "/api/event-channels";
 const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|query|state|secret|call-secret|address|samples|trail|file))?$/;
 const TRAIL_PAGE = 50;
 const MAX_TESTED = 20;
-const GONE = { error: "There is no such channel." };
-const FORBIDDEN = { error: "You can't change this channel, or put one of those bots in it." };
+const GONE = userError("serverError.eventChannel.gone");
+const FORBIDDEN = userError("serverError.eventChannel.forbidden");
 
 const edits = z.array(z.unknown()), revision = z.number().int(), confirmed = z.boolean().optional();
 const requests = z.array(z.strictObject({ body: z.string(), headers: z.record(z.string(), z.string()).optional() })).min(1).max(MAX_TESTED);
@@ -82,7 +83,7 @@ function read<T>(shape: z.ZodType<T>, sent: unknown): T {
 export function createEventChannelRoutes({ channels, query, ready, leftOut, ingress, names, views, wake, toolTaken, remove }: EventChannelRouteDeps): RouteHandler {
   function address(channel: Channel): ChannelAddress {
     const secret = channels.secret(channel.id, "secret");
-    if (secret === null) throw new Answer(404, { error: "This channel has no address yet." });
+    if (secret === null) throw new Answer(404, userError("serverError.eventChannel.noAddress"));
     const auth = channel.flow.nodes.find(({ type }) => type === "source")?.auth as { kind?: string; header?: string } | undefined;
     const { endpointUrl, url } = webhookCredential(ingress().baseUrl, channel.id, secret);
     return auth?.kind === "path-secret" ? { url, secret } : { url: endpointUrl, header: auth?.header ?? DEFAULT_SECRET_HEADER, secret };
@@ -191,7 +192,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
       return json(res, 200, whole);
     }
     if (method === "GET" && part === "trail") {
-      if (!views.readsLog(auth, channel)) throw new Answer(403, { error: "You don't see every bot of this channel, so you can't read what came of its events." });
+      if (!views.readsLog(auth, channel)) throw new Answer(403, userError("serverError.eventChannel.logHidden"));
       const before = url.searchParams.get("before");
       if (before !== null && !/^\d{1,15}$/.test(before)) throw new Answer(400, { error: "`before` is the id of a line." });
       return json(res, 200, channels.trailPage(id, before === null ? null : Number(before), TRAIL_PAGE));
@@ -199,7 +200,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     if (method === "GET" && part === "file") {
       const file = exportFlow(channel.flow, held(channel));
       if (!file.ok) throw new Answer(400, { problems: file.problems });
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="${fileName(channel.flow)}"`, "cache-control": "no-store" });
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-disposition": `attachment; filename="${fileName(channel.flow)}"`, "cache-control": "no-store", "x-channel-revision": String(channel.revision) });
       res.end(file.text);
       return;
     }
@@ -290,9 +291,9 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
       // Another change came in between, or what was sent could not be read.
       if (status === 409 && id) { const now = channels.get(id); return now ? json(res, 409, { revision: now.revision }) : json(res, 404, GONE); }
       if (status === 403) return json(res, 403, FORBIDDEN);
-      if (status === 400 || status === 413) return json(res, status, { error: status === 413 ? "This request is too large." : "This request could not be read." });
+      if (status === 400 || status === 413) return json(res, status, userError(status === 413 ? "serverError.eventChannel.tooLarge" : "serverError.eventChannel.unreadable"));
       console.error(`event channels: ${method} for ${id ?? "a new channel"} failed (${error instanceof Error ? error.name : "error"})`);
-      return json(res, 500, { error: "The channel could not be read or saved. Try again." });
+      return json(res, 500, userError("serverError.eventChannel.failed"));
     }
   };
 }
