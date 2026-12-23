@@ -369,6 +369,7 @@ jobs:
         server/bot-box/fixed-blocks.linux.test.ts server/drivers/claude-keepwarm-box.linux.test.ts server/box-attachments.linux.test.ts
         server/drivers/antigravity-staging.linux.test.ts server/drivers/antigravity-box.linux.test.ts server/engine-homes/box.linux.test.ts
         server/host/team-box-scope.linux.test.ts
+        server/host/subject-box.linux.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -398,30 +399,85 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           REPORT: ${{ runner.temp }}/bot-box.json
+        run: node scripts/ci-suites-ran.mjs "Real-box suites" "$REPORT" $BOX_SUITES
+
+  database-load:
+    needs: static
+    if: contains(needs.static.outputs.jobs, '"database-load"')
+    # data_load from a real Postgres and a real MySQL, with DuckDB's real
+    # extensions: sign-in, the list of tables and the copy of the rows. The
+    # shards have neither, so these tests skip there. It downloads two images
+    # and four extensions, so it never runs on main, where an outage of theirs
+    # would hold every merge (docs/ci.md).
+    name: database load (Postgres and MySQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      # Made-up credentials, for databases that exist only during this job.
+      # Each health check asks over TCP: while an image prepares its folder, its
+      # first server answers on the socket only. MySQL's signs in as nobody (a
+      # refusal still counts as alive), so the tests' sign-in is the user's first.
+      postgres:
+        image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_USER: shopper
+          POSTGRES_PASSWORD: synthetic-postgres-password
+          POSTGRES_DB: shop
+        ports: ["127.0.0.1:5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U shopper -d shop"
+          --health-interval 3s --health-timeout 5s --health-retries 40
+      mysql:
+        image: mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-mysql-root-password
+          MYSQL_USER: shopper
+          MYSQL_PASSWORD: synthetic-mysql-password
+          MYSQL_DATABASE: shop
+        ports: ["127.0.0.1:3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1"
+          --health-interval 3s --health-timeout 5s --health-retries 40
+    env:
+      DMZ_TEST_POSTGRES_URL: postgres://shopper:synthetic-postgres-password@127.0.0.1:5432/shop
+      DMZ_TEST_MYSQL_URL: mysql://shopper:synthetic-mysql-password@127.0.0.1:3306/shop
+      DMZ_TEST_DUCKDB_EXTENSION_CACHE: ${{ github.workspace }}/.dmz-scratch/duckdb-extensions
+      DATABASE_SUITES: >-
+        server/data/database-servers.test.ts server/data/database-load.test.ts server/data/sql-file-access.test.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26.15.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Download DuckDB's extensions
+        run: node scripts/ci-duckdb-extensions.mjs "$DMZ_TEST_DUCKDB_EXTENSION_CACHE"
+      - name: Create the tables
+        # With each image's own client, so nothing under test prepares what it is tested on.
+        env:
+          POSTGRES: ${{ job.services.postgres.id }}
+          MYSQL: ${{ job.services.mysql.id }}
         run: |
-          node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            const suites = process.env.BOX_SUITES.split(/\s+/).filter(Boolean);
-            let report;
-            try { report = JSON.parse(readFileSync(process.env.REPORT, "utf8")); } catch { console.error("No vitest report: the real-box suites did not run."); process.exit(1); }
-            const results = Array.isArray(report.testResults) ? report.testResults : [];
-            const bad = [];
-            for (const suite of suites) {
-              const result = results.find((entry) => String(entry.name).replaceAll("\\", "/").endsWith(`/${suite}`));
-              const statuses = (result?.assertionResults ?? []).map((test) => test.status);
-              const passed = statuses.filter((status) => status === "passed").length;
-              console.log(`${String(passed).padStart(3)}/${String(statuses.length).padEnd(3)} ${suite}`);
-              if (!result) bad.push(`${suite}: not in the report`);
-              else if (statuses.length === 0) bad.push(`${suite}: no test`);
-              else if (passed !== statuses.length) bad.push(`${suite}: ${statuses.length - passed} of ${statuses.length} tests did not pass (${[...new Set(statuses.filter((status) => status !== "passed"))].join(", ")})`);
-            }
-            if (bad.length) { console.error(`\n::error title=Real-box suites::${bad.join("; ")}`); process.exit(1); }
-          '
+          docker exec -i "$POSTGRES" psql -v ON_ERROR_STOP=1 -U shopper -d shop < server/testing/fixtures/databases/postgres.sql
+          docker exec -i -e MYSQL_PWD=synthetic-mysql-root-password "$MYSQL" mysql --default-character-set=utf8mb4 -uroot shop < server/testing/fixtures/databases/mysql.sql
+      - name: The load of real databases
+        env:
+          DMZ_TEST_DUCKDB_EXTENSIONS: "1"
+        run: pnpm exec vitest run $DATABASE_SUITES --reporter=verbose --reporter=github-actions --reporter=json --outputFile.json="$RUNNER_TEMP/database-load.json"
+      - name: Every database test ran and passed, none skipped
+        if: ${{ !cancelled() }}
+        env:
+          REPORT: ${{ runner.temp }}/database-load.json
+        run: node scripts/ci-suites-ran.mjs "Database suites" "$REPORT" $DATABASE_SUITES
 
   gate:
     # One aggregation, not three queued runners doing the same check.
     name: CI
-    needs: [static, build, vitest, behavior-evals, packaged-server, bot-box]
+    needs: [static, build, vitest, behavior-evals, packaged-server, bot-box, database-load]
     # Still report failed/skipped dependencies, but don't keep a superseded
     # workflow alive just to schedule its summary jobs. A run static's switches skip skips the gate too.
     if: ${{ !cancelled() && (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH != 'off') }}

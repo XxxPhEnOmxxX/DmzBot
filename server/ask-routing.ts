@@ -5,7 +5,8 @@
 // card there; this decides only whose Needs you, brief and notifications it reaches.
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import type { NotifyKind } from "../shared/notification.ts";
-import { audienceMember, type Audience } from "./audience.ts";
+import { audienceMember, audienceSubject, type Audience } from "./audience.ts";
+import { CLOUD_NOBODY_KEY } from "./cloud-sharing.ts";
 
 /** The notifications that are a bot asking a person for something; "done", "mention" and the rest reach whoever sees
  * the conversation, unless one names its person (`forPerson`). */
@@ -33,8 +34,11 @@ export interface AskRoutingDeps {
 export function createAskRouting(deps: AskRoutingDeps) {
   /** The person key an ask in this conversation is for; null: the Admins. */
   function askedPerson(botId: string | undefined, threadId: string): string | null {
-    const member = audienceMember(deps.audienceOf(threadId));
+    const audience = deps.audienceOf(threadId), member = audienceMember(audience);
     if (member) return member;
+    // Security: a subject's asks are its channel's author's, whom nothing names before F5: nobody's until then, as the
+    // bot's owner or the Admins may not read the conversation.
+    if (audienceSubject(audience) !== null) return CLOUD_NOBODY_KEY;
     const bot = botId ? deps.bot(botId) : undefined;
     const owner = bot ? botOwner(bot) : null;
     return owner && !deps.gone?.(owner) ? deps.personKeyOf(owner) : null;

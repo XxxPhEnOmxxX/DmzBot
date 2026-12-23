@@ -163,7 +163,7 @@ export function scopedMemoryUpdate(
   return result;
 }
 
-const SCOPE_RULES =
+export const SCOPE_RULES =
   " This is one of several conversations you keep with the person, and it has its own notes, loaded here and in no other conversation." +
   " memory_update takes scope. For the matter this conversation is about (the client, the parties, terms, deadlines, what was decided), leave scope out or pass \"thread\": it goes to this conversation's notes." +
   " Pass scope \"everywhere\" for what holds in every conversation: facts about the person, how they like to work, their standing preferences, or anything they ask you to remember everywhere or for all their clients; it goes to MEMORY.md." +

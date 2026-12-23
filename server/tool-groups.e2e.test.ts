@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { CAPABILITIES } from "../shared/capabilities.ts";
+import { CAPABILITIES, type CapabilityId } from "../shared/capabilities.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 // The owner's session: an answer outside 2xx throws, as the API client it stands for does.
@@ -53,18 +53,18 @@ it("lists a bot none of the groups its person turned off, from its next turn, an
     expect(before.tools).toContain("reset_cloud_computer");
     expect(before.tools).not.toContain("join_meeting");
     expect(before.launch.systemPrompt).toContain("Meeting notes aren't available on this server.");
-    expect(before.launch.systemPrompt).not.toContain("turned off some of your tools");
+    expect(before.launch.systemPrompt).not.toContain("Turned off for you");
 
     const saved = await api(`/api/bots/${quiet.id}`, { toolsOff: ["pages"] }, "PATCH");
     expect(saved.bot.toolsOff).toEqual(["pages"]);
     const after = await turn(quiet);
     for (const tool of PAGES) expect(after.tools).not.toContain(tool);
     expect(after.tools).toEqual(before.tools.filter((tool) => !PAGES.includes(tool)));
-    expect(after.launch.systemPrompt).toContain("turned off some of your tools to keep requests small: Pages and apps.");
+    expect(after.launch.systemPrompt).toContain("Turned off for you: Pages and apps.");
 
     const other = await turn(busy);
     expect(other.tools).toEqual(before.tools);
-    expect(other.launch.systemPrompt).not.toContain("turned off some of your tools");
+    expect(other.launch.systemPrompt).not.toContain("Turned off for you");
 
     if (groups.includes("data")) {
       expect(Object.keys(after.launch.mcpConfig.mcpServers)).toContain("data");
@@ -79,7 +79,26 @@ it("lists a bot none of the groups its person turned off, from its next turn, an
     const automations = CAPABILITIES.automations.tools;
     expect(before.tools).toEqual(expect.arrayContaining(["trigger", "wait_until"]));
     expect(noRoutines.tools).toEqual(before.tools.filter((tool) => !automations.includes(tool)));
-    expect(noRoutines.launch.systemPrompt).toContain("to keep requests small: Routines and waits.");
+    expect(noRoutines.launch.systemPrompt).toContain("Turned off for you: Routines and waits.");
+
+    // The three profiles of the spec, as their lists: the first request teaches nothing that is off.
+    await api(`/api/bots/${busy.id}`, { chiefOfStaff: true }, "PATCH");
+    for (const [bot, toolsOff] of [
+      [quiet, ["automations", "skill-authoring", "setup", "credentials", "images", "voice", "pages", "data"]],
+      [quiet, ["automations", "skill-authoring", "setup", "credentials", "images", "voice"]],
+      [busy, ["skill-authoring", "credentials", "images", "voice", "pages", "data"]],
+    ] as Array<[any, CapabilityId[]]>) {
+      await api(`/api/bots/${bot.id}`, { toolsOff }, "PATCH");
+      const { tools, launch } = await turn(bot);
+      for (const tool of toolsOff.flatMap((id) => CAPABILITIES[id].tools)) {
+        expect(tools).not.toContain(tool);
+        if (tool.includes("_")) expect(launch.systemPrompt, tool).not.toMatch(new RegExp(`\\b${tool}\\b`));
+      }
+      expect(launch.systemPrompt.includes("- data-dashboards:")).toBe(!toolsOff.includes("pages"));
+      expect(launch.systemPrompt).not.toContain("- video-studio:");
+      expect(launch.systemPrompt).toContain("- dmzbot-docs:");
+      expect(launch.systemPrompt).toContain("coordinate_bots");
+    }
 
     await api(`/api/bots/${quiet.id}`, { toolsOff: [] }, "PATCH");
     expect((await turn(quiet)).tools).toEqual(before.tools);

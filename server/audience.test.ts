@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   audienceIncludes, audienceMember, BOT_MANAGERS_KEY, audienceRoom, baseBotId, isLayerId, layerAudience, layerId, mayRead, memberAudience, parseAudience,
-  roomAudience, serverThreadAudience, threadAudienceFrom, writesInto, type Audience, type ServerConversation,
+  audienceSubject, roomAudience, serverThreadAudience, subjectAudience, threadAudienceFrom, writesInto, type Audience, type ServerConversation,
 } from "./audience.ts";
 
 const ADA = "p_adaadaadaadaadaadaada1", BEN = "p_benbenbenbenbenbenben1";
-const viewer = (person: string | null, rooms: string[] = [], admin = false) => ({ admin, person, seesRoom: (id: string) => rooms.includes(id) });
+const viewer = (person: string | null, rooms: string[] = [], admin = false) => ({ admin, person, seesRoom: (id: string) => rooms.includes(id), usesSubject: (id: string) => id === "t-used" });
 
 describe("the read rule", () => {
   const cases: Array<[Audience, Audience, boolean]> = [
@@ -13,6 +13,9 @@ describe("the read rule", () => {
     [roomAudience("r1"), roomAudience("r1"), true], [roomAudience("r1"), roomAudience("r2"), false], [roomAudience("r1"), memberAudience(ADA), false], [roomAudience("r1"), "team", false],
     [memberAudience(ADA), memberAudience(ADA), true], [memberAudience(ADA), memberAudience(BEN), false], [memberAudience(ADA), roomAudience("r1"), false], [memberAudience(ADA), "team", false],
   ];
+  // Two subjects of one bot carry two outsiders' data: the same people read both, and neither's turn reads the other.
+  cases.push([subjectAudience("s1"), subjectAudience("s1"), true], [subjectAudience("s1"), subjectAudience("s2"), false], [subjectAudience("s1"), "team", false],
+    [subjectAudience("s1"), memberAudience(ADA), false], [subjectAudience("s1"), roomAudience("s1"), false], [memberAudience(ADA), subjectAudience("s1"), false], ["team", subjectAudience("s1"), true]);
   it.each(cases)("a turn for %s may read %s: %s", (input, turn, allowed) => {
     expect(mayRead(input, turn)).toBe(allowed);
   });
@@ -36,6 +39,13 @@ describe("who an audience includes", () => {
     expect(audienceIncludes(memberAudience(ADA), viewer(null, [], true))).toBe(false);
     expect(audienceIncludes(memberAudience(BEN), viewer(BEN, [], true))).toBe(true);
     expect(audienceIncludes("team", viewer(BEN, [], true))).toBe(true);
+  });
+});
+
+describe("who a subject's audience includes", () => {
+  it("whoever uses the bot, and an Admin no more than anyone", () => {
+    expect(audienceIncludes(subjectAudience("t-used"), viewer(ADA))).toBe(true);
+    expect(audienceIncludes(subjectAudience("t-other"), viewer(ADA, [], true))).toBe(false);
   });
 });
 
@@ -82,6 +92,15 @@ describe("a conversation's audience on a server", () => {
     expect(audience("work", { bots: { work: { owner: ADA, openedFrom: "gone" } } })).toBe(`member:${NOBODY}`);
     expect(audience("a", { bots: { a: { owner: ADA, openedFrom: "b" }, b: { owner: ADA, openedFrom: "a" } } })).toBe(`member:${NOBODY}`);
   });
+  it("is the subject's for one an entry channel opened, whoever is recorded on it, and for what that one opens", () => {
+    const work: ServerConversation = { owner: BEN, openedFrom: "s1" };
+    const bots: Record<string, ServerConversation> = { s1: { owner: ADA, subject: true }, work, own: { owner: ADA, subject: true, ownBot: true } };
+    expect(audience("s1", { bots })).toBe("subject:s1");
+    expect(audience("s1", { starters: { s1: BEN }, bots })).toBe("subject:s1");
+    expect(audience("work", { bots })).toBe("subject:s1");
+    expect(audience("own", { starters: { own: ADA }, bots }), "a person's own DmzBot takes none").toBe(`member:${NOBODY}`);
+    expect(audience("work", { bots: { work } }), "its subject is gone").toBe(`member:${NOBODY}`);
+  });
   it("is nobody's for one opened for nobody, and for an id no conversation has", () => {
     for (const marker of [NOBODY, OUTSIDE]) expect(audience("t", { starters: { t: marker }, bots: { t: { owner: ADA } } })).toBe(`member:${NOBODY}`);
     expect(audience("unknown", {})).toBe(`member:${NOBODY}`);
@@ -101,6 +120,12 @@ describe("memory layers", () => {
     expect(layerAudience(`scout--member-${ADA}`)).toBe(`member:${ADA}`);
     // A layer id is a valid bot-shaped id, so every memory reader and writer takes it unchanged.
     expect(`scout--member-${ADA}`).toMatch(/^[\w-]+$/);
+  });
+  it("a subject's is a sibling folder of its own", () => {
+    expect(layerId("scout", subjectAudience("t-1"))).toBe("scout--subject-t-1");
+    expect([isLayerId("scout--subject-t-1"), baseBotId("scout--subject-t-1"), layerAudience("scout--subject-t-1")]).toEqual([true, "scout", "subject:t-1"]);
+    expect([audienceSubject("subject:t-1"), audienceSubject("room:t-1"), audienceMember("subject:t-1"), audienceRoom("subject:t-1")]).toEqual(["t-1", null, null, null]);
+    expect(parseAudience("subject:t-1")).toBe("subject:t-1");
   });
   it("parses and takes apart what it made", () => {
     expect(parseAudience("team")).toBe("team");
