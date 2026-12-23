@@ -6,6 +6,7 @@
 import { realpathSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { type AddressInfo, createServer as createSocketServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,6 +65,17 @@ export interface PreviewFixture {
   auth?: { cookie: string };
 }
 
+/** A port the system picks. Vite reads `port: 0` as its own default, 5173, and a page left open on an earlier preview goes
+ * on calling the port it knew. */
+const systemPort = (): Promise<number> => new Promise((resolve, reject) => {
+  const probe = createSocketServer();
+  probe.once("error", reject);
+  probe.listen(0, "127.0.0.1", () => {
+    const { port } = probe.address() as AddressInfo;
+    probe.close(() => resolve(port));
+  });
+});
+
 /** Serve `entry` in an isolated page whose /api requests are proxied to `fixture`. */
 export async function mountPreview(
   fixture: PreviewFixture,
@@ -75,13 +87,14 @@ export async function mountPreview(
     "/.well-known/dmzbot/environment": { target: fixture.info.url, ...(proxyHeaders ? { headers: proxyHeaders } : {}) },
   });
   const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="${escapeHtml(viewport)}"><title>${escapeHtml(title)}</title></head><body><div id="root"></div><script type="module" src="${escapeHtml(entry)}"></script></body></html>`;
+  const port = await systemPort();
   const cacheRoot = await mkdtemp(join(tmpdir(), "dmz-preview-vite-"));
   // The React plugin excludes node_modules from Babel transforms.
   const ui = await createServer({
     root: REPO_ROOT, cacheDir: join(cacheRoot, "node_modules", ".vite"),
     ...(logLevel ? { logLevel } : {}),
     // A worktree's node_modules may be a link to another checkout's: its files (the fonts) are served from there.
-    server: { host: "127.0.0.1", port: 0, fs: { allow: [REPO_ROOT, realpathSync(join(REPO_ROOT, "node_modules"))] } },
+    server: { host: "127.0.0.1", port, strictPort: true, fs: { allow: [REPO_ROOT, realpathSync(join(REPO_ROOT, "node_modules"))] } },
     plugins: [{
       // Exactly this proxy: merged with vite.config.ts's, the dev session pnpm dev:seed left would reach the fixture.
       name: "isolated-preview-proxy",
