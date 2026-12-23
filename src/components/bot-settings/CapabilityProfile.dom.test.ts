@@ -226,6 +226,20 @@ describe("adjusting the profile", () => {
     expect(button("Restore the original")).toBeUndefined();
   });
 
+  it("keeps the keyboard's place when the button used goes away", async () => {
+    fixture.profiles = [profile("support", { suggests: { browser: false } })];
+    await render({ browser: true });
+    await pickOption(picker()!, "support");
+    await render({ ...tied, browser: true });
+    const use = async (text: string) => { button(text)!.focus(); await act(async () => button(text)!.click()); expect(document.activeElement, text).toBe(button("Adjust the profile")); };
+    await use("Turn off the browser");
+    await open();
+    await act(async () => adjust("pages").click());
+    await use("Undo");
+    await act(async () => adjust("pages").click());
+    await use("Restore the original");
+  });
+
   it("puts the switch back and says so when it could not save", async () => {
     fixture.refuse = true;
     await render(tied);

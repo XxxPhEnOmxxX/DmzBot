@@ -77,7 +77,9 @@ export function useCapabilityProfiles(manages: boolean): CapabilityProfiles {
  * the way out. */
 export function CapabilityProfile({ bot, profiles, patch }: { bot: Bot; profiles: CapabilityProfiles; patch: (patch: ProfilePatch) => void }) {
   const [applied, setApplied] = useState<CapabilityProfileId | null>(null), [adjusting, setAdjusting] = useState(false);
-  const id = useId();
+  const id = useId(), opener = useRef<HTMLButtonElement>(null);
+  /** For a button that goes away once used: the keyboard keeps its place. */
+  const andStay = (act: () => void) => () => { act(); opener.current?.focus(); };
   const { list, failed } = profiles;
   const current = list?.find((one) => one.id === bot.capabilityProfile), offered = list?.filter((one) => one.measured) ?? [];
   if (!list && failed === "load") {
@@ -118,23 +120,23 @@ export function CapabilityProfile({ bot, profiles, patch }: { bot: Bot; profiles
       {suggestsBrowserOff && (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-ink-secondary">
           {t("botAccess.profile.browser")}
-          <button type="button" className="ui-button ui-button-sm" onClick={() => patch({ browser: false })}>{t("botAccess.profile.browserOff")}</button>
+          <button type="button" className="ui-button ui-button-sm" onClick={andStay(() => patch({ browser: false }))}>{t("botAccess.profile.browserOff")}</button>
         </p>
       )}
       {current && !unmeasured && (
         <div className="mt-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <button type="button" className="ui-button ui-button-sm" aria-expanded={adjusting} aria-controls={`${id}-adjust`} onClick={() => setAdjusting(!adjusting)}>{t("botAccess.profile.adjust")}</button>
+            <button ref={opener} type="button" className="ui-button ui-button-sm" aria-expanded={adjusting} aria-controls={`${id}-adjust`} onClick={() => setAdjusting(!adjusting)}>{t("botAccess.profile.adjust")}</button>
             {current.altered && <span className="text-[13px] text-ink-secondary">{t("botAccess.profile.altered")}</span>}
           </div>
-          <div id={`${id}-adjust`} hidden={!adjusting}>{adjusting && <Adjust bot={bot} profile={current} profiles={profiles} />}</div>
+          <div id={`${id}-adjust`} hidden={!adjusting}>{adjusting && <Adjust bot={bot} profile={current} profiles={profiles} andStay={andStay} />}</div>
         </div>
       )}
     </section>
   );
 }
 
-function Adjust({ bot, profile, profiles }: { bot: Bot; profile: Profile; profiles: CapabilityProfiles }) {
+function Adjust({ bot, profile, profiles, andStay }: { bot: Bot; profile: Profile; profiles: CapabilityProfiles; andStay: (act: () => void) => () => void }) {
   const others = profile.bots.filter((one) => one.id !== bot.id), count = others.length + 1;
   const keeping = others.flatMap((one) => {
     const keeps = one.keeps.filter((id) => profile.off.includes(id));
@@ -152,7 +154,7 @@ function Adjust({ bot, profile, profiles }: { bot: Bot; profile: Profile; profil
         {profiles.undo && profiles.failed !== "save" && (
           <p className="flex items-center gap-3 rounded-lg bg-inset px-3 py-2 text-[13px] text-ink-secondary">
             {t("botAccess.profile.changed")}
-            <button type="button" onClick={profiles.undo} className="ms-auto font-medium text-accent-text hover:underline">{t("common.undo")}</button>
+            <button type="button" onClick={andStay(profiles.undo)} className="ms-auto font-medium text-accent-text hover:underline">{t("common.undo")}</button>
           </p>
         )}
       </div>
@@ -165,7 +167,7 @@ function Adjust({ bot, profile, profiles }: { bot: Bot; profile: Profile; profil
           </div>
         ))}
       </div>
-      {profile.altered && <button type="button" className="ui-button ui-button-sm mt-3" onClick={() => profiles.adjust(profile, null)}>{t("botAccess.profile.restore")}</button>}
+      {profile.altered && <button type="button" className="ui-button ui-button-sm mt-3" onClick={andStay(() => profiles.adjust(profile, null))}>{t("botAccess.profile.restore")}</button>}
     </div>
   );
 }
