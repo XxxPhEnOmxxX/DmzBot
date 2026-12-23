@@ -66,8 +66,10 @@ Branch `dev/2026-12-22-01-f5-ligacao`, sobre a `main`, a 2026-12-16-03 (PR #264)
 - O aviso vale também no turno direto que usa a memória de uma sala. A conversa privada comum não recebe nenhum byte a mais.
 - A captura é barrada só em `mayCapture`, que cobre também os turnos guardados antes de um reinício.
 - A pendência da lista de esquecidos está resolvida: a limpeza só ocorre quando as notas moram na própria camada.
-- O teste novo entrou também em `scripts/ci-scope.mjs`, que espelha a lista do workflow.
+- O teste novo entrou também em duas listas de `scripts/ci-scope.mjs`: a que espelha o workflow e a dos testes que leem um arquivo da interface.
 
 **Reinícios do motor** (Claude 2.1.356 contra um servidor falso, mesma sequência): 4 por volta antes e 4 depois. Só o segundo pedido seguido do membro reaproveita o motor. Em 48 trocas de cada versão, alternadas na mesma máquina: mediana de 2.118 ms antes e 2.218 ms depois; média de 2.228 e 2.204; pior caso de 3.139 e 3.114. A oscilação entre rodadas é maior que a diferença. O critério da Q554 se decide na fatia 6.
+
+Esses tempos são de antes do PR #266 (2026-12-22-20), que entrou depois por merge. Ele mantém o reinício por troca de pessoa, porque a credencial do motor é de quem pede. A sequência ficou fixada no teste com a caixa real: o motor só é reaproveitado no segundo pedido seguido da mesma pessoa.
 
 **Fora do escopo, achado na leitura:** `sharedNotesPrompt` (`server/host/cloud-team-host.ts`) não olha `memoryEnabled`. Com a memória do bot desligada, o prompt ainda traz as notas comuns do servidor e a frase que manda guardar com as ferramentas de memória. Visto no código, não rodado. A regra para memória desligada está na Q561.
