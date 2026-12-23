@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import { fakeChannelHost } from "../testing/event-channel-host.ts";
+import { createAutomationAuthority } from "./automation-authority.ts";
 import { channelParties, createEventChannelHost, type EventChannelHostDeps } from "./event-channel-host.ts";
 
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
@@ -132,4 +133,31 @@ describe("the entry channels of a server", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(lent.seen.runs.map(({ botId }) => botId)).toEqual(["b"]);
   });
+});
+
+describe("a channel paused for its author's access", () => {
+  it("comes back by itself only when it has what it needs, and says so when it does not", () => {
+    const { host, lent, id } = world();
+    host.channels.setState(id, "paused", "author-lacks-access");
+    lent.seen.need = "missing";
+    expect(host.wake.source.resume(id)).toBe(false);
+    expect(host.channels.get(id)).toMatchObject({ state: "paused", pausedReason: "not-ready" });
+    expect(lent.seen.news).toEqual([{ channel: id, type: "not-ready" }]);
+    lent.seen.need = "allowed";
+    host.channels.setState(id, "paused", "author-lacks-access");
+    host.wake.source.resume(id);
+    expect(host.channels.get(id)!.state).toBe("on");
+  });
+});
+
+it("a change by someone who may not take the channel over is refused by the same rule as a routine's", () => {
+  const permissions = new Set(["webhooks.create"] as const), claims: unknown[] = [];
+  const authority = createAutomationAuthority({ people: { permissionsOf: (key) => (key === "p_author" || key === "p_other" ? permissions : null) }, level: (person) => (person === "p_reader" ? "chat" : "edit"), report: (event) => { claims.push(event); } });
+  const { host, lent, id } = world({ authority });
+  const revise = (by: string) => { const { flow: now, slots, log, revision } = host.channels.get(id)!; return host.channels.revise(id, revision, { flow: now, slots, log: !log, by }); };
+  for (const nobody of ["", "p_reader"]) expect(() => revise(nobody)).toThrow(expect.objectContaining({ status: 403 }));
+  expect(host.channels.get(id)).toMatchObject({ author: "p_author", revision: 1 });
+  expect(revise("p_other").author).toBe("p_other");
+  expect(claims).toMatchObject([{ type: "taken", by: "p_other", items: [{ kind: "channel", id, previous: "p_author" }] }]);
+  expect(lent.seen.news).toEqual([{ channel: id, type: "taken", previous: "p_author" }]);
 });

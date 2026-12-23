@@ -27,6 +27,7 @@ export function pollRows(db: DatabaseSync) {
     forget: db.prepare("UPDATE polls SET basis = NULL, cursor = NULL, summary = NULL WHERE channel = ?"),
     prune: db.prepare("DELETE FROM polled WHERE seen_at < (SELECT read_at FROM polls WHERE polls.channel = polled.channel) - ?"),
     secret: db.prepare("SELECT sealed FROM call_secrets WHERE channel = ? AND name = ?"),
+    secrets: db.prepare("SELECT name, sealed FROM call_secrets WHERE channel = ? ORDER BY name"),
     setSecret: db.prepare("INSERT OR REPLACE INTO call_secrets (channel, name, sealed) VALUES (?, ?, ?)"),
   };
   return {
@@ -68,6 +69,7 @@ export function pollRows(db: DatabaseSync) {
     /** Counted from the channel's last reading, so a long pause forgets nothing still listed. */
     prune: (keepMs: number) => { rows.prune.run(keepMs); },
     secret: (channel: string, name: string) => (rows.secret.get(channel, name) as { sealed: Uint8Array } | undefined)?.sealed ?? null,
+    secrets: (channel: string) => rows.secrets.all(channel) as { name: string; sealed: Uint8Array }[],
     setSecret: (channel: string, name: string, sealed: Uint8Array) => { rows.setSecret.run(channel, name, sealed); },
   };
 }

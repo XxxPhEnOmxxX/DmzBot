@@ -4,7 +4,7 @@ import type { FlowDocument, FlowProblem } from "./event-channel.ts";
 import type { SlotFilling } from "./event-channel-edits.ts";
 
 export type ChannelViewState = "draft" | "on" | "watching" | "paused";
-export type ChannelPause = "no-author" | "author-inactive" | "author-lacks-permission" | "author-lacks-access" | "key-lost" | "poll-failing";
+export type ChannelPause = "no-author" | "author-inactive" | "author-lacks-permission" | "author-lacks-access" | "key-lost" | "poll-failing" | "not-ready";
 export type ChannelEffect = "wake" | "would-wake" | "state" | "ignored" | "unexpected" | "held" | "sent" | "lost" | "poll-failed" | "paused";
 
 export interface ChannelView {

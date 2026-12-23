@@ -18,8 +18,8 @@ export interface AutomationSource {
   list(): readonly AutomationItem[];
   /** Turns the item off with the reason, and drops its runs that did not start. */
   pause(id: string, reason: AutomationPause): void;
-  /** Takes the reason away and turns the item on again. */
-  resume(id: string): void;
+  /** Takes the reason away and turns the item on again. False when it stays off for something else. */
+  resume(id: string): void | false;
   /** Drops the runs that did not start of an item that is already off. */
   cancelQueued(id: string): void;
   runs?(): ReadonlyArray<{ id: string; routineId: string }>;
@@ -89,7 +89,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
         if (news) paused.push(news);
       }
     } else if (item.pausedReason && item.pausedReason !== "no-author") {
-      source.resume(item.id);
+      if (source.resume(item.id) === false) return;
       report?.({ type: "resumed", items: [about(source.kind, item)] });
     }
   };
