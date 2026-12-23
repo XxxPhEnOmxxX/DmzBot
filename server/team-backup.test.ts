@@ -620,4 +620,11 @@ describe("additive portable team backups", () => {
     expect(store.messagesFor(restoredDm.threadId)[0]).toMatchObject({ text: "Mira:\nKeep this old reply" });
     expect(store.group(group.id)?.memberIds).toEqual([chief.id, scout.id]);
   });
+
+  it("copies a subject's conversation as an ordinary one: an import opens no conversation of an entry channel", () => {
+    const store = new Store(selection), bot = store.createBot({ name: "Support" }, { seedMessages: false });
+    store.setTaskOpenedBy(bot.id, bot.threadId, { botId: bot.id, name: bot.name, kind: "channel", at: 99 });
+    const backup = createTeamBackup(store, [], "Copy");
+    expect(parseTeamBackup(JSON.parse(JSON.stringify(backup))).bots[0]!.tasks[0]!.openedBy).toEqual({ botId: expect.any(String), name: "Support", at: 99 });
+  });
 });

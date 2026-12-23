@@ -57,5 +57,6 @@
     "yourself an mcp",
     "api for me"
   ],
-  "requiredCapabilities": []
+  "requiredCapabilities": [],
+  "needs": ["setup"]
 }

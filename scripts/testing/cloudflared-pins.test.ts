@@ -7,10 +7,12 @@ const ROOT = join(import.meta.dirname, "..", "..");
 const assets = Object.values(CLOUDFLARED_ASSETS);
 
 describe("cloudflared pins have one source", () => {
+  // A service's image names its own digest on its line, as an action does (scripts/ci-workflow.test.ts demands it).
+  const PINS_ITSELF = /^\s*(?:-?\s*uses:|image: (?!\S*cloudflared)[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$)/;
   it("no workflow hard-codes a digest; they read scripts/prepare-cloudflared.mjs", () => {
     const dir = join(ROOT, ".github", "workflows");
     const pinned = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name)).flatMap((name) =>
-      readFileSync(join(dir, name), "utf8").split("\n").filter((line) => !/^\s*-?\s*uses:/.test(line) && /\b[0-9a-f]{64}\b/.test(line)).map((line) => `${name}: ${line.trim()}`));
+      readFileSync(join(dir, name), "utf8").split("\n").filter((line) => !PINS_ITSELF.test(line) && /\b[0-9a-f]{64}\b/.test(line)).map((line) => `${name}: ${line.trim()}`));
     expect(pinned).toEqual([]);
   });
 

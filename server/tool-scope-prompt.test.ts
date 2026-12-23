@@ -1,12 +1,17 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
+import { AGENTS_ACTION_TOOLS } from "../shared/agents-tool-names.ts";
+import { CAPABILITIES, CAPABILITY_IDS } from "../shared/capabilities.ts";
 import { AGENTS_TOOLS } from "./drivers/agents-tool-groups.ts";
+import { peerRosterPrompt } from "./peer-roster.ts";
 import { PROVENANCE_PROMPT } from "./provenance-label.ts";
 import { computerSelectionPrompt } from "./surface.ts";
 import * as prompts from "./system-prompt.ts";
 import { toolScopePrompt } from "./tool-scope-prompt.ts";
-import { SESSION_SEARCH_SYSTEM_PROMPT } from "./workspace.ts";
+import { recentWorkPrompt } from "./recent-work.ts";
+import { threadNotesPrompt } from "./thread-notes.ts";
+import { memoryNotesPrompt, memoryRulesPrompt, SESSION_SEARCH_SYSTEM_PROMPT } from "./workspace.ts";
 
 const HARNESS = [
   prompts.CREDENTIAL_PROMPT, prompts.THREADS_PROMPT, prompts.WIDGET_PROMPT, prompts.TRIGGER_PROMPT, prompts.PROFILE_PROMPT,
@@ -15,6 +20,30 @@ const HARNESS = [
 ];
 const deny = (...names: string[]) => toolScopePrompt({ deny: names.map((name) => `mcp:agents:${name}`) });
 const part = (id: string, text: string) => ({ id, label: id, text });
+
+/** Every name a capability's tools answer to that can only mean the tool. */
+const namesOf = (id: (typeof CAPABILITY_IDS)[number]) => [...new Set(CAPABILITIES[id].tools.flatMap((tool) => [tool, ...(AGENTS_ACTION_TOOLS[tool]?.members ?? [])]))]
+  .filter((name) => name.includes("_"));
+/** A turn's parts, as server/index.ts names them, with the text each one really carries. */
+const turnParts = () => {
+  const peers = [{ id: "b2", name: "Luma", section: "Ops" }, { id: "b3", name: "Nori", section: "Ops" }] as never[];
+  return [
+    part("shell", prompts.LONG_COMMANDS_PROMPT),
+    part("mcp", prompts.customMcpPrompt(["crm"], [{ name: "erp", error: "no key.", key: true }])),
+    part("coordination", `${PROVENANCE_PROMPT} ${peerRosterPrompt(peers, { id: "b1", name: "Kiwi", section: "Ops" } as never).rules}`),
+    part("credential", prompts.CREDENTIAL_PROMPT + prompts.THREADS_PROMPT + prompts.WIDGET_PROMPT),
+    part("recall", SESSION_SEARCH_SYSTEM_PROMPT),
+    part("routine", prompts.TRIGGER_PROMPT),
+    part("routine-execution", prompts.ROUTINE_EXECUTION_PROMPT),
+    part("profile", prompts.PROFILE_PROMPT),
+    part("learn", prompts.LEARN_RULES_PROMPT),
+    part("team-memory", prompts.TEAM_MEMORY_PROMPT),
+    part("recent", recentWorkPrompt([{ at: 1, where: "chat", title: "Q3", said: "Use session_search, she said", threadId: "t1", messageId: "m1" }] as never, 2)),
+    part("memory-rules", memoryRulesPrompt("b1", { managedWrites: true, fileTools: false })),
+    part("memory", memoryNotesPrompt("b1", { managedWrites: true }) + threadNotesPrompt("b1", "t1", { scoped: true, managedWrites: true })),
+    part("automation-reply", prompts.AUTOMATION_REPLY_PROMPT),
+  ];
+};
 
 describe("toolScopePrompt", () => {
   // Golden: the harness text as it was before the selection reached the prompt. A bot without one gets these bytes.
@@ -66,6 +95,30 @@ describe("toolScopePrompt", () => {
       part("composio", "apps"), part("data", "tables"), part("browser", "web"), part("team-memory", `Their note names coordinate_bots.${prompts.TEAM_MEMORY_PROMPT}`),
     ]);
     expect(out.map((one) => one.text)).toEqual([PROVENANCE_PROMPT, "", "", "", "", "", `Their note names coordinate_bots.${prompts.TEAM_MEMORY_PROMPT}`]);
+  });
+
+  it.each(CAPABILITY_IDS.filter((id) => namesOf(id).length))("names no tool of %s when it is off, and touches nothing the others teach", (id) => {
+    const before = turnParts(), can = toolScopePrompt(undefined, [id]);
+    // What another conversation said is the bot's own past words, never rewritten.
+    const after = can.parts(before).map((one) => ({ ...one, text: one.text.replace("Use session_search, she said", "") }));
+    for (const name of namesOf(id)) for (const one of after) expect(one.text, `${one.id}: ${name}`).not.toMatch(new RegExp(`\\b${name}\\b`));
+    for (const [at, one] of before.entries()) {
+      if (![...namesOf(id), "coordinate_bots"].some((name) => one.text.includes(name))) expect(can.parts(before)[at]!.text, one.id).toBe(one.text);
+    }
+  });
+
+  it("is every byte as it was with nothing off, and refuses what either side leaves out", () => {
+    const can = toolScopePrompt(undefined, []), parts = turnParts();
+    expect(can.parts(parts)).toBe(parts);
+    for (const text of HARNESS) expect(can.say(text)).toBe(text);
+    const both = toolScopePrompt({ deny: ["mcp:agents:show_widget", "mcp:agents:update_widget"] }, ["pages"]);
+    expect(["show_widget", "publish_page", "coordinate_bots"].map(both.allows)).toEqual([false, false, true]);
+  });
+
+  it("keeps the notes about the conversation when only looking others up is off", () => {
+    const kept = toolScopePrompt(undefined, ["conversations"]).parts(turnParts());
+    expect(kept.find((one) => one.id === "memory")!.text).toContain("memory_update takes scope");
+    expect(kept.find((one) => one.id === "recent")!.text).toContain("Use session_search, she said");
   });
 
   it("cues only the tools the selection leaves", () => {
