@@ -1,0 +1,245 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import type { ChannelView } from "../../../shared/event-channel-view";
+
+const server = vi.hoisted(() => ({ calls: [] as { method: string; path: string; body: unknown }[], answers: [] as unknown[] }));
+vi.mock("@/state/store", () => ({
+  api: async (path: string, init: { method?: string; body?: string } = {}) => {
+    server.calls.push({ method: init.method ?? "GET", path, body: init.body ? JSON.parse(init.body) : undefined });
+    const answer = server.answers.shift() ?? {};
+    if (answer instanceof Error) throw answer;
+    return answer;
+  },
+}));
+import { ChannelPanel } from "./ChannelPanel";
+import { ChannelsSection } from "./ChannelsSection";
+
+const SECRET = "fixture-secret";
+const channel = (over: Partial<ChannelView> = {}): ChannelView => ({
+  id: "ch_1", name: "Orders", revision: 3, state: "on", pausedReason: null, wasOn: true, collecting: false, canChange: true, canRead: true, log: true,
+  source: { mode: "webhook" }, slots: [{ slot: "main", bots: ["b1"] }], last: null, day: { woke: 0, wouldWake: 0, ignored: 0, held: 0, heldWhy: null },
+  refused: null, sample: null, missed: null, requests: [], ...over,
+});
+const conflict = (body: object) => Object.assign(new Error("conflict"), { status: 409, body });
+const confirm = { title: { key: "eventChannel.card.title.on", values: { name: "Orders" } }, says: [{ key: "eventChannel.card.wakes", values: { who: "Ana" } }], asks: [{ key: "eventChannel.card.case.connect" }] };
+
+let container: HTMLDivElement, root: Root;
+const changed = vi.fn(), retry = vi.fn(), open = vi.fn(), toggle = vi.fn();
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  server.calls = []; server.answers = [];
+  for (const spy of [changed, retry, open, toggle]) spy.mockReset();
+  container = document.createElement("div"); document.body.append(container); root = createRoot(container);
+});
+afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.unstubAllGlobals(); });
+
+const list = (channels: ChannelView[], status: "loading" | "ready" | "failed" = "ready") =>
+  act(async () => root.render(createElement(ChannelsSection, { channels, status, botName: () => "Ana", onRetry: retry, onOpen: open, onSwitch: toggle })));
+const panel = (over: Partial<ChannelView> = {}, advanced = false) =>
+  act(async () => root.render(createElement(ChannelPanel, { channel: channel(over), advanced, botName: () => "Ana", onChanged: changed, onClose: () => {} })));
+const button = (name: string) => [...document.body.querySelectorAll("button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
+async function click(name: string) {
+  const found = button(name);
+  expect(found, `button "${name}"`).toBeTruthy();
+  await act(async () => found!.click());
+}
+const page = () => document.body.textContent ?? "";
+
+it("lists each channel by name, who it wakes and its state, and opens it from the whole row", async () => {
+  await list([channel(), channel({ id: "ch_2", name: "Alerts", state: "watching" })]);
+  expect([...container.querySelectorAll("[data-event-channel]")].map((row) => row.getAttribute("data-event-channel"))).toEqual(["ch_1", "ch_2"]);
+  expect(page()).toContain("Wakes Ana");
+  expect(page()).toContain("Only watching");
+  await click("Alerts");
+  expect(open).toHaveBeenCalledWith("ch_2");
+});
+
+it("shows nothing at all while there is no channel, and nothing while the first answer is on its way", async () => {
+  await list([]);
+  expect(container.childElementCount).toBe(0);
+  await list([], "loading");
+  expect(container.childElementCount).toBe(0);
+});
+
+it("a failed load says so and offers to try again, and keeps the channels it already had", async () => {
+  await list([channel()], "failed");
+  expect(container.querySelector("[data-event-channel]")).toBeTruthy();
+  await click("Try again");
+  expect(retry).toHaveBeenCalledOnce();
+});
+
+it("only a channel that was turned on has a switch, and only for who may change it", async () => {
+  await list([channel(), channel({ id: "ch_2", state: "draft", wasOn: false }), channel({ id: "ch_3", canChange: false })]);
+  expect([...container.querySelectorAll('[role="switch"]')].map((one) => one.closest("[data-event-channel]")?.getAttribute("data-event-channel"))).toEqual(["ch_1"]);
+});
+
+it("pauses at once, without a question", async () => {
+  await panel();
+  await click("Pause");
+  expect(server.calls).toEqual([{ method: "POST", path: "/api/event-channels/ch_1/state", body: { to: "paused", revision: 3 } }]);
+  expect(changed).toHaveBeenCalledOnce();
+});
+
+it("a pause goes back to what it was: on, or only watching", async () => {
+  await panel({ state: "paused" });
+  await click("Resume");
+  await panel({ state: "paused", wasOn: false });
+  await click("Resume");
+  expect(server.calls.map(({ body }) => (body as { to: string }).to)).toEqual(["on", "watching"]);
+});
+
+it("turning on shows what the server asks to confirm, and sends the yes only after it", async () => {
+  server.answers = [conflict({ confirm }), { channel: channel() }];
+  await panel({ state: "watching", wasOn: false });
+  await click("Turn on");
+  expect(document.body.querySelector('[role="alertdialog"]')?.textContent).toContain("Turn on the channel “Orders”");
+  expect(server.calls).toHaveLength(1);
+  expect(changed).not.toHaveBeenCalled();
+  await click("Turn on channel");
+  expect(server.calls[1]?.body).toEqual({ to: "on", revision: 3, confirmed: true });
+  expect(changed).toHaveBeenCalledOnce();
+});
+
+it("says what is missing to turn it on, in words", async () => {
+  server.answers = [conflict({ lacks: [{ code: "slot-empty", slot: "main" }, { code: "need-missing", slot: "main", bot: "b1", need: "mcp:orders" }] })];
+  await panel({ state: "watching", wasOn: false });
+  await click("Turn on");
+  const alert = document.body.querySelector('[role="alert"]')?.textContent ?? "";
+  expect(alert).toContain("main");
+  expect(alert).toContain("mcp:orders");
+  expect(alert).not.toContain("slot-empty");
+});
+
+it("a channel changed by someone else is read again, and nothing is sent twice", async () => {
+  server.answers = [conflict({ revision: 4 })];
+  await panel({ state: "watching", wasOn: false });
+  await click("Turn on");
+  expect(server.calls).toHaveLength(1);
+  expect(changed).toHaveBeenCalledOnce();
+  expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("changed");
+});
+
+it("the secret is asked for only by a click, hidden until Show, and gone when the panel closes", async () => {
+  await panel();
+  expect(server.calls).toHaveLength(0);
+  server.answers = [{ url: "https://dmz.example/hooks/ch_1", header: "x-secret", secret: SECRET }];
+  await click("Show address");
+  expect(server.calls).toEqual([{ method: "GET", path: "/api/event-channels/ch_1/address", body: undefined }]);
+  expect(page()).toContain("https://dmz.example/hooks/ch_1");
+  expect(page()).not.toContain(SECRET);
+  await click("Show the secret");
+  expect(page()).toContain(SECRET);
+  await act(async () => root.render(null));
+  expect(document.body.innerHTML).not.toContain(SECRET);
+});
+
+it("a secret inside the address is hidden there too until it is asked for", async () => {
+  server.answers = [{ url: `https://dmz.example/hooks/ch_1/${SECRET}`, secret: SECRET }];
+  await panel();
+  await click("Show address");
+  expect(page()).toContain("https://dmz.example/hooks/ch_1/");
+  expect(document.body.innerHTML).not.toContain(SECRET);
+});
+
+it("replacing the secret warns first that the other system is locked out", async () => {
+  server.answers = [{ url: "https://dmz.example/hooks/ch_1", secret: SECRET }, { url: "https://dmz.example/hooks/ch_1", secret: "another-fixture" }];
+  await panel();
+  await click("Show address");
+  await click("Create a new secret");
+  expect(server.calls).toHaveLength(1);
+  const inDialog = [...document.body.querySelectorAll('[role="alertdialog"] button')].at(-1) as HTMLButtonElement;
+  await act(async () => inDialog.click());
+  expect(server.calls[1]).toEqual({ method: "POST", path: "/api/event-channels/ch_1/secret", body: { revision: 3 } });
+  await click("Show the secret");
+  expect(page()).toContain("another-fixture");
+});
+
+it("deleting the history is its own action, asked first, and not of a channel that never ran", async () => {
+  server.answers = [conflict({ confirm: { title: { key: "eventChannel.card.title.delete.history", values: { name: "Orders" } }, says: [], asks: [{ key: "eventChannel.card.case.delete" }] } })];
+  await panel();
+  await click("Delete history");
+  expect(server.calls).toEqual([{ method: "DELETE", path: "/api/event-channels/ch_1?what=history&revision=3", body: undefined }]);
+  expect(document.body.querySelector('[role="alertdialog"]')).toBeTruthy();
+  await act(async () => root.unmount()); root = createRoot(container);
+  await panel({ state: "draft", wasOn: false });
+  expect(button("Delete history")).toBeUndefined();
+});
+
+it("says the log is not theirs to see, instead of that nothing came or was missed", async () => {
+  await panel({ canRead: false, last: null, day: null, missed: null }, true);
+  expect(page()).toContain("You can't see this channel's log, because you don't see all its bots.");
+  expect(page()).not.toContain("No events yet");
+  expect(button("Show log")).toBeUndefined();
+  await list([channel({ canRead: false, day: null })]);
+  expect(page()).not.toContain("No events yet");
+});
+
+it("does at once what the list was asked for, so that its question or what is missing shows here", async () => {
+  server.answers = [conflict({ lacks: [{ code: "waking-off" }] })];
+  const asked = vi.fn();
+  await act(async () => root.render(createElement(ChannelPanel, { channel: channel({ state: "paused" }), advanced: false, asked: "on", onAsked: asked, botName: () => "Ana", onChanged: changed, onClose: () => {} })));
+  expect(server.calls.map(({ body }) => body)).toEqual([{ to: "on", revision: 3 }]);
+  expect(asked).toHaveBeenCalledOnce();
+  expect(page()).toContain("This server can't wake bots from a channel yet. For now, use watch only.");
+});
+
+it("a refusal that is no conflict is shown, and the button works again", async () => {
+  server.answers = [new Error("The server did not answer."), {}];
+  await panel();
+  await click("Pause");
+  expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("The server did not answer.");
+  await click("Pause");
+  expect(changed).toHaveBeenCalledOnce();
+});
+
+it("Advanced shows the log a page at a time", async () => {
+  const at = Date.now();
+  server.answers = [{ lines: [{ id: 9, at, effect: "ignored", why: "no-case", count: 3 }], more: true }, { lines: [{ id: 8, at, effect: "sent", why: null, count: 1 }], more: false }];
+  await panel({}, true);
+  await click("Show log");
+  expect(page()).toContain("nothing to do: no rule matched × 3");
+  await click("Show older");
+  expect(server.calls[1]?.path).toBe(`/api/event-channels/ch_1/trail?before=9`);
+  expect(page()).toContain("woke a bot");
+  expect(button("Show older")).toBeUndefined();
+});
+
+it("a channel that asks its system has no address", async () => {
+  await panel({ source: { mode: "poll", everyMinutes: 10, askedAt: null } });
+  expect(page()).toContain("every 10 minutes");
+  expect(button("Show address")).toBeUndefined();
+});
+
+it("deleting asks first, and names what goes away", async () => {
+  server.answers = [conflict({ confirm: { title: { key: "eventChannel.card.title.delete.channel", values: { name: "Orders" } }, says: [], asks: [{ key: "eventChannel.card.case.delete" }] } }), {}];
+  await panel();
+  await click("Delete");
+  expect(document.body.querySelector('[role="alertdialog"]')?.textContent).toContain("Delete the channel “Orders”");
+  await click("Delete channel");
+  expect(server.calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
+    "DELETE /api/event-channels/ch_1?what=channel&revision=3", "DELETE /api/event-channels/ch_1?what=channel&revision=3&confirmed=true"]);
+});
+
+it("deletes a collected sample", async () => {
+  await panel({ state: "draft", wasOn: false, collecting: true, sample: { since: Date.now() - 3_600_000, events: 7 } });
+  await click("Delete sample");
+  expect(server.calls).toEqual([{ method: "DELETE", path: "/api/event-channels/ch_1/samples", body: undefined }]);
+});
+
+it("who may only read sees the state and no action", async () => {
+  await panel({ canChange: false });
+  expect(page()).toContain("Orders");
+  for (const name of ["Pause", "Delete", "Show address"]) expect(button(name), name).toBeUndefined();
+});
+
+it("Advanced adds the numbers of the last 24 hours in the same place", async () => {
+  const day = { woke: 12, wouldWake: 0, ignored: 30, held: 0, heldWhy: null };
+  await panel({ day });
+  expect(page()).toContain("Orders");
+  expect(page()).not.toContain("30 ignored");
+  await panel({ day }, true);
+  expect(page()).toContain("30 ignored");
+});

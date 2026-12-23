@@ -7,7 +7,11 @@ import { t } from "@/lib/i18n";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { botInDepartment, filterableDepartments, GENERAL_DEPARTMENT } from "@/lib/department-filter";
-import { type Bot } from "@/state/store";
+import type { ChannelTarget, ChannelView } from "../../shared/event-channel-view";
+import { channelWho } from "@/lib/event-channels";
+import { useAdvancedMode } from "@/lib/interface-mode";
+import { type Bot, api } from "@/state/store";
+import { useEventChannels } from "@/state/event-channels";
 import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useAppTriggers } from "@/lib/app-triggers";
@@ -21,6 +25,8 @@ import { NewAutomation, type SetUpKind } from "./automations/NewAutomation";
 import { groupByBot, matchesSearch } from "./automations/list-groups";
 import { FixButton, StatusMark } from "./automations/parts";
 import { usePausedByAll } from "./automations/paused-by-all";
+import { ChannelPanel } from "./event-channels/ChannelPanel";
+import { ChannelsSection } from "./event-channels/ChannelsSection";
 import { RoutineEditor } from "./RoutineCalendarPage";
 import { Select } from "./Select";
 import { Switch } from "./SettingsPrimitives";
@@ -86,6 +92,19 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const emptyShown = view === "list" && listed.length === 0 && !query && !state.routinesUnreadable && (all.length > 0 || (state.routinesLoadState !== "loading" && state.hydrated));
   const groups = groupByBot(listed, botName);
   const open = all.find((automation) => automation.id === openId) ?? null;
+  const entry = useEventChannels(view === "list"), advanced = useAdvancedMode();
+  const wakes = (channel: ChannelView, chosen: (botId: string) => boolean) => channel.slots.some(({ bots: ids, name }) => ids?.some(chosen) || (name !== undefined && visibleBots.some((bot) => bot.section?.trim() === name && chosen(bot.id))));
+  const channels = entry.channels.filter((channel) => (activeDepartment === "all" || wakes(channel, inDepartment)) && (!showFilter || botFilter === "all" || wakes(channel, (id) => id === botFilter))
+    && matchesSearch(query, channel.name, channelWho(channel, botName), ""));
+  const openChannel = view === "list" ? entry.channels.find(({ id }) => id === openId) ?? null : null;
+  const [asked, setAsked] = useState<{ id: string; to: ChannelTarget } | null>(null);
+  const switchChannel = async ({ id, state: now, wasOn, revision }: ChannelView) => {
+    const to = now !== "paused" ? "paused" : wasOn ? "on" : "watching";
+    // The panel asks again, and shows what the server answers: something to confirm, or what is missing.
+    try { await api(`/api/event-channels/${id}/state`, { method: "POST", body: JSON.stringify({ to, revision }) }); }
+    catch { setOpenId(id); setAsked({ id, to }); }
+    await entry.reload();
+  };
   const setAll = usePauseAll(view === "list" ? listed : [], all, JSON.stringify([activeDepartment, showFilter ? botFilter : "all", query]), actions);
 
   const editRoutine = editing?.kind === "schedule" ? state.routines.find((routine) => routine.id === editing.id) : undefined;
@@ -157,7 +176,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                   <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("automations.search")} aria-label={t("automations.search")} data-automations-search=""
                     className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary" />
                 </label>}
-                {showSearch && <div aria-live="polite">{listed.length === 0 && query && <p className="px-1 py-6 text-center text-[13px] text-ink-secondary" data-automations-no-match="">{t("automations.searchEmpty", { query })}</p>}</div>}
+                {showSearch && <div aria-live="polite">{listed.length === 0 && query && channels.length === 0 && <p className="px-1 py-6 text-center text-[13px] text-ink-secondary" data-automations-no-match="">{t("automations.searchEmpty", { query })}</p>}</div>}
                 {groups.map((group) => (
                 <section key={group.botId} data-automation-group={group.botId} className="mt-5 first-of-type:mt-0">
                 {groups.length > 1 && <h2 className="mb-2 px-1 text-[13px] font-semibold text-ink-secondary">{group.name} <span className="font-normal text-ink-tertiary">· {group.automations.length}</span></h2>}
@@ -197,7 +216,14 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                 </>
               )}
               {!open && actions.error && !listed.some((automation) => actions.errorFor?.endsWith(`:${automation.id}`)) && <p role="alert" className="mt-3 text-[12px] text-danger">{actions.error}</p>}
+              <ChannelsSection channels={channels} status={entry.status} openId={openId} botName={botName} onRetry={() => void entry.reload()} onOpen={setOpenId} onSwitch={(channel) => void switchChannel(channel)} />
             </div>
+          </div>
+        )}
+        {openChannel && (
+          <div className="absolute inset-y-0 end-0 z-30 flex shadow-2xl lg:static lg:shadow-none">
+            <ChannelPanel key={openChannel.id} channel={openChannel} advanced={advanced} botName={botName} asked={asked?.id === openChannel.id ? asked.to : null} onAsked={() => setAsked(null)}
+              onChanged={() => void entry.reload()} onClose={() => setOpenId(null)} onOpenRequest={({ bot, thread }) => dispatch({ type: "switchTask", botId: bot, threadId: thread })} />
           </div>
         )}
         {open && (
