@@ -1,3 +1,4 @@
+import type { FlowDocument } from "../../shared/event-channel.ts";
 import { pollReading } from "./poll-diff.ts";
 import { PollFailed, type PollFailure } from "./poll-failed.ts";
 import type { PollCall, PollRunner } from "./poll-run.ts";
@@ -14,6 +15,9 @@ export interface Poller {
   /** The same, a line at a time: one for each kind of call that has its own, so a slow one keeps no other waiting. Each
    * takes a clock of its own (due-timer.ts), and does nothing when what is due is for another. */
   readonly lines: readonly (() => Promise<void>)[];
+  /** Does `work`, which asks what this flow says, in its call's own line: null, and not done, while a round or another work
+   * has it. A round due meanwhile waits. */
+  beside<T>(flow: FlowDocument, work: () => Promise<T>): Promise<T> | null;
   /** When the next round is due, or null. */
   next(): number | null;
 }
@@ -78,13 +82,13 @@ export function createPoller(store: EventChannels, runner: PollRunner, { now = D
     }
   }
 
-  const lineOf = (id: string): string | null => {
-    const call = store.get(id)?.flow.nodes.find(({ poll }) => poll !== undefined)?.poll as { call: PollCall } | undefined;
+  const lineOf = (flow: FlowDocument | undefined): string | null => {
+    const call = flow?.nodes.find(({ poll }) => poll !== undefined)?.poll as { call: PollCall } | undefined;
     return call && findEntry(channelLists, "calls", call.call.kind)?.atOnce !== undefined ? call.call.kind : null;
   };
 
   async function all(line: string | null, atOnce: number): Promise<void> {
-    const due = dueNow().filter((id) => lineOf(id) === line);
+    const due = dueNow().filter((id) => lineOf(store.get(id)?.flow) === line);
     await Promise.all(Array.from({ length: Math.min(atOnce, due.length) }, async () => {
       for (let id = due.shift(); id !== undefined; id = due.shift()) {
         asking.add(id);
@@ -94,13 +98,22 @@ export function createPoller(store: EventChannels, runner: PollRunner, { now = D
     }));
   }
 
-  const lines = [{ name: null, atOnce: POLLS_AT_ONCE }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
+  const queues = [{ name: null, atOnce: POLLS_AT_ONCE }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
     let running: Promise<void> | null = null;
-    return () => (running ??= all(name, atOnce).finally(() => { running = null; }));
-  });
+    const hold = (work: Promise<void>) => (running = work.finally(() => { running = null; }));
+    return { name, run: () => running ?? hold(all(name, atOnce)), hold, held: () => running !== null };
+  }), lines = queues.map(({ run }) => run);
   return {
     lines,
     run: async () => { await Promise.all(lines.map((line) => line())); },
+    beside(flow, work) {
+      const name = lineOf(flow), queue = queues.find((one) => one.name === name)!;
+      if (name === null) return work();
+      if (queue.held()) return null;
+      const done = work();
+      void queue.hold(done.then(() => {}, () => {}));
+      return done;
+    },
     next: () => store.nextPoll(),
   };
 }

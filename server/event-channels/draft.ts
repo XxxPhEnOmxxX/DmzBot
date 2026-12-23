@@ -16,8 +16,11 @@ export function checkDraft(channel: Channel | null, edits: readonly unknown[]): 
   return { problems: [], lines: channel ? needsCard(channel, { change: after }) : [], after };
 }
 
-/** Without edits, the channel as it is saved. */
+/** What is on a person's screen: without edits, the channel as it is saved. */
+export const draftOf = (channel: Channel | null, edits: readonly unknown[]): Pick<ReturnType<typeof checkDraft>, "problems" | "after"> =>
+  (channel && !edits.length ? { problems: [], after: channel } : checkDraft(channel, edits));
+
 export function testDraft(channel: Channel | null, edits: readonly unknown[], requests: Parameters<typeof simulate>[1], { now }: { now: number }): { problems: FlowProblem[]; tested: Tested[] | null } {
-  const { problems, after } = channel && !edits.length ? { problems: [], after: channel } : checkDraft(channel, edits);
+  const { problems, after } = draftOf(channel, edits);
   return { problems, tested: after && simulate(after.flow, requests, { now }) };
 }
