@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-22-canal-de-entrada.md) · [Plano, F5](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-22-canal-de-entrada.md) · [registro](../../../docs/changes/registro/2026-12-23-14.md) · [relatório](report.md)
 
-Branch: `dev/2026-12-23-14-canal-conversa`, sobre a 2026-12-23-10, com a 2026-12-22-01 e a `main`.
+Branch: `dev/2026-12-23-14-canal-conversa-b`, sobre a `main`. Refeita sem a última fatia da 2026-12-22-01, que ainda não entrou.
 
 ## Estado
 
@@ -26,3 +26,4 @@ Implementada, à espera do PR. Executora `exec-fila`, orquestrada pelo CHEFE.
 - `createDeleteLeftovers`: `closeData` (planilhas em memória e banco da camada) e `keepSignIns` (`engineHomes.keepSignIns`, com os ambientes dos motores).
 - `settle` na partida e depois de cada evento, varredura ou exclusão; `deleted` quando uma conversa é apagada; `turnEnded` no fim do turno.
 - Apagar o histórico: `conversations.of` dá as conversas a apagar antes de `delete`.
+- **Política da memória, da 2026-12-22-01:** nenhum canal liga antes de ela entrar. Com ela, volta a `server/thread-notes-person.test.ts` a conferência de que a política aceita a nota do assunto (`createMemoryWritePolicy` com `closed`).
