@@ -2,7 +2,7 @@
 // a new type is a file here, its line in index.ts and its words in the language files (ADR 0020, decision 13).
 import type { z } from "zod";
 
-import type { ApprovalCase, ApprovalLine, ChannelListName, FlowNode, FlowProblem, FlowScalar, FormField } from "../../../shared/event-channel.ts";
+import type { ApprovalCase, ApprovalLine, ChannelListName, FlowIcon, FlowNode, FlowProblem, FlowScalar, FlowStage, FlowWays, FormField } from "../../../shared/event-channel.ts";
 import type { FieldReading } from "./reading.ts";
 
 export type Options = Record<string, unknown>;
@@ -83,9 +83,7 @@ export type Move =
 
 export interface FieldUse { name: string; for: "subject" | "rule" | "destination" | "notice"; port?: string }
 
-/** What a node is handed: the whole body, one item of its list, an event some rule already read, an event with its
- * subject, or several of them gathered by a wait. */
-export type Stage = "body" | "item" | "event" | "followed" | "gathered";
+export type Stage = FlowStage;
 
 export interface NamedField {
   kind: string;
@@ -109,14 +107,15 @@ export interface NodeContext {
 export type NodeProblem = Omit<FlowProblem, "node">;
 
 export interface NodeEntry extends ChannelEntry {
+  icon: FlowIcon;
   links: {
     /** The one node a flow starts at, with the fields it names. */
     start?: { fields(node: FlowNode): Record<string, NamedField>; types(node: FlowNode): readonly string[] | null };
     takes: readonly Stage[];
     /** What the next node is handed; null when the flow ends here. */
     gives(stage: Stage): Stage | null;
-    /** Its named ways out. One without them has a single unnamed one, which must be linked. */
-    ports?(node: FlowNode): readonly string[];
+    /** Its named ways out, as data, so a page knows them too. One without them has a single unnamed one, which must be linked. */
+    ways?: FlowWays;
     keeps?(node: FlowNode): readonly string[];
     /** It ends in a notice. */
     wakes?: true;
@@ -127,8 +126,12 @@ export interface NodeEntry extends ChannelEntry {
   run?(node: FlowNode, view: EventView): Move & { checks?: readonly RuleCheck[] };
   /** The items it makes of a body, or null when they are not there. */
   unpack?(node: FlowNode, body: unknown): readonly unknown[] | null;
+  /** With `unpack`: where in the body the items are, for a check that has only the names of a body. */
+  itemsAt?(node: FlowNode): string;
   /** The fields it reads and what for, which the test mode shows and a change of field is weighed by. */
   reads?(node: FlowNode): readonly FieldUse[];
+  /** The fields that tell one subject from another. */
+  subjectKey?(node: FlowNode): readonly string[];
   /** What its schema cannot say, such as an unknown event type. Field names in its form are checked for it. */
   check?(node: FlowNode, context: NodeContext): NodeProblem[];
 }
@@ -157,6 +160,8 @@ export interface OperatorInput {
 export interface SourceEntry extends ChannelEntry {
   /** Who delivers its events (event-channels/connector.ts, from slice F4 on). */
   connector: string;
+  /** The channel asks its system, so nobody calls it and it is turned on without an incoming secret. */
+  asks?: true;
 }
 
 export type HeaderReader = (name: string) => string | undefined;
@@ -194,6 +199,16 @@ export interface KindEntry extends ChannelEntry {
   samples: { takes: readonly [raw: unknown, value: FlowScalar][]; refuses: readonly unknown[] };
 }
 
+/** One page of a poll's answer. */
+export interface AnswerPage { body: unknown; header: HeaderReader }
+
+export interface PagesEntry extends ChannelEntry {
+  /** What the first call sends as its page, when it names one. */
+  first?(options: Options): number;
+  /** Where the next page is, or what to ask for it with. Nothing there: this was the last one. */
+  next(page: AnswerPage, options: Options, reading: { items: string; count: number }): { url: unknown } | { page: unknown };
+}
+
 export interface ChannelLists {
   nodes: readonly NodeEntry[];
   operators: readonly OperatorEntry[];
@@ -205,4 +220,5 @@ export interface ChannelLists {
   kinds: readonly KindEntry[];
   distribute: readonly ChannelEntry[];
   calls: readonly ChannelEntry[];
+  pages: readonly PagesEntry[];
 }

@@ -143,6 +143,44 @@ const cleanup = async (botIds: string[]) => {
   for (const botId of botIds) await api("DELETE", `/api/bots/${botId}`).catch(() => undefined);
 };
 
+/** Starts the server on `port` and waits for it, or answers false when another process has the port. */
+async function start(port: number): Promise<boolean> {
+  base = `http://127.0.0.1:${port}`;
+  child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+    cwd: ROOT,
+    env: {
+      ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
+      ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
+      ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+      HOME: home,
+      USERPROFILE: home,
+      ...serverModeEnvironment(process.env), DMZ_PORT: String(port),
+      DMZ_WEBHOOK_PORT: String(port + 1),
+      DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  stderr = "";
+  child.stdout!.on("data", (chunk) => (stdout += chunk));
+  child.stderr!.on("data", (chunk) => (stderr += chunk));
+
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    if (stderr.includes(`EADDRINUSE: address already in use 127.0.0.1:${port}`)) {
+      await waitForExit(child, { signal: "SIGTERM" });
+      return false;
+    }
+    if (child.exitCode !== null && child.stderr!.readableEnded) throw new Error(`server exited ${child.exitCode}: ${stderr}`);
+    try {
+      if (stdout.includes(`dmzbot server on ${base}\n`) && (await fetch(`${base}/api/health`)).status === 200) return true;
+    } catch {
+    }
+    if (Date.now() >= deadline) throw new Error(`server never became healthy: ${stderr}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 beforeAll(async () => {
   chmodSync(FAKE_CLAUDE, 0o755);
   chmodSync(FAKE_ACP, 0o755);
@@ -219,35 +257,12 @@ beforeAll(async () => {
       },
     },
   }));
-  const port = await freePortBlock([0, 1]);
-  base = `http://127.0.0.1:${port}`;
-  child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
-    cwd: ROOT,
-    env: {
-      ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
-      ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
-      ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-      HOME: home,
-      USERPROFILE: home,
-      ...serverModeEnvironment(process.env), DMZ_PORT: String(port),
-      DMZ_WEBHOOK_PORT: String(port + 1),
-      DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stderr!.on("data", (chunk) => (stderr += chunk));
-
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${stderr}`);
-    try {
-      if ((await fetch(`${base}/api/health`)).status === 200) break;
-    } catch {
-    }
-    if (Date.now() >= deadline) throw new Error(`server never became healthy: ${stderr}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+  // A port is only probed (testing/ports.ts), and another test's server that took it answers health as this one would: only
+  // this child's own "listening" line makes the port its own.
+  for (let elsewhere = 2; !(await start(await freePortBlock([0, 1]))); elsewhere--) {
+    if (!elsewhere) throw new Error(`every port tried was taken by another process: ${stderr}`);
   }
-    owner = seedOwner(join(home, ".dmzbot"), base);
+  owner = seedOwner(join(home, ".dmzbot"), base);
 }, 45_000);
 
 afterAll(async () => {

@@ -28,6 +28,11 @@ export function turnedOffText(what: string, ids: readonly CapabilityId[]): strin
   return `${what} is turned off for you (${ids.map((id) => CAPABILITIES[id].label).join(", ")}). Whoever manages this bot can turn it back on.`;
 }
 
+/** Whether a failed call's `output` is turnedOffText's answer, as an engine may wrap or escape it. */
+export function saysTurnedOff(output: string): boolean {
+  return /\bis turned off for you \([^)]*\)\. Whoever manages this bot can turn it back on\./.test(output);
+}
+
 /** What a call to `tool`, spelled `name`, is told when a capability in `off` left it out; undefined when none did. */
 export function turnedOffRefusal(name: string, tool: string, off: readonly CapabilityId[]): string | undefined {
   const id = off.find((one) => CAPABILITIES[one].tools.includes(tool));

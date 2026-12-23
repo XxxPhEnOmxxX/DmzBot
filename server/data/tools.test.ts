@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_LIMITS, DATA_TOOL_NAMES, type DataColumn } from "../../shared/data-surface.ts";
 import { FakeDataDatabase } from "../testing/fake-data-database.ts";
+import { stripCredentials } from "./credentials.ts";
 import { dataFiles } from "./files.ts";
 import { DataSheetStore } from "./sheet.ts";
 import {
@@ -20,7 +21,6 @@ import {
   runDataTool,
   runSql,
   showCard,
-  stripCredentials,
   tableNameFrom,
   toDataError,
   type DataContext,
@@ -310,6 +310,7 @@ describe("data_load", () => {
     const { ctx, database, sheet } = context();
     const out = await loadData(ctx, { source: "postgres://bob:hunter2@db/shop" });
     const sqls = database.calls.filter((call) => call.method === "run").map((call) => call.sql!);
+    expect(sqls.shift()).toBe("CREATE TEMPORARY SECRET __default_postgres (TYPE postgres)");
     expect(sqls[0]).toMatch(/^ATTACH 'postgres:\/\/bob:hunter2@db\/shop' AS "dmz_src_\w+" \(TYPE postgres, READ_ONLY\)$/);
     expect(sqls[1]).toContain("duckdb_tables()");
     expect(sqls[2]).toMatch(/^CREATE OR REPLACE TABLE "orders" AS SELECT \* FROM "dmz_src_\w+"\."public"\."orders"$/);
@@ -320,12 +321,48 @@ describe("data_load", () => {
     expect(sheet.sheet().sources[0]).toMatchObject({ kind: "postgres", source: "postgres://bob@db/shop", options: { table: "public.orders" } });
 
     database.calls.length = 0;
-    database.onRun = (sql) => { if (sql.startsWith("CREATE")) throw new DataFailure({ code: "sql_error", message: "Catalog Error: Table with name nope does not exist!" }); return undefined; };
+    database.onRun = (sql) => { if (sql.startsWith("CREATE OR REPLACE")) throw new DataFailure({ code: "sql_error", message: "Catalog Error: Table with name nope does not exist!" }); return undefined; };
     const refused = await failure(loadData(ctx, { source: "postgres://bob:hunter2@db/shop", sheet: "public.nope", name: "n" }));
     expect(refused.code).toBe("sql_error");
     const after = database.calls.filter((call) => call.method === "run").map((call) => call.sql!);
-    expect(after.map((sql) => sql.split(" ")[0])).toEqual(["ATTACH", "CREATE", "DETACH"]);
-    expect(after[1]).toMatch(/^CREATE OR REPLACE TABLE "n" AS SELECT \* FROM "dmz_src_\w+"\."public"\."nope"$/);
+    expect(after.map((sql) => sql.split(" ")[0])).toEqual(["CREATE", "ATTACH", "CREATE", "DETACH"]);
+    expect(after[2]).toMatch(/^CREATE OR REPLACE TABLE "n" AS SELECT \* FROM "dmz_src_\w+"\."public"\."nope"$/);
+  });
+});
+
+describe("a data_load that fails", () => {
+  const SYNTHETIC = "synthetic'cred/1";
+  const encoded = encodeURIComponent(SYNTHETIC);
+  it.each([
+    ["a database", `postgres://bob:${encoded}@db/shop`, "postgres://bob@db/shop"],
+    ["a database, not encoded", `mysql://bob:${SYNTHETIC}@db/shop`, "mysql://bob@db/shop"],
+    ["a database by its parameters", `host=db user=bob password='${SYNTHETIC.replace("'", "-")}' dbname=shop`, "host=db user=bob password=*** dbname=shop"],
+    ["a link with a token", `https://example.com/a.csv?token=${encoded}&page=1`, "https://example.com/a.csv?token=***&page=1"],
+    ["a link with a password", `https://bob:${encoded}@example.com/a.csv`, "https://bob@example.com/a.csv"],
+    ["an address no reader takes", `other://bob:${encoded}@example.com/a`, "bob"],
+  ])("answers and keeps %s without its credentials", async (_name, source, shown) => {
+    const { ctx, database, sheet, dir } = context();
+    const dsn = source.startsWith("host=");
+    const secret = dsn ? SYNTHETIC.replace("'", "-") : SYNTHETIC;
+    database.onRun = (sql) => {
+      if (!/^(ATTACH|CREATE OR REPLACE)/.test(sql)) return undefined;
+      throw new DataFailure({ code: "sql_error", message: `IO Error: no answer from "${source}" (${secret}, ${encodeURIComponent(secret)})`, sql, hint: `Check ${source}` });
+    };
+    const logged: unknown[] = [];
+    const spies = (["log", "warn", "error"] as const).map((level) => vi.spyOn(console, level).mockImplementation((...args) => { logged.push(args); }));
+    const got = await runDataTool(ctx, "data_load", { source, ...(dsn ? { kind: "postgres" } : {}) });
+    for (const spy of spies) spy.mockRestore();
+    expect(got.isError).toBe(true);
+    expect(got.content[0]!.text).toContain(shown);
+    const kept = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"));
+    const everything = [got.content[0]!.text, ...Object.values(got.structuredContent!).map(String), JSON.stringify(sheet.sheet()), ...kept, JSON.stringify(logged)].join("\n");
+    for (const form of [secret, encodeURIComponent(secret), secret.replace("'", "''")]) expect(everything).not.toContain(form);
+  });
+
+  it("leaves a failure without credentials as it was", async () => {
+    const { ctx, database } = context();
+    database.onRun = (sql) => { if (sql.startsWith("CREATE")) throw new DataFailure({ code: "sql_error", message: "HTTP Error: 404", sql }); return undefined; };
+    expect(await failure(loadData(ctx, { source: "https://example.com/a.csv?page=1" }))).toMatchObject({ message: "HTTP Error: 404", sql: expect.stringContaining("https://example.com/a.csv?page=1") });
   });
 });
 

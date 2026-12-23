@@ -20,6 +20,7 @@ import {
 } from "../../shared/data-surface.ts";
 import { compileToolSchema, schemaProblems } from "../mcp-schema-validator.ts";
 import { inSecretFolder } from "../secret-folder.ts";
+import { stripCredentials, withoutCredentials } from "./credentials.ts";
 import { resolveLocalSource, type DataFiles, type LocalSource, type OpenedDataFile } from "./files.ts";
 import { tableIdentifierParts } from "./identifiers.ts";
 import { quoteIdentifier, quoteLiteral } from "./sql-text.ts";
@@ -381,22 +382,6 @@ function readerExpression(reader: "csv" | "tsv" | "json" | "parquet" | "xlsx", t
   }
 }
 
-/** Removes userinfo passwords, `password=` in a DSN, and query parameters that carry tokens or signatures. */
-export function stripCredentials(source: string): string {
-  const dsn = source.replace(/\b(password|passwd|pwd|sslpassword)\s*=\s*('[^']*'|\S+)/gi, "$1=***");
-  try {
-    const url = new URL(dsn);
-    if (url.password) url.password = "";
-    const params = [...url.searchParams.keys()];
-    for (const key of params) {
-      if (/token|key|secret|password|passwd|pwd|sig|signature|credential|auth|^x-amz-/i.test(key)) url.searchParams.set(key, "***");
-    }
-    return url.href;
-  } catch {
-    return dsn.replace(/:\/\/([^/@:]+):[^@/]*@/, "://$1@");
-  }
-}
-
 export function tableNameFrom(stem: string): string {
   let name = stem.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 63);
   if (!name) name = "data";
@@ -480,7 +465,14 @@ export interface LoadedTable { name: string; rowCount: number; columns: DataColu
 export interface LoadOutput { tables: LoadedTable[]; warnings: string[]; elapsedMs: number }
 
 export async function loadData(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
-  if (!readsDisk(input)) return loadPlans(ctx, input, planLoad(input, ctx.cwd));
+  try {
+    return await (readsDisk(input) ? loadLocal(ctx, input) : loadPlans(ctx, input, planLoad(input, ctx.cwd)));
+  } catch (error) {
+    throw new DataFailure(withoutCredentials(toDataError(error, undefined, ctx.signal), input.source));
+  }
+}
+
+async function loadLocal(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
   const opened: FileHandle[] = [];
   const open = async (path: string): Promise<LocalSource> => {
     const found = await resolveLocalSource(ctx.files, path, input.kind === "folder");
@@ -573,6 +565,8 @@ async function loadPlans(ctx: DataContext, input: LoadInput, plans: LoadPlan[], 
   const loadDatabase = async (loader: DataLoader, plan: LoadPlan, attach: NonNullable<LoadPlan["attach"]>) => {
     // Attached read-only and always detached: the connection string never persists.
     const alias = `dmz_src_${randomUUID().replaceAll("-", "")}`;
+    // Without a default secret in memory, these two extensions go on to the persistent secrets, which stay disabled.
+    if (attach.type !== "sqlite") await loader.run(`CREATE TEMPORARY SECRET __default_${attach.type} (TYPE ${attach.type})`);
     await loader.run(`ATTACH ${quoteLiteral(loader.path ?? attach.connection)} AS ${quoteIdent(alias)} (TYPE ${attach.type}, READ_ONLY)`);
     try {
       let chosen: Array<{ schema: string; table: string }>;

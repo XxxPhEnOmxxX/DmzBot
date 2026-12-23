@@ -10,6 +10,8 @@ import { validateFlow } from "./format.ts";
 import type { ChannelLists, NodeEntry, OperatorEntry } from "./registry/contract.ts";
 import { channelLists } from "./registry/index.ts";
 import { fieldName } from "./registry/schema.ts";
+import { simulate } from "./simulate.ts";
+import { accepted, offered } from "./testing/next-steps.ts";
 
 /** Holds from the Nth event of the subject on. It remembers a count, up to the most any rule asks for. */
 const seen: OperatorEntry = {
@@ -22,10 +24,10 @@ const seen: OperatorEntry = {
 
 /** Sends an event out by whether a field has a value. */
 const gate: NodeEntry = {
-  name: "gate", since: "0.2.0", options: () => ({ field: fieldName, strict: z.boolean().optional() }), form: [{ name: "field", control: "field" }, { name: "strict", control: "switch", optional: true }],
+  name: "gate", since: "0.2.0", icon: "signpost", options: () => ({ field: fieldName, strict: z.boolean().optional() }), form: [{ name: "field", control: "field" }, { name: "strict", control: "switch", optional: true }],
   guide: { line: "Two ways out by one field.", detail: "Only for the test that grows the registries." }, examples: { valid: { field: "note" }, invalid: {} },
   approval: { field: "guard", strict: "free" },
-  links: { takes: ["followed"], gives: (stage) => stage, ports: () => ["with", "without"] },
+  links: { takes: ["followed"], gives: (stage) => stage, ways: ["with", "without"] },
   reads: (node) => [{ name: node.field as string, for: "rule", port: "with" }],
   run: (node, view) => ({ move: "go", port: view.reading(node.field as string).is === "value" ? "with" : "without" }),
 };
@@ -48,11 +50,31 @@ describe("a type registered only here", () => {
     expect(channelCatalog(grown).lists.operators.at(-1)).toMatchObject({ name: "seen", form: [{ name: "times", control: "number" }] });
   });
 
+  it("tells the page all it draws a step with, and nothing else has to", () => {
+    expect(channelCatalog(grown).lists.nodes.at(-1)).toEqual({
+      name: "gate", since: "0.2.0", icon: "signpost", label: "eventChannel.nodes.gate", help: "eventChannel.nodes.gate.help", guide: gate.guide,
+      form: [{ name: "field", control: "field", label: "eventChannel.nodes.gate.option.field" }, { name: "strict", control: "switch", optional: true, label: "eventChannel.nodes.gate.option.strict" }],
+      start: null, gives: { followed: "followed" }, ways: ["with", "without"],
+      wayLabels: { with: "eventChannel.nodes.gate.way.with", without: "eventChannel.nodes.gate.way.without" },
+    });
+    expect(offered(flow(), grown)).toContain("order > gate");
+  });
+
+  it("refuses a way out it does not name", () => {
+    const one = flow();
+    one.links = one.links.map(([from, to]) => (from === "gate.with" ? ["gate.maybe", to] : [from, to]));
+    expect(validateFlow(one, grown)).toMatchObject({ ok: false, problems: expect.arrayContaining([expect.objectContaining({ code: "unknown-link", node: "gate", name: "maybe" })]) as unknown });
+  });
+
   it("needs a subject when it remembers one", () => {
     const form = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/contact-form.json", import.meta.url), "utf8")) as FlowDocument;
     form.nodes.push({ id: "rules", type: "decide", cases: [{ port: "go", when: [{ field: "topic", is: "seen", times: 2 }] }] });
     form.links = [["in", "rules"], ["rules.go", "call"]];
     expect(validateFlow(form, grown)).toMatchObject({ ok: false, problems: [{ code: "needs-subject", node: "rules" }] });
+  });
+
+  it("may follow just the steps the validator lets it follow", () => {
+    expect(offered(flow(), grown)).toEqual(accepted(flow(), grown));
   });
 
   it("runs in the engine, with a memory of its own", () => {
@@ -68,6 +90,14 @@ describe("a type registered only here", () => {
     expect(send().effect).toMatchObject({ is: "state", set: "closed" });
     expect(send()).toMatchObject({ subject: { after: { memory: { seen: 3 } } } });
     expect(send("9")).toMatchObject({ effect: { set: "silenced" }, steps: [{}, {}, { node: "gate", type: "gate", port: "with" }, {}] });
+  });
+
+  it("shows in the test mode", () => {
+    const request = (at: number) => ({ body: JSON.stringify({ event: "OrderChanged", eventId: `t${at}`, sentAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "doing", assigneeId: null, region: "north", updatedAt: "2026-12-22T12:00:00Z" } }) });
+    const tested = simulate(flow(), [request(1), request(2)], { now: 0, lists: grown }).map((one) => (one.read ? one.events[0]! : null));
+    expect(tested.map((event) => event!.effect.is)).toEqual(["ignored", "wake"]);
+    expect(tested[1]!.steps).toContainEqual({ node: "gate", type: "gate", port: "without" });
+    expect(tested[1]!.steps.find(({ node }) => node === "rules")!.checks).toContainEqual(expect.objectContaining({ port: "opened", is: "seen", held: true }));
   });
 
   it("is weighed by the approval rules", () => {

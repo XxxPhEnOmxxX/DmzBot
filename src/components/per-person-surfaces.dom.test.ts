@@ -66,10 +66,9 @@ describe("the bot menu in server mode", () => {
     onMoveToSection: vi.fn(), onNewFolder: vi.fn(), onNewTaskFolder: vi.fn(), onRename: vi.fn(),
   }), { bots: [target, bot({ id: "other" })] });
 
-  it("offers the owner change to the owner and to who manages bots, to nobody else", () => {
+  it("offers the owner change only to who manages bots, not to the owner", () => {
     setTeamPeople(people());
-    expect(menu(bot({ reportsTo: BIA_KEY }))).toContain("Owner: Bia");
-    expect(menu(bot({ reportsTo: ADA_KEY }))).not.toContain("Owner:");
+    for (const owner of [BIA_KEY, ADA_KEY]) expect(menu(bot({ reportsTo: owner }))).not.toContain("Owner:");
     setTeamPeople(people({ admin: true }));
     expect(menu(bot({ reportsTo: ADA_KEY }))).toContain("Owner: Ada");
     setTeamPeople(null);

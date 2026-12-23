@@ -9,12 +9,13 @@ const TIMED_OUT_BODY = JSON.stringify({ ...userError("serverError.request.bodyTi
 const TIMED_OUT = `HTTP/1.1 408 Request Timeout\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(TIMED_OUT_BODY)}\r\n\r\n${TIMED_OUT_BODY}`;
 
 /** Ends a request whose body has not all arrived in time, as Node's own `requestTimeout` does: a 408 written on the
- * socket, then the connection closed. A request without a body (a stream, a long poll) is never timed. */
-export function holdBodyDeadline(req: IncomingMessage, res: ServerResponse, baseMs = BODY_DEADLINE_MS): void {
+ * socket, then the connection closed. A request without a body (a stream, a long poll) is never timed. `maxBytes`: the most
+ * the route takes, so a body that declares more, or no size, gets no more time than that. */
+export function holdBodyDeadline(req: IncomingMessage, res: ServerResponse, baseMs = BODY_DEADLINE_MS, maxBytes = Infinity): void {
   const declared = Number(req.headers["content-length"] ?? 0);
   const chunked = req.headers["transfer-encoding"] !== undefined;
   if (req.complete || (!chunked && !(declared > 0))) return;
-  const bytes = chunked ? UNKNOWN_LENGTH_BYTES : declared;
+  const bytes = Math.min(chunked ? UNKNOWN_LENGTH_BYTES : declared, maxBytes);
   const timer = setTimeout(() => {
     if (req.complete) return;
     const socket = req.socket;

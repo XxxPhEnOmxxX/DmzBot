@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { icons } from "lucide-react";
 
-import { CHANNEL_LISTS, FORM_CONTROLS, type ChannelListName, type FormField } from "../../../shared/event-channel.ts";
+import { CHANNEL_LISTS, FLOW_ICONS, FORM_CONTROLS, type ChannelListName, type FormField } from "../../../shared/event-channel.ts";
 import { optionProblems } from "../format.ts";
 import type { ChannelEntry } from "./contract.ts";
 import { channelLists } from "./index.ts";
@@ -18,6 +19,7 @@ const FIRST_DELIVERY: Record<ChannelListName, string[]> = {
   kinds: ["id", "number", "boolean", "date", "choice", "text"],
   distribute: ["least-busy", "round-robin"],
   calls: ["mcp", "app", "http", "script"],
+  pages: ["link", "url", "token", "number"],
 };
 
 const version = (text: string) => text.split(".").map(Number).reduce((sum, part) => sum * 10_000 + part, 0);
@@ -67,7 +69,15 @@ describe("the registries of an event channel", () => {
     expect(wrong.map(({ id }) => id)).toEqual([]);
   });
 
+  it("draws every node with an icon there is, and takes its ways out from an option it has", () => {
+    expect(FLOW_ICONS.filter((name) => !Object.hasOwn(icons, name.replace(/(?:^|-)(\w)/g, (_all, letter: string) => letter.toUpperCase())))).toEqual([]);
+    expect(channelLists.nodes.filter(({ icon }) => !FLOW_ICONS.includes(icon)).map((node) => node.name)).toEqual([]);
+    const each = channelLists.nodes.flatMap(({ name, links: { ways }, form }) => (ways && "each" in ways ? [{ name, there: form.some((field) => field.name === ways.each) }] : []));
+    expect(each).toEqual([{ name: "decide", there: true }]);
+  });
+
   it("gives every node a part to play and every operator a test", () => {
+    expect(channelLists.nodes.filter((node) => Boolean(node.unpack) !== Boolean(node.itemsAt)).map((node) => node.name)).toEqual([]);
     expect(channelLists.nodes.filter((node) => Number(Boolean(node.links.start)) + Number(Boolean(node.run)) + Number(Boolean(node.unpack)) !== 1).map((node) => node.name)).toEqual([]);
     expect(channelLists.operators.filter((operator) => !operator.test).map((operator) => operator.name)).toEqual([]);
   });

@@ -4,7 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { redactSecretsInText } from "./redact.ts";
+import { redactSecretsInText, redactTechnicalText } from "./redact.ts";
 
 const MB = 1_048_576;
 // Random base64url can hold a real key's shape after a dash or underscore (`-sk-…`, `_ghp_…`), which redaction masks by
@@ -23,12 +23,20 @@ describe("redactSecretsInText on large text", () => {
     ["private key BEGIN lines with no END", () => "fixtures/key.pem:-----BEGIN RSA PRIVATE KEY-----\n".repeat((2 * MB) / 50)],
     ["a long scheme-like run", () => `${"a".repeat(MB)}://`],
   ];
+  shapes.push(
+    ["database addresses with no end", () => "postgres://a:".repeat(MB / 13)],
+    ["percent signs after a name", () => `token=${"%2F".repeat(MB / 3)}`],
+    ["signature names with no value", () => "&sig=".repeat(MB / 5)],
+  );
   for (const [name, make] of shapes) {
     it(`takes time in proportion to the text: ${name}`, () => {
       const text = make();
       const { out, ms } = timed(text);
       expect(ms).toBeLessThan(10_000);
       expect(out.length).toBeGreaterThan(0);
+      const at = performance.now();
+      redactTechnicalText(text);
+      expect(performance.now() - at).toBeLessThan(10_000);
     });
   }
 
