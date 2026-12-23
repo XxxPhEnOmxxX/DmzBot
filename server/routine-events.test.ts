@@ -23,6 +23,7 @@ function harness() {
     now: () => now,
     botState: () => "ready",
     createTask: () => ({ threadId: `thread-${++threads}` }),
+    joinConversation: (one) => (one.batchRef === undefined ? null : `thread-${++threads}`),
     startTurn: async (_botId, threadId, prompt) => { started.push({ threadId, prompt }); },
     batchPrompt: (run) => { built.push(run.batchRef!); return texts.get(run.batchRef!) ?? null; },
   };
@@ -55,6 +56,33 @@ const crash = (h: Harness, threadId: string) => h.manager.handleRuntimeEvent({
 afterEach(() => {
   for (const manager of managers.splice(0)) manager.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("what a run of an entry channel does not open", () => {
+  it("has no chat of results, which any other event still has", () => {
+    const h = harness(), opened: string[] = [];
+    h.options.eventResultsThread = ({ webhookId }) => { opened.push(webhookId); return "results"; };
+    const channel = batch(h, "subject-a", "batch-a"), webhook = plain(h);
+    expect(opened).toHaveLength(1);
+    expect(run(h.manager, channel.id).resultsThreadId).toBeUndefined();
+    expect(run(h.manager, webhook.id).resultsThreadId).toBe("results");
+  });
+
+  it("fails, instead of a chat of the bot, when its subject's conversation cannot be opened", async () => {
+    const h = harness();
+    let conversation: string | null = null, made = 0;
+    h.options.joinConversation = (one) => (one.batchRef === undefined ? null : conversation);
+    h.options.createTask = () => ({ threadId: `chat-${++made}` });
+    const lost = batch(h, "subject-a", "batch-a");
+    await h.manager.tick();
+    expect(run(h.manager, lost.id)).toMatchObject({ status: "failed" });
+    expect([made, h.started]).toEqual([0, []]);
+    conversation = "subject-1";
+    batch(h, "subject-b", "batch-b");
+    plain(h);
+    await h.manager.tick();
+    expect(h.started.map(({ threadId }) => threadId).toSorted()).toEqual(["chat-1", "subject-1"]);
+  });
 });
 
 describe("event runs by subject", () => {

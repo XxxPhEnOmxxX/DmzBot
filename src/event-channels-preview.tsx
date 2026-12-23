@@ -30,7 +30,7 @@ const channels: ChannelView[] = [
 const confirm = { title: { key: "eventChannel.card.title.on", values: { name: "Alertas do monitoramento" } },
   says: [{ key: "eventChannel.card.address" }, { key: "eventChannel.card.wakes", values: { who: "Ana" } }, { key: "eventChannel.card.readersAll", values: { who: "Ana" } }, { key: "eventChannel.card.tells", values: { fields: "número, situação, cliente" } }, { key: "eventChannel.card.limits", values: { perMinute: 20, perDay: 500 } }],
   asks: [{ key: "eventChannel.card.case.connect" }, { key: "eventChannel.card.case.personal", values: { name: "cliente" } }] };
-const lacks = [{ code: "waking-off" }, { code: "slot-empty", slot: "main" }, { code: "need-missing", slot: "north", bot: "ana", need: "mcp:orders" }];
+const lacks = [{ code: "slot-empty", slot: "main" }, { code: "need-missing", slot: "north", bot: "ana", need: "mcp:orders" }];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {

@@ -13,14 +13,14 @@ function world() {
   const bots: Record<string, ChannelBot> = { a: { ready: true, owner: null }, b: { ready: true, owner: null } };
   const one = {
     channel, bots, secret: true, held: new Set<Permission>(["webhooks.create", "bots.trust"]) as ReadonlySet<Permission> | null,
-    levels: { a: "chat", b: "edit" } as Record<string, "none" | "view" | "chat" | "edit">, need: "allowed" as NeedState, wakes: true,
+    levels: { a: "chat", b: "edit" } as Record<string, "none" | "view" | "chat" | "edit">, need: "allowed" as NeedState
   };
   const ready = createChannelReadiness({
-    channels: { get: (id) => (id === channel.id ? channel : null), secret: () => (one.secret ? "s" : null) },
+    channels: { secret: () => (one.secret ? "s" : null) },
     people: { permissionsOf: (person) => (person === "p_new" ? one.held : null) },
-    level: (_person, bot) => one.levels[bot] ?? "none", bot: (id) => bots[id] ?? null, need: () => one.need, wakes: () => one.wakes,
+    level: (_person, bot) => one.levels[bot] ?? "none", bot: (id) => bots[id] ?? null, need: () => one.need,
   });
-  return Object.assign(one, { check: (to?: "on" | "watching") => ready("ch_1", "p_new", to) });
+  return Object.assign(one, { check: (to?: "on" | "watching") => ready(channel, "p_new", to) });
 }
 
 describe("what a channel lacks to be turned on", () => {
@@ -74,26 +74,12 @@ describe("what a channel lacks to be turned on", () => {
     expect(one.check()).toEqual(of("author-lacks-trust"));
   });
 
-  it("is a server that wakes bots, besides whatever else is missing", () => {
-    const one = world();
-    one.wakes = false;
-    expect(one.check()).toEqual([{ code: "waking-off" }]);
-    one.bots.a!.ready = false;
-    expect(one.check()).toEqual([{ code: "waking-off" }, { code: "bot-off", slot: "north-team", bot: "a" }]);
-  });
-
   it("to only watch, is its source and its author: it wakes no bot", () => {
     const one = world();
-    one.wakes = false;
     one.channel.slots = {};
     expect(one.check("watching")).toEqual([]);
     one.secret = false;
     one.held = null;
     expect(one.check("watching")).toEqual([{ code: "no-secret" }, { code: "author-inactive" }]);
-  });
-
-  it("refuses a channel that is gone", () => {
-    const ready = createChannelReadiness({ channels: { get: () => null, secret: () => "s" }, people: { permissionsOf: () => null }, level: () => "none", bot: () => null, need: () => "missing", wakes: () => true });
-    expect(() => ready("ch_1", "p_new")).toThrow(expect.objectContaining({ status: 404 }));
   });
 });

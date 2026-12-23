@@ -328,7 +328,7 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 
 **Reabrir.** Só um nó `state` com `open` tira o silêncio. Um evento que leve a `wake` num assunto encerrado abre um assunto novo com a mesma chave, em conversa nova. A memória continua: uma ordem encerrada que volta a mudar de situação conta como `changed`.
 
-**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`), 500 por dia por canal (`perDay`, no documento) e 50 por dia por assunto (`perDay`, no nó `subject`), todos ajustáveis no fluxo. Se mais de um nó `subject` leva ao mesmo `wake`, vale o menor. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
+**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`), 500 por dia por canal (`perDay`, no documento) e 50 por dia por assunto (`perDay`, no nó `subject`), todos ajustáveis no fluxo. Se mais de um nó `subject` leva ao mesmo `wake`, vale o menor. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor: um aviso por canal e motivo a cada 24 horas, ou a cada hora no limite por minuto, com a contagem do que foi segurado desde o anterior. O cartão compara o teto por assunto que vale em cada `wake`, seja qual for o nó que o define. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
 
 **Pausa.** Com o canal pausado, ninguém acorda e nenhum campo fica guardado: o lote que esperava é apagado, com a execução que já estava na fila. O assunto fica marcado com quantos avisos perdeu e a hora do primeiro, sem valores, e o canal mostra os marcados. A marca sai quando o próximo turno do assunto começa, que a recebe, ou quando um evento encerra o assunto. Ao retomar, acorda uma vez cada assunto marcado que segue aberto e tem conversa com o bot do destino, dentro dos mesmos tetos; dos demais, o autor recebe só a contagem.
 
@@ -442,7 +442,8 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 ### Falhas
 
 - A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, e o assunto continua aberto.
-- Turno parado em pergunta ou aprovação por 5 minutos avisa o autor; o lote seguinte espera.
+- Turno parado em pergunta ou aprovação por 5 minutos avisa o autor, uma vez por espera; o lote seguinte espera.
+- Se a conversa do assunto não abre, a execução falha: ela nunca cai numa conversa comum do bot.
 - Reinício: assuntos, lotes e repetidos estão no banco. Um lote cuja execução se perdeu antes de o turno ler o aviso sai de novo.
 
 ## Sondagem
@@ -548,8 +549,11 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 - cada vaga tem pelo menos um bot ativo que o autor alcança;
 - cada item de `needs` está permitido ao bot sem pedir aprovação, e o autor tem `bots.trust` se algum pediria;
 - o dono é a organização;
-- a fonte é webhook, até a F10;
-- este servidor já acorda bots por canal. Até a 2026-12-23-16, ligar é sempre recusado por isso (`waking-off`).
+- a fonte é webhook, até a F10.
+
+Mudar um canal ligado, ou que só observa, repete essa conferência sobre o que ficaria gravado.
+
+Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem acesso total (e o autor, `bots.trust`) ou se alguma ferramenta dela está em “sempre permitir”. A que cada pessoa conecta com a própria conta conta como ausente: não há pessoa por trás do turno do canal.
 
 **Só observar** exige menos: fonte por webhook, segredo e quem pede ativo e com `webhooks.create`. Os bots das vagas não são conferidos, porque ninguém é acordado. O que o canal registra continua lido só por quem vê esses bots.
 

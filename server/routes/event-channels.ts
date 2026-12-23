@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import type { ApprovalLine } from "../../shared/event-channel.ts";
+import type { ChannelContent } from "../../shared/event-channel-edits.ts";
 import type { ChannelAddress, ChannelConflict, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelLack, ChannelList, ChannelTarget } from "../../shared/event-channel-view.ts";
 import { type CardNames, channelCard } from "../event-channels/card.ts";
 import { channelCatalog } from "../event-channels/catalog.ts";
@@ -15,15 +16,19 @@ import type { RequestedChange } from "../event-channels/request-rows.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import { editorOf } from "../host/automation-authority.ts";
 import type { ChannelViews } from "../host/event-channel-view.ts";
+import type { EventChannelWake } from "../host/event-channel-wake.ts";
 import { webhookCredential } from "../webhook-ingress.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
 export interface EventChannelRouteDeps {
   channels: EventChannels;
-  ready(channel: string, author: string, to: "on" | "watching"): ChannelLack[];
+  ready(channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching"): ChannelLack[];
   ingress(): { available: boolean; baseUrl: string };
   names: CardNames;
   views: ChannelViews;
+  wake: Pick<EventChannelWake, "applied" | "turnedOn">;
+  /** Deletes the channel, or its history with the conversations of its subjects. */
+  remove(id: string, what: "channel" | "history"): Promise<void>;
 }
 
 const BASE = "/api/event-channels";
@@ -61,7 +66,7 @@ function read<T>(shape: z.ZodType<T>, sent: unknown): T {
   throw new Answer(400, { error: "This request is not in the shape this server takes." });
 }
 
-export function createEventChannelRoutes({ channels, ready, ingress, names, views }: EventChannelRouteDeps): RouteHandler {
+export function createEventChannelRoutes({ channels, ready, ingress, names, views, wake, remove }: EventChannelRouteDeps): RouteHandler {
   function address(channel: Channel): ChannelAddress {
     const secret = channels.secret(channel.id, "secret");
     if (secret === null) throw new Answer(404, { error: "This channel has no address yet." });
@@ -79,16 +84,29 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
 
   function turn(channel: Channel, to: ChannelTarget, person: string, yes: boolean | undefined): void {
     if (channel.state === to) return;
-    // Nothing is queued while no bot is woken, so there is no run to cancel.
     if (to === "paused") {
       if (channel.state === "draft") throw new Answer(400, { error: "This channel was never turned on." });
-      channels.setState(channel.id, "paused");
+      void wake.applied(channels.setState(channel.id, "paused"));
       return;
     }
-    const lacks = ready(channel.id, person, to);
+    const lacks = ready(channel, person, to);
     if (lacks.length) throw conflict({ lacks });
     approved(channel, { turnOn: to === "on" ? "on" : "watch" }, yes);
-    channels.setState(channel.id, to, undefined, to === "on" ? person : undefined);
+    void wake.applied(channels.setState(channel.id, to, undefined, to === "on" ? person : undefined));
+    if (to === "on") wake.turnedOn(channel.id);
+  }
+
+  /** Refuses what a channel in use would lack with this content. It comes before the yes, which could not help. */
+  function holds(channel: Channel, after: ChannelContent): void {
+    const lacks = channel.state === "on" || channel.state === "watching" ? ready({ id: channel.id, ...after }, channel.author, channel.state) : [];
+    if (lacks.length) throw conflict({ lacks });
+  }
+
+  /** The one way a change of content is written: over the revision `channel` was read at. The yes is the caller's to ask. */
+  function save(channel: Channel, after: ChannelContent, person: string): void {
+    holds(channel, after);
+    channels.revise(channel.id, channel.revision, { ...after, by: person });
+    void wake.applied({ cancelled: [] });
   }
 
   async function answer({ req, res, url, path, method, auth, json, readBody }: RouteContext): Promise<typeof PASS | void> {
@@ -152,8 +170,9 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
     if (method === "PUT" && !part) {
       const sent = about(shapes.save, await sentBy()), { problems, lines, after } = checkDraft(channel, sent.edits);
       if (!after) throw new Answer(400, { problems });
+      holds(channel, after);
       if (lines.length && sent.confirmed !== true) throw conflict({ confirm: card(channel, { change: after }, lines) });
-      channels.revise(id, channel.revision, { ...after, by: person });
+      save(channel, after, person);
       return now();
     }
     if (method === "POST" && part === "check") {
@@ -187,7 +206,7 @@ export function createEventChannelRoutes({ channels, ready, ingress, names, view
       if (asked.confirmed === "true") asked.confirmed = true;
       const { what, confirmed: yes } = about(shapes.remove, asked);
       approved(channel, { delete: what }, yes);
-      channels.delete(id, what);
+      await remove(id, what);
       return json(res, 200, { ok: true });
     }
     return PASS;

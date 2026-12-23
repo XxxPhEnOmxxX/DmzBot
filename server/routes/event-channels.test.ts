@@ -9,7 +9,6 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
-import type { ChannelLack } from "../../shared/event-channel-view.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { CHANNELS_DB_FILE } from "../event-channels/store.ts";
 import { json, readBody } from "../harness/http.ts";
@@ -17,6 +16,7 @@ import { createEventChannelHost } from "../host/event-channel-host.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { routeRule } from "../testing/route-rule.ts";
+import { fakeChannelHost } from "../testing/event-channel-host.ts";
 import { testSession } from "../testing/session.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -31,12 +31,13 @@ const LEVELS: Record<string, Record<string, "view" | "chat" | "edit">> = {
   [keyOf(boss)]: { a: "edit", b: "edit", c: "edit" }, [keyOf(maker)]: { a: "edit", b: "edit" }, [keyOf(reader)]: { a: "chat", b: "chat" }, [keyOf(stranger)]: {},
 };
 
-async function world({ wakes = false, slots = { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } } as Record<string, { bots: string[] }>, author = maker } = {}) {
+async function world({ slots = { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } } as Record<string, { bots: string[] }>, author = maker } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-routes-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const bots: Record<string, { name: string }> = { a: { name: "Ana" }, b: { name: "Bia" }, c: { name: "Caio" } };
+  const lent = fakeChannelHost(Object.keys(bots));
   const host = createEventChannelHost({
-    dataDir: dir, wakes, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
+    ...lent.deps, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
     visible: (auth) => { const levels = LEVELS[keyOf(auth)]!; return { bot: (id) => id in levels, level: (id) => levels[id] ?? "none" }; },
     people: { permissionsOf: () => new Set<Permission>(["webhooks.create"]) }, level: (who, id) => LEVELS[who]?.[id] ?? "none",
     bot: (id) => (bots[id] ? { ...bots[id], ready: true, owner: null, open: false } : null), team: () => null,
@@ -63,7 +64,7 @@ async function world({ wakes = false, slots = { "north-team": { bots: ["a"] }, "
       return Object.fromEntries(tables.map((name) => [name, db.prepare(`SELECT * FROM "${name}"`).all()]));
     } finally { db.close(); }
   };
-  return { dir, host, channels, id, as, rows };
+  return { dir, host, channels, id, as, rows, lent };
 }
 
 const rename = (name: string) => ({ channel: { name } });
@@ -207,7 +208,7 @@ describe("checking and testing a draft", () => {
   });
 
   it("changes nothing, calls nobody and wakes nobody, in a channel that is called and in one that asks", async () => {
-    const { as, id, channels, rows } = await world({ wakes: true }), fetched = vi.fn();
+    const { as, id, channels, rows } = await world(), fetched = vi.fn();
     const asks = structuredClone(flow), at = asks.nodes.findIndex((node) => node.type === "source");
     asks.nodes[at] = { ...asks.nodes[at]!, ...(JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument).nodes.find((node) => node.type === "source")!, id: asks.nodes[at]!.id };
     channels.newSecret(id, "secret");
@@ -249,11 +250,12 @@ describe("running a channel", () => {
     }
   });
 
-  it("only watches while this server wakes nobody, and says so when asked to turn it on", async () => {
-    const { as, id, channels } = await world(), to = (state: string, more: object = {}) => as(maker)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
+  it("watches after a yes, and says what is missing first", async () => {
+    const { as, id, channels, lent } = await world(), to = (state: string, more: object = {}) => as(maker)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
     expect(await to("watching", { confirmed: true })).toMatchObject({ status: 409, body: { lacks: [{ code: "no-secret" }] } });
     channels.newSecret(id, "secret");
-    expect((await to("on", { confirmed: true })).body).toEqual({ lacks: [{ code: "waking-off" }] satisfies ChannelLack[] });
+    lent.seen.need = "asks";
+    expect((await to("on", { confirmed: true })).body).toMatchObject({ lacks: ["a", "b"].map((bot) => ({ code: "need-asks", bot, need: "mcp:orders" })) });
     expect(channels.get(id)!.state).toBe("draft");
     expect(await to("watching")).toMatchObject({ status: 409, body: { confirm: { title: { key: "eventChannel.card.title.watch" } } } });
     expect(await to("watching", { confirmed: true })).toMatchObject({ status: 200, body: { channel: { state: "watching" } } });
@@ -262,7 +264,7 @@ describe("running a channel", () => {
   });
 
   it("turns on, where bots are woken, in the name of who said yes; and goes back to on without another", async () => {
-    const { as, id, channels } = await world({ wakes: true }), to = (state: string, more: object = {}) => as(boss)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
+    const { as, id, channels } = await world(), to = (state: string, more: object = {}) => as(boss)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
     channels.newSecret(id, "secret");
     expect(await to("on")).toMatchObject({ status: 409, body: { confirm: { title: { key: "eventChannel.card.title.on" }, says: expect.arrayContaining([expect.objectContaining({ values: expect.objectContaining({ who: "Ana" }) })]) } } });
     expect(await to("on", { confirmed: true })).toMatchObject({ status: 200, body: { channel: { state: "on", wasOn: true } } });
@@ -272,7 +274,7 @@ describe("running a channel", () => {
   });
 
   it("keeps answering in the name of whoever turned it on when another person pauses it or only watches", async () => {
-    const { as, id, channels } = await world({ wakes: true }), to = (who: RequestAuth, state: string) => as(who)("POST", `/${id}/state`, { to: state, revision: 1, confirmed: true });
+    const { as, id, channels } = await world(), to = (who: RequestAuth, state: string) => as(who)("POST", `/${id}/state`, { to: state, revision: 1, confirmed: true });
     channels.newSecret(id, "secret");
     const after: string[] = [];
     for (const [who, state] of [[boss, "watching"], [boss, "paused"], [boss, "on"], [maker, "paused"], [maker, "watching"], [maker, "on"]] as const) {
@@ -280,6 +282,53 @@ describe("running a channel", () => {
       after.push(channels.get(id)!.author);
     }
     expect(after).toEqual([maker, maker, boss, boss, boss, maker].map(keyOf));
+  });
+
+  /** On, with one notice of order 7 in the queue and its conversation open. */
+  async function woken() {
+    const one = await world(), { id, channels, host, lent } = one;
+    channels.newSecret(id, "secret");
+    channels.setState(id, "on");
+    host.start();
+    host.intake.take(id, { body: JSON.parse(event()), header: () => undefined, headers: [] });
+    await vi.waitFor(() => { expect(lent.seen.runs).toHaveLength(1); }, { timeout: 8_000 });
+    const thread = host.wake.threadOf({ id: "run-1", botId: "a", webhookId: id, batchRef: lent.seen.runs[0]!.batchRef!, subjectRef: lent.seen.runs[0]!.subjectRef! })!;
+    expect(lent.threads("a")).toEqual([thread]);
+    return { ...one, thread, status: () => lent.seen.runs[0]!.status };
+  }
+
+  it("stops what waits in the queue when it is paused, only watches or is deleted, and keeps the conversations", async () => {
+    for (const [method, path, body] of [["POST", "/state", { to: "paused", revision: 1 }], ["POST", "/state", { to: "watching", revision: 1, confirmed: true }], ["DELETE", "?what=channel&revision=1&confirmed=true", undefined]] as const) {
+      const one = await woken();
+      expect((await one.as(maker)(method, `/${one.id}${path}`, body)).status).toBe(200);
+      expect([one.status(), one.lent.threads("a")]).toEqual(["cancelled", [one.thread]]);
+    }
+  }, 40_000);
+
+  it("deletes the conversations with the history, once their turns have stopped", async () => {
+    const one = await woken();
+    one.lent.seen.busy.add(one.thread);
+    expect((await one.as(maker)("DELETE", `/${one.id}?what=history&revision=1&confirmed=true`)).status).toBe(200);
+    expect([one.status(), one.lent.threads("a"), one.channels.conversations.of(one.id)]).toEqual(["cancelled", [], []]);
+  }, 20_000);
+
+  it("wakes, when it is on again, the subject that a pause kept a notice from", async () => {
+    const one = await woken(), to = (state: string) => one.as(maker)("POST", `/${one.id}/state`, { to: state, revision: 1, confirmed: true });
+    await to("paused");
+    one.host.intake.take(one.id, { body: { ...JSON.parse(event()), eventId: "e2" }, header: () => undefined, headers: [] });
+    await to("on");
+    expect(one.lent.seen.news).toEqual([{ channel: one.id, type: "missed", woken: 1, left: 0 }]);
+  }, 20_000);
+
+  it("checks again what a change to a channel that is on would lack, before the yes, and saves nothing", async () => {
+    const { as, id, channels, lent } = await world(), put = () => as(maker)("PUT", `/${id}`, { revision: 1, edits: [rename("Other")], confirmed: true });
+    channels.newSecret(id, "secret");
+    channels.setState(id, "on");
+    lent.seen.need = "missing";
+    expect(await put()).toMatchObject({ status: 409, body: { lacks: [{ code: "need-missing", bot: "a" }, { code: "need-missing", bot: "b" }] } });
+    expect(channels.get(id)!.revision).toBe(1);
+    channels.setState(id, "paused");
+    expect((await put()).status).toBe(200);
   });
 
   it("does not pause what was never turned on", async () => {
