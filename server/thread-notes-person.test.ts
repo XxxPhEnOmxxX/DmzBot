@@ -2,8 +2,9 @@
 // (2026-12-17-02).
 import { describe, expect, it } from "vitest";
 
-import { createThreadNotesHome, createThreadScope, readThreadNotes, scopedMemoryUpdate, threadSaveTarget, updateThreadNotes } from "./thread-notes.ts";
-import { ensureWorkspace } from "./workspace.ts";
+import { createThreadNotesHome, createThreadScope, readThreadNotes, scopedMemoryUpdate, threadNotesPrompt, threadSaveTarget, updateThreadNotes } from "./thread-notes.ts";
+import { layerId, subjectAudience } from "./audience.ts";
+import { ensureWorkspace, loadMemory, memoryRulesPrompt } from "./workspace.ts";
 
 const PEOPLE: Record<string, string> = { "bia-first": "p_bia", "ana-first": "p_ana", "ana-second": "p_ana", "bia-second": "p_bia", "ana-run": "p_ana", "ana-room": "p_ana" };
 const tasks = [
@@ -58,5 +59,37 @@ describe("where a conversation's notes live", () => {
     expect(target).toEqual({ botId: layer, threadId: "ana-second" });
     scopedMemoryUpdate(layer, { action: "forget", oldText: "Meadow" }, { source: "test", aboutMe: null }, target);
     expect(readThreadNotes(layer, "ana-second")).not.toContain("Meadow");
+  });
+});
+
+describe("a channel's subject", () => {
+  const subject = (threadId: string) => threadId.startsWith("subject-"), layer = (botId: string, threadId: string) => layerId(botId, subjectAudience(threadId));
+  const home = createThreadNotesHome({ personOf: () => null, allowed: () => false, subject, layer });
+
+  it("keeps its own notes, also in the turn a queued run began", () => {
+    const scoped = createThreadScope({ tasks: () => [{ threadId: "subject-1", createdAt: 1 }], chosen: () => undefined, room: () => false, routineRun: () => true, personOf: () => null, subject });
+    expect([scoped("b", "subject-1"), scoped("b", "subject-gone"), scoped("b", "nobodys")]).toEqual([true, false, false]);
+    expect([home("b", "subject-1"), home("b", "nobodys")]).toEqual(["b--subject-subject-1", null]);
+  });
+
+  it("saves a note in its own folder, where no other subject reads it, and nothing in the bot's memory", () => {
+    const own = home("notes-bot", "subject-1")!, other = home("notes-bot", "subject-2")!;
+    for (const folder of ["notes-bot", own, other]) ensureWorkspace(folder);
+    const before = loadMemory("notes-bot")?.text, body = { action: "append", text: "The order waits for a part" };
+    expect(scopedMemoryUpdate(own, body, { source: "test", aboutMe: null }, threadSaveTarget(own, "subject-1", true, "append")).ok).toBe(true);
+    expect(readThreadNotes(own, "subject-1")).toContain("waits for a part");
+    expect(readThreadNotes(other, "subject-2")).toBe("");
+    expect(loadMemory("notes-bot")?.text).toBe(before);
+  });
+
+  it("is told in one short sentence what it may save, in place of the rules of a memory it can't write", () => {
+    const own = home("notes-bot", "subject-1")!, rules = memoryRulesPrompt(own, { managedWrites: true });
+    expect(rules).toContain("this conversation's own notes");
+    expect(Buffer.byteLength(rules)).toBeLessThanOrEqual(400);
+    expect(rules).not.toContain("MEMORY.md");
+    for (const cannot of [{ managedWrites: true, noWrites: true }, { managedWrites: false }, { managedWrites: true, enabled: false }]) expect(memoryRulesPrompt(own, cannot)).toBe("");
+    const notes = threadNotesPrompt(own, "subject-1", { scoped: true, managedWrites: true });
+    expect(notes).toContain("waits for a part");
+    expect(notes).not.toMatch(/everywhere|the person/);
   });
 });

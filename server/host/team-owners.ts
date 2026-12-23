@@ -17,13 +17,23 @@ export interface TeamOwnersDeps {
   audienceOf(threadId: string): Audience;
   starters: { get(threadId: string): string | undefined; set(threadId: string, person: string): void };
   serverPeople: Pick<PeopleDirectory, "active" | "isActive">;
+  /** The author of the entry channel that opened this conversation, null when none did. */
+  channelAuthor?(threadId: string): string | null;
   /** Whether this person reads the conversation. */
   sees(person: DirectoryPerson, threadId: string): boolean;
 }
 
 export function createTeamOwners(deps: TeamOwnersDeps) {
   const serverPeople = deps.serverPeople;
-  const routing = createAskRouting({ audienceOf: deps.audienceOf, bot: (botId) => deps.store().bot(botId) ?? undefined, personKeyOf: (owner) => owner,
+  const reads = (person: string, threadId: string): boolean => {
+    const found = serverPeople.active().find((one) => one.key === person);
+    return Boolean(found && deps.sees(found, threadId));
+  };
+  const channelAuthor = (threadId: string): string | null => {
+    const author = deps.channelAuthor?.(threadId) ?? null;
+    return author !== null && reads(author, threadId) ? author : null;
+  };
+  const routing = createAskRouting({ audienceOf: deps.audienceOf, channelAuthor, bot: (botId) => deps.store().bot(botId) ?? undefined, personKeyOf: (owner) => owner,
     gone: (owner) => !serverPeople.isActive(owner) });
   /** Whose a session's asks are: its person's, and when nobody owns the bot those of whoever manages bots too. */
   const viewer = (auth: RequestAuth): AskViewer => ({
@@ -56,7 +66,7 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
       open: (threadId: string, person: string) => deps.starters.set(threadId, person),
       /** Whether the conversation is this person's private one. */
       privateOf: (person: string, threadId: string) => audienceMember(deps.audienceOf(threadId)) === person,
-      reads: (person: string, threadId: string) => { const found = serverPeople.active().find((one) => one.key === person); return Boolean(found && deps.sees(found, threadId)); },
+      reads,
     },
     /** The same answer as `asks` for a person named with no request of theirs (their brief). */
     asksAs: (ask: AskViewer, botId: string | undefined, threadId: string) => routing.asks(ask, botId, threadId),

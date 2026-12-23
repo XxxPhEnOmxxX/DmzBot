@@ -326,9 +326,9 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 
 **Reabrir.** Só um nó `state` com `open` tira o silêncio. Um evento que leve a `wake` num assunto encerrado abre um assunto novo com a mesma chave, em conversa nova. A memória continua: uma ordem encerrada que volta a mudar de situação conta como `changed`.
 
-**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`) e 500 por dia por canal (`perDay`, no documento), ambos ajustáveis. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
+**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`) e 500 por dia por canal (`perDay`, no documento), ambos ajustáveis, e de 50 por dia por assunto, ainda sem ajuste no fluxo. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
 
-**Pausa.** Com o canal pausado, ninguém acorda e nenhum campo fica guardado: o lote que esperava é apagado, com a execução que já estava na fila. O assunto fica marcado com quantos avisos perdeu e a hora do primeiro, sem valores, e o canal mostra os marcados. A marca sai quando o próximo turno do assunto começa, que a recebe, ou quando um evento encerra o assunto. O que fazer com os marcados ao retomar é decisão da F5 e da F8.
+**Pausa.** Com o canal pausado, ninguém acorda e nenhum campo fica guardado: o lote que esperava é apagado, com a execução que já estava na fila. O assunto fica marcado com quantos avisos perdeu e a hora do primeiro, sem valores, e o canal mostra os marcados. A marca sai quando o próximo turno do assunto começa, que a recebe, ou quando um evento encerra o assunto. Ao retomar, acorda uma vez cada assunto marcado que segue aberto e tem conversa com o bot do destino, dentro dos mesmos tetos; dos demais, o autor recebe só a contagem.
 
 **Destino que muda na espera.** O lote vai para o destino mais novo.
 
@@ -338,8 +338,8 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 
 ### Conversa
 
-- Uma conversa por canal, bot e assunto, reaproveitada a cada aviso (Q504). `conversation: "per-event"` abre uma nova por aviso.
-- Encerra por `state: closed` ou depois de `idleHours` sem evento. O próximo aviso abre outra.
+- Uma conversa por canal, bot e assunto, reaproveitada a cada aviso (Q504). `conversation: "per-event"` abre uma nova por aviso, que encerra quando o turno termina.
+- Encerra por `state: closed` ou depois de `idleHours` sem evento. O próximo aviso abre outra. Também encerra quando o canal ou o histórico é apagado, ou quando a chave de cifra é trocada. Se uma pessoa apaga ou fecha a conversa, o próximo aviso abre outra. Encerrar não arquiva: ela passa para a lista das encerradas do bot.
 - Se o destino muda, a conversa anterior encerra e o novo bot abre a dele, sem herdar a outra.
 - Lê a conversa quem usa o bot que a recebeu (Q525), como descrito em [Quem lê](#quem-lê).
 - Nessas conversas o bot lê a memória comum dele e não grava memória de longo prazo (Q526). A camada de memória seria uma só para todos os assuntos, e o dado de um apareceria em outro.
@@ -373,7 +373,7 @@ Proposta do usuário (Q525): o acesso segue o bot de destino, sem lista separada
 - **Chave por assunto (2026-12-23-01):** a audiência é uma por conversa de assunto, e não uma por bot. Quem lê não muda; a separação entre assuntos passa a vir da mesma comparação que já separa pessoas e salas.
 - **Navegador por turno (2026-12-23-10):** a aba e o download são do turno que os abriu, e não do assunto, porque um trabalho aberto pelo assunto pode usar o mesmo navegador ao mesmo tempo. No fim do turno as abas fecham, e o download em andamento é cancelado e apagado. O painel ao vivo dessas conversas fica fechado na primeira entrega (Q563); um painel só com as abas do turno foi adiado, e só vira fatia se fizer falta.
 - **Trabalho aberto em outro bot** a partir de um assunto: lê quem conversa com o bot do assunto e também lê o outro bot.
-- **Perguntas e avisos** do turno vão ao autor do canal, não ao dono do bot.
+- **Perguntas e avisos** do turno vão ao autor do canal, não ao dono do bot. Se ele está desativado ou não lê a conversa, não vão a ninguém.
 - **Camadas (Q553):** a conversa não usa a pasta comum do bot. Arquivos e tabelas são de cada assunto. O navegador é um só para os assuntos do bot nos canais, porque guarda o login, e é separado do navegador das conversas privadas e das salas.
 
 ### Isolamento entre assuntos
@@ -414,7 +414,7 @@ A alternativa A é a fatia F5c. Até ela ser entregue, o turno de um assunto nã
 - O primeiro evento que acorda abre um **lote** do assunto. Cada novo evento entra no lote e reinicia a espera, até 30 segundos no total ou o próprio `ms`, o que for maior.
 - Fechada a espera, uma execução entra na fila com a referência do lote. O texto só é montado quando o turno começa, então eventos que chegam com a execução na fila ainda entram nela.
 - O que chega durante o turno forma o lote seguinte (Q515), que sai depois do fim real do turno, pelo evento que a fila já recebe. Não há tempo fixo de turno.
-- Um lote leva até 20 eventos ou 48.000 caracteres. Acima disso ficam os mais novos, e o aviso diz quantos foram omitidos.
+- Um lote leva até 20 eventos ou 12.000 bytes. Acima disso ficam os mais novos, e o aviso diz quantos foram omitidos. Um evento que sozinho passa do limite tem o texto mais longo cortado, com a marca de quanto saiu.
 - Assuntos diferentes rodam em paralelo; o mesmo assunto, um turno por vez.
 
 ### Tempos de cada fluxo
@@ -441,7 +441,7 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 
 - A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, e o assunto continua aberto.
 - Turno parado em pergunta ou aprovação por 5 minutos avisa o autor; o lote seguinte espera.
-- Reinício: assuntos, lotes e repetidos estão no banco. Um lote cujo aviso não chegou à conversa sai de novo.
+- Reinício: assuntos, lotes e repetidos estão no banco. Um lote cuja execução se perdeu antes de o turno ler o aviso sai de novo.
 
 ## Sondagem
 
@@ -583,7 +583,8 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 | --- | --- |
 | canais | instalação, revisão ativa, segredo selado |
 | revisões | o documento, quem mudou, quando e por qual cartão; as 50 últimas |
-| assuntos | HMAC da chave, estado, campos de `keep` e ordem cifrados; conversa e bot, a partir da F5 |
+| assuntos | HMAC da chave, estado, campos de `keep` e ordem cifrados |
+| conversas | id da conversa, bot, canal, HMAC do assunto, autor e fim; a linha fica até a conversa ser apagada |
 | perdidos na pausa | HMAC do assunto, contagem e hora do primeiro |
 | lotes | campos em espera, cifrados, e a execução ligada a eles |
 | recebidos | HMAC do tipo e do id, por sete dias |
@@ -594,7 +595,7 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 
 - **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado com o banco e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
 - **Chave perdida ou danificada:** os canais pausam com o motivo, o servidor sobe, e nada é apagado: devolver o arquivo e reiniciar recupera tudo. Quando a pessoa gera o primeiro segredo novo, nasce outra chave, e o que a antiga protegia sai: segredos, assuntos, repetidos e lotes em espera, estes contados no registro. Uma chave válida de outra instalação conta como perdida.
-- **Dado pessoal:** os campos do aviso ficam cifrados do recebimento até a mensagem entrar na conversa, e aí o lote é apagado. `routines.json` guarda só a referência do lote. Depois disso, o texto existe só na conversa.
+- **Dado pessoal:** os campos do aviso ficam cifrados do recebimento até a execução dele terminar de vez, e aí o lote é apagado. Uma segunda tentativa recebe o mesmo texto. Na partida saem os lotes cuja execução já terminou. `routines.json` guarda só a referência do lote. Depois disso, o texto existe só na conversa.
 - **Registro:** sem valores, por 90 dias; padrão, ajustável. Assuntos encerrados saem no mesmo prazo.
 - **Apagar:** apagar o canal remove o canal, os assuntos e o registro; as conversas ficam. Apagar o histórico remove também as conversas dos assuntos. Com a conversa saem as notas, os arquivos e as tabelas do assunto.
 
