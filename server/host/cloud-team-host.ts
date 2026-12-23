@@ -2,7 +2,7 @@
 // reads and writes, whose "About you" and profile a turn gets, who "you" is for a member session, and what that session
 // is told. Each person's conversations are theirs alone (ADR 0011).
 import type { ThreadAudiences, Viewer } from "../bot-visibility.ts";
-import { type Audience, BOT_MANAGERS_KEY, baseBotId, layerAudience, layerId, mayRead, memberAudience, audienceMember } from "../audience.ts";
+import { type Audience, BOT_MANAGERS_KEY, baseBotId, layerAudience, layerId, mayRead, memberAudience, audienceMember, audienceSubject } from "../audience.ts";
 import { CLOUD_NOBODY_KEY } from "../cloud-sharing.ts";
 import { createPeopleAbout, type PeopleAbout, type PersonProfilePatch, type SeedField } from "../people-about.ts";
 import { personKey } from "../person-key.ts";
@@ -122,7 +122,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
      * keeps the shared folder read-only for it, so a refused write there is never a surprise. */
     sharedNotesPrompt(botId: string, threadId: string): string {
       if (layer(botId, threadId) === botId) return "";
-      const readOnly = `\n\nYour shared folder (${workspaceDir(botId)}) holds ${SHARED_OWNER} notes and skills: in this conversation they are read-only, and writing there fails. Save what you learn here with your memory tools, and make files in your working folder.`;
+      const readOnly = `\n\nYour shared folder (${workspaceDir(botId)}) holds ${SHARED_OWNER} notes and skills: in this conversation they are read-only, and writing there fails. ${audienceSubject(audienceOf(threadId)) !== null ? "Make files" : "Save what you learn here with your memory tools, and make files"} in your working folder.`;
       const shared = loadMemory(botId);
       if (!shared) return readOnly;
       return `${readOnly}\n\n${SHARED_OWNER} shared notes with you (read-only here; what you save in this conversation stays with it):\n${shared.text}`;

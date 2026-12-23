@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { memberAudience, roomAudience, type Audience } from "../audience.ts";
+import { memberAudience, roomAudience, subjectAudience, type Audience } from "../audience.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
@@ -18,9 +18,9 @@ const BOTS = [
   { id: "reports", createdBy: ANA }, { id: "handed", createdBy: ANA, reportsTo: DIEGO }, { id: "stray" },
   { id: "old", createdBy: "ana@acme.test" }, { id: "dmz", defaultBot: { person: DIEGO }, reportsTo: ANA },
 ] as unknown as BotRecord[];
-const AUDIENCES: Record<string, Audience> = { "reports-diego": memberAudience(DIEGO), room: roomAudience("r1") };
+const AUDIENCES: Record<string, Audience> = { "reports-diego": memberAudience(DIEGO), room: roomAudience("r1"), launch: subjectAudience("launch") };
 
-function owners(options: { active?: string[]; opened?: Array<[string, string]> } = {}) {
+function owners(options: { active?: string[]; author?: string; opened?: Array<[string, string]> } = {}) {
   const active = options.active ?? [ANA, DIEGO, MIA];
   const names: Record<string, string> = { [ANA]: "Ana", [DIEGO]: "Diego", [MIA]: "Mia" };
   const people = Object.entries(names).map(([key, name]) => ({ key, id: name.toLowerCase(), name, email: `${name.toLowerCase()}@acme.test` }));
@@ -28,6 +28,7 @@ function owners(options: { active?: string[]; opened?: Array<[string, string]> }
     store: () => ({ bots: BOTS, bot: (id: string) => BOTS.find((bot) => bot.id === id) ?? null, patchBot: () => null }) as never,
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", starters: { get: () => undefined, set: (thread, key) => { options.opened?.push([thread, key]); } },
     serverPeople: { active: () => people.filter((one) => active.includes(one.key)), isActive: (key) => active.includes(key) },
+    ...(options.author ? { channelAuthor: () => options.author! } : {}),
     sees: (one, threadId) => threadId === "launch" && one.key !== MIA,
   });
 }
@@ -88,5 +89,14 @@ describe("who a room's conversation may be given to on a server", () => {
     expect(resolveThreadOwner({ id: DIEGO })).toEqual({ id: DIEGO, name: "Diego" });
     expect(resolveThreadOwner({ id: "nobody@acme.test", name: "Nobody" })).toBeNull();
     expect(owners({ active: [DIEGO] }).threadOwners.resolveThreadOwner({ id: ANA })).toBeNull();
+  });
+});
+
+describe("whose a channel's question is", () => {
+  it("is its author's while they are active and read the conversation, and nobody's otherwise", () => {
+    expect(asked(owners({ author: ANA }), "question", "handed", "launch")).toEqual([true, false, false, false]);
+    expect(asked(owners({ author: ANA, active: [DIEGO, MIA] }), "question", "handed", "launch")).toEqual([false, false, false, false]);
+    expect(asked(owners({ author: MIA }), "question", "handed", "launch"), "she does not read it").toEqual([false, false, false, false]);
+    expect(asked(owners(), "question", "handed", "launch")).toEqual([false, false, false, false]);
   });
 });

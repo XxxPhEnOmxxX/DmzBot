@@ -31,6 +31,14 @@ Prova de que o mapa não muda:
 - **Mouse real do Chrome:** 22 passos, com captura nativa do ponteiro também fora do quadro, iguais antes e depois.
 - **Não rodou nesta máquina:** `team-canvas-ui.e2e.test.ts`, que baixaria o navegador de teste. Fica para o CI.
 
+## F12c, parte pura
+
+- **`shared/event-channel-edits.ts`:** aplica alterações já lidas e diz quais não couberam. Sem zod nem código do servidor: 1.286 bytes minificados, 647 com gzip. Nenhuma tela o importa ainda, então o pacote de hoje não muda.
+- **`server/event-channels/edits.ts`:** lê e recusa o que chega de fora, chama a mesma função e valida o fluxo inteiro. As exportações e a assinatura não mudam, e os testes de antes passam sem edição.
+- **`server/event-channels/draft.ts`:** `checkDraft` e `testDraft`. Não recebem banco, sondagem nem execuções.
+- **Rascunho forjado:** com o canal num banco temporário, alterações que só caberiam num rascunho inventado, ou que trazem um fluxo pronto, são recusadas ao gravar, e o canal fica como estava.
+- **10 quebras propositais** são acusadas pelos testes.
+
 ## Testes e gate
 
 Os comandos e resultados estão no corpo do PR. O CI roda no PR.
