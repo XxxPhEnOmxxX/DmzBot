@@ -273,6 +273,7 @@
   "eventChannel.sources.poll.option.poll.as": "Bot cujo acesso é usado",
   "eventChannel.sources.poll.option.poll.call": "O que chamar",
   "eventChannel.sources.poll.option.poll.items": "Onde está a lista",
+  "eventChannel.sources.poll.option.poll.key": "Campos que distinguem um item do outro",
   "eventChannel.sources.poll.option.poll.cursor": "Campo que marca onde parou",
   "eventChannel.sources.poll.option.poll.compare": "Campos que contam como mudança",
   "eventChannel.auth.header-secret": "Segredo em um cabeçalho",

@@ -70,6 +70,17 @@ describe("a routine script's fetch", () => {
     ]);
   });
 
+  it("takes to another site only the headers that say what is asked for, and all of them within the same one", async () => {
+    const { port, seen } = await site((one, at) => one.url === "/start" ? { status: 307, headers: { location: "/same" } }
+      : one.url === "/same" ? { status: 307, headers: { location: `http://other.example.test:${at}/other` } } : { status: 200 });
+    const headers = { accept: "application/json", "Accept-Language": "pt-BR", "Content-Type": "application/json", "User-Agent": "routine", "X-Synthetic": "synthetic-value" };
+    await publicFetch({ url: `http://ci.example.test:${port}/start`, method: "POST", headers, body: "{}", signal: signal() }, onlyThisTestServer);
+    const [, same, other] = seen;
+    expect(same!.headers).toMatchObject({ accept: "application/json", "x-synthetic": "synthetic-value" });
+    expect(other!.headers).toMatchObject({ accept: "application/json", "accept-language": "pt-BR", "content-type": "application/json", "user-agent": "routine" });
+    expect(Object.keys(other!.headers)).not.toContain("x-synthetic");
+  });
+
   it("stops a response over its size", async () => {
     const { port } = await site(() => ({ status: 200, body: "x".repeat(4096) }));
     await expect(publicFetch(get(`http://ci.example.test:${port}/big`), { ...onlyThisTestServer, maxBytes: 1024 })).rejects.toThrow(/The response is over/);

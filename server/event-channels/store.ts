@@ -7,14 +7,18 @@ import { batchRows, type BatchEvent, type ReadyBatch } from "./batches.ts";
 import { type Channel, channelRows, type ChannelState, type NewRevision, refuse, type SecretKind } from "./channels.ts";
 import { openChannelsDb } from "./db.ts";
 import { DEFAULT_PER_DAY } from "./diff.ts";
-import type { Decision, Known, Outcome } from "./engine.ts";
+import { decide, type Decision, type Known, type Outcome } from "./engine.ts";
 import { noticeFields } from "./notice-fields.ts";
+import { pollBasis, type Polled } from "./poll-diff.ts";
+import { pollRows } from "./poll-rows.ts";
+import type { PollFailure } from "./poll-run.ts";
 import { receiptRows } from "./receipts.ts";
 import type { HeaderReader } from "./registry/contract.ts";
 import { graphOf } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { DEFAULT_IDLE_HOURS } from "./registry/nodes/subject.ts";
 import { DEFAULT_PER_MINUTE } from "./registry/nodes/wake.ts";
+import { findEntry } from "./registry/schema.ts";
 import { joinSamples, MAX_SAMPLE_EVENTS, type Sample, sampleOf } from "./sample.ts";
 import { createSeal, readSeal, type Seal } from "./seal.ts";
 import { takenType } from "./source-fields.ts";
@@ -28,6 +32,16 @@ const HOUR = 3_600_000;
 const KEEP_MS = 90 * 24 * HOUR;
 /** What a channel nobody turned on was sent is not kept without an owner. Counted from the first event of each type. */
 export const SAMPLE_KEEP_MS = 24 * HOUR;
+/** After a failed round, doubled with each one more in a row. */
+export const POLL_FIRST_RETRY_MS = HOUR / 4;
+export const POLL_LAST_RETRY_MS = 4 * HOUR;
+/** In a row: with the waits above, close to three days, so a system down for a weekend is still asked. */
+export const MAX_POLL_FAILURES = 20;
+/** A part of a reading ends at whichever comes first. */
+export const POLL_PART_ITEMS = 50;
+const POLL_PART_MS = 5;
+const POLL_FAILING = "poll-failing";
+const MAX_CALL_SECRET = 4_096;
 const KEY_LOST = "key-lost";
 
 export interface Applied {
@@ -79,6 +93,23 @@ export interface EventChannels {
   /** What `collect` kept, by the event types its flow names; null: any other. Never a value. */
   samples(id: string): { type: string | null; sample: Sample }[];
   forgetSamples(id: string): void;
+  /** A secret the channel's calls send, sealed with the origin it is for: a call to any other never gets it. */
+  setCallSecret(id: string, name: string, origin: string, value: string): void;
+  callSecret(id: string, name: string, origin: string): string | null;
+  /** Channels that ask their system, on or only watching, whose time has come: the one waiting longest first. */
+  duePolls(): string[];
+  nextPoll(): number | null;
+  /** Where the last reading stopped; null when there was none, or none that can still be compared. */
+  pollCursor(id: string): string | number | null;
+  /** One reading, a part at a time, so whoever runs it can let the server attend to others between parts. Each part is one
+   * transaction: its changed items decided and what to compare next time. The cursor moves with the last part, since a
+   * list comes in any order: a reading that stops halfway is asked for again, and what was stored of it is not told
+   * twice. A list equal to the last one writes only the hour. The first reading, and the first after the call or what is
+   * compared changed, only keeps what to compare. */
+  polled(id: string, revision: number, polled: Polled): Generator<Applied, void>;
+  /** The next round waits longer after each failure in a row, and after MAX_POLL_FAILURES the channel is paused. Nothing
+   * read so far is forgotten. `cancelled`: as in `setState`. */
+  pollFailed(id: string, revision: number, why: PollFailure): { paused: boolean; cancelled: string[] };
   /** Closes the subjects nothing touched for their time and drops what is past its keep. */
   sweep(): { closed: { channel: string; subject: string }[] };
   delete(id: string, what: "channel" | "history"): { cancelled: string[] };
@@ -94,7 +125,7 @@ function idleMs(flow: FlowDocument, node: string): number | null {
 }
 
 export function openEventChannels(dataDir: string, { now = Date.now }: { now?: () => number } = {}): EventChannels {
-  const file = openChannelsDb(dataDir), { db, transaction } = file;
+  const file = openChannelsDb(dataDir), { db, transaction, unhurried } = file;
   let seal: Seal | null = readSeal(dataDir);
   const check = { get: db.prepare("SELECT value FROM meta WHERE key = 'check'"), set: db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('check', ?)") };
   const expected = (check.get.get() as { value: string } | undefined)?.value;
@@ -102,7 +133,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
   else if (seal?.ref("check") !== expected) seal = null;
 
   const sealed = (): Seal => seal ?? refuse(409, "The key of the event channels is gone. Give each channel a new secret, or put the key's file back and restart.");
-  const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db);
+  const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db), polls = pollRows(db);
   if (!seal) db.prepare("UPDATE channels SET state = 'paused', paused_reason = ? WHERE state IN ('on', 'watching')").run(KEY_LOST);
   let unqueued = seal ? batches.unqueued() : [];
 
@@ -118,14 +149,32 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
   function renewKey(): Seal {
     const next = createSeal(dataDir);
     for (const { channel, events } of batches.counts()) trail.add(channels.need(channel), { at: now(), effect: "lost", why: KEY_LOST, count: events });
-    db.exec("DELETE FROM batches; DELETE FROM subjects; DELETE FROM missed; DELETE FROM receipts");
+    db.exec("DELETE FROM batches; DELETE FROM subjects; DELETE FROM missed; DELETE FROM receipts; DELETE FROM call_secrets");
+    polls.forget();
     channels.forgetSecrets();
     check.set.run(next.ref("check"));
     return next;
   }
 
-  /** One outcome in the file. `repeat` tells apart the items of one body that share an id. */
-  function put(channel: Channel, { event, subject, effect }: Outcome, repeat: number, cancelled: string[]): Applied["results"][number] {
+  const sourceOf = (flow: FlowDocument) => flow.nodes.find((node) => node.type === "source")!;
+  /** Any edit may be the repair, so what failed before it no longer counts. */
+  const setPoll = ({ id, flow }: Channel) => { const poll = sourceOf(flow).poll as { everyMinutes: number } | undefined; if (poll) polls.set(id, poll.everyMinutes * 60_000); else polls.drop(id); };
+  /** The channel a round was for, unless it changed, stopped or went away meanwhile. */
+  const asking = (id: string, revision: number): Channel | null => {
+    const channel = channels.get(id);
+    return channel && channel.revision === revision && (channel.state === "on" || channel.state === "watching") ? channel : null;
+  };
+
+  /** What had not started is dropped and counted as missed. */
+  function quiet(id: string): string[] {
+    const dropped = batches.drop(id);
+    for (const { subject, events, since } of dropped) subjects.miss(id, subject, events, since);
+    return present(dropped);
+  }
+
+  /** One outcome in the file. `repeat` tells apart the items of one body that share an id; null: whoever hands it over
+   * already knows it is new. */
+  function put(channel: Channel, { event, subject, effect }: Outcome, repeat: number | null, cancelled: string[]): Applied["results"][number] {
     const at = now(), ref = subject && sealed().ref("subject", channel.id, subject.key);
     const node = "node" in effect ? effect.node ?? null : null;
     const answer = (kind: TrailLine["effect"], why: string | null, more: Partial<TrailLine> = {}) => {
@@ -133,7 +182,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       return { effect: kind, why };
     };
     if (!event) return answer(effect.is, effect.is === "unexpected" ? effect.what : effect.is === "ignored" ? effect.why : null);
-    const again = receipts.repeated(channel.id, sealed().ref("event", channel.id, event.type ?? "", event.id, String(repeat)), at);
+    const again = repeat !== null && receipts.repeated(channel.id, sealed().ref("event", channel.id, event.type ?? "", event.id, String(repeat)), at);
     const ends = effect.is === "state" && (effect.set === "silenced" || effect.set === "closed");
     if (again && !ends) return answer("ignored", "repeated");
     if (subject && ref) subjects.write(channel.id, ref, again && subject.before ? { ...subject.before, status: subject.after.status } : subject.after, idleMs(channel.flow, subject.node), at);
@@ -157,23 +206,30 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     get keyLost() { return seal === null; },
     list: channels.list,
     get: channels.get,
-    create: (revision) => transaction(() => channels.need(channels.create(revision, now()))),
+    create: (revision) => transaction(() => {
+      const channel = channels.need(channels.create(revision, now()));
+      setPoll(channel);
+      return channel;
+    }),
     revise: (id, expectedRevision, revision) => transaction(() => {
       channels.revise(id, expectedRevision, revision, now());
       batches.recheck(id, now());
-      return channels.need(id);
+      const channel = channels.need(id);
+      setPoll(channel);
+      return channel;
     }),
     revisions: channels.revisions,
     setState(id, state, reason) {
       const cancelled = transaction(() => {
-        channels.need(id);
-        if (state !== "paused" && (!seal || !channels.sealed(id, "secret"))) refuse(409, "Give this channel a secret before turning it on.");
+        const asks = findEntry(channelLists, "sources", sourceOf(channels.need(id).flow).mode)?.asks === true;
+        if (state !== "paused") {
+          if (!seal || (!asks && !channels.sealed(id, "secret"))) refuse(409, "Give this channel a secret before turning it on.");
+          if (asks) { channels.connect(id); polls.retry(id); }
+        }
         channels.setState(id, state, state === "paused" ? reason ?? null : null);
         if (state !== "paused") rows.dropSamples.run(id);
         if (state === "on" || !seal) return [];
-        const dropped = batches.drop(id);
-        for (const { subject, events, since } of dropped) subjects.miss(id, subject, events, since);
-        return present(dropped);
+        return quiet(id);
       });
       if (state !== "on") file.erased();
       return { channel: channels.need(id), cancelled };
@@ -192,12 +248,12 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       const kept = channels.sealed(id, kind);
       return kept && seal ? seal.open(kind, id, kept) : null;
     },
-    apply(id, decide) {
+    apply(id, decided) {
       const cancelled: string[] = [];
       const results = transaction(() => {
         const channel = channels.need(id), key = sealed();
         if (channel.state === "draft") refuse(409, "This channel is not on.");
-        const { outcomes, omitted } = decide({ now: now(), subject: (subject) => subjects.read(id, key.ref("subject", id, subject), now()) });
+        const { outcomes, omitted } = decided({ now: now(), subject: (subject) => subjects.read(id, key.ref("subject", id, subject), now()) });
         const seen = new Map<string, number>();
         const all = outcomes.map((outcome) => {
           const same = JSON.stringify([outcome.event?.type, outcome.event?.id]), repeat = seen.get(same) ?? 0;
@@ -244,13 +300,87 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     }),
     done(batch) { batches.remove(batch); file.erased(); },
     missed: subjects.missed,
+    setCallSecret(id, name, origin, value) {
+      const at = URL.canParse(origin) ? new URL(origin) : null;
+      if (at?.protocol !== "https:" && at?.protocol !== "http:") refuse(400, "Say which http or https address this secret is for.");
+      if (value.length > MAX_CALL_SECRET || !/^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(value)) refuse(400, "A header cannot carry this secret.");
+      transaction(() => {
+        channels.need(id);
+        const key = seal ?? renewKey();
+        polls.setSecret(id, name, key.seal("call", JSON.stringify([id, name, at.origin]), value));
+        polls.retry(id);
+        seal = key;
+      });
+      file.erased();
+    },
+    callSecret(id, name, origin) {
+      const kept = polls.secret(id, name);
+      return kept && seal ? seal.open("call", JSON.stringify([id, name, origin]), kept) : null;
+    },
+    duePolls: () => polls.due(now()),
+    nextPoll: polls.next,
+    pollCursor(id) {
+      const last = polls.last(id), channel = channels.get(id);
+      if (!seal || !channel || !last?.cursor || last.basis !== seal.ref("basis", id, pollBasis(channel.flow))) return null;
+      const cursor = seal.open("cursor", id, last.cursor);
+      return cursor === null ? null : JSON.parse(cursor) as string | number;
+    },
+    *polled(id, revision, { items, cursor }) {
+      const channel = asking(id, revision);
+      if (!channel) return;
+      const key = sealed(), at = now(), basis = key.ref("basis", id, pollBasis(channel.flow));
+      const summary = key.ref("summary", id, ...items.map(({ key: name, compared }) => JSON.stringify([name, compared])).sort());
+      const nothing: Applied = { results: [], cancelled: [] };
+      if (unhurried(() => polls.same(id, basis, summary, at))) { yield nothing; file.settle(); return; }
+      const first = polls.last(id)?.basis !== basis;
+      unhurried(() => polls.begin(id, first));
+      yield nothing;
+      while (first && unhurried(() => polls.clear(id))) yield nothing;
+      let next = 0, states = false;
+      do {
+        const part = unhurried((): Applied | null => {
+          const current = asking(id, revision), until = performance.now() + POLL_PART_MS, cancelled: string[] = [], results: Applied["results"] = [];
+          if (!current) return null;
+          for (const end = Math.min(next + POLL_PART_ITEMS, items.length); next < end && performance.now() < until; next++) {
+            const { key: name, compared, item } = items[next]!;
+            const same = polls.keep(id, key.ref("item", id, name), key.ref("compared", id, name, compared), at);
+            if (first || same) continue;
+            const { outcomes, omitted } = decide(current.flow, { body: item, header: () => undefined }, { now: at, subject: (subject) => subjects.read(id, key.ref("subject", id, subject), at) });
+            if (omitted) trail.add(current, { at, effect: "ignored", why: "too-many-items", count: omitted });
+            results.push(...outcomes.map((outcome) => put(current, outcome, null, cancelled)));
+          }
+          if (next === items.length) polls.read(id, { basis, summary, cursor: cursor === null ? null : key.seal("cursor", id, JSON.stringify(cursor)), at });
+          return { results, cancelled };
+        });
+        if (!part) break;
+        states ||= part.results.some(({ effect }) => effect === "state");
+        yield part;
+        if (file.settle()) yield nothing;
+      } while (next < items.length);
+      if (states) file.erased();
+    },
+    pollFailed(id, revision, why) {
+      const outcome = transaction(() => {
+        const channel = asking(id, revision);
+        if (!channel) return { paused: false, cancelled: [] };
+        const at = now(), failures = (polls.last(id)?.failures ?? 0) + 1;
+        polls.failed(id, failures, Math.min(POLL_FIRST_RETRY_MS * 2 ** (failures - 1), POLL_LAST_RETRY_MS), at);
+        trail.add(channel, { at, effect: "poll-failed", why });
+        if (failures < MAX_POLL_FAILURES) return { paused: false, cancelled: [] };
+        channels.setState(id, "paused", POLL_FAILING);
+        trail.add(channel, { at, effect: "paused", why: POLL_FAILING });
+        return { paused: true, cancelled: quiet(id) };
+      });
+      if (outcome.paused) file.erased();
+      return outcome;
+    },
     collect: (id, { body, header, headers }) => transaction(() => {
       const channel = channels.need(id), at = now();
       if (channel.state !== "draft") refuse(409, "This channel takes its events now.");
       rows.oldSamples.run(at - SAMPLE_KEEP_MS);
       const kept = samplesOf(id);
       if (kept.reduce((sum, { sample }) => sum + sample.events, 0) >= MAX_SAMPLE_EVENTS) return;
-      const type = takenType(channel.flow.nodes.find((node) => node.type === "source")!, { body, header }), fresh = sampleOf(body, headers), last = kept.find((one) => one.type === type)?.sample;
+      const type = takenType(sourceOf(channel.flow), { body, header }), fresh = sampleOf(body, headers), last = kept.find((one) => one.type === type)?.sample;
       rows.putSample.run(id, type ?? "", JSON.stringify(last ? joinSamples(last, fresh) : fresh), at);
     }),
     samples: samplesOf,
@@ -262,6 +392,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       subjects.prune(at - KEEP_MS);
       trail.prune(at - KEEP_MS);
       receipts.prune(at);
+      polls.prune(KEEP_MS);
       return { closed };
     }),
     delete(id, what) {
@@ -271,6 +402,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
         if (what === "channel") channels.remove(id);
         // The notices already sent still count for the limits.
         else for (const table of ["batches", "subjects", "missed", "receipts", "trail", "samples"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(id);
+        if (what === "history") polls.forget(id);
         return runs;
       });
       file.erased();
