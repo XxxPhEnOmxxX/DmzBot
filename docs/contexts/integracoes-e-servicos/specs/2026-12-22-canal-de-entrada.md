@@ -439,7 +439,7 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 
 ## Sondagem
 
-O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com o motivo, até a execução existir (F10).
+O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com o motivo, até a execução existir e a conferência ao ligar a aceitar (F10).
 
 ```json
 { "id": "in", "type": "source", "mode": "poll",
@@ -452,12 +452,19 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
 ```
 
 - **O que pode chamar (Q519):** `mcp`, `app`, `http` ou `script`, sem lista de permitidos no canal. O script devolve a lista de itens, e não um aviso.
-- **Quem chama:** o bot da vaga `as`, com a autoridade do autor do canal e do dono do bot (ADR 0012). A chamada passa pelas mesmas portas que o script de rotina usa, em `server/host/routine-script-tools.ts`.
+- **Quem chama:** o bot da vaga `as`, com a autoridade do autor do canal e do dono do bot (ADR 0012). `app` e `script` passam pelas mesmas portas que o script de rotina usa, em `server/host/routine-script-tools.ts`. `http` sai do próprio servidor, por `server/safe-fetch.ts`: só alcança endereço público, também ao ser redirecionada, e não usa a lista de endereços internos liberados pela administração. A política de endereços internos é da mudança 2026-12-23-06.
 - **O que comparar:** `compare` lista os campos, pelo nome. O núcleo guarda por item só um resumo com chave (HMAC) desses campos, e gera evento quando ele muda.
+- **O que distingue um item:** os campos de `key`. Sem ela, a chave do assunto; num fluxo sem assunto, o id do evento. Dois itens com a mesma chave, ou um item sem ela, são falha visível. Quem não quer um evento a cada atualização não põe a hora da atualização na chave.
+- **Repetidos:** a regra dos sete dias não vale aqui, porque um item pode voltar a uma situação anterior. Quem evita a repetição é a comparação, gravada junto com os eventos.
+- **O que não aparece mais na lista** continua lembrado por 90 dias, contados da última leitura do canal.
 - **Primeira leitura:** guarda a base e não gera evento.
+- **Trocar a chamada, quem chama, o que se compara ou a chave** recomeça de uma leitura de base. O que mudou entre a última leitura e ela não é avisado, e quem edita vê esse aviso. Trocar só o intervalo não recomeça.
+- **Pausado, não consulta.** Diferente do webhook, que continua recebendo. A retomada traz o estado atual: o que mudou e continua mudado gera evento; mudanças intermediárias que se desfizeram não aparecem.
 - **Cursor:** só avança depois que os eventos da rodada foram gravados.
-- **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Mais de 500 itens é falha visível, sem avançar o cursor.
-- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome.
+- **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Depois de 20 seguidas, perto de três dias, o canal é pausado, com o motivo no canal e no registro. Religar ou editar zera a conta. No servidor, até 4 canais consultam ao mesmo tempo.
+- **Resposta que não serve:** mais de 500 itens, mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. O registro guarda só um código, nunca um pedaço da resposta.
+- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo.
+- **Ligar:** não pede segredo de entrada, porque o canal não tem endereço.
 - **Sem mudança, zero turnos.**
 
 ### Limites reais do script hoje
