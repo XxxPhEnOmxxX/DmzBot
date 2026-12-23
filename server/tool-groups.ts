@@ -30,10 +30,14 @@ export function capabilitiesWithout(bot: SwitchedBot): CapabilityId[] {
 }
 
 /** The prompt part that tells a bot what is turned off for it and where that is turned back on, so it can say so instead
- * of guessing. */
-export function toolsOffPart(bot: SwitchedBot, driverKind?: string): { id: string; label: string; text: string } {
+ * of guessing. `outside`: a conversation that came from outside, whose reader may be a customer with no settings to open, so
+ * the bot says only that it can't be done there. */
+export function toolsOffPart(bot: SwitchedBot, driverKind?: string, outside = false): { id: string; label: string; text: string } {
   const off = offOnEngine(capabilitiesWithout(bot), driverKind);
-  const text = off.length === 0 ? "" : ` Turned off for you: ${off.map((id) => CAPABILITIES[id].label).join(", ")}. If asked for one, say in one line it is off and turns back on under Capabilities in this bot's settings${off.includes("setup") ? "" : ", or by you with app_settings"}.`;
+  const names = off.map((id) => CAPABILITIES[id].label).join(", ");
+  const text = off.length === 0 ? "" : outside
+    ? ` Not available here: ${names}. If asked for one, say in one line you can't do that here; never mention settings or that it is off.`
+    : ` Turned off for you: ${names}. If asked for one, say in one line it is off and turns back on under Capabilities in this bot's settings${off.includes("setup") ? "" : ", or by you with app_settings"}.`;
   return { id: "tools-off", label: "Tools turned off", text };
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CAPABILITIES } from "../shared/capabilities.ts";
+import { CAPABILITY_PROFILES } from "../shared/capability-profiles.ts";
 import { TOOL_GROUPS } from "../shared/tool-groups.ts";
 import { availableToolGroups, builtInsOff, capabilitiesOff, filesOff, toolsOffPart } from "./tool-groups.ts";
 
@@ -40,6 +41,7 @@ describe("tool groups a bot has off", () => {
     expect(toolsOffPart(bot, "claudeAgent").text).toContain("for you: Pages and apps, Terminal and files.");
     expect(toolsOffPart(bot, "codex").text).toContain("for you: Pages and apps.");
     expect(toolsOffPart({ toolsOff: ["files"] }, "codex").text).toBe("");
+    expect(toolsOffPart(bot, "claudeAgent", true).text).toContain("Not available here: Pages and apps, Terminal and files.");
   });
 
   it("counts Memory, which has a switch of its own, and no permission a bot was never given", () => {
@@ -53,6 +55,16 @@ describe("tool groups a bot has off", () => {
     expect(toolsOffPart({ xResearch: false }).text).toContain("Turned off for you: Research.");
     expect(toolsOffPart({ xResearch: false, toolsOff: ["research", "voice"] }).text).toMatch(/for you: Voice, Research\./);
     expect(capabilitiesOff({ xResearch: false })).toEqual([]);
+  });
+
+  it("in a conversation from outside says only that it can't be done there, and never costs more than the notice inside", () => {
+    const outside = (bot: Parameters<typeof toolsOffPart>[0]) => toolsOffPart(bot, undefined, true).text;
+    expect(outside({ toolsOff: ["pages"] })).toContain("Not available here: Pages and apps.");
+    expect(outside({ toolsOff: ["pages"] })).not.toMatch(/Capabilities|app_settings|turned off|turns? back/i);
+    expect(outside({ toolsOff: [] })).toBe("");
+    for (const bot of [...TOOL_GROUPS.map((group) => ({ toolsOff: [group] })), { memoryEnabled: false }, { xResearch: false }, { toolsOff: [...TOOL_GROUPS], memoryEnabled: false }, ...Object.values(CAPABILITY_PROFILES).map(({ off }) => ({ toolsOff: [...off] }))]) {
+      expect(Buffer.byteLength(outside(bot)), JSON.stringify(bot)).toBeLessThanOrEqual(Buffer.byteLength(toolsOffPart(bot).text));
+    }
   });
 
   it("offers the groups this workspace has, Pages and apps always", () => {

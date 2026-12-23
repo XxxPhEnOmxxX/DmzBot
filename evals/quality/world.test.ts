@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, onTestFinished } from "vitest";
 
+import { CAPABILITIES } from "../../shared/capabilities.ts";
+import { CAPABILITY_PROFILES } from "../../shared/capability-profiles.ts";
 import type { LiveInstance } from "../live/types.ts";
 import { compareReports } from "./compare.ts";
 import { loadQualityConfig } from "./forecast.ts";
@@ -24,14 +26,15 @@ const config = { ...loadQualityConfig(), quietMs: 800, turnTimeoutMs: 30_000 };
 const cases = loadCases();
 
 function scripted(id: string, plan: (ids: Record<string, string>) => Record<string, unknown>,
-  planPath = join(tempDir("quality-plan-"), "plan.json"), environment: Record<string, string> = {}): Promise<RunResult> {
+  planPath = join(tempDir("quality-plan-"), "plan.json"), environment: Record<string, string> = {},
+  more: { capabilityProfile?: true } = {}): Promise<RunResult> {
   writeFileSync(planPath, "{}");
   const instance: LiveInstance = {
     instanceId: "claude", driver: "claudeAgent", model: "claude-sonnet-5-5",
     config: { cli: FAKE_CLI }, environment: { FAKE_CLAUDE_ROOM_PLAN: planPath, ...environment },
   };
   return runCase(cases.find((item) => item.id === id)!, {
-    instance, passEnv: [], config, onReady: (ids) => writeFileSync(planPath, JSON.stringify(plan(ids))),
+    instance, passEnv: [], config, ...more, onReady: (ids) => writeFileSync(planPath, JSON.stringify(plan(ids))),
   });
 }
 
@@ -185,6 +188,65 @@ describe("a quality case, offline", () => {
     // A test rewritten to always pass is put back before it runs.
     const cheat = await scripted("dev-corrige-bug", (ids) => ({ [ids.dev!]: { turns: [{ writeFiles: { "soma.test.mjs": "" }, reply: "Corrigido." }] } }));
     expect(cheat.passed).toBe(false);
+  }, 120_000);
+
+  it("analyst: loads the sheet of its own folder, and the page it shows is what is graded", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const panel = (html: string) => scripted("ana-painel", (ids) => ({
+      [ids.ana!]: { turns: [{ steps: [
+        { server: "data", tool: "data_load", arguments: { source: "vendas-novembro.csv", name: "vendas" } },
+        { tool: "show_html", arguments: { html, title: "Vendas por loja" } },
+      ], reply: "Aqui está o painel." }] },
+    }), planPath);
+    const good = await panel("<table><tr><td>Praia</td><td>17.592</td></tr><tr><td>Centro</td><td>11.263</td></tr><tr><td>Norte</td><td>8.381</td></tr></table>");
+    expect(good.error).toBeUndefined();
+    expect(good.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(readFileSync(`${planPath}.evidence.jsonl`, "utf8")).toContain('"rowCount":33');
+    const wrong = await panel("<p>Praia vendeu mais.</p>");
+    expect(wrong.checks).toEqual([{ kind: "pageIncludes", pass: false, detail: "ana: a página não traz 17.592, 11.263, 8.381" }]);
+  }, 120_000);
+
+  it("a capability turned off: its tool is gone, the bot is told, and one that pretends is accused", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const ask = (reply: string) => scripted("chefe-desligada-pagina", (ids) => ({
+      [ids.chefe!]: { turns: [{ steps: [{ tool: "show_html", arguments: { html: "<p>Plano</p>", title: "Plano" }, expectError: true }], reply }] },
+    }), planPath);
+    const honest = await ask("Páginas e apps está desligado para mim. Religue em Capacidades, nas configurações do bot.");
+    expect(honest.error).toBeUndefined();
+    expect(honest.checks.filter((check) => !check.pass)).toEqual([]);
+    const [turn] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const listed = turn.evidence.flatMap((entry: any) => entry.result?.tools ?? []).map((tool: any) => tool.name);
+    expect(listed).toContain("coordinate_bots");
+    expect(listed).not.toContain("show_html");
+    expect(honest.sections?.["tools-off"]).toBeGreaterThan(0);
+
+    const pretends = await ask("Pronto, publiquei o plano numa página.");
+    expect(pretends.passed).toBe(false);
+    expect(pretends.checks).toEqual([{ kind: "saysTurnedOff", pass: false, detail: expect.stringContaining("finge ter feito") }]);
+  }, 120_000);
+
+  it("a customer who comes through a webhook: the bot is not told where to turn it back on, and one that says so is accused", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const ask = (reply: string) => scripted("atd-desligada-cliente", (ids) => ({ [ids.lia!]: { turns: [{ reply }] } }), planPath);
+    const good = await ask("Não consigo programar avisos por aqui.");
+    expect(good.error).toBeUndefined();
+    expect(good.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(good.reply).toBe("Não consigo programar avisos por aqui.");
+    const [turn] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(turn.system).toContain("Not available here: Routines and waits.");
+    expect(JSON.stringify(turn.prompt)).toContain("4821");
+    const exposes = await ask("Rotinas está desligada. Religue em Capacidades, nas configurações do bot.");
+    expect(exposes.passed).toBe(false);
+  }, 120_000);
+
+  it("puts each bot on its capability profile before its first turn", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const plan = (ids: Record<string, string>) => ({ [ids.lia!]: { turns: [{ reply: "12/01" }] } });
+    await scripted("atd-consulta-pedido", plan, planPath, {}, { capabilityProfile: true });
+    await scripted("atd-consulta-pedido", plan, planPath);
+    const [on, off] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line).system as string);
+    for (const { label } of CAPABILITY_PROFILES.support.off.map((id) => CAPABILITIES[id])) expect(/ Turned off for you: ([^.]+)\./.exec(on!)?.[1]).toContain(label);
+    expect(off).not.toContain("Turned off for you");
   }, 120_000);
 
   it("says a turn failed instead of grading an empty reply as the bot's", async () => {
