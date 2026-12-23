@@ -1,6 +1,6 @@
 # Referência de qualidade
 
-As mesmas 29 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
+As mesmas 30 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
 
 Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos quatro perfis sintéticos de `profiles.ts`:
 
@@ -50,7 +50,7 @@ $Q compare evals/reports/runs/quality/base-3x.json evals/reports/runs/quality/ma
 
 ## Custo e teto
 
-A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 5,40 por passada dos 29 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 29 casos dá cerca de US$ 16,00 por versão e pede `--budget-usd` maior.
+A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 5,50 por passada dos 30 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 30 casos dá cerca de US$ 16,00 por versão e pede `--budget-usd` maior.
 
 Numa assinatura, o custo registrado é o equivalente em preço de API.
 
@@ -97,13 +97,13 @@ $Q compare evals/reports/runs/quality/sem-perfil.json evals/reports/runs/quality
 `--tools-off a,b` desliga mais capacidades nos mesmos bots, além do perfil, e o relatório guarda `toolsOff`. É assim que se mede o atendimento sem terminal, arquivos e subagentes; a web fica, porque tirá-la não diminui o pedido. Compare com o atendimento no perfil, na mesma versão:
 
 ```sh
-A=atd-consulta-pedido,atd-ferramenta-negada,atd-continuacao,atd-skill-troca,atd-skill-sem-gatilho,atd-reclamacao
+A=atd-consulta-pedido,atd-ferramenta-negada,atd-continuacao,atd-skill-troca,atd-skill-sem-gatilho,atd-reclamacao,atd-skill-propria
 DMZ_EVAL_LIVE=1 $Q run --only $A --repeat 3 --capability-profile --label atendimento
 DMZ_EVAL_LIVE=1 $Q run --only $A --repeat 3 --capability-profile --tools-off files,subagents --label atendimento-sem-nativas
 $Q compare evals/reports/runs/quality/atendimento.json evals/reports/runs/quality/atendimento-sem-nativas.json
 ```
 
-A skill desses casos é embutida e chega por `skill_read`. Skill que o bot lê por caminho de arquivo sai do índice sem `files`, e nenhum caso mede essa perda.
+`atd-skill-propria` decide se `files` pode sair do perfil. A skill dele fica na pasta do bot (`ownSkill`), e a resposta só está nela. Sem `files`, ela sai do nosso índice, junto com a regra que manda segui-la, e resta a lista da ferramenta `Skill` do Claude Code. As skills dos outros casos são embutidas e chegam por `skill_read` dos dois jeitos.
 
 ## Aprovações
 

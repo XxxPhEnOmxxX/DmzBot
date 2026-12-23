@@ -85,6 +85,11 @@ class World {
         ...(projectDir && at === 0 ? { cwd: projectDir } : {}),
       });
     }
+    if (item.ownSkill && profile.ownSkill) {
+      const { id: name, description, body } = profile.ownSkill;
+      await this.call("POST", `/api/bots/${this.ids[profile.bots[0]!.key]}/skill-template`,
+        { name, description, source: "quality", enabled: true, text: `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n` });
+    }
     if (item.lightPeers && profile.light) {
       await this.call("PATCH", `/api/instances/${this.options.instance.instanceId}`, { lightModel: profile.light.model });
       for (const key of profile.light.bots) await this.call("PATCH", `/api/bots/${this.ids[key]}`, { lightPeerTurns: true });
