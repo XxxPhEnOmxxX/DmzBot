@@ -97,7 +97,7 @@ describe("what the author of an entry channel hears", () => {
   });
 
   it("hears once a day of the rounds that were skipped, with all of them", () => {
-    const one = world(), counts = () => one.inbox.splice(0).map(({ text }) => Number(/\d+/.exec(text)![0]));
+    const one = world(), counts = () => one.inbox.splice(0).map(({ text }) => Number(/\d+/.exec(text.replace(/^Orders \d: /, ""))![0]));
     for (const rounds of [2, 3, 4]) one.tell({ channel: "1", type: "poll-late", rounds });
     expect(counts()).toEqual([2]);
     vi.advanceTimersByTime(24 * HOUR);

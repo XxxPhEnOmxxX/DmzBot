@@ -6,6 +6,7 @@
 
 - Testes da ligação escritos antes do código: 14 falhas na primeira rodada, todas pelo motivo esperado. Depois: passaram.
 - Gate curto antes da última junção: fatia, 47 arquivos, 754 testes passaram; `scripts/*.test.ts`, 24 arquivos, 721 passaram. Typecheck, lint e textos sem erro.
+- Gate curto sobre a junção com a integração (`8e44b024a8`): 49 arquivos, 779 de 780 testes passaram; `scripts/*.test.ts`, 721 passaram. A falha era de um teste desta fatia, que lia o número do nome do canal, agora no texto do aviso. Corrigido o teste, o arquivo dele passou; o resto não foi repetido, porque só ele mudou.
 - Servidor real com motor falso: um script consulta, guarda o estado através de dois reinícios e acorda o bot só quando a lista muda; uma chamada a um app não conectado é recusada pela porta do bot.
 
 ## Medidas do núcleo

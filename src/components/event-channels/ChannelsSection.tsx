@@ -1,3 +1,5 @@
+import { Plus } from "lucide-react";
+
 import type { ChannelView } from "../../../shared/event-channel-view";
 import { StatusMark } from "@/components/automations/parts";
 import { Switch } from "@/components/SettingsPrimitives";
@@ -5,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { channelStatus, channelWho, lastEventLine } from "@/lib/event-channels";
 import { t } from "@/lib/i18n";
 import { useMinuteTick } from "@/lib/minute-tick";
+import { ChannelImport } from "./ChannelImport";
 
 export interface ChannelsSectionProps {
   channels: readonly ChannelView[];
@@ -14,15 +17,25 @@ export interface ChannelsSectionProps {
   onRetry: () => void;
   onOpen: (id: string) => void;
   onSwitch: (channel: ChannelView) => void;
+  /** None for a person who may not create one. */
+  onNew?: () => void;
+  onImported?: (channel: ChannelView) => void;
 }
 
-/** The entry channels, under the automations. Nothing at all while there is none. */
-export function ChannelsSection({ channels, status, openId, botName, onRetry, onOpen, onSwitch }: ChannelsSectionProps) {
+/** The entry channels, under the automations. With none, nothing at all for who may not create one. */
+export function ChannelsSection({ channels, status, openId, botName, onRetry, onOpen, onSwitch, onNew, onImported }: ChannelsSectionProps) {
   useMinuteTick();
-  if (!channels.length && status !== "failed") return null;
+  if (!channels.length && status !== "failed" && !(onNew && status === "ready")) return null;
   return (
     <section data-event-channels="" aria-labelledby="event-channels-title" className="mt-8">
-      <h2 id="event-channels-title" className="mb-2 px-1 text-[13px] font-semibold text-ink-secondary">{t("eventChannels.title")}</h2>
+      <div className="mb-2 flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
+        <h2 id="event-channels-title" className="text-[13px] font-semibold text-ink-secondary">{t("eventChannels.title")}</h2>
+        {onNew && <div className="flex min-w-0 flex-wrap items-start justify-end gap-2">
+          {onImported && <ChannelImport botName={botName} onImported={onImported} />}
+          <button type="button" onClick={onNew} className="ui-button ui-button-md"><Plus size={14} aria-hidden="true" />{t("eventChannels.edit.new")}</button>
+        </div>}
+      </div>
+      {!channels.length && status === "ready" && <p className="px-1 text-[13px] text-ink-secondary">{t("eventChannels.edit.none")}</p>}
       {status === "failed" && (
         <p role="alert" className="mb-2 flex flex-wrap items-center gap-2 px-1 text-[13px] text-danger">
           {t("eventChannels.failed")}

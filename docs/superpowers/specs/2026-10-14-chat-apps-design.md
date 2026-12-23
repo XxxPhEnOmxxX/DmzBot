@@ -1,5 +1,13 @@
 # Chat Apps: inline HTML and MCP Apps
 
+> **Emenda de 2026-12-23** ([2026-12-23-37](../../changes/registro/2026-12-23-37.md)): a marca `readOnlyHint: true` do servidor deixa de bastar para uma ferramenta rodar a partir da tela de um app.
+>
+> - Fora do Acesso total, a ferramenta marcada como leitura roda só se o nome também começar por verbo de leitura e houver “Sempre permitir” salvo para ela. A marca nunca libera sozinha; `destructiveHint: true` ou `readOnlyHint: false` a tornam mudança.
+> - Com Acesso total, nada muda nas telas de app.
+> - **Limite conhecido:** a ferramenta só do app (`visibility: ["app"]`) continua a rodar em qualquer nível, salvo se marcada com `destructiveHint: true`. O bot não pode chamá-la, então não existe “Sempre permitir” para ela, e recusá-la impediria a tela de guardar o próprio estado.
+>
+> Onde o texto abaixo diz `readOnlyHint: true` → run, vale esta emenda.
+
 ## Summary
 
 Two requests from Oscar (2026-10-14): "add HTML rendering inside inline chat" and "I want apps to render in it as well, like Figma, Notion, etcetera."
