@@ -1,4 +1,4 @@
-// Loaded with --import by a Team Cloud fixture when DMZ_TEST_BODY_DEADLINE_CLOCK=1: a request whose body stops arriving
+// Loaded with --import by server/body-deadline.e2e.test.ts when DMZ_TEST_BODY_DEADLINE_CLOCK=1: a request whose body stops arriving
 // is ended with its 408 after 3 seconds instead of 55, so a test can watch the deadline without sitting through it. What
 // is timed, how the 408 is written and what is left alone (a request without a body) do not change.
 import { registerHooks } from 'node:module';
