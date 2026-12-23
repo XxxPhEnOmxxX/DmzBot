@@ -48,7 +48,7 @@ Fora do escopo:
 | Canal que pertence a um setor (o dono, não o destino): o formato aceita, mas ligar é recusado enquanto não houver unidades | 2026-12-13-11 |
 | Bot que precisa agir sem ninguém olhando: o autor responsável tem de ter `bots.trust`, porque sem ela o turno roda em “perguntar” (ADR 0012, item 1.6) | tarefa 6 da 2026-12-14-28, que aplica o nível |
 | Criar canal exige `webhooks.create` e, hoje, também `bots.manage` | 2026-12-13-12, que retira o desconto |
-| Sondagem que chama servidor MCP do bot | fatia F11 do plano; ver [risco aberto](#risco-aberto-mcp-fora-de-um-turno) |
+| Sondagem que chama servidor MCP do bot | fatia F11 do plano; ver [MCP fora de um turno](#mcp-fora-de-um-turno) |
 
 O formato também não expressa estes casos. Cada um tem um contorno:
 
@@ -449,7 +449,7 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 
 ## Sondagem
 
-Um canal de sondagem liga com `app`, `http` e `script`. Com `mcp`, ligar é recusado, com o motivo, até a F11.
+Um canal de sondagem liga com `app`, `http`, `script` e `mcp`.
 
 ```json
 { "id": "in", "type": "source", "mode": "poll",
@@ -462,7 +462,7 @@ Um canal de sondagem liga com `app`, `http` e `script`. Com `mcp`, ligar é recu
 ```
 
 - **O que pode chamar (Q519):** `mcp`, `app`, `http` ou `script`, sem lista de permitidos no canal. O script devolve a lista de itens, e não um aviso: `items` é o caminho dela no que ele devolve, ou `@body` quando ele devolve a própria lista. Um `state` ao lado da lista, de até 64 KB, volta a ele na rodada seguinte; é guardado selado, só depois que a rodada foi gravada, e recomeça vazio quando a comparação recomeça.
-- **Só leitura:** a sondagem não chama ferramenta de app que faça mais do que ler, também dentro do script, porque o canal não age no outro sistema (Q508). A recusa vem ao salvar, com o nome da ferramenta e o motivo; o nome que o script só monta ao rodar é recusado na hora da chamada. **Limite:** vale o nome da ferramenta, então uma leitura de nome incomum, ou de um app com `_` no próprio nome, pode ser recusada. `shell`, `fetch` e `browser` do script não são julgados.
+- **Só leitura:** a sondagem não chama ferramenta de app ou de servidor MCP que faça mais do que ler, também dentro do script, porque o canal não age no outro sistema (Q508). A recusa vem ao salvar, com o nome da ferramenta e o motivo; o nome que o script só monta ao rodar é recusado na hora da chamada. **Limite:** vale o nome da ferramenta, então uma leitura de nome incomum, ou de um app com `_` no próprio nome, pode ser recusada. `shell`, `fetch` e `browser` do script não são julgados.
 - **Autor sem permissão:** nada é chamado, também em “só observar”, e a rodada conta como falha.
 - **Quem chama:** o bot da vaga `as`, com a autoridade do autor do canal e do dono do bot (ADR 0012). `app` e `script` passam pelas mesmas portas que o script de rotina usa, em `server/host/routine-script-tools.ts`. `http` sai do próprio servidor, por `server/safe-fetch.ts`: só alcança endereço público, também ao ser redirecionada, e não usa a lista de endereços internos liberados pela administração. A política de endereços internos é da mudança 2026-12-23-06.
 - **O que comparar:** `compare` lista os campos, pelo nome. O núcleo guarda por item só um resumo com chave (HMAC) desses campos, e gera evento quando ele muda.
@@ -485,7 +485,7 @@ Um canal de sondagem liga com `app`, `http` e `script`. Com `mcp`, ligar é recu
 - **Sistema ocupado** (429, 503 ou 403 com `Retry-After`): espera o que ele pede, até 24 horas, e nunca menos que o intervalo do canal e o recuo acima.
 - **Credencial recusada** (401 ou 403): depois de 3 recusas seguidas, em 45 minutos, o canal é pausado, porque insistir pode bloquear a conta no outro sistema (Q584).
 - **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583). Vai para a Caixa de entrada dele: a falha, no máximo uma vez a cada 24 horas por motivo; a pausa, sempre. O texto não traz nada do que o sistema respondeu.
-- **No servidor,** até 4 canais consultam ao mesmo tempo. Os que rodam script têm fila própria, um por vez, e não seguram os outros.
+- **No servidor,** até 4 canais consultam ao mesmo tempo. Os que rodam script têm fila própria, um por vez, e os que abrem um servidor MCP por comando têm outra; nenhuma segura as demais.
 - **Rodada atrasada é pulada, nunca acumulada.** Um canal está na fila no máximo uma vez, e o intervalo seguinte conta do fim da rodada. Se ele espera a vez por mais que o próprio intervalo, os intervalos que passaram contam como rodadas puladas, e o autor é avisado do atraso, no máximo uma vez a cada 24 horas por canal. Canal pausado e servidor desligado não contam. O cartão de ligar diz quantos outros canais com script estão ligados. Com 50 scripts que levem os 30 s do limite, cada canal consulta a cada 25 minutos, em vez de 5.
 - **Resposta que não serve:** mais de 500 itens (Q585), mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. Os três limites somam todas as páginas da rodada. O registro guarda só um código, nunca um pedaço da resposta nem um cabeçalho.
 - **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo. Chave no endereço ou nos argumentos é recusada ao salvar, com a alternativa na mensagem (Q586).
@@ -513,9 +513,22 @@ O script é lido ao salvar, e só as famílias de ferramentas que o código usa 
 
 Trocar o script ou a chamada de uma sondagem já ligada pede cartão, como ligar de novo (Q528, caso 1). A [consulta de teste](#amostra-e-modo-de-teste) é a única exceção (Q615), e só para leitura.
 
-### Risco aberto: MCP fora de um turno
+### Consulta de um fluxo ainda não salvo
 
-Os servidores MCP do bot são montados pelo motor para um turno. Chamá-los sem turno, com a credencial, o escopo de ferramentas e o registro certos, **não está provado**. A F11 começa por essa prova. Se ela falhar, a sondagem fica com `app`, `http` e `script`, e a alternativa volta ao usuário. Nada nesta spec depende da F11.
+Quem consulta recebe o conteúdo, fluxo e vagas, e não só o canal salvo: a chamada vai como o bot que o rascunho nomeia, com as mesmas recusas de uma rodada. Com `readOnly`, para a chamada a que ninguém disse sim ainda, o script só olha: `shell`, navegador, `fetch` que não seja GET ou HEAD e `fetch` com corpo são recusados nas portas dele, no momento da chamada. O motivo é `only-reads`, mesmo que o script esconda o erro, e vale também para ferramenta de app ou MCP que não seja de leitura. **Limite:** um GET ainda pode mudar algo num sistema que não respeita o método.
+
+### MCP fora de um turno
+
+A prova pedida pela F11 passou em 2026-12-23. A sondagem chama uma ferramenta de um servidor MCP do bot da vaga `as`, em `server/host/event-channel-mcp.ts`:
+
+- **O que pode chamar:** só a ferramenta que o bot usaria sem perguntar, por Acesso total ou “Sempre permitir” salvo, dentro do escopo de ferramentas dele, e cujo nome é de leitura, pela mesma regra dos apps (`server/event-channels/read-only.ts`). O modo em que o provedor revisa sozinho não basta, porque fora de um turno não há quem revise.
+- **O que o servidor diz da ferramenta só aperta:** se ele a marca como de mudança, é recusada. Se não marca nada, o nome e a permissão do bot bastam.
+- **Quando confere:** o nome, ao salvar; servidor, escopo e permissão, ao ligar e em cada rodada, de novo logo antes da chamada. Ligar não abre o servidor: uma ferramenta que não existe aparece como falha da primeira rodada.
+- **Conexão pessoal** nunca é usada. Chave do cofre e entrada da organização valem como num turno.
+- **Conexão própria:** cada rodada abre a sua e a fecha no fim, também em falha ou prazo, e com ela o processo que abriu. As páginas do bot continuam com a delas.
+- **Fila:** servidor por comando abre um processo, então roda um por vez, em fila própria. Por endereço, vai com `http` e `app`.
+- **Resposta:** o conteúdo estruturado ou, sem ele, o texto lido como JSON. Acima de 1 MB é recusada inteira. Nada do que o servidor diz numa falha vai a registro, aviso ou log.
+- **Registro de decisões:** uma linha por recusa e uma quando uma pessoa liga o canal com a ferramenta ou a troca com ele ligado. Uma rodada que chamou não gera linha: seriam até 288 por dia e canal, iguais entre si, e o registro do canal já diz como as rodadas falharam.
 
 ## Configuração
 

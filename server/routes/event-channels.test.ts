@@ -277,6 +277,22 @@ describe("a channel that asks its system", () => {
     expect(await says()).toMatchObject({ values: { count: 2 } });
   });
 
+  it("leaves one line for the tool of a server each time it is on with it, and for another tool", async () => {
+    const { as, id, lent, to } = await asks({ kind: "mcp", server: "orders", tool: "list_orders" }), line = (tool: string) => [id, "b", "orders", tool];
+    lent.seen.tool = "asks";
+    expect(await to("watching", { confirmed: true })).toMatchObject({ status: 409, body: { lacks: [{ code: "need-asks", bot: "b", need: "mcp:orders:list_orders" }] } });
+    expect(lent.seen.taken).toEqual([]);
+    lent.seen.tool = "allowed";
+    expect((await to("watching", { confirmed: true })).status).toBe(200);
+    expect(lent.seen.taken).toEqual([line("list_orders")]);
+    const put = (revision: number, edit: object) => as(maker)("PUT", `/${id}`, { revision, edits: [edit], confirmed: true });
+    expect((await put(1, rename("Other"))).status).toBe(200);
+    expect(lent.seen.taken).toHaveLength(1);
+    const poll = { ...(asking.nodes[0]!.poll as object), call: { kind: "mcp", server: "orders", tool: "get_orders" } };
+    expect((await put(2, { set: "in", options: { poll } })).status).toBe(200);
+    expect(lent.seen.taken).toEqual([line("list_orders"), line("get_orders")]);
+  });
+
   it("has no address to collect at", async () => {
     const { as, id } = await asks(script);
     expect((await as(maker)("POST", `/${id}/secret`, { revision: 1, confirmed: true })).status).toBe(400);
@@ -490,10 +506,10 @@ describe("asking the system once, to see what it answers", () => {
     expect(one.lent.seen.asked).toEqual([]);
   });
 
-  it("refuses an app's tool that nobody approved, and says so", async () => {
+  it("asks for a channel that was never turned on, which stays off", async () => {
     const one = await asked(), { id } = one.channels.create({ flow: poll(), slots, log: true, by: keyOf(maker) });
-    expect((await one.as(maker)("POST", `/${id}/query`, { revision: 1, edits: [] })).body).toEqual({ problems: [], queried: { is: "refused", why: "not-approved" } });
-    expect(one.lent.seen.asked).toEqual([]);
+    expect((await one.as(maker)("POST", `/${id}/query`, { revision: 1, edits: [] })).body).toMatchObject({ problems: [], queried: { is: "read" } });
+    expect(one.channels.get(id)!.state).toBe("draft");
   });
 
   it("refuses a tool that does more than read before it is called", async () => {

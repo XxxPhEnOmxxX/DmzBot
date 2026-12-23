@@ -54,7 +54,9 @@ it("keeps nothing of what the system said when it refused", async () => {
   one.store.setCallSecret(one.id, "orders-key", "https://api.example.com", "segredo-sintetico-7");
   await one.round();
   expect(one.asked[0]!.headers.authorization).toBe("segredo-sintetico-7");
-  for (const word of ["palavra-da-resposta", "palavra-do-cabecalho", "segredo-sintetico-7", "7213"]) expect(one.kept(), word).not.toContain(word);
+  for (const word of ["palavra-da-resposta", "palavra-do-cabecalho", "segredo-sintetico-7"]) expect(one.kept(), word).not.toContain(word);
+  // Sealed bytes may hold four digits by chance, so a number is looked for only in what is read.
+  expect(JSON.stringify(one.store.trail(one.id))).not.toContain("7213");
 });
 
 it("reads the wait a system asks for, in seconds or as a date", () => {

@@ -39,8 +39,8 @@ export interface ChannelView {
 export interface ChannelText { key: string; values?: Record<string, string | number>; labels?: Record<string, string> }
 export interface ChannelConfirmation { title: ChannelText; says: ChannelText[]; asks: ChannelText[] }
 export type ReadinessCode =
-  /** `no-call-secret`: the one its call to the system sends. `call-not-available`: a kind of call this server cannot make. */
-  | "no-secret" | "no-call-secret" | "call-not-available" | "author-inactive" | "author-lacks-permission"
+  /** `no-call-secret`: the one its call to the system sends. */
+  | "no-secret" | "no-call-secret" | "author-inactive" | "author-lacks-permission"
   /** `slot-group`: the slot its system is asked as takes one bot alone. */
   | "slot-empty" | "slot-group" | "bot-off" | "bot-personal" | "author-lacks-access"
   | "need-missing" | "need-asks" | "author-lacks-trust";
@@ -107,7 +107,7 @@ export type ChannelQueried =
   | { is: "read"; seen: ChannelSeen; tested: ChannelTested[]; more: number }
   | { is: "failed"; why: string; seen: ChannelSeen | null }
   /** Not asked: it could change something outside, and this is not the call a person already approved. */
-  | { is: "refused"; why: "only-reads" | "not-approved" }
+  | { is: "refused"; why: "only-reads" }
   /** Not asked: another query, or a round, has the turn, or one of this channel was asked a moment ago. */
   | { is: "wait"; why: "busy" | "too-soon" };
 /** `queried` is null with problems. */

@@ -29,14 +29,16 @@ function world(call: Record<string, unknown>, { items = "data", app = async () =
   const add = (one: Record<string, unknown>, at: string) => { const made = channels.create({ flow: flowOf(one, at), slots, log: true, by: "p_author" }).id; channels.setState(made, "on"); return made; };
   const id = add(call, items);
   const box = { app, blocked: undefined as AutomationPause | undefined };
-  const calls: AppCall[] = [], opened: { id: string; botId: string }[] = [], closed: string[] = [];
+  const asked: { channel: string; botId: string; server: unknown }[] = [], calls: AppCall[] = [], opened: { id: string; botId: string }[] = [], closed: string[] = [];
   const no = () => Promise.reject(new Error("not in this test"));
-  const polls = createChannelPolls({
+  const pollsWith = (tools: Parameters<typeof createChannelPolls>[0]["tools"]) => createChannelPolls({
+    mcp: { starts: () => false, ask: async (channel, botId, { server }) => { asked.push({ channel, botId, server }); return []; } },
     channels, check: () => box.blocked, now: () => clock.now, ...(timeoutMs ? { http: { timeoutMs } } : {}),
-    tools: (who) => { opened.push(who); return { app: (input) => { calls.push(input); return box.app(input); }, shell: no, browser: no, fetch: no, close: () => { closed.push(who.id); } }; },
+    tools,
   });
+  const polls = pollsWith((who) => { opened.push(who); return { app: (input) => { calls.push(input); return box.app(input); }, shell: no, browser: no, fetch: no, close: () => { closed.push(who.id); } }; });
   return {
-    channels, id, flow, slots, box, polls, add, calls, opened, closed, clock,
+    channels, id, flow, slots, box, polls, pollsWith, add, asked, calls, opened, closed, clock,
     async round() {
       clock.now = Math.max(clock.now, channels.nextPoll() ?? 0);
       await polls.run();
@@ -111,6 +113,61 @@ describe("a poll that runs a script", () => {
   });
 });
 
+describe("a call of a flow that was not saved", () => {
+  /** What it answers, and what the script's own doors were asked. */
+  function trying(call: Record<string, unknown>, { readOnly = true, slots }: { readOnly?: boolean; slots?: Record<string, { bots: string[] }> } = {}) {
+    const one = world(APP), went: string[] = [], polls = one.pollsWith((who) => ({
+      app: async ({ tool }) => { went.push(`${who.botId} app ${tool}`); return { data: [] }; }, shell: async () => { went.push("shell"); return { ok: true, output: "" }; },
+      browser: async () => { went.push("browser"); return ""; }, fetch: async ({ method }) => { went.push(`fetch ${method}`); return { status: 200, headers: {}, body: "[]" }; },
+    }));
+    const flow = structuredClone(one.flow);
+    Object.assign(flow.nodes[0]!.poll as object, { call });
+    const run = () => polls.runner.run(call as { kind: string }, { channel: one.id, content: { flow, slots: slots ?? { ...one.slots, reader: { bots: ["draft-bot"] } } }, readOnly, items: "@body", cursor: null, state: null, secret: () => null });
+    return { ...one, went, run };
+  }
+  const why = (code: string) => trying(script(code)).run().then(() => null, (error: { why?: string }) => error.why);
+
+  it("goes as the bot the draft names, and writes nothing of it", async () => {
+    const one = trying(APP);
+    expect(await one.run()).toEqual({ pages: [{ data: [] }] });
+    expect(one.went).toEqual(["draft-bot app ORDERS_LIST"]);
+    await trying({ kind: "mcp", server: "orders", tool: "list_orders" }).run();
+    await expect(trying(APP, { slots: { reader: { bots: [] } } }).run()).rejects.toMatchObject({ why: "no-bot" });
+    expect(one.channels.trail(one.id)).toEqual([]);
+    expect(one.channels.get(one.id)!.flow).toEqual(one.flow);
+  });
+
+  it("refuses a tool that does more than read, as a round does, and says that is why", async () => {
+    const hidden = script("const name = 'ORDERS_' + 'DELETE'; try { await tools.app('orders', name, {}); } catch (error) { } return [];");
+    for (const call of [hidden, { kind: "app", app: "orders", tool: "ORDERS_DELETE" }, { kind: "mcp", server: "orders", tool: "delete_order" }]) {
+      const one = trying(call);
+      await expect(one.run(), call.kind).rejects.toMatchObject({ why: "only-reads" });
+      expect([one.went, one.asked], call.kind).toEqual([[], []]);
+    }
+    await expect(trying({ kind: "app", app: "orders", tool: "ORDERS_DELETE" }, { readOnly: false }).run()).rejects.toMatchObject({ why: "call-refused" });
+  });
+
+  it("lets a script that only reads look at an address, and do nothing else, even when it hides the refusal", async () => {
+    const get = trying(script("await fetch('https://api.example.com'); await fetch('https://api.example.com', { method: 'head' }); return [];"));
+    expect(await get.run()).toEqual({ pages: [[]] });
+    expect(get.went).toEqual(["fetch GET", "fetch HEAD"]);
+    for (const act of ["tools.shell('date')", "tools.browser.open('https://example.com')", "fetch('https://api.example.com', { method: 'po' + 'st' })", "fetch('https://api.example.com', { method: 'delete' })",
+      "fetch('https://api.example.com', { body: 'x' })", "fetch('https://api.example.com', { method: 'GET', body: { a: 1 } })", "fetch('https://api.example.com', { body: '' })"]) {
+      const one = trying(script(`try { await ${act}; } catch (error) { } return [];`));
+      await expect(one.run(), act).rejects.toMatchObject({ why: "only-reads" });
+      expect(one.went, act).toEqual([]);
+      expect(await why(`await ${act}; return [];`), act).toBe("only-reads");
+    }
+    expect(await why("await fetch({ url: 'https://api.example.com', method: 'POST' }); return [];")).toBe("script-failed");
+  });
+
+  it("holds a round of a channel that is on to none of that", async () => {
+    const one = trying(script("await tools.shell('date'); await fetch('https://api.example.com', { method: 'POST', body: 'x' }); return [];"), { readOnly: false });
+    await one.run();
+    expect(one.went).toEqual(["shell", "fetch POST"]);
+  });
+});
+
 describe("who a poll acts for", () => {
   it("asks nothing once its author may not run it, also while only watching", async () => {
     for (const state of ["on", "watching"] as const) {
@@ -121,6 +178,16 @@ describe("who a poll acts for", () => {
       expect(one.calls, state).toEqual([]);
       expect(one.whys(), state).toEqual(["not-allowed"]);
     }
+  });
+
+  it("asks an MCP server as the bot in its slot, until its author may not run it", async () => {
+    const one = world({ kind: "mcp", server: "orders", tool: "list_orders" }, { items: "@body" });
+    await one.round();
+    expect(one.asked).toEqual([{ channel: one.id, botId: "reader-bot", server: "orders" }]);
+    one.box.blocked = "author-lacks-permission";
+    await one.round();
+    expect(one.asked).toHaveLength(1);
+    expect(one.whys()).toEqual(["not-allowed"]);
   });
 
   it("asks nothing without a single bot in its slot", async () => {
@@ -168,4 +235,51 @@ it("runs one script at a time, and keeps no other kind of call waiting for it", 
   await all;
   expect(one.calls).toHaveLength(3);
   expect(one.whys()).toEqual([]);
+});
+
+describe("a query a person asks for", () => {
+  const kept = (one: ReturnType<typeof world>) => JSON.stringify([one.channels.get(one.id), one.channels.trail(one.id), one.channels.pollState(one.id), one.channels.pollCursor(one.id)]);
+  function trying(call: Record<string, unknown>, items = "data") {
+    const reached: string[] = [], one = world(APP, { app: async () => ({ data: [order(1)] }) });
+    const tools = (who: { botId: string }): ScriptTools => ({
+      app: async (input) => { reached.push(`${who.botId} ${input.tool}`); return { data: [order(1)] }; },
+      shell: async () => { reached.push("shell"); return {} as never; }, browser: async () => { reached.push("browser"); return {} as never; },
+      fetch: async ({ method }) => { reached.push(`fetch ${method}`); return { status: 200, headers: {}, body: "[]" } as never; },
+    });
+    const flow = structuredClone(one.flow), channel = one.channels.get(one.id)!;
+    Object.assign(flow.nodes[0]!.poll as object, { call, items });
+    const polls = one.pollsWith(tools), content = { flow, slots: { ...one.slots, reader: { bots: ["draft-bot"] } } };
+    return { one, reached, ask: () => polls.query(channel, content) };
+  }
+
+  it.each([
+    ["a method it works out", "await fetch('https://api.example.com', { method: ['PO', 'ST'].join('') })"],
+    ["a body in a GET", "await fetch('https://api.example.com', { body: 'x' })"],
+    ["a tool whose name it works out", "await tools.app('orders', ['ORDERS', 'DELETE'].join('_'), {})"],
+  ])("stops a draft's script as it runs, at %s, even when it hides it", async (_what, tries) => {
+    for (const code of [`${tries}; return { data: [] };`, `try { ${tries}; } catch {} return { data: [] };`]) {
+      const { one, reached, ask } = trying(script(code)), before = kept(one);
+      expect(await ask()).toEqual({ is: "failed", why: "only-reads", seen: null });
+      expect(reached).toEqual([]);
+      expect(kept(one)).toBe(before);
+    }
+  });
+
+  it("asks what the draft says, as the bot the draft names, and keeps no state of its script", async () => {
+    for (const call of [APP, script("return { state: 5, ...(await tools.app('orders', 'ORDERS_LIST', {})) };")]) {
+      const { one, reached, ask } = trying(call), before = kept(one);
+      expect(await ask()).toMatchObject({ is: "read", seen: { of: "items", count: 1 } });
+      expect(reached).toEqual(["draft-bot ORDERS_LIST"]);
+      expect(kept(one)).toBe(before);
+    }
+  });
+
+  it("asks an MCP server as the draft's bot, and never with a tool that does more than read", async () => {
+    const reads = trying({ kind: "mcp", server: "orders", tool: "list_orders" }, "@body");
+    expect(await reads.ask()).toMatchObject({ is: "read" });
+    expect(reads.one.asked).toEqual([{ channel: reads.one.id, botId: "draft-bot", server: "orders" }]);
+    const writes = trying({ kind: "mcp", server: "orders", tool: "delete_order" }, "@body");
+    expect(await writes.ask()).toEqual({ is: "failed", why: "only-reads", seen: null });
+    expect(writes.one.asked).toEqual([]);
+  });
 });

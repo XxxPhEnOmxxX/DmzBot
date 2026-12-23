@@ -70,7 +70,7 @@ it("the sample note says how old the sample is and how many events it saw", () =
 
 it("has words for all that can be missing to turn a channel on", () => {
   const every: Record<ReadinessCode, true> = {
-    "no-secret": true, "no-call-secret": true, "call-not-available": true, "author-inactive": true, "author-lacks-permission": true, "slot-empty": true, "slot-group": true, "bot-off": true, "bot-personal": true,
+    "no-secret": true, "no-call-secret": true, "author-inactive": true, "author-lacks-permission": true, "slot-empty": true, "slot-group": true, "bot-off": true, "bot-personal": true,
     "author-lacks-access": true, "need-missing": true, "need-asks": true, "author-lacks-trust": true,
   };
   for (const code of Object.keys(every) as ReadinessCode[]) expect(lackText({ code, slot: "main" }, () => "Ana"), code).not.toBe("Something in “main” isn't ready.");
@@ -78,7 +78,7 @@ it("has words for all that can be missing to turn a channel on", () => {
 
 /** Typed whole, so a new reason of the server's asks for its words here. */
 const FAILURES: Record<PollFailure, true> = {
-  "call-not-available": true, "not-allowed": true, "no-bot": true, "call-refused": true, "script-failed": true, "no-secret": true, "secret-in-clear": true, "blocked-address": true, unreachable: true, timeout: true,
+  "call-not-available": true, "not-allowed": true, "no-bot": true, "call-refused": true, "script-failed": true, "only-reads": true, "no-secret": true, "secret-in-clear": true, "blocked-address": true, unreachable: true, timeout: true,
   status: true, busy: true, denied: true, "too-large": true, "not-json": true, "page-not-sent": true, "page-elsewhere": true, "same-page": true, "too-many-pages": true, "no-items": true, "too-many-items": true,
   "no-key": true, "same-key": true, cursor: true, internal: true,
 };

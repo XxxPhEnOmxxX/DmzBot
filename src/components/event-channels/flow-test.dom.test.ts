@@ -175,7 +175,7 @@ describe("asking the system", () => {
     expect(find("[data-query-seen=answer] details").hasAttribute("open")).toBe(true);
   });
 
-  it.each([["refused", "only-reads", "Only watch"], ["refused", "not-approved", "hasn't been approved yet"], ["wait", "busy", "already running"], ["wait", "too-soon", "10 seconds"]] as const)("tells %s: %s", async (is, why, words) => {
+  it.each([["refused", "only-reads", "Only watch"], ["wait", "busy", "already running"], ["wait", "too-soon", "10 seconds"]] as const)("tells %s: %s", async (is, why, words) => {
     await use("poll-orders"); answers({ is, why } as never); await show();
     await click(/^Ask now$/);
     expect(find("[role=alert]").textContent).toContain(words);
