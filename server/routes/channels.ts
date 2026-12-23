@@ -81,6 +81,8 @@ export interface ChannelRouteDeps {
   updateChannel(groupId: string, value: unknown): GroupRecord;
   groupIsWorking(group: GroupRecord): boolean;
   groupThreadIsWorking(groupId: string, threadId: string): boolean;
+  /** Why this bot takes no new work, in the conversation's language; null when it is not paused. */
+  pausedText(botId: string, threadId: string): string | null;
   readCursor(threadId: string): { lastReadMessageId?: string };
   /** A person opened this room (a Team Cloud's Needs you lines for them there are done). */
   threadRead?(auth: RequestAuth, threadId: string): void;
@@ -134,6 +136,12 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     stagedSkillCleanupsForThread, rejectDeletedThreadSkillStages, speakerOnHandedWork,
   } = deps; const owners = routeRunOwners(deps.runOwners, deps.runActor);
   const roomStops = new StopReceipts<StopAnswer>();
+  /** What a sender is told when every bot of the room is paused: the message is kept, and none of them answers it. */
+  const pausedRoom = (groupId: string, threadId: string): { willReply: false; reason: string } | null => {
+    const members = (store.group(groupId)?.memberIds ?? []).filter((id) => store.bot(id)?.hidden !== true);
+    const reasons = members.map((id) => deps.pausedText(id, threadId));
+    return reasons.length && reasons.every((reason) => reason !== null) ? { willReply: false, reason: reasons.join(" ") } : null;
+  };
   const deleteRefusal = (groupId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
     if (groupThreadIsWorking(groupId, threadId)) return { status: 409, error: "this task is running — stop it first" };
     if (!store.groupTaskByThread(groupId, threadId)) return { status: 404, error: "no such channel task" };
@@ -524,7 +532,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
           return { ok: true as const, threadId, message };
         },
       );
-      return json(res, 202, receipt);
+      return json(res, 202, { ...receipt, ...pausedRoom(group.id, threadId) });
     }
     m = path.match(/^\/api\/groups\/([\w-]+)\/queue\/([\w-]+)$/);
     if (m && method === "DELETE") {

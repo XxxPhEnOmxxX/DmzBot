@@ -10301,7 +10301,7 @@ ROUTES.push(createChannelRoutes({
   groupWithThread,
   updateChannel,
   groupIsWorking,
-  groupThreadIsWorking,
+  groupThreadIsWorking, pausedText: (botId, threadId) => botHolds.text(botId, threadLanguage(threadId)),
   readCursor,
   pageSize,
   messagePage,

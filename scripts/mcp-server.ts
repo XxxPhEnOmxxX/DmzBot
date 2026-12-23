@@ -165,7 +165,7 @@ export const TOOLS: McpToolDefinition[] = [
   },
   {
     name: "send_channel_message",
-    description: "Send an instruction to a channel's active task. Optionally name the expected task to prevent cross-task races. This may cause one or more bots to use external tools.",
+    description: "Send an instruction to a channel's active task. Optionally name the expected task to prevent cross-task races. This may cause one or more bots to use external tools. willReply false in the result: the message is kept but no bot will answer it, for the reason given.",
     inputSchema: {
       type: "object",
       properties: {
@@ -309,12 +309,12 @@ export const TOOLS: McpToolDefinition[] = [
   },
   {
     name: "set_bot_model",
-    description: "Change an idle bot's default and selected task model, or only one idle task's model when task_id is provided. Other tasks are unchanged.",
+    description: "Change an idle bot's default model, which new tasks start on, or only one idle task's model when task_id is provided. Existing tasks keep the model they have.",
     inputSchema: {
       type: "object",
       properties: {
         bot_id: { type: "string", description: "The ID of the bot." },
-        task_id: { type: "string", description: "Optional owned task/thread ID. Omit to change the bot's default and selected task model." },
+        task_id: { type: "string", description: "Optional owned task/thread ID. Omit to change only the bot's default." },
         instance_id: { type: "string", description: "The configured provider instance ID." },
         model: { type: "string", description: "The exact model ID exposed by that instance." },
         effort: { type: "string", enum: ["none", "low", "medium", "high", "xhigh", "max", "ultra"] },
@@ -974,7 +974,7 @@ export async function handleToolCall(
       const selection = await checkedModelSelection(args, fetcher);
       const res = await fetcher(`/api/bots/${encodeURIComponent(botId)}`, {
         method: "PATCH",
-        body: JSON.stringify({ modelSelection: selection, requireAvailableModel: true }),
+        body: JSON.stringify({ modelSelection: selection, requireAvailableModel: true, defaultModelOnly: true }),
       });
       return { success: true, bot: projectBot(res.bot) };
     }

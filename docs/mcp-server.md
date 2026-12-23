@@ -108,7 +108,11 @@ cancellation is honored while a tool is waiting.
 `send_bot_message` and `send_channel_message` take an optional `send_id` (16-80 letters, digits, `-` or
 `_`): sending again with the same id returns the first send's receipt instead of a second message. They
 return the stored message's `messageId` and `at`, or `queued: true` when the message waits behind the turn
-running there.
+running there. When every bot of the channel is paused, `send_channel_message` still stores the message and returns
+`willReply: false` with the `reason`; `send_bot_message` to a paused bot is refused.
+
+`set_bot_model` without `task_id` changes only the bot's default model, which new tasks start on; existing tasks keep the
+model they have.
 
 ## Safety and data scope
 

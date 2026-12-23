@@ -151,8 +151,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.threadId !== undefined && rawSelection === undefined) {
         return json(res, 400, { error: "threadId goes with modelSelection" });
       }
-      // keepThreadModels leaves every conversation with a model of its own as it is, so none has to be named.
-      if (rawSelection !== undefined && body.keepThreadModels !== true) requirePinnedClientThread(m[1], body.threadId);
+      // keepThreadModels leaves every conversation with a model of its own as it is, and defaultModelOnly those that follow
+      // the bot's as well, so none has to be named.
+      const defaultModelOnly = body.defaultModelOnly === true;
+      if (rawSelection !== undefined && body.keepThreadModels !== true && !defaultModelOnly) requirePinnedClientThread(m[1], body.threadId);
       const selectedTask = existingBot ? requestedTaskBot(existingBot.id, body.threadId) : null;
       const beforeProfile = existingBot ? profileSnapshot(existingBot) : undefined;
       const beforeVisibility = existingBot?.visibility, beforeLight = existingBot && { on: existingBot.lightPeerTurns === true, instanceId: existingBot.modelSelection.instanceId };
@@ -167,7 +169,11 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         if (typeof body.keepThreadModels !== "boolean") return json(res, 400, { error: "keepThreadModels must be true or false" });
         if (body.keepThreadModels && rawSelection === undefined) return json(res, 400, { error: "keepThreadModels goes with modelSelection" });
       }
-      const movedTask = selectedTask && !(body.keepThreadModels === true &&
+      if (body.defaultModelOnly !== undefined) {
+        if (typeof body.defaultModelOnly !== "boolean") return json(res, 400, { error: "defaultModelOnly must be true or false" });
+        if (defaultModelOnly && (rawSelection === undefined || body.threadId !== undefined)) return json(res, 400, { error: "defaultModelOnly goes with modelSelection and without threadId" });
+      }
+      const movedTask = selectedTask && !defaultModelOnly && !(body.keepThreadModels === true &&
         store.taskByThread(selectedTask.id, selectedTask.threadId)?.modelSelection !== undefined) ? selectedTask : null;
       if (
         existingBot?.approvalGrant &&
@@ -711,11 +717,11 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       // Runtime fields keep their fail-closed order; only the profile fields commit atomically.
         const runtimePatch = { ...patch };
         for (const field of Object.keys(profile.patch)) delete runtimePatch[field];
-        if (Object.keys(runtimePatch).length) notifyVpsSwitch(store.patchBot(m[1], runtimePatch));
+        if (Object.keys(runtimePatch).length) notifyVpsSwitch(store.patchBot(m[1], runtimePatch, { pinThreads: defaultModelOnly }));
         bot = store.patchBotProfile(m[1], profile.patch);
       } else {
         if (freshBrowserBot) assertTeamComputerChangeIdle(freshBrowserBot, { ...freshBrowserBot, ...patch } as BotRecord);
-        bot = Object.keys(patch).length ? store.patchBot(m[1], patch) : store.bot(m[1]) ?? null;
+        bot = Object.keys(patch).length ? store.patchBot(m[1], patch, { pinThreads: defaultModelOnly }) : store.bot(m[1]) ?? null;
       }
       if (!bot) return json(res, 404, { error: "no such bot" });
       if (typeof body.unread === "boolean") {
