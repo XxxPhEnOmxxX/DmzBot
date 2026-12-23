@@ -515,22 +515,24 @@ describe("spawnCli goes through the box", () => {
   });
 });
 
-describe("BoxRunner.lend", () => {
+describe("BoxRunner: a conversation's memory layer", () => {
   // A plan over the Linux box's POSIX paths, which Windows' path module would join with backslashes.
-  it.skipIf(process.platform === "win32")("puts a conversation's lent folders (a memory layer) back read-write in its boxes only, until they are taken back", () => {
+  it.skipIf(process.platform === "win32")("puts it back in that conversation's boxes only, written or read-only as the audience rule says at each start", () => {
     const dataDir = "/data/.dmzbot";
     const setup = { dataDir, home: "/data", codeRoots: ["/app"], engineRoots: [], bridges: [{ name: "egress", port: BOX_EGRESS_PORT, socket: `${dataDir}/box/egress.sock` }, { name: "harness", port: 8799, socket: `${dataDir}/box/harness.sock` }] };
     const runner = new BoxRunner({ bwrap: "/usr/bin/bwrap", bridge, setup, denyEnv: new Set() });
     const layer = join(dataDir, "workspaces", "bot-a--member-p_ada");
     const request = { command: "/usr/bin/x", args: [], cwd: join(dataDir, "task-workspaces", "bot-a", "thread-1"), env: { PATH: "/usr/bin", HOME: "/data" } };
-    expect(runner.wrap(request).plan.writable).not.toContain(layer);
-    runner.lend("bot-a", "thread-1", [layer]);
+    let write = true;
+    const other = { ...request, cwd: join(dataDir, "task-workspaces", "bot-a", "thread-2") };
+    runner.scopeAudiences(({ threadId }) => ({ teamReadOnly: true, ...(threadId === "thread-1" ? { memory: { source: layer, write } } : {}) }));
     expect(runner.wrap(request).plan.writable).toContain(layer);
     // Another conversation of the same bot never gets it.
-    expect(runner.wrap({ ...request, cwd: join(dataDir, "task-workspaces", "bot-a", "thread-2") }).plan.writable).not.toContain(layer);
-    runner.lend("bot-a", "thread-1", []);
-    expect(runner.wrap(request).plan.writable).not.toContain(layer);
-    expect(runner.lentTo("bot-a", "thread-1")).toEqual([]);
+    expect(JSON.stringify(runner.wrap(other).args)).not.toContain(layer);
+    write = false;
+    const readOnly = runner.wrap(request);
+    expect(readOnly.plan.writable).not.toContain(layer);
+    expect(JSON.stringify(readOnly.args), "still there to read").toContain(layer);
   });
 });
 
