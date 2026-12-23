@@ -18,7 +18,7 @@ Tempo em que o processo do servidor fica ocupado, com 500 itens por rodada e 10.
 | Rodada | Primeira versão | Agora |
 | --- | --- | --- |
 | Sem mudança | 42 a 57 ms, de uma vez | mediana de 6 a 7 ms; 95% até 10 a 19 ms |
-| 500 mudados | 310 a 417 ms, de uma vez | mediana de 6 ms por parte, 95% até 9 ms, com cerca de 60 a 80 partes |
+| 500 mudados | 310 a 417 ms, de uma vez | mediana de 6 ms por parte, 95% até 9 ms, com cerca de 86 partes |
 | 500 mudados, soma | igual ao acima | 0,65 a 0,71 s, espalhados |
 | Quatro canais juntos, sem mudança | não medido | maior espera de outro trabalho: 17 ms |
 | Quatro canais juntos, todos mudados | não medido | maior espera de 44 a 58 ms; acima de 20 ms em 0,3% das vezes |
