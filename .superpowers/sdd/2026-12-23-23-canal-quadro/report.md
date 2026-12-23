@@ -17,6 +17,20 @@ Fatia F12b do [plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-1
 
 A prova de que o quadro não cita nenhum tipo pelo nome é da F12d, quando ele existir.
 
+## F12a: a mecânica do quadro sai do mapa da equipe
+
+- **`src/lib/node-canvas.ts`:** ponto, vista, zoom, ajustar à tela e posições guardadas.
+- **`src/components/node-canvas/`:** `useCanvasView` (roda, teclas, foco, tamanho da janela), `useCanvasGesture` (um arrasto por vez, sem saber o que é arrastado) e `CanvasZoom`.
+- **Fica no mapa:** departamentos, cartões, menus, computadores, linhas, ordem dos bots e o que cada arrasto grava. `TeamCanvas.tsx` passa de 592 para 496 linhas.
+
+Prova de que o mapa não muda:
+
+- **Teste novo, antes da extração:** 24 casos de gestos, teclas, foco e mudança de tamanho, que passam no código anterior. De 35 quebras propositais, uma por vez, o teste acusa 34. A outra não muda nada: o mapa já se ajusta de novo quando passa a ter tamanho.
+- **Depois da extração:** o mesmo teste e os outros do mapa passam sem edição. As 14 quebras no código extraído são acusadas.
+- **18 cenas antes e depois,** em dois temas, três larguras, com e sem computadores, menu aberto e zoom nos extremos: HTML do quadro idêntico em todas. As imagens são idênticas em 17. Na outra, até 120 pixels variam em até 8 de 255, e a mesma cena varia assim entre duas fotos do mesmo código.
+- **Mouse real do Chrome:** 22 passos, com captura nativa do ponteiro também fora do quadro, iguais antes e depois.
+- **Não rodou nesta máquina:** `team-canvas-ui.e2e.test.ts`, que baixaria o navegador de teste. Fica para o CI.
+
 ## F12c, parte pura
 
 - **`shared/event-channel-edits.ts`:** aplica alterações já lidas e diz quais não couberam. Sem zod nem código do servidor: 1.286 bytes minificados, 647 com gzip. Nenhuma tela o importa ainda, então o pacote de hoje não muda.
@@ -31,7 +45,7 @@ Os comandos e resultados estão no corpo do PR. O CI roda no PR.
 
 ## Conferência
 
-Sem interface.
+A F12b não tem interface. A F12a foi conferida pelas cenas acima, na fixture isolada, com pasta de dados temporária e motor falso.
 
 ## Desvios
 
@@ -40,4 +54,3 @@ Nenhum.
 ## Pendências
 
 - **Usuário:** Q587 a Q592.
-- **F12a:** aprovação do orquestrador.
