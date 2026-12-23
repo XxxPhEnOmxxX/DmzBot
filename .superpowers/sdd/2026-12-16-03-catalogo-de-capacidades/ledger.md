@@ -2,11 +2,11 @@
 
 [Spec](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-22-catalogo-de-capacidades.md) · [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-22-catalogo-de-capacidades.md) · [grilling](grilling.md) · sem ADR ([motivo](../../../docs/changes/registro/2026-12-16-03.md#sem-adr))
 
-Branch: `dev/2026-12-16-03-f4-uso` · PR: a abrir · CI: sem execução
+Branch: `dev/2026-12-16-03-f5-tela-b` · PR: a abrir · CI: sem execução
 
 ## Estado
 
-Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/XxxPhEnOmxxX/DmzBot/pull/256). F1 na `main` pelo [PR #258](https://github.com/XxxPhEnOmxxX/DmzBot/pull/258). F2 na `main` pelo [PR #264](https://github.com/XxxPhEnOmxxX/DmzBot/pull/264). F4 pronta para revisão, sobre a `main`.
+Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/XxxPhEnOmxxX/DmzBot/pull/256). F1 na `main` pelo [PR #258](https://github.com/XxxPhEnOmxxX/DmzBot/pull/258). F2 na `main` pelo [PR #264](https://github.com/XxxPhEnOmxxX/DmzBot/pull/264). F3 e F4 na `main` pelo [PR #290](https://github.com/XxxPhEnOmxxX/DmzBot/pull/290). F5 em andamento.
 
 ## Tarefas
 
