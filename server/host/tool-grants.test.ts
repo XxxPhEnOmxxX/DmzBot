@@ -66,6 +66,15 @@ describe("always allow for a server each person connects", () => {
     return key!;
   };
 
+  it("answers a call no turn makes with the same grants: the person's own, never another's, and the bot's for its own server", () => {
+    const { grants } = setup();
+    remember(grants, "ada-chat", "ada@acme.test");
+    const saved = (server: string, person: string | null, lists: string[][] = []) => grants.saved({ botId: "shared", instanceId: "claude", tool: { server, tool: "read" }, person, configured: { crm: NOTES }, lists });
+    expect([saved("notes", ADA), saved("notes", BEN), saved("notes", null)]).toEqual([true, false, false]);
+    const { key } = grants.ask(ask("ada-chat", { tool: { server: "crm", tool: "read" }, name: "mcp__crm__read", configured: { crm: NOTES } }));
+    expect([saved("crm", null, [[key!]]), saved("crm", null), saved("notes", null, [[key!]])]).toEqual([true, false, false]);
+  });
+
   it("stops asking only the person who gave it", () => {
     const { grants } = setup();
     const adas = remember(grants, "ada-chat", "ada@acme.test");
