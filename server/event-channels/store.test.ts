@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { FlowDocument, FlowNode } from "../../shared/event-channel.ts";
 import { decide } from "./engine.ts";
 import { CHANNELS_KEY_FILE } from "./seal.ts";
-import { CHANNELS_DB_FILE, type EventChannels, type NewRevision, openEventChannels, SAMPLE_KEEP_MS } from "./store.ts";
+import { CHANNELS_DB_FILE, type EventChannels, type NewRevision, openEventChannels, perSubjectOf, SAMPLE_KEEP_MS } from "./store.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
@@ -290,6 +290,25 @@ describe("a batch", () => {
     one.box.store.finished("run1");
     one.box.store.recover(() => "gone");
     expect(one.box.store.due().ready).toMatchObject([{ id: ids[2] }]);
+  });
+
+  it("goes as many times a day for one subject as the flow says, by the strictest of the subjects that lead to the bot", () => {
+    const { send, box, run, clock } = world("work-orders", (node) => { node("order").perDay = 2; });
+    for (let at = 0; at < 2; at++) { send(note(`n${at}`)); expect(run()).toHaveLength(1); }
+    send(note("mais uma"));
+    clock.now += 5_000;
+    expect(box.store.due()).toMatchObject({ ready: [], held: [{ why: "per-subject" }] });
+    send(order({ id: 8 }));
+    expect(run()).toHaveLength(1);
+    const flow = structuredClone(box.store.get(box.id)!.flow), old = flow.nodes.find(({ id }) => id === "order")!;
+    old.perDay = 30;
+    expect(perSubjectOf(flow, "call")).toBe(30);
+    flow.nodes.push({ ...old, id: "other", perDay: 3 });
+    flow.links.push(["other", "gather"]);
+    expect(perSubjectOf(flow, "call")).toBe(3);
+    delete old.perDay;
+    flow.links.pop();
+    expect(perSubjectOf(flow, "call")).toBe(50);
   });
 
   it("goes at most fifty times a day for one subject, and the others go on", () => {
