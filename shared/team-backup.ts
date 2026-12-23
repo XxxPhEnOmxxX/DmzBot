@@ -6,6 +6,7 @@ import {
   MAX_DATE_MS, refineStoredInterval, storedCronScheduleSchema, storedIntervalWindowSchema, storedLimitResetAtSchema,
   storedLimitResetDefinition, storedWeekdaysSchema,
 } from "./routine-schedule-schema.ts";
+import { TOOL_GROUPS } from "./tool-groups.ts";
 import { parseToolScope, type ToolScope } from "./tool-scope.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
@@ -145,6 +146,9 @@ const backupSchema = z.object({
     connectorTools: connectorTools.optional(),
     toolScope: z.custom<ToolScope>((value) => value !== undefined && parseToolScope(value).ok, "Invalid tool selection")
       .transform((value) => { const parsed = parseToolScope(value); return parsed.ok ? parsed.scope! : value; }).optional(),
+    toolsOff: z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional(),
+    /** Only false is written and applied. */
+    memoryEnabled: z.boolean().optional(),
     /** Only false is written and applied: a file can keep a bot off the helper model, never put one on it. */
     helperModel: z.boolean().optional(),
     memory: memory.optional(),

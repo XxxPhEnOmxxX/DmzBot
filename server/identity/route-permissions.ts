@@ -403,6 +403,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   ownerToo(["DELETE"], "prepared-tasks/:id"),
   need("bots.manage", "/api/bots/*"),
   need("bots.manage", "/api/bot-presets/*"),
+  need("bots.manage", "/api/capability-profiles/*"),
   need("bots.manage", "/api/team-memory/*"),
   need("bots.manage", "/api/profile/*"),
   need("bots.manage", "/api/sidebar-sections/*", ALL, "departments"),

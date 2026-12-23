@@ -85,7 +85,7 @@ O grupo `meetings` não tem ferramenta e sai da lista de valores aceitos.
 - `mcp:<nome>`: a linha escreve `mcpServers`, que é concessão. O catálogo não guarda lista própria de servidores.
 - `research`: `xResearch` continua sendo a permissão, só de `bots.manage`. Com ela desligada, a linha não aparece; com ela ligada, desligar aqui só recorta.
 
-Um perfil pode desligar qualquer uma das três; aí o recorte é do perfil, e a chave do bot não muda.
+Um perfil pode desligar `research`; aí o recorte é do perfil, e a chave do bot não muda. **Errata da F7 (Q601 e Q602):** um perfil não aceita `memory` nem `mcp:<nome>`, e `toolsOn` também não: a API responde 400 com o motivo. Desde a Q600 a chave da memória vale já no turno seguinte, e um perfil só vale em conversa nova; e a lista que a conversa guarda não conhece servidores MCP. A regra está num ponto só, `parseProfileList` (`packages/phone-protocol/src/capability-profiles.ts`). **Pendência `perfil-com-mcp`:** perfil que desliga servidor MCP.
 
 ### O que cada item declara
 
@@ -122,7 +122,7 @@ desligadas = (toolsOff ∪ chaves próprias desligadas ∪ (desligadas no perfil
 ferramentas do turno = (o que o bot já pode − desligadas) ∩ toolScope
 ```
 
-`toolsOn` é a lista de exceções do bot: capacidades que o perfil desliga e este bot mantém. Religar nunca passa do que o bot já pode, porque `xResearch`, `mcpServers` e `toolScope` continuam limitando depois.
+`toolsOn` é a lista de exceções do bot: capacidades que o perfil desliga e este bot mantém. O que o próprio bot desliga continua desligado, mesmo com exceção. Tirar o perfil do bot apaga as exceções; trocar por outro perfil as mantém. Religar nunca passa do que o bot já pode, porque `xResearch`, `mcpServers` e `toolScope` continuam limitando depois.
 
 - **Ferramentas do DmzBot:** saem na origem. `dataIntegration`, o servidor de e-mail, a imagem nativa e os servidores MCP usam a mesma lista.
 - **Texto:** `toolScopePrompt` (`server/tool-scope-prompt.ts`) já tira do prompt o que ensina uma ferramenta negada. Ele passa a receber também os nomes das capacidades desligadas. O `toolScope` enviado ao motor não muda.
@@ -186,7 +186,7 @@ Sem migração. O comportamento é:
 
 ## Interfaces e UX
 
-- **Bot (`PATCH /api/bots/:id`):** `toolsOff` aceita os ids do catálogo; `toolsOn` é novo; os dois são editáveis pelo dono e por `bots.manage`. `capabilityProfile` (id ou `null`) só por `bots.manage` (Q491). Id desconhecido dá 400, e `memory` ou `mcp:<nome>` em `toolsOff` também: o bot os desliga pela chave própria. Em `toolsOn` os dois valem.
+- **Bot (`PATCH /api/bots/:id`):** `toolsOff` aceita os ids do catálogo; `toolsOn` é novo; os dois são editáveis pelo dono e por `bots.manage`. `capabilityProfile` (id ou `null`) só por `bots.manage` (Q491). Id desconhecido dá 400, e `memory` ou `mcp:<nome>` em `toolsOff` também: o bot os desliga pela chave própria. Em `toolsOn` também (errata da F7, acima).
 - **`GET /api/bots/:id/capabilities`** (quem edita o bot): por item, ligada ou não, quem desligou (bot, perfil ou seleção avançada), se é exceção, peso, uso e avisos de dependência.
 - **`GET /api/capability-profiles`** e **`PATCH /api/capability-profiles/:id`** (`bots.manage`): lista, bots de cada perfil, ajuste e volta ao original.
 - **`app_settings`:** o ajuste `bots.tools` passa a aceitar os mesmos ids, com as mesmas permissões.
@@ -195,7 +195,7 @@ Sem migração. O comportamento é:
 - `toolScope` só aparece no modo Avançado (Q496).
 - Textos em `en` e `pt-br` (ADR 0008); Midnight e Daylight, tela larga e estreita, teclado e leitor de tela (DESIGN.md).
 
-Backup e pacote de equipe levam a lista efetiva em `toolsOff`, sem o vínculo: o perfil é da instalação.
+Backup e pacote de equipe levam a lista efetiva em `toolsOff`, sem o vínculo: o perfil é da instalação. O backup leva também a memória desligada; o pacote não leva nenhuma chave da memória.
 
 ## Fronteira com as vizinhas
 
@@ -212,7 +212,7 @@ Backup e pacote de equipe levam a lista efetiva em `toolsOff`, sem o vínculo: o
 
 - O catálogo **não é permissão**. A autoridade do turno segue na ADR 0012, e as rotas internas conferem cada chamada como hoje. Para cortar já por segurança, a tela aponta a seleção avançada.
 - Ferramenta desligada chamada mesmo assim: recusa que diz que a capacidade está desligada e onde religar, no lugar de “Unknown tool”.
-- Mudança de perfil, de vínculo ou de lista entra na atividade administrativa com autor, bot, antes e depois (`server/admin-activity.ts`).
+- Mudança de perfil, de vínculo ou de lista entra na atividade administrativa com autor, bot, antes e depois (`server/admin-activity.ts`): no bot, `toolsOff`, `toolsOn`, `capabilityProfile` e `memoryEnabled`; no perfil, a ação `capability-profile.update`.
 - Arquivo de perfis ilegível: o servidor usa os do código e registra o aviso; nenhum turno falha por isso.
 
 ## Medida

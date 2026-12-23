@@ -5,6 +5,10 @@ export interface BotCapability {
   id: CapabilityId;
   /** Whether a new conversation gets it. */
   on: boolean;
+  /** Who turned it off: the bot's own switches, which come first, or its profile. */
+  offBy?: "bot" | "profile";
+  /** Its profile turns it off, and this bot keeps it. */
+  exception?: true;
   /** The advanced tool selection (`toolScope`) denies all of it, or some. Turning it on here gives none of that back. */
   restricted?: "whole" | "part";
   /** About how many tokens it adds to each request on this bot's AI, on or off. */
