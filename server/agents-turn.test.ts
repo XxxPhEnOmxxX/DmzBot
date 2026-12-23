@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { TOOL_BRIDGE_ENV } from "./drivers/agents-bridge.ts";
 import { agentsMcp } from "./drivers/agents-mcp.ts";
-import { agentsServerEnv, botDrivenConversation, COMPUTER_OFF_REFUSAL, computerPickRefusal, directTurnKind, handRoomSkills, roomSkillsRefusal, roomSkillsTurn, roomTurnMayWriteSkills, takeRoomSkills, type AgentsConversation, type AgentsTurn, type RoomSkillsClaim } from "./agents-turn.ts";
+import { agentsServerEnv, botDrivenConversation, COMPUTER_OFF_REFUSAL, computerPickRefusal, directTurnKind, handRoomSkills, listsNoComputerPick, roomSkillsRefusal, roomSkillsTurn, roomTurnMayWriteSkills, takeRoomSkills, type AgentsConversation, type AgentsTurn, type RoomSkillsClaim } from "./agents-turn.ts";
 
 const HOST: AgentsConversation["host"] = { skillAuthoring: true, sharedComputers: true, team: false, voiceNotes: true, x: true, research: true, imageGeneration: false, localVm: true };
 const CHAT: AgentsConversation = { threadId: "thread-1", bot: { id: "bot-1", chiefOfStaff: true }, room: false, teamComputer: false, host: HOST };
@@ -65,6 +65,17 @@ describe("one conversation's agents tools", () => {
     expect(botDrivenConversation({ routineRunId: "r1" })).toBe(true);
     expect(botDrivenConversation({})).toBe(false);
     expect(botDrivenConversation(undefined)).toBe(false);
+  });
+
+  it("keeps the same list in a conversation its trigger reuses, whoever starts the turn", () => {
+    const reused = { sameConversation: true as const }, own = {};
+    expect(listsNoComputerPick({ routineRunId: "r1" }, true, reused), "the event's turn").toBe(false);
+    expect(listsNoComputerPick({}, false, reused), "the person's turn after it").toBe(false);
+    expect(listsNoComputerPick({ routineRunId: "r1" }, true, own), "a run in a conversation of its own").toBe(true);
+    expect(listsNoComputerPick({}, true, null), "a run not on record").toBe(true);
+    expect(listsNoComputerPick({ openedBy: { botId: "b" } }, false, reused), "a bot opened it").toBe(true);
+    expect(listsNoComputerPick({ botApi: true }, false, reused), "the Bot API's").toBe(true);
+    expect(listsNoComputerPick({}, false, null), "only people").toBe(false);
   });
 
   it("lists a direct chat select_computer and the wait tools and a room none, and both the skill tools while authoring is on", async () => {
