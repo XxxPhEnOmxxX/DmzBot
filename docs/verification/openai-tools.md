@@ -80,7 +80,8 @@ built-ins included, through the `mcp_search_tools` / `mcp_describe_tool` /
 `mcp_call_tool` directory, whose three tools count toward the limit. No tool is
 left out. A conversation keeps the order its first turn read, so its tool list
 does not change mid-conversation. Which servers and tools each bot calls, and
-when, is kept in `tool-usage.json` in the data folder. The bot's last budget is
+when, is kept in `tool-usage.json` in the data folder; how often each bot used
+each capability in the last 30 days, by day, is in `capability-usage.json`. The bot's last budget is
 read at `GET /api/bots/ID/tool-budget`. The driver tests cover it with real
 stdio servers:
 
