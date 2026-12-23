@@ -14,5 +14,6 @@
     "animate your avatar",
     "make my avatar animated"
   ],
-  "requiredCapabilities": []
+  "requiredCapabilities": [],
+  "needs": ["images"]
 }
