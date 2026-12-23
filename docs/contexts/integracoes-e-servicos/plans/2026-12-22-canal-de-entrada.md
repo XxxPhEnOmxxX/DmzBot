@@ -28,7 +28,7 @@ Cada fatia é uma mudança própria, com id, registro, branch e PR, e com as evi
 | F5c | navegador por assunto | F5a | F5, F5b, F6 |
 | F5 | conversa por assunto, ponta a ponta | F2, F4, F5a | F6 |
 | F5b | destino em grupo | F5 | F6 |
-| F6 | amostra, modo de teste e só observar | F4 | F5, F5b |
+| F6 (2026-12-23-09) | amostra, modo de teste e só observar | F4 | F5, F5b |
 | F7 | ferramenta do bot e cartões | F5b, F6 | F8 |
 | F8 | tela em lista | F5b, F6 | F7 |
 | F9 | importar, exportar e paridade | F7 | F8, F10 |
@@ -166,11 +166,14 @@ Decisões Q536 a Q539. O campo `distribute` e os tipos de vaga entram no formato
 ### F6 — Amostra, modo de teste e só observar
 
 - **Arquivos novos em `server/event-channels/`:** `sample.ts` (nomes, tipos e presença), `simulate.ts` (o motor da F1b, com o caminho nó a nó e os bytes do aviso).
-- **Alterados:** `intake.ts` (modo “só observar”) e `server/routes/event-channels.ts`.
+- **Alterados:** `store.ts` (estado “só observar” e amostras) e `intake.ts` (coleta). As rotas são da F7, porque `server/routes/event-channels.ts` nasce na F5.
+- **Bytes do aviso:** aqui são os dos campos; a F5, que escreve o texto do aviso, troca a conta em `simulate.ts`.
 - **Testes vermelhos:** nenhum valor da amostra no banco, na resposta ou no log; nome de campo com forma de telefone ou e-mail é omitido; limite de 50 eventos; critério 8 da spec; “só observar” registra “acordaria” e não abre conversa.
 
 ### F7 — Ferramenta do bot e cartões
 
+- **De “só observar” para ligado:** pede o cartão de ligar, mesmo com o endereço já aprovado, porque é aí que o canal começa a acordar bots.
+- **Rotas da amostra e do modo de teste,** e um fluxo mínimo válido para começar a coleta antes de o fluxo estar pronto.
 - **Arquivos novos:** `server/drivers/agents-call-event-channel.ts`, `server/event-channels/requests.ts` (aplica alteração por nó, classifica com `approvalCases`, guarda o pedido) e `server/event-channels/card.ts` (frases do cartão).
 - **Alterados:** `server/drivers/agents-catalog.ts`, `agents-claude-defer.ts` (adiada), rota interna em `server/routes/`, `server/identity/internal-route-permissions.ts`, `server/host/internal-body-needs.ts`, `server/tool-scope-prompt.ts` e a tela do cartão.
 - **Goldens:** regravar `agents-catalog-goldens/` com o diff conferido, mover `BUDGET_BASELINE` pelo número medido e conferir o orçamento do Antigravity. A definição passa de 1.000 bytes: parar e rever o texto.
@@ -190,6 +193,7 @@ Decisões Q536 a Q539. O campo `distribute` e os tipos de vaga entram no formato
 - **Testes vermelhos:** testes DOM: montar um fluxo só com teclado; motivo da recusa no nó certo; conflito de revisão sem perder o que a pessoa escreveu; aviso dos cinco casos; esconder o que a pessoa não pode usar.
 - **Conferência na tela:** Midnight e Daylight, larga e estreita, com Impeccable; `pnpm i18n:check`.
 
+- **Amostra coletada:** a tela mostra há quanto tempo ela foi coletada e permite apagá-la (`forgetSamples`).
 - **Tentativas recusadas:** `refused(canal)`, de `server/event-channels/ingress.ts`, dá a contagem e a hora da última. Vive na memória, zera quando o servidor reinicia e lembra os mil canais recusados por último. A tela diz “desde que o servidor iniciou” e não trata a falta de contagem como prova de que ninguém tentou.
 
 ### F9 — Importar, exportar e paridade

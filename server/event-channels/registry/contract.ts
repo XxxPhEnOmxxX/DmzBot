@@ -127,6 +127,8 @@ export interface NodeEntry extends ChannelEntry {
   run?(node: FlowNode, view: EventView): Move & { checks?: readonly RuleCheck[] };
   /** The items it makes of a body, or null when they are not there. */
   unpack?(node: FlowNode, body: unknown): readonly unknown[] | null;
+  /** With `unpack`: where in the body the items are, for a check that has only the names of a body. */
+  itemsAt?(node: FlowNode): string;
   /** The fields it reads and what for, which the test mode shows and a change of field is weighed by. */
   reads?(node: FlowNode): readonly FieldUse[];
   /** What its schema cannot say, such as an unknown event type. Field names in its form are checked for it. */

@@ -41,6 +41,9 @@ CREATE TABLE receipts (
 CREATE INDEX receipts_at ON receipts(at);
 CREATE TABLE releases (channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, slot TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
 CREATE INDEX releases_at ON releases(channel, at);
+CREATE TABLE samples (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, type TEXT NOT NULL, sample TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (channel, type)
+) STRICT;
 CREATE TABLE trail (
   id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, at INTEGER NOT NULL, effect TEXT NOT NULL,
   why TEXT, node TEXT, slot TEXT, subject TEXT, bytes INTEGER NOT NULL, count INTEGER NOT NULL

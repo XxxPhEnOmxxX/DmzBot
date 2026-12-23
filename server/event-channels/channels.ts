@@ -5,7 +5,8 @@ import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { ChannelRevision } from "./diff.ts";
 import { validateFlow } from "./format.ts";
 
-export type ChannelState = "draft" | "on" | "paused";
+/** "watching": it decides, remembers and logs as if on, and wakes nobody. */
+export type ChannelState = "draft" | "on" | "watching" | "paused";
 export type SecretKind = "secret" | "token";
 
 export interface Channel {
