@@ -149,6 +149,8 @@ suite("the browser a bot's subjects share, on the real server", () => {
     await one.call("open", { url: `${url}/one` });
     await one.call("click", { selector: "#file" });
     await one.call("click", { selector: "#pop" });
+    // The popup is in before /ask opens, or it could take the front from it.
+    await vi.waitFor(async () => expect((await one.status()).tabs.map((entry) => new URL(entry.url).pathname).sort()).toEqual(["/one", "/popup"]), { timeout: 15_000 });
     const { tab } = (await one.status()).tabs.find((entry) => entry.url.endsWith("/one"))!;
     await one.call("click", { selector: "#slow", tab });
     // A page that asks before it is left must not outlive its turn either; it asks only once someone acted on it.
@@ -156,7 +158,8 @@ suite("the browser a bot's subjects share, on the real server", () => {
     await one.call("click", { selector: "p" });
     await vi.waitFor(async () => expect((await one.status()).downloads.map((entry) => entry.fileName)).toEqual(["one.txt"]), { timeout: 15_000 });
     await vi.waitFor(() => expect(open()).toEqual([1, 1, 1, 1]), { timeout: 15_000 });
-    expect(downloads().length).toBeGreaterThanOrEqual(3);
+    // Chrome writes the file of the one still running a moment after the site was asked for it, and the click does not wait for that.
+    await vi.waitFor(() => expect(downloads().length).toBeGreaterThanOrEqual(3), { timeout: 15_000 });
     try {
       await end();
       await vi.waitFor(() => expect([open(), downloads()]).toEqual([[0, 0, 0, 0], []]), { timeout: 30_000 });
@@ -195,7 +198,7 @@ suite("the browser a bot's subjects share, on the real server", () => {
     expect((await again.status()).tabs).toEqual([]);
     expect(await again.call("open", { url: `${url}/three` })).toContain("sid=kept");
     expect((await again.status()).tabs.map((entry) => entry.url)).toEqual([`${url}/three`]);
-    expect(pages.get("/two")).toBe(0);
+    await vi.waitFor(() => expect(pages.get("/two")).toBe(0), { timeout: 15_000 });
     finish();
     await idle(first);
   }, hostTimeout(180_000));
