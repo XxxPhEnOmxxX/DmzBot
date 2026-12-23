@@ -6,7 +6,7 @@ Branch: `dev/2026-12-23-16-canal-ligar`, sobre a integração do canal.
 
 ## Estado
 
-Em andamento. Executora `exec-fila`, orquestrada pelo CHEFE.
+Implementada, à espera do marco. Executora `exec-fila`, orquestrada pelo CHEFE.
 
 ## Tarefas
 

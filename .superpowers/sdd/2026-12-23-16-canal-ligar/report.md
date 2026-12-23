@@ -10,6 +10,9 @@
 - Depois de juntar a tela da 2026-12-23-19 e tirar `waking-off`: 13 arquivos, 177 testes passaram. Typecheck, lint e textos sem erro.
 - O teste com servidor real cobre evento repetido, assunto silenciado, encerrado e pausado, reinício no meio do turno e histórico apagado.
 
-## Falta
+- **Política de memória:** a conferência adiada na 2026-12-23-14 voltou a `server/thread-notes-person.test.ts`. Ela só confirma o que já valia e passou na primeira rodada.
 
-- Volta da política de gravação de memória em `server/thread-notes-person.test.ts`.
+## Fora desta fatia
+
+- Vaga com vários bots ou departamento (F5b) e sondagem (F10b) continuam sem ligar.
+- Cada turno de canal que termina notifica o autor pelo caminho comum. A frequência disso não foi mudada.
