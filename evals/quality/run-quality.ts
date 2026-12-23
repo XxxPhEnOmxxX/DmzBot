@@ -23,7 +23,7 @@ export function loadCases(): CaseDef[] {
   return z.array(caseSchema).parse(JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8")));
 }
 
-interface Deps { runCase?: typeof runCase; log?: (line: string) => void }
+interface Deps { runCase?: typeof runCase; log?: (line: string) => void; uid?: number }
 
 const readReport = (path: string): QualityReport => JSON.parse(readFileSync(path, "utf8")) as QualityReport;
 
@@ -59,7 +59,11 @@ export async function runQualityMain(args: string[], env: Record<string, string 
   if (pair) wanted = compareReports(readReport(pair[0]!), readReport(pair[1]!)).changed;
   const unknown = wanted?.filter((id) => !all.some((item) => item.id === id)) ?? [];
   if (unknown.length) { log(`casos desconhecidos: ${unknown.join(", ")}`); return 2; }
-  const selected = wanted ? all.filter((item) => wanted.includes(item.id)) : all;
+  const asRoot = env.DMZ_EVAL_LIVE === "1" && (deps.uid ?? process.getuid?.()) === 0;
+  const refused = asRoot ? all.filter((item) => item.fullAccess && (!wanted || wanted.includes(item.id))).map((item) => item.id) : [];
+  if (refused.length) log(`a CLI do Claude recusa Acesso total como root; rode com outro usuário: ${refused.join(", ")}`);
+  if (refused.length && wanted) return 2;
+  const selected = all.filter((item) => (!wanted || wanted.includes(item.id)) && !refused.includes(item.id));
   if (!selected.length) { log("nenhum caso mudou: nada a rodar"); return 0; }
   const repeat = Number(option("--repeat") ?? (pair ? 3 : 1));
   const budgetUsd = Number(option("--budget-usd") ?? config.budgetUsd);

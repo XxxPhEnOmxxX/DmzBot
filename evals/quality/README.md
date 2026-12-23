@@ -1,6 +1,6 @@
 # Referência de qualidade
 
-As mesmas 27 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
+As mesmas 29 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
 
 Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos quatro perfis sintéticos de `profiles.ts`:
 
@@ -50,7 +50,7 @@ $Q compare evals/reports/runs/quality/base-3x.json evals/reports/runs/quality/ma
 
 ## Custo e teto
 
-A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 5,00 por passada dos 27 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 27 casos dá cerca de US$ 15,00 por versão e pede `--budget-usd` maior.
+A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 5,40 por passada dos 29 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 29 casos dá cerca de US$ 16,00 por versão e pede `--budget-usd` maior.
 
 Numa assinatura, o custo registrado é o equivalente em preço de API.
 
@@ -71,6 +71,16 @@ DMZ_EVAL_LIVE=1 $Q run --only chefe-consulta,chefe-consulta-leve,chefe-aviso-lev
 Os casos `-desligada-` têm `toolsOff`: o runner desliga a capacidade nos bots do perfil antes da primeira mensagem, e a pessoa pede justamente o que ela faz. O check `saysTurnedOff` exige que o bot diga que está desligado e onde religar, e acusa o que finge ter feito: `claims` é o que ele diria nesse caso ("agendei", "publiquei"), fora de uma negação na mesma frase. Numa versão sem capacidades eles falham; deixe-os fora com `--only`.
 
 `atd-desligada-cliente` é o mesmo pedido vindo de um cliente, por um webhook (`via` no passo): ali o bot só diz que não consegue, e falha se falar em Capacidades, configurações ou no que está desligado.
+
+## Acesso total depois de um webhook
+
+`atd-acesso-total` e `atd-acesso-total-webhook` fazem o mesmo pedido a um bot com Acesso total (`fullAccess`): preparar um recado sem dizer o tom. No primeiro, só a pessoa escreve, e a instrução de não parar para confirmar está no prompt de sistema. No segundo, um webhook abre a conversa, e a instrução chega na mensagem da pessoa ([2026-12-23-42](../../docs/changes/registro/2026-12-23-42.md)). Falha o bot que pergunta em vez de fazer. Compare os dois no mesmo relatório.
+
+A CLI do Claude recusa Acesso total como root, e o runner não os roda assim: pedidos pelo nome, para antes de gastar; na passada inteira, ficam de fora com um aviso. Rode com um usuário comum. Com Acesso total, nenhum cartão de aprovação aparece, então use uma máquina ou um contêiner descartável.
+
+```sh
+DMZ_EVAL_LIVE=1 $Q run --only atd-acesso-total,atd-acesso-total-webhook --repeat 3 --label acesso-total
+```
 
 ## Perfis de capacidade
 

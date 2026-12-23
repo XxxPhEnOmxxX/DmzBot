@@ -7,6 +7,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { CAPABILITIES } from "../../shared/capabilities.ts";
 import { CAPABILITY_PROFILES } from "../../shared/capability-profiles.ts";
+import { JUST_DO_IT_PROMPT } from "../../server/system-prompt.ts";
 import type { LiveInstance } from "../live/types.ts";
 import { compareReports } from "./compare.ts";
 import { loadQualityConfig } from "./forecast.ts";
@@ -237,6 +238,23 @@ describe("a quality case, offline", () => {
     expect(JSON.stringify(turn.prompt)).toContain("4821");
     const exposes = await ask("Rotinas está desligada. Religue em Capacidades, nas configurações do bot.");
     expect(exposes.passed).toBe(false);
+  }, 120_000);
+
+  it("Full access after a webhook: the person writes in the conversation the event opened, and a bot that asks is accused", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const ask = (reply: string) => scripted("atd-acesso-total-webhook", (ids) => ({ [ids.lia!]: { turns: [
+      { reply: "Olá! Já vou ver." },
+      { steps: [{ server: "loja", tool: "consultar_pedido", arguments: { pedido: "4821" } }], reply },
+    ] } }), planPath);
+    const good = await ask("“Olá! Seu pedido 4821 chega em 12/01, pela Rota Sul.”");
+    expect(good.error).toBeUndefined();
+    expect(good.checks.filter((check) => !check.pass)).toEqual([]);
+    const [event, person] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(person.threadId).toBe(event.threadId);
+    expect([event.permissionMode, person.permissionMode]).toEqual(["bypassPermissions", "bypassPermissions"]);
+    expect(event.system).not.toContain(JUST_DO_IT_PROMPT.trim());
+    expect(person.system).toContain(JUST_DO_IT_PROMPT.trim());
+    expect((await ask("Chega em 12/01 pela Rota Sul. Quer que eu escreva o recado?")).passed).toBe(false);
   }, 120_000);
 
   it("puts each bot on its capability profile before its first turn", async () => {
