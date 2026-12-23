@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { Trash2, X } from "lucide-react";
 
 import type { ChannelCatalog, FlowNode } from "../../../shared/event-channel";
@@ -10,6 +10,7 @@ import type { StepForm } from "./controls/control";
 import { TextControl } from "./controls/typed";
 import { NextSteps } from "./NextSteps";
 import { OptionForm } from "./OptionForm";
+import { SlotNames } from "./slot-names";
 
 export interface NodePanelProps extends Omit<StepForm, "onEdit"> {
   catalog: ChannelCatalog;
@@ -24,7 +25,7 @@ const nothing = () => {};
 
 /** One step of the flow: its name, its options as the catalog lists them, where it leads, and taking it away. */
 export function NodePanel({ catalog, content, bots, problems, node, onEdit, onOpen, onClose }: NodePanelProps) {
-  const panel = useRef<HTMLElement>(null), entry = stepEntry(catalog, node), type = typeName(catalog, node.type), name = stepName(catalog, content.flow, node), help = tFromServer(entry?.help, "");
+  const panel = useRef<HTMLElement>(null), entry = stepEntry(catalog, node), type = typeName(catalog, node.type), name = stepName(catalog, content.flow, node, useContext(SlotNames)), help = tFromServer(entry?.help, "");
   const here = problems.filter((problem) => problem.node === node.id), whole = [...new Set(here.filter(({ option }) => !option).map(problemText))];
   const form: StepForm = { catalog, content, node, bots, problems: here, onEdit: onEdit ?? nothing };
   const set = (options: Record<string, unknown>, ...more: ChannelEdit[]) => form.onEdit({ set: node.id, options }, ...more);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlaskConical, Settings2, Undo2, X } from "lucide-react";
 
 import type { ChannelCatalog } from "../../../shared/event-channel";
@@ -9,8 +9,9 @@ import { ToolPage, ToolPageActions, ToolPageHeader } from "@/components/ToolPage
 import { useViewerEmail } from "@/lib/default-bot";
 import { lackText } from "@/lib/event-channels";
 import { nodeById } from "@/lib/flow-links";
+import { slotNames } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
-import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
+import { PANEL_BESIDE_BOARD, SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
 import { useFlowDraft } from "@/state/flow-draft";
 import { api } from "@/state/store";
 import { ChannelConfirm } from "./ChannelConfirm";
@@ -21,11 +22,14 @@ import { FlowCanvas } from "./FlowCanvas";
 import { FlowList } from "./FlowList";
 import { FlowTest } from "./FlowTest";
 import { NodePanel } from "./NodePanel";
+import { SlotNames } from "./slot-names";
 
 export interface FlowEditorProps {
   /** Null for a channel not created yet. */
   channel: string | null;
   bots: StepForm["bots"];
+  /** Just created here: it is said, and the keyboard goes on from the name. */
+  created?: boolean;
   onClose: () => void;
   onSaved: (channel: ChannelView) => void;
 }
@@ -54,11 +58,15 @@ export function FlowEditor(props: FlowEditorProps) {
 const SIDE = "absolute inset-y-0 end-0 z-30 flex shadow-2xl [&[hidden]]:hidden lg:static lg:shadow-none";
 type Notice = { tone: "done" | "wrong"; text: string; list?: string[] };
 
-function Editor({ person, channel, bots, catalog, saved, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
+function Editor({ person, channel, bots, catalog, saved, created, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
   const draft = useFlowDraft(person, channel, saved), { content, problems, changes, saving, refused } = draft, readOnly = saved !== null && !saved.channel.canChange, onEdit = readOnly ? undefined : draft.edit;
-  const [step, setStep] = useState<string | null>(null), [options, setOptions] = useState(false), [asked, setAsked] = useState<ChannelConfirmation | null>(null), [notice, setNotice] = useState<Notice | null>(null);
-  const wide = useMediaQuery(SIDEBAR_INLINE, true), [view, setView] = useState<"board" | "list">("board"), board = wide && view === "board";
+  const [step, setStep] = useState<string | null>(null), [options, setOptions] = useState(false), [asked, setAsked] = useState<ChannelConfirmation | null>(null), [last, setNotice] = useState<Notice | null>(null), notice = last?.tone === "done" && changes > 0 ? null : last;
+  const wide = useMediaQuery(SIDEBAR_INLINE, true), [view, setView] = useState<"board" | "list">("board"), board = wide && view === "board", beside = useMediaQuery(PANEL_BESIDE_BOARD, true);
+  const nameOf = (id: string) => bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
+  const who = useMemo(() => slotNames(content.slots, nameOf, (name) => t("eventChannels.edit.department", { name })), [content.slots, bots]);
   const [testing, setTesting] = useState(false), [tested, setTested] = useState<ChannelTestedEvent | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (created) { setNotice({ tone: "done", text: t("eventChannels.edit.saved") }); nameInput.current?.focus({ preventScroll: true }); } }, [created]);
   const main = useRef<HTMLDivElement>(null), saveButton = useRef<HTMLButtonElement>(null), node = step === null ? undefined : nodeById(content.flow, step), untouched = channel === null && content.flow.name === NEW_CHANNEL.flow.name;
   const open = (next: string | null) => { setOptions(false); setStep(next); };
   const close = () => { const from = step; setStep(null); setOptions(false); if (from !== null) main.current?.querySelector<HTMLElement>(`[data-flow-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true }); };
@@ -72,7 +80,6 @@ function Editor({ person, channel, bots, catalog, saved, onClose, onSaved }: Flo
     if (outcome.is === "saved") { setNotice({ tone: "done", text: t("eventChannels.edit.saved") }); onSaved(outcome.channel); }
     else if (outcome.is === "moved") setNotice({ tone: "wrong", text: t("eventChannels.edit.moved") });
     else if (outcome.is === "lacks") {
-      const nameOf = (id: string) => bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
       setNotice({ tone: "wrong", text: t("eventChannels.edit.lacks"), list: [...new Set(outcome.lacks.map((lack) => lackText(lack, nameOf)))] });
     } else if (outcome.is === "failed") setNotice({ tone: "wrong", text: outcome.error });
     else if (outcome.is === "problems") {
@@ -87,9 +94,9 @@ function Editor({ person, channel, bots, catalog, saved, onClose, onSaved }: Flo
     : form && <NodePanel {...form} onEdit={onEdit} onOpen={open} onClose={close} />;
   const showTest = () => { const shown = testing && !panel; setStep(null); setOptions(false); setTesting(!shown); };
   return (
-    <ToolPage label={t("eventChannels.edit.title")}>
+    <SlotNames value={who}><ToolPage label={t("eventChannels.edit.title")}>
       <ToolPageHeader backLabel={t("eventChannels.edit.back")} onBack={onClose}>
-        <input type="text" dir="auto" value={untouched ? "" : content.flow.name} placeholder={t("eventChannels.edit.newName")} aria-label={t("eventChannels.edit.name")} readOnly={readOnly} maxLength={80} onChange={(event) => rename(event.target.value)}
+        <input ref={nameInput} type="text" dir="auto" value={untouched ? "" : content.flow.name} placeholder={t("eventChannels.edit.newName")} aria-label={t("eventChannels.edit.name")} readOnly={readOnly} maxLength={80} onChange={(event) => rename(event.target.value)}
           className="h-8 min-w-32 flex-1 rounded-lg bg-transparent px-2 text-[15px] font-semibold text-ink outline-none placeholder:text-ink-tertiary hover:bg-ink/[0.04] focus-visible:outline-2 focus-visible:outline-focus" />
         <ToolPageActions>
         {wide && <Segmented label={t("eventChannels.edit.view")} value={view} onChange={setView} options={[{ value: "board", label: t("eventChannels.edit.board") }, { value: "list", label: t("eventChannels.edit.list") }]} />}
@@ -109,7 +116,7 @@ function Editor({ person, channel, bots, catalog, saved, onClose, onSaved }: Flo
       <div className="border-b border-hairline/40 px-5 py-2 has-[[data-draft-notice]:empty]:hidden"><DraftNotice draft={draft} /></div>
       <div ref={main} className="relative flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1">
-          {board ? <FlowCanvas catalog={catalog} content={content} problems={problems} selected={step} onSelect={open} onEdit={onEdit} tested={tested} person={person} channel={channel ?? "new"} />
+          {board ? <FlowCanvas catalog={catalog} content={content} problems={problems} selected={step} onSelect={open} onEdit={onEdit} tested={tested} covered={!beside && (panel || testing) ? 380 : 0} person={person} channel={channel ?? "new"} />
             : <FlowList catalog={catalog} content={content} problems={problems} selected={step} onSelect={open} onEdit={onEdit} />}
         </div>
         {testing && <aside hidden={Boolean(panel)} aria-label={t("eventChannels.edit.test")} data-flow-testing="" className={`${SIDE} w-[min(380px,100vw)] flex-col border-s border-hairline/40 bg-panel`}>
@@ -120,6 +127,6 @@ function Editor({ person, channel, bots, catalog, saved, onClose, onSaved }: Flo
         {panel && <div className={SIDE}>{panel}</div>}
       </div>
       <ChannelConfirm asked={asked} name={content.flow.name} confirmLabel={t("eventChannels.edit.save")} busy={saving} onCancel={() => { setAsked(null); saveButton.current?.focus(); }} onConfirm={() => void save(true)} />
-    </ToolPage>
+    </ToolPage></SlotNames>
   );
 }

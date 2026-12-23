@@ -14,9 +14,11 @@ import type { ChannelDetail, ChannelView } from "../../../shared/event-channel-v
 /** The server: one channel, changed by the same functions the real one uses. */
 const server = vi.hoisted(() => ({ detail: null as unknown, catalog: null as unknown, asks: null as object | null, lacks: null as object[] | null, down: false, sent: [] as { method: string; path: string; body: { revision?: number; edits: unknown[]; confirmed?: boolean } }[], answer: (_path: string, _method: string, _body: unknown): unknown => ({}) }));
 vi.mock("@/state/store", () => ({ api: async (path: string, init: { method?: string; body?: string } = {}) => server.answer(path, init.method ?? "GET", init.body ? JSON.parse(init.body) : undefined) }));
-const media = vi.hoisted(() => ({ wide: true }));
-vi.mock("@/lib/use-media-query", async (original) => ({ ...await original<object>(), useMediaQuery: () => media.wide }));
+const media = vi.hoisted(() => ({ width: 1440 }));
+vi.mock("@/lib/use-media-query", async (original) => ({ ...await original<object>(), useMediaQuery: (query: string) => media.width >= Number(/min-width: (\d+)/.exec(query)![1]) }));
 vi.mock("@/lib/default-bot", () => ({ useViewerEmail: () => "p_ada" }));
+const board = vi.hoisted(() => ({ covered: undefined as number | undefined }));
+vi.mock("./FlowCanvas", async (original) => { const { FlowCanvas } = await original<typeof import("./FlowCanvas")>(); return { FlowCanvas: (props: Parameters<typeof FlowCanvas>[0]) => { board.covered = props.covered; return createElement(FlowCanvas, props); } }; });
 const { FlowEditor } = await import("./FlowEditor");
 
 const refuse = (status: number, body: object) => { throw Object.assign(new Error("refused"), { status, body }); };
@@ -24,7 +26,7 @@ const view = (over: Partial<ChannelView> = {}): ChannelView => ({ id: "ch_1", na
 let container: HTMLDivElement, root: Root;
 const onClose = vi.fn(), onSaved = vi.fn(), detail = () => server.detail as ChannelDetail;
 beforeEach(() => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); localStorage.clear(); media.wide = true; onClose.mockReset(); onSaved.mockReset();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); localStorage.clear(); media.width = 1440; onClose.mockReset(); onSaved.mockReset();
   const flow = JSON.parse(readFileSync(join(import.meta.dirname, "../../../server/testing/fixtures/event-flows/format-1/work-orders.json"), "utf8")) as FlowDocument;
   Object.assign(server, { detail: { channel: view(), flow, slots: {}, log: true }, catalog: channelCatalog(), asks: null, lacks: null, down: false, sent: [] });
   server.answer = (path, method, body) => {
@@ -47,7 +49,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
-const open = (channel: string | null = "ch_1") => act(async () => root.render(createElement(FlowEditor, { channel, bots: [{ id: "ana", name: "Ana" }], onClose, onSaved })));
+const open = (channel: string | null = "ch_1", created = false) => act(async () => root.render(createElement(FlowEditor, { channel, created, bots: [{ id: "ana", name: "Ana" }], onClose, onSaved })));
 const button = (name: string) => [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
 const click = async (name: string) => { expect(button(name), name).toBeTruthy(); await act(async () => button(name)!.click()); };
 const write = (input: HTMLElement, value: string) => act(async () => {
@@ -65,7 +67,10 @@ it("shows the same flow as a board or as a list, and only the list where there i
   await act(async () => [...container.querySelectorAll<HTMLElement>("[role=radio]")].find(({ textContent }) => textContent === "List")!.click());
   expect(container.querySelector("[data-flow-canvas]")).toBeNull();
   expect(steps()).toEqual(board);
-  media.wide = false; await open();
+  await act(async () => [...container.querySelectorAll<HTMLElement>("[role=radio]")].find(({ textContent }) => textContent === "Board")!.click());
+  expect(container.querySelector("[data-flow-canvas]")).toBeTruthy();
+  media.width = 390; await open();
+  expect(container.querySelector("[data-flow-canvas]")).toBeNull();
   expect(container.querySelector("[role=radio]")).toBeNull();
   expect(container.querySelector("[data-flow-list]")).toBeTruthy();
 });
@@ -82,6 +87,8 @@ it("nothing is saved until Save, and then all at once on the revision it was rea
   expect(told()).toBe("Saved.");
   expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ revision: 4 }));
   expect(button("Save")!.disabled).toBe(true);
+  await write(title(), "Another");
+  expect(told(), "no longer true once something changes").toBe("");
 });
 
 it("undoes one change at a time, and discards them all", async () => {
@@ -231,4 +238,40 @@ it("says when the browser could not keep the draft", async () => {
 it("leaves room for the phone's drawer button", async () => {
   await open();
   expect(button("Back to Automations")!.closest("header")!.className).toContain("pl-12 md:pl-4");
+});
+
+it("tells the board how much of it the panel covers, only where the panel is over it", async () => {
+  media.width = 900; await open();
+  expect(board.covered).toBe(0);
+  await step("call");
+  expect(board.covered).toBe(380);
+  media.width = 1440; await open();
+  expect(board.covered).toBe(0);
+});
+
+it("the steps say who is woken by name, and never the id of a bot this person does not see", async () => {
+  const slot = "north-team", shown = () => container.querySelector('[data-flow-step="call"]')!.textContent;
+  server.detail = { ...detail(), slots: { [slot]: { bots: ["ana"] } } };
+  await open();
+  await act(async () => [...container.querySelectorAll<HTMLElement>("[role=radio]")].find(({ textContent }) => textContent === "List")!.click());
+  expect(shown()).toContain("Ana");
+  server.detail = { ...detail(), slots: { [slot]: { bots: ["hidden-one"] } } };
+  await act(async () => root.render(null)); await open();
+  await act(async () => [...container.querySelectorAll<HTMLElement>("[role=radio]")].find(({ textContent }) => textContent === "List")!.click());
+  expect(shown()).toContain("A bot you don't see");
+  expect(shown()).not.toContain("hidden-one");
+});
+
+it("a channel just created says it was saved, and the keyboard goes on from its name", async () => {
+  await open("ch_1", true);
+  expect(told()).toBe("Saved.");
+  expect(document.activeElement).toBe(title());
+});
+
+it("with two steps of a type, the panel tells them apart by whom they wake", async () => {
+  const { flow } = detail(), call = flow.nodes.find(({ id }) => id === "call")!;
+  server.detail = { ...detail(), slots: { solo: { bots: ["ana"] } }, flow: { ...flow, nodes: [...flow.nodes, { ...call, id: "second", to: [{ slot: "solo" }] }] } };
+  await open();
+  await step("second");
+  expect(container.querySelector("[data-step-panel] h2")!.textContent).toBe("Wake a bot: Ana");
 });

@@ -99,7 +99,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const channels = entry.channels.filter((channel) => (activeDepartment === "all" || wakes(channel, inDepartment)) && (!showFilter || botFilter === "all" || wakes(channel, (id) => id === botFilter))
     && matchesSearch(query, channel.name, channelWho(channel, botName), ""));
   const openChannel = view === "list" ? entry.channels.find(({ id }) => id === openId) ?? null : null;
-  const mayCreate = useCan("webhooks.create") === true, [flow, setFlow] = useState<{ channel: string | null } | null>(null);
+  const mayCreate = useCan("webhooks.create") === true, [flow, setFlow] = useState<{ channel: string | null; created?: boolean } | null>(null);
   const [asked, setAsked] = useState<{ id: string; to: ChannelTarget } | null>(null);
   const switchChannel = async ({ id, state: now, wasOn, revision }: ChannelView) => {
     const to = now !== "paused" ? "paused" : wasOn ? "on" : "watching";
@@ -115,8 +115,8 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const editApp = editing?.kind === "app" ? appTriggers.triggers.find((trigger) => trigger.id === editing.id) : undefined;
 
   if (flow) return (
-    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} bots={visibleBots.map(({ id, name, section }) => ({ id, name, team: section?.trim() || undefined }))} onClose={() => setFlow(null)}
-      onSaved={({ id }) => { setOpenId(id); setFlow({ channel: id }); void entry.reload(); }} />
+    <FlowEditor key={flow.channel ?? "new"} channel={flow.channel} created={flow.created} bots={visibleBots.map(({ id, name, section }) => ({ id, name, team: section?.trim() || undefined }))} onClose={() => setFlow(null)}
+      onSaved={({ id }) => { setOpenId(id); if (flow.channel === null) setFlow({ channel: id, created: true }); void entry.reload(); }} />
   );
   return (
     <ToolPage>

@@ -21,7 +21,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 const allowed = vi.hoisted(() => ({ create: true }));
 vi.mock("@/lib/use-permission", () => ({ useCan: () => allowed.create }));
-vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, bots, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify(bots) },
+vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, bots, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify(bots), "data-created": String(created ?? false) },
   createElement("button", { onClick: onClose }, "Back"), createElement("button", { onClick: () => onSaved({ id: "ch_new" } as ChannelView) }, "Create it")) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
 const { TriggersPage } = await import("../TriggersPage");
@@ -196,7 +196,7 @@ it("a channel created stays open to be edited, and its panel is there on the way
   expect(container.querySelector<HTMLElement>("[data-flow-editor]")?.dataset.flowEditor).toBe("new");
   fixture.channels = [channel({ id: "ch_new" })];
   await click("Create it");
-  expect(container.querySelector<HTMLElement>("[data-flow-editor]")?.dataset.flowEditor).toBe("ch_new");
+  expect(container.querySelector<HTMLElement>("[data-flow-editor]")?.dataset).toMatchObject({ flowEditor: "ch_new", created: "true" });
   await click("Back");
   expect(panels()).toEqual(["ch_new"]);
 });

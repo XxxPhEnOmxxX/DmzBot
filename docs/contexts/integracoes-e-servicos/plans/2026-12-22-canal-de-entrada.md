@@ -195,7 +195,7 @@ Em dois PRs, por decisão do orquestrador em 2026-12-23:
 
 ### F8 — Tela em lista
 
-Em duas entregas (Q577). A primeira, na [2026-12-23-19](../../../changes/registro/2026-12-23-19.md), traz a seção “Canais de entrada” e o painel com as ações. Criar, editar e testar vêm com a F12.
+Em duas entregas (Q577). A primeira, na [2026-12-23-19](../../../changes/registro/2026-12-23-19.md), traz a seção “Canais de entrada” e o painel com as ações. Criar, editar e testar vêm com a F12, no editor da [2026-12-23-23](../../../changes/registro/2026-12-23-23.md).
 
 - **Arquivos novos:** `src/components/event-channels/` (lista, cartão genérico de nó desenhado pelo `form` do catálogo, painel de teste, registro, ligar) e `src/state/event-channels.ts`.
 - **Alterados:** `src/components/TriggersPage.tsx`, `src/locales/en.json`, `pt-br` e os hashes pelo gerador.
