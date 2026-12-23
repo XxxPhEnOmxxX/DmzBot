@@ -21,7 +21,7 @@ function fieldHits(name: string, before: NamedField, after: NamedField, use: Cha
 }
 
 export const source: NodeEntry = {
-  name: "source", since: "0.2.0", variant: { key: "mode", list: "sources" },
+  name: "source", since: "0.2.0", icon: "antenna", variant: { key: "mode", list: "sources" },
   options: (lists) => ({
     mode: nameOf(lists, "sources"),
     event: z.strictObject({
