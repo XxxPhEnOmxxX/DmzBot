@@ -116,8 +116,9 @@ export function offersChief(bot: { defaultBot?: unknown }, team: Pick<TeamPeople
   return !team || (team.admin && !bot.defaultBot);
 }
 
-export function mayChangeOwner(bot: { createdBy?: string; reportsTo?: string; defaultBot?: { person?: string } }, team: TeamPeople | null): boolean {
-  return Boolean(team && !bot.defaultBot?.person && (team.admin || (team.me && sameId(botOwner(bot) ?? "", personId(team.me)))));
+/** Whether this person may hand a bot to another owner: only who manages bots, never its owner. */
+export function mayChangeOwner(bot: { createdBy?: string; reportsTo?: string; defaultBot?: { person?: string } }, team: Pick<TeamPeople, "admin"> | null): boolean {
+  return Boolean(team?.admin && !bot.defaultBot?.person);
 }
 
 /** Server mode: Delete on a person's own bot, without bots.manage. The server says so when others' use keeps it. */

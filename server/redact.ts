@@ -9,12 +9,17 @@ export function isSecretName(name: string): boolean {
   return /(^|[_.-])keys?$/.test(lower);
 }
 
-import { mask, redactSecretsInText } from "../shared/redact.ts";
+import { mask, redactSecretsInText, redactTechnicalText } from "../shared/redact.ts";
 
-export { addHeldSecretScrubber, HELD_SECRET_MASK, mask, redactParams, redactSecretsInText, scrubHeldSecrets, setHeldSecretMates } from "../shared/redact.ts";
+export { addHeldSecretScrubber, HELD_SECRET_MASK, mask, redactParams, redactSecretsInText, redactTechnicalText, scrubHeldSecrets, setHeldSecretMates } from "../shared/redact.ts";
 
-export function redactSecrets(input: unknown, depth = 0): unknown {
-  if (typeof input === "string") return redactSecretsInText(input);
+export const redactSecrets = (input: unknown): unknown => redacted(input, redactSecretsInText);
+
+/** For a log's record: a signed address loses its signature too. */
+export const redactForLog = (input: unknown): unknown => redacted(input, redactTechnicalText);
+
+function redacted(input: unknown, clean: (text: string) => string, depth = 0): unknown {
+  if (typeof input === "string") return clean(input);
   if (depth > 12 || input === null || typeof input !== "object") return input;
 
   if (Array.isArray(input)) {
@@ -30,9 +35,9 @@ export function redactSecrets(input: unknown, depth = 0): unknown {
         // A non-secret name does not clear the value: it still gets the content pass.
         return isSecretName(entry.name)
           ? { ...entry, value: mask(entry.value) }
-          : { ...entry, value: redactSecretsInText(entry.value) };
+          : { ...entry, value: clean(entry.value) };
       }
-      return redactSecrets(item, depth + 1);
+      return redacted(item, clean, depth + 1);
     });
   }
 
@@ -42,7 +47,7 @@ export function redactSecrets(input: unknown, depth = 0): unknown {
       out[key] = mask(value);
       continue;
     }
-    out[key] = redactSecrets(value, depth + 1);
+    out[key] = redacted(value, clean, depth + 1);
   }
   return out;
 }
