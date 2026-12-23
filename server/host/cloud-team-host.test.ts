@@ -7,7 +7,7 @@ import { BOT_MANAGERS_KEY } from "../audience.ts";
 import type { BoxAudienceScope } from "../bot-box/box.ts";
 import { gitAudience } from "../github/git-access.ts";
 import { personKeyOf } from "../person-key.ts";
-import { workspaceDir } from "../workspace.ts";
+import { workspaceDir, writeMemoryFile } from "../workspace.ts";
 import { createCloudTeamHost } from "./cloud-team-host.ts";
 
 // Server mode (2026-12-13-04, Task 5): no Cloud team, each person's conversations carry their own memory layer, folders and
@@ -146,6 +146,44 @@ describe("server mode: folders, git and the consolidation follow the audience", 
     expect(memory("room-chat")).toEqual({ source: workspaceDir("scout--room-launch"), write: true });
     expect(memory("ana-chat")).toEqual({ source: workspaceDir(`scout--member-${ANA}`), write: true });
     expect(asked).toEqual(["scout/room-chat", "scout/room-chat", "scout/ana-chat"]);
+  });
+
+  describe("a bot with its memory off (2026-12-23-13)", () => {
+    const at = (memoryOn?: (botId: string) => boolean) => {
+      const box = { scopeAudiences: vi.fn() };
+      const host = createCloudTeamHost({
+        dataDir: mkdtempSync(join(tmpdir(), "dmz-server-host-")), box, store: { groupByThread: (threadId) => (threadId === "room-chat" ? { id: "launch" } : undefined) },
+        starters: new Map([["ana-chat", ANA]]), markers: new Set(["nobody"]), memoryWrites: () => true, ...(memoryOn ? { memoryOn } : {}),
+      } as Parameters<typeof createCloudTeamHost>[0]);
+      return { host, scope: box.scopeAudiences.mock.calls[0]![0] as BoxAudienceScope };
+    };
+
+    it("has no conversation's memory folder in its boxes, and only that bot", () => {
+      let on = false;
+      const { scope } = at((botId) => botId !== "scout" || on);
+      const memory = (botId: string, threadId: string) => scope({ threadId, botId, sharedProcess: false })?.memory;
+      expect([memory("scout", "ana-chat"), memory("scout", "room-chat")]).toEqual([undefined, undefined]);
+      expect(memory("fox", "ana-chat")).toBeDefined();
+      on = true;
+      expect(memory("scout", "ana-chat"), "asked again each time").toBeDefined();
+    });
+
+    it("is told neither the common notes nor to save what it learns, and still that the folder is read-only", () => {
+      writeMemoryFile("scout", "- The common herring");
+      const { host } = at(() => false);
+      for (const threadId of ["ana-chat", "room-chat"]) {
+        const text = host.sharedNotesPrompt("scout", threadId);
+        expect(text).not.toMatch(/herring|notes|[Ss]ave|memory/);
+        expect(text).toContain("the server's skills: in this conversation they are read-only, and writing there fails. Make files in your working folder.");
+      }
+    });
+
+    it("with its memory on is told the same bytes as before", () => {
+      writeMemoryFile("scout", "- The common herring");
+      const before = `\n\nYour shared folder (${workspaceDir("scout")}) holds the server's notes and skills: in this conversation they are read-only, and writing there fails. Save what you learn here with your memory tools, and make files in your working folder.`
+        + "\n\nthe server's shared notes with you (read-only here; what you save in this conversation stays with it):\n- The common herring";
+      expect([at().host, at(() => true).host].map((host) => host.sharedNotesPrompt("scout", "ana-chat"))).toEqual([before, before]);
+    });
   });
 
   it("keeps a person's About you in people/<person>/about.json, one file for each", () => {
