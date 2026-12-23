@@ -222,6 +222,7 @@
   "eventChannel.sources.poll.option.poll.as": "Bot whose access is used",
   "eventChannel.sources.poll.option.poll.call": "What to call",
   "eventChannel.sources.poll.option.poll.items": "Where the list is",
+  "eventChannel.sources.poll.option.poll.key": "Fields that tell items apart",
   "eventChannel.sources.poll.option.poll.cursor": "Field that marks where it stopped",
   "eventChannel.sources.poll.option.poll.compare": "Fields that count as a change",
   "eventChannel.auth.header-secret": "Secret in a header",

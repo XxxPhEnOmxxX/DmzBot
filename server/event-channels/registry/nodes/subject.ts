@@ -25,6 +25,7 @@ export const subject: NodeEntry = {
   guide: { line: "What an event is about, so the next one about it goes to the same conversation.", detail: "`key` names the fields that tell subjects apart. `keep` lists fields remembered for the changed operator. `order` is a date or number that tells a late event. `conversation` is per-subject unless it says per-event. A subject closes after `idleHours` without events (168 when left out, or \"never\"). A flow without this node opens a conversation for each event." },
   examples: { valid: { key: ["order"], idleHours: "never" }, invalid: { key: [] } },
   links: { takes: ["body", "item", "event"], gives: () => "followed", keeps: (node) => (node.keep as string[] | undefined) ?? [] },
+  subjectKey: (node) => node.key as string[],
   reads: (node) => [...node.key as string[], ...(node.order === undefined ? [] : [node.order as string])].map((name) => ({ name, for: "subject" })),
   run(node, view) {
     const key: FlowScalar[] = [];

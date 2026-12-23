@@ -131,6 +131,8 @@ export interface NodeEntry extends ChannelEntry {
   itemsAt?(node: FlowNode): string;
   /** The fields it reads and what for, which the test mode shows and a change of field is weighed by. */
   reads?(node: FlowNode): readonly FieldUse[];
+  /** The fields that tell one subject from another. */
+  subjectKey?(node: FlowNode): readonly string[];
   /** What its schema cannot say, such as an unknown event type. Field names in its form are checked for it. */
   check?(node: FlowNode, context: NodeContext): NodeProblem[];
 }
@@ -159,6 +161,8 @@ export interface OperatorInput {
 export interface SourceEntry extends ChannelEntry {
   /** Who delivers its events (event-channels/connector.ts, from slice F4 on). */
   connector: string;
+  /** The channel asks its system, so nobody calls it and it is turned on without an incoming secret. */
+  asks?: true;
 }
 
 export type HeaderReader = (name: string) => string | undefined;

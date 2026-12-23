@@ -14,7 +14,7 @@ export interface Channel {
   author: string;
   state: ChannelState;
   pausedReason: string | null;
-  /** It has had an address with a secret. */
+  /** It has had an address with a secret, or has asked its system. */
   connected: boolean;
   revision: number;
   /** The same object until the next revision, and frozen: the engine keeps what it built from it. */
@@ -60,6 +60,7 @@ export function channelRows(db: DatabaseSync) {
     state: db.prepare("UPDATE channels SET state = ?, paused_reason = ? WHERE id = ?"),
     remove: db.prepare("DELETE FROM channels WHERE id = ?"),
     secrets: db.prepare("SELECT secret, token FROM channels WHERE id = ?"),
+    connect: db.prepare("UPDATE channels SET connected = 1 WHERE id = ?"),
     setSecret: db.prepare("UPDATE channels SET secret = ?, connected = 1 WHERE id = ?"),
     setToken: db.prepare("UPDATE channels SET token = ? WHERE id = ?"),
   };
@@ -101,6 +102,7 @@ export function channelRows(db: DatabaseSync) {
     },
     revisions: (id: string) => (rows.revisions.all(id) as { number: number; by: string; at: number; card: string | null }[]).map((row) => ({ ...row })),
     setState: (id: string, state: ChannelState, reason: string | null) => { rows.state.run(state, reason, id); },
+    connect: (id: string) => { rows.connect.run(id); },
     remove(id: string) { rows.remove.run(id); current.delete(id); },
     sealed: (id: string, kind: SecretKind): Uint8Array | null => (rows.secrets.get(id) as Record<SecretKind, Uint8Array | null> | undefined)?.[kind] ?? null,
     setSealed(id: string, kind: SecretKind, sealed: Uint8Array) { (kind === "secret" ? rows.setSecret : rows.setToken).run(sealed, id); },
