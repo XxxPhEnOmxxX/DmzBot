@@ -474,7 +474,7 @@ describe("where it may ask, and what it sends", () => {
     expect(one.calls).toEqual([]);
     expect(one.trail()).toMatchObject([{ effect: "poll-failed", why: "secret-in-clear" }]);
     // The product's own runner allows no exception, not even this computer.
-    await expect(createPollRunner().run({ kind: "http", url: one.url, secret: "orders-key" }, { items: "data", cursor: null, secret: () => SECRET })).rejects.toMatchObject({ why: "secret-in-clear" });
+    await expect(createPollRunner().run({ kind: "http", url: one.url, secret: "orders-key" }, { channel: "ch_1", items: "data", cursor: null, state: null, secret: () => SECRET })).rejects.toMatchObject({ why: "secret-in-clear" });
   });
 
   it("refuses a secret no header can carry, and an address that holds one", async () => {

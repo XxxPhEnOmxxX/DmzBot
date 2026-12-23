@@ -1,19 +1,29 @@
 import { pollReading } from "./poll-diff.ts";
 import { PollFailed, type PollFailure } from "./poll-failed.ts";
 import type { PollCall, PollRunner } from "./poll-run.ts";
+import { channelLists } from "./registry/index.ts";
+import { findEntry } from "./registry/schema.ts";
 import { type CursorAs, sentCursor } from "./poll-since.ts";
 import type { Applied, EventChannels } from "./store.ts";
 
 export const POLLS_AT_ONCE = 4;
 
 export interface Poller {
-  /** Runs what is due, one round at a time for each channel. Whoever has the clock calls it (due-timer.ts). */
+  /** Runs what is due, one round at a time for each channel. */
   run(): Promise<void>;
+  /** The same, a line at a time: one for each kind of call that has its own, so a slow one keeps no other waiting. Each
+   * takes a clock of its own (due-timer.ts), and does nothing when what is due is for another. */
+  readonly lines: readonly (() => Promise<void>)[];
   /** When the next round is due, or null. */
   next(): number | null;
 }
 
 export interface PollerOptions {
+  now?(): number;
+  /** Its turn came so late that `rounds` of its own interval went by while it waited: none of them is made up for. */
+  skipped?(channel: string, rounds: number): void;
+  /** Whether the channel may ask now, read right before each round. One that may not is a failed round: nothing is asked. */
+  allowed?(channel: string): boolean;
   /** After each part of a round that made events is stored, as for a request (intake.ts). */
   stored?(channel: string, applied: Applied): void;
   /** `tell`: its owner should know now, since it keeps failing or was just paused for it. `cancelled`: runs that must not start. */
@@ -24,22 +34,39 @@ export interface PollerOptions {
 const report = (id: string, what: string, error: unknown) =>
   console.error(`event channels: ${id} ${what} (${error instanceof Error ? error.name : "error"}${(error as { code?: unknown } | null)?.code ? ` ${String((error as { code: unknown }).code)}` : ""})`);
 
-export function createPoller(store: EventChannels, runner: PollRunner, { stored, failed }: PollerOptions = {}): Poller {
+export function createPoller(store: EventChannels, runner: PollRunner, { now = Date.now, allowed, stored, failed, skipped }: PollerOptions = {}): Poller {
   let turn = Promise.resolve();
   /** Whatever else the server has to do goes first. Taken in turns, so rounds of several channels do not add up. */
   const others = () => (turn = turn.then(() => new Promise((free) => { setImmediate(free); })));
 
+  /** Since when each channel was seen waiting for its turn. Seen, not worked out from its last round, so that a pause or a
+   * server that was off counts for nothing. */
+  const waiting = new Map<string, number>(), asking = new Set<string>();
+  function dueNow(): string[] {
+    const due = store.duePolls().filter((id) => !asking.has(id)), still = new Set(due);
+    for (const id of waiting.keys()) if (!still.has(id)) waiting.delete(id);
+    for (const id of due) if (!waiting.has(id)) waiting.set(id, now());
+    return due;
+  }
+  function late(id: string, everyMinutes: number): void {
+    const since = waiting.get(id), rounds = since === undefined ? 0 : Math.floor((now() - since) / (everyMinutes * 60_000));
+    waiting.delete(id);
+    try { if (rounds > 0) skipped?.(id, rounds); } catch (error) { report(id, "skipped polls, and what follows it failed", error); }
+  }
+
   async function round(id: string): Promise<void> {
     const channel = store.get(id);
     if (!channel || (channel.state !== "on" && channel.state !== "watching")) return;
-    const { call, items, cursorAs = "value" } = channel.flow.nodes.find(({ poll }) => poll !== undefined)!.poll as { call: PollCall; items: string; cursorAs?: CursorAs };
+    const { call, items, everyMinutes, cursorAs = "value" } = channel.flow.nodes.find(({ poll }) => poll !== undefined)!.poll as { call: PollCall; items: string; everyMinutes: number; cursorAs?: CursorAs };
+    late(id, everyMinutes);
     try {
+      if (allowed && !allowed(id)) throw new PollFailed("not-allowed");
       const cursor = store.pollCursor(id);
-      const pages = await runner.run(call, { items, cursor: sentCursor(cursor, cursorAs), secret: (name, origin) => store.callSecret(id, name, origin) });
+      const { pages, state } = await runner.run(call, { channel: id, items, state: store.pollState(id), cursor: sentCursor(cursor, cursorAs), secret: (name, origin) => store.callSecret(id, name, origin) });
       const reading = pollReading(channel.flow, cursor);
       for (const page of pages) { await others(); reading.add(page); }
       await others();
-      for (const applied of store.polled(id, channel.revision, reading.done())) {
+      for (const applied of store.polled(id, channel.revision, { ...reading.done(), ...(state === undefined ? {} : { state }) })) {
         try { if (applied.results.length) stored?.(id, applied); } catch (error) { report(id, "stored a poll, and what follows it failed", error); }
         await others();
       }
@@ -51,18 +78,29 @@ export function createPoller(store: EventChannels, runner: PollRunner, { stored,
     }
   }
 
-  async function all(): Promise<void> {
-    const due = store.duePolls();
-    await Promise.all(Array.from({ length: Math.min(POLLS_AT_ONCE, due.length) }, async () => {
+  const lineOf = (id: string): string | null => {
+    const call = store.get(id)?.flow.nodes.find(({ poll }) => poll !== undefined)?.poll as { call: PollCall } | undefined;
+    return call && findEntry(channelLists, "calls", call.call.kind)?.atOnce !== undefined ? call.call.kind : null;
+  };
+
+  async function all(line: string | null, atOnce: number): Promise<void> {
+    const due = dueNow().filter((id) => lineOf(id) === line);
+    await Promise.all(Array.from({ length: Math.min(atOnce, due.length) }, async () => {
       for (let id = due.shift(); id !== undefined; id = due.shift()) {
-        try { await round(id); } catch (error) { report(id, "ended a poll, and what follows it failed", error); }
+        asking.add(id);
+        try { await round(id); } catch (error) { report(id, "ended a poll, and what follows it failed", error); } finally { asking.delete(id); }
+        dueNow();
       }
     }));
   }
 
-  let running: Promise<void> | null = null;
+  const lines = [{ name: null, atOnce: POLLS_AT_ONCE }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
+    let running: Promise<void> | null = null;
+    return () => (running ??= all(name, atOnce).finally(() => { running = null; }));
+  });
   return {
-    run: () => (running ??= all().finally(() => { running = null; })),
+    lines,
+    run: async () => { await Promise.all(lines.map((line) => line())); },
     next: () => store.nextPoll(),
   };
 }

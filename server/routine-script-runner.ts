@@ -93,13 +93,17 @@ async function runCall(tools: ScriptTools, call: WorkerCall, signal: AbortSignal
   return tools.browser(call.name ?? "", Array.isArray(call.input) ? call.input : [], signal);
 }
 
+/** What a program returned, or why it may not return that. */
+export type ReadValue<T extends { ok: true }> = (value: unknown) => T | string;
+export type ProgramOutcome<T extends { ok: true }> = (T & { output?: string }) | Extract<ScriptOutcome, { ok: false }>;
+
 /** How the worker's end reads as the run's outcome. */
-function outcomeOf(end: WorkerEnd, timeoutMs: number): ScriptOutcome {
+function outcomeOf<T extends { ok: true }>(end: WorkerEnd, timeoutMs: number, readValue: ReadValue<T>): ProgramOutcome<T> {
   if (end.end === "thrown") return { ok: false, error: `The script could not run: ${end.message}` };
   const logs = end.logs.length ? boundedOutput(end.logs.join("\n")) : undefined;
   const withLogs = logs ? { output: logs } : {};
   if (end.end === "returned") {
-    const read = readResult(end.value);
+    const read = readValue(end.value);
     return typeof read === "string" ? { ok: false, error: read, ...withLogs } : { ...read, ...withLogs };
   }
   if (end.end === "failed") {
@@ -169,7 +173,7 @@ function watchMemory(worker: Worker, over: () => void): () => void {
 
 /** Runs a program once, in a thread of its own. It never takes longer than its limit, whatever the program does or a
  * tool it called ignores the stop, and never holds the server's thread. */
-export async function runScript(input: ScriptInput): Promise<ScriptOutcome> {
+export async function runProgram<T extends { ok: true }>(input: ScriptInput, readValue: ReadValue<T>): Promise<ProgramOutcome<T>> {
   const timeoutMs = input.timeoutMs ?? SCRIPT_TIMEOUT_MS;
   const release = await turn(timeoutMs);
   if (!release) return { ok: false, error: NO_TURN };
@@ -177,7 +181,7 @@ export async function runScript(input: ScriptInput): Promise<ScriptOutcome> {
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopWatching = () => {};
-  const ended = new Promise<ScriptOutcome>((resolve) => {
+  const ended = new Promise<ProgramOutcome<T>>((resolve) => {
     timer = setTimeout(() => resolve({ ok: false, error: outOfTime(timeoutMs) }), timeoutMs);
     try {
       // Not the parent's flags (no test loader or inspector port); its heap is capped.
@@ -189,7 +193,7 @@ export async function runScript(input: ScriptInput): Promise<ScriptOutcome> {
     const running = worker;
     stopWatching = watchMemory(running, () => resolve({ ok: false, error: TOO_MUCH_MEMORY }));
     const call = callQueue(input, running, abort.signal);
-    running.on("message", (message: WorkerCall | WorkerEnd) => ("end" in message ? resolve(outcomeOf(message, timeoutMs)) : call(message)));
+    running.on("message", (message: WorkerCall | WorkerEnd) => ("end" in message ? resolve(outcomeOf(message, timeoutMs, readValue)) : call(message)));
     running.on("error", (error: Error & { code?: string }) => resolve({ ok: false, error: error.code === "ERR_WORKER_OUT_OF_MEMORY" ? TOO_MUCH_MEMORY : `The script could not run: ${error.message}` }));
     running.on("exit", () => resolve({ ok: false, error: "The script could not run: its thread stopped." }));
     running.postMessage({ code: input.code, ...(input.args === undefined ? {} : { args: input.args }), uses: [...input.uses], state: input.state, now: input.now, runs: input.runs, timeoutMs, resultBytes: RESULT_BYTES } satisfies WorkerStart);
@@ -207,3 +211,6 @@ export async function runScript(input: ScriptInput): Promise<ScriptOutcome> {
   }
   return outcome;
 }
+
+/** One run of a routine's script, held to what a routine may return. */
+export const runScript = (input: ScriptInput): Promise<ScriptOutcome> => runProgram(input, readResult);

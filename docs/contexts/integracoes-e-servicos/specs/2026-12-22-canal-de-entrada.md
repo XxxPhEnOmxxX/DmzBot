@@ -457,7 +457,9 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
               "assignee": { "kind": "id", "optional": true, "path": { "*": "assigneeId" } } } }
 ```
 
-- **O que pode chamar (Q519):** `mcp`, `app`, `http` ou `script`, sem lista de permitidos no canal. O script devolve a lista de itens, e não um aviso.
+- **O que pode chamar (Q519):** `mcp`, `app`, `http` ou `script`, sem lista de permitidos no canal. O script devolve a lista de itens, e não um aviso: `items` é o caminho dela no que ele devolve, ou `@body` quando ele devolve a própria lista. Um `state` ao lado da lista, de até 64 KB, volta a ele na rodada seguinte; é guardado selado, só depois que a rodada foi gravada, e recomeça vazio quando a comparação recomeça.
+- **Só leitura:** a sondagem não chama ferramenta de app que faça mais do que ler, também dentro do script, porque o canal não age no outro sistema (Q508). A recusa vem ao salvar, com o nome da ferramenta e o motivo; o nome que o script só monta ao rodar é recusado na hora da chamada. **Limite:** vale o nome da ferramenta, então uma leitura de nome incomum, ou de um app com `_` no próprio nome, pode ser recusada. `shell`, `fetch` e `browser` do script não são julgados.
+- **Autor sem permissão:** nada é chamado, também em “só observar”, e a rodada conta como falha.
 - **Quem chama:** o bot da vaga `as`, com a autoridade do autor do canal e do dono do bot (ADR 0012). `app` e `script` passam pelas mesmas portas que o script de rotina usa, em `server/host/routine-script-tools.ts`. `http` sai do próprio servidor, por `server/safe-fetch.ts`: só alcança endereço público, também ao ser redirecionada, e não usa a lista de endereços internos liberados pela administração. A política de endereços internos é da mudança 2026-12-23-06.
 - **O que comparar:** `compare` lista os campos, pelo nome. O núcleo guarda por item só um resumo com chave (HMAC) desses campos, e gera evento quando ele muda.
 - **O que distingue um item:** os campos de `key`. Sem ela, a chave do assunto; num fluxo sem assunto, o id do evento. Dois itens com a mesma chave, ou um item sem ela, são falha visível. Quem não quer um evento a cada atualização não põe a hora da atualização na chave.
@@ -479,7 +481,8 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
 - **Sistema ocupado** (429, 503 ou 403 com `Retry-After`): espera o que ele pede, até 24 horas, e nunca menos que o intervalo do canal e o recuo acima.
 - **Credencial recusada** (401 ou 403): depois de 3 recusas seguidas, em 45 minutos, o canal é pausado, porque insistir pode bloquear a conta no outro sistema (Q584).
 - **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583). O núcleo só dá o sinal; a entrega é da segunda parte da F10b.
-- **No servidor,** até 4 canais consultam ao mesmo tempo.
+- **No servidor,** até 4 canais consultam ao mesmo tempo. Os que rodam script têm fila própria, um por vez, e não seguram os outros.
+- **Rodada atrasada é pulada, nunca acumulada.** Um canal está na fila no máximo uma vez, e o intervalo seguinte conta do fim da rodada. Se ele espera a vez por mais que o próprio intervalo, os intervalos que passaram contam como rodadas puladas, e o autor é avisado do atraso, no máximo uma vez a cada 24 horas por canal. Canal pausado e servidor desligado não contam. O cartão de ligar diz quantos outros canais com script estão ligados. Com 50 scripts que levem os 30 s do limite, cada canal consulta a cada 25 minutos, em vez de 5.
 - **Resposta que não serve:** mais de 500 itens (Q585), mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. Os três limites somam todas as páginas da rodada. O registro guarda só um código, nunca um pedaço da resposta nem um cabeçalho.
 - **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo. Chave no endereço ou nos argumentos é recusada ao salvar, com a alternativa na mensagem (Q586).
 - **Ligar:** não pede segredo de entrada, porque o canal não tem endereço.
@@ -567,9 +570,13 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 ### Importar e exportar
 
-- O arquivo é o documento, com `format`, `version` e `requires` ([compatibilidade](#compatibilidade-do-formato)). Não leva dono, autor, segredo, bots nem posições.
-- Importar cria um canal desligado, com as vagas vazias. As instruções aparecem inteiras para a pessoa, porque o bot as tomará como texto de confiança.
-- Atualizar um canal a partir de arquivo passa pela mesma comparação dos cinco casos.
+- O arquivo é o documento, com `format`, `version` e `requires` ([compatibilidade](#compatibilidade-do-formato)). Não leva dono, autor, segredo, bots nem posições. `requires` entra ao exportar e sai ao importar.
+- **Teto:** 64 KB, o mesmo do documento, conferido antes de ler o conteúdo. Um fluxo perto do teto sai sem espaços; se com `requires` ele passar do teto, exportar é recusado.
+- **Segredo:** exportar é recusado, com o nó e sem mostrar o valor, quando o fluxo tem algo com forma de segredo ou repete um segredo guardado no canal. **Limite:** uma senha comum escrita à mão nas instruções, que o canal não guarda, não é reconhecida.
+- **Valores das regras:** vão no arquivo, também os de campo pessoal, como uma lista de telefones permitidos; sem eles, a cópia decidiria outra coisa. Antes de baixar, a tela avisa e diz quais regras e destinos levam valores, com destaque para os de campo pessoal (Q603).
+- Importar cria um canal desligado, com as vagas vazias. As instruções e o código de script aparecem inteiros para a pessoa, porque o bot e o servidor os tomarão como texto de confiança. Nada é gravado antes do sim.
+- Atualizar um canal a partir de arquivo passa pela mesma comparação dos cinco casos. A confirmação diz também se o arquivo é de outro fluxo e quais bots saem com as vagas que deixam de existir. Segredo e autor não mudam.
+- **Outro fluxo:** o `id` é diferente. Um canal criado na tela ou pelo bot tem sempre o mesmo `id`; nele, o nome diferente é que diz.
 - Os fluxos prontos moram no ToolBox. O repositório do DmzBot só tem exemplos sintéticos nos testes.
 
 ## Interfaces e UX
@@ -577,7 +584,7 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 - **Rotas**, em dois arquivos. `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, ligar, pausar, apagar, registro, exportar e ler o endereço e o catálogo de tipos, com a conferência e o teste de um rascunho; exportar é da F9. `server/routes/event-channel-tool.ts`: a rota interna da ferramenta do bot. Cada rota tem linha em `server/identity/route-permissions.ts`.
 - **Quem vê um canal:** o autor, quem vê todos os bots das vagas e, com departamento na vaga ou sem bot nenhum, só quem tem `bots.manage` (além do autor). Um bot que a pessoa não vê esconde o canal, também de quem gerencia; bot apagado não conta. O registro e os números do dia pedem ver os bots, até do autor.
 - **Quem muda:** quem tem `webhooks.create` e edita todos os bots, os atuais e os do rascunho. Departamento pede `bots.manage`.
-- **Ordem da recusa:** 404 de quem não vê, igual ao de canal que não existe e antes de ler o corpo; 403; 409 de revisão velha; 400 do que está errado; 409 com o texto do cartão, quando falta o sim. A página manda só alterações: um fluxo pronto é recusado.
+- **Ordem da recusa:** 404 de quem não vê, igual ao de canal que não existe e antes de ler o corpo; 403; 409 de revisão velha; 400 do que está errado; 409 com o texto do cartão, quando falta o sim. A página manda só alterações: um fluxo pronto é recusado, menos nas rotas `/file`, que recebem o arquivo e mostram os textos dele antes de gravar.
 - **Conferir e testar um rascunho** não grava, não chama ninguém e não acorda bot.
 - **Tela em lista (F8):** uma seção “Canais de entrada” na página de Automações, no Simples e no Avançado, com o painel de cada canal: estado, endereço, avisos e ações. “Pausar todas” não inclui canais, e “Apagar histórico” é separado de apagar o canal. A tela relê os canais ao abrir, depois de cada ação e a cada minuto. Editar vem com a F12: cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
 - **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista.

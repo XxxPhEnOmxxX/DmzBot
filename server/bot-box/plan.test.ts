@@ -380,6 +380,21 @@ linuxBox("the box plan", () => {
       expect(writesTeamThings(planBox(setup(), { command: "/usr/local/bin/claude", args: [], cwd: team, env: { HOME: home } }))).toEqual(["rw", "rw", "rw", "rw"]);
     });
 
+    it("a bot with its memory off sees none of its notes, wherever the turn works, and still its skills", () => {
+      const off = { teamReadOnly: true, memoryOff: true } as const;
+      const elsewhere = { cwd: "/data/projects/site", botId: "bot-a" };
+      for (const [more, own] of [[{}, "ro"], [{ cwd: team }, "rw"], [elsewhere, "ro"], [{ args: [join(team, "MEMORY.md"), join(team, "memory", "2026-11-17.md")] }, "ro"]] as const) {
+        const plan = ask(off, more as Partial<BoxRequest>);
+        // An empty private folder in place of memory/: what is written there never reaches the bot's.
+        expect(plan.mounts.slice(plan.mounts.findIndex((mount) => mount.kind === "mask")).slice(0, 2), JSON.stringify(more)).toEqual([{ kind: "mask", target: join(team, "MEMORY.md") }, { kind: "tmpfs", target: join(team, "memory") }]);
+        const covered = plan.mounts.findIndex((mount) => mount.kind === "mask");
+        expect(plan.mounts.slice(covered + 2).filter((mount) => "source" in mount && under(mount.target, team))).toEqual([]);
+        expect([visibleInBox(plan, join(team, "skills", "x", "SKILL.md")), visibleInBox(plan, join(team, "notes.md"))]).toEqual(["ro", own]);
+      }
+      // A turn whose box has no line for the bot's own folder gets none for its notes either.
+      expect(ask(off, { cwd: "/data/projects/site" }).mounts.filter((mount) => mount.kind === "mask")).toEqual([]);
+    });
+
     it("a turn in a project folder of its own changes nothing there", () => {
       const plan = ask({ teamReadOnly: true }, { cwd: "/data/projects/site" });
       expect(visibleInBox(plan, "/data/projects/site/index.html")).toBe("rw");

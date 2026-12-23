@@ -15,6 +15,7 @@ export function pollRows(db: DatabaseSync) {
     next: db.prepare(`SELECT min(${DUE}) AS at ${ASKING}`),
     last: db.prepare("SELECT failures, denied, basis, cursor, summary, compared_at FROM polls WHERE channel = ?"),
     same: db.prepare("UPDATE polls SET asked_at = ?1, read_at = ?1, wait_ms = 0, failures = 0, denied = 0 WHERE channel = ?2"),
+    left: db.prepare("UPDATE polls SET cursor = ? WHERE channel = ?"),
     begin: db.prepare("UPDATE polls SET summary = NULL, basis = CASE WHEN ? THEN NULL ELSE basis END WHERE channel = ?"),
     read: db.prepare("UPDATE polls SET asked_at = ?1, read_at = ?1, compared_at = ?1, wait_ms = 0, failures = 0, denied = 0, basis = ?2, summary = ?3, cursor = ?4 WHERE channel = ?5"),
     failed: db.prepare("UPDATE polls SET asked_at = ?, wait_ms = ?, failures = ?, denied = ? WHERE channel = ?"),
@@ -41,6 +42,8 @@ export function pollRows(db: DatabaseSync) {
       rows.same.run(at, channel);
       return true;
     },
+    /** What the next round is handed, when it changed though the list did not. */
+    left: (channel: string, sealed: Uint8Array | null) => { rows.left.run(sealed, channel); },
     /** Until `read`, a stop leaves no summary to trust, nor, in a first reading, anything to compare with. */
     begin: (channel: string, first: boolean) => { rows.begin.run(first ? 1 : 0, channel); },
     read: (channel: string, { basis, summary, cursor, at }: { basis: string; summary: string; cursor: Uint8Array | null; at: number }) => { rows.read.run(at, basis, summary, cursor, channel); },

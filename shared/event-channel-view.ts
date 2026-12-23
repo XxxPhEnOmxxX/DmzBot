@@ -52,6 +52,22 @@ export type ChannelTarget = "on" | "watching" | "paused";
 /** Why a change did not happen: it needs a yes, something is missing, or the channel is at another revision. */
 export type ChannelConflict = { confirm: ChannelConfirmation } | { lacks: ChannelLack[] } | { revision: number };
 
+/** A text of a flow that a bot or the server follows word for word. */
+export interface ChannelFileText { node: string; option: string; text: string }
+/** Values written in a flow that go in its file, for a page to say so before it is downloaded. Never the values. */
+export interface ChannelFileValues { node: string; field: string; count: number; personal: boolean }
+export interface ChannelOtherFlow { from: { id: string; name: string }; to: { id: string; name: string } }
+/** What a person reads before a file makes or updates a channel; sending it again with `confirmed` goes ahead. */
+export interface ChannelFileConflict {
+  /** Null when none of the five cases applies, and for a new channel. */
+  confirm: ChannelConfirmation | null;
+  texts: ChannelFileText[];
+  /** The file is of another flow than the one the channel has. */
+  otherFlow: ChannelOtherFlow | null;
+  /** The slots the flow no longer has, with who is taken out of them. */
+  leaving: ChannelView["slots"];
+}
+
 /** `url` carries the secret itself when the system can send no header. */
 export interface ChannelAddress { url: string; header?: string; secret?: string }
 
