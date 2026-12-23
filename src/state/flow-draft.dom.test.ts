@@ -12,7 +12,7 @@ const { clearDrafts, DRAFT_LIMIT, readDraft, saveDraft } = await import("@/lib/f
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const detail = (revision: number, more: ChannelDetail["flow"]["nodes"] = []): ChannelDetail => ({
-  channel: { id: "ch_1", revision } as ChannelView, slots: {}, log: true,
+  channel: { id: "ch_1", revision } as ChannelView, slots: {}, log: true, fileValues: [],
   flow: { format: 1, id: "orders", version: "1.0.0", name: "Orders", nodes: [{ id: "in", type: "source" }, { id: "gather", type: "wait", ms: 0 }, ...more], links: [["in", "gather"]] },
 });
 const refusal = (status: number, body: object) => Object.assign(new Error("refused"), { status, body });

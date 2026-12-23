@@ -17,8 +17,14 @@ Os dois só rodam quando uma pessoa pede. O caminho de um evento e o que o bot r
 
 `parity.test.ts` cobre as linhas da tabela que são do núcleo. Ficam de fora: conversa nova na transferência, um aviso por vez e falha de aviso, que são da fila e da conversa.
 
+## Rotas
+
+- `POST /api/event-channels/file` cria um canal em rascunho; `GET` e `PUT /api/event-channels/:id/file` exportam e atualizam.
+- Sem o sim, um arquivo válido volta 409 com os textos, o outro fluxo e as vagas que saem. Num canal ligado, o que faltaria é recusado antes do pedido do sim.
+- `GET /api/event-channels/:id` diz em `fileValues` que campos têm valores no arquivo e quantos, nunca os valores.
+- Ida e volta conferida num servidor real isolado: exportar, criar, exportar de novo com o mesmo arquivo e atualizar com o sim.
+
 ## Fora
 
-- As rotas `/file`, até a 2026-12-23-16 entrar na integração.
 - Os controles na tela.
 - O piloto, que depende de autorização do usuário.

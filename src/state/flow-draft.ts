@@ -57,10 +57,12 @@ export function addToDraft(steps: DraftSteps, edits: readonly ChannelEdit[]): Dr
   return [...(again ? steps.slice(0, -1) : steps), edits];
 }
 
-interface Kept { id: string; steps: DraftSteps; saved: ChannelDetail | null; problems: readonly FlowProblem[]; kept: boolean }
+/** Without what only the server works out from the saved flow: right after a save it would be the old one. */
+type Saved = Omit<ChannelDetail, "fileValues">;
+interface Kept { id: string; steps: DraftSteps; saved: Saved | null; problems: readonly FlowProblem[]; kept: boolean }
 
 /** `person` is the key of who edits, and `saved` null for a channel not created yet. */
-export function useFlowDraft(person: string, channel: string | null, saved: ChannelDetail | null): FlowDraft {
+export function useFlowDraft(person: string, channel: string | null, saved: Saved | null): FlowDraft {
   const id = JSON.stringify([person, channel]);
   const open = (): Kept => ({ id, steps: readDraft(person, channel), saved, problems: [], kept: true });
   const [held, setHeld] = useState(open), [saving, setSaving] = useState(false);
@@ -118,7 +120,7 @@ export function useFlowDraft(person: string, channel: string | null, saved: Chan
 
   /** Takes in the channel as it is now, with the changes still on it. */
   async function newer(): Promise<{ is: "moved" } | { is: "failed"; error: string }> {
-    try { put({ saved: await api<ChannelDetail>(path) }); return { is: "moved" }; } catch (cause) { return { is: "failed", error: (cause as Error).message }; }
+    try { put({ saved: await api<Saved>(path) }); return { is: "moved" }; } catch (cause) { return { is: "failed", error: (cause as Error).message }; }
   }
 
   async function test(requests: readonly TestRequest[]): Promise<TestOutcome> {
