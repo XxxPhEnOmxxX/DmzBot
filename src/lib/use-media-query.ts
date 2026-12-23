@@ -28,6 +28,9 @@ export const SIDEBAR_AND_BOT_PANEL_FIT = "(min-width: 970px)";
 /** Tailwind's md breakpoint. */
 export const SIDEBAR_INLINE = "(min-width: 768px)";
 
+/** Tailwind's lg breakpoint: an entry channel's side panel stands beside its board, not over it. */
+export const PANEL_BESIDE_BOARD = "(min-width: 1024px)";
+
 /** Below Tailwind's md breakpoint: the phone layout, where the sidebar is a full-screen bot list. */
 export const PHONE_LAYOUT = "(max-width: 767.98px)";
 

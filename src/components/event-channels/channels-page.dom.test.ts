@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { ChannelView } from "../../../shared/event-channel-view";
 import type { Bot } from "@/state/store";
+import type { FlowEditorProps } from "./FlowEditor";
 
 const fixture = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: vi.fn(), channels: [] as unknown[] | Error, change: (() => ({})) as () => unknown, calls: [] as string[] }));
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -18,6 +19,12 @@ vi.mock("@/state/store", async (importOriginal) => ({
     return init.method ? answer : { channels: answer, ingress: { available: true } };
   },
 }));
+const allowed = vi.hoisted(() => ({ create: true }));
+vi.mock("@/lib/use-permission", () => ({ useCan: () => allowed.create }));
+vi.mock("./ChannelImport", () => ({ ChannelImport: ({ channel, onImported }: { channel?: object; onImported: (one: ChannelView) => void }) => (channel ? null : createElement("div", null,
+  createElement("button", null, "Take in a file"), createElement("button", { onClick: () => onImported({ id: "ch_file" } as ChannelView) }, "Taken in"))) }));
+vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, bots, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify(bots), "data-created": String(created ?? false) },
+  createElement("button", { onClick: onClose }, "Back"), createElement("button", { onClick: () => onSaved({ id: "ch_new" } as ChannelView) }, "Create it")) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
 const { TriggersPage } = await import("../TriggersPage");
 
@@ -33,7 +40,7 @@ const channel = (over: Partial<ChannelView> = {}): ChannelView => ({
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  fixture.dispatch.mockReset(); fixture.calls = []; fixture.change = () => ({}); fixture.channels = [channel()];
+  fixture.dispatch.mockReset(); fixture.calls = []; fixture.change = () => ({}); fixture.channels = [channel()]; allowed.create = true;
   fixture.state = { hydrated: true, bots: [bot("ana", "Ana", "Sales"), bot("bia", "Bia", "Support")], selectedId: "", routines: [routine("r1"), routine("r2")], webhooks: [], routineRuns: [], webhookAttempts: [], routinesLoadState: "ready", webhookIngress: { available: true, baseUrl: "http://127.0.0.1:8800" } };
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -170,4 +177,56 @@ it("a bot's request opens the conversation it was made in", async () => {
   await click("Orders");
   await click("Open conversation");
   expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "bia", threadId: "t9" });
+});
+
+it("opens the flow of a channel in place of the page, with the bots of each department, and comes back to its panel", async () => {
+  await show();
+  await click("Orders");
+  await click("Edit");
+  const editor = () => container.querySelector<HTMLElement>("[data-flow-editor]");
+  expect(editor()?.dataset.flowEditor).toBe("ch_1");
+  expect(JSON.parse(editor()!.dataset.bots!)).toEqual([{ id: "ana", name: "Ana", team: "Sales" }, { id: "bia", name: "Bia", team: "Support" }]);
+  expect(container.querySelector("[data-automation]")).toBeNull();
+  await click("Back");
+  expect(panels()).toEqual(["ch_1"]);
+});
+
+it("a channel created stays open to be edited, and its panel is there on the way back", async () => {
+  fixture.channels = [];
+  await show();
+  await click("New channel");
+  expect(container.querySelector<HTMLElement>("[data-flow-editor]")?.dataset.flowEditor).toBe("new");
+  fixture.channels = [channel({ id: "ch_new" })];
+  await click("Create it");
+  expect(container.querySelector<HTMLElement>("[data-flow-editor]")?.dataset).toMatchObject({ flowEditor: "ch_new", created: "true" });
+  await click("Back");
+  expect(panels()).toEqual(["ch_new"]);
+});
+
+it("says nothing of channels, with none, to who may not create one", async () => {
+  allowed.create = false; fixture.channels = [];
+  await show();
+  expect(container.querySelector("[data-event-channels]")).toBeNull();
+});
+
+it("says a bot this person does not see is one, in the list and in the panel, never its id", async () => {
+  fixture.channels = [channel({ slots: [{ slot: "main", bots: ["hidden-one"] }] })];
+  await show();
+  await click("Orders");
+  for (const where of ["[data-event-channel]", "[data-event-channel-panel]"]) {
+    expect(container.querySelector(where)!.textContent).toContain("A bot you don't see");
+    expect(container.querySelector(where)!.textContent).not.toContain("hidden-one");
+  }
+});
+
+it("a flow imported as a new channel opens in its panel, and only who may create one can import", async () => {
+  fixture.channels = [];
+  await show();
+  await click("Take in a file");
+  fixture.channels = [channel({ id: "ch_file" })];
+  await click("Taken in");
+  expect(panels()).toEqual(["ch_file"]);
+  allowed.create = false;
+  await show();
+  expect(container.querySelector("[data-event-channels]")!.textContent).not.toContain("Take in a file");
 });
