@@ -1,15 +1,15 @@
-// What a bot changes in a channel, a step at a time: the rest of the flow stays as it was, and one wrong edit leaves all
-// of it as it was.
+// What a bot or a page sends to change a channel, a step at a time: read here, applied to what is saved, and the whole
+// flow checked. The rest of the flow stays as it was, and one wrong edit leaves all of it as it was.
 import { z } from "zod";
 
-import { FLOW_FORMAT, type FlowDocument, type FlowNode, type FlowProblem } from "../../shared/event-channel.ts";
-import type { ChannelRevision } from "./diff.ts";
+import type { FlowProblem } from "../../shared/event-channel.ts";
+import { type ChannelContent, type ChannelEdit, editChannel, type EditRefusal, NEW_CHANNEL } from "../../shared/event-channel-edits.ts";
 import { validateFlow } from "./format.ts";
 
 const MAX_EDITS = 200;
 const link = z.tuple([z.string().max(200), z.string().max(200)]);
 const filling = z.union([z.strictObject({ bots: z.array(z.string().min(1).max(200)).min(1).max(50) }), z.strictObject({ team: z.string().min(1).max(200) })]);
-const edit = z.union([
+const edit: z.ZodType<ChannelEdit> = z.union([
   z.strictObject({ add: z.looseObject({ id: z.string(), type: z.string() }) }),
   z.strictObject({ set: z.string(), options: z.record(z.string(), z.unknown()) }),
   z.strictObject({ remove: z.string() }),
@@ -18,51 +18,28 @@ const edit = z.union([
   z.strictObject({ channel: z.strictObject({ name: z.string().optional(), perDay: z.number().nullable().optional(), log: z.boolean().optional() }) }),
   z.strictObject({ slot: z.string().min(1).max(200), to: filling.nullable() }),
 ]);
-/** An option set to null goes back to its default. A way out leads to one place, so linking it again moves it. */
-export type ChannelEdit = z.infer<typeof edit>;
-
-type Content = Pick<ChannelRevision, "flow" | "slots" | "log">;
-export type Edited = { ok: true } & Content | { ok: false; problems: FlowProblem[] };
-
-export const NEW_CHANNEL: Content = { flow: { format: FLOW_FORMAT, id: "channel", version: "1.0.0", name: "New channel", nodes: [], links: [] }, slots: {}, log: true };
+export type Edited = { ok: true } & ChannelContent | { ok: false; problems: FlowProblem[] };
+export { type ChannelEdit, NEW_CHANNEL };
 
 const KINDS = "add, set, remove, link, unlink, channel or slot";
-const without = <T>(record: Record<string, T>, drop: (value: T, key: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(record).filter(([key, value]) => !drop(value, key)));
-const nodeOf = (port: string): string => port.split(".")[0]!;
+const REFUSED: Record<EditRefusal["why"], (refusal: EditRefusal) => string> = {
+  "node-exists": ({ node }) => `There is already a node "${node}": use set.`,
+  "no-node": ({ node }) => `There is no node "${node}".`,
+  "keeps-type": () => "A node keeps its id and type: remove it and add another.",
+  "no-link": ({ link: [from, to] = ["", ""] }) => `Nothing links "${from}" to "${to}".`,
+};
 
-export function applyEdits(before: Content, edits: readonly unknown[]): Edited {
-  const problems: FlowProblem[] = [];
-  const wrong = (message: string, node?: string) => { problems.push({ code: "shape", ...(node === undefined ? {} : { node }), message }); };
-  if (!edits.length || edits.length > MAX_EDITS) wrong(`Send from 1 to ${MAX_EDITS} edits.`);
-  let flow: FlowDocument = before.flow, slots = before.slots, log = before.log;
-  const has = (id: string): boolean => flow.nodes.some((node) => node.id === id) || (wrong(`There is no node "${id}".`, id), false);
-
-  for (const [at, raw] of edits.slice(0, MAX_EDITS).entries()) {
-    const read = edit.safeParse(raw);
-    if (!read.success) { wrong(`Edit ${at + 1} is not one of ${KINDS}, or lacks something. See guide.`); continue; }
-    const one = read.data;
-    if ("add" in one) {
-      if (flow.nodes.some((node) => node.id === one.add.id)) wrong(`There is already a node "${one.add.id}": use set.`, one.add.id);
-      else flow = { ...flow, nodes: [...flow.nodes, one.add as FlowNode] };
-    } else if ("set" in one) {
-      if (!has(one.set)) continue;
-      if ("id" in one.options || "type" in one.options) { wrong("A node keeps its id and type: remove it and add another.", one.set); continue; }
-      flow = { ...flow, nodes: flow.nodes.map((node) => (node.id === one.set ? without({ ...node, ...one.options }, (value) => value === null) as FlowNode : node)) };
-    } else if ("remove" in one) {
-      if (has(one.remove)) flow = { ...flow, nodes: flow.nodes.filter(({ id }) => id !== one.remove), links: flow.links.filter(([from, to]) => nodeOf(from) !== one.remove && to !== one.remove) };
-    } else if ("link" in one) flow = { ...flow, links: [...flow.links.filter(([from]) => from !== one.link[0]), one.link] };
-    else if ("unlink" in one) {
-      const links = flow.links.filter(([from, to]) => from !== one.unlink[0] || to !== one.unlink[1]);
-      if (links.length === flow.links.length) wrong(`Nothing links "${one.unlink[0]}" to "${one.unlink[1]}".`, nodeOf(one.unlink[0]));
-      flow = { ...flow, links };
-    } else if ("slot" in one) slots = one.to ? { ...slots, [one.slot]: one.to } : without(slots, (_value, key) => key === one.slot);
-    else {
-      const { name, perDay, log: keeps } = one.channel, { perDay: old, ...rest } = flow, limit = perDay === undefined ? old : perDay ?? undefined;
-      flow = { ...rest, ...(name === undefined ? {} : { name }), ...(limit === undefined ? {} : { perDay: limit }) };
-      log = keeps ?? log;
-    }
+export function applyEdits(before: ChannelContent, edits: readonly unknown[]): Edited {
+  const problems: FlowProblem[] = edits.length && edits.length <= MAX_EDITS ? [] : [{ code: "shape", message: `Send from 1 to ${MAX_EDITS} edits.` }];
+  const read = edits.slice(0, MAX_EDITS).map((raw) => edit.safeParse(raw)), fit = read.flatMap(({ data }, at) => (data ? [{ at, data }] : []));
+  const { content, refused } = editChannel(before, fit.map(({ data }) => data));
+  const byPlace = new Map(refused.map((refusal) => [fit[refusal.at]!.at, refusal]));
+  for (const [at, { success }] of read.entries()) {
+    const refusal = byPlace.get(at);
+    if (!success) problems.push({ code: "shape", message: `Edit ${at + 1} is not one of ${KINDS}, or lacks something. See guide.` });
+    else if (refusal) problems.push({ code: "shape", node: refusal.node, message: REFUSED[refusal.why](refusal) });
   }
-  const checked = validateFlow(flow);
+  const checked = validateFlow(content.flow);
   if (!checked.ok) problems.push(...checked.problems);
-  return problems.length ? { ok: false, problems } : { ok: true, flow, slots, log };
+  return problems.length ? { ok: false, problems } : { ok: true, ...content };
 }
