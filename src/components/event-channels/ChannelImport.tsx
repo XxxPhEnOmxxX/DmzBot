@@ -4,11 +4,11 @@ import { Upload } from "lucide-react";
 import { FLOW_MAX_BYTES, type FlowDocument, type FlowProblem } from "../../../shared/event-channel";
 import type { ChannelFileConflict, ChannelLack, ChannelView } from "../../../shared/event-channel-view";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { FIELD_EDGE } from "@/components/SettingsPrimitives";
 import { lackText, serverText } from "@/lib/event-channels";
 import { problemText } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
+import { CHANNEL_FIELD } from "./field";
 import { fileWords, type FileWords, problemLine } from "./file-words";
 
 interface ChannelImportProps {
@@ -95,7 +95,7 @@ function Says({ conflict: { confirm, texts, otherFlow, leaving }, words, fresh, 
         <span key={index} className="block">
           <label htmlFor={`${id}-${index}`} className="block break-words text-ink">{words ? `${words.step(node)}: ${words.option(node, option)}` : `${node}: ${option}`}</label>
           {/* A field, for the keyboard to reach and scroll a long one. */}
-          <textarea id={`${id}-${index}`} readOnly dir="auto" rows={Math.min(8, text.split("\n").length + Math.ceil(text.length / 60))} value={text} className={`mt-1 block w-full resize-y rounded-lg ${FIELD_EDGE} bg-app px-2 py-1.5 text-[13px] leading-[18px] text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus`} />
+          <textarea id={`${id}-${index}`} readOnly dir="auto" rows={Math.min(8, text.split("\n").length + Math.ceil(text.length / 60))} value={text} className={`mt-1 block resize-y py-1.5 text-[13px] leading-[18px] ${CHANNEL_FIELD}`} />
         </span>
       ))}
     </span>

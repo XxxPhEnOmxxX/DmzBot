@@ -26,8 +26,9 @@ export function channelWho({ slots }: ChannelView, botName: (id: string) => stri
 }
 
 export const effectText = (effect: ChannelEffect): string => t(`eventChannels.effect.${effect}`);
-export function whyText(why: string | null): string | null {
-  const key = `eventChannels.why.${why}`;
+/** `effect` tells apart the codes a failed read shares with an event, such as `no-items`. */
+export function whyText(why: string | null, effect?: ChannelEffect): string | null {
+  const key = `eventChannels.${effect === "poll-failed" ? "pollWhy" : "why"}.${why}`;
   return known(key) ? t(key) : null;
 }
 
