@@ -8,15 +8,17 @@ import type { Bot } from "@/state/store";
 import type { BotCapabilities, BotCapability } from "../../../shared/bot-capabilities";
 import type { ToolGroup } from "../../../shared/tool-groups";
 
-const fixture = vi.hoisted(() => ({ answer: null as unknown, advanced: true, asked: [] as string[] }));
+const fixture = vi.hoisted(() => ({ answer: null as unknown, advanced: true, manages: true as boolean | null, key: true, plan: false, dispatched: [] as unknown[], asked: [] as string[] }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: async (path: string) => { fixture.asked.push(path); if (!fixture.answer) throw new Error("offline"); return fixture.answer; },
 }));
 vi.mock("@/lib/interface-mode", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => fixture.advanced }));
 vi.mock("@/state/store-select", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/state/store-select")>(), useStoreSelector: (read: (state: unknown) => unknown) => read({ config: { toolGroups: ["pages"] } }),
+  ...await importOriginal<typeof import("@/state/store-select")>(), useStoreDispatch: () => (action: unknown) => { fixture.dispatched.push(action); },
+  useStoreSelector: (read: (state: unknown) => unknown) => read({ config: { toolGroups: ["pages"], treg: { configured: fixture.key }, xResearch: { included: fixture.plan } } }),
 }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => fixture.manages }));
 const { CapabilitiesCard, toolsOffAfter } = await import("./CapabilitiesCard");
 
 const line = (id: BotCapability["id"], extra: Partial<BotCapability> = {}): BotCapability => ({ id, on: true, tokens: 800, calls: 0, refused: 0, ...extra });
@@ -30,7 +32,7 @@ const toggle = (id: string) => row(id)!.querySelector<HTMLButtonElement>('[role=
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   setLocale("en");
-  Object.assign(fixture, { answer: null, advanced: true, asked: [] });
+  Object.assign(fixture, { answer: null, advanced: true, manages: true, key: true, plan: false, dispatched: [], asked: [] });
   patch.mockReset();
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -64,6 +66,64 @@ describe("the Capabilities card", () => {
     expect(row("cards")!.textContent).toContain("Not used");
     expect(row("voice")!.textContent).toContain("Used once");
     expect(host.textContent).toContain("Dec 20");
+  });
+
+  it("says when a change takes hold, and the calls it turned away", async () => {
+    fixture.answer = answer([line("automations", { on: false, refused: 3 })]);
+    await render({ toolsOff: ["automations"] });
+    expect(host.textContent).toContain("Changes apply to new conversations. One already open can still use, and spend on, what you turn off");
+    expect(row("automations")!.textContent).toContain("Asked for 3 times while off");
+  });
+
+  it("holds Memory's switch while the bot works, since the server refuses it then", async () => {
+    fixture.answer = answer([line("memory"), line("pages")]);
+    await render({ busy: true });
+    expect(toggle("memory").disabled).toBe(true);
+    expect(row("memory")!.textContent).toContain("Stop this bot's turn");
+    expect(toggle("pages").disabled).toBe(false);
+  });
+
+  describe("research, one line over two switches", () => {
+    const research = async (bot: Partial<Bot>, extra: Partial<typeof fixture> = {}) => {
+      Object.assign(fixture, { answer: answer([line("research")]) }, extra);
+      patch.mockReset();
+      await render(bot);
+      const before = { on: toggle("research").getAttribute("aria-checked") === "true", locked: toggle("research").disabled };
+      await act(async () => toggle("research").click());
+      return { ...before, saved: patch.mock.calls[0]?.[0] };
+    };
+
+    it("is the permission for whoever manages bots, at once, and turning it on clears both", async () => {
+      expect(await research({})).toEqual({ on: true, locked: false, saved: { xResearch: false } });
+      expect(row("research")!.textContent).toContain("at once");
+      expect(await research({ xResearch: false })).toEqual({ on: false, locked: false, saved: { xResearch: true } });
+      expect(await research({ xResearch: false, toolsOff: ["research", "pages"] })).toEqual({ on: false, locked: false, saved: { xResearch: true, toolsOff: ["pages"] } });
+      expect(await research({ toolsOff: ["research"] })).toEqual({ on: false, locked: false, saved: { toolsOff: [] } });
+      expect(row("research")!.textContent, "a trim comes back in a new conversation").not.toContain("at once");
+    });
+
+    it("is a trim for the owner, locked with the reason once the permission is taken away", async () => {
+      expect(await research({}, { manages: false })).toEqual({ on: true, locked: false, saved: { toolsOff: ["research"] } });
+      expect(row("research")!.textContent).not.toContain("at once");
+      expect(await research({ toolsOff: ["research"] }, { manages: false })).toEqual({ on: false, locked: false, saved: { toolsOff: [] } });
+      for (const toolsOff of [[], ["research"]] as ToolGroup[][]) {
+        expect(await research({ xResearch: false, toolsOff }, { manages: false })).toEqual({ on: false, locked: true, saved: undefined });
+        expect(row("research")!.textContent).toContain("Whoever manages bots took this away");
+      }
+    });
+
+    it("offers the way to add the key where there is none", async () => {
+      expect(await research({}, { key: false, answer: answer([line("pages")]) })).toEqual({ on: false, locked: true, saved: undefined });
+      await act(async () => row("research")!.querySelector<HTMLButtonElement>("button.ui-button")!.click());
+      expect(fixture.dispatched).toEqual([{ type: "toggleAppSettings", open: true, section: "connections" }]);
+    });
+
+    it("says what its calls spend: the person's treg balance or the plan's allowance", async () => {
+      await research({});
+      expect(row("research")!.textContent).toContain("billed to your treg balance");
+      expect(await research({}, { key: false, plan: true })).toMatchObject({ on: true, locked: false });
+      expect(row("research")!.textContent).toContain("monthly allowance");
+    });
   });
 
   it("warns under the one that is off, without a dialog", async () => {

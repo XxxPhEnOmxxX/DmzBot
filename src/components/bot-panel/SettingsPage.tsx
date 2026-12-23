@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { AppWindow, Archive, AudioLines, Bell, CircleCheck, ExternalLink, FileText, LockKeyhole, Monitor, Plug, ShieldCheck, Slack, Sparkles, Trash2 } from "lucide-react";
+import { AppWindow, Archive, AudioLines, Bell, Blocks, CircleCheck, ExternalLink, FileText, LockKeyhole, Monitor, Plug, ShieldCheck, Slack, Sparkles, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { simpleApprovalName } from "@/lib/approval-mode-options";
@@ -24,6 +24,7 @@ import { Layer } from "../Layer";
 import { offersReasoning } from "../model-picker-reasoning";
 import { SoulField } from "../SoulField";
 import { BotApiCard } from "../bot-settings/BotApiCard";
+import { CapabilitiesCard, capabilitiesOffCount } from "../bot-settings/CapabilitiesCard";
 import { CheckWorkSetting } from "../bot-settings/CheckWorkSetting";
 import { PackageProvenance } from "../bot-settings/PackageProvenance";
 import { REPLY_STYLE_LABELS } from "../bot-settings/ReplyStyleField";
@@ -129,6 +130,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
     ...apps.apps.filter((app) => app.scope !== null).map((app) => app.label),
     ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id).map((server) => server.name) : []),
   ];
+  const off = capabilitiesOffCount(bot);
   const manages = !bot.defaultBot && canManageBots === true;
   const ownDelete = offersOwnDelete(bot, useTeamPeople());
 
@@ -204,6 +206,8 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
             </Card>
           </>,
         };
+      case "capabilities":
+        return { title: t("botAccess.capabilities.title"), body: <CapabilitiesCard key={bot.id} bot={bot} patch={patch} bare /> };
       case "vault":
         return { title: t("botSettings.sections.vault"), body: <VaultSettings key={bot.id} botId={bot.id} /> };
       case "where":
@@ -307,6 +311,13 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           title={t("botPanel.appsRow")}
           value={enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
           onClick={() => open("apps")}
+        />
+        <NavRow
+          data-panel-row="capabilities"
+          icon={Blocks}
+          title={t("botAccess.capabilities.title")}
+          value={off === 0 ? undefined : off === 1 ? t("botPanel.capabilities.off.one") : t("botPanel.capabilities.off", { count: off })}
+          onClick={() => open("capabilities")}
         />
         {showsVault && <NavRow data-panel-row="vault" icon={LockKeyhole} title={t("botSettings.sections.vault")} onClick={() => open("vault")} />}
       </SettingsGroup>

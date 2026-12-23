@@ -66,19 +66,22 @@ Em duas etapas: o módulo primeiro, a ligação em `server/index.ts` depois. Esc
 
 ## Decisões de execução da F5
 
-Primeiro o servidor e o cartão, sem o que depende das respostas do usuário (Q568 a Q574): a frase de quando a mudança vale, a linha “pedida enquanto desligada”, o cartão no modo Simples, os servidores MCP, o aviso ao bot e o `bots.tools`.
+Primeiro o servidor e o cartão; depois das respostas do usuário ([Q568 a Q574 e Q593](../../../docs/changes/registro/2026-12-16-03.md#decisões)), o resto da tela, o aviso ao bot e o `bots.tools`.
 
 - **Rota:** `GET /api/bots/:id/capabilities`, para o dono do bot e `bots.manage`, como as vizinhas. Lista o que o bot poderia ter neste servidor e o que está desligado. As nativas do Claude ficam para a F6.
 - **Peso:** o prompt é montado uma vez, com tudo ligado, e cortado uma vez por capacidade. As definições contam como o motor as recebe: inteiras; no Claude com busca de ferramentas e na ponte, só os nomes das que ficam sob demanda. Tokens são bytes ÷ 4.
 - **Custo da rota:** p50 de 24 ms e p97 de 36 ms na fixture, com HTTP; a prévia do prompt sozinha leva 12 e 22 ms, e uma rota vazia, 5 e 14 ms. Só roda ao abrir a tela.
 - **Cartão:** `CapabilitiesCard` entra no lugar de `ToolGroupsCard`, em Acesso, com a aparência dos cartões vizinhos. O aviso do que se perde sai do estado das chaves na tela, sem nova consulta; por isso a rota não manda mais `weakens`. Se o uso não carrega, ficam as chaves que a página conhece: Memória, os grupos do servidor e o que está desligado.
-- **Pesquisa tem duas chaves (Q593, em aberto):** `xResearch` é permissão de gastar a chave paga, só de quem gerencia bots, conferida em cada chamada. `toolsOff: ["research"]` é recorte, do dono também, e vale na conversa nova. Qualquer uma tira as mesmas 4 ferramentas, mas nenhuma tela mostra o efeito da outra, e só o recorte é dito ao bot. Guarda em `server/x-research.e2e.test.ts`.
-- **Achado, sem correção aqui:** em `bots.settings`, `xResearch` ausente é lido como desligado (`registry-bots.ts`), mas ausente vale ligado: desfazer um desligamento pelo chat deixa a pesquisa desligada. O comentário do campo em `wire.ts` tem o mesmo engano.
+- **Pesquisa, uma linha sobre dois campos:** quem gerencia bots muda `xResearch`; ao religar, limpa também o recorte, para a chave nunca ligar sem efeito. O dono muda `toolsOff`. A linha aparece mesmo sem chave paga, porque leva ao cadastro. `capabilitiesOff` continua sem contar `xResearch`: a permissão vale na hora e não entra na lista que a conversa guarda. O aviso ao bot e a rota contam (`capabilitiesWithout`).
+- **Pesquisa pelo `app_settings`:** os dois campos seguem separados, porque só um exige gerenciar bots. Religar um deles diz quem continua sem pesquisa pelo outro.
+- **Memória:** a chave trava enquanto o bot trabalha, com o motivo, porque o servidor recusa a mudança. A seção Memória diz que está desligada e onde religar.
+- **Uso dos servidores MCP:** no cartão deles, pela mesma rota; os dois cartões abertos juntos fazem uma consulta só.
+- **`bots.tools`:** aceita todas as capacidades com chave em `toolsOff`. Memória e a permissão de pesquisa ficam em `bots.settings`.
+- **Desfazer da pesquisa:** o defeito achado aqui foi corrigido à parte, na 2026-12-23-26.
 - **Conferência na tela:** no app, com a fixture isolada, em 1440 e 390 px: Tab passa pelas chaves na ordem da tela, com foco visível, e Espaço e Enter gravam.
 - **Pesos fixos:** `TOOL_GROUP_TOKENS` saiu; a tela mostra o peso calculado, com dois algarismos significativos.
 - **Seleção avançada:** “restrita” compara cada ferramenta com o `toolScope`. Negar uma ferramenta de várias ações por um só nome a deixa em parte.
 
 ## A abrir nas próximas fatias
 
-- **F5:** devolver à linha e à recusa onde religar e, com `setup` ligada, que o bot religa a pedido (Q492). Hoje nove capacidades só se desligam e religam pela API. Os tokens do cartão são fixos, e os de `images` não contam `generate_video` (com chave de vídeo, cerca de 1.060 em vez de 480).
 - **F6:** a API recusa `files`, `web` e `subagents` em `toolsOff` (400, com o motivo) porque o driver ainda não os corta. O perfil Atendimento sem as nativas só se mede então. A F6 abre: tirar os três do `Exclude` de `ToolGroup`, do filtro de `TOOL_GROUPS` e de `toolsOffRefusal`, e conferir os nomes em `natives`.

@@ -135,7 +135,7 @@ it("with the person's own treg key, every bot has the tools by default and calls
 }, { ownKey: true }), 90_000);
 
 // Two switches reach the same four tools: `xResearch` (who manages bots) and `toolsOff: ["research"]` (the owner too).
-it("gives the research tools only with both switches on, and tells the bot only about toolsOff", async () => withFixture(async (f) => {
+it("gives the research tools only with both switches on, and tells the bot and the card whichever is off", async () => withFixture(async (f) => {
   const seen: Record<string, { tools: string[]; bytes: number; told: boolean; card: unknown }> = {};
   for (const [name, patch] of Object.entries({
     "on, on": {}, "on, off": { toolsOff: ["research"] }, "off, on": { xResearch: false }, "off, off": { xResearch: false, toolsOff: ["research"] },
@@ -148,8 +148,10 @@ it("gives the research tools only with both switches on, and tells the bot only 
       told: /Turned off for you: Research\b/.test(f.engineLaunch()), card: row && { on: row.on, tokens: row.tokens } };
   }
   expect(Object.fromEntries(Object.entries(seen).map(([name, { tools, told }]) => [name, [tools.length, told]]))).toEqual({
-    "on, on": [4, false], "on, off": [0, true], "off, on": [0, false], "off, off": [0, true],
+    "on, on": [4, false], "on, off": [0, true], "off, on": [0, true], "off, off": [0, true],
   });
+  expect(Object.values(seen).map(({ card }) => (card as { on: boolean }).on)).toEqual([true, false, false, false]);
+  expect(new Set(Object.values(seen).map(({ card }) => (card as { tokens: number }).tokens)).size, "the same weight, on or off").toBe(1);
   expect(seen["on, off"]!.bytes).toBe(seen["off, on"]!.bytes);
   expect(seen["on, on"]!.bytes).toBeGreaterThan(seen["on, off"]!.bytes);
 }, { ownKey: true }), 120_000);

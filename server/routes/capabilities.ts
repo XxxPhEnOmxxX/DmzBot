@@ -49,7 +49,7 @@ export function createCapabilitiesRoutes(deps: CapabilitiesRouteDeps): RouteHand
     const bot = deps.bot(id);
     if (!bot) return json(res, 404, { error: "no such bot" });
     // What each would add is the same whether it is on or off, so it is read with nothing off.
-    const full: BotRecord = { ...bot, toolsOff: undefined, memoryEnabled: true };
+    const full: BotRecord = { ...bot, toolsOff: undefined, memoryEnabled: true, xResearch: true };
     const { loading, ...mounted } = deps.mounted(bot), scope = deps.scope(id), { skills, capabilities } = deps.skills();
     return json(res, 200, botCapabilities({
       bot, scope, loading, use: deps.use(id),

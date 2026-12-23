@@ -864,12 +864,12 @@ describe("the Bot settings page", () => {
       .toEqual(["How Scout works", "What it works with", "Permissions", "Manage bot"]);
     expect(ofType(rendered, BotKeeps)).toBeDefined();
     const order = ['data-panel-edit="soul"', 'data-panel-row="model"', 'data-panel-row="voice"', 'data-panel-page="memory"', 'data-panel-page="skills"',
-      'data-panel-page="folder"', 'data-panel-row="where"', 'data-panel-page="apps"', 'data-panel-row="vault"', 'data-panel-row="access"', 'data-panel-row="check-work"', 'data-panel-row="advanced"',
+      'data-panel-page="folder"', 'data-panel-row="where"', 'data-panel-page="apps"', 'data-panel-row="capabilities"', 'data-panel-row="vault"', 'data-panel-row="access"', 'data-panel-row="check-work"', 'data-panel-row="advanced"',
       'data-panel-row="connect"', 'data-panel-row="default-bot-hide"']
       .map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(rendered.nodes.filter((node) => node.type === NavRow || node.type === AdvancedSettingsRow || node.type === DefaultBotHideNavRow)).toHaveLength(11);
+    expect(rendered.nodes.filter((node) => node.type === NavRow || node.type === AdvancedSettingsRow || node.type === DefaultBotHideNavRow)).toHaveLength(12);
     expect(keeps(makeBot()).nodes.filter((node) => node.type === NavRow)).toHaveLength(3);
     expect(switches(rendered.html)).toBe(0);
     expect(popupOf(rendered)).toBeUndefined();
@@ -894,6 +894,9 @@ describe("the Bot settings page", () => {
       expect(value("where")).toBe("Let it choose");
       expect(find(settingsPage(makeBot({ computer: "cloud" })), "data-panel-row", "where").props.value).toBe("Cloud desktop");
       expect(find(settingsPage(makeBot()), "data-panel-row", "check-work").props.value).toBe("Off");
+      expect(value("capabilities"), "all on says nothing").toBeUndefined();
+      expect(find(settingsPage(makeBot({ xResearch: false, toolsOff: ["research"] })), "data-panel-row", "capabilities").props.value, "one line, whichever switch").toBe("1 off");
+      expect(find(settingsPage(makeBot({ memoryEnabled: false, toolsOff: ["pages", "voice"] })), "data-panel-row", "capabilities").props.value).toBe("3 off");
     } finally {
       setCallMode("turns");
     }
@@ -908,7 +911,7 @@ describe("the Bot settings page", () => {
     expect(popupOf(settingsPage(bot))).toBeUndefined();
     const rows: Array<[string, string, SettingPopupId]> = [
       ["data-panel-edit", "soul", "instructions"], ["data-panel-row", "model", "model"], ["data-panel-row", "voice", "voice"], ["data-panel-page", "apps", "apps"],
-      ["data-panel-row", "where", "where"], ["data-panel-row", "access", "access"], ["data-panel-row", "check-work", "check-work"], ["data-panel-row", "connect", "connect"],
+      ["data-panel-row", "where", "where"], ["data-panel-row", "capabilities", "capabilities"], ["data-panel-row", "access", "access"], ["data-panel-row", "check-work", "check-work"], ["data-panel-row", "connect", "connect"],
     ];
     for (const [attr, row, popup] of rows) {
       click(find(settingsPage(bot), attr, row));
@@ -923,6 +926,7 @@ describe("the Bot settings page", () => {
       ["folder", "Working folder", []],
       ["where", "Where Scout works", []],
       ["apps", "Apps it can use", ["Signed-in sites"]],
+      ["capabilities", "Capabilities", []],
       ["access", "Access", ["Before Scout acts", "In this conversation"]],
       ["check-work", "Check before done", []],
       ["connect", "Connect", []],

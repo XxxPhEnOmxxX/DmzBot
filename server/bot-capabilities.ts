@@ -6,13 +6,13 @@ import { allowsTool, type ToolScope } from "../shared/tool-scope.ts";
 import type { CapabilityUse } from "./capability-usage.ts";
 import { createToolBridge, type BridgeTool } from "./drivers/agents-bridge.ts";
 import { claudeUpFrontBytes, withDeferMarks } from "./drivers/agents-claude-defer.ts";
-import { capabilitiesOff } from "./tool-groups.ts";
+import { capabilitiesWithout } from "./tool-groups.ts";
 import { definitionListBytes, type ListedTool } from "./tool-list-budget.ts";
 
 type Server = "agents" | "data" | "email";
 
 export interface BotCapabilitiesInput {
-  bot: { toolsOff?: readonly string[]; memoryEnabled?: boolean; chiefOfStaff?: boolean };
+  bot: { toolsOff?: readonly string[]; memoryEnabled?: boolean; xResearch?: boolean; chiefOfStaff?: boolean };
   scope?: ToolScope;
   /** What the bot's servers would list with nothing off. */
   tools: Readonly<Record<Server, readonly ListedTool[]>>;
@@ -25,7 +25,7 @@ export interface BotCapabilitiesInput {
 }
 
 export function botCapabilities({ bot, scope, tools, loading, promptBytes, use }: BotCapabilitiesInput): BotCapabilities {
-  const off = new Set(capabilitiesOff(bot));
+  const off = new Set(capabilitiesWithout(bot));
   const own = (id: CapabilityId) => {
     const { tools: names, servers = [] } = CAPABILITIES[id];
     return [

@@ -26,6 +26,12 @@ describe("a bot's capabilities", () => {
     expect(row("memory", { bot: { memoryEnabled: false } })?.on).toBe(false);
   });
 
+  it("has research off with either of its two switches", () => {
+    const tools = { agents: toolsOf("research"), data: [], email: [] };
+    expect(row("research", { tools })?.on).toBe(true);
+    for (const bot of [{ xResearch: false }, { toolsOff: ["research"] }, { xResearch: false, toolsOff: ["research"] }]) expect(row("research", { tools, bot })?.on, JSON.stringify(bot)).toBe(false);
+  });
+
   it("has no line for Claude's own tools, which nothing turns off yet, nor for a group that is gone", () => {
     const ids = rows({ bot: { toolsOff: ["files", "web", "subagents", "meetings", "pages"] } }).map(({ id }) => id);
     expect(ids).toEqual(["memory", "pages", "automations"]);

@@ -8,9 +8,10 @@ describe("tool groups a bot has off", () => {
     const part = toolsOffPart({ toolsOff: ["pages", "meetings"] });
     expect(part.id).toBe("tools-off");
     expect(part.text).toContain("Turned off for you: Pages and apps.");
-    expect(part.text).toContain("whoever manages this bot can turn it back on");
+    expect(part.text).toContain("under Capabilities in this bot's settings");
+    expect(part.text, "with its settings tool it can do it when asked").toContain("app_settings");
+    expect(toolsOffPart({ toolsOff: ["pages", "setup"] }).text).not.toContain("app_settings");
     expect(toolsOffPart({ toolsOff: ["meetings"] }).text, "there are no meeting tools to turn back on").toBe("");
-    expect(part.text, "most capabilities have no switch on a screen yet").not.toContain("Settings");
     expect(toolsOffPart({ toolsOff: [] }).text).toBe("");
     expect(toolsOffPart({ toolsOff: ["browser"] }).text).toBe("");
     expect(toolsOffPart(undefined).text).toBe("");
@@ -32,6 +33,12 @@ describe("tool groups a bot has off", () => {
     expect(capabilitiesOff({ memoryEnabled: true })).toEqual([]);
     expect(capabilitiesOff(undefined)).toEqual([]);
     expect(toolsOffPart({ memoryEnabled: false }).text).toContain("Turned off for you: Memory.");
+  });
+
+  it("tells the bot its research was taken away, though that is no trim a conversation keeps", () => {
+    expect(toolsOffPart({ xResearch: false }).text).toContain("Turned off for you: Research.");
+    expect(toolsOffPart({ xResearch: false, toolsOff: ["research", "voice"] }).text).toMatch(/for you: Voice, Research\./);
+    expect(capabilitiesOff({ xResearch: false })).toEqual([]);
   });
 
   it("offers the groups this workspace has, Pages and apps always", () => {

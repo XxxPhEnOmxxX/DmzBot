@@ -6,10 +6,6 @@ import { CAPABILITIES, CAPABILITY_IDS, type CapabilityId } from "./capabilities.
 export type ToolGroup = Exclude<CapabilityId, "memory" | "files" | "web" | "subagents">;
 export const TOOL_GROUPS: readonly ToolGroup[] = CAPABILITY_IDS.filter((id): id is ToolGroup => id !== "memory" && !CAPABILITIES[id].natives);
 
-/** The groups with a switch in a bot's Settings and in `bots.tools`. The others are turned off through the API. */
-export const SETTINGS_TOOL_GROUPS = ["data", "pages", "images", "email"] as const satisfies readonly ToolGroup[];
-export type SettingsToolGroup = (typeof SETTINGS_TOOL_GROUPS)[number];
-
 /** The agents server's environment variable that carries `toolsOff`: ids joined with commas. */
 export const TOOLS_OFF_ENV = "DMZ_TOOLS_OFF";
 

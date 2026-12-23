@@ -698,9 +698,24 @@ describe("every other setting applies at once with Undo, Full access or not", ()
       { botId: "kiwi", body: { toolsOff: ["data", "pages", "automations", "images"] } },
     ]);
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: ["browser"] }))).status).toBe(400);
-    expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: ["automations"] }))).status, "the screen has no switch for it yet").toBe(400);
+    expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: ["credentials"], turnOn: ["automations"] }))).status, "every capability with a switch on the card").toBe(200);
+    expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { toolsOff: ["data", "pages", "credentials", "images"] } });
+    for (const own of ["memory", "files"]) expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: [own] }))).status, own).toBe(400);
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: ["data"], turnOn: ["data"] }))).status).toBe(400);
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi" }))).status).toBe(400);
+  });
+
+  it("says when research stays off by its other switch, one bot or many", async () => {
+    const fx = fixture(), kiwi = fx.bots.find((bot) => bot.id === "kiwi") as { toolsOff?: string[]; xResearch?: boolean };
+    Object.assign(kiwi, { toolsOff: ["research"], xResearch: false });
+    await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOn: ["research"] }));
+    expect(fx.cards().at(-1)!.card.subtitle).toBe("Kiwi: turn on Research. Research stays off for Kiwi until bots.settings xResearch is on, which takes someone who manages bots");
+    Object.assign(kiwi, { toolsOff: ["research"], xResearch: false });
+    await fx.set("bots.settings", JSON.stringify({ botIds: ["kiwi"], xResearch: true }));
+    expect(fx.cards().at(-1)!.card.subtitle).toContain("Research stays off for Kiwi until bots.tools turns it on");
+    Object.assign(kiwi, { toolsOff: [], xResearch: false });
+    await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", xResearch: true }));
+    expect(fx.cards().at(-1)!.card.subtitle).not.toContain("stays off");
   });
 
   it("the browser proxy takes only a socks5 address, reads as set or not set, and Undo clears it", async () => {

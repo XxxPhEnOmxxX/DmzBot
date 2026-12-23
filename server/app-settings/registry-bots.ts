@@ -8,7 +8,7 @@ import { MASCOT_FACE_COLORS, MASCOT_MATERIALS, mascotBodyColorSchema, mascotFace
 import { BOT_BODY_IDS, botBodyId, botBodySchema } from "../../shared/bot-body.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 import { CAPABILITIES } from "../../shared/capabilities.ts";
-import { SETTINGS_TOOL_GROUPS, TOOL_GROUPS, type SettingsToolGroup, type ToolGroup } from "../../shared/tool-groups.ts";
+import { TOOL_GROUPS, type ToolGroup } from "../../shared/tool-groups.ts";
 import { EFFORT_LEVELS, MASCOT_COLOR_NAMES } from "../../shared/wire.ts";
 import type { BotRecord } from "../store.ts";
 import { withoutKeys, type BatchWriteResult, type RegistryDeps, type SettingEntry, type WritableSpec } from "./registry.ts";
@@ -70,9 +70,18 @@ const OTHER = {
   mascotMaterial: { label: "mascot material", value: mascotMaterialSchema.nullable(), shown: (material: unknown) => (material === null ? "flat" : String(material)), was: (one: BotRecord) => one.mascotMaterial ?? null },
 } as const;
 type OtherField = keyof typeof OTHER;
-const toolGroups = z.array(z.enum(SETTINGS_TOOL_GROUPS)).max(SETTINGS_TOOL_GROUPS.length).optional();
-const offNow = (one: BotRecord): SettingsToolGroup[] => SETTINGS_TOOL_GROUPS.filter((group) => one.toolsOff?.includes(group));
+const toolGroups = z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional();
+const offNow = (one: BotRecord): ToolGroup[] => TOOL_GROUPS.filter((group) => one.toolsOff?.includes(group));
 const groupNames = (groups: readonly ToolGroup[]) => groups.map((group) => CAPABILITIES[group].label).join(", ");
+/** Research has two switches here. Turning one on says who still goes without it by the other. */
+const researchStaysOff = (bots: readonly BotRecord[], held: (one: BotRecord) => boolean, until: string) => {
+  const names = bots.filter(held).map((one) => one.name);
+  return names.length ? `. Research stays off for ${names.join(", ")} until ${until}` : "";
+};
+const afterTrim = (bots: readonly BotRecord[], turnOn: readonly ToolGroup[]) => turnOn.includes("research")
+  ? researchStaysOff(bots, (one) => one.xResearch === false, "bots.settings xResearch is on, which takes someone who manages bots") : "";
+const afterPermission = (bots: readonly BotRecord[], value: { xResearch?: boolean }) => value.xResearch
+  ? researchStaysOff(bots, (one) => Boolean(one.toolsOff?.includes("research")), "bots.tools turns it on") : "";
 const formatBots = (bots: readonly BotRecord[]) => (
   bots.length <= 3
     ? `${bots.length} bots (${bots.map((one) => one.name).join(", ")})`
@@ -289,16 +298,16 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
     }),
     perBot({
       id: "bots.tools", label: "Bot tool groups", where: "bot-settings",
-      help: `Turn groups of one or more bots' built-in tools off to make every request smaller, or back on: ${SETTINGS_TOOL_GROUPS.map((group) => `${group} (${CAPABILITIES[group].label})`).join(", ")}. Memory, X research, the browser and connected apps have their own settings.`,
+      help: `Turn groups of one or more bots' built-in tools off to make every request smaller, or back on: ${TOOL_GROUPS.map((group) => `${group} (${CAPABILITIES[group].label})`).join(", ")}. Memory, the browser, connected apps and the permission for research (xResearch) are in bots.settings.`,
       synonyms: ["tools", "tool groups", "turn off tools", "data", "pages", "publish", "images", "email", "tokens", "smaller requests"],
       value: forBot({ turnOff: toolGroups, turnOn: toolGroups })
         .refine((value) => Boolean(value.turnOff?.length || value.turnOn?.length), "name a group in turnOff or turnOn")
         .refine((value) => !value.turnOff?.some((group) => value.turnOn?.includes(group)), "a group can't be in both turnOff and turnOn"),
-      allowed: `{${BOT_TARGET},"turnOff"?:[...],"turnOn"?:[...]} with groups from ${SETTINGS_TOOL_GROUPS.join(", ")}`,
+      allowed: `{${BOT_TARGET},"turnOff"?:[...],"turnOn"?:[...]} with groups from ${TOOL_GROUPS.join(", ")}`,
       read: everyBot((one) => (offNow(one).length ? `off: ${groupNames(offNow(one))}` : "all on")),
-      effect: (one, { turnOff = [], turnOn = [] }) => ({ change: `${one.name}: ${[turnOff.length ? `turn off ${groupNames(turnOff)}` : "", turnOn.length ? `turn on ${groupNames(turnOn)}` : ""].filter(Boolean).join("; ")}` }),
-      bulkEffect: (bots, { turnOff = [], turnOn = [] }) => `${[turnOff.length ? `Turn off ${groupNames(turnOff)}` : "", turnOn.length ? `Turn on ${groupNames(turnOn)}` : ""].filter(Boolean).join("; ")} for ${formatBots(bots)}`,
-      was: (one, { botId }) => ({ botId, turnOff: offNow(one), turnOn: SETTINGS_TOOL_GROUPS.filter((group) => !offNow(one).includes(group)) }),
+      effect: (one, { turnOff = [], turnOn = [] }) => ({ change: `${one.name}: ${[turnOff.length ? `turn off ${groupNames(turnOff)}` : "", turnOn.length ? `turn on ${groupNames(turnOn)}` : ""].filter(Boolean).join("; ")}${afterTrim([one], turnOn)}` }),
+      bulkEffect: (bots, { turnOff = [], turnOn = [] }) => `${[turnOff.length ? `Turn off ${groupNames(turnOff)}` : "", turnOn.length ? `Turn on ${groupNames(turnOn)}` : ""].filter(Boolean).join("; ")} for ${formatBots(bots)}${afterTrim(bots, turnOn)}`,
+      was: (one, { botId }) => ({ botId, turnOff: offNow(one), turnOn: TOOL_GROUPS.filter((group) => !offNow(one).includes(group)) }),
       // What the bot has off beyond these groups stays off.
       patch: (one, { turnOff = [], turnOn = [] }: { turnOff?: readonly ToolGroup[]; turnOn?: readonly ToolGroup[] }) => ({ toolsOff: TOOL_GROUPS.filter((group) => turnOff.includes(group) || (one.toolsOff?.includes(group) && !turnOn.includes(group))) }),
     }),
@@ -309,8 +318,8 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
         .refine((value) => Object.keys(value).some((field) => field !== "botId" && field !== "botIds"), "name at least one setting besides botId or botIds"),
       allowed: `{${BOT_TARGET}, ...one or more of ${(Object.keys(OTHER) as OtherField[]).join(", ")}}. avatarId: ${avatarIds.join(", ")}; mascotBody: ${BOT_BODY_IDS.join(", ")}; mascotFaceColor: ${MASCOT_FACE_COLORS.join(", ")} or null; mascotBodyColor: #rrggbb or null; mascotMaterial: ${MASCOT_MATERIALS.join(", ")} or null`,
       read: () => "use get on a bot's own fields through list_bots",
-      effect: (one, value) => ({ change: `${one.name}: ${otherChanges(value)}` }),
-      bulkEffect: (bots, value) => `${capitalize(otherChanges(value))} for ${formatBots(bots)}`,
+      effect: (one, value) => ({ change: `${one.name}: ${otherChanges(value)}${afterPermission([one], value)}` }),
+      bulkEffect: (bots, value) => `${capitalize(otherChanges(value))} for ${formatBots(bots)}${afterPermission(bots, value)}`,
       was: (one, value) => ({ botId: one.id, ...Object.fromEntries(Object.keys(value).filter((field) => field !== "botId" && field !== "botIds").map((field) => [field, OTHER[field as OtherField].was(one)])) }),
       undoTag: (before) => {
         const items = isRestore(before)

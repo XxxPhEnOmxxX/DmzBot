@@ -9,6 +9,7 @@ import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 const fixture = vi.hoisted(() => ({
   dispatch: vi.fn(),
   mcpError: false,
+  use: "loading" as unknown,
   permissions: null as string[] | null,
   servers: null as null | Array<{ name: string; enabled: boolean }>,
   config: null as unknown,
@@ -24,6 +25,9 @@ vi.mock("@/state/store", async (importOriginal) => {
 vi.mock("./useBotApps", async (importOriginal) => ({
   ...await importOriginal<typeof import("./useBotApps")>(),
   useBotApps: () => fixture.apps,
+}));
+vi.mock("./bot-capabilities", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./bot-capabilities")>(), useBotCapabilities: () => ({ answer: fixture.use, load: vi.fn() }),
 }));
 vi.mock("@/lib/interface-mode", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/interface-mode")>(),
@@ -44,6 +48,7 @@ beforeEach(() => {
   fixture.mcpError = false;
   fixture.permissions = ["bots.manage"];
   fixture.servers = null;
+  fixture.use = "loading";
   fixture.config = null;
   fixture.instances = [];
   fixture.apps = { phase: "loading", apps: [], connectedSlugs: [] };
@@ -157,6 +162,24 @@ describe("AccessSection always-allowed list", () => {
     expect(idle).not.toContain('disabled="" aria-label="Let this bot use notes"');
     expect(idle).toContain('disabled="" aria-label="Let this bot use offline"');
     expect(idle).not.toContain("Added access applies from its next turn");
+  });
+
+  it("says how much each MCP server was used, beside its switch and nowhere else", () => {
+    fixture.servers = [{ name: "notes", enabled: true }, { name: "spare", enabled: true }];
+    const mcp = () => renderToStaticMarkup(createElement(StoreProvider, null, createElement(AccessSection, { bot: makeBot(), derived: makeDerived(), parts: ["mcp"] })));
+    expect(mcp()).not.toContain("in 30 days");
+    fixture.use = { capabilities: [], mcpCalls: { notes: 7 } };
+    expect(mcp()).toContain("Used 7 times in 30 days");
+    expect(mcp()).toContain("Not used in 30 days");
+    expect(render(makeBot()).split("Used 7 times in 30 days")).toHaveLength(2);
+  });
+
+  it("has one switch for research, in Capabilities", () => {
+    fixture.use = { capabilities: [], mcpCalls: {} };
+    fixture.config = { treg: { configured: true } };
+    const markup = render(makeBot());
+    expect(markup).toContain('data-capability="research"');
+    expect(markup).not.toContain("access-x-research");
   });
 
   it("opens the established app connection flow without authorizing a second way", () => {
@@ -310,65 +333,14 @@ describe("AccessSection Works on", () => {
   });
 });
 
-describe("Research (treg) card", () => {
-  type Node = ReactElement<{ children?: ReactNode; [key: string]: unknown }>;
-  const nodes = (value: ReactNode): Node[] => {
-    if (!isValidElement(value)) return [];
-    const node = value as Node;
-    return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
-  };
-  const SWITCH = 'aria-label="Let this bot use research"';
-  const capture = (bot: Bot, derived = makeDerived()) => {
-    let tree!: ReturnType<typeof AccessSection>;
-    function Capture() { tree = AccessSection({ bot, derived }); return tree; }
-    renderToStaticMarkup(createElement(StoreProvider, null, createElement(Capture)));
-    const card = nodes(tree).find((node) => (node.type as { name?: string }).name === "ResearchCard")!;
-    // The card's own hooks run inside a render of their own.
-    let rendered: ReactNode = null;
-    function Card() { rendered = (card.type as (props: unknown) => ReactNode)(card.props); return rendered; }
-    renderToStaticMarkup(createElement(StoreProvider, null, createElement(Card)));
-    return { derived, card: nodes(rendered) };
-  };
-
-  it("with neither a treg key nor a plan, asks for a treg key, opens API keys, and offers no switch", () => {
-    fixture.config = { xResearch: { included: false }, treg: { configured: false } } as Partial<ConfigStatus>;
-    const html = render(makeBot());
-    expect(html).toContain("Add your treg key in Settings → AI → Other services to let bots research X, companies, people and more.");
-    expect(html).toMatch(new RegExp(`${SWITCH}[^>]* disabled=""`));
-    expect(html).toMatch(new RegExp(`${SWITCH}[^>]*aria-checked="false"`));
-    const open = capture(makeBot()).card.find((node) => node.type === "button" && typeof node.props.onClick === "function")!;
-    (open.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "connections" });
-  });
-
-  it("is on by default for every bot with the person's own treg key, and says it bills their treg balance", () => {
-    fixture.config = { xResearch: { included: false }, treg: { configured: true } } as Partial<ConfigStatus>;
-    const html = render(makeBot());
-    expect(html).toMatch(new RegExp(`${SWITCH}[^>]*aria-checked="true"`));
-    expect(html).not.toMatch(new RegExp(`${SWITCH}[^>]* disabled=""`));
-    expect(html).toContain("through your treg key. Calls are billed to your treg balance.");
-    expect(html).not.toContain("Open AI › Other services");
-  });
-
-  it("is on by default with a Cloud plan, and turns off for one bot with one patch", () => {
-    fixture.config = { xResearch: { included: true } } as Partial<ConfigStatus>;
-    expect(render(makeBot())).toContain("Included with your DmzBot Cloud plan");
-    const { card, derived } = capture(makeBot());
-    const toggle = card.find((node) => node.props["aria-label"] === "Let this bot use research")!;
-    (toggle.props.onClick as () => void)();
-    expect(derived.patch).toHaveBeenCalledWith({ xResearch: false });
-    const off = render(makeBot({ xResearch: false }));
-    expect(off).toMatch(new RegExp(`${SWITCH}[^>]*aria-checked="false"`));
-    expect(off).toContain("Off for this bot.");
-  });
-
-  it("is not offered while a new bot or the New bot defaults are being drafted", async () => {
+describe("Capabilities", () => {
+  it("are not offered while a new bot or the New bot defaults are being drafted", async () => {
     fixture.config = { xResearch: { included: true } } as Partial<ConfigStatus>;
     const { BotEditorContext } = await import("./BotEditorContext");
     const { api } = await import("@/state/store");
     const html = renderToStaticMarkup(createElement(StoreProvider, null,
       createElement(BotEditorContext.Provider, { value: { request: api, draft: true } }, createElement(AccessSection, { bot: makeBot(), derived: makeDerived() }))));
-    expect(html).not.toContain("Let this bot use research");
+    expect(html).not.toContain("data-capability");
   });
 });
 
