@@ -98,17 +98,26 @@ export class RoomContextTracker {
     return dropped;
   }
 
+  /** Whether the member's next turn starts a new session. Its tools and prompt are prepared before the turn takes the reset. */
+  resetDue(threadId: string, botId: string, settings: { autoCompact?: boolean; roomCompactAt?: number } | undefined): boolean {
+    return this.dueReset(threadId, botId, settings) !== null;
+  }
+
   takeReset(threadId: string, botId: string, settings: { autoCompact?: boolean; roomCompactAt?: number } | undefined): RoomReset | null {
+    const reset = this.dueReset(threadId, botId, settings), members = this.threads.get(threadId);
+    if (!reset || !members) return null;
+    members.delete(botId);
+    if (!members.size) this.threads.delete(threadId);
+    return reset;
+  }
+
+  private dueReset(threadId: string, botId: string, settings: { autoCompact?: boolean; roomCompactAt?: number } | undefined): RoomReset | null {
     const current = this.live(threadId, botId);
-    const members = this.threads.get(threadId);
-    if (!members || !current) return null;
+    if (!current) return null;
     const percent = Math.round((current.tokens / current.window) * 100);
     const limit = roomCompactTokens(current.window, settings);
     const reason = current.compactRequested ? "requested" : limit !== null && current.tokens >= limit ? "threshold" : null;
-    if (!reason) return null;
-    members.delete(botId);
-    if (!members.size) this.threads.delete(threadId);
-    return { reason, percent };
+    return reason && { reason, percent };
   }
 
   forget(threadId: string): void {

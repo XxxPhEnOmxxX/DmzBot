@@ -136,8 +136,8 @@ Hoje toda chave que muda o pedido relança a conversa aberta no turno seguinte [
 
 1. No envio do **primeiro turno**, a conversa grava a lista efetiva de desligadas. Não é na criação, porque há conversa preparada antes de ser usada; nem na montagem, porque um turno que falha antes do envio não deve fixar nada.
 2. Os turnos seguintes usam a lista gravada. Mudar `toolsOff`, `toolsOn`, o perfil do bot ou o conteúdo do perfil **não** muda o pedido da conversa aberta.
-3. Em sala, a lista é por conversa **e** por bot. Uma conversa bifurcada nasce com a lista da original.
-4. **Conversa que nunca termina** (Q531, que ajusta a Q395 e a Q499): a conversa adota a lista atual quando a sessão do motor recomeça por outro motivo (`sessionReset`: “começar do zero”, compactação, troca de motor) ou quando passou 1 hora sem pedido ao motor, contando os do aquecimento de cache. Nos dois casos o começo do pedido já seria reescrito, então a adoção não paga escrita extra. Sem isso, sala, conversa principal e webhook com `sameConversation` podem nunca receber a mudança.
+3. Em sala, a lista é por conversa **e** por bot. Uma conversa bifurcada nasce com a lista da original: o primeiro envio de cada bot nela herda essa lista, embora sempre comece uma sessão nova do motor, e os seguintes seguem o item 4. Se a original foi apagada ou está há 1 hora sem pedido, vale a lista atual.
+4. **Conversa que nunca termina** (Q531, que ajusta a Q395 e a Q499): a conversa adota a lista atual quando a sessão do motor recomeça por outro motivo (`sessionReset`: “começar do zero”, compactação, troca de motor) ou quando passou 1 hora sem pedido ao motor, contando os do aquecimento de cache. A hora conta do fim do último pedido, não do envio. Nos dois casos o começo do pedido já seria reescrito, então a adoção não paga escrita extra. Sem isso, sala, conversa principal e webhook com `sameConversation` podem nunca receber a mudança.
 
 **Recorte não é revogação.** Continuam valendo no turno seguinte, mesmo em conversa aberta e com o relançamento de hoje: `toolScope`, tirar um servidor de `mcpServers`, `xResearch` e o navegador. Com `memoryEnabled` desligado, a conversa aberta mantém o texto que tinha, e o servidor recusa a gravação na hora, como já faz (`server/index.ts:10927`).
 
@@ -178,8 +178,8 @@ Sem migração. O comportamento é:
 
 `server/tool-usage.ts` guarda um total acumulado e a data do último uso, sem as nativas. Não responde “quantas vezes em 30 dias”, então nasce uma contagem diária por capacidade:
 
-- **Onde:** `capability-usage.json`, no diretório de dados, escrito com o mesmo atraso de 2 s do `tool-usage.json`.
-- **O quê:** bot, id da capacidade, dia (UTC) e número de chamadas. Sem conversa, pessoa, argumento ou texto.
+- **Onde:** `capability-usage.json`, no diretório de dados, escrito com o mesmo atraso de 2 s do `tool-usage.json`, fora do caminho do turno, por arquivo temporário e troca de nome. Uma queda perde os últimos segundos de contagem e nunca deixa o arquivo pela metade.
+- **O quê:** bot, id da capacidade ou `mcp:<nome>` (até 50 servidores por bot), dia (UTC) e dois números: `calls`, as chamadas terminadas, com sucesso ou não, e `refused`, as recusadas porque a capacidade está desligada. No arquivo inteiro, um só dia a mais, `since`: desde quando conta. Sem conversa, pessoa, ferramenta, argumento ou texto.
 - **Retenção:** 30 dias; sai com o bot; no máximo 1.000 bots, como o `tool-usage.json`.
 - **Tamanho [E]:** cerca de 17 bytes por capacidade e dia com uso. Um bot que usasse as 17 todos os dias teria cerca de 9 KB; cinquenta bots com cinco por dia, cerca de 130 KB.
 - **Leitura:** “usada 12 vezes em 30 dias” ou “sem uso em 30 dias”. A tela não conclui que pode desligar: uso zero pode ser capacidade rara e essencial, como credenciais. Nos primeiros 30 dias ela diz desde quando conta.

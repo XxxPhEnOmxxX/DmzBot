@@ -1,5 +1,6 @@
-// End to end on a disposable server and the real agents proxy: a bot's person turns Pages off, and that
-// bot's next turn is listed none of it while its teammate keeps it; turning Data off takes its server out of the turn.
+// End to end on a disposable server and the real agents proxy: a bot's person turns Pages off, and that bot's next
+// conversation is listed none of it while its teammate keeps it; turning Data off takes its server out of the turn. An
+// open conversation keeps its list (conversation-capabilities.e2e.test.ts), so each turn here is a conversation's first.
 // One loopback stub stands in for Boat (a cloud computer can be had) and for the image provider. No network.
 import { createServer } from "node:http";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,7 +20,7 @@ const request = async (path: string, options: RequestInit, auth: { cookie: strin
 
 const PAGES = ["show_html", "publish_page", "unpublish_page", "share"];
 
-it("lists a bot none of the groups its person turned off, from its next turn, and leaves other bots alone", async () => {
+it("lists a bot none of the groups its person turned off, from its next conversation, and leaves other bots alone", async () => {
   const stub = createServer((_req, res) => { res.writeHead(404, { "content-type": "application/json" }); res.end("{}"); });
   await new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve));
   const stubUrl = `http://127.0.0.1:${(stub.address() as { port: number }).port}`;
@@ -32,11 +33,12 @@ it("lists a bot none of the groups its person turned off, from its next turn, an
     const lines = existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean) : [];
     return lines.map((line) => JSON.parse(line)).filter((entry: any) => entry.botId === botId).at(-1);
   };
-  /** One turn with no tool steps: the tools its agents server listed, and what its engine was started with. */
+  /** A new conversation's first turn, with no tool steps: the tools its agents server listed, and what its engine was started with. */
   const turn = async (bot: any) => {
     writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [], reply: "Done." } }));
-    await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Hello.");
-    expect((await cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status).toBe("settled");
+    const { task } = await api(`/api/bots/${bot.id}/tasks`, { title: "Hello" });
+    await cli("send", "--bot", bot.id, "--task", task.threadId, "--text", "Hello.");
+    expect((await cli("wait", "--bot", bot.id, "--task", task.threadId, "--timeout", "30")).status).toBe("settled");
     const launch = JSON.parse(readFileSync(session.fixtureDumpPath, "utf8"));
     return { tools: evidenceFor(bot.id).evidence[0].result.tools.map((tool: any) => tool.name) as string[], launch };
   };

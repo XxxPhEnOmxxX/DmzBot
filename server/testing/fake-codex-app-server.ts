@@ -1029,6 +1029,23 @@ process.stdin.on("data", (chunk) => {
           finishTurn();
           break;
         }
+        if (mode === "mcp-bridged") {
+          out({ jsonrpc: "2.0", id: msg.id, result: { turn: { id: nativeTurnId } } });
+          for (const [index, call] of [
+            { server: "agents", tool: "use_tool", arguments: { name: "list_triggers", arguments: {} } },
+            { server: "agents", tool: "use_tool", arguments: { name: "words the model made up" } },
+            { server: "agents", tool: "memory_update", arguments: {} },
+            { server: "agents", tool: "show_widget", arguments: {}, refusal: "show_widget is turned off for you (Cards and forms). Whoever manages this bot can turn it back on." },
+            { server: "crm", tool: "use_tool", arguments: { name: "show_widget" } },
+          ].entries()) {
+            const { refusal, ...named } = call as typeof call & { refusal?: string };
+            const item = { id: `t${index}`, type: "mcpToolCall", ...named };
+            notify("item/started", { item: { ...item, status: "inProgress" } });
+            notify("item/completed", { item: { ...item, status: refusal ? "failed" : "completed", result: { content: refusal ? [{ type: "text", text: refusal }] : [] } } });
+          }
+          finishTurn();
+          break;
+        }
         if (mode === "legacy-error") {
           out({ jsonrpc: "2.0", id: msg.id, result: { turn: { id: nativeTurnId } } });
           notify("error", { message: "stream disconnected before completion" });
