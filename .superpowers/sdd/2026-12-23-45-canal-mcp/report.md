@@ -6,7 +6,7 @@
 
 - Testes escritos antes do código: 14 falhas na consulta por MCP e 5 no fluxo não salvo, todas pelo motivo esperado.
 - Servidor real com motor falso: ligar é recusado enquanto o bot pediria aprovação; com Acesso total, o cartão diz o servidor e a ferramenta; a rodada abre o servidor, lê e o encerra; o bot acorda só quando a lista muda. Este caso foi escrito depois do código.
-- Gate curto: fatia, 47 arquivos, 739 testes passaram, com o servidor real; `scripts/*.test.ts`, 24 arquivos, 721 passaram. Typecheck, lint e textos sem erro.
+- Gate curto: sobre a integração com a consulta de teste (`8516c102e3`): fatia, 49 arquivos, 769 testes passaram, com o servidor real; `scripts/*.test.ts` com os testes de textos, 26 arquivos, 776 passaram. Typecheck, lint e textos sem erro.
 
 ## Medidas
 

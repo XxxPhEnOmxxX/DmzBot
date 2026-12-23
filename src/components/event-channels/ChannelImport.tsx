@@ -8,7 +8,7 @@ import { lackText, serverText } from "@/lib/event-channels";
 import { problemText } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
-import { CHANNEL_FIELD } from "./field";
+import { CHANNEL_AREA } from "./field";
 import { fileWords, type FileWords, problemLine } from "./file-words";
 
 interface ChannelImportProps {
@@ -95,7 +95,7 @@ function Says({ conflict: { confirm, texts, otherFlow, leaving }, words, fresh, 
         <span key={index} className="block">
           <label htmlFor={`${id}-${index}`} className="block break-words text-ink">{words ? `${words.step(node)}: ${words.option(node, option)}` : `${node}: ${option}`}</label>
           {/* A field, for the keyboard to reach and scroll a long one. */}
-          <textarea id={`${id}-${index}`} readOnly dir="auto" rows={Math.min(8, text.split("\n").length + Math.ceil(text.length / 60))} value={text} className={`mt-1 block resize-y py-1.5 text-[13px] leading-[18px] ${CHANNEL_FIELD}`} />
+          <textarea id={`${id}-${index}`} readOnly dir="auto" rows={Math.min(8, text.split("\n").length + Math.ceil(text.length / 60))} value={text} className={`mt-1 block ${CHANNEL_AREA}`} />
         </span>
       ))}
     </span>

@@ -17,6 +17,9 @@ export interface Poller {
   /** The same, a line at a time: one for each kind of call that has its own, so a slow one keeps no other waiting. Each
    * takes a clock of its own (due-timer.ts), and does nothing when what is due is for another. */
   readonly lines: readonly (() => Promise<void>)[];
+  /** Does `work`, which asks what this flow says, in its call's own line: null, and not done, while a round or another work
+   * has it. A round due meanwhile waits. */
+  beside<T>(content: PollContent, work: () => Promise<T>): Promise<T> | null;
   /** When the next round is due, or null. */
   next(): number | null;
 }
@@ -100,13 +103,22 @@ export function createPoller(store: EventChannels, runner: PollRunner, { now = D
     }));
   }
 
-  const lines = [{ name: null, atOnce: POLLS_AT_ONCE }, { name: APART, atOnce: 1 }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
+  const tracks = [{ name: null, atOnce: POLLS_AT_ONCE }, { name: APART, atOnce: 1 }, ...channelLists.calls.flatMap(({ name, atOnce }) => (atOnce === undefined ? [] : [{ name, atOnce }]))].map(({ name, atOnce }) => {
     let running: Promise<void> | null = null;
-    return () => (running ??= all(name, atOnce).finally(() => { running = null; }));
-  });
+    const hold = (work: Promise<void>) => (running = work.finally(() => { running = null; }));
+    return { name, run: () => running ?? hold(all(name, atOnce)), hold, held: () => running !== null };
+  }), lines = tracks.map(({ run }) => run);
   return {
     lines,
     run: async () => { await Promise.all(lines.map((line) => line())); },
+    beside(content, work) {
+      const name = lineOf(content), track = tracks.find((one) => one.name === name)!;
+      if (name === null) return work();
+      if (track.held()) return null;
+      const done = work();
+      void track.hold(done.then(() => {}, () => {}));
+      return done;
+    },
     next: () => store.nextPoll(),
   };
 }

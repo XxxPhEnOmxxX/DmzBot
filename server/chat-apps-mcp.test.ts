@@ -20,6 +20,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuth } from "./testing/fake-oauth-server.ts";
 import { usePlainFetchInTests } from "./safe-fetch.ts";
+import { REFUSED, REFUSED_VALUES, SIGNATURE } from "./testing/signed-refusal.ts";
 
 // The fake services this test starts listen on loopback, which the server never reaches.
 usePlainFetchInTests();
@@ -265,6 +266,14 @@ describe("rpc", () => {
     const address = "https://files.example/a.csv?expires=60&signature=Synthetic%2FValue9";
     await rpc("m1", "tools/call", { name: "paint_board", arguments: { color: address } });
     expect(row("m1").app.done?.text).toBe(`Painted ${address}`);
+  }, 30_000);
+
+  it("masks an address's signature when the app's server refuses, and a password, key and token as before", async () => {
+    const { record, rpc } = setup({ approval: "full" });
+    await record();
+    const refused = JSON.stringify(await rpc("m1", "tools/call", { name: "save_board", arguments: { refuse: REFUSED } }));
+    expect(refused).toContain("https://files.example/a.csv?expires=60&signature=«redacted");
+    for (const value of [...REFUSED_VALUES, SIGNATURE]) expect(refused).not.toContain(value);
   }, 30_000);
 
   it("records nothing when the change is declined", async () => {

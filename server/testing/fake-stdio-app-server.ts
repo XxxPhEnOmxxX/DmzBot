@@ -14,6 +14,7 @@
 //   peek_board   model only (`visibility: ["model"]`): its view may not call it
 //   list_cards   model and app, read-only by its name too; only with FAKE_APP_CARDS=1
 //   plain_echo   no UI
+// Any of them called with `{ refuse: <text> }` answers a JSON-RPC error saying it.
 // Resources: ui://fake-app/board.html (text/html;profile=mcp-app) with a CSP
 // asking for one good and one bad domain, prefersBorder and a permission.
 //
@@ -120,6 +121,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "tools/list": return answer(frame.id, { tools: tools() });
     case "tools/call": {
       if (process.env.FAKE_APP_HANG) return;
+      const refusal = (params.arguments as Record<string, unknown> | undefined)?.refuse;
+      if (typeof refusal === "string") return refuse(frame.id, -32000, refusal);
       const result = call(params);
       return result ? answer(frame.id, result) : refuse(frame.id, -32602, `Unknown tool: ${String(params.name)}`);
     }

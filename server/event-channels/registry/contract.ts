@@ -206,6 +206,8 @@ export interface CallEntry extends ChannelEntry {
   card?(options: Options): Record<string, string>;
   /** For a call that costs the server much more than asking does: how many may run at once, in a line of their own. */
   atOnce?: number;
+  /** Whether a call written like this could change something outside. What is worked out while it runs is not for it to see. */
+  mayChange?(options: Record<string, unknown>): boolean;
 }
 
 /** One page of a poll's answer. */

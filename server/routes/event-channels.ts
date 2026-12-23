@@ -6,11 +6,11 @@ import { z } from "zod";
 
 import type { ApprovalLine } from "../../shared/event-channel.ts";
 import type { ChannelContent } from "../../shared/event-channel-edits.ts";
-import type { ChannelAddress, ChannelConflict, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelFileConflict, ChannelLack, ChannelList, ChannelTarget } from "../../shared/event-channel-view.ts";
+import type { ChannelAddress, ChannelConflict, ChannelDetail, ChannelDraftCheck, ChannelDraftQuery, ChannelDraftTest, ChannelFileConflict, ChannelLack, ChannelList, ChannelQueried, ChannelTarget } from "../../shared/event-channel-view.ts";
 import { type CardNames, channelCard } from "../event-channels/card.ts";
 import { channelCatalog } from "../event-channels/catalog.ts";
 import type { Channel } from "../event-channels/channels.ts";
-import { checkDraft, testDraft } from "../event-channels/draft.ts";
+import { checkDraft, draftOf, testDraft } from "../event-channels/draft.ts";
 import { callSecretOf, mcpToolOf, pollCallOf, type PollMcpTool } from "../event-channels/poll-call.ts";
 import { DEFAULT_SECRET_HEADER } from "../event-channels/registry/auth.ts";
 import { needsCard } from "../event-channels/requests.ts";
@@ -31,6 +31,8 @@ export interface EventChannelRouteDeps {
   ingress(): { available: boolean; baseUrl: string };
   names: CardNames;
   views: ChannelViews;
+  /** Asks the channel's system once what this content says, and keeps nothing. */
+  query(channel: Channel, content: ChannelContent): Promise<ChannelQueried>;
   wake: Pick<EventChannelWake, "applied" | "turnedOn">;
   /** A person turned it on with this tool of an MCP server, or gave it another while on. */
   toolTaken(id: string, tool: PollMcpTool): void;
@@ -39,7 +41,7 @@ export interface EventChannelRouteDeps {
 }
 
 const BASE = "/api/event-channels";
-const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|state|secret|call-secret|address|samples|trail|file))?$/;
+const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|query|state|secret|call-secret|address|samples|trail|file))?$/;
 const TRAIL_PAGE = 50;
 const MAX_TESTED = 20;
 const GONE = { error: "There is no such channel." };
@@ -54,6 +56,7 @@ const shapes = {
   save: z.strictObject({ revision, edits, confirmed }),
   check: z.strictObject({ revision, edits }),
   test: z.strictObject({ revision, edits, requests }),
+  query: z.strictObject({ revision, edits }),
   state: z.strictObject({ revision, to: z.enum(["on", "watching", "paused"]), confirmed }),
   secret: z.strictObject({ revision, confirmed }),
   callSecret: z.strictObject({ revision, name: z.string(), value: z.string().min(1) }),
@@ -76,7 +79,7 @@ function read<T>(shape: z.ZodType<T>, sent: unknown): T {
   throw new Answer(400, { error: "This request is not in the shape this server takes." });
 }
 
-export function createEventChannelRoutes({ channels, ready, leftOut, ingress, names, views, wake, toolTaken, remove }: EventChannelRouteDeps): RouteHandler {
+export function createEventChannelRoutes({ channels, query, ready, leftOut, ingress, names, views, wake, toolTaken, remove }: EventChannelRouteDeps): RouteHandler {
   function address(channel: Channel): ChannelAddress {
     const secret = channels.secret(channel.id, "secret");
     if (secret === null) throw new Answer(404, { error: "This channel has no address yet." });
@@ -238,6 +241,13 @@ export function createEventChannelRoutes({ channels, ready, leftOut, ingress, na
       const sent = about(shapes.test, await sentBy()), tested: ChannelDraftTest = testDraft(channel, sent.edits, sent.requests, { now: Date.now() });
       res.setHeader("cache-control", "no-store");
       return json(res, 200, tested);
+    }
+    if (method === "POST" && part === "query") {
+      const { problems, after } = draftOf(channel, about(shapes.query, await sentBy()).edits);
+      if (after && !pollCallOf(after.flow)) throw new Answer(400, { error: "This channel asks no system." });
+      const queried: ChannelDraftQuery = { problems, queried: after && await query(channel, after) };
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, queried);
     }
     if (method === "POST" && part === "state") {
       const sent = about(shapes.state, await sentBy());

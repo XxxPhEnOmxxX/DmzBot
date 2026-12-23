@@ -47,6 +47,9 @@ it("tells the last event apart by what came of it", () => {
   expect(line("sent")).toMatch(/^last event: today .+, woke a bot$/);
   expect(line("would-wake")).toMatch(/, would have woken a bot$/);
   expect(line("ignored", "no-case")).toMatch(/, nothing to do$/);
+  // The log is for the advanced view alone, and a failed read needs its reason to be fixed.
+  expect(line("poll-failed", "denied")).toMatch(/, couldn't read the system: the system refused the access$/);
+  expect(line("poll-failed", "not-known-yet")).toMatch(/, couldn't read the system$/);
   expect(lastEventLine(channel({ state: "draft" }), NOW)).toBeNull();
   expect(lastEventLine(channel({ state: "draft", collecting: true, sample: { since: at, events: 7 } }), NOW)).toBeNull();
   expect(lastEventLine(channel({ log: false, day: null }), NOW)).toBe("Keeps no log");

@@ -37,6 +37,7 @@ export const pollCalls: readonly CallEntry[] = [
     approval: { url: "connect", method: "connect", args: "connect", secret: "connect", secretHeader: "connect", pages: "connect" },
     guide: { line: "An address that answers JSON.", detail: "GET unless `method` says POST. `secret` is the name of a secret kept in the channel, sent in `secretHeader` (authorization when left out), over https only; its value is never written in the flow. A key never goes in the address or in `args`. `pages` says how the system hands over the rest of a long list, up to 10 pages; without it only the first answer is read. Only public addresses are reached." },
     card: ({ url }) => ({ address: new URL(url as string).origin }),
+    mayChange: ({ method: how }) => how !== undefined && how !== "GET",
     examples: { valid: { url: "https://api.example.com/orders", secret: "orders-key", secretHeader: "authorization" }, invalid: { url: "file:///etc/hosts" } },
   },
   {
@@ -46,6 +47,7 @@ export const pollCalls: readonly CallEntry[] = [
     guide: { line: "A script that returns the list of items.", detail: "Runs as a routine's script does, with the same limits, and returns items instead of sending a message: `items` is the path to the list in what it returns, or \"@body\" when it returns the list itself. A `state` beside the list (64 KB) comes back as `state` in the next round. Its app tools may only read." },
     fits: ({ code }) => { const message = scriptProblem(code as string); return message ? { option: "code", message } : null; },
     card: ({ code }) => { const scan = scanScript(code as string); return { uses: usesText(scan.ok ? scan.uses : []) }; },
+    mayChange: ({ code }) => { const scan = scanScript(code as string); return !scan.ok || scan.uses.some((use) => use !== "fetch" && !use.startsWith("app:")); },
     examples: { valid: { code: "return [];" }, invalid: { code: "" } },
   },
 ];

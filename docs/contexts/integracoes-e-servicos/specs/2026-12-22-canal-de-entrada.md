@@ -511,7 +511,7 @@ São fatos da rotina com script, que a sondagem herda:
 
 O script é lido ao salvar, e só as famílias de ferramentas que o código usa são entregues a ele. Isso continua: não é uma lista que o fluxo declara, é o que o cartão mostra à pessoa.
 
-Trocar o script ou a chamada de uma sondagem já ligada pede cartão, como ligar de novo (Q528, caso 1).
+Trocar o script ou a chamada de uma sondagem já ligada pede cartão, como ligar de novo (Q528, caso 1). A [consulta de teste](#amostra-e-modo-de-teste) é a única exceção (Q615), e só para leitura.
 
 ### Consulta de um fluxo ainda não salvo
 
@@ -581,6 +581,12 @@ Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem ace
 - **Colar uma amostra:** a pessoa ou o bot entrega um corpo de exemplo. O servidor o usa na memória e responde com nomes e tipos dos campos. Um fluxo com vários tipos de evento pede uma amostra por tipo.
 - **Coletar do sistema:** com o endereço já aprovado, até 50 eventos entram só como nomes, tipos e presença de campos (Q506). Nenhum valor é guardado, nem o do tipo do evento; os valores das regras vêm da pessoa ou da documentação do sistema. A amostra se separa pelos tipos que já estão escritos no fluxo; um tipo desconhecido entra sem nome. Nome de campo que parece dado de alguém, ou que o fluxo não conseguiria escrever, fica de fora e é contado. Tentativa recusada não entra nem conta. A coleta vale para um canal nunca ligado, exige um fluxo válido, some em 24 horas e é apagada quando o canal é ligado ou passa a só observar.
 - **Modo de teste (Q513):** passa a amostra pelo motor e mostra, nó a nó, o nome e o caminho de cada campo, o que casou, o estado, o destino, o que o bot receberia e os bytes. Não grava, não acorda e não gasta modelo. Os valores que ele mostra são só os da amostra colada na própria chamada. Sobre a amostra coletada, que não tem valor, ele mostra onde cada campo do fluxo está, com que tipo e em quantos eventos.
+- **Consulta de teste (Q615):** num canal que consulta um sistema, a pessoa pede uma consulta com o que está na tela, salvo ou não. Só ela pede: a ferramenta do bot não tem isso.
+  - **Mostra:** quantos itens vieram; nome, tipo e presença de cada campo, sem valor; e os 20 primeiros itens pelo modo de teste, que mostra só os valores que o fluxo lê. A resposta do sistema não chega à tela. Se a lista não está onde o fluxo diz, mostra os nomes que a resposta tem.
+  - **Não guarda nada:** nem cursor, nem estado do script, nem registro, nem falha, e não conta para nenhum teto. Ignora o ponto em que o canal parou: busca as últimas 24 horas quando o cursor é tempo, e do início nos outros casos.
+  - **Só lê.** Comando, navegador ou `fetch` que não seja GET ou HEAD, dentro de um script, e chamada `http` que não seja GET só rodam se a chamada inteira, a vaga e o bot dela forem iguais aos salvos num canal que já foi ligado ou só observou. O servidor compara.
+  - **Quem pode:** quem pode mudar o canal e editar todos os bots do rascunho.
+  - **Ritmo:** uma por vez em cada canal, com 10 segundos entre uma e outra. Usa a mesma fila das rodadas: se um script está rodando, a pessoa é avisada para tentar depois.
 - **Só observar:** o canal decide, lembra do assunto e registra “acordaria” sem acordar, sem lote e sem marca de aviso perdido. Passar de ligado a só observar trata o lote em espera como na pausa. É assim que ele roda ao lado da ponte.
 
 ### Ferramenta do bot
