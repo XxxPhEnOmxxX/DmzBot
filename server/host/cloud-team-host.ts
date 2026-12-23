@@ -95,6 +95,8 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   };
   return {
     audienceOf,
+    /** Whether an entry channel opened this conversation for a subject. */
+    isSubject: (threadId: string): boolean => audienceSubject(audienceOf(threadId)) !== null,
     layer,
     /** What a turn in this conversation reads: its own layer and the shared one (the bot's own folder). */
     memoryIds(botId: string, threadId: string): string[] {
