@@ -74,6 +74,22 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
     await expect.poll(() => read(join(folder, "turns.txt")), { timeout: 60_000 }).toBe("written\n");
     expect(read(join(folder, "dump.json"))).not.toContain(NOTICE);
   }, 120_000);
+
+  // Last: the goals go on by themselves until the server stops.
+  it("is written in a routine's room goal when its author and the bot's owner both manage bots, and not when only its author does", async () => {
+    const owner = server.ownerCookie(), keeper = server.cookieFor(["bots.create"]);
+    for (const [maker, what, told] of [[owner, "written", false], [keeper, "read-only,no-topic", true]] as const) {
+      const { bot } = await send(maker, "POST", "/api/bots", { name: "Ledger" });
+      await send(owner, "PUT", `/api/bots/${bot.id}/access`, { everyone: "chat", people: {} });
+      const { group } = await send(owner, "POST", "/api/groups", { name: "Desk", memberIds: [bot.id] });
+      const folder = join(dirname(server.dumpPath), "workspaces", bot.id);
+      const { routine } = await send(owner, "POST", "/api/routines", { name: "Digest", prompt: "Go on.", runOn: "computer", enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 }, botId: bot.id, target: "room-goal", groupId: group.id });
+      await send(owner, "POST", `/api/routines/${routine.id}/run`);
+      await expect.poll(() => read(join(folder, "turns.txt")).split("\n")[0], { timeout: 60_000, message: what }).toBe(what);
+      expect(read(join(folder, "dump.json")).includes(NOTICE), what).toBe(told);
+      expect(read(join(`${folder}--room-${group.id}`, "MEMORY.md")).includes("by shell"), what).toBe(!told);
+    }
+  }, 180_000);
 });
 
 /** Tries everything a shell can do to each memory its box shows, and writes in the turn's folder when its engine started

@@ -6,7 +6,7 @@ import type { ValidateFunction } from "ajv";
 import { stripProviderCredentialEnv, stripWorkspaceCredentialEnv } from "../credential-env.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { cloudRole } from "../bot-box/detect.ts";
-import { redactSecretsInText } from "../redact.ts";
+import { redactSecretsInText, redactTechnicalText } from "../redact.ts";
 import { MESSAGE_FILE_MAX_BYTES } from "../message-file.ts";
 import { augmentedPath } from "../env-path.ts";
 import { mcpCommandEnvironment } from "../mcp-environment.ts";
@@ -219,7 +219,7 @@ export class ChatMcpClient {
   private lastWords(): string {
     const whole = this.stderrTail.length >= STDERR_TAIL_CHARS ? this.stderrTail.slice(this.stderrTail.indexOf("\n") + 1 || this.stderrTail.length) : this.stderrTail;
     const masked = this.configured.reduce((text, value) => text.split(value).join("[redacted]"), whole);
-    const line = redactSecretsInText(masked).split("\n").map((entry) => entry.trim()).filter(Boolean).at(-1);
+    const line = redactTechnicalText(masked).split("\n").map((entry) => entry.trim()).filter(Boolean).at(-1);
     return line ? ` It last said: ${line.slice(0, STDERR_LINE_CHARS)}` : "";
   }
 

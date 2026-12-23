@@ -18,6 +18,7 @@ import { whopLikeCatalog } from "../testing/whop-like-catalog.ts";
 import { wideSchema } from "../testing/oversized-tool-schema.ts";
 import { schemaBytes, toolSchemaProfile } from "../tool-schema-profile.ts";
 import { allowLoopbackFakes } from "../testing/loopback-fakes.ts";
+import { REFUSED, REFUSED_VALUES, SIGNATURE } from "../testing/signed-refusal.ts";
 
 // The fakes this test starts listen on loopback, which the server never reaches.
 allowLoopbackFakes();
@@ -455,6 +456,16 @@ describe("Chat MCP session", () => {
 
         await expect(session.execute("other_write", { value: "y" }, signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
         expect(() => session.validate("other_write", { value: "y" })).not.toThrow();
+      } finally { warn.mockRestore(); }
+    });
+
+    it("masks an address's signature in its last words, and a password, key and token as before", async () => {
+      const warn = warnings();
+      try {
+        const { session, signal } = await pair(`if (message.method === "tools/call") { process.stderr.write(${JSON.stringify(`${REFUSED}\n`)}); setTimeout(() => process.exit(3), 20); return; }`);
+        const { text } = await session.execute("audit_write", { value: "x" }, signal);
+        expect(text).toContain("It last said: 403 from https://files.example/a.csv?expires=60&signature=«redacted");
+        for (const value of [...REFUSED_VALUES, SIGNATURE]) expect(text).not.toContain(value);
       } finally { warn.mockRestore(); }
     });
 

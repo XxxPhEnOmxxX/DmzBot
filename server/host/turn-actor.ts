@@ -134,9 +134,12 @@ export function createTurnActors(records: TurnRecords) {
     directTurn(threadId: string, generation: string, request: DirectRequest | undefined, { workId, joined = [] }: { workId?: string; joined?: readonly string[] }): void {
       registerTurnActor(threadId, generation, workId ? chainOrigin(workId) : request ? directOrigin(threadId, request, joined) : NOBODY);
     },
-    /** A room member's turn that has just begun, for the person's line its run answers or the goal that line set. */
-    roomTurn(threadId: string, generation: string, run: { openingMessageId?: string; queuedQueueIds?: readonly string[] } | undefined, workId?: string): void {
+    /** A room member's turn that has just begun, for the person's line its run answers or the goal that line set; a routine's
+     * goal is its author's. */
+    roomTurn(threadId: string, generation: string, run: { openingMessageId?: string; queuedQueueIds?: readonly string[]; goalRun?: { runId: string } } | undefined, workId?: string): void {
       if (workId) return registerTurnActor(threadId, generation, chainOrigin(workId));
+      const author = authorOrigin({ createdBy: run?.goalRun && records.runAuthor?.(run.goalRun.runId) });
+      if (author.kind === "author") return registerTurnActor(threadId, generation, author);
       if (!run?.openingMessageId) return registerTurnActor(threadId, generation, NOBODY);
       const queued = new Set(run.queuedQueueIds ?? []), lines = records.lines(threadId);
       registerTurnActor(threadId, generation, personOrigin([
