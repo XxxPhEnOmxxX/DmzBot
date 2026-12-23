@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
@@ -155,28 +156,59 @@ it("acts for whoever changed it, and its former author hears that it changed han
   await until(async () => { const run = (await api("GET", "/api/routines", undefined, ana)).body.runs.find((each: any) => each.webhookId === one.id); expect(run?.status).toBe("completed"); expect(run.createdBy).toBeTruthy(); expect(run.createdBy).not.toBe(before); });
 }, 180_000);
 
-it("asks a system by a script, in turns of its own, and wakes the bot only for what changed", async () => {
+/** A channel that asks its system by this call, as `reader`. */
+async function asking(name: string, call: object, reader = bot) {
   const asks = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument;
-  const make = async (name: string, call: object) => {
-    const nodes = asks.nodes.map((node) => (node.type === "source" ? { ...node, poll: { ...(node.poll as object), call } } : node));
-    const { id } = (await ok("POST", "/api/event-channels", { edits: [{ channel: { name } }, ...nodes.map((node) => ({ add: node })), ...asks.links.map((link) => ({ link })), { slot: "planner", to: { bots: [bot] } }, { slot: "reader", to: { bots: [bot] } }] })).channel as { id: string };
-    return { id, state: (to: string) => ok("POST", `/api/event-channels/${id}/state`, { to, revision: 1, confirmed: true }), trail: async () => (await ok("GET", `/api/event-channels/${id}/trail`)).lines as { effect: string; why: string | null }[] };
-  };
-  const tasks = async () => (await ok("GET", "/api/bots")).bots.find((one: any) => one.id === bot).tasks.filter((task: any) => task.title.startsWith("Asked")) as { threadId: string }[];
-  const one = await make("Asked", { kind: "script", code: "const seen = (state ?? 0) + 1; return { state: seen, data: [{ id: 'mango-1', status: seen < 3 ? 'new' : 'doing', assigneeId: null, updatedAt: '2026-12-23T12:00:00Z' }] };" });
+  const nodes = asks.nodes.map((node) => (node.type === "source" ? { ...node, poll: { ...(node.poll as object), call } } : node));
+  const { id } = (await ok("POST", "/api/event-channels", { edits: [{ channel: { name } }, ...nodes.map((node) => ({ add: node })), ...asks.links.map((link) => ({ link })), { slot: "planner", to: { bots: [bot] } }, { slot: "reader", to: { bots: [reader] } }] })).channel as { id: string };
   const polls = <T>(use: (db: DatabaseSync) => T): T => { const db = new DatabaseSync(join(dirname(server.dumpPath), CHANNELS_DB_FILE)); try { return use(db); } finally { db.close(); } };
-  const asksOnce = () => until(async () => { expect(polls((db) => db.prepare("SELECT asked_at FROM polls WHERE channel = ?").get(one.id) as { asked_at: number }).asked_at).toBeGreaterThan(1); });
-  /** As if its five minutes had passed while the server was off. */
-  const later = () => server.restart(() => { polls((db) => db.prepare("UPDATE polls SET asked_at = 1 WHERE channel = ?").run(one.id)); });
+  return {
+    id, state: (to: string) => ok("POST", `/api/event-channels/${id}/state`, { to, revision: 1, confirmed: true }),
+    trail: async () => (await ok("GET", `/api/event-channels/${id}/trail`)).lines as { effect: string; why: string | null }[],
+    tasks: async () => (await ok("GET", "/api/bots")).bots.find((one: any) => one.id === bot).tasks.filter((task: any) => task.title.startsWith(name)) as { threadId: string }[],
+    asksOnce: () => until(async () => { expect(polls((db) => db.prepare("SELECT asked_at FROM polls WHERE channel = ?").get(id) as { asked_at: number }).asked_at).toBeGreaterThan(1); }),
+    /** As if its five minutes had passed while the server was off. */
+    later: () => server.restart(() => { polls((db) => db.prepare("UPDATE polls SET asked_at = 1 WHERE channel = ?").run(id)); }),
+  };
+}
+
+it("asks a system by a script, in turns of its own, and wakes the bot only for what changed", async () => {
+  const one = await asking("Asked", { kind: "script", code: "const seen = (state ?? 0) + 1; return { state: seen, data: [{ id: 'mango-1', status: seen < 3 ? 'new' : 'doing', assigneeId: null, updatedAt: '2026-12-23T12:00:00Z' }] };" });
   await one.state("on");
-  for (let round = 0; round < 2; round++) { await asksOnce(); await quiet(); expect(await tasks()).toEqual([]); await later(); }
-  const [thread] = await until(async () => { const found = await tasks(); expect(found).toHaveLength(1); expect(await asked(found[0]!.threadId)).toHaveLength(1); return found; });
+  for (let round = 0; round < 2; round++) { await one.asksOnce(); await quiet(); expect(await one.tasks()).toEqual([]); await one.later(); }
+  const [thread] = await until(async () => { const found = await one.tasks(); expect(found).toHaveLength(1); expect(await asked(found[0]!.threadId)).toHaveLength(1); return found; });
   expect((await asked(thread!.threadId))[0]).toContain("mango-1");
   expect((await one.trail()).filter(({ effect }) => effect === "poll-failed")).toEqual([]);
 
   // No app is connected here: the bot's own door is what refuses.
-  const refused = await make("Refused", { kind: "app", app: "orders", tool: "ORDERS_LIST" });
+  const refused = await asking("Refused", { kind: "app", app: "orders", tool: "ORDERS_LIST" });
   await refused.state("on");
   await until(async () => { expect(await refused.trail()).toMatchObject([{ effect: "poll-failed", why: "call-refused" }]); });
   expect(server.output()).not.toContain("mango");
+}, 180_000);
+
+it("asks an MCP server of the bot, which it starts for the round alone, once the bot may use it by itself", async () => {
+  const cards = join(folder, "cards.json"), pid = join(folder, "pid"), say = (status: string) => writeFileSync(cards, JSON.stringify({ data: [{ id: "papaya-1", status, assigneeId: null, updatedAt: "2026-12-23T12:00:00Z" }] }));
+  const ended = () => until(async () => { expect(() => process.kill(Number(readFileSync(pid, "utf8")), 0)).toThrow(); });
+  say("new");
+  await ok("POST", "/api/mcp/servers", { name: "board", command: process.execPath, args: ["--experimental-strip-types", "--no-warnings", fileURLToPath(new URL("./testing/fake-stdio-app-server.ts", import.meta.url))], env: { FAKE_APP_CARDS: "1", FAKE_APP_CARDS_FILE: cards, FAKE_APP_PID: pid } });
+  await ok("PATCH", "/api/mcp/servers/board", { enabled: true });
+  const reader = (await ok("POST", "/api/bots", { name: "Reader", visibility: "everyone" })).bot.id as string;
+  const level = (approvalMode: string) => ok("PATCH", `/api/bots/${reader}`, { approvalMode, applyToAllThreads: true });
+  await level("ask");
+  const one = await asking("Carded", { kind: "mcp", server: "board", tool: "list_cards" }, reader), on = () => api("POST", `/api/event-channels/${one.id}/state`, { to: "on", revision: 1 });
+  expect(await on()).toMatchObject({ status: 409, body: { lacks: [{ code: "need-asks", slot: "reader", bot: reader, need: "mcp:board:list_cards" }] } });
+  await level("full");
+  expect(JSON.stringify((await on()).body.confirm)).toContain("eventChannel.card.calls.mcp");
+  await one.state("on");
+  await one.asksOnce();
+  await ended();
+  expect(await one.tasks()).toEqual([]);
+  say("doing");
+  await one.later();
+  const [thread] = await until(async () => { const found = await one.tasks(); expect(found).toHaveLength(1); expect(await asked(found[0]!.threadId)).toHaveLength(1); return found; });
+  expect((await asked(thread!.threadId))[0]).toContain("papaya-1");
+  expect((await one.trail()).filter(({ effect }) => effect === "poll-failed")).toEqual([]);
+  await ended();
+  expect(server.output()).not.toContain("papaya");
 }, 180_000);

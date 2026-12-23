@@ -7,7 +7,7 @@ import { appRow, rowRate, type AppViewer, type ChatApps } from "./chat-apps.ts";
 import { speakerIn, type AgentCardResult } from "./chat-widgets.ts";
 import type { McpServerSpec } from "./contracts.ts";
 import { McpAppCatalog, mcpServerConfigHash } from "./mcp-app-catalog.ts";
-import { AppConnections } from "./mcp-app-connections.ts";
+import { AppConnections, openAppClient } from "./mcp-app-connections.ts";
 import { toolUiResource, toolVisibility, uiMeta } from "./mcp-app-observer.ts";
 import { McpHttpError, McpRpcError } from "./mcp-http.ts";
 import type { McpOAuthManager } from "./mcp-oauth.ts";
@@ -100,6 +100,8 @@ export interface ChatAppsMcp {
   /** One of the bot's MCP servers for a call made outside a turn, through the same connection an app's own calls use. A
    * server each person connects for themselves is not reached this way. */
   openServer: GateServers["open"];
+  /** The same through a connection of the caller's own, which nothing else uses: `close` ends it, and what it started. */
+  openServerAlone(bot: { id: string }, name: string, signal: AbortSignal): { opened: ReturnType<GateServers["open"]>; close(): void };
   signedInServer(name: string, server: McpServerSpec): Promise<McpServerSpec | null>;
   serverChanged(name: string): void;
   forgetServer(name: string): void;
@@ -411,7 +413,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     return { status: 200, body };
   }
 
-  const openServer: GateServers["open"] = async (bot, _person, name) => {
+  const openThrough = async (through: AppConnections, bot: { id: string }, name: string): ReturnType<GateServers["open"]> => {
     const stored = storedServer(name, deps.storedServers()[name]);
     const label = name;
     if (!stored) return { ok: false, reason: "not-granted", label };
@@ -427,10 +429,10 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
       ok: true,
       server: {
         label,
-        tools: (signal) => connections.tools(name, server, signal, extension),
+        tools: (signal) => through.tools(name, server, signal, extension),
         async call(tool, args, signal) {
           try {
-            const result = await connections.request(name, server, "tools/call", { name: tool, arguments: args }, signal, extension);
+            const result = await through.request(name, server, "tools/call", { name: tool, arguments: args }, signal, extension);
             return { ok: true, body: isRecord(result) ? result : { content: [] } };
           } catch (error) {
             if (error instanceof McpRpcError) return { ok: false, text: serverErrorText(error.detail, server, bot.id) };
@@ -440,6 +442,23 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
         },
       },
     };
+  };
+
+  const openServer: GateServers["open"] = (bot, _person, name) => openThrough(connections, bot, name);
+  const alone = new Set<() => void>();
+  const openServerAlone: ChatAppsMcp["openServerAlone"] = (bot, name, signal) => {
+    const ended = new AbortController(), until = AbortSignal.any([signal, ended.signal]);
+    const own = new AppConnections({
+      asBot, max: 1,
+      // Once closed it opens nothing again, and one still starting is ended.
+      open: async (server, hooks, extension, starting, as) => {
+        until.throwIfAborted();
+        return openAppClient(server, hooks, extension, AbortSignal.any([starting, until]), as);
+      },
+    });
+    const close = () => { alone.delete(close); ended.abort(); own.closeAll(); };
+    alone.add(close);
+    return { opened: openThrough(own, bot, name), close };
   };
 
   /** A click on the screen of a server each person connects: hers alone, and never with the company's sign-in. */
@@ -572,7 +591,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     return Object.keys(mcpApps).length ? { mcpApps } : {};
   }
 
-  const onExit = () => connections.closeAll();
+  const onExit = () => { connections.closeAll(); for (const end of alone) end(); };
   process.once("exit", onExit);
   const startup = deps.startupProbes === false ? undefined : setTimeout(() => {
     for (const [name, raw] of Object.entries(deps.storedServers())) {
@@ -583,7 +602,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
   startup?.unref?.();
 
   const service: ChatAppsMcp = {
-    catalog, connections, recordMcpAppCall, access, viewerAccess, rpc, turnMounts, probeOptions, serverChanged, openServer, signedInServer: signedIn,
+    catalog, connections, recordMcpAppCall, access, viewerAccess, rpc, turnMounts, probeOptions, serverChanged, openServer, openServerAlone, signedInServer: signedIn,
     hasApps(name) {
       const raw = deps.storedServers()[name];
       return raw && typeof raw === "object" ? catalog.get(name, raw as Record<string, unknown>)?.apps : undefined;
@@ -597,7 +616,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
       closed = true;
       if (startup) clearTimeout(startup);
       process.off("exit", onExit);
-      connections.closeAll();
+      onExit();
     },
   };
   apps.mcpAccess = access;

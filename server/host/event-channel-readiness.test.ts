@@ -15,12 +15,12 @@ function world() {
   const bots: Record<string, ChannelBot> = { a: { ready: true, owner: null }, b: { ready: true, owner: null } };
   const one = {
     channel, bots, secret: true, held: new Set<Permission>(["webhooks.create", "bots.trust"]) as ReadonlySet<Permission> | null,
-    levels: { a: "chat", b: "edit" } as Record<string, "none" | "view" | "chat" | "edit">, need: "allowed" as NeedState
+    levels: { a: "chat", b: "edit" } as Record<string, "none" | "view" | "chat" | "edit">, need: "allowed" as NeedState, tool: "allowed" as NeedState,
   };
   const { lacks: ready } = createChannelReadiness({
     channels: { secret: () => (one.secret ? "s" : null), callSecret: () => null },
     people: { permissionsOf: (person) => (person === "p_new" ? one.held : null) },
-    level: (_person, bot) => one.levels[bot] ?? "none", bot: (id) => bots[id] ?? null, need: () => one.need, members: (filling) => ("bots" in filling ? filling.bots : []),
+    level: (_person, bot) => one.levels[bot] ?? "none", bot: (id) => bots[id] ?? null, need: () => one.need, tool: () => one.tool, members: (filling) => ("bots" in filling ? filling.bots : []),
   });
   return Object.assign(one, { check: (to?: "on" | "watching") => ready(channel, "p_new", to) });
 }
@@ -67,8 +67,15 @@ describe("what a channel lacks to be turned on", () => {
       expect(polling({ kind: "http", url: "https://api.example.com/orders", secret: "orders-key" }).check()).toEqual([{ code: "no-call-secret" }]);
     });
 
-    it("is a call this server cannot make yet", () => {
-      expect(polling({ kind: "mcp", server: "orders", tool: "list" }).check()).toEqual([{ code: "call-not-available" }]);
+    it("is the tool of a server that its bot lacks, or would ask before using, even to only watch", () => {
+      const one = polling({ kind: "mcp", server: "orders", tool: "list_orders" }), at = { slot: "reader", bot: "b", need: "mcp:orders:list_orders" };
+      one.tool = "by-trust";
+      expect(one.check()).toEqual([]);
+      one.held = new Set<Permission>(["webhooks.create"]);
+      for (const [state, code] of [["missing", "need-missing"], ["asks", "need-asks"], ["by-trust", "author-lacks-trust"]] as const) {
+        one.tool = state;
+        for (const to of ["on", "watching"] as const) expect(one.check(to), state).toEqual([{ code, ...at }]);
+      }
     });
   });
 

@@ -62,8 +62,10 @@ describe("the entry channels of a server", () => {
   });
 
   /** A channel that asks its system every five minutes, on. */
-  function asks() {
-    const one = world(), { id } = one.host.channels.create({ flow: asking, slots: { planner: { bots: ["a"] }, reader: { bots: ["b"] } }, log: true, by: "p_author" });
+  function asks(call?: object) {
+    const flow = structuredClone(asking);
+    if (call) Object.assign(flow.nodes[0]!.poll as object, { call });
+    const one = world(), { id } = one.host.channels.create({ flow, slots: { planner: { bots: ["a"] }, reader: { bots: ["b"] } }, log: true, by: "p_author" });
     one.host.channels.setState(id, "on");
     /** A round gives way to the server between its parts, on a clock that is not faked. */
     const pass = async (minutes: number) => {
@@ -99,6 +101,18 @@ describe("the entry channels of a server", () => {
     for (let left = 0; left < 17 && host.channels.get(id)!.state === "on"; left++) { vi.setSystemTime(host.channels.nextPoll()!); await pass(2); }
     expect(host.channels.get(id)!.state).toBe("paused");
     expect(lent.seen.news.slice(1)).toEqual([{ channel: id, type: "poll-failing", why: "call-refused", paused: true }]);
+  });
+
+  it("ask a server of the bot in its slot, and wake the other for what changed", async () => {
+    const { host, lent, id, pass, whys } = asks({ kind: "mcp", server: "orders", tool: "list_orders" });
+    lent.seen.items = () => [order("new")];
+    host.start();
+    await pass(6);
+    lent.seen.items = () => [order("doing")];
+    await pass(6);
+    expect(lent.seen.asked[0]).toEqual({ id, botId: "b" });
+    expect(lent.seen.runs).toMatchObject([{ webhookId: id, botId: "a" }]);
+    expect(whys()).toEqual([]);
   });
 
   it("ask nothing once closed", async () => {

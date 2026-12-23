@@ -15,6 +15,7 @@ import { departmentKeys, readSections } from "../section-context.ts";
 import type { Store } from "../store.ts";
 import type { AutomationAuthority } from "./automation-authority.ts";
 import { type ChannelPollDeps, createChannelPolls } from "./event-channel-poll.ts";
+import type { ChannelMcp } from "./event-channel-mcp.ts";
 import { type ChannelBot, createChannelReadiness, type ReadinessDeps } from "./event-channel-readiness.ts";
 import { createEventChannelThreads, type EventChannelThreadsDeps } from "./event-channel-thread.ts";
 import { createChannelViews, type SeenBots } from "./event-channel-view.ts";
@@ -24,6 +25,7 @@ const STOPPING_MS = 10_000, LOOK_MS = 50;
 
 export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" | "check" | "conversation" | "members" | "tell">, Pick<ReadinessDeps, "need">, Pick<ChannelPollDeps, "tools"> {
   dataDir: string;
+  mcp: ChannelMcp;
   ingress(): { available: boolean; baseUrl: string };
   visible(auth: RequestAuth): SeenBots;
   people: { permissionsOf(person: string): ReadonlySet<Permission> | null };
@@ -63,7 +65,7 @@ export function channelParties(bots: ServerBots, departments: () => GroupWorld["
 
 export type EventChannelHost = ReturnType<typeof createEventChannelHost>;
 
-export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, team, departments, need, tools, store, busy, botState, deleteTasks, authority, ...lent }: EventChannelHostDeps) {
+export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, team, departments, need, tools, mcp, store, busy, botState, deleteTasks, authority, ...lent }: EventChannelHostDeps) {
   const channels = openEventChannels(dataDir, { authorship: {
     taking(channel, { slots }, by) {
       // The bots named and still there; who may put a team in it is asked by whoever takes the change.
@@ -75,14 +77,14 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
       lent.tell({ channel: channel.id, type: "taken", previous });
     },
   } }), threads = createEventChannelThreads({ channels, store });
-  const { lacks: ready, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, members: lent.members });
+  const { lacks: ready, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, tool: mcp.state, members: lent.members });
   const wake = createEventChannelWake({
     channels, threads, ready, ...lent,
     botNow: (id, channel, slot) => { const state = botState(id); return state === "missing" || !takes(id, channel, slot) ? "off" : state === "ready" ? "free" : "busy"; },
   });
   const intake = createIntake(channels, { stored: (_channel, applied) => { void wake.applied(applied); } }), { door, refused } = createChannelIngress(channels, intake);
   const polls = createChannelPolls({
-    channels, tools, check: lent.check,
+    channels, tools, mcp, check: lent.check,
     stored: (_channel, applied) => { void wake.applied(applied); },
     failed(channel, { why, paused, tell, cancelled }) {
       if (paused) void wake.applied({ cancelled });
@@ -112,7 +114,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     channels, intake, door, wake,
     /** The person key of whom this conversation's asks are for; null when no channel opened it. */
     authorOf: (threadId: string): string | null => (closed ? null : threads.authorOf(threadId)),
-    routes: createEventChannelRoutes({ channels, query: polls.query, ready, leftOut, ingress, wake: { applied, turnedOn: wake.turnedOn }, remove, names: createCardNames({ bot, team }), views: createChannelViews({ channels, refused, visible, bot, team, departments }) }),
+    routes: createEventChannelRoutes({ channels, query: polls.query, ready, leftOut, ingress, toolTaken: (id, { bot: botId, server, tool }) => { mcp.taken(id, botId, server, tool); }, wake: { applied, turnedOn: wake.turnedOn }, remove, names: createCardNames({ bot, team }), views: createChannelViews({ channels, refused, visible, bot, team, departments }) }),
     /** Once the routine queue is there. */
     start(): void {
       wake.start();

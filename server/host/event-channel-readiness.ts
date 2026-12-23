@@ -4,7 +4,7 @@ import { atLeast } from "../../shared/bot-access.ts";
 import type { SlotFilling } from "../../shared/event-channel-edits.ts";
 import type { ChannelLack } from "../../shared/event-channel-view.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
-import { callSecretOf } from "../event-channels/poll-call.ts";
+import { callSecretOf, mcpToolOf } from "../event-channels/poll-call.ts";
 import { optionAt } from "../event-channels/registry/graph.ts";
 import { channelLists } from "../event-channels/registry/index.ts";
 import { findEntry } from "../event-channels/registry/schema.ts";
@@ -15,15 +15,14 @@ export type NeedState = "allowed" | "by-trust" | "asks" | "missing";
 /** `owner`: the person it belongs to, or null for the organization's. */
 export interface ChannelBot { ready: boolean; owner: string | null }
 
-/** Calls a flow may name and this server does not make yet. */
-const NOT_MADE: ReadonlySet<string> = new Set(["mcp"]);
-
 export interface ReadinessDeps {
   channels: Pick<EventChannels, "secret" | "callSecret">;
   people: { permissionsOf(person: string): ReadonlySet<Permission> | null };
   level(person: string, botId: string): BotAccessLevel;
   bot(id: string): ChannelBot | null;
   need(botId: string, need: string): NeedState;
+  /** The same of one tool of an MCP server. */
+  tool(botId: string, server: string, tool: string): NeedState;
   /** Who is in a slot, as it is now. */
   members(filling: SlotFilling): readonly string[];
 }
@@ -40,7 +39,9 @@ function slotNeeds({ flow }: Pick<Channel, "flow">): Map<string, Set<string>> {
   return slots;
 }
 
-export function createChannelReadiness({ channels, people, level, bot, need, members }: ReadinessDeps) {
+export function createChannelReadiness({ channels, people, level, bot, need, tool, members }: ReadinessDeps) {
+  const useLacks = (state: NeedState, at: { slot: string; bot: string }, one: string, trusts: boolean): ChannelLack[] =>
+    (state === "missing" || state === "asks" ? [{ code: `need-${state}`, ...at, need: one }] : state === "by-trust" && !trusts ? [{ code: "author-lacks-trust", ...at, need: one }] : []);
   /** What keeps this bot from the subjects of a slot. */
   function botLacks(id: string, slot: string, needs: Iterable<string>, author: string, trusts: boolean): ChannelLack[] {
     const found = bot(id), at = { slot, bot: id };
@@ -48,11 +49,7 @@ export function createChannelReadiness({ channels, people, level, bot, need, mem
     const lacks: ChannelLack[] = [];
     if (found.owner !== null) lacks.push({ code: "bot-personal", ...at });
     if (!atLeast(level(author, id), "chat")) lacks.push({ code: "author-lacks-access", ...at });
-    for (const one of needs) {
-      const state = need(id, one);
-      if (state === "missing" || state === "asks") lacks.push({ code: `need-${state}`, ...at, need: one });
-      else if (state === "by-trust" && !trusts) lacks.push({ code: "author-lacks-trust", ...at, need: one });
-    }
+    for (const one of needs) lacks.push(...useLacks(need(id, one), at, one, trusts));
     return lacks;
   }
   const trusts = (author: string) => people.permissionsOf(author)?.has("bots.trust") === true;
@@ -76,7 +73,6 @@ export function createChannelReadiness({ channels, people, level, bot, need, mem
       let asker: string | null = null;
       if (findEntry(channelLists, "sources", source.mode as string)?.asks) {
         const secret = callSecretOf(channel.flow);
-        if (NOT_MADE.has((optionAt(source, "poll.call") as { kind: string }).kind)) lacks.push({ code: "call-not-available" });
         if (secret && channels.callSecret(channel.id, secret.name, secret.origin) === null) lacks.push({ code: "no-call-secret" });
         needs.set(asker = optionAt(source, "poll.as") as string, []);
       } else if (channels.secret(channel.id, "secret") === null) lacks.push({ code: "no-secret" });
@@ -88,7 +84,11 @@ export function createChannelReadiness({ channels, people, level, bot, need, mem
         const filling = channel.slots[slot];
         if (slot === asker && filling && ("team" in filling || filling.bots.length > 1)) lacks.push({ code: "slot-group", slot });
         else if (!bots.length) lacks.push({ code: "slot-empty", slot });
-        else if (bots.every((one) => one.length)) lacks.push(...bots.flat());
+        else {
+          if (bots.every((one) => one.length)) lacks.push(...bots.flat());
+          const called = slot === asker ? mcpToolOf(channel) : null;
+          if (called && bot(called.bot)?.ready) lacks.push(...useLacks(tool(called.bot, called.server, called.tool), { slot, bot: called.bot }, `mcp:${called.server}:${called.tool}`, trusts(author)));
+        }
       }
       return lacks;
     },

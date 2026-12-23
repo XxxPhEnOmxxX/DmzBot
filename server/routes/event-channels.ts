@@ -1,6 +1,7 @@
 // The entry channels as a person sets them up. Security invariants: a channel the person does not see is answered as one
 // that is not there, before anything of the request is read; a page sends edits, never a flow; what fails is logged by
 // name alone, since a message could carry a secret or an event.
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 import type { ApprovalLine } from "../../shared/event-channel.ts";
@@ -10,7 +11,7 @@ import { type CardNames, channelCard } from "../event-channels/card.ts";
 import { channelCatalog } from "../event-channels/catalog.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { checkDraft, draftOf, testDraft } from "../event-channels/draft.ts";
-import { callSecretOf, pollCallOf } from "../event-channels/poll-call.ts";
+import { callSecretOf, mcpToolOf, pollCallOf, type PollMcpTool } from "../event-channels/poll-call.ts";
 import { DEFAULT_SECRET_HEADER } from "../event-channels/registry/auth.ts";
 import { needsCard } from "../event-channels/requests.ts";
 import type { RequestedChange } from "../event-channels/request-rows.ts";
@@ -33,6 +34,8 @@ export interface EventChannelRouteDeps {
   /** Asks the channel's system once what this content says, and keeps nothing. */
   query(channel: Channel, content: ChannelContent): Promise<ChannelQueried>;
   wake: Pick<EventChannelWake, "applied" | "turnedOn">;
+  /** A person turned it on with this tool of an MCP server, or gave it another while on. */
+  toolTaken(id: string, tool: PollMcpTool): void;
   /** Deletes the channel, or its history with the conversations of its subjects. */
   remove(id: string, what: "channel" | "history"): Promise<void>;
 }
@@ -76,7 +79,7 @@ function read<T>(shape: z.ZodType<T>, sent: unknown): T {
   throw new Answer(400, { error: "This request is not in the shape this server takes." });
 }
 
-export function createEventChannelRoutes({ channels, query, ready, leftOut, ingress, names, views, wake, remove }: EventChannelRouteDeps): RouteHandler {
+export function createEventChannelRoutes({ channels, query, ready, leftOut, ingress, names, views, wake, toolTaken, remove }: EventChannelRouteDeps): RouteHandler {
   function address(channel: Channel): ChannelAddress {
     const secret = channels.secret(channel.id, "secret");
     if (secret === null) throw new Answer(404, { error: "This channel has no address yet." });
@@ -106,6 +109,8 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     approved(channel, { turnOn: to === "on" ? "on" : "watch" }, yes, to === "on" ? leftOut(channel, person) : []);
     void wake.applied(channels.setState(channel.id, to, undefined, to === "on" ? person : undefined));
     if (to === "on") wake.turnedOn(channel.id);
+    const tool = mcpToolOf(channel);
+    if (tool) toolTaken(channel.id, tool);
   }
 
   /** Refuses what a channel in use would lack with this content, in the name of whoever changes it: they answer for it
@@ -120,6 +125,8 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     holds(channel, after, person);
     channels.revise(channel.id, channel.revision, { ...after, by: person });
     void wake.applied({ cancelled: [] });
+    const tool = channel.state === "on" || channel.state === "watching" ? mcpToolOf(after) : null;
+    if (tool && !isDeepStrictEqual(tool, mcpToolOf(channel))) toolTaken(channel.id, tool);
   }
 
   /** The secrets this channel keeps, for its file to be checked against. */

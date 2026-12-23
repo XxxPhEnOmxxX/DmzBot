@@ -674,6 +674,20 @@ describe("a bot page's call to one of its bot's MCP servers, through the connect
     expect(await gate.list(caller())).toEqual([{ server: "board", label: "board", connected: true, tools: ["show_board", "paint_board", "save_board", "peek_board"] }]);
   }, 30_000);
 
+  it("keeps one connection for every page, which a caller with its own neither uses nor closes", async () => {
+    const { mcp, bot } = setup(), { gate, caller } = gateFor(mcp, bot, true), call = () => gate.call(caller(true), { server: "board", tool: "show_board" }, { cards: 5 });
+    expect(await call()).toEqual({ ok: true, result: { cards: 5 } });
+    expect(await call()).toEqual({ ok: true, result: { cards: 5 } });
+    expect(mcp.connections.size).toBe(1);
+    const alone = mcp.openServerAlone(bot, "board", new AbortController().signal), opened = await alone.opened;
+    if (!opened.ok) throw new Error("not opened");
+    expect((await opened.server.tools(new AbortController().signal)).map(({ name }) => name)).toContain("show_board");
+    alone.close();
+    await expect(opened.server.call("show_board", {}, new AbortController().signal)).rejects.toThrow();
+    expect(mcp.connections.size).toBe(1);
+    expect(await call()).toEqual({ ok: true, result: { cards: 5 } });
+  }, 30_000);
+
   it("refuses a server the bot's selection leaves out, one switched off, and one waiting for a sign-in", async () => {
     const scoped = setup({ scope: { allow: ["mcp:other:*"] } });
     expect(await gateFor(scoped.mcp, scoped.bot).gate.call(gateFor(scoped.mcp, scoped.bot).caller(), { server: "board", tool: "show_board" }, {})).toMatchObject({ ok: false, reason: "not-granted" });

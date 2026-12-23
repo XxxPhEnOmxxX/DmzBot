@@ -117,6 +117,12 @@ describe("a flow document", () => {
     expect(call({ kind: "script", code: "await tools.app('orders', 'ORDERS_DELETE_ORDER', {}); return [];" })).toContainEqual(expect.objectContaining({ option: "poll.call.code", message: expect.stringContaining("ORDERS_DELETE_ORDER") }));
   });
 
+  it("refuses an MCP tool whose own name does not begin by reading", () => {
+    const tool = (name: string) => problems("poll-orders", (_flow, node) => { node("in").poll.call = { kind: "mcp", server: "orders", tool: name }; });
+    for (const name of ["list_orders", "searchOrders", "get-order"]) expect(tool(name), name).toEqual([]);
+    for (const name of ["delete_order", "orders_list", "show_orders"]) expect(tool(name), name).toContainEqual(expect.objectContaining({ code: "shape", node: "in", option: "poll.call.tool", message: expect.stringContaining(name) }));
+  });
+
   it("without a subject takes a rule and a destination, and refuses changed", () => {
     expect(validateFlow(load("contact-form.json")).ok).toBe(true);
     expect(problems("contact-form", (flow) => {

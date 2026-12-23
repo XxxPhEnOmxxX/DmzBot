@@ -135,10 +135,21 @@ it.each(RISKY)("asks %s that is the one approved, whatever the order it is writt
   expect(given[0]).not.toHaveProperty("readOnly");
 });
 
-it("tells the call to only read, whatever it works out as it runs, unless it is the one approved", async () => {
-  const call = { kind: "script", code: "await fetch('https://api.example.com', { method: ['PO', 'ST'].join('') }); return [];" }, given: unknown[] = [];
-  const runner: PollRunner = { run: async (_call, what) => { given.push(what); return { pages: [{ data: [] }] }; } };
-  const draft = { flow: flowOf(call), slots: { ...SLOTS, reader: { bots: ["b"] } } };
-  await run(saved(flowOf(http()), "on"), draft, runner);
+it("tells an address nobody approved to only read what the draft says", async () => {
+  const given: unknown[] = [], draft = { flow: flowOf(http({ url: "https://other.example.net/orders" })), slots: SLOTS };
+  await run(saved(flowOf(http()), "on"), draft, { run: async (_call, what) => { given.push(what); return { pages: [{ data: [] }] }; } });
   expect(given[0]).toMatchObject({ readOnly: true, content: draft });
 });
+
+const UNTOLD = [["an app's tool", { kind: "app", app: "orders", tool: "ORDERS_LIST" }], ["a script", { kind: "script", code: "return { data: [] };" }], ["a script that works out its method", { kind: "script", code: "await fetch('https://api.example.com', { method: ['PO', 'ST'].join('') }); return [];" }], ["a kind it does not know", { kind: "mcp", server: "orders", tool: "list" }]] as const;
+
+it.each(UNTOLD)("does not ask %s of a draft, only the one approved", async (_what, call) => {
+  const ran = vi.fn(async () => ({ pages: [{ data: [] }] })), refused = { is: "refused", why: "not-approved" };
+  const draft = { flow: flowOf(call), slots: SLOTS };
+  expect(await run(saved(flowOf(http()), "on"), draft, { run: ran }), "changed in the draft").toEqual(refused);
+  expect(await run({ ...saved(flowOf(http())), ...draft }, draft, { run: ran }), "never turned on").toEqual(refused);
+  expect(ran).not.toHaveBeenCalled();
+  expect(await run({ ...saved(flowOf(http()), "watching"), ...draft }, draft, { run: ran }), "approved").toMatchObject({ is: "read" });
+});
+
+it.todo("stops a draft's script as it runs, when it tries more than reading (2026-12-23-45)");
