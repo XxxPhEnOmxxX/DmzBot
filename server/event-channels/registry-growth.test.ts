@@ -10,6 +10,7 @@ import { validateFlow } from "./format.ts";
 import type { ChannelLists, NodeEntry, OperatorEntry } from "./registry/contract.ts";
 import { channelLists } from "./registry/index.ts";
 import { fieldName } from "./registry/schema.ts";
+import { simulate } from "./simulate.ts";
 
 /** Holds from the Nth event of the subject on. It remembers a count, up to the most any rule asks for. */
 const seen: OperatorEntry = {
@@ -68,6 +69,14 @@ describe("a type registered only here", () => {
     expect(send().effect).toMatchObject({ is: "state", set: "closed" });
     expect(send()).toMatchObject({ subject: { after: { memory: { seen: 3 } } } });
     expect(send("9")).toMatchObject({ effect: { set: "silenced" }, steps: [{}, {}, { node: "gate", type: "gate", port: "with" }, {}] });
+  });
+
+  it("shows in the test mode", () => {
+    const request = (at: number) => ({ body: JSON.stringify({ event: "OrderChanged", eventId: `t${at}`, sentAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "doing", assigneeId: null, region: "north", updatedAt: "2026-12-22T12:00:00Z" } }) });
+    const tested = simulate(flow(), [request(1), request(2)], { now: 0, lists: grown }).map((one) => (one.read ? one.events[0]! : null));
+    expect(tested.map((event) => event!.effect.is)).toEqual(["ignored", "wake"]);
+    expect(tested[1]!.steps).toContainEqual({ node: "gate", type: "gate", port: "without" });
+    expect(tested[1]!.steps.find(({ node }) => node === "rules")!.checks).toContainEqual(expect.objectContaining({ port: "opened", is: "seen", held: true }));
   });
 
   it("is weighed by the approval rules", () => {

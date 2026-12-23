@@ -87,13 +87,18 @@ describe("an event at a channel's address", () => {
     expect(store.nextDue()).toBeNull();
   });
 
-  it("is still taken by a paused channel, and refused by one never turned on", async () => {
+  it("is still taken by a paused channel, and only looked at by one never turned on", async () => {
     const one = await world(), draft = await world("work-orders", { on: false });
     one.store.setState(one.id, "paused");
     expect((await one.post(order())).status).toBe(202);
     expect(one.store.trail(one.id)).toMatchObject([{ effect: "ignored", why: "paused" }]);
-    expect((await draft.post(order())).status).toBe(409);
-    expect(draft.store.trail(draft.id)).toEqual([]);
+    expect((await draft.post(order())).status).toBe(202);
+    expect((await draft.post(order(), { "x-dmzbot-secret": "wrong" })).status).toBe(401);
+    expect((await draft.post("{")).status).toBe(400);
+    expect(draft.store.samples(draft.id)).toMatchObject([{ type: "OrderChanged", sample: { events: 1 } }]);
+    expect(draft.store.samples(draft.id)[0]!.sample.fields).toContainEqual({ path: "@header.x-dmzbot-secret", types: ["text"], present: 1, of: 1 });
+    expect(JSON.stringify(draft.store.samples(draft.id))).not.toContain(draft.secret);
+    expect([draft.store.trail(draft.id), draft.store.nextDue()]).toEqual([[], null]);
   });
 
   it("may be a form, with the secret in the address", async () => {
