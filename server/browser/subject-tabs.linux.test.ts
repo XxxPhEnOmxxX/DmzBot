@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { delimiter, dirname, join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createHarnessClient } from "../drivers/agents-client.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
@@ -47,7 +47,11 @@ suite("the browser a bot's subjects share, on the real server", () => {
       const { body } = await client.apiResponse("/api/internal/browser/mcp", { method: "POST", body: JSON.stringify({ method: "tools/call", params: { name: `agent_browser_${name}`, arguments: args } }) });
       return ((body as { result?: { content: { text?: string }[] } }).result?.content ?? [{ text: JSON.stringify(body) }]).map((part) => part.text ?? "").join("\n");
     };
-    const status = async () => JSON.parse((await call("status")).split("\n")[0]!) as { tabs: { tab: string; url: string }[]; downloads: { fileName: string }[] };
+    const status = async () => {
+      const text = await call("status");
+      expect(text, "the browser's status").toMatch(/^\{/);
+      return JSON.parse(text.split("\n")[0]!) as { tabs: { tab: string; url: string }[]; downloads: { fileName: string }[] };
+    };
     return { call, status };
   }
   const downloads = () => {
@@ -81,7 +85,10 @@ suite("the browser a bot's subjects share, on the real server", () => {
     await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
     url = `http://127.0.0.1:${(site.address() as { port: number }).port}`;
     writeFileSync(gate, "finish");
-    server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, DMZ_TEST_STALL_CLOCK: "1", DMZ_CHROME_PATH: CHROME!, ...(process.env.DMZ_BROWSER_SANDBOX ? { DMZ_BROWSER_SANDBOX: process.env.DMZ_BROWSER_SANDBOX } : {}) });
+    server = await startIdentityServer({
+      // The fixture's PATH is only the folder of this Node; an installed Google Chrome is a shell script that needs the system's own programs.
+      PATH: [dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter),
+      FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, DMZ_TEST_STALL_CLOCK: "1", DMZ_CHROME_PATH: CHROME!, ...(process.env.DMZ_BROWSER_SANDBOX ? { DMZ_BROWSER_SANDBOX: process.env.DMZ_BROWSER_SANDBOX } : {}) });
     owner = server.ownerCookie();
     await send("PATCH", "/api/config", { features: { browser: true } });
     await send("POST", "/api/agent-addresses", { use: "browser", address: url });
@@ -107,6 +114,9 @@ suite("the browser a bot's subjects share, on the real server", () => {
       writeFileSync(file, JSON.stringify(saved));
     });
   }, hostTimeout(240_000));
+
+  // A test that failed leaves its turn open, and the next one would wait behind it.
+  afterEach(() => finish());
 
   afterAll(async () => {
     try { await server?.stop(); } finally {
