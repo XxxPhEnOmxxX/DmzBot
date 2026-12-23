@@ -427,6 +427,14 @@ function forgetAudiences() { rmSync(AUDIENCES_FILE, { force: true }); }
 describe("a Team Cloud's browsers, one per audience", () => {
   afterEach(forgetAudiences);
 
+  it("gives a subject's conversation no browser, by a turn, a later call or the live view", async () => {
+    const { host, minted } = setup("chrome", { audienceOf: (threadId) => `subject:${threadId}` });
+    expect(await host.browserIntegration("scout", undefined, turn)).toBeNull();
+    expect(await host.browserIntegration("scout", undefined, undefined, "subject:thread-1")).toBeNull();
+    expect(await host.currentBrowserSpec("scout", undefined, "subject:thread-1")).toBeNull();
+    expect(minted).toEqual([]);
+  });
+
   it("gives each member's private chat, a group chat and the team's chat a profile of its own", async () => {
     const { host, minted } = setup("chrome", { audienceOf: teamAudiences });
     const browsers = await Promise.all(["ada-chat", "cleo-chat", "room-chat", "main-chat"].map((thread) => host.browserIntegration("scout", undefined, at(thread))));
