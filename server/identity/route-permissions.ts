@@ -141,7 +141,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["DELETE"], "/api/bots/:id/queue/:id"),
   base(["POST"], "/api/bots/:id/queue/:id/steer"),
   base(["POST"], "/api/bots/:id/read"),
-  base(["PUT"], "/api/bots/:id/reports-to"),
   base(["POST"], "/api/bots/:id/respond"),
   base(["POST"], "/api/bots/:id/secret-cards/:id/dismiss"),
   base(["POST"], "/api/bots/:id/secret-cards/:id/resume"),
@@ -278,6 +277,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // Its owner too, while nobody else has anything with it (server/host/bot-delete-refusal.ts).
   { ...need("bots.manage", "/api/bots/:id", ["DELETE"], "deleting a bot is configuring it"), ownerToo: true },
   need("bots.manage", "/api/bots/:id/access", ["PUT"], "who may use a bot is for who manages bots to say, not for its owner"),
+  need("bots.manage", "/api/bots/:id/reports-to", ["PUT"], "who owns a bot is for who manages bots to say, not for its owner (Q477)"),
   need("rooms.create", "/api/groups", ["POST"], "a new room"),
   need("rooms.create", "/api/groups/default", ["POST"], "a new room"),
   need("rooms.create", "/api/groups/cross-department", ["POST"], "a new room"),

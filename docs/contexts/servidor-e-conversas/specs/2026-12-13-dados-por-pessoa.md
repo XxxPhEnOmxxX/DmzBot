@@ -115,7 +115,7 @@ Ficam desligados:
 ### Dono do bot
 
 - **Quem é o dono:** `botOwner` (`defaultBot.person`, senão `reportsTo`, senão `createdBy`), com as três por chave no modo servidor. `createdBy` recebe a chave de quem cria, também pela importação de pacote.
-- **Quem troca:** `PUT /api/bots/:id/reports-to` aceita o dono atual ou quem tem `bots.manage`. O novo dono precisa ser uma pessoa ativa, e ganha o nível editar no acesso. `defaultBot.person` não muda.
+- **Quem troca:** `PUT /api/bots/:id/reports-to` aceita o dono atual ou quem tem `bots.manage` (desde a 2026-12-17-41, só quem tem `bots.manage`: [Q477](../../../changes/decisions/2026-12-22-analise-das-abertas.md)). O novo dono precisa ser uma pessoa ativa, e ganha o nível editar no acesso. `defaultBot.person` não muda.
 - **O dono anterior:** a troca não tira o acesso de ninguém. Quem era dono continua podendo editar, com o nível gravado no acesso do bot, até que `bots.manage` o remova na tela de acesso (Q93). A conversa privada continua de quem a iniciou.
 - **Registro:** a troca grava `owner.update` na Atividade do servidor, com o bot, o dono anterior e o novo.
 - **Perguntas do bot** (`server/ask-routing.ts`):

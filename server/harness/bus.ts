@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { EVENTS_DIR } from "../config.ts";
 import { flushNativeLog } from "../drivers/native.ts";
-import { redactSecrets } from "../redact.ts";
+import { redactForLog } from "../redact.ts";
 import { batchSaves } from "../save-batch.ts";
 import { capThreadLog, currentThreadLogCap } from "../thread-log-rotation.ts";
 import { newId, type ProviderAdapter, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener } from "../contracts.ts";
@@ -210,7 +210,7 @@ export class EventBus {
 
   private enqueue(event: RuntimeEvent) {
     // People paste this log into bug reports: scrub credential-shaped content as the native tee does.
-    const line = JSON.stringify(redactSecrets(event));
+    const line = JSON.stringify(redactForLog(event));
     const bytes = Buffer.byteLength(line);
     const overCount = this.queued.length >= this.limits.queueEvents;
     const overBytes = this.queued.length > 0 && this.queuedBytes + bytes > this.limits.queueBytes;
@@ -231,7 +231,7 @@ export class EventBus {
     this.push(event, line, bytes);
   }
 
-  private push(event: RuntimeEvent, line = JSON.stringify(redactSecrets(event)), bytes = Buffer.byteLength(line)) {
+  private push(event: RuntimeEvent, line = JSON.stringify(redactForLog(event)), bytes = Buffer.byteLength(line)) {
     this.queued.push({ event, line, bytes });
     this.queuedBytes += bytes;
     this.kick();
@@ -303,7 +303,7 @@ export class EventBus {
     const warning = this.pendingLogWarnings.get(threadId);
     const events = items.map((item) => item.event);
     const lines = items.map((item) => item.line);
-    if (warning) lines.unshift(JSON.stringify(redactSecrets(warning)));
+    if (warning) lines.unshift(JSON.stringify(redactForLog(warning)));
     const file = join(EVENTS_DIR, `${threadId}.ndjson`);
     try {
       await this.appendLog(file, lines.join("\n") + "\n", { mode: 0o600 });

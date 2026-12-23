@@ -2,9 +2,15 @@
 import { describe, expect, it } from "vitest";
 
 import { holdsCredential } from "../shared/redact.ts";
-import { addHeldSecretScrubber, HELD_SECRET_MASK, redactSecrets, scrubHeldSecrets, setHeldSecretMates } from "./redact.ts";
+import { addHeldSecretScrubber, HELD_SECRET_MASK, redactForLog, redactSecrets, redactTechnicalText, scrubHeldSecrets, setHeldSecretMates } from "./redact.ts";
 import { baseBotId } from "./audience.ts";
 import { HeldSecrets } from "./vault-store.ts";
+
+/** Synthetic signed addresses, by the names the signature goes under. */
+const SIGNED = ["sig", "signature", "X-Any-Signature", "X-Any-Credential"].map((name) => ({
+  address: `https://files.example/a.csv?expires=60&${name}=Synthetic%2FValue9%3D&page=2`,
+  masked: `https://files.example/a.csv?expires=60&${name}=«redacted 21 chars»&page=2`,
+}));
 
 const flat = (value: unknown) => JSON.stringify(value);
 
@@ -276,6 +282,36 @@ describe("redactSecretsInText", () => {
     expect(redactSecretsInText("curl https://user:p%40ss@host/path")).toBe("curl https://user:«redacted 6 chars»@host/path");
   });
 
+  it.each([
+    ["a percent-encoded token", "https://api.example/a?token=", "Synth3tic0%2FValue9", "&page=2"],
+    ["a token whose first characters are few", "https://api.example/a?token=", "Syn%2FValue9Value9", ""],
+    ["a percent-encoded key", "https://api.example/a?x_key=", "Syn%2FValue9", "&page=2"],
+    ["a percent-encoded flag value", "tool --password=", "Syn%2FValue9", " --verbose"],
+    ["a database password with a slash", "psql postgres://maus:", "Synth/3tic0Value9", "@db.internal:5432/app"],
+    ["a database password with a slash, its driver named", "postgresql+driver://maus:", "Synth/3tic0Value9", "@db.internal/app"],
+  ])("masks %s whole, keeping the rest", (_name, before, secret, after) => {
+    const out = redactSecretsInText(`${before}${secret}${after}`);
+    expect(out).toBe(`${before}«redacted ${secret.length} chars»${after}`);
+    expect(redactSecretsInText(out)).toBe(out);
+  });
+
+  it("leaves a signed address as it is: the person opens it and the bot uses it in its next step", () => {
+    for (const s of SIGNED) expect(redactSecretsInText(s.address), s.address).toBe(s.address);
+  });
+
+  it("leaves an address without a credential alone, whatever its parameters look like", () => {
+    for (const s of [
+      "https://shop.example/a?design=blue-and-green&signal=strong-enough&assign=everyone",
+      "https://shop.example/a?signature_required=yes-always&expires=1893456000",
+      "https://host.example:8080/packages/@scope/name",
+      "f(x, sig=computeSignature(body))",
+      "http://localhost:5173/a:b/c@d",
+      "postgres://localhost:5432/app?owner=ana@example.test",
+      "mongodb://one.example:27017,two.example:27017/app?owner=ana@example.test",
+      "printf 'token=%s' \"$T\"",
+    ]) expect(redactSecretsInText(s), s).toBe(s);
+  });
+
   it("masks the value of a secret-naming flag, in both spellings", () => {
     expect(redactSecretsInText("gh auth login --token abc123")).toBe("gh auth login --token «redacted 6 chars»");
     expect(redactSecretsInText("tool --password=hunter2 --api-key 'k1' --secret s")).toBe("tool --password=«redacted 7 chars» --api-key '«redacted 2 chars»' --secret «redacted 1 chars»");
@@ -321,6 +357,32 @@ describe("redactSecretsInText", () => {
     const once = redactSecrets(input);
 
     expect(redactSecrets(once)).toEqual(once);
+  });
+});
+
+describe("redactTechnicalText", () => {
+  it("masks an address's signature too, keeping the rest of it, and is idempotent", () => {
+    for (const { address, masked } of SIGNED) {
+      expect(redactTechnicalText(`GET ${address} 403`)).toBe(`GET ${masked} 403`);
+      expect(redactTechnicalText(masked)).toBe(masked);
+    }
+  });
+
+  it("masks everything the common redaction masks", () => {
+    expect(redactTechnicalText("https://api.example/a?token=Synth3tic0Value9&sig=Synth3tic0Value9"))
+      .toBe("https://api.example/a?token=«redacted 16 chars»&sig=«redacted 16 chars»");
+  });
+
+  it("leaves an ordinary address and code alone", () => {
+    for (const s of ["https://shop.example/a?design=blue-and-green&signal=strong-enough", "https://shop.example/a?signature_required=yes-always", "f(x, sig=computeSignature(body))"])
+      expect(redactTechnicalText(s), s).toBe(s);
+  });
+
+  it("is what a log keeps of every text in a record, while redactSecrets leaves the address", () => {
+    const { address, masked } = SIGNED[0]!;
+    const record = { type: "item", content: [{ text: address }], env: [{ name: "PLAIN", value: address }] };
+    expect(redactForLog(record)).toEqual({ type: "item", content: [{ text: masked }], env: [{ name: "PLAIN", value: masked }] });
+    expect(redactSecrets(record)).toEqual(record);
   });
 });
 

@@ -2,7 +2,7 @@
 // parent put it (the desktop app's server.log, a Cloud machine's log stream), out of the server's reach.
 import { format } from "node:util";
 
-import { redactSecretsInText } from "./redact.ts";
+import { redactTechnicalText } from "./redact.ts";
 
 const KEPT = 200;
 const LINE_MAX = 600;
@@ -16,7 +16,7 @@ export function captureRecentLog(target: Pick<Console, "warn" | "error"> = conso
     const print = target[level].bind(target);
     target[level] = (...args: unknown[]) => {
       try {
-        const line = redactSecretsInText(format(...args)).replace(/\s+/g, " ").trim();
+        const line = redactTechnicalText(format(...args)).replace(/\s+/g, " ").trim();
         if (line) kept.push(`${new Date(now()).toISOString()} ${level} ${line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1)}…` : line}`);
         if (kept.length > KEPT) kept.splice(0, kept.length - KEPT);
       } catch { /* keeping a line never stops it printing */ }

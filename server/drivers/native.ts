@@ -4,7 +4,7 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { NATIVE_DIR } from "../config.ts";
-import { redactSecrets } from "../redact.ts";
+import { redactForLog } from "../redact.ts";
 import { capThreadLog, currentThreadLogCap } from "../thread-log-rotation.ts";
 
 const INLINE_DATA_CHARS = 1024;
@@ -69,7 +69,7 @@ export function appendNative(threadId: string, entry: { dir: "in" | "out"; sourc
   try {
     // Session setup carries agent credentials (boat/comms tokens, MCP headers) and
     // people paste these logs into bug reports, so values are masked.
-    line = JSON.stringify({ at: new Date().toISOString(), ...entry, msg: redactSecrets(withoutInlineData(entry.msg)) }) + "\n";
+    line = JSON.stringify({ at: new Date().toISOString(), ...entry, msg: redactForLog(withoutInlineData(entry.msg)) }) + "\n";
   } catch {
     return;
   }
