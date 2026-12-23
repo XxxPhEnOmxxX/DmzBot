@@ -8,6 +8,7 @@ import { channelLists } from "./registry/index.ts";
 import { DEFAULT_PER_SUBJECT } from "./registry/nodes/subject.ts";
 import { loosenedLimits } from "./subject-limit.ts";
 import { DEFAULT_PER_MINUTE } from "./registry/nodes/wake.ts";
+import { findEntry } from "./registry/schema.ts";
 import type { ChannelRequest } from "./request-rows.ts";
 
 export interface CardText {
@@ -33,7 +34,8 @@ const PREFIX = "eventChannel.card";
 /** Every phrase there is, for the catalogs to be checked against. */
 export const CARD_KEYS: readonly string[] = [
   ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
-  ...["wakes", "wakesBy", "tells", "limits", "limitsSubject", "readers", "readersAll", "watches", "collects", "address", "asksSystem"].map((name) => `${PREFIX}.${name}`),
+  ...["wakes", "wakesBy", "tells", "limits", "limitsSubject", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
+  ...channelLists.calls.filter(({ card }) => card).map(({ name }) => `${PREFIX}.calls.${name}`),
   ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.destination.slot`, `${PREFIX}.case.changed`, `${PREFIX}.case.perDay`, `${PREFIX}.case.log`,
 ];
 const text = (name: string, values?: CardText["values"], labels?: CardText["labels"]): CardText => ({ key: `${PREFIX}.${name}`, ...(values ? { values } : {}), ...(labels ? { labels } : {}) });
@@ -58,12 +60,17 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
   });
 }
 
-export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "lines">, channel: Pick<Channel, "flow" | "slots" | "log">, names: CardNames): ChannelCard {
+/** `sharing`: how many other channels that ask now make this kind of call. */
+export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "lines">, channel: Pick<Channel, "flow" | "slots" | "log">, names: CardNames, { sharing }: { sharing?(kind: string): number } = {}): ChannelCard {
   const name = channel.flow.name;
   if ("delete" in asks) return { title: text(`title.delete.${asks.delete}`, { name }), says: [], asks: approvalTexts(lines, channel, channel, names) };
   if ("change" in asks) return { title: text("title.change", { name }), says: [], asks: approvalTexts(lines, channel, asks.change, names) };
   const { start, nodes } = graphOf(channel.flow, channelLists), minutes = optionAt(start.node, "poll.everyMinutes");
   const says: CardText[] = [typeof minutes === "number" ? text("asksSystem", { minutes }) : text("address")];
+  const call = optionAt(start.node, "poll.call") as { kind: string } | undefined, shown = call && findEntry(channelLists, "calls", call.kind)?.card?.(call);
+  const line = call && findEntry(channelLists, "calls", call.kind)?.atOnce !== undefined;
+  if (shown) says.push(text(`calls.${call.kind}`, "address" in shown ? shown : { who: names.who(channel.slots[optionAt(start.node, "poll.as") as string]), ...shown }));
+  if (line && sharing) says.push(text("takesTurns", { count: sharing(call.kind) }));
   if (asks.turnOn === "collect") return { title: text("title.collect", { name }), says: [...says, text("collects")], asks: [] };
   if (asks.turnOn === "watch") says.push(text("watches"));
   const limits: CardText[] = [];

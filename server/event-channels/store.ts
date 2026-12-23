@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { RoutineScriptJson } from "../../shared/routines.ts";
 import type { ChannelTrailPage, ChannelView } from "../../shared/event-channel-view.ts";
 import { batchRows, type BatchEvent, type MissedCount, type ReadyBatch } from "./batches.ts";
 import { type Channel, channelRows, type ChannelState, type NewRevision, refuse, type SecretKind } from "./channels.ts";
@@ -67,6 +68,7 @@ export interface Missed {
   since: number;
 }
 
+interface PollLeft { cursor: string | number | null; state: RoutineScriptJson | null }
 export type HeldBatch = ReadyBatch & { why: FullWhy };
 
 export interface EventChannels {
@@ -126,6 +128,8 @@ export interface EventChannels {
   nextPoll(): number | null;
   /** Where the last reading stopped. With none that can still be compared: now for a cursor that is a time, or null. */
   pollCursor(id: string): string | number | null;
+  /** What its script left with the last reading, forgotten when the cursor is. */
+  pollState(id: string): RoutineScriptJson | null;
   /** One reading, a part at a time, so whoever runs it can let the server attend to others between parts. Each part is one
    * transaction: its changed items decided and what to compare next time. The cursor moves with the last part, since a
    * list comes in any order: a reading that stops halfway is asked for again, and what was stored of it is not told
@@ -197,6 +201,12 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     const channel = channels.get(id);
     return channel && channel.revision === revision && (channel.state === "on" || channel.state === "watching") ? channel : null;
   };
+
+  /** Nothing when it can no longer be compared with a new reading. */
+  function pollLeft({ id, flow }: Channel): PollLeft {
+    const last = polls.last(id), kept = seal && last?.cursor && last.basis === seal.ref("basis", id, pollBasis(flow)) ? seal.open("cursor", id, last.cursor) : null;
+    return kept === null ? { cursor: null, state: null } : JSON.parse(kept) as PollLeft;
+  }
 
   /** What had not started is dropped and counted as missed. */
   function quiet(id: string): string[] {
@@ -368,20 +378,23 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     duePolls: () => polls.due(now()),
     nextPoll: polls.next,
     pollCursor(id) {
-      const last = polls.last(id), channel = channels.get(id);
+      const channel = channels.get(id);
       if (!channel) return null;
-      const kept = seal && last?.cursor && last.basis === seal.ref("basis", id, pollBasis(channel.flow)) ? seal.open("cursor", id, last.cursor) : null;
-      if (kept !== null) return JSON.parse(kept) as string | number;
+      const last = pollLeft(channel).cursor;
+      if (last !== null) return last;
       const { cursor, cursorAs = "value" } = sourceOf(channel.flow).poll as { cursor?: string; cursorAs?: CursorAs };
       return cursor === undefined ? null : startCursor(cursorAs, now());
     },
-    *polled(id, revision, { items, cursor }) {
+    pollState(id) { const channel = channels.get(id); return channel ? pollLeft(channel).state : null; },
+    *polled(id, revision, { items, cursor, state: given }) {
       const channel = asking(id, revision);
       if (!channel) return;
       const key = sealed(), at = now(), basis = key.ref("basis", id, pollBasis(channel.flow));
       const summary = key.ref("summary", id, ...items.map(({ key: name, compared }) => JSON.stringify([name, compared])).sort());
       const nothing: Applied = { results: [], cancelled: [] };
-      if (unhurried(() => polls.same(id, basis, summary, at))) { yield nothing; file.settle(); return; }
+      const before = pollLeft(channel), state = given === undefined ? before.state : given, moved = JSON.stringify(state) !== JSON.stringify(before.state);
+      const left = () => (cursor === null && state === null ? null : key.seal("cursor", id, JSON.stringify({ cursor, state } satisfies PollLeft)));
+      if (unhurried(() => polls.same(id, basis, summary, at) && (!moved || (polls.left(id, left()), true)))) { yield nothing; file.settle(); return; }
       const first = polls.last(id)?.basis !== basis;
       unhurried(() => polls.begin(id, first));
       yield nothing;
@@ -399,7 +412,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
             if (omitted) trail.add(current, { at, effect: "ignored", why: "too-many-items", count: omitted });
             results.push(...outcomes.map((outcome) => put(current, outcome, null, cancelled)));
           }
-          if (next === items.length) polls.read(id, { basis, summary, cursor: cursor === null ? null : key.seal("cursor", id, JSON.stringify(cursor)), at });
+          if (next === items.length) polls.read(id, { basis, summary, cursor: left(), at });
           return { results, cancelled };
         });
         if (!part) break;

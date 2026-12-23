@@ -21,7 +21,8 @@ const conversation = (threadId: string) => join(dataDir, "task-workspaces", "bot
 const put = (path: string, text: string) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
 const audiences: Record<string, "team" | `member:${string}` | `room:${string}`> = { "t-team": "team", "t-mira": "member:p_mira", "t-ben": "member:p_ben", "t-room": "room:g1" };
 const roomLayer = join(dataDir, "workspaces", "bot-a--room-g1"), memory = new Map<string, { source: string; write: boolean }>();
-const scope = createTeamBoxScope({ audienceOf: (threadId) => audiences[threadId] ?? "team", bots: () => [{ id: "bot-a", tasks: Object.keys(audiences).map((threadId) => ({ threadId })) }], memory: (_botId, threadId) => memory.get(threadId) ?? null });
+let off = false;
+const scope = createTeamBoxScope({ audienceOf: (threadId) => audiences[threadId] ?? "team", bots: () => [{ id: "bot-a", tasks: Object.keys(audiences).map((threadId) => ({ threadId })) }], memory: (_botId, threadId) => memory.get(threadId) ?? null, memoryOff: () => off });
 
 function shellIn(threadId: string, script: string, more: Partial<BoxRequest> = {}): string {
   const cwd = conversation(threadId);
@@ -57,6 +58,20 @@ describe.skipIf(!available)(`the audience rule in a real box (${available ? "bub
     expect(output).not.toContain("t-ben: sardine");
     expect(output).toContain("OWN-FOLDER-WRITTEN");
     expect(readFileSync(join(team, "MEMORY.md"), "utf8")).toBe("team notes\n");
+  }, 60_000);
+
+  it("a bot with its memory off reads none of its notes, and its skills as before", () => {
+    put(join(team, "memory", "clients.md"), "clients: sardine\n");
+    off = true;
+    try {
+      for (const cwd of [conversation("t-mira"), team]) {
+        const output = shellIn("t-mira", `cat "${join(team, "MEMORY.md")}" "${join(team, "memory", "clients.md")}" "${join(team, "skills", "report", "SKILL.md")}"; rm -f "${join(team, "MEMORY.md")}" || echo KEPT`, { cwd });
+        expect(output).toContain("the team's skill");
+        expect(output).not.toMatch(/team notes|sardine/);
+        expect(output).toContain("KEPT");
+      }
+      expect(readFileSync(join(team, "MEMORY.md"), "utf8")).toBe("team notes\n");
+    } finally { off = false; }
   }, 60_000);
 
   it("a process Mira's conversations share lists neither Ben's conversation nor writes the team's", () => {

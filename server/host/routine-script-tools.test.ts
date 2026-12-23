@@ -82,6 +82,14 @@ describe("a routine script's tools", () => {
     expect(h.closed).toEqual([{ botId: "bot-1", threadId: "routine-script-r1", generation: "gen-1" }]);
   });
 
+  it("takes a longer answer from an app when whoever runs it says how long, and tells one that is too long apart", async () => {
+    const { port } = await internalRoutes(() => ({ jsonrpc: "2.0", result: { content: [{ type: "text", text: JSON.stringify({ successful: true, data: { text: "x".repeat(300 * 1024) } }) }] } }));
+    const doors = { port, open: () => "gen-1", close: () => {}, mint: () => "t", browser: async () => null, folder: () => "." };
+    const ask = (tools: ReturnType<ReturnType<typeof createRoutineScriptTools>>) => tools.app({ app: "orders", tool: "ORDERS_LIST", args: {}, signal: new AbortController().signal });
+    await expect(ask(createRoutineScriptTools(doors)(routine))).rejects.toMatchObject({ tooLarge: true });
+    await expect(ask(createRoutineScriptTools({ ...doors, appBytes: 1024 * 1024 })(routine))).resolves.toMatchObject({ text: expect.any(String) });
+  });
+
   it("throws the gate's refusal into the program", async () => {
     const { port } = await internalRoutes(() => ({ jsonrpc: "2.0", result: { isError: true, content: [{ type: "text", text: "This bot may not use GitHub." }] } }));
     const h = host(port);

@@ -20,17 +20,18 @@ export interface ChannelNewsDeps {
 
 export function createChannelNews({ channel, botName, isActive, language, deliver }: ChannelNewsDeps): (news: ChannelNews) => void {
   const limits = new Map<string, { at: number; since: number }>();
-  /** How many to tell of now, or null while the last notice is recent. A restart forgets: one may come early. */
-  function heldNow({ channel: id, why, count }: Extract<ChannelNews, { type: "held" }>): number | null {
-    const key = `${id} ${why}`, last = limits.get(key), now = Date.now();
-    if (last && now - last.at < HELD_EVERY[why]) { last.since += count; return null; }
+  /** One notice of a channel and reason in each `every`: how many to tell of now, with those kept back since the last,
+   * or null while that one is recent. A restart forgets, so one may come early. */
+  function spaced(channelId: string, reason: string, every: number, count = 1): number | null {
+    const key = `${channelId} ${reason}`, last = limits.get(key), now = Date.now();
+    if (last && now - last.at < every) { last.since += count; return null; }
     limits.set(key, { at: now, since: 0 });
     return (last?.since ?? 0) + count;
   }
 
   const lines: { [Type in ChannelNews["type"]]: (news: Extract<ChannelNews, { type: Type }>, tongue: string | undefined) => Told | null } = {
     held(news, tongue) {
-      const count = heldNow(news);
+      const count = spaced(news.channel, news.why, HELD_EVERY[news.why], news.count);
       return count === null ? null : { text: serverLine(tongue, HELD_LINE[news.why], { count }) };
     },
     missed: ({ woken, left }, tongue) => ({

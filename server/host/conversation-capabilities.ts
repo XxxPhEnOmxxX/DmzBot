@@ -1,6 +1,7 @@
 // A conversation keeps the capabilities it started with: turning one off or on for the bot reaches its new conversations,
 // and an open one only when the start of its next request is written again anyway (its engine session starts over, or an
-// hour went by with no request). What a person denies (toolScope, mcpServers) is not kept here and holds at once.
+// hour went by with no request). What a person denies (toolScope, mcpServers) is not kept here and holds at once, and so
+// does Memory's switch, both ways.
 //
 // The file holds ids and times, and only the day's conversations. Losing it makes each take its bot's current list.
 import { randomUUID } from "node:crypto";
@@ -120,10 +121,11 @@ export function createConversationCapabilities({ file, now = Date.now, originOf 
   }
 
   return {
-    /** A copy of `bot` with the switches this conversation goes by. It keeps nothing: `sent` does. */
+    /** A copy of `bot` with the switches this conversation goes by. It keeps nothing: `sent` does. Privacy: memory turned
+     * off leaves an open conversation too, and its box, which reads the same switch, never disagrees with its prompt. */
     forTurn<T extends SwitchedBot>(bot: T, threadId: string, { reset = false }: { reset?: boolean } = {}): T {
       const off = offFor(bot, threadId, reset), toolsOff = off.filter((id) => id !== "memory");
-      return { ...bot, toolsOff: toolsOff.length ? toolsOff : undefined, memoryEnabled: !off.includes("memory") };
+      return { ...bot, toolsOff: toolsOff.length ? toolsOff : undefined, memoryEnabled: bot.memoryEnabled !== false };
     },
     /** What the request running there was made without, however long it runs. */
     offInTurn: (bot: SwitchedBot, threadId: string): CapabilityId[] => threads.get(threadId)?.get(bot.id)?.off ?? capabilitiesOff(bot),
