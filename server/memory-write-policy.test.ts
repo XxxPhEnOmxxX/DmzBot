@@ -139,9 +139,17 @@ describe("what a turn is told of a read-only folder", () => {
 
   it("is one sentence of at most 200 bytes, only where it is true and of use", () => {
     const text = memoryFolderNotice(told);
-    expect(text).toMatch(/^ The files in this room's memory are read-only in this turn, topic notes included\./);
+    expect(text).toMatch(/^ The files in this conversation's memory are read-only in this turn, topic notes included\./);
     expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(200);
     for (const other of [{ writable: true }, { boxOn: false }, { fileTools: false }, { enabled: false }, { noWrites: true }]) expect(memoryFolderNotice({ ...told, ...other }), JSON.stringify(other)).toBe("");
+  });
+
+  it("adds nothing to an ordinary private turn, whoever's it is", () => {
+    const one = policy();
+    for (const actor of [ANA, ADMIN]) {
+      one.begin(turn("mine", actor));
+      expect(memoryFolderNotice({ ...told, writable: one.folder("bot-a", "mine") })).toBe("");
+    }
   });
 
   it("leaves the fixed part of the prompt as it is", () => {

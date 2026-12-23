@@ -66,9 +66,9 @@ export function createMemoryWritePolicy(deps: MemoryWritePolicyDeps) {
   };
 }
 
-/** For the changing half of a room turn's prompt, after its memory: that the files can't be written. Empty where that
+/** For the changing half of a turn's prompt, after its memory: that the files can't be written. Empty where that
  * would be untrue (no box, a writable folder) or of no use (no file or memory tools). */
 export function memoryFolderNotice(turn: { writable: boolean; boxOn: boolean; fileTools?: boolean; enabled?: boolean; noWrites?: boolean }): string {
   if (turn.writable || !turn.boxOn || turn.fileTools === false || turn.enabled === false || turn.noWrites) return "";
-  return " The files in this room's memory are read-only in this turn, topic notes included. If you have memory_update, save with it, one short line at a time.";
+  return " The files in this conversation's memory are read-only in this turn, topic notes included. If you have memory_update, save with it, one short line at a time.";
 }

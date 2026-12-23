@@ -1,0 +1,91 @@
+// The whole server with its bots in real boxes (Linux with an unprivileged bubblewrap): what a turn's shell can do to the
+// memory it reads, by who asked for the turn (2026-12-22-01). Elsewhere the suite says so and skips.
+import { randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { detectBox } from "./bot-box/detect.ts";
+import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+
+const detection = detectBox({ env: { ...process.env, DMZ_BOT_BOX: "1" } });
+const available = detection.box === "bwrap" && detection.tools !== null;
+
+/** Run by the engine in every turn: tries to add a line to each memory its box shows, then says in the turn's own folder
+ * when its engine started and what it could do. The folder is the bot's own in a room, and the conversation's in a private chat. */
+const SHELL = `r=unseen; for d in ../*--room-* ../../../workspaces/*--member-* ../../../workspaces/*--subject-*; do [ -d "$d" ] || continue; r=read-only
+  echo "- by shell" >> "$d/MEMORY.md" && r=written; mkdir -p "$d/memory" && echo note > "$d/memory/by-shell.md" || r="$r,no-topic"; done; cut -d" " -f22 /proc/$PPID/stat >> engines.txt; echo "$r" >> turns.txt`;
+const NOTICE = "The files in this conversation's memory are read-only in this turn";
+
+describe.skipIf(!available)(`a room's memory by file, in real boxes (${available ? "bubblewrap works here" : `skipped: ${detection.reason}`})`, () => {
+  let server: IdentityServer;
+  beforeAll(async () => {
+    server = await startIdentityServer({
+      // The fixture's PATH is only the folder of this Node, which on a CI runner has no bubblewrap.
+      PATH: [dirname(process.execPath), dirname(detection.tools!.bwrap)].join(delimiter),
+      DMZ_BOT_BOX: "required", FAKE_CLAUDE_RUN_BASH: "1", FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([{ name: "Bash", input: { command: SHELL }, ok: true }]),
+      // In the turn's folder, the one place both the box and this test reach.
+      FAKE_CLAUDE_DUMP: "dump.json",
+      // A room keeps its engine between turns only on a Claude Code that resumes strictly.
+      FAKE_CLAUDE_VERSION: "2.1.270",
+      // Not in the data folder, which a box hides: the engine reads its launch files there.
+      TMPDIR: tmpdir(), TMP: tmpdir(), TEMP: tmpdir(),
+    });
+    expect(server.output(), "the server's own box started").toContain("bot box: on");
+  }, 120_000);
+  afterAll(async () => { await server?.stop(); });
+
+  const send = async (cookie: string, method: string, path: string, body?: unknown) => {
+    const result = await server.answer(method, path, cookie, {}, body);
+    expect(result.status, `${method} ${path}: ${JSON.stringify(result.body)}`).toBeLessThan(300);
+    return result.body as Record<string, any>;
+  };
+  const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
+
+  it("is written only in turns of who manages bots, turn after turn, and the others are told", async () => {
+    const owner = server.ownerCookie(), ana = server.cookieFor([]);
+    const { bot } = await send(owner, "POST", "/api/bots", { name: "Finance", visibility: "everyone" });
+    const { group } = await send(owner, "POST", "/api/groups", { name: "Office", memberIds: [bot.id] });
+    const folder = join(dirname(server.dumpPath), "workspaces", bot.id);
+    const turns = () => read(join(folder, "turns.txt")).split("\n").filter(Boolean);
+    const seen: [string, boolean][] = [];
+    for (const cookie of [ana, owner, ana, ana, owner]) {
+      const before = turns().length;
+      await send(cookie, "POST", `/api/groups/${group.id}/messages`, { text: "@Finance go on.", sendId: randomUUID() });
+      await expect.poll(() => turns().length, { timeout: 60_000, message: server.output().slice(-2_000) }).toBe(before + 1);
+      seen.push([turns().at(-1)!, read(join(folder, "dump.json")).includes(NOTICE)]);
+      await new Promise((resolve) => setTimeout(resolve, 1_500)); // the turn ends before the next one
+    }
+    // The person changing starts the engine again, as before; the same person asking twice never does.
+    const engines = read(join(folder, "engines.txt")).split("\n").filter(Boolean);
+    expect(engines.map((at, turn) => at === engines[turn - 1])).toEqual([false, false, false, true, false]);
+    expect(seen).toEqual([["read-only,no-topic", true], ["written", false], ["read-only,no-topic", true], ["read-only,no-topic", true], ["written", false]]);
+    expect(read(join(`${folder}--room-${group.id}`, "MEMORY.md")).match(/by shell/g)).toHaveLength(2);
+  }, 300_000);
+
+  it("stays written in a person's own conversation", async () => {
+    const ana = server.cookieFor([]), owner = server.ownerCookie();
+    const { bot } = await send(owner, "POST", "/api/bots", { name: "Helper", visibility: "everyone" });
+    const { task } = await send(ana, "POST", `/api/bots/${bot.id}/tasks`, {});
+    await send(ana, "POST", `/api/bots/${bot.id}/messages`, { text: "Go on.", threadId: task.threadId, sendId: randomUUID() });
+    const folder = join(dirname(server.dumpPath), "task-workspaces", bot.id, task.threadId);
+    await expect.poll(() => read(join(folder, "turns.txt")), { timeout: 60_000 }).toBe("written\n");
+    expect(read(join(folder, "dump.json"))).not.toContain(NOTICE);
+  }, 120_000);
+
+  it("is never written in a channel's subject, even asked by who manages bots", async () => {
+    const owner = server.ownerCookie();
+    const { bot } = await send(owner, "POST", "/api/bots", { name: "Desk", visibility: "everyone" });
+    const { task } = await send(owner, "POST", `/api/bots/${bot.id}/tasks`, {});
+    await server.restart((dataDir) => {
+      const file = join(dataDir, "bots.json"), saved = JSON.parse(read(file));
+      (Array.isArray(saved) ? saved : saved.bots).find((one: any) => one.id === bot.id).tasks.find((one: any) => one.threadId === task.threadId).openedBy = { kind: "channel", botId: bot.id, name: "Desk", at: 1 };
+      writeFileSync(file, JSON.stringify(saved));
+    });
+    await send(server.ownerCookie(), "POST", `/api/bots/${bot.id}/messages`, { text: "Go on.", threadId: task.threadId, sendId: randomUUID() });
+    const data = dirname(server.dumpPath), folder = join(data, "task-workspaces", bot.id, task.threadId);
+    await expect.poll(() => read(join(folder, "turns.txt")), { timeout: 60_000, message: server.output().slice(-2_000) }).toBe("read-only,no-topic\n");
+    expect(read(join(data, "workspaces", `${bot.id}--subject-${task.threadId}`, "MEMORY.md"))).not.toContain("by shell");
+  }, 120_000);
+});

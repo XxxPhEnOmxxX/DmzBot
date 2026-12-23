@@ -36,16 +36,12 @@ export interface ChannelRequests {
   answer(request: string, person: string, approved: boolean): RequestOutcome;
 }
 
-/** Whether a channel that has its address and was never on is edited without a card ("free"), since it wakes nobody and
- * turning it on shows everything, or as any connected one ("ask"). */
-export type CollectingPolicy = "ask" | "free";
-export const COLLECTING_POLICY: CollectingPolicy = "ask";
-
-/** What a person confirms before `change` happens; nothing when it applies at once. */
-export function needsCard(channel: Channel, change: RequestedChange, policy: CollectingPolicy = COLLECTING_POLICY): ApprovalLine[] {
+/** What a person confirms before `change` happens; nothing when it applies at once. A channel that was never on nor
+ * watching is edited freely, its address already out or not (Q576): it wakes nobody, and turning it on shows everything. */
+export function needsCard(channel: Channel, change: RequestedChange): ApprovalLine[] {
   const now = { flow: channel.flow, slots: channel.slots, log: channel.log, connected: channel.connected };
   if ("delete" in change) return approvalCases(now, change);
-  if ("change" in change) return policy === "free" && channel.state === "draft" ? [] : approvalCases(now, { to: { ...change.change, connected: channel.connected } });
+  if ("change" in change) return channel.state === "draft" ? [] : approvalCases(now, { to: { ...change.change, connected: channel.connected } });
   if (change.turnOn === "collect") return channel.connected ? [] : [{ case: "connect" }];
   if (channel.state === "on" || (channel.state === "paused" && (channel.wasOn || change.turnOn === "watch"))) return [];
   return approvalCases({ ...now, connected: false }, { to: { ...now, connected: true } });
