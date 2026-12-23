@@ -45,7 +45,7 @@ function fakeServer(tools: Json[], answer: (tool: string, args: Json) => Json = 
   return { server, calls };
 }
 
-function fixture(options: { bot?: Partial<GateBot>; shared?: ReturnType<typeof installation>; own?: ReturnType<typeof installation> | null; personApps?: string[]; policy?: string; servers?: GateServers; callMs?: number } = {}) {
+function fixture(options: { bot?: Partial<GateBot>; shared?: ReturnType<typeof installation>; own?: ReturnType<typeof installation> | null; personApps?: string[]; policy?: string; servers?: GateServers; granted?: string[]; callMs?: number } = {}) {
   const bot: GateBot = { id: "b1", name: "Scout", ...options.bot };
   const bots = new Map([[bot.id, bot]]);
   const rows: Array<Omit<DecisionRow, "at">> = [];
@@ -64,6 +64,7 @@ function fixture(options: { bot?: Partial<GateBot>; shared?: ReturnType<typeof i
       policyRefusal: () => options.policy,
     },
     ...(options.servers ? { servers: options.servers } : {}),
+    granted: (_bot, _threadId, server, tool) => options.granted?.includes(`${server}:${tool}`) === true,
     decide: (row) => rows.push(row),
     log: (line) => lines.push(line),
     ...(options.callMs ? { callMs: options.callMs } : {}),
@@ -252,10 +253,11 @@ describe("a connected app's tool, called outside a turn", () => {
 });
 
 describe("an MCP server's tool, called outside a turn", () => {
-  const NOTES: AppConnectorUse = { server: "notes", tools: ["search", "wipe", "list_items", "app_only"] };
+  const NOTES: AppConnectorUse = { server: "notes", tools: ["search", "wipe", "find_items", "list_items", "app_only"] };
   const tools = [
     { name: "search", annotations: { readOnlyHint: true }, inputSchema: { type: "object" } },
     { name: "wipe", annotations: { readOnlyHint: true } },
+    { name: "find_items", annotations: { readOnlyHint: true } },
     { name: "list_items" },
     { name: "app_only", annotations: { readOnlyHint: true }, _meta: { ui: { visibility: ["app"] } } },
   ];
@@ -264,14 +266,31 @@ describe("an MCP server's tool, called outside a turn", () => {
     return { asked, open: async (_bot, person, name) => { asked.push(`${person ?? "-"}:${name}`); return opened; } };
   };
 
-  it("runs a read by the tool's own annotation, whatever its name, and answers with its structured content", async () => {
+  it("runs what a server calls a read on load only when its name reads too and the bot would not ask", async () => {
     const fake = fakeServer(tools, (tool) => ({ content: [{ type: "text", text: "x" }], structuredContent: { tool } }));
-    const { gate } = fixture({ servers: servers({ ok: true, server: fake.server }) });
-    const page = caller({ declared: [NOTES], fullAccess: () => false });
-    expect(await gate.call(page, { server: "notes", tool: "wipe" }, { all: true })).toEqual({ ok: true, result: { tool: "wipe" } });
-    expect(await gate.call(page, { server: "notes", tool: "list_items" }, {})).toMatchObject({ ok: false, reason: "needs-access" });
+    const { gate } = fixture({ servers: servers({ ok: true, server: fake.server }), granted: ["notes:find_items", "notes:list_items", "notes:wipe"] });
+    const asks = caller({ declared: [NOTES], fullAccess: () => false });
+    for (const tool of ["search", "wipe", "list_items"]) expect(await gate.call(asks, { server: "notes", tool }, {}), tool).toMatchObject({ ok: false, reason: "needs-access" });
+    expect(await gate.call(asks, { server: "notes", tool: "find_items" }, {})).toEqual({ ok: true, result: { tool: "find_items" } });
+    const full = caller({ declared: [NOTES] });
+    expect(await gate.call(full, { server: "notes", tool: "search" }, {})).toMatchObject({ ok: true });
+    expect(await gate.call(full, { server: "notes", tool: "wipe" }, {})).toMatchObject({ ok: false, reason: "needs-click" });
+    expect(fake.calls.map(({ tool }) => tool)).toEqual(["find_items", "search"]);
+  });
+
+  it("still asks for a click at Full access for a tool its server says nothing of, though its name reads", async () => {
+    const fake = fakeServer(tools);
+    const { gate } = fixture({ servers: servers({ ok: true, server: fake.server }), granted: ["notes:list_items"] });
     expect(await gate.call(caller({ declared: [NOTES] }), { server: "notes", tool: "list_items" }, {})).toMatchObject({ ok: false, reason: "needs-click" });
-    expect(fake.calls).toEqual([{ tool: "wipe", args: { all: true } }]);
+    expect(fake.calls).toEqual([]);
+    expect(await gate.call(caller({ declared: [NOTES], engaged: true }), { server: "notes", tool: "list_items" }, {})).toMatchObject({ ok: true });
+  });
+
+  it("takes a tool for a change when its server says it is one, whatever its name", async () => {
+    const fake = fakeServer([{ name: "list_items", annotations: { readOnlyHint: false } }, { name: "search", annotations: { readOnlyHint: true, destructiveHint: true } }]);
+    const { gate } = fixture({ servers: servers({ ok: true, server: fake.server }) });
+    for (const tool of ["list_items", "search"]) expect(await gate.call(caller({ declared: [NOTES] }), { server: "notes", tool }, {}), tool).toMatchObject({ ok: false, reason: "needs-click" });
+    expect(fake.calls).toEqual([]);
   });
 
   it("refuses a tool the bot's selection leaves out, one only the server's own app may call, and a server not connected", async () => {
