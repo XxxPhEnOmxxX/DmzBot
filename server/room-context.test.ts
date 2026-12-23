@@ -67,6 +67,16 @@ describe("room context", () => {
     expect(rooms.forThread("room")?.editor3).toEqual({ tokens: 190_000, window: 200_000 });
   });
 
+  it("says a reset is due before the turn takes it, as often as it is asked", () => {
+    const rooms = new RoomContextTracker({ idleMs: IDLE_MS });
+    expect(rooms.resetDue("room", "scout", undefined)).toBe(false);
+    rooms.record("room", "scout", { tokens: 184_000, window: 200_000 }, undefined);
+    expect([rooms.resetDue("room", "scout", undefined), rooms.resetDue("room", "scout", undefined)]).toEqual([true, true]);
+    expect(rooms.resetDue("room", "scout", { autoCompact: false })).toBe(false);
+    expect(rooms.takeReset("room", "scout", undefined)).toEqual({ reason: "threshold", percent: 92 });
+    expect(rooms.resetDue("room", "scout", undefined)).toBe(false);
+  });
+
   it("forgets a reading once its process has idled out, unless a keep-warm hold keeps it", () => {
     vi.useFakeTimers({ now: 1_000_000 });
     let heldUntil: number | undefined;
