@@ -107,7 +107,7 @@ describe("a bot's owner", () => {
     const me = (await server.answer("GET", `/api/bots`, ana)).body.bots as { id: string; createdBy?: string }[];
     const mine = me.find((one) => one.id === bot.id)?.createdBy;
     const other = people.find((person) => person.key !== mine)!.key;
-    expect((await server.answer("PUT", `/api/bots/${bot.id}/reports-to`, ana, {}, { person: other })).status).toBe(200);
+    expect((await server.answer("PUT", `/api/bots/${bot.id}/reports-to`, admin, {}, { person: other })).status).toBe(200);
     expect((await ask(ana, ["GET", "/soul"])).status).toBe(403);
   });
 });

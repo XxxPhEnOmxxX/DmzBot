@@ -1,4 +1,4 @@
-import { redactParams, redactSecrets, redactSecretsInText } from "./redact.ts";
+import { redactParams, redactSecrets, redactSecretsInText, redactTechnicalText } from "./redact.ts";
 import { scrubbedSkillBatch, scrubbedSkillRequest } from "./skill-request-card.ts";
 import type { ProfileRequestChanges } from "../shared/profile-request.ts";
 import type { OptionCardData, WireMessage } from "../shared/wire.ts";
@@ -21,8 +21,10 @@ export function redactBotAuthored<T extends Omit<WireMessage, "id" | "at"> & { a
   if (out.textParams) out.textParams = cleanParams(out.textParams);
   if (out.compaction) out.compaction = { ...out.compaction, summary: clean(out.compaction.summary) };
   if (out.tool?.name) {
-    out.tool = { ...out.tool, name: clean(out.tool.name), ...(out.tool.nameParams ? { nameParams: cleanParams(out.tool.nameParams) } : {}) };
-    if (out.tool.summary) out.tool.summary = clean(out.tool.summary);
+    // The row's title and line show what ran, with no signature of an address; its input and result keep it for the next step.
+    const line = (text: string) => redactTechnicalText(text, botId);
+    out.tool = { ...out.tool, name: line(out.tool.name), ...(out.tool.nameParams ? { nameParams: cleanParams(out.tool.nameParams) } : {}) };
+    if (out.tool.summary) out.tool.summary = line(out.tool.summary);
     if (out.tool.summaryParams) out.tool.summaryParams = cleanParams(out.tool.summaryParams);
   }
   if (out.routineRun) {

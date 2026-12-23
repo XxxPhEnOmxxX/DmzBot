@@ -7960,7 +7960,7 @@
   "serverError.bot.missing": "este bot não existe",
   "serverError.owner.personal": "{bot} é o DmzBot pessoal de {name}: ele sempre responde a essa pessoa.",
   "serverError.owner.change": "Só os administradores de {team} ou a pessoa a quem {bot} responde podem mudar a quem ele responde.",
-  "serverError.owner.notAllowed": "Só o dono do bot ou quem gerencia bots pode trocar o dono. Peça a um deles.",
+  "serverError.owner.notAllowed": "Só quem gerencia bots pode trocar o dono de um bot. Peça a uma dessas pessoas.",
   "serverError.owner.inactive": "O novo dono precisa ser uma pessoa ativa. Escolha outra pessoa.",
   "serverError.helper.ownerOnly": "Só o proprietário pode responder a isso.",
   "serverError.helper.missing": "Esta sugestão não existe.",
