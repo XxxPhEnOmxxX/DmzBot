@@ -1042,7 +1042,7 @@ export class RoutineManager {
           ? run.groupId
             ? this.options.createGoalTask?.(run.groupId, title) ?? null
             : this.options.createTask(run.botId, title, run)
-          : this.options.createTask(run.botId, title, run);
+          : run.batchRef === undefined ? this.options.createTask(run.botId, title, run) : null; // a channel's events never go to a chat of the bot
         if (!task) {
           this.failRun(run, run.target === "room-goal"
             ? "Could not create a room task for this goal"

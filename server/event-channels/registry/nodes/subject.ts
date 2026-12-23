@@ -28,7 +28,8 @@ export const subject: NodeEntry = {
   approval: {
     key: "guard", order: (before, _after, use) => (before !== undefined && use.guards ? [{ case: "loosen" }] : []), keep: "free", conversation: "free",
     idleHours: (before = DEFAULT_IDLE_HOURS, after = DEFAULT_IDLE_HOURS, use) => (use.silences && hours(after) < hours(before) ? [{ case: "loosen" }] : []),
-    perDay: (before = DEFAULT_PER_SUBJECT, after = DEFAULT_PER_SUBJECT) => ((after as number) > (before as number) ? [{ case: "loosen" }] : []),
+    // What decides is the limit at the bot woken, which another step may set too (subject-limit.ts).
+    perDay: "free",
   },
   guide: { line: "What an event is about, so the next one about it goes to the same conversation.", detail: "`key` names the fields that tell subjects apart. `keep` lists fields remembered for the changed operator. `order` is a date or number that tells a late event. `conversation` is per-subject unless it says per-event. A subject closes after `idleHours` without events (168 when left out, or \"never\") and gets at most `perDay` notices in 24 hours (50 when left out). A flow without this node opens a conversation for each event." },
   examples: { valid: { key: ["order"], idleHours: "never" }, invalid: { key: [] } },

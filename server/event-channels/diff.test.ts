@@ -91,6 +91,39 @@ describe("a change to a connected channel", () => {
     expect(change(flow, edit)).toEqual([]);
   });
 
+  describe("the limit of each subject is the one that holds at the bot woken, whichever step says it", () => {
+    /** The step that follows the subject under another name, as if one were taken out and another put in. */
+    const swapped = (flow: FlowDocument, perDay?: number): FlowDocument => ({
+      ...flow,
+      nodes: flow.nodes.map((node) => { if (node.id !== "order") return node; const { perDay: _old, ...rest } = node; return { ...rest, id: "order-2", ...(perDay ? { perDay } : {}) } as FlowNode; }),
+      links: flow.links.map(([from, to]) => [from === "order" ? "order-2" : from, to === "order" ? "order-2" : to]),
+    });
+    const limited = (perDay: number) => { const flow = load("work-orders"); flow.nodes.find(({ id }) => id === "order")!.perDay = perDay; return flow; };
+    const limits = (before: FlowDocument, after: FlowDocument) => {
+      expect(validateFlow(after)).toMatchObject({ ok: true });
+      return approvalCases(revision(before), { to: revision(after) }).filter(({ option }) => option === "perDay");
+    };
+
+    it("asks when another step takes its place without the lower limit, or with a higher one", () => {
+      const line = [{ case: "loosen", node: "order-2", option: "perDay" }];
+      expect(limits(limited(5), swapped(limited(5)))).toEqual(line);
+      expect(limits(limited(5), swapped(limited(5), 6))).toEqual(line);
+    });
+
+    it("does not when the limit stays or gets lower", () => {
+      expect(limits(limited(5), swapped(limited(5), 5))).toEqual([]);
+      expect(limits(limited(80), swapped(limited(80)))).toEqual([]);
+    });
+
+    it("asks when a way to the bot no longer follows a subject", () => {
+      const bare: FlowDocument = { ...load("contact-form") }, wake = bare.nodes.find(({ type }) => type === "wake")!, into = bare.links.find(([, to]) => to === wake.id)!;
+      const followed: FlowDocument = { ...bare, nodes: [...bare.nodes, { id: "about", type: "subject", key: ["topic"], perDay: 5 } as FlowNode], links: [...bare.links.filter((link) => link !== into), [into[0], "about"], ["about", wake.id]] };
+      expect(validateFlow(followed)).toMatchObject({ ok: true });
+      expect(approvalCases(revision(followed), { to: revision(bare) })).toContainEqual({ case: "loosen", node: wake.id });
+      expect(approvalCases(revision(bare), { to: revision(followed) })).toEqual([]);
+    });
+  });
+
   it("gives one line to one change", () => {
     const alone = asks.filter(([what]) => !/new wake|another wake|becomes text|no longer taken|taken out/.test(what));
     expect(alone.filter(([, flow, edit]) => change(flow, edit).length !== 1).map(([what]) => what)).toEqual([]);

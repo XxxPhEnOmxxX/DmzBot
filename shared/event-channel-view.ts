@@ -41,9 +41,7 @@ export type ReadinessCode =
   | "polls" | "no-secret" | "author-inactive" | "author-lacks-permission"
   /** A slot with several bots or a team waits for groups (F5b). */
   | "slot-empty" | "slot-group" | "bot-off" | "bot-personal" | "author-lacks-access"
-  | "need-missing" | "need-asks" | "author-lacks-trust"
-  /** This server does not wake bots from a channel yet. */
-  | "waking-off";
+  | "need-missing" | "need-asks" | "author-lacks-trust";
 export interface ChannelLack { code: ReadinessCode; slot?: string; bot?: string; need?: string }
 
 export interface ChannelTrailLine { id: number; at: number; effect: ChannelEffect; why: string | null; count: number }

@@ -6,6 +6,7 @@ import { type ChannelRevision, DEFAULT_PER_DAY } from "./diff.ts";
 import { graphOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { DEFAULT_PER_SUBJECT } from "./registry/nodes/subject.ts";
+import { loosenedLimits } from "./subject-limit.ts";
 import { DEFAULT_PER_MINUTE } from "./registry/nodes/wake.ts";
 import { findEntry } from "./registry/schema.ts";
 import type { ChannelRequest } from "./request-rows.ts";
@@ -53,7 +54,8 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
     if (!node && name && which === "destination") return text("case.destination.slot", { slot: name, before: names.who(before.slots[name]), after: names.who(after.slots[name]) });
     const now = node === undefined ? undefined : is.get(node) ?? was.get(node), old = node === undefined ? undefined : was.get(node);
     if (!now || !option) return text(`case.${which}`, { node: node ?? "", name: name ?? "" });
-    const one = old && optionAt(old.node, option), other = optionAt(now.node, option);
+    const limit = option === "perDay" ? loosenedLimits(before.flow, after.flow).find(({ after: { by } }) => by === node) : undefined;
+    const one = limit ? limit.before.perDay : old && optionAt(old.node, option), other = limit ? limit.after.perDay : optionAt(now.node, option);
     return text("case.changed", { node: now.node.id, name: name ?? "", before: isShort(one) ? one : "", after: isShort(other) ? other : "" }, { option: optionLabelKey("nodes", now.node.type, option) });
   });
 }

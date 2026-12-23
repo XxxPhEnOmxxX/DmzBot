@@ -138,11 +138,11 @@ it("an older answer that comes late does not replace a newer one", async () => {
 
 it("the switch opens the panel when the server has a question before turning it on", async () => {
   fixture.channels = [channel({ state: "paused", wasOn: true })];
-  fixture.change = () => Object.assign(new Error("conflict"), { status: 409, body: { lacks: [{ code: "waking-off" }] } });
+  fixture.change = () => Object.assign(new Error("conflict"), { status: 409, body: { lacks: [{ code: "no-secret" }] } });
   await show();
   await click("Turn “Orders” on or off");
   expect(panels()).toEqual(["ch_1"]);
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain("can't wake bots from a channel yet");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Create the channel's address.");
   await click("Close");
   await click("Orders");
   expect(container.querySelector('[role="alert"]'), "opening it by hand asks for nothing").toBeNull();
