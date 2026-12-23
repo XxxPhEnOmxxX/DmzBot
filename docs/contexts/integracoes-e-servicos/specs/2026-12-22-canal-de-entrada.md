@@ -228,7 +228,7 @@ Cada tipo é uma entrada num registro, em `server/event-channels/registry/`. O m
 | nós | os sete |
 | operadores | os dez |
 | modos de fonte | `webhook`, `poll` |
-| listas pequenas | autenticação, verificação do endereço, formato do corpo, leitura, tipo do valor, distribuição e chamada da sondagem |
+| listas pequenas | autenticação, verificação do endereço, formato do corpo, leitura, tipo do valor, distribuição, chamada da sondagem e páginas da sondagem |
 
 Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena tem um arquivo só. Toda entrada declara:
 
@@ -466,9 +466,19 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
 - **Cursor:** só avança depois que os eventos da rodada foram gravados.
 - **Gravação em partes:** uma rodada longa é gravada em partes curtas, e o servidor atende os outros entre elas. Cada parte é uma transação, com os eventos e a comparação dos seus itens. O cursor muda só na última, porque a lista pode vir em qualquer ordem. Se o servidor cai no meio, a mesma consulta é refeita: o que já foi gravado não se repete, e o que faltava gera evento.
 - **Lista igual à anterior:** só a hora da rodada é gravada. Uma vez por dia os itens são conferidos um a um, para renovar os 90 dias.
-- **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Depois de 20 seguidas, perto de três dias, o canal é pausado, com o motivo no canal e no registro. Religar ou editar zera a conta. No servidor, até 4 canais consultam ao mesmo tempo.
-- **Resposta que não serve:** mais de 500 itens, mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. O registro guarda só um código, nunca um pedaço da resposta.
-- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo.
+- **Páginas:** `pages`, na chamada `http`, diz onde está a próxima: no cabeçalho `Link` (`link`), num endereço da resposta (`url`), num código da resposta que volta em `@page` (`token`) ou num número que cresce até vir uma página vazia (`number`). Sem ela, só a primeira resposta é lida.
+  - São até 10 páginas, e a próxima só é seguida na mesma origem da chamada.
+  - Página repetida, em outra origem ou além do limite é falha visível.
+  - O mesmo item em duas páginas conta uma vez, como lido por último.
+  - A rodada só é gravada depois da última página.
+- **Cursor de tempo:** `cursorAs` diz se o cursor é `date`, `epoch-seconds` ou `epoch-ms`; sem ela, é um valor qualquer. Quando é tempo, a leitura de base começa da hora atual, em vez de pedir tudo, e cada consulta volta 5 minutos, para alcançar o que o sistema grava com atraso. Um item anterior à base gera evento na primeira vez que aparece, mesmo que os campos comparados não tenham mudado.
+- **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Depois de 20 seguidas, perto de três dias, o canal é pausado, com o motivo no canal e no registro. Religar ou editar zera a conta.
+- **Sistema ocupado** (429, 503 ou 403 com `Retry-After`): espera o que ele pede, até 24 horas, e nunca menos que o intervalo do canal e o recuo acima.
+- **Credencial recusada** (401 ou 403): depois de 3 recusas seguidas, em 45 minutos, o canal é pausado, porque insistir pode bloquear a conta no outro sistema (Q584, à espera do usuário).
+- **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583, à espera do usuário). O núcleo só dá o sinal; a entrega é da segunda parte da F10b.
+- **No servidor,** até 4 canais consultam ao mesmo tempo.
+- **Resposta que não serve:** mais de 500 itens (Q585, à espera do usuário), mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. Os três limites somam todas as páginas da rodada. O registro guarda só um código, nunca um pedaço da resposta nem um cabeçalho.
+- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo. Chave no endereço ou nos argumentos é recusada ao salvar, com a alternativa na mensagem (Q586, à espera do usuário).
 - **Ligar:** não pede segredo de entrada, porque o canal não tem endereço.
 - **Sem mudança, zero turnos.**
 

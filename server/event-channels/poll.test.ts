@@ -474,7 +474,7 @@ describe("where it may ask, and what it sends", () => {
     expect(one.calls).toEqual([]);
     expect(one.trail()).toMatchObject([{ effect: "poll-failed", why: "secret-in-clear" }]);
     // The product's own runner allows no exception, not even this computer.
-    await expect(createPollRunner().run({ kind: "http", url: one.url, secret: "orders-key" }, { cursor: null, secret: () => SECRET })).rejects.toMatchObject({ why: "secret-in-clear" });
+    await expect(createPollRunner().run({ kind: "http", url: one.url, secret: "orders-key" }, { items: "data", cursor: null, secret: () => SECRET })).rejects.toMatchObject({ why: "secret-in-clear" });
   });
 
   it("refuses a secret no header can carry, and an address that holds one", async () => {
@@ -484,7 +484,7 @@ describe("where it may ask, and what it sends", () => {
     for (const url of ["https://someone:word@api.example.com/", "https://api.example.com/orders?api_key=abc"]) {
       const flow = structuredClone(one.flow);
       ((flow.nodes[0]!.poll as Record<string, any>).call as Record<string, unknown>).url = url;
-      expect(validateFlow(flow), url).toMatchObject({ ok: false, problems: [{ code: "secret" }] });
+      expect(validateFlow(flow), url).toMatchObject({ ok: false, problems: [{ code: "secret", message: expect.stringContaining("connected app") as string }] });
     }
   });
 
