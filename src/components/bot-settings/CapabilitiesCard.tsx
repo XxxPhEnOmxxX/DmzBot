@@ -38,9 +38,11 @@ export function toolsOffAfter(saved: readonly ToolGroup[] | undefined, group: To
   return off.includes(group) ? off.filter((one) => one !== group) : [...off, group];
 }
 
-/** How many of the switches `bot` has off, with what its profile turns off and it does not keep. */
-export function capabilitiesOffCount(bot: Pick<Bot, "toolsOff" | "toolsOn" | "memoryEnabled" | "xResearch">, profileOff: readonly CapabilityId[] = []): number {
-  const off = new Set<string>([...(bot.toolsOff ?? []).filter(isToolGroup), ...profileOff.filter((id) => !bot.toolsOn?.includes(id))]);
+/** How many of the switches `bot` has off, with what its profile turns off and it does not keep. Claude's own tools have a
+ * switch on Claude alone, so on another AI they count for nothing. */
+export function capabilitiesOffCount(bot: Pick<Bot, "toolsOff" | "toolsOn" | "memoryEnabled" | "xResearch">, profileOff: readonly CapabilityId[] = [], driverKind?: string): number {
+  const off = new Set<string>([...(bot.toolsOff ?? []).filter(isToolGroup), ...profileOff.filter((id) => !bot.toolsOn?.includes(id))]
+    .filter((id) => driverKind === "claudeAgent" || !CAPABILITIES[id].natives));
   if (bot.memoryEnabled === false) off.add("memory");
   if (bot.xResearch === false) off.add("research");
   return off.size;

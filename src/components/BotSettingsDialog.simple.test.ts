@@ -881,6 +881,15 @@ describe("the Bot settings page", () => {
     }
   });
 
+  it("counts Claude's own tools as off for a bot on Claude only, since no other AI has their switches", () => {
+    const off = (driverKind: string) => {
+      fixture.derived.engine = engine({ driverKind });
+      return find(settingsPage(makeBot({ toolsOff: ["pages", "files", "web", "subagents"] })), "data-panel-row", "capabilities").props.value;
+    };
+    expect(off("claudeAgent")).toBe("4 off");
+    expect(off("codex")).toBe("1 off");
+  });
+
   it("values each row with what its pop-up holds", () => {
     fixture.storeState = { ...fixture.storeState, instances: [engine()] };
     setCallMode("live");

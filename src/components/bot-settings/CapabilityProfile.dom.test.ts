@@ -106,6 +106,8 @@ describe("the switches of a bot with a profile", () => {
   it("counts them", () => {
     expect(capabilitiesOffCount({ toolsOff: ["voice"], toolsOn: ["pages"] }, ["pages", "voice", "images"])).toBe(2);
     expect(capabilitiesOffCount({ toolsOff: ["voice"] })).toBe(1);
+    expect(capabilitiesOffCount({ toolsOff: ["web"] }, ["pages", "files"], "claudeAgent"), "Claude's own tools").toBe(3);
+    expect(capabilitiesOffCount({ toolsOff: ["web"] }, ["pages", "files"], "codex"), "no other AI has them").toBe(1);
   });
 });
 
