@@ -1,0 +1,153 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ChannelDetail, ChannelView } from "../../shared/event-channel-view";
+
+const server = vi.hoisted(() => ({ api: vi.fn<(path: string, init?: { method?: string; body?: string }) => Promise<unknown>>() }));
+vi.mock("@/state/store", () => ({ api: server.api }));
+const { addToDraft, useFlowDraft } = await import("./flow-draft");
+const { clearDrafts, DRAFT_LIMIT, readDraft, saveDraft } = await import("@/lib/flow-draft-store");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const detail = (revision: number, more: ChannelDetail["flow"]["nodes"] = []): ChannelDetail => ({
+  channel: { id: "ch_1", revision } as ChannelView, slots: {}, log: true,
+  flow: { format: 1, id: "orders", version: "1.0.0", name: "Orders", nodes: [{ id: "in", type: "source" }, { id: "gather", type: "wait", ms: 0 }, ...more], links: [["in", "gather"]] },
+});
+const refusal = (status: number, body: object) => Object.assign(new Error("refused"), { status, body });
+let root: Root, draft: ReturnType<typeof useFlowDraft>, channel: ChannelDetail | null;
+const Page = ({ person }: { person: string }) => { draft = useFlowDraft(person, channel && "ch_1", channel); return null; };
+const show = (person = "p_ada") => act(async () => root.render(createElement(Page, { person, key: person })));
+const reopen = async (person?: string) => { act(() => root.unmount()); root = createRoot(document.createElement("div")); await show(person); };
+const ms = () => draft.content.flow.nodes.find(({ id }) => id === "gather")?.ms;
+const sent = () => server.api.mock.calls.filter(([path, init]) => init?.method !== undefined && !path.endsWith("/check")).map(([path, init]) => [path, JSON.parse(init!.body!) as unknown]);
+
+beforeEach(async () => {
+  localStorage.clear();
+  channel = detail(3);
+  server.api.mockReset().mockImplementation(async (path) => (path.endsWith("/check") ? { problems: [], confirm: null } : path === "/api/event-channels/ch_1" ? { channel: { id: "ch_1", revision: 4 } } : {}));
+  root = createRoot(document.createElement("div"));
+  await show();
+});
+afterEach(() => act(() => root.unmount()));
+
+describe("a draft", () => {
+  it("shows a change at once and sends nothing that saves it", async () => {
+    await act(async () => draft.edit({ set: "gather", options: { ms: 4000 } }));
+    expect(ms()).toBe(4000);
+    expect(draft.changes).toBe(1);
+    expect(sent()).toEqual([]);
+  });
+  it("undoes a gesture whole, and typing in one option as one", async () => {
+    await act(async () => draft.edit({ add: { id: "call", type: "wake" } }, { link: ["gather", "call"] }));
+    await act(async () => draft.edit({ set: "gather", options: { ms: 1 } }));
+    await act(async () => draft.edit({ set: "gather", options: { ms: 12 } }));
+    expect(draft.changes).toBe(2);
+    await act(async () => draft.undo());
+    expect(ms()).toBe(0);
+    await act(async () => draft.undo());
+    expect(draft.content.flow.nodes).toHaveLength(2);
+  });
+  it("is still there after the page is closed, for that person alone", async () => {
+    await act(async () => draft.edit({ set: "gather", options: { ms: 4000 } }));
+    await reopen("p_bia");
+    expect(ms()).toBe(0);
+    await reopen("p_ada");
+    expect(ms()).toBe(4000);
+    await act(async () => draft.discard());
+    expect(ms()).toBe(0);
+    expect(localStorage).toHaveLength(0);
+  });
+});
+
+describe("saving", () => {
+  let outcome: unknown;
+  const save = (confirmed?: boolean) => act(async () => { outcome = await draft.save(confirmed); });
+  const change = () => act(async () => draft.edit({ set: "gather", options: { ms: 4000 } }));
+  it("sends the edits and the revision they were made on, and forgets the draft", async () => {
+    await change();
+    await save();
+    expect(sent()).toEqual([["/api/event-channels/ch_1", { revision: 3, edits: [{ set: "gather", options: { ms: 4000 } }] }]]);
+    expect(outcome).toMatchObject({ is: "saved", channel: { id: "ch_1", revision: 4 } });
+    expect(localStorage).toHaveLength(0);
+  });
+  it("creates a channel that is not there yet", async () => {
+    channel = null;
+    await reopen();
+    server.api.mockResolvedValue({ channel: { id: "ch_9", revision: 1 } });
+    await act(async () => draft.edit({ add: { id: "in", type: "source" } }));
+    await save();
+    expect(outcome).toMatchObject({ is: "saved", channel: { id: "ch_9" } });
+    expect(sent().at(-1)).toEqual(["/api/event-channels", { edits: [{ add: { id: "in", type: "source" } }] }]);
+  });
+  it("asks for a yes when the server does, and only then sends it", async () => {
+    await change();
+    const confirm = { title: { key: "a" }, says: [], asks: [] };
+    server.api.mockImplementation(async (path, init) => {
+      if (init?.method === "PUT" && !init.body!.includes("confirmed")) throw refusal(409, { confirm });
+      return path.endsWith("/check") ? { problems: [], confirm: null } : { channel: { id: "ch_1", revision: 4 } };
+    });
+    await save();
+    expect(outcome).toEqual({ is: "confirm", confirmation: confirm });
+    expect(draft.changes).toBe(1);
+    await save(true);
+    expect(sent().at(-1)![1]).toMatchObject({ confirmed: true });
+    expect(outcome).toMatchObject({ is: "saved" });
+  });
+  it("puts the changes on the newer channel, says which do not fit, and does not save by itself", async () => {
+    await act(async () => draft.edit({ set: "extra", options: { ms: 1 } }));
+    await change();
+    const newer = detail(5, [{ id: "note", type: "state" }]);
+    server.api.mockImplementation(async (path, init) => {
+      if (init?.method === "PUT") throw refusal(409, { revision: 5 });
+      return path.endsWith("/check") ? { problems: [], confirm: null } : newer;
+    });
+    await save();
+    expect(outcome).toEqual({ is: "moved" });
+    expect(draft.content.flow.nodes.map(({ id }) => id)).toEqual(["in", "gather", "note"]);
+    expect(ms()).toBe(4000);
+    expect(draft.refused).toMatchObject([{ why: "no-node", node: "extra" }]);
+    expect(sent()).toHaveLength(1);
+    server.api.mockImplementation(async (path) => (path.endsWith("/check") ? { problems: [], confirm: null } : { channel: { id: "ch_1", revision: 6 } }));
+    await save();
+    expect(sent().at(-1)![1]).toEqual({ revision: 5, edits: [{ set: "gather", options: { ms: 4000 } }] });
+  });
+  it("keeps the draft when the server refuses or cannot be reached", async () => {
+    await change();
+    server.api.mockRejectedValue(refusal(400, { problems: [{ code: "dead-end", node: "gather", message: "x" }] }));
+    await save();
+    expect(draft.problems).toMatchObject([{ code: "dead-end", node: "gather" }]);
+    server.api.mockRejectedValue(new Error("offline"));
+    await save();
+    expect(outcome).toEqual({ is: "failed", error: "offline" });
+    expect(ms()).toBe(4000);
+  });
+});
+
+it("reads nothing out of a stored draft that is not one", () => {
+  saveDraft("p_ada", "ch_1", addToDraft([], [{ remove: "in" }]));
+  const [key] = Object.keys(localStorage);
+  expect(readDraft("p_ada", "ch_1")).toEqual([[{ remove: "in" }]]);
+  for (const bad of ["{", "7", "[[{\"evil\":1}]]", "[[{\"add\":null}]]", "[[{\"set\":\"in\"}]]"]) {
+    localStorage.setItem(key!, bad);
+    expect(readDraft("p_ada", "ch_1"), bad).toEqual([]);
+  }
+});
+
+it("does not keep one over the limit, nor an old version of it, and says so", async () => {
+  await act(async () => draft.edit({ set: "gather", options: { ms: 1 } }));
+  expect(draft.kept).toBe(true);
+  await act(async () => draft.edit({ set: "gather", options: { note: "a".repeat(DRAFT_LIMIT) } }));
+  expect(draft.kept).toBe(false);
+  expect(draft.content.flow.nodes[1]!.note).toHaveLength(DRAFT_LIMIT);
+  expect(localStorage).toHaveLength(0);
+});
+
+it("clears every draft and nothing else", () => {
+  localStorage.setItem("other", "1");
+  saveDraft("p_ada", "ch_1", [[{ remove: "in" }]]);
+  saveDraft("p_bia", null, [[{ remove: "in" }]]);
+  clearDrafts();
+  expect(Object.keys(localStorage)).toEqual(["other"]);
+});
