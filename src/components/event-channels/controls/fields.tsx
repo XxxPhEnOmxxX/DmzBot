@@ -21,7 +21,7 @@ function ByType({ control: Control, value, onChange, ...props }: ControlProps & 
       <div key={type} className="flex flex-col gap-1">
         {(named.length > 1 || type !== ANY) && <span className="flex items-center justify-between gap-2 text-[12px] text-ink-secondary"><span dir="auto" className="min-w-0 break-words">{word(type)}</span>
           {named.length > 1 && <button type="button" aria-label={t("eventChannels.edit.takeOut", { name: word(type) })} onClick={() => onChange(Object.fromEntries(Object.entries(value).filter(([one]) => one !== type)))} className="ui-icon-button ui-button-ghost size-6"><X size={12} aria-hidden="true" /></button>}</span>}
-        <label><span className="sr-only">{`${props.label}: ${word(type)}`}</span><Control {...props} value={value[type]} onChange={(one) => put(type, one)} /></label>
+        <label><span className="sr-only">{named.length > 1 ? `${props.label}: ${word(type)}` : props.label}</span><Control {...props} value={value[type]} onChange={(one) => put(type, one)} /></label>
       </div>
     ))}
     {left.length > 0 && <Pick value="" label={t("eventChannels.edit.otherPlace")} options={left.map((type) => ({ value: type, label: word(type) }))} onChange={(type) => { if (type) put(type, ""); }} />}

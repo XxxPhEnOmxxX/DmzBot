@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Settings2, Undo2 } from "lucide-react";
+import { FlaskConical, Settings2, Undo2, X } from "lucide-react";
 
 import type { ChannelCatalog } from "../../../shared/event-channel";
 import { NEW_CHANNEL } from "../../../shared/event-channel-edits";
-import type { ChannelConfirmation, ChannelDetail, ChannelView } from "../../../shared/event-channel-view";
+import type { ChannelConfirmation, ChannelDetail, ChannelTestedEvent, ChannelView } from "../../../shared/event-channel-view";
 import { Segmented } from "@/components/SettingsPrimitives";
+import { ToolPage, ToolPageActions, ToolPageHeader } from "@/components/ToolPageShell";
 import { useViewerEmail } from "@/lib/default-bot";
+import { lackText } from "@/lib/event-channels";
 import { nodeById } from "@/lib/flow-links";
 import { t } from "@/lib/i18n";
 import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
@@ -14,8 +16,10 @@ import { api } from "@/state/store";
 import { ChannelConfirm } from "./ChannelConfirm";
 import { ChannelOptions } from "./ChannelOptions";
 import type { StepForm } from "./controls/control";
+import { DraftNotice } from "./DraftNotice";
 import { FlowCanvas } from "./FlowCanvas";
 import { FlowList } from "./FlowList";
+import { FlowTest } from "./FlowTest";
 import { NodePanel } from "./NodePanel";
 
 export interface FlowEditorProps {
@@ -46,12 +50,15 @@ export function FlowEditor(props: FlowEditorProps) {
   );
 }
 
-type Notice = { tone: "done" | "wrong"; text: string };
+/** Beside the flow where there is room, over it where there is not. */
+const SIDE = "absolute inset-y-0 end-0 z-30 flex shadow-2xl [&[hidden]]:hidden lg:static lg:shadow-none";
+type Notice = { tone: "done" | "wrong"; text: string; list?: string[] };
 
 function Editor({ person, channel, bots, catalog, saved, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
   const draft = useFlowDraft(person, channel, saved), { content, problems, changes, saving, refused } = draft, readOnly = saved !== null && !saved.channel.canChange, onEdit = readOnly ? undefined : draft.edit;
   const [step, setStep] = useState<string | null>(null), [options, setOptions] = useState(false), [asked, setAsked] = useState<ChannelConfirmation | null>(null), [notice, setNotice] = useState<Notice | null>(null);
   const wide = useMediaQuery(SIDEBAR_INLINE, true), [view, setView] = useState<"board" | "list">("board"), board = wide && view === "board";
+  const [testing, setTesting] = useState(false), [tested, setTested] = useState<ChannelTestedEvent | null>(null);
   const main = useRef<HTMLDivElement>(null), saveButton = useRef<HTMLButtonElement>(null), node = step === null ? undefined : nodeById(content.flow, step), untouched = channel === null && content.flow.name === NEW_CHANNEL.flow.name;
   const open = (next: string | null) => { setOptions(false); setStep(next); };
   const close = () => { const from = step; setStep(null); setOptions(false); if (from !== null) main.current?.querySelector<HTMLElement>(`[data-flow-open="${CSS.escape(from)}"]`)?.focus({ preventScroll: true }); };
@@ -64,7 +71,10 @@ function Editor({ person, channel, bots, catalog, saved, onClose, onSaved }: Flo
     setAsked(outcome.is === "confirm" ? outcome.confirmation : null);
     if (outcome.is === "saved") { setNotice({ tone: "done", text: t("eventChannels.edit.saved") }); onSaved(outcome.channel); }
     else if (outcome.is === "moved") setNotice({ tone: "wrong", text: t("eventChannels.edit.moved") });
-    else if (outcome.is === "failed") setNotice({ tone: "wrong", text: outcome.error });
+    else if (outcome.is === "lacks") {
+      const nameOf = (id: string) => bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
+      setNotice({ tone: "wrong", text: t("eventChannels.edit.lacks"), list: [...new Set(outcome.lacks.map((lack) => lackText(lack, nameOf)))] });
+    } else if (outcome.is === "failed") setNotice({ tone: "wrong", text: outcome.error });
     else if (outcome.is === "problems") {
       const first = outcome.problems.find((one) => one.node !== undefined && nodeById(content.flow, one.node));
       setNotice({ tone: "wrong", text: t("eventChannels.edit.fix") });
@@ -75,31 +85,41 @@ function Editor({ person, channel, bots, catalog, saved, onClose, onSaved }: Flo
   const form: StepForm | null = node ? { catalog, content, node, bots, problems, onEdit: draft.edit } : null;
   const panel = options ? <ChannelOptions form={{ catalog, content, node: { id: "", type: "" }, bots, problems, onEdit: draft.edit }} readOnly={readOnly} onClose={() => setOptions(false)} />
     : form && <NodePanel {...form} onEdit={onEdit} onOpen={open} onClose={close} />;
+  const showTest = () => { const shown = testing && !panel; setStep(null); setOptions(false); setTesting(!shown); };
   return (
-    <section aria-label={t("eventChannels.edit.title")} data-flow-editor={channel ?? "new"} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
-      <header className="flex flex-wrap items-center gap-2 border-b border-hairline/40 px-3 py-2">
-        <button type="button" onClick={onClose} aria-label={t("eventChannels.edit.back")} className="ui-icon-button ui-button-ghost"><ArrowLeft size={16} aria-hidden="true" /></button>
+    <ToolPage label={t("eventChannels.edit.title")}>
+      <ToolPageHeader backLabel={t("eventChannels.edit.back")} onBack={onClose}>
         <input type="text" dir="auto" value={untouched ? "" : content.flow.name} placeholder={t("eventChannels.edit.newName")} aria-label={t("eventChannels.edit.name")} readOnly={readOnly} maxLength={80} onChange={(event) => rename(event.target.value)}
           className="h-8 min-w-32 flex-1 rounded-lg bg-transparent px-2 text-[15px] font-semibold text-ink outline-none placeholder:text-ink-tertiary hover:bg-ink/[0.04] focus-visible:outline-2 focus-visible:outline-focus" />
+        <ToolPageActions>
         {wide && <Segmented label={t("eventChannels.edit.view")} value={view} onChange={setView} options={[{ value: "board", label: t("eventChannels.edit.board") }, { value: "list", label: t("eventChannels.edit.list") }]} />}
         <button type="button" aria-label={t("eventChannels.edit.options")} title={t("eventChannels.edit.options")} aria-pressed={options} onClick={() => { setStep(null); setOptions(!options); }} className="ui-icon-button ui-button-ghost"><Settings2 size={16} aria-hidden="true" /></button>
         {!readOnly && <>
+          <button type="button" aria-label={t("eventChannels.edit.test")} title={t("eventChannels.edit.test")} aria-pressed={testing && !panel} onClick={showTest} className="ui-icon-button ui-button-ghost"><FlaskConical size={16} aria-hidden="true" /></button>
           <button type="button" disabled={!changes} aria-label={t("eventChannels.edit.undo")} title={t("eventChannels.edit.undo")} onClick={draft.undo} className="ui-icon-button ui-button-ghost"><Undo2 size={16} aria-hidden="true" /></button>
           <button type="button" disabled={!changes || saving} onClick={() => { draft.discard(); setNotice(null); }} className="ui-button ui-button-md ui-button-ghost">{t("eventChannels.edit.discard")}</button>
           <button ref={saveButton} type="button" disabled={!changes || saving} onClick={() => void save()} className="ui-button ui-button-md ui-button-primary">{t("eventChannels.edit.save")}</button>
         </>}
-      </header>
+        </ToolPageActions>
+      </ToolPageHeader>
       <div role="status" className="empty:hidden">
         {(notice || refused.length > 0) && <p className={`border-b border-hairline/40 px-5 py-2 text-[13px] ${notice?.tone === "done" ? "text-ink-secondary" : "text-ink"}`}>{[notice?.text, refused.length > 0 ? t(refused.length === 1 ? "eventChannels.edit.refused.one" : "eventChannels.edit.refused.other", { count: refused.length }) : ""].filter(Boolean).join(" ")}</p>}
+        {notice?.list && <ul className="list-disc space-y-0.5 border-b border-hairline/40 py-2 pe-5 ps-9 text-[13px] text-ink">{notice.list.map((text) => <li key={text} className="break-words">{text}</li>)}</ul>}
       </div>
+      <div className="border-b border-hairline/40 px-5 py-2 has-[[data-draft-notice]:empty]:hidden"><DraftNotice draft={draft} /></div>
       <div ref={main} className="relative flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1">
-          {board ? <FlowCanvas catalog={catalog} content={content} problems={problems} selected={step} onSelect={open} onEdit={onEdit} person={person} channel={channel ?? "new"} />
+          {board ? <FlowCanvas catalog={catalog} content={content} problems={problems} selected={step} onSelect={open} onEdit={onEdit} tested={tested} person={person} channel={channel ?? "new"} />
             : <FlowList catalog={catalog} content={content} problems={problems} selected={step} onSelect={open} onEdit={onEdit} />}
         </div>
-        {panel && <div className="absolute inset-y-0 end-0 z-30 flex shadow-2xl lg:static lg:shadow-none">{panel}</div>}
+        {testing && <aside hidden={Boolean(panel)} aria-label={t("eventChannels.edit.test")} data-flow-testing="" className={`${SIDE} w-[min(380px,100vw)] flex-col border-s border-hairline/40 bg-panel`}>
+          <div className="flex items-center gap-3 border-b border-hairline/40 px-5 py-4"><h2 className="min-w-0 flex-1 text-[15px] font-semibold text-ink">{t("eventChannels.edit.test")}</h2>
+            <button type="button" onClick={() => setTesting(false)} aria-label={t("automations.panel.close")} className="ui-icon-button ui-button-ghost"><X size={16} aria-hidden="true" /></button></div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4"><FlowTest catalog={catalog} draft={draft} onTested={setTested} onOpen={open} /></div>
+        </aside>}
+        {panel && <div className={SIDE}>{panel}</div>}
       </div>
       <ChannelConfirm asked={asked} name={content.flow.name} confirmLabel={t("eventChannels.edit.save")} busy={saving} onCancel={() => { setAsked(null); saveButton.current?.focus(); }} onConfirm={() => void save(true)} />
-    </section>
+    </ToolPage>
   );
 }

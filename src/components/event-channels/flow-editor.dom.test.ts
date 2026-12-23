@@ -12,7 +12,7 @@ import { type ChannelEdit, editChannel, NEW_CHANNEL } from "../../../shared/even
 import type { ChannelDetail, ChannelView } from "../../../shared/event-channel-view";
 
 /** The server: one channel, changed by the same functions the real one uses. */
-const server = vi.hoisted(() => ({ detail: null as unknown, catalog: null as unknown, asks: null as object | null, down: false, sent: [] as { method: string; path: string; body: { revision?: number; edits: unknown[]; confirmed?: boolean } }[], answer: (_path: string, _method: string, _body: unknown): unknown => ({}) }));
+const server = vi.hoisted(() => ({ detail: null as unknown, catalog: null as unknown, asks: null as object | null, lacks: null as object[] | null, down: false, sent: [] as { method: string; path: string; body: { revision?: number; edits: unknown[]; confirmed?: boolean } }[], answer: (_path: string, _method: string, _body: unknown): unknown => ({}) }));
 vi.mock("@/state/store", () => ({ api: async (path: string, init: { method?: string; body?: string } = {}) => server.answer(path, init.method ?? "GET", init.body ? JSON.parse(init.body) : undefined) }));
 const media = vi.hoisted(() => ({ wide: true }));
 vi.mock("@/lib/use-media-query", async (original) => ({ ...await original<object>(), useMediaQuery: () => media.wide }));
@@ -26,7 +26,7 @@ const onClose = vi.fn(), onSaved = vi.fn(), detail = () => server.detail as Chan
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); localStorage.clear(); media.wide = true; onClose.mockReset(); onSaved.mockReset();
   const flow = JSON.parse(readFileSync(join(import.meta.dirname, "../../../server/testing/fixtures/event-flows/format-1/work-orders.json"), "utf8")) as FlowDocument;
-  Object.assign(server, { detail: { channel: view(), flow, slots: {}, log: true }, catalog: channelCatalog(), asks: null, down: false, sent: [] });
+  Object.assign(server, { detail: { channel: view(), flow, slots: {}, log: true }, catalog: channelCatalog(), asks: null, lacks: null, down: false, sent: [] });
   server.answer = (path, method, body) => {
     if (server.down) throw new Error("offline");
     if (path.endsWith("/catalog")) return server.catalog;
@@ -37,6 +37,7 @@ beforeEach(() => {
     server.sent.push({ method, path, body: sent });
     if (!fresh && sent.revision !== detail().channel.revision) refuse(409, { revision: detail().channel.revision });
     if (problems.length) refuse(400, { problems });
+    if (server.lacks) refuse(409, { lacks: server.lacks });
     if (server.asks && !sent.confirmed) refuse(409, { confirm: server.asks });
     const { content } = editChannel(fresh ? NEW_CHANNEL : detail(), sent.edits);
     server.detail = { ...content, channel: view({ name: content.flow.name, id: fresh ? "ch_new" : "ch_1", revision: fresh ? 1 : detail().channel.revision + 1 }) };
@@ -167,7 +168,7 @@ it("the whole channel's options are saved with the rest", async () => {
 it("who may only look can open every step and change none", async () => {
   server.detail = { ...detail(), channel: view({ canChange: false }) };
   await open();
-  for (const gone of ["Save", "Undo", "Discard"]) expect(button(gone), gone).toBeUndefined();
+  for (const gone of ["Save", "Undo", "Discard", "Test"]) expect(button(gone), gone).toBeUndefined();
   expect(title().readOnly).toBe(true);
   await step("call");
   expect(container.querySelector<HTMLFieldSetElement>("[data-step-panel] fieldset")!.disabled).toBe(true);
@@ -187,4 +188,47 @@ it("a flow that could not be read says so, and can be tried again", async () => 
   server.down = false;
   await click("Try again");
   expect(container.querySelector("[data-flow-canvas]")).toBeTruthy();
+});
+
+it("a channel that is on is not saved into one that could not run: it says what is missing, and asks nothing", async () => {
+  server.lacks = [{ code: "slot-empty", slot: "team" }, { code: "bot-off", slot: "team", bot: "ana" }, { code: "bot-off", slot: "team", bot: "hidden-one" }];
+  await open();
+  await write(title(), "New name");
+  await click("Save");
+  expect(told()).toContain("This channel is running, so it can't be saved like this. Pause it, or fix this first:");
+  expect(told()).toContain("Choose a bot for “team”.");
+  expect(told()).toContain("Turn on Ana, in “team”.");
+  expect(told()).not.toContain("hidden-one");
+  expect(button("Save")!.disabled, "the change is still there").toBe(false);
+  expect(onSaved).not.toHaveBeenCalled();
+});
+
+it("a pasted event waits behind the step it leads to, and goes when the test is closed", async () => {
+  await open();
+  await click("Test");
+  const pasted = () => container.querySelector<HTMLTextAreaElement>("[data-flow-testing] textarea");
+  await write(pasted()!, '{"id":1}');
+  await step("call");
+  expect(container.querySelector("[data-step-panel]")).toBeTruthy();
+  expect(container.querySelector<HTMLElement>("[data-flow-testing]")!.hidden).toBe(true);
+  await act(async () => container.querySelector<HTMLElement>('[data-step-panel] button[aria-label="Close"]')!.click());
+  expect(container.querySelector<HTMLElement>("[data-flow-testing]")!.hidden).toBe(false);
+  expect(pasted()!.value).toBe('{"id":1}');
+  await click("Test");
+  expect(container.querySelector("[data-flow-testing]")).toBeNull();
+  await click("Test");
+  expect(pasted()!.value).not.toBe('{"id":1}');
+  expect(JSON.stringify(localStorage)).not.toContain("\\\"id\\\":1");
+});
+
+it("says when the browser could not keep the draft", async () => {
+  await open();
+  await step("call");
+  await write(container.querySelector<HTMLElement>('[data-option="instructions"] textarea')!, "x".repeat(300_000));
+  expect(container.querySelector("[data-draft-notice]")!.textContent).not.toBe("");
+});
+
+it("leaves room for the phone's drawer button", async () => {
+  await open();
+  expect(button("Back to Automations")!.closest("header")!.className).toContain("pl-12 md:pl-4");
 });

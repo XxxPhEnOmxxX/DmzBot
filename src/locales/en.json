@@ -628,6 +628,8 @@
   "eventChannels.edit.fix": "Fix what is marked, then save.",
   "eventChannels.edit.refused.one": "1 of your changes no longer fits and won't be saved.",
   "eventChannels.edit.refused.other": "{count} of your changes no longer fit and won't be saved.",
+  "eventChannels.edit.test": "Test",
+  "eventChannels.edit.lacks": "This channel is running, so it can't be saved like this. Pause it, or fix this first:",
   "pdf.pageFailed": "This page could not be drawn.",
   "pdf.refused": "Could not open this PDF: {reason}",
   "pdf.page": "Page",

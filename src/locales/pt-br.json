@@ -679,6 +679,8 @@
   "eventChannels.edit.fix": "Corrija o que está marcado e salve.",
   "eventChannels.edit.refused.one": "1 das suas mudanças não cabe mais e não será salva.",
   "eventChannels.edit.refused.other": "{count} das suas mudanças não cabem mais e não serão salvas.",
+  "eventChannels.edit.test": "Testar",
+  "eventChannels.edit.lacks": "Este canal está funcionando e não pode ser salvo assim. Pause-o ou corrija isto antes:",
   "pdf.pageFailed": "Não foi possível desenhar esta página.",
   "pdf.refused": "Não foi possível abrir este PDF: {reason}",
   "pdf.page": "Página",
