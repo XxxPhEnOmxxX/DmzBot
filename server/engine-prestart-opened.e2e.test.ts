@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
-
-const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+import { engineFate, engineLaunches, engineReady, engineUp as alive } from "./testing/prestarted-engine.ts";
 
 // In server mode, as the seeded owner on their own bot: opening one's own conversation starts its engine there (the
 // people-by-people side of it is identity/engine-prestart-people.e2e.test.ts).
@@ -14,7 +13,7 @@ it("opening a conversation whose engine has closed starts it from the bot's last
   const fixture = await launchVerificationServer(process.env);
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
-  const launchesFile = join(dataDir, "launches.jsonl"), promptsFile = join(dataDir, "prompts.jsonl");
+  const launchesFile = join(dataDir, "launches.jsonl"), promptsFile = join(dataDir, "prompts.jsonl"), probeLog = join(dataDir, "probes.log");
   const evidence: unknown[] = [{ url, dataDir }];
   const api = async (method: string, path: string, body?: unknown) => {
     const answer = await fixture.api!(method, path, body, { signal: AbortSignal.timeout(30_000) });
@@ -27,14 +26,14 @@ it("opening a conversation whose engine has closed starts it from the bot's last
     return result;
   };
   const jsonLines = (file: string): any[] => existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
-  const launches = () => (jsonLines(launchesFile) as Array<{ pid: number; argv: string[] }>).filter((launch) => launch.argv.includes("--input-format"));
+  const launches = () => engineLaunches(launchesFile);
   try {
     // Restarted with an idle time short enough to see the engine close, and without the free-memory reading so the
     // runner's free memory does not decide the outcome.
     await waitForExit(fixture.child, { signal: "SIGTERM" });
     const log = openSync(logPath, "a", 0o600);
     const env = { ...verificationServerEnvironment(process.env, dataDir, Number(new URL(url).port)), DMZ_SESSION_IDLE_MS: "10000",
-      DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROMPTS: promptsFile, FAKE_CLAUDE_MCP_RECONNECT: join(dataDir, "relists.jsonl") };
+      DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROBE_LOG: probeLog, FAKE_CLAUDE_PROMPTS: promptsFile, FAKE_CLAUDE_MCP_RECONNECT: join(dataDir, "relists.jsonl") };
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
     closeSync(log);
     await expect.poll(async () => {
@@ -65,14 +64,15 @@ it("opening a conversation whose engine has closed starts it from the bot's last
     const spare = launches().at(-1)!;
     expect(spare.argv).toContain("--resume");
     expect(spare.argv.join(" ")).not.toContain(second);
-    await settle();
+    await engineReady(probeLog, spare.pid);
     expect(alive(spare.pid)).toBe(true);
     // Started, and nothing said: no prompt reached the engine, nothing was written to the conversation.
     expect(jsonLines(promptsFile)).toHaveLength(2);
     expect(await messages(first)).toEqual(before);
 
+    const up = alive(spare.pid);
     await send(first, "FIRST_PRESTART_2");
-    expect(launches(), "the message ran in the process started on open").toHaveLength(launched + 1);
+    expect(launches(), engineFate(spare, up, launches())).toHaveLength(launched + 1);
     expect(jsonLines(promptsFile)).toHaveLength(3);
     expect((await messages(first)).filter((message) => message.role === "user").map((message) => message.text)).toEqual(["FIRST_PRESTART_1", "FIRST_PRESTART_2"]);
     expect((await messages(first)).findLast((message) => message.role === "bot" && message.kind === "text")?.turnSucceeded).toBe(true);

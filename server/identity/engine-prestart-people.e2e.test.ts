@@ -1,18 +1,16 @@
 // Starting an engine ahead on a server (2026-12-16-20): opening one's own conversation starts it, and what was prepared
 // from Ana's turns (her folder, her memory, her bearers, her connections) never starts for Bia.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
-import { engineFate, engineReady, engineUp } from "../testing/prestarted-engine.ts";
+import { engineFate, engineLaunches, engineReady, engineUp } from "../testing/prestarted-engine.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-prestart-people-"));
 const launchesFile = join(dir, "launches.jsonl"), probeLog = join(dir, "probes.log");
-type Launch = { pid: number; argv: string[] };
-const launches = (): Launch[] => (existsSync(launchesFile) ? readFileSync(launchesFile, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Launch) : [])
-  .filter((launch) => launch.argv.includes("--input-format"));
+const launches = () => engineLaunches(launchesFile);
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 /** Every engine so far has gone idle and closed. */
 const closed = async () => { for (const end = Date.now() + 40_000; launches().some((launch) => alive(launch.pid)); ) { if (Date.now() > end) throw new Error("an engine stayed up"); await new Promise((resolve) => setTimeout(resolve, 250)); } };
