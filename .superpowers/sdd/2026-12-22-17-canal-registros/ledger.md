@@ -6,7 +6,7 @@ Branch: `dev/2026-12-22-17-canal-registros`, da `main` em `b81bdd9efd`.
 
 ## Estado
 
-Implementada, à espera do PR. Executora `exec-canaldoc`, orquestrada pelo CHEFE.
+Entregue, com o PR mesclado. Executora `exec-canaldoc`, orquestrada pelo CHEFE.
 
 ## Tarefas
 
