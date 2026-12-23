@@ -174,6 +174,10 @@ export class BoxRunner {
       // The bind stays optional, but an upload named later would then be unreadable in this box: say so.
       console.error(`bot box: could not make the uploads folder, so uploads stay unreadable in this box: ${error instanceof Error ? error.message : String(error)}`);
     }
+    // Its bind is optional too: an engine started ahead of the conversation's first turn would go without it.
+    if (audience?.memory) try { mkdirSync(audience.memory.source, { recursive: true, mode: 0o700 }); } catch (error) {
+      console.error(`bot box: could not make the conversation's memory folder, so its files stay unreadable in this box: ${error instanceof Error ? error.message : String(error)}`);
+    }
     // A room's turn in the bot's own folder: the team's notes and skills are bound read-only only where they exist, so
     // they are made first, or the turn could make them.
     const team = audience?.teamReadOnly && given.cwd ? teamFolderOf(botId, resolve(given.cwd), this.options.setup.dataDir) : null;
@@ -387,6 +391,9 @@ function stopRunningBoxes(log: (line: string) => void): void {
   if (boxes.length) log(`bot box: stopped ${boxes.length} bot process${boxes.length === 1 ? "" : "es"} already running in the sandbox`);
 }
 
+/** The conversation's memory folder and whether the box may write it, for the keys a kept process is compared by. */
+const memoryKey = (audience: BoxAudience): [string, boolean] | null => (audience.memory ? [audience.memory.source, audience.memory.write] : null);
+
 export class BotBox {
   private detection: BoxDetection = { box: "off", reason: "not-cloud", tools: null };
   private runner: BoxRunner | null = null;
@@ -569,13 +576,13 @@ export class BotBox {
    * Team Cloud, so a conversation made after it started gets a process whose box has its folder. Null elsewhere. */
   sharedThreadsKey(request: Pick<BoxRequest, "cwd" | "threadId" | "conversationBot">): string | null {
     const audience = this.runner?.audienceFor({ command: "", args: [], env: {}, ...request, botThreads: true });
-    return audience?.threads ? JSON.stringify([audience.threads.rw, audience.threads.ro, audience.teamFiles?.write ?? null]) : null;
+    return audience?.threads ? JSON.stringify([audience.threads.rw, audience.threads.ro, audience.teamFiles?.write ?? null, memoryKey(audience)]) : null;
   }
 
   /** What the audience rule gives one box now, as a key: what a process kept between turns is started again on. */
   audienceKey(request: Pick<BoxRequest, "cwd" | "threadId" | "conversationBot">): string | null {
     const audience = this.runner?.audienceFor({ command: "", args: [], env: {}, ...request });
-    return audience ? JSON.stringify([audience.teamReadOnly, audience.teamFiles?.write ?? null]) : null;
+    return audience ? JSON.stringify([audience.teamReadOnly, audience.teamFiles?.write ?? null, memoryKey(audience)]) : null;
   }
 
   /** More read-write folders for one conversation's boxes (a memory layer); nothing without a runner. */

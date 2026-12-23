@@ -534,6 +534,43 @@ describe("BoxRunner.lend", () => {
   });
 });
 
+describe("BotBox: a conversation's memory folder in the audience key", () => {
+  const roots: string[] = [];
+  /** A data folder in a home of its own, neither made by the server yet. */
+  const temp = () => { const root = mkdtempSync(join(tmpdir(), "dmz-box-memory-")); roots.push(root); return join(root, "home", ".dmzbot"); };
+  afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+
+  it.skipIf(process.platform === "win32")("changes with the folder and with whether it may be written, and with nothing else", async () => {
+    const box = new BotBox(), dataDir = temp();
+    mkdirSync(dataDir, { recursive: true });
+    await box.start({ dataDir, home: dirname(dataDir), port: 0, denyEnv: new Set(), log: () => {}, env: { DMZ_BOT_BOX: "1" }, detect: () => ({ box: "bwrap", reason: null, tools: { bwrap: "/usr/bin/bwrap", socat: null } }) });
+    try {
+      const cwd = join(dataDir, "task-workspaces", "bot-a", "thread-1"), source = join(dataDir, "workspaces", "bot-a--room-g1");
+      const keys = (memory?: { source: string; write: boolean }) => {
+        box.scopeAudiences(({ threadId, sharedProcess }) => ({ teamReadOnly: true, ...(memory ? { memory } : {}), ...(sharedProcess ? { threads: { rw: [threadId], ro: [] } } : {}) }));
+        return [box.audienceKey({ cwd }), box.sharedThreadsKey({ cwd })];
+      };
+      const read = keys({ source, write: false });
+      expect(read.every((key) => typeof key === "string")).toBe(true);
+      expect(keys({ source, write: false }), "the same turn again").toEqual(read);
+      for (const other of [keys({ source, write: true }), keys({ source: `${source}2`, write: false }), keys()]) {
+        expect(other[0]).not.toBe(read[0]);
+        expect(other[1]).not.toBe(read[1]);
+      }
+    } finally { box.scopeAudiences(null); await box.stop(); }
+  });
+
+  it.skipIf(process.platform === "win32")("makes the folder before the box starts, so an engine started ahead of the first turn has it", () => {
+    const dataDir = temp(), source = join(dataDir, "workspaces", "bot-a--member-p_ada");
+    const runner = new BoxRunner({ bwrap: "/usr/bin/bwrap", bridge, setup: { dataDir, home: dirname(dataDir), codeRoots: [], engineRoots: [], bridges: [] }, denyEnv: new Set() });
+    runner.scopeAudiences(() => ({ teamReadOnly: true, memory: { source, write: true } }));
+    expect(existsSync(source)).toBe(false);
+    const wrapped = runner.wrap({ command: "/usr/bin/x", args: [], cwd: join(dataDir, "task-workspaces", "bot-a", "thread-1"), env: { PATH: "/usr/bin", HOME: dirname(dataDir) } });
+    expect(existsSync(source)).toBe(true);
+    expect(wrapped.plan.writable).toContain(source);
+  });
+});
+
 describe("the probe tells the server and the canary from a box process with the same pid", () => {
   // /proc/<pid>/stat as Linux 6.8 writes it; the command may hold spaces and parentheses.
   const stat = (start: string) => `331 (node (MainThread)) S 1 331 331 0 -1 4194560 26085 0 0 0 63 12 0 0 20 0 11 0 ${start} 1270784000 23468 18446744073709551615`;

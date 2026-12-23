@@ -113,7 +113,12 @@ Rodada 5, sobre o isolamento entre assuntos, a partir da conferência feita na 2
 
 Decisão do orquestrador, coerente com a Q526: no turno de um assunto, nenhuma busca ou leitura entre conversas alcança outros assuntos, nem mensagens nem notas, também quando o motor atende várias conversas num processo só. Entra na F5a.
 
-**Em aberto:** o que o navegador comum deixa à vista de outro assunto. A spec traz as alternativas.
+Rodada 6, sobre o navegador comum. As duas perguntas levavam a recomendação “sim”. Citação: “Prossiga com as recomendações.”
+
+| Q | Decisão |
+| --- | --- |
+| Q557 | Alternativa A da spec: cada assunto só vê as abas e os downloads que abriu, e tudo fecha ao fim do turno. O login continua comum ao bot. Fatia própria, F5c, depois da F5a. |
+| Q558 | Até a F5c ser entregue, o turno de um assunto do canal não recebe o navegador. |
 
 **Aprovado pelo orquestrador em 2026-12-22, no nível delegado:** os campos em espera ficam cifrados no SQLite do canal e são apagados quando o turno começa. São padrões ajustáveis: 20 avisos por minuto por destino e 500 por dia por canal. A espera de 4 s e o encerramento após 24 h, aprovados antes, deram lugar à Q546. O registro sem dado pessoal fica 90 dias, e os cinco casos pedem cartão mesmo em acesso total.
 
