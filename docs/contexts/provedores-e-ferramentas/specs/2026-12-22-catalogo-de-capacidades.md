@@ -127,6 +127,9 @@ ferramentas do turno = (o que o bot já pode − desligadas) ∩ toolScope
 - **Ferramentas do DmzBot:** saem na origem. `dataIntegration`, o servidor de e-mail, a imagem nativa e os servidores MCP usam a mesma lista.
 - **Texto:** `toolScopePrompt` (`server/tool-scope-prompt.ts`) já tira do prompt o que ensina uma ferramenta negada. Ele passa a receber também os nomes das capacidades desligadas. O `toolScope` enviado ao motor não muda.
 - **Aviso ao bot** (Q492): uma linha na metade estável, com os nomes e onde religar (Configurações do bot, Acesso, Capacidades). Até 250 bytes com quatro nomes e até 450 com todos; nenhum byte quando nada está desligado. Com `setup` ligada, a linha diz também que o bot pode religar a pedido.
+- **Aviso em conversa vinda de fora** (Q604): o bot diz só que não consegue fazer aquilo por ali, sem falar de configurações nem de que está desligado; a linha nunca é maior que a de dentro.
+  - É fato da conversa, não do turno: vale para a que um webhook, um aplicativo ou um canal de entrada abriu, e para o que saiu dela (trabalho repassado, conversa ao lado, cópia). Não muda quando uma pessoa escreve ali pelo app, para o prompt de sistema não ser reescrito.
+  - Ficam com o aviso de dentro: o webhook que entra numa conversa que já existia, as salas e, por ora, a API do bot.
 - **Nativas do Claude** (Q497): vão num campo novo do turno, `builtInsOff`, que o driver junta a `--disallowedTools`. Não passam pelo `toolScope`, então não exigem o `mcp-gate` nem desligam o pré-arranque. Em outro motor os três itens não aparecem, e um perfil que os desligue não tem efeito.
 - **Terminal e arquivos desligados:** saem junto o texto de comandos longos, as instruções de arquivo da memória (ficam as de `memory_update`) e o índice das skills lidas por caminho.
 
@@ -262,7 +265,7 @@ A nova medida no ambiente funcional (Q388) não foi feita antes desta spec: a le
 6. Bot com perfil mantém o pré-arranque, e a ponte nos motores que a usam. Motor partido antes nunca carrega lista diferente da conversa.
 7. Editar um perfil muda a conversa nova de todos os bots dele, respeitando as exceções; ferramenta nova do produto chega ligada.
 8. O dono liga e desliga no próprio bot e não consegue mudar `capabilityProfile`, `xResearch` nem `toolScope` (403).
-9. A linha de aviso respeita os tetos e some quando nada está desligado.
+9. A linha de aviso respeita os tetos e some quando nada está desligado. Em conversa vinda de fora, não fala de configurações e continua igual, no mesmo processo do motor, com turnos alternados entre webhook e pessoa.
 10. O arquivo de uso não contém conversa, pessoa nem texto, e o dia 31 some.
 11. Nenhum perfil sem `measured` aparece na tela.
 12. Depois de 1 hora sem pedido ou de um `sessionReset`, a conversa adota a lista atual; antes disso, não.
