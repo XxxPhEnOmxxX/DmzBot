@@ -26,6 +26,8 @@ describe("what the author of an entry channel hears", () => {
     one.held("per-day");
     one.held("per-subject");
     expect(one.inbox.map(({ to, title }) => [to, title])).toEqual(Array(3).fill(["p_author", "Entry channel: Orders 1"]));
+    // A line of the inbox shows its text, not the notification's title.
+    for (const { text } of one.inbox) expect(text).toMatch(/^Orders 1: /);
     expect(one.inbox[0]!.text).toContain("3");
     expect(new Set(one.inbox.map(({ text }) => text)).size).toBe(3);
     one.language = "xx";
@@ -34,7 +36,7 @@ describe("what the author of an entry channel hears", () => {
   });
 
   it("hears of a limit once a day, or once an hour for the one by the minute, with all it held in between", () => {
-    const one = world(), counts = () => one.inbox.splice(0).map(({ text }) => Number(/\d+/.exec(text)![0]));
+    const one = world(), counts = () => one.inbox.splice(0).map(({ text }) => Number(/\d+/.exec(text.replace(/^Orders \d: /, ""))![0]));
     for (const [why, every] of [["per-minute", HOUR], ["per-day", 24 * HOUR], ["per-subject", 24 * HOUR]] as const) {
       one.held(why, 7);
       one.held(why, 2);
@@ -57,7 +59,7 @@ describe("what the author of an entry channel hears", () => {
     const [woken, left, both] = one.inbox.map(({ text }) => text);
     expect(woken).toMatch(/2/);
     expect(left).toMatch(/5/);
-    expect(both).toBe(`${woken} ${left}`);
+    expect(both).toBe(`${woken} ${left!.replace("Orders 1: ", "")}`);
   });
 
   it("hears which bot is stopped waiting on a person", () => {

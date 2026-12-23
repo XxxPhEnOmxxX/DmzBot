@@ -50,7 +50,7 @@ export function createChannelNews({ channel, botName, isActive, language, delive
       const tongue = language(about.author), told = (lines[news.type] as (one: ChannelNews, tongue: string | undefined) => Told | null)(news, tongue);
       if (!told?.text) return;
       const from = told.bot === undefined ? { name: "DmzBot" } : { name: botName(told.bot) ?? "DmzBot", botId: told.bot };
-      deliver(about.author, { kind: "message", from, text: told.text, title: serverLine(tongue, "server.eventChannels.title", { name: about.name }), notify: "incident" });
+      deliver(about.author, { kind: "message", from, text: `${about.name}: ${told.text}`, title: serverLine(tongue, "server.eventChannels.title", { name: about.name }), notify: "incident" });
     } catch (error) {
       console.error(`event channels: could not tell the author of ${news.channel} (${error instanceof Error ? error.name : "error"})`);
     }
