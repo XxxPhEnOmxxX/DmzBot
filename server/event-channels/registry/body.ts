@@ -1,6 +1,6 @@
 import type { BodyEntry } from "./contract.ts";
 
-const none = { options: () => ({}), form: [] };
+const none = { options: () => ({}), form: [], approval: {} };
 
 export const body: readonly BodyEntry[] = [
   {

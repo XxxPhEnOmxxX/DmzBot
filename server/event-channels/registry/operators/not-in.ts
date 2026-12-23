@@ -6,4 +6,5 @@ export const notIn: OperatorEntry = {
   ...manyValues,
   guide: { line: "The field is none of these values.", detail: "`value` lists up to 100 values, each read as the field is." },
   examples: { valid: {"value": ["done", "lost"]}, invalid: {"value": "done"} },
+  test: ({ value, constants }) => !constants.includes(value!),
 };

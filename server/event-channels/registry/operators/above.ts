@@ -6,4 +6,5 @@ export const above: OperatorEntry = {
   ...oneValue,
   guide: { line: "The number is greater, or the date later.", detail: "Strict: equal is not above. `value` is one value of the flow, never another field or now." },
   examples: { valid: {"value": 10}, invalid: {"value": [10]} },
+  test: ({ value, constants }) => value !== null && value! > constants[0]!,
 };

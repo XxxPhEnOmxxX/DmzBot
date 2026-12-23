@@ -2,9 +2,10 @@
 // and names no type (ADR 0020, decision 13).
 import { z } from "zod";
 
-import { type ChannelListName, FLOW_FORMAT, type FlowDocument, type FlowNode, type FlowProblem, type FormField } from "../../shared/event-channel.ts";
+import { type ChannelListName, FLOW_FORMAT, type FlowDocument, type FlowNode, type FlowProblem } from "../../shared/event-channel.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
-import type { ChannelEntry, ChannelLists, NamedField, NodeEntry, Options, Stage } from "./registry/contract.ts";
+import type { ChannelLists, NamedField, NodeEntry, Options, Stage } from "./registry/contract.ts";
+import { formOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { entryIssues, findEntry, isRecord, issuesOf, watchLists } from "./registry/schema.ts";
 
@@ -55,13 +56,6 @@ function tooDeep(input: unknown): boolean {
 
 const strings = (value: unknown): string[] => (typeof value === "string" ? [value] : typeof value === "object" && value !== null ? Object.entries(value).flatMap(([key, one]) => [key, ...strings(one)]) : []);
 const holdsSecret = (value: unknown): boolean => strings(value).some((text) => redactSecretsInText(text) !== text);
-const optionAt = (node: FlowNode, name: string): unknown => name.split(".").reduce<unknown>((value, key) => (isRecord(value) ? value[key] : undefined), node);
-
-function formOf(lists: ChannelLists, entry: ChannelEntry, node: FlowNode): FormField[] {
-  const next = entry.variant && findEntry(lists, entry.variant.list, node[entry.variant.key]);
-  return [...entry.form, ...(next ? formOf(lists, next, node) : [])];
-}
-
 interface Step { node: FlowNode; entry: NodeEntry; ports: readonly string[] | null; out: Map<string, Step>; into: Step[] }
 const ends = ({ entry }: Step): boolean => !entry.links.start && entry.links.takes.every((stage) => entry.links.gives(stage) === null);
 const WITH_SUBJECT: ReadonlySet<Stage> = new Set(["followed", "gathered"]);
@@ -125,7 +119,7 @@ function graphProblems(flow: FlowDocument, lists: ChannelLists): FlowProblem[] {
         : { code: "cannot-link", node: node.id, message: `A "${node.type}" cannot follow what comes before it.` });
     }
     if (!step.ports && !ends(step) && !step.out.size) problems.push({ code: "dead-end", node: node.id, message: "This leads nowhere: link it to a next node." });
-    for (const { name: option, control } of formOf(lists, entry, node)) {
+    for (const { field: { name: option, control } } of formOf(lists, entry, node)) {
       if (control !== "field" && control !== "fields") continue;
       for (const name of [optionAt(node, option) ?? []].flat() as string[]) {
         if (!fields.has(name)) problems.push({ code: "unknown-field", node: node.id, option, name, message: `The source names no field "${name}".` });
@@ -161,5 +155,5 @@ export function validateFlow(input: unknown, lists: ChannelLists = channelLists)
   if (problems.length) return refuse(...problems);
   const flow = input as unknown as FlowDocument;
   const graph = graphProblems(flow, watched);
-  return graph.length ? refuse(...graph) : { ok: true, flow, requires: newest([...seen].map((entry) => entry.since)) };
+  return graph.length ? refuse(...graph) : { ok: true, flow, requires: newest([...seen.keys()].map((entry) => entry.since)) };
 }

@@ -6,4 +6,5 @@ export const isIn: OperatorEntry = {
   ...manyValues,
   guide: { line: "The field is one of these values.", detail: "`value` lists up to 100 values, each read as the field is." },
   examples: { valid: {"value": ["done", "lost"]}, invalid: {"value": []} },
+  test: ({ value, constants }) => constants.includes(value!),
 };
