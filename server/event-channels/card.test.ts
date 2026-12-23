@@ -43,6 +43,27 @@ describe("the card of a channel", () => {
     expect(card.asks).toContainEqual({ key: "eventChannel.card.case.personal", values: { name: "words" } });
   });
 
+  it("says what a poll calls, as whom, and what its script uses", () => {
+    const says = (call: Record<string, unknown>) => {
+      const flow = load("poll-orders");
+      (flow.nodes[0]!.poll as { call: unknown }).call = call;
+      return channelCard({ asks: { turnOn: "on" }, lines: [] }, { flow, slots: { planner: { bots: ["a"] }, reader: { bots: ["reader-bot"] } }, log: true }, names).says;
+    };
+    expect(says({ kind: "app", app: "orders", tool: "ORDERS_LIST" })).toContainEqual({ key: "eventChannel.card.calls.app", values: { who: "reader-bot", app: "orders", tool: "ORDERS_LIST" } });
+    expect(says({ kind: "http", url: "https://api.example.com/orders?limit=5" })).toContainEqual({ key: "eventChannel.card.calls.http", values: { address: "https://api.example.com" } });
+    expect(says({ kind: "script", code: "await tools.shell('date'); return fetch('https://example.com');" })).toContainEqual({ key: "eventChannel.card.calls.script", values: { who: "reader-bot", uses: "fetch, shell" } });
+  });
+
+  it("says how many other channels a script waits for, and nothing of it for an address", () => {
+    const says = (call: Record<string, unknown>) => {
+      const flow = load("poll-orders");
+      (flow.nodes[0]!.poll as { call: unknown }).call = call;
+      return channelCard({ asks: { turnOn: "on" }, lines: [] }, { flow, slots: channel.slots, log: true }, names, { sharing: () => 12 }).says;
+    };
+    expect(says({ kind: "script", code: "return [];" })).toContainEqual({ key: "eventChannel.card.takesTurns", values: { count: 12 } });
+    expect(says({ kind: "http", url: "https://api.example.com/orders" }).map(({ key }) => key)).not.toContain("eventChannel.card.takesTurns");
+  });
+
   it("says that watching and collecting wake nobody", () => {
     expect(keys(channelCard({ asks: { turnOn: "watch" }, lines: [] }, channel, names))).toContain("eventChannel.card.watches");
     expect(keys(channelCard({ asks: { turnOn: "collect" }, lines: [{ case: "connect" }] }, channel, names))).toEqual(["eventChannel.card.title.collect", "eventChannel.card.address", "eventChannel.card.collects"]);

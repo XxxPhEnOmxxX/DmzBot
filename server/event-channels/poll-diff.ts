@@ -1,5 +1,6 @@
 // What a poll read, as its flow compares it. An item the flow never sees changed makes no event, whatever else it says.
 import type { FlowDocument, FlowNode } from "../../shared/event-channel.ts";
+import type { RoutineScriptJson } from "../../shared/routines.ts";
 import { PollFailed } from "./poll-failed.ts";
 import { type CursorAs, sentCursor } from "./poll-since.ts";
 import type { NamedField } from "./registry/contract.ts";
@@ -19,7 +20,8 @@ export interface PolledItem {
   item: unknown;
 }
 
-export interface Polled { items: PolledItem[]; cursor: string | number | null }
+/** Without `state`, the one kept stays. */
+export interface Polled { items: PolledItem[]; cursor: string | number | null; state?: RoutineScriptJson }
 
 interface PollOptions { items: string; cursor?: string; cursorAs?: CursorAs; compare: string[]; key?: string[]; [option: string]: unknown }
 

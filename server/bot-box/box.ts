@@ -380,7 +380,7 @@ function stopRunningBoxes(log: (line: string) => void): void {
 }
 
 /** The conversation's memory folder and whether the box may write it, for the keys a kept process is compared by. */
-const memoryKey = (audience: BoxAudience): [string, boolean] | null => (audience.memory ? [audience.memory.source, audience.memory.write] : null);
+const memoryKey = (audience: BoxAudience): [string, boolean] | "off" | null => (audience.memoryOff ? "off" : audience.memory ? [audience.memory.source, audience.memory.write] : null);
 
 export class BotBox {
   private detection: BoxDetection = { box: "off", reason: "not-cloud", tools: null };

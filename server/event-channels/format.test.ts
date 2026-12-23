@@ -101,6 +101,22 @@ describe("a flow document", () => {
     expect(send({ page_token: "@cursor", status: "open" })).toEqual([]);
   });
 
+  it("refuses a script a poll could never run, when it is saved", () => {
+    const script = (code: string) => problems("poll-orders", (_flow, node) => { node("in").poll.call = { kind: "script", code }; });
+    expect(script("return tools.app('orders', 'ORDERS_LIST', {});")).toEqual([]);
+    for (const code of ["return tools[args.name]();", "return ask.ai('which?');", "return ("]) expect(script(code), code).toContainEqual(expect.objectContaining({ code: "shape", node: "in", option: "poll.call.code" }));
+  });
+
+  it("refuses an app tool that does more than read, by its name, alone or in a script", () => {
+    const call = (one: object) => problems("poll-orders", (_flow, node) => { node("in").poll.call = one; });
+    const app = (name: string, tool: string) => call({ kind: "app", app: name, tool });
+    expect(app("gmail", "gmail.search_emails")).toEqual([]);
+    for (const [name, tool] of [["orders", "ORDERS_DELETE_ORDER"], ["orders", "OTHER_LIST"], ["gmail_send", "GMAIL_SEND_GET_WELL_CARD"], ["orders", "COMPOSIO_MULTI_EXECUTE_TOOL"]]) {
+      expect(app(name!, tool!), tool).toContainEqual(expect.objectContaining({ code: "shape", node: "in", option: "poll.call.tool", message: expect.stringContaining(tool!) }));
+    }
+    expect(call({ kind: "script", code: "await tools.app('orders', 'ORDERS_DELETE_ORDER', {}); return [];" })).toContainEqual(expect.objectContaining({ option: "poll.call.code", message: expect.stringContaining("ORDERS_DELETE_ORDER") }));
+  });
+
   it("without a subject takes a rule and a destination, and refuses changed", () => {
     expect(validateFlow(load("contact-form.json")).ok).toBe(true);
     expect(problems("contact-form", (flow) => {

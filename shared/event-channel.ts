@@ -3,6 +3,8 @@
 
 /** Goes up only when an older document would stop being valid. */
 export const FLOW_FORMAT = 1;
+/** Of a flow, and of a file with one, in UTF-8. */
+export const FLOW_MAX_BYTES = 64 * 1024;
 
 export type FlowScalar = string | number | boolean;
 
@@ -35,7 +37,7 @@ export const CHANNEL_LISTS = ["nodes", "operators", "sources", "auth", "verify",
 export type ChannelListName = (typeof CHANNEL_LISTS)[number];
 
 export const FLOW_PROBLEMS = [
-  "shape", "too-big", "format", "unknown-entry", "unknown-option", "secret",
+  "shape", "too-big", "format", "unknown-entry", "unknown-option", "secret", "kept-secret",
   "duplicate-id", "too-many-nodes", "source-count", "unknown-link", "port-taken", "cycle", "loose-node", "dead-end", "cannot-link", "needs-subject",
   "unknown-field", "unknown-event-type", "key-not-in-type", "field-not-allowed", "not-kept", "bad-value", "destinations",
 ] as const;

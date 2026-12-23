@@ -136,6 +136,9 @@ export interface BoxAudience {
   /** The Team Cloud's shared folder (team-files/), at TEAM_FILES_IN_BOX in every box of a turn: read-only, or read-write
    * for a bot an admin marked "Can edit team files" while the folder has room (server/host/team-files.ts). */
   teamFiles?: { source: string; write: boolean };
+  /** The bot's memory is off: the notes in its own folder (MEMORY.md, memory/) are not shown, and `memory` is not given. Both
+   * must exist (2026-12-23-13). */
+  memoryOff?: true;
   /** The memory folder of the turn's own conversation (a room's or a person's, beside the bot's own folder). Read-only
    * wins over every other line that asks to write it (2026-12-22-01). */
   memory?: { source: string; write: boolean };
@@ -394,6 +397,10 @@ export function planBox(setup: BoxSetup, request: BoxRequest, signIns?: SignInMa
     // The team's template library (server/team-templates.ts) is its admins', so it stays read-only for a bot that may edit.
     if (teamFiles.write) mounts.push({ kind: "ro", source: join(resolve(teamFiles.source), TEAM_FILES_LIBRARY), target: join(TEAM_FILES_IN_BOX, TEAM_FILES_LIBRARY), optional: true });
   }
+
+  // After every line that shows the bot's own folder or a path in it.
+  const notesFolder = request.audience?.memoryOff ? teamFolderOf(botId, cwd, dataDir) : null;
+  if (notesFolder) mounts.push({ kind: "mask", target: join(notesFolder, "MEMORY.md") }, { kind: "tmpfs", target: join(notesFolder, "memory") });
 
   // Security: last, so no line above puts another engine's or account's sign-in back. Only in the server's HOME.
   if (!ownHome && signIns) {
