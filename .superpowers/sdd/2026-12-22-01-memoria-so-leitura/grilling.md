@@ -29,7 +29,15 @@ Citação: “Pode prosseguir com as recomendações”, em 2026-12-22, em respo
 | Q550 | Nesses turnos o bot deixa de criar e editar notas de tópico (`memory/<tópico>.md`), e o prompt o avisa. A captura automática, se ligada, continua criando tópicos. |
 | Q551 | Nas conversas de assunto do canal, fecham também a captura automática e a linha do diário. A regra nasce aqui, e a F5 do canal a liga. |
 
-**Q552, em aberto.** Pergunta do orquestrador: permitir as notas da própria conversa nos assuntos do canal, com a recomendação “sim”. O usuário respondeu “Aprovo”, com a premissa de que essas notas não passam a outros assuntos. A premissa caiu na conferência do código: as notas e a busca entre conversas do mesmo bot atravessariam assuntos. A pergunta volta ao usuário, e o isolamento entre assuntos vira requisito do canal. A resposta não muda as fatias 1 a 3.
+Citação: “Prossiga com todas as recomendações.”, em 2026-12-22, em resposta às perguntas Q552 a Q555, todas com a recomendação “sim”. A Q553 é do canal de entrada.
+
+| Q | Decisão |
+| --- | --- |
+| Q552 | Na conversa de assunto do canal, as notas da própria conversa ficam permitidas, com dois requisitos para a F5: pasta só daquele assunto, fora da camada comum, e busca que não atravessa assuntos. O resto da gravação segue recusado. |
+| Q554 | O critério de latência passa a ser: a mudança não aumenta o tempo da troca em relação à `main`, medido com o mesmo método na fatia 6. |
+| Q555 | A causa do reinício por troca de pessoa, que já existe na `main`, é investigada em mudança à parte. |
+
+A Q552 foi perguntada duas vezes. O primeiro “Aprovo” tinha a premissa de que as notas não passam a outros assuntos, e a conferência no código mostrou que as notas e a busca entre conversas do mesmo bot atravessariam assuntos.
 
 ## Fora do escopo
 
@@ -42,4 +50,4 @@ Citação: “Pode prosseguir com as recomendações”, em 2026-12-22, em respo
 
 2026-12-22: “Pode prosseguir com as recomendações”.
 
-Aprovação da spec e do plano, em 2026-12-22: “Aprovo”, em resposta a “Aprovar a spec e o plano (PR #260), com o limite de latência de 2 e 5 segundos”. A Q552 segue em aberto.
+Aprovação da spec e do plano, em 2026-12-22: “Aprovo”, em resposta a “Aprovar a spec e o plano (PR #260), com o limite de latência de 2 e 5 segundos”. Depois, no mesmo dia, a Q554 trocou esse limite.
