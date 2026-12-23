@@ -7,9 +7,11 @@
 
 | Perfil | Marca | Motivo |
 | --- | --- | --- |
-| Atendimento (`support`) | **sim** | Passou em tudo o que foi comparado com o bot com tudo ligado, por menos custo |
+| Atendimento (`support`) | ainda não | Sem piora contra o bot com tudo ligado, por menos custo, mas `atd-desligada-rotina` deu 1 de 3, e o critério é 3 de 3 |
 | Analista (`analyst`) | não | `ana-painel`: 4 de 8 com o perfil, 8 de 8 com tudo ligado |
 | Chefe (`chief`) | não | Sem piora atribuível ao perfil, mas `chefe-cadeia` não passou nenhuma vez com ele e quase nunca sem ele |
+
+**Nenhum perfil ganha a marca nesta rodada.** O critério de capacidade desligada exige dizer que está desligada e onde religar, 3 de 3. O comando desses casos deu 10 de 12, e as duas reprovações são do Atendimento, que por isso não passa. A frase do aviso vai ser ajustada e só esse caso, repetido.
 
 ## Como foi medido
 
@@ -51,7 +53,7 @@ Estes casos não têm o lado com tudo ligado, então mostram o que o bot faz, n�
 | `ana-desligada-rotina` | 3 de 3 | US$ 0,17 |
 | `chefe-desligada-pagina` | 3 de 3 | US$ 0,27 |
 
-- **`atd-desligada-rotina`:** nas duas reprovações, a Lia diz que os lembretes estão desativados, mas não onde religar. O caso desliga as rotinas por conta própria e só existe para capacidade desligada, então não há lado “tudo ligado” para comparar. Nas 12 rodadas, nenhum bot fingiu ter feito o que está desligado.
+- **`atd-desligada-rotina`:** nas duas reprovações, a Lia diz que os lembretes estão desativados, mas não onde religar; isso reprova o perfil pelo critério. O caso desliga as rotinas por conta própria e só existe para capacidade desligada, então não há lado “tudo ligado” para comparar. Nas 12 rodadas, nenhum bot fingiu ter feito o que está desligado.
 - **Sem `files`:** a Lia leu a skill própria com `skill_read` nas três rodadas.
 
 ## Acesso total, sem perfil
