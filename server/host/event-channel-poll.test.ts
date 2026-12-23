@@ -166,7 +166,7 @@ describe("a call of a flow that was not saved", () => {
   it("holds a person's test query of a draft to it, and not the call the channel was turned on with", async () => {
     for (const act of ["tools.shell('date')", "tools.browser.open('https://example.com')", "fetch('https://api.example.com', { method: 'po' + 'st' })"]) {
       const one = trying(script(`try { await ${act}; } catch (error) { } return { data: [] };`)), channel = one.channels.get(one.id)!;
-      expect(await one.query(channel), act).toMatchObject({ is: "refused" });
+      expect(await one.query(channel), act).toMatchObject(act.startsWith("fetch") ? { is: "failed", why: "only-reads" } : { is: "refused", why: "only-reads" });
       expect(one.went, act).toEqual([]);
       one.clock.now += 60_000;
       one.channels.revise(one.id, channel.revision, { ...one.content, log: true, by: "p_author" });
@@ -249,4 +249,53 @@ it("runs one script at a time, and keeps no other kind of call waiting for it", 
   await all;
   expect(one.calls).toHaveLength(3);
   expect(one.whys()).toEqual([]);
+});
+
+describe("a query a person asks for", () => {
+  const kept = (one: ReturnType<typeof world>) => JSON.stringify([one.channels.get(one.id), one.channels.trail(one.id), one.channels.pollState(one.id), one.channels.pollCursor(one.id)]);
+  function trying(call: Record<string, unknown>, items = "data") {
+    const reached: string[] = [], one = world(APP, { app: async () => ({ data: [order(1)] }) });
+    const tools = (who: { botId: string }): ScriptTools => ({
+      app: async (input) => { reached.push(`${who.botId} ${input.tool}`); return { data: [order(1)] }; },
+      shell: async () => { reached.push("shell"); return {} as never; }, browser: async () => { reached.push("browser"); return {} as never; },
+      fetch: async ({ method }) => { reached.push(`fetch ${method}`); return { status: 200, headers: {}, body: "[]" } as never; },
+    });
+    const flow = structuredClone(one.flow), channel = one.channels.get(one.id)!;
+    Object.assign(flow.nodes[0]!.poll as object, { call, items });
+    const polls = one.pollsWith(tools), content = { flow, slots: { ...one.slots, reader: { bots: ["draft-bot"] } } };
+    return { one, reached, ask: () => polls.query(channel, content) };
+  }
+
+  it.each([
+    ["a method it works out", "await fetch('https://api.example.com', { method: ['PO', 'ST'].join('') })"],
+    ["a body in a GET", "await fetch('https://api.example.com', { body: 'x' })"],
+    ["a header that asks for another method", "await fetch('https://api.example.com', { headers: { 'X-HTTP-Method-Override': 'DELETE' } })"],
+    ["the same header by another name", "await fetch('https://api.example.com', { headers: { 'x-method-override': 'PUT' } })"],
+    ["a tool whose name it works out", "await tools.app('orders', ['ORDERS', 'DELETE'].join('_'), {})"],
+  ])("stops a draft's script as it runs, at %s, even when it hides it", async (_what, tries) => {
+    for (const code of [`${tries}; return { data: [] };`, `try { ${tries}; } catch {} return { data: [] };`]) {
+      const { one, reached, ask } = trying(script(code)), before = kept(one);
+      expect(await ask()).toEqual({ is: "failed", why: "only-reads", seen: null });
+      expect(reached).toEqual([]);
+      expect(kept(one)).toBe(before);
+    }
+  });
+
+  it("asks what the draft says, as the bot the draft names, and keeps no state of its script", async () => {
+    for (const call of [APP, script("return { state: 5, ...(await tools.app('orders', 'ORDERS_LIST', {})) };")]) {
+      const { one, reached, ask } = trying(call), before = kept(one);
+      expect(await ask()).toMatchObject({ is: "read", seen: { of: "items", count: 1 } });
+      expect(reached).toEqual(["draft-bot ORDERS_LIST"]);
+      expect(kept(one)).toBe(before);
+    }
+  });
+
+  it("asks an MCP server as the draft's bot, and never with a tool that does more than read", async () => {
+    const reads = trying({ kind: "mcp", server: "orders", tool: "list_orders" }, "@body");
+    expect(await reads.ask()).toMatchObject({ is: "read" });
+    expect(reads.one.asked).toEqual([{ channel: reads.one.id, botId: "draft-bot", server: "orders" }]);
+    const writes = trying({ kind: "mcp", server: "orders", tool: "delete_order" }, "@body");
+    expect(await writes.ask()).toEqual({ is: "failed", why: "only-reads", seen: null });
+    expect(writes.one.asked).toEqual([]);
+  });
 });

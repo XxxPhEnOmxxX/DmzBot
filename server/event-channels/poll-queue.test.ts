@@ -38,7 +38,7 @@ function server(scripts: number, https: number) {
   const poller = createPoller(store, runner, { now: () => clock.now, skipped: (id, rounds) => { skipped.push({ id, rounds }); } });
   const settle = async () => { for (let at = 0; at < 60; at++) await new Promise((free) => { setImmediate(free); }); };
   return {
-    poller, settle, store, clock, slow, quick, asked, skipped, box, add,
+    poller, store, clock, slow, quick, asked, skipped, box, add, settle,
     async step(ms = STEP) {
       clock.now += ms;
       for (const done of box.running.splice(0)) done();
