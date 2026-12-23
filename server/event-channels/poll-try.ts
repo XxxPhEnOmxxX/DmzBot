@@ -48,6 +48,8 @@ function seenIn(pages: readonly unknown[], path: string): ChannelSeen {
 export async function tryPoll(saved: Channel, content: TriedContent, runner: PollRunner, { now, secret }: { now: number; secret: PollGiven["secret"] }): Promise<ChannelQueried> {
   const poll = pollOf(content)!, { call, items: path, cursorAs = "value" } = poll, free = approved(saved, content);
   if (!free && findEntry(channelLists, "calls", call.kind)?.mayChange?.(call)) return { is: "refused", why: "only-reads" };
+  // Security: the other kinds still go by the saved channel and are not told to only read, so of a draft none is asked.
+  if (!free && call.kind !== "http") return { is: "refused", why: "not-approved" };
   let seen: ChannelSeen | null = null;
   try {
     const given = { channel: saved.id, content, items: path, state: null, cursor: startCursor(cursorAs, now - DAY), secret, ...(free ? {} : { readOnly: true }) };
