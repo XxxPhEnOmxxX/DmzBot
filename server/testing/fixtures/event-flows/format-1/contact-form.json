@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "id": "contact-form",
+  "version": "1.0.0",
+  "name": "Contact form",
+  "nodes": [
+    {
+      "id": "in",
+      "type": "source",
+      "mode": "webhook",
+      "auth": {
+        "kind": "path-secret"
+      },
+      "body": "form",
+      "verify": {
+        "kind": "query-echo",
+        "param": "challenge",
+        "tokenParam": "verify_token"
+      },
+      "event": {
+        "id": [
+          "form_id",
+          "sent_at"
+        ],
+        "at": "sent_at"
+      },
+      "fields": {
+        "topic": {
+          "kind": "choice",
+          "path": {
+            "*": "topic"
+          },
+          "values": [
+            "sales",
+            "press"
+          ],
+          "read": [
+            "trim",
+            "lowercase"
+          ]
+        },
+        "phone": {
+          "kind": "text",
+          "path": {
+            "*": "phone"
+          },
+          "personal": true,
+          "optional": true,
+          "read": [
+            "digits"
+          ]
+        },
+        "words": {
+          "kind": "text",
+          "path": {
+            "*": "message"
+          }
+        }
+      }
+    },
+    {
+      "id": "call",
+      "type": "wake",
+      "by": "topic",
+      "to": [
+        {
+          "value": "sales",
+          "slot": "sales"
+        },
+        {
+          "value": "press",
+          "slot": "press"
+        }
+      ],
+      "fields": [
+        "topic",
+        "words"
+      ],
+      "instructions": "Draft an answer.",
+      "perMinute": 5,
+      "distribute": "round-robin"
+    }
+  ],
+  "links": [
+    [
+      "in",
+      "call"
+    ]
+  ]
+}

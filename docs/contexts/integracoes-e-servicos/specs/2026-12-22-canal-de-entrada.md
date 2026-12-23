@@ -57,9 +57,14 @@ O formato também não expressa estes casos. Cada um tem um contorno:
 | Muitos eventos em pouco tempo (“N em M minutos”); ver o [custo de acrescentar](#prova-três-acréscimos) | alarme no próprio sistema, ou script de sondagem, que guarda estado e devolve um item quando a conta passa |
 | Acordar porque algo **não** chegou | script de sondagem, que compara a hora do último item |
 | Um evento com vários assuntos sem uma lista no corpo | adaptador externo que manda um evento por assunto |
+| Um evento que acorda dois destinos: cada saída de um nó leva a um só nó, então, na primeira entrega, um evento acorda um destino só | nenhum no canal. O bot de destino pode repassar, ou o sistema manda um evento para cada canal, se souber chamar dois endereços |
+| Chave de JSON com ponto no nome, que o caminho leria como dois níveis | adaptador |
+| Assinatura em esquema fora dos dois de HMAC | adaptador, ou uma entrada nova em `auth` |
 | Texto que começa com um valor, como o nome de uma branch | lista dos valores com `in`, quando são poucos; senão, adaptador, ou o bot decide, ao custo de um turno |
 
 Os contornos por script só existem depois da F10.
+
+**Para liberar dois destinos por evento** seria preciso aceitar mais de uma ligação por saída e decidir três coisas: um assunto com uma conversa por destino, o teto e a conta de repetidos por destino, e o que o estado do assunto significa quando só um deles encerra.
 
 ## Vocabulário
 
@@ -133,23 +138,27 @@ O documento é a parte que viaja. A **instalação** do canal guarda à parte o 
 | Nó | Faz | Campos |
 | --- | --- | --- |
 | `source` | recebe ou busca; diz onde está cada dado | `mode`, `auth`, `body` e `verify`, ou `poll`; `event`; `fields` |
-| `split` | separa uma lista do corpo em eventos | `items`, até 100 por corpo |
-| `subject` | acha o assunto; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours` |
+| `split` | separa uma lista do corpo em eventos | `items`; valem os 100 primeiros, e o registro diz quantos ficaram de fora e por quê |
+| `subject` | acha o assunto, um por caminho; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours` |
 | `decide` | casos em ordem; vale o primeiro que casa | `cases` |
 | `state` | muda o estado do assunto | `set`: `noted`, `silenced`, `open`, `closed` |
-| `wait` | junta eventos do assunto | `ms`, de 0 a 600.000 |
+| `wait` | junta eventos do assunto; depois dele só vem `wake` | `ms`, de 0 a 600.000 |
 | `wake` | acorda o destino | `by`, `to`, `fields`, `needs`, `instructions`, `perMinute`, `distribute` |
 
 **Os três efeitos da Q503:** chegar a `wake` acorda; chegar a `state` só atualiza; porta sem ligação, ou nenhum caso que case, ignora. Todo ignorado é contado com o motivo.
+
+**Destino único:** sem `by`, `to` tem um item só, sem `value`. Com `by`, todo item tem `value`.
 
 ### Campos nomeados
 
 O mesmo dado pode morar em lugares diferentes conforme o tipo do evento (Q540). Por isso a fonte dá um nome a cada dado, e `subject`, `decide` e `wake` usam só o nome.
 
 - **Caminho:** `path` diz onde o dado está em cada tipo; `*` vale para os tipos sem linha própria. São nomes separados por ponto, mais `@header.<nome>` para cabeçalho. Depois de `split`, o caminho parte do item, e `@body.` parte do corpo inteiro. Um caminho nunca é expressão. O id do evento aceita a mesma forma por tipo.
-- **Tipos aceitos:** `types` os lista. Outro tipo é ignorado e contado. Sem `event.type`, só `*` vale.
+- **Tipos aceitos:** `types` os lista. Outro tipo é ignorado e contado. `types` e `event.type` vêm juntos; sem eles, só `*` vale.
 - **Tipo do valor (`kind`):** `id` (até 64 letras, números e `._:-`), `number`, `boolean`, `date`, `choice` (lista de valores do fluxo) ou `text`.
-- **Leitura fechada (Q543):** `read` aceita `trim`, `lowercase` e `digits`, aplicados nessa ordem antes de qualquer uso. Os valores escritos nas regras passam pela mesma leitura. Resultado vazio conta como nulo.
+- **Leitura fechada (Q543):** `read` aceita `trim`, `lowercase`, `digits`, `epoch-seconds` e `epoch-ms`, aplicados nessa ordem antes de qualquer uso. Os valores escritos nas regras passam pela mesma leitura.
+- **Hora em número:** `epoch-seconds` e `epoch-ms` leem os segundos ou milissegundos desde 1970 como data. Só valem em campo `date`. Uma data já escrita em ISO 8601 passa como está, para a regra continuar legível.
+- **Vazio é nulo,** com ou sem `read`: formulário manda vazio o campo que ninguém preencheu.
 - **Dado pessoal:** `personal: true` marca o campo uma vez, para todos os usos.
 
 Ausente e nulo são diferentes:
@@ -157,9 +166,9 @@ Ausente e nulo são diferentes:
 | Situação do campo | O que acontece |
 | --- | --- |
 | sem caminho para aquele tipo de evento | não se aplica: a condição é falsa, e ele não vai no aviso |
-| com caminho, mas ausente no corpo | formato inesperado, quando a chave, uma regra ou o destino o usa |
+| com caminho, mas ausente no corpo | formato inesperado, quando a chave, o `order`, uma regra ou o destino o usa |
 | o mesmo, com `optional` | conta como nulo |
-| valor que não cabe no `kind` | formato inesperado na chave, na regra ou no destino; no aviso, sai como “omitido: tipo inesperado” |
+| valor que não cabe no `kind` | formato inesperado na chave, no `order`, na regra ou no destino; no aviso, sai como “omitido: tipo inesperado” |
 
 **Formato inesperado** não acorda ninguém e aparece no registro.
 
@@ -169,6 +178,7 @@ Os operadores são uma lista fechada: `equals`, `not-equals`, `in`, `not-in`, `f
 
 - **`changed`** compara com o campo guardado em `keep`. No primeiro evento do assunto não há anterior, e o resultado é falso.
 - **`keep`** aceita só os tipos `id`, `number`, `boolean`, `date` e `choice`, nunca `text` nem campo pessoal.
+- **`order`** do assunto só aceita `date` ou `number`.
 - **`above` e `below` (Q544)** valem para `number` e `date`. A comparação é estrita: “10 ou mais” se escreve com um caso `below` 10 antes.
 - **Número** é decimal com ponto. **Data** é ISO 8601, comparada como instante: sem fuso, é UTC; só com o dia, é a meia-noite UTC. Nulo não é maior nem menor.
 - **O valor comparado é uma constante do fluxo**, nunca outro campo nem “agora”. Dois campos que deviam ser iguais e não são não viram formato inesperado. Como cada nome tem um só caminho por tipo, a chave e o destino saem sempre do mesmo lugar.
@@ -193,12 +203,12 @@ Um formulário ou um relatório avulso não continua nada (Q545).
 
 Uma função só, usada pela tela, pela ferramenta do bot e pela importação. Ela recusa com o nó e o motivo:
 
-- mais de uma fonte, ciclo, nó solto ou mais de 30 nós;
+- nenhuma ou mais de uma fonte, ciclo, saída com duas ligações, nó solto ou mais de 30 nós;
 - ligação entre tipos que não se ligam; caminho que não termina em `state`, `wake` ou porta livre;
 - `state`, `wait` ou `changed` sem `subject` antes;
 - nome de campo desconhecido, tipo fora de `types`, ou chave do assunto sem caminho para algum tipo aceito;
 - tipo, operador, modo ou opção desconhecidos, ou chave a mais;
-- documento acima de 64 KB, instruções acima de 20.000 caracteres ou algo com forma de segredo;
+- documento acima de 64 KB ou de 20 níveis, instruções acima de 20.000 caracteres ou algo com forma de segredo;
 - `perMinute` fora de 1 a 120, `perDay` fora de 1 a 10.000.
 
 Repetidos, estado silenciado, tetos, pausa e registro são do núcleo. Não são nós, e um fluxo não consegue omiti-los.
@@ -225,17 +235,18 @@ Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena te
 | Parte | Serve a |
 | --- | --- |
 | `name` e `since` | formato e compatibilidade |
-| `schema` (zod) | validação dos campos |
+| `options` (zod) | validação dos campos |
 | `form`: campos, controle de cada um e chaves de tradução | tela em lista e quadro |
 | `guide`: uma linha e o detalhe | ferramenta do bot |
-| `approval(antes, depois, uso)` | os cinco casos da Q514 |
-| `examples`: um válido e um inválido | testes e `guide` |
-| **nó:** `links`, `run` e `explain` | grafo, motor e modo de teste |
+| `approval`, por opção: livre, um dos casos, `guard` (pede cartão só onde a entrada decide silenciar ou encerrar) ou uma função de antes, depois e uso | os cinco casos da Q514 |
+| `examples`: um válido e um inválido; numa entrada sem opções, o inválido é uma opção a mais | testes e `guide` |
+| `samples`, nas listas `body`, `read` e `kinds`: o que a função aceita, devolve e recusa | testes |
+| **nó:** `links` (estágio que recebe e entrega, e saídas; nunca o nome de outro nó), `run` ou `unpack`, e `reads`: os campos que lê e para quê | grafo, motor, modo de teste e comparação |
 | **operador:** `kinds`, `needs` e `test` | regras; `needs` diz se exige valor, assunto ou memória |
 | **modo de fonte:** `connector` | qual conector entrega o evento |
 
-- **`run` é uma função pura** e devolve uma de quatro coisas: seguir por uma porta, separar em vários, terminar num efeito ou **pausar**. `wait` usa a pausa.
-- **`memory`, opcional:** a entrada declara o que guarda por assunto e como atualiza a cada evento, antes da decisão. `changed` é o primeiro uso. Fica numa coluna só do assunto, com até 1 KB por entrada, sem texto nem dado pessoal.
+- **`run` é uma função pura** e devolve uma de quatro coisas: seguir por uma porta, terminar num efeito, **pausar** ou dizer que o formato é inesperado. `wait` usa a pausa. Separar é de `unpack`, que roda antes de o tipo, o id e os campos serem lidos.
+- **`memory`, opcional:** a entrada declara o que guarda por assunto e como atualiza a cada evento, antes da decisão. `changed` é o primeiro uso. A regra vê o valor de antes e o de depois. Fica numa coluna só do assunto, com até 8 KB por entrada, sem texto nem dado pessoal: 20 campos de 200 caracteres passam de 4 KB. Acima do limite, fica a memória anterior.
 - **A tela** recebe a descrição em `GET /api/event-channels/catalog`. Um tipo novo aparece na lista e no quadro sem código próprio, desde que use os controles que já existem.
 - **O `guide`** sem argumento traz só uma linha por entrada; o detalhe vem por nome. Assim, um tipo novo quase não pesa na conversa.
 - **As proteções do núcleo ficam fora dos registros.** Nenhuma entrada as desliga.
@@ -277,7 +288,7 @@ O teste de vocabulário lê também os nomes, os guias e os rótulos.
 
 ## Caminho de um evento
 
-1. **Receber.** O endereço é `POST /hooks/ch_<id>`, no receptor que já existe, pelo encaixe `door` de `server/webhook-ingress.ts`. A autenticação é por segredo em cabeçalho ou HMAC-SHA256 com cabeçalho e prefixo escolhidos numa lista. O segredo no caminho do endereço vale para sistemas que não mandam cabeçalho. O corpo é JSON ou formulário (`application/x-www-form-urlencoded`), até 256 KB (Q542). O formulário vira um objeto de um nível, nome repetido vira lista, e todo valor chega como texto, que o `kind` converte ou recusa. A assinatura é conferida nos bytes recebidos.
+1. **Receber.** O endereço é `POST /hooks/ch_<id>`, no receptor que já existe, pelo encaixe `door` de `server/webhook-ingress.ts`. A autenticação é por segredo em cabeçalho ou por HMAC-SHA256, em `hex` ou `base64`, com cabeçalho e prefixo escritos no fluxo. `hmac-sha256` assina o corpo. `hmac-timestamp` assina hora, separador (`dot` ou `colon`) e corpo, com `v0` ou `v1` na frente quando o sistema usa; a hora vem em `timestampHeader`, em segundos, e a requisição a mais de `toleranceSeconds` de agora (300; de 30 a 900) é recusada. O segredo no caminho do endereço vale para sistemas que não mandam cabeçalho. O corpo é JSON ou formulário (`application/x-www-form-urlencoded`), até 256 KB (Q542). O formulário vira um objeto de um nível, nome repetido vira lista, e todo valor chega como texto, que o `kind` converte ou recusa. A assinatura é conferida nos bytes recebidos.
 2. **Normalizar.** `split`, tipo, id, hora e campos nomeados. Sem id, o fluxo pode compor um com vários campos.
 3. **Achar o assunto,** se o fluxo tiver um. Sem valor para a chave, é formato inesperado.
 4. **Decidir.** O motor é puro: recebe o fluxo, o evento e o estado; devolve o efeito e o caminho percorrido. O modo de teste usa o mesmo motor.
@@ -294,15 +305,19 @@ O teste de vocabulário lê também os nomes, os guias e os rótulos.
 
 O risco é devolver o que veio de fora. O eco só sai depois de conferir o segredo, a assinatura ou o token. Ele tem até 256 letras, números e `._~-`, vai como texto puro e não é guardado. A verificação não cria evento, não muda estado e não acorda ninguém. O token é segredo do canal, fora do documento. Um sistema que exige resposta calculada fica com adaptador.
 
-**Repetidos.** O mesmo id no mesmo canal, em sete dias, não gera aviso novo. Um repetido que silencia ou encerra ainda aplica o estado, o que é seguro repetir.
+**Repetidos.** O mesmo tipo de evento com o mesmo id, no mesmo canal, em sete dias, não gera aviso novo. Dois itens de um corpo com o mesmo id não são repetidos um do outro. Um repetido que silencia ou encerra ainda aplica o estado, o que é seguro repetir.
 
-**Fora de ordem.** Com `order`, um evento mais velho que o último aplicado não reabre nem altera o estado; fica como “atrasado”.
+**Fora de ordem.** Com `order`, um evento mais velho que o último aplicado não reabre nem altera o estado; fica como “atrasado”. Com `order` nulo, não há o que conferir.
 
 **Silenciado e encerrado.** O núcleo confere o estado antes de todo aviso, na decisão e de novo quando a espera acaba. Silenciar ou encerrar apaga o lote em espera. Um turno em curso termina: o canal não o interrompe.
 
-**Reabrir.** Só um nó `state` com `open` tira o silêncio. Um evento que leve a `wake` num assunto encerrado abre um assunto novo com a mesma chave, em conversa nova.
+**Reabrir.** Só um nó `state` com `open` tira o silêncio. Um evento que leve a `wake` num assunto encerrado abre um assunto novo com a mesma chave, em conversa nova. A memória continua: uma ordem encerrada que volta a mudar de situação conta como `changed`.
 
-**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`) e 500 por dia por canal (`perDay`, no documento), ambos ajustáveis. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
+**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`) e 500 por dia por canal (`perDay`, no documento), ambos ajustáveis. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
+
+**Pausa.** Com o canal pausado, ninguém acorda e nenhum campo fica guardado: o lote que esperava é apagado, com a execução que já estava na fila. O assunto fica marcado com quantos avisos perdeu e a hora do primeiro, sem valores, e o canal mostra os marcados. A marca sai quando o próximo turno do assunto começa, que a recebe, ou quando um evento encerra o assunto. O que fazer com os marcados ao retomar é decisão da F5 e da F8.
+
+**Destino que muda na espera.** O lote vai para o destino mais novo.
 
 **Laço.** Quando o bot age no sistema, o sistema pode mandar um evento de volta. O fluxo precisa distinguir a origem por um campo. Se a pessoa declara que o sistema não a distingue, ligar exige `perMinute` de no máximo 5.
 
@@ -315,6 +330,8 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 - Se o destino muda, a conversa anterior encerra e o novo bot abre a dele, sem herdar a outra.
 - Lê a conversa quem usa o bot que a recebeu (Q525), como descrito em [Quem lê](#quem-lê).
 - Nessas conversas o bot lê a memória comum dele e não grava memória de longo prazo (Q526). A camada de memória seria uma só para todos os assuntos, e o dado de um apareceria em outro.
+- **Notas da conversa (Q552):** o bot grava e lê as notas da própria conversa. Elas ficam numa pasta só daquele assunto, fora da camada comum, aparecem na tela para os leitores da conversa e somem com ela. Qualquer outra gravação de memória é recusada, também a que hoje cairia na memória do bot quando o trecho não está na nota.
+- Um assunto não alcança outro, como descrito em [Isolamento entre assuntos](#isolamento-entre-assuntos).
 
 ### Destino em grupo
 
@@ -341,7 +358,40 @@ Proposta do usuário (Q525): o acesso segue o bot de destino, sem lista separada
 - **Vários destinos:** cada conversa segue o bot que a recebeu. Se o assunto troca de bot, a anterior continua com os leitores do primeiro.
 - **DmzBot próprio** de uma pessoa não pode ser destino, porque só ela o lê.
 - **Perguntas e avisos** do turno vão ao autor do canal, não ao dono do bot.
-- **Camadas:** a conversa não usa a pasta comum do bot. Arquivos, navegador e tabelas têm uma camada própria do bot para os canais, comum aos assuntos dele.
+- **Camadas (Q553):** a conversa não usa a pasta comum do bot. Arquivos e tabelas são de cada assunto. O navegador é um só para os assuntos do bot nos canais, porque guarda o login, e é separado do navegador das conversas privadas e das salas.
+
+### Isolamento entre assuntos
+
+Quem pode **abrir** a conversa e o que o **turno** alcança são perguntas diferentes. Quem usa o bot abre todos os assuntos dele (Q525). O turno de um assunto só alcança o próprio assunto e a parte comum do bot, porque cada assunto traz dado de um terceiro diferente.
+
+| O que | Alcance no turno de um assunto |
+| --- | --- |
+| Mensagens, notas, títulos e ids de conversas | só os do próprio assunto, em toda busca, leitura, lista e lembrança automática |
+| Notas da conversa (Q552) | pasta só do assunto |
+| Arquivos e tabelas (Q553) | só os do assunto; o bot não junta numa tabela dados de vários assuntos |
+| Processo do motor que atende várias conversas | só a pasta do próprio assunto |
+| Memória de longo prazo do bot | lê a comum, não grava (Q526) |
+| Navegador (Q553, Q557, Q558) | nenhum até a F5c; depois, o login comum e só as abas e os downloads que o próprio assunto abriu |
+
+A regra fica no servidor, onde a leitura entre conversas é decidida. Esconder uma ferramenta ou avisar no prompt não basta.
+
+**O navegador comum (Q557 e Q558).** Conferido no código em 2026-12-22: hoje, o que um assunto deixa no navegador fica à vista do seguinte.
+
+| O que fica | Dado de outro assunto? |
+| --- | --- |
+| Abas abertas, com endereço, título e conteúdo | sim, até a aba ou o navegador fechar |
+| Histórico de cada aba | sim, enquanto a aba existir |
+| Downloads concluídos: nome, origem e caminho | sim, na situação do navegador, enquanto ele estiver aberto. Se o turno abre o arquivo depende da caixa, e isso não foi conferido |
+| Cookies e o que cada site guarda no navegador | sim; é o que mantém o login |
+| O que o próprio site mostra a quem entrou, como buscas recentes | sim; nenhuma separação no DmzBot evita |
+
+| Alternativa | Custo |
+| --- | --- |
+| **A, escolhida (Q557):** cada assunto só vê as abas e os downloads que abriu, e eles fecham quando o turno termina | mudança no serviço do navegador; páginas não ficam abertas entre avisos; o que os sites guardam continua comum |
+| B: um navegador por assunto | um login por assunto, e cerca de 350 MB por navegador aberto |
+| C: aceitar e avisar no cartão de ligar | o dado de um terceiro pode chegar ao assunto de outro |
+
+A alternativa A é a fatia F5c. Até ela ser entregue, o turno de um assunto não recebe o navegador (Q558). O que os sites guardam e mostram a quem entrou continua comum aos assuntos do bot, também depois dela.
 
 ### Espera e junção
 
@@ -433,14 +483,14 @@ Os servidores MCP do bot são montados pelo motor para um turno. Chamá-los sem 
 
 ### Os cinco casos
 
-O servidor compara a revisão nova com a atual e classifica a diferença. O modelo não opina, e o acesso total não dispensa o cartão.
+O servidor compara a revisão nova com a atual e classifica a diferença. O modelo não opina, e o acesso total não dispensa o cartão. “Ligado” inclui pausado; senão, pausar, mudar e retomar evitaria o cartão. Na primeira ligação, o cartão traz também cada campo pessoal ou de texto que vai no aviso.
 
 | Caso | O que o servidor considera |
 | --- | --- |
 | 1. Ligar a um sistema real | gerar o primeiro endereço com segredo, a primeira rodada de sondagem, ou trocar o script ou a chamada de sondagem ligada |
-| 2. Mudar o destino de fluxo ligado | vaga que troca de bot, de lista de bots ou de departamento; caminho ou leitura do campo de `by`; valor ou destino novo em `to`, `by` diferente, `wake` novo |
+| 2. Mudar o destino de fluxo ligado | vaga que troca de bot, de lista de bots ou de departamento; caminho ou leitura do campo de `by`; valor ou destino novo em `to`, `by` diferente, `wake` novo; saída que passa de um `wake` a outro, mesmo que os dois já existam |
 | 3. Incluir dado pessoal ou texto de terceiros | campo novo em `fields` com `personal` ou `text`; campo que passa a ser um deles ou perde a marca `personal`; caminho ou leitura trocados num campo assim |
-| 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa; desligar o registro |
+| 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
 | 5. Apagar | fluxo ligado, ou o histórico dele |
 
 - O cartão diz em frases quem acorda, com que campos, os tetos e o que muda, e traz o atalho para a tela. Ele vale para aquela revisão: se o fluxo mudar antes da resposta, o cartão expira.
@@ -495,23 +545,26 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 | --- | --- |
 | canais | instalação, revisão ativa, segredo selado |
 | revisões | o documento, quem mudou, quando e por qual cartão; as 50 últimas |
-| assuntos | HMAC da chave, estado, campos de `keep`, ordem, conversa, bot |
+| assuntos | HMAC da chave, estado, campos de `keep` e ordem cifrados; conversa e bot, a partir da F5 |
+| perdidos na pausa | HMAC do assunto, contagem e hora do primeiro |
 | lotes | campos em espera, cifrados, e a execução ligada a eles |
-| recebidos | HMAC do id, por sete dias |
+| recebidos | HMAC do tipo e do id, por sete dias |
+| liberados | destino e hora de cada aviso, por 24 horas, para os tetos |
 | registro | hora, tipo de efeito, motivo, nó, HMAC do assunto, destino, bytes |
 
-- **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado na primeira gravação e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
-- **Chave perdida ou danificada:** os canais pausam com o motivo, o servidor sobe, e a pessoa gera segredos novos. Os lotes em espera se perdem e são contados.
+- **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado com o banco e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
+- **Chave perdida ou danificada:** os canais pausam com o motivo, o servidor sobe, e nada é apagado: devolver o arquivo e reiniciar recupera tudo. Quando a pessoa gera o primeiro segredo novo, nasce outra chave, e o que a antiga protegia sai: segredos, assuntos, repetidos e lotes em espera, estes contados no registro. Uma chave válida de outra instalação conta como perdida.
 - **Dado pessoal:** os campos do aviso ficam cifrados do recebimento até a mensagem entrar na conversa, e aí o lote é apagado. `routines.json` guarda só a referência do lote. Depois disso, o texto existe só na conversa.
 - **Registro:** sem valores, por 90 dias; padrão, ajustável. Assuntos encerrados saem no mesmo prazo.
-- **Apagar:** apagar o canal remove o canal, os assuntos e o registro; as conversas ficam. Apagar o histórico remove também as conversas dos assuntos.
+- **Apagar:** apagar o canal remove o canal, os assuntos e o registro; as conversas ficam. Apagar o histórico remove também as conversas dos assuntos. Com a conversa saem as notas, os arquivos e as tabelas do assunto.
 
 ## Segurança
 
 - O valor de um evento só escolhe entre os destinos de `to`. Valor fora da lista não acorda ninguém e aparece no registro.
-- O segredo é por canal, trocável, guardado com hash e cópia selada, fora de log, documento, amostra e ferramenta.
+- O segredo é por canal, trocável, guardado só em cópia selada, fora de log, documento, amostra e ferramenta.
 - Os campos chegam ao bot no bloco de dados não confiáveis. A política de aprovação de ação de risco é da 2026-12-13-13; o canal só marca a proveniência.
 - Turnos do canal não usam a conexão pessoal de ninguém, como os de webhook hoje.
+- O turno de um assunto não lê mensagem, nota, arquivo nem tabela de outro, mesmo com o mesmo bot e os mesmos leitores. O navegador só chega a esses turnos com a F5c, e o que os sites guardam [continua comum](#isolamento-entre-assuntos).
 - **Firewall:** `/hooks/*` passa pelo firewall de aplicação em bloqueio (`deploy/caddy/Caddyfile.template`). Um texto legítimo barrado ali não chega ao receptor nem ao registro do canal. Um teste com corpos legítimos sintéticos roda antes do piloto (F0). Se algum for barrado, o corpo em `/hooks/*` passa a só ser registrado pelo firewall, e o resto da requisição segue bloqueando (Q529).
 
 ## Sobreposições
@@ -590,3 +643,5 @@ A ponte só sai depois que a lista passar na fila de teste, com o canal antes em
 16. Um tipo de teste, registrado só no teste com um arquivo, passa pelo validador, pelo motor, pelo modo de teste, pelo `guide` e pela tela sem mudar nenhum deles.
 17. Um documento com tipo desconhecido é recusado com o nome do tipo e a versão de `requires`; os documentos guardados de cada `format` continuam aceitos.
 18. O fluxo exportado e importado em outra instalação é igual, sem segredo, bot ou dono.
+19. Dois assuntos do mesmo canal e bot, cada um com uma palavra única na mensagem, na nota, num arquivo e numa tabela: por nenhum caminho de leitura o turno de um recebe a palavra, o título ou o id do outro, também com o processo do motor compartilhado.
+20. O bot grava e relê a nota do próprio assunto; toda outra gravação de memória é recusada; apagar a conversa apaga a nota.

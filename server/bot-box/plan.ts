@@ -136,6 +136,9 @@ export interface BoxAudience {
   /** The Team Cloud's shared folder (team-files/), at TEAM_FILES_IN_BOX in every box of a turn: read-only, or read-write
    * for a bot an admin marked "Can edit team files" while the folder has room (server/host/team-files.ts). */
   teamFiles?: { source: string; write: boolean };
+  /** The memory folder of the turn's own conversation (a room's or a person's, beside the bot's own folder). Read-only
+   * wins over every other line that asks to write it (2026-12-22-01). */
+  memory?: { source: string; write: boolean };
 }
 
 /** Where every bot's box has its Team Cloud's shared folder. */
@@ -321,7 +324,12 @@ export function planBox(setup: BoxSetup, request: BoxRequest, signIns?: SignInMa
     if (request.configured && (under(resolve(value), dataDir) || under(dataDir, resolve(value))) && !ownFolders.some((folder) => under(resolve(value), folder))) continue;
     rw(resolve(value));
   }
-  for (const path of request.rw ?? []) if (!covered(resolve(path))) rw(resolve(path));
+  const memory = request.audience?.memory, memoryFolder = memory ? resolve(memory.source) : null;
+  if (memoryFolder && memory!.write && !covered(memoryFolder)) rw(memoryFolder);
+  for (const path of request.rw ?? []) {
+    const full = resolve(path);
+    if (!covered(full) && !(memoryFolder && !memory!.write && under(full, memoryFolder))) rw(full);
+  }
   if (ownHome) {
     for (const file of request.shared ?? []) {
       if (under(resolve(file.target), ownHome)) mounts.push({ kind: "bind", source: resolve(file.source), target: resolve(file.target), optional: true });
@@ -353,6 +361,8 @@ export function planBox(setup: BoxSetup, request: BoxRequest, signIns?: SignInMa
   } else if (teamFolder) {
     mounts.push({ kind: "ro", source: teamFolder, target: teamFolder, optional: true });
   }
+  // Security: after every read-write line, so no lent or asked-for folder opens it.
+  if (memoryFolder && !memory!.write) mounts.push({ kind: "ro", source: memoryFolder, target: memoryFolder, optional: true });
   const readOnly = new Set<string>();
   const inBotFolder = (path: string) => ["workspaces", "task-workspaces"].some((kind) => {
     const [owner, ...rest] = relative(join(dataDir, kind), path).split(sep);

@@ -5,8 +5,9 @@ import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { botBox } from "../bot-box/box.ts";
 import { ensureDirs, NATIVE_DIR } from "../config.ts";
 import type { ProviderInstance, SendTurnInput } from "../contracts.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
@@ -84,6 +85,25 @@ describe("PiDriver kept processes (fake CLI)", () => {
     } finally {
       github.clear();
     }
+  });
+
+  it("starts a new process on the same session when what the audience rule gives its box changes, and only then", async () => {
+    // The box's own report of the audience: the memory folder read-only for one turn, writable for the next.
+    const enabled = vi.spyOn(botBox, "enabled").mockReturnValue(true), key = vi.spyOn(botBox, "audienceKey");
+    try {
+      const threadId = "audience-" + randomUUID();
+      let cursor: string | undefined;
+      const launched: number[] = [];
+      for (const write of [false, false, true, true, false]) {
+        key.mockReturnValue(JSON.stringify([true, null, ["/data/workspaces/bot-a--room-g1", write]]));
+        const next = await turn({ threadId, text: "one", model: "openai/gpt-4o", ...(cursor ? { resumeCursor: cursor } : {}), ...split });
+        expect(next.done).toMatchObject({ ok: true });
+        cursor ??= next.cursor;
+        expect(next.cursor).toBe(cursor);
+        launched.push(launches().length);
+      }
+      expect(launched).toEqual([1, 1, 2, 2, 3]);
+    } finally { key.mockRestore(); enabled.mockRestore(); }
   });
 
   it.each([

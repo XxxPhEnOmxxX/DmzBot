@@ -1,0 +1,110 @@
+// An event channel's flow as data: what the page edits, a bot changes and a file carries (ADR 0020). Every type a flow
+// may name is an entry of the server's registries (server/event-channels/registry), which the page reads as a catalog.
+
+/** Goes up only when an older document would stop being valid. */
+export const FLOW_FORMAT = 1;
+
+export type FlowScalar = string | number | boolean;
+
+/** One step. `type` names an entry of the "nodes" list, and the other keys are that entry's options. */
+export interface FlowNode {
+  id: string;
+  type: string;
+  [option: string]: unknown;
+}
+
+/** From a node ("order"), or from one of its ports ("rules.done"), to a node. */
+export type FlowLink = [from: string, to: string];
+
+export interface FlowDocument {
+  format: typeof FLOW_FORMAT;
+  id: string;
+  version: string;
+  name: string;
+  /** Notices a day for the whole channel. */
+  perDay?: number;
+  /** The oldest DmzBot with every type used here, written on export. */
+  requires?: { dmzbot: string };
+  nodes: FlowNode[];
+  links: FlowLink[];
+}
+
+export const CHANNEL_LISTS = ["nodes", "operators", "sources", "auth", "verify", "body", "read", "kinds", "distribute", "calls"] as const;
+export type ChannelListName = (typeof CHANNEL_LISTS)[number];
+
+export const FLOW_PROBLEMS = [
+  "shape", "too-big", "format", "unknown-entry", "unknown-option", "secret",
+  "duplicate-id", "too-many-nodes", "source-count", "unknown-link", "port-taken", "cycle", "loose-node", "dead-end", "cannot-link", "needs-subject",
+  "unknown-field", "unknown-event-type", "key-not-in-type", "field-not-allowed", "not-kept", "bad-value", "destinations",
+] as const;
+export type FlowProblemCode = (typeof FLOW_PROBLEMS)[number];
+
+export interface FlowProblem {
+  code: FlowProblemCode;
+  /** The node it is in; none when it is the whole document's. */
+  node?: string;
+  /** Where in the node, dotted ("event.types"). */
+  option?: string;
+  /** The entry, field, port or value that is wrong. */
+  name?: string;
+  list?: ChannelListName;
+  /** With an unknown type or option: the DmzBot version the file says it needs. */
+  requires?: string;
+  /** English, for a bot. A page words it from `code`. */
+  message: string;
+}
+
+/** The five changes a person confirms on a channel already connected (Q514). The rest applies at once. */
+export const APPROVAL_CASES = ["connect", "destination", "personal", "loosen", "delete"] as const;
+export type ApprovalCase = (typeof APPROVAL_CASES)[number];
+
+export interface ApprovalLine {
+  case: ApprovalCase;
+  node?: string;
+  option?: string;
+  /** The field, slot, port or event type that changed. */
+  name?: string;
+}
+
+/** The controls a page has; "hours" is a number of hours or "never". An entry that needs another one needs page code too. */
+export const FORM_CONTROLS = [
+  "text", "long-text", "number", "hours", "switch", "choice", "texts", "json",
+  "path", "paths", "slot", "entry", "entries", "field", "fields", "named-fields", "cases", "destinations",
+] as const;
+export type FormControl = (typeof FORM_CONTROLS)[number];
+
+export interface FormField {
+  /** The option, dotted inside a group ("event.types"). */
+  name: string;
+  control: FormControl;
+  /** For "choice": the values allowed. */
+  choices?: readonly string[];
+  /** For "entry" and "entries": the list they are picked from. */
+  list?: ChannelListName;
+  optional?: true;
+}
+
+export interface CatalogField extends FormField {
+  label: string;
+  choiceLabels?: Record<string, string>;
+}
+
+export interface CatalogEntry {
+  name: string;
+  since: string;
+  /** Translation keys. */
+  label: string;
+  help: string;
+  form: CatalogField[];
+  guide: { line: string; detail: string };
+}
+
+export interface ChannelCatalog {
+  format: typeof FLOW_FORMAT;
+  lists: Record<ChannelListName, CatalogEntry[]>;
+}
+
+export const entryLabelKey = (list: ChannelListName, name: string): string => `eventChannel.${list}.${name}`;
+export const entryHelpKey = (list: ChannelListName, name: string): string => `${entryLabelKey(list, name)}.help`;
+export const optionLabelKey = (list: ChannelListName, name: string, option: string): string => `${entryLabelKey(list, name)}.option.${option}`;
+export const choiceLabelKey = (list: ChannelListName, name: string, option: string, choice: string): string => `${optionLabelKey(list, name, option)}.${choice}`;

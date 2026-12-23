@@ -30,6 +30,21 @@ describe("the Team Cloud's box scope", () => {
     expect(botConversations(bots, "bot-gone")).toEqual([]);
   });
 
+  it("gives a turn its own conversation's memory folder as the host says, never another's", () => {
+    const asked: string[] = [];
+    const withMemory = createTeamBoxScope({ audienceOf, bots: () => bots, memory: (botId, threadId) => {
+      asked.push(`${botId}/${threadId}`);
+      return threadId === "main" ? null : { source: `/data/workspaces/${botId}--${threadId}`, write: threadId !== "room-1" };
+    } });
+    expect(withMemory({ threadId: "mira-1", botId: BOT, sharedProcess: false })).toEqual({ teamReadOnly: true, memory: { source: `/data/workspaces/${BOT}--mira-1`, write: true } });
+    expect(withMemory({ threadId: "room-1", botId: BOT, sharedProcess: false })).toEqual({ teamReadOnly: true, memory: { source: `/data/workspaces/${BOT}--room-1`, write: false } });
+    expect(withMemory({ threadId: "main", botId: BOT, sharedProcess: false }), "a conversation with no folder of its own").toEqual({ teamReadOnly: false });
+    expect(withMemory({ threadId: "mira-1", botId: BOT, sharedProcess: true })?.memory).toEqual({ source: `/data/workspaces/${BOT}--mira-1`, write: true });
+    expect(asked).toEqual([`${BOT}/mira-1`, `${BOT}/room-1`, `${BOT}/main`, `${BOT}/mira-1`]);
+    expect(withMemory({ threadId: "room-1", botId: null, sharedProcess: false }), "a spawn of no bot has no memory").toEqual({ teamReadOnly: true });
+    expect(asked).toHaveLength(4);
+  });
+
   it("gives every turn the team's shared folder as the host says, whatever its audience", () => {
     const withFiles = createTeamBoxScope({ audienceOf, bots: () => bots,
       teamFiles: (botId) => ({ source: "/data/team-files", write: botId === BOT }) });
