@@ -6,12 +6,13 @@ import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 
-type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "conversation" | "need" | "tell" | "busy" | "deleteTasks">;
+type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "conversation" | "need" | "tell" | "busy" | "deleteTasks" | "tools">;
 type FakeRun = EventRunInput & { id: string; status: RoutineRun["status"] };
 
 export function fakeChannelHost(botIds: readonly string[]) {
   const tasks = new Map(botIds.map((id) => [id, [] as TaskRecord[]])), listeners: ((change: { type: string; threadId?: string }) => void)[] = [];
-  const seen = { runs: [] as FakeRun[], news: [] as unknown[], need: "allowed" as NeedState, busy: new Set<string>() };
+  const seen = { runs: [] as FakeRun[], news: [] as unknown[], need: "allowed" as NeedState, busy: new Set<string>(), asked: [] as { id: string; botId: string }[], items: (): unknown => [] };
+  const no = () => Promise.reject(new Error("not lent"));
   const store = {
     bot: (id: string) => (tasks.has(id) ? { id, name: id } : null),
     tasks: (id: string) => tasks.get(id) ?? [],
@@ -31,6 +32,8 @@ export function fakeChannelHost(botIds: readonly string[]) {
       cancelRun: async (id: string) => { const run = seen.runs.find((one) => one.id === id); if (run) run.status = "cancelled"; seen.busy.clear(); },
       runById: (id: string) => seen.runs.find((one) => one.id === id),
     },
+    /** A connected app that answers `seen.items()`. */
+    tools: (who: { id: string; botId: string }) => { seen.asked.push(who); return { app: async () => ({ data: seen.items() }), shell: no, browser: no, fetch: no }; },
     check: () => undefined, conversation: () => ({ messages: [], said: () => false }), need: () => seen.need, tell: (news: unknown) => { seen.news.push(news); },
     busy: (_bot: string, thread: string) => seen.busy.has(thread),
     deleteTasks(id: string, threads: readonly string[]) {
