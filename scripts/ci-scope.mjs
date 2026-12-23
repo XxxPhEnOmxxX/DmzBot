@@ -58,6 +58,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/own-apps-prestart.e2e.test.ts",
   "server/conversation-capabilities-prestart.e2e.test.ts",
   "server/host/room-engine-person-change.e2e.test.ts",
+  "server/memory-read-only.linux.test.ts",
   "server/host/session-bearer.e2e.test.ts",
   "server/host/subject-audience.e2e.test.ts",
   "server/browser/subject-tabs.linux.test.ts",
@@ -323,6 +324,7 @@ export const JOB_TESTS = {
     "server/host/team-box-scope.linux.test.ts",
     "server/host/subject-box.linux.test.ts",
     "server/browser/subject-tabs.linux.test.ts",
+    "server/memory-read-only.linux.test.ts",
   ],
   // The tests that need DuckDB's real extensions, and the ones that need a real Postgres and MySQL: they skip in the shards.
   "database-load": ["server/data/database-servers.test.ts", "server/data/database-load.test.ts", "server/data/sql-file-access.test.ts"],
