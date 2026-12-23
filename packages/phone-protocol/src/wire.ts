@@ -338,7 +338,7 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   voiceNotes?: boolean; /** The harness speaks each reply as a voice note; absent follows the installation's `tts.everyReply`. */ voiceNoteEveryReply?: boolean;
   /** Whether this bot may use the X research tools (x_search and its
    * actions), which spend the workspace's treg balance.
-   * Absent/false = off: the person turns it on per bot. */
+   * Absent/true = allowed; false hides the tools and refuses every call. */
   xResearch?: boolean; /** Team Cloud: an admin let it change the team's shared files from any chat. Absent: it reads them only. */ teamFilesEdit?: boolean;
   /** Whether this bot uses native memory. Absent/true = enabled. */
   memoryEnabled?: boolean;
