@@ -151,3 +151,36 @@ it("clears every draft and nothing else", () => {
   clearDrafts();
   expect(Object.keys(localStorage)).toEqual(["other"]);
 });
+
+describe("testing", () => {
+  const event = { body: '{"pineapple":1}', headers: { a: "b" } };
+  it("asks only the server's test, which wakes nobody, with the unsaved edits, and keeps no event", async () => {
+    server.api.mockImplementation(async (path) => (path.endsWith("/test") ? { problems: [], tested: [{ read: false }] } : { problems: [], confirm: null }));
+    await act(async () => draft.edit({ set: "gather", options: { ms: 4000 } }));
+    let outcome: unknown;
+    await act(async () => { outcome = await draft.test([event]); });
+    expect(sent()).toEqual([["/api/event-channels/ch_1/test", { revision: 3, edits: [{ set: "gather", options: { ms: 4000 } }], requests: [event] }]]);
+    expect(outcome).toEqual({ is: "tested", tested: [{ read: false }] });
+    expect(JSON.stringify({ ...localStorage })).not.toContain("pineapple");
+    expect(draft.changes).toBe(1);
+  });
+  it("tests a channel not created yet, without creating it", async () => {
+    channel = null;
+    await reopen();
+    server.api.mockResolvedValue({ problems: [{ code: "source-count", message: "" }], tested: null });
+    let outcome: unknown;
+    await act(async () => { outcome = await draft.test([event]); });
+    expect(sent()).toEqual([["/api/event-channels/test", { edits: [], requests: [event] }]]);
+    expect(outcome).toEqual({ is: "problems", problems: [{ code: "source-count", message: "" }] });
+  });
+  it("takes the newer channel in when it changed, and tells what failed", async () => {
+    server.api.mockImplementation(async (path) => { if (path.endsWith("/test")) throw refusal(409, { revision: 4 }); return path.endsWith("/check") ? { problems: [], confirm: null } : detail(4, [{ id: "new", type: "wake" }]); });
+    let outcome: unknown;
+    await act(async () => { outcome = await draft.test([event]); });
+    expect(outcome).toEqual({ is: "moved" });
+    expect(draft.content.flow.nodes).toHaveLength(3);
+    server.api.mockRejectedValue(refusal(500, {}));
+    await act(async () => { outcome = await draft.test([event]); });
+    expect(outcome).toEqual({ is: "failed", error: "refused" });
+  });
+});
