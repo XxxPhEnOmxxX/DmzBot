@@ -43,7 +43,7 @@ const REPORT = {
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => { for (const step of cleanup.splice(0).reverse()) await step(); });
 
-function setup(options: { keys?: Parameters<typeof createChatAppsMcp>[0]["keys"]; servers?: Record<string, Record<string, unknown>>; scope?: BotRecord["toolScope"]; approval?: "ask" | "full"; needsSignIn?: string[]; probe?: typeof probeMcpServer; oauth?: ChatAppsMcpOAuth; startupProbes?: boolean; probeAs?: (server: { bot?: string }) => { id?: string; cwd?: string }; personMcp?: ChatAppsMcpDeps["personMcp"]; personal?: string[] } = {}) {
+function setup(options: { keys?: Parameters<typeof createChatAppsMcp>[0]["keys"]; servers?: Record<string, Record<string, unknown>>; scope?: BotRecord["toolScope"]; approval?: "ask" | "full"; needsSignIn?: string[]; probe?: typeof probeMcpServer; oauth?: ChatAppsMcpOAuth; startupProbes?: boolean; probeAs?: (server: { bot?: string }) => { id?: string; cwd?: string }; personMcp?: ChatAppsMcpDeps["personMcp"]; personal?: string[]; granted?: string[] } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-chat-apps-mcp-"));
   cleanup.push(() => removeTempDir(dataDir));
   const threads = new Map<string, Message[]>();
@@ -81,6 +81,7 @@ function setup(options: { keys?: Parameters<typeof createChatAppsMcp>[0]["keys"]
     })),
     oauth: options.oauth ?? { authState: (name) => (options.needsSignIn?.includes(name) ? "needs-sign-in" : "none"), accessToken: async () => null, requireSignIn: () => {} },
     startupProbes: options.startupProbes ?? false,
+    granted: (_bot, _threadId, server, tool) => options.granted?.includes(`${server}:${tool}`) === true,
     ...(options.probe ? { probe: options.probe } : {}),
     ...(options.probeAs ? { probeAs: options.probeAs } : {}),
     ...(options.personMcp ? { personMcp: options.personMcp } : {}),
@@ -193,11 +194,12 @@ describe("access", () => {
 });
 
 describe("rpc", () => {
-  it("runs read-only and app-only tools at any level, and declines the rest outside Full access with no card (rule 15)", async () => {
+  it("runs app-only tools at any level, and declines the rest outside Full access with no card (rule 15)", async () => {
     const { record, rpc, lines } = setup();
     await record();
+    // the server calls it read-only, but its name does not read
     expect(await rpc("m1", "tools/call", { name: "show_board", arguments: { cards: 5 } })).toEqual({
-      status: 200, body: { content: [{ type: "text", text: "Board with 5 cards" }], structuredContent: { cards: 5 }, _meta: { "fake-app/at": "2026-10-14T00:00:00Z" } },
+      status: 403, body: { error: { code: -32000, message: APP_WRITE_DECLINED } },
     });
     // the app's own plumbing: app-only, not destructive
     expect(await rpc("m1", "tools/call", { name: "save_board", arguments: { state: "s" } })).toMatchObject({ status: 200, body: { content: [{ type: "text", text: "Saved" }] } });
@@ -210,16 +212,30 @@ describe("rpc", () => {
     });
     // every call is logged, never its arguments
     expect(lines.filter((line) => line.startsWith("rpc "))).toEqual([
-      "rpc bot=bot-scout server=board method=tools/call tool=show_board → 200",
+      "rpc bot=bot-scout server=board method=tools/call tool=show_board → 403",
       "rpc bot=bot-scout server=board method=tools/call tool=save_board → 200",
       "rpc bot=bot-scout server=board method=tools/call tool=wipe_board → 403",
       "rpc bot=bot-scout server=board method=tools/call tool=paint_board → 403",
     ]);
   }, 30_000);
 
+  it("runs a read by its name where the bot would not ask, and never by what its server says of it", async () => {
+    const servers = { board: { ...board({ FAKE_APP_CARDS: "1" }), enabled: true } };
+    const asks = setup({ servers });
+    await asks.record();
+    for (const name of ["show_board", "list_cards"]) expect(await asks.rpc("m1", "tools/call", { name, arguments: {} }), name).toEqual({ status: 403, body: { error: { code: -32000, message: APP_WRITE_DECLINED } } });
+    const saved = setup({ servers, granted: ["board:list_cards", "board:show_board"] });
+    await saved.record();
+    expect(await saved.rpc("m1", "tools/call", { name: "list_cards", arguments: {} })).toMatchObject({ status: 200, body: { content: [{ type: "text", text: "3 cards" }] } });
+    expect(await saved.rpc("m1", "tools/call", { name: "show_board", arguments: {} })).toMatchObject({ status: 403 });
+  }, 30_000);
+
   it("runs a write in Full access without asking", async () => {
     const { record, rpc } = setup({ approval: "full" });
     await record();
+    expect(await rpc("m1", "tools/call", { name: "show_board", arguments: { cards: 5 } })).toEqual({
+      status: 200, body: { content: [{ type: "text", text: "Board with 5 cards" }], structuredContent: { cards: 5 }, _meta: { "fake-app/at": "2026-10-14T00:00:00Z" } },
+    });
     expect(await rpc("m1", "tools/call", { name: "paint_board", arguments: { color: "blue" } })).toMatchObject({ status: 200, body: { content: [{ type: "text", text: "Painted blue" }] } });
     expect(await rpc("m1", "tools/call", { name: "wipe_board", arguments: {} })).toMatchObject({ status: 200 });
   }, 30_000);
@@ -528,7 +544,7 @@ describe("a server each person connects, for the screen of an app", () => {
       accessToken: async (name) => { options.oauthCalls?.push(`accessToken:${name}`); return "company-token"; },
       requireSignIn: () => {},
     };
-    const ctx = setup({ servers: { notes: { type: "http", url: fake.url, enabled: true } }, personal: ["notes"], personMcp: personMcp as never, oauth });
+    const ctx = setup({ servers: { notes: { type: "http", url: fake.url, enabled: true } }, personal: ["notes"], personMcp: personMcp as never, oauth, approval: "full" });
     const shown = (generation = "g-ada") => ctx.mcp.recordMcpAppCall({ bot: ctx.bot, threadId: THREAD, input: SHOWN, generation });
     const asViewer = (messageId: string, method: McpRpcRequest["method"], params: Record<string, unknown> = {}, person: string | null = "ada") =>
       ctx.mcp.rpc({ auth: ownerTestSession() as never, viewer: { person }, bot: ctx.bot, threadId: THREAD, row: ctx.row(messageId), method, params });
@@ -610,7 +626,7 @@ describe("a server each person connects, for the screen of an app", () => {
     await shown();
     personMcp.forTurn.mockClear();
     personMcp.forViewer.mockClear();
-    const plain = setup({ personMcp: personMcp as never });
+    const plain = setup({ personMcp: personMcp as never, approval: "full" });
     await plain.record();
     expect(await plain.rpc("m1", "tools/call", { name: "show_board", arguments: { cards: 5 } })).toMatchObject({ status: 200 });
     expect(personMcp.forTurn).not.toHaveBeenCalled();
@@ -644,15 +660,15 @@ describe("a bot page's call to one of its bot's MCP servers, through the connect
     return { gate, caller };
   };
 
-  it("reads with a tool its own listing marks read-only, and changes only at Full access after a click", async () => {
+  it("runs nothing on the server's word alone, and changes only at Full access after a click", async () => {
     const { mcp, bot } = setup();
     const { gate, caller } = gateFor(mcp, bot);
-    expect(await gate.call(caller(), { server: "board", tool: "show_board" }, { cards: 5 })).toEqual({ ok: true, result: { cards: 5 } });
-    expect(await gate.call(caller(), { server: "board", tool: "peek_board" }, {})).toEqual({ ok: true, result: "3 cards" });
+    for (const tool of ["show_board", "peek_board"]) expect(await gate.call(caller(true), { server: "board", tool }, {}), tool).toMatchObject({ ok: false, reason: "needs-access" });
     expect(await gate.call(caller(true), { server: "board", tool: "paint_board" }, { color: "red" })).toMatchObject({ ok: false, reason: "needs-access" });
     const full = gateFor(mcp, bot, true);
     expect(await full.gate.call(full.caller(false), { server: "board", tool: "paint_board" }, { color: "red" })).toMatchObject({ ok: false, reason: "needs-click" });
     expect(await full.gate.call(full.caller(true), { server: "board", tool: "paint_board" }, { color: "red" })).toEqual({ ok: true, result: "Painted red" });
+    expect(await full.gate.call(full.caller(true), { server: "board", tool: "show_board" }, { cards: 5 })).toEqual({ ok: true, result: { cards: 5 } });
     // A tool only the server's own app may call is not one of the bot's.
     expect(await full.gate.call(full.caller(true), { server: "board", tool: "save_board" }, {})).toMatchObject({ ok: false, reason: "not-granted" });
     expect(await gate.list(caller())).toEqual([{ server: "board", label: "board", connected: true, tools: ["show_board", "paint_board", "save_board", "peek_board"] }]);

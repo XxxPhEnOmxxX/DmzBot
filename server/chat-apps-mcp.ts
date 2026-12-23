@@ -1,6 +1,7 @@
 import { approvalModeFor } from "../shared/approval-mode.ts";
 import { APP_LIMITS, APP_MIME, appBlockedText, appDoneOf, mcpAppFallbackText, oneLine, type AppBlockedReason, type AppCan, type AppDocument, type AppDoneState, type AppPayload, type AppToolResult } from "../shared/app.ts";
 import { mcpAppNetwork } from "../shared/app-frame/csp.ts";
+import { isReadOnlyListing } from "../shared/connector-scopes.ts";
 import { allowsTool, canUseMcpServer } from "../shared/tool-scope.ts";
 import { appRow, rowRate, type AppViewer, type ChatApps } from "./chat-apps.ts";
 import { speakerIn, type AgentCardResult } from "./chat-widgets.ts";
@@ -55,6 +56,9 @@ export interface ChatAppsMcpDeps {
   /** How a command server is started outside a turn: as the turns of its bot, or of any bot (server/mcp-probe.ts `asBot`). */
   probeAs?(server: { bot?: string }): NonNullable<McpProbeOptions["asBot"]>;
   oauth: ChatAppsMcpOAuth;
+  /** Whether "Always allow" is saved for this tool, as a turn in that conversation would find it; `person`: on a server each
+   * person connects, whose. */
+  granted?(botId: string, threadId: string, server: string, tool: string, person: string | null): boolean;
   dataDir?: string;
   catalog?: McpAppCatalog;
   connections?: AppConnections;
@@ -389,11 +393,12 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     try { problems = validate && !validate(callArgs) ? schemaProblems(validate.errors) : undefined; } catch { problems = undefined; }
     if (problems?.length) return rpcError(400, -32602, `Invalid arguments: ${problems.join("; ")}`);
     // A change follows the bot's approval level: it runs at Full access, and at any other level, where the bot
-    // itself would ask first, it is declined. DmzBot draws no Allow card of its own.
+    // itself would ask first, it is declined. DmzBot draws no Allow card of its own. An app-only tool is never the bot's
+    // to ask for, so it runs unless its server calls it destructive.
     const annotations = isRecord(tool.annotations) ? tool.annotations : {};
-    const runs = annotations.readOnlyHint === true
-      || (!visibility.includes("model") && annotations.destructiveHint !== true)
-      || approvalOf(bot.id, request.threadId) === "full";
+    const runs = (!visibility.includes("model") && annotations.destructiveHint !== true)
+      || approvalOf(bot.id, request.threadId) === "full"
+      || (isReadOnlyListing(tool) && deps.granted?.(bot.id, request.threadId, name, tool.name as string, held?.person ?? null) === true);
     if (!runs) return rpcError(403, -32000, APP_WRITE_DECLINED);
     stillHeld(held);
     const result = await connections.request(name, server, "tools/call", { name: tool.name, arguments: callArgs }, AbortSignal.timeout(RPC_CALL_MS), extension);

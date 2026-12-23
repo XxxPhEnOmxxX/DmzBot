@@ -27,10 +27,10 @@ Use the exact tool names you would call yourself; check one you have not used. `
 - `await dmzbot.connectors.call("gmail", "GMAIL_FETCH_EMAILS", { max_results: 10 })`: the tool's answer, the same
   data you would get. A very large answer comes back cut to its first items. Pass values as arguments only.
 
-A tool whose own listing marks it read-only runs on load. Any other tool (sends, labels, moves, deletes, creates) runs
-only from a click handler, and only when you are at Full access: below it, or when you ask before sending, the call is
-refused with a sentence that says to ask you in the chat. When an app's listing does not mark its reads, even a read
-needs a click and Full access: load on a button then. Each call is checked against your access to that app as it is
+A tool its listing marks read-only runs on load; an MCP one only if its name also starts with a read word (list, get)
+and you may use it without asking. Any other tool, even a read, runs only from a click handler, and only at Full
+access: below it, or when you ask before sending, the call is refused with a sentence that says to ask you in the
+chat. Load such a read on a button. Each call is checked against your access to that app as it is
 now, recorded, and limited: about 30 calls a minute per page, a minute each, 64 KB of arguments. A call that is
 refused rejects with a plain sentence: show it in the page.
 

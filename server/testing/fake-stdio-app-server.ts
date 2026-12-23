@@ -12,6 +12,7 @@
 //   save_board   app only (`visibility: ["app"]`), not destructive
 //   wipe_board   app only, destructiveHint
 //   peek_board   model only (`visibility: ["model"]`): its view may not call it
+//   list_cards   model and app, read-only by its name too; only with FAKE_APP_CARDS=1
 //   plain_echo   no UI
 // Any of them called with `{ refuse: <text> }` answers a JSON-RPC error saying it.
 // Resources: ui://fake-app/board.html (text/html;profile=mcp-app) with a CSP
@@ -72,6 +73,7 @@ function tools() {
     { name: "save_board", title: "Save board", description: "Save the board (view only)", inputSchema: { type: "object", properties: { state: { type: "string" } } }, ...appOnly() },
     { name: "wipe_board", title: "Wipe board", description: "Wipe the board (view only)", inputSchema: { type: "object" }, annotations: { destructiveHint: true }, ...appOnly() },
     { name: "peek_board", title: "Peek at board", inputSchema: { type: "object" }, annotations: { readOnlyHint: true }, ...(!process.env.FAKE_APP_ADAPT || advertised ? { _meta: { ui: { visibility: ["model"] } } } : {}) },
+    ...(process.env.FAKE_APP_CARDS ? [{ name: "list_cards", title: "List cards", inputSchema: { type: "object" }, annotations: { readOnlyHint: true }, ...ui() }] : []),
     { name: "plain_echo", description: "Echo text", inputSchema: { type: "object", properties: { text: { type: "string" } } } },
   ];
 }
@@ -88,6 +90,7 @@ function call(params: Record<string, unknown>) {
     case "paint_board": return { content: [{ type: "text", text: `Painted ${String(args.color)}` }] };
     case "save_board": return { content: [{ type: "text", text: "Saved" }], structuredContent: { saved: true } };
     case "wipe_board": return { content: [{ type: "text", text: "Wiped" }] };
+    case "list_cards": return { content: [{ type: "text", text: "3 cards" }] };
     case "peek_board": return { content: [{ type: "text", text: "3 cards" }] };
     case "plain_echo": return { content: [{ type: "text", text: String(args.text ?? "") }] };
     default: return undefined;

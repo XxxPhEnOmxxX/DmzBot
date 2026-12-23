@@ -36,7 +36,7 @@ const keyOf = (email: string) => `Bearer ${email}-key`;
 const ADA_KEY = keyOf("ada@acme.test");
 const BEN_KEY = keyOf("ben@acme.test");
 const AUDIENCES: Record<string, Audience> = { [ADA_CHAT]: `member:${ADA}`, [BEN_CHAT]: `member:${BEN}` };
-const TOOL = { name: "show_board", inputSchema: { type: "object" }, annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: URI } } };
+const TOOL = { name: "list_board", inputSchema: { type: "object" }, annotations: { readOnlyHint: true }, _meta: { ui: { resourceUri: URI } } };
 const RESOURCE = { uri: URI, mimeType: APP_MIME, text: "<h1>board</h1>" };
 
 const cleanup: Array<() => Promise<void> | void> = [];
@@ -101,6 +101,8 @@ async function setup(options: { toolsDelayMs?: number } = {}) {
     store, apps, storedServers: () => cfg.mcpServers!,
     mountedServers: (forBot) => connections.engineMcp(forBot as never),
     personMcp, oauth: connections.people.oauth(ADA) as never, startupProbes: false, log: () => {},
+    // "Always allow" as it is saved: Ada's for her own server, the bot's for the company's.
+    granted: (_bot, _threadId, server, tool, person) => tool === "list_board" && person === (server === "notes" ? ADA : null),
   });
   cleanup.push(() => { mcp.close(); apps.close(); });
 
@@ -130,9 +132,9 @@ describe("the screen of a server each person connects, with the real person view
     const read = await click(ADA_CHAT, "m1", ADA, "resources/read", { uri: URI });
     expect(read.status).toBe(200);
     expect(JSON.stringify(read.body)).toContain("<h1>board</h1>");
-    const call = await click(ADA_CHAT, "m1", ADA, "tools/call", { name: "show_board", arguments: {} });
+    const call = await click(ADA_CHAT, "m1", ADA, "tools/call", { name: "list_board", arguments: {} });
     expect(call.status).toBe(200);
-    expect(personal.calls).toEqual([{ name: "show_board", arguments: {} }]);
+    expect(personal.calls).toEqual([{ name: "list_board", arguments: {} }]);
     expect(authorizations(personal)).toEqual([ADA_KEY]);
     expect(personal.seenHeaders.some((headers) => headers.authorization === COMPANY)).toBe(false);
   });
@@ -143,7 +145,7 @@ describe("the screen of a server each person connects, with the real person view
     const before = personal.seenHeaders.length;
     const readsBefore = personal.reads.length;
     expect(await mcp.viewerAccess(row(ADA_CHAT, "m1"), ADA_CHAT, { person: BEN })).toMatchObject({ can: { serverTools: false, serverResources: false }, blocked: { reason: "not-yours" } });
-    for (const [method, params] of [["resources/read", { uri: URI }], ["tools/call", { name: "show_board", arguments: {} }], ["tools/list", {}]] as const) {
+    for (const [method, params] of [["resources/read", { uri: URI }], ["tools/call", { name: "list_board", arguments: {} }], ["tools/list", {}]] as const) {
       expect(await click(ADA_CHAT, "m1", BEN, method, params)).toMatchObject({ status: 410, body: { blocked: { reason: "not-yours" } } });
     }
     expect(await click(ADA_CHAT, "m1", null, "tools/list")).toMatchObject({ status: 410, body: { blocked: { reason: "not-yours" } } });
@@ -157,7 +159,7 @@ describe("the screen of a server each person connects, with the real person view
     await show(ADA_CHAT, "g1");
     connections.people.deleteKey(ADA, "notes");
     const before = personal.seenHeaders.length;
-    for (const [method, params] of [["resources/read", { uri: URI }], ["tools/call", { name: "show_board", arguments: {} }], ["tools/list", {}]] as const) {
+    for (const [method, params] of [["resources/read", { uri: URI }], ["tools/call", { name: "list_board", arguments: {} }], ["tools/list", {}]] as const) {
       const answer = await click(ADA_CHAT, "m1", ADA, method, params);
       expect(answer).toMatchObject({ status: 410, body: { blocked: { reason: "disconnected" } } });
       expect(answer.body).not.toHaveProperty("signIn");
@@ -170,7 +172,7 @@ describe("the screen of a server each person connects, with the real person view
   it("(4a) closes in the middle of a click: she disconnects while the tool list is awaited, and the call is never made", async () => {
     const { show, click, personal, connections } = await setup({ toolsDelayMs: 300 });
     await show(ADA_CHAT, "g1");
-    const clicked = click(ADA_CHAT, "m1", ADA, "tools/call", { name: "show_board", arguments: {} });
+    const clicked = click(ADA_CHAT, "m1", ADA, "tools/call", { name: "list_board", arguments: {} });
     await vi.waitFor(() => expect(personal.delayedToolsLists).toBe(1));
     connections.people.deleteKey(ADA, "notes");
     const answer = await clicked;
@@ -209,7 +211,7 @@ describe("the screen of a server each person connects, with the real person view
     expect(row(ADA_CHAT, "m1").app.blocked).toBeUndefined();
     // anyone who may open the conversation's screen gets the company's server, as always
     expect(await click(ADA_CHAT, "m1", BEN, "resources/read", { uri: URI })).toMatchObject({ status: 200 });
-    expect(await click(ADA_CHAT, "m1", ADA, "tools/call", { name: "show_board", arguments: {} })).toMatchObject({ status: 200 });
+    expect(await click(ADA_CHAT, "m1", ADA, "tools/call", { name: "list_board", arguments: {} })).toMatchObject({ status: 200 });
     expect([...new Set(company.seenHeaders.map((headers) => headers.authorization))]).toEqual([COMPANY]);
     expect(personal.seenHeaders).toEqual([]);
   });
