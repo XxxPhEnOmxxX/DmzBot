@@ -1,10 +1,11 @@
 // Dev-only: the board of an entry channel on a fixture's real routes, for scripts that mount it with preview-fixture.ts.
-// ?channel=<id>, or none for a new one · skin=midnight|daylight · lang=pt-br · read=1 · test=1 · file=1 · secret=1 · tested=<JSON of a tested event> · problems=<JSON>
+// ?channel=<id>, or none for a new one · skin=midnight|daylight · lang=pt-br · read=1 · test=1 · file=1 · secret=1 · editor=1 for the whole editor · tested=<JSON of a tested event> · problems=<JSON>
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { ChannelCatalog } from "../../shared/event-channel";
 import type { ChannelDetail, ChannelTestedEvent } from "../../shared/event-channel-view";
+import { FlowEditor } from "../../src/components/event-channels/FlowEditor";
 import { FlowCanvas } from "../../src/components/event-channels/FlowCanvas";
 import { CallSecret } from "../../src/components/event-channels/CallSecret";
 import { ChannelTrail } from "../../src/components/event-channels/ChannelTrail";
@@ -15,6 +16,7 @@ import { FlowTest } from "../../src/components/event-channels/FlowTest";
 import { NextSteps } from "../../src/components/event-channels/NextSteps";
 import { stepName } from "../../src/lib/flow-words";
 import { loadLocale } from "../../src/lib/i18n";
+import { setTeamPeople } from "../../src/state/team-people";
 import { applySkinChoice, type SkinId } from "../../src/lib/skins";
 import { useFlowDraft } from "../../src/state/flow-draft";
 import { api } from "../../src/state/store";
@@ -63,4 +65,7 @@ function Preview() {
 
 applySkinChoice((params.get("skin") ?? "midnight") as SkinId);
 await loadLocale(params.get("lang") ?? "en");
-createRoot(document.getElementById("root")!).render(<Preview />);
+if (params.has("editor")) setTeamPeople({ people: [], me: { key: "p_preview", name: "Preview", you: true } } as never);
+createRoot(document.getElementById("root")!).render(params.has("editor")
+  ? <div className="flex h-dvh w-full bg-app text-ink"><FlowEditor channel={channel} bots={given("bots") ?? []} onClose={() => {}} onSaved={() => {}} /></div>
+  : <Preview />);
