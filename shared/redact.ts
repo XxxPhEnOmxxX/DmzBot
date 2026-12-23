@@ -100,6 +100,8 @@ const BEARER = /(\bBearer\s+)([A-Za-z0-9._~+/=-]{12,})/g;
 /** `Authorization: Basic dXNlcjpwYXNz`: the base64 is `user:password` in the clear. Only after an
  * Authorization header, so prose like "Basic configuration" stays. */
 const BASIC_AUTH = /(\bAuthorization["']?\s*[:=]\s*["']?Basic\s+)([A-Za-z0-9+/]{4,}={0,2})(?![A-Za-z0-9._~+/=-])/gi;
+/** One character of a value, or one an address writes as `%2F`: a value with one is masked whole, not up to it. */
+const VALUE_CHAR = "(?:[A-Za-z0-9._~+/=-]|%[0-9A-Fa-f]{2})";
 /** key=value / key: value / key="value" where the key is secret-shaped.
  * The value must be a single token of some length; prose after a colon
  * ("password: leave blank…") has spaces and does not match.
@@ -108,19 +110,26 @@ const BASIC_AUTH = /(\bAuthorization["']?\s*[:=]\s*["']?Basic\s+)([A-Za-z0-9+/]{
  * (`MY_SERVICE_API_KEY`, `x-token`): a match that began at the name read every word boundary in a long run of name
  * characters (a base64url blob, `a-b-c-…`) to the run's end and back, and one 400 KB tool output held the server's only
  * thread about ten seconds, a few MB for minutes. The output is the same: the name is left as it was. */
-const KEY_VALUE =
-  /(?<![A-Za-z0-9])((?:api[_-]?key|apikey|secret|token|password|passwd|authorization|auth[_-]?token|access[_-]?key|private[_-]?key)s?)(["']?\s*[=:]\s*)(["']?)([A-Za-z0-9._~+/=-]{8,})\3/gi;
+const KEY_VALUE = new RegExp(
+  `(?<![A-Za-z0-9])((?:api[_-]?key|apikey|secret|token|password|passwd|authorization|auth[_-]?token|access[_-]?key|private[_-]?key)s?)(["']?\\s*[=:]\\s*)(["']?)(${VALUE_CHAR}{8,})\\3`, "gi");
 /** `X_KEY=value`, `xai-key=value`: an assignment to a name that ENDS in key
  * is a credential whatever the value looks like, so no length floor. The
  * separator before `key` is what keeps `hotkey=` and `keyboard=` out. Only the `_key`/`-key` end is matched, after any
  * name character, for the reason KEY_VALUE's name is not. */
-const KEY_SUFFIX_ASSIGNMENT = /(?<=[A-Za-z0-9_-])([_-]key)s?(=)(["']?)([A-Za-z0-9._~+/=-]+)\3/gi;
+const KEY_SUFFIX_ASSIGNMENT = new RegExp(`(?<=[A-Za-z0-9_-])([_-]key)s?(=)(["']?)(${VALUE_CHAR}+)\\3`, "gi");
 /** `--token abc`, `--password=abc`: the flag names a secret; the value is
  * whatever single token follows, never another flag. */
-const SECRET_FLAG = /(--(?:token|password|passwd|api-key|apikey|secret|access-key|auth-token)(?:=|\s+))(["']?)(?!-)([A-Za-z0-9._~+/=-]+)\2/gi;
+const SECRET_FLAG = new RegExp(`(--(?:token|password|passwd|api-key|apikey|secret|access-key|auth-token)(?:=|\\s+))(["']?)(?!-)(${VALUE_CHAR}+)\\2`, "gi");
 /** `scheme://user:secret@host` — the password in a URL's userinfo. At most the scheme's last 32 characters are matched
  * (a longer one keeps the rest as it was), with no word boundary before it, for the reason KEY_VALUE's name is not. */
 const URL_USERINFO = /([a-z][a-z0-9+.-]{0,31}:\/\/[^\s/:@'"]+:)([^\s/@'"«»]+)(@)/gi;
+/** The same in a database's address, where a password is often pasted with its `/` as it is. Not `host:5432/app?owner=a@b`,
+ * whose number is a port. The lengths are bounded so a run of addresses with no `@` costs in proportion to the text. */
+const DATABASE_USERINFO =
+  /\b((?:postgres(?:ql)?|mysql2?|mariadb|mongodb|rediss?|amqps?|mssql|sqlserver|clickhouse)(?:\+[a-z0-9_]{1,16})?:\/\/[^\s/:@'"]{1,128}:)(?!\d{1,5}[/?#,])([^\s@'"«»]{1,256})(@)/gi;
+/** The signature of a signed address, by its parameter's name. Never a part of `redactSecretsInText`: a signed address is
+ * often the very thing the bot hands over, or uses in its next step. */
+const ADDRESS_SIGNATURE = /([?&](?:sig|signature|x-[a-z]{2,8}-(?:signature|credential|security-token))=)([^\s&#"'<>`«»)\]}\\]{8,})/gi;
 
 // A saved website password has no shape: it is known by value. The server
 // registers a scrubber for the values it holds, and every redaction below
@@ -170,8 +179,15 @@ export function redactSecretsInText(text: string, botId?: string): string {
   out = out.replace(KEY_VALUE, (_m, key: string, sep: string, quote: string, value: string) => `${key}${sep}${quote}${mask(value)}${quote}`);
   out = out.replace(KEY_SUFFIX_ASSIGNMENT, (_m, key: string, sep: string, quote: string, value: string) => `${key}${sep}${quote}${mask(value)}${quote}`);
   out = out.replace(SECRET_FLAG, (_m, flag: string, quote: string, value: string) => `${flag}${quote}${mask(value)}${quote}`);
-  out = out.replace(URL_USERINFO, (_m, lead: string, secret: string, at: string) => `${lead}${mask(secret)}${at}`);
+  for (const re of [URL_USERINFO, DATABASE_USERINFO]) out = out.replace(re, (_m, lead: string, secret: string, at: string) => `${lead}${mask(secret)}${at}`);
   return out;
+}
+
+/** `redactSecretsInText` and the signature of a signed address, for what nobody opens or reuses from: a log, an error, a
+ * tool's title or line. Not for the conversation's text, a tool's input or result, or a choice that compares the two. */
+export function redactTechnicalText(text: string, botId?: string): string {
+  if (!text) return text;
+  return redactSecretsInText(text.replace(ADDRESS_SIGNATURE, (_m, lead: string, value: string) => `${lead}${mask(value)}`), botId);
 }
 
 /** Security invariant: a sentence's params are scrubbed like the English they fill, so a secret survives in neither. */

@@ -1,4 +1,4 @@
-import { redactSecretsInText } from "../../redact.ts";
+import { redactTechnicalText } from "../../redact.ts";
 import { classifyError } from "../retry.ts";
 
 /** The vendor's own message and the method we called, before redaction or any attached detail. */
@@ -28,7 +28,7 @@ export function acpRpcError(value: any, method: string): Error {
     typeof data?.errorName === "string" ? data.errorName : "",
   ].filter(Boolean).join(", ");
   const diagnostic = `${detail && detail !== message ? `${message}: ${detail}` : message} (${context})`;
-  const shown = redactSecretsInText(diagnostic);
+  const shown = redactTechnicalText(diagnostic);
   const error = new Error(shown.slice(0, 1500));
   vendorFailures.set(error, { message, method });
   return Object.assign(error, { code: value?.code, data, acpDiagnostic: shown,

@@ -243,6 +243,14 @@ describe("rpc", () => {
     expect(JSON.stringify(row("m1").app.done)).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz0123456789");
   }, 30_000);
 
+  it("keeps a signed address in the note as the result gave it", async () => {
+    const { record, rpc, row } = setup({ approval: "full" });
+    await record();
+    const address = "https://files.example/a.csv?expires=60&signature=Synthetic%2FValue9";
+    await rpc("m1", "tools/call", { name: "paint_board", arguments: { color: address } });
+    expect(row("m1").app.done?.text).toBe(`Painted ${address}`);
+  }, 30_000);
+
   it("records nothing when the change is declined", async () => {
     const { record, rpc, row } = setup();
     await record();

@@ -2,14 +2,14 @@
 // redacted again before it is cut. An environment assignment's value never leaves: the target skips assignments and the
 // detail masks their values.
 import { progressFile, type LiveStep } from "../shared/turn-progress.ts";
-import { redactSecretsInText } from "./redact.ts";
+import { redactTechnicalText } from "./redact.ts";
 import { COMMAND_SUMMARY_MAX } from "./tool-summary.ts";
 
 export const STEP_TARGET_MAX = 60;
 const ARG_MAX = 40;
 
 const cut = (text: string, limit: number): string => {
-  const clean = redactSecretsInText(text.replace(/\p{Cc}+/gu, " ").replace(/\s+/g, " ").trim());
+  const clean = redactTechnicalText(text.replace(/\p{Cc}+/gu, " ").replace(/\s+/g, " ").trim());
   return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
 };
 
