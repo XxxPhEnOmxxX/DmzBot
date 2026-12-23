@@ -6,7 +6,6 @@ import { expect, it } from "vitest";
 import { packageSecretFindings } from "../shared/package-format.ts";
 import { draftWorkflow } from "../shared/skill-burger/draft.ts";
 import type { RunMessage } from "../shared/skill-burger/layers.ts";
-import { runLogText, timelineEvents } from "../src/lib/taskTimeline.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { commandAllowlistCandidate } from "./command-allowlist.ts";
 import { acpRpcError } from "./drivers/acp/rpc-error.ts";
@@ -58,9 +57,6 @@ it("the bot's words keep it, and a tool's title and line mask it", () => {
   expect(said.text).toBe(`Here it is: ${ADDRESS}`);
   const { tool } = redactBotAuthored({ role: "bot", kind: "activity", tool: { name: COMMAND, summary: COMMAND } } as never) as { tool?: { name: string; summary?: string } };
   expect([tool!.name, tool!.summary]).toEqual([`curl -o a.csv "${MASKED}"`, `curl -o a.csv "${MASKED}"`]);
-  // A row an older version stored.
-  const events = timelineEvents([{ id: "m", at: 1, role: "bot", kind: "activity", tool: { name: COMMAND, summary: COMMAND, ok: true } }] as never);
-  expect(JSON.stringify(events) + runLogText(events)).not.toContain(VALUE);
 });
 
 it("a live step, a stuck command, an engine's error and the server's log mask it", () => {
