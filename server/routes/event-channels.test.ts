@@ -277,6 +277,22 @@ describe("a channel that asks its system", () => {
     expect(await says()).toMatchObject({ values: { count: 2 } });
   });
 
+  it("leaves one line for the tool of a server each time it is on with it, and for another tool", async () => {
+    const { as, id, lent, to } = await asks({ kind: "mcp", server: "orders", tool: "list_orders" }), line = (tool: string) => [id, "b", "orders", tool];
+    lent.seen.tool = "asks";
+    expect(await to("watching", { confirmed: true })).toMatchObject({ status: 409, body: { lacks: [{ code: "need-asks", bot: "b", need: "mcp:orders:list_orders" }] } });
+    expect(lent.seen.taken).toEqual([]);
+    lent.seen.tool = "allowed";
+    expect((await to("watching", { confirmed: true })).status).toBe(200);
+    expect(lent.seen.taken).toEqual([line("list_orders")]);
+    const put = (revision: number, edit: object) => as(maker)("PUT", `/${id}`, { revision, edits: [edit], confirmed: true });
+    expect((await put(1, rename("Other"))).status).toBe(200);
+    expect(lent.seen.taken).toHaveLength(1);
+    const poll = { ...(asking.nodes[0]!.poll as object), call: { kind: "mcp", server: "orders", tool: "get_orders" } };
+    expect((await put(2, { set: "in", options: { poll } })).status).toBe(200);
+    expect(lent.seen.taken).toEqual([line("list_orders"), line("get_orders")]);
+  });
+
   it("has no address to collect at", async () => {
     const { as, id } = await asks(script);
     expect((await as(maker)("POST", `/${id}/secret`, { revision: 1, confirmed: true })).status).toBe(400);
@@ -448,5 +464,73 @@ describe("running a channel", () => {
     expect(logged).toHaveLength(2);
     expect(`${logged.join("\n")}${answers.map(({ text }) => text).join("")}`).not.toMatch(new RegExp(`${secret}|sardine`));
     expect(logged[0]).toContain(id);
+  });
+});
+
+describe("asking the system once, to see what it answers", () => {
+  const poll = (call: object = {}) => { const one = structuredClone(asking); Object.assign(one.nodes[0]!.poll as object, call); return one; };
+  const slots = { planner: { bots: ["a"] }, reader: { bots: ["a"] } };
+  async function asked(more: Parameters<typeof world>[0] = {}) {
+    const one = await world(more), { id } = one.channels.create({ flow: poll(), slots, log: true, by: keyOf(maker) });
+    one.channels.setState(id, "watching");
+    one.lent.seen.items = () => [{ id: 7, status: "new", assigneeId: null, updatedAt: "2026-12-23T12:00:00Z", customer: "valor-de-fora" }];
+    return { ...one, poll: id, query: (who: RequestAuth, edits: unknown[] = [], revision = one.channels.get(id)!.revision) => one.as(who)("POST", `/${id}/query`, { revision, edits }) };
+  }
+
+  it("shows what came and what the flow does with it, and leaves the file as it was, on or watching", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const on of [false, true]) {
+      const one = await asked();
+      if (on) one.channels.setState(one.poll, "on");
+      const before = one.rows(), got = await one.query(maker);
+      expect(got).toMatchObject({ status: 200, cache: "no-store", body: { problems: [], queried: { is: "read", seen: { of: "items", count: 1 }, tested: [{ read: true, events: [{ effect: { is: "wake" } }] }] } } });
+      expect(got.text).not.toContain("valor-de-fora");
+      expect(one.rows()).toEqual(before);
+      expect([one.lent.seen.runs, one.lent.seen.news]).toEqual([[], []]);
+    }
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("asks what the draft says, which stays unsaved", async () => {
+    const one = await asked(), before = one.rows();
+    const { body } = await one.query(maker, [{ set: "in", options: { fields: { ...(asking.nodes[0]!.fields as object), state: { kind: "id", path: { "*": "status" } } } } }]);
+    expect(body.queried.tested[0].events[0].fields.map(({ name }: { name: string }) => name)).toContain("state");
+    expect(one.rows()).toEqual(before);
+  });
+
+  it("is only for who may change the channel and every bot of the draft", async () => {
+    const one = await asked();
+    expect((await one.query(reader)).status).toBe(403);
+    expect((await one.query(stranger)).status).toBe(404);
+    expect((await one.query(maker, [{ slot: "reader", to: { bots: ["c"] } }])).status).toBe(403);
+    expect(one.lent.seen.asked).toEqual([]);
+  });
+
+  it("refuses an app's tool that nobody approved, and says so", async () => {
+    const one = await asked(), { id } = one.channels.create({ flow: poll(), slots, log: true, by: keyOf(maker) });
+    expect((await one.as(maker)("POST", `/${id}/query`, { revision: 1, edits: [] })).body).toEqual({ problems: [], queried: { is: "refused", why: "not-approved" } });
+    expect(one.lent.seen.asked).toEqual([]);
+  });
+
+  it("refuses a tool that does more than read before it is called", async () => {
+    const one = await asked(), call = { ...(asking.nodes[0]!.poll as { call: object }), call: { kind: "app", app: "orders", tool: "ORDERS_DELETE" } };
+    const { body } = await one.query(maker, [{ set: "in", options: { poll: call } }]);
+    expect(body).toMatchObject({ queried: null, problems: [{ node: "in" }] });
+    expect(one.lent.seen.asked).toEqual([]);
+  });
+
+  it("tells a draft that is wrong, one that is old, and a channel that asks nobody", async () => {
+    const one = await asked();
+    expect((await one.query(maker, [{ remove: "call" }])).body).toMatchObject({ queried: null, problems: [expect.anything()] });
+    expect(await one.query(maker, [], 99)).toMatchObject({ status: 409, body: { revision: 1 } });
+    expect((await one.as(maker)("POST", `/${one.id}/query`, { revision: 1, edits: [] })).status).toBe(400);
+    expect((await one.as(maker)("POST", "/query", { edits: [] })).status, "not created yet").toBe(418);
+  });
+
+  it("asks once at a time, and not again right after", async () => {
+    const one = await asked(), first = one.query(maker);
+    expect((await Promise.all([first, one.query(boss)])).map(({ body }) => body.queried.is).sort()).toEqual(["read", "wait"]);
+    expect((await one.query(boss)).body.queried).toEqual({ is: "wait", why: "too-soon" });
+    expect(one.lent.seen.asked).toHaveLength(1);
   });
 });

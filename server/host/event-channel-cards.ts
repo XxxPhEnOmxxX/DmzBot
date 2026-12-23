@@ -1,6 +1,8 @@
 // What a bot does to an entry channel, as its conversation shows it: a card that waits for a person, or a receipt with
 // Undo for what applied at once. Security: whoever answers has to be able to make that change on the screen, now; the
 // yes is held to what the channel's own file kept, never to the card, and only over the revision it was asked at.
+import { isDeepStrictEqual } from "node:util";
+
 import type { ChannelRequestCard } from "../../shared/channel-request.ts";
 import type { ChannelLack } from "../../shared/event-channel-view.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
@@ -10,7 +12,7 @@ import { UNDO_STALE } from "../direct-apply.ts";
 import { type CardNames, channelCard } from "../event-channels/card.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import type { ChannelRequest, RequestedChange } from "../event-channels/request-rows.ts";
-import { pollCallOf, sharingWith } from "../event-channels/poll-call.ts";
+import { mcpToolOf, pollCallOf, type PollMcpTool, sharingWith } from "../event-channels/poll-call.ts";
 import { type Asker, type ChannelRequests, type RequestOutcome, unlessForbidden } from "../event-channels/requests.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -30,6 +32,8 @@ export interface EventChannelCardsDeps {
   ready(channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching"): ChannelLack[];
   /** The bots of a group that would not take turns, when others would. */
   leftOut(channel: Pick<Channel, "id" | "flow" | "slots">, author: string): ChannelLack[];
+  /** A person let the channel call this tool of a server. */
+  toolTaken(id: string, tool: PollMcpTool): void;
   /** Deletes what `erase` does, with the conversations of a history. */
   remove(id: string, what: "channel" | "history", erase: () => { cancelled: string[] } | null): Promise<void>;
   /** Hands the decision to the turn parked on this card; false when none took it. */
@@ -66,11 +70,17 @@ const ADDRESS = " Its address is on the channel's page, under Automations, for a
 
 export type EventChannelCards = ReturnType<typeof createEventChannelCards>;
 
-export function createEventChannelCards({ dataDir, channels, requests, views, names, store, wake, ready, leftOut, remove, parked }: EventChannelCardsDeps) {
+export function createEventChannelCards({ dataDir, channels, requests, views, names, store, wake, ready, leftOut, toolTaken, remove, parked }: EventChannelCardsDeps) {
   const answering = new Set<string>();
   const find = (threadId: string, requestId: string) => store.messagesFor(threadId).find(({ card }) => card?.requestId === requestId && card.channelRequest);
   const log = (card: Pick<ChannelRequestCard, "threadId" | "requestId" | "botId">, summary: string, decision: DecisionRow["decision"], source: DecisionRow["source"]) =>
     appendDecision(dataDir, { threadId: card.threadId, requestId: card.requestId, botId: card.botId, tool: TOOL, summary, decision, source });
+
+  /** After a change to a channel in use: `before` is what it did until then, or null when it was just turned on. */
+  function tools(id: string, before: Pick<Channel, "flow" | "slots"> | null): void {
+    const now = channels.get(id), tool = now && (now.state === "on" || now.state === "watching") ? mcpToolOf(now) : null;
+    if (tool && !(before && isDeepStrictEqual(tool, mcpToolOf(before)))) toolTaken(id, tool);
+  }
 
   /** Runs what changes a channel and sees to what it leaves behind: runs to stop, and what a channel just on owes. */
   async function carry(id: string, asks: Asks, act: () => RequestOutcome): Promise<RequestOutcome> {
@@ -79,8 +89,9 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
       await remove(id, asks.delete, () => { outcome = act(); return outcome.is === "done" ? outcome : null; });
       return outcome;
     }
-    const outcome = act();
+    const before = "change" in asks ? channels.get(id) : null, outcome = act();
     if (outcome.is === "done") {
+      tools(id, before);
       void wake.applied(outcome);
       if ("turnOn" in asks && asks.turnOn === "on") wake.turnedOn(id);
     }
@@ -218,12 +229,14 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
         if (!before) return no(UNDO_STALE, 409, true);
         if ((channel.state === "on" || channel.state === "watching") && lacks(before, channel.state)) return no(LACKS);
         if (unlessForbidden(() => channels.revise(channel.id, channel.revision, { ...before, by: who.person })) === "forbidden") return no(FORBIDDEN, 403);
+        tools(channel.id, channel);
         void wake.applied({ cancelled: [] });
       } else if (action === "pause") {
         if (channel.state !== "paused" || channel.pausedReason !== null || !undo.state) return no(UNDO_STALE, 409, true);
         if (lacks(channel, undo.state)) return no(LACKS);
         void wake.applied(channels.setState(channel.id, undo.state, undefined, undo.state === "on" ? who.person : undefined));
         if (undo.state === "on") wake.turnedOn(channel.id);
+        tools(channel.id, null);
       } else {
         if (channel.state !== "on" && channel.state !== "watching") return no(UNDO_STALE, 409, true);
         void wake.applied(channels.setState(channel.id, "paused"));

@@ -7,11 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { channelCatalog } from "../../../server/event-channels/catalog";
 import { validateFlow } from "../../../server/event-channels/format";
-import { simulate } from "../../../server/event-channels/simulate";
+import { simulate, simulateItems } from "../../../server/event-channels/simulate";
 import type { FlowDocument } from "../../../shared/event-channel";
 import type { ChannelContent } from "../../../shared/event-channel-edits";
 import type { ChannelTestedEvent } from "../../../shared/event-channel-view";
-import type { TestOutcome, TestRequest } from "@/state/flow-draft";
+import type { QueryOutcome, TestOutcome, TestRequest } from "@/state/flow-draft";
 import { DraftNotice } from "./DraftNotice";
 import { FlowTest } from "./FlowTest";
 
@@ -21,6 +21,7 @@ const order = (more: object = {}, id = "e1") => JSON.stringify({ event: "OrderCh
 let container: HTMLDivElement, root: Root, content: ChannelContent;
 const onTested = vi.fn<(event: ChannelTestedEvent | null) => void>(), onOpen = vi.fn<(step: string) => void>();
 const test = vi.fn<(requests: readonly TestRequest[]) => Promise<TestOutcome>>();
+let query: (() => Promise<QueryOutcome>) | undefined;
 const find = (selector: string) => container.querySelector<HTMLElement>(selector)!;
 const button = (name: RegExp) => [...container.querySelectorAll("button")].find((one) => name.test(one.textContent!) || name.test(one.getAttribute("aria-label") ?? ""))!;
 const click = (name: RegExp) => act(async () => button(name).click());
@@ -29,13 +30,13 @@ const type = (selector: string, text: string) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
   field.dispatchEvent(new Event("input", { bubbles: true }));
 });
-const show = () => act(async () => root.render(createElement(FlowTest, { catalog: channelCatalog(), draft: { content, test }, onTested, onOpen })));
+const show = () => act(async () => root.render(createElement(FlowTest, { catalog: channelCatalog(), draft: { content, test, ...(query ? { query } : {}) }, onTested, onOpen })));
 const use = async (name: string) => { content = { flow: read(name), slots: {}, log: true }; await show(); };
 const run = async (body: string) => { await type("[data-test-body='0']", body); await click(/^Test$/); };
 const result = () => find("[data-test-result]").textContent!;
 
 beforeEach(async () => {
-  localStorage.clear();
+  localStorage.clear(); query = undefined;
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
   onTested.mockReset(); onOpen.mockReset();
@@ -138,5 +139,60 @@ describe("the notice of a draft that is not kept", () => {
     expect(container.textContent).toBe("");
     await notice(false, 0);
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("asking the system", () => {
+  const seen = { of: "items" as const, count: 2, fields: [{ path: "id", types: ["number" as const], present: 2, of: 2 }, { path: "sku", in: ["lines"], types: ["text" as const, "null" as const], present: 1, of: 3 }], hiddenNames: 1, leftOut: 0 };
+  const items = [{ id: 7, status: "new", assigneeId: null, updatedAt: "2026-12-23T12:00:00Z" }, { id: 8, status: "new", assigneeId: null, updatedAt: "2026-12-23T12:00:00Z" }];
+  const answers = (queried: Extract<QueryOutcome, { is: "queried" }>["queried"]) => { query = vi.fn(async () => ({ is: "queried" as const, queried })); };
+  const readAll = () => answers({ is: "read", seen, tested: simulateItems(content.flow, items, { now: Date.parse("2026-12-23T12:00:00Z") }) as never, more: 3 });
+
+  it("is only for a channel that asks its system, once it was created", async () => {
+    expect(container.querySelector("[data-flow-query]")).toBeNull();
+    await use("poll-orders");
+    expect(find("[data-flow-query]").textContent).toContain("Save the channel first.");
+    expect(button(/^Ask now$/)).toBeUndefined();
+  });
+
+  it("shows what came by name and kind, and each item through the flow, lighting its way", async () => {
+    await use("poll-orders"); readAll(); await show();
+    await click(/^Ask now$/);
+    expect(find("[data-query-seen]").textContent).toContain("2 items came");
+    expect(find("[data-seen-field=sku]").textContent).toBe("lines[].skutext, empty · in 1 of 3");
+    expect(find("[data-query-seen]").textContent).toContain("1 field name looks like someone's data");
+    expect(container.textContent).toContain("3 more items came.");
+    expect(container.querySelectorAll("[data-test-outcome]")).toHaveLength(2);
+    expect(onTested.mock.lastCall![0]!.steps.map(({ node }) => node)).toEqual(["in", "order", "call"]);
+  });
+
+  it("says why it failed, and what the answer has instead of the list", async () => {
+    await use("poll-orders"); answers({ is: "failed", why: "no-items", seen: { ...seen, of: "answer" } }); await show();
+    await click(/^Ask now$/);
+    expect(find("[role=alert]").textContent).toMatch(/^It didn't work: /);
+    expect(find("[role=alert]").textContent).not.toContain("no-items");
+    expect(find("[data-query-seen=answer] details").hasAttribute("open")).toBe(true);
+  });
+
+  it.each([["refused", "only-reads", "Only watch"], ["refused", "not-approved", "hasn't been approved yet"], ["wait", "busy", "already running"], ["wait", "too-soon", "10 seconds"]] as const)("tells %s: %s", async (is, why, words) => {
+    await use("poll-orders"); answers({ is, why } as never); await show();
+    await click(/^Ask now$/);
+    expect(find("[role=alert]").textContent).toContain(words);
+    expect(container.querySelector("[data-test-result]")).toBeNull();
+  });
+
+  it("asks once at a time, and what came goes when the flow changes", async () => {
+    let free!: () => void;
+    await use("poll-orders"); readAll();
+    const answer = query!, held = vi.fn(async () => { await new Promise<void>((done) => { free = done; }); return answer(); });
+    query = held; await show();
+    await click(/^Ask now$/); await click(/^Asking…$/);
+    expect(held).toHaveBeenCalledOnce();
+    await act(async () => free());
+    expect(container.querySelector("[data-query-seen]")).not.toBeNull();
+    await use("poll-orders");
+    expect([container.querySelector("[data-query-seen]"), container.querySelector("[data-test-result]")]).toEqual([null, null]);
+    expect(onTested.mock.lastCall).toEqual([null]);
+    expect(localStorage).toHaveLength(0);
   });
 });

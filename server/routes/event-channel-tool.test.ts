@@ -277,6 +277,24 @@ describe("a channel that asks its system", () => {
     expect(text).not.toContain("palavra-secreta-da-chamada");
   });
 
+  it("records each tool of a server a person lets it use, as the page does", async () => {
+    const call = (tool: string) => ({ kind: "mcp", server: "orders", tool }), one = asks(call("list_orders")), id = one.make();
+    await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
+    expect(one.lent.seen.taken).toEqual([]);
+    await one.say("allow");
+    expect(one.lent.seen.taken).toEqual([[id, "b", "orders", "list_orders"]]);
+    const { poll } = polling.nodes[0]!, set = (tool: string) => ({ set: "in", options: { poll: { ...poll as object, call: call(tool) } } });
+    const settle = async (body: object) => { await one.call(body); if (one.card().channelRequest?.confirm) await one.say("allow"); };
+    await settle(change(id, 1, set("search_orders")));
+    expect(one.only().revision).toBe(2);
+    await settle(change(id, 2, { channel: { name: "Renamed" } }));
+    expect(one.only().revision).toBe(3);
+    await one.call({ action: "pause", channel_id: id });
+    await one.host.cards.undo({ threadId: "t1", requestId: one.card().requestId!, person: keyOf(ana) });
+    expect(one.only().state).toBe("on");
+    expect(one.lent.seen.taken.slice(1)).toEqual([[id, "b", "orders", "search_orders"], [id, "b", "orders", "search_orders"]]);
+  });
+
   it("says on its card how many others take turns with it, as the page does", async () => {
     const one = asks({ kind: "script", code: "return { data: [] };" }), id = one.make(), other = one.make("Other");
     one.host.channels.setState(other, "on");

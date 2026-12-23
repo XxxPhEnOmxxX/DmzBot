@@ -239,13 +239,15 @@ Dividida pelo orquestrador em 2026-12-23. A primeira parte é a [2026-12-23-21](
 - **Modo de teste e amostra:** `simulate.ts` passa a tirar os itens da resposta colada, e a coleta ganha uma primeira leitura.
 - **Testes vermelhos:** troca de script ou chamada pede cartão (Q528); o bot da vaga `as` e a perda de permissão do autor valem na rodada seguinte.
 
-**Segunda parte, na [2026-12-23-33](../../../changes/registro/2026-12-23-33.md):** `app`, `script`, conferência ao ligar, segredo de saída e entrega do aviso. `server/host/event-channel-host.ts` dá um relógio a cada fila. A tela do segredo e os textos dos códigos de falha estão na [2026-12-23-43](../../../changes/registro/2026-12-23-43.md). A amostra e o modo de teste da sondagem ficam para uma fatia própria, por decisão do orquestrador em 2026-12-23.
+**Segunda parte, na [2026-12-23-33](../../../changes/registro/2026-12-23-33.md):** `app`, `script`, conferência ao ligar, segredo de saída e entrega do aviso. `server/host/event-channel-host.ts` dá um relógio a cada fila. A tela do segredo e os textos dos códigos de falha estão na [2026-12-23-43](../../../changes/registro/2026-12-23-43.md). A amostra e o modo de teste da sondagem são a [2026-12-23-47](../../../changes/registro/2026-12-23-47.md), por decisão do orquestrador em 2026-12-23.
 
 ### F11 — MCP na sondagem
 
 - **Primeiro, a prova:** chamar uma ferramenta de um servidor MCP falso, por comando e por endereço, fora de um turno, com a credencial, o escopo de ferramentas do bot e o registro que um turno teria. A prova vai ao orquestrador antes de qualquer código de produto.
 - **Se falhar:** parar e levar as alternativas ao usuário. `mcp` continua recusado ao ligar, com o motivo.
 - **Se passar:** `poll-run.ts` ganha `mcp`, pela porta que a prova indicar, em módulo de Provedores e ferramentas (`server/mcp-*`).
+**Entregue na [2026-12-23-45](../../../changes/registro/2026-12-23-45.md).** A prova passou. A chamada ficou em `server/host/event-channel-mcp.ts`, e não em `poll-run.ts`, porque conhece o bot e as permissões dele; a porta é `openServerAlone`, em `server/chat-apps-mcp.ts`.
+
 - **Testes vermelhos:** ferramenta fora do escopo do bot é recusada; conexão pessoal nunca é usada; perda de permissão do autor vale na rodada seguinte; o processo do servidor MCP termina com a rodada.
 
 ### F12 — Quadro por nós

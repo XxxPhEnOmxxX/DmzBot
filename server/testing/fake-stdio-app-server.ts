@@ -24,9 +24,12 @@
 //   FAKE_APP_ADAPT=1      list `_meta.ui` only to a client that advertised
 //                         the UI extension (the SDK's getUiCapability)
 //   FAKE_APP_LOG=<file>   append every frame received, one JSON per line
+//   FAKE_APP_PID=<file>   write its process id there as it starts
+//   FAKE_APP_CARDS_FILE=<file>  answer list_cards with what the file holds
+//   FAKE_APP_HANG=1       never answer tools/call
 //   FAKE_APP_HTML_BYTES   pad the view's HTML to this many bytes
 //   FAKE_APP_MIME         answer resources/read with this mime type
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const APP_MIME = "text/html;profile=mcp-app";
@@ -35,6 +38,7 @@ const BOARD_URI = "ui://fake-app/board.html";
 
 type Frame = { jsonrpc?: string; id?: string | number; method?: string; params?: Record<string, unknown> };
 
+if (process.env.FAKE_APP_PID) writeFileSync(process.env.FAKE_APP_PID, String(process.pid));
 let advertised = false;
 const send = (frame: unknown) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 const answer = (id: Frame["id"], result: unknown) => send({ jsonrpc: "2.0", id, result });
@@ -90,7 +94,7 @@ function call(params: Record<string, unknown>) {
     case "paint_board": return { content: [{ type: "text", text: `Painted ${String(args.color)}` }] };
     case "save_board": return { content: [{ type: "text", text: "Saved" }], structuredContent: { saved: true } };
     case "wipe_board": return { content: [{ type: "text", text: "Wiped" }] };
-    case "list_cards": return { content: [{ type: "text", text: "3 cards" }] };
+    case "list_cards": return { content: [{ type: "text", text: process.env.FAKE_APP_CARDS_FILE ? readFileSync(process.env.FAKE_APP_CARDS_FILE, "utf8") : "3 cards" }] };
     case "peek_board": return { content: [{ type: "text", text: "3 cards" }] };
     case "plain_echo": return { content: [{ type: "text", text: String(args.text ?? "") }] };
     default: return undefined;
@@ -116,6 +120,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "ping": return answer(frame.id, {});
     case "tools/list": return answer(frame.id, { tools: tools() });
     case "tools/call": {
+      if (process.env.FAKE_APP_HANG) return;
       const refusal = (params.arguments as Record<string, unknown> | undefined)?.refuse;
       if (typeof refusal === "string") return refuse(frame.id, -32000, refusal);
       const result = call(params);

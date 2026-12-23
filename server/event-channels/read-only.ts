@@ -3,7 +3,7 @@
 // app's, is taken for a write. A script's commands, pages and addresses cannot be judged.
 import { Runtime } from "psychoscript";
 
-import { isReadOnlyAction } from "../../shared/connector-scopes.ts";
+import { isReadOnlyAction, isReadOnlyTool } from "../../shared/connector-scopes.ts";
 import { scanScript } from "../routine-script.ts";
 import { toolRunsInApp } from "../routine-script-globals.ts";
 import { appFrame } from "../skill-burger/executors.ts";
@@ -17,6 +17,17 @@ export function appToolProblem(tool: string, app: string | null): string | null 
   const slug = slugOf(tool);
   if (app !== null && !toolRunsInApp(slug, app)) return `${tool} is not a tool of ${app}.`;
   return isReadOnlyAction(slug) ? null : `${tool} does not look like a tool that only reads, and a channel never changes the other system.`;
+}
+
+/** Why a poll may not call this tool of an MCP server, or null. */
+export const mcpToolProblem = (tool: string): string | null =>
+  (isReadOnlyTool(tool) ? null : `${tool} does not look like a tool that only reads, and a channel never changes the other system.`);
+
+/** Whether a server says its own tool changes something. Security: it can only refuse; that it says nothing, or that it
+ * reads, allows nothing. */
+export function saysItChanges({ annotations }: { annotations?: unknown }): boolean {
+  const hints = typeof annotations === "object" && annotations !== null ? annotations as { readOnlyHint?: unknown; destructiveHint?: unknown } : {};
+  return hints.readOnlyHint === false || hints.destructiveHint === true;
 }
 
 type Node = { type: string; [key: string]: unknown };

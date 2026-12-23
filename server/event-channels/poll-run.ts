@@ -1,5 +1,6 @@
 import type { RoutineScriptJson } from "../../shared/routines.ts";
 import { FIXED_BLOCK_CODE, type SafeFetch, safeFetch } from "../safe-fetch.ts";
+import type { PollContent } from "./poll-call.ts";
 import { PollFailed } from "./poll-failed.ts";
 import { type NextPage, pagesOf } from "./poll-pages.ts";
 import { askedWait } from "./poll-wait.ts";
@@ -13,8 +14,10 @@ export const MAX_POLL_BYTES = 1024 * 1024;
 
 export interface PollCall { kind: string; [option: string]: unknown }
 
-/** `items`: where the list is in each page. `state`: what a script left last. */
-export interface PollGiven { channel: string; items: string; cursor: string | number | null; state: RoutineScriptJson | null; secret(name: string, origin: string): string | null }
+/** `content`: what the call belongs to, which says as whom it goes; a draft's, when a person tries it before saving.
+ * `readOnly`: nobody said yes to this call yet, so its script may only look. `items`: where the list is in each page.
+ * `state`: what a script left last. */
+export interface PollGiven { channel: string; content: PollContent; readOnly?: boolean; items: string; cursor: string | number | null; state: RoutineScriptJson | null; secret(name: string, origin: string): string | null }
 /** A body for each page. Without `state`, what was kept stays. */
 export interface PollAnswer { pages: unknown[]; state?: RoutineScriptJson }
 /** Throws PollFailed, or anything else when its system was not reached. Past `signal` nothing it does counts. */
@@ -71,6 +74,12 @@ async function textOf(response: Response, room: { left: number }): Promise<strin
   return text + decoder.decode();
 }
 
+/** What kind of failure a round ended with, from whatever it threw. */
+export function failureOf(error: unknown, signal: AbortSignal): PollFailed {
+  if (error instanceof PollFailed) return error;
+  return new PollFailed(signal.aborted ? "timeout" : ((error as Error).cause as { code?: string } | undefined)?.code === FIXED_BLOCK_CODE ? "blocked-address" : "unreachable");
+}
+
 export function createPollRunner({ calls: others = {}, fetch = safeFetch, plainSecretTo = () => false, timeoutMs = POLL_TIMEOUT_MS, now = Date.now }: PollRunnerOptions = {}): PollRunner {
   async function http(call: PollCall, { items, cursor, secret }: PollGiven, signal: AbortSignal): Promise<PollAnswer> {
     const first = new URL(call.url as string), post = call.method === "POST", room = { left: MAX_POLL_BYTES };
@@ -113,8 +122,7 @@ export function createPollRunner({ calls: others = {}, fetch = safeFetch, plainS
       try {
         return await Promise.race([made(call, given, late.signal), over]);
       } catch (error) {
-        if (error instanceof PollFailed) throw error;
-        throw new PollFailed(late.signal.aborted ? "timeout" : ((error as Error).cause as { code?: string } | undefined)?.code === FIXED_BLOCK_CODE ? "blocked-address" : "unreachable");
+        throw failureOf(error, late.signal);
       } finally { clearTimeout(timer); }
     },
   };

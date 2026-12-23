@@ -4,6 +4,7 @@ import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { type CardParty, createCardNames } from "../event-channels/card-names.ts";
 import { createChannelIngress } from "../event-channels/ingress.ts";
+import type { PollMcpTool } from "../event-channels/poll-call.ts";
 import { type GroupWorld, membersOf } from "../event-channels/groups.ts";
 import { createIntake } from "../event-channels/intake.ts";
 import { createChannelRequests } from "../event-channels/requests.ts";
@@ -17,6 +18,7 @@ import { departmentKeys, readSections } from "../section-context.ts";
 import type { Store } from "../store.ts";
 import { createEventChannelCards, type EventChannelCardsDeps } from "./event-channel-cards.ts";
 import { type ChannelPollDeps, createChannelPolls } from "./event-channel-poll.ts";
+import type { ChannelMcp } from "./event-channel-mcp.ts";
 import { type ChannelBot, createChannelReadiness, type ReadinessDeps } from "./event-channel-readiness.ts";
 import { createEventChannelThreads, type EventChannelThreadsDeps } from "./event-channel-thread.ts";
 import { createChannelViews, type SeenBots } from "./event-channel-view.ts";
@@ -26,6 +28,7 @@ const STOPPING_MS = 10_000, LOOK_MS = 50;
 
 export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" | "check" | "conversation" | "members" | "tell">, Pick<ReadinessDeps, "need">, Pick<EventChannelCardsDeps, "parked">, Pick<ChannelPollDeps, "tools"> {
   dataDir: string;
+  mcp: ChannelMcp;
   ingress(): { available: boolean; baseUrl: string };
   visible(auth: RequestAuth): SeenBots;
   people: { permissionsOf(person: string): ReadonlySet<Permission> | null };
@@ -63,16 +66,16 @@ export function channelParties(bots: ServerBots, departments: () => GroupWorld["
 
 export type EventChannelHost = ReturnType<typeof createEventChannelHost>;
 
-export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, team, departments, need, tools, store, busy, botState, deleteTasks, parked, ...lent }: EventChannelHostDeps) {
+export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, team, departments, need, tools, mcp, store, busy, botState, deleteTasks, parked, ...lent }: EventChannelHostDeps) {
   const channels = openEventChannels(dataDir), threads = createEventChannelThreads({ channels, store });
-  const { lacks: ready, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, members: lent.members });
+  const { lacks: ready, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, tool: mcp.state, members: lent.members });
   const wake = createEventChannelWake({
     channels, threads, ...lent,
     botNow: (id, channel, slot) => { const state = botState(id); return state === "missing" || !takes(id, channel, slot) ? "off" : state === "ready" ? "free" : "busy"; },
   });
   const intake = createIntake(channels, { stored: (_channel, applied) => { void wake.applied(applied); } }), { door, refused } = createChannelIngress(channels, intake);
   const polls = createChannelPolls({
-    channels, tools, check: lent.check,
+    channels, tools, mcp, check: lent.check,
     stored: (_channel, applied) => { void wake.applied(applied); },
     failed(channel, { why, paused, tell, cancelled }) {
       if (paused) void wake.applied({ cancelled });
@@ -105,7 +108,8 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     // Approving its first turning on is what gives it a secret.
     readiness: (channel, author, to) => ready(channel, author, to).filter(({ code }) => code !== "no-secret" || channels.get(channel.id)?.connected !== false),
   });
-  const cards = createEventChannelCards({ dataDir, channels, requests, views, names, store, wake: { applied, turnedOn: wake.turnedOn }, ready, leftOut, remove, parked });
+  const toolTaken = (id: string, { bot: botId, server, tool }: PollMcpTool): void => { mcp.taken(id, botId, server, tool); };
+  const cards = createEventChannelCards({ dataDir, channels, requests, views, names, store, wake: { applied, turnedOn: wake.turnedOn }, ready, leftOut, toolTaken, remove, parked });
 
   return {
     /** What bots ask for, and who answers it. */
@@ -113,7 +117,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     channels, intake, door, wake,
     /** The person key of whom this conversation's asks are for; null when no channel opened it. */
     authorOf: (threadId: string): string | null => (closed ? null : threads.authorOf(threadId)),
-    routes: createEventChannelRoutes({ channels, ready, leftOut, ingress, wake: { applied, turnedOn: wake.turnedOn }, remove, names, views }),
+    routes: createEventChannelRoutes({ channels, query: polls.query, ready, leftOut, ingress, toolTaken, wake: { applied, turnedOn: wake.turnedOn }, remove, names, views }),
     /** Once the routine queue is there. */
     start(): void {
       wake.start();
