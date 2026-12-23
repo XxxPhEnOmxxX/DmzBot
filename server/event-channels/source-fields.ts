@@ -15,7 +15,7 @@ export type EventReading =
 
 const HEADER = "@header.", BODY = "@body";
 
-function rawAt({ header, body, item }: Delivery, path: string): unknown {
+export function rawAt({ header, body, item }: Delivery, path: string): unknown {
   if (path.startsWith(HEADER)) return header(path.slice(HEADER.length));
   if (path === BODY) return body;
   if (path.startsWith(`${BODY}.`)) return valueAt(body, path.slice(BODY.length + 1));

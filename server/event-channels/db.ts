@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 export const CHANNELS_DB_FILE = "event-channels.db";
 const SCHEMA_VERSION = 1;
 
-/** `ref` and `subject` are keyed references (seal.ts), and every blob is sealed. */
+/** `ref`, `subject`, `basis` and `compared` are keyed references (seal.ts), and every blob is sealed. */
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE channels (
@@ -43,6 +43,16 @@ CREATE TABLE releases (channel TEXT NOT NULL REFERENCES channels(id) ON DELETE C
 CREATE INDEX releases_at ON releases(channel, at);
 CREATE TABLE samples (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, type TEXT NOT NULL, sample TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (channel, type)
+) STRICT;
+CREATE TABLE polls (
+  channel TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE, every_ms INTEGER NOT NULL, asked_at INTEGER, wait_ms INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0, basis TEXT, cursor BLOB, read_at INTEGER
+) STRICT;
+CREATE TABLE polled (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, compared TEXT NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
+) STRICT;
+CREATE TABLE call_secrets (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, name TEXT NOT NULL, sealed BLOB NOT NULL, PRIMARY KEY (channel, name)
 ) STRICT;
 CREATE TABLE trail (
   id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, at INTEGER NOT NULL, effect TEXT NOT NULL,

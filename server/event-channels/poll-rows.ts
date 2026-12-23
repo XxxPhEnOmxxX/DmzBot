@@ -1,0 +1,55 @@
+import type { DatabaseSync } from "node:sqlite";
+
+/** An item still listed is marked as seen this often, so a quiet channel's rounds write next to nothing. */
+const SEEN_MS = 86_400_000;
+const DUE = "CASE WHEN asked_at IS NULL THEN 0 ELSE asked_at + max(every_ms, wait_ms) END";
+const ASKING = "FROM polls JOIN channels ON channels.id = polls.channel WHERE channels.state IN ('on', 'watching')";
+
+/** When each channel asks its system, and what it compares the next answer with. Every write runs inside the store's transaction. */
+export function pollRows(db: DatabaseSync) {
+  const rows = {
+    set: db.prepare("INSERT INTO polls (channel, every_ms) VALUES (?, ?) ON CONFLICT (channel) DO UPDATE SET every_ms = excluded.every_ms, wait_ms = 0, failures = 0"),
+    drop: db.prepare("DELETE FROM polls WHERE channel = ?"),
+    due: db.prepare(`SELECT channel ${ASKING} AND ${DUE} <= ? ORDER BY ${DUE}, channel`),
+    next: db.prepare(`SELECT min(${DUE}) AS at ${ASKING}`),
+    last: db.prepare("SELECT failures, basis, cursor FROM polls WHERE channel = ?"),
+    read: db.prepare("UPDATE polls SET asked_at = ?, read_at = ?, wait_ms = 0, failures = 0, basis = ?, cursor = ? WHERE channel = ?"),
+    failed: db.prepare("UPDATE polls SET asked_at = ?, wait_ms = ?, failures = ? WHERE channel = ?"),
+    retry: db.prepare("UPDATE polls SET asked_at = CASE WHEN failures > 0 THEN NULL ELSE asked_at END, wait_ms = 0, failures = 0 WHERE channel = ?"),
+    item: db.prepare("SELECT compared, seen_at FROM polled WHERE channel = ? AND ref = ?"),
+    keep: db.prepare("INSERT OR REPLACE INTO polled (channel, ref, compared, seen_at) VALUES (?, ?, ?, ?)"),
+    forgetItems: db.prepare("DELETE FROM polled WHERE channel = ?"),
+    forget: db.prepare("UPDATE polls SET basis = NULL, cursor = NULL WHERE channel = ?"),
+    prune: db.prepare("DELETE FROM polled WHERE seen_at < (SELECT read_at FROM polls WHERE polls.channel = polled.channel) - ?"),
+    secret: db.prepare("SELECT sealed FROM call_secrets WHERE channel = ? AND name = ?"),
+    setSecret: db.prepare("INSERT OR REPLACE INTO call_secrets (channel, name, sealed) VALUES (?, ?, ?)"),
+  };
+  return {
+    set: (channel: string, everyMs: number) => { rows.set.run(channel, everyMs); },
+    drop: (channel: string) => { rows.drop.run(channel); rows.forgetItems.run(channel); },
+    due: (now: number): string[] => (rows.due.all(now) as { channel: string }[]).map(({ channel }) => channel),
+    next: (): number | null => (rows.next.get() as { at: number | null }).at,
+    last: (channel: string) => rows.last.get(channel) as { failures: number; basis: string | null; cursor: Uint8Array | null } | undefined,
+    read: (channel: string, { basis, cursor, at }: { basis: string; cursor: Uint8Array | null; at: number }) => { rows.read.run(at, at, basis, cursor, channel); },
+    failed: (channel: string, failures: number, waitMs: number, at: number) => { rows.failed.run(at, waitMs, failures, channel); },
+    /** What failed no longer counts, and it asks at once. */
+    retry: (channel: string) => { rows.retry.run(channel); },
+    /** Whether the item is as it was; if not, from now on it is. */
+    keep(channel: string, ref: string, compared: string, at: number): boolean {
+      const last = rows.item.get(channel, ref) as { compared: string; seen_at: number } | undefined, same = last?.compared === compared;
+      if (!same || at - last!.seen_at >= SEEN_MS) rows.keep.run(channel, ref, compared, at);
+      return same;
+    },
+    forgetItems: (channel: string) => { rows.forgetItems.run(channel); },
+    /** The next reading is a first one again: of this channel, or of all. */
+    forget(channel?: string): void {
+      if (channel === undefined) { db.exec("DELETE FROM polled; UPDATE polls SET basis = NULL, cursor = NULL"); return; }
+      rows.forgetItems.run(channel);
+      rows.forget.run(channel);
+    },
+    /** Counted from the channel's last reading, so a long pause forgets nothing still listed. */
+    prune: (keepMs: number) => { rows.prune.run(keepMs); },
+    secret: (channel: string, name: string) => (rows.secret.get(channel, name) as { sealed: Uint8Array } | undefined)?.sealed ?? null,
+    setSecret: (channel: string, name: string, sealed: Uint8Array) => { rows.setSecret.run(channel, name, sealed); },
+  };
+}
