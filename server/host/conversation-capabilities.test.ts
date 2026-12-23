@@ -1,0 +1,151 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { CACHE_TTL_MS } from "../cache-keepwarm.ts";
+import { capabilitiesOff } from "../tool-groups.ts";
+import { createConversationCapabilities, type SwitchedBot } from "./conversation-capabilities.ts";
+
+const DAY_MS = 24 * 60 * 60_000;
+const plain: SwitchedBot = { id: "bot" }, noPages: SwitchedBot = { id: "bot", toolsOff: ["pages"] };
+
+describe("the capabilities a conversation goes by", () => {
+  let dir: string, file: string, clock: number;
+  const origins: Record<string, string> = {};
+  const open = () => createConversationCapabilities({ file, now: () => clock, originOf: (threadId) => origins[threadId] });
+  const saved = () => existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "conversation-capabilities-")); file = join(dir, "conversation-capabilities.json"); clock = 1_800_000_000_000; });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); for (const key of Object.keys(origins)) delete origins[key]; });
+  const send = (host: ReturnType<typeof open>, bot: SwitchedBot, threadId: string, turn?: { reset?: boolean }) => {
+    const asked = host.forTurn(bot, threadId, turn);
+    host.sent(asked, threadId);
+    return capabilitiesOff(asked);
+  };
+
+  it("keeps the list from the first turn sent, in both directions, and gives a new conversation the current one", () => {
+    const host = open();
+    expect(send(host, plain, "a")).toEqual([]);
+    expect(send(host, noPages, "a")).toEqual([]);
+    expect(send(host, noPages, "b")).toEqual(["pages"]);
+    expect(send(host, plain, "b")).toEqual(["pages"]);
+  });
+
+  it("keeps nothing for a turn that was prepared and never sent", () => {
+    const host = open();
+    host.forTurn(plain, "a");
+    expect(send(host, noPages, "a")).toEqual(["pages"]);
+    expect(send(host, plain, "a")).toEqual(["pages"]);
+  });
+
+  it("keeps what the turn was prepared with when the switch moves before it is sent", () => {
+    const host = open(), asked = host.forTurn(plain, "a");
+    host.forTurn(noPages, "a");
+    host.sent(asked, "a");
+    expect(capabilitiesOff(host.forTurn(noPages, "a"))).toEqual([]);
+  });
+
+  it("keeps Memory's own switch with the rest and leaves every other field live", () => {
+    const host = open();
+    send(host, plain, "a");
+    const live = { id: "bot", memoryEnabled: false, toolScope: { deny: ["native:bash"] }, mcpServers: [] as string[] };
+    const asked = host.forTurn(live, "a");
+    expect(capabilitiesOff(asked)).toEqual([]);
+    expect(asked).toMatchObject({ toolScope: live.toolScope, mcpServers: [] });
+    expect(live.memoryEnabled).toBe(false);
+  });
+
+  it("holds one list per bot in a room", () => {
+    const host = open();
+    send(host, plain, "room");
+    send(host, { id: "other", toolsOff: ["data"] }, "room");
+    expect(capabilitiesOff(host.forTurn(noPages, "room"))).toEqual([]);
+    expect(capabilitiesOff(host.forTurn<SwitchedBot>({ id: "other" }, "room"))).toEqual(["data"]);
+  });
+
+  it("takes the current list when the engine's session starts over", () => {
+    const host = open();
+    send(host, plain, "a");
+    expect(send(host, noPages, "a", { reset: true })).toEqual(["pages"]);
+    expect(send(host, plain, "a")).toEqual(["pages"]);
+  });
+
+  it("takes the current list an hour after the last request, and not before", () => {
+    const host = open();
+    send(host, plain, "a");
+    clock += CACHE_TTL_MS - 1;
+    expect(capabilitiesOff(host.forTurn(noPages, "a"))).toEqual([]);
+    clock += 1;
+    expect(send(host, noPages, "a")).toEqual(["pages"]);
+  });
+
+  it("counts the hour from the end of a long turn and from each keep-warm request", () => {
+    const host = open();
+    send(host, plain, "a");
+    for (let i = 0; i < 3; i += 1) { clock += CACHE_TTL_MS - 1; host.requested("a"); }
+    clock += CACHE_TTL_MS - 1;
+    expect(capabilitiesOff(host.forTurn(noPages, "a"))).toEqual([]);
+  });
+
+  it("starts a fork with its source's list, though its first turn starts a session of its own", () => {
+    const host = open();
+    send(host, plain, "a");
+    origins.fork = "a";
+    expect(send(host, noPages, "fork", { reset: true })).toEqual([]);
+    expect(send(host, noPages, "fork", { reset: true })).toEqual(["pages"]);
+    expect(capabilitiesOff(host.forTurn(noPages, "a"))).toEqual([]);
+  });
+
+  it("gives a fork the current list when its source is gone or an hour old, or once the bot has had its turn there", async () => {
+    const host = open();
+    send(host, plain, "a");
+    origins.fork = "a";
+    host.storeChanged({ type: "thread.deleted", threadId: "a" });
+    expect(capabilitiesOff(host.forTurn(noPages, "fork"))).toEqual(["pages"]);
+    send(host, plain, "a");
+    clock += CACHE_TTL_MS;
+    expect(capabilitiesOff(host.forTurn(noPages, "fork"))).toEqual(["pages"]);
+    send(host, plain, "a");
+    send(host, plain, "fork");
+    clock += CACHE_TTL_MS;
+    send(host, plain, "a");
+    expect(capabilitiesOff(host.forTurn(noPages, "fork"))).toEqual(["pages"]);
+  });
+
+  it("holds the turn to what it was prepared with when the bot's own record changes under it", () => {
+    const host = open(), live: SwitchedBot = { id: "bot" }, asked = host.forTurn(live, "a");
+    live.toolsOff = ["pages"];
+    host.sent(asked, "a");
+    expect(capabilitiesOff(host.forTurn(live, "a"))).toEqual([]);
+  });
+
+  it("outlives a restart, in a private file with only ids and times", async () => {
+    const host = open();
+    send(host, noPages, "a");
+    await host.flush();
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(saved()).toEqual({ threads: { a: { bot: { off: ["pages"], at: clock } } } });
+    expect(capabilitiesOff(open().forTurn(plain, "a"))).toEqual(["pages"]);
+  });
+
+  it("forgets a deleted conversation and a deleted bot, and what is a day old", async () => {
+    const host = open();
+    send(host, noPages, "old");
+    clock += DAY_MS;
+    for (const [bot, threadId] of [[noPages, "a"], [noPages, "room"], [{ id: "other" }, "room"], [noPages, "b"]] as const) send(host, bot, threadId);
+    host.storeChanged({ type: "thread.deleted", threadId: "b" });
+    await host.flush();
+    expect(Object.keys(saved().threads)).toEqual(["a", "room"]);
+    host.storeChanged({ type: "bot.deleted", botId: "bot" });
+    await host.flush();
+    expect(saved()).toEqual({ threads: { room: { other: { off: [], at: clock } } } });
+  });
+
+  it.each(["{", "[]", '{"threads":{"a":{"bot":{"off":"pages","at":1}}}}', '{"threads":{"a":7}}'])("goes by the current list when the file reads %s, and writes it again", async (text) => {
+    writeFileSync(file, text);
+    const host = open();
+    expect(send(host, noPages, "a")).toEqual(["pages"]);
+    await host.flush();
+    expect(saved().threads.a.bot.off).toEqual(["pages"]);
+  });
+});

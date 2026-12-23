@@ -46,6 +46,17 @@ Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/X
 - **Limites:** ferramentas usadas dentro de um subagente do Claude não geram passo no servidor, então contam só em Subagentes. Motor que não informa o servidor no nome do passo não é contado, como já ocorre no `tool-usage.json`; não foi conferido motor por motor. As nativas são reconhecidas pelo nome exato que o Claude usa.
 - **Achado, sem mexer:** `tool-usage.json` não apaga o bot excluído, e grava de forma síncrona com `fsync`.
 
+## Decisões de execução da F3
+
+Em duas etapas: o módulo primeiro, a ligação em `server/index.ts` depois da fatia 5 da 2026-12-22-01, que mexe nas mesmas linhas.
+
+- **Bifurcação:** a spec se contradizia, porque o primeiro turno da bifurcada sempre é um `sessionReset`. Esse envio herda a lista da original e ignora o reinício; a spec foi corrigida.
+- **Sala:** o reinício só era decidido no despacho, com as ferramentas já montadas. `resetDue` (`server/room-context.ts`) responde antes, sem consumir.
+- **Uma hora:** conta do fim do último pedido, para um turno longo não vencer a lista.
+- **Memória desligada em conversa aberta:** `memory_update` é recusada na hora; o texto da memória fica, e o diário segue a lista da conversa, para registrar o que o bot gravar por arquivo. Impedir também essa gravação está em aberto com o usuário; o lugar natural é a fatia 5 da 2026-12-22-01 (pasta de memória só leitura por turno).
+- **`server/tool-groups.e2e.test.ts`:** esperava efeito no turno seguinte da mesma conversa; passa a abrir uma conversa por mudança.
+- **Pré-arranque:** `engine-prestart.test.ts` já cobria o `shape` diferente, que lá é injetado; a guarda da lista fica ponta a ponta.
+
 ## A abrir nas próximas fatias
 
 - **F5:** devolver à linha e à recusa onde religar e, com `setup` ligada, que o bot religa a pedido (Q492). Hoje nove capacidades só se desligam e religam pela API. Os tokens do cartão são fixos, e os de `images` não contam `generate_video` (com chave de vídeo, cerca de 1.060 em vez de 480).
