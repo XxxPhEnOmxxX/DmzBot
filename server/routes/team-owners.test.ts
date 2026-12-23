@@ -82,21 +82,26 @@ describe("who owns a bot on a server", () => {
     return { store, rows, moved, put, bulk };
   }
 
-  it("is changed by the owner now and by who manages bots, who gives the new one the bot to edit", async () => {
-    for (const auth of [ana, mia]) {
-      const { store, put, rows, moved } = server();
-      const answer = await put(auth, "reports", { person: DIEGO });
-      expect([answer.status, (answer.body.bot as BotRecord).reportsTo]).toEqual([200, DIEGO]);
-      expect(memberLevel(store.bot("reports")!, { person: DIEGO })).toBe("edit");
-      expect(memberLevel(store.bot("reports")!, { person: ANA }), "whoever handed it on keeps it").toBe("edit");
-      expect(rows).toEqual([{ category: "bot", action: "owner.update", target: { kind: "bot", id: "reports", name: "Reports" }, before: { owner: ANA }, after: { owner: DIEGO } }]);
-      expect(moved).toEqual([]);
-    }
+  it("is changed by who manages bots, who gives the new one the bot to edit", async () => {
+    const { store, put, rows, moved } = server();
+    const answer = await put(mia, "reports", { person: DIEGO });
+    expect([answer.status, (answer.body.bot as BotRecord).reportsTo]).toEqual([200, DIEGO]);
+    expect(memberLevel(store.bot("reports")!, { person: DIEGO })).toBe("edit");
+    expect(memberLevel(store.bot("reports")!, { person: ANA }), "whoever owned it keeps it").toBe("edit");
+    expect(rows).toEqual([{ category: "bot", action: "owner.update", target: { kind: "bot", id: "reports", name: "Reports" }, before: { owner: ANA }, after: { owner: DIEGO } }]);
+    expect(moved).toEqual([]);
+  });
+
+  it("is not changed by its owner without bots.manage, whatever they could do before", async () => {
+    const { store, put, rows, moved } = server();
+    const refused = await put(ana, "reports", { person: DIEGO });
+    expect([refused.status, refused.body.errorKey]).toEqual([403, "serverError.owner.notAllowed"]);
+    expect([store.bot("reports")!.reportsTo, memberLevel(store.bot("reports")!, { person: DIEGO }), rows, moved]).toEqual([undefined, "view", [], []]);
   });
 
   it("tells the streams again when the new owner did not see the bot before", async () => {
     const { store, put, moved } = server();
-    expect((await put(ana, "payroll", { person: DIEGO })).status).toBe(200);
+    expect((await put(mia, "payroll", { person: DIEGO })).status).toBe(200);
     expect(memberLevel(store.bot("payroll")!, { person: DIEGO })).toBe("edit");
     expect(memberLevel(store.bot("payroll")!, { person: ANA })).toBe("edit");
     expect(moved).toEqual(["payroll"]);
@@ -114,10 +119,10 @@ describe("who owns a bot on a server", () => {
   it("never goes to someone disabled or unknown, nor to an address", async () => {
     const { store, put } = server();
     for (const to of [GONE, "diego@acme.test"]) {
-      const refused = await put(ana, "reports", { person: to });
+      const refused = await put(mia, "reports", { person: to });
       expect([to, refused.status, refused.body.errorKey]).toEqual([to, 400, "serverError.owner.inactive"]);
     }
-    for (const body of [{ email: "diego@acme.test" }, { person: null }, {}]) expect((await put(ana, "reports", body)).status).toBe(400);
+    for (const body of [{ email: "diego@acme.test" }, { person: null }, {}]) expect((await put(mia, "reports", body)).status).toBe(400);
     expect(store.bot("reports")!.reportsTo).toBeUndefined();
   });
 
