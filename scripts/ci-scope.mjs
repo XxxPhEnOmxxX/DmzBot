@@ -10,7 +10,7 @@ import { CODE, importGraph } from "./ci-import-graph.mjs";
 // where the event runs it), and the subsets in VITEST_SUBSETS.
 export const SELECTABLE_JOBS = [
   "build", "vitest", "behavior-evals", "packaged-server", "cloudflared-linux-arm64",
-  "ui-smoke", "browser-identity", "browser-driver", "bot-box",
+  "ui-smoke", "browser-identity", "browser-driver", "bot-box", "database-load",
 ];
 
 // What a server change can affect.
@@ -18,7 +18,7 @@ const SERVER_CHECKS = [
   "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server",
   "ui-smoke", "browser-identity", "browser-driver", "bot-box",
 ];
-const EVERY_CHECK = [...SERVER_CHECKS, "cloudflared-linux-arm64"];
+const EVERY_CHECK = [...SERVER_CHECKS, "cloudflared-linux-arm64", "database-load"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -58,6 +58,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/own-apps-prestart.e2e.test.ts",
   "server/host/room-engine-person-change.e2e.test.ts",
   "server/host/session-bearer.e2e.test.ts",
+  "server/host/subject-audience.e2e.test.ts",
   "server/turn-auth-internal.e2e.test.ts",
   "server/forgotten-per-person.e2e.test.ts",
   "server/memory-history.e2e.test.ts",
@@ -266,7 +267,8 @@ export function areaOf(file) {
 export const FULL_SCOPE = { areas: ["everything"], checks: [...EVERY_CHECK].sort() };
 
 /** A push to main and a merge group: the build, every test file on Linux and the Windows shards and every x64 Linux
- * check. The macOS shards and the ARM installer run in the full lane only: nightly, manual runs and the release lane. */
+ * check but the database load, whose downloads could turn main red (docs/ci.md). The macOS shards and the ARM installer
+ * run in the full lane only: nightly, manual runs and the release lane. */
 export const MAIN_SCOPE = {
   areas: ["main"],
   checks: [
@@ -317,8 +319,14 @@ export const JOB_TESTS = {
     "server/bot-box/fixed-blocks.linux.test.ts", "server/drivers/claude-keepwarm-box.linux.test.ts", "server/box-attachments.linux.test.ts",
     "server/drivers/antigravity-staging.linux.test.ts", "server/drivers/antigravity-box.linux.test.ts", "server/engine-homes/box.linux.test.ts",
     "server/host/team-box-scope.linux.test.ts",
+    "server/host/subject-box.linux.test.ts",
   ],
+  // The tests that need DuckDB's real extensions, and the ones that need a real Postgres and MySQL: they skip in the shards.
+  "database-load": ["server/data/database-servers.test.ts", "server/data/database-load.test.ts", "server/data/sql-file-access.test.ts"],
 };
+
+/** Jobs a change selects by its path alone, beside the files in JOB_TESTS: no area names them. */
+export const JOB_PATHS = { "database-load": ["server/data/"] };
 
 /** Jobs a change selects only when it touches a file the job's tests load (`reach`, from the import graph), not for any
  * server change. The browser driver loads about a fifth of the server. Browser identity and the evals start the server
@@ -370,6 +378,7 @@ export function selectCiScope(files, { reach } = {}) {
   for (const [job, filters] of Object.entries(JOB_TESTS)) {
     if (files.some((file) => filters.some((filter) => (filter.endsWith("/") ? file.startsWith(filter) : file.startsWith(filter) && /\.test\.[cm]?[jt]sx?$/.test(file))))) checks.add(job);
   }
+  for (const [job, paths] of Object.entries(JOB_PATHS)) if (files.some((file) => paths.some((path) => file.startsWith(path)))) checks.add(job);
   return { areas, checks: [...checks].sort() };
 }
 

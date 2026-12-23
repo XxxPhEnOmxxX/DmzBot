@@ -8,9 +8,9 @@ let server: Server | null = null;
 
 afterEach(() => new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve())));
 
-async function listen(baseMs: number): Promise<number> {
+async function listen(baseMs: number, maxBytes?: number): Promise<number> {
   server = createServer((req, res) => {
-    holdBodyDeadline(req, res, baseMs);
+    holdBodyDeadline(req, res, baseMs, maxBytes);
     let bytes = 0;
     req.on("data", (chunk: Buffer) => { bytes += chunk.length; });
     req.on("end", () => res.end(String(bytes)));
@@ -52,6 +52,12 @@ describe("holdBodyDeadline", () => {
       [0, 300, 600, 900].map((after) => ({ after, data: piece })));
     expect(answer).toMatch(/^HTTP\/1\.1 200/);
     expect(answer).toMatch(/262144$/);
+  });
+
+  it.each(["Content-Length: 33554432", "Transfer-Encoding: chunked"])("gives no more time than the route's largest body needs (%s)", async (framing) => {
+    const port = await listen(200, 1_024), started = Date.now();
+    expect(await send(port, `POST / HTTP/1.1\r\nHost: x\r\n${framing}\r\n\r\n`, [])).toMatch(/^HTTP\/1\.1 408/);
+    expect(Date.now() - started).toBeLessThan(3_000);
   });
 
   it("never times a request without a body", async () => {

@@ -1,21 +1,37 @@
 import { describe, expect, it } from "vitest";
 
-import { availableToolGroups, toolsOffPart } from "./tool-groups.ts";
+import { TOOL_GROUPS } from "../shared/tool-groups.ts";
+import { availableToolGroups, capabilitiesOff, toolsOffPart } from "./tool-groups.ts";
 
 describe("tool groups a bot has off", () => {
-  it("tells the bot which groups are off and where they come back, and says nothing when none is", () => {
+  it("tells the bot what is off and who can turn it back on, and says nothing when nothing is", () => {
     const part = toolsOffPart({ toolsOff: ["pages", "meetings"] });
     expect(part.id).toBe("tools-off");
-    expect(part.text).toContain("keep requests small: Pages and apps.");
+    expect(part.text).toContain("Turned off for you: Pages and apps.");
+    expect(part.text).toContain("whoever manages this bot can turn it back on");
     expect(toolsOffPart({ toolsOff: ["meetings"] }).text, "there are no meeting tools to turn back on").toBe("");
-    expect(part.text).toContain("Settings (Access, Tools)");
+    expect(part.text, "most capabilities have no switch on a screen yet").not.toContain("Settings");
     expect(toolsOffPart({ toolsOff: [] }).text).toBe("");
     expect(toolsOffPart({ toolsOff: ["browser"] }).text).toBe("");
     expect(toolsOffPart(undefined).text).toBe("");
   });
 
   it("names a capability the catalog added, too", () => {
-    expect(toolsOffPart({ toolsOff: ["automations", "data"] }).text).toContain("keep requests small: Data and extraction, Routines and waits.");
+    expect(toolsOffPart({ toolsOff: ["automations", "data"] }).text).toContain("Turned off for you: Data and extraction, Routines and waits.");
+  });
+
+  it("stays within 250 bytes for the four longest names and 450 for all of them", () => {
+    const bytes = (toolsOff: readonly string[]) => Buffer.byteLength(toolsOffPart({ toolsOff, memoryEnabled: false }).text);
+    const longest = [...TOOL_GROUPS].sort((a, b) => Buffer.byteLength(toolsOffPart({ toolsOff: [b] }).text) - Buffer.byteLength(toolsOffPart({ toolsOff: [a] }).text)).slice(0, 4);
+    expect(Buffer.byteLength(toolsOffPart({ toolsOff: longest }).text)).toBeLessThanOrEqual(250);
+    expect(bytes(TOOL_GROUPS)).toBeLessThanOrEqual(450);
+  });
+
+  it("counts Memory, which has a switch of its own, and no permission a bot was never given", () => {
+    expect(capabilitiesOff({ toolsOff: ["pages", "meetings", "data"], memoryEnabled: false })).toEqual(["memory", "data", "pages"]);
+    expect(capabilitiesOff({ memoryEnabled: true })).toEqual([]);
+    expect(capabilitiesOff(undefined)).toEqual([]);
+    expect(toolsOffPart({ memoryEnabled: false }).text).toContain("Turned off for you: Memory.");
   });
 
   it("offers the groups this workspace has, Pages and apps always", () => {

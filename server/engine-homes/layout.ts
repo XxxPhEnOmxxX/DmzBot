@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
-import type { Audience } from "../audience.ts";
+import { type Audience, audienceSubject } from "../audience.ts";
 import { under } from "../bot-box/plan.ts";
 import { audienceBrowserSuffix } from "../browser/audience.ts";
 
@@ -16,8 +16,11 @@ export const HELD_DIR = ".held";
 export const HELD_DAYS = 30;
 const MOVED_FOLDERS = ".dmz-folders";
 
-/** `team`, `room-<16 hex>` or `member-<16 hex>`: the browsers' keys, short enough for a socket path inside the home. */
+/** `team`, `room-<16 hex>` or `member-<16 hex>`: the browsers' keys, short enough for a socket path inside the home. A
+ * subject's is `entry-<16 hex>` of its own: a bot's subjects share a browser, never the engines' session files. */
 export function audienceHomeKey(audience: Audience): string {
+  const subject = audienceSubject(audience);
+  if (subject !== null) return `entry-${createHash("sha256").update(subject).digest("hex").slice(0, 16)}`;
   return audience === "team" ? "team" : audienceBrowserSuffix(audience).slice(2);
 }
 
@@ -29,7 +32,7 @@ export function audienceHome(dataDir: string, audience: Audience): string {
   return join(engineHomesRoot(dataDir), audienceHomeKey(audience));
 }
 
-const HOME_KEY = /^(?:team|(?:room|member)-[0-9a-f]{16})$/;
+const HOME_KEY = /^(?:team|(?:room|member|entry)-[0-9a-f]{16})$/;
 
 /** Every audience's engine home made so far. */
 export function audienceHomes(dataDir: string): string[] {
