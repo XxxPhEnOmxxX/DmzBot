@@ -451,9 +451,9 @@ describe("PATCH /api/bots/:id toolsOff", () => {
     expect(store.bot(bot.id)?.toolsOff).toEqual(["data", "pages", "automations"]);
     const refused = await patch(bot.id, { toolsOff: ["browser"] });
     expect(refused.status).toBe(400);
-    expect(refused.body.error).toBe("toolsOff must be a list of data, pages, automations, teamwork, conversations, skill-authoring, setup, credentials, cards, images, voice, email, research");
-    for (const toolsOff of ["pages", ["meetings"], ["memory"], ["mcp:crm"], ["files"]]) expect((await patch(bot.id, { toolsOff })).status, String(toolsOff)).toBe(400);
-    expect((await patch(bot.id, { toolsOff: ["pages", "web"] })).body.error).toBe("web can't be turned off yet: Claude's own tools don't follow this list");
+    expect(refused.body.error).toBe("toolsOff must be a list of data, pages, automations, teamwork, conversations, skill-authoring, setup, credentials, cards, images, voice, email, research, files, web, subagents");
+    for (const toolsOff of ["pages", ["meetings"], ["memory"], ["mcp:crm"]]) expect((await patch(bot.id, { toolsOff })).status, String(toolsOff)).toBe(400);
+    expect((await patch(bot.id, { toolsOff: ["pages", "memory"] })).body.error).toContain("toolsOff must be a list of data, pages");
     expect(store.bot(bot.id)?.toolsOff).toEqual(["data", "pages", "automations"]);
     expect((await patch(bot.id, { toolsOff: [] })).status).toBe(200);
     expect(store.bot(bot.id)?.toolsOff).toBeUndefined();

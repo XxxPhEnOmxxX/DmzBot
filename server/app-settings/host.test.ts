@@ -707,7 +707,7 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: ["browser"] }))).status).toBe(400);
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: ["credentials"], turnOn: ["automations"] }))).status, "every capability with a switch on the card").toBe(200);
     expect(fx.botPatches.at(-1)).toEqual({ botId: "kiwi", body: { toolsOff: ["data", "pages", "credentials", "images"] } });
-    for (const own of ["memory", "files"]) expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: [own] }))).status, own).toBe(400);
+    for (const own of ["memory"]) expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: [own] }))).status, own).toBe(400);
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi", turnOff: ["data"], turnOn: ["data"] }))).status).toBe(400);
     expect((await fx.set("bots.tools", JSON.stringify({ botId: "kiwi" }))).status).toBe(400);
   });

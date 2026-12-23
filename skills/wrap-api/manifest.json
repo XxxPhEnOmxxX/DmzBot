@@ -58,5 +58,5 @@
     "api for me"
   ],
   "requiredCapabilities": [],
-  "needs": ["setup"]
+  "needs": ["setup", "files"]
 }

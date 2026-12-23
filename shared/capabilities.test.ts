@@ -9,6 +9,12 @@ describe("the capability catalog", () => {
     expect(CAPABILITY_IDS.filter((id) => CAPABILITIES[id].natives?.length)).toEqual(["files", "web", "subagents"]);
   });
 
+  it("leaves out Claude's whole family of file tools: without Read alone, Claude Code offers Glob and Grep in its place", () => {
+    expect(CAPABILITIES.files.natives).toEqual(["Bash", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "Monitor", "EnterWorktree", "ExitWorktree", "TaskStop"]);
+    expect(CAPABILITIES.subagents.natives).toEqual(["Agent", "SendMessage"]);
+    expect(CAPABILITY_IDS.flatMap((id) => CAPABILITIES[id].natives ?? []), "the loader of every other tool stays").not.toContain("ToolSearch");
+  });
+
   it("names every one, and warns only about capabilities that exist", () => {
     for (const id of CAPABILITY_IDS) {
       expect(CAPABILITIES[id].label, id).toMatch(/^[A-Z]/);

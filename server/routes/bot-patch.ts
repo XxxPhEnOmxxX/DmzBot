@@ -359,7 +359,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       if (body.toolsOff !== undefined) {
         const toolsOff = body.toolsOff === null ? [] : parseToolsOff(body.toolsOff);
-        if (!toolsOff) return json(res, 400, { error: toolsOffRefusal(body.toolsOff) });
+        if (!toolsOff) return json(res, 400, { error: toolsOffRefusal() });
         patch.toolsOff = toolsOff.length ? toolsOff : undefined;
       }
       if (body.memoryEnabled !== undefined) {

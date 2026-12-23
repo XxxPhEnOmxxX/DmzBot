@@ -15,8 +15,8 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface CapabilitiesRouteDeps {
   bot(id: string): BotRecord | null | undefined;
   scope(botId: string): ToolScope | undefined;
-  /** The servers this bot's turns mount here, and how its AI is sent the agents server's tools. */
-  mounted(bot: BotRecord): { agents: boolean; data: boolean; email: boolean; loading: BotCapabilitiesInput["loading"] };
+  /** The servers this bot's turns mount here, and how its AI is sent the agents server's tools; `claude`: that AI is Claude. */
+  mounted(bot: BotRecord): { agents: boolean; data: boolean; email: boolean; loading: BotCapabilitiesInput["loading"]; claude: boolean };
   /** The agents server's environment in a direct chat with `bot`. */
   agentsEnv(bot: BotRecord): NodeJS.ProcessEnv;
   /** The parts of `bot`'s prompt before anything is left out of them. */
@@ -50,9 +50,9 @@ export function createCapabilitiesRoutes(deps: CapabilitiesRouteDeps): RouteHand
     if (!bot) return json(res, 404, { error: "no such bot" });
     // What each would add is the same whether it is on or off, so it is read with nothing off.
     const full: BotRecord = { ...bot, toolsOff: undefined, memoryEnabled: true, xResearch: true };
-    const { loading, ...mounted } = deps.mounted(bot), scope = deps.scope(id), { skills, capabilities } = deps.skills();
+    const { loading, claude, ...mounted } = deps.mounted(bot), scope = deps.scope(id), { skills, capabilities } = deps.skills();
     return json(res, 200, botCapabilities({
-      bot, scope, loading, use: deps.use(id),
+      bot, scope, loading, claude, use: deps.use(id),
       tools: {
         agents: mounted.agents ? agentsToolList(deps.agentsEnv(full)).available as readonly ListedTool[] : [],
         data: mounted.data ? DATA_TOOLS as readonly ListedTool[] : [], email: mounted.email ? EMAIL_TOOLS as readonly ListedTool[] : [],

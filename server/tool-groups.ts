@@ -10,6 +10,19 @@ export function capabilitiesOff(bot: SwitchedBot): CapabilityId[] {
   return CAPABILITY_IDS.filter((id) => id === "memory" ? bot?.memoryEnabled === false : isToolGroup(id) && bot?.toolsOff?.includes(id));
 }
 
+/** The part of `off` that says something on this AI: Claude's own tools are nobody else's to lose. */
+export const offOnEngine = (off: readonly CapabilityId[], driverKind: string | undefined): CapabilityId[] =>
+  off.filter((id) => driverKind === "claudeAgent" || !CAPABILITIES[id].natives);
+
+/** Whether a turn on this AI goes without the engine's own terminal and file tools. */
+export const filesOff = (off: readonly CapabilityId[], driverKind: string | undefined): boolean => offOnEngine(off, driverKind).includes("files");
+
+/** What a turn tells its driver to leave out of the engine's own tools; nothing at all when none is off. */
+export function builtInsOff(off: readonly CapabilityId[], driverKind: string | undefined): { builtInsOff?: readonly string[] } {
+  const names = offOnEngine(off, driverKind).flatMap((id) => CAPABILITIES[id].natives ?? []);
+  return names.length ? { builtInsOff: names } : {};
+}
+
 /** What `bot` goes without in a new conversation: what is trimmed, and Research when its permission was taken away. */
 export function capabilitiesWithout(bot: SwitchedBot): CapabilityId[] {
   const off = capabilitiesOff(bot);
@@ -18,8 +31,8 @@ export function capabilitiesWithout(bot: SwitchedBot): CapabilityId[] {
 
 /** The prompt part that tells a bot what is turned off for it and where that is turned back on, so it can say so instead
  * of guessing. */
-export function toolsOffPart(bot: SwitchedBot): { id: string; label: string; text: string } {
-  const off = capabilitiesWithout(bot);
+export function toolsOffPart(bot: SwitchedBot, driverKind?: string): { id: string; label: string; text: string } {
+  const off = offOnEngine(capabilitiesWithout(bot), driverKind);
   const text = off.length === 0 ? "" : ` Turned off for you: ${off.map((id) => CAPABILITIES[id].label).join(", ")}. If asked for one, say in one line it is off and turns back on under Capabilities in this bot's settings${off.includes("setup") ? "" : ", or by you with app_settings"}.`;
   return { id: "tools-off", label: "Tools turned off", text };
 }

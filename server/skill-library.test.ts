@@ -180,6 +180,13 @@ describe("bundled connected-app-pages skill", () => {
   });
 });
 
+it("marks every bundled skill whose guide runs commands as one that needs the terminal", () => {
+  const runs = /```(ba)?sh\b|\bwith your shell\b|\bnode "<root>\/|\bshell call\b/;
+  const skills = loadBundledSkills(join(process.cwd(), "skills"));
+  expect(skills.filter(({ instructions, manifest }) => runs.test(instructions) && !manifest.needs?.includes("files")).map(({ manifest }) => manifest.id)).toEqual([]);
+  expect(skills.filter(({ manifest }) => manifest.needs?.includes("files")).map(({ manifest }) => manifest.id).sort()).toEqual(["create-verification-skill", "publish-to-netlify", "video-studio", "wrap-api"]);
+});
+
 describe("no bundled skill teaches the retired phone app", () => {
   const skills = loadBundledSkills(join(process.cwd(), "skills"));
   const ids = (text: string) => selectBundledSkills(text, [], skills).map((skill) => skill.manifest.id);

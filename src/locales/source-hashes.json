@@ -10209,7 +10209,17 @@
       "research.planOn": "79e9392c4d754c3af8eefebb1740f4cfc96671bc3b26ba6d9465460e4b11ab1d",
       "botPanel.library.memoryOff": "42eddb8ddd34fbf70154bc79fce0c44c81df108e2eca482fff577876cbdefa47",
       "botAccess.capabilities.applies": "09a71cc73c4b4aa0f3b185704349aa81082c1027c26539b451ea033eb1c1a97d",
-      "research.addKey": "5321bbc3ac8d7e4a6a353b58697967df168efb154b4c207b9b58733f78966f98"
+      "research.addKey": "5321bbc3ac8d7e4a6a353b58697967df168efb154b4c207b9b58733f78966f98",
+      "botAccess.capabilities.block.claude": "9bd6d14e5965e8b7d26cd8a6b59a6fd704623b1634150761b9a1ed48311003e1",
+      "botAccess.capabilities.files": "a32a38df5b3e3a50b5f5bf6c506a4e46e55a9e0ae67f851b3bbd447151f1ee9f",
+      "botAccess.capabilities.files.hint": "25bc9d563cceb7d571404384871f7faaf7f959076a5acb899e9523d210ce46ac",
+      "botAccess.capabilities.files.lost": "db4f2004e4eb84d2b6dbde262a8a23a81f90d8919ce1d6dbc2102987eefee261",
+      "botAccess.capabilities.web": "2975104784a401e3880e2215550e9490eda7e67db5fc2b35e1a244acb092ced3",
+      "botAccess.capabilities.web.hint": "9cffb2c720857bdc6260961ac09b2c423f80b1056a37df09752c0bdf11ccdbf0",
+      "botAccess.capabilities.web.lost": "ead0375f2d8820877d6af68b65dcc3a107316cfbd6446eddd1f300b20f3c97b6",
+      "botAccess.capabilities.subagents": "88296ab3d6665a8e2999e36693b616af3c2262be9a91616d2c27d16f9b3786b0",
+      "botAccess.capabilities.subagents.hint": "1a54b98533e6e964b8d3da865205281c4f1d2ff5a101f65d0735c4678c58e8f4",
+      "botAccess.capabilities.subagents.lost": "52de3efeb7d28a485843a13d6a69993f05d54a38b096f2c019f70024dd9494ea"
     }
   }
 }

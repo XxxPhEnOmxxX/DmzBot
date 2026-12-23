@@ -45,11 +45,11 @@ it("starts a new conversation ahead only from a launch with the same capabilitie
   await say(open, "first");
   expect((await startedAhead()).count, "the same list starts ahead").toBe(1);
 
-  await api("PATCH", `/api/bots/${bot.id}`, { toolsOff: ["pages"] });
+  await api("PATCH", `/api/bots/${bot.id}`, { toolsOff: ["pages", "files"] });
   await say(open, "second");
   const { count, threadId } = await startedAhead();
-  expect(count, "the open conversation's launch still has Pages").toBe(0);
+  expect(count, "the open conversation's launch still has them").toBe(0);
 
   await say(threadId, "third");
-  expect((await startedAhead()).count, "that first cold start left a launch with the new list").toBe(1);
+  expect((await startedAhead()).count, "that first cold start left a launch with the new list, Claude's own tools included").toBe(1);
 }, 120_000);
