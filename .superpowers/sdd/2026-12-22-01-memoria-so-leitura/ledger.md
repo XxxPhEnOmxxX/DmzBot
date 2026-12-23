@@ -73,3 +73,30 @@ Branch `dev/2026-12-22-01-f5-ligacao`, sobre a `main`, a 2026-12-16-03 (PR #264)
 Esses tempos são de antes do PR #266 (2026-12-22-20), que entrou depois por merge. Ele mantém o reinício por troca de pessoa, porque a credencial do motor é de quem pede. A sequência ficou fixada no teste com a caixa real: o motor só é reaproveitado no segundo pedido seguido da mesma pessoa.
 
 **Fora do escopo, achado na leitura:** `sharedNotesPrompt` (`server/host/cloud-team-host.ts`) não olha `memoryEnabled`. Com a memória do bot desligada, o prompt ainda traz as notas comuns do servidor e a frase que manda guardar com as ferramentas de memória. Visto no código, não rodado. A regra para memória desligada está na Q561.
+
+## Fatia 6: prova e documentos
+
+Branch `dev/2026-12-22-01-f6-fechamento`, sobre a `main`. Nenhum código de produto.
+
+**Q554, resultado: passa.** Medida com a máquina quieta (carga de 0,93 a 3,01), `d57998397f` contra a junção `cdb678cab0`, 400 trocas de pessoa por versão e uma segunda série da própria base para saber o ruído:
+
+| Série | Mediana | p90 | Pior |
+| --- | --- | --- | --- |
+| base | 2.287 ms | 2.665 | 4.548 |
+| base, de novo | 2.299,5 ms | 2.749 | 3.306 |
+| com a mudança | 2.345 ms | 2.842 | 3.444 |
+
+Pelo critério combinado antes, 20 rodadas: média de 59 ms a mais, com ruído de 83 (intervalo de 95 %: de -1 a 129). Um sorteio das versões no mesmo servidor deu 40 ms, com ruído de 48. Sempre um motor por troca. Medidas anteriores, com a VM carregada, tinham mostrado de 118 a 207 ms a mais; a causa delas não foi achada.
+
+**Testes em caixa real**, cada um visto falhar com a regra quebrada de propósito, sem gravar a quebra:
+
+| Critério | Quebra | O que o teste acusou |
+| --- | --- | --- |
+| 1 e 4 | pasta sempre montada com escrita | acrescentou, criou, trocou e apagou |
+| 2 | ferramenta sem o teto de gravações | 7 gravações em vez de 5 |
+| 6 | conversa privada só grava depois do primeiro turno | o motor adiantado foi trocado por outro |
+
+- O critério 4 é provado com a meta de sala de uma rotina. Esses turnos rodam sem autor conhecido, então o caso é o do “turno sem autor” (2026-12-23-39). A regra pelo autor da automação está em `memory-write-policy.test.ts`.
+- No critério 6, a hora de início do processo mostra que o motor do turno nasceu antes da mensagem.
+
+**Bytes**, na mesma sala: o arquivo do prompt de sistema é idêntico para membro e gestor (mesmo resumo do conteúdo). O aviso, de 157 bytes com o espaço, vai na mensagem, na parte que muda, e só no turno em que a situação muda: o segundo pedido seguido do membro não o repete. A spec dizia 149; o certo é 156, sem o espaço.
