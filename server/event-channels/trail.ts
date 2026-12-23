@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 export interface TrailLine {
   at: number;
-  effect: "wake" | "state" | "ignored" | "unexpected" | "held" | "sent" | "lost";
+  effect: "wake" | "would-wake" | "state" | "ignored" | "unexpected" | "held" | "sent" | "lost";
   why: string | null;
   node: string | null;
   slot: string | null;

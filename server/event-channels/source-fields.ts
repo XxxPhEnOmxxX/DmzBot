@@ -24,6 +24,12 @@ function rawAt({ header, body, item }: Delivery, path: string): unknown {
 
 const plain = (raw: unknown): string | null => (typeof raw === "string" && raw ? raw : typeof raw === "number" ? String(raw) : null);
 
+/** The event's type when it is one the flow takes; null for any other, which is never handed on. */
+export function takenType(source: FlowNode, delivery: Delivery): string | null {
+  const { type, types } = source.event as { type?: string; types?: string[] }, found = type === undefined ? null : plain(rawAt(delivery, type));
+  return found !== null && types?.includes(found) ? found : null;
+}
+
 export function readEvent(source: FlowNode, delivery: Delivery, lists: ChannelLists = channelLists): EventReading {
   const event = source.event as { type?: string; types?: string[]; id: string[] | Record<string, string[]>; at?: string };
   const type = event.type === undefined ? null : plain(rawAt(delivery, event.type));
