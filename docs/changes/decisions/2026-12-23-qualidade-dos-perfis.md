@@ -1,6 +1,6 @@
 # 2026-12-23 — Medida de qualidade dos perfis de capacidades
 
-- **Citação do usuário, em 23/12, transmitida pelo orquestrador (Q621):** “Autorizo”, para uma rodada com modelo real pela assinatura da VM, em ambiente isolado, com teto de US$ 6 por comando e parada em US$ 16 no total.
+- **Citação do usuário, em 23/12, transmitida pelo orquestrador (Q621):** “Autorizo”, para uma rodada com modelo real pela assinatura da VM, em ambiente isolado, com teto de US$ 6 por comando e parada em US$ 16 no total. Em Q627, “Prossiga”, para as últimas seis rodadas e o teto de US$ 16,50.
 - **Pergunta:** cada perfil do catálogo (2026-12-16-03) mantém a qualidade das respostas em relação ao bot com tudo ligado? Só o perfil medido e aprovado ganha a marca `measured`.
 
 ## Veredito
@@ -17,7 +17,7 @@
 
 - Claude Sonnet 5.5 (`claude-sonnet-5-5`), servidor novo em pasta e porta temporárias a cada rodada de caso, dados sintéticos da [referência de qualidade](../../../evals/quality/README.md).
 - Código em `3b2cfba44f`. As repetições do Chefe e do Analista usam `2610482850`, que só muda o runner e o texto de `ana-painel`.
-- O custo é o que o produto registrou, em preço de API. O total foi US$ 15,77, com US$ 0,18 de margem para uma rodada cortada quando a VM reiniciou.
+- O custo é o que o produto registrou, em preço de API. O total foi US$ 16,09, com US$ 0,18 de margem para uma rodada cortada quando a VM reiniciou.
 
 ## Perfil contra tudo ligado
 
@@ -68,6 +68,17 @@ Código em `f4756011df`. O aviso passou a mandar dizer, numa linha, que está de
 | `chefe-desligada-pagina` | 3 de 3 | 1 de 1 |
 
 O cliente que chega por webhook recebe outra frase, que não mudou, e em nenhuma rodada o bot lhe falou de configurações. Custo: US$ 0,49.
+
+## Atendimento sem `files` e `subagents`
+
+O perfil passou a desligar também `files` e `subagents`. Código em `0d15764f4d`, com essa lista e a frase nova:
+
+| Caso, 3 rodadas | Resultado |
+| --- | --- |
+| `atd-desligada-rotina` | 3 de 3 |
+| `atd-desligada-cliente` | 3 de 3 |
+
+Custo: US$ 0,32. Os outros sete casos do Atendimento já tinham passado 21 de 21 sem essas duas capacidades ([acima](#só-com-o-perfil)), em `3b2cfba44f`, com a frase antiga.
 
 ## Acesso total, sem perfil
 
