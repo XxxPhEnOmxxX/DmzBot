@@ -36,7 +36,7 @@ export const CARD_KEYS: readonly string[] = [
   ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
   ...["wakes", "wakesBy", "tells", "limits", "limitsSubject", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
   ...channelLists.calls.filter(({ card }) => card).map(({ name }) => `${PREFIX}.calls.${name}`),
-  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.destination.slot`, `${PREFIX}.case.changed`, `${PREFIX}.case.perDay`, `${PREFIX}.case.log`,
+  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.destination.slot`, `${PREFIX}.case.changed`, `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
 ];
 const text = (name: string, values?: CardText["values"], labels?: CardText["labels"]): CardText => ({ key: `${PREFIX}.${name}`, ...(values ? { values } : {}), ...(labels ? { labels } : {}) });
 
@@ -47,7 +47,7 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
   const was = graphOf(before.flow, channelLists).nodes, is = graphOf(after.flow, channelLists).nodes;
   return lines.map(({ case: which, node, option, name }): CardText => {
     if (which === "connect" && !node) return text("case.connect");
-    if (which === "delete") return text("case.delete");
+    if (which === "delete") return text(name === "history" ? "case.delete.history" : "case.delete");
     if (which === "personal" && name) return text("case.personal", { name });
     if (!node && option === "perDay") return text("case.perDay", { before: before.flow.perDay ?? DEFAULT_PER_DAY, after: after.flow.perDay ?? DEFAULT_PER_DAY });
     if (!node && option === "log") return text("case.log");

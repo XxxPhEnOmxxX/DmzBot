@@ -42,6 +42,13 @@ export function setupRequestLine(language?: string): string {
   return byLanguage(SETUP_REQUEST_LINES, language);
 }
 
+/** Nobody has asked anything in this conversation yet: it is empty, or holds only a new bot's greeting. Work another bot
+ * handed over arrives as a bot's line too, and names its sender or its request. `lines`: its last two are enough. */
+export function untouched(lines: readonly { role: string; kind: string; from?: unknown; roomRequest?: unknown }[]): boolean {
+  const [only] = lines;
+  return !only || (lines.length === 1 && only.role === "bot" && only.kind === "text" && !only.from && !only.roomRequest);
+}
+
 /** The seeded message; a function language is read now, so a language changed in Settings reaches the next new bot.
  * `offerSetup`: the bot has no role or instructions yet, so its greeting carries the setup card and its answers. */
 export function initialGreetingMessage(name: string, language: string | (() => string), offerSetup = false, person?: string) {

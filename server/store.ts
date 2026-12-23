@@ -39,7 +39,7 @@ import type {
 import { movesThreadToTop, nextOpenThread } from "../shared/wire.ts";
 import { parseConnectorTools } from "./connector-tools.ts"; import { recoverThreadGrantsOnce, rewriteGrantLists, type GrantRewrite } from "./always-allow.ts";
 import { sameModelSelection } from "../shared/thread-model.ts";
-import { initialGreetingMessage } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default-bot.ts";
+import { initialGreetingMessage, untouched } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default-bot.ts";
 import { appsFromCreator } from "./inherited-apps.ts"; import { newBotOwner, sharedAsMaker, sharedUnlessRestricted, type NewBotSharingRule } from "./new-bot-sharing.ts";
 import { ThreadCache, type ThreadState } from "./thread-cache.ts";
 import { lastMessageId, messagesBefore, newestMessageId } from "./thread-history.ts";
@@ -1447,7 +1447,8 @@ export class Store {
     return true;
   }
   /** A bot's saved main thread, after saving the one `keep` names for it: no save of its own, it goes with the bot's next one. */ keepMainThread(id: string, keep: (chosen?: string) => string | undefined): string | undefined { const saved = (record?: BotRecord | null) => (record?.mainThreadKept?.id && record.mainThreadKept.under === record.mainThreadChoice ? record.mainThreadKept.id : record?.mainThreadChoice), bot = this.bot(id); if (bot?.mainThreadKept && bot.mainThreadKept.under !== bot.mainThreadChoice) { delete bot.mainThreadKept; saveRegistryFor("bots.json", "a main thread saved under an older choice", () => this.saveBotThread(id, undefined, "pass")); } const next = bot && keep(saved(bot)); if (!bot || !next) return saved(this.bot(id)); this.registry.changedInPlace({ kind: "bot", id }); bot.mainThreadKept = { id: next, under: bot.mainThreadChoice }; return next; }
-  patchBot(id: string, patch: Partial<BotRecord>): BotRecord | null {
+  /** `pinThreads`: a new model is for new conversations only; each one in use that followed the bot keeps the old one as its own. */
+  patchBot(id: string, patch: Partial<BotRecord>, options: { pinThreads?: boolean } = {}): BotRecord | null {
     const bot = this.bot(id);
     if (!bot) return null; patch = withImageCrop(bot, reshowWhenMoved(bot, patch)); if (patch.modelSelection) patch = { ...patch, newThreadModel: undefined };
     if (patch.connectorTools !== undefined) {
@@ -1466,6 +1467,7 @@ export class Store {
       patch = { ...patch };
       delete patch.toolScope;
     }
+    if (options.pinThreads && patch.modelSelection && !sameModelSelection(patch.modelSelection, bot.modelSelection)) for (const task of bot.tasks ?? []) if (!task.modelSelection && !untouched(this.messagesTail(task.threadId, 2).messages)) task.modelSelection = structuredClone(bot.modelSelection);
     const toAsk = patch.modelSelection ? (bot.tasks ?? []).filter((task) => task.modelSelection === undefined &&
       this.switchNeedsAsk(id, task.threadId, bot.modelSelection, patch.modelSelection!)) : [];
     // Revocations take effect in memory even when the disk write fails.
@@ -1492,9 +1494,7 @@ export class Store {
   clearVoiceSelections(): BotRecord[] {
     const changed = this.bots.filter((bot) => bot.voice !== undefined && bot.voice !== "");
     if (!changed.length) return [];
-    const next = this.bots.map((bot) =>
-      bot.voice === undefined || bot.voice === "" ? bot : { ...bot, voice: undefined });
-    this.saveBots(next);
+    this.saveBots(this.bots.map((bot) => changed.includes(bot) ? { ...bot, voice: undefined } : bot));
     for (const bot of changed) {
       delete bot.voice;
       this.emit({ type: "bot", botId: bot.id });

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pause, Pencil, Play, Trash2, Workflow, X } from "lucide-react";
 
 import type { ChannelLack, ChannelTarget, ChannelView } from "../../../shared/event-channel-view";
@@ -37,7 +37,8 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
   const withHistory = state !== "draft";
   const turn = (to: ChannelTarget) => run({ method: "POST", path: "/state", asks: { to, revision }, ...(to === "on" || to === "watching" ? { confirmLabel: t(`eventChannels.confirm.${to}`) } : {}) });
   useEffect(() => { if (asked) { onAsked?.(); turn(asked); } }, [asked]);
-  const remove = (what: "channel" | "history") => run({ method: "DELETE", path: "", asks: { what, revision }, danger: true, confirmLabel: t(what === "channel" ? "eventChannels.confirm.delete" : "eventChannels.confirm.history") });
+  const [erased, setErased] = useState(0);
+  const remove = (what: "channel" | "history") => run({ onAnswer: () => setErased((times) => times + 1), method: "DELETE", path: "", asks: { what, revision }, danger: true, confirmLabel: t(what === "channel" ? "eventChannels.confirm.delete" : "eventChannels.confirm.history") });
   const panel = useRef<HTMLElement>(null);
   // The button pressed was disabled meanwhile, which drops the keyboard's place, and the change may have removed it.
   useEffect(() => {
@@ -91,7 +92,7 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
         ))}</ul>}
 
         {advanced && day && <p className="text-[13px] tabular-nums text-ink-secondary">{t("eventChannels.day", { woke: day.woke, wouldWake: day.wouldWake, ignored: day.ignored, held: day.held })}</p>}
-        {advanced && channel.log && channel.canRead && <ChannelTrail key={`${channel.id} log`} channelId={channel.id} />}
+        {advanced && channel.log && channel.canRead && <ChannelTrail key={`${channel.id} log ${erased}`} channelId={channel.id} />}
       </div>
 
       {(error || lacks.length > 0) && (

@@ -255,7 +255,7 @@ export function clientBotPatchViolation(body: unknown, ownDmzBot = false, teamMe
  * bot) only an admin on the host sets. */
 const BOT_PROFILE_SETTINGS: ReadonlySet<string> = new Set([
   ...CLIENT_BOT_PATCH_FIELDS, ...BOT_PROFILE_PATCH_FIELDS, "hidden",
-  "modelSelection", "requireAvailableModel", "fallback", "projects", "playbooks", "assignedSkills",
+  "modelSelection", "requireAvailableModel", "defaultModelOnly", "fallback", "projects", "playbooks", "assignedSkills",
 ]);
 
 /** What a Team Cloud member who can edit a bot may change: its profile and model (as a bot they bring in), which of the

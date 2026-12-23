@@ -36,8 +36,10 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   const { open, onCancel, returnFocusRef } = props;
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const cancelAction = useRef(onCancel);
-  cancelAction.current = onCancel;
+  // What was confirmed goes on whether the dialog shows or not, so no way out works until it ends.
+  const cancel = () => { if (!props.pending) onCancel(); };
+  const cancelAction = useRef(cancel);
+  cancelAction.current = cancel;
   useEffect(() => {
     if (!open) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -83,7 +85,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     <Layer modal>
       <div
         className={`fixed inset-0 ${props.layer ?? "z-50"} flex items-center justify-center bg-black/55 p-6`}
-        onMouseDown={(event) => event.target === event.currentTarget && onCancel()}
+        onMouseDown={(event) => event.target === event.currentTarget && cancel()}
       >
         <ConfirmDialogCard ref={dialogRef} cancelRef={cancelRef} {...props} />
       </div>
