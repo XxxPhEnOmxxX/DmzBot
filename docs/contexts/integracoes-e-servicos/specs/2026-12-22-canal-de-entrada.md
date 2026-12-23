@@ -228,7 +228,7 @@ Cada tipo é uma entrada num registro, em `server/event-channels/registry/`. O m
 | nós | os sete |
 | operadores | os dez |
 | modos de fonte | `webhook`, `poll` |
-| listas pequenas | autenticação, verificação do endereço, formato do corpo, leitura, tipo do valor, distribuição e chamada da sondagem |
+| listas pequenas | autenticação, verificação do endereço, formato do corpo, leitura, tipo do valor, distribuição, chamada da sondagem e páginas da sondagem |
 
 Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena tem um arquivo só. Toda entrada declara:
 
@@ -241,12 +241,15 @@ Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena te
 | `approval`, por opção: livre, um dos casos, `guard` (pede cartão só onde a entrada decide silenciar ou encerrar) ou uma função de antes, depois e uso | os cinco casos da Q514 |
 | `examples`: um válido e um inválido; numa entrada sem opções, o inválido é uma opção a mais | testes e `guide` |
 | `samples`, nas listas `body`, `read` e `kinds`: o que a função aceita, devolve e recusa | testes |
-| **nó:** `links` (estágio que recebe e entrega, e saídas; nunca o nome de outro nó), `run` ou `unpack`, e `reads`: os campos que lê e para quê | grafo, motor, modo de teste e comparação |
+| **nó:** `links` (estágio que recebe e entrega, e `ways`, as saídas; nunca o nome de outro nó), `run` ou `unpack`, e `reads`: os campos que lê e para quê | grafo, motor, modo de teste e comparação |
+| **nó:** `icon`, de uma lista fechada de ícones do Lucide | quadro e lista |
 | **operador:** `kinds`, `needs` e `test` | regras; `needs` diz se exige valor, assunto ou memória |
 | **modo de fonte:** `connector` | qual conector entrega o evento |
 
 - **`run` é uma função pura** e devolve uma de quatro coisas: seguir por uma porta, terminar num efeito, **pausar** ou dizer que o formato é inesperado. `wait` usa a pausa. Separar é de `unpack`, que roda antes de o tipo, o id e os campos serem lidos.
 - **`memory`, opcional:** a entrada declara o que guarda por assunto e como atualiza a cada evento, antes da decisão. `changed` é o primeiro uso. A regra vê o valor de antes e o de depois. Fica numa coluna só do assunto, com até 8 KB por entrada, sem texto nem dado pessoal: 20 campos de 200 caracteres passam de 4 KB. Acima do limite, fica a memória anterior.
+- **`ways` é dado, e não função:** nomes fixos, ou uma saída para cada item de uma opção. O servidor e a tela leem o mesmo. Uma saída de nome fixo tem texto em `en` e `pt-br`.
+- **O catálogo diz, de cada nó,** o que ele recebe e entrega, as saídas e o ícone. Com isso a tela oferece só os próximos passos possíveis; quem decide continua sendo o validador.
 - **A tela** recebe a descrição em `GET /api/event-channels/catalog`. Um tipo novo aparece na lista e no quadro sem código próprio, desde que use os controles que já existem.
 - **O `guide`** sem argumento traz só uma linha por entrada; o detalhe vem por nome. Assim, um tipo novo quase não pesa na conversa.
 - **As proteções do núcleo ficam fora dos registros.** Nenhuma entrada as desliga.
@@ -466,9 +469,19 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
 - **Cursor:** só avança depois que os eventos da rodada foram gravados.
 - **Gravação em partes:** uma rodada longa é gravada em partes curtas, e o servidor atende os outros entre elas. Cada parte é uma transação, com os eventos e a comparação dos seus itens. O cursor muda só na última, porque a lista pode vir em qualquer ordem. Se o servidor cai no meio, a mesma consulta é refeita: o que já foi gravado não se repete, e o que faltava gera evento.
 - **Lista igual à anterior:** só a hora da rodada é gravada. Uma vez por dia os itens são conferidos um a um, para renovar os 90 dias.
-- **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Depois de 20 seguidas, perto de três dias, o canal é pausado, com o motivo no canal e no registro. Religar ou editar zera a conta. No servidor, até 4 canais consultam ao mesmo tempo.
-- **Resposta que não serve:** mais de 500 itens, mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. O registro guarda só um código, nunca um pedaço da resposta.
-- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo.
+- **Páginas:** `pages`, na chamada `http`, diz onde está a próxima: no cabeçalho `Link` (`link`), num endereço da resposta (`url`), num código da resposta que volta em `@page` (`token`) ou num número que cresce até vir uma página vazia (`number`). Sem ela, só a primeira resposta é lida.
+  - São até 10 páginas, e a próxima só é seguida na mesma origem da chamada.
+  - Página repetida, em outra origem ou além do limite é falha visível.
+  - O mesmo item em duas páginas conta uma vez, como lido por último.
+  - A rodada só é gravada depois da última página.
+- **Cursor de tempo:** `cursorAs` diz se o cursor é `date`, `epoch-seconds` ou `epoch-ms`; sem ela, é um valor qualquer. Quando é tempo, a leitura de base começa da hora atual, em vez de pedir tudo, e cada consulta volta 5 minutos, para alcançar o que o sistema grava com atraso. Um item anterior à base gera evento na primeira vez que aparece, mesmo que os campos comparados não tenham mudado.
+- **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Depois de 20 seguidas, perto de três dias, o canal é pausado, com o motivo no canal e no registro. Religar ou editar zera a conta.
+- **Sistema ocupado** (429, 503 ou 403 com `Retry-After`): espera o que ele pede, até 24 horas, e nunca menos que o intervalo do canal e o recuo acima.
+- **Credencial recusada** (401 ou 403): depois de 3 recusas seguidas, em 45 minutos, o canal é pausado, porque insistir pode bloquear a conta no outro sistema (Q584, à espera do usuário).
+- **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583, à espera do usuário). O núcleo só dá o sinal; a entrega é da segunda parte da F10b.
+- **No servidor,** até 4 canais consultam ao mesmo tempo.
+- **Resposta que não serve:** mais de 500 itens (Q585, à espera do usuário), mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. Os três limites somam todas as páginas da rodada. O registro guarda só um código, nunca um pedaço da resposta nem um cabeçalho.
+- **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo. Chave no endereço ou nos argumentos é recusada ao salvar, com a alternativa na mensagem (Q586, à espera do usuário).
 - **Ligar:** não pede segredo de entrada, porque o canal não tem endereço.
 - **Sem mudança, zero turnos.**
 
@@ -515,6 +528,8 @@ O servidor compara a revisão nova com a atual e classifica a diferença. O mode
 | 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
 | 5. Apagar | fluxo ligado, ou o histórico dele |
 
+- **De só observar para ligado** pede o cartão de ligar, também quando há uma pausa no meio: o banco guarda se o canal pausado estava ligado. Voltar de uma pausa comum é livre.
+- **Pedido à espera:** fica no banco do canal, sobrevive a um reinício e vale 7 dias. Guarda a revisão, a configuração pedida e as linhas do caso, sem evento nem segredo. Pedir de novo na mesma conversa substitui o anterior. O sim confere outra vez o que falta para ligar.
 - O cartão diz em frases quem acorda, com que campos, os tetos e o que muda, e traz o atalho para a tela. Ele vale para aquela revisão: se o fluxo mudar antes da resposta, o cartão expira.
 - Só responde uma pessoa que poderia fazer a mudança pela tela. A mudança comum que vier no mesmo pedido espera junto.
 - O resto vale na hora, com o cartão de desfazer que os gatilhos já têm (Q523).
@@ -541,8 +556,9 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 ### Ferramenta do bot
 
 - Uma ferramenta, `event_channel`, com `action`: `guide`, `list`, `read`, `change`, `test`, `sample`, `turn_on`, `pause` e `delete`.
-- `change` leva a `revision` lida e alterações por nó (adicionar, alterar, ligar, remover). Revisão velha é recusada, para bot e pessoa não se sobrescreverem.
-- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. A definição no catálogo tem até 1.000 bytes, é adiada no Claude e fica na busca da ponte nos outros motores.
+- `turn_on` leva um `mode`: `collect` gera o endereço e guarda só o formato do que chega, sem conferir o que falta para ligar; `watch` só observa; `on` liga. `collect` vale para canal por webhook nunca ligado.
+- `change` leva a `revision` lida e alterações por nó, ligação, vaga ou canal. Uma alteração errada, e nada é gravado. Revisão velha é recusada, para bot e pessoa não se sobrescreverem.
+- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. Para começar a coletar basta uma fonte com um campo e um nó de acordar, com a vaga vazia. A definição no catálogo tem até 700 bytes, é adiada no Claude e fica na busca da ponte nos outros motores.
 - `read` nunca devolve segredo nem endereço com segredo.
 
 ### Importar e exportar
@@ -554,7 +570,7 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 ## Interfaces e UX
 
-- **Rotas**, em `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, testar, ligar, pausar, apagar, amostra, registro, exportar e ler o endereço e o catálogo de tipos. Leitura para quem gerencia os bots de destino; mudança também com `webhooks.create`. Cada rota tem linha em `server/identity/route-permissions.ts`.
+- **Rotas**, em dois arquivos. `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, ligar, pausar, apagar, registro, exportar e ler o endereço e o catálogo de tipos. `server/routes/event-channel-tool.ts`: amostra, modo de teste e a rota interna da ferramenta. Leitura para quem gerencia os bots de destino; mudança também com `webhooks.create`. Cada rota tem linha em `server/identity/route-permissions.ts`.
 - **Tela em lista (F8):** uma seção “Canais” na página de gatilhos. Cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
 - **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista.
 - Textos em `en` e `pt-br`; Midnight e Daylight, tela larga e estreita ([DESIGN.md](../../../../DESIGN.md)).
@@ -573,6 +589,7 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 | recebidos | HMAC do tipo e do id, por sete dias |
 | amostras | nomes, tipos e presença de campos, por 24 horas, num canal nunca ligado |
 | liberados | destino e hora de cada aviso, por 24 horas, para os tetos |
+| pedidos | o que um bot pediu e ninguém respondeu, por 7 dias |
 | registro | hora, tipo de efeito, motivo, nó, HMAC do assunto, destino, bytes |
 
 - **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado com o banco e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
@@ -614,7 +631,7 @@ Medir na fixture isolada, com motor falso, pelo mesmo método da base. Motor fal
 | Turnos para evento que só muda estado | 1, se passar no filtro | 0 |
 | Turnos em 12 rodadas de sondagem sem mudança | 12 numa rotina sem script | 0 |
 | Resposta HTTP | 51 a 64 ms em regime, local | p95 de até 100 ms, com 10.000 assuntos no banco |
-| Definição da ferramenta no catálogo | 0 | até 1.000 bytes; adiada no Claude |
+| Definição da ferramenta no catálogo | 0 | até 700 bytes; adiada no Claude |
 | Dado pessoal em arquivo depois do turno | presente em `webhooks.json` e `routines.json` | ausente dos arquivos do canal e de `routines.json` |
 
 A qualidade se confere no piloto, na fila de teste, com autorização do usuário: respostas comparadas às da ponte nos mesmos assuntos.
