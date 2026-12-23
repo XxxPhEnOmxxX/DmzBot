@@ -212,6 +212,12 @@ describe("checks", () => {
     expect(got.map((check) => check.pass)).toEqual([true, true, true, true, true, true, true]);
   });
 
+  it("asks for the page's numbers in digits, which is how they are looked for", () => {
+    const text = loadCases().find((item) => item.id === "ana-painel")!.steps[0]!.text;
+    expect(text).toContain("com todos os algarismos");
+    expect(text).not.toContain("por extenso");
+  });
+
   it("reads the numbers on the page the bot showed, not in its reply", () => {
     const check = [{ kind: "pageIncludes" as const, target: "ana", all: ["17.592"] }];
     const passes = (over: Partial<Evidence>) => evaluateChecks(check, evidence(over))[0]!.pass;
@@ -257,6 +263,12 @@ describe("compare", () => {
     expect(text).toContain("não sei");
     expect(text).not.toContain("outro texto");
     expect(text).toContain("--only caiu,sumiu,subiu --repeat 3");
+  });
+
+  it("says which bot stopped to ask the person, and what", () => {
+    const asked = run({ passed: false, asked: [{ bot: "redatora", question: "Posso publicar o valor?" }] });
+    expect(renderComparison(compareReports(report("a", [aggregate("x", [run()])]), report("b", [aggregate("x", [asked])]))))
+      .toContain("redatora perguntou à pessoa: Posso publicar o valor?");
   });
 
   it("counts a change of tools or turns as changed even when both pass", () => {
@@ -348,6 +360,14 @@ describe("gate and budget", () => {
     const every = async (uid: number) => { runCase.mockClear(); await runQualityMain(["run", "--out", out, "--label", "todos"], { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, uid, log: (line) => lines.push(line) }); return runCase.mock.calls.length; };
     expect(await every(1000) - await every(0), "a whole pass as root leaves them out, and says so").toBe(2);
     expect(lines.join("\n")).toMatch(/root.*atd-acesso-total, atd-acesso-total-webhook/);
+  });
+
+  it("prints what a bot stopped to ask the person", async () => {
+    const lines: string[] = [];
+    const runCase = vi.fn(async () => run({ passed: false, asked: [{ bot: "redatora", question: "Posso publicar o valor?" }] }));
+    await runQualityMain(["run", "--only", "chefe-cadeia", "--out", tempDir("quality-out-"), "--label", "p"],
+      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: (line) => lines.push(line) });
+    expect(lines).toContain("    redatora perguntou à pessoa: Posso publicar o valor?");
   });
 
   it("repeats only the named cases", async () => {

@@ -68,6 +68,11 @@ export interface CheckResult { kind: string; pass: boolean; detail: string }
 
 export interface Tokens { fresh: number; written: number; read: number; output: number }
 
+export interface Asked {
+  bot: string;
+  question: string;
+}
+
 export interface LogEntry {
   bot: string;
   thread: string;
@@ -96,6 +101,8 @@ export interface RunResult {
   approvals: number;
   /** Set on a bridge case: whether find_tool or use_tool ran. */
   bridged?: boolean;
+  /** What the bots asked the person and nobody answered: the case ended there and did not pass. */
+  asked?: Asked[];
   /** How each turn's engine started, when the version records it. */
   starts?: string[];
   /** Bytes of system prompt by section, largest turn, when the version records it. */

@@ -14,7 +14,7 @@ import { loadLiveInstance } from "../live/run-live.ts";
 import { liveInstanceSchema, type LiveInstance } from "../live/types.ts";
 import { compareReports, renderComparison } from "./compare.ts";
 import { caseUsd, forecast, loadQualityConfig } from "./forecast.ts";
-import { aggregate } from "./report.ts";
+import { aggregate, askedLine } from "./report.ts";
 import { caseSchema, type CaseDef, type QualityReport, type RunResult } from "./types.ts";
 import { runCase } from "./world.ts";
 
@@ -125,6 +125,7 @@ export async function runQualityMain(args: string[], env: Record<string, string 
       // A run that booked no price still spent: it counts as forecast.
       report.spentUsd += (result.costUsd ?? caseUsd(item, config)) + (result.judgeCostUsd ?? 0);
       log(`${result.passed ? "passou" : "FALHOU"} ${item.id}: ${result.turns} turno(s), US$ ${(result.costUsd ?? 0).toFixed(3)}${result.error ? `, ${result.error}` : ""}`);
+      for (const one of result.asked ?? []) log(`    ${askedLine(one)}`);
       for (const check of result.checks) if (!check.pass) log(`    ${check.kind}: ${check.detail}`);
       if (result.judge && !result.judge.pass) log(`    alerta do juiz: ${result.judge.detail}`);
       if (result.bridged === false) log("    aviso: a ponte find_tool/use_tool não foi usada neste caso");

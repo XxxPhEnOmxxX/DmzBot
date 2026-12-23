@@ -1,4 +1,4 @@
-import type { CaseResult, RunResult, Tokens } from "./types.ts";
+import type { Asked, CaseResult, RunResult, Tokens } from "./types.ts";
 
 export function median(values: number[]): number {
   if (!values.length) return 0;
@@ -6,6 +6,8 @@ export function median(values: number[]): number {
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
+
+export const askedLine = ({ bot, question }: Asked): string => `${bot} perguntou à pessoa: ${question}`;
 
 /** A case passes only when every repetition did; its numbers are the medians. */
 export function aggregate(id: string, runs: RunResult[]): CaseResult {
