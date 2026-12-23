@@ -21,7 +21,7 @@ import type { RequestAuth } from "./request-auth.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
 import { parseJson, schemaIssue } from "./schema.ts";
 import type { Message, Store } from "./store.ts";
-import { bearerSecret, header, json, readRawBody, type IngressDoor } from "./webhook-ingress.ts";
+import { bearerSecret, header, json, MAX_DOOR_BODY_BYTES, readRawBody, type IngressDoor } from "./webhook-ingress.ts";
 import { ATTACHMENTS_DIR, deleteAttachment, saveImageUpload } from "./attachments.ts";
 import { sniffRaster } from "./generated-image.ts";
 import { MESSAGE_FILE_DOWNLOAD_MAX_BYTES, openMessageFile } from "./message-file.ts";
@@ -368,7 +368,7 @@ export function createBotApiHost(deps: BotApiHostDeps) {
     }
     let call: z.output<typeof callSchema>;
     try {
-      const raw = await readRawBody(req, Math.ceil(BOT_API_IMAGE_LIMIT / 3) * 4 + 128 * 1024);
+      const raw = await readRawBody(req, MAX_DOOR_BODY_BYTES);
       const contentType = header(req, "content-type")?.toLowerCase() ?? "";
       if (!contentType.includes("json")) fail(415, "Send JSON: Content-Type: application/json");
       const parsed = callSchema.safeParse(parseJson(raw));
