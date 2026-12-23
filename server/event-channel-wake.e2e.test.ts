@@ -1,6 +1,6 @@
 // An entry channel that is on, on a real server with a fake engine: what arrives at the receiver's own port becomes one
 // turn in its subject's conversation, and what should wake nobody opens nothing.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -212,4 +212,18 @@ it("asks an MCP server of the bot, which it starts for the round alone, once the
   expect((await one.trail()).filter(({ effect }) => effect === "poll-failed")).toEqual([]);
   await ended();
   expect(server.output()).not.toContain("papaya");
+}, 180_000);
+
+it("starts over a channels' file an earlier version wrote, and works from there", async () => {
+  await server.restart((dataDir) => {
+    for (const name of readdirSync(dataDir)) if (name.startsWith(CHANNELS_DB_FILE)) rmSync(join(dataDir, name));
+    const old = new DatabaseSync(join(dataDir, CHANNELS_DB_FILE));
+    old.exec(readFileSync(new URL("./testing/fixtures/event-channels-schema-1.sql", import.meta.url), "utf8"));
+    old.close();
+  });
+  owner = server.ownerCookie();
+  expect((await ok("GET", "/api/event-channels")).channels).toEqual([]);
+  const one = await channel("Again");
+  await one.post("a1", { id: "papaya-1" });
+  await idle(one, 1);
 }, 180_000);

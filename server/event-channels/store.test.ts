@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument, FlowNode } from "../../shared/event-channel.ts";
 import { decide } from "./engine.ts";
@@ -606,6 +607,41 @@ describe("what the file holds", () => {
     raw.exec("PRAGMA user_version = 99");
     raw.close();
     expect(() => openEventChannels(one.dir)).toThrow(/newer/);
+  });
+});
+
+describe("a file an earlier version wrote", () => {
+  const OLD = readFileSync(new URL("../testing/fixtures/event-channels-schema-1.sql", import.meta.url), "utf8");
+
+  it("is started over, empty, and works, with its key or without it", () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const keyed of [true, false]) {
+      const one = world(), file = join(one.dir, CHANNELS_DB_FILE);
+      one.box.store.close();
+      for (const name of readdirSync(one.dir)) if (name.startsWith(CHANNELS_DB_FILE) || !keyed) rmSync(join(one.dir, name));
+      const old = new DatabaseSync(file);
+      old.exec(OLD);
+      old.close();
+      one.restart();
+      expect([one.box.store.list(), one.box.store.keyLost]).toEqual([[], false]);
+      expect(one.bytes()).not.toContain("p_author");
+      one.box.id = one.box.store.create(one.revision()).id;
+      one.box.store.newSecret(one.box.id, "secret");
+      one.box.store.setState(one.box.id, "on");
+      one.send(order());
+      expect(one.run()).toHaveLength(1);
+      one.restart();
+      expect(one.box.store.list().map(({ id }) => id)).toEqual([one.box.id]);
+    }
+    expect(warned.mock.calls.map(([line]) => line)).toEqual(Array(2).fill(expect.stringMatching(/started over.*1 channel/)));
+    warned.mockRestore();
+  });
+
+  it("has a version of its own for each shape: a change of the tables takes a new number", () => {
+    const one = world(), raw = new DatabaseSync(join(one.dir, CHANNELS_DB_FILE), { readOnly: true });
+    const shape = (raw.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name").all() as { sql: string }[]).map(({ sql }) => sql.replace(/\s+/g, " ")).join("\n"), { user_version } = raw.prepare("PRAGMA user_version").get() as { user_version: number };
+    raw.close();
+    expect([user_version, createHash("sha256").update(shape).digest("hex").slice(0, 16)]).toEqual([2, "7daaa2dd9e0dad09"]);
   });
 });
 

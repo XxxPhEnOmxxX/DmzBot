@@ -628,6 +628,8 @@ Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem ace
 
 Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que o projeto já usa. Não há migração de banco existente nem dependência nova.
 
+O arquivo guarda o número do esquema, hoje 2. Se ele foi escrito por um esquema anterior, o servidor o recomeça vazio na partida e diz no log quantos canais se perderam: não há instalação em produção para migrar. Toda mudança nas tabelas, ou no que um valor cifrado guarda, pede um número novo.
+
 | Tabela | Guarda |
 | --- | --- |
 | canais | instalação, revisão ativa, segredo selado |

@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 export const CHANNELS_DB_FILE = "event-channels.db";
-const SCHEMA_VERSION = 1;
+/** A new number for every change of the tables below, or of what a sealed value holds: a file of another is started over. */
+const SCHEMA_VERSION = 2;
 const SETTLE_EVERY = 4;
 
 /** `ref`, `subject`, `basis`, `summary` and `compared` are keyed references (seal.ts), and every blob is sealed. */
@@ -115,17 +116,28 @@ export function openChannelsDb(dataDir: string) {
     db.prepare("PRAGMA wal_checkpoint(PASSIVE)").get();
     return true;
   };
+  const erased = (): void => { db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get(); };
   try {
     db.exec("PRAGMA busy_timeout = 5000");
     if (versionOf(db) > SCHEMA_VERSION) throw new Error(`${CHANNELS_DB_FILE} was written by a newer version of DmzBot (schema ${versionOf(db)}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
     // FULL, since a system that got its 202 never sends the event again.
     db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
-    transaction(() => { if (versionOf(db) === 0) db.exec(`${SCHEMA} PRAGMA user_version = ${SCHEMA_VERSION};`); });
+    const old = versionOf(db);
+    if (old < SCHEMA_VERSION) {
+      const lost = transaction(() => {
+        const channels = old === 0 ? 0 : (db.prepare("SELECT count(*) AS count FROM channels").get() as { count: number }).count;
+        if (old !== 0) for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]) db.exec(`DROP TABLE "${name}"`);
+        db.exec(`${SCHEMA} PRAGMA user_version = ${SCHEMA_VERSION};`);
+        return channels;
+      });
+      // Nothing of the old file stays in the journal.
+      if (old !== 0) { erased(); console.warn(`event channels: ${CHANNELS_DB_FILE} was of an earlier version and was started over; ${lost} channel${lost === 1 ? "" : "s"} lost`); }
+    }
   } catch (error) {
     db.close();
     throw error;
   }
-  return { db, transaction, unhurried, settle, erased: () => { db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get(); } };
+  return { db, transaction, unhurried, settle, erased };
 }
 
 export type ChannelsDb = ReturnType<typeof openChannelsDb>;
