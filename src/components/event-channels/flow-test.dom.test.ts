@@ -163,6 +163,7 @@ describe("asking the system", () => {
     expect(find("[data-query-seen]").textContent).toContain("1 field name looks like someone's data");
     expect(container.textContent).toContain("3 more items came.");
     expect(container.querySelectorAll("[data-test-outcome]")).toHaveLength(2);
+    expect(find("form").closest("details")!.open, "pasting stands aside").toBe(false);
     expect(onTested.mock.lastCall![0]!.steps.map(({ node }) => node)).toEqual(["in", "order", "call"]);
   });
 
