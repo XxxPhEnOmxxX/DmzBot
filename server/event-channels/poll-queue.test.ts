@@ -37,7 +37,7 @@ function server(scripts: number, https: number) {
   const poller = createPoller(store, runner, { now: () => clock.now, skipped: (id, rounds) => { skipped.push({ id, rounds }); } });
   const settle = async () => { for (let at = 0; at < 60; at++) await new Promise((free) => { setImmediate(free); }); };
   return {
-    store, clock, slow, quick, asked, skipped, box,
+    poller, settle, store, clock, slow, quick, asked, skipped, box,
     async step(ms = STEP) {
       clock.now += ms;
       for (const done of box.running.splice(0)) done();
@@ -78,5 +78,39 @@ describe("more scripts than there is time for", () => {
     await one.step(EVERY * 10);
     expect(one.asked.get(id)!.length).toBeGreaterThanOrEqual(3);
     expect(one.skipped).toEqual([]);
+  });
+});
+
+describe("a test query and the rounds of the same line", () => {
+  const flowOf = (one: ReturnType<typeof server>, id: string) => one.store.get(id)!.flow;
+
+  it("never goes ahead of a round that runs, and keeps no address waiting", async () => {
+    const one = server(1, 1), script = flowOf(one, one.slow[0]!), http = flowOf(one, one.quick[0]!);
+    await one.step(EVERY);
+    expect(one.box.running).toHaveLength(1);
+    let ran = 0;
+    expect(one.poller.beside(script, async () => { ran += 1; })).toBeNull();
+    await one.poller.beside(http, async () => { ran += 1; });
+    expect(ran).toBe(1);
+  });
+
+  it("has the line to itself: a round due meanwhile waits, and runs after", async () => {
+    const one = server(1, 1), [id] = one.slow, script = flowOf(one, id!);
+    let free!: () => void;
+    const query = one.poller.beside(script, () => new Promise<string>((done) => { free = () => { done("seen"); }; }));
+    expect(one.poller.beside(script, async () => {}), "two queries").toBeNull();
+    await one.step(EVERY);
+    expect([one.asked.get(id!)!.length, one.asked.get(one.quick[0]!)!.length]).toEqual([0, 1]);
+    free();
+    expect(await query).toBe("seen");
+    await one.step();
+    expect(one.asked.get(id!)).toHaveLength(1);
+  });
+
+  it("gives the line back when it breaks", async () => {
+    const one = server(1, 0), [id] = one.slow;
+    await expect(one.poller.beside(flowOf(one, id!), async () => { throw new Error("broke"); })).rejects.toThrow("broke");
+    await one.step(EVERY);
+    expect(one.asked.get(id!)).toHaveLength(1);
   });
 });

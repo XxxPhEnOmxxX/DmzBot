@@ -192,3 +192,34 @@ describe("testing", () => {
     expect(outcome).toEqual({ is: "failed", error: "refused" });
   });
 });
+
+describe("asking the system", () => {
+  let outcome: unknown;
+  const ask = () => act(async () => { outcome = await draft.query!(); });
+  const queried = { is: "wait", why: "busy" };
+  it("sends what is on the screen, saves nothing and keeps nothing of what came", async () => {
+    server.api.mockImplementation(async (path) => (path.endsWith("/query") ? { problems: [], queried } : { problems: [], confirm: null }));
+    await act(async () => draft.edit({ set: "gather", options: { ms: 4000 } }));
+    const kept = JSON.stringify(localStorage);
+    await ask();
+    expect(sent()).toEqual([["/api/event-channels/ch_1/query", { revision: 3, edits: [{ set: "gather", options: { ms: 4000 } }] }]]);
+    expect(outcome).toEqual({ is: "queried", queried });
+    expect([draft.changes, JSON.stringify(localStorage)]).toEqual([1, kept]);
+  });
+  it("is not there for a channel not created yet", async () => {
+    channel = null;
+    await reopen();
+    expect(draft.query).toBeUndefined();
+  });
+  it("tells a draft with problems, a newer channel and a server out of reach", async () => {
+    server.api.mockImplementation(async () => ({ problems: [{ code: "no-source", message: "" }], queried: null }));
+    await ask();
+    expect(outcome).toMatchObject({ is: "problems", problems: [{ code: "no-source" }] });
+    server.api.mockImplementation(async (path) => { if (path.endsWith("/query")) throw refusal(409, { revision: 4 }); return detail(4); });
+    await ask();
+    expect(outcome).toEqual({ is: "moved" });
+    server.api.mockImplementation(async () => { throw new Error("offline"); });
+    await ask();
+    expect(outcome).toEqual({ is: "failed", error: "offline" });
+  });
+});

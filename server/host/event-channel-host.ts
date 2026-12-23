@@ -99,7 +99,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     channels, intake, door, wake,
     /** The person key of whom this conversation's asks are for; null when no channel opened it. */
     authorOf: (threadId: string): string | null => (closed ? null : threads.authorOf(threadId)),
-    routes: createEventChannelRoutes({ channels, ready, leftOut, ingress, wake: { applied, turnedOn: wake.turnedOn }, remove, names: createCardNames({ bot, team }), views: createChannelViews({ channels, refused, visible, bot, team, departments }) }),
+    routes: createEventChannelRoutes({ channels, query: polls.query, ready, leftOut, ingress, wake: { applied, turnedOn: wake.turnedOn }, remove, names: createCardNames({ bot, team }), views: createChannelViews({ channels, refused, visible, bot, team, departments }) }),
     /** Once the routine queue is there. */
     start(): void {
       wake.start();
