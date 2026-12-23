@@ -84,6 +84,7 @@ async function withFixture(test: (f: any) => Promise<void>, options: { ownKey: b
         const evidence = turnFor(bot.id).evidence;
         return {
           evidence: JSON.stringify(evidence),
+          listed: evidence[0].result.tools,
           tools: evidence[0].result.tools.map((tool: any) => tool.name) as string[],
           results: evidence.filter((entry: any) => entry.step).map((entry: any) => {
             if (options.failing) return entry.response.result.content[0].text;
@@ -131,4 +132,37 @@ it("with the person's own treg key, every bot has the tools by default and calls
     ["GET", "/call/apollo.people.search?q_organization_domains=dmzbot.example", OWN_KEY, undefined],
   ]);
   expect(calls[2].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+}, { ownKey: true }), 90_000);
+
+// Two switches reach the same four tools: `xResearch` (who manages bots) and `toolsOff: ["research"]` (the owner too).
+it("gives the research tools only with both switches on, and tells the bot only about toolsOff", async () => withFixture(async (f) => {
+  const seen: Record<string, { tools: string[]; bytes: number; told: boolean; card: unknown }> = {};
+  for (const [name, patch] of Object.entries({
+    "on, on": {}, "on, off": { toolsOff: ["research"] }, "off, on": { xResearch: false }, "off, off": { xResearch: false, toolsOff: ["research"] },
+  })) {
+    const bot = await f.newBot(name);
+    if (Object.keys(patch).length) await f.api("/api/bots/" + bot.id, patch, "PATCH");
+    const { listed } = await f.turn(bot, []);
+    const row = (await f.api(`/api/bots/${bot.id}/capabilities`, undefined, "GET")).capabilities.find((one: any) => one.id === "research");
+    seen[name] = { tools: listed.map((tool: any) => tool.name).filter((tool: string) => RESEARCH_TOOLS.includes(tool)), bytes: Buffer.byteLength(JSON.stringify(listed)),
+      told: /Turned off for you: Research\b/.test(f.engineLaunch()), card: row && { on: row.on, tokens: row.tokens } };
+  }
+  expect(Object.fromEntries(Object.entries(seen).map(([name, { tools, told }]) => [name, [tools.length, told]]))).toEqual({
+    "on, on": [4, false], "on, off": [0, true], "off, on": [0, false], "off, off": [0, true],
+  });
+  expect(seen["on, off"]!.bytes).toBe(seen["off, on"]!.bytes);
+  expect(seen["on, on"]!.bytes).toBeGreaterThan(seen["on, off"]!.bytes);
+}, { ownKey: true }), 120_000);
+
+it("stops spending at once when xResearch goes off, and only in a new conversation when toolsOff does", async () => withFixture(async (f) => {
+  const paid = () => f.seen.filter((one: Seen) => one.path.startsWith("/call/")).length;
+  const bot = await f.newBot("Open conversation");
+  await f.turn(bot, [SEARCH]);
+  expect(paid()).toBe(1);
+  await f.api("/api/bots/" + bot.id, { toolsOff: ["research"] }, "PATCH");
+  expect((await f.turn(bot, [SEARCH])).tools).toContain("x_search");
+  expect(paid(), "the open conversation keeps what it started with").toBe(2);
+  await f.api("/api/bots/" + bot.id, { xResearch: false }, "PATCH");
+  expect((await f.turn(bot, [])).tools).not.toContain("x_search");
+  expect(paid()).toBe(2);
 }, { ownKey: true }), 90_000);

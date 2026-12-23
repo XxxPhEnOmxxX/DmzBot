@@ -72,6 +72,9 @@ Primeiro o servidor e o cartão, sem o que depende das respostas do usuário (Q5
 - **Peso:** o prompt é montado uma vez, com tudo ligado, e cortado uma vez por capacidade. As definições contam como o motor as recebe: inteiras; no Claude com busca de ferramentas e na ponte, só os nomes das que ficam sob demanda. Tokens são bytes ÷ 4.
 - **Custo da rota:** p50 de 24 ms e p97 de 36 ms na fixture, com HTTP; a prévia do prompt sozinha leva 12 e 22 ms, e uma rota vazia, 5 e 14 ms. Só roda ao abrir a tela.
 - **Cartão:** `CapabilitiesCard` entra no lugar de `ToolGroupsCard`, em Acesso, com a aparência dos cartões vizinhos. O aviso do que se perde sai do estado das chaves na tela, sem nova consulta; por isso a rota não manda mais `weakens`. Se o uso não carrega, ficam as chaves que a página conhece: Memória, os grupos do servidor e o que está desligado.
+- **Pesquisa tem duas chaves (Q593, em aberto):** `xResearch` é permissão de gastar a chave paga, só de quem gerencia bots, conferida em cada chamada. `toolsOff: ["research"]` é recorte, do dono também, e vale na conversa nova. Qualquer uma tira as mesmas 4 ferramentas, mas nenhuma tela mostra o efeito da outra, e só o recorte é dito ao bot. Guarda em `server/x-research.e2e.test.ts`.
+- **Achado, sem correção aqui:** em `bots.settings`, `xResearch` ausente é lido como desligado (`registry-bots.ts`), mas ausente vale ligado: desfazer um desligamento pelo chat deixa a pesquisa desligada. O comentário do campo em `wire.ts` tem o mesmo engano.
+- **Conferência na tela:** no app, com a fixture isolada, em 1440 e 390 px: Tab passa pelas chaves na ordem da tela, com foco visível, e Espaço e Enter gravam.
 - **Pesos fixos:** `TOOL_GROUP_TOKENS` saiu; a tela mostra o peso calculado, com dois algarismos significativos.
 - **Seleção avançada:** “restrita” compara cada ferramenta com o `toolScope`. Negar uma ferramenta de várias ações por um só nome a deixa em parte.
 

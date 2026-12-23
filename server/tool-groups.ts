@@ -4,8 +4,8 @@ import { isToolGroup, SETTINGS_TOOL_GROUPS, type SettingsToolGroup } from "../sh
 
 type SwitchedBot = { toolsOff?: readonly string[]; memoryEnabled?: boolean } | null | undefined;
 
-/** The capabilities `bot` has off: its `toolsOff`, and Memory by its own switch. X research is a permission, off until
- * someone gives it, so a bot without it has nothing turned off. */
+/** The capabilities `bot` has off: its `toolsOff`, and Memory by its own switch. `xResearch: false` is a permission taken
+ * away by whoever manages bots, not a trim, so it is not one of them. */
 export function capabilitiesOff(bot: SwitchedBot): CapabilityId[] {
   return CAPABILITY_IDS.filter((id) => id === "memory" ? bot?.memoryEnabled === false : isToolGroup(id) && bot?.toolsOff?.includes(id));
 }
