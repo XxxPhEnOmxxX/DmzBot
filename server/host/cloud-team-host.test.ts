@@ -154,7 +154,7 @@ describe("server mode: folders, git and the consolidation follow the audience", 
       const host = createCloudTeamHost({
         dataDir: mkdtempSync(join(tmpdir(), "dmz-server-host-")), box, store: { groupByThread: (threadId) => (threadId === "room-chat" ? { id: "launch" } : undefined) },
         starters: new Map([["ana-chat", ANA]]), markers: new Set(["nobody"]), memoryWrites: () => true, ...(memoryOn ? { memoryOn } : {}),
-      } as Parameters<typeof createCloudTeamHost>[0]);
+      });
       return { host, scope: box.scopeAudiences.mock.calls[0]![0] as BoxAudienceScope };
     };
 
@@ -164,6 +164,9 @@ describe("server mode: folders, git and the consolidation follow the audience", 
       const memory = (botId: string, threadId: string) => scope({ threadId, botId, sharedProcess: false })?.memory;
       expect([memory("scout", "ana-chat"), memory("scout", "room-chat")]).toEqual([undefined, undefined]);
       expect(memory("fox", "ana-chat")).toBeDefined();
+      expect(scope({ threadId: "ana-chat", botId: "scout", sharedProcess: false })?.memoryOff).toBe(true);
+      expect(scope({ threadId: "ana-chat", botId: "fox", sharedProcess: false })).not.toHaveProperty("memoryOff");
+      expect(existsSync(join(workspaceDir("scout"), "MEMORY.md")), "what the box covers is there").toBe(true);
       on = true;
       expect(memory("scout", "ana-chat"), "asked again each time").toBeDefined();
     });

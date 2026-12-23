@@ -89,7 +89,8 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
       const before = lines("turns.txt").length;
       await send(ana, "POST", `/api/bots/${bot.id}/messages`, { text: "Go on.", threadId: task.threadId, sendId: randomUUID() });
       await expect.poll(() => lines("turns.txt").length, { timeout: 60_000 }).toBe(before + 1);
-      told.push(/common-herring|Save what you learn/.test(read(join(folder, "dump.json"))));
+      // The note as a line: the dump also has this test's own script, which names it.
+      told.push(/- common-herring|Save what you learn/.test(read(join(folder, "dump.json"))));
       await new Promise((resolve) => setTimeout(resolve, 1_500)); // the turn ends before the next one
     }
     expect(lines("turns.txt")).toEqual(["written", "written", "unseen", "unseen"]);

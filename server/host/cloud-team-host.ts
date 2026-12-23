@@ -32,6 +32,8 @@ export interface CloudTeamHostDeps {
   box?: { scopeAudiences(scope: BoxAudienceScope | null): void };
   /** Whether this conversation's turn may write its memory layer by file, as of now (memory-write-policy.ts); without it, never. */
   memoryWrites?(botId: string, threadId: string): boolean;
+  /** Whether this bot's memory is on, as of now; without it, always. Off, its turns neither see nor are told of any (2026-12-23-13). */
+  memoryOn?(botId: string): boolean;
 }
 
 /** "You" for a person signed in to a team: their own name, picture and About you, and the address of their verified claim. */
@@ -58,6 +60,10 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [], memory: (botId, threadId) => {
     const own = layerId(botId, audienceOf(threadId));
     return own === botId ? null : { source: workspaceDir(own), write: deps.memoryWrites?.(botId, threadId) ?? false };
+  }, memoryOff: (botId) => {
+    if (deps.memoryOn?.(botId) !== false) return false;
+    ensureWorkspace(botId, deps.language?.()); // the box can only cover notes that exist
+    return true;
   } }));
   // A bot's git uses the GitHub sign-in of the member whose own conversation it is, and nobody's elsewhere.
   provideGitAudience((threadId) => ownPerson(audienceOf(threadId)));
@@ -122,6 +128,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
      * keeps the shared folder read-only for it, so a refused write there is never a surprise. */
     sharedNotesPrompt(botId: string, threadId: string): string {
       if (layer(botId, threadId) === botId) return "";
+      if (deps.memoryOn?.(botId) === false) return `\n\nYour shared folder (${workspaceDir(botId)}) holds ${SHARED_OWNER} skills: in this conversation they are read-only, and writing there fails. Make files in your working folder.`;
       const readOnly = `\n\nYour shared folder (${workspaceDir(botId)}) holds ${SHARED_OWNER} notes and skills: in this conversation they are read-only, and writing there fails. Save what you learn here with your memory tools, and make files in your working folder.`;
       const shared = loadMemory(botId);
       if (!shared) return readOnly;
