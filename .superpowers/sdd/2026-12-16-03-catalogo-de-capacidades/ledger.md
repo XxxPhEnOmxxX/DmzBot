@@ -114,6 +114,13 @@ Primeiro o servidor e o cartão; depois das respostas do usuário ([Q568 a Q574 
 - **Campos apagados:** a tela guardava `capabilityProfile`, `toolsOn` e `toolsOff` que o servidor já tinha tirado do bot. Agora saem com o quadro que não os traz.
 - **CI do #303:** dois irmãos com a mesma `key` em `AccessSection.tsx`, desde a F5, e um teste de renderização que respondia `{}` à rota de capacidades e derrubava a tela em silêncio.
 
+## Decisões de execução da F10
+
+- **Aplicar a vários:** um `PATCH /api/bots/:id` por bot, em sequência, sem rota nova. Cada mudança passa pela mesma validação e entra na auditoria com antes e depois. Se um falhar, os outros ficam.
+- **Lista de bots:** a que a tela já tem carregada. A seção faz um pedido, o dos perfis, só para quem gerencia bots, e o repete depois de aplicar.
+- **O que se perde:** a linha fica no ajuste comum ao cartão e às Configurações: sempre em “Terminal e arquivos”, nas demais só quando desligadas.
+- **Busca:** a linha entra no índice só com um perfil medido. O índice também gera a lista de lugares que os bots citam, e sem isso um bot mandaria a pessoa a uma seção que não existe.
+
 ## A abrir nas próximas fatias
 
 - **F6:** a API recusa `files`, `web` e `subagents` em `toolsOff` (400, com o motivo) porque o driver ainda não os corta. O perfil Atendimento sem as nativas só se mede então. A F6 abre: tirar os três do `Exclude` de `ToolGroup`, do filtro de `TOOL_GROUPS` e de `toolsOffRefusal`, e conferir os nomes em `natives`.

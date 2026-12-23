@@ -116,10 +116,10 @@ Só repete três vezes o caso que mudar. O critério é o da spec, escrito antes
 
 ### F10 — Tela dos perfis
 
-- **Já feito antes da F10** (23/12): o seletor, o ajuste, a volta ao original, as exceções e a sugestão de navegador no `CapabilitiesCard` (`CapabilityProfile.tsx`), atrás da marca `measured`. Falta a tela nas Configurações, com a aplicação a vários bots.
+- **Já feito antes da F10** (23/12): o seletor, o ajuste, a volta ao original, as exceções e a sugestão de navegador no `CapabilitiesCard` (`CapabilityProfile.tsx`), atrás da marca `measured`. A tela nas Configurações, com a aplicação a vários bots, é `src/components/settings/CapabilityProfilesSettings.tsx`.
 - **Novo:** seletor no `CapabilitiesCard` e tela de perfis nas Configurações: aplicar a vários bots, ajustar, voltar ao original, exceções por bot, sugestão de navegador com confirmação e o que se perde.
 - **Teste vermelho:** DOM: só `bots.manage` vê; só perfis com `measured`; a sugestão não muda `browser` sem confirmação; perfil alterado mostra “alterado, não medido” (Q534).
-- **Documentos de entrega:** charters, `docs/verification/capabilities.md`, `docs/presets.md` se a frase sobre acesso precisar, ledger, relatório e estado `entregue`.
+- **Documentos de entrega:** charters, `docs/verification/capabilities.md`, `docs/presets.md` se a frase sobre acesso precisar, ledger e relatório. O estado `entregue` espera a F9: antes dela nenhum perfil é oferecido. Ao marcar o primeiro `measured`, a F9 regrava `shared/settings-places.ts`; o teste dele falha até lá.
 
 ## Dependências de outras mudanças
 

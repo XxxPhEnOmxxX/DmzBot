@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ADMINISTRATIVE_PERMISSIONS, type Permission } from "../../../shared/identity/permissions";
 import { setLocale, t } from "@/lib/i18n";
@@ -145,6 +145,23 @@ describe("a search row follows the permission of what it opens", () => {
 
   it.each([...new Set(ROWS.map(([id]) => id))])("keeps %s from a person with no permission", (id) => {
     expect(lists(id, [])).toBe(false);
+  });
+});
+
+describe("the capability profiles, in the search", () => {
+  afterEach(() => { vi.doUnmock("../../../shared/capability-profiles.ts"); vi.resetModules(); });
+  const found = async (measured: string | undefined, held: Permission[]) => {
+    vi.resetModules();
+    vi.doMock("../../../shared/capability-profiles.ts", () => ({ CAPABILITY_PROFILES: { support: { label: "Customer support", off: [], measured } } }));
+    const index = await import("./settings-index");
+    return index.searchSettings("capability profile", person(held), (entry) => t(entry.labelKey), (page) => t(page.labelKey))
+      .some((hit) => hit.entry.id === "capability-profiles");
+  };
+
+  it("appear for who holds bots.manage once one is measured, and lead nobody to an empty section before", async () => {
+    expect(await found("docs/changes/decisions/x.md", ["bots.manage"])).toBe(true);
+    expect(await found("docs/changes/decisions/x.md", [])).toBe(false);
+    expect(await found(undefined, ["bots.manage"])).toBe(false);
   });
 });
 
