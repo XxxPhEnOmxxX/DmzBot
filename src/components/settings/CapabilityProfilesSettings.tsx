@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react";
 import { Check } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { sameDrawnBots } from "@/lib/drawn-bots";
 import { t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
 import { api, type Bot } from "@/state/store";
@@ -31,16 +32,21 @@ const hasBrowser = (bot: Bot) => bot.browser !== false && bot.computer !== "off"
 const former = (bot: Bot): ProfilePatch => bot.capabilityProfile
   ? { capabilityProfile: bot.capabilityProfile, ...(bot.toolsOn?.length && { toolsOn: bot.toolsOn }) } : { capabilityProfile: null };
 
+const NO_BOTS: Bot[] = [];
+const used = (bot: Bot) => [bot.capabilityProfile, bot.toolsOn?.join(), hasBrowser(bot)].join("|");
+/** Whether two lists say the same here, so a bot's turn draws nothing in this page. */
+const sameHere = (a: readonly Bot[], b: readonly Bot[]) => sameDrawnBots(a, b) && a.every((bot, i) => bot === b[i] || used(bot) === used(b[i]!));
+
 /** The ready-made capability profiles, in Settings, for who manages bots: applying one to several bots and adjusting it.
  * Nothing shows while no profile is measured, save one a bot is already tied to, which only offers the way out. */
 export function CapabilityProfilesSettings() {
   const profiles = useCapabilityProfiles(useCan("bots.manage") === true);
-  const everyBot = useStoreSelector((state) => state.bots), dispatch = useStoreDispatch();
+  const everyBot = useStoreSelector((state) => state.bots ?? NO_BOTS, sameHere), dispatch = useStoreDispatch();
   const [open, setOpen] = useState<{ profile: CapabilityProfileId; panel: "bots" | "adjust" } | null>(null);
   const [progress, setProgress] = useState<{ profile: CapabilityProfileId; done: number; count: number } | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const running = useRef(false);
-  const bots = (everyBot ?? []).filter((bot) => !bot.hidden && !isPlaceId(bot.id));
+  const bots = everyBot.filter((bot) => !bot.hidden && !isPlaceId(bot.id));
 
   if (!profiles.list) {
     const expected = Object.values(CAPABILITY_PROFILES).some((one) => one.measured) || bots.some((bot) => bot.capabilityProfile);
