@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { CACHE_TTL_MS } from "../cache-keepwarm.ts";
-import { capabilitiesOff } from "../tool-groups.ts";
+import { agentsServerEnv } from "../agents-turn.ts";
+import { capabilitiesOff, toolsOffPart } from "../tool-groups.ts";
+import { toolScopePrompt } from "../tool-scope-prompt.ts";
 import { createConversationCapabilities, forkOrigin, type SwitchedBot } from "./conversation-capabilities.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -29,6 +31,22 @@ describe("the capabilities a conversation goes by", () => {
     expect(send(host, noPages, "a")).toEqual([]);
     expect(send(host, noPages, "b")).toEqual(["pages"]);
     expect(send(host, plain, "b")).toEqual(["pages"]);
+  });
+
+  it("asks for exactly what the bot itself would when nothing is off, in a new, an open and a restarted conversation", () => {
+    const host = open(), room = { skillAuthoring: true, sharedComputers: true, team: true, voiceNotes: true, x: true, research: true, imageGeneration: true, localVm: false };
+    const request = (bot: SwitchedBot) => ({
+      env: agentsServerEnv({ threadId: "a", bot, room: false, teamComputer: false, host: room }, { generation: "g", depth: 0, skillAuthoring: true }, () => "token", "http://127.0.0.1"),
+      notice: toolsOffPart(bot).text,
+      prompt: toolScopePrompt(undefined, capabilitiesOff(bot)).say("Save it with memory_update. Publish it with publish_page."),
+    });
+    const own = request(plain);
+    expect(own.notice).toBe("");
+    for (const reset of [false, false, true]) {
+      const asked = host.forTurn(plain, "a", { reset });
+      expect(request(asked)).toEqual(own);
+      host.sent(asked, "a");
+    }
   });
 
   it("keeps nothing for a turn that was prepared and never sent", () => {

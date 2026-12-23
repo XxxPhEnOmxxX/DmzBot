@@ -60,6 +60,9 @@ Em duas etapas: o módulo primeiro, a ligação em `server/index.ts` depois da f
 - **Fim da bifurcação:** a herança vale até o bot ter um turno próprio na bifurcada (`forkOrigin`). Sem isso, uma bifurcada podada depois de 24 horas voltaria a herdar.
 - **`skill_read` num turno longo:** responde pela lista do turno em curso, mesmo passada a hora.
 - **Prévia do prompt:** mostra a lista atual do bot, a que uma conversa nova recebe.
+- **Custo no turno:** decidir e anotar a lista leva no p97 até 0,06 ms (sala bifurcada com 5.000 mensagens: 0,33 ms), com 50 e com 1.000 conversas no arquivo. Nenhuma escrita síncrona, nem no primeiro envio.
+- **Reinícios de motor:** três mudanças de `toolsOff` com a conversa aberta davam três reinícios na F4 e dão zero aqui; a conversa nova parte uma vez, como antes.
+- **Bytes:** com nada desligado, o prompt é o mesmo da F4, comparado com `bench-first-request.ts … text` sem ids e hora; guarda em `conversation-capabilities.test.ts`.
 
 ## A abrir nas próximas fatias
 
