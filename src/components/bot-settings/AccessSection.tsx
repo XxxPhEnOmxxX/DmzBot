@@ -16,7 +16,7 @@ import { placeManagedBy, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSel
 import { shownPlace } from "@/lib/place";
 import { Switch } from "../SettingsPrimitives";
 import { ProposalStatus } from "./ProposalStatus";
-import { ToolGroupsCard } from "./ToolGroupsCard";
+import { CapabilitiesCard } from "./CapabilitiesCard";
 import { ToolSelectionCard } from "./ToolSelectionCard";
 import { BotApiCard } from "./BotApiCard";
 import { ToolBudgetLine } from "./ToolBudgetLine";
@@ -713,7 +713,7 @@ export function AccessSection({
       </div>}
 
       {shows("mcp") && <McpServersCard bot={bot} patch={patch} />}
-      {!draft && shows("tools") && <ToolGroupsCard bot={bot} patch={patch} />}
+      {!draft && shows("tools") && <CapabilitiesCard key={bot.id} bot={bot} patch={patch} />}
       {!hideToolSelection && shows("tools") && <ToolSelectionCard key={bot.id} bot={bot} engineKind={derived.engine?.driverKind} />}
 
       {shows("browser") && <div className="rounded-xl bg-card p-4">

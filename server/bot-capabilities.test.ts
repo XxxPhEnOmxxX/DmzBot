@@ -59,12 +59,4 @@ describe("a bot's capabilities", () => {
     expect(answer.mcpCalls).toEqual({ notes: 3 });
     expect(answer.since).toBe("2026-12-20");
   });
-
-  it("warns only while one is off and what it serves is on", () => {
-    const tools = { agents: toolsOf("pages"), data: [tool("query")], email: [] };
-    expect(row("data", { tools, bot: { toolsOff: ["data"] } })?.weakens).toEqual(["pages"]);
-    expect(row("data", { tools, bot: { toolsOff: ["data", "pages"] } })).toBeDefined();
-    expect(row("data", { tools, bot: { toolsOff: ["data", "pages"] } })).not.toHaveProperty("weakens");
-    expect(row("data", { tools })).not.toHaveProperty("weakens");
-  });
 });

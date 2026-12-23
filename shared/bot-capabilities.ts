@@ -12,8 +12,6 @@ export interface BotCapability {
   /** Calls in the last 30 days, and calls refused because it was off. */
   calls: number;
   refused: number;
-  /** While this one is off: the ones that are on and do less without it. */
-  weakens?: CapabilityId[];
 }
 
 export interface BotCapabilities {

@@ -66,11 +66,13 @@ Em duas etapas: o módulo primeiro, a ligação em `server/index.ts` depois. Esc
 
 ## Decisões de execução da F5
 
-Primeiro o servidor; a tela, os textos e o aviso ao bot esperam as respostas do usuário.
+Primeiro o servidor e o cartão, sem o que depende das respostas do usuário (Q568 a Q574): a frase de quando a mudança vale, a linha “pedida enquanto desligada”, o cartão no modo Simples, os servidores MCP, o aviso ao bot e o `bots.tools`.
 
 - **Rota:** `GET /api/bots/:id/capabilities`, para o dono do bot e `bots.manage`, como as vizinhas. Lista o que o bot poderia ter neste servidor e o que está desligado. As nativas do Claude ficam para a F6.
 - **Peso:** o prompt é montado uma vez, com tudo ligado, e cortado uma vez por capacidade. As definições contam como o motor as recebe: inteiras; no Claude com busca de ferramentas e na ponte, só os nomes das que ficam sob demanda. Tokens são bytes ÷ 4.
 - **Custo da rota:** p50 de 24 ms e p97 de 36 ms na fixture, com HTTP; a prévia do prompt sozinha leva 12 e 22 ms, e uma rota vazia, 5 e 14 ms. Só roda ao abrir a tela.
+- **Cartão:** `CapabilitiesCard` entra no lugar de `ToolGroupsCard`, em Acesso, com a aparência dos cartões vizinhos. O aviso do que se perde sai do estado das chaves na tela, sem nova consulta; por isso a rota não manda mais `weakens`. Se o uso não carrega, ficam as chaves que a página conhece: Memória, os grupos do servidor e o que está desligado.
+- **Pesos fixos:** `TOOL_GROUP_TOKENS` saiu; a tela mostra o peso calculado, com dois algarismos significativos.
 - **Seleção avançada:** “restrita” compara cada ferramenta com o `toolScope`. Negar uma ferramenta de várias ações por um só nome a deixa em parte.
 
 ## A abrir nas próximas fatias

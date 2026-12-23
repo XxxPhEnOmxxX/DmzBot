@@ -44,13 +44,11 @@ export function botCapabilities({ bot, scope, tools, loading, promptBytes, use }
     const servers = own(id), all = servers.flatMap(({ server, list }) => list.map(({ name }) => allowsTool(scope, { kind: "mcp", server, name })));
     if (!all.length && !off.has(id)) return [];
     const allowed = all.filter(Boolean).length, on = !off.has(id);
-    const weakens = on ? [] : (CAPABILITIES[id].weakens ?? []).filter((one) => !off.has(one) && own(one).some(({ list }) => list.length));
     return [{
       id, on,
       ...(allowed < all.length ? { restricted: allowed ? "part" as const : "whole" as const } : {}),
       tokens: Math.round((promptBytes(id) + servers.reduce((sum, { server, list }) => sum + toolBytes(server, list), 0)) / 4),
       calls: use.calls[id] ?? 0, refused: use.refused[id] ?? 0,
-      ...(weakens.length ? { weakens } : {}),
     }];
   });
   const mcpCalls = Object.fromEntries(Object.entries(use.calls).flatMap(([id, calls]) => id.startsWith("mcp:") && calls ? [[id.slice(4), calls]] : []));

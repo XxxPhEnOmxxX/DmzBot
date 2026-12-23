@@ -10,12 +10,6 @@ export const TOOL_GROUPS: readonly ToolGroup[] = CAPABILITY_IDS.filter((id): id 
 export const SETTINGS_TOOL_GROUPS = ["data", "pages", "images", "email"] as const satisfies readonly ToolGroup[];
 export type SettingsToolGroup = (typeof SETTINGS_TOOL_GROUPS)[number];
 
-/** About how many tokens each group's tool definitions add to every request where the workspace has the group;
- * images without generate_video, which only a saved video key mounts. */
-export const TOOL_GROUP_TOKENS: Readonly<Record<SettingsToolGroup, number>> = {
-  data: 1600, pages: 1500, images: 480, email: 2200,
-};
-
 /** The agents server's environment variable that carries `toolsOff`: ids joined with commas. */
 export const TOOLS_OFF_ENV = "DMZ_TOOLS_OFF";
 
