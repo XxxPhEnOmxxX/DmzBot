@@ -1,7 +1,7 @@
 // What each person sees of the entry channels, and which they may change. Security: a channel with a bot the person does
 // not see is hidden whole, since its flow and its log tell of that bot's work.
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
-import type { ChannelPause, ChannelView } from "../../shared/event-channel-view.ts";
+import type { ChannelDepartment, ChannelPause, ChannelView } from "../../shared/event-channel-view.ts";
 import type { ChannelIngress } from "../event-channels/ingress.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { callSecretOf } from "../event-channels/poll-call.ts";
@@ -20,11 +20,13 @@ export interface ChannelViewDeps {
   /** Null for a bot that is gone. */
   bot(id: string): unknown;
   team(key: string): { name: string } | null;
+  /** The key of each department, by its name. */
+  departments(): ReadonlyMap<string, string>;
 }
 
 export type ChannelViews = ReturnType<typeof createChannelViews>;
 
-export function createChannelViews({ channels, refused, visible, bot, team }: ChannelViewDeps) {
+export function createChannelViews({ channels, refused, visible, bot, team, departments }: ChannelViewDeps) {
   const manages = (auth: RequestAuth) => may(auth, "bots.manage");
   const fillings = (channel: Channel) => Object.values(channel.slots);
   /** Those still there: a deleted bot must not lock the channel to whoever would take it out. */
@@ -60,6 +62,9 @@ export function createChannelViews({ channels, refused, visible, bot, team }: Ch
     });
   }
 
+  /** The departments the person may put in a channel. */
+  const offered = (auth: RequestAuth): ChannelDepartment[] => (manages(auth) ? [...departments()].map(([name, key]) => ({ key, name })) : []);
+
   function view(auth: RequestAuth, channel: Channel): ChannelView {
     const { id, flow, slots, state, log } = channel, source = flow.nodes.find(({ type }) => type === "source"), minutes = source && optionAt(source, "poll.everyMinutes"), secret = callSecretOf(flow);
     const reads = readsLog(auth, channel), [last] = reads ? channels.trailPage(id, null, 1).lines : [], missed = reads ? channels.missed(id) : [];
@@ -75,5 +80,5 @@ export function createChannelViews({ channels, refused, visible, bot, team }: Ch
     };
   }
 
-  return { sees, readsLog, mayChange, mayPut, view };
+  return { sees, readsLog, mayChange, mayPut, departments: offered, view };
 }

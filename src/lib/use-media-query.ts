@@ -28,6 +28,10 @@ export const SIDEBAR_AND_BOT_PANEL_FIT = "(min-width: 970px)";
 /** Tailwind's md breakpoint. */
 export const SIDEBAR_INLINE = "(min-width: 768px)";
 
+/** The open sidebar (280), one step of an entry channel's board (16 + 248) and the panel over it (380); narrower, the
+ * flow is a list. */
+export const STEP_AND_PANEL_FIT = "(min-width: 924px)";
+
 /** Tailwind's lg breakpoint: an entry channel's side panel stands beside its board, not over it. */
 export const PANEL_BESIDE_BOARD = "(min-width: 1024px)";
 

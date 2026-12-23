@@ -21,7 +21,7 @@ function world(slots: Record<string, SlotFilling>, levels: Record<string, "view"
   const channel = channels.create({ flow, slots, log: true, by: "p_someone" });
   const views = createChannelViews({
     channels, refused: () => null, visible: () => ({ bot: (id) => id in levels, level: (id) => levels[id] ?? "none" }),
-    bot: (id) => (["a", "b", "theirs"].includes(id) ? {} : null), team: (key) => (key === "sales" ? { name: "Sales" } : null),
+    bot: (id) => (["a", "b", "theirs"].includes(id) ? {} : null), team: (key) => (key === "sales" ? { name: "Sales" } : null), departments: () => new Map([["Sales", "sales"]]),
   });
   const of = (...permissions: Permission[]) => { const auth = testSession({ email: "me@acme.test", permissions }); return [views.sees(auth, channel), views.mayChange(auth, channel)]; };
   return { channel, channels, views, of };
@@ -45,6 +45,12 @@ describe("a channel's readers and editors", () => {
       const { of } = world(slots, { a: "edit" });
       expect([of("webhooks.create")[0], of("webhooks.create", "bots.manage")]).toEqual([false, [true, true]]);
     }
+  });
+
+  it("are offered the departments, by key and name, only when they may put one in it", () => {
+    const { views } = world({}, {});
+    expect(views.departments(testSession({ permissions: ["webhooks.create", "bots.manage"] }))).toEqual([{ key: "sales", name: "Sales" }]);
+    expect(views.departments(testSession({ permissions: ["webhooks.create"] }))).toEqual([]);
   });
 
   it("put in it only bots they edit, whatever is sent as an edit", () => {

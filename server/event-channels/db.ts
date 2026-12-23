@@ -20,7 +20,7 @@ CREATE TABLE revisions (
 ) STRICT;
 CREATE TABLE subjects (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, status TEXT NOT NULL, sealed BLOB NOT NULL,
-  idle_ms INTEGER, apart INTEGER NOT NULL, last_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
+  idle_ms INTEGER, apart INTEGER NOT NULL, last_at INTEGER NOT NULL, bot TEXT, slot TEXT, PRIMARY KEY (channel, ref)
 ) STRICT;
 CREATE INDEX subjects_last ON subjects(status, last_at);
 CREATE TABLE conversations (
@@ -35,7 +35,10 @@ CREATE TABLE missed (
 CREATE TABLE batches (
   id TEXT PRIMARY KEY, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT, node TEXT NOT NULL, slot TEXT NOT NULL,
   status TEXT NOT NULL, due_at INTEGER NOT NULL, first_at INTEGER NOT NULL, omitted INTEGER NOT NULL DEFAULT 0, run TEXT,
-  round INTEGER NOT NULL DEFAULT 0, missed INTEGER, missed_since INTEGER
+  round INTEGER NOT NULL DEFAULT 0, missed INTEGER, missed_since INTEGER, bot TEXT, unassigned_at INTEGER, told INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE members (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, slot TEXT NOT NULL, bot TEXT NOT NULL, last_at INTEGER, PRIMARY KEY (channel, slot, bot)
 ) STRICT;
 CREATE INDEX batches_due ON batches(status, due_at);
 CREATE INDEX batches_subject ON batches(channel, subject);

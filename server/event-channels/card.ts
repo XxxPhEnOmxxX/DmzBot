@@ -7,7 +7,7 @@ import { graphOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { DEFAULT_PER_SUBJECT } from "./registry/nodes/subject.ts";
 import { loosenedLimits } from "./subject-limit.ts";
-import { DEFAULT_PER_MINUTE } from "./registry/nodes/wake.ts";
+import { DEFAULT_MAX_WAITING, DEFAULT_PER_MINUTE, DEFAULT_TELL_AFTER_MINUTES } from "./registry/nodes/wake.ts";
 import { findEntry } from "./registry/schema.ts";
 import type { ChannelRequest } from "./request-rows.ts";
 
@@ -34,7 +34,7 @@ const PREFIX = "eventChannel.card";
 /** Every phrase there is, for the catalogs to be checked against. */
 export const CARD_KEYS: readonly string[] = [
   ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
-  ...["wakes", "wakesBy", "tells", "limits", "limitsSubject", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
+  ...["wakes", "wakesBy", "tells", "limits", "limitsSubject", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
   ...channelLists.calls.filter(({ card }) => card).map(({ name }) => `${PREFIX}.calls.${name}`),
   ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.destination.slot`, `${PREFIX}.case.changed`, `${PREFIX}.case.perDay`, `${PREFIX}.case.log`,
 ];
@@ -82,6 +82,8 @@ export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "line
       says.push(value === undefined ? text("wakes", { who }) : text("wakesBy", { who, field: node.by as string, value }), names.openToAll(filling) ? text("readersAll", { who }) : text("readers", { who }));
     }
     says.push(text("tells", { fields: (node.fields as string[]).join(", ") }), text("limits", { perMinute: (node.perMinute as number | undefined) ?? DEFAULT_PER_MINUTE, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY }));
+    const shared = (node.to as { slot: string }[]).some(({ slot }) => { const filling = channel.slots[slot]; return filling && ("team" in filling || filling.bots.length > 1); });
+    if (shared) says.push(text("group", { maxWaiting: (node.maxWaiting as number | undefined) ?? DEFAULT_MAX_WAITING, minutes: (node.tellAfterMinutes as number | undefined) ?? DEFAULT_TELL_AFTER_MINUTES }));
   }
   return { title: text(`title.${asks.turnOn}`, { name }), says: [...says, ...limits], asks: approvalTexts(lines, channel, channel, names) };
 }

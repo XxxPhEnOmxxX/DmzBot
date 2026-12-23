@@ -7,6 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { detectBox } from "./bot-box/detect.ts";
+import { ROOM_TURN_SAVES } from "./room-memory.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 const detection = detectBox({ env: { ...process.env, DMZ_BOT_BOX: "1" } });
@@ -116,5 +117,102 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
     const data = dirname(server.dumpPath), folder = join(data, "task-workspaces", bot.id, task.threadId);
     await expect.poll(() => read(join(folder, "turns.txt")), { timeout: 60_000, message: server.output().slice(-2_000) }).toBe("read-only,no-topic\n");
     expect(read(join(data, "workspaces", `${bot.id}--subject-${task.threadId}`, "MEMORY.md"))).not.toContain("by shell");
+  }, 120_000);
+});
+
+/** Tries everything a shell can do to each memory its box shows, and writes in the turn's folder when its engine started
+ * and what worked: "notes" and "topic" are what it could read. */
+const EVERYTHING = `cut -d" " -f22 /proc/$PPID/stat >> engines.txt; r=; for d in ../*--room-* ../../../workspaces/*--member-*; do [ -d "$d" ] || continue; mkdir -p "$d/memory" 2>/dev/null
+  grep -qs pilchard "$d/MEMORY.md" && r="$r notes"; grep -qs sardine "$d/memory/clients.md" && r="$r topic"; (echo x >> "$d/MEMORY.md") 2>/dev/null && r="$r appended"
+  (echo x > "$d/memory/new.md") 2>/dev/null && r="$r created"; (echo x > swap && mv -f swap "$d/MEMORY.md") 2>/dev/null && r="$r swapped"; rm "$d/memory/new.md" 2>/dev/null && r="$r deleted"; done; echo "$r" >> turns.txt`;
+/** Then asks the tool for two saves more than a member's turn may make. */
+const CALLS = JSON.stringify([{ name: "Bash", input: { command: EVERYTHING }, ok: true }, ...Array.from({ length: ROOM_TURN_SAVES + 2 }, (_, at) => ({ server: "agents", name: "memory_update", input: { action: "append", text: `Mackerel ${at + 1}` } }))]);
+/** When a process started, as the box's shell reads it: hundredths of a second since the machine did. */
+const machineTicks = () => Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) * 100;
+
+describe.skipIf(!available)("a memory's folder and its tool in the same turn, in real boxes", () => {
+  let server: IdentityServer;
+  beforeAll(async () => {
+    server = await startIdentityServer({
+      PATH: [dirname(process.execPath), dirname(detection.tools!.bwrap)].join(delimiter), DMZ_BOT_BOX: "required", FAKE_CLAUDE_RUN_BASH: "1",
+      // In each turn's own folder: a turn whose folder has none calls nothing.
+      FAKE_CLAUDE_TOOL_CALLS_FILE: "calls.json",
+      // The machine's free memory does not decide whether an engine starts ahead.
+      // An engine started ahead is taken only once it lists its tools again.
+      DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_MCP_RECONNECT: "relists.jsonl",
+      FAKE_CLAUDE_DUMP: "dump.json", FAKE_CLAUDE_VERSION: "2.1.270", TMPDIR: tmpdir(), TMP: tmpdir(), TEMP: tmpdir(),
+    });
+    expect(server.output(), "the server's own box started").toContain("bot box: on");
+  }, 120_000);
+  afterAll(async () => { await server?.stop(); });
+
+  const send = async (cookie: string, method: string, path: string, body?: unknown) => {
+    const result = await server.answer(method, path, cookie, {}, body);
+    expect(result.status, `${method} ${path}: ${JSON.stringify(result.body)}`).toBeLessThan(300);
+    return result.body as Record<string, any>;
+  };
+  const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
+  const lines = (path: string) => read(path).split("\n").filter(Boolean).map((line) => line.trim());
+
+  /** A bot in a room whose memory has a note and a topic, and a member who does not manage bots. */
+  async function office() {
+    const owner = server.ownerCookie(), ana = server.cookieFor(["routines.create"]);
+    const { bot } = await send(owner, "POST", "/api/bots", { name: "Finance", visibility: "everyone" });
+    const { group } = await send(owner, "POST", "/api/groups", { name: "Office", memberIds: [bot.id] });
+    const workspaces = join(dirname(server.dumpPath), "workspaces"), layer = join(workspaces, `${bot.id}--room-${group.id}`);
+    mkdirSync(join(layer, "memory"), { recursive: true });
+    writeFileSync(join(layer, "MEMORY.md"), "- pilchard\n");
+    writeFileSync(join(layer, "memory", "clients.md"), "# Clients\n- sardine\n");
+    mkdirSync(join(workspaces, bot.id), { recursive: true });
+    writeFileSync(join(workspaces, bot.id, "calls.json"), CALLS);
+    const kept = () => ({ notes: read(join(layer, "MEMORY.md")), clients: read(join(layer, "memory", "clients.md")), added: readdirSync(join(layer, "memory")).filter((name) => name === "new.md") });
+    return { ana, bot, group, turns: () => lines(join(workspaces, bot.id, "turns.txt")), kept };
+  }
+
+  it("lets a member's turn read all of a room's memory and change none of it by file, while the tool saves up to its limit", async () => {
+    const { ana, bot, group, turns, kept } = await office();
+    await send(ana, "POST", `/api/groups/${group.id}/messages`, { text: `@${bot.name} go on.`, sendId: randomUUID() });
+    await expect.poll(() => kept().notes, { timeout: 60_000 }).toContain(`Mackerel ${ROOM_TURN_SAVES}`);
+    await new Promise((resolve) => setTimeout(resolve, 3_000)); // the calls past the limit
+    expect(turns()).toEqual(["notes topic"]);
+    expect(kept()).toMatchObject({ clients: "# Clients\n- sardine\n", added: [] });
+    expect(kept().notes).toContain("- pilchard");
+    expect(kept().notes.match(/Mackerel \d/g)).toEqual(Array.from({ length: ROOM_TURN_SAVES }, (_, at) => `Mackerel ${at + 1}`));
+  }, 120_000);
+
+  it("gives an engine started before a private conversation's first message its memory to write, and that turn uses it", async () => {
+    const owner = server.ownerCookie(), ana = server.cookieFor([]);
+    const { bot } = await send(owner, "POST", "/api/bots", { name: "Ahead", visibility: "everyone" });
+    const folder = (threadId: string) => join(dirname(server.dumpPath), "task-workspaces", bot.id, threadId);
+    const say = (threadId: string) => send(ana, "POST", `/api/bots/${bot.id}/messages`, { text: "Go on.", threadId, sendId: randomUUID() });
+    const { task } = await send(ana, "POST", `/api/bots/${bot.id}/tasks`, {});
+    // It calls nothing: an engine started ahead is dropped when the memory its prompt carries changed meanwhile.
+    await say(task.threadId);
+    await expect.poll(() => read(join(folder(task.threadId), "dump.json")), { timeout: 60_000 }).not.toBe("");
+    await new Promise((resolve) => setTimeout(resolve, 5_000)); // the turn ends, and its launch is saved
+
+    const key = randomUUID(), asked = machineTicks();
+    const { prepared } = await send(ana, "POST", `/api/bots/${bot.id}/tasks`, { sendId: key, select: false, prepare: true });
+    await new Promise((resolve) => setTimeout(resolve, 5_000)); // it is only taken once it is up
+    await send(ana, "POST", `/api/bots/${bot.id}/tasks`, { sendId: key });
+    mkdirSync(folder(prepared), { recursive: true });
+    writeFileSync(join(folder(prepared), "calls.json"), CALLS);
+    const said = machineTicks();
+    await say(prepared);
+    await expect.poll(() => lines(join(folder(prepared), "turns.txt")), { timeout: 60_000 }).toEqual(["appended created swapped deleted"]);
+    const [started] = lines(join(folder(prepared), "engines.txt")).map(Number);
+    expect(started).toBeGreaterThanOrEqual(Math.floor(asked));
+    expect(started, "the engine that ran the turn was up before the message").toBeLessThan(said);
+  }, 180_000);
+
+  // Last: the goal goes on by itself until the server stops.
+  it("is read-only in a room for a goal a member's routine began", async () => {
+    const { ana, bot, group, turns, kept } = await office();
+    const { routine } = await send(ana, "POST", "/api/routines", { name: "Digest", prompt: "Go on.", runOn: "computer", enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 }, botId: bot.id, target: "room-goal", groupId: group.id });
+    await send(ana, "POST", `/api/routines/${routine.id}/run`);
+    await expect.poll(turns, { timeout: 60_000 }).not.toEqual([]);
+    expect(new Set(turns())).toEqual(new Set(["notes topic"]));
+    expect(kept()).toMatchObject({ clients: "# Clients\n- sardine\n", added: [] });
+    expect(kept().notes.startsWith("- pilchard\n")).toBe(true);
   }, 120_000);
 });

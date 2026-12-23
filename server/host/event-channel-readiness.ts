@@ -1,6 +1,7 @@
 // What an entry channel lacks to be turned on, as codes: the screen and the bot's tool put them in words.
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import { atLeast } from "../../shared/bot-access.ts";
+import type { SlotFilling } from "../../shared/event-channel-edits.ts";
 import type { ChannelLack } from "../../shared/event-channel-view.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { callSecretOf } from "../event-channels/poll-call.ts";
@@ -23,42 +24,79 @@ export interface ReadinessDeps {
   level(person: string, botId: string): BotAccessLevel;
   bot(id: string): ChannelBot | null;
   need(botId: string, need: string): NeedState;
+  /** Who is in a slot, as it is now. */
+  members(filling: SlotFilling): readonly string[];
 }
 
-export function createChannelReadiness({ channels, people, level, bot, need }: ReadinessDeps) {
-  /** `channel`: as it is, or as a change would leave it. `author`: who would answer for it from now on. Empty: it may be turned on. Only watching wakes nobody, so of its
-   * bots only the one it asks its system as matters. */
-  return (channel: Pick<Channel, "id" | "flow" | "slots">, author: string, to: "on" | "watching" = "on"): ChannelLack[] => {
-    const held = people.permissionsOf(author);
-    const lacks: ChannelLack[] = [];
-    const source = channel.flow.nodes.find((node) => node.type === "source")!, slots = new Map<string, Set<string>>();
-    if (findEntry(channelLists, "sources", source.mode as string)?.asks) {
-      const secret = callSecretOf(channel.flow);
-      if (NOT_MADE.has((optionAt(source, "poll.call") as { kind: string }).kind)) lacks.push({ code: "call-not-available" });
-      if (secret && channels.callSecret(channel.id, secret.name, secret.origin) === null) lacks.push({ code: "no-call-secret" });
-      slots.set(optionAt(source, "poll.as") as string, new Set());
-    } else if (channels.secret(channel.id, "secret") === null) lacks.push({ code: "no-secret" });
-    if (!held) lacks.push({ code: "author-inactive" });
-    else if (!held.has("webhooks.create")) lacks.push({ code: "author-lacks-permission" });
+type Asked = Pick<Channel, "id" | "flow" | "slots">;
 
-    for (const node of to === "on" ? channel.flow.nodes : []) {
-      if (node.type !== "wake") continue;
-      for (const { slot } of node.to as { slot: string }[]) slots.set(slot, new Set([...slots.get(slot) ?? [], ...(node.needs as string[] | undefined) ?? []]));
-    }
-    for (const [slot, needs] of slots) {
-      const filling = channel.slots[slot], bots = filling && "bots" in filling ? filling.bots : [];
-      if (!filling || ("bots" in filling && !bots.length)) { lacks.push({ code: "slot-empty", slot }); continue; }
-      if (bots.length !== 1) { lacks.push({ code: "slot-group", slot }); continue; }
-      const id = bots[0]!, found = bot(id), at = { slot, bot: id };
-      if (!found?.ready) { lacks.push({ code: "bot-off", ...at }); continue; }
-      if (found.owner !== null) lacks.push({ code: "bot-personal", ...at });
-      if (!atLeast(level(author, id), "chat")) lacks.push({ code: "author-lacks-access", ...at });
-      for (const one of needs) {
-        const state = need(id, one);
-        if (state === "missing" || state === "asks") lacks.push({ code: `need-${state}`, ...at, need: one });
-        else if (state === "by-trust" && !held?.has("bots.trust")) lacks.push({ code: "author-lacks-trust", ...at, need: one });
-      }
+/** The slots the flow wakes, each with the tools a bot there must have. */
+function slotNeeds({ flow }: Pick<Channel, "flow">): Map<string, Set<string>> {
+  const slots = new Map<string, Set<string>>();
+  for (const node of flow.nodes) {
+    if (node.type !== "wake") continue;
+    for (const { slot } of node.to as { slot: string }[]) slots.set(slot, new Set([...slots.get(slot) ?? [], ...(node.needs as string[] | undefined) ?? []]));
+  }
+  return slots;
+}
+
+export function createChannelReadiness({ channels, people, level, bot, need, members }: ReadinessDeps) {
+  /** What keeps this bot from the subjects of a slot. */
+  function botLacks(id: string, slot: string, needs: Iterable<string>, author: string, trusts: boolean): ChannelLack[] {
+    const found = bot(id), at = { slot, bot: id };
+    if (!found?.ready) return [{ code: "bot-off", ...at }];
+    const lacks: ChannelLack[] = [];
+    if (found.owner !== null) lacks.push({ code: "bot-personal", ...at });
+    if (!atLeast(level(author, id), "chat")) lacks.push({ code: "author-lacks-access", ...at });
+    for (const one of needs) {
+      const state = need(id, one);
+      if (state === "missing" || state === "asks") lacks.push({ code: `need-${state}`, ...at, need: one });
+      else if (state === "by-trust" && !trusts) lacks.push({ code: "author-lacks-trust", ...at, need: one });
     }
     return lacks;
+  }
+  const trusts = (author: string) => people.permissionsOf(author)?.has("bots.trust") === true;
+  /** For each slot, what each of its bots lacks. */
+  const bySlot = (channel: Asked, author: string, needed: ReadonlyMap<string, Iterable<string>> = slotNeeds(channel)) => {
+    const trust = trusts(author);
+    return [...needed].map(([slot, needs]) => {
+      const filling = channel.slots[slot];
+      return { slot, bots: (!filling ? [] : "bots" in filling ? filling.bots : members(filling)).map((id) => botLacks(id, slot, needs, author, trust)) };
+    });
+  };
+
+  return {
+    /** `channel`: as it is, or as a change would leave it. `author`: who would answer for it from now on. Empty: it may be
+     * turned on, which takes one bot of each group. Only watching wakes nobody, so of its bots only the one it asks its
+     * system as matters, and that one is always a bot alone. */
+    lacks(channel: Asked, author: string, to: "on" | "watching" = "on"): ChannelLack[] {
+      const held = people.permissionsOf(author);
+      const lacks: ChannelLack[] = [];
+      const source = channel.flow.nodes.find((node) => node.type === "source")!, needs = new Map<string, Iterable<string>>();
+      let asker: string | null = null;
+      if (findEntry(channelLists, "sources", source.mode as string)?.asks) {
+        const secret = callSecretOf(channel.flow);
+        if (NOT_MADE.has((optionAt(source, "poll.call") as { kind: string }).kind)) lacks.push({ code: "call-not-available" });
+        if (secret && channels.callSecret(channel.id, secret.name, secret.origin) === null) lacks.push({ code: "no-call-secret" });
+        needs.set(asker = optionAt(source, "poll.as") as string, []);
+      } else if (channels.secret(channel.id, "secret") === null) lacks.push({ code: "no-secret" });
+      if (!held) lacks.push({ code: "author-inactive" });
+      else if (!held.has("webhooks.create")) lacks.push({ code: "author-lacks-permission" });
+
+      if (to === "on") for (const [slot, asked] of slotNeeds(channel)) needs.set(slot, asked);
+      for (const { slot, bots } of bySlot(channel, author, needs)) {
+        const filling = channel.slots[slot];
+        if (slot === asker && filling && ("team" in filling || filling.bots.length > 1)) lacks.push({ code: "slot-group", slot });
+        else if (!bots.length) lacks.push({ code: "slot-empty", slot });
+        else if (bots.every((one) => one.length)) lacks.push(...bots.flat());
+      }
+      return lacks;
+    },
+    /** The bots of a group that get no subject while another does, and why. */
+    leftOut: (channel: Asked, author: string): ChannelLack[] =>
+      bySlot(channel, author).flatMap(({ bots }) => (bots.some((one) => !one.length) ? bots.flat() : [])),
+    /** Whether this bot may have the subjects of a slot, in the name of the channel's author. */
+    takes: (id: string, channel: Asked & Pick<Channel, "author">, slot: string): boolean =>
+      !botLacks(id, slot, slotNeeds(channel).get(slot) ?? [], channel.author, trusts(channel.author)).length,
   };
 }

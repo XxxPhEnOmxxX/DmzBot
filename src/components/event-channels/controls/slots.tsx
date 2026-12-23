@@ -15,10 +15,10 @@ const taken = ({ content: { flow, slots } }: StepForm): string[] => [...Object.k
 function Filling({ form, slot, label, onFill }: { form: StepForm; slot: string; label: string; onFill: (to: SlotFilling | null) => void }) {
   const now = form.content.slots[slot], bots = now && "bots" in now ? now.bots : [], several = bots.length > 1;
   const nameOf = (id: string) => form.bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
-  const teams = [...new Set(form.bots.flatMap(({ team }) => (team ? [team] : [])))].sort((a, b) => a.localeCompare(b));
+  const teams = form.teams.toSorted((a, b) => a.name.localeCompare(b.name));
   const value = now && "team" in now ? NEW.team + now.team : bots[0] ? NEW.one + bots[0] : "";
   const pick = (next: string | undefined) => onFill(!next ? null : next.startsWith(NEW.team) ? { team: next.slice(NEW.team.length) } : { bots: [next.slice(NEW.one.length)] });
-  const options = [...form.bots.map(({ id, name }) => ({ value: NEW.one + id, label: name })), ...teams.map((team) => ({ value: NEW.team + team, label: t("eventChannels.edit.department", { name: team }) }))];
+  const options = [...form.bots.map(({ id, name }) => ({ value: NEW.one + id, label: name })), ...teams.map(({ key, name }) => ({ value: NEW.team + key, label: t("eventChannels.edit.department", { name }) }))];
   if (value && !options.some((one) => one.value === value)) options.push({ value, label: now && "team" in now ? t("eventChannels.edit.department", { name: now.team }) : nameOf(bots[0]!) });
   const rest = form.bots.filter(({ id }) => !bots.includes(id));
   return (

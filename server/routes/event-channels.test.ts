@@ -32,7 +32,7 @@ const LEVELS: Record<string, Record<string, "view" | "chat" | "edit">> = {
   [keyOf(boss)]: { a: "edit", b: "edit", c: "edit" }, [keyOf(maker)]: { a: "edit", b: "edit" }, [keyOf(reader)]: { a: "chat", b: "chat" }, [keyOf(stranger)]: {},
 };
 
-async function world({ slots = { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } } as Record<string, { bots: string[] }>, author = maker } = {}) {
+async function world({ slots = { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } } as Record<string, { bots: string[] }>, author = maker, off = [] as string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-routes-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const bots: Record<string, { name: string }> = { a: { name: "Ana" }, b: { name: "Bia" }, c: { name: "Caio" } };
@@ -41,7 +41,7 @@ async function world({ slots = { "north-team": { bots: ["a"] }, "south-team": { 
     ...lent.deps, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
     visible: (auth) => { const levels = LEVELS[keyOf(auth)]!; return { bot: (id) => id in levels, level: (id) => levels[id] ?? "none" }; },
     people: { permissionsOf: () => new Set<Permission>(["webhooks.create"]) }, level: (who, id) => LEVELS[who]?.[id] ?? "none",
-    bot: (id) => (bots[id] ? { ...bots[id], ready: true, owner: null, open: false } : null), team: () => null,
+    bot: (id) => (bots[id] ? { ...bots[id], ready: !off.includes(id), owner: null, open: false } : null), team: () => null,
   });
   cleanup.push(() => host.close());
   const { channels } = host, { id } = channels.create({ flow, slots, log: true, by: keyOf(author) });
@@ -223,7 +223,7 @@ describe("checking and testing a draft", () => {
       expect((await as(maker)("POST", "/test", { edits: [{ add: asks.nodes[at] }], requests: [{ body: event() }] })).status).toBe(200);
     }
     expect(rows()).toEqual(before);
-    expect([fetched.mock.calls.length, channels.due(), channels.nextDue(), channels.trail(id)]).toEqual([0, { ready: [], held: [] }, null, []]);
+    expect([fetched.mock.calls.length, channels.due(), channels.nextDue(), channels.trail(id)]).toMatchObject([0, { ready: [], held: [] }, null, []]);
   });
 });
 
@@ -318,6 +318,13 @@ describe("running a channel", () => {
     expect(await to("watching", { confirmed: true })).toMatchObject({ status: 200, body: { channel: { state: "watching" } } });
     expect(await to("paused")).toMatchObject({ status: 200, body: { channel: { state: "paused", pausedReason: null, wasOn: false } } });
     expect(await to("watching")).toMatchObject({ status: 200, body: { channel: { state: "watching" } } });
+  });
+
+  it("says, with what it asks to confirm, which bots of a group are left out", async () => {
+    const { as, channels, id } = await world({ slots: { "north-team": { bots: ["a", "c"] }, "south-team": { bots: ["b"] } }, off: ["c"] });
+    channels.newSecret(id, "secret");
+    const asked = await as(boss)("POST", `/${id}/state`, { revision: 1, to: "on" });
+    expect(asked).toMatchObject({ status: 409, body: { confirm: {}, leftOut: [{ code: "bot-off", slot: "north-team", bot: "c" }] } });
   });
 
   it("turns on, where bots are woken, in the name of who said yes; and goes back to on without another", async () => {

@@ -1,3 +1,4 @@
+import type { ChannelDepartment } from "../../../../shared/event-channel-view";
 import { useState } from "react";
 
 import type { CatalogField, ChannelCatalog, FlowNode, FlowProblem } from "../../../../shared/event-channel";
@@ -8,8 +9,9 @@ export interface StepForm {
   catalog: ChannelCatalog;
   content: ChannelContent;
   node: FlowNode;
-  /** Those this person may put here, with the department each is in. */
-  bots: readonly { id: string; name: string; team?: string }[];
+  /** Those this person may put here. */
+  bots: readonly { id: string; name: string }[];
+  teams: readonly ChannelDepartment[];
   problems: readonly FlowProblem[];
   onEdit: (...edits: ChannelEdit[]) => void;
 }
