@@ -46,7 +46,9 @@ const DENY = ["mcp:agents:show_widget", "mcp:agents:update_widget", "mcp:agents:
 const ONLY = process.env.ONLY?.split(",");
 const ALL: Array<[string, boolean, object]> = textOnly
   ? [["all on", false, {}], ["chief, all on", true, {}], ["empty toolScope", false, { toolScope: {} }], ["toolScope denies 5", false, { toolScope: { deny: DENY } }], ["no memory", false, { memoryEnabled: false }]]
-  : [["default", false, {}], ["support", false, { toolsOff: SUPPORT }], ["analyst", false, { toolsOff: ANALYST }], ["chief, default", true, {}], ["chief", true, { toolsOff: CHIEF }], ["no memory", false, { memoryEnabled: false }]];
+  : [["default", false, {}], ["support", false, { toolsOff: SUPPORT }], ["analyst", false, { toolsOff: ANALYST }], ["chief, default", true, {}], ["chief", true, { toolsOff: CHIEF }], ["no memory", false, { memoryEnabled: false }],
+    ...["files", "web", "subagents"].map((id): [string, boolean, object] => [`no ${id}`, false, { toolsOff: [id] }]),
+    ["support, no natives", false, { toolsOff: [...SUPPORT, "files", "web", "subagents"] }]];
 const claudeBody = async (d: any): Promise<any> => {
   const home = join(f.info.dataDir, `cli-${Math.random().toString(36).slice(2)}`); mkdirSync(home, { recursive: true });
   const file = join(home, "sys.txt"); writeFileSync(file, d.systemPromptFile);

@@ -78,6 +78,7 @@ Cada uma: teste vermelho primeiro, implementação mínima, testes focados verde
 - **Muda:** `server/contracts.ts` (`builtInsOff` no turno); `server/drivers/claude.ts:672-685` (junta a `denied`); `server/drivers/claude-keepwarm.ts` (o mesmo contrato do processo); o texto de comandos longos, a memória por arquivo, o índice das skills por caminho e os anexos em `server/index.ts`, quando `files` está desligada.
 - **Antes de fixar os nomes** das nativas, conferir a lista da CLI instalada pelo método de captura do levantamento, sem modelo real.
 - **Teste vermelho:** no driver, `files` desligada nega as nativas certas, mantém `ToolSearch`, não monta o `mcp-gate` e não exige seleção; em outro motor o campo é ignorado. No servidor, bot com `files` desligada continua com pré-arranque, e o anexo de texto vai dentro da mensagem.
+- **Conferido na execução (23/12):** a família de `files` tem onze nomes, e não quatro ([spec](../specs/2026-12-22-catalogo-de-capacidades.md), nota 2). `claude-keepwarm.ts` não mudou: já repete as opções do lançamento, e o teste cobre a lista. O motor falso prova que nenhum texto do pedido manda usar uma ferramenta negada (`server/native-capabilities.e2e.test.ts`).
 
 ### F7 — Perfis no servidor
 

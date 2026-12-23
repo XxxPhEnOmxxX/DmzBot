@@ -56,7 +56,7 @@ it("leaves an open conversation on its engine when capabilities are turned off, 
   await turn(bot.id, bot.activeTaskId);
   const second = await turn(bot.id, bot.activeTaskId);
   expect(second.tools).toEqual(expect.arrayContaining(PAGES));
-  for (const toolsOff of [["pages"], ["pages", "data", "automations"], ["images"]]) {
+  for (const toolsOff of [["pages"], ["pages", "data", "automations"], ["files", "web", "subagents"], ["images"]]) {
     await api(`/api/bots/${bot.id}`, { toolsOff }, "PATCH");
     expect(engine(await turn(bot.id, bot.activeTaskId)), toolsOff.join()).toEqual(engine(second));
   }
