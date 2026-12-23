@@ -336,7 +336,7 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 ### Conversa
 
 - Uma conversa por canal, bot e assunto, reaproveitada a cada aviso (Q504). `conversation: "per-event"` abre uma nova por aviso, que encerra quando o turno termina.
-- Encerra por `state: closed` ou depois de `idleHours` sem evento. O próximo aviso abre outra. Também encerra quando o canal ou o histórico é apagado, ou quando a chave de cifra é trocada. Se uma pessoa apaga ou fecha a conversa, o próximo aviso abre outra.
+- Encerra por `state: closed` ou depois de `idleHours` sem evento. O próximo aviso abre outra. Também encerra quando o canal ou o histórico é apagado, ou quando a chave de cifra é trocada. Se uma pessoa apaga ou fecha a conversa, o próximo aviso abre outra. Encerrar não arquiva: ela passa para a lista das encerradas do bot.
 - Se o destino muda, a conversa anterior encerra e o novo bot abre a dele, sem herdar a outra.
 - Lê a conversa quem usa o bot que a recebeu (Q525), como descrito em [Quem lê](#quem-lê).
 - Nessas conversas o bot lê a memória comum dele e não grava memória de longo prazo (Q526). A camada de memória seria uma só para todos os assuntos, e o dado de um apareceria em outro.
