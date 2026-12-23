@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 
 import { BROWSER_UPLOAD_MAX_BYTES as UPLOAD_MAX_BYTES } from "../../shared/upload-limits.ts";
-import type { Audience } from "../audience.ts";
+import { audienceSubject, type Audience } from "../audience.ts";
 import { storeUploads } from "../browser-upload.ts";
 import type { BrowserLive } from "../browser-live.ts";
 import { chromeTarget, type LiveRouter } from "../browser/engines.ts";
@@ -133,6 +133,8 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
     const threadId = url.searchParams.get("threadId");
     const audience = deps.audience(auth, threadId);
     if (!audience) return json(res, 404, { error: "no such conversation" });
+    // It would show the tabs of every subject of the bot, some of which this person may not read.
+    if (audienceSubject(audience) !== null) return json(res, 409, { error: "This conversation's browser has no live view." });
     const browser = await deps.browser(botId, audience);
     if ("error" in browser) return json(res, browser.status, { error: browser.error });
     // Discovery may have awaited while the portal closed this owner's streams: never open a late replacement on the earlier authorization.

@@ -46,7 +46,7 @@ export interface BrowserStatus {
 
 export interface ToolContext {
   readonly control: ProfileControl;
-  readonly tabs: TabRegistry;
+  readonly tabs: Pick<TabRegistry, "get" | "list">;
   readonly browser: CdpBrowser;
   readonly deadline: number;
   active(): Tab | null;

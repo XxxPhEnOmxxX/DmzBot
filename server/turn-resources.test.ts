@@ -182,4 +182,18 @@ describe("what a waiting computer turn can be told", () => {
     expect(leases.blocker("computer:host", c)).toBeUndefined();
     expect(leases.computerWaitOf(c)).toEqual({ resource: "computer:host", position: 2 });
   });
+
+  it("tells its listeners each turn that ended, one whose browser went to a waiting turn included", () => {
+    const leases = new TurnResources(), ended: string[] = [];
+    const off = leases.onRelease((owner) => { ended.push(owner.threadId); });
+    leases.claim("browser:one", a);
+    leases.releaseOne("browser:one", a);
+    leases.claim("browser:one", b);
+    expect(ended, "a seat handed over is not the end of a turn").toEqual([]);
+    leases.release(a);
+    leases.release(b);
+    off();
+    leases.release(c);
+    expect(ended).toEqual([a.threadId, b.threadId]);
+  });
 });

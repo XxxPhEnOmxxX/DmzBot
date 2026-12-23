@@ -70,7 +70,7 @@ export interface BrowserHostDeps {
   language?(): string | undefined;
   /** The store is built after this host, so it is read when used. */
   store(): Pick<Store, "bots" | "bot" | "botByThread">;
-  turnResources: Pick<TurnResources, "free" | "holder">;
+  turnResources: Pick<TurnResources, "free" | "holder" | "onRelease">;
   activeInternalGenerationByThread: ReadonlyMap<string, string>;
   mintInternalCapability(capability: {
     botId: string; threadId: string; generation: string; browserSession: string; kind: "browser";
@@ -160,6 +160,8 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     held: (session) => !turnResources.free(`browser:${session}`),
     log: (line) => console.warn(line),
   });
+  // A turn that ends, however it ends, closes what it opened in the browser its bot's subjects share.
+  turnResources.onRelease((owner) => { void chromeEngine.service.endTurn(owner).catch((error: unknown) => console.warn(`browser: could not close an ended turn's tabs: ${error instanceof Error ? error.message : String(error)}`)); });
   noteAgentBrowserRefusal(cfg, (line) => console.warn(line));
   const leftovers = new Map<string, Promise<boolean>>();
   async function closeLeftover(session: string): Promise<boolean> {
@@ -326,9 +328,9 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const target = profile ? browserProfilePartitionTarget(cfg, profile) : null;
     return browserSessionId(botId + suffix, target ? target.partitionId + suffix : "");
   }
-  /** Security invariant: a bot's subjects would share one browser, its tabs and downloads with it, so a subject's
-   * conversation gets none until each sees only what it opened (Q558; F5c of the entry channel). */
-  const withoutBrowser = (audience: Audience): boolean => audienceSubject(audience) !== null;
+  /** Security invariant: a bot's subjects share one browser, and only the Chrome engine keeps each turn to the tabs and
+   * downloads it opened (browser/subject-tabs.ts), so a subject never gets a person's own Chrome. */
+  const withoutBrowser = (audience: Audience, profile: string | undefined): boolean => audienceSubject(audience) !== null && !onChrome(profile);
   function currentBrowserSession(botId: string, profile: string | undefined, audience: Audience = "team"): string {
     return sessionFor(botId, profile, noted(audience));
   }
@@ -406,7 +408,8 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const suffix = noted(audience);
     const session = sessionFor(botId, profile, suffix);
     const target = profile && profile !== "guest" ? browserProfilePartitionTarget(cfg, profile) : null;
-    return { session, spec: chromeEngine.spec(session, profileKey(botId + suffix, session, { guest: profile === "guest", partitionId: target ? target.partitionId + suffix : null })) };
+    const temporary = profile === "guest" && audienceSubject(audience) !== null ? suffix : "";
+    return { session, spec: chromeEngine.spec(session, profileKey(botId + suffix, session + temporary, { guest: profile === "guest", partitionId: target ? target.partitionId + suffix : null })) };
   }
   /** Chrome for the new engine, the installed agent-browser otherwise. */
   function browserReady(profile: string | undefined): boolean {
@@ -422,7 +425,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     };
   }
   async function browserIntegration(botId: string, profile: string | undefined, turn?: { threadId: string; generation: string }, audience = browserAudience(turn?.threadId)) {
-    if (withoutBrowser(audience)) return null;
+    if (withoutBrowser(audience, profile)) return null;
     const profileTarget = profile && profile !== "guest" ? browserProfilePartitionTarget(cfg, profile) : null;
     const partitionId = profile === "guest" ? "guest" : (profileTarget?.partitionId ?? "");
     const browserProfileId = profileTarget?.profileId ?? profile;
@@ -451,7 +454,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   }
   /** A bot's browser as it runs or would run now, without preparing it; null while its engine is not installed. */
   async function currentBrowserSpec(botId: string, profile: string | undefined, audience: Audience = "team"): Promise<{ session: string; spec: Spec } | null> {
-    if (withoutBrowser(audience)) return null;
+    if (withoutBrowser(audience, profile)) return null;
     if (onChrome(profile)) return chromeSpec(botId, profile, audience);
     const engine = browserEngineStatus();
     if (engine.kind !== "ready") return null;
