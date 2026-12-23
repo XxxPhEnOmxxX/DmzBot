@@ -2,6 +2,7 @@ import { Plus, X } from "lucide-react";
 
 import type { ChannelEdit, SlotFilling } from "../../../../shared/event-channel-edits";
 import { freeName, isRecord, listedValues, optionAt, type Options } from "@/lib/flow-options";
+import { Select } from "@/components/Select";
 import { t } from "@/lib/i18n";
 import type { ControlProps, StepForm } from "./control";
 import { Pick } from "./picks";
@@ -29,10 +30,10 @@ function Filling({ form, slot, label, onFill }: { form: StepForm; slot: string; 
           <button type="button" aria-label={t("eventChannels.edit.takeOut", { name: nameOf(id) })} onClick={() => onFill({ bots: bots.filter((one) => one !== id) })} className="ui-icon-button ui-button-ghost size-6"><X size={12} aria-hidden="true" /></button></li>
       ))}</ul>}
       {bots.length > 0 && rest.length > 0 && (
-        <select value="" aria-label={t("eventChannels.edit.anotherBot")} onChange={(event) => onFill({ bots: [...bots, event.target.value] })} className={CHANNEL_INPUT}>
+        <Select size="sm" className="w-full" value="" aria-label={t("eventChannels.edit.anotherBot")} onChange={(event) => onFill({ bots: [...bots, event.target.value] })}>
           <option value="">{t("eventChannels.edit.anotherBot")}</option>
           {rest.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </select>
+        </Select>
       )}
     </div>
   );

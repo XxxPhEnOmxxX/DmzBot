@@ -66,5 +66,5 @@ applySkinChoice((params.get("skin") ?? "midnight") as SkinId);
 await loadLocale(params.get("lang") ?? "en");
 if (params.has("editor")) setTeamPeople({ people: [], me: { key: "p_preview", name: "Preview", you: true } } as never);
 createRoot(document.getElementById("root")!).render(params.has("editor")
-  ? <div className="flex h-dvh w-full bg-app text-ink"><FlowEditor channel={channel} bots={given("bots") ?? []} onClose={() => {}} onSaved={() => {}} /></div>
+  ? <div className="flex h-dvh w-full bg-app text-ink"><FlowEditor channel={channel} bots={given("bots") ?? []} teams={given("teams") ?? []} onClose={() => {}} onSaved={() => {}} /></div>
   : <Preview />);

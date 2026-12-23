@@ -6,9 +6,9 @@ import * as fields from "./field";
 
 const HERE = "src/components/event-channels", SELF_DRAWN = /type="(checkbox|radio|range|color|file|hidden)"/;
 
-/** The opening tags of the fields a person types or picks in. Braces are counted, because a handler has a `>` of its own. */
+/** The opening tags of the fields a person types in; src/components/Select.guard.test.ts looks after the lists. Braces are counted, because a handler has a `>` of its own. */
 function fieldTags(source: string): string[] {
-  return [...source.matchAll(/<(?:input|select|textarea)\b/g)].map(({ index }) => {
+  return [...source.matchAll(/<(?:input|textarea)\b/g)].map(({ index }) => {
     let depth = 0, end = index;
     while (end < source.length && !(source[end] === ">" && depth === 0)) { depth += source[end] === "{" ? 1 : source[end] === "}" ? -1 : 0; end++; }
     return source.slice(index, end + 1);
@@ -16,7 +16,7 @@ function fieldTags(source: string): string[] {
 }
 
 it("reads a whole tag, past the arrow of a handler", () => {
-  expect(fieldTags('<input type="file" /><select onChange={(e) => { go(e); }} className={X}><option /></select>')).toEqual(["<select onChange={(e) => { go(e); }} className={X}>"]);
+  expect(fieldTags('<input type="file" /><textarea onChange={(e) => { go(e); }} className={X}></textarea>')).toEqual(["<textarea onChange={(e) => { go(e); }} className={X}>"]);
 });
 
 it("gives every field of a channel an edge that shows keyboard focus", () => {
