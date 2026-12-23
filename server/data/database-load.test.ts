@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { useDownloadedExtensions } from "../testing/duckdb-extensions.ts";
 import { createDataEngine, nativeRequire } from "./engine.ts";
 import { dataFiles } from "./files.ts";
 import { DataSheetStore } from "./sheet.ts";
@@ -38,7 +39,8 @@ const mysql = createServer((socket) => {
 });
 
 // The extensions look for a secret by a name of their own (`__default_postgres`, `__default_mysql`), which data_load creates
-// empty. No published contract fixes that name, and the tests below do not run in CI, so a new DuckDB has to stop here.
+// empty. No published contract fixes that name, and the tests below run only in the CI's
+// "database load" job, so a new DuckDB has to stop here.
 it("runs the DuckDB version whose database extensions were tried", () => {
   const { version } = nativeRequire()("@duckdb/node-api") as typeof import("@duckdb/node-api");
   expect(version(), "DuckDB changed: run this file with DMZ_TEST_DUCKDB_EXTENSIONS=1, and update this version only if it passes").toBe("v1.5.6");
@@ -46,7 +48,7 @@ it("runs the DuckDB version whose database extensions were tried", () => {
 
 describe.runIf(process.env.DMZ_TEST_DUCKDB_EXTENSIONS === "1")("data_load of a database", () => {
   const ports: Record<string, number> = {};
-  beforeAll(async () => { ports.postgres = await listen(postgres); ports.mysql = await listen(mysql); });
+  beforeAll(async () => { useDownloadedExtensions(join(root, "data")); ports.postgres = await listen(postgres); ports.mysql = await listen(mysql); });
   afterAll(async () => { postgres.close(); mysql.close(); await engine.closeAll(); rmSync(root, { recursive: true, force: true }); });
 
   it.each([["postgres", "postgres signed in"], ["mysql", "mysql connected"]])("%s reaches the server, says why it failed without the password, and leaves nothing on disk", async (type, arrived) => {

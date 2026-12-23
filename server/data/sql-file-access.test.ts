@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { pageRpc, type PageRpcDeps } from "../routes/bot-page-rpc.ts";
+import { useDownloadedExtensions } from "../testing/duckdb-extensions.ts";
 import { FakeDataDatabase } from "../testing/fake-data-database.ts";
 import { createDataEngine, nativeRequire } from "./engine.ts";
 import { ATTACHMENTS_DIR } from "../attachments.ts";
@@ -268,8 +269,9 @@ describe("the loader runs only SQL this server composed", () => {
   });
 });
 
-// Opt-in: downloads DuckDB's signed extensions into this test's own folder.
+// Opt-in: downloads DuckDB's signed extensions into this test's own folder. The CI's "database load" job runs it.
 describe.runIf(process.env.DMZ_TEST_DUCKDB_EXTENSIONS === "1")("with the real extensions", () => {
+  beforeAll(() => useDownloadedExtensions(join(root, "data")));
   it("exports xlsx in order, loads it and a sqlite file back, and the bot's instance has neither extension", async () => {
     const place = join(root, "exports");
     mkdirSync(place, { recursive: true });

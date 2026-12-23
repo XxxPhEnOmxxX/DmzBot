@@ -68,6 +68,7 @@ describe("the registries of an event channel", () => {
   });
 
   it("gives every node a part to play and every operator a test", () => {
+    expect(channelLists.nodes.filter((node) => Boolean(node.unpack) !== Boolean(node.itemsAt)).map((node) => node.name)).toEqual([]);
     expect(channelLists.nodes.filter((node) => Number(Boolean(node.links.start)) + Number(Boolean(node.run)) + Number(Boolean(node.unpack)) !== 1).map((node) => node.name)).toEqual([]);
     expect(channelLists.operators.filter((operator) => !operator.test).map((operator) => operator.name)).toEqual([]);
   });

@@ -2,7 +2,7 @@
 // and whether a capture saved at the last shutdown still belongs where it was going. Both are asked when used, never kept.
 import { readdirSync } from "node:fs";
 
-import { audienceMember, audienceRoom, baseBotId, isLayerId, layerAudience, layerId, type Audience } from "./audience.ts";
+import { audienceMember, audienceRoom, audienceSubject, baseBotId, isLayerId, layerAudience, layerId, type Audience } from "./audience.ts";
 import { WORKSPACES_DIR } from "./workspace.ts";
 
 export interface LayerPerson {
@@ -41,13 +41,14 @@ export function createMemoryLayers(deps: MemoryLayersDeps) {
         if (!isLayerId(id) || baseBotId(id) !== botId) return false;
         const room = audienceRoom(layerAudience(id));
         if (room !== null) return deps.roomExists(room);
-        const person = active(audienceMember(layerAudience(id))!);
+        const key = audienceMember(layerAudience(id)), person = key === null ? null : active(key);
         return person !== null && deps.reads(person, botId);
       }).sort();
     },
     /** Whether a person's layer may still take this conversation's words: not once they were deactivated or no longer see
-     * it. A layer that is no person's (the bot's own, a room's, the bot managers') is not decided here. */
+     * it, and never a subject's, whose turns keep no long-term memory (Q526). Any other layer that is no person's (the bot's own, a room's, the bot managers') is not decided here. */
     takes(layer: string, threadId: string): boolean {
+      if (audienceSubject(layerAudience(layer)) !== null) return false;
       const person = deps.people?.byKey(audienceMember(layerAudience(layer)) ?? "");
       return !person || (person.state === "active" && deps.sees(person, threadId));
     },
@@ -57,7 +58,7 @@ export function createMemoryLayers(deps: MemoryLayersDeps) {
       const botId = baseBotId(saved);
       if (!deps.people) return botId;
       const audience = deps.audienceOf(threadId);
-      if (layerId(botId, audience) !== saved) return null;
+      if (layerId(botId, audience) !== saved || audienceSubject(audience) !== null) return null;
       const key = audienceMember(audience);
       if (key === null) return botId;
       const person = active(key);

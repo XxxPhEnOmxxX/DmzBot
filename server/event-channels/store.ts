@@ -10,11 +10,14 @@ import { DEFAULT_PER_DAY } from "./diff.ts";
 import type { Decision, Known, Outcome } from "./engine.ts";
 import { noticeFields } from "./notice-fields.ts";
 import { receiptRows } from "./receipts.ts";
+import type { HeaderReader } from "./registry/contract.ts";
 import { graphOf } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { DEFAULT_IDLE_HOURS } from "./registry/nodes/subject.ts";
 import { DEFAULT_PER_MINUTE } from "./registry/nodes/wake.ts";
+import { joinSamples, MAX_SAMPLE_EVENTS, type Sample, sampleOf } from "./sample.ts";
 import { createSeal, readSeal, type Seal } from "./seal.ts";
+import { takenType } from "./source-fields.ts";
 import { subjectRows } from "./subjects.ts";
 import { type TrailLine, trailRows } from "./trail.ts";
 
@@ -23,6 +26,8 @@ export type { BatchEvent, Channel, ChannelState, NewRevision, ReadyBatch, TrailL
 
 const HOUR = 3_600_000;
 const KEEP_MS = 90 * 24 * HOUR;
+/** What a channel nobody turned on was sent is not kept without an owner. Counted from the first event of each type. */
+export const SAMPLE_KEEP_MS = 24 * HOUR;
 const KEY_LOST = "key-lost";
 
 export interface Applied {
@@ -49,7 +54,7 @@ export interface EventChannels {
   revise(id: string, expected: number, revision: NewRevision): Channel;
   revisions(id: string): { number: number; by: string; at: number; card: string | null }[];
   /** A pause keeps nobody's data waiting: what had not started is dropped and counted as missed. */
-  setState(id: string, state: "on" | "paused", reason?: string): { channel: Channel; cancelled: string[] };
+  setState(id: string, state: "on" | "watching" | "paused", reason?: string): { channel: Channel; cancelled: string[] };
   /** A new secret in place of the old one. The first connects the channel. */
   newSecret(id: string, kind: SecretKind): string;
   secret(id: string, kind: SecretKind): string | null;
@@ -69,6 +74,11 @@ export interface EventChannels {
   /** What pauses kept from waking anyone and nobody was told of since, oldest first. */
   missed(id: string): Missed[];
   trail(id: string, limit?: number): TrailLine[];
+  /** Keeps what an event of a channel not turned on yet looks like, for the first fifty. */
+  collect(id: string, delivery: { body: unknown; header: HeaderReader; headers?: readonly string[] }): void;
+  /** What `collect` kept, by the event types its flow names; null: any other. Never a value. */
+  samples(id: string): { type: string | null; sample: Sample }[];
+  forgetSamples(id: string): void;
   /** Closes the subjects nothing touched for their time and drops what is past its keep. */
   sweep(): { closed: { channel: string; subject: string }[] };
   delete(id: string, what: "channel" | "history"): { cancelled: string[] };
@@ -93,8 +103,16 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
 
   const sealed = (): Seal => seal ?? refuse(409, "The key of the event channels is gone. Give each channel a new secret, or put the key's file back and restart.");
   const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db);
-  if (!seal) db.prepare("UPDATE channels SET state = 'paused', paused_reason = ? WHERE state = 'on'").run(KEY_LOST);
+  if (!seal) db.prepare("UPDATE channels SET state = 'paused', paused_reason = ? WHERE state IN ('on', 'watching')").run(KEY_LOST);
   let unqueued = seal ? batches.unqueued() : [];
+
+  const rows = {
+    samples: db.prepare("SELECT type, sample FROM samples WHERE channel = ? AND at > ? ORDER BY type"),
+    putSample: db.prepare("INSERT INTO samples (channel, type, sample, at) VALUES (?, ?, ?, ?) ON CONFLICT (channel, type) DO UPDATE SET sample = excluded.sample"),
+    dropSamples: db.prepare("DELETE FROM samples WHERE channel = ?"),
+    oldSamples: db.prepare("DELETE FROM samples WHERE at <= ?"),
+  };
+  const samplesOf = (id: string) => (rows.samples.all(id, now() - SAMPLE_KEEP_MS) as { type: string; sample: string }[]).map(({ type, sample }) => ({ type: type || null, sample: JSON.parse(sample) as Sample }));
 
   /** Everything the old key protected can never be read again, so it goes, and each channel's log says how much. */
   function renewKey(): Seal {
@@ -128,6 +146,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       subjects.miss(channel.id, ref, 1, at);
       return answer("ignored", "paused", { slot: effect.slot });
     }
+    if (channel.state === "watching") return answer("would-wake", null, { slot: effect.slot });
     const fields = noticeFields(effect.fields, graphOf(channel.flow, channelLists).fields, event.fields);
     const added = batches.add({ channel: channel.id, subject: ref, node: effect.node, slot: effect.slot }, effect.waitMs, { type: event.type, at: event.at, fields }, at);
     if (added.cancelled !== null) cancelled.push(added.cancelled);
@@ -148,14 +167,15 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     setState(id, state, reason) {
       const cancelled = transaction(() => {
         channels.need(id);
-        if (state === "on" && (!seal || !channels.sealed(id, "secret"))) refuse(409, "Give this channel a secret before turning it on.");
+        if (state !== "paused" && (!seal || !channels.sealed(id, "secret"))) refuse(409, "Give this channel a secret before turning it on.");
         channels.setState(id, state, state === "paused" ? reason ?? null : null);
+        if (state !== "paused") rows.dropSamples.run(id);
         if (state === "on" || !seal) return [];
         const dropped = batches.drop(id);
         for (const { subject, events, since } of dropped) subjects.miss(id, subject, events, since);
         return present(dropped);
       });
-      if (state === "paused") file.erased();
+      if (state !== "on") file.erased();
       return { channel: channels.need(id), cancelled };
     },
     newSecret(id, kind) {
@@ -224,9 +244,21 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     }),
     done(batch) { batches.remove(batch); file.erased(); },
     missed: subjects.missed,
+    collect: (id, { body, header, headers }) => transaction(() => {
+      const channel = channels.need(id), at = now();
+      if (channel.state !== "draft") refuse(409, "This channel takes its events now.");
+      rows.oldSamples.run(at - SAMPLE_KEEP_MS);
+      const kept = samplesOf(id);
+      if (kept.reduce((sum, { sample }) => sum + sample.events, 0) >= MAX_SAMPLE_EVENTS) return;
+      const type = takenType(channel.flow.nodes.find((node) => node.type === "source")!, { body, header }), fresh = sampleOf(body, headers), last = kept.find((one) => one.type === type)?.sample;
+      rows.putSample.run(id, type ?? "", JSON.stringify(last ? joinSamples(last, fresh) : fresh), at);
+    }),
+    samples: samplesOf,
+    forgetSamples: (id) => { rows.dropSamples.run(id); },
     trail: (id, limit = 100) => trail.last(id, limit),
     sweep: () => transaction(() => {
       const at = now(), closed = subjects.closeIdle(at);
+      rows.oldSamples.run(at - SAMPLE_KEEP_MS);
       subjects.prune(at - KEEP_MS);
       trail.prune(at - KEEP_MS);
       receipts.prune(at);
@@ -238,7 +270,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
         const runs = present(batches.drop(id));
         if (what === "channel") channels.remove(id);
         // The notices already sent still count for the limits.
-        else for (const table of ["batches", "subjects", "missed", "receipts", "trail"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(id);
+        else for (const table of ["batches", "subjects", "missed", "receipts", "trail", "samples"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(id);
         return runs;
       });
       file.erased();
