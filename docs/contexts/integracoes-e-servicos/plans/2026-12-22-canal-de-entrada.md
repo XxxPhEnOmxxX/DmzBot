@@ -173,11 +173,16 @@ Decisões Q536 a Q539. O campo `distribute` e os tipos de vaga entram no formato
 
 ### F7 — Ferramenta do bot e cartões
 
+Em dois PRs, por decisão do orquestrador em 2026-12-23:
+
+- **Núcleo (2026-12-23-18):** `edits.ts` (alterações), `requests.ts` e `request-rows.ts` (o que pede cartão e o que espera resposta), `guide.ts` e `card.ts`, em `server/event-channels/`, com os textos nas duas línguas. Nada o usa ainda.
+- **Ferramenta:** catálogo, rota interna, amostra e teste, autoridade e cartão na tela. Depende das rotas da F5 e das fatias F3 e F4 da 2026-12-16-03. Põe a ferramenta em `automations`, em `shared/capabilities.ts`, e a proíbe ao script de rotina, em `server/routine-script.ts`.
+
 - **De “só observar” para ligado:** pede o cartão de ligar, mesmo com o endereço já aprovado, porque é aí que o canal começa a acordar bots.
 - **Rotas da amostra e do modo de teste,** e um fluxo mínimo válido para começar a coleta antes de o fluxo estar pronto.
-- **Arquivos novos:** `server/drivers/agents-call-event-channel.ts`, `server/event-channels/requests.ts` (aplica alteração por nó, classifica com `approvalCases`, guarda o pedido) e `server/event-channels/card.ts` (frases do cartão).
-- **Alterados:** `server/drivers/agents-catalog.ts`, `agents-claude-defer.ts` (adiada), rota interna em `server/routes/`, `server/identity/internal-route-permissions.ts`, `server/host/internal-body-needs.ts`, `server/tool-scope-prompt.ts` e a tela do cartão.
-- **Goldens:** regravar `agents-catalog-goldens/` com o diff conferido, mover `BUDGET_BASELINE` pelo número medido e conferir o orçamento do Antigravity. A definição passa de 1.000 bytes: parar e rever o texto.
+- **Arquivos novos:** `server/drivers/agents-call-event-channel.ts` e `server/routes/event-channel-tool.ts` (rota interna, amostra e modo de teste), além dos do núcleo.
+- **Alterados:** `server/drivers/agents-catalog.ts`, `agents-claude-defer.ts` (adiada), `server/identity/internal-route-permissions.ts`, `server/host/internal-body-needs.ts`, `server/tool-scope-prompt.ts` e a tela do cartão.
+- **Goldens:** regravar `agents-catalog-goldens/` com o diff conferido, mover `BUDGET_BASELINE` pelo número medido e conferir o orçamento do Antigravity. A definição passa de 700 bytes: parar e rever o texto.
 - **Testes vermelhos:**
   - critério 6, também em acesso total;
   - o cartão expira se a revisão muda; quem não tem a permissão não o responde;
