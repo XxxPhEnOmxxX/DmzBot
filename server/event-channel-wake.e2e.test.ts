@@ -108,7 +108,8 @@ it("finishes after a restart what a stop cut, in the same conversation", async (
     return threads;
   });
   expect(after.map(({ threadId }) => threadId)).toContain(cut!.threadId);
-  for (const { threadId } of after) expect(new Set((await asked(threadId)).flatMap((text) => text.match(/cherry-\d/g) ?? [])).size).toBe(1);
+  // The turn that was cut goes on from a short note: its event is not sent again.
+  for (const { threadId } of after) expect((await asked(threadId)).flatMap((text) => text.match(/cherry-\d/g) ?? [])).toHaveLength(1);
 }, 180_000);
 
 it("tells the author in the inbox of a turn that failed, and of none that ended well", async () => {

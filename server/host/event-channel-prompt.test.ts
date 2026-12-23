@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { startPrompt } from "../routine-recovery.ts";
 import { type ChannelNotice, channelNotice, type HeardMessage, heardNotice } from "./event-channel-prompt.ts";
 
 const event = (note: string, type = "NoteAdded") => ({ type, at: "2026-12-22T12:00:00.000Z", fields: [{ name: "order", value: "7" }, { name: "note", value: note }] });
@@ -23,6 +24,14 @@ describe("what a notice says", () => {
     expect(text.match(/\[\/UNTRUSTED CHANNEL EVENT DATA\]/g)).toHaveLength(1);
     expect(text.match(/\[USER-CONFIGURED CHANNEL INSTRUCTIONS\]/g)).toHaveLength(1);
     expect(text.match(/\[From /g)).toHaveLength(1);
+  });
+
+  it("holds no command an event brought, and loses nothing of what it said", () => {
+    const value = "/deploy now, then /skill-name or a/b at\n/etc", text = channelNotice({ ...base, events: [event(value, "Note /added")] });
+    expect(text).not.toMatch(/(?:^|\s)\/[A-Za-z]/);
+    expect(JSON.parse(/^note: (.*)$/m.exec(text)![1]!)).toBe(value);
+    const run = { retried: "restarted" as const }, sent = `routine header\n\n${text}`;
+    expect(startPrompt(run, text, sent, () => true)).not.toContain("UNTRUSTED");
   });
 
   it("does not repeat instructions the conversation holds", () => {

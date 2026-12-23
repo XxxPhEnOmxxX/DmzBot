@@ -25,13 +25,23 @@ Servidor isolado, pasta temporária e motor falso, com o canal usado pelas rotas
 | Novo evento do assunto e de outro | o primeiro continua na mesma conversa; o segundo abre a sua, sem nada do primeiro |
 | Pausar | dois eventos, nenhum turno e nenhuma conversa nova |
 | Religar | um turno na conversa aberta, dizendo quantos avisos perdeu; aviso no Inbox com 1 acordada e 1 sem conversa |
-| Reinício no meio do turno | os dois assuntos terminam, na conversa em que estavam; o turno cortado recomeça, e o aviso dele aparece duas vezes na conversa |
+| Reinício no meio do turno | os dois assuntos terminam, na conversa em que estavam; o turno cortado é retomado com uma nota curta, sem reenviar o evento |
 | Teto por assunto em 2 | o terceiro aviso fica retido (`held/per-subject`); outro assunto segue |
 | Aviso de limite | no Inbox, na hora |
 | Turno parado em aprovação | cartão na hora; aviso aos 301 segundos, com o nome da ferramenta e sem argumentos |
 | Log do servidor | nenhum valor de evento |
 
 - **Do evento ao motor receber o aviso,** 30 eventos seguidos de assuntos novos, um por vez, com a espera do fluxo em 0: p50 de 1.281 ms e p97 de 1.515 ms. Noutra rodada, 1.404 e 1.642 ms. Com 30 amostras, o p97 é o pior caso. A espera configurada no fluxo soma a isso; o motor falso não mede o tempo do modelo.
+- **Onde está esse tempo,** noutra rodada de 30 eventos (p50 / p97, em ms). O custo é a partida do motor; o segundo evento do assunto usa o motor ainda aberto.
+
+  | Trecho | 1º evento do assunto | 2º evento |
+  | --- | --- | --- |
+  | até entrar na fila | 16 / 39 | 18 / 32 |
+  | da fila ao início do turno | 6 / 9 | 7 / 14 |
+  | do início do turno ao motor receber | 1.266 / 1.402 | 70 / 122 |
+  | total | 1.282 / 1.429 | 92 / 159 |
+
+  Mensagem de pessoa, 10 amostras, p50: 1.363 ms em conversa nova e 96 ms na segunda.
 - **Aceite do evento** (202): p50 de 11 ms e p97 de 40 ms.
 - **Bytes do aviso:** 519 no primeiro da conversa e 359 no seguinte, com dois campos e uma instrução de 36 caracteres.
 

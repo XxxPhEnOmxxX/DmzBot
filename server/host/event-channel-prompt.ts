@@ -23,12 +23,15 @@ export interface ChannelNotice {
 }
 
 const rulesBlock = (instructions: string): string => `${RULES}\n${instructions.trim()}\n${RULES_END}`;
+/** A slash after a space, written as JSON also allows: the value is the same, and nothing that looks for a `/command` in a
+ * turn's text finds one an event brought. */
+const noCommand = (text: string): string => text.replace(/(?<=\s)\//g, "\\/");
 const fieldLine = (field: NoticeField): string => {
   if ("omitted" in field) return `${field.name}: (left out: ${LEFT_OUT[field.omitted]})`;
-  return `${field.name}: ${JSON.stringify(typeof field.value === "string" ? defuse(field.value) : field.value)}`;
+  return `${field.name}: ${noCommand(JSON.stringify(typeof field.value === "string" ? defuse(field.value) : field.value))}`;
 };
 const eventText = ({ type, at, fields }: BatchEvent, index: number): string =>
-  [[`Event ${index + 1}`, ...(type === null ? [] : [defuse(type)]), ...(at === null ? [] : [at])].join(" - "), ...fields.map(fieldLine)].join("\n");
+  [[`Event ${index + 1}`, ...(type === null ? [] : [noCommand(defuse(type))]), ...(at === null ? [] : [at])].join(" - "), ...fields.map(fieldLine)].join("\n");
 
 export function channelNotice({ name, instructions, heard, events, omitted, missed }: ChannelNotice): string {
   const gaps = [
