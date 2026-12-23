@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { detectBox } from "./bot-box/detect.ts";
@@ -22,6 +22,8 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
   let server: IdentityServer;
   beforeAll(async () => {
     server = await startIdentityServer({
+      // The fixture's PATH is only the folder of this Node, which on a CI runner has no bubblewrap.
+      PATH: [dirname(process.execPath), dirname(detection.tools!.bwrap)].join(delimiter),
       DMZ_BOT_BOX: "required", FAKE_CLAUDE_RUN_BASH: "1", FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([{ name: "Bash", input: { command: SHELL }, ok: true }]),
       // In the turn's folder, the one place both the box and this test reach.
       FAKE_CLAUDE_DUMP: "dump.json",
@@ -30,6 +32,7 @@ describe.skipIf(!available)(`a room's memory by file, in real boxes (${available
       // Not in the data folder, which a box hides: the engine reads its launch files there.
       TMPDIR: tmpdir(), TMP: tmpdir(), TEMP: tmpdir(),
     });
+    expect(server.output(), "the server's own box started").toContain("bot box: on");
   }, 120_000);
   afterAll(async () => { await server?.stop(); });
 
