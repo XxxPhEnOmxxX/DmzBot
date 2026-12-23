@@ -358,6 +358,8 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(result.fixes).toEqual([]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("outbound: the image registries and Let's Encrypt are reachable");
+    expect(result.calls.filter((call) => call.startsWith("sleep "))).toEqual(["sleep 2"]);
+    expect(run(["--check", "--domain", "bots.example.com"]).calls.filter((call) => call.startsWith("sleep "))).toEqual([]);
   });
 
   it("asks only the addresses that gave no answer again, and names those still without one", () => {
