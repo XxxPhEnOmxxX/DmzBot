@@ -78,6 +78,7 @@ Cada uma: teste vermelho primeiro, implementação mínima, testes focados verde
 - **Muda:** `server/contracts.ts` (`builtInsOff` no turno); `server/drivers/claude.ts:672-685` (junta a `denied`); `server/drivers/claude-keepwarm.ts` (o mesmo contrato do processo); o texto de comandos longos, a memória por arquivo, o índice das skills por caminho e os anexos em `server/index.ts`, quando `files` está desligada.
 - **Antes de fixar os nomes** das nativas, conferir a lista da CLI instalada pelo método de captura do levantamento, sem modelo real.
 - **Teste vermelho:** no driver, `files` desligada nega as nativas certas, mantém `ToolSearch`, não monta o `mcp-gate` e não exige seleção; em outro motor o campo é ignorado. No servidor, bot com `files` desligada continua com pré-arranque, e o anexo de texto vai dentro da mensagem.
+- **Conferido na execução (23/12):** a família de `files` tem onze nomes, e não quatro ([spec](../specs/2026-12-22-catalogo-de-capacidades.md), nota 2). `claude-keepwarm.ts` não mudou: já repete as opções do lançamento, e o teste cobre a lista. O motor falso prova que nenhum texto do pedido manda usar uma ferramenta negada (`server/native-capabilities.e2e.test.ts`).
 
 ### F7 — Perfis no servidor
 
@@ -115,6 +116,7 @@ Só repete três vezes o caso que mudar. O critério é o da spec, escrito antes
 
 ### F10 — Tela dos perfis
 
+- **Já feito antes da F10** (23/12): o seletor, o ajuste, a volta ao original, as exceções e a sugestão de navegador no `CapabilitiesCard` (`CapabilityProfile.tsx`), atrás da marca `measured`. Falta a tela nas Configurações, com a aplicação a vários bots.
 - **Novo:** seletor no `CapabilitiesCard` e tela de perfis nas Configurações: aplicar a vários bots, ajustar, voltar ao original, exceções por bot, sugestão de navegador com confirmação e o que se perde.
 - **Teste vermelho:** DOM: só `bots.manage` vê; só perfis com `measured`; a sugestão não muda `browser` sem confirmação; perfil alterado mostra “alterado, não medido” (Q534).
 - **Documentos de entrega:** charters, `docs/verification/capabilities.md`, `docs/presets.md` se a frase sobre acesso precisar, ledger, relatório e estado `entregue`.

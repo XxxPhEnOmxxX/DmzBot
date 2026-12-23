@@ -141,6 +141,9 @@ export interface SendTurnInput {
   approvalModeNow?: () => ApprovalMode;
   /** Fresh owner selection, independent of execution approval and resume state. */
   toolScope?: ToolScope;
+  /** Claude's own tools the person turned off for this bot, denied to the CLI. A trim: unlike `toolScope` it asks for no
+   * gate and changes no other rule of the turn. */
+  builtInsOff?: readonly string[];
   /** The engine's own picture tools are off for this turn: no person's message started it, or today's image cap is
    * reached. A driver whose engine makes pictures under the person's sign-in turns that tool off. */
   noEngineImages?: true;

@@ -1,4 +1,5 @@
 import type { CapabilityId } from "./capabilities.ts";
+import type { CapabilityProfileId } from "./capability-profiles.ts";
 
 /** One line of the Capabilities card: what `GET /api/bots/:id/capabilities` says about it. */
 export interface BotCapability {
@@ -22,6 +23,9 @@ export interface BotCapabilities {
   capabilities: BotCapability[];
   /** Calls in the last 30 days to each of the bot's own MCP servers, by name. */
   mcpCalls: Record<string, number>;
+  /** The bot's profile and all it turns off, this bot's exceptions and own switches aside: what the card needs to answer
+   * a click by itself. */
+  profile?: { id: CapabilityProfileId; off: CapabilityId[] };
   /** The first day counted (UTC), while that is less than 30 days ago. */
   since?: string;
 }

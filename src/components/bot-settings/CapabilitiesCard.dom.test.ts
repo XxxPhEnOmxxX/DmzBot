@@ -42,7 +42,7 @@ describe("the Capabilities card", () => {
   it("groups the switches, all on", async () => {
     fixture.answer = answer([line("memory"), line("pages"), line("automations"), line("setup")]);
     await render();
-    expect(fixture.asked).toEqual(["/api/bots/nib/capabilities"]);
+    expect(fixture.asked).toEqual(["/api/bots/nib/capabilities", "/api/capability-profiles"]);
     expect([...host.querySelectorAll("[data-capability-block]")].map((block) => block.getAttribute("data-capability-block"))).toEqual(["work", "create", "manage"]);
     expect(toggle("automations").getAttribute("aria-checked")).toBe("true");
     expect(toggle("automations").getAttribute("aria-label")).toBe("Routines and waits");
@@ -134,6 +134,19 @@ describe("the Capabilities card", () => {
     expect(row("pages")!.querySelector("[data-capability-warning]")).toBeNull();
     await render({ toolsOff: ["data", "teamwork", "pages"] });
     expect(row("data")!.querySelector("[data-capability-warning]"), "nothing left to weaken").toBeNull();
+  });
+
+  it("has a block for Claude's own tools when the server lists them, and says what is lost before anyone cuts the terminal", async () => {
+    fixture.answer = answer([line("memory")]);
+    await render();
+    expect(host.querySelector('[data-capability-block="claude"]')).toBeNull();
+    fixture.answer = answer([line("memory"), line("files"), line("web"), line("subagents")]);
+    await render({ id: "claude-bot" });
+    expect([...host.querySelectorAll('[data-capability-block="claude"] [data-capability]')].map((one) => one.getAttribute("data-capability"))).toEqual(["files", "web", "subagents"]);
+    expect(row("files")!.querySelector("[data-capability-warning]")!.textContent, "while it is still on").toContain("can't run commands");
+    expect(row("web")!.querySelector("[data-capability-warning]")).toBeNull();
+    await act(async () => toggle("files").click());
+    expect(patch).toHaveBeenLastCalledWith({ toolsOff: ["files"] });
   });
 
   it("says a line is held by the advanced selection", async () => {

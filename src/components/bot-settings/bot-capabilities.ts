@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { activeLocale, t } from "@/lib/i18n";
-import { api } from "@/state/store";
+import { api, type Bot } from "@/state/store";
 import type { BotCapabilities } from "../../../shared/bot-capabilities";
+import type { CapabilityId } from "../../../shared/capabilities";
 
 const asking = new Map<string, Promise<BotCapabilities>>();
 
@@ -28,6 +29,20 @@ export function useBotCapabilities(botId: string | null): { answer: BotCapabilit
   }, [botId]);
   useEffect(load, [load]);
   return { answer, load };
+}
+
+/** What the bot's profile turns off, for a page that only counts it. Read again each time the card that changes it closes
+ * (`changing` false again), once what it changed is saved. A bot with no profile asks for nothing. */
+export function useProfileOff(bot: Pick<Bot, "id" | "capabilityProfile">, changing: boolean, saved: (botId: string) => Promise<unknown>): readonly CapabilityId[] {
+  const id = bot.id, tied = bot.capabilityProfile;
+  const { answer, load } = useBotCapabilities(tied ? id : null);
+  useEffect(() => {
+    if (!tied || changing) return;
+    let current = true;
+    void saved(id).then(() => { if (current) load(); });
+    return () => { current = false; };
+  }, [id, tied, changing, saved, load]);
+  return typeof answer === "object" && answer.profile?.id === tied ? answer.profile?.off ?? [] : [];
 }
 
 /** "Used 12 times in 30 days", or since the first day counted while that is less. */

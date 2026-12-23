@@ -37,6 +37,13 @@ describe("bot patch queue", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  it("shows a bot without a profile while taking it off is being saved", () => {
+    const queue = createBotPatchQueue({ send: async () => bot(), reconcile: async () => bot(), onAuthoritative: vi.fn(), onError: vi.fn() });
+    queue.enqueue("bot-1", { capabilityProfile: null, toolsOn: [] }, bot({ capabilityProfile: "support" }));
+    expect(queue.overlayFor("bot-1")).toEqual({ capabilityProfile: undefined, toolsOn: [] });
+    queue.dispose();
+  });
+
   it("starts approval, model and connector grant changes immediately instead of debouncing execution settings", async () => {
     const send = vi.fn(async () => bot());
     const queue = createBotPatchQueue({
@@ -178,6 +185,7 @@ describe("bot patch queue", () => {
           ...patch,
           imageModelSelection: patch.imageModelSelection ?? undefined,
           computer: patch.computer ?? undefined,
+          capabilityProfile: patch.capabilityProfile ?? undefined,
           connectorTools: patch.connectorTools ?? undefined,
           connectorScopes: patch.connectorScopes ?? undefined,
           phoneApps: patch.phoneApps ?? undefined,

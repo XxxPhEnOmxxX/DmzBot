@@ -104,6 +104,16 @@ Primeiro o servidor e o cartão; depois das respostas do usuário ([Q568 a Q574 
 
 - **Latência**, com a VM carregada, sem e com perfil: `GET /capabilities`, p50 de 32,5 e 31,7 ms (180 chamadas de cada); do envio ao arranque do motor falso em conversa nova, p50 de 1.404 e 1.466 ms e p97 de 1.745 e 2.205 ms (18 de cada). Com 18 amostras, a diferença não se distingue do ruído.
 
+## Decisões de execução do cartão com perfil
+
+- **O que a tela precisa saber:** `offBy` diz só “bot” quando o bot e o perfil desligam o mesmo item, e religar mexe nos dois. A rota passou a mandar `profile: {id, off}`: 97 a 121 bytes a mais num bot com perfil, nenhum sem. A lista vem da memória do servidor, sem disco.
+- **Religar e desligar:** religar o que o perfil desliga grava a exceção (`toolsOn`); desligar uma exceção devolve o item ao perfil. A permissão da pesquisa manda sobre o perfil.
+- **Perfil não medido:** não entra na lista. Num bot já ligado a ele pela API, quem gerencia bots vê o nome, “Não medido” e “Tirar o perfil”.
+- **Ajuste:** grava a cada chave, com “Vale para N bots, em conversas novas” e Desfazer na própria linha. O aviso flutuante do app ficaria fora do diálogo, onde o teclado não chega.
+- **Leitura que falha num bot com perfil:** só Memória e “Tentar de novo”. Se quem gerencia bots já recebeu a lista dos perfis, as chaves aparecem, porque aí a tela conhece o perfil.
+- **Campos apagados:** a tela guardava `capabilityProfile`, `toolsOn` e `toolsOff` que o servidor já tinha tirado do bot. Agora saem com o quadro que não os traz.
+- **CI do #303:** dois irmãos com a mesma `key` em `AccessSection.tsx`, desde a F5, e um teste de renderização que respondia `{}` à rota de capacidades e derrubava a tela em silêncio.
+
 ## A abrir nas próximas fatias
 
 - **F6:** a API recusa `files`, `web` e `subagents` em `toolsOff` (400, com o motivo) porque o driver ainda não os corta. O perfil Atendimento sem as nativas só se mede então. A F6 abre: tirar os três do `Exclude` de `ToolGroup`, do filtro de `TOOL_GROUPS` e de `toolsOffRefusal`, e conferir os nomes em `natives`.

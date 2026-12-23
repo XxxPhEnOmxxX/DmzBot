@@ -188,6 +188,18 @@ describe("independent bot threads", () => {
     expect(cleared.bots[0]?.liveVoice).toBeUndefined();
   });
 
+  it("frames without a capability profile, exceptions or switches off take them from the bot", () => {
+    const tied = reducer(start(), { type: "botPatched", bot: { ...bot, capabilityProfile: "support", toolsOn: ["pages"], toolsOff: ["voice"] } });
+    const messages = [{ id: "m1", role: "user" as const, text: "hi", at: 1 }];
+    for (const [name, next] of [
+      ["update", reducer(tied, { type: "botPatched", bot: { ...bot } })],
+      ["thread switch", reducer(tied, { type: "botPatched", bot: { ...bot, threadId: "thread-2", messages } as never })],
+      ["thread snapshot", reducer(tied, { type: "taskSwitched", bot: { ...bot, threadId: "thread-2", messages } as never })],
+    ] as const) {
+      expect([next.bots[0]?.capabilityProfile, next.bots[0]?.toolsOn, next.bots[0]?.toolsOff], name).toEqual([undefined, undefined, undefined]);
+    }
+  });
+
   it("a thread-switch snapshot without liveVoice clears the bot's own call voice", () => {
     const voiced = reducer(start(), { type: "botPatched", bot: { ...bot, liveVoice: "marin" } });
     const full = { ...bot, threadId: "second", activeLeafId: null, tasks: bot.tasks!.slice(1), messages: [] };

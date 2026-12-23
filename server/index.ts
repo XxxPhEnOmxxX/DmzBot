@@ -452,7 +452,7 @@ import { WebhookManager } from "./webhooks.ts";
 import { tieAutomationsToBots } from "./bot-automations.ts"; import { WaitManager } from "./waits.ts"; import { cancelWaitFromCard, createWaitHost, waitContinuationCheck, waitLineFields, waitRunChat, waitTurnRunId } from "./wait-host.ts"; import { continuedConversation, previousEventThread } from "./routine-same-conversation.ts"; import { createWaitRoutes, findWaitPeer, handedAssignment, hostWaitRefusal, waitSourceRefusal, type WaitRouteContext } from "./routes/waits.ts";
 import type { WebhookTrigger } from "../shared/webhooks.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "./proxy-paths.ts";
-import { agentsProxyLaunch, agentsToolBridgeEnv, agentsToolsLoading, applyAgentsBridge, bridgedToolTitle, turnEngine } from "./agents-bridge-switch.ts"; import { serverTurnedOff } from "./drivers/agents-tool-groups.ts"; import { toolScopePrompt } from "./tool-scope-prompt.ts"; import { capabilitiesOff, availableToolGroups, toolsOffPart } from "./tool-groups.ts"; import { agentsServerEnv, botDrivenConversation, COMPUTER_OFF_REFUSAL, computerPickRefusal, directTurnKind, handRoomSkills, roomSkillsRefusal, roomSkillsTurn, takeRoomSkills, type RoomSkillsClaim, type TurnKind } from "./agents-turn.ts";
+import { agentsProxyLaunch, agentsToolBridgeEnv, agentsToolsLoading, applyAgentsBridge, bridgedToolTitle, turnEngine } from "./agents-bridge-switch.ts"; import { serverTurnedOff } from "./drivers/agents-tool-groups.ts"; import { toolScopePrompt } from "./tool-scope-prompt.ts"; import { builtInsOff, capabilitiesOff, availableToolGroups, filesOff, offOnEngine, toolsOffPart } from "./tool-groups.ts"; import { agentsServerEnv, botDrivenConversation, COMPUTER_OFF_REFUSAL, computerPickRefusal, directTurnKind, handRoomSkills, roomSkillsRefusal, roomSkillsTurn, takeRoomSkills, type RoomSkillsClaim, type TurnKind } from "./agents-turn.ts";
 import { harnessMcpTokenEnv } from "./harness-mcp-token.ts";
 import { vpsComputerTools, vpsComputerTurn } from "./vps-computer-rpc.ts";
 import { bundledSkillParts, loadBundledSkills, loadUserSkills, mergeSkills, skillsLibraryEnabled, recoverLibrarySkillRename, skillsLibraryRoot } from "./skill-library.ts"; import { skillRenameRecoveryPending } from "./skill-rename-recovery.ts"; import { restoreChatGptPlanSignIn } from "./chatgpt-plan-migration.ts";
@@ -2410,7 +2410,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
     destination: previewComputer,
     browserOn: browserAllowed(bot),
   });
-  const privateWorkspace = instance && supportsWorkspaceFiles(instance.driverKind); const can = toolScopePrompt(toolScopeForTurn(bot.id), capabilitiesOff(bot)), memoryOpts = can.memory({ managedWrites: agentsMounted, fileTools: Boolean(privateWorkspace), enabled: bot.memoryEnabled !== false });
+  const privateWorkspace = instance && supportsWorkspaceFiles(instance.driverKind); const can = toolScopePrompt(toolScopeForTurn(bot.id), offOnEngine(capabilitiesOff(bot), instance?.driverKind)), memoryOpts = can.memory({ managedWrites: agentsMounted, fileTools: Boolean(privateWorkspace), enabled: bot.memoryEnabled !== false });
   const built = buildSystemPrompt(persona, bot.soul ?? "", can.parts(seen([
     { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(undefined) }, // each person's own goes to their turns alone
     {
@@ -2432,7 +2432,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
     }, { note: previewPlan.note }) }, { id: "computer-selection", label: "Choosing a computer", text: agentsMounted && !botOff(bot) && !inheritedTeamComputer(bot) ? computerSelectionPrompt() : "" },
 
     { id: "composio", label: "Connected apps", text: caps?.composioMcp && bot.composio !== false && composio.configured(cfg) ? composioSystemPrompt(bot.connectorTools) + describeConnectorScopes(bot.connectorScopes) : "" },
-    { id: "email", label: "Email", text: caps?.emailMcp === true ? emailHost.prompt(bot) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: agentsMounted }) }, toolsOffPart(bot), engineImages.part(instance, { model: bot.modelSelection.model, toolScope: toolScopeForTurn(bot.id), toolsOff: bot.toolsOff }, agentsMounted),
+    { id: "email", label: "Email", text: caps?.emailMcp === true ? emailHost.prompt(bot) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: agentsMounted }) }, toolsOffPart(bot, instance?.driverKind), engineImages.part(instance, { model: bot.modelSelection.model, toolScope: toolScopeForTurn(bot.id), toolsOff: bot.toolsOff }, agentsMounted),
     { id: "mcp", label: "MCP servers", text: caps?.customMcp ? customMcpPrompt(Object.keys(engineMcpServers(bot)).filter(can.uses), mcpServersHost.off(bot), toolGrants.ownOf(bot).filter(can.uses)) : "" },
     { id: "browser", label: "Browser", text: previewPlan.browser ? browserPromptFor(bot, agentsMounted) : "" },
     { id: "coordination", label: "Team", text: agentsMounted && coordination ? ` ${coordination}` : "" },
@@ -5984,7 +5984,7 @@ async function acceptDirectSend(input: DirectSendInput): Promise<DirectSendRecei
         // A chosen wait (queue, or restart's Stop) is never cut short by person-first.
         const chose = busyAdmission.action === "queue" ? busyAdmission.chose : undefined;
         if (busyAdmission.action === "steer" && instance?.adapter.steer) {
-          const prompt = withAttachmentContents(lead + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(steerInput.text, dataContext), replyTo, userNameFor(threadId))), !supportsWorkspaceFiles(instance.driverKind) || guestDrivenTurns.has(threadId));
+          const prompt = withAttachmentContents(lead + personPrompt(threadId, sender, promptWithReply(promptWithDataContext(steerInput.text, dataContext), replyTo, userNameFor(threadId))), !supportsWorkspaceFiles(instance.driverKind) || filesOff(conversationCapabilities.offInTurn(profile ?? { id: botId }, threadId), instance.driverKind) || guestDrivenTurns.has(threadId));
           steered = await (steerInput.images.length > 0
             ? instance.adapter.steer(threadId, prompt, steerInput.images)
             : instance.adapter.steer(threadId, prompt))
@@ -6510,7 +6510,7 @@ async function beginTurn(
       const plannedConfig = sessionConfig(bot.soul);
       const skillAuthoring = skillAuthoringEnabled(cfg) && agentsMounted;
       const skillCommandText = supportsWorkspaceFiles(instance.driverKind)
-        ? skillsHost.expandSkillCommand(bot, threadId, providerText, instance, personLine ? activeMessages.filter((line) => skipTranscript.has(line.id)) : [], (personLine && !userMessage.relayed && !startedOutside(threadId)) || ["schedule", "manual", "startup"].includes(opts?.automationSource ?? ""), botApiThread(threadId))
+        ? skillsHost.expandSkillCommand(bot, threadId, providerText, instance, personLine ? activeMessages.filter((line) => skipTranscript.has(line.id)) : [], (personLine && !userMessage.relayed && !startedOutside(threadId)) || ["schedule", "manual", "startup"].includes(opts?.automationSource ?? ""), botApiThread(threadId), !filesOff(capabilitiesOff(conversationCapabilities.forTurn(bot, threadId, { reset: fresh || contextReset || rewound })), instance.driverKind))
         : providerText;
       const setupText = agentsMounted ? expandBurstTurnText(expandSetupTurnText(skillCommandText)) : skillCommandText;
       const userTurnText = (opts?.app?.context ?? "") + appMentionPrompt(opts?.apps) + (opts?.cardContinuation ? "" : routineRunNote(threadId, opts?.automationSource)) + labelledLine(personLine && !opts?.excludeMessageIds ? userMessage : {}, withReactionNotes(promptWithReply(
@@ -6745,7 +6745,7 @@ async function beginTurn(
         else vpsUnavailableNote = ` This bot's VPS computer is unavailable this turn (${autoVpsProblem}), so no computer is mounted. Work that needs no screen can go ahead. If the request needs the VPS desktop, do not claim to have used it: say it is unavailable${hint ? ` and what the person can do: ${hint}` : "."}`;
       }
       // One reachability rule: a bot is never told about a peer that coordinate_bots would refuse.
-      const can = toolScopePrompt(toolScope, capabilitiesOff(asked)), sectionPeers = personalReach.peers(store.bots, bot, threadId);
+      const can = toolScopePrompt(toolScope, offOnEngine(capabilitiesOff(asked), instance.driverKind)), sectionPeers = personalReach.peers(store.bots, bot, threadId);
       if (agentsMounted) {
         integrations.agents = agentsIntegration(asked, threadId, commsDepth, skillAuthoring, dispatchClaimId, opts?.coordination?.id, worksInWorkspace, opts?.automationSource !== undefined);
       }
@@ -6853,7 +6853,7 @@ async function beginTurn(
         { id: "mcp", label: "MCP servers", text: customMcpPrompt(Object.keys(integrations.custom ?? {}).filter(can.uses), mcpServersHost.off(bot)) }, { id: "to-connect", label: "Connections to make", text: teamConnections.prompt(threadId, dispatchClaimId, integrations, bot.id) },
         { id: "browser", label: "Browser", text: integrations.browser ? browserPromptFor(bot, Boolean(integrations.agents), threadId) : "" },
         { id: "data", label: "Data", text: integrations.data ? dataPrompt(bot.id, threadId, requestWords(coordinationNode, providerText)) : "" },
-        { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt({ ...(liveBot ?? bot), toolsOff: asked.toolsOff }, { threadId, generation: dispatchClaimId }) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: Boolean(integrations.agents) }) }, toolsOffPart(asked, outsideBorn(threadId, (id) => { const owner = store.botByThread(id); return owner ? store.taskByThread(owner.id, id) ?? undefined : undefined; })), engineImages.part(instance, { model, toolScope, toolsOff: asked.toolsOff }, Boolean(integrations.agents)),
+        { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt({ ...(liveBot ?? bot), toolsOff: asked.toolsOff }, { threadId, generation: dispatchClaimId }) : "" }, { id: "meetings", label: "Meetings", text: meetingsUnavailablePrompt({ agentsTools: Boolean(integrations.agents) }) }, toolsOffPart(asked, instance.driverKind, outsideBorn(threadId, (id) => { const owner = store.botByThread(id); return owner ? store.taskByThread(owner.id, id) ?? undefined : undefined; })), engineImages.part(instance, { model, toolScope, toolsOff: asked.toolsOff }, Boolean(integrations.agents)),
         { id: "coordination", label: "Team and who is speaking", text: PROVENANCE_PROMPT + (coordinationPrompt && !apiFenced ? ` ${coordinationRules}` : "") }, teamRosterPart(coordinationPrompt && !apiFenced ? teamPrompt.roster : "", apiFenced ? "" : directory),
         { id: "assignment", label: "Teammate task", text: coordinationNode?.parentId ? `\n${[coordinationSystemInstructions(), roomJobs.laneBulletin(coordinationNode)].filter(Boolean).join("\n")}` : "" },
         { id: "outstanding", label: "Outstanding teammate work", text: teammatePrompts.outstanding(threadId) },
@@ -6878,7 +6878,7 @@ async function beginTurn(
         // liveBot predates awaited setup work; an assignment PUT in that window must still reach this prompt.
         { id: "skills", label: "Skills index", text: privateWorkspace ? skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null)
           : "" },
-        ...bundledSkillParts({ agents: Boolean(integrations.agents), toolScope, skills, capabilities: skillAuthoring ? ["skillAuthoring"] : [], off: can.off, texts: [providerText], botNames: store.bots.map((candidate) => candidate.name), includeRoot: worksInWorkspace }),
+        ...bundledSkillParts({ agents: Boolean(integrations.agents), toolScope, skills, capabilities: skillAuthoring ? ["skillAuthoring"] : [], off: can.off, texts: [providerText], botNames: store.bots.map((candidate) => candidate.name), includeRoot: worksInWorkspace && can.opensFiles }),
         { id: "playbooks", label: "Playbooks", text: packagePlaybooks },
         { id: "webhook", label: "Webhook provenance", text: provenancePrompt(opts?.automationSource, routines?.runForThread(threadId)?.triggerSource, botApiThread(threadId)) },
         { id: "automation-reply", label: "Automation reply", text: opts?.automationSource && automationReports.reportsElsewhere(threadId) ? AUTOMATION_REPLY_PROMPT : "" },
@@ -6901,7 +6901,7 @@ async function beginTurn(
       // Before sendTurn: an adapter may emit the whole turn before it resolves.
       handoffs.dispatching(threadId, dispatchClaimId, dispatchContext.handoff);
       const clock = takesTurnClock(userTurnText) ? turnClockLine(Date.now(), hostTimeZone()) + nearLimitNote(runsOnOwnSubscription(instanceId) ? undefined : limitClock.limit(instanceId), engineName(instanceId), hostTimeZone()) : "";
-      const shareNote = skillsHost.shareNote(bot, threadId, Boolean(privateWorkspace)), opensNoFiles = !worksInWorkspace || guestConfined;
+      const shareNote = skillsHost.shareNote(bot, threadId, Boolean(privateWorkspace) && can.opensFiles), opensNoFiles = !worksInWorkspace || !can.opensFiles || guestConfined;
       const startupRecovery = (opts?.automaticRecoveryIndex ?? 0) < startupBackups(liveBot ?? bot, cfg.automaticRecovery).length; const posted = unreadThreadPosts(store.activePath(threadId)); // post_to_thread messages left here since its last run
       const held = runsOnOwnSubscription(instanceId) ? null : limitTakeover.heldAtStart(bot, { instanceId, model }, startupRecovery); // a limit or a sign-out already known: straight to an AI that can carry on, with the reset only when one was named
       if (held) throw held.scope === "signed-out" ? Object.assign(new TurnAuthenticationRefusedError(`signed-out-${randomUUID()}`, `${engineName(instanceId)} is signed out.`, true), userErrorFields(userError("serverError.engine.signedOut", { name: engineName(instanceId) }))) : new TurnUsageLimitRefusedError(`limit-${randomUUID()}`, `${engineName(instanceId)} is at its usage limit.`, held.resetsAt, held.scope, true); perf.noteSetup(threadId, setup.done());
@@ -6914,7 +6914,7 @@ async function beginTurn(
         images: dispatchContext.images, videos: dispatchContext.videos,
         approvalMode: approvalModeForTurn(bot, commsDepth > 0, threadId),
         approvalModeNow: () => liveApprovalMode(bot, threadId, commsDepth > 0),
-        toolScope, ...engineImages.turn(threadId, turnOrigin({ threadId, generation: dispatchClaimId }).kind === "user", asked.toolsOff),
+        toolScope, ...builtInsOff(can.off, instance.driverKind), ...engineImages.turn(threadId, turnOrigin({ threadId, generation: dispatchClaimId }).kind === "user", asked.toolsOff),
         ...(guestConfined ? { guestConfined: true, confinedWhy: serverLine(threadLanguage(threadId), "server.botApi.confinedWhy") } : {}),
         model,
         effort,
@@ -8390,7 +8390,7 @@ async function runClaimedGroupMemberTurn(
   const outsideRoom = integrations.agents && orchestration && !orchestration.roomHandoffId
     ? reachablePeers(store.bots, bot).filter((peer) => !readyGroup.memberIds.includes(peer.id))
     : [];
-  const can = toolScopePrompt(toolScopeForTurn(readyBot.id), capabilitiesOff(asked)), system = [
+  const can = toolScopePrompt(toolScopeForTurn(readyBot.id), offOnEngine(capabilitiesOff(asked), instance.driverKind)), system = [
     `You are ${bot.name}, a bot in the room "${readyGroup.name}" in DmzBot.`,
     bot.title && `Role: ${bot.title}.`,
     bot.description && `About: ${bot.description}`,
@@ -8472,7 +8472,7 @@ async function runClaimedGroupMemberTurn(
     { id: "composio", label: "Connected apps", text: integrations.composio ? composioSystemPrompt(readyBot.connectorTools) + describeConnectorScopes(readyBot.connectorScopes) : "" },
     { id: "browser", label: "Browser", text: integrations.browser ? browserPromptFor(bot, Boolean(integrations.agents), threadId) : "" },
     { id: "data", label: "Data", text: integrations.data ? dataPrompt(readyBot.id, threadId, `${roomContext}\n${latestUser?.text ?? ""}`) : "" },
-    { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt({ ...readyBot, toolsOff: asked.toolsOff }, { threadId, generation: internalGeneration }) : "" }, toolsOffPart(asked), engineImages.part(instance, { model: readyBot.modelSelection.model, toolScope: toolScopeForTurn(readyBot.id), toolsOff: asked.toolsOff }, Boolean(integrations.agents)),
+    { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt({ ...readyBot, toolsOff: asked.toolsOff }, { threadId, generation: internalGeneration }) : "" }, toolsOffPart(asked, instance.driverKind), engineImages.part(instance, { model: readyBot.modelSelection.model, toolScope: toolScopeForTurn(readyBot.id), toolsOff: asked.toolsOff }, Boolean(integrations.agents)),
     { id: "recall", label: "Recall", text: integrations.agents && asked.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "" }, { id: "tool-cues", label: "When to use tools", text: integrations.agents ? can.cues(integrations.agents.env) : "" }, { id: "just-do-it", label: "Full access", text: preparedApprovalMode === "full" && !isUnattended(bot.id, threadId) ? JUST_DO_IT_PROMPT : "" },
     teamAvailabilityPart(outsideRoom),
     { id: "recent", label: "Recent work", text: recentWorkPrompt(recentLines) },
@@ -8481,7 +8481,7 @@ async function runClaimedGroupMemberTurn(
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), roomMemoryOpts) }, { id: "memory", label: "Memory", text: roomMemory ? `\n${roomMemory.trim()}` : "" },
     { id: "skills", label: "Skills index", text: workspace ? skillsHost.skillsIndex(bot, threadId, instance, cwd ?? null)
       : "" },
-    ...bundledSkillParts({ agents: Boolean(integrations.agents), toolScope: toolScopeForTurn(readyBot.id), skills, capabilities: skillAuthoring ? ["skillAuthoring"] : [], off: can.off, texts: [roomContext, latestUser?.text ?? ""], botNames: store.bots.map((candidate) => candidate.name), includeRoot: Boolean(workspace) }),
+    ...bundledSkillParts({ agents: Boolean(integrations.agents), toolScope: toolScopeForTurn(readyBot.id), skills, capabilities: skillAuthoring ? ["skillAuthoring"] : [], off: can.off, texts: [roomContext, latestUser?.text ?? ""], botNames: store.bots.map((candidate) => candidate.name), includeRoot: Boolean(workspace) && can.opensFiles }),
     { id: "playbooks", label: "Playbooks", text: installedPlaybookInstructions(text, bot.playbooks) },
   ]), integrations.agents, { rules: cfg.everyBotRules, pagesOff: !can.allows("publish_page") });
 
@@ -8607,14 +8607,14 @@ async function runClaimedGroupMemberTurn(
       });
     }
     if (roomReset || displaced) broadcast({ kind: "group", group: publicGroupState(store.group(groupId) ?? group) });
-    const roomShareNote = skillsHost.shareNote(bot, threadId, Boolean(workspace));
+    const roomShareNote = skillsHost.shareNote(bot, threadId, Boolean(workspace) && can.opensFiles);
     const clock = turnClockLine(Date.now(), hostTimeZone()), roomPick = cardContinuation ? "" : takeRoomPick(operation, readyBot.id) + roomReactionNotes.take(group.id, readyBot.id, userName); oneTimeInputTaken = Boolean(roomPick) || heldReplay.messageIds.length > 0;
     const roomToolScope = toolScopeForTurn(readyBot.id), roomUserMcp = claudeUserMcpEnabled(cfg) && !managedPolicy.restrictsMcp();
     const roomSession = roomSessions.dispatch({
       threadId, botId: readyBot.id, claimId: internalGeneration, instance, reset: Boolean(roomReset), hooks: Boolean(integrations.hooks),
       context: () => ({ ...roomMemberContexts.forThread(threadId)?.[readyBot.id], compactAt: nativeCompactTokens(instance, roomSelection.model) }),
       config: [roomSystem.stable, cwd, roomSelection, turnApprovalMode, roomToolScope, roomUserMcp, integrations],
-      window: roomWindow, tail: roomTail, wrap: (body) => withTurnClock(clock, withRecalled(roomRecalled, roomPick + attachmentsForBox(withAttachmentContents(body, !worksInWorkspace), cwd, { botId: readyBot.id, threadId }) + roomShareNote.text)),
+      window: roomWindow, tail: roomTail, wrap: (body) => withTurnClock(clock, withRecalled(roomRecalled, roomPick + attachmentsForBox(withAttachmentContents(body, !worksInWorkspace || !can.opensFiles), cwd, { botId: readyBot.id, threadId }) + roomShareNote.text)),
     });
     conversationCapabilities.sent(asked, threadId); guardTurnDispatch(roomShareNote.after(instance.adapter.sendTurn({
         ...roomSession.send,
@@ -8624,7 +8624,7 @@ async function runClaimedGroupMemberTurn(
         ...(roomRecalled ? { recalled: roomRecalled } : {}),
         images: turnImages, videos: turnVideos,
         approvalMode: turnApprovalMode,
-        toolScope: roomToolScope, ...engineImages.turn(threadId, Boolean(roomRun(internalGeneration)?.requestMessageId) && guestDrivenTurns.get(threadId) !== internalGeneration, asked.toolsOff),
+        toolScope: roomToolScope, ...builtInsOff(can.off, instance.driverKind), ...engineImages.turn(threadId, Boolean(roomRun(internalGeneration)?.requestMessageId) && guestDrivenTurns.get(threadId) !== internalGeneration, asked.toolsOff),
         system: roomSystem.text,
         systemStable: roomSystem.stable,
         systemVolatile: roomSystem.volatile, systemVolatileSections: roomSystem.volatileSections,
@@ -10599,7 +10599,7 @@ ROUTES.push(
     broadcastBot: (bot) => broadcast({ kind: "bot", bot }),
     previewSystemPrompt: (bot) => previewSystemPrompt(capabilityProfiles.effective(bot)),
     botOverview,
-  }), createCapabilityProfileRoutes({ profiles: capabilityProfiles, bots: (auth) => { const sees = visibleTo(viewerFor(auth)); return store.bots.filter((bot) => sees.bot(bot.id)); }, changed: () => enginePrestart.recheck(), record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: adminActorFor(auth) }) }), createCapabilitiesRoutes({ bot: (id) => store.bot(id), profileOff: capabilityProfiles.profileOff, scope: toolScopeForTurn, use: capabilityUsage.last30, skills: () => ({ skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [] }), promptParts: (bot) => { let parts: PromptPart[] = []; previewSystemPrompt(bot, (all) => parts = all); return parts; }, agentsEnv: (bot) => agentsServerEnv({ threadId: bot.threadId, bot: { ...bot, computer: botPlace(bot) }, room: false, teamComputer: Boolean(inheritedTeamComputer(bot)), host: agentsHostFacts(bot) }, { generation: "", depth: 0, skillAuthoring: true }, () => "", ""), mounted: (bot) => { const instance = registry.get(bot.modelSelection.instanceId), caps = instance?.adapter.capabilities; return { agents: !caps || caps.agentsMcp === true, data: (!caps || caps.dataMcp === true) && dataEngine.installed(), email: (!caps || caps.emailMcp === true) && emailHost.available(), loading: agentsToolsLoading(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) }; }, }),
+  }), createCapabilityProfileRoutes({ profiles: capabilityProfiles, bots: (auth) => { const sees = visibleTo(viewerFor(auth)); return store.bots.filter((bot) => sees.bot(bot.id)); }, changed: () => enginePrestart.recheck(), record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: adminActorFor(auth) }) }), createCapabilitiesRoutes({ bot: (id) => store.bot(id), profileOff: capabilityProfiles.profileOff, scope: toolScopeForTurn, use: capabilityUsage.last30, skills: () => ({ skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [] }), promptParts: (bot) => { let parts: PromptPart[] = []; previewSystemPrompt(bot, (all) => parts = all); return parts; }, agentsEnv: (bot) => agentsServerEnv({ threadId: bot.threadId, bot: { ...bot, computer: botPlace(bot) }, room: false, teamComputer: Boolean(inheritedTeamComputer(bot)), host: agentsHostFacts(bot) }, { generation: "", depth: 0, skillAuthoring: true }, () => "", ""), mounted: (bot) => { const instance = registry.get(bot.modelSelection.instanceId), caps = instance?.adapter.capabilities; return { agents: !caps || caps.agentsMcp === true, data: (!caps || caps.dataMcp === true) && dataEngine.installed(), email: (!caps || caps.emailMcp === true) && emailHost.available(), claude: instance?.driverKind === "claudeAgent", loading: agentsToolsLoading(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) }; }, }),
   createConnectorRoutes({
     cfg: () => cfg,
     composio,
@@ -12088,7 +12088,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       }
       if (await dispatchRoutes([createInternalMcpRoutes({
         ...mcpServerDeps(internalSender, internalCapability.threadId, internalCapability.generation), readBody: readInternalBody,
-      }), createInternalSkillReadRoutes({ skills: availableSkills, capabilities: internalCapability.skillAuthoring ? ["skillAuthoring"] : [], off: conversationCapabilities.offInTurn(internalSender, internalCapability.threadId) }), createInternalAppSettingsRoutes({ readBody: readInternalBody, handle: (body) => appSettings.handle(body, internalCapability, internalTurnGate.holds(internalCapability)) })], { req, res, url, path, method, auth, json, readBody })) return;
+      }), createInternalSkillReadRoutes({ skills: availableSkills, capabilities: internalCapability.skillAuthoring ? ["skillAuthoring"] : [], off: offOnEngine(conversationCapabilities.offInTurn(internalSender, internalCapability.threadId), registry.get(internalSender.modelSelection.instanceId)?.driverKind) }), createInternalAppSettingsRoutes({ readBody: readInternalBody, handle: (body) => appSettings.handle(body, internalCapability, internalTurnGate.holds(internalCapability)) })], { req, res, url, path, method, auth, json, readBody })) return;
       if (await dispatchRoutes([createInternalCredentialRequestRoutes({ readBody: readInternalBody, request: (body) => secretCards.requestCredential(internalSender, internalCapability.threadId, body) })], { req, res, url, path, method, auth, json, readBody })) return;
       if (await dispatchRoutes([createInternalSignInRoutes({
         readBody: readInternalBody,

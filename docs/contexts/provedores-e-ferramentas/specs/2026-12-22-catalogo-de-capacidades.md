@@ -60,10 +60,12 @@ O `toolScope` não serve de base: qualquer seleção nele desliga o pré-arranqu
 | `voice` | Voz | `send_voice_note`, `generate_speech` | 0 | incluído acima |
 | `email` | E-mail | servidor `email` | não medido | 8.909 |
 | `research` | Pesquisa | `x_search`, `research_*` | não medido | 3.835 |
-| `files` | Terminal e arquivos (Claude) | `Bash`, `Read`, `Edit`, `Write` e as demais nativas de arquivo | com os dois abaixo: ~16 KB no pedido | não se aplica |
-| `web` | Web (Claude) | `WebSearch`, `WebFetch` | só os nomes, até serem carregadas | não se aplica |
-| `subagents` | Subagentes (Claude) | `Agent` | 4.638 de definição | não se aplica |
+| `files` | Terminal e arquivos (Claude) | `Bash`, `Read`, `Edit`, `Write`, `Glob`, `Grep`, `NotebookEdit`, `Monitor`, `EnterWorktree`, `ExitWorktree`, `TaskStop`² | 10.748 no pedido (F6) | não se aplica |
+| `web` | Web (Claude) | `WebSearch`, `WebFetch` | nenhum ganho: 21 de nomes, menos que a linha do aviso (F6) | não se aplica |
+| `subagents` | Subagentes (Claude) | `Agent`, `SendMessage` | 6.139 no pedido (F6) | não se aplica |
 | `mcp:<nome>` | cada servidor MCP do bot | o servidor inteiro | os nomes | as definições |
+
+² Lista corrigida na F6 (23/12), por captura do pedido da CLI 2.1.357. Com só `Bash`, `Read`, `Edit` e `Write` negadas, a CLI oferece `Glob` e `Grep` no lugar (mais 4.123 bytes) e o bot continua lendo arquivos. `TaskStop` só encerra o que `Bash` e `Monitor` iniciam. `Skill` e `ToolSearch` ficam sempre.
 
 Os números somam a tabela 1.2 do levantamento de 22/12; onde duas linhas dele viraram uma capacidade, é a soma. O teste de cobertura que hoje prende cada ferramenta a exatamente um grupo (`agents-tool-groups.test.ts`) passa a prendê-la a uma capacidade ou à lista “sempre ligadas”.
 
@@ -131,7 +133,9 @@ ferramentas do turno = (o que o bot já pode − desligadas) ∩ toolScope
   - É fato da conversa, não do turno: vale para a que um webhook, um aplicativo ou um canal de entrada abriu, e para o que saiu dela (trabalho repassado, conversa ao lado, cópia). Não muda quando uma pessoa escreve ali pelo app, para o prompt de sistema não ser reescrito.
   - Ficam com o aviso de dentro: o webhook que entra numa conversa que já existia, as salas e, por ora, a API do bot.
 - **Nativas do Claude** (Q497): vão num campo novo do turno, `builtInsOff`, que o driver junta a `--disallowedTools`. Não passam pelo `toolScope`, então não exigem o `mcp-gate` nem desligam o pré-arranque. Em outro motor os três itens não aparecem, e um perfil que os desligue não tem efeito.
-- **Terminal e arquivos desligados:** saem junto o texto de comandos longos, as instruções de arquivo da memória (ficam as de `memory_update`) e o índice das skills lidas por caminho.
+- **Terminal e arquivos desligados:** saem junto o texto de comandos longos, as instruções de arquivo da memória (ficam as de `memory_update`); o índice das skills lidas por caminho; os locais de arquivos; e as skills embutidas que mandam rodar comando (`needs: ["files"]`: `create-verification-skill`, `publish-to-netlify`, `video-studio` e `wrap-api`). Uma skill chamada com `/nome` vai inteira dentro da mensagem, até 64 KB. A ferramenta `Skill` da CLI fica: ela entrega o texto da skill sem abrir arquivo, mas uma skill que manda ler outro arquivo recebe da CLI “No such tool available: Read”, e o bot segue sem ele.
+- **Subagentes desligados:** o DmzBot não usa o `SendMessage` da CLI. A conversa entre bots é das ferramentas dele (`coordinate_bots`, `post_to_thread`, `post_to_room`, `message_person`), que ficam.
+- **Custo de alternar uma nativa:** a conversa aberta não reinicia. A primeira conversa nova parte sem pré-arranque (~0,65 s até o primeiro pedido da CLI, na VM, com servidor falso) e grava o começo do pedido no cache de novo. A tela já diz que a mudança vale em conversa nova.
 
 ### A conversa guarda a sua versão
 
@@ -190,7 +194,7 @@ Sem migração. O comportamento é:
 ## Interfaces e UX
 
 - **Bot (`PATCH /api/bots/:id`):** `toolsOff` aceita os ids do catálogo; `toolsOn` é novo; os dois são editáveis pelo dono e por `bots.manage`. `capabilityProfile` (id ou `null`) só por `bots.manage` (Q491). Id desconhecido dá 400, e `memory` ou `mcp:<nome>` em `toolsOff` também: o bot os desliga pela chave própria. Em `toolsOn` também (errata da F7, acima).
-- **`GET /api/bots/:id/capabilities`** (quem edita o bot): por item, ligada ou não, quem desligou (bot, perfil ou seleção avançada), se é exceção, peso, uso e avisos de dependência.
+- **`GET /api/bots/:id/capabilities`** (quem edita o bot): por item, ligada ou não, quem desligou (bot, perfil ou seleção avançada), se é exceção, peso, uso e avisos de dependência. Num bot com perfil, também `profile`: o id e a lista inteira do perfil, para a tela responder ao clique sem nova consulta.
 - **`GET /api/capability-profiles`** e **`PATCH /api/capability-profiles/:id`** (`bots.manage`): lista, bots de cada perfil, ajuste e volta ao original.
 - **`app_settings`:** o ajuste `bots.tools` passa a aceitar os mesmos ids, com as mesmas permissões.
 - **Tela do bot, Acesso:** o cartão “Capacidades” ocupa o lugar dos grupos, em três blocos (trabalho, criação, administração), mais o das nativas quando o motor é Claude. Os servidores MCP ficam só no cartão deles, que ganha o uso (Q569). No modo Simples, uma linha abre o mesmo cartão, sem o peso (Q568). Cada linha tem nome, frase curta, uso, peso e chave. O peso é o do motor do bot, calculado, no lugar dos tokens fixos de hoje, que não valem no Claude. Uma frase fixa diz que a mudança vale em conversas novas e que a já aberta ainda pode usar e gastar (Q571). Memória só tem chave aqui. Pesquisa tem uma linha sobre dois campos: a permissão (`xResearch`), de `bots.manage`, que vale na hora, e o recorte (`toolsOff`), do dono; sem a permissão, a linha fica travada com o motivo (Q593).
@@ -227,7 +231,7 @@ Três medidas, antes e depois de cada fatia que mexe no pedido:
    | Perfil, no Claude | Hoje [M]¹ | Com o perfil pelo `toolScope` [M]¹ | Esperado com o catálogo [E]¹ | Pedido real, medido na F2 [M] |
    | --- | --- | --- | --- | --- |
    | Atendimento | 64.852 | 51.814 (−20%) | ~53.600 (−17%) | 73.109 → 61.186 (−16,3%) |
-   | Atendimento sem as nativas | 64.852 | 35.761 (−45%) | ~37.500 (−42%) | na F6 |
+   | Atendimento sem as nativas | 64.852 | 35.761 (−45%) | ~37.500 (−42%) | 73.109 → 44.998 (−38,4%), na F6 |
    | Analista | 64.852 | 55.064 (−15%) | ~56.800 (−12%) | 73.109 → 64.380 (−11,9%) |
    | Chefe | 72.030 | 64.329 (−11%) | ~65.900 (−9%) | 78.499 → 71.642 (−8,7%) |
 

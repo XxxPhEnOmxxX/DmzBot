@@ -1,5 +1,5 @@
-import { CAPABILITY_IDS, type CapabilityId } from "./capabilities.ts";
-import { parseToolsOff, TOOL_GROUPS, toolsOffRefusal } from "./tool-groups.ts";
+import type { CapabilityId } from "./capabilities.ts";
+import { parseToolsOff, TOOL_GROUPS } from "./tool-groups.ts";
 
 export const CAPABILITY_PROFILE_IDS = ["support", "analyst", "chief"] as const;
 export type CapabilityProfileId = (typeof CAPABILITY_PROFILE_IDS)[number];
@@ -39,6 +39,5 @@ export function parseProfileList(value: unknown): CapabilityId[] | null {
 export function profileListRefusal(field: string, value: unknown): string {
   const own = Array.isArray(value) ? value.filter((id) => id === "memory" || (typeof id === "string" && id.startsWith("mcp:"))) : [];
   if (own.length) return `${own.join(", ")} can't be in ${field}: a profile leaves Memory and MCP servers to each bot's own settings`;
-  return Array.isArray(value) && value.some((id) => (CAPABILITY_IDS as readonly unknown[]).includes(id) && !(TOOL_GROUPS as readonly unknown[]).includes(id))
-    ? toolsOffRefusal(value) : `${field} must be a list of ${TOOL_GROUPS.join(", ")}`;
+  return `${field} must be a list of ${TOOL_GROUPS.join(", ")}`;
 }
