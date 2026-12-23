@@ -1,0 +1,49 @@
+// Dev-only: the board of an entry channel on a fixture's real routes, for scripts that mount it with preview-fixture.ts.
+// ?channel=<id>, or none for a new one · skin=midnight|daylight · lang=pt-br · read=1 · tested=<JSON of a tested event> · problems=<JSON>
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+import type { ChannelCatalog } from "../../shared/event-channel";
+import type { ChannelDetail } from "../../shared/event-channel-view";
+import { FlowCanvas } from "../../src/components/event-channels/FlowCanvas";
+import { NextSteps } from "../../src/components/event-channels/NextSteps";
+import { stepName } from "../../src/lib/flow-words";
+import { loadLocale } from "../../src/lib/i18n";
+import { applySkinChoice, type SkinId } from "../../src/lib/skins";
+import { useFlowDraft } from "../../src/state/flow-draft";
+import { api } from "../../src/state/store";
+import "../../src/styles.css";
+
+const params = new URLSearchParams(location.search), channel = params.get("channel"), given = (name: string) => JSON.parse(params.get(name) ?? "null");
+const tested = given("tested"), problems = given("problems");
+
+function Board({ catalog, saved }: { catalog: ChannelCatalog; saved: ChannelDetail | null }) {
+  const draft = useFlowDraft("p_preview", channel, saved), [selected, setSelected] = useState<string | null>(params.get("step")), [outcome, setOutcome] = useState("");
+  const node = draft.content.flow.nodes.find(({ id }) => id === selected), onEdit = params.has("read") ? undefined : draft.edit;
+  return (
+    <div className="flex h-dvh w-full bg-app text-ink">
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-2 border-b border-hairline px-4 py-2 text-[13px]">
+          <span className="flex-1 truncate" data-preview-state="">{draft.content.flow.name} · {draft.changes} · {outcome}</span>
+          <button type="button" className="ui-button ui-button-sm" onClick={draft.undo}>Undo</button>
+          <button type="button" className="ui-button ui-button-sm" onClick={() => void draft.save().then(({ is }) => setOutcome(is))}>Save</button>
+        </header>
+        <div className="min-h-0 flex-1"><FlowCanvas catalog={catalog} content={draft.content} problems={problems ?? draft.problems} selected={selected} onSelect={setSelected} onEdit={onEdit} tested={tested} person="p_preview" channel={channel ?? "new"} /></div>
+      </main>
+      {node && <aside className="w-[320px] shrink-0 space-y-4 border-s border-hairline bg-panel p-4">
+        <h2 className="text-[17px] font-semibold">{stepName(catalog, draft.content.flow, node)}</h2>
+        <NextSteps catalog={catalog} content={draft.content} node={node} onEdit={onEdit} onOpen={setSelected} />
+      </aside>}
+    </div>
+  );
+}
+
+function Preview() {
+  const [read, setRead] = useState<{ catalog: ChannelCatalog; saved: ChannelDetail | null } | null>(null);
+  useEffect(() => { void Promise.all([api<ChannelCatalog>("/api/event-channels/catalog"), channel ? api<ChannelDetail>(`/api/event-channels/${channel}`) : null]).then(([catalog, saved]) => setRead({ catalog, saved })); }, []);
+  return read && <Board {...read} />;
+}
+
+applySkinChoice((params.get("skin") ?? "midnight") as SkinId);
+await loadLocale(params.get("lang") ?? "en");
+createRoot(document.getElementById("root")!).render(<Preview />);

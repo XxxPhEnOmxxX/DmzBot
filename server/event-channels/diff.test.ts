@@ -76,6 +76,7 @@ const free: [what: string, flow: string, edit: Edit][] = [
   ["a new case after the ones that protect", "work-orders", (node, flow) => { node("rules").cases.splice(2, 0, { port: "noregion", when: [{ field: "region", is: "null" }] }); flow.links.push(["rules.noregion", "gather"]); }],
   ["a case that wakes edited or taken out", "work-orders", (node, flow) => { node("rules").cases[2].when[0].value = "doing"; node("rules").cases.splice(3, 1); flow.links = flow.links.filter(([from]) => from !== "rules.news"); }],
   ["more events silenced", "work-orders", (node, flow) => { node("rules").cases.push({ port: "quiet", when: [{ field: "region", is: "null" }] }); flow.links.push(["rules.quiet", "mute"]); }],
+  ["a step's name", "work-orders", (node) => { for (const id of ["in", "rules", "close", "call"]) node(id).name = "Outro nome"; }],
   ["one more type of event", "repository", (node) => { node("in").event.types.push("issues"); for (const name of ["repo", "action"]) expect(node("in").fields[name].path["*"]).toBeTruthy(); node("in").fields.number.path.issues = "issue.number"; }],
   ["a new field nobody uses yet", "work-orders", (node) => { node("in").fields.city = { kind: "text", path: { "*": "order.city" } }; }],
   ["another value a field may have", "work-orders", (node) => { node("in").fields.status.values.push("paused"); }],

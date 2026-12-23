@@ -27,6 +27,13 @@ describe("a flow document", () => {
     expect(validateFlow(flow)).toEqual({ ok: true, flow, requires: "0.2.0" });
   });
 
+  it("lets a person name any step, up to 60 letters", () => {
+    const named = (name: unknown) => orders((flow) => { for (const node of flow.nodes) Object.assign(node, { name }); });
+    expect(named("Fechar a ordem")).toEqual([]);
+    expect(named("a".repeat(60))).toEqual([]);
+    for (const bad of ["", "  ", "a".repeat(61), 7]) expect(named(bad), String(bad)).toContainEqual(expect.objectContaining({ code: "shape", node: "close", option: "name" }));
+  });
+
   const refused: [string, FlowProblemCode, { node?: string; name?: string; option?: string }, Edit][] = [
     ["no source", "source-count", {}, (flow) => { flow.nodes.shift(); flow.links.shift(); }],
     ["two sources", "source-count", {}, (flow, node) => { flow.nodes.push({ ...node("in"), id: "in2" }); flow.links.push(["in2", "order"]); }],

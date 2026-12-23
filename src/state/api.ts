@@ -1,5 +1,6 @@
 // The renderer's JSON request helper. A page out of sight sends no background poll at all.
 import { lacksAdminScope } from "../lib/admin-scope";
+import { clearDrafts } from "../lib/flow-draft-store";
 import { isBotLimitRefusal, isBotPausedRefusal, showBotLimit } from "../lib/bot-limit";
 import { noteRefusedRequest } from "../lib/session-ended";
 import { forgetSharedSession } from "../lib/session-reuse";
@@ -36,6 +37,7 @@ export async function api<T = any>(path: string, init?: ApiInit): Promise<T> {
   // answer from before it is served again.
   const writes = (rest.method ?? "GET").toUpperCase() !== "GET";
   if (writes) forgetSharedSession();
+  if (path === "/api/auth/logout") clearDrafts();
   const res = await serverFetch(path, {
     ...rest,
     headers: sent,
