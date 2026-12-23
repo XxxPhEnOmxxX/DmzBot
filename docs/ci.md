@@ -21,7 +21,7 @@ too) into areas, and runs only the jobs some area can affect:
 | web | the rest of `src/`, `public/`, `index.html`, the root `*-preview.html` pages | the build, the renderer tests (every `src/` and `scripts/` test, the `*.ui.e2e` journeys, and the tests elsewhere that load or read a renderer file, `RENDERER_TESTS_ELSEWHERE`) in two Linux shards with the node tests, the renderer smoke |
 | web shared | `src/locales/en.json`, `src/locales/index.ts`, `src/testing/all-locales.ts` | the build, the twelve Linux shards, the renderer smoke |
 | script tests | `scripts/**/*.test.*` | the Linux shards (and Windows', see Windows), and a job that runs the changed test itself (`JOB_TESTS`: the renderer smoke) |
-| server | `server/`, `shared/`, `packages/phone-protocol/`, `evals/`, `skills/`, `deploy/`, the Dockerfile and `.dockerignore`, and the renderer files the server or a smoke loads | the build, Linux shards (and Windows', see Windows), packaged server (Linux), the bot box, renderer smoke; behavior evals, browser identity and the browser driver only when the change touches a file their tests load (below) |
+| server | `server/`, `shared/`, `packages/phone-protocol/`, `evals/`, `skills/`, `deploy/`, the Dockerfile and `.dockerignore`, and the renderer files the server or a smoke loads | the build, Linux shards (and Windows', see Windows), packaged server (Linux), the bot box, renderer smoke; behavior evals, browser identity and the browser driver only when the change touches a file their tests load (below); the database load only for `server/data/` (Database load below) |
 | announcements | `announcements/`: the cards file, its JSON Schema and pictures | nothing beyond `static`, which validates them |
 | everything | anything else: `.github/` workflows, `package.json`, the lockfile and workspace, tsconfig, vite and vitest config, `third_party/`, `scripts/` code, unknown paths | every job |
 
@@ -259,6 +259,35 @@ repeated in the job's `BOX_SUITES`. A server test that skips itself on
 `detectBox` must be in it (`scripts/ci-scope.test.ts`), or it never runs in the
 CI. Name such a file `*.linux.test.ts`, and keep tests that use a stand-in for
 bubblewrap in a file of their own: those run in the shards.
+
+## Database load
+
+`database load (Postgres and MySQL)` (`database-load` in `ci.yml`) runs
+`data_load` against a real Postgres and a real MySQL, with DuckDB's real
+extensions: sign-in, the list of tables and the copy of the rows. The shards
+have neither, so these tests skip there; the job fails when any of them was
+skipped, failed or missing from vitest's report (`scripts/ci-suites-ran.mjs`,
+which the bot box uses too).
+
+- **When it runs.** On a pull request that changes `server/data/`
+  (`JOB_PATHS` in `scripts/ci-scope.mjs`), carries the `full-ci` label or
+  selects every job, and in the full lane. The `CI` gate waits for it when it
+  is selected. It never runs on a push to main or in a merge group: it downloads
+  two images from Docker Hub and the extensions from `extensions.duckdb.org`,
+  and an outage of either would turn main red and hold every merge.
+- **What that leaves out.** Its tests load about two hundred server files, most
+  of them outside `server/data/` (`server/config.ts`, for one). A change to one
+  of those without the `full-ci` label is not tried against a real database
+  before the next full lane run.
+- **Its parts.** The images are official ones pinned by version and digest, as
+  `scripts/ci-workflow.test.ts` demands of every service image. Their
+  credentials are made up and written in the workflow. Each image's own client
+  creates the tables of `server/testing/fixtures/databases/`.
+  `scripts/ci-duckdb-extensions.mjs` downloads the extensions first, in up to
+  three attempts; nothing is cached.
+- **By hand.** `DMZ_TEST_DUCKDB_EXTENSIONS=1` alone runs the tests that need no
+  database server. `server/data/database-servers.test.ts` also needs
+  `DMZ_TEST_POSTGRES_URL` and `DMZ_TEST_MYSQL_URL`, with those tables.
 
 ## Renderer smoke
 
