@@ -13,6 +13,7 @@ import { pollBasis, type Polled } from "./poll-diff.ts";
 import { pollRows } from "./poll-rows.ts";
 import type { PollFailure } from "./poll-run.ts";
 import { receiptRows } from "./receipts.ts";
+import { type ChannelRequest, requestRows } from "./request-rows.ts";
 import type { HeaderReader } from "./registry/contract.ts";
 import { graphOf } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
@@ -110,6 +111,12 @@ export interface EventChannels {
   /** The next round waits longer after each failure in a row, and after MAX_POLL_FAILURES the channel is paused. Nothing
    * read so far is forgotten. `cancelled`: as in `setState`. */
   pollFailed(id: string, revision: number, why: PollFailure): { paused: boolean; cancelled: string[] };
+  /** What a bot asked for that a person has not answered. A new revision ends all of a channel's, and so does time. */
+  addRequest(request: ChannelRequest): void;
+  request(id: string): ChannelRequest | null;
+  requests(channel: string): ChannelRequest[];
+  /** False when it is no longer there: only one answer counts. */
+  takeRequest(id: string): boolean;
   /** Closes the subjects nothing touched for their time and drops what is past its keep. */
   sweep(): { closed: { channel: string; subject: string }[] };
   delete(id: string, what: "channel" | "history"): { cancelled: string[] };
@@ -133,7 +140,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
   else if (seal?.ref("check") !== expected) seal = null;
 
   const sealed = (): Seal => seal ?? refuse(409, "The key of the event channels is gone. Give each channel a new secret, or put the key's file back and restart.");
-  const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db), polls = pollRows(db);
+  const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db), polls = pollRows(db), asked = requestRows(db);
   if (!seal) db.prepare("UPDATE channels SET state = 'paused', paused_reason = ? WHERE state IN ('on', 'watching')").run(KEY_LOST);
   let unqueued = seal ? batches.unqueued() : [];
 
@@ -213,6 +220,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     }),
     revise: (id, expectedRevision, revision) => transaction(() => {
       channels.revise(id, expectedRevision, revision, now());
+      asked.end(id);
       batches.recheck(id, now());
       const channel = channels.need(id);
       setPoll(channel);
@@ -386,6 +394,10 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
     samples: samplesOf,
     forgetSamples: (id) => { rows.dropSamples.run(id); },
     trail: (id, limit = 100) => trail.last(id, limit),
+    addRequest: (request) => transaction(() => { asked.add(request); }),
+    request: (id) => asked.get(id, now()),
+    requests: (id) => asked.of(id, now()),
+    takeRequest: (id) => asked.take(id, now()),
     sweep: () => transaction(() => {
       const at = now(), closed = subjects.closeIdle(at);
       rows.oldSamples.run(at - SAMPLE_KEEP_MS);
@@ -393,6 +405,7 @@ export function openEventChannels(dataDir: string, { now = Date.now }: { now?: (
       trail.prune(at - KEEP_MS);
       receipts.prune(at);
       polls.prune(KEEP_MS);
+      asked.prune(at);
       return { closed };
     }),
     delete(id, what) {
