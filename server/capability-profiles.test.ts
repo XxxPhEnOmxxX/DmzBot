@@ -15,14 +15,22 @@ beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "capability-profiles-")); fi
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); vi.restoreAllMocks(); });
 
 describe("the ready-made profiles", () => {
-  it("turn off what the spec lists, and none is measured yet", () => {
+  it("turn off what the spec lists", () => {
     expect(Object.fromEntries(open().list().map(({ id, off }) => [id, off]))).toEqual({
-      support: ["data", "pages", "automations", "skill-authoring", "setup", "credentials", "images", "voice"],
+      support: ["data", "pages", "automations", "skill-authoring", "setup", "credentials", "images", "voice", "files", "subagents"],
       analyst: ["automations", "skill-authoring", "setup", "credentials", "images", "voice"],
       chief: ["data", "pages", "skill-authoring", "credentials", "images", "voice"],
     });
-    for (const profile of open().list()) expect(profile, profile.id).toMatchObject({ measured: false, altered: false });
+    for (const profile of open().list()) expect(profile, profile.id).toMatchObject({ altered: false });
     expect(open().list().filter(({ suggests }) => suggests?.browser === false).map(({ id }) => id)).toEqual(["support", "chief"]);
+  });
+
+  it("count as measured only with the write-up of the run, a file of this repository", () => {
+    for (const { id, measured } of open().list()) {
+      const writeUp = CAPABILITY_PROFILES[id].measured;
+      expect(measured, id).toBe(writeUp !== undefined);
+      if (writeUp !== undefined) expect(existsSync(new URL(`../${writeUp}`, import.meta.url)), `${id}: ${writeUp}`).toBe(true);
+    }
   });
 
   it("name only capabilities there are, in the catalog's order", () => {

@@ -163,9 +163,24 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
       return text("main h1");
     }, { timeout: 30_000, interval: 500 }).toBe("Automations");
   };
+  /** While the server answers a switch of conversation, the one being left, with its cards, stays on screen: these count
+   * the switches under way, so nobody takes it for the one they asked for. */
+  const watchSwitches = () => evaluate(`(() => {
+    if (window.journeySwitches !== undefined) return true;
+    window.journeySwitches = 0;
+    const send = window.fetch;
+    window.fetch = async (input, init) => {
+      if (init?.method !== "POST" || !/\\/api\\/bots\\/[^/]+\\/tasks\\/[^/]+$/.test(new URL(input.url ?? input, location.href).pathname)) return send(input, init);
+      window.journeySwitches++;
+      // The page draws the answer a moment after it arrives.
+      try { return await send(input, init); } finally { setTimeout(() => window.journeySwitches--, 250); }
+    };
+    return true;
+  })()`);
   /** Opens a bot's chat; with `thread`, that conversation, as a person would from the bot's thread list. */
   const openChat = async (bot: string, thread?: string) => {
     const id = options.bots[bot];
+    await watchSwitches();
     // A narrow window keeps the bots behind the menu button: open it when the row is not there.
     await expect.poll(() => evaluate(`(() => { const row = document.querySelector('[data-sidebar-bot-row="${id}"]'); if (!row) document.querySelector('button[aria-label="Open bot list"]')?.click(); row?.click(); return Boolean(row); })()`), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => evaluate("document.querySelector('textarea')?.getAttribute('placeholder') ?? ''"), { timeout: 15_000 }).toBe(`Message ${bot}`);
@@ -173,7 +188,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     // What a person does. The bot's row opens the conversation marked for them (a result they have not read); once it is
     // read, pressing the row again opens the bot's main one. Failing that, they unfold the bot's threads and press "Main".
     // The request may be scrolled out of the rendered messages, so the automations' cards the conversation carries count.
-    const inMain = (timeout: number) => expect.poll(async () => (await text()).includes(thread) || Number(await evaluate("document.querySelectorAll('[data-trigger-card]').length")) > 0, { timeout, interval: 300 }).toBe(true).then(() => true, () => false);
+    const inMain = (timeout: number) => expect.poll(async () => await evaluate("window.journeySwitches") === 0 && ((await text()).includes(thread) || Number(await evaluate("document.querySelectorAll('[data-trigger-card]').length")) > 0), { timeout, interval: 300 }).toBe(true).then(() => true, () => false);
     const pressRow = () => evaluate(`document.querySelector('[data-sidebar-bot-row="${id}"]')?.click(); true`);
     if (await inMain(5_000)) return;
     await pressRow();

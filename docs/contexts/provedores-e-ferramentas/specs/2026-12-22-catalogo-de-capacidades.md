@@ -158,11 +158,11 @@ Três perfis prontos, definidos no código. Guardam **só o que está desligado*
 
 | Perfil | Desliga | Mantém | Sugere |
 | --- | --- | --- | --- |
-| Atendimento | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice`, `pages`, `data` | memória, trabalho entre bots, conversas e busca, cartões | navegador desligado |
+| Atendimento | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice`, `pages`, `data`, `files`, `subagents` | memória, trabalho entre bots, conversas e busca, cartões | navegador desligado |
 | Analista de dados | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice` | dados, páginas, cartões, memória, equipe, conversas | — |
 | Chefe | `skill-authoring`, `credentials`, `images`, `voice`, `pages`, `data` | trabalho entre bots, rotinas, conversas, configuração e equipe | navegador desligado |
 
-- Nenhum dos três desliga `files`, `web` ou `subagents`. O atendimento sem `files` e `subagents` é medido como variante; só vira parte do perfil se passar, e a tela diz o que se perde (Q497). `web` fica fora da variante: desligá-la não diminui o pedido.
+- Nenhum dos três desliga `web`, e só o Atendimento desliga `files` e `subagents`: foram medidos como variante e entraram no perfil pela Q625, de 23/12. A tela diz o que se perde (Q497). `web` fica fora da variante: desligá-la não diminui o pedido.
 - **Vínculo vivo** (Q494): o bot guarda o id do perfil (`capabilityProfile`), nunca uma cópia. Ajustar o perfil vale para todos os bots dele, em conversa nova.
 - O ajuste fica em `capability-profiles.json`: só os perfis alterados, com a lista e a data. Perfil não alterado segue o código.
 - **Três perfis** (Q532): na primeira entrega se aplicam e ajustam os três; criar outros fica para a segunda.
@@ -198,7 +198,7 @@ Sem migração. O comportamento é:
 - **`GET /api/capability-profiles`** e **`PATCH /api/capability-profiles/:id`** (`bots.manage`): lista, bots de cada perfil, ajuste e volta ao original.
 - **`app_settings`:** o ajuste `bots.tools` passa a aceitar os mesmos ids, com as mesmas permissões.
 - **Tela do bot, Acesso:** o cartão “Capacidades” ocupa o lugar dos grupos, em três blocos (trabalho, criação, administração), mais o das nativas quando o motor é Claude. Os servidores MCP ficam só no cartão deles, que ganha o uso (Q569). No modo Simples, uma linha abre o mesmo cartão, sem o peso (Q568). Cada linha tem nome, frase curta, uso, peso e chave. O peso é o do motor do bot, calculado, no lugar dos tokens fixos de hoje, que não valem no Claude. Uma frase fixa diz que a mudança vale em conversas novas e que a já aberta ainda pode usar e gastar (Q571). Memória só tem chave aqui. Pesquisa tem uma linha sobre dois campos: a permissão (`xResearch`), de `bots.manage`, que vale na hora, e o recorte (`toolsOff`), do dono; sem a permissão, a linha fica travada com o motivo (Q593).
-- **Perfis:** seletor no topo do cartão, só para `bots.manage`, e uma tela de perfis nas Configurações para aplicar a vários bots e ajustar.
+- **Perfis:** seletor no topo do cartão, só para `bots.manage`, e a seção “Perfis de capacidades” em Configurações > Você e seus bots, para aplicar a vários bots e ajustar. Aplicar grava bot por bot, pela rota de cada um; quem falha é citado, e o Desfazer devolve só os que mudaram ao perfil e às exceções que tinham. Sem perfil medido, a seção não aparece, nem na busca, nem na lista de lugares que os bots citam; um perfil não medido em uso aparece só com a saída.
 - `toolScope` só aparece no modo Avançado (Q496).
 - Textos em `en` e `pt-br` (ADR 0008); Midnight e Daylight, tela larga e estreita, teclado e leitor de tela (DESIGN.md).
 

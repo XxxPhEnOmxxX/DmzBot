@@ -74,6 +74,11 @@ export function flushToolUsage(): void {
   }
 }
 
+function saveSoon(): void {
+  timer ??= setTimeout(flushToolUsage, SAVE_DELAY_MS);
+  timer.unref?.();
+}
+
 function bump(record: Record<string, ToolUse>, key: string, at: number): void {
   const use = record[key];
   record[key] = { count: (use?.count ?? 0) + 1, last: Math.max(at, use?.last ?? 0) };
@@ -105,8 +110,7 @@ export function noteToolUse(botId: string | undefined, server: string, tool: str
   bump(entry.tools, `${server}:${tool}`, at);
   entry.servers = newest(entry.servers, MAX_SERVERS);
   entry.tools = newest(entry.tools, MAX_TOOLS);
-  timer ??= setTimeout(flushToolUsage, SAVE_DELAY_MS);
-  timer.unref?.();
+  saveSoon();
 }
 
 /** A finished step named `step` as its engine spells it, counted when it names a tool of a built-in or one of `servers`;
@@ -153,6 +157,12 @@ export function conversationServerRank(botId: string | undefined, conversation: 
   ranked.set(key, order);
   if (ranked.size > RANKED_CONVERSATIONS) ranked.delete(ranked.keys().next().value!);
   return order;
+}
+
+/** Forgets what a deleted bot called. */
+export function dropBotToolUsage(botId: string): void {
+  for (const key of ranked.keys()) if (key.startsWith(`${botId}\0`)) ranked.delete(key);
+  if (loaded().delete(botId)) saveSoon();
 }
 
 /** Tests only: reads and writes `path` from now on, with nothing held. */

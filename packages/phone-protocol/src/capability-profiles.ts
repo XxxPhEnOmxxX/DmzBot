@@ -19,7 +19,7 @@ export interface CapabilityProfile {
 export const CAPABILITY_PROFILES: Readonly<Record<CapabilityProfileId, CapabilityProfile>> = {
   support: {
     label: "Customer support", suggests: { browser: false },
-    off: ["data", "pages", "automations", "skill-authoring", "setup", "credentials", "images", "voice"],
+    off: ["data", "pages", "automations", "skill-authoring", "setup", "credentials", "images", "voice", "files", "subagents"],
   },
   analyst: { label: "Data analyst", off: ["automations", "skill-authoring", "setup", "credentials", "images", "voice"] },
   chief: { label: "Chief", suggests: { browser: false }, off: ["data", "pages", "skill-authoring", "credentials", "images", "voice"] },

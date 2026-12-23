@@ -19,6 +19,13 @@ describe("tool groups a bot has off", () => {
     expect(toolsOffPart(undefined).text).toBe("");
   });
 
+  it("makes the bot say both that it is off and where it turns back on, in no more bytes than before", () => {
+    // Asked only to "say it is off and turns back on", a bot that serves customers left the second half out (F9).
+    const text = toolsOffPart({ toolsOff: ["pages", "setup"] }).text;
+    expect(text).toMatch(/one line must say both: it is off and turns back on under Capabilities in this bot's settings\.$/);
+    expect(Buffer.byteLength(text.replace(/(?<=for you: ).*?(?=\.)/, "")), "the notice without its names").toBeLessThanOrEqual(127);
+  });
+
   it("names a capability the catalog added, too", () => {
     expect(toolsOffPart({ toolsOff: ["automations", "data"] }).text).toContain("Turned off for you: Data and extraction, Routines and waits.");
   });
