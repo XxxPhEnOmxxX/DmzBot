@@ -3,7 +3,7 @@
 import type { ChannelCatalog, FlowDocument, FlowLink, FlowNode } from "../../shared/event-channel";
 import { nodeById, stepOf, waysFrom } from "./flow-links";
 import { stepSummary } from "./flow-words";
-import { parsePositions, type Point, type Tile } from "./node-canvas";
+import { parsePositions, type Point, type Tile, type View } from "./node-canvas";
 
 /** Pixels of the board. FlowStep.tsx draws a step with these same heights. */
 export const STEP = { width: 248, head: 44, option: 38, optionsEnd: 10, way: 34 } as const;
@@ -101,4 +101,13 @@ export function readPositions(person: string, channel: string, store: Store = lo
 export function savePositions(person: string, channel: string, flow: FlowDocument, moved: Readonly<Record<string, Point>>, store: Store = localStorage): void {
   const kept = Object.entries(moved).filter(([id]) => nodeById(flow, id));
   try { if (kept.length) store.setItem(placesKey(person, channel), JSON.stringify(Object.fromEntries(kept))); else store.removeItem(placesKey(person, channel)); } catch {}
+}
+
+const ROOM = { side: 16, bottom: 70 };
+/** The view moved no more than it takes to show a step whole. `covered` is the width a panel hides at the end. */
+export function intoView(view: View, tile: Tile, size: { width: number; height: number }, covered = 0): View {
+  const shift = (start: number, length: number, end: number) => (start + length > end ? Math.max(end - start - length, ROOM.side - start) : start < ROOM.side ? ROOM.side - start : 0);
+  const { x, y, scale } = view;
+  const dx = shift(x + tile.x * scale, tile.width * scale, size.width - covered - ROOM.side), dy = shift(y + tile.y * scale, tile.height * scale, size.height - ROOM.bottom);
+  return dx || dy ? { x: x + dx, y: y + dy, scale } : view;
 }

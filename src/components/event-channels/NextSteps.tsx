@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import type { ChannelCatalog, FlowNode } from "../../../shared/event-channel";
@@ -7,6 +7,7 @@ import { nodeById, targetOf, waysFrom } from "@/lib/flow-links";
 import { stepName, wayText } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
 import { AddStep, type StepEdit } from "./AddStep";
+import { SlotNames } from "./slot-names";
 
 interface NextStepsProps {
   catalog: ChannelCatalog;
@@ -33,8 +34,8 @@ export function NextSteps({ catalog, content: { flow }, node, onEdit, onOpen }: 
 }
 
 function Next({ catalog, flow, node, from, onEdit }: Pick<NextStepsProps, "catalog" | "node"> & { flow: ChannelContent["flow"]; from: string; onEdit?: StepEdit }) {
-  const [open, setOpen] = useState(false), anchor = useRef<HTMLButtonElement>(null), next = nodeById(flow, targetOf(flow, from) ?? "");
-  const way = from === node.id ? t("eventChannels.board.next") : wayText(catalog, node, from.slice(node.id.length + 1)), leads = next ? stepName(catalog, flow, next) : t("eventChannels.board.nothing");
+  const who = useContext(SlotNames), [open, setOpen] = useState(false), anchor = useRef<HTMLButtonElement>(null), next = nodeById(flow, targetOf(flow, from) ?? "");
+  const way = from === node.id ? t("eventChannels.board.next") : wayText(catalog, node, from.slice(node.id.length + 1)), leads = next ? stepName(catalog, flow, next, who) : t("eventChannels.board.nothing");
   return (
     <li className="flex items-center justify-between gap-3 text-[13px]">
       <span dir="auto" className="min-w-0 break-words text-ink">{way}</span>

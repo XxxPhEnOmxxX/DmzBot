@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, Minus, Plus, X } from "lucide-react";
 
 import type { ChannelCatalog, FlowDocument, FlowProblem } from "../../../shared/event-channel";
@@ -11,6 +11,7 @@ import { nodeById } from "@/lib/flow-links";
 import { durationText, problemText, stepName, wayText } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
 import type { FlowDraft, TestOutcome, TestRequest } from "@/state/flow-draft";
+import { SlotNames } from "./slot-names";
 
 interface FlowTestProps {
   catalog: ChannelCatalog;
@@ -59,7 +60,7 @@ function waysTried(checks: NonNullable<ChannelTestedEvent["steps"][number]["chec
 export function FlowTest({ catalog, draft: { content, test }, onTested, onOpen }: FlowTestProps) {
   const [events, setEvents] = useState<Pasted[]>([{ key: 0, body: "", headers: "" }]), [running, setRunning] = useState(false), [at, setAt] = useState(0);
   const [came, setCame] = useState<{ outcome: TestOutcome; of: ChannelContent } | null>(null);
-  const id = useId(), next = useRef(1), fields = useRef<HTMLDivElement>(null), headers = readsHeaders(content.flow);
+  const who = useContext(SlotNames), id = useId(), next = useRef(1), fields = useRef<HTMLDivElement>(null), headers = readsHeaders(content.flow);
   // A result is of the flow it was tried on.
   const outcome = came && (came.of === content || came.outcome.is === "moved") ? came.outcome : null;
   const requests = outcome?.is === "tested" ? outcome.tested : [], outcomes = requests.flatMap((one) => (one.read ? one.events : [])), shown = outcomes[at] ?? null;
@@ -83,7 +84,7 @@ export function FlowTest({ catalog, draft: { content, test }, onTested, onOpen }
     setRunning(false);
   }
   const step = (node: string, whole = false) => {
-    const one = nodeById(content.flow, node), name = one ? stepName(catalog, content.flow, one) : node;
+    const one = nodeById(content.flow, node), name = one ? stepName(catalog, content.flow, one, who) : node;
     if (whole) return <button type="button" data-test-stopped={node} onClick={() => onOpen(node)} className="ui-button ui-button-sm mt-1.5 max-w-full"><span className="truncate">{t("eventChannels.test.openStep", { step: name })}</span></button>;
     return <button type="button" onClick={() => onOpen(node)} aria-label={t("eventChannels.test.openStep", { step: name })} className="max-w-full break-words rounded text-start text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-focus">{name}</button>;
   };

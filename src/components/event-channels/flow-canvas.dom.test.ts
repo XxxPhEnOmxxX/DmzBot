@@ -9,6 +9,7 @@ import { channelCatalog } from "../../../server/event-channels/catalog";
 import type { ChannelCatalog, FlowDocument } from "../../../shared/event-channel";
 import type { ChannelEdit } from "../../../shared/event-channel-edits";
 import { NextSteps } from "./NextSteps";
+import { SlotNames } from "./slot-names";
 import { FlowCanvas, type FlowCanvasProps } from "./FlowCanvas";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -190,4 +191,33 @@ describe("what comes after a step, for the panel and the list", () => {
     await list("close");
     expect(container.textContent).toBe("");
   });
+});
+
+describe("what is in view", () => {
+  /** Where a step is drawn on the board, 1200 by 700 here. */
+  const drawn = (id: string) => {
+    const [, x, y, scale] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(find("[data-canvas-world]").style.transform)!.map(Number), { left, top, width } = step(id).style;
+    return { left: x! + parseFloat(left) * scale!, right: x! + (parseFloat(left) + parseFloat(width)) * scale!, top: y! + parseFloat(top) * scale! };
+  };
+  it("shows the first step of a new channel whole", async () => {
+    const whole = flow;
+    flow = { ...whole, nodes: [], links: [] };
+    act(() => root.unmount()); root = createRoot(container);
+    await show();
+    flow = { ...whole, nodes: [{ id: "in", type: "source" }], links: [] };
+    await show();
+    // In the middle, where the panel that opens beside it leaves it whole.
+    expect((drawn("in").left + drawn("in").right) / 2).toBeCloseTo(600);
+  });
+  it("brings the chosen step in, clear of a panel over the board", async () => {
+    expect(drawn("call").right).toBeGreaterThan(1200 - 380 - 16);
+    await show({ selected: "call", covered: 380 });
+    expect(drawn("call").right).toBeLessThanOrEqual(1200 - 380 - 16);
+    await show({ selected: "in", covered: 380 });
+    expect(drawn("in").left).toBeGreaterThanOrEqual(16);
+  });
+});
+it("says who is in a slot where the editor tells", async () => {
+  await act(async () => root.render(createElement(SlotNames, { value: { "north-team": "Pepper" } }, createElement(FlowCanvas, { catalog: channelCatalog(), content: { flow, slots: {}, log: true }, selected: null, onSelect, person: "p_ada", channel: "ch_1" }))));
+  expect(step("call").textContent).toContain("north → Pepper");
 });

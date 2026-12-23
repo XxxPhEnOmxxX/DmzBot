@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import { channelCatalog } from "../../server/event-channels/catalog";
 import type { FlowDocument } from "../../shared/event-channel";
-import { stepName, stepSummary, wayText } from "./flow-words";
+import { slotNames, stepName, stepSummary, wayText } from "./flow-words";
 
 const flow = JSON.parse(readFileSync(new URL("../../server/testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const catalog = channelCatalog(), step = (id: string) => flow.nodes.find((node) => node.id === id)!;
@@ -28,4 +28,12 @@ it("does not fail on a step half written or of a type this page does not know", 
   expect(stepSummary(catalog, { id: "x", type: "decide" })).toEqual([]);
   expect(stepName(catalog, flow, { id: "x", type: "later" })).toBe("later");
   expect(wayText(catalog, { id: "x", type: "decide", cases: [{ port: "a" }] }, "a")).toBe("a");
+});
+it("says who is in a slot by name, and the slot only while nobody is", () => {
+  const who = slotNames({ "north-team": { bots: ["b1", "b2"] }, "south-team": { team: "sales" }, other: { bots: [] } }, (id) => ({ b1: "Pepper" })[id] ?? "A bot you don't see", (key) => `Department ${key}`);
+  expect(who).toEqual({ "north-team": "Pepper and A bot you don't see", "south-team": "Department sales" });
+  expect(stepSummary(catalog, step("call"), who)[0]!.value).toBe("north → Pepper and A bot you don't see, south → Department sales");
+  expect(stepSummary(catalog, step("call"))[0]!.value).toBe("north → north-team, south → south-team");
+  const two = { ...flow, nodes: [...flow.nodes, { ...step("call"), id: "again" }] };
+  expect(stepName(catalog, two, step("call"), who)).toContain("Pepper");
 });
