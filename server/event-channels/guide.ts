@@ -7,7 +7,7 @@ Edits: {"add":{"id":"in","type":"source",...options}} | {"set":"in","options":{.
 No example? Make a source with one field and a wake, then turn_on with mode collect: once a person agrees, they copy the address into the system, and sample shows the fields that came, never their values.
 turn_on mode: watch decides and logs but wakes nobody; on wakes.
 When making one, ask the person how long to wait for more events and how long idle closes a subject. Suggest: people's messages, 4 s and 24 h; status changes or polling, no wait and 168 h.
-A person confirms turning on, and on a connected channel a new destination, personal or third-party text in the notice, less protection, and deleting. The rest applies at once.
+A person confirms turning on, and deleting a connected channel. Once it has been on or watching, also a new destination, personal or third-party text in the notice, and less protection. The rest applies at once.
 Details of a type: guide with its name as topic.`;
 
 const formOf = ({ form }: CatalogEntry): string => form.map(({ name, control, choices, list, optional }) => `${name}${optional ? "?" : ""}: ${choices ? choices.join("|") : list ? `one of ${list}` : control}`).join(", ");
