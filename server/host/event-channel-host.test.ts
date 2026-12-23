@@ -18,7 +18,7 @@ function world(more: Partial<EventChannelHostDeps> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-host-")), lent = fakeChannelHost(["a", "b"]);
   const host = createEventChannelHost({
     ...lent.deps, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
-    visible: () => ({ bot: () => true, level: () => "edit" }), people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: () => "edit", bot: () => ({ name: "Bot", ready: true, owner: null, open: false }), team: () => null, ...more,
+    visible: () => ({ level: () => "edit", thread: () => true }), people: { permissionsOf: () => new Set(["webhooks.create"]) }, level: () => "edit", bot: () => ({ name: "Bot", ready: true, owner: null, open: false }), team: () => null, ...more,
   });
   cleanups.push(() => { host.close(); rmSync(dir, { recursive: true, force: true }); });
   const { id } = host.channels.create({ flow, slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" });

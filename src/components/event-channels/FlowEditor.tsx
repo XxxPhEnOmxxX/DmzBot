@@ -107,7 +107,7 @@ function Editor({ person, channel, bots, teams: offered, catalog, saved, created
         <button type="button" aria-label={t("eventChannels.edit.options")} title={t("eventChannels.edit.options")} aria-pressed={options} onClick={() => { setStep(null); setOptions(!options); }} className="ui-icon-button ui-button-ghost"><Settings2 size={16} aria-hidden="true" /></button>
         {!readOnly && <>
           <button type="button" aria-label={t("eventChannels.edit.test")} title={t("eventChannels.edit.test")} aria-pressed={testing && !panel} onClick={showTest} className="ui-icon-button ui-button-ghost"><FlaskConical size={16} aria-hidden="true" /></button>
-          <button type="button" disabled={!changes} aria-label={t("eventChannels.edit.undo")} title={t("eventChannels.edit.undo")} onClick={draft.undo} className="ui-icon-button ui-button-ghost"><Undo2 size={16} aria-hidden="true" /></button>
+          <button type="button" disabled={!changes || saving} aria-label={t("eventChannels.edit.undo")} title={t("eventChannels.edit.undo")} onClick={draft.undo} className="ui-icon-button ui-button-ghost"><Undo2 size={16} aria-hidden="true" /></button>
           <button type="button" disabled={!changes || saving} onClick={() => { draft.discard(); setNotice(null); }} className="ui-button ui-button-md ui-button-ghost">{t("eventChannels.edit.discard")}</button>
           <button ref={saveButton} type="button" disabled={!changes || saving} onClick={() => void save()} className="ui-button ui-button-md ui-button-primary">{t("eventChannels.edit.save")}</button>
         </>}

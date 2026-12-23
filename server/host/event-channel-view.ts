@@ -1,5 +1,5 @@
-// What each person sees of the entry channels, and which they may change. Security: a channel with a bot the person does
-// not see is hidden whole, since its flow and its log tell of that bot's work.
+// What each person sees of the entry channels, and which they may change. Security: a channel with a bot the person may
+// not chat with is hidden whole, as its conversations are: its flow and its log tell of that bot's work.
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import type { ChannelDepartment, ChannelPause, ChannelView } from "../../shared/event-channel-view.ts";
 import type { ChannelIngress } from "../event-channels/ingress.ts";
@@ -11,11 +11,11 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { editorOf } from "./automation-authority.ts";
 
-/** The bots one person sees, and what they may do with each. */
-export interface SeenBots { bot(id: string): boolean; level(id: string): BotAccessLevel }
+/** What one person may do with each bot, and the conversations they read. */
+export interface SeenBots { level(id: string): BotAccessLevel; thread(id: string): boolean }
 
 /** Who asks: a person at the screen, or the one a bot's turn is for. */
-export type ChannelAsker = RequestAuth | { person: string };
+export type ChannelAsker = RequestAuth | { person: string; /** The turn's own conversation, the one it is known to read. */ thread?: string };
 export const askerOf = (who: ChannelAsker): string => ("person" in who ? who.person : editorOf(who)?.person) ?? "";
 
 export interface ChannelViewDeps {
@@ -39,7 +39,7 @@ export function createChannelViews({ channels, refused, visible, people, level, 
   const seenBy = (who: ChannelAsker): SeenBots => {
     if (!("person" in who)) return visible(who);
     const to = (id: string) => level(who.person, id);
-    return { bot: (id) => to(id) !== "none", level: to };
+    return { level: to, thread: (id) => id === who.thread };
   };
   const manages = (who: ChannelAsker) => holds(who, "bots.manage");
   const fillings = (channel: Channel) => Object.values(channel.slots);
@@ -49,10 +49,10 @@ export function createChannelViews({ channels, refused, visible, people, level, 
 
   const isAuthor = (who: ChannelAsker, channel: Channel) => channel.author === askerOf(who);
 
-  /** Whether the person reads what came of its events: the author too only while they see its bots. */
+  /** Whether the person reads what came of its events: the author too only while they may chat with its bots. */
   function readsLog(who: ChannelAsker, channel: Channel): boolean {
     const seen = seenBy(who);
-    return botsOf(channel).every((id) => seen.bot(id));
+    return botsOf(channel).every((id) => ["chat", "edit"].includes(seen.level(id)));
   }
 
   function sees(who: ChannelAsker, channel: Channel): boolean {
@@ -84,15 +84,16 @@ export function createChannelViews({ channels, refused, visible, people, level, 
   function view(who: ChannelAsker, channel: Channel): ChannelView {
     const { id, flow, slots, state, log } = channel, source = flow.nodes.find(({ type }) => type === "source"), minutes = source && optionAt(source, "poll.everyMinutes"), secret = callSecretOf(flow);
     const reads = readsLog(who, channel), [last] = reads ? channels.trailPage(id, null, 1).lines : [], missed = reads ? channels.missed(id) : [];
+    const asked = reads ? channels.requests(id).filter(({ by }) => seenBy(who).thread(by.thread)) : [];
     return {
       id, name: flow.name, revision: channel.revision, state, pausedReason: state === "paused" ? channel.pausedReason as ChannelPause | null : null, wasOn: channel.wasOn,
       collecting: state === "draft" && channels.secret(id, "secret") !== null, canChange: mayChange(who, channel), canRead: reads, log,
       source: { mode: String(source?.mode ?? ""), ...(typeof minutes === "number" ? { everyMinutes: minutes } : {}), ...(secret ? { callSecret: { ...secret, kept: channels.callSecret(id, secret.name, secret.origin) !== null } } : {}) },
       slots: Object.entries(slots).map(([slot, one]) => { const name = "team" in one ? team(one.team)?.name : undefined; return { slot, ...("bots" in one ? { bots: [...one.bots] } : one), ...(name === undefined ? {} : { name }) }; }),
       last: last ? { at: last.at, effect: last.effect, why: last.why } : null,
-      day: log && reads ? channels.day(id) : null, refused: refused(id), sample: channels.sampled(id),
+      day: log && reads ? channels.day(id) : null, refused: reads ? refused(id) : null, sample: reads ? channels.sampled(id) : null,
       missed: missed.length ? { subjects: missed.filter(({ subject }) => subject !== null).length, events: missed.reduce((sum, { count }) => sum + count, 0), since: Math.min(...missed.map(({ since }) => since)) } : null,
-      requests: channels.requests(id).map(({ id: request, at, by }) => ({ id: request, at, bot: by.bot, thread: by.thread })),
+      requests: asked.map(({ id: request, at, by }) => ({ id: request, at, bot: by.bot, thread: by.thread })),
     };
   }
 

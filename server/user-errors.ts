@@ -300,6 +300,13 @@ export const USER_ERROR = {
   "serverError.file.tooLarge": "This file is {size}, over the {limit} limit for opening files from chat. The file itself is still saved as {name}.",
   "serverError.vps.tooManyCores": "{server} has {cores} CPU cores in all. Choose {cores} or fewer.",
   "serverError.vps.tooMuchMemory": "{server} has about {memory} GB of memory. Choose {memory} GB or less.",
+  "serverError.eventChannel.gone": "This channel was deleted, or you can't see it.",
+  "serverError.eventChannel.forbidden": "You can't change this channel, or put one of those bots in it.",
+  "serverError.eventChannel.logHidden": "You can't see this channel's log, because you can't use all its bots.",
+  "serverError.eventChannel.noAddress": "This channel has no address yet.",
+  "serverError.eventChannel.tooLarge": "This request is too large.",
+  "serverError.eventChannel.unreadable": "This request could not be read.",
+  "serverError.eventChannel.failed": "The channel could not be read or saved. Try again.",
 } as const;
 
 export type UserErrorKey = keyof typeof USER_ERROR;

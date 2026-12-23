@@ -23,8 +23,8 @@ afterEach(async () => { vi.restoreAllMocks(); for (const undo of cleanup.splice(
 
 const person = (name: string, ...permissions: Permission[]): RequestAuth => testSession({ email: `${name}@acme.test`, permissions });
 const keyOf = (auth: RequestAuth): string => personKey((auth as Extract<RequestAuth, { kind: "session" }>).session);
-const ana = person("ana", "webhooks.create"), boss = person("boss", "webhooks.create", "bots.manage"), reader = person("reader", "webhooks.create");
-const LEVELS: Record<string, Record<string, "chat" | "edit">> = { [keyOf(ana)]: { a: "edit", b: "edit" }, [keyOf(boss)]: { a: "edit", b: "edit", c: "edit" }, [keyOf(reader)]: { a: "chat", b: "chat" } };
+const ana = person("ana", "webhooks.create"), boss = person("boss", "webhooks.create", "bots.manage"), reader = person("reader", "webhooks.create"), viewer = person("viewer", "webhooks.create");
+const LEVELS: Record<string, Record<string, "view" | "chat" | "edit">> = { [keyOf(ana)]: { a: "edit", b: "edit" }, [keyOf(boss)]: { a: "edit", b: "edit", c: "edit" }, [keyOf(reader)]: { a: "chat", b: "chat" }, [keyOf(viewer)]: { a: "chat", b: "view" } };
 const EDITS = [{ channel: { name: "Orders" } }, ...flow.nodes.map((add) => ({ add })), ...flow.links.map((link) => ({ link })), { slot: "north-team", to: { bots: ["a"] } }, { slot: "south-team", to: { bots: ["b"] } }];
 
 /** Renamed since: its key stayed, and another took its old name. */
@@ -41,16 +41,16 @@ function world() {
   const levels = (who: string) => LEVELS[who] ?? {};
   const host = createEventChannelHost({
     ...lent.deps, store: store as never, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
-    visible: (auth) => ({ bot: (id) => id in levels(keyOf(auth)), level: (id) => levels(keyOf(auth))[id] ?? "none" }),
+    visible: (auth) => ({ level: (id) => levels(keyOf(auth))[id] ?? "none", thread: () => true }),
     people: { permissionsOf: (who) => new Set<Permission>([...(who === keyOf(boss) ? ["webhooks.create", "bots.manage"] as const : ["webhooks.create"] as const), ...(trusted.has(who) ? ["bots.trust"] as const : [])]) }, level: (who, id) => levels(who)[id] ?? "none",
     bot: (id) => (names[id] ? { name: names[id], ready: true, owner: null, open: false } : null), departments: () => DEPARTMENTS,
     team: (key) => { const name = [...DEPARTMENTS].find(([, one]) => one === key)?.[0]; return name === undefined ? null : { name, open: true }; },
     parked: (_thread, _message, text) => { parked.push(text); return true; },
   });
   cleanup.push(async () => { host.close(); await flushDecisionLog(dir); rmSync(dir, { recursive: true, force: true }); });
-  const call = async (body: object, turn: { by?: RequestAuth; outside?: boolean; active?: boolean } = {}) => {
+  const call = async (body: object, turn: { by?: RequestAuth; outside?: boolean; active?: boolean; thread?: string } = {}) => {
     let sent = { status: 0, body: {} as { text?: string; error?: string } };
-    await host.tool({ person: keyOf(turn.by ?? ana), bot: { id: "a", name: "Ana", color: "red" }, thread: "t1", room: false, outside: turn.outside ?? false, active: () => turn.active ?? true, readBody: async () => body })(
+    await host.tool({ person: keyOf(turn.by ?? ana), bot: { id: "a", name: "Ana", color: "red" }, thread: turn.thread ?? "t1", room: false, outside: turn.outside ?? false, active: () => turn.active ?? true, readBody: async () => body })(
       { path: "/api/internal/event-channel", method: "POST", res: {}, json: (_res: unknown, status: number, answer: object) => { sent = { status, body: answer }; } } as never);
     return { status: sent.status, text: sent.body.text ?? sent.body.error ?? "" };
   };
@@ -300,6 +300,21 @@ describe("a channel that asks its system", () => {
     one.host.channels.setState(other, "on");
     await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
     expect(one.card().channelRequest?.confirm?.says).toContainEqual({ key: "eventChannel.card.takesTurns", values: { count: 1 } });
+  });
+});
+
+describe("reading a channel by a bot", () => {
+  it("asks that the person may chat with every bot of it, as the page does", async () => {
+    const one = world(), id = await one.make();
+    expect((await one.call({ action: "list" }, { by: reader })).text).toContain(id);
+    expect((await one.call({ action: "list" }, { by: viewer })).text).not.toContain(id);
+    for (const action of ["read", "sample", "test"]) expect(await one.call({ action, channel_id: id, ...(action === "test" ? { events: [{}] } : {}) }, { by: viewer }), action).toMatchObject({ status: 404 });
+  });
+
+  it("counts only what waits in its own conversation", async () => {
+    const one = world(), id = await one.make(), waiting = async (thread?: string) => JSON.parse((await one.call({ action: "read", channel_id: id }, thread ? { thread } : {})).text).waitingForAnswer;
+    await one.call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
+    expect([await waiting(), await waiting("t2")]).toEqual([1, 0]);
   });
 });
 

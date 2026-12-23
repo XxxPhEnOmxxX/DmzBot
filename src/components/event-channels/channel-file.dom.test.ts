@@ -40,7 +40,7 @@ beforeEach(() => {
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
   server.saved.mockReset(); onImported.mockReset();
-  server.file.mockReset().mockImplementation(async () => new Response(TEXT, { headers: { "content-disposition": 'attachment; filename="ordens-de-servico.json"' } }));
+  server.file.mockReset().mockImplementation(async () => new Response(TEXT, { headers: { "content-disposition": 'attachment; filename="ordens-de-servico.json"', "x-channel-revision": "3" } }));
   server.api.mockReset().mockImplementation(async (path) => (path.endsWith("/catalog") ? channelCatalog() : { channel: view, flow, slots: {}, log: true, fileValues: values }));
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); });
@@ -76,6 +76,19 @@ describe("exporting a channel", () => {
     server.file.mockResolvedValue(new Response("newer"));
     await click(/^Download/);
     expect(await server.saved.mock.lastCall![0].text()).toBe(TEXT);
+  });
+  it("reads both again when the channel changed between the file and its warning, and gives up if it goes on changing", async () => {
+    values = [{ node: "rules", field: "status", count: 1, personal: false }];
+    server.file.mockImplementationOnce(async () => new Response("older", { headers: { "x-channel-revision": "2" } }));
+    await show();
+    await click(/^Export/);
+    await click(/^Download/);
+    expect(await server.saved.mock.lastCall![0].text()).toBe(TEXT);
+    server.saved.mockReset(); values = [];
+    server.file.mockImplementation(async () => new Response("older", { headers: { "x-channel-revision": "2" } }));
+    await click(/^Export/);
+    expect(server.saved).not.toHaveBeenCalled();
+    expect(alert()).toContain("This channel changed");
   });
   it("downloads nothing when the flow repeats a secret, and says so", async () => {
     server.file.mockImplementation(async () => Response.json({ problems: [{ code: "kept-secret", node: "rules", message: "" }] }, { status: 400 }));

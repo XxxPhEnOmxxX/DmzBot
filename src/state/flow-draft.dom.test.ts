@@ -81,6 +81,27 @@ describe("saving", () => {
     expect(outcome).toMatchObject({ is: "saved", channel: { id: "ch_9" } });
     expect(sent().at(-1)).toEqual(["/api/event-channels", { edits: [{ add: { id: "in", type: "source" } }] }]);
   });
+  it("takes nothing back while it is on its way, since it would be saved all the same", async () => {
+    let answer!: (body: unknown) => void, saving!: Promise<unknown>;
+    await change();
+    server.api.mockImplementation((path) => (path.endsWith("/check") ? Promise.resolve({ problems: [], confirm: null }) : new Promise((done) => { answer = done; })));
+    await act(async () => { saving = draft.save(); });
+    await act(async () => draft.undo());
+    expect(ms()).toBe(4000);
+    await act(async () => { answer({ channel: { id: "ch_1", revision: 4 } }); await saving; });
+    expect([ms(), draft.changes]).toEqual([4000, 0]);
+  });
+  it("gives the channel just made what was changed while it was being made", async () => {
+    channel = null;
+    await reopen();
+    let answer!: (body: unknown) => void, saving!: Promise<unknown>;
+    server.api.mockImplementation((path) => (path.endsWith("/check") ? Promise.resolve({ problems: [], confirm: null }) : new Promise((done) => { answer = done; })));
+    await act(async () => draft.edit({ channel: { name: "Orders" } }));
+    await act(async () => { saving = draft.save(); });
+    await act(async () => draft.edit({ channel: { log: false } }));
+    await act(async () => { answer({ channel: { id: "ch_9", revision: 1 } }); await saving; });
+    expect([readDraft("p_ada", null), readDraft("p_ada", "ch_9")]).toEqual([[], [[{ channel: { log: false } }]]]);
+  });
   it("asks for a yes when the server does, and only then sends it", async () => {
     await change();
     const confirm = { title: { key: "a" }, says: [], asks: [] };

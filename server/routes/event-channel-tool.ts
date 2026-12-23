@@ -101,7 +101,7 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
   }
 
   async function run(sent: z.infer<typeof shape>, turn: EventChannelToolTurn): Promise<string> {
-    const who = { person: turn.person }, { action, edits = [], events = [] } = sent;
+    const who = { person: turn.person, thread: turn.thread }, { action, edits = [], events = [] } = sent;
     const asker: ChannelTurn = { person: turn.person, bot: turn.bot.id, thread: turn.thread, outside: turn.outside, ...(turn.room ? { from: { botId: turn.bot.id, name: turn.bot.name, color: turn.bot.color } } : {}) };
     /** The channel asked about, or null without an id. */
     const seen = (): Channel | null => {

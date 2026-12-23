@@ -106,8 +106,10 @@ export function useFlowDraft(person: string, channel: string | null, saved: Save
     const body = asked(), written = editChannel(was ?? NEW_CHANNEL, body.edits).content;
     try {
       const answer = await api<{ channel: ChannelView }>(path, { method: channel ? "PUT" : "POST", body: JSON.stringify({ ...body, ...(channel && confirmed ? { confirmed } : {}) }) });
-      // What was changed while it was on its way stays a draft.
-      keep(latest.current.steps.filter((step, at) => step !== sent[at]), { saved: { ...written, channel: answer.channel }, problems: [] });
+      // What was changed while it was on its way stays a draft, of the channel just made if there was none.
+      const rest = latest.current.steps.filter((step, at) => step !== sent[at]);
+      if (!channel) saveDraft(person, answer.channel.id, rest);
+      keep(channel ? rest : [], { saved: { ...written, channel: answer.channel }, problems: [] });
       return { is: "saved", channel: answer.channel };
     } catch (cause) {
       const { status, body: refusal, message } = cause as { status?: number; body?: Record<string, unknown>; message?: string };
@@ -153,7 +155,7 @@ export function useFlowDraft(person: string, channel: string | null, saved: Save
   return {
     ...(channel ? { query } : {}), test, content, refused, problems, kept, saving, changes: steps.length,
     edit: (...more) => keep(addToDraft(latest.current.steps, more)),
-    undo: () => keep(latest.current.steps.slice(0, -1)),
+    undo: () => { if (!running.current) keep(latest.current.steps.slice(0, -1)); },
     discard: () => keep([]),
     save: (confirmed = false) => running.current ??= (setSaving(true), send(confirmed).finally(() => { running.current = null; setSaving(false); })),
   };
