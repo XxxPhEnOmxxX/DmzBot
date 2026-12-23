@@ -178,9 +178,19 @@ it("deleting the history is its own action, asked first, and not of a channel th
   expect(button("Delete history")).toBeUndefined();
 });
 
+it("shows nothing of a history it has just deleted", async () => {
+  await panel({ day: null }, true);
+  server.answers = [{ lines: [{ id: 1, at: Date.now(), effect: "sent", why: null, count: 1 }], more: false }];
+  await click("Show log");
+  expect(page()).toContain("woke a bot");
+  await click("Delete history");
+  expect(page()).not.toContain("woke a bot");
+  expect(button("Show log")).toBeTruthy();
+});
+
 it("says the log is not theirs to see, instead of that nothing came or was missed", async () => {
   await panel({ canRead: false, last: null, day: null, missed: null }, true);
-  expect(page()).toContain("You can't see this channel's log, because you don't see all its bots.");
+  expect(page()).toContain("You can't see this channel's log, because you can't use all its bots.");
   expect(page()).not.toContain("No events yet");
   expect(button("Show log")).toBeUndefined();
   await list([channel({ canRead: false, day: null })]);

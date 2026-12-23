@@ -21,8 +21,13 @@ export function ChannelExport({ channel }: { channel: Pick<ChannelView, "id"> })
     if (busy) return;
     setBusy(true); setErrors([]);
     try {
-      // The file first, and kept: what is downloaded is what the warning was about.
-      const response = await serverFetch(`${path}/file`), { flow, fileValues } = await api<ChannelDetail>(path), words = await fileWords(flow);
+      // The file first, and kept: what is downloaded is what the warning was about, of the same revision.
+      const both = async () => { const response = await serverFetch(`${path}/file`); return { response, ...await api<ChannelDetail>(path) }; };
+      const apart = ({ response, channel: { revision } }: Awaited<ReturnType<typeof both>>) => response.ok && response.headers.get("x-channel-revision") !== String(revision);
+      let got = await both();
+      if (apart(got)) got = await both();
+      if (apart(got)) { setErrors([t("eventChannels.changed")]); return; }
+      const { response, flow, fileValues } = got, words = await fileWords(flow);
       if (!response.ok) {
         const { problems } = await response.json().catch(() => ({})) as { problems?: FlowProblem[] };
         setErrors(problems?.length ? problems.map((one) => problemLine(one, words)) : [t("eventChannels.file.failed")]);

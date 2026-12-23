@@ -20,7 +20,7 @@ function world(slots: Record<string, SlotFilling>, levels: Record<string, "view"
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }), () => channels.close());
   const channel = channels.create({ flow, slots, log: true, by: "p_someone" });
   const views = createChannelViews({
-    channels, refused: () => null, visible: () => ({ bot: (id) => id in levels, level: (id) => levels[id] ?? "none" }),
+    channels, refused: () => null, visible: () => ({ level: (id) => levels[id] ?? "none", thread: (id) => id !== "t-hidden" }),
     bot: (id) => (["a", "b", "theirs"].includes(id) ? {} : null), team: (key) => (key === "sales" ? { name: "Sales" } : null), departments: () => new Map([["Sales", "sales"]]),
   });
   const of = (...permissions: Permission[]) => { const auth = testSession({ email: "me@acme.test", permissions }); return [views.sees(auth, channel), views.mayChange(auth, channel)]; };
@@ -67,4 +67,19 @@ it("names a department and tells how often a channel asks", () => {
   Object.assign(polled.flow.nodes.find(({ type }) => type === "source")!, { mode: "poll", poll: { everyMinutes: 5 } });
   expect(views.view(auth, polled)).toMatchObject({ source: { mode: "poll", everyMinutes: 5 }, slots: [{ slot: "x", team: "sales", name: "Sales" }, { slot: "y", bots: ["a"] }], sample: null, missed: null, requests: [], refused: null });
   expect(editorOf(auth)).toBeTruthy();
+});
+
+it("tells what a channel took in, and which conversation asked for a change, only to who sees them", () => {
+  const { channel, channels, views } = world({ x: { bots: ["theirs"] } }, {}), auth = testSession({ permissions: ["webhooks.create"] });
+  const told = (level: "view" | "chat") => {
+    const asks = [{ id: "r1", at: 1, by: { bot: "a", thread: "t-1" } }, { id: "r2", at: 2, by: { bot: "a", thread: "t-hidden" } }];
+    const seen = createChannelViews({
+      channels: { ...channels, sampled: () => ({ since: 1, events: 7 }), requests: () => asks } as unknown as typeof channels, refused: () => ({ count: 2, lastAt: 1 }),
+      visible: () => ({ level: () => level, thread: (id) => id !== "t-hidden" }), bot: () => ({}), team: () => null, departments: () => new Map(),
+    }).view(auth, channel);
+    return [seen.sample, seen.refused, seen.requests.map(({ thread }) => thread)];
+  };
+  expect(views.view(auth, channel)).toMatchObject({ canRead: false });
+  expect(told("view")).toEqual([null, null, []]);
+  expect(told("chat")).toEqual([{ since: 1, events: 7 }, { count: 2, lastAt: 1 }, ["t-1"]]);
 });
