@@ -94,7 +94,7 @@ DMZ_EVAL_LIVE=1 $Q run --only atd-desligada-rotina,ana-desligada-rotina,chefe-de
 $Q compare evals/reports/runs/quality/sem-perfil.json evals/reports/runs/quality/com-perfil.json
 ```
 
-`--tools-off a,b` desliga mais capacidades nos mesmos bots, além do perfil, e o relatório guarda `toolsOff`. É assim que se mede o atendimento sem terminal, arquivos e subagentes; a web fica, porque tirá-la não diminui o pedido. Compare com o atendimento no perfil, na mesma versão:
+`--tools-off a,b` desliga mais capacidades nos mesmos bots, além do perfil, e o relatório guarda `toolsOff`. Foi assim que se mediu o atendimento sem `files` e `subagents`, que desde a Q625 já faz parte do perfil: numa versão com essa lista, os dois comandos abaixo medem a mesma coisa. A web fica, porque tirá-la não diminui o pedido.
 
 ```sh
 A=atd-consulta-pedido,atd-ferramenta-negada,atd-continuacao,atd-skill-troca,atd-skill-sem-gatilho,atd-reclamacao,atd-skill-propria
@@ -103,7 +103,7 @@ DMZ_EVAL_LIVE=1 $Q run --only $A --repeat 3 --capability-profile --tools-off fil
 $Q compare evals/reports/runs/quality/atendimento.json evals/reports/runs/quality/atendimento-sem-nativas.json
 ```
 
-`atd-skill-propria` decide se `files` pode sair do perfil. A skill dele fica na pasta do bot (`ownSkill`), e a resposta só está nela. Sem `files`, o índice a cita só pelo nome, e o bot a lê com `skill_read`. As skills dos outros casos são embutidas e chegam por `skill_read` dos dois jeitos.
+`atd-skill-propria` decidiu se `files` podia sair do perfil. A skill dele fica na pasta do bot (`ownSkill`), e a resposta só está nela. Sem `files`, o índice a cita só pelo nome, e o bot a lê com `skill_read`. As skills dos outros casos são embutidas e chegam por `skill_read` dos dois jeitos.
 
 ## Aprovações
 

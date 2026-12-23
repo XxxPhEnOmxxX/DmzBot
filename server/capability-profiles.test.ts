@@ -17,7 +17,7 @@ afterEach(() => { rmSync(dir, { recursive: true, force: true }); vi.restoreAllMo
 describe("the ready-made profiles", () => {
   it("turn off what the spec lists", () => {
     expect(Object.fromEntries(open().list().map(({ id, off }) => [id, off]))).toEqual({
-      support: ["data", "pages", "automations", "skill-authoring", "setup", "credentials", "images", "voice"],
+      support: ["data", "pages", "automations", "skill-authoring", "setup", "credentials", "images", "voice", "files", "subagents"],
       analyst: ["automations", "skill-authoring", "setup", "credentials", "images", "voice"],
       chief: ["data", "pages", "skill-authoring", "credentials", "images", "voice"],
     });

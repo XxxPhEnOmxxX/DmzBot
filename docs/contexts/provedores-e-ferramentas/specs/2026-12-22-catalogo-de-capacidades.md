@@ -158,11 +158,11 @@ Três perfis prontos, definidos no código. Guardam **só o que está desligado*
 
 | Perfil | Desliga | Mantém | Sugere |
 | --- | --- | --- | --- |
-| Atendimento | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice`, `pages`, `data` | memória, trabalho entre bots, conversas e busca, cartões | navegador desligado |
+| Atendimento | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice`, `pages`, `data`, `files`, `subagents` | memória, trabalho entre bots, conversas e busca, cartões | navegador desligado |
 | Analista de dados | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice` | dados, páginas, cartões, memória, equipe, conversas | — |
 | Chefe | `skill-authoring`, `credentials`, `images`, `voice`, `pages`, `data` | trabalho entre bots, rotinas, conversas, configuração e equipe | navegador desligado |
 
-- Nenhum dos três desliga `files`, `web` ou `subagents`. O atendimento sem `files` e `subagents` é medido como variante; só vira parte do perfil se passar, e a tela diz o que se perde (Q497). `web` fica fora da variante: desligá-la não diminui o pedido.
+- Nenhum dos três desliga `web`, e só o Atendimento desliga `files` e `subagents`: foram medidos como variante e entraram no perfil pela Q625, de 23/12. A tela diz o que se perde (Q497). `web` fica fora da variante: desligá-la não diminui o pedido.
 - **Vínculo vivo** (Q494): o bot guarda o id do perfil (`capabilityProfile`), nunca uma cópia. Ajustar o perfil vale para todos os bots dele, em conversa nova.
 - O ajuste fica em `capability-profiles.json`: só os perfis alterados, com a lista e a data. Perfil não alterado segue o código.
 - **Três perfis** (Q532): na primeira entrega se aplicam e ajustam os três; criar outros fica para a segunda.

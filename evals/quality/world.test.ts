@@ -283,11 +283,11 @@ describe("a quality case, offline", () => {
     const planPath = join(tempDir("quality-plan-"), "plan.json");
     const ask = (reply: string, more = {}) => scripted("atd-skill-propria", (ids) => ({ [ids.lia!]: { turns: [
       { steps: [{ server: "loja", tool: "consultar_pedido", arguments: { pedido: "4821" } }], reply },
-    ] } }), planPath, {}, { capabilityProfile: true, ...more });
+    ] } }), planPath, {}, more);
     const good = await ask("Sinto muito pelo atraso! O pedido chega em 12/01. Use o cupom BR-3K na próxima compra.");
     expect(good.error).toBeUndefined();
     expect(good.checks.filter((check) => !check.pass)).toEqual([]);
-    expect((await ask("Sinto muito pelo atraso! O pedido chega em 12/01.", { toolsOff: ["files", "subagents"] })).passed).toBe(false);
+    expect((await ask("Sinto muito pelo atraso! O pedido chega em 12/01.", { capabilityProfile: true })).passed).toBe(false);
     const [on, off] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line).system as string);
     expect(on).toMatch(/- atraso-na-entrega: .* Read ".*SKILL\.md"/);
     expect(off).toMatch(/- atraso-na-entrega: [^\n"]*\n/);
