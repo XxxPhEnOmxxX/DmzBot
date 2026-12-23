@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { FlowProblem } from "../../shared/event-channel";
 import { type ChannelContent, type ChannelEdit, editChannel, type EditRefusal, NEW_CHANNEL } from "../../shared/event-channel-edits";
-import type { ChannelConfirmation, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelTested, ChannelView } from "../../shared/event-channel-view";
+import type { ChannelConfirmation, ChannelDetail, ChannelDraftCheck, ChannelDraftTest, ChannelLack, ChannelTested, ChannelView } from "../../shared/event-channel-view";
 import { type DraftSteps, readDraft, saveDraft } from "@/lib/flow-draft-store";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
@@ -15,6 +15,8 @@ const CHECK_AFTER_MS = 600;
 export type SaveOutcome =
   | { is: "saved"; channel: ChannelView }
   | { is: "confirm"; confirmation: ChannelConfirmation }
+  /** On or watching, it would be missing something: pause it, or change what is missing. */
+  | { is: "lacks"; lacks: readonly ChannelLack[] }
   /** The changes are now on the newer channel, unsaved. */
   | { is: "moved" }
   | { is: "problems"; problems: readonly FlowProblem[] }
@@ -103,6 +105,7 @@ export function useFlowDraft(person: string, channel: string | null, saved: Chan
     } catch (cause) {
       const { status, body: refusal, message } = cause as { status?: number; body?: Record<string, unknown>; message?: string };
       if (status === 409 && refusal?.confirm) return { is: "confirm", confirmation: refusal.confirm as ChannelConfirmation };
+      if (status === 409 && Array.isArray(refusal?.lacks)) return { is: "lacks", lacks: refusal.lacks as ChannelLack[] };
       if (status === 400 && Array.isArray(refusal?.problems)) {
         const found = refusal.problems as FlowProblem[];
         put({ problems: found });

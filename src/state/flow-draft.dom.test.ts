@@ -95,6 +95,14 @@ describe("saving", () => {
     expect(sent().at(-1)![1]).toMatchObject({ confirmed: true });
     expect(outcome).toMatchObject({ is: "saved" });
   });
+  it("says what a channel in use would lack, and keeps the draft", async () => {
+    const lacks = [{ code: "slot-empty", slot: "south-team" }];
+    server.api.mockImplementation(async (_path, init) => { if (init?.method === "PUT") throw refusal(409, { lacks }); return { problems: [], confirm: null }; });
+    await change();
+    await save();
+    expect(outcome).toEqual({ is: "lacks", lacks });
+    expect(draft.changes).toBe(1);
+  });
   it("puts the changes on the newer channel, says which do not fit, and does not save by itself", async () => {
     await act(async () => draft.edit({ set: "extra", options: { ms: 1 } }));
     await change();
