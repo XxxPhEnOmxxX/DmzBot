@@ -28,7 +28,8 @@ export function NodePanel({ catalog, content, bots, problems, node, onEdit, onOp
   const here = problems.filter((problem) => problem.node === node.id), whole = [...new Set(here.filter(({ option }) => !option).map(problemText))];
   const form: StepForm = { catalog, content, node, bots, problems: here, onEdit: onEdit ?? nothing };
   const set = (options: Record<string, unknown>, ...more: ChannelEdit[]) => form.onEdit({ set: node.id, options }, ...more);
-  useEffect(() => { panel.current?.focus({ preventScroll: true }); }, [node.id]);
+  // Opened with the keyboard, the keyboard goes to it; with the mouse, the board keeps its own keys.
+  useEffect(() => { if (document.activeElement?.matches(":focus-visible")) panel.current?.focus({ preventScroll: true }); }, [node.id]);
   return (
     <aside ref={panel} tabIndex={-1} data-step-panel={node.id} aria-label={name} onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); } }}
       className="flex h-full w-[min(380px,100vw)] shrink-0 flex-col border-s border-hairline/40 bg-panel outline-none">
