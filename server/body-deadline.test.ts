@@ -1,8 +1,10 @@
 import { createServer, type Server } from "node:http";
 import { connect, type AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { holdBodyDeadline } from "./body-deadline.ts";
+import { FILE_MAX_BYTES } from "../shared/upload-limits.ts";
+import { BODY_BEFORE_SIGN_IN_BYTES, BODY_DEADLINE_MS, holdBodyDeadline, MAIN_HTTP_SERVER, signedInBodyDeadline } from "./body-deadline.ts";
 
 let server: Server | null = null;
 
@@ -69,5 +71,43 @@ describe("holdBodyDeadline", () => {
     });
     const answer = await send(port, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", []);
     expect(answer).toMatch(/^HTTP\/1\.1 200/);
+  });
+});
+
+describe("the largest upload, on the real clock's numbers", () => {
+  // 100 MB in 55 s and 1 s more for every 128 KB: 855 s, so 120 KB/s is just enough.
+  const LARGEST_MS = 855_000;
+  function pending(declared: number) {
+    const socket = { writable: true, end: vi.fn(), destroy: vi.fn() };
+    const req = Object.assign(new EventEmitter(), { headers: { "content-length": String(declared) }, complete: false, socket });
+    return { req, socket, held: [req, { headersSent: false }] as unknown as Parameters<typeof holdBodyDeadline> };
+  }
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("is let through at 120 KB/s, and cut when it is still arriving after that", () => {
+    vi.useFakeTimers();
+    const seconds = FILE_MAX_BYTES / (120 * 1024);
+    expect(seconds * 1000).toBeLessThan(LARGEST_MS);
+    const { req, socket, held } = pending(FILE_MAX_BYTES);
+    holdBodyDeadline(held[0], held[1], BODY_DEADLINE_MS, BODY_BEFORE_SIGN_IN_BYTES);
+    vi.advanceTimersByTime(200);
+    signedInBodyDeadline(req as never);
+    vi.advanceTimersByTime(seconds * 1000 - 200);
+    expect(socket.end).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(LARGEST_MS - seconds * 1000 + 1);
+    expect(socket.end).toHaveBeenCalledOnce();
+    expect(MAIN_HTTP_SERVER.requestTimeout).toBeGreaterThan(LARGEST_MS);
+  });
+
+  it("has only a small body's time until its sender is known, and no timer once it is here", () => {
+    vi.useFakeTimers();
+    const stranger = pending(FILE_MAX_BYTES), done = pending(FILE_MAX_BYTES);
+    for (const { held } of [stranger, done]) holdBodyDeadline(held[0], held[1], BODY_DEADLINE_MS, BODY_BEFORE_SIGN_IN_BYTES);
+    done.req.emit("end");
+    signedInBodyDeadline(done.req as never);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(63_001);
+    expect(stranger.socket.end).toHaveBeenCalledOnce();
+    expect(done.socket.end).not.toHaveBeenCalled();
   });
 });

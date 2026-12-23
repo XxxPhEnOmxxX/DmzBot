@@ -64,10 +64,11 @@ describe("an event at a channel's address", () => {
   it("is not a 202 when it could not be stored, so the system sends it again", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     cleanup.push(() => quiet.mockRestore());
-    const { store, post } = await world();
+    const { store, id, post } = await world();
     vi.spyOn(store, "apply").mockImplementationOnce(() => { throw new Error("disk full at /secret/place"); });
     const failed = await post(order());
     expect(failed.status).toBe(500);
+    expect(quiet.mock.calls).toEqual([[`event channels: a request to ${id} failed (Error)`]]);
     expect(failed.text).not.toContain("disk");
     expect((await post(order())).status).toBe(202);
   });
@@ -78,6 +79,7 @@ describe("an event at a channel's address", () => {
     const { store, id, post } = await world("work-orders", { intake: { stored: () => { throw new Error("no runner"); } } });
     expect((await post(order())).status).toBe(202);
     expect(store.trail(id)).toHaveLength(1);
+    expect(quiet.mock.calls).toEqual([[`event channels: ${id} stored an event, and what follows it failed (Error)`]]);
   });
 
   it("wakes nobody again when repeated, and still silences", async () => {
