@@ -29,7 +29,7 @@ function weakened(before: readonly Case[], after: readonly Case[], use: ChangeUs
 }
 
 export const decide: NodeEntry = {
-  name: "decide", since: "0.2.0",
+  name: "decide", since: "0.2.0", icon: "signpost",
   options: (lists) => ({
     cases: z.array(z.strictObject({
       port: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "A name: lower-case letters, digits or -."),
@@ -42,7 +42,7 @@ export const decide: NodeEntry = {
   examples: { valid: { cases: [{ port: "done", when: [{ field: "status", is: "equals", value: "closed" }] }] }, invalid: { cases: [{ port: "done", when: [] }] } },
   links: {
     takes: ["body", "item", "event", "followed"], gives: (stage) => (stage === "followed" ? "followed" : "event"),
-    ports: (node) => casesOf(node).map((one) => one.port),
+    ways: { each: "cases", name: "port" },
   },
   reads: (node) => casesOf(node).flatMap(({ port, when }) => when.map(({ field }) => ({ name: field, for: "rule" as const, port }))),
   run(node, view) {
