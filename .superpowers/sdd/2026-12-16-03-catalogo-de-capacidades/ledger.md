@@ -2,11 +2,11 @@
 
 [Spec](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-22-catalogo-de-capacidades.md) · [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-22-catalogo-de-capacidades.md) · [grilling](grilling.md) · sem ADR ([motivo](../../../docs/changes/registro/2026-12-16-03.md#sem-adr))
 
-Branch: `dev/2026-12-16-03-f2-texto` · PR: a abrir · CI: sem execução
+Branch: `dev/2026-12-16-03-f4-uso` · PR: a abrir · CI: sem execução
 
 ## Estado
 
-Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/XxxPhEnOmxxX/DmzBot/pull/256). F1 na `main` pelo [PR #258](https://github.com/XxxPhEnOmxxX/DmzBot/pull/258). F2 pronta para revisão.
+Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/XxxPhEnOmxxX/DmzBot/pull/256). F1 na `main` pelo [PR #258](https://github.com/XxxPhEnOmxxX/DmzBot/pull/258). F2 no [PR #264](https://github.com/XxxPhEnOmxxX/DmzBot/pull/264). F4 pronta para revisão, empilhada na F2.
 
 ## Tarefas
 
@@ -14,6 +14,7 @@ Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/X
 | --- | --- | --- |
 | F1 catálogo, ferramentas e API | `696a60fa6e` | `shared/capabilities.test.ts` (módulo ausente); `agents-tool-groups.test.ts`: 4 vermelhos com o catálogo só de dados (nenhuma ferramenta colocada, nada cortado, recusa ausente); `shared/tool-groups.test.ts` (2), `server/tool-groups.test.ts`, `bot-patch.test.ts` (400 em vez de 200), `share.test.ts` (id descartado), `app-settings/host.test.ts` (`bots.tools` apagava o id novo), `ToolGroupsCard.test.ts` (`toolsOffAfter` ausente) |
 | F2 texto, índice de skills e linha de aviso | `5f17b94d26` | 18 vermelhos: `tool-scope-prompt.test.ts` (9: o texto citava a ferramenta desligada em 8 capacidades), `tool-groups.test.ts` (4: linha de 342 B com quatro nomes), `skill-on-demand.test.ts` (2) e `routes/skill-read.test.ts` (índice, corpo e leitura ignoravam o que estava desligado), `agents-tool-groups.test.ts` (texto da recusa), `tool-groups.e2e.test.ts` (texto da linha) |
+| F4 uso diário por capacidade | `ec18dafb37` | 15 vermelhos com o módulo vazio: `capability-usage.test.ts` (13), `drivers/codex-capability-usage.test.ts` (a ponte contava como `use_tool`) e `capability-usage.e2e.test.ts` |
 
 ## Decisões de execução da F1
 
@@ -33,6 +34,17 @@ Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/X
 - **`skill_read`:** a leitura saiu de `server/skill-library.ts`, que passaria de 1.000 linhas, para `server/bundled-skill-read.ts`.
 - **Medida:** a tabela da spec, no Claude, é cerca de 7 KB menor que o pedido real em todas as linhas. Tudo indica que o levantamento trocou o prompt do Claude Code pelo do DmzBot, em vez de somar os dois, como o produto faz. Medidos do mesmo modo, os perfis ficam a até 2% da spec. A spec tem a errata. O script fica em [bench-first-request.ts](../../../scripts/bench-first-request.ts), para a F9 repetir o método.
 - **Limite:** a descrição de uma ferramenta ligada ainda pode citar uma desligada. Não foi mexida, por causa dos goldens.
+
+## Decisões de execução da F4
+
+- **Gravação:** 2 s depois da chamada, assíncrona, um bot por vez, sem `fsync`; só o bot que mudou vira texto de novo. Uma queda perde os últimos segundos. O arquivo é lido uma vez, na partida do servidor.
+- **`since`:** um dia por arquivo, para a tela dizer desde quando conta.
+- **`mcp:<nome>`:** contado por dia, com o nome da configuração, até 50 servidores por bot. O excedente não conta e gera um aviso no log, uma vez por bot.
+- **`refused`:** chamada recusada porque a capacidade está desligada não é uso e fica em número próprio. A recusa é reconhecida pelo texto de `turnedOffText` numa chamada que falhou.
+- **Chamada que não rodou:** quando o motor ou o servidor responde que a ferramenta não existe, não conta em nenhum dos dois.
+- **Codex:** a contagem passou do início para o fim da chamada, porque a recusa só aparece no fim. A ponte passa a contar a ferramenta que rodou, também no `tool-usage.json`, que antes guardava `use_tool`. Chamada interrompida deixa de contar, como já era nos outros motores.
+- **Limites:** ferramentas usadas dentro de um subagente do Claude não geram passo no servidor, então contam só em Subagentes. Motor que não informa o servidor no nome do passo não é contado, como já ocorre no `tool-usage.json`; não foi conferido motor por motor. As nativas são reconhecidas pelo nome exato que o Claude usa.
+- **Achado, sem mexer:** `tool-usage.json` não apaga o bot excluído, e grava de forma síncrona com `fsync`.
 
 ## A abrir nas próximas fatias
 
