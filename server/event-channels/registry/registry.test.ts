@@ -52,6 +52,21 @@ describe("the registries of an event channel", () => {
     expect(entries.length).toBeGreaterThan(0);
   });
 
+  it("says how a picked entry is written, as the option takes it", () => {
+    const picks = entries.flatMap(({ list, entry, id }) => entry.form.filter(({ control }) => control === "entry").map((field) => ({ list, entry, field, id: `${id}.${field.name}` })));
+    const wrong = picks.filter(({ entry, field }) => {
+      if (field.writes === "beside") return entry.variant?.key !== field.name || entry.variant.list !== field.list;
+      const { name, examples } = channelLists[field.list!][0]!, option = field.name.split(".").reduce<z.ZodRawShape | z.ZodType>((shape, key) => {
+        const one = (shape as z.ZodRawShape)[key] as z.ZodType, inner = one instanceof z.ZodOptional ? one.unwrap() as z.ZodType : one;
+        return inner instanceof z.ZodObject ? inner.shape : inner;
+      }, entry.options(channelLists)) as z.ZodType;
+      const alone = option.safeParse(name).success, whole = option.safeParse({ kind: name, ...examples.valid }).success;
+      return field.writes === "name" ? !alone || whole : alone || !whole;
+    });
+    expect(wrong.map(({ id }) => id)).toEqual([]);
+    expect(picks.length).toBeGreaterThan(4);
+  });
+
   it("takes each entry's valid example and refuses its invalid one", () => {
     expect(entries.filter(({ list, entry }) => optionProblems(channelLists, list, entry.name, entry.examples.valid).length).map(({ id }) => id)).toEqual([]);
     expect(entries.filter(({ list, entry }) => !optionProblems(channelLists, list, entry.name, entry.examples.invalid).length).map(({ id }) => id)).toEqual([]);

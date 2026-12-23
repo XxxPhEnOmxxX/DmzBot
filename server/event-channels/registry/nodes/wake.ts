@@ -18,7 +18,7 @@ export const wake: NodeEntry = {
   }),
   form: [
     { name: "by", control: "field", optional: true }, { name: "to", control: "destinations" }, { name: "fields", control: "fields" }, { name: "needs", control: "texts", optional: true },
-    { name: "instructions", control: "long-text" }, { name: "perMinute", control: "number", optional: true }, { name: "distribute", control: "entry", list: "distribute", optional: true },
+    { name: "instructions", control: "long-text" }, { name: "perMinute", control: "number", optional: true }, { name: "distribute", control: "entry", list: "distribute", writes: "name", optional: true },
   ],
   approval: {
     by: "destination", needs: "free", instructions: "free", distribute: "free",
