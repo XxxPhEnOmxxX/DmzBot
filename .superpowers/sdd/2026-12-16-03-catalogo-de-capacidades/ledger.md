@@ -48,7 +48,7 @@ Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/X
 
 ## Decisões de execução da F3
 
-Em duas etapas: o módulo primeiro, a ligação em `server/index.ts` depois da fatia 5 da 2026-12-22-01, que mexe nas mesmas linhas.
+Em duas etapas: o módulo primeiro, a ligação em `server/index.ts` depois. Escrita primeiro sobre a fatia 5 da 2026-12-22-01, foi separada dela em 23/12 e não usa nada seu. As duas mudam três linhas em comum no index (`beginMemoryTurn` no turno direto e na sala, e `roomMemoryOpts`): quem juntar as duas mantém nelas `asked.memoryEnabled`.
 
 - **Bifurcação:** a spec se contradizia, porque o primeiro turno da bifurcada sempre é um `sessionReset`. Esse envio herda a lista da original e ignora o reinício; a spec foi corrigida.
 - **Sala:** o reinício só era decidido no despacho, com as ferramentas já montadas. `resetDue` (`server/room-context.ts`) responde antes, sem consumir.
