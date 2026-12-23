@@ -131,7 +131,9 @@ As chaves são em inglês, como o código; a tela as mostra traduzidas.
 }
 ```
 
-O documento é a parte que viaja. A **instalação** do canal guarda à parte o que é local: dono, autor, segredo, qual bot ocupa cada vaga (`slot`), ligado ou pausado, revisão e posições dos nós na tela.
+O documento é a parte que viaja. A **instalação** do canal guarda à parte o que é local: dono, autor, segredo, qual bot ocupa cada vaga (`slot`), ligado ou pausado e revisão. A posição dos nós no quadro é de cada pessoa e fica no navegador dela, fora do documento e do servidor (Q589).
+
+Todo nó aceita `name`, opcional, com até 60 letras (Q590): é como a pessoa chama o passo na tela. Não muda o que o nó faz, não pede cartão e não entra no aviso ao bot.
 
 ### Os sete nós
 
@@ -580,7 +582,8 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 - **Ordem da recusa:** 404 de quem não vê, igual ao de canal que não existe e antes de ler o corpo; 403; 409 de revisão velha; 400 do que está errado; 409 com o texto do cartão, quando falta o sim. A página manda só alterações: um fluxo pronto é recusado.
 - **Conferir e testar um rascunho** não grava, não chama ninguém e não acorda bot.
 - **Tela em lista (F8):** uma seção “Canais” na página de gatilhos. Cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
-- **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista.
+- **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista. O quadro não cita tipo de nó: desenha pelo catálogo. As mudanças ficam num rascunho no navegador, por pessoa e canal, até salvar de uma vez (Q587, Q588); salvar, descartar e sair da conta apagam o rascunho. Acima de 256 KiB ele não é guardado, e a tela avisa.
+- **Tempo:** a opção com o controle `duration` é escrita em segundos ou minutos na tela e guardada em milissegundos. A guia do bot continua a pedir o número.
 - Textos em `en` e `pt-br`; Midnight e Daylight, tela larga e estreita ([DESIGN.md](../../../../DESIGN.md)).
 
 ## Dados

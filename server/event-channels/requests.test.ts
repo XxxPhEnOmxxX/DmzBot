@@ -215,4 +215,10 @@ describe("the guide", () => {
   it("tells the bot to ask for the wait and the idle time", () => {
     expect(channelGuide()).toMatch(/ask the person[^.]*wait[^.]*idle/i);
   });
+
+  it("tells of a step's name, and asks for a time in the unit the flow keeps", () => {
+    expect(channelGuide()).toMatch(/Any node may take a "name"/);
+    expect(channelGuide("wait")).toContain("ms: number");
+    expect(channelGuide() + channelGuide("wait")).not.toContain("duration");
+  });
 });
