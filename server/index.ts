@@ -204,7 +204,7 @@ import {
   isRemoteMcpServer, mcpServerProblemFor,
   parseStoredMcpServer,
 } from "./mcp-registry.ts";
-import { attachCustomMcp } from "./mcp-result-budget.ts"; import { mcpToolProblem } from "./mcp-failure.ts"; import { noteToolStep } from "./tool-usage.ts"; import * as capabilityUsage from "./capability-usage.ts"; import { createConversationCapabilities, forkOrigin } from "./host/conversation-capabilities.ts";
+import { attachCustomMcp } from "./mcp-result-budget.ts"; import { mcpToolProblem } from "./mcp-failure.ts"; import { dropBotToolUsage, noteToolStep } from "./tool-usage.ts"; import * as capabilityUsage from "./capability-usage.ts"; import { createConversationCapabilities, forkOrigin } from "./host/conversation-capabilities.ts";
 import { MCP_OAUTH_CALLBACK_PATH, McpOAuthManager } from "./mcp-oauth.ts"; import { createMcpSkills, isMcpSkillSource } from "./mcp-skills.ts";
 import {
   GROUP_GOAL_WAIT_MAX_MS,
@@ -3565,7 +3565,7 @@ const threadPages = createThreadPagesHost({
 });
 store.onChange((change) => {
   if (change.type !== "message" && change.type !== "message.patch" && change.type !== "thread" && change.type !== "sections") forgetVisibility(); if (change.type === "bot") automationAuthority.botChanged(store.bot(change.botId));
-  personRooms.forgetDeleted(change); conversationCapabilities.storeChanged(change); if (change.type === "bot") enginePrestart.recheck();
+  personRooms.forgetDeleted(change); conversationCapabilities.storeChanged(change); enginePrestart.storeChanged(change); if (change.type === "bot.deleted") dropBotToolUsage(change.botId);
   switch (change.type) {
     case "sections":
       broadcast({ kind: "sections", sections: store.sections });
