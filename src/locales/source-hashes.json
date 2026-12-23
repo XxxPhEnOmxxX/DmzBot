@@ -10303,7 +10303,8 @@
       "eventChannels.board.problem.field-not-allowed": "7064f4d92c2e2f83ec054cf2662d88cf01754fdd7fc350ee6e512b8c706d3d56",
       "eventChannels.board.problem.not-kept": "eb345cb7f932d9c65187b20a4f22c6de5f799e1596d74f5b87259cf281e338d6",
       "eventChannels.board.problem.bad-value": "199d0d3ff2e37af3770b00216e3f323f39b1429495ac4910885c6a839152bb40",
-      "eventChannels.board.problem.destinations": "473f45643315e58d9a35927d330ed2362291cf5b74f84a95082699b0764461a3"
+      "eventChannels.board.problem.destinations": "473f45643315e58d9a35927d330ed2362291cf5b74f84a95082699b0764461a3",
+      "eventChannels.board.problem.kept-secret": "c2af330c1b28fc8ca6a632cea06386e7d69059ffdcd15d0aabecebc95bcf2bd1"
     }
   }
 }
