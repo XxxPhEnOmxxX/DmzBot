@@ -193,6 +193,7 @@ Decisões Q536 a Q539. O campo `distribute` e os tipos de vaga entram no formato
 - **Testes vermelhos:** testes DOM: montar um fluxo só com teclado; motivo da recusa no nó certo; conflito de revisão sem perder o que a pessoa escreveu; aviso dos cinco casos; esconder o que a pessoa não pode usar.
 - **Conferência na tela:** Midnight e Daylight, larga e estreita, com Impeccable; `pnpm i18n:check`.
 
+- **Amostra coletada:** a tela mostra há quanto tempo ela foi coletada e permite apagá-la (`forgetSamples`).
 - **Tentativas recusadas:** `refused(canal)`, de `server/event-channels/ingress.ts`, dá a contagem e a hora da última. Vive na memória, zera quando o servidor reinicia e lembra os mil canais recusados por último. A tela diz “desde que o servidor iniciou” e não trata a falta de contagem como prova de que ninguém tentou.
 
 ### F9 — Importar, exportar e paridade
