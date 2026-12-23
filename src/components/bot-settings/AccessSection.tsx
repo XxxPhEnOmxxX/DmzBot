@@ -681,8 +681,8 @@ export function AccessSection({
       </div>}
 
       {shows("mcp") && <McpServersCard bot={bot} patch={patch} />}
-      {!draft && shows("tools") && <CapabilitiesCard key={bot.id} bot={bot} patch={patch} />}
-      {!hideToolSelection && shows("tools") && <ToolSelectionCard key={bot.id} bot={bot} engineKind={derived.engine?.driverKind} />}
+      {!draft && shows("tools") && <CapabilitiesCard key={`capabilities:${bot.id}`} bot={bot} patch={patch} />}
+      {!hideToolSelection && shows("tools") && <ToolSelectionCard key={`selection:${bot.id}`} bot={bot} engineKind={derived.engine?.driverKind} />}
 
       {shows("browser") && <div className="rounded-xl bg-card p-4">
         <div className="flex items-center justify-between gap-4">
