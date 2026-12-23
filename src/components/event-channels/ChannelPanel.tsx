@@ -9,6 +9,8 @@ import { t } from "@/lib/i18n";
 import { useMinuteTick } from "@/lib/minute-tick";
 import { ChannelAddress } from "./ChannelAddress";
 import { ChannelConfirm } from "./ChannelConfirm";
+import { ChannelExport } from "./ChannelExport";
+import { ChannelImport } from "./ChannelImport";
 import { ChannelTrail } from "./ChannelTrail";
 import { useChannelChange } from "./use-channel-change";
 
@@ -69,6 +71,11 @@ export function ChannelPanel({ channel, advanced, botName, asked, onAsked, onCha
         </div>
 
         <button type="button" onClick={onFlow} className="ui-button ui-button-md">{canChange ? <Pencil size={14} aria-hidden="true" /> : <Workflow size={14} aria-hidden="true" />}{t(canChange ? "eventChannels.edit.open" : "eventChannels.edit.look")}</button>
+
+        <div className="flex flex-wrap items-start gap-2">
+          <ChannelExport channel={channel} />
+          {canChange && <ChannelImport channel={channel} botName={botName} onImported={onChanged} />}
+        </div>
 
         {source.everyMinutes !== undefined && <p className="text-[13px] text-ink">{t("eventChannels.asks", { minutes: source.everyMinutes })}</p>}
         {source.mode === "webhook" && canChange && <ChannelAddress key={channel.id} channel={channel} busy={busy} run={run} />}

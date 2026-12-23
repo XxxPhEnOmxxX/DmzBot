@@ -291,3 +291,12 @@ it("with no channel yet, offers the first to who may create one", async () => {
   await click("New channel");
   expect(create).toHaveBeenCalledOnce();
 });
+
+it("the panel gives the flow as a file to who may look, and takes one in only from who may change it", async () => {
+  const buttons = () => [...document.querySelectorAll("[data-event-channel-panel] button")].map(({ textContent }) => textContent);
+  await panel();
+  expect(buttons()).toEqual(expect.arrayContaining(["Export", "Update from a file"]));
+  await panel({ canChange: false });
+  expect(buttons()).toContain("Export");
+  expect(buttons()).not.toContain("Update from a file");
+});

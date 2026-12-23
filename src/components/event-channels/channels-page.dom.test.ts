@@ -21,6 +21,8 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 const allowed = vi.hoisted(() => ({ create: true }));
 vi.mock("@/lib/use-permission", () => ({ useCan: () => allowed.create }));
+vi.mock("./ChannelImport", () => ({ ChannelImport: ({ channel, onImported }: { channel?: object; onImported: (one: ChannelView) => void }) => (channel ? null : createElement("div", null,
+  createElement("button", null, "Take in a file"), createElement("button", { onClick: () => onImported({ id: "ch_file" } as ChannelView) }, "Taken in"))) }));
 vi.mock("./FlowEditor", () => ({ FlowEditor: ({ channel, created, bots, onClose, onSaved }: FlowEditorProps) => createElement("section", { "data-flow-editor": channel ?? "new", "data-bots": JSON.stringify(bots), "data-created": String(created ?? false) },
   createElement("button", { onClick: onClose }, "Back"), createElement("button", { onClick: () => onSaved({ id: "ch_new" } as ChannelView) }, "Create it")) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => false }));
@@ -205,4 +207,26 @@ it("says nothing of channels, with none, to who may not create one", async () =>
   allowed.create = false; fixture.channels = [];
   await show();
   expect(container.querySelector("[data-event-channels]")).toBeNull();
+});
+
+it("says a bot this person does not see is one, in the list and in the panel, never its id", async () => {
+  fixture.channels = [channel({ slots: [{ slot: "main", bots: ["hidden-one"] }] })];
+  await show();
+  await click("Orders");
+  for (const where of ["[data-event-channel]", "[data-event-channel-panel]"]) {
+    expect(container.querySelector(where)!.textContent).toContain("A bot you don't see");
+    expect(container.querySelector(where)!.textContent).not.toContain("hidden-one");
+  }
+});
+
+it("a flow imported as a new channel opens in its panel, and only who may create one can import", async () => {
+  fixture.channels = [];
+  await show();
+  await click("Take in a file");
+  fixture.channels = [channel({ id: "ch_file" })];
+  await click("Taken in");
+  expect(panels()).toEqual(["ch_file"]);
+  allowed.create = false;
+  await show();
+  expect(container.querySelector("[data-event-channels]")!.textContent).not.toContain("Take in a file");
 });
