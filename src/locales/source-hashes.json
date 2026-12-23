@@ -6196,7 +6196,6 @@
       "keys.treg.link": "66da229610b067b01554d1ba879c241afa97f250b9a24c09d35136743ede92db",
       "keys.treg.working": "19587d754911f5150bf52afa460753ca1247098d2e4c14829466bf1e3a1674d0",
       "keys.treg.balance": "6deace7ee73276a5883fe5540d63ebf98a2111926e50ca0f3c36dea51131e73f",
-      "research.addKey": "a4e00689343fb630180015345b6a38281b394a12b3ae1e2bc049b2dc7c60efb5",
       "research.openKeys": "c28a2d35c0f1689f7ff77b966a7cdcacc14b53573965fffb0e9ac0d6f1cb49cd",
       "app.aria.row": "9547cc3b6916c3a53fff0b84a5b9c8ea57f02cebc982048237856f8e3f8fc029",
       "app.origin.page": "41c7bc2ca930364580ee69a039f46c39fb5306cc912d8873926d166f345485cb",
@@ -10209,7 +10208,8 @@
       "research.ownOn": "74330f6d44839155a03dfa2afc27fa09105a6568e5bae9aef5c3165dbfb406e6",
       "research.planOn": "79e9392c4d754c3af8eefebb1740f4cfc96671bc3b26ba6d9465460e4b11ab1d",
       "botPanel.library.memoryOff": "42eddb8ddd34fbf70154bc79fce0c44c81df108e2eca482fff577876cbdefa47",
-      "botAccess.capabilities.applies": "09a71cc73c4b4aa0f3b185704349aa81082c1027c26539b451ea033eb1c1a97d"
+      "botAccess.capabilities.applies": "09a71cc73c4b4aa0f3b185704349aa81082c1027c26539b451ea033eb1c1a97d",
+      "research.addKey": "5321bbc3ac8d7e4a6a353b58697967df168efb154b4c207b9b58733f78966f98"
     }
   }
 }

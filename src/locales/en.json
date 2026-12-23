@@ -3367,7 +3367,7 @@
   "keys.treg.balance": "Balance: {balance}.",
   "research.ownOn": "Calls are billed to your treg balance.",
   "research.planOn": "Calls count toward your DmzBot Cloud plan's monthly allowance.",
-  "research.addKey": "Add your treg key in Settings → AI → Other services to let bots research X, companies, people and more.",
+  "research.addKey": "Needs a treg key, a paid service.",
   "research.atOnce": "Changing this applies at once, in every conversation.",
   "research.withdrawn": "Whoever manages bots took this away, since it spends a paid key.",
   "research.openKeys": "Open AI › Other services",

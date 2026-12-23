@@ -6528,7 +6528,7 @@
   "keys.treg.balance": "Saldo: {balance}.",
   "research.ownOn": "As chamadas são cobradas do seu saldo no treg.",
   "research.planOn": "As chamadas contam na franquia mensal do seu plano do DmzBot Cloud.",
-  "research.addKey": "Adicione sua chave do treg em Configurações → IA → Outros serviços para que os bots façam pesquisas no X e sobre empresas, pessoas e outros assuntos.",
+  "research.addKey": "Precisa de uma chave do treg, um serviço pago.",
   "research.atOnce": "Esta mudança vale na hora, em todas as conversas.",
   "research.withdrawn": "Quem gerencia os bots retirou a permissão, porque a pesquisa usa uma chave paga.",
   "research.openKeys": "Abrir IA › Outros serviços",

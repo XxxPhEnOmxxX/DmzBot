@@ -14,6 +14,7 @@ Dez fatias, um PR cada. Documentos na `main` pelo [PR #256](https://github.com/X
 | --- | --- | --- |
 | F1 catálogo, ferramentas e API | `696a60fa6e` | `shared/capabilities.test.ts` (módulo ausente); `agents-tool-groups.test.ts`: 4 vermelhos com o catálogo só de dados (nenhuma ferramenta colocada, nada cortado, recusa ausente); `shared/tool-groups.test.ts` (2), `server/tool-groups.test.ts`, `bot-patch.test.ts` (400 em vez de 200), `share.test.ts` (id descartado), `app-settings/host.test.ts` (`bots.tools` apagava o id novo), `ToolGroupsCard.test.ts` (`toolsOffAfter` ausente) |
 | F2 texto, índice de skills e linha de aviso | `5f17b94d26` | 18 vermelhos: `tool-scope-prompt.test.ts` (9: o texto citava a ferramenta desligada em 8 capacidades), `tool-groups.test.ts` (4: linha de 342 B com quatro nomes), `skill-on-demand.test.ts` (2) e `routes/skill-read.test.ts` (índice, corpo e leitura ignoravam o que estava desligado), `agents-tool-groups.test.ts` (texto da recusa), `tool-groups.e2e.test.ts` (texto da linha) |
+| F5 tela do bot | `94f821397e`, `490dc0f57a`, `c43e2a5a6e` | rota, pesos e cartão (módulos ausentes); respostas do usuário, 11 vermelhos: `CapabilitiesCard.dom.test.ts` (5), `tool-groups.test.ts` (2), `app-settings/host.test.ts` (2), `bot-capabilities.test.ts` e `agents-tool-groups.test.ts` |
 | F4 uso diário por capacidade | `ec18dafb37` | 15 vermelhos com o módulo vazio: `capability-usage.test.ts` (13), `drivers/codex-capability-usage.test.ts` (a ponte contava como `use_tool`) e `capability-usage.e2e.test.ts` |
 
 ## Decisões de execução da F1
@@ -78,7 +79,8 @@ Primeiro o servidor e o cartão; depois das respostas do usuário ([Q568 a Q574 
 - **Uso dos servidores MCP:** no cartão deles, pela mesma rota; os dois cartões abertos juntos fazem uma consulta só.
 - **`bots.tools`:** aceita todas as capacidades com chave em `toolsOff`. Memória e a permissão de pesquisa ficam em `bots.settings`.
 - **Desfazer da pesquisa:** o defeito achado aqui foi corrigido à parte, na 2026-12-23-26.
-- **Conferência na tela:** no app, com a fixture isolada, em 1440 e 390 px: Tab passa pelas chaves na ordem da tela, com foco visível, e Espaço e Enter gravam.
+- **Conferência na tela:** no app, com a fixture isolada, tema claro. No Avançado, em 1440 e 390 px: Tab passa pelas chaves na ordem da tela, com foco visível, e Espaço e Enter gravam. No Simples, em 1440 px: Enter abre o pop-up, Esc o fecha e o foco volta à linha. O cartão sozinho foi visto nos dois temas, em 900 e 390 px, com pesquisa ligada, travada para o dono e com o uso sem carregar.
+- **Aviso ao bot:** nenhum byte com tudo ligado; 170 com uma capacidade desligada, 217 com as quatro medidas e 360 com todas.
 - **Pesos fixos:** `TOOL_GROUP_TOKENS` saiu; a tela mostra o peso calculado, com dois algarismos significativos.
 - **Seleção avançada:** “restrita” compara cada ferramenta com o `toolScope`. Negar uma ferramenta de várias ações por um só nome a deixa em parte.
 
