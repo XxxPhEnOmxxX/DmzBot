@@ -73,7 +73,7 @@ class World {
     for (const [at, bot] of profile.bots.entries()) {
       await this.call("PATCH", `/api/bots/${this.ids[bot.key]}`, {
         soul: bot.soul,
-        approvalMode: bot.approvalMode,
+        approvalMode: item.fullAccess ? "full" : bot.approvalMode,
         ...(bot.chiefOf ? { chiefOfStaff: true, managedSections: bot.chiefOf, acknowledgePeerScope: true } : {}),
         ...(item.toolScope ? { toolScope: item.toolScope } : {}),
         ...(this.options.capabilityProfile && bot.capabilityProfile ? { capabilityProfile: bot.capabilityProfile } : {}),
