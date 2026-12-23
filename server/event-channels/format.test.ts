@@ -113,12 +113,12 @@ describe("a flow document", () => {
 
 describe("a new type", () => {
   const operator: OperatorEntry = {
-    name: "longer-than", since: "0.2.0", kinds: ["text"], options: () => ({ value: z.number().int() }),
+    approval: { value: "guard" }, test: () => true, name: "longer-than", since: "0.2.0", kinds: ["text"], options: () => ({ value: z.number().int() }),
     form: [{ name: "value", control: "number" }], guide: { line: "Longer than a number of characters.", detail: "Only for the test that grows a registry." },
     examples: { valid: { value: 3 }, invalid: { value: "x" } },
   };
   const node: NodeEntry = {
-    name: "tag", since: "0.2.0", options: () => ({ field: z.string() }), form: [{ name: "field", control: "field" }],
+    approval: { field: "free" }, run: () => ({ move: "go" }), name: "tag", since: "0.2.0", options: () => ({ field: z.string() }), form: [{ name: "field", control: "field" }],
     guide: { line: "Passes an event on.", detail: "Only for the test that grows a registry." }, examples: { valid: { field: "note" }, invalid: {} },
     links: { takes: ["followed"], gives: (stage) => stage },
   };

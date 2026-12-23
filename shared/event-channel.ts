@@ -54,6 +54,18 @@ export interface FlowProblem {
   message: string;
 }
 
+/** The five changes a person confirms on a channel already connected (Q514). The rest applies at once. */
+export const APPROVAL_CASES = ["connect", "destination", "personal", "loosen", "delete"] as const;
+export type ApprovalCase = (typeof APPROVAL_CASES)[number];
+
+export interface ApprovalLine {
+  case: ApprovalCase;
+  node?: string;
+  option?: string;
+  /** The field, slot, port or event type that changed. */
+  name?: string;
+}
+
 /** The controls a page has; "hours" is a number of hours or "never". An entry that needs another one needs page code too. */
 export const FORM_CONTROLS = [
   "text", "long-text", "number", "hours", "switch", "choice", "texts", "json",

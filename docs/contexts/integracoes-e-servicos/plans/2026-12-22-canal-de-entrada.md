@@ -124,14 +124,19 @@ Decisão Q525: lê a conversa do canal quem pode conversar com o bot de destino.
 - **Alterados:** `server/audience.ts` (tipo novo, regra de leitura e nome de camada); `server/bot-visibility.ts` (lê o bot e tem o nível “conversar”); `server/host/conversation-person.ts` e `packages/phone-protocol/src/task-provenance.ts` (`kind: "channel"`, que dá a audiência); `server/browser/audience.ts`, que hoje supõe pessoa ou sala; `server/data/layer.ts`; `server/memory-layers.ts`; `server/ask-routing.ts`.
 - **Conferir um a um** os demais consumidores de `audienceMember` e `audienceRoom`: um retorno nulo hoje quer dizer conversa comum.
 - **Testes vermelhos:** `server/audience.test.ts` e os de `bot-visibility`, com cada nível e com `bots.manage` sozinho; `server/identity/per-person.e2e.test.ts`, com o critério 10 da spec, pela API, pela busca e pelo stream; perder o acesso ao bot fecha a leitura na hora; um turno privado não lê a conversa do canal, nem o contrário.
+- **Isolamento entre assuntos:** no turno de um assunto, nenhuma leitura entre conversas alcança outro assunto, nem mensagens nem notas. A regra entra em `readableFrom` (`server/host/cloud-team-host.ts`), por onde passam a busca, a leitura de conversa, a lembrança automática e as listas. O motor que atende várias conversas num processo só tem regra à parte, em `server/host/team-box-scope.ts`: a caixa recebe só a pasta do próprio assunto.
+- **Nomes das camadas (Q553):** arquivos e tabelas por assunto; navegador por bot, para os canais, separado do das outras conversas.
+- **Navegador:** sem a alternativa escolhida para o [risco aberto](../specs/2026-12-22-canal-de-entrada.md#isolamento-entre-assuntos), o turno de assunto não o recebe. A alternativa A é fatia própria, depois da F5a.
+- **Testes vermelhos do isolamento:** o critério 19 da spec, um caso por caminho de leitura, e um na caixa real com processo compartilhado.
 - **Nada a usa** até a F5: nenhuma rota cria conversa desse tipo.
 
 ### F5 — Conversa por assunto, ponta a ponta
 
 - **Arquivos novos:** `server/host/event-channel-host.ts` (composição), `event-channel-wake.ts` (espera, lote, execução), `event-channel-thread.ts` (acha, abre e encerra a conversa), `event-channel-prompt.ts` (proveniência, instruções na abertura, dados não confiáveis), `event-channel-readiness.ts` (conferência ao ligar), `server/routes/event-channels.ts`.
 - **Alterados:** `server/host/automation-authority.ts` (espécie `channel`, com as vagas em `botIds`); `server/identity/route-permissions.ts`; `server/index.ts`, com extração que compense a composição.
+- **Notas da conversa (Q552):** pasta só do assunto, fora da camada comum; `createThreadNotesHome` e `createThreadScope` passam a reconhecer a conversa de assunto; a gravação sem escopo é recusada quando cairia na memória do bot; `server/host/delete-leftovers.ts` limpa a pasta com a conversa. A 2026-12-22-01 entrega a política, que recusa a nota enquanto não houver pasta própria.
 - **Memória (Q526):** a escrita fica fechada nessas conversas, na ferramenta e na pasta montada. A montagem só de leitura é a da 2026-12-22-01; se ela não estiver pronta, esta fatia a espera.
-- **Testes vermelhos:** `server/event-channels.e2e.test.ts`, com o driver em memória: critérios 1 a 5, 9, 10, 14 e 15 da spec. `event-channel-prompt.test.ts`: instruções na abertura, na mudança e depois de compactar. `event-channel-readiness.test.ts`: cada motivo de recusa.
+- **Testes vermelhos:** `server/event-channels.e2e.test.ts`, com o driver em memória: critérios 1 a 5, 9, 10, 14, 15, 19 e 20 da spec. `event-channel-prompt.test.ts`: instruções na abertura, na mudança e depois de compactar. `event-channel-readiness.test.ts`: cada motivo de recusa.
 - **Medida:** bytes do primeiro, segundo e terceiro avisos, no relatório, contra a base.
 - **Documentos:** charters de Integrações (linha de unidades incluída) e de Servidor e conversas; roteiro `docs/verification/event-channels.md`.
 

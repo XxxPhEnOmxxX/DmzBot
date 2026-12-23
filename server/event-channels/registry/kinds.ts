@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { KindEntry } from "./contract.ts";
 
-const none = { options: () => ({}), form: [] };
+const none = { options: () => ({}), form: [], approval: {} };
 const DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?)(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /** An ISO 8601 date as an instant, written so that later dates sort later; UTC when it names no zone. */
@@ -43,6 +43,7 @@ export const kinds: readonly KindEntry[] = [
   },
   {
     name: "choice", since: "0.2.0", keepable: true, options: () => ({ values: z.array(z.string().min(1).max(200)).min(1).max(100) }), form: [{ name: "values", control: "texts" }],
+    approval: { values: (before, after, use) => (use.guards && (before as string[] | undefined)?.some((value) => !(after as string[]).includes(value)) ? [{ case: "loosen" }] : []) },
     guide: { line: "One of a few values the flow lists.", detail: "`values` lists every value the system may send. Any other is an unexpected format." },
     examples: { valid: { values: ["open", "done"] }, invalid: { values: [] } },
     parse: (raw, options) => { const value = text(raw); return value !== null && (options.values as string[]).includes(value) ? value : null; },

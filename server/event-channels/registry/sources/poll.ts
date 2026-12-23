@@ -15,6 +15,7 @@ export const poll: SourceEntry = {
     { name: "poll.everyMinutes", control: "number" }, { name: "poll.as", control: "slot" }, { name: "poll.call", control: "entry", list: "calls" },
     { name: "poll.items", control: "path" }, { name: "poll.cursor", control: "path", optional: true }, { name: "poll.compare", control: "fields" },
   ],
+  approval: { "poll.everyMinutes": "free", "poll.as": "connect", "poll.call": "connect", "poll.items": "guard", "poll.cursor": "free", "poll.compare": "free" },
   guide: { line: "The channel asks the system every few minutes.", detail: "Makes `call` as the bot in the slot `as`, takes the list at `items` and makes an event of each item whose `compare` fields changed. The first reading makes none." },
   examples: { valid: { poll: { everyMinutes: 5, as: "reader", call: { kind: "script", code: "return [];" }, items: "data", compare: ["status"] } }, invalid: { poll: { everyMinutes: 1, as: "reader", call: { kind: "script", code: "return [];" }, items: "data", compare: ["status"] } } },
 };

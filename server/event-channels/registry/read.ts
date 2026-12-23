@@ -1,6 +1,6 @@
 import type { ReadEntry } from "./contract.ts";
 
-const none = { options: () => ({}), form: [] };
+const none = { options: () => ({}), form: [], approval: {} };
 const iso = (text: string, unit: number): string => {
   const at = new Date(/^-?\d{1,15}(?:\.\d{1,9})?$/.test(text) ? Number(text) * unit : NaN);
   return Number.isNaN(at.getTime()) || at.getUTCFullYear() > 9_999 || at.getUTCFullYear() < 0 ? text : at.toISOString();
