@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 
 import { TextField } from "@/components/TextField";
-import { activeLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { identityPost } from "./identity-api";
 import { IdentityShell, primaryButton, quietButton } from "./IdentityShell";
 import { useFocusRequest, useForm } from "./use-form";
@@ -31,7 +31,7 @@ export function SignInPage({ serverName, onDone, onCode, onForgot, initialEmail 
     event.preventDefault();
     if (busy || !email.trim() || !password) return;
     const result = await send(() => identityPost<{ status: "done" } | { status: "code"; challengeId: string; email: string }>(
-      "/api/identity/sign-in", { email: email.trim(), password, language: activeLocale() }));
+      "/api/identity/sign-in", { email: email.trim(), password }));
     if (result.ok) {
       if (result.data.status === "code") onCode({ challengeId: result.data.challengeId, email: result.data.email });
       else onDone();

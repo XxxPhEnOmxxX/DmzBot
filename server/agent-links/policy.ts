@@ -1,0 +1,91 @@
+// The rules of the links between agents (ADR 0023, items 2 and 3): who speaks for an end, who grants, and how a link
+// stands now. Pure: what it needs to know about people, bots and groups is handed in.
+import type { AgentLink, LinkAbility, LinkEnd, LinkPolicy, LinkStanding, Released } from "../../shared/agent-link.ts";
+
+export interface LinkFacts {
+  personActive(personId: string): boolean;
+  isAdmin(personId: string): boolean;
+  /** The person whose own agent this bot is, or null for a shared one. */
+  personalOwner(botId: string): string | null;
+  /** Who manages a shared bot that exists. */
+  managesBot(personId: string, botId: string): boolean;
+  managesExternals(personId: string): boolean;
+  leadsGroup(personId: string, groupId: string): boolean;
+  groupHasCoordinator(groupId: string): boolean;
+  /** Whether the person still has everything released in their name. */
+  holds(personId: string, released: Released): boolean;
+}
+
+export function controls(facts: LinkFacts, person: string, end: LinkEnd): boolean {
+  if (end.kind === "person") return end.id === person;
+  if (end.kind === "group") return facts.leadsGroup(person, end.id);
+  if (end.kind === "external") return facts.managesExternals(person);
+  const owner = facts.personalOwner(end.id);
+  return owner ? owner === person : facts.managesBot(person, end.id);
+}
+
+/** The owner of who answers grants (Q783). An outside agent has no owner here: who manages the asking bot chooses it. */
+export function grants(facts: LinkFacts, person: string, from: LinkEnd, to: LinkEnd): boolean {
+  if (to.kind !== "external") return controls(facts, person, to);
+  return from.kind === "bot" && !facts.personalOwner(from.id) && controls(facts, person, from);
+}
+
+/** Whose agent an end is, when it is one person's. */
+export const ownerOf = (facts: LinkFacts, end: LinkEnd): string | null =>
+  end.kind === "person" ? end.id : end.kind === "bot" ? facts.personalOwner(end.id) : null;
+
+export function isGoverned(facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolean {
+  if (from.kind === "group" && to.kind === "group") return true;
+  const asking = ownerOf(facts, from);
+  const answering = ownerOf(facts, to);
+  return asking !== null && answering !== null && asking !== answering;
+}
+
+export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy, now: number): LinkStanding {
+  if (link.state === "ended") return { status: "ended" };
+  if (link.expiresAt !== null && link.expiresAt <= now) return { status: "expired" };
+  if (link.grantedBy === null) return { status: "pending", reason: "awaiting-grant" };
+  if (isGoverned(facts, link.from, link.to)) {
+    if (policy === "nobody") return { status: "paused", reason: "policy" };
+    if (policy === "admin" && link.adminBy === null) return { status: "pending", reason: "awaiting-admin" };
+  }
+  if (link.fromPausedBy !== null || link.toPausedBy !== null) return { status: "paused", reason: "paused" };
+  const idle = [link.from, link.to].some((end) => end.kind === "group" && end.scope === "bots-coordinator" && !facts.groupHasCoordinator(end.id));
+  if (idle) return { status: "paused", reason: "no-coordinator" };
+  const by = link.grantedBy;
+  if (!facts.personActive(by) || !grants(facts, by, link.from, link.to) || !facts.holds(by, link.released)) return { status: "paused", reason: "grantor" };
+  return { status: "active" };
+}
+
+const within = <T>(next: readonly T[] | undefined, current: readonly T[] | undefined) => (next ?? []).every((value) => current?.includes(value));
+const noHigher = (next: number | null, current: number | null) => current === null || (next !== null && next <= current);
+
+/** Whether `next` allows nothing `current` did not: what either side may do at once. Another mode never counts. */
+export function onlyNarrows(current: AgentLink, next: AgentLink): boolean {
+  return next.mode === current.mode
+    && within(next.can, current.can)
+    && within(next.released.sources, current.released.sources)
+    && within(next.released.classes, current.released.classes)
+    && (!next.released.files || current.released.files === true)
+    && noHigher(next.maxRounds, current.maxRounds)
+    && noHigher(next.expiresAt, current.expiresAt);
+}
+
+const sameEnd = (a: LinkEnd, b: LinkEnd) => a.kind === b.kind && a.id === b.id && (a.kind !== "group" || (b.kind === "group" && a.scope === b.scope));
+export const sameDirection = (link: AgentLink, from: LinkEnd, to: LinkEnd) => sameEnd(link.from, from) && sameEnd(link.to, to);
+
+/** The active link that lets `from` ask `to` for this, matched on the ends as registered. A turn that is itself answering
+ * a link reaches nobody through one (ADR 0023, item 1.5). */
+export function coveringLink(
+  links: readonly AgentLink[],
+  request: { from: LinkEnd; to: LinkEnd; ability: LinkAbility },
+  facts: LinkFacts,
+  policy: LinkPolicy,
+  now: number,
+  turn: { servingLink?: boolean } = {},
+): AgentLink | null {
+  if (turn.servingLink) return null;
+  return links.find((link) => sameDirection(link, request.from, request.to)
+    && link.can.includes(request.ability)
+    && linkStatus(link, facts, policy, now).status === "active") ?? null;
+}

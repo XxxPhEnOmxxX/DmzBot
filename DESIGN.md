@@ -544,6 +544,9 @@ file would not allow. These are the exceptions, and the rules that go with them.
   the roster and invitations; **Profiles** holds the named sets of permissions; **Audit** holds who did what, access
   events and server activity together. All are where [section 2](#2-where-things-go) says settings go: App-wide settings
   live in Settings. Each asks for its own permission, in Simple too.
+- **Groups** (change 2026-12-13-11) holds the company's groups and who is in each. Every active person reads the tree;
+  what only some may change is not shown to the others, and a person who is not in a group sees no names in it. A group
+  opens inside the page, like a profile; archiving asks first, because it cannot be undone.
 - **Hide what the person can't use.** A page, control or action whose permission the person lacks is not shown; the
   server refuses it anyway. The one exception is the profile editor, where a permission the editor cannot give stays in
   its place, **locked with the reason written under it** ("You don't have this permission"), because the list is also

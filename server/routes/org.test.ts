@@ -1,0 +1,67 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+
+import { createManages } from "../identity/manages.ts";
+import { createOrg } from "../identity/org.ts";
+import { createPeopleDirectory } from "../identity/people-directory.ts";
+import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
+import { createAutomationLog } from "../host/automation-log.ts";
+import { createOrgHost } from "../host/org-host.ts";
+import { ownerTestSession } from "../testing/session.ts";
+import { createOrgRoutes } from "./org.ts";
+import { PASS, type RouteContext } from "./pass.ts";
+import type { RequestAuth } from "../request-auth.ts";
+
+let identity: ReturnType<typeof temporaryIdentity>, dir: string;
+beforeEach(() => { identity = temporaryIdentity(); dir = mkdtempSync(join(tmpdir(), "dmz-org-routes-")); });
+afterEach(() => { identity.close(); rmSync(dir, { recursive: true, force: true }); });
+
+function fixture() {
+  const org = createOrg(identity.db);
+  const host = createOrgHost({ org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botsIn: () => 0, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  const changed: number[] = [];
+  const handler = createOrgRoutes({ org: host, changed: () => changed.push(1) });
+  const session = (id: string): RequestAuth => { const base = ownerTestSession(); return base.kind === "session" ? { ...base, session: { ...base.session, userId: id } } : base; };
+  const ask = (auth: RequestAuth) => async (method: string, path: string, body?: unknown) => {
+    let answer: { status: number; body: any } | undefined;
+    const out = await handler({ req: {} as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://localhost${path}`), path, method, auth,
+      json: ((_res: ServerResponse, status: number, said: unknown) => { answer = { status, body: said }; }) as RouteContext["json"], readBody: (async () => body) as RouteContext["readBody"] });
+    return out === PASS ? PASS : answer!;
+  };
+  return { ask, session, changed };
+}
+const person = (email: string, profile = "member") => activePerson(identity.db, email, profile).id;
+
+it("lets the structure's holder build the tree and name a responsible, who adds a member in the branch only", async () => {
+  const { ask, session, changed } = fixture();
+  const admin = ask(session(person("admin@x.test", "admin"))), ginaId = person("gina@x.test"), gina = ask(session(ginaId)), ana = person("ana@x.test");
+  const south = (await admin("POST", "/api/org/units", { name: "Sul", label: "Filial" }) as any).body.unit.id as string;
+  const north = (await admin("POST", "/api/org/units", { name: "Norte" }) as any).body.unit.id as string;
+  expect(await admin("PUT", `/api/org/units/${south}/people/${ginaId}`, { role: "responsible" })).toMatchObject({ status: 200 });
+  expect(await gina("PUT", `/api/org/units/${south}/people/${ana}`, { role: "member" })).toMatchObject({ status: 200 });
+  expect((await gina("PUT", `/api/org/units/${north}/people/${ana}`, { role: "member" }) as any).status).toBe(403);
+  expect((await gina("POST", "/api/org/units", { name: "X" }) as any).status).toBe(403);
+  expect((await gina("GET", "/api/org") as any).body.units.map((unit: any) => unit.name)).toEqual(["Sul", "Norte"]);
+  expect(await gina("DELETE", `/api/org/units/${south}/people/${ana}`)).toMatchObject({ status: 200 });
+  expect(changed.length).toBeGreaterThan(0);
+});
+
+it("answers a missing group, a cycle and a bad body in their own status", async () => {
+  const { ask, session } = fixture(), admin = ask(session(person("admin@x.test", "admin")));
+  const a = (await admin("POST", "/api/org/units", { name: "A" }) as any).body.unit.id as string;
+  expect((await admin("PATCH", "/api/org/units/nope", { name: "B" }) as any).status).toBe(404);
+  expect((await admin("PATCH", `/api/org/units/${a}`, { parentId: a }) as any).status).toBe(409);
+  expect((await admin("POST", "/api/org/units", { name: "" }) as any).status).toBe(400);
+  expect((await admin("POST", "/api/org/units", { name: "B", extra: 1 }) as any).status).toBe(400);
+  expect((await admin("DELETE", `/api/org/units/${a}`) as any).status).toBe(200);
+});
+
+it("answers no script token and no turn, and passes what is not its own", async () => {
+  const { ask } = fixture();
+  const turn = ask({ kind: "turn" });
+  expect((await turn("GET", "/api/org") as any).status).toBe(403);
+  expect(await turn("GET", "/api/bots")).toBe(PASS);
+});

@@ -13,6 +13,7 @@ import { ShortcutHint } from "./ShortcutHint";
 import { threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { openTabId, type ThreadTab } from "./thread-tabs";
+import { canChat } from "@/lib/can-chat";
 
 const PART = "flex h-full min-w-0 items-center rounded-full outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
 const NAVIGATION_KEYS = new Set(["Tab", "Enter", " ", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
@@ -91,7 +92,7 @@ export function ThreadSwitcherPill({ bot, tabs, head, label, panelOpen, onToggle
   const now = useSharedClock(30_000, open);
   const active = openTabId(bot);
   const current = tabs.find((tab) => tab.threadId === active);
-  const canWrite = bot.yourAccess !== "view";
+  const canWrite = canChat(bot);
   const { pointer, onPointerDown } = usePointerUse();
   const { name, aside } = useNameStepsAside();
   const threadName = current ? tabTitle(current) : "";

@@ -6,6 +6,7 @@
 import { basename } from "node:path";
 
 import { RESULTS_JUST_ME } from "../../shared/routines.ts";
+import { automationForViewer, routineForViewer, type RoutineRef, type VisibleSet } from "../bot-visibility.ts";
 import { isOwnResultsChat } from "../automation-destinations.ts";
 import type { createCloudRoutineAuthors } from "../cloud-lending.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
@@ -19,6 +20,8 @@ import { NO_SUCH_TRIGGER } from "../trigger-tools.ts";
 
 export { NO_SUCH_TRIGGER };
 
+type RunRef = RoutineRef & { threadId?: string; resultsThreadId?: string; sourceThreadId?: string };
+
 export interface TeamRoutinesDeps extends RoutineHomeDeps {
   team: boolean;
   /** Server mode: whether this person holds bots.manage. */
@@ -27,6 +30,12 @@ export interface TeamRoutinesDeps extends RoutineHomeDeps {
   automation?(id: string): { createdBy?: string; groupId?: string } | undefined;
   /** index.ts's routines, made after this host. */
   routines(): Pick<RoutineManager, "listRoutines" | "update" | "removeForBot"> | null;
+  /** A room's own conversation; undefined when the room is gone. */
+  roomThread(groupId: string): string | undefined;
+  /** For a turn nobody's conversation is behind: whether all who read the first conversation may read the second. */
+  readsThread(from: string, other: string): boolean;
+  /** Server mode: what this person sees, or nobody in particular. */
+  viewOf?(person: string | null): VisibleSet;
   authors: Pick<ReturnType<typeof createCloudRoutineAuthors>, "forget" | "wrote" | "writer" | "remove"> | null;
   /** Runs `work` with `writer` as whoever opens the chats it makes (index.ts's withRoutineWriter). */
   withWriter<T>(writer: string, work: () => T): T;
@@ -40,10 +49,25 @@ export interface TeamRoutinesDeps extends RoutineHomeDeps {
 export function createTeamRoutines(deps: TeamRoutinesDeps) {
   /** The person whose private chat a routine lives in; null for one of a shared place. */
   const home = (routine: RoutinePlace): string | null => routineHome(routine, deps);
+  /** Security invariant (ADR 0011): a turn in a person's conversation reads what that person reads on the page; a turn
+   * nobody's conversation is behind (a room's) reads only what its own readers all may. */
+  const view = (person: string | null): VisibleSet => deps.viewOf!(person);
+  const turnReads = (threadId: string, other: string): boolean => {
+    const at = deps.privateTo(threadId);
+    return at !== null ? !view(at).hides(other) : deps.readsThread(threadId, other);
+  };
+  /** A room's automation is read, changed and deleted only by a turn that reads the room. A deleted room is read by
+   * nobody; its author still reaches it, to remove it. */
+  const roomRead = (groupId: string, createdBy: string | undefined, threadId: string): boolean => {
+    const at = deps.privateTo(threadId), room = deps.roomThread(groupId);
+    if (room === undefined) return createdBy !== undefined && createdBy === at;
+    return at !== null ? view(at).group(groupId) : deps.readsThread(threadId, room);
+  };
   /** A turn's bot tools reach a private routine only in its person's own conversations, and on a server one that
    * someone made on a bot only in its author's, or in the private chat of who manages bots. A turn with nobody behind it
    * (a room's, say) reaches the rooms' own and those with no author. */
   const inTurn = (routine: RoutinePlace & { createdBy?: string; groupId?: string }, threadId: string): boolean => {
+    if (routine.groupId && !roomRead(routine.groupId, routine.createdBy, threadId)) return false;
     const person = home(routine), at = deps.privateTo(threadId), author = routine.groupId ? undefined : routine.createdBy;
     if (author !== undefined && author === at) return true;
     const manages = at !== null && deps.managesBots?.(at) === true;
@@ -55,8 +79,23 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
   /** Server mode: a webhook or app trigger someone made is known to a turn only in its author's conversations and in
    * the private chat of who manages bots. */
   const automationInTurn = (item: { createdBy?: string; groupId?: string }, threadId: string): boolean => {
+    if (item.groupId) return roomRead(item.groupId, item.createdBy, threadId);
     const at = deps.privateTo(threadId);
-    return !item.createdBy || Boolean(item.groupId) || (at !== null && (at === item.createdBy || deps.managesBots?.(at) === true));
+    return !item.createdBy || (at !== null && (at === item.createdBy || deps.managesBots?.(at) === true));
+  };
+  /** What a turn is told about the automations it knows: of a run, only one of conversations it reads, and of another
+   * person's item, nothing that is its author's alone (bot-visibility.ts). */
+  const seenBy = (threadId: string) => {
+    const visible = () => view(deps.privateTo(threadId));
+    return {
+      routine: <T extends Routine>(routine: T): T => routineForViewer(routine, visible()),
+      automation: <T extends RoutineRef>(item: T): T => automationForViewer(item, visible()),
+      run: (run: RunRef): boolean => {
+        const at = [run.threadId, run.resultsThreadId, run.sourceThreadId].filter((id): id is string => Boolean(id));
+        if (!at.every((id) => turnReads(threadId, id))) return false;
+        return Boolean(run.threadId) || !visible().anothersRoutine(run);
+      },
+    };
   };
   /** A routine whose writer left runs as `to`'s (a person key; null: nobody's, whose asks go to the Admins), and stops
    * reporting into a chat of the person who left. */
@@ -84,6 +123,7 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
     },
     inTurn,
     automationInTurn,
+    seenBy,
     /** On a team, who a routine's chats are opened as: its person for a private one; the team (nobody, or outside work)
      * for one of a shared place, whoever made it, so everyone who reads that place reads its runs. On a server only a
      * private one has an opener: another's chats are the bot's owner's (conversation-person.ts). Null for a routine that is not in a private chat. */

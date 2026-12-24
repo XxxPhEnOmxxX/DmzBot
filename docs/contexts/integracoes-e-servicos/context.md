@@ -25,7 +25,7 @@ Regra de divisão: o transporte, o pareamento e as credenciais de um computador 
 - **Boat:** provedor de computadores remotos na nuvem (`server/boat-relay.ts`, `server/boat-sign-in.ts`).
 - **Computador VPS:** container gerenciado por bot num Linux do usuário via SSH ([docs/byo-vps.md](../../byo-vps.md), `server/vps-computer.ts`). A imagem do container de computador é descrita em `server/container-computer.ts`.
 - **Pareamento (a sair):** o contrato do QR do celular continua em `shared/pairing-link.ts`, lido só por `src/lib/companion-pairing.ts` e `src/components/PhoneSetupFlow.tsx`; não há mais servidor, companion ou telefone do outro lado. Sai no passo 7.
-- **Páginas publicadas:** a página que o bot publica é só da pessoa: fica no próprio servidor e abre com o login dela (`server/pages/owner-links.ts`). O link público está pendente (mudança 2026-12-21-03); até lá o pedido de um é recusado (`server/pages/client.ts`).
+- **Páginas publicadas:** a página que o bot publica é só da pessoa que a publicou (quem pediu no turno, o autor da automação ou quem clicou em Compartilhar): fica no próprio servidor, e só o login dessa pessoa a abre, pede o link de uso único ou a tira do ar; os demais recebem 404. Um bot só alcança páginas dele e dessa mesma pessoa (`server/pages/publisher.ts`, `server/routes/published-pages.ts`). Quem edita o bot ainda a tira do ar pela tela de apps publicados, que não lhe mostra o link. O link público está pendente (mudança 2026-12-21-03); até lá as duas rotas de publicar recusam o pedido de um.
 - **Apps conectados:** chave Composio própria da pessoa, sem instalação gerida ([docs/composio.md](../../composio.md)). O conector de rede é `server/network-connectors.ts`.
 
 Invariantes:

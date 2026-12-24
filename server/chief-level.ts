@@ -1,4 +1,5 @@
 import { isPersonKey } from "../shared/bot-access.ts";
+import { botOwner } from "../shared/bot-owner.ts";
 import type { DefaultBotFields } from "../shared/default-bot.ts";
 
 export type TeamRoleOf = (email: string) => "owner" | "admin" | "member" | null;
@@ -19,6 +20,21 @@ let personManages: PersonManagesBots | null = null;
 
 export function readPersonChiefWith(resolver: PersonManagesBots | null): void {
   personManages = resolver;
+}
+
+// Security invariant: managing groups gives no Chief's power. It only decides which bot is shown the group tools; every
+// change is asked of the structure again, for the person the turn acts for.
+let personOrg: PersonManagesBots | null = null;
+
+export function readPersonOrgWith(resolver: PersonManagesBots | null): void {
+  personOrg = resolver;
+}
+
+/** Whether this bot's person manages a group or holds `org.manage`. */
+export function orgLevel(bot: ({ chiefOfStaff?: boolean; createdBy?: string; reportsTo?: string } & DefaultBotFields) | null | undefined): boolean {
+  if (!bot || !personOrg || !(bot.defaultBot || bot.chiefOfStaff)) return false;
+  const owner = botOwner(bot);
+  return owner !== null && isPersonKey(owner) && personOrg(owner);
 }
 
 /** A Chief of Staff's powers: creating, configuring and deleting bots, rooms and routines through its tools, retrying a
@@ -49,6 +65,6 @@ export function holdsDmzBotTools<T extends NonNullable<RoleBot>>(bot: T | null |
 }
 
 /** The role switches a bot's agents tools are listed under: the Chief-only tools, and DmzBot's notification pair. */
-export function roleToolEnv(bot: RoleBot): { DMZ_CHIEF_OF_STAFF: "1" | "0"; DMZ_CHIEF: "1" | "0" } {
-  return { DMZ_CHIEF_OF_STAFF: chiefLevel(bot) ? "1" : "0", DMZ_CHIEF: holdsDmzBotTools(bot) ? "1" : "0" };
+export function roleToolEnv(bot: RoleBot): { DMZ_CHIEF_OF_STAFF: "1" | "0"; DMZ_CHIEF: "1" | "0"; DMZ_ORG?: "1" } {
+  return { DMZ_CHIEF_OF_STAFF: chiefLevel(bot) ? "1" : "0", DMZ_CHIEF: holdsDmzBotTools(bot) ? "1" : "0", ...(orgLevel(bot) ? { DMZ_ORG: "1" as const } : {}) };
 }

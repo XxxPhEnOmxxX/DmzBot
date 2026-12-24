@@ -8,16 +8,18 @@ import { containerInit, execUnderInit, UNDER_IMAGE_INIT } from "./container-init
 import { defaultDataDir, type DataHomes } from "./data-dir.ts";
 import { clearRecordsFromEarlierRunOfThisContainer } from "./data-dir-lease.ts";
 import { restartLine, restartPolicy } from "./restart.ts";
+import { launchedThreadPoolSize } from "./thread-pool.ts";
 
-/** The server's heap sized to the container's memory limit, run through the bootstrap that keeps Node's compile cache on
+/** Node's thread pool sized (thread-pool.ts), which only a process's start can do, and the server's heap sized to the container's memory limit, run through the bootstrap that keeps Node's compile cache on
  * the data volume, so a restarted container reuses the compiled bundle. */
 export function serverCommand(here: string, env: NodeJS.ProcessEnv, options: { exists?: (path: string) => boolean; box?: BoxMemory; homes?: DataHomes } = {}) {
   const bootstrap = join(here, "desktop-entry.mjs");
   const cached = (options.exists ?? existsSync)(bootstrap);
   const dataDir = defaultDataDir(env, options.homes?.under, options.homes?.realHome);
+  const pooled: NodeJS.ProcessEnv = { ...env, UV_THREADPOOL_SIZE: launchedThreadPoolSize(env.UV_THREADPOOL_SIZE) };
   return {
     args: [...heapSizeArgs((options.box ?? boxMemory()).cgroupLimit, env.NODE_OPTIONS), cached ? bootstrap : join(here, "index.js")],
-    env: cached ? { ...env, DMZ_SERVER_COMPILE_CACHE: join(dataDir, "cache", "node-compile") } : env,
+    env: cached ? { ...pooled, DMZ_SERVER_COMPILE_CACHE: join(dataDir, "cache", "node-compile") } : pooled,
   };
 }
 

@@ -72,6 +72,7 @@ import { AppPreviewPanel } from "@/components/published-apps/AppPreviewPanel";
 import { FilePreviewPanel } from "@/components/FilePreviewPanel";
 import { refreshPublishedApps } from "@/lib/own-published-apps";
 import { api } from "@/state/api";
+import { canChat } from "@/lib/can-chat";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const store = useStoreRef();
@@ -214,7 +215,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         const selected = bots.find((candidate) => candidate.id === selectedId && !candidate.hidden);
         if (
           !e.repeat && selected && chatBot && activeView === "chat"
-          && selected.yourAccess !== "view" && !chatBot.switchingTo && startFreshRefusal(chatBot) === null
+          && canChat(selected) && !chatBot.switchingTo && startFreshRefusal(chatBot) === null
           && !freshPending.current.has(selected.id)
         ) {
           e.preventDefault();
@@ -232,7 +233,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         e.preventDefault();
         if (e.shiftKey || newThreadKey) {
           const selected = bots.find((candidate) => candidate.id === selectedId && !candidate.hidden);
-          if (!e.repeat && selected && selected.yourAccess !== "view") dispatch({ type: "newTask", botId: selected.id });
+          if (!e.repeat && selected && canChat(selected)) dispatch({ type: "newTask", botId: selected.id });
         } else {
           dispatch({ type: "newBot" });
         }

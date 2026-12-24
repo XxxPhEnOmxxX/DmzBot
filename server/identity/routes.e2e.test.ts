@@ -559,7 +559,7 @@ describe("the life of an installation", () => {
     expect(listed.status).toBe(200);
     expect(listed.body.profiles.map((profile: any) => profile.kind)).toEqual(["admin", "member"]);
     expect(listed.body.profiles[1]).toMatchObject({ requiresCode: false, editable: true, assignable: true });
-    expect(listed.body.profiles[1].permissions).toHaveLength(5);
+    expect(listed.body.profiles[1].permissions).toHaveLength(6);
 
     await reauth(owner, OWNER);
     const made = await owner.post("/api/identity/profiles", { name: "Auditor", requiresCode: false, permissions: ["audit.view"] });
@@ -574,6 +574,7 @@ describe("the life of an installation", () => {
     const saved = await owner.send("PATCH", `/api/identity/profiles/${id}`, { name: "Auditor", requiresCode: true, permissions: ["audit.view", "people.manage"], updatedAt: made.body.profile.updatedAt });
     expect(saved.status).toBe(200);
     expect(saved.body.profile.permissions.sort()).toEqual(["audit.view", "people.manage"]);
+    expect(made.body.profile.permissions, "every profile starts with it, and saving a list without it takes it off").toContain("mandate.own");
 
     expect((await owner.send("PATCH", `/api/identity/people/${people.member}`, { profileId: id })).body.person.profile).toMatchObject({ id, kind: "custom" });
     const inUse = await owner.send("DELETE", `/api/identity/profiles/${id}`);
@@ -610,7 +611,7 @@ describe("the life of an installation", () => {
   it("shows a person their profile and permissions, and refuses the old server-wide code switch", async () => {
     const me = (await owner.get("/api/identity/me")).body;
     expect(me.person.profile).toMatchObject({ kind: "owner" });
-    expect(me.permissions).toHaveLength(18);
+    expect(me.permissions).toHaveLength(20);
     await reauth(owner, OWNER);
     expect((await owner.send("PATCH", "/api/identity/policy", { mfaForMembers: true })).status).toBe(400);
   });

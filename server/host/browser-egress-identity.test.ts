@@ -129,7 +129,7 @@ async function world() {
     const id = await viewerId;
     return (type: "take" | "release") => host.browserLive.action({ viewerId: id, botId, owner: person, body: { type, viewerId: id } });
   }
-  const reached = () => agentNetwork.log.list({ limit: 50 }).destinations.map((entry) => `${entry.bot} ${entry.person}`).sort();
+  const reached = async () => (await agentNetwork.log.list({ limit: 50 })).destinations.map((entry) => `${entry.bot} ${entry.person}`).sort();
   return { host, turn, view, use, reached, allowed, resources };
 }
 
@@ -145,7 +145,7 @@ describe("a bot's browser on the built-in engine, in server mode", () => {
     const ana = await turn("p_ana", "scout");
     expect(await connectThrough(ana.gate)).toBe(0);
     await neverLocal(ana.gate);
-    expect(reached()).toEqual(["scout p_ana"]);
+    expect(await reached()).toEqual(["scout p_ana"]);
   });
 
   it("keeps two people's private conversations with one bot on separate browsers, each recorded as its own", async () => {
@@ -157,7 +157,7 @@ describe("a bot's browser on the built-in engine, in server mode", () => {
     expect(await connectThrough(ana.gate)).toBe(0);
     ana.end();
     expect(await connectThrough(bia.gate)).toBe(0);
-    expect(reached()).toEqual(["scout p_ana", "scout p_bia"]);
+    expect(await reached()).toEqual(["scout p_ana", "scout p_bia"]);
     await neverLocal(ana.gate);
     await neverLocal(bia.gate);
   });
@@ -171,7 +171,7 @@ describe("a bot's browser on the built-in engine, in server mode", () => {
     const second = await turn("p_bia", "clerk", { profile: "work" });
     expect(second.browser.session).toBe(first.browser.session);
     expect(await connectThrough(second.gate)).toBe(0);
-    expect(reached()).toEqual(["clerk p_bia", "scout p_ana"]);
+    expect(await reached()).toEqual(["clerk p_bia", "scout p_ana"]);
     await neverLocal(second.gate);
   });
 
@@ -185,7 +185,7 @@ describe("a bot's browser on the built-in engine, in server mode", () => {
     expect(await connectThrough(gate)).toBe(2);
     await act("take");
     expect(await connectThrough(gate)).toBe(0);
-    expect(reached()).toEqual(["clerk p_bia"]);
+    expect(await reached()).toEqual(["clerk p_bia"]);
     await neverLocal(gate);
     allowed.clear();
     expect(await connectThrough(gate)).toBe(2);
@@ -210,7 +210,7 @@ describe("a bot's browser on the built-in engine, in server mode", () => {
     expect(await connectThrough(ana.gate)).toBe(0);
     await act("release");
     expect(await connectThrough(ana.gate)).toBe(0);
-    expect(reached()).toEqual(["scout null", "scout p_ana", "scout p_bia"]);
+    expect(await reached()).toEqual(["scout null", "scout p_ana", "scout p_bia"]);
   });
 
   it("gives every bot, person, room and profile one session for one browser, so a gate never stands for two", async () => {

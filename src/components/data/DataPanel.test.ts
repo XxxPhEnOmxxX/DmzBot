@@ -461,6 +461,15 @@ describe("DataPanel", () => {
     expect(editorValue()).toBe("selec 1");
   });
 
+  it("says a busy result in the person's language, not as the server worded it", async () => {
+    fixture.sheets = { pepper: sheet([card("bad", { status: "failed", result: null, sql: "select 1", error: { code: "engine_busy", message: "server wording", retryable: true } })]) };
+    render();
+    await settle();
+    const error = host.querySelector('[data-testid="card-error"]')!;
+    expect(error.textContent).toContain("The data is busy right now; try again in a moment.");
+    expect(error.textContent).not.toContain("server wording");
+  });
+
   it("runs the text once typing pauses, latest text winning, and aborts the run a newer edit replaces", async () => {
     fixture.sheets = { pepper: sheet([card("orders", {})]) };
     holdRuns();

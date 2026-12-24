@@ -36,6 +36,7 @@ function fixture(options: { checkWork?: CheckWorkBot["checkWork"]; checkerReplie
   let saved = options.saved ?? [];
   const checkerReplies = [...(options.checkerReplies ?? [])], fixes = [...(options.fixes ?? [])];
   let opened = 0;
+  const handed: string[] = [];
   const source = join(TEMP, `source-${Math.random().toString(36).slice(2)}.md`);
   writeFileSync(source, "# Chapter 3\nShe left at dawn.");
   lines("chat").push(
@@ -49,6 +50,7 @@ function fixture(options: { checkWork?: CheckWorkBot["checkWork"]; checkerReplie
     line: (_threadId, key, params) => serverLine("en", key, params),
     openCheck: async (_worker, checker) => ({ botId: checker?.id ?? "w", threadId: `check-${++opened}`, model: "Other model" }),
     closeCheck: (place, ran) => closed.push([place.threadId, ran]),
+    handOver: (from, to) => { handed.push(`${from}>${to}`); },
     run: async (botId, threadId, text, kind, settled) => {
       runs.push({ botId, threadId, text, kind });
       const reply = (kind === "check" ? checkerReplies : fixes).shift() ?? { text: kind === "check" ? "pass" : "Fixed." };
@@ -86,7 +88,7 @@ function fixture(options: { checkWork?: CheckWorkBot["checkWork"]; checkerReplie
     await settle();
     return started;
   };
-  return { host, runs, posted, done, interrupted, closed, changed, held, lines, bots, settle, advance, start, saved: () => saved };
+  return { host, runs, posted, done, interrupted, closed, changed, held, lines, bots, settle, advance, start, saved: () => saved, handed };
 }
 
 describe("readVerdict", () => {
@@ -143,6 +145,7 @@ describe("check before done", () => {
     expect(brief).toContain("with no source, a claim the answer gives no ground for");
     expect(f.posted).toEqual([{ name: "Checked by Vera · passed in round 1", ok: true, input: "Vera · round 1 of 3", output: "Pass - no issues.", ref: { botId: "v", threadId: "check-1" } }]);
     expect(f.done).toEqual([CHAPTER.trim()]);
+    expect(f.handed).toEqual(["chat>check-1", "check-1>chat"]);
     expect(f.closed).toEqual([["check-1", true]]);
     expect(f.host.holds("chat")).toBe(false);
     expect(f.saved()).toEqual([]);

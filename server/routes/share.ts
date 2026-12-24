@@ -176,15 +176,16 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
     if (method === "POST" && path === "/api/share/export") {
       const body = await readBody(req) as Record<string, unknown>;
       const bots = deps.bots(auth);
+      const owner = deps.personOf?.(auth) ?? undefined;
       try {
         if (typeof body?.botId === "string") {
           const bot = bots.find((each) => each.id === body.botId && !each.hidden);
           if (!bot) return json(res, 404, { error: "That bot no longer exists." });
-          return json(res, 201, host.export({ scope: "bot", bot }, deps.routines(auth)).card);
+          return json(res, 201, host.export({ scope: "bot", bot }, deps.routines(auth), undefined, owner).card);
         }
         if (typeof body?.department !== "string" || !body.department.trim()) return json(res, 400, { error: "Choose a department to share." });
         const section = body.department.trim();
-        return json(res, 201, host.export({ scope: "department", section, bots }, deps.routines(auth)).card);
+        return json(res, 201, host.export({ scope: "department", section, bots }, deps.routines(auth), undefined, owner).card);
       } catch (error) {
         return answer(res, json, error);
       }
@@ -279,11 +280,11 @@ function within(root: string, path: string): boolean {
 const addedWords = (added: ReturnType<typeof addTemplate>) =>
   `Added ${added.bots.map((bot) => bot.name).join(", ")}${added.section ? ` in a new department, ${added.section}` : ""}. Routines arrived paused${added.appsToConnect ? `, and ${added.appsToConnect} apps need the person's own accounts` : ""}.`;
 
-const PRIVATE_DETAILS = "Before anyone publishes it, read the files and take out anything personal: people's names, emails, phone numbers, client names, private links or facts only this person should know. Keep the instructions general. Edit the files in that folder directly; Publish re-reads them.";
+const PRIVATE_DETAILS = "Before this turn ends, read the files and take out anything personal: people's names, emails, phone numbers, client names, private links or facts only this person should know. Keep the instructions general. Edit the files in that folder directly: when the turn ends the app keeps your edits for Publish and removes the folder. To change it later, export again.";
 
 /** The `share` tool. Import needs the link or path in the person's own message this turn, so text the bot read
  * elsewhere (a web page, an email) can't make it add bots. */
-export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots(): readonly BotRecord[]; routines(): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
+export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routines"> & { bots(): readonly BotRecord[]; routines(person: string | undefined): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
   const { host } = deps;
   const toolReaders = (ctx: ShareToolContext): ImportReaders => ({
     localFolders: true, fetchTemplate: deps.fetchTemplate,
@@ -303,7 +304,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots
     try {
       if (body.action === "export") {
         const target = department ? { scope: "department" as const, section, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
-        const made = host.export(target, deps.routines(), ctx.bot);
+        const made = host.export(target, deps.routines(ctx.actor), { bot: ctx.bot, threadId: ctx.threadId }, ctx.actor);
         shown(ctx, made.card);
         const counts = made.card.counts;
         return reply(200, [
@@ -313,7 +314,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots
         ].join("\n"));
       }
       if (body.action === "publish") {
-        const record = host.latest(ctx.bot.id, department ? "department" : "bot");
+        const record = host.latest(ctx.bot.id, department ? "department" : "bot", ctx.actor);
         if (!record) return reply(404, "There is no template to publish yet. Call share with action export first.");
         const card = await host.publish(record.id);
         if (!record.cards.some((each) => each.threadId === ctx.threadId)) shown(ctx, card);
@@ -340,7 +341,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots
           return reply(403, "Publish only to a repository the person named (owner/repo) in their own message just now. Ask them which one.");
         }
         if (ctx.actsForAdmin === false) return reply(403, "Only the team's owner or an admin can publish its templates to a repository. Tell the person.");
-        const record = host.latest(ctx.bot.id, department ? "department" : "bot");
+        const record = host.latest(ctx.bot.id, department ? "department" : "bot", ctx.actor);
         if (!record) return reply(404, "There is no template to publish yet. Call share with action export first.");
         const connection = deps.github ? await deps.github(ctx.githubPerson ?? null) : null;
         if (!connection?.ok) return reply(409, `${connection?.message ?? "Connect GitHub in Apps first."} Tell the person; the GitHub app is in Apps.`);

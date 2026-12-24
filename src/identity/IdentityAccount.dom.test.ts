@@ -18,7 +18,7 @@ let host: HTMLDivElement;
 let root: Root;
 const me = (permissions: Permission[]): MeResponse => ({
   person: { id: "p1", email: "ada@example.test", name: "Ada", profile: { id: "x1", kind: "custom", name: "Finance team" } }, permissions,
-  serverName: "Acme", mfa: { required: false, reason: null }, passwordChangedAt: 1, mustChangePassword: false,
+  language: "", serverName: "Acme", mfa: { required: false, reason: null }, passwordChangedAt: 1, mustChangePassword: false,
   session: { expiresAt: 2, maxExpiresAt: 3, reauthUntil: null }, sensitiveBlockedUntil: null,
 });
 const mount = async (node: ReactNode) => { flushSync(() => root.render(createElement(SettingsLook.Provider, { value: true }, node))); await settle(); };

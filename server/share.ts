@@ -4,7 +4,7 @@
 // it is read through parsePackageDocument (trust "file") and added by the package importer, additively, with routines
 // paused and connections left for the person to set up.
 import { randomBytes } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 
@@ -64,7 +64,7 @@ export interface ShareHostDeps {
   skillFiles?(bot: BotRecord, name: string): Array<{ path: string; content: string | Uint8Array }> | null;
   /** The bot's picture as a data: URL, when it shows one instead of its mascot. */
   picture(bot: BotRecord): string | undefined;
-  /** The bot's own folder, where a template it makes is written for it to read and edit. */
+  /** The bot's own folder, where a template it makes stays for the turn that made it, to read and edit. */
   botFolder(botId: string): string;
   publisher: CommunityPublisher;
   /** The person's own names here (this computer's user name, the profile's name): taken out of what a template carries
@@ -81,6 +81,8 @@ const recordSchema = z.object({
   scope: z.enum(["bot", "department"]),
   botId: z.string().optional(),
   section: z.string().optional(),
+  /** Who exported it; none where no person is behind it. Each person has their own. */
+  owner: z.string().optional(),
   dir: z.string(),
   slug: z.string(),
   status: z.enum(["draft", "publishing", "published", "failed", "gone"]),
@@ -233,6 +235,20 @@ export function writeFolder(dir: string, files: Record<string, string | Uint8Arr
   }
 }
 
+/** Removes a template's folder from a bot's folder, and the folders that held only it. */
+function removeFromBot(dir: string): void {
+  rmSync(dir, { recursive: true, force: true });
+  for (const parent of [join(dir, ".."), join(dir, "..", "..")]) if (existsSync(parent) && !readdirSync(parent).length) rmdirSync(parent);
+}
+
+function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 /** The package a folder holds, re-checked: refused when an edit put a key- or password-shaped value back in. */
 function folderPackage(dir: string, scope: TemplateScope): PackageDocument {
   let folder: ShareFolder;
@@ -309,6 +325,38 @@ export function createShareHost(deps: ShareHostDeps) {
   /** The folders this host writes and may delete: a bot's templates folder, or its own under the data folder. */
   const ownFolder = (record: Pick<TemplateRecord, "dir" | "botId">) =>
     inside(join(deps.dataDir, "share"), record.dir) || (record.botId !== undefined && inside(join(deps.botFolder(record.botId), "templates"), record.dir));
+
+  const privateRoot = join(deps.dataDir, "share");
+  /** Templates still in a bot's folder, by the conversation whose turn put them there. */
+  const held = new Map<string, string>();
+  /** Security: a bot's folder is read by later turns, whoever asks them, so a template leaves it for the server's own.
+   * The bot owns that folder, so a link it put there is removed and never followed. */
+  const stow = (record: TemplateRecord) => {
+    held.delete(record.id);
+    if (record.status === "gone" || record.botId === undefined || inside(privateRoot, record.dir)) return;
+    const templates = join(deps.botFolder(record.botId), "templates");
+    if (!inside(templates, record.dir)) return;
+    const target = join(privateRoot, record.id, record.slug);
+    try {
+      const linked = [templates, join(record.dir, "..")].find(isLink);
+      if (linked) rmSync(linked, { force: true });
+      else {
+        try {
+          rmSync(target, { recursive: true, force: true });
+          if (!isLink(record.dir)) writeFolder(target, readFolderFromDisk(record.dir));
+        } catch {
+          // What can't be read or copied is not kept: the card then says the folder is gone.
+        }
+        removeFromBot(record.dir);
+      }
+      record.dir = target;
+      save();
+    } catch {
+      // Left where it is; the next start tries again.
+    }
+  };
+  // A server that stopped during a turn left its folder behind.
+  for (const record of records.values()) stow(record);
 
   const cardOf = (record: TemplateRecord, document?: PackageDocument): TemplateCard => {
     const pkg = document?.package;
@@ -439,34 +487,53 @@ export function createShareHost(deps: ShareHostDeps) {
   }
 
   return {
-    /** Makes (or makes again, in the same folder) the template of a bot or a department. `writer` is the bot whose own
-     * folder receives it: the bot itself, or the Chief that shares its department; none for the department's Share. */
-    export(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], writer?: BotRecord): { card: TemplateCard; dir: string; document: PackageDocument } {
+    /** Makes (or makes again) the template of a bot or a department. With `turn`, the folder is written in the folder of
+     * the bot that asked (the bot itself, or the Chief that shares its department) until that turn ends; the page's Share
+     * writes the server's own. */
+    export(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string): { card: TemplateCard; dir: string; document: PackageDocument } {
+      const writer = turn?.bot;
       const botId = target.scope === "bot" ? target.bot.id : writer?.id;
       const section = target.scope === "department" ? target.section : undefined;
-      const existing = [...records.values()].find((record) => record.status !== "gone" && record.scope === target.scope &&
+      const existing = [...records.values()].find((record) => record.status !== "gone" && record.scope === target.scope && record.owner === owner &&
         (target.scope === "bot" ? record.botId === botId : record.section === section && record.botId === botId));
       const built = build(target, routines, namesFor(existing?.author ?? deps.suggestedCredit?.()));
       const id = existing?.id ?? randomBytes(8).toString("hex");
       const slug = built.document.package.id;
-      const dir = botId ? join(deps.botFolder(botId), "templates", slug) : join(deps.dataDir, "share", id, slug);
+      const dir = writer ? join(deps.botFolder(writer.id), "templates", id, slug) : join(privateRoot, id, slug);
       if (existing && existing.dir !== dir && ownFolder(existing)) rmSync(existing.dir, { recursive: true, force: true });
-      if (botId) {
-        const templates = join(deps.botFolder(botId), "templates");
-        if (existsSync(templates) && lstatSync(templates).isSymbolicLink()) rmSync(templates, { force: true });
+      if (writer) {
+        const templates = join(deps.botFolder(writer.id), "templates");
+        for (const path of [templates, join(templates, id)]) if (isLink(path)) rmSync(path, { force: true });
       }
       rmSync(dir, { recursive: true, force: true });
-      writeFolder(dir, writeShareFolder(built.document, target.scope));
-      const record: TemplateRecord = existing ?? {
-        id, scope: target.scope, ...(botId ? { botId } : {}), ...(section !== undefined ? { section } : {}), dir, slug, status: "draft",
-        redacted: 0, skipped: [], avatars: [], cards: [], updatedAt: Date.now(),
-      };
-      records.set(id, record);
-      const card = update(record, {
-        dir, slug, redacted: built.redacted, scrubbed: built.scrubbed, secret: built.secret, skipped: built.skipped, avatars: built.avatars,
-        status: "draft", error: undefined,
-      }, built.document);
-      return { card, dir, document: built.document };
+      try {
+        writeFolder(dir, writeShareFolder(built.document, target.scope));
+        const record: TemplateRecord = existing ?? {
+          id, scope: target.scope, ...(botId ? { botId } : {}), ...(owner ? { owner } : {}), ...(section !== undefined ? { section } : {}), dir, slug, status: "draft",
+          redacted: 0, skipped: [], avatars: [], cards: [], updatedAt: Date.now(),
+        };
+        records.set(id, record);
+        const card = update(record, {
+          dir, slug, redacted: built.redacted, scrubbed: built.scrubbed, secret: built.secret, skipped: built.skipped, avatars: built.avatars,
+          status: "draft", error: undefined,
+        }, built.document);
+        if (turn) held.set(id, turn.threadId);
+        else held.delete(id);
+        return { card, dir, document: built.document };
+      } catch (error) {
+        if (writer) removeFromBot(dir);
+        else rmSync(dir, { recursive: true, force: true });
+        if (!existing) records.delete(id);
+        throw error;
+      }
+    },
+
+    /** The turn in `threadId` is over, however it went: the folders it made leave their bots' folders. */
+    turnEnded(threadId: string): void {
+      for (const [id, thread] of held) {
+        const record = thread === threadId ? records.get(id) : undefined;
+        if (record) stow(record);
+      }
     },
 
     /** Records that `messageId` in `threadId` shows this template, so later changes re-draw it. */
@@ -481,9 +548,9 @@ export function createShareHost(deps: ShareHostDeps) {
       return records.get(id);
     },
 
-    /** The template this bot made last, of itself or (for a Chief) of its department. */
-    latest(botId: string, scope: TemplateScope): Readonly<TemplateRecord> | undefined {
-      return [...records.values()].filter((record) => record.botId === botId && record.scope === scope && record.status !== "gone")
+    /** The template this person had this bot make last, of itself or (for a Chief) of its department. */
+    latest(botId: string, scope: TemplateScope, owner?: string): Readonly<TemplateRecord> | undefined {
+      return [...records.values()].filter((record) => record.botId === botId && record.scope === scope && record.owner === owner && record.status !== "gone")
         .sort((a, b) => b.updatedAt - a.updatedAt)[0];
     },
 

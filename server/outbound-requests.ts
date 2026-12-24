@@ -44,6 +44,11 @@ export class OutboundRequestService {
     entry.settle(answer);
   }
 
+  /** Ends a wait nobody will collect, as its time running out does. */
+  expire(requestId: string): void {
+    this.settle(requestId, "timeout");
+  }
+
   resolve(input: { threadId: string; requestId: string; behavior: "allow" | "deny" | "answer" }): OutboundResolution {
     const entry = this.held.get(input.requestId);
     if (!entry || entry.threadId !== input.threadId) return { claimed: false };
@@ -67,7 +72,12 @@ export class OutboundRequestService {
 }
 
 /** One app action on a card, with the files of this computer it will upload (server/connector-files.ts). */
-export type CardCall = ConnectorCall & { files?: ReadonlyArray<{ name: string; path: string; bytes: number }> };
+export type CardCall = ConnectorCall & {
+  files?: ReadonlyArray<{ name: string; path: string; bytes: number }>;
+  /** A send that writes its own card text, shown in full in place of the arguments; the decision log and the notification
+   * get only `brief`, so its content stays out of them. */
+  shown?: { detail: string; brief: string };
+};
 
 function fileSize(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -75,16 +85,18 @@ function fileSize(bytes: number): string {
 
 /** What a "Send on your behalf?" card shows: each app action, the files it uploads in full, and its arguments cut at 400
  * characters. The files come first so no argument can push one out of sight. */
-export function outboundCard(outboundCalls: CardCall[]): { app: string | null; calls: { app: string | null; label: string }[]; summary: string } {
+export function outboundCard(outboundCalls: CardCall[]): { app: string | null; calls: { app: string | null; label: string }[]; summary: string; brief: string } {
   const calls = outboundCalls.map((call) => {
     const { app, label } = describeTool(call.slug);
     return { app, label };
   });
+  const heading = (index: number) => { const { app, label } = calls[index]!; return `${app ? `${app} · ` : ""}${label}`; };
   const summary = outboundCalls.map((call, index) => {
-    const described = calls[index];
+    if (call.shown) return `${heading(index)}\n${call.shown.detail}`;
     const files = call.files?.length ? `\nUploads ${call.files.map((file) => `${file.name} (${file.path}, ${fileSize(file.bytes)})`).join("; ")}` : "";
     const argsText = call.arguments === undefined ? "" : JSON.stringify(call.arguments);
-    return `${described.app ? `${described.app} · ` : ""}${described.label}${files}${argsText ? `\n${argsText.slice(0, 400)}${argsText.length > 400 ? "… [arguments truncated]" : ""}` : ""}`;
+    return `${heading(index)}${files}${argsText ? `\n${argsText.slice(0, 400)}${argsText.length > 400 ? "… [arguments truncated]" : ""}` : ""}`;
   }).join("\n\n");
-  return { app: calls[0]?.app ?? null, calls, summary };
+  const brief = outboundCalls.some((call) => call.shown) ? outboundCalls.map((call, index) => `${heading(index)}${call.shown ? `\n${call.shown.brief}` : ""}`).join("\n\n") : summary;
+  return { app: calls[0]?.app ?? null, calls, summary, brief };
 }
