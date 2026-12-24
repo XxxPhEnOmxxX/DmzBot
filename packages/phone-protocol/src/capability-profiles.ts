@@ -22,7 +22,11 @@ export const CAPABILITY_PROFILES: Readonly<Record<CapabilityProfileId, Capabilit
     measured: "docs/changes/decisions/2026-12-23-qualidade-dos-perfis.md",
     off: ["data", "pages", "automations", "skill-authoring", "setup", "credentials", "images", "voice", "files", "subagents"],
   },
-  analyst: { label: "Data analyst", off: ["automations", "skill-authoring", "setup", "credentials", "images", "voice"] },
+  analyst: {
+    label: "Data analyst",
+    measured: "docs/changes/decisions/2026-12-23-qualidade-dos-perfis.md",
+    off: ["automations", "skill-authoring", "setup", "credentials", "images", "voice"],
+  },
   chief: { label: "Chief", suggests: { browser: false }, off: ["data", "pages", "skill-authoring", "credentials", "images", "voice"] },
 };
 
