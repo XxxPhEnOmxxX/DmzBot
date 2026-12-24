@@ -17,6 +17,12 @@ describe("who the served UI is on its own machine", () => {
     expect(await readSessionState(answer({ ...shared, reactor: 7 }))).toEqual(shared);
     expect(await readSessionState(answer(shared))).toEqual(shared);
   });
+  it("keeps the account's language, automatic included", async () => {
+    const shared = { kind: "session", id: "s", label: "Ada's laptop", expiresAt: 1 };
+    expect(await readSessionState(answer({ ...shared, language: "pt-br" }))).toEqual({ ...shared, language: "pt-br" });
+    expect(await readSessionState(answer({ ...shared, language: "" }))).toEqual({ ...shared, language: "" });
+    expect(await readSessionState(answer({ ...shared, language: 7 }))).toEqual(shared);
+  });
   it("keeps the speaker id the server gives a person, and never one it did not send", async () => {
     const shared = { kind: "session", id: "s", label: "Ada's laptop", expiresAt: 1 };
     expect(await readSessionState(answer({ ...shared, speaker: "p_ada" }))).toEqual({ ...shared, speaker: "p_ada" });
