@@ -142,6 +142,15 @@ export const choiceLabelKey = (list: ChannelListName, name: string, option: stri
 /** A way out with a fixed name. One that comes from an option is worded by what is in it. */
 export const wayLabelKey = (name: string, way: string): string => `${entryLabelKey("nodes", name)}.way.${way}`;
 
+/** The rules that lead to one of those ways out, by the names of the flow. Empty when the way has a fixed name or is not there. */
+export function wayRules(ways: FlowWays | undefined, node: FlowNode, way: string): { field: string; is: string; value: string }[] {
+  if (!ways || !("each" in ways)) return [];
+  const items = node[ways.each], said = (value: unknown): string => [value].flat().filter((one) => ["string", "number", "boolean"].includes(typeof one)).join(", ");
+  const one = Array.isArray(items) ? items.find((item: Record<string, unknown> | null) => item?.[ways.name] === way) as Record<string, unknown> | undefined : undefined;
+  return (Array.isArray(one?.when) ? one.when : []).filter((rule: unknown): rule is Record<string, unknown> => typeof rule === "object" && rule !== null && !Array.isArray(rule))
+    .map(({ field, is, ...rest }) => ({ field: said(field), is: said(is), value: Object.values(rest).map(said).filter(Boolean).join(" ") }));
+}
+
 /** A step's ways out as they are now, also in a flow half written; null when it has a single one, without a name. */
 export function waysOut(ways: FlowWays | undefined, node: FlowNode): readonly string[] | null {
   if (!ways) return null;
