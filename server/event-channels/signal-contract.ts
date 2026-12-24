@@ -6,13 +6,16 @@ import type { FullWhy } from "./receipts.ts";
 /** Security: `subject` is the keyed reference the run or the conversation holds. A bot never says it. */
 interface About { channel: string; subject: string; /** Of the call, the run or the question: the same one never counts twice. */ id: string }
 
-/** `type` and `fields`: as the bot wrote them, checked by the door. */
-export interface BotSignal extends About { by: "bot"; type: string; fields: Readonly<Record<string, unknown>> }
+/** `type` and `fields`: as the bot wrote them, checked by the door. `thread` and `run`: the conversation and the run whose turn
+ * is calling, as the server knows them, for the door to tell whether the subject is still that bot's. */
+export interface BotSignal extends About { by: "bot"; thread: string; run: string; type: string; fields: Readonly<Record<string, unknown>> }
 /** `entry`: which of the registry's. Its type is the one the flow gave it, and its fields those the subject keeps. */
 export interface ServerSignal extends About { by: "server"; entry: string }
 export type Signal = BotSignal | ServerSignal;
 
-export const SIGNAL_REFUSALS = ["channel-off", "not-declared", "no-subject", "closed", "unknown-field", "missing-field", "bad-value", "too-long"] as const;
+/** `not-yours`: the subject is open, and is no longer that of the turn that is calling: it was passed on, or a rule took it
+ * to another bot. */
+export const SIGNAL_REFUSALS = ["channel-off", "not-declared", "no-subject", "closed", "not-yours", "unknown-field", "missing-field", "bad-value", "too-long"] as const;
 export type SignalRefusal = (typeof SIGNAL_REFUSALS)[number];
 
 /** What came of it. Only "refused" and "repeated" count nothing against the subject's limit. */
