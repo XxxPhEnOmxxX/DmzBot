@@ -1,0 +1,202 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { AgentLink, LinkPolicy } from "../../shared/agent-link.ts";
+import type { BotAccessLevel } from "../../shared/bot-access.ts";
+import { createPersonalReach, type PersonalReach } from "../host/personal-reach.ts";
+import { createRoomAccess } from "../host/room-access.ts";
+import { resolveTeammate, setDepartmentWall, type RosterMember } from "../peer-roster.ts";
+import { factsOf, linkRecord, world } from "./fixtures.ts";
+import { createReach } from "./reach.ts";
+
+const EMAIL: Record<string, string> = { mira: "mira@acme.test", ben: "ben@acme.test", ana: "ana@acme.test" };
+const key = (email: string) => `p_${email.replace(/\W/g, "").padEnd(22, "x").slice(0, 22)}`;
+const keyOfPerson = (id: string) => key(EMAIL[id]!);
+
+const mira: RosterMember = { id: "maus", name: "DmzBot", defaultBot: { person: EMAIL.mira! }, visibility: { people: [EMAIL.mira!] } };
+const ben: RosterMember = { id: "ben-maus", name: "Ben's DmzBot", defaultBot: { person: EMAIL.ben! }, visibility: { people: [EMAIL.ben!] } };
+const sales: RosterMember = { id: "sales", name: "Sales" };
+const stock: RosterMember = { id: "stock", name: "Stock", section: "ops" };
+const desk: RosterMember = { id: "desk", name: "Desk", section: "support" };
+const archive: RosterMember = { id: "archive", name: "Archive" };
+const payroll: RosterMember = { id: "payroll", name: "Payroll", visibility: { people: [EMAIL.ben!] } };
+const gone: RosterMember = { id: "gone", name: "Gone", hidden: true };
+const bots = [mira, ben, sales, stock, desk, archive, payroll, gone];
+const LEVELS: Record<string, BotAccessLevel> = { sales: "chat", stock: "chat", archive: "view", payroll: "none", gone: "chat", "ben-maus": "edit" };
+const PRIVATE: Record<string, string | null> = { mine: keyOfPerson("mira"), bens: keyOfPerson("ben"), anas: keyOfPerson("ana"), shared: null };
+const THREADS = Object.keys(PRIVATE);
+
+interface Turn { behind?: boolean; acting?: string | null; links?: AgentLink[]; policy?: LinkPolicy; bridge?: boolean }
+
+const personal = ({ behind = true, acting = keyOfPerson("mira"), bridge = true }: Turn = {}) => createPersonalReach({
+  privateTo: (threadId) => PRIVATE[threadId] ?? null,
+  personKey: key,
+  level: (bot) => LEVELS[bot.id] ?? "none",
+  personBehind: () => behind,
+  actingFor: () => acting,
+  routineBehind: () => false,
+  // The bridge between departments, which the admin turns on (shared/departments.ts).
+  crossDepartment: (from, to) => bridge && !from.defaultBot && !to.defaultBot && Boolean(from.section && to.section) && from.section !== to.section,
+  nobody: "nobody",
+});
+
+const facts = () => {
+  const at = world();
+  at.personalBots = new Map([["maus", "mira"], ["ben-maus", "ben"]]);
+  at.bots = new Set(bots.map((bot) => bot.id));
+  at.managers = new Set(["gina"]);
+  return factsOf(at);
+};
+
+const door = (turn: Turn = {}) => createReach(personal(turn), {
+  links: () => turn.links ?? [],
+  policy: () => turn.policy ?? "owners",
+  facts: facts(),
+  keyOfPerson,
+  privateTo: (threadId) => PRIVATE[threadId] ?? null,
+  personBehind: () => turn.behind ?? true,
+  now: () => 100,
+});
+
+afterEach(() => setDepartmentWall(null));
+
+const thrown = (run: () => void) => { try { run(); return null; } catch (error) { return (error as Error).message; } };
+/** Everything the server asks about a hand-off, for every pair of bots in every conversation. */
+type Door = Omit<PersonalReach, "hides"> & { hides(from: RosterMember, to: RosterMember, threadId?: string): boolean };
+const answers = (reach: Door) => bots.flatMap((from) => THREADS.flatMap((threadId) => [
+  [from.id, threadId, "peers", reach.peers(bots, from, threadId).map((bot) => bot.id)],
+  ...bots.map((to) => [
+    from.id, threadId, to.id,
+    reach.hides(from, to, threadId),
+    reach.reaches(from, to, threadId),
+    reach.listed(from, to, threadId),
+    reach.crossDepartment(from, to),
+    reach.bridgeOnly(from, to),
+    reach.handOnProblem(from, to, threadId, "turn"),
+    reach.refusal(from, to, threadId),
+    reach.carries(from, to, threadId, { threadId }),
+    reach.carries(from, to, threadId, { id: "as_1", threadId, origin: { kind: "user", request: "x" } }),
+    reach.opener(from, to, "usual"),
+    thrown(() => reach.checkHandOn(from, to, threadId, PRIVATE[threadId] ?? "usual")),
+  ]),
+]));
+
+const link = (over: Partial<AgentLink>) => linkRecord({ from: { kind: "person", id: "mira" }, to: { kind: "person", id: "ben" }, requestedBy: "mira", grantedBy: "ben", ...over });
+
+describe("with no link that applies, the door answers exactly as before", () => {
+  const inert = [
+    link({ id: "pending", state: "pending", grantedBy: null, grantedAt: null }),
+    link({ id: "paused", toPausedBy: "ben" }),
+    link({ id: "expired", expiresAt: 100 }),
+    link({ id: "ended", state: "ended", endedAt: 1 }),
+    link({ id: "lost", mode: "granted", released: { sources: ["calendar"] }, grantedBy: "ana" }),
+  ];
+  it.each<[string, Turn]>([
+    ["no link at all", {}],
+    ["links that are not active", { links: inert }],
+    ["the installation says nobody", { links: [link({})], policy: "nobody" }],
+    ["no person behind the turn", { links: [link({}), link({ id: "s", from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" })], behind: false, acting: null }],
+  ])("%s", (_name, turn) => {
+    expect(answers(door(turn))).toEqual(answers(personal(turn)));
+  });
+
+  it("including with departments walled off and the bridge off", () => {
+    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
+    expect(answers(door({ bridge: false }))).toEqual(answers(personal({ bridge: false })));
+  });
+
+  it("and a teammate on another server is no bot here, so no link names it", () => {
+    const remote = link({ from: { kind: "bot", id: "sales" }, to: { kind: "external", id: "remote-1" }, grantedBy: "gina" });
+    expect(answers(door({ links: [remote] }))).toEqual(answers(personal()));
+  });
+});
+
+const wider = (reach: Door, from: RosterMember, threadId: string) => ({
+  reaches: (bot: RosterMember) => reach.listed(from, bot, threadId),
+  hides: (bot: RosterMember) => reach.hides(from, bot, threadId),
+  refusal: (bot: RosterMember) => reach.refusal(from, bot, threadId),
+});
+
+describe("an active link between two people's agents", () => {
+  const linked = () => door({ links: [link({})] });
+
+  it("lists the other person's agent from a private chat of the asking person, marked", () => {
+    expect(linked().peers(bots, mira, "mine").map((bot) => bot.id)).toContain("ben-maus");
+    expect(linked().byLink(mira, ben, "mine")).toBe(true);
+    expect(linked().byLink(mira, sales, "mine")).toBe(false);
+    expect(resolveTeammate(bots, mira, "ben-maus", undefined, wider(linked(), mira, "mine"))).toEqual({ id: "ben-maus", byName: false });
+    expect(resolveTeammate(bots, mira, "Ben's DmzBot", undefined, wider(linked(), mira, "mine"))).toEqual({ id: "ben-maus", byName: true });
+  });
+
+  it.each(["shared", "anas", "bens"])("stays unnamed in a chat that is not theirs (%s)", (threadId) => {
+    expect(linked().listed(mira, ben, threadId)).toBe(false);
+    expect(linked().hides(mira, ben, threadId)).toBe(true);
+  });
+
+  it("goes one way", () => {
+    expect(linked().listed(ben, mira, "bens")).toBe(false);
+  });
+
+  it("sends nothing yet: the chat that answers it does not exist", () => {
+    const reach = linked();
+    const sentence = /linked, but work through a link can't be sent yet, so nothing was sent/;
+    expect(reach.handOnProblem(mira, ben, "mine", "turn")).toMatch(sentence);
+    expect(reach.refusal(mira, ben, "mine")).toMatch(sentence);
+    expect(reach.carries(mira, ben, "mine", { threadId: "mine" })).toBe(false);
+    expect(reach.carries(mira, ben, "mine", { id: "as_1", threadId: "mine", origin: { kind: "user", request: "x" } })).toBe(false);
+    expect(() => reach.checkHandOn(mira, ben, "mine", keyOfPerson("mira"))).toThrow(sentence);
+  });
+});
+
+describe("an active link between shared bots", () => {
+  const toPayroll = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
+  const linked = (turn: Turn = {}) => door({ links: [toPayroll], ...turn });
+
+  it("reaches a bot shared with different people, only with a person behind the turn", () => {
+    expect(personal().peers(bots, sales, "shared").map((bot) => bot.id)).not.toContain("payroll");
+    expect(linked().peers(bots, sales, "shared").map((bot) => bot.id)).toContain("payroll");
+    expect(linked().byLink(sales, payroll, "shared")).toBe(true);
+    expect(linked({ behind: false }).listed(sales, payroll, "shared")).toBe(false);
+  });
+
+  it("changes nothing between bots the base rule already lets talk", () => {
+    const toStock = door({ links: [link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" })] });
+    expect(toStock.byLink(sales, stock, "shared")).toBe(false);
+    expect(toStock.handOnProblem(sales, stock, "shared", "turn")).toBeUndefined();
+  });
+
+  it("does not pass over the team's own rules", () => {
+    setDepartmentWall({ allows: () => true, refusal: () => null, ruleRefusal: () => "rules", reach: () => "open" });
+    expect(linked().listed(sales, payroll, "shared")).toBe(false);
+  });
+});
+
+describe("the door in a room", () => {
+  const problem = (reach: PersonalReach, to: RosterMember) => {
+    const store = {
+      bot: (id: string) => bots.find((bot) => bot.id === id),
+      group: () => undefined,
+      groupByThread: () => undefined,
+      taskByThread: () => ({ threadId: "shared" }),
+    } as never;
+    const access = createRoomAccess({ store, privateTo: (threadId) => PRIVATE[threadId] ?? null, personalReach: () => reach });
+    return access.roomHandoffProblem({ threadId: "there", botId: to.id }, { threadId: "shared", botId: "sales" });
+  };
+
+  it("refuses a link's send with the same sentence, apart or walled", () => {
+    const link1 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
+    expect(problem(door({ links: [link1] }), payroll)).toMatch(/can't be sent yet/);
+    setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
+    const link2 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
+    expect(problem(door({ links: [], bridge: false }), stock)).toBe("walled");
+    expect(problem(door({ links: [link2], bridge: false }), stock)).toMatch(/can't be sent yet/);
+  });
+});
+
+describe("one door", () => {
+  it("is what the server builds its reach through", () => {
+    const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+    expect(index.match(/createPersonalReach\(/g)).toHaveLength(1);
+    expect(index).toContain("createLinkReach(createPersonalReach(");
+  });
+});

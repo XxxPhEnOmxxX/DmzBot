@@ -18,6 +18,7 @@ import type { SessionDirectory } from "./session-record.ts";
 import { createAccount } from "./account.ts";
 import { createAdministration } from "./administration.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
+import { agentLinkStore } from "./agent-links.ts";
 import { openIdentityDb } from "./db.ts";
 import { createEmailChange } from "./email-change.ts";
 import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
@@ -140,6 +141,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
 
     /** Who has an account here, for the other contexts. */
     people: createPeopleDirectory(db),
+    /** The links between agents (ADR 0023). */
+    agentLinks: agentLinkStore(db),
 
     /** A person's own name, as their own screen changes it (account.rename, audited as person.renamed), asked through a bot
      * by that person in their own private conversation (2026-12-18-07). */
