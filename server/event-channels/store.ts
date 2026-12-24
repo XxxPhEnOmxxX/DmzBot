@@ -272,9 +272,13 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
     if (subject && ref) subjects.write(channel.id, ref, again && subject.before ? { ...subject.before, status: subject.after.status } : subject.after, rulesOf(channel.flow, subject.node), at);
     if (subject && ref && !again && subject.fresh) { conversations.endSubject(channel.id, ref); subjects.place(channel.id, ref, null); }
     if (ref && ends) {
-      cancelled.push(...present(batches.drop(channel.id, ref)));
+      const dropped = batches.drop(channel.id, ref);
+      cancelled.push(...present(dropped));
+      if (effect.set === "silenced" && subject!.before?.status !== "silenced") subjects.silence(channel.id, ref, 0, at);
+      if (effect.set === "silenced") for (const { events, since } of dropped) subjects.silence(channel.id, ref, events, since);
       if (effect.set === "closed") { subjects.unmiss(channel.id, ref); conversations.endSubject(channel.id, ref); subjects.place(channel.id, ref, null); }
     }
+    if (ref && effect.is === "ignored" && effect.why === "silenced") subjects.silence(channel.id, ref, 1, at);
     if (effect.is !== "wake") return answer(effect.is, again ? "repeated" : effect.is === "unexpected" ? effect.what : effect.is === "ignored" ? effect.why : null);
     if (channel.state === "paused") {
       subjects.miss(channel.id, ref, 1, at, effect);

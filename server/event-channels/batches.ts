@@ -16,7 +16,7 @@ const MAX_WAIT_MS = 30_000;
 export interface BatchEvent { type: string | null; at: string | null; fields: NoticeField[] }
 /** `round` goes up when the batch leaves a run behind, so its next run is another delivery. */
 export interface ReadyBatch { id: string; channel: string; subject: string | null; node: string; slot: string; round: number; /** Whom a group gave it to; absent where one bot fills the slot. */ bot?: string }
-/** What a pause kept from a subject. */
+/** What a pause or a silence kept from a subject, since when: a silence may have kept nothing. */
 export interface MissedCount { count: number; since: number }
 
 /** waiting: for its time; held: for room under a limit; unassigned: for a bot of its
