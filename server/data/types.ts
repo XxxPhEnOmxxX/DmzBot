@@ -38,6 +38,8 @@ export type LoadFrom =
   | { kind: "file"; file: OpenedDataFile; /** A sqlite file's write-ahead log. */ wal?: OpenedDataFile; extensions?: DataExtension[] }
   | { kind: "folder"; roots: string[]; extensions?: DataExtension[] }
   | { kind: "url"; extensions: DataExtension[] }
+  /** A file the server fetches into the stage folder, read there like a `file` source. */
+  | { kind: "download"; suffix: string; save: (path: string) => Promise<void>; extensions?: DataExtension[] }
   | { kind: "database"; extensions: DataExtension[] };
 
 /** One load at work. Security: its SQL is composed by the server alone; anything a bot or person wrote goes in as a quoted

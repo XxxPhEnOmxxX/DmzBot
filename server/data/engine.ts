@@ -435,7 +435,8 @@ class BotDb implements BotDatabase, Evictable {
 
   async load<T>(from: LoadFrom, options: RunOptions, work: (loader: DataLoader) => Promise<T>): Promise<T> {
     return this.staged(async (stage) => {
-      const path = from.kind === "file" ? await stageFile(stage, from.file, from.wal, options.signal) : undefined;
+      const path = from.kind === "file" ? await stageFile(stage, from.file, from.wal, options.signal) : from.kind === "download" ? join(stage, `source${from.suffix}`) : undefined;
+      if (from.kind === "download") await from.save(path!);
       if (path && !from.extensions?.length) {
         return work({
           path,

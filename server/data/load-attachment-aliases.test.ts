@@ -63,7 +63,7 @@ function harness(options: { concurrent?: boolean; failFirst?: boolean } = {}) {
     exportRoots: () => [dir], signal: new AbortController().signal, assertActive: () => {},
   };
   const load = (name: string) => dataRpc({ method: "tools/call", params: {
-    name: "data_load", arguments: { source: `postgres://db/${name}`, sheet: "public.orders", name },
+    name: "data_load", arguments: { source: `postgres://93.184.216.34/${name}`, sheet: "public.orders", name },
   } }, deps);
   return { load, database, attached, sheet: deps.sheet };
 }
