@@ -33,6 +33,13 @@ describe("whose turn it is", () => {
     expect(runFor({ generations: new Set(["g-0", "g-1"]) })).not.toBeNull();
   });
 
+  it("is the channel's when a colleague's answer resumes it, with the hand-off its bearer then names", () => {
+    const bearer = { ...CALLER, generation: "g-2", roomHandoffId: "node" };
+    const asked = (own: string | undefined) => channelRunOf(bearer, { request: () => ({ generations: new Set(["g-1", "g-2"]) }), runOf: (generation) => (generation === "g-2" ? own : undefined), run: () => ({ ...RUN, status: "waiting" }) as never });
+    expect(asked("run-1")).toEqual({ id: "run-1", channel: "ch_1", subject: "s-1" });
+    expect(asked(undefined), "a room's turn, or a person's work coming back").toBeNull();
+  });
+
   it("is nobody's of the channel when no run began the turn, though one waits there", () => {
     expect(channelRunOf(CALLER, { request: () => REQUEST, runOf: () => undefined, run: () => ({ ...RUN, status: "waiting" }) as never })).toBeNull();
   });
@@ -48,7 +55,8 @@ describe("whose turn it is", () => {
     ["a run with no subject", [{}, { subjectRef: undefined }]],
     ["another bot's conversation", [{}, { botId: "bot-2" }]],
     ["another conversation's run", [{}, { threadId: "t-2" }]],
-    ["work handed on in a room", [{}, {}, { roomHandoffId: "node" }]],
+    ["work the run handed on to a colleague's conversation", [{}, {}, { botId: "bot-2", threadId: "t-2" }]],
+    ["work the run handed on to a thread of the same bot", [{}, {}, { threadId: "t-2" }]],
     ["an engine outside DmzBot", [{}, {}, { externalRuntime: {} }]],
   ])("is not the channel's: %s", (_name, asked) => { expect(runFor(...asked)).toBeNull(); });
 });

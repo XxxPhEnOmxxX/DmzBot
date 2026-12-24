@@ -12,21 +12,21 @@ import { PASS, type RouteHandler } from "./pass.ts";
 export const CHANNEL_EVENT_PATH = "/api/internal/channel-event";
 
 /** The bearer of the call, as the server minted it. */
-export interface ChannelEventCaller { botId: string; threadId: string; generation: string; roomHandoffId?: string; externalRuntime?: unknown }
+export interface ChannelEventCaller { botId: string; threadId: string; generation: string; externalRuntime?: unknown }
 /** The request the conversation's latest turn answers, as the server recorded it when that turn started. */
 export interface TurnRequest { generations: ReadonlySet<string>; stopped?: boolean }
 export interface ChannelRun { id: string; channel: string; subject: string }
 
 /** The channel's run whose own turn is calling, or null. Security invariant: a run may wait for a colleague while a person
  * talks in its conversation, so its being open there proves nothing: the run has to be the one behind this very turn
- * (host/channel-turns.ts). */
-export function channelRunOf({ botId, threadId, generation, roomHandoffId, externalRuntime }: ChannelEventCaller, { request, runOf, run }: {
+ * (host/channel-turns.ts). A room's turn is behind none, and work handed on to another conversation is not the run's own. */
+export function channelRunOf({ botId, threadId, generation, externalRuntime }: ChannelEventCaller, { request, runOf, run }: {
   request(threadId: string): TurnRequest | undefined;
   runOf(generation: string): string | undefined;
   run(id: string): Pick<RoutineRun, "id" | "botId" | "threadId" | "webhookId" | "batchRef" | "subjectRef" | "status"> | undefined;
 }): ChannelRun | null {
   const turn = request(threadId), own = runOf(generation);
-  if (roomHandoffId || externalRuntime || own === undefined || !turn || turn.stopped || !turn.generations.has(generation)) return null;
+  if (externalRuntime || own === undefined || !turn || turn.stopped || !turn.generations.has(generation)) return null;
   const found = run(own);
   if (!found || found.botId !== botId || found.threadId !== threadId || (found.status !== "running" && found.status !== "waiting")) return null;
   return found.batchRef === undefined || found.webhookId === undefined || found.subjectRef === undefined ? null : { id: found.id, channel: found.webhookId, subject: found.subjectRef };
