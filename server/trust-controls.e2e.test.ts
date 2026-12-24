@@ -655,7 +655,7 @@ it("tells a scoped bot its multi-execute arguments were unreadable, not that it 
   expect(text).toContain("tools: [{ tool_slug, arguments }]");
   expect(relayed).toHaveLength(before);
   const resent = await relay(token, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: {} }] });
-  expect(resent.body.result.content[0].text).toBe("relay-ok");
+  expect(resent.body.result.content[1].text).toBe("relay-ok");
   expect(relayed).toHaveLength(before + 1);
 });
 

@@ -1,4 +1,5 @@
 // The turn's capability must still be live before and after anything touches the database.
+import { markOutside } from "../records-block.ts";
 import { DATA_INSTRUCTIONS } from "./instructions.ts";
 import type { DataCard } from "../../shared/data-surface.ts";
 import { DATA_TOOLS, dataErrorResult, dataToolCallProblem, runDataTool, type DataContext, type DataToolResult } from "./tools.ts";
@@ -36,11 +37,12 @@ export async function dataRpc(
   let shown: DataCard | undefined;
   const result = await runDataTool({ ...context, connection: "bot", by: "bot" }, params.name as string, args as Record<string, unknown>, (card) => { shown = card; });
   assertActive();
-  if (params.name !== "data_export") deps.onRead?.();
+  const outside = params.name !== "data_export";
+  if (outside) deps.onRead?.();
   if (!result.isError && shown) {
     const current = deps.sheet.card(shown.id);
     // Cleanup may yield while another edit replaces this result: never receipt that edit as ours.
     if (current?.status === "ready" && current.result === shown.result) deps.onShow?.(shown);
   }
-  return result;
+  return outside ? markOutside(result, "loaded data") : result;
 }

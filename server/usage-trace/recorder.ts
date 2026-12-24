@@ -1,5 +1,6 @@
 // Records each turn's AI steps and tool calls from the runtime events every engine emits, plus the receipts DMZ's own tools
 // send, and hands the turn's timing, parent and outcome to its usage row when the turn is booked.
+import { isOutsideMark } from "../../shared/outside-mark.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import { TOOL_NAMESPACE } from "../../shared/tool-surface.ts";
@@ -420,7 +421,7 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
       const answer = (body ?? {}) as { error?: unknown; result?: { isError?: unknown; content?: Array<{ text?: unknown }> } };
       const failed = answer.error !== undefined || answer.result?.isError === true;
       const detail = toolDetail(name, request?.params?.arguments);
-      const error = failed ? errorLine(typeof answer.error === "string" ? answer.error : answer.result?.content?.find((part) => typeof part.text === "string")?.text) : undefined;
+      const error = failed ? errorLine(typeof answer.error === "string" ? answer.error : answer.result?.content?.find((part) => typeof part.text === "string" && !isOutsideMark(part.text))?.text) : undefined;
       receiptFor(turn, { name, startedAt, endedAt: now(), ok: !failed, ...(detail ? { detail } : {}), ...(error ? { error } : {}) });
       return body;
     });

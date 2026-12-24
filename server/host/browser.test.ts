@@ -626,7 +626,7 @@ describe("the bots' browser host in server mode", () => {
       const browser = (await host.browserIntegration("scout", undefined, turn))!;
       const result = await host.browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_navigate", arguments: { url: "https://example.test/" } }) as { isError?: boolean; content: Array<{ text: string }> };
       expect(result.isError).toBe(true);
-      expect(result.content[0]!.text).toMatch(/requires the bots' sandbox/);
+      expect(result.content.at(-1)!.text).toMatch(/requires the bots' sandbox/);
       expect(asked.length).toBeGreaterThan(0);
     } finally {
       rmSync(work, { recursive: true, force: true });

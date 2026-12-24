@@ -23,7 +23,8 @@ import { findBwrap } from "./desktop/policy.ts";
 import { DesktopViews, type DesktopRequest } from "./desktop/views.ts";
 import { botReason, browserInputLog, pageAction, type BotReason, type BrowserInputLog } from "./input-log.ts";
 import type { Download } from "./cdp/downloads.ts";
-import { isScriptCall, runBrowserScript, withScriptTool } from "./script-tool.ts";
+import { isScriptCall, runBrowserScript, SCRIPT_TOOL, withScriptTool } from "./script-tool.ts";
+import { markPage } from "./shape.ts";
 import { BrowserService, type BrowserTarget } from "./service.ts";
 import type { ServerSteps } from "./steps.ts";
 import { LiveV1 } from "./viewers/live-v1.ts";
@@ -302,7 +303,8 @@ export class RuntimeRouter {
     // A script's steps come back through here one by one, each an ordinary call with this call's own gates, lane and
     // answer; the script itself holds nothing, so a step never waits behind it.
     if (method === "tools/call" && isScriptCall(params)) {
-      return runBrowserScript(params, { chrome: target !== null, call: (name, args) => this.agentRpc(session, spec, "tools/call", { name, arguments: args }, beforeDispatch, ctx) });
+      // The steps' own marks are read past (textParts); the script's answer carries one.
+      return markPage(SCRIPT_TOOL, await runBrowserScript(params, { chrome: target !== null, call: (name, args) => this.agentRpc(session, spec, "tools/call", { name, arguments: args }, beforeDispatch, ctx) }));
     }
     const action = method === "tools/call" ? pageAction((params as { name?: unknown } | null)?.name) : null;
     const failed = (reason: BotReason) => {
@@ -334,7 +336,7 @@ export class RuntimeRouter {
     if (method !== "tools/call") return withScriptTool(result, target !== null);
     if ((result as { isError?: unknown } | null)?.isError === true) failed(botReason(resultText(result)));
     const annotated = this.#annotate ? this.#annotate(spec, result) : result;
-    return this.#afterCall ? this.#afterCall(session, spec, annotated, params) : annotated;
+    return markPage((params as { name?: unknown } | null)?.name, this.#afterCall ? await this.#afterCall(session, spec, annotated, params) : annotated);
   }
 
   previewFrame<T>(session: string, capture: () => Promise<T>, spec: { command: string; args?: readonly string[] }): Promise<T | { png: string; format: "jpeg" }> {

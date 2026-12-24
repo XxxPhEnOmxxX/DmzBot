@@ -53,7 +53,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
       (await api("POST", "/api/internal/data/mcp", { method, params }, 200, { authorization: `Bearer ${token}` })).result;
     const call = async (name: string, args: Record<string, unknown>, token?: string) => {
       const result = await mcp("tools/call", { name, arguments: args }, token);
-      return { isError: result.isError === true, data: result.structuredContent as Record<string, any>, text: result.content?.[0]?.text as string };
+      return { isError: result.isError === true, data: result.structuredContent as Record<string, any>, text: result.content?.at(-1)?.text as string };
     };
 
     const listed = await mcp("tools/list");

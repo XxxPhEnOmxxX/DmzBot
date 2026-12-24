@@ -56,7 +56,7 @@ async function setup(run: EmailHostDeps["run"] = {}) {
 }
 
 const MAILBOXES = { listMailboxes: (async (account: { address: string }) => [{ path: `INBOX-of-${account.address}` }]) as never };
-const text = (result: EmailToolResult) => result.content[0]!.text;
+const text = (result: EmailToolResult) => result.content.at(-1)!.text;
 const SEND = { to: ["cy@example.test"], subject: "Hi", text: "Body" };
 
 describe("a person's mailbox in a turn", () => {
