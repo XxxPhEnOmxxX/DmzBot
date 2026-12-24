@@ -33,7 +33,12 @@ function agentRun(run: RoutineRun, botId?: string) {
   };
 }
 
-function instructionsOf(text: string, full = false, botId?: string) {
+type Instructions = { instructions: string; instructionsTruncated: boolean; instructionsRedacted: boolean };
+function instructionsOf(text: string, full?: boolean, botId?: string): Instructions;
+function instructionsOf(text: string | undefined, full?: boolean, botId?: string): Instructions | Record<string, never>;
+function instructionsOf(text: string | undefined, full = false, botId?: string): Instructions | Record<string, never> {
+  // Another person's automation reaches here as its summary, with no instructions.
+  if (text === undefined) return {};
   // Instructions may hold a credential and the result goes back to the model: scrub the whole value before previewing.
   const safe = redactSecretsInText(text, botId);
   return {

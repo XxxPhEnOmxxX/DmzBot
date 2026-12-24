@@ -182,6 +182,8 @@ export const ROUTINE_COMPUTERS: readonly RoutineComputer[] = ["local", "vm", "cl
 export type AutomationPause = "no-author" | "author-inactive" | "author-lacks-permission" | "author-lacks-access";
 
 export interface Routine {
+  /** Server mode: another person's automation sent as its summary; every content field is absent (ADR 0027). */
+  contentHidden?: true;
   /** Server mode: the key of the person it belongs to. */
   createdBy?: string;
   pausedReason?: AutomationPause;

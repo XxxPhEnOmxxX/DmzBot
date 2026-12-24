@@ -31,6 +31,8 @@ async function setup() {
   const cards = async () => ((await api(`/api/threads/${bot.activeTaskId}/messages`, undefined, "GET")).messages as Array<any>)
     .filter((message) => message.card?.routineRequest || message.card?.skillRequest || message.card?.profileRequest)
     .map((message) => ({ kind: message.card.routineRequest ? "routine" : message.card.skillRequest ? "skill" : "profile", waiting: !message.card.answered && message.card.options.length > 0 }));
+  const outside = async () => ((await api(`/api/threads/${bot.activeTaskId}/messages`, undefined, "GET")).messages as Array<any>)
+    .filter((message) => message.card?.requestId).map((message) => message.card.outsideSources as string[] | undefined);
   /** The person allows every card that waits, each through the route the app uses. */
   const allowAll = async () => {
     for (const message of (await api(`/api/threads/${bot.activeTaskId}/messages`, undefined, "GET")).messages as Array<any>) {
@@ -39,7 +41,7 @@ async function setup() {
       expect({ card: message.card.title, ...(answer.body as object) }).toMatchObject({ ok: true, outcome: "allowed-once" });
     }
   };
-  return { session, run, send, cards, allowAll, replies, memory, planPath, botId: bot.id as string };
+  return { session, run, send, outside, cards, allowAll, replies, memory, planPath, botId: bot.id as string };
 }
 
 it("applies a routine and a learned skill at Full access while the conversation read nothing from outside", async () => {
@@ -55,6 +57,8 @@ it("leaves them on a card for the person once the conversation read outside cont
   try {
     await f.run([READ_DATA, NEW_ROUTINE, NEW_SKILL, NEW_PROFILE], "Read the sheet and set it all up", "needs-user");
     expect(await f.cards()).toEqual([{ kind: "routine", waiting: true }, { kind: "skill", waiting: true }, { kind: "profile", waiting: true }]);
+    // Each says what the conversation had read, written by the server.
+    expect((await f.outside()).every((kinds) => kinds?.includes("data"))).toBe(true);
     await f.allowAll();
     expect((await f.cards()).map((card) => card.waiting)).toEqual([false, false, false]);
   } finally { await f.session.close(); }
