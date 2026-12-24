@@ -16,17 +16,21 @@ export interface ApprovalFloorDeps {
 
 export function createApprovalFloor(deps: ApprovalFloorDeps) {
   const trusted = (person: string) => deps.permissionsOf(person)?.has("bots.trust") === true;
-  /** Read again on every call, so a permission taken away counts from the next action. */
-  function holds(botId: string, threadId: string): boolean {
-    const generation = deps.generationOf(threadId);
-    const askers = generation ? deps.askersOf(threadId, generation) : [];
+  const lacking = (botId: string, askers: readonly string[]): boolean => {
     if (!askers.length) return false;
     const owner = deps.ownerOf(botId);
     return !askers.every(trusted) || (owner !== null && !trusted(owner));
+  };
+  /** Read again on every call, so a permission taken away counts from the next action. */
+  function holds(botId: string, threadId: string): boolean {
+    const generation = deps.generationOf(threadId);
+    return lacking(botId, generation ? deps.askersOf(threadId, generation) : []);
   }
   return {
     holds,
     /** A level worked out before the turn's asker was recorded, as that turn runs it. */
     cap: (botId: string, threadId: string, level: ApprovalMode): ApprovalMode => (holds(botId, threadId) ? "ask" : level),
+    /** The level of a conversation that is `person`'s own before their turn begins: what an engine started ahead runs at. */
+    capFor: (botId: string, person: string | null, level: ApprovalMode): ApprovalMode => (lacking(botId, person ? [person] : []) ? "ask" : level),
   };
 }

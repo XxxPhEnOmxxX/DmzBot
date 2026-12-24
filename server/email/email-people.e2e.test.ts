@@ -71,8 +71,8 @@ beforeAll(async () => {
     FAKE_CLAUDE_PERMISSION_ASKS: JSON.stringify([{ tool_name: "mcp__email__EMAIL_SEND_MESSAGE", input: { to: ["carla@shop.example"], subject: "Hi", text: "Hi" } }]),
   });
   owner = server.ownerCookie();
-  ana = server.cookieFor(["bots.manage", "connections.own"]);
-  bia = server.cookieFor(["bots.manage", "connections.own"]);
+  ana = server.cookieFor(["bots.manage", "bots.trust", "connections.own"]);
+  bia = server.cookieFor(["bots.manage", "bots.trust", "connections.own"]);
   admin = server.cookieFor(["connectors.manage", "connections.own", "people.manage"]);
   const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Shared", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
   sharedId = (made.body.bot as { id: string }).id;

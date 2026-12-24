@@ -14,7 +14,7 @@ function world({ askers = [] as string[], owner = null as string | null, trusted
     ownerOf: () => owner,
     permissionsOf: (key) => (key === "p_gone" ? null : new Set<Permission>(held.has(key) ? ["bots.trust"] : ["bots.manage"])),
   });
-  return { holds: () => floor.holds("bot", "t"), cap: () => floor.cap("bot", "t", "full"), held };
+  return { holds: () => floor.holds("bot", "t"), cap: () => floor.cap("bot", "t", "full"), next: (person: string | null) => floor.capFor("bot", person, "full"), held };
 }
 
 describe("the floor of a person without bots.trust", () => {
@@ -48,6 +48,13 @@ describe("the floor of a person without bots.trust", () => {
   it("turns the level of a held turn into ask, and keeps any other", () => {
     expect(world({ askers: [MEMBER] }).cap()).toBe("ask");
     expect(world({ askers: [ADMIN] }).cap()).toBe("full");
+  });
+
+  it("gives a conversation with no turn running the level its own person's next turn will run at", () => {
+    expect(world({ live: false }).next(MEMBER)).toBe("ask");
+    expect(world({ live: false }).next(ADMIN)).toBe("full");
+    expect(world({ live: false, owner: OTHER }).next(ADMIN)).toBe("ask");
+    expect(world({ live: false, owner: MEMBER }).next(null), "nobody's own conversation").toBe("full");
   });
 
   it("holds nothing in a conversation with no turn running", () => {
