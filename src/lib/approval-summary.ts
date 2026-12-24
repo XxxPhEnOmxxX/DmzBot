@@ -90,8 +90,9 @@ export function outboundSummary(card: Pick<OptionCardData, "outboundRequest" | "
       opaque: true,
     };
   }
+  const send = app ? t("approval.outbound.sendTo", { app }) : t("approval.outbound.sendOnBehalf");
   return {
-    headline: app ? t("approval.outbound.sendTo", { app }) : t("approval.outbound.sendOnBehalf"),
+    headline: card.outboundRequest.change ? (app ? t("approval.outbound.changeIn", { app }) : t("approval.outbound.change")) : send,
     summary: collapseOutboundCalls(calls, app === null),
   };
 }

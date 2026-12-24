@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   addressText, checkInternalAddress, internalAddressSchema, parseInternalAddress, released, releases, setReleaseSource,
-  type AddressTarget, type InternalAddress,
+  type AddressTarget, type AddressUse, type InternalAddress,
 } from "./internal-addresses.ts";
 
 const own = new BlockList();
@@ -109,5 +109,66 @@ describe("the server's lists", () => {
   it("are a closed shape in config.json", () => {
     expect(internalAddressSchema.safeParse({ use: "apps", scheme: "https", host: "a", port: 1, addresses: ["10.0.0.5"] }).success).toBe(true);
     expect(internalAddressSchema.safeParse({ use: "apps", scheme: "https", host: "a", port: 1, addresses: ["10.0.0.5"], extra: 1 }).success).toBe(false);
+  });
+});
+
+describe("the data list", () => {
+  const data = (text: string, map: Record<string, string[]> = {}, ownPort: (port: number) => boolean = noDmzPort) =>
+    checkInternalAddress("data", text, { resolve: answers(map), ownPort, own });
+
+  it("takes database addresses, with each database's own port when none is written", async () => {
+    expect(await data("postgres://DB.local.", { "db.local": ["10.0.0.5"] })).toEqual({
+      ok: true,
+      entry: { use: "data", scheme: "postgres", host: "db.local", port: 5432, addresses: ["10.0.0.5"] },
+    });
+    expect(await data("PostgreSQL://10.0.0.5:6000/")).toMatchObject({ ok: true, entry: { scheme: "postgres", port: 6000 } });
+    expect(await data("mysql://[fd00::5]")).toMatchObject({ ok: true, entry: { scheme: "mysql", host: "fd00::5", port: 3306 } });
+    expect(await data("mysql://10.0.0.5:80")).toMatchObject({ ok: true, entry: { port: 80 } });
+    expect(await data("http://10.0.0.5")).toMatchObject({ ok: true, entry: { scheme: "http", port: 80 } });
+    expect(addressText({ scheme: "mysql", host: "fd00::5", port: 3306 })).toBe("mysql://[fd00::5]:3306");
+    for (const text of ["redis://10.0.0.5", "s3://bucket", "postgres://10.0.0.0/24", "postgres://10.0.0.5:0", "postgres://10.0.0.5:70000", "postgres://10.0.0.5/sales", "postgres://"]) {
+      expect(await data(text), text).toEqual({ ok: false, reason: "invalid" });
+    }
+  });
+
+  it("never holds a user or a password", async () => {
+    for (const text of ["postgres://ana:s3cret@10.0.0.5:5432", "mysql://ana@10.0.0.5", "http://ana:s3cret@10.0.0.5"]) {
+      expect(await data(text), text).toEqual({ ok: false, reason: "invalid" });
+    }
+  });
+
+  it.each([5432, 3306, 6379, 27017, 9200])("is the one list that opens database port %i", async (port) => {
+    expect(await data(`http://10.0.0.5:${port}`)).toMatchObject({ ok: true });
+    for (const use of ["apps", "browser"] as const) {
+      expect(await checkInternalAddress(use, `http://10.0.0.5:${port}`, { resolve: answers({}), ownPort: noDmzPort, own }), use).toEqual({ ok: false, reason: "port" });
+    }
+  });
+
+  it("keeps everything else shut: Docker, Caddy, DmzBot's own ports and cloud metadata", async () => {
+    for (const port of [2375, 2376, 2019]) expect(await data(`http://10.0.0.5:${port}`), String(port)).toEqual({ ok: false, reason: "port" });
+    expect(await data("postgres://127.0.0.1:8799", {}, (port) => port === 8799)).toEqual({ ok: false, reason: "dmz" });
+    expect(await data("postgres://db.local", { "db.local": ["169.254.169.254"] })).toEqual({ ok: false, reason: "never" });
+  });
+
+  it("is the only one a database scheme belongs to", async () => {
+    for (const use of ["apps", "browser"] as const) {
+      expect(await checkInternalAddress(use, "postgres://10.0.0.5:6000", { resolve: answers({}), ownPort: noDmzPort, own }), use).toEqual({ ok: false, reason: "invalid" });
+    }
+  });
+
+  it("releases for data alone, and no other list releases for it", () => {
+    const entry: InternalAddress = { use: "data", scheme: "postgres", host: "db.local", port: 5432, addresses: ["10.0.0.5"] };
+    const target: AddressTarget = { scheme: "postgres", host: "db.local", port: 5432 };
+    const open = (use: AddressUse, entries: InternalAddress[] = [entry], to = target) => releases(entries, use, to, ["10.0.0.5"], noDmzPort, own);
+    expect(open("data")).toBe(true);
+    expect(open("data", [entry], { ...target, scheme: "mysql" })).toBe(false);
+    expect(open("browser")).toBe(false);
+    expect(open("browser", [entry], { host: "db.local", port: 5432 })).toBe(false);
+    expect(open("apps")).toBe(false);
+    expect(open("data", [{ ...entry, use: "browser" }])).toBe(false);
+    // An entry written by hand into another list opens nothing: not its port, not its scheme.
+    expect(open("browser", [{ ...entry, use: "browser" }], { host: "db.local", port: 5432 })).toBe(false);
+    expect(open("browser", [{ ...entry, use: "browser", port: 6000 }], { host: "db.local", port: 6000 })).toBe(false);
+    expect(internalAddressSchema.safeParse(entry).success).toBe(true);
   });
 });

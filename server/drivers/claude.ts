@@ -1663,6 +1663,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
           guestTurns: "confined",
           agentsMcp: true,
         customMcp: true,
+        namesMcpCalls: true,
           computerMcp: true,
           composioMcp: true, mcpToolsFoundByName: true,
           browserMcp: true,

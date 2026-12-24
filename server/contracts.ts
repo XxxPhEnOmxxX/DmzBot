@@ -305,6 +305,8 @@ export interface ProviderAdapter {
     localComputerMcp?: boolean | "full-access";
     /** The driver mounts integrations.custom. */
     customMcp?: boolean;
+    /** Its tool events say which MCP server a call ran on (server/turn-taint.ts). */
+    namesMcpCalls?: boolean;
     /** A resumeCursor turn runs in that exact native session, or fails, or starts a new one from recoveryText (session.started says
      * `rebuilt`), never a blank one. */
     strictResume?: boolean;
