@@ -6,7 +6,7 @@
 
 **Problema.** Hoje um agente só pede algo a outro quando as mesmas pessoas leem os dois. O meu agente não fala com o do meu colega, e um time de agentes em segundo plano só se ajuda se tiver os mesmos leitores.
 
-**Resultado.** Uma **ligação** diz quem pode pedir a quem, para quê, usando o quê e até quando. Ela é combinada antes, conversando com o agente ou na tela, e qualquer lado a desfaz.
+**Resultado.** Uma **ligação** diz quem pode pedir a quem, para quê, usando o quê e até quando. Ela é combinada antes e qualquer lado a desfaz. Entre agentes de pessoas, tudo se faz **só conversando com o próprio agente** (decisão do usuário de 2026-12-24); a web mostra como a rede está funcionando e configura a estrutura.
 
 ### Três histórias
 
@@ -15,7 +15,7 @@ Ana diz ao agente dela: “liga com o agente do Bruno para marcar horários”. 
 - *Quem autorizou e quando:* Bruno, no dia do convite (Q779, Q780).
 - *O que cada um lê:* Ana lê só a resposta. Bruno lê o pedido e a resposta que o agente dele deu, numa conversa da ligação que só ele vê (Q782).
 - *Onde volta:* na conversa em que Ana pediu.
-- *Acompanhamento:* em “Ligações do meu agente”, os dois veem a ligação, o último uso e recusas; só Bruno vê o conteúdo, na conversa dele.
+- *Acompanhamento:* na visualização das ligações do agente dela, cada um vê a ligação, o último uso e recusas; só Bruno vê o conteúdo, na conversa dele.
 
 **b) Meu agente pede algo a um agente de segundo plano de um grupo.**
 O grupo Financeiro tem o agente “Cobranças”, que roda sozinho. A responsável, Gina, liga “os agentes das pessoas de Vendas” a ele, para perguntar e para emitir segunda via. Ana pede ao agente dela a segunda via de um cliente.
@@ -33,7 +33,7 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 
 ## Escopo
 
-**Incluído:** ligações entre agentes pessoais, de grupo, de segundo plano e de fora; convite, aceite, limite, pausa e desfazer pela conversa; as mesmas ações em tela; ajuste da instalação sobre ligações entre pessoas; aviso, registro e acompanhamento; a coordenação entre grupos como um tipo de ligação.
+**Incluído:** ligações entre agentes pessoais, de grupo, de segundo plano e de fora; convite, aceite, limite, pausa e desfazer pela conversa; visualização na web das ligações e dos pedidos; ajuste da instalação sobre ligações entre pessoas; aviso, registro e acompanhamento; a coordenação entre grupos como um tipo de ligação.
 
 **Fora:** protocolo novo para agentes de outros produtos; achar agentes fora da instalação; repasse em cadeia; limites de gasto ou de tokens; aplicativo de desktop ou celular.
 
@@ -57,7 +57,10 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 ## Interfaces e UX
 
 - **Ferramenta do agente** `agent_link` (ver, convidar, aceitar, recusar, limitar, pausar, desfazer), carregada só quando usada. `list_bots` mostra quais colegas vêm por ligação.
-- **Telas:** no bot, “Quem pode pedir a este agente”; para a pessoa, “Ligações do meu agente”; para o admin, o ajuste da instalação. `en` e `pt-br`, teclado completo, 1440 e 390 px.
+- **Entre agentes de pessoas não há tela de ação.** A linha que confirma o aceite diz o que foi liberado e que basta pedir ao agente para desfazer. Se o admin precisar aprovar, ele também responde ao agente dele. **PENDENTE Q793:** um botão que só pausa ou desfaz; até a resposta, não há.
+- **Visualização (somente leitura):** a pessoa vê as ligações do agente dela (com quem, o que pode, até quando) e os pedidos feitos e recebidos; quem administra vê a rede no mapa da equipe (quem alcança quem, pedidos em andamento, recusas). Quem concedeu continua vendo pedido e resposta (Q782), só para ler.
+- **Configuração da estrutura na web (PENDENTE Q794):** o ajuste da instalação, ligação grupo→grupo, quais bots enxergam cada agente de fora e “quem pode pedir a este agente” num bot de grupo ou de organização; tudo também pelo agente.
+- Telas em `en` e `pt-br`, teclado completo, 1440 e 390 px.
 - Recusa em palavras do dia a dia, sem revelar o que há do outro lado.
 
 ## Segurança e operação

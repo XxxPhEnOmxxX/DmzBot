@@ -29,7 +29,9 @@ Um agente só pede algo a quem tem os mesmos leitores (`server/peer-roster.ts`),
 
 1. Quem concede é o dono do destino: a própria pessoa, para os agentes dela; quem gerencia o bot, para bot de grupo ou de organização (**PENDENTE Q783**).
 2. Um ajuste da instalação decide sobre as ligações entre agentes de pessoas diferentes e entre grupos (grupo→grupo): só os donos (nos grupos, os responsáveis), também o admin, ou ninguém (**PENDENTE Q779**). É ele que desliga as ligações entre grupos quando o ajuste da Q699 está em “nunca”.
-3. Convite e aceite acontecem na conversa com o agente, sem botões (decisão de 2026-12-13). O servidor só aceita o ato quando o turno é da própria pessoa que concede, numa conversa privada dela, sem conteúdo de fora no turno; mostra o que foi liberado, com Desfazer.
+3. Convite e aceite acontecem na conversa com o agente, sem botões (decisão de 2026-12-13). O servidor só aceita o ato quando o turno é da própria pessoa que concede, numa conversa privada dela, sem conteúdo de fora no turno; a resposta diz o que foi liberado e que basta pedir ao agente para desfazer.
+
+   **Decisão do usuário (2026-12-24, relatada pelo Chefe, em resumo):** para quem interage direto com o agente, qualquer conexão com o agente de outra pessoa é feita só pelo próprio agente dela, sem UI. A interface web serve para visualizar como a estrutura agêntica está funcionando (fluxos, processos, ligações, pedidos) e para configurar a estrutura. Reforça a Q100. Convidar, aceitar, aprovar, limitar, pausar e desfazer ligação entre agentes de pessoas existem só na conversa (`agent_link`): a web não tem botão para isso. **PENDENTE Q793:** um botão que só corta, na visualização. **PENDENTE Q794:** o que é estrutura (o ajuste do item 2.2, grupo→grupo, agentes de fora e quem pode pedir a um bot de grupo ou de organização) continua configurável na web e pelo agente.
 4. Criar, aceitar ou ampliar ligação é da classe **Dar acesso** (ADR 0021) e só uma pessoa presente o faz. Automação nunca cria, aceita nem amplia ligação, mesmo com essa classe no mandato dela. Reduzir, pausar e desfazer valem na hora, para os dois lados.
 5. A ligação pausa quando quem a concedeu fica desativado, perde o bot ou perde o que ela libera, e volta quando volta a poder, como as rotinas (ADR 0012, item 6).
 6. O ajuste entre grupos da ADR 0014 (“livre”, “coordenadores e ligações”, “nunca”) vale só para o alcance padrão: a ligação explícita passa, e quem desliga ligações é o ajuste do item 2.2. **PENDENTE Q699**, dentro da decisão da 2026-12-13-11.
@@ -47,7 +49,7 @@ Nos dois modos, num pedido por **ligação cadastrada**: o turno de quem atende 
 
 ### 4. Quem lê (emenda ao item 2 da ADR 0011)
 
-**PENDENTE Q782.** O pedido atendido roda numa conversa do bot de destino cuja audiência é a de quem concedeu (a pessoa; ou, em bot de grupo e de organização, quem já lê a parte comum dele, conforme a conversa de origem permitir). Quem pediu recebe só a resposta e os arquivos anexados a ela, na conversa de origem, com a audiência dela. A ligação grupo→grupo tem a sala dos responsáveis: a conversa dela é lida só pelos responsáveis dos dois grupos, exceção à regra de quem lê ver os dois bots. Essa conversa não grava na memória privada de ninguém nem na comum do bot. No caminho calculado do DmzBot (item 3) continua valendo a conversa privada de quem pediu, como hoje.
+**PENDENTE Q782.** O pedido atendido roda numa conversa do bot de destino cuja audiência é a de quem concedeu (a pessoa; ou, em bot de grupo e de organização, quem já lê a parte comum dele, conforme a conversa de origem permitir). Quem pediu recebe só a resposta e os arquivos anexados a ela, na conversa de origem, com a audiência dela. A ligação grupo→grupo tem a sala dos responsáveis: a conversa dela é lida só pelos responsáveis dos dois grupos, exceção à regra de quem lê ver os dois bots. A web mostra essa conversa e as ligações só para leitura. Essa conversa não grava na memória privada de ninguém nem na comum do bot. No caminho calculado do DmzBot (item 3) continua valendo a conversa privada de quem pediu, como hoje.
 
 ### 5. Sem pessoa olhando
 
@@ -67,7 +69,7 @@ Automação só alcança por ligação cadastrada o que o mandato dela lista em 
 ## Consequências
 
 - **Benefícios:** um lugar para saber quem pede a quem; o agente pessoal alcança qualquer outro com permissão; automação autorizada antes; a 17-40 sem regra própria.
-- **Custos:** uma tabela de ligações, uma audiência nova, uma ferramenta do agente e duas telas.
+- **Custos:** uma tabela de ligações, uma audiência nova, uma ferramenta do agente e telas de visualização.
 - **Riscos:** quem lê o “sim” da pessoa é o modelo (o servidor confere autor e conversa, não o sentido); uma ligação ampla leva informação de um dono a outro agente; o não repasse precisa de teste.
 - **Contextos afetados:** Servidor e conversas (alcance, conversa da ligação), Identidade e acesso (tabela, permissões, auditoria), Provedores e ferramentas (autoridade, ferramenta, portas), Interface e desktop (telas).
 

@@ -4,7 +4,7 @@
 
 **Mudanças relacionadas:** 2026-12-17-40 (absorvida), 2026-12-13-11 (grupos), 2026-12-13-13 (conteúdo de fora), 2026-12-14-28 (recusa e mandato), 2026-12-21-14 (modelo leve em consulta), 2026-12-22-15 (canal de entrada).
 
-**Recomendações:** ainda sem resposta. Q778 a Q786 e Q791 estão pendentes.
+**Recomendações:** ainda sem resposta. Q778 a Q786, Q791, Q793 e Q794 estão pendentes.
 
 ## Fatos levantados
 
@@ -27,6 +27,10 @@ Lidos no código em `b62961a020`; nenhum teste rodado.
 | Q94 | Dois bots de pessoas diferentes conectados podem compartilhar informações conforme o pedido do usuário de cada um. |
 | Q100 | “Não quero botões para solicitação nem confirmação, pode ser via interação com o agente mesmo.” |
 
+## Decisão de 2026-12-24
+
+**Decisão do usuário (2026-12-24, relatada pelo Chefe, em resumo):** para quem interage direto com o agente, qualquer conexão com o agente de outra pessoa é feita só pelo próprio agente dela, sem UI. A interface web serve para visualizar como a estrutura agêntica está funcionando (fluxos, processos, ligações, pedidos) e para configurar a estrutura. Reforça a Q100.
+
 ## Decisões
 
 | Q | Decisão |
@@ -40,6 +44,8 @@ Lidos no código em `b62961a020`; nenhum teste rodado.
 | Q784 | **PENDENTE.** Agente de fora entra nesta mudança? Recomendado: sim, escolhendo quais bots enxergam cada agente de fora, sem protocolo novo. |
 | Q785 | **PENDENTE.** A ligação expira e limita idas e voltas? Recomendado: validade opcional (sem prazo por padrão) e limite de rodadas por pedido; sem limite de gasto. |
 | Q791 | **PENDENTE.** Numa ligação em que a ponta é “os bots de um grupo”, quais entram? Recomendado: só o coordenador, com a opção “todos os bots” na ligação. Alternativa: sempre todos. |
+| Q793 | **PENDENTE.** Sem botão nenhum, desfazer uma ligação depende de o modelo entender o pedido; se ele errar ou for induzido, a pessoa não tem um corte certo. Alternativa: um único botão na visualização, que só pausa ou desfaz (nunca concede), com recomendação minha a favor dele. Até a resposta, vale a decisão de 2026-12-24: sem botão. |
+| Q794 | **PENDENTE.** O que é estrutura e continua configurável na web, além de pelo agente? Recomendado: o ajuste da instalação (Q779), a ligação grupo→grupo com a sala dos responsáveis, quais bots enxergam cada agente de fora e “quem pode pedir a este agente” num bot de grupo ou de organização. Alternativa: também só pelo agente. |
 | Q786 | **PENDENTE.** A 2026-12-13-14 passa a “Ligações entre agentes” e absorve a 2026-12-17-40? Recomendado: sim. |
 
 **PENDENTE Q699** (grupos, 2026-12-13-11): o “nunca” entre grupos vale para ligações? Recomendado: não; vale só para o alcance padrão, a ligação explícita passa e quem desliga ligações é o ajuste da Q779.
