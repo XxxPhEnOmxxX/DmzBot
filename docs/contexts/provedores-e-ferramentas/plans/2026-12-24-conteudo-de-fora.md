@@ -39,7 +39,7 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 
 - Arquivos: `server/risk-gate.ts` (novo), `server/outbound-hold.ts`, `server/direct-apply.ts`, `server/memory-write-policy.ts`, `server/skill-batch.ts`, `src/components/ApprovalCard.tsx`, `src/components/OptionCard.tsx`, `src/locales`.
 - Consome F0 e F1. Produz `gate(turno, classe) → liberar | propor | recusar`.
-- Teste vermelho: conversa marcada no acesso total propõe as quatro classes; não marcada segue igual; regra "enviar sem perguntar" envia (N-B); cartão vencido não executa.
+- Teste vermelho: conversa marcada no acesso total propõe as quatro classes; não marcada segue igual; regra "enviar sem perguntar" envia (Q790); cartão vencido não executa.
 - Sem pessoa: não se aplica (F7). Configura algo: não.
 
 ### F4 — Saídas em nome da pessoa e classificação do MCP próprio [I][L][R se houver rota nova]

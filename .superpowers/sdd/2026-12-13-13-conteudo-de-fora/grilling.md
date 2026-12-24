@@ -35,8 +35,8 @@ Situação de todas: **PENDENTE**. A coluna mostra a opção recomendada.
 | Q768 | PENDENTE. Lugar de acompanhamento das automações. É da 2026-12-14-28; esta mudança só emite os eventos dela. |
 | Q770 | PENDENTE. Servidor MCP próprio: sem ninguém classificar, vale o que o servidor declara como só leitura e o verbo de leitura no nome; o resto conta como "pode mudar algo". A pessoa corrige na tela, no cartão ou pedindo ao agente. |
 | Q774 | PENDENTE (da 14-28). Numa automação, comandos, arquivos e navegador são uma chave escolhida ao ligar: livres ou recusados. |
-| N-A | PENDENTE. A marca "leu conteúdo de fora" vale para a conversa inteira até ela começar um contexto novo. |
-| N-B | PENDENTE. A regra "enviar sem perguntar" que a pessoa escolheu para o bot continua valendo mesmo em conversa marcada; só o padrão do acesso total, que ninguém escolheu, passa a perguntar. |
+| Q789 | PENDENTE. A marca "leu conteúdo de fora" vale para a conversa inteira até ela começar um contexto novo. |
+| Q790 | PENDENTE. A regra "enviar sem perguntar" que a pessoa escolheu para o bot continua valendo mesmo em conversa marcada; só o padrão do acesso total, que ninguém escolheu, passa a perguntar. Risco: um texto de fora pode induzir esse bot a enviar, sem cartão, o que ele consegue ler (dados da empresa ou de clientes) para quem o texto indicar, e envio feito não se desfaz. |
 
 ## Fora do escopo
 

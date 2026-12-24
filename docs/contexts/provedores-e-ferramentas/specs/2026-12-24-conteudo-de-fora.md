@@ -29,7 +29,7 @@ Onde o servidor entrega o resultado, ele o entrega marcado: "isto é dado de tal
 
 Ao primeiro resultado de fora, o servidor anota na conversa a marca "leu conteúdo de fora" com os tipos de fonte. Ela:
 
-- vale até a conversa começar um contexto novo, porque o texto lido continua no contexto (PENDENTE N-A);
+- vale até a conversa começar um contexto novo, porque o texto lido continua no contexto (PENDENTE Q789);
 - segue o repasse para outro bot, inclusive por uma ligação;
 - sobrevive a resumo do contexto, retomada e reinício do servidor;
 - nunca é apagada por pedido do modelo.
@@ -53,7 +53,7 @@ Ler, procurar, organizar e responder na própria conversa não pedem classe. **O
 
 Em conversa marcada, a ação de uma das classes vira proposta em cartão: enviar mostra a mensagem inteira; gravar mostra o que será gravado; apagar e dar acesso mostram o alvo. Sem o sim, não acontece. O cartão de envio sem resposta vence em 9 minutos, como hoje, e o turno segue sem a ação. Em conversa não marcada, nada muda.
 
-Regra do bot "enviar sem perguntar", escolhida por uma pessoa, continua valendo para envio mesmo em conversa marcada: é uma autorização dada antes (PENDENTE N-B). Quem usa o acesso total sem regra própria passa a ver o cartão na conversa marcada.
+Regra do bot "enviar sem perguntar", escolhida por uma pessoa, continua valendo para envio mesmo em conversa marcada: é uma autorização dada antes (PENDENTE Q790). **Risco: um texto de fora pode induzir esse bot a enviar, sem cartão, o que ele consegue ler (dados da empresa ou de clientes) para quem o texto indicar, e envio feito não se desfaz.** Quem usa o acesso total sem regra própria passa a ver o cartão na conversa marcada.
 
 ### 6. Turno sem pessoa (PENDENTE Q713, Q719, Q774)
 

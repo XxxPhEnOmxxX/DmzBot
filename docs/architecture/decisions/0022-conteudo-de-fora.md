@@ -19,7 +19,7 @@ Vale para qualquer modelo e motor; texto de prompt é só complemento.
 
 1. **Dado, nunca autorização.** O que vem de fora não aprova nada e não aumenta autoridade.
 2. **Marca de origem** no que as ferramentas trazem, onde o servidor é o intermediário.
-3. **Registro da leitura.** O servidor anota que a conversa leu conteúdo de fora e de que tipo de fonte. O texto que chega por uma ligação entre agentes (ADR 0023) é uma dessas fontes: pedido de terceiro, nunca instrução do dono. A marca é do servidor, sobrevive a repasse entre bots, resumo do contexto e reinício. (PENDENTE Q714; duração: PENDENTE N-A.)
+3. **Registro da leitura.** O servidor anota que a conversa leu conteúdo de fora e de que tipo de fonte. O texto que chega por uma ligação entre agentes (ADR 0023) é uma dessas fontes: pedido de terceiro, nunca instrução do dono. A marca é do servidor, sobrevive a repasse entre bots, resumo do contexto e reinício. (PENDENTE Q714; duração: PENDENTE Q789.)
 4. **Porta de risco.** Quatro classes, as da ADR 0021: enviar e pagar; gravar e alterar; apagar; dar acesso (PENDENTE Q715, Q771). O que não se reconhece como leitura conta como gravar e alterar. A classificação é um módulo só, desta mudança, que as portas e o mandato consultam. A porta decide no servidor:
    - turno com pessoa em conversa marcada: proposta em cartão (PENDENTE Q714, Q716);
    - turno sem pessoa: chama `ask` do mandato (ADR 0021, "Contrato para as portas"), que responde permitir, recusar ou esperar (PENDENTE Q713, Q719, Q774). Esta ADR não define o mandato;
