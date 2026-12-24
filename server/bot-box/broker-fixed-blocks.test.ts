@@ -152,7 +152,7 @@ describe("a declared internal address", () => {
     expect(seen).toHaveLength(0);
   });
 
-  it.each(["169.254.169.254", "fd00:ec2::254", "100.100.100.200", "169.254.1.1", "fe80::1", "0.0.0.0", "::ffff:169.254.169.254"])("never opens %s", async (address) => {
+  it.each(["169.254.169.254", "fd00:ec2::254", "100.100.100.200", "169.254.1.1", "fe80::1", "0.0.0.0", "::ffff:169.254.169.254", "fdaa::3"])("never opens %s", async (address) => {
     await start({ resolve: async () => [{ address, family: address.includes(":") ? 6 : 4 }] });
     const answer = await ask("model.test", 80, { host: "model.test", port: 80 });
     expect([answer.status, answer.body]).toEqual([403, '{"error":"blocked_upstream"}']);
@@ -164,6 +164,12 @@ describe("a declared internal address", () => {
     ports.push(await start({ resolve: loopback, serverPorts: ports }), 18080);
     for (const closed of ports) expect((await ask("model.test", closed, { host: "model.test", port: closed })).status).toBe(403);
     expect(seen).toHaveLength(0);
+  });
+
+  it.each([2375, 2376, 2019])("never opens port %s, Docker's and Caddy's admin APIs", async (port) => {
+    await start({ resolve: async () => [{ address: "10.0.0.9", family: 4 }] });
+    const answer = await ask("model.test", port, { host: "model.test", port });
+    expect([answer.status, answer.body]).toEqual([403, '{"error":"blocked_upstream"}']);
   });
 
   it("is still refused to the box's own shell by the egress gate", () => {

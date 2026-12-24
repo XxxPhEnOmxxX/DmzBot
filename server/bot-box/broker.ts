@@ -10,6 +10,7 @@ import { isIP, type LookupFunction, type Socket } from "node:net";
 
 import { resolveTarget, type ResolvedAddress } from "../browser/egress/gate.ts";
 import { addressClass } from "../../shared/egress-addresses.mjs";
+import { NEVER_PORTS, openable } from "../internal-addresses.ts";
 import { connectorReleases, isFixedBlock, type Connector } from "../safe-fetch.ts";
 import { guardedHandler, trimmedHeaderValues, unsendableHeader, unusableCredentialBody } from "./broker-headers.ts";
 import { closedCallAnswer, MAX_REFUSABLE_CALL_BYTES, refusedCallAnswer } from "./broker-mcp-refusal.ts";
@@ -78,9 +79,6 @@ const CREDENTIAL_HEADERS = new Set(["authorization", "x-api-key", "x-goog-api-ke
 const HOP_BY_HOP = new Set(["connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-connection", "host"]);
 const TOKEN = /^dmz_t0_[a-f0-9]{48}$/;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
-/** What an internal address may resolve to. Never the metadata service, link-local or a reserved address. */
-const INTERNAL_CLASSES = new Set(["loopback", "this-machine", "private", "public"]);
-
 /** The broker token a client sent in a header: its own, or the credential header an engine that reads its address from a
  * file sends its key in (at `/g/`, where the address holds no token). */
 function presentedToken(headers: IncomingMessage["headers"]): { token: string; own: boolean } {
@@ -229,13 +227,14 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
   const internalUpstream = async (upstream: URL, internal: { host: string; port: number }): Promise<ResolvedAddress[] | "blocked" | "unresolved"> => {
     const host = upstream.hostname.replace(/^\[|\]$/g, "");
     const port = Number(upstream.port) || (upstream.protocol === "https:" ? 443 : 80);
-    if (host !== internal.host.toLowerCase() || port !== internal.port) return "blocked";
+    if (host !== internal.host.toLowerCase() || port !== internal.port || NEVER_PORTS.has(port)) return "blocked";
     const literal = isIP(host);
     const addresses = literal ? [{ address: host, family: literal }] : await resolve(host);
     if (!addresses.length) return "unresolved";
     const closed = addresses.some(({ address }) => {
       const kind = addressClass(address);
-      return !INTERNAL_CLASSES.has(kind) || ((kind === "loopback" || kind === "this-machine") && options.serverPorts?.includes(port));
+      // Never metadata, link-local, reserved or Fly's private network, as for the released addresses.
+      return (kind !== "public" && !openable(address)) || ((kind === "loopback" || kind === "this-machine") && options.serverPorts?.includes(port));
     });
     return closed ? "blocked" : addresses;
   };
