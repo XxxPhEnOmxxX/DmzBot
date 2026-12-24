@@ -289,6 +289,13 @@ describe("routine editor", () => {
     expect(html).not.toMatch(/routine<\/button>/i);
   });
 
+  // Saving over a summary would replace another person's content with the empty fields it opened with (ADR 0027).
+  it("cannot save a routine sent as its summary", () => {
+    const html = editor({ ...routine, contentHidden: true });
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save<\/button>/);
+    expect(editor(routine)).not.toMatch(/<button[^>]*disabled=""[^>]*>Save<\/button>/);
+  });
+
   it("marks the routine's repeat choice", () => {
     expect(editor(routine)).toMatch(/aria-pressed="true"[^>]*>Every day</);
   });

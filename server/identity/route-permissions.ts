@@ -311,7 +311,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("publish.create", "/api/published-apps/delete", ["POST"], "taking a page off the web"),
   need("publish.create", "/api/published-pages/*", ALL, "putting a page on the web, and taking it off"),
   need("publish.create", "/api/published-pages/:id/", ["GET"], "the stable link of an owner-only page"),
-  need("publish.create", "/api/public-links/:id", ["GET", "POST", "DELETE"], "a page's public link, its own person's"),
+  // Seeing and taking down your own link only narrows what is exposed, so it outlives the permission that put it up; the
+  // route answers the page's own person alone.
+  base(["GET", "DELETE"], "/api/public-links/:id"),
+  need("publish.create", "/api/public-links/:id", ["POST"], "putting a page where people without an account read it"),
   need("publish.create", "/api/public-links/:id/*", ["POST", "PUT"], "putting a page where people without an account read it"),
   need("publish.create", "/api/threads/:id/messages/:id/app/publish", ["POST"], "putting an app on the web"),
   need("bots.trust", "/api/bots/:id/computer/*", ALL, "a bot's own computer is trust in a bot, not everyday use"),

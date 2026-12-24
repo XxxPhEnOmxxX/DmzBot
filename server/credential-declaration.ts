@@ -59,7 +59,7 @@ interface DriverDeclaration {
   /** The provider keys this engine's CLI is proven to send through the broker (a base URL it honours). */
   brokered?: readonly string[];
   /** Admits a provider declaration; `addressInFile` when the engine reads the address from a file, not a variable. */
-  declarable?: { addressInFile?: true };
+  declarable?: { addressInFile?: true; needsModels?: true };
   /** Whether a subscription of this instance may be one the server holds (Claude's token, the ChatGPT plan). */
   holdable?(config: Config): boolean;
   /** The worst class the driver admits: what an instance gets when its environment is unknown. */
@@ -139,11 +139,11 @@ export const CREDENTIAL_DECLARATIONS: Readonly<Record<string, DriverDeclaration>
     // GOOGLE_API_KEY is the Vertex method (Q183), weighed with the environment's keys.
     base: (_config, env) => (has(env, "GEMINI_API_KEY") || has(env, "GOOGLE_API_KEY") ? "none" : "subscription-login"),
   },
-  kimiAgent: { ...always("subscription-login"), declarable: {} },
+  kimiAgent: { ...always("subscription-login"), declarable: { needsModels: true } },
   droidAgent: keyOrLogin("FACTORY_API_KEY"),
   opencodeGo: manyKeys,
-  qwenAgent: { ...always("unbrokered-key"), declarable: { addressInFile: true } },
-  hermesAgent: { ...always("unbrokered-key"), declarable: { addressInFile: true } },
+  qwenAgent: { ...always("unbrokered-key"), declarable: { addressInFile: true, needsModels: true } },
+  hermesAgent: { ...always("unbrokered-key"), declarable: { addressInFile: true, needsModels: true } },
   clineAgent: keyOrLogin("CLINE_API_KEY"),
   copilotAgent: keyOrLogin("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"),
   commandCodeAgent: keyOrLogin("COMMAND_CODE_API_KEY"),
@@ -180,6 +180,8 @@ const asConfig = (config: unknown): Config => (config && typeof config === "obje
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HEADER_NAME = /^[a-z0-9][a-z0-9-]*$/;
+/** A model's id as it goes into an engine's settings file. */
+const MODEL_ID = /^[\w.:/@-]{1,200}$/;
 
 const isAddress = (value: unknown) => {
   if (typeof value !== "string") return false;
@@ -194,13 +196,14 @@ export function usableDeclaration(driver: string, value: unknown): ProviderDecla
   const declarable = Object.hasOwn(CREDENTIAL_DECLARATIONS, driver) ? CREDENTIAL_DECLARATIONS[driver]!.declarable : undefined;
   if (!declarable) return null;
   const addressInFile = declarable.addressInFile === true;
-  const { keyEnv, header, baseUrlEnv, baseUrl, internal } = asConfig(value);
+  const { keyEnv, header, baseUrlEnv, baseUrl, internal, models } = asConfig(value);
   // Security: the key's variable must be one the spawn refusal knows as a credential, and no switch to another sign-in.
   if (typeof keyEnv !== "string" || !ENV_NAME.test(keyEnv) || !isCredentialEnvName(keyEnv)
     || SUBSCRIPTION_ENV.has(keyEnv.toUpperCase()) || UNCOVERED_SWITCH_ENV.has(keyEnv.toUpperCase())) return null;
   if (typeof header !== "string" || !HEADER_NAME.test(header) || !isAddress(baseUrl)) return null;
   if (baseUrlEnv === undefined ? !addressInFile : typeof baseUrlEnv !== "string" || !ENV_NAME.test(baseUrlEnv) || isCredentialEnvName(baseUrlEnv)) return null;
   if (internal !== undefined && typeof internal !== "boolean") return null;
+  if (models === undefined ? declarable.needsModels : !Array.isArray(models) || !models.length || !models.every((id) => typeof id === "string" && MODEL_ID.test(id))) return null;
   return value as ProviderDeclaration;
 }
 

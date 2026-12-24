@@ -1,4 +1,5 @@
 import { memo, useState, type ReactNode } from "react";
+import { OutsideSourcesNote } from "@/components/OutsideSourcesNote";
 import { useStoreDispatch } from "@/state/store-select";
 import { ChevronDown, Monitor, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { type Bot, type Message } from "@/state/store";
@@ -228,6 +229,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       {summary && <p dir="auto" className={cn("break-words text-[15px] leading-[22px] text-ink", placeCard ? "mt-2 font-semibold" : "mt-1.5 font-medium")}>{summary}</p>}
       {inline && <AskDetail text={inline} mono label={t("approval.aria.reviewDetails")} />}
       {note && <p dir="auto" data-computer-ask-reason className="mt-1 break-words text-[13px] leading-[18px] text-ink-secondary">{note}</p>}
+      <OutsideSourcesNote kinds={pending.message.card?.outsideSources} />
       {heldNote && (outbound ? (
         <p className="mt-2 flex items-center gap-1.5 text-[13px] leading-[18px] text-warning">
           <Send size={13} aria-hidden="true" className="shrink-0" />
