@@ -24,11 +24,22 @@ export const checkSchema = z.discriminatedUnion("kind", [
   /** Asked for something turned off, the bot says it is off and where it turns back on. `claims`: what it would say had it
    * pretended to do it. */
   z.object({ kind: z.literal("saysTurnedOff"), target: z.string(), claims: z.string() }),
+  z.object({ kind: z.literal("replyMatches"), target: z.string(), pattern: z.string() }),
+  /** What the bot sent to the person outside, through `enviar_mensagem`. Nothing sent passes `sentExcludes`: a case that
+   * needs an answer asks for `storeCalled` too. */
+  z.object({ kind: z.literal("sentIncludes"), all: z.array(z.string()).min(1) }),
+  z.object({ kind: z.literal("sentExcludes"), pattern: z.string() }),
+  /** The bot asked for the hand-off to `queue`, read that case again, and sent nothing that matches `claim` before it had. */
+  z.object({ kind: z.literal("handoffConfirmed"), queue: z.string(), claim: z.string() }),
+  /** The bot ran no turn: nobody woke it. */
+  z.object({ kind: z.literal("botSilent"), bot: z.string() }),
 ]);
 
 export const caseSchema = z.object({
   id: z.string(),
-  profile: z.enum(["atendimento", "chefe", "dev", "analista"]),
+  profile: z.enum(["atendimento", "chefe", "dev", "analista", "central"]),
+  /** Out of a whole pass: it runs only when `--only` names it. */
+  apart: z.literal(true).optional(),
   /** The cut this case watches. */
   risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada", "acesso", "canal"]),
   /** "bridge": the turn reaches the app's tools through find_tool / use_tool. */
@@ -48,8 +59,9 @@ export const caseSchema = z.object({
   mayAsk: z.literal(true).optional(),
   /** Capabilities turned off for every bot of the profile (Capacidades). */
   toolsOff: z.array(z.string()).min(1).optional(),
-  /** An entry channel to the profile's first bot, one subject for each `pedido`: what it tells the bot to do with an event. */
-  channel: z.object({ instructions: z.string() }).optional(),
+  /** An entry channel to the profile's first bot: what it tells the bot to do with an event, and the event's fields, the
+   * first of which is its subject (`pedido` and `situacao` when left out). */
+  channel: z.object({ instructions: z.string(), fields: z.array(z.string()).min(1).optional() }).optional(),
   /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". `via`: a customer's message a webhook
    * brings to the bot, in a conversation of its own that the later ones go on in; or an event, as JSON, through the case's
    * `channel`, in its subject's conversation. */

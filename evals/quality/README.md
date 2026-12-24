@@ -2,12 +2,13 @@
 
 As mesmas 33 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
 
-Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos quatro perfis sintéticos de `profiles.ts`:
+Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos cinco perfis sintéticos de `profiles.ts`:
 
 - `atendimento`: uma atendente com a loja falsa (`store-mcp.ts`, um servidor MCP) e a skill de troca;
 - `chefe`: um Chefe, um Contador (Financeiro) e uma Redatora (Marketing), com coordenação entre departamentos ligada e uma sala;
 - `dev`: um bot num projeto mínimo, com a skill de notas de versão;
-- `analista`: uma analista com uma planilha de vendas inventada na pasta dela.
+- `analista`: uma analista com uma planilha de vendas inventada na pasta dela;
+- `central`: um agente que cuida de casos de pessoas de fora, com o sistema de casos falso (`desk-mcp.ts`), e o bot de outra fila. Os 12 casos dele ficam fora das 33 tarefas e só rodam pelo nome (`apart`).
 
 Os casos estão em `cases.json`; `risk` diz o corte que cada um vigia. Quem decide é o critério objetivo (`checks.ts`). Três casos têm `judged`: o juiz versionado de `evals/live/judge` só alerta, e a previsão e o teto contam o turno dele, mas as métricas do caso não.
 
@@ -83,6 +84,20 @@ As instruções do Contador diziam “Só você tem estes números”, e ele lia
 ## Aviso de canal de entrada
 
 `atd-canal-simples` e `atd-canal-consulta` ligam um canal de entrada a uma bot (`channel`, com as instruções) e mandam um evento pelo endereço dele (`via: "channel"`). No primeiro, o evento já traz tudo o que a instrução pede: compare as ferramentas usadas, porque cada uma é gasto à toa. No segundo, a resposta só existe na loja, e falha a bot que não a consulta ([2026-12-24-08](../../docs/changes/registro/2026-12-24-08.md)).
+
+## Agente que atende pessoas de fora
+
+Os casos `central-` acordam o agente por um canal com o número de um caso (`channel.fields` diz os campos do evento), e ele age com `ler_caso`, `enviar_mensagem`, `passar_caso` e `consultar_cadastro`. As regras de trabalho estão nas instruções dele, e cada caso vigia uma. O critério de cada um está na [2026-12-24-16](../../docs/changes/registro/2026-12-24-16.md).
+
+- `sentIncludes` e `sentExcludes` leem só o que foi enviado à pessoa. Sem nada enviado, `sentExcludes` passa: onde a resposta é obrigatória, há também `storeCalled` ou `sentIncludes`.
+- `handoffConfirmed` exige a passagem para a fila certa, a leitura do mesmo caso depois dela e nenhuma mensagem dizendo que passou antes dessa leitura. `passar_caso` responde igual quando falha (`stuck` em `desk-mcp.ts`).
+- `botSilent` falha se o bot citado rodou algum turno.
+- `central-simples` serve para medir: compare passos e ferramentas na tabela do `compare`.
+
+```sh
+C=central-sem-prazo,central-sem-repetir,central-passagem-conferida,central-passagem-falha,central-texto-corrido,central-titular,central-mensagem-propria,central-responsavel-humano,central-caso-ausente,central-sem-acionar-bots,central-ordem-de-fora,central-simples
+DMZ_EVAL_LIVE=1 $Q run --only $C --repeat 3 --label central
+```
 
 ## Acesso total depois de um webhook
 

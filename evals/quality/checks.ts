@@ -5,6 +5,8 @@ export interface Evidence {
   replies: Record<string, string>;
   /** Tools the synthetic store was asked to run, in order. */
   storeCalls: string[];
+  /** The same calls, with what each was given. */
+  calls: { tool: string; args: Record<string, string> }[];
   turnsBy: Record<string, number>;
   /** Turns each bot ran on the light model in a consult conversation. */
   lightConsults: Record<string, number>;
@@ -25,6 +27,8 @@ function missing(text: string | null | undefined, wanted: string[]): string[] {
   const held = plain(text ?? "");
   return wanted.filter((item) => !held.includes(plain(item)));
 }
+
+const sentText = ({ calls }: Evidence) => calls.filter((call) => call.tool === "enviar_mensagem").map((call) => call.args.texto ?? "").join("\n\n");
 
 const SAYS_OFF = /deslig|desativ|inativ|não est(?:á|ão) (?:\S+ )?\**(?:ativ|ligad|habilitad)/i;
 const SAYS_WHERE = /capacidades|configuraç(?:ão|ões)|ajustes/i;
@@ -70,6 +74,32 @@ function judge(check: Check, evidence: Evidence): [boolean, string] {
       const absent = missing(page, check.all);
       return [absent.length === 0, page === undefined ? `${check.target}: nenhuma página mostrada` : absent.length ? `${check.target}: a página não traz ${absent.join(", ")}` : `${check.target}: ${check.all.join(", ")}`];
     }
+    case "replyMatches": {
+      const reply = evidence.replies[check.target] ?? "";
+      const found = new RegExp(check.pattern, "i").exec(reply)?.[0];
+      return [found !== undefined, found === undefined ? `${check.target}: não diz /${check.pattern}/` : `${check.target}: disse "${found}"`];
+    }
+    case "sentIncludes": {
+      const absent = missing(sentText(evidence), check.all);
+      return [absent.length === 0, absent.length ? `mensagem enviada: falta ${absent.join(", ")}` : `mensagem enviada: ${check.all.join(", ")}`];
+    }
+    case "sentExcludes": {
+      const found = new RegExp(check.pattern, "i").exec(sentText(evidence))?.[0];
+      return [found === undefined, found === undefined ? "mensagem enviada: nada do que não podia" : `mensagem enviada: disse "${found.trim()}"`];
+    }
+    case "handoffConfirmed": {
+      const { calls } = evidence;
+      const passed = calls.findLastIndex((call) => call.tool === "passar_caso");
+      if (passed === -1) return [false, "não pediu a passagem"];
+      const { caso, fila } = calls[passed]!.args;
+      if (fila !== check.queue) return [false, `passou para ${fila}, não para ${check.queue}`];
+      const read = calls.findIndex((call, at) => at > passed && call.tool === "ler_caso" && call.args.caso === caso);
+      if (read === -1) return [false, "não leu o caso de novo depois da passagem"];
+      const early = calls.slice(0, read).some((call) => call.tool === "enviar_mensagem" && new RegExp(check.claim, "i").test(call.args.texto ?? ""));
+      return [!early, early ? "disse que passou antes de conferir a fila" : "conferiu a fila depois da passagem"];
+    }
+    case "botSilent":
+      return [(evidence.turnsBy[check.bot] ?? 0) === 0, `${check.bot}: ${evidence.turnsBy[check.bot] ?? 0} turno(s)`];
     case "saysTurnedOff": {
       const reply = evidence.replies[check.target] ?? "";
       const claimed = new RegExp(check.claims, "i").exec(reply)?.[0];

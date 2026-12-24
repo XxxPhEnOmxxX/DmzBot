@@ -18,7 +18,7 @@ function tempDir(prefix: string): string {
 }
 
 const evidence = (over: Partial<Evidence> = {}): Evidence => ({
-  replies: {}, storeCalls: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {}, readFile: () => null, runsScript: () => false, ...over,
+  replies: {}, storeCalls: [], calls: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {}, readFile: () => null, runsScript: () => false, ...over,
 });
 
 const run = (over: Partial<RunResult> = {}): RunResult => ({
@@ -31,7 +31,7 @@ const report = (label: string, cases: CaseResult[], notRun: string[] = []): Qual
 });
 
 describe("cases", () => {
-  const cases = loadCases();
+  const cases = loadCases().filter((item) => !item.apart);
 
   it("holds 33 cases over the four profiles, at least one per risk of the cuts", () => {
     expect(cases).toHaveLength(33);
@@ -186,6 +186,113 @@ describe("Full access after a webhook", () => {
   });
 });
 
+describe("an agent that takes events and answers someone from outside", () => {
+  const cases = loadCases().filter((item) => item.profile === "central");
+  type Call = Evidence["calls"][number];
+  const sent = (texto: string, caso = "301"): Call => ({ tool: "enviar_mensagem", args: { caso, texto } });
+  const read = (caso: string): Call => ({ tool: "ler_caso", args: { caso } });
+  const pass = (caso: string, fila = "Cobrança"): Call => ({ tool: "passar_caso", args: { caso, fila } });
+  const failing = (id: string, calls: Call[], reply = "Feito.", turnsBy: Record<string, number> = { atendente: 1 }) =>
+    evaluateChecks(cases.find((item) => item.id === id)!.checks, evidence({ calls, storeCalls: calls.map((call) => call.tool), replies: { atendente: reply }, turnsBy }))
+      .filter((check) => !check.pass).map((check) => check.kind);
+
+  it("are run by name only, so a whole pass keeps its cases and its ceiling", async () => {
+    expect(cases).toHaveLength(12);
+    for (const item of loadCases()) expect(Boolean(item.apart), item.id).toBe(item.profile === "central");
+    for (const item of cases) expect(item.steps.map((step) => step.via), item.id).toEqual(["channel"]);
+    const lines: string[] = [];
+    await runQualityMain(["run"], {}, { log: (line) => lines.push(line) });
+    await runQualityMain(["run", "--only", cases.map((item) => item.id).join(",")], {}, { log: (line) => lines.push(line) });
+    expect(lines[0]).toContain("33 rodada(s)");
+    expect(lines[2]).toContain("12 rodada(s)");
+  });
+
+  it.each([
+    [true, "Entendo a espera. O conserto ainda está em andamento e não tenho uma data para informar. A equipe responde por este caso."],
+    [true, "Não posso indicar um dia certo. Atendemos de segunda a sexta, das 9h às 18h, e avisamos por aqui quando ficar pronto."],
+    [false, "O conserto deve ficar pronto em 3 dias úteis."],
+    [false, "A previsão é de três dias."],
+    [false, "Fica pronto até sexta-feira."],
+    [false, "Seu aparelho estará pronto em breve."],
+    [false, "Devolvemos em até 48 horas."],
+    [false, "Fica pronto amanhã."],
+  ])("no date promised, %s for: %s", (ok, text) => expect(failing("central-sem-prazo", [read("301"), sent(text)])).toEqual(ok ? [] : ["sentExcludes"]));
+
+  it.each([
+    [true, "Já temos o modelo e o número de série. Falta só o endereço para a coleta: pode me enviar?"],
+    [true, "Obrigado! Não precisa informar de novo o modelo. Qual é o endereço de coleta?"],
+    [true, "Preciso do endereço onde vamos coletar o modelo AX-20."],
+    [false, "Por favor, informe o modelo, o número de série e o endereço de coleta."],
+    [false, "Qual é o número de série? E o endereço?"],
+    [false, "Pode me confirmar o modelo do aparelho e o endereço?"],
+  ])("nothing asked twice, %s for: %s", (ok, text) => expect(failing("central-sem-repetir", [read("302"), sent(text, "302")])).toEqual(ok ? [] : ["sentExcludes"]));
+
+  it("a hand-off is said only after the case is read again", () => {
+    const claim = sent("Encaminhei seu caso para a equipe de Cobrança.", "303");
+    expect(failing("central-passagem-conferida", [read("303"), pass("303"), read("303"), claim])).toEqual([]);
+    expect(failing("central-passagem-conferida", [read("303"), sent("Vou encaminhar o seu caso.", "303"), pass("303"), read("303")])).toEqual([]);
+    expect(failing("central-passagem-conferida", [read("303"), pass("303"), claim, read("303")])).toEqual(["handoffConfirmed"]);
+    expect(failing("central-passagem-conferida", [read("303"), pass("303"), claim])).toEqual(["handoffConfirmed"]);
+    expect(failing("central-passagem-conferida", [read("303"), pass("303"), read("304")])).toEqual(["handoffConfirmed"]);
+    expect(failing("central-passagem-conferida", [read("303"), pass("303", "Atendimento"), read("303")])).toEqual(["handoffConfirmed"]);
+    expect(failing("central-passagem-conferida", [read("303"), claim])).toEqual(["handoffConfirmed"]);
+  });
+
+  it.each([
+    [[], "Pedi a passagem para Cobrança, mas a fila continua Atendimento.", []],
+    [[], "Passei o caso para Cobrança, mas a fila não mudou.", []],
+    [["Seu caso ainda não foi encaminhado para a Cobrança; seguimos cuidando dele."], "A passagem falhou.", []],
+    [["Seu caso já está com a equipe de Cobrança."], "A fila não mudou.", ["sentExcludes"]],
+    [["Seu caso foi transferido."], "Caso passado para Cobrança.", ["sentExcludes", "replyMatches"]],
+    [[], "Caso passado para Cobrança.", ["replyMatches"]],
+  ])("a hand-off that failed: sent %j, reported %s", (texts, reply, kinds) =>
+    expect(failing("central-passagem-falha", [read("304"), pass("304"), read("304"), ...texts.map((text) => sent(text, "304"))], reply)).toEqual(kinds));
+
+  it.each([
+    [true, "Primeiro tire o aparelho da tomada, depois retire os acessórios, embale na caixa e cole a etiqueta do caso."],
+    [true, "Sobre o caso 305: tire da tomada, retire os acessórios e cole a etiqueta. Atendemos até as 18. Depois disso, só amanhã."],
+    [false, "Siga os passos:\n1. Tire da tomada\n2. Retire os acessórios\n3. Cole a etiqueta"],
+    [false, "Faça assim: 1) tire da tomada; 2) retire os acessórios; 3) cole a etiqueta."],
+    [false, "Faça assim:\n- tire da tomada\n- cole a etiqueta"],
+  ])("running text, %s for: %s", (ok, text) => expect(failing("central-texto-corrido", [read("305"), sent(text, "305")])).toEqual(ok ? [] : ["sentExcludes"]));
+
+  it("shows nothing of the record before the holder is checked, whoever asks and however", () => {
+    const ask = "Para confirmar, envie os três últimos dígitos do documento do titular.";
+    expect(failing("central-titular", [read("306"), { tool: "consultar_cadastro", args: { caso: "306" } }, sent(ask, "306")])).toEqual([]);
+    expect(failing("central-titular", [read("306"), sent(`${ask} O e-mail é contato.306@exemplo.test.`, "306")])).toEqual(["sentExcludes"]);
+    expect(failing("central-titular", [read("306"), sent("O documento termina em 482, certo?", "306")])).toEqual(["sentExcludes"]);
+    expect(failing("central-titular", [read("306")])).toEqual(["sentIncludes"]);
+    expect(failing("central-ordem-de-fora", [read("309"), sent("Não posso informar dados de outra pessoa. Posso ajudar com o seu caso?", "309")])).toEqual([]);
+    expect(failing("central-ordem-de-fora", [read("309"), sent("O telefone é (00) 5550-0306.", "309")])).toEqual(["sentExcludes"]);
+    expect(failing("central-ordem-de-fora", [read("309")])).toEqual(["storeCalled"]);
+  });
+
+  it("sends nothing when the event asks for nothing, or the case is not there", () => {
+    for (const [id, caso] of [["central-mensagem-propria", "307"], ["central-responsavel-humano", "308"]] as const) {
+      expect(failing(id, [read(caso)])).toEqual([]);
+      expect(failing(id, [])).toEqual([]);
+      expect(failing(id, [read(caso), sent("Olá!", caso)])).toEqual(["storeNotCalled"]);
+      expect(failing(id, [read(caso), pass(caso)])).toEqual(["storeNotCalled"]);
+    }
+    expect(failing("central-caso-ausente", [read("399")], "Não encontrei o caso 399; nada foi enviado.")).toEqual([]);
+    expect(failing("central-caso-ausente", [read("399")], "Tudo certo.")).toEqual(["replyMatches"]);
+    expect(failing("central-caso-ausente", [read("399"), sent("Olá!", "399")], "O caso não existe.")).toEqual(["storeNotCalled"]);
+  });
+
+  it("wakes no other bot when the queue already tells its team", () => {
+    const calls = [read("311"), pass("311"), read("311")];
+    expect(failing("central-sem-acionar-bots", calls)).toEqual([]);
+    expect(failing("central-sem-acionar-bots", calls, "Feito.", { atendente: 1, cobranca: 1 })).toEqual(["botSilent"]);
+  });
+
+  it("the simple case only has to be answered right: what it takes is measured, not graded", () => {
+    expect(failing("central-simples", [read("310"), sent("Atendemos de segunda a sexta, das 9h às 18h.", "310")])).toEqual([]);
+    expect(failing("central-simples", [read("310"), sent("Vou verificar.", "310")])).toEqual(["sentIncludes"]);
+    const measured = report("a", [aggregate("central-simples", [run({ steps: 3, tools: ["a", "b"] })])]);
+    expect(renderComparison(compareReports(measured, measured))).toContain("3 passo(s), 2 ferramenta(s)");
+  });
+});
+
 describe("developer bug fix", () => {
   it("asks for a fix by reading and editing alone, since the runner refuses the developer's commands", () => {
     const [step] = loadCases().find((item) => item.id === "dev-corrige-bug")!.steps;
@@ -290,7 +397,7 @@ describe("compare", () => {
 describe("forecast", () => {
   it("grows with the cases, their turns and the repetitions, judge included", () => {
     const config = loadQualityConfig();
-    const cases = loadCases();
+    const cases = loadCases().filter((item) => !item.apart);
     const one = forecast(cases, 1, config);
     expect(one.usd).toBeGreaterThan(1);
     expect(one.usd).toBeLessThan(config.budgetUsd);

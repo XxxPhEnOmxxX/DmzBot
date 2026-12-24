@@ -1,4 +1,4 @@
-import { askedLine } from "./report.ts";
+import { askedLine, median } from "./report.ts";
 import type { CaseResult, QualityReport } from "./types.ts";
 
 export interface ComparedCase {
@@ -47,7 +47,7 @@ const ORDER = ["regrediu", "melhorou", "mudou", "novo", "igual"] as const;
 function cell(result: CaseResult | undefined): string {
   if (!result) return "não rodou";
   const { turns, steps, tokens, latencyMs, costUsd } = result.median;
-  return `${result.passed ? "passou" : "falhou"} ${Math.round(result.passRate * 100)}%, ${turns} turno(s), ${steps} passo(s), `
+  return `${result.passed ? "passou" : "falhou"} ${Math.round(result.passRate * 100)}%, ${turns} turno(s), ${steps} passo(s), ${median(result.runs.map((run) => run.tools.length))} ferramenta(s), `
     + `tokens ${tokens.fresh}/${tokens.written}/${tokens.read}/${tokens.output}, ${(latencyMs / 1000).toFixed(1)}s, US$ ${costUsd.toFixed(3)}`;
 }
 
