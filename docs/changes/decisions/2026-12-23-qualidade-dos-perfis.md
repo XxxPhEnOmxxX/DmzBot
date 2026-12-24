@@ -94,6 +94,7 @@ Custo: US$ 0,32. Os outros sete casos do Atendimento já tinham passado 21 de 21
 
 ## Limites
 
+- Na lista final do Atendimento, sem `files` e `subagents`, só os dois casos de capacidade desligada rodaram com a frase nova do aviso. Os outros sete passaram 21 de 21 com a frase antiga e não foram repetidos.
 - A comparação do Atendimento com tudo ligado tem uma rodada por caso; as três repetições são só do lado do perfil.
 - O custo depende da ordem dos casos, porque o primeiro paga o cache frio.
 - O juiz deu alerta em `atd-reclamacao` em todas as rodadas, por não ver a consulta ao pedido. É falso alarme: ele só recebe o texto da conversa, e a chamada consta no relatório.

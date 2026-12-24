@@ -121,6 +121,9 @@ Primeiro o servidor e o cartão; depois das respostas do usuário ([Q568 a Q574 
 - **O que se perde:** a linha fica no ajuste comum ao cartão e às Configurações: sempre em “Terminal e arquivos”, nas demais só quando desligadas.
 - **Busca:** a linha entra no índice só com um perfil medido. O índice também gera a lista de lugares que os bots citam, e sem isso um bot mandaria a pessoa a uma seção que não existe.
 
-## A abrir nas próximas fatias
+## Decisões de execução da F9
 
-- **F6:** a API recusa `files`, `web` e `subagents` em `toolsOff` (400, com o motivo) porque o driver ainda não os corta. O perfil Atendimento sem as nativas só se mede então. A F6 abre: tirar os três do `Exclude` de `ToolGroup`, do filtro de `TOOL_GROUPS` e de `toolsOffRefusal`, e conferir os nomes em `natives`.
+- **Julgamento pela letra da spec:** cada critério vale para a lista que vai ao usuário. Quando a Q625 mudou a lista, a comparação já feita como variante valeu, e os casos de capacidade desligada, que só tinham rodado na lista antiga, foram repetidos.
+- **Aviso ao bot:** “If asked, one line must say both: it is off and turns back on under…”. O teste fixa o texto e o teto de 127 bytes sem os nomes; o efeito no modelo é da rodada.
+- **Conversa vinda de fora:** usa outra frase, que não mudou.
+- **Atendimento sem `files`:** a skill própria do bot entra no índice pelo nome e vem por `skill_read` (Q616).
