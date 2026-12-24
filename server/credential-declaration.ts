@@ -2,6 +2,8 @@
 // server mode a bot process may hold no credential but a broker token: the server refuses an instance whose key the
 // broker does not cover, or that signs in by subscription, and every driver must say which it is, so a new one is
 // refused until it does. The class is the whole instance's, and the worst of what it holds decides (Q184).
+import { join } from "node:path";
+
 import { BROKERED_PROVIDERS, UNBROKERED_KEY_ENV } from "./bot-box/broker-env.ts";
 
 /**
@@ -25,6 +27,22 @@ export interface CredentialInstance {
    * config.json). Pass `{}` for one that has none: without it the instance gets the worst class its driver admits. */
   environment?: Record<string, string>;
 }
+
+/** How a provider with a key and an address is declared on an instance (InstanceConfig.config.declaration, ADR 0024 §1). */
+export interface ProviderDeclaration {
+  /** The environment name the engine reads its key from. */
+  keyEnv: string;
+  /** The header the key goes in, lower case: `authorization` is sent as `Bearer <key>`, any other carries the key as is. */
+  header: string;
+  /** The environment name of the base URL; absent when the engine reads the address from a file DmzBot writes. */
+  baseUrlEnv?: string;
+  baseUrl: string;
+  /** An address inside the company that only the broker reaches. */
+  internal?: boolean;
+}
+
+/** Where the server keeps provider credentials, below its data folder. No box may show it (brokered-spawn.ts). */
+export const CREDENTIAL_VAULT_FOLDER = join("providers", ".credentials");
 
 export interface ServerModeRefusalContext {
   /** Whether a sign-in file of this driver's engine is in the server's HOME, where a box would show it. Not asked
