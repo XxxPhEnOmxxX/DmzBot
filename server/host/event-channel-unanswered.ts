@@ -67,15 +67,9 @@ export function createUnanswered({ channels, runs, store, waits, stopTurn, expir
     return signal ? (signal.options.afterMinutes as number) * MINUTE_MS : null;
   }
 
-  /** Lost with a restart: the destination this bot is in. */
-  const slotOf = (channel: Channel, bot: string): string | undefined => {
-    const slots = Object.entries(channel.slots);
-    return (slots.find(([, filling]) => "bots" in filling && filling.bots.includes(bot)) ?? slots.find(([, filling]) => !("bots" in filling)))?.[0];
-  };
-
   function register(thread: string, wait: PersonWait, bot: string, channel: Channel, subject: string): boolean {
-    const after = waitMs(channel, wait.at), turn = turns.get(thread), slot = turn?.slot ?? slotOf(channel, bot);
-    if (after === null || slot === undefined) return false;
+    const after = waitMs(channel, wait.at), turn = turns.get(thread), slot = turn?.slot ?? conversations.slotOf(thread);
+    if (after === null || slot === null) return false;
     questions.open({ thread, id: wait.messageId, channel: channel.id, subject, slot, bot, run: live(turn?.run) ? turn!.run : null, dueAt: wait.at + after });
     return true;
   }

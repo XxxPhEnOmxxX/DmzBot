@@ -277,6 +277,16 @@ describe("a stop of the server", () => {
     expect([one.expired, one.statuses()]).toEqual([[id], ["cancelled"]]);
   });
 
+  it("right after a card was left gives it its time at the next start, from when it was asked", async () => {
+    const one = await world();
+    one.end("a-1");
+    one.box.stop();
+    const id = one.card("a-1"), dueAt = Date.now() + 30 * MINUTE;
+    vi.setSystemTime(Date.now() + 10 * MINUTE);
+    one.restart();
+    expect(one.box.channels.questions.of("a-1")).toMatchObject([{ id, slot: "north-team", bot: "a", dueAt }]);
+  });
+
   it("after the card shows it, or after the turn stopped, still makes its event, once", async () => {
     for (const where of ["card", "turn"] as const) {
       const one = await world(), id = one.ask("a-1"), log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -323,7 +333,7 @@ describe("a question whose subject went on without it", () => {
     for (const effect of [WOKE, { is: "state", set: "closed" }] as SignalEffect[]) {
       const one = await world(), { subject } = one.box.channels.conversations.about("a-1")!;
       one.at.effect = effect;
-      expect(one.box.wake.emit({ by: "bot", channel: one.at.channel, subject: subject!, id: "call:1", type: "hand_over", fields: {} } satisfies BotSignal).effect).toEqual(effect);
+      expect(one.box.wake.emit({ by: "bot", channel: one.at.channel, subject: subject!, thread: "a-1", run: one.box.routines.listRuns()[0]!.id, id: "call:1", type: "hand_over", fields: {} } satisfies BotSignal).effect).toEqual(effect);
       const id = one.card("a-1");
       one.end("a-1");
       await one.pass(HOUR);
@@ -410,6 +420,6 @@ describe("a turn that does not end well", () => {
 it("tells the author of a limit that holds what a bot returned, and hands the answer back", async () => {
   const one = await world(), effect: SignalEffect = { is: "held", slot: "south-team", until: 9, why: "inside" };
   one.at.effect = effect;
-  expect(one.box.wake.emit({ by: "bot", channel: one.at.channel, subject: "s", id: "call:1", type: "hand_over", fields: {} })).toEqual({ effect, cancelled: [] });
+  expect(one.box.wake.emit({ by: "bot", channel: one.at.channel, subject: "s", thread: "a-1", run: "r", id: "call:1", type: "hand_over", fields: {} })).toEqual({ effect, cancelled: [] });
   expect(one.news).toEqual([{ channel: one.at.channel, type: "held", why: "inside", count: 1 }]);
 });
