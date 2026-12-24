@@ -2,8 +2,10 @@
 // for, and its answers about people and bots, read from identity.db and the bots at each call.
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
+import { appResource } from "../../shared/resource-grants.ts";
 import { accessOf, type AccessBot, type Viewer } from "../bot-visibility.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
+import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { personKey } from "../person-key.ts";
 import { isTestBuild } from "../bot-box/test-box-hook.ts";
 import { testPersonalConnections } from "../personal-connections-test-hook.ts";
@@ -20,6 +22,7 @@ export interface ServerConnectionsDeps {
   bots(): readonly Bot[];
   /** What this viewer may do with a bot, as their own session would (host/visibility-host.ts). */
   level(viewer: Viewer, botId: string): BotAccessLevel;
+  grants: Pick<ResourceGrants, "granted">;
 }
 
 /** Local mode (null): no team, as before. */
@@ -47,6 +50,7 @@ export function serverConnections(deps: ServerConnectionsDeps | null): { team: {
       checking: () => test !== "fake-box" && personalConnectionsChecking(),
       manages: (person) => manages(person, "connectors.manage"),
       active: (person) => deps.people.isActive(person),
+      granted: (botId, app) => deps.grants.granted(botId, appResource(app)),
       mayConnect: (person) => deps.people.permissionsOf(person)?.has("connections.own") === true,
       canChat,
       botOwner: (botId) => { const one = bot(botId); return one ? botOwner(one) : null; },

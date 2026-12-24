@@ -39,7 +39,7 @@ async function setup(publicOrigin: string | null, options: FakeOAuthOptions = {}
   const cfg = { mcpServers: { notes: { type: "http", url: mcp.url, headers: {}, enabled: true } } } as unknown as AppConfig;
   const host = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
-    server: { available: () => true, manages: () => false, active: () => true, mayConnect: () => true, canChat: () => true, botOwner: () => ADA, bots: () => [] },
+    server: { available: () => true, manages: () => false, active: () => true, mayConnect: () => true, canChat: () => true, granted: () => true, botOwner: () => ADA, bots: () => [] },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => (threadId === "ada-chat" ? `member:${ADA}` : "team"), requester: () => ADA, mint: () => "tok",
     mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }),

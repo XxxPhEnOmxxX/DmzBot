@@ -66,7 +66,7 @@ async function setup(options: FakeOAuthOptions = {}) {
   const mcpOAuth: McpOAuthManager = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json"), isOwnerLive, onSettled: (name, phase, owner) => chat.mcpSignInCards.settled(name, phase, owner) });
   const host = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
-    server: { available: () => true, manages: () => true, active: () => true, mayConnect: () => true, canChat: () => true, botOwner: () => BIA, bots: () => [] },
+    server: { available: () => true, manages: () => true, active: () => true, mayConnect: () => true, canChat: () => true, granted: () => true, botOwner: () => BIA, bots: () => [] },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: () => "team", requester: () => ADA, mint: () => "tok", mcpOAuth, botMcp: () => ({}), isOwnerLive,
     composio: { configured: () => false } as never,

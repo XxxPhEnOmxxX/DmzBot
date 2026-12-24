@@ -33,7 +33,7 @@ async function setup(run: EmailHostDeps["run"] = {}) {
   const state = { available: true, mayConnect: true };
   const connections = createTeamConnectionsHost({
     team: { id: "in_0123", name: "this server" },
-    server: { available: () => state.available, manages: () => false, active: () => true, mayConnect: () => state.mayConnect, canChat: () => true, botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [] },
+    server: { available: () => state.available, manages: () => false, active: () => true, mayConnect: () => state.mayConnect, canChat: () => true, granted: () => true, botOwner: (botId) => OWNERS[botId] ?? null, bots: () => [] },
     dataDir, cfg: () => ({}) as AppConfig, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: (threadId) => requester[threadId] ?? null,
     mint: () => "tok", mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }), botMcp: () => ({}), isOwnerLive: () => true,
