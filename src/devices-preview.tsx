@@ -46,7 +46,7 @@ const ANSWERS: Record<string, unknown> = {
   "/api/auth/session": { kind: "session", id: "s1", label: "Ada’s MacBook Pro", expiresAt: 0 },
 };
 const config = {
-  profile: { name: "Ada", email: "ada@example.com" }, membership: { authority: "local", pairingCodes: false }, managedPolicy: null,
+  profile: { name: "Ada", email: "ada@example.com" }, membership: { authority: "local", pairingCodes: false },
   vps: { configured: full, sshAlias: params.get("vps") === "default" ? "studio-gpu" : "", memoryGb: 8, cpus: 4,
     servers: full ? [{ name: "GPU box", sshAlias: "gpu" }, ...(ten ? [{ name: "Render farm", sshAlias: "farm" }] : [])] : [] },
   ...(place === "cloud" ? { cloudHome: true } : {}),

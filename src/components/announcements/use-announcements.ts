@@ -1,6 +1,6 @@
 import { announcementHistory, announcementsUnread, firstListedVersion, markAnnouncementsRead, useAnnouncementRecord, type HistoryFacts, type HistoryItem, type PersonRecord,
   type RecordWriter } from "@/lib/announcement-history";
-import { announcementConditions, announcementFeedUpdatedAt, announcementPlan, announcementPlatform, announcementSurface, cardsForPerson, providersRestricted,
+import { announcementConditions, announcementFeedUpdatedAt, announcementPlan, announcementPlatform, announcementSurface, cardsForPerson,
   useAnnouncementCards, useReleaseNotes } from "@/lib/announcements";
 import { appVersion, desktopAppVersion } from "@/lib/app-links";
 import { brandStatus } from "@/lib/brand";
@@ -46,7 +46,7 @@ export function useAnnouncements(now: () => number = Date.now): Announcements {
     facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface,
       plan: announcementPlan(surface), people: existing ? "existing" : "new", locale: activeLocale(),
       conditions: { no_api_key, one_bot_only, no_routine } },
-    branded, admin: canSave, sponsors: !providersRestricted(config?.managedPolicy),
+    branded, admin: canSave, sponsors: true,
   });
   const releases = useReleaseNotes(!branded);
   const items = announcementHistory({ facts, cards, feedUpdatedAt: announcementFeedUpdatedAt(), now: now(), releases });

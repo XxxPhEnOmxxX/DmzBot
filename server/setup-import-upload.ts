@@ -28,7 +28,7 @@ export class UploadRefused extends Error {
 export interface UploadedTool {
   name: string;
   source: SetupSource;
-  status: "new" | "present" | "conflict" | "policy" | "secret";
+  status: "new" | "present" | "conflict" | "secret";
   /** As it would be saved: off, with every env and header value empty. */
   server: StoredMcpServer;
   /** The names of the values left out, for the person to fill in again. */

@@ -12,7 +12,7 @@ import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/l
 import { placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, type PlaceSeat } from "@/lib/place-view";
 import { isOwnThreadFolder } from "../../../shared/thread-folder";
 import { CloudBackendPicker } from "../CloudBackendPicker";
-import { placeManagedBy, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
+import { worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
 import { shownPlace } from "@/lib/place";
 import { Switch } from "../SettingsPrimitives";
 import { ProposalStatus } from "./ProposalStatus";
@@ -544,12 +544,11 @@ function DraftWorksOn({ bot, patch, seat }: { bot: Bot; patch: ReturnType<typeof
     const view = placeViewFor(placeFacts({
       bot: named, place: mode ?? "auto", seat, config: state.config, instances: state.instances,
     }));
-    const managedBy = placeManagedBy(mode, bot.cloudBackend, state.config?.managedPolicy);
     return {
-      mode, labelKey, descriptionKey, Icon, view, managedBy,
+      mode, labelKey, descriptionKey, Icon, view,
       selected: worksOnSelected(mode, shownPlace(bot.computer, bot, state.config)),
-      disabled: Boolean(managedBy) || placeBlocked(view),
-      issue: !managedBy && placeHasIssue(view),
+      disabled: placeBlocked(view),
+      issue: placeHasIssue(view),
       note: placeHasIssue(view) ? view.line : undefined,
     };
   });

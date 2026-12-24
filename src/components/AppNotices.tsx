@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { appVersion } from "@/lib/app-links";
-import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay,
+import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, rememberCardSeen, rememberSponsorDay,
   reportAnnouncement, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
@@ -68,7 +68,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface, plan: announcementPlan(surface),
       people: existing ? "existing" : "new", locale: activeLocale(), conditions: { no_api_key, one_bot_only, no_routine } },
     seen: seenRecord, branded, admin: viewer?.canSave !== false,
-    sponsors: promotions && !providersRestricted(config?.managedPolicy),
+    sponsors: promotions,
   });
   const announcement = picked && picked !== "wait" ? picked : null;
   const announcementNow = !picked || welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" ? false

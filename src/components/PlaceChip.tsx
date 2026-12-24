@@ -18,15 +18,12 @@ const PICKABLE = ["cloud", "browser"] as const satisfies readonly Place[];
 type PickablePlace = (typeof PICKABLE)[number];
 export type PlaceAvailability = Record<PickablePlace, boolean>;
 
-export function usePlaceViews(bot: Bot): Record<PickablePlace, { view: PlaceView; reachable: boolean; policy: boolean }> {
+export function usePlaceViews(bot: Bot): Record<PickablePlace, { view: PlaceView; reachable: boolean }> {
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances }), sameFields);
   const seat = usePlaceSeat(state.config);
-  const backend = bot.cloudBackend === "vps" ? "vps" : "box";
-  const allowed = state.config?.managedPolicy?.computers ?? { thisComputer: true, localVm: true, box: true, vps: true };
   const entry = (place: PickablePlace) => {
     const view = placeViewFor(placeFacts({ bot, place, seat, config: state.config, instances: state.instances }));
-    const policy = place === "cloud" ? allowed[backend] : true;
-    return { view, policy, reachable: policy && !placeBlocked(view) };
+    return { view, reachable: !placeBlocked(view) };
   };
   return { cloud: entry("cloud"), browser: entry("browser") };
 }
@@ -73,11 +70,11 @@ export function usePlaceMenuItem({ bot, task, disabled = false, onPin }: {
         onSelect: () => choose(null),
       },
       ...PICKABLE.map((place): SidebarMenuItem => {
-        const { view, reachable, policy } = places[place];
+        const { view, reachable } = places[place];
         return {
           key: `place:${place}`,
           label: t(placeLabelKey(place)),
-          note: !policy ? t("place.unavailable") : placeHasIssue(view) ? view.short : t(DESCRIPTION[place]),
+          note: placeHasIssue(view) ? view.short : t(DESCRIPTION[place]),
           icon: <PlaceIcon place={place} size={16} aria-hidden="true" />,
           active: shownPin === place,
           trailing: shownPin === place ? check : undefined,
@@ -186,8 +183,8 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
             </button>
             {PICKABLE.map((place) => {
               const selected = shownPin === place;
-              const { view, reachable, policy } = places[place];
-              const detail = !policy ? t("place.unavailable") : placeHasIssue(view) ? view.short : t(DESCRIPTION[place]);
+              const { view, reachable } = places[place];
+              const detail = placeHasIssue(view) ? view.short : t(DESCRIPTION[place]);
               return (
                 <button
                   key={place}
@@ -195,7 +192,7 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
                   role="menuitemradio"
                   aria-checked={selected}
                   disabled={!reachable}
-                  title={!policy ? t("place.unavailable") : placeHasIssue(view) ? view.line : undefined}
+                  title={placeHasIssue(view) ? view.line : undefined}
                   onClick={() => choose(place)}
                   className={cn("flex items-start gap-2 rounded-md px-2 py-1.5 text-left", selected ? "bg-menu-active" : reachable ? "hover:bg-menu-hover" : "cursor-not-allowed opacity-45")}
                 >

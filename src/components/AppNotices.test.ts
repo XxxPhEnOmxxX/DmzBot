@@ -342,10 +342,5 @@ describe("cards from the announcements file", () => {
       expect(await relaunch()).toContain("Title of sponsor-two");
     });
 
-    it("never where an organization restricts providers", async () => {
-      feed = [sponsor("sponsor-one"), card("product-news")];
-      f.state.config.managedPolicy = { organizationName: "Acme", companyModelsOnly: false, allowedEngines: ["claudeAgent"] };
-      expect(await launch()).toContain("Title of product-news");
-    });
   });
 });

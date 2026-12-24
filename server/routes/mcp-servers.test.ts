@@ -209,16 +209,16 @@ describe("a bot's MCP servers, as a phone reads them", () => {
     ] });
   });
 
-  it("gives names and switches only: no command, arguments, environment, address, headers, sign-in or policy", async () => {
+  it("gives names and switches only: no command, arguments, environment, address, headers or sign-in", async () => {
     const response = await servers({ id: "ada" }, {
-      tickets: { auth: "signed-in", managedBy: "Acme", scope: "team", redirectUri: "https://cloud.example.com/cb" },
-      warehouse: { offFor: ["ada"], managedBy: "Acme" },
+      tickets: { auth: "signed-in", scope: "team", redirectUri: "https://cloud.example.com/cb" },
+      warehouse: { offFor: ["ada"] },
     });
     const text = await response.text();
     for (const server of (JSON.parse(text) as { servers: Record<string, unknown>[] }).servers) {
       expect(Object.keys(server).filter((key) => !["name", "enabled", "on", "offFor"].includes(key)), server.name as string).toEqual([]);
     }
-    for (const leaked of ["npx", "wh-arg-secret", "WAREHOUSE_KEY", "wh-env-secret", "tickets.example.com", "url-secret", "header-secret", "Authorization", "tickets-client", "oauth-secret", "Acme", "signed-in", "cloud.example.com"]) {
+    for (const leaked of ["npx", "wh-arg-secret", "WAREHOUSE_KEY", "wh-env-secret", "tickets.example.com", "url-secret", "header-secret", "Authorization", "tickets-client", "oauth-secret", "signed-in", "cloud.example.com"]) {
       expect(text).not.toContain(leaked);
     }
   });
