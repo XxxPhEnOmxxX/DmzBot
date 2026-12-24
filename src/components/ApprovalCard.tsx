@@ -4,6 +4,7 @@ import { api, ApiError, StoreContext, type Bot, type Message, type OptionCardDat
 import { shareLearnedSkillsMode } from "@/lib/feature-flags";
 import { cn } from "@/lib/cn";
 import { activeLocale, t, tFromServer } from "@/lib/i18n";
+import { OutsideSourcesNote } from "@/components/OutsideSourcesNote";
 import type { LocaleKey } from "@/locales";
 import { SkillRequestPreview } from "@/components/SkillRequestPreview";
 import { SkillBatchPreview } from "@/components/SkillBatchPreview";
@@ -602,6 +603,7 @@ export function ApprovalCard({
       {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
       {card.skillBatch && <SkillBatchPreview batch={card.skillBatch} />}
 
+      <OutsideSourcesNote kinds={card.outsideSources} />
       {heldNote && (
         <div className="mt-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[13px] text-warning">
           {heldNote}

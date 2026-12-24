@@ -9,6 +9,7 @@ import { SettingsLook } from "@/components/SettingsPrimitives";
 import { setLocale } from "@/lib/i18n";
 import { buttonText, scriptFetch, settle, typeInto } from "@/testing/identity-dom";
 import type { AuditEvent } from "../../shared/identity/types";
+import { ADDRESS_USES } from "../../shared/internal-addresses";
 import { IdentityAudit } from "./IdentityAudit";
 
 let host: HTMLDivElement;
@@ -56,6 +57,15 @@ describe("the identity events", () => {
     flushSync(() => buttonText(host, "Details")!.click());
     const shown = [...host.querySelectorAll("dl dt, dl dd")].map((node) => node.textContent);
     expect(shown).toEqual(["Name", "South", "Previous name", "Sul", "Label", "Store", "Level", "Can view", "Parent group id", "u2", "Group id", "u1", "Role", "Responsible"]);
+  });
+
+  it("names which list of internal addresses changed", async () => {
+    const events = ADDRESS_USES.map((use, index) => line(index + 1, { event: "agents.address-added", targetName: null, details: { list: use } }));
+    scriptFetch([PEOPLE, { match: /\/api\/identity\/audit\?/, body: { events, nextBefore: null } }]);
+    await mount();
+    for (const toggle of [...host.querySelectorAll("button")].filter((button) => button.textContent === "Details")) flushSync(() => toggle.click());
+    const shown = [...host.querySelectorAll("dl dd")].map((node) => node.textContent);
+    expect(shown).toEqual(["Apps", "Sites for the bots' browser", "Data", "MCP servers", "Channel polling"]);
   });
 
   it("asks for the next page with the cursor only while there is one", async () => {

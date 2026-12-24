@@ -27,16 +27,20 @@ export function isFixedBlock(address: string, own: BlockList = ownAddresses()): 
   return addressClass(address, own) !== "public";
 }
 
-/** The address a connector that may be released is configured at now, read at each connection (server/postiz/release.ts). */
-export type Connector = () => string | null;
+/** The address a server that may be released is configured at now, read at each connection, and the one list of released
+ * addresses that may open it (server/postiz/release.ts). */
+export type Connector = (() => string | null) & { readonly use: "apps" | "mcp" };
 
-/** Security: whether the `apps` list opens the fixed blocks for this request of `connector`: only at the scheme, host and
- * port it is configured at, so a redirect anywhere else stays closed. */
+/** A connector on `use`, at the address `address` answers. */
+export const connectorOn = (use: Connector["use"], address: () => string | null): Connector => Object.assign(address, { use });
+
+/** Security: whether the connector's list opens the fixed blocks for this request: only at the scheme, host and port it
+ * is configured at, so a redirect anywhere else stays closed. */
 export function connectorReleases(connector: Connector | undefined, url: URL, addresses: readonly ResolvedAddress[]): boolean {
   const configured = connector?.();
   if (!configured || !URL.canParse(configured) || new URL(configured).origin !== url.origin) return false;
   const scheme = url.protocol === "https:" ? "https" : "http";
-  return released("apps", { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map(({ address }) => address));
+  return released(connector!.use, { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map(({ address }) => address));
 }
 
 /** Security: whether an administrator released this exact address, asked at every hop with what the name resolved to. */
@@ -144,7 +148,7 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
 /** The server's fetch for content from outside in server mode. */
 export const safeFetch: SafeFetch = createSafeFetch();
 
-/** serverFetch for a connector's requests: in server mode, marked so the `apps` list can release its address. */
+/** serverFetch for a connector's requests: in server mode, marked so its list can release its address. */
 export function connectorFetch(connector: Connector | undefined): typeof fetch {
   const fetchImpl = serverFetch();
   return connector ? (input, init) => fetchImpl(input, { ...init, connector } as RequestInit) : fetchImpl;

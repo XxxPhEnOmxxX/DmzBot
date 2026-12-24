@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { ArrowUpRight, Check, Copy, Globe, Loader2, Lock, X } from "lucide-react";
-import type { PublishedPageCard as Card } from "../../shared/published-page";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { usePageOpener } from "@/lib/page-open";
@@ -8,19 +7,7 @@ import { t } from "@/lib/i18n";
 import { api, type Message } from "@/state/store";
 import { ASK_CHIP, ASK_CHIP_IDLE } from "./AskCard";
 
-const PLAN_LABEL: Record<string, string> = { starter: "Starter", personal: "Personal", pro: "Pro", max: "Max" };
-const planLabel = (tier: string | undefined) => tier === undefined ? "Pro" : Object.hasOwn(PLAN_LABEL, tier) ? PLAN_LABEL[tier] : "Cloud";
-
-const usageLine = (card: Card) => card.usage ? t("chat.page.usage", { pages: card.usage.pages, limit: card.usage.limit }) : null;
-
-function limitLine(card: Card): string {
-  const limit = card.usage?.limit;
-  if (limit === undefined) return card.message ?? "";
-  return card.plan === "free" ? t("chat.page.freeLimit", { limit }) : t("chat.page.planLimit", { limit, plan: planLabel(card.plan) });
-}
-
-/** A page a bot published: its link, Copy link, Open and Unpublish; or, at the plan's limit, why not and where to get more.
- * The link and Open both open the page (usePageOpener): never a message, a turn or a chat. */
+/** A page a bot published: its link, Copy link, Open and Unpublish. The link and Open both open the page (usePageOpener): never a message, a turn or a chat. */
 export function PublishedPageCard({ message }: { message: Message }) {
   const card = message.publishedPage;
   const { state: copied, copy } = useCopyFeedback(card?.url ?? "");
@@ -36,17 +23,15 @@ export function PublishedPageCard({ message }: { message: Message }) {
     catch { setFailed(true); }
     finally { setBusy(false); }
   };
-  const usage = usageLine(card), owner = card.visibility === "owner";
+  const owner = card.visibility === "owner";
   return (
-    <div data-published-page={card.pageId ?? "limit"} className="w-full max-w-md overflow-hidden rounded-xl border border-hairline/40 bg-panel px-3 py-2.5 text-sm">
+    <div data-published-page={card.pageId} className="w-full max-w-md overflow-hidden rounded-xl border border-hairline/40 bg-panel px-3 py-2.5 text-sm">
       <div className="flex min-w-0 items-center gap-2">
         {owner ? <Lock size={16} className="shrink-0 text-ink-tertiary" aria-hidden="true" /> : <Globe size={16} className="shrink-0 text-ink-tertiary" aria-hidden="true" />}
         <span dir="auto" className="min-w-0 truncate font-medium text-ink" title={card.title}>{card.title}</span>
         {owner && <span data-page-owner-only className="shrink-0 rounded-full bg-ink/[0.06] px-2 py-px text-xs text-ink-secondary">{t("chat.page.ownerOnly")}</span>}
-        {usage && <span className="ms-auto shrink-0 text-xs text-ink-tertiary">{usage}</span>}
       </div>
       {card.state === "live" && card.url && <>
-        {card.uncertain && <p role="status" className="mt-1 text-[13px] text-ink-secondary">{t("chat.page.uncertain")}</p>}
         <a href={card.url} dir="ltr" onClick={(event) => { event.preventDefault(); openPage(card.url!); }}
           className="mt-1 block truncate text-[13px] text-accent-text hover:underline">{card.url}</a>
         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -64,9 +49,6 @@ export function PublishedPageCard({ message }: { message: Message }) {
         {failed && <p role="alert" className="mt-1.5 text-[12px] text-danger">{t("chat.page.unpublishFailed")}</p>}
       </>}
       {card.state === "unpublished" && <p className="mt-1 text-[13px] text-ink-secondary">{t("chat.page.unpublished")}</p>}
-      {card.state === "limit" && <>
-        <p dir="auto" className="mt-1 text-[13px] leading-snug text-ink-secondary">{limitLine(card)}</p>
-      </>}
     </div>
   );
 }

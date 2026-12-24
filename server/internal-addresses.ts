@@ -1,5 +1,6 @@
 // The exact internal addresses an administrator released in server mode (ADR 0012, 5.5 to 5.7): `apps` for the Postiz
-// the Apps card manages, `browser` for the bots' browsers, `data` for the data a bot loads. Every list starts empty.
+// the Apps card manages, `browser` for the bots' browsers, `data` for the data a bot loads, `mcp` for the company's MCP
+// servers, `poll` for a channel's polling. Every list starts empty.
 // Nothing else opens a fixed block.
 // Kept light (no server imports): safe-fetch.ts, which the remote MCP proxy bundles, reads it.
 import { BlockList, isIP } from "node:net";
@@ -141,6 +142,13 @@ let source: ReleaseSource | null = null;
 /** The server's lists (server/host/internal-addresses.ts); null releases nothing. */
 export function setReleaseSource(next: ReleaseSource | null): void {
   source = next;
+}
+
+/** The saved entry of the server's `use` list at exactly this scheme, host and port, or null. Which addresses it
+ * opens is still `releases`'s to say, at each connection. */
+export function savedEntry(use: AddressUse, target: AddressTarget): InternalAddress | null {
+  const host = normalHost(target.host);
+  return source?.entries().find((entry) => entry.use === use && entry.host === host && entry.port === target.port && entry.scheme === target.scheme) ?? null;
 }
 
 /** Whether the server's `use` list releases this connection now. */

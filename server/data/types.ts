@@ -109,6 +109,10 @@ export interface DataEngine {
   installed(): boolean;
   onInstalledChange(listener: () => void): void;
   forBot(botId: string): Promise<BotDatabase>;
+  /** Runs `work` with that database closed, refusing to open it meanwhile; false, with nothing run, when it would not
+   * close. After `work` succeeds, a handle obtained before refuses for good. */
+  withClosed(botId: string, work: () => Promise<void>): Promise<boolean>;
+  /** Deletes its database files; throws, deleting nothing, when it would not close. */
   deleteBot(botId: string): Promise<void>;
   /** Closes every bot's database, its WAL written into the file, so its files are at rest until its next statement (a
    * full backup copies them then). Returns the databases still open: a statement that did not stop, or a failed close. */
