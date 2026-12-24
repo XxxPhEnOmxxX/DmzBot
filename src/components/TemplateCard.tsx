@@ -11,7 +11,7 @@ import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { askBot, countsLine, creditShown, deleteTemplate, downloadTemplate, githubConnection, publishTemplate, publishToRepo, saveTemplateFolder, scrubbedLine, templateDetails } from "@/lib/template-share";
+import { askBot, countsLine, creditShown, deleteTemplate, downloadTemplate, githubConnection, leftOutLine, publishTemplate, publishToRepo, saveTemplateFolder, scrubbedLine, templateDetails } from "@/lib/template-share";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
 import { useCan } from "@/lib/use-permission";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
@@ -61,6 +61,7 @@ export function TemplateFaces({ avatars, size = 32, on = "panel" }: { avatars: r
 export function TemplateCardBody({ card }: { card: TemplateCard }) {
   const counts = countsLine(card);
   const scrubbed = scrubbedLine(card);
+  const leftOut = leftOutLine(card);
   const publishedBy = card.status === "published" ? creditShown(card.publishedBy) : null;
   return (
     <div data-template-status={card.status} className="flex min-w-0 items-start gap-3">
@@ -76,6 +77,7 @@ export function TemplateCardBody({ card }: { card: TemplateCard }) {
         {card.tagline && <p dir="auto" className="mt-0.5 truncate text-[13px] text-ink-secondary" title={card.tagline}>{card.tagline}</p>}
         {counts && <p className="mt-0.5 text-[12px] text-ink-tertiary">{counts}</p>}
         {publishedBy && <p dir="auto" data-template-published-by className="mt-0.5 truncate text-[12px] text-ink-tertiary">{t("template.publishedBy", { name: publishedBy })}</p>}
+        {leftOut && <p data-template-left-out className="mt-0.5 text-[12px] text-ink-tertiary">{leftOut}</p>}
         <p className="mt-0.5 text-[12px] text-ink-tertiary">{t("template.neverShared")}</p>
         {scrubbed && <p data-template-scrubbed className="mt-0.5 text-[12px] text-ink-tertiary">{scrubbed}</p>}
         {card.redacted > 0 && <p className="mt-0.5 text-[12px] text-ink-tertiary">{card.redacted === 1 ? t("template.redactedOne") : t("template.redactedMany", { count: card.redacted })}</p>}
