@@ -49,6 +49,8 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
       },
       /** The channel that opened it, also once it ended: what a conversation lists never changes. Null: none did. */
       channelOf: (thread: string): string | null => (rows.channelOf.get(thread) as { channel: string } | undefined)?.channel ?? null,
+      /** The destination of its last turn; null once it ended, and in one of one notice alone. */
+      slotOf: (thread: string): string | null => (rows.slot.get(thread) as { slot: string | null } | undefined)?.slot ?? null,
       /** Every open conversation of a subject, of all channels. */
       live: (): LiveConversation[] => (rows.live.all() as unknown as LiveConversation[]).map((row) => ({ ...row })),
       /** Whether this conversation is of one notice alone. */
@@ -62,8 +64,6 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
     },
     /** A turn of the subject starts, for this destination. Its batch goes with the turn, and this stays with the conversation. */
     turn(channel: string, subject: string, slot: string): void { rows.turn.run(slot, channel, subject); },
-    /** The destination of its last turn; null once it ended, and in one of one notice alone. */
-    slotOf: (thread: string): string | null => (rows.slot.get(thread) as { slot: string | null } | undefined)?.slot ?? null,
     endSubject(channel: string, subject: string): void { rows.endSubject.run(now(), channel, subject); },
     endChannel(channel: string): void { rows.endChannel.run(now(), channel); },
     endAll(): void { rows.endAll.run(now()); },

@@ -27,9 +27,9 @@ it("keeps the destination of its last turn while it is open, unless it is of one
   const rows = conversationRows(file.db, () => 1);
   rows.door.opened({ thread: "t", bot: "a", channel: "c", subject: "s" });
   rows.door.opened({ thread: "alone", bot: "a", channel: "c", subject: null });
-  expect(rows.slotOf("t")).toBeNull();
+  expect(rows.door.slotOf("t")).toBeNull();
   rows.turn("c", "s", "north"); rows.turn("c", "s", "south");
-  expect([rows.slotOf("t"), rows.slotOf("alone")]).toEqual(["south", null]);
+  expect([rows.door.slotOf("t"), rows.door.slotOf("alone")]).toEqual(["south", null]);
   rows.door.end("t");
-  expect(rows.slotOf("t")).toBeNull();
+  expect(rows.door.slotOf("t")).toBeNull();
 });
