@@ -104,6 +104,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/routine-author-list.e2e.test.ts",
   "server/identity/browser-view-control.e2e.test.ts",
   "server/identity/internal-addresses.e2e.test.ts",
+  "server/identity/webhook-permission.e2e.test.ts",
   "server/identity/routine-script-own-origin.e2e.test.ts",
   "server/memory-room-member.e2e.test.ts",
   "server/post-to-room-reader.e2e.test.ts",

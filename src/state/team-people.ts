@@ -102,6 +102,11 @@ export function schedulableBots<T extends { id: string; hidden?: boolean; yourAc
     && (!bot.defaultBot?.person || (me !== undefined && sameId(bot.defaultBot.person.trim(), me)))))));
 }
 
+/** The bots a webhook or an app event may wake: the ones the person edits (`keep`: the bot the one being changed has). */
+export function wirableBots<T extends { id: string; yourAccess?: string }>(bots: readonly T[], keep?: string): T[] {
+  return bots.filter((bot) => bot.id === keep || bot.yourAccess === undefined || bot.yourAccess === "edit");
+}
+
 /** Whether this person may rename a bot: anyone off a team; on one an admin, whoever can edit it, and a person their own
  * DmzBot. */
 export function mayRename(bot: { yourAccess?: string; defaultBot?: { person?: string } | null }, team: Pick<TeamPeople, "admin" | "me"> | null): boolean {
