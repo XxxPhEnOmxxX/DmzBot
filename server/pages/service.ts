@@ -68,7 +68,8 @@ export function createPublishedPages(options: {
     store, files, publisher, publicLinks, internal: createPagesInternalRoutes(publisher),
     routes: createPublishedPageRoutes(publisher, appPages, {
       servePage: links.servePage, openUrl: links.openUrl, ownerOnly: (pageId) => store.get(pageId)?.visibility === "owner", publishedBy: (pageId) => store.get(pageId)?.person, ...(options.sessionLive ? { sessionLive: options.sessionLive } : {}) }),
-    serveFile: (req: IncomingMessage, res: ServerResponse, path: string, method: string) => links.serve(req, res, path, method),
+    /** Ahead of the sign-in gate: the public links' door, then an owner-only page's own cookie and token folders. */
+    serveFile: (req: IncomingMessage, res: ServerResponse, path: string, method: string) => publicLinks.serve(req, res, path, method) || links.serve(req, res, path, method),
     /** publish_page's card as the page itself, inline; null when it can't be shown so (the caller posts the link). */
     show: (args: Parameters<ChatApps["showPublishedPage"]>[0]) => apps?.chat.showPublishedPage(args) ?? null,
   };

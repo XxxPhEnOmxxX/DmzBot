@@ -10688,7 +10688,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       return;
     }
     // Two public routes come first; everything else needs the loopback owner or a paired session with the right scope.
-    if (method === "GET" && !path.startsWith("/api/") && !path.startsWith("/.well-known/") && serveStatic(res, path, STATIC_DIR, req)) return;
+    if (method === "GET" && !path.startsWith("/api/") && !path.startsWith("/.well-known/") && path !== "/p" && !path.startsWith("/p/") && serveStatic(res, path, STATIC_DIR, req)) return;
     if (method === "GET" && path === "/.well-known/dmzbot/environment") {
       return json(res, 200, environmentDescriptor({ environmentId: ENVIRONMENT_ID }));
     }
