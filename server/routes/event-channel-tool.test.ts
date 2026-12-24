@@ -80,6 +80,16 @@ describe("a bot setting up a channel", () => {
     expect((await one.call({ action: "guide", topic: "wait" })).text).toContain("nodes wait");
   });
 
+  it("tries an event from inside after one from outside, and still takes a body that only looks like one", async () => {
+    const one = world(), source = flow.nodes.find(({ id }) => id === "in")!, fields = source.fields as Record<string, { path: object }>;
+    const id = await one.make({ set: "in", options: { internal: { hand_over: { kind: "bot" } }, fields: { ...fields, region: { ...fields.region, path: { ...fields.region!.path, hand_over: "region" } } } } });
+    const event = { event: "OrderChanged", eventId: "e1", sentAt: "2026-12-23T12:00:00Z", order: { id: "7", status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-23T12:00:00Z" } };
+    const tested = async (...events: unknown[]) => { const { status, text } = await one.call({ action: "test", channel_id: id, events }); expect(status).toBe(200); return JSON.parse(text.slice(text.indexOf("\n"))) as { read: boolean; events?: { type: string | null }[] }[]; };
+    expect((await tested(event, { inside: "hand_over", fields: { region: "south" } }))[1]).toMatchObject({ read: true, events: [{ type: "hand_over" }] });
+    for (const body of ['{"inside":"hand_over"}', { inside: "hand_over", more: 1 }, { inside: 1 }]) expect((await tested(event, body))[1]!.events?.[0]?.type ?? null).toBeNull();
+    expect(one.lent.seen.runs).toEqual([]);
+  });
+
   it("sees what a working channel ignored, in a person's turn, and is told when nothing is kept", async () => {
     const one = world(), id = await one.on(), sample = (turn?: Parameters<typeof one.call>[1]) => one.call({ action: "sample", channel_id: id }, turn);
     expect((await sample()).text).toMatch(/ignored nothing/i);

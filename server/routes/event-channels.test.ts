@@ -591,7 +591,11 @@ describe("what a channel ignored", () => {
 
 describe("a test with an event from inside", () => {
   const source = flow.nodes.find(({ id }) => id === "in")!, fields = source.fields as Record<string, { path: object }>;
-  const edits = [{ set: "in", options: { internal: { hand_over: { kind: "bot" } }, fields: { ...fields, region: { ...fields.region, path: { ...fields.region!.path, hand_over: "region" } } } } }];
+  const what = { kind: "choice", values: ["OrderChanged", "NoteAdded", "hand_over"], path: { "*": "@type" } }, cases = flow.nodes.find(({ id }) => id === "rules")!.cases as object[];
+  const edits = [
+    { set: "in", options: { internal: { hand_over: { kind: "bot" } }, fields: { ...fields, what, region: { ...fields.region, path: { ...fields.region!.path, hand_over: "region" } } } } },
+    { set: "rules", options: { cases: [...cases, { port: "passed", when: [{ field: "what", is: "equals", value: "hand_over" }] }] } }, { link: ["rules.passed", "call"] },
+  ];
 
   it("is taken of a saved channel and of one not made yet, and writes nothing", async () => {
     const { as, id, rows } = await world(), before = rows(), requests = [{ body: event() }, { inside: "hand_over", fields: { region: "south" } }, { inside: "hand_over" }];
@@ -599,6 +603,7 @@ describe("a test with an event from inside", () => {
     for (const got of [await as(maker)("POST", `/${id}/test`, { revision: 1, edits, requests }), await as(maker)("POST", "/test", { edits: whole, requests })]) {
       expect(got).toMatchObject({ status: 200, body: { problems: [] } });
       expect(got.body.tested).toHaveLength(3);
+      expect(got.body.tested[1]).toMatchObject({ read: true, events: [{ type: "hand_over", effect: { is: "wake", slot: "south-team" } }] });
     }
     expect(rows()).toEqual(before);
   });
