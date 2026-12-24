@@ -371,7 +371,7 @@ Proposta do usuário (Q525): o acesso segue o bot de destino, sem lista separada
 - **Efeito de privacidade:** todos que usam o bot leem todos os assuntos dele, com os campos do aviso. O cartão de ligar e a tela dizem quem lê, com destaque quando o bot é aberto a todos.
 - **Mudança de acesso ao bot** vale na hora, também para as conversas antigas.
 - **Vários destinos:** cada conversa segue o bot que a recebeu. Se o assunto troca de bot, a anterior continua com os leitores do primeiro.
-- **DmzBot próprio** de uma pessoa não pode ser destino, porque só ela o lê.
+- **DmzBot próprio** de uma pessoa não pode ser destino, porque só ela o lê. O editor não o oferece, nem como o bot que consulta o sistema (2026-12-24-07).
 - **Chave por assunto (2026-12-23-01):** a audiência é uma por conversa de assunto, e não uma por bot. Quem lê não muda; a separação entre assuntos passa a vir da mesma comparação que já separa pessoas e salas.
 - **Navegador por turno (2026-12-23-10):** a aba e o download são do turno que os abriu, e não do assunto, porque um trabalho aberto pelo assunto pode usar o mesmo navegador ao mesmo tempo. No fim do turno as abas fecham, e o download em andamento é cancelado e apagado. O painel ao vivo dessas conversas fica fechado na primeira entrega (Q563); um painel só com as abas do turno foi adiado, e só vira fatia se fizer falta.
 - **Trabalho aberto em outro bot** a partir de um assunto: lê quem conversa com o bot do assunto e também lê o outro bot.

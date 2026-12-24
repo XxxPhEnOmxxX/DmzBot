@@ -52,9 +52,10 @@ export function channelNotes({ day, refused, missed, sample }: ChannelView, now 
   return notes;
 }
 
-export function lackText({ code, slot = "", bot, need = "" }: ChannelLack, botName: (id: string) => string): string {
-  const key = `eventChannels.lack.${code}`;
-  return t(known(key) ? key : "eventChannels.lack.other", { slot, need, bot: bot ? botName(bot) : "" });
+/** What is missing. The step is named as the screen names it; the slot's own name is of the file, and only stands in for it. */
+export function lackText({ code, slot = "", step, bot, need = "" }: ChannelLack, botName: (id: string) => string): string {
+  const key = `eventChannels.lack.${code}`, name = step?.name ?? (step && known(step.label) ? t(step.label) : slot);
+  return t(known(key) ? key : "eventChannels.lack.other", { slot: step?.value === undefined || name === slot ? name : `${name}: ${step.value}`, need, bot: bot ? botName(bot) : "" });
 }
 
 /** A phrase the server chose by key. One this screen does not know yet is left out rather than shown as a key. */

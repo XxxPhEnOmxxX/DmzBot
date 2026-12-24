@@ -14,6 +14,7 @@ import type { Channel } from "../event-channels/channels.ts";
 import type { ChannelRequest, RequestedChange } from "../event-channels/request-rows.ts";
 import { mcpToolOf, pollCallOf, type PollMcpTool, sharingWith } from "../event-channels/poll-call.ts";
 import { type Asker, type ChannelRequests, type RequestOutcome, unlessForbidden } from "../event-channels/requests.ts";
+import { withSteps } from "../event-channels/slot-steps.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "../server-lines.ts";
@@ -114,7 +115,7 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
     const title = titleOf(turn.thread, action, name), without = action === "on" ? leftOut(channel, turn.person) : [];
     const confirm = {
       ...channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id), leftOut: without }),
-      ...(without.length ? { leftOut: without.map(({ code, slot = "", bot, need = "" }) => ({ key: `eventChannels.lack.${code}`, values: { slot, bot: bot ? names.who({ bots: [bot] }) : "", need } })) } : {}),
+      ...(without.length ? { leftOut: withSteps(channel.flow, without).map(({ code, slot = "", step, bot, need = "" }) => { const called = step ? step.name : slot; return { key: `eventChannels.lack.${code}`, values: { ...(called === undefined ? {} : { slot: called }), bot: bot ? names.who({ bots: [bot] }) : "", need }, ...(called === undefined ? { labels: { slot: step!.label } } : {}) }; }) } : {}),
     };
     append(turn, { requestId, botId: turn.bot, threadId: turn.thread, channel: channel.id, name, action, confirm },
       { title, subtitle: name, options: ["Confirm", "Cancel"], fixedOptions: true });

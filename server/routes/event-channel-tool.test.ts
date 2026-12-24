@@ -348,7 +348,7 @@ it("says before the yes which bots of a group are left out, and tells the bot af
   await one.call({ action: "turn_on", channel_id: id, revision: 2, mode: "watch" });
   expect(one.card().channelRequest?.confirm).not.toHaveProperty("leftOut");
   await one.call({ action: "turn_on", channel_id: id, revision: 2, mode: "on" });
-  expect(one.card().channelRequest?.confirm?.leftOut).toEqual([{ key: "eventChannels.lack.bot-off", values: { slot: "north-team", bot: "gone", need: "" } }]);
+  expect(one.card().channelRequest?.confirm?.leftOut).toEqual([{ key: "eventChannels.lack.bot-off", values: { bot: "gone", need: "" }, labels: { slot: "eventChannel.nodes.wake" } }]);
   expect(one.card().channelRequest?.confirm?.says.filter(({ key }) => key.endsWith(".later"))).toHaveLength(1);
   expect(await one.say("allow")).toMatchObject({ status: 200, body: { result: { state: "applied", text: expect.stringContaining('"gone"') } } });
 });
