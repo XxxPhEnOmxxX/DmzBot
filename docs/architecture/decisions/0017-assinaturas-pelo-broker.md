@@ -1,6 +1,6 @@
 # ADR 0017 — Assinaturas e demais provedores pelo broker
 
-> **Emenda proposta pela [ADR 0024](0024-provedores-por-declaracao-e-caixa-obrigatoria.md)** (2026-12-24): §1 (motor por declaração; Grok Build e Bedrock saem), §6 (sem modelo reserva por instância) e §8 (experimentos). Vale quando a 0024 for aceita.
+> **Emendada pela [ADR 0024](0024-provedores-por-declaracao-e-caixa-obrigatoria.md)** (2026-12-24): §1 (motor por declaração; Grok Build e Bedrock saem), §6 (sem modelo reserva por instância) e §8 (experimentos). Aceita em 2026-12-24.
 
 | Campo | Valor |
 | --- | --- |

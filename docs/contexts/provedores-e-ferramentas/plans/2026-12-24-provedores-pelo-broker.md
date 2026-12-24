@@ -1,6 +1,6 @@
 # Plano — Provedores pelo broker e caixa obrigatória
 
-Mudança 2026-12-14-27. [Spec](../specs/2026-12-24-provedores-pelo-broker.md) · [ADR 0017](../../../architecture/decisions/0017-assinaturas-pelo-broker.md) · [ADR 0024](../../../architecture/decisions/0024-provedores-por-declaracao-e-caixa-obrigatoria.md) · [grilling](../../../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md). **Espera a aprovação do usuário antes de qualquer código.**
+Mudança 2026-12-14-27. [Spec](../specs/2026-12-24-provedores-pelo-broker.md) · [ADR 0017](../../../architecture/decisions/0017-assinaturas-pelo-broker.md) · [ADR 0024](../../../architecture/decisions/0024-provedores-por-declaracao-e-caixa-obrigatoria.md) · [grilling](../../../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md). **Aprovado pelo usuário em 2026-12-24.** E1, E2 e F13 continuam pedindo o sim na hora.
 
 **Objetivo:** o servidor usa a assinatura ou a chave do cliente sem credencial na caixa. **Arquitetura:** o broker de hoje ganha credencial por requisição e destino declarado; a caixa passa a obrigatória. **Stack:** a do projeto, sem dependência nova.
 
@@ -45,7 +45,7 @@ Marcas: **[idx]** `server/index.ts`; **[rp]** `server/identity/route-permissions
 | F13 retiradas | [rp] [loc] | F12; **sim do usuário na hora** | — |
 | F14 fechamento | — | todas | — |
 
-Dependências de outras mudanças: a **2026-12-14-28** liga junto com F6 e F7, e F7 grava as recusas no registro de acompanhamento dela (`server/host/automation-log.ts`; se ainda não existir, F7 grava só a Auditoria e o resto entra na F14). A **2026-12-13-13** conta com o shell isolado de F6. **2026-12-13-11** e **2026-12-13-14**: nenhuma dependência de código. A **2026-12-24-30** (login de um motor não recusa o bot de outro) mexe em `brokered-spawn.ts` e `box.ts` e ainda não está na `main`: F1 e F2 só começam depois que ela entrar.
+Dependências de outras mudanças: a **2026-12-14-28** liga junto com F6 e F7, e F7 grava as recusas no registro de acompanhamento dela (`server/host/automation-log.ts`, já na `main`). A **2026-12-13-13** conta com o shell isolado de F6. **2026-12-13-11** e **2026-12-13-14**: nenhuma dependência de código. A **2026-12-24-30** (login de um motor não recusa o bot de outro) e a **2026-12-24-28** (`git` pelo proxy da caixa) já estão na `main`: F1 e F2 podem começar.
 
 Comando de teste de cada fatia: `pnpm exec vitest run <arquivos tocados e os que os importam>`, `pnpm typecheck`, `pnpm lint`. Cada fatia termina com commit `tipo(provedores): resumo (2026-12-14-27)`.
 
@@ -103,7 +103,7 @@ Comando de teste de cada fatia: `pnpm exec vitest run <arquivos tocados e os que
 ### F8 — Claude por token (pede E2 antes)
 
 - **Experimento E2 (conta real, pede o sim do usuário na hora):** o Claude Code aceita o token temporário em `CLAUDE_CODE_OAUTH_TOKEN` com a URL do broker, e quais outros hosts chama. Se falhar, a fatia não entra e a decisão volta ao usuário.
-- **Arquivos:** `server/drivers/claude.ts` (hoje apaga `CLAUDE_CODE_OAUTH_*`, linha 117), `server/claude-accounts.ts`.
+- **Arquivos:** `server/drivers/claude.ts` (hoje apaga `CLAUDE_CODE_OAUTH_*`, linha 118), `server/claude-accounts.ts`.
 - **Testes vermelhos:** com o CLI falso, `dmz_t0_` no processo, o token real só no broker, `anthropic-beta` repassado, nenhum `.credentials.json` na caixa.
 
 ### F9 — Plano ChatGPT (pede E1 antes)
@@ -126,7 +126,7 @@ Comando de teste de cada fatia: `pnpm exec vitest run <arquivos tocados e os que
 
 ### F12 — Ligar
 
-- **Arquivos:** `server/index.ts` (só a ligação de uma linha; o que houver de regra vai para módulo próprio), `server/bot-box/box.ts:553` (`trustTurnBearers`), `route-permissions.ts` (logins que só o programa renova passam a `off`).
+- **Arquivos:** `server/index.ts` (só a ligação de uma linha; o que houver de regra vai para módulo próprio), `server/bot-box/box.ts:556` (`trustTurnBearers`), `route-permissions.ts` (logins que só o programa renova passam a `off`).
 - **Testes vermelhos:** e2e: login recusado responde `off`; token de turno vale só enquanto o turno vive. A caixa obrigatória (F6), a recusa visível (F7) e as assinaturas (F8, F9) entram na `main` juntas, com a 14-28.
 
 ### F13 — Retiradas (pede o sim do usuário na hora)

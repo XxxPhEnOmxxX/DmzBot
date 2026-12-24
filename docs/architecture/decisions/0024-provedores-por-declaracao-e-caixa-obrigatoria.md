@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
-| Data | 2026-12-24 |
+| Estado | accepted |
+| Data | 2026-12-24 (proposta e aceita pelo usuário) |
 | Escopo | plataforma |
 | Mudança | 2026-12-14-27 |
 | Emenda | [ADR 0017](0017-assinaturas-pelo-broker.md) (§1, §6 e §8) e [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (itens 3.1 e 3.2) |

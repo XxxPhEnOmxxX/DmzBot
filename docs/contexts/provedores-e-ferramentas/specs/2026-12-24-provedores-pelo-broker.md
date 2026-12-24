@@ -1,6 +1,6 @@
 # Spec — O modelo que o cliente tiver, sem credencial na caixa
 
-Mudança 2026-12-14-27 (feature). Substitui a [spec de 15/12](2026-12-15-assinaturas-no-broker.md), que fica como histórico. Decisões: [grilling](../../../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md). ADRs: [0017](../../../architecture/decisions/0017-assinaturas-pelo-broker.md) e [0024](../../../architecture/decisions/0024-provedores-por-declaracao-e-caixa-obrigatoria.md) (proposta, aceita com esta spec). **Espera a aprovação do usuário antes de qualquer código.**
+Mudança 2026-12-14-27 (feature). Substitui a [spec de 15/12](2026-12-15-assinaturas-no-broker.md), que fica como histórico. Decisões: [grilling](../../../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md). ADRs: [0017](../../../architecture/decisions/0017-assinaturas-pelo-broker.md) e [0024](../../../architecture/decisions/0024-provedores-por-declaracao-e-caixa-obrigatoria.md) (aceita). **Spec e plano aprovados pelo usuário em 2026-12-24.** Os experimentos com conta real e a remoção continuam pedindo o sim na hora.
 
 ## Objetivo e experiência
 
