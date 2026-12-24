@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+
+import { EMAIL_TOOL_NAMES } from "../shared/email.ts";
+import { WATCHER_OPTIONS_CARD_BOT_ID } from "../shared/options-card.ts";
+import { type ClassOfCall, classOf, declaredActions, pickOverride } from "./action-class.ts";
+import { DATA_TOOLS } from "./data/tools.ts";
+import { availableTools, type CatalogProfile } from "./drivers/agents-catalog.ts";
+
+const of = (tool: string, more: Partial<ClassOfCall> = {}) => classOf({ tool, args: {}, threadId: "t", ...more });
+const act = (tool: string, action: string) => of(tool, { server: "agents", args: { action } });
+
+describe("classOf on a tool of an outside server, by its name", () => {
+  const mcp = (tool: string, more: Partial<ClassOfCall> = {}) => of(tool, { server: "crm", ...more });
+
+  it("is free when the name starts with a read verb", () => {
+    for (const tool of ["get_invoice", "list_orders", "search_contacts", "getCustomer"]) expect(mcp(tool)).toBeNull();
+    expect(of("mcp__crm__get_invoice")).toBeNull();
+    expect(of("GMAIL_FETCH_EMAILS")).toBeNull();
+  });
+
+  it("recognises sending and paying", () => {
+    for (const tool of ["send_message", "create_invoice", "publish_post", "charge_card", "share_file", "invoke_api_endpoint"]) expect(mcp(tool)).toBe("send-pay");
+    expect(of("GMAIL_SEND_EMAIL")).toBe("send-pay");
+  });
+
+  it("recognises deleting, also when what is deleted is something that was posted", () => {
+    for (const tool of ["delete_record", "remove_item", "purge_queue", "delete_post", "bulk_delete"]) expect(mcp(tool)).toBe("delete");
+    expect(of("GMAIL_DELETE_MESSAGE")).toBe("delete");
+  });
+
+  it("recognises giving and taking access", () => {
+    for (const tool of ["grant_role", "revoke_token", "add_member", "remove_collaborator", "update_permissions"]) expect(mcp(tool)).toBe("grant-access");
+  });
+
+  it("counts whatever it does not recognise as a write", () => {
+    for (const tool of ["update_order", "reconcile", "create_task", "run"]) expect(mcp(tool)).toBe("write");
+    // A name of DmzBot's own on someone else's server earns nothing.
+    expect(mcp("list_bots")).toBeNull();
+    expect(mcp("memory_update", { args: { action: "remove" } })).toBe("write");
+    expect(mcp("decide")).toBe("write");
+  });
+});
+
+describe("classOf with what the server declares, and what a person said", () => {
+  const mcp = (tool: string, more: Partial<ClassOfCall> = {}) => of(tool, { server: "crm", ...more });
+
+  it("takes a read-only declaration that is not destructive", () => {
+    expect(mcp("reconcile", { declared: { readOnlyHint: true } })).toBeNull();
+    expect(mcp("reconcile", { declared: { readOnlyHint: true, destructiveHint: true } })).toBe("write");
+  });
+
+  it("drops the read verb of a tool declared destructive, without calling it a deletion", () => {
+    expect(mcp("get_and_clear", { declared: { destructiveHint: true } })).toBe("write");
+  });
+
+  it("lets the override win over the declaration and the name", () => {
+    expect(mcp("send_message", { override: "read", declared: { destructiveHint: true } })).toBeNull();
+    expect(mcp("get_invoice", { override: "delete", declared: { readOnlyHint: true } })).toBe("delete");
+  });
+
+  it("puts the automation's reclassification over the class saved on the server", () => {
+    expect(mcp("get_invoice", { override: pickOverride("send-pay", "write"), declared: { readOnlyHint: true } })).toBe("send-pay");
+    expect(mcp("get_invoice", { override: pickOverride(undefined, "write"), declared: { readOnlyHint: true } })).toBe("write");
+    expect(mcp("get_invoice", { override: pickOverride(undefined, undefined), declared: { readOnlyHint: true } })).toBeNull();
+  });
+});
+
+describe("classOf on connected apps", () => {
+  const items = (...slugs: string[]) => ({ args: { tools: slugs.map((tool_slug) => ({ tool_slug })) } });
+
+  it("is free for the tools that only look for tools", () => {
+    expect(of("COMPOSIO_SEARCH_TOOLS", { server: "composio" })).toBeNull();
+    expect(of("COMPOSIO_MANAGE_CONNECTIONS", { server: "composio" })).toBeNull();
+  });
+
+  it("counts code it cannot read as a send", () => {
+    expect(of("COMPOSIO_REMOTE_WORKBENCH", { server: "composio" })).toBe("send-pay");
+    expect(of("mcp__composio__COMPOSIO_PROXY_EXECUTE")).toBe("send-pay");
+  });
+
+  it("answers a whole batch with its strongest class", () => {
+    const batch = (...slugs: string[]) => of("COMPOSIO_MULTI_EXECUTE_TOOL", { server: "composio", ...items(...slugs) });
+    expect(batch("GMAIL_FETCH_EMAILS", "GOOGLECALENDAR_EVENTS_LIST")).toBeNull();
+    expect(batch("GMAIL_FETCH_EMAILS", "GMAIL_CREATE_LABEL")).toBe("write");
+    expect(batch("GMAIL_CREATE_LABEL", "GMAIL_SEND_EMAIL")).toBe("send-pay");
+    expect(batch("GMAIL_SEND_EMAIL", "GOOGLEDRIVE_ADD_PERMISSION")).toBe("grant-access");
+    expect(batch("GOOGLEDRIVE_ADD_PERMISSION", "GMAIL_DELETE_MESSAGE")).toBe("delete");
+  });
+});
+
+describe("classOf on DmzBot's own tools", () => {
+  it("follows the action", () => {
+    expect([act("memory_update", "append"), act("memory_update", "replace"), act("memory_update", "supersede"), act("memory_update", "remove"), act("memory_update", "forget")])
+      .toEqual(["write", "write", "write", "delete", "delete"]);
+    expect([act("mcp_server", "list"), act("mcp_server", "add"), act("mcp_server", "remove")]).toEqual([null, "write", "delete"]);
+    expect([act("manage_room", "rename"), act("manage_room", "add_members")]).toEqual(["write", "grant-access"]);
+    expect([act("share", "export"), act("share", "publish"), act("share", "import")]).toEqual([null, "send-pay", "write"]);
+    expect([act("publish_app", "publish"), act("publish_app", "delete")]).toEqual(["send-pay", "delete"]);
+    expect(act("skill_manage", "teammates")).toBe("grant-access");
+  });
+
+  it("counts an action it does not know, or none, as a write", () => {
+    expect(act("mcp_server", "invented")).toBe("write");
+    expect(of("mcp_server", { server: "agents" })).toBe("write");
+    expect(of("a_tool_nobody_classified", { server: "agents" })).toBe("write");
+  });
+
+  it("knows the tool by every name an engine gives it", () => {
+    for (const tool of ["delete_trigger", "mcp__agents__delete_trigger", "mcp_agents_delete_trigger"]) expect(of(tool)).toBe("delete");
+  });
+
+  it("treats a room post as a send: only the gate knows whether it is the turn's own room", () => {
+    for (const tool of ["post_to_room", "message_person"]) expect(of(tool)).toBe("send-pay");
+  });
+
+  it("is free for a post into a conversation, which reaches only the turn's own audience", () => {
+    expect(of("post_to_thread")).toBeNull();
+  });
+
+  it("classifies mail", () => {
+    const mail = (tool: string, args: unknown = {}) => of(tool, { server: "email", args });
+    expect(mail("EMAIL_READ_MESSAGE")).toBeNull();
+    expect(mail("EMAIL_SEND_MESSAGE")).toBe("send-pay");
+    expect(mail("EMAIL_SAVE_DRAFT")).toBe("write");
+    expect(mail("EMAIL_MOVE_MESSAGES", { role: "trash" })).toBe("delete");
+    expect(mail("EMAIL_MOVE_MESSAGES", { role: "archive" })).toBe("write");
+  });
+
+  it("is free for data analysis and for looking at a page, and not for acting on it", () => {
+    expect(of("data_sql", { server: "data" })).toBeNull();
+    expect(of("agent_browser_snapshot", { server: "browser" })).toBeNull();
+    expect(of("screenshot", { server: "computer" })).toBeNull();
+    expect(of("agent_browser_click", { server: "browser" })).toBe("write");
+    expect(of("click", { server: "computer" })).toBe("write");
+  });
+});
+
+// Security: a tool added to a catalog without a line here would fall into "write" unseen. Each one is decided on purpose.
+describe("every tool DmzBot serves has a class of its own", () => {
+  const full: CatalogProfile = {
+    botId: "b", skillAuthoring: true, memoryEnabled: true, computerSelection: true, channelEvents: true, imageGeneration: true,
+    videoGeneration: true, appHosting: true, meetings: true, skillBurger: true, voiceNotes: true, speech: true, xResearch: true,
+    research: true, chief: true, dmzbot: true, localVm: true,
+  } as CatalogProfile;
+  const agents = [...availableTools(full), ...availableTools({ ...full, botId: WATCHER_OPTIONS_CARD_BOT_ID })];
+  const served: Array<[string, string, { inputSchema: unknown } | undefined]> = [
+    ...agents.map((tool): [string, string, { inputSchema: unknown }] => ["agents", tool.name, tool]),
+    ...EMAIL_TOOL_NAMES.map((name): [string, string, undefined] => ["email", name, undefined]),
+    ...DATA_TOOLS.map((tool): [string, string, undefined] => ["data", tool.name, undefined]),
+  ];
+
+  it("lists each tool", () => {
+    expect(served.filter(([server, name]) => declaredActions(server, name) === undefined).map(([, name]) => name)).toEqual([]);
+  });
+
+  it("lists each action of a tool whose class depends on it", () => {
+    const missing = served.flatMap(([server, name, tool]) => {
+      const actions = declaredActions(server, name);
+      if (!actions) return [];
+      const offered = (tool?.inputSchema as { properties?: { action?: { enum?: string[] } } } | undefined)?.properties?.action?.enum ?? [];
+      return offered.filter((action) => !actions.includes(action)).map((action) => `${name}:${action}`);
+    });
+    expect(missing).toEqual([]);
+  });
+});
