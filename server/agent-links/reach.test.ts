@@ -55,6 +55,7 @@ const door = (turn: Turn = {}) => createReach(personal(turn), {
   keyOfPerson,
   privateTo: (threadId) => PRIVATE[threadId] ?? null,
   personBehind: () => turn.behind ?? true,
+  linkIdOf: (threadId) => (threadId.startsWith("link-") ? threadId.slice("link-".length) : null),
   now: () => 100,
 });
 
@@ -137,14 +138,35 @@ describe("an active link between two people's agents", () => {
     expect(linked().listed(ben, mira, "bens")).toBe(false);
   });
 
-  it("sends nothing yet: the chat that answers it does not exist", () => {
+  it("sends, and asks the link again for work placed in its conversation", () => {
     const reach = linked();
-    const sentence = /linked, but work through a link can't be sent yet, so nothing was sent/;
-    expect(reach.handOnProblem(mira, ben, "mine", "turn")).toMatch(sentence);
-    expect(reach.refusal(mira, ben, "mine")).toMatch(sentence);
-    expect(reach.carries(mira, ben, "mine", { threadId: "mine" })).toBe(false);
-    expect(reach.carries(mira, ben, "mine", { id: "as_1", threadId: "mine", origin: { kind: "user", request: "x" } })).toBe(false);
-    expect(() => reach.checkHandOn(mira, ben, "mine", keyOfPerson("mira"))).toThrow(sentence);
+    expect(reach.handOnProblem(mira, ben, "mine", "turn")).toBeUndefined();
+    expect(reach.refusal(mira, ben, "mine")).toBeNull();
+    expect(reach.carries(mira, ben, "mine", { threadId: "mine" })).toBe(true);
+    expect(() => reach.checkHandOn(mira, ben, "mine", keyOfPerson("ben"))).not.toThrow();
+    expect(reach.linkFor(mira, ben, "mine", "consult")?.id).toBe("l1");
+    expect(reach.linkFor(mira, ben, "mine", "work")?.id).toBe("l1");
+  });
+
+  const placed = { id: "as_1", threadId: "link-l1", origin: { kind: "user" as const, request: "x" } };
+
+  it("says nothing about work that is not in a link's conversation", () => {
+    expect(linked().linkProblem(mira, ben, "mine", { id: "as_1", threadId: "mine" })).toBeUndefined();
+    expect(linked().linkProblem(mira, ben, "mine", placed)).toBeNull();
+  });
+
+  it.each<[string, Partial<AgentLink>]>([
+    ["undone", { state: "ended", endedAt: 5 }],
+    ["paused", { toPausedBy: "ben" }],
+    ["expired", { expiresAt: 100 }],
+    ["granted by who lost the power", { grantedBy: "ana" }],
+  ])("lets nothing back once it is %s", (_name, over) => {
+    const reach = door({ links: [link(over)] });
+    expect(reach.linkProblem(mira, ben, "mine", placed)).toMatch(/no longer allows/);
+  });
+
+  it("reaches nobody through a link from a conversation that answers one", () => {
+    expect(linked().listed(mira, ben, "link-l1")).toBe(false);
   });
 });
 
@@ -183,13 +205,13 @@ describe("the door in a room", () => {
     return access.roomHandoffProblem({ threadId: "there", botId: to.id }, { threadId: "shared", botId: "sales" });
   };
 
-  it("refuses a link's send with the same sentence, apart or walled", () => {
+  it("lets a link through, apart or walled", () => {
     const link1 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
-    expect(problem(door({ links: [link1] }), payroll)).toMatch(/can't be sent yet/);
+    expect(problem(door({ links: [link1] }), payroll)).toBeUndefined();
     setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
     const link2 = link({ from: { kind: "bot", id: "sales" }, to: { kind: "bot", id: "stock" }, grantedBy: "gina" });
     expect(problem(door({ links: [], bridge: false }), stock)).toBe("walled");
-    expect(problem(door({ links: [link2], bridge: false }), stock)).toMatch(/can't be sent yet/);
+    expect(problem(door({ links: [link2], bridge: false }), stock)).toBeUndefined();
   });
 });
 

@@ -7,6 +7,7 @@ import { DRIVER_NOTICE } from "./drivers/driver-notices.ts";
 export const CHAT_NOTICE = {
   ...DRIVER_NOTICE,
   "chat.notice.agentPermission": "This action needs the {permission} permission.",
+  "chat.notice.linkRefused": "Refused: what comes through a link cannot do this ({what}).",
   "chat.notice.restartInterrupted": "turn interrupted — DmzBot restarted",
   "chat.notice.savedToThread": "Saved to this thread",
   "chat.notice.resumingAfterRestart": "Resuming after a restart",

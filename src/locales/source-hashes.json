@@ -10768,7 +10768,16 @@
       "identity.audit.group.org": "39bbb719fa2b9d2251039cbf2cd072e1120a414278263e2f11d99af0236c4262",
       "permission.org.manage.name": "faabea83be9e46b55a48a91328c70faab58b846dd635c98e2c107c6628bd6627",
       "permission.org.manage.help": "baaec2a01a65da91f09241b0189c695ada886ce279433d494636ff3b23e56500",
-      "botAccess.settingsOnly": "be56e37918b3fdcb26d0701508a2eb34038e4c64f06be3f4903edbe4d8922c8e"
+      "botAccess.settingsOnly": "be56e37918b3fdcb26d0701508a2eb34038e4c64f06be3f4903edbe4d8922c8e",
+      "chat.notice.linkRefused": "7440d94e6bb74c46d14978b2d0af55efdaaf2fef2d797b1b14b528b608de3c3e",
+      "server.links.title": "af819a48f6fb57c6a89b3e01b9dc767ba7749923ed5a1b95dec22f80b850387e",
+      "server.links.notAllowed": "701657a0f187186ad11339666808b09dbdaf20ed7423928daad0877743b53acd",
+      "server.links.notInRoom": "18d50108ac8b979fce74b3f7e7611c90a6d9417b451ca4b35c5903d0bd281e5b",
+      "server.links.noFiles": "c0669cf004e36ca17dabdae70920f6ebd551a7312b12efe12278bc73efcec0e8",
+      "server.links.confinedWhy": "cf2a857bbfa905241a5a64992b84a0704ac437e33b12ff269b858b5d1de52dc4",
+      "server.links.engine": "f375c0b75f073c0bd92e0129300cf2bc11f9eb9ddb829d62da2a05952986954e",
+      "server.links.rounds": "845b83a00fd83d1792a133c3703877b3209cc3e4ff3bbefae9582114ae1fc87e",
+      "server.links.readOnly": "297a75fc58b744407c7d874353d411762fd78cb60cc135783de462dcd9242cf7"
     }
   }
 }
