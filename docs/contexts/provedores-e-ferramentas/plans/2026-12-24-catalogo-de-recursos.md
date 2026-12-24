@@ -63,7 +63,7 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 
 ### F4 — Rotas e telas “Quem pode usar” [I][R][L]
 
-- Arquivos: `server/routes/resource-grants.ts` (novo), `route-permissions.ts` (ler e escrever com `connectors.manage`; o bot devolve só o liberado dele), `src/components/McpServerEditor.tsx`, `McpServersPanel.tsx`, `PostizCard.tsx`, `AppsSection.tsx`, a seção de acesso do bot, `src/locales`.
+- Arquivos: `server/routes/resource-grants.ts` (novo), `route-permissions.ts` (ler e escrever com `connectors.manage`; o bot devolve só o liberado dele), `src/components/McpServerEditor.tsx`, `McpServersPanel.tsx`, `PostizCard.tsx`, `AppsSection.tsx`, a seção de acesso do bot, `src/locales`. Conferir `MemberApps` e a visão de acesso, que a 2026-12-21-07 deixou para esta mudança: religar ou liberar para retirada.
 - Teste vermelho: quem não tem `connectors.manage` recebe 403; a conexão nova pergunta e “ninguém ainda” é o padrão; o dono vê “peça ao administrador” e não liga; 1440 e 390 px, dois temas.
 - Sem pessoa: não se aplica (é tela). Ferramenta: F5.
 
