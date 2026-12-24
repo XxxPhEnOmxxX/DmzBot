@@ -33,7 +33,7 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 | F9 retirar departamentos (separável) | F5 a F8, ligação grupo→grupo e sim do usuário | IDX RP LOC AG |
 | F10 provas e documentos | todas | — |
 
-**Em paralelo:** F1 sozinha → F2 e F3 (entregam IDX e RP uma por vez, F2 primeiro) → F4 sozinha → F6a, F6b, F6c, F7 e F8, enquanto a 13-14 faz L1 e L2 → F5 (juntar IDX, LOC e AG uma por vez) → F9 → F10. A 13-14 depende da F1, da F2 e da F4 (para usar o grupo como ponta), não da F5. A F5 espera a porta única de alcance da [13-14](../../servidor-e-conversas/plans/2026-12-24-ligacoes-entre-agentes.md) (L2). F3, F4 e F6c tocam pontos que a 2026-12-14-28 e a 2026-12-13-13 também tocam: combinar a ordem antes.
+**Em paralelo:** F1 sozinha → F2 e F3 (entregam IDX e RP uma por vez, F2 primeiro) → F4 sozinha → F6a, F6b, F6c, F7 e F8, enquanto a 13-14 faz L1 e L2 → F5 (juntar IDX, LOC e AG uma por vez) → F9 → F10. A 13-14 depende da F1, da F2 e da F4 (para usar o grupo como ponta), não da F5. A F5 espera a porta única de alcance da 13-14 (L2). F3, F4 e F6c tocam pontos que a 2026-12-14-28 e a 2026-12-13-13 também tocam: combinar a ordem antes.
 
 ### F1 — Núcleo de identidade
 
