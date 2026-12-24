@@ -6,7 +6,6 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { defaultDataDir } from "../data-dir.ts";
-import { effectivePermissions } from "../../shared/identity/permissions.ts";
 import { openIdentityDb } from "../identity/db.ts";
 import { auditTeamEvent, endOperatorCredential, issueOperatorCredential } from "../identity/operator-credentials.ts";
 import { getPerson } from "../identity/people.ts";
@@ -77,7 +76,7 @@ export async function operatorTeamVerb(ctx: VerbContext, open: (credential: stri
       outcome = kind === "apply" ? await teamApplyVerb(operatorCtx, file, (needs) => {
         // The plan is the one --dry-run shows: only what it would write asks for more than bots.manage, before any write.
         const person = getPerson(db, issued.personId);
-        const held = effectivePermissions(person?.profileId ? getProfile(db, person.profileId)?.permissions ?? new Set() : new Set());
+        const held = (person?.profileId ? getProfile(db, person.profileId)?.permissions : undefined) ?? new Set();
         const missing = [...needs].filter((permission) => !held.has(permission));
         if (missing.length) throw new HeadlessError(`${email} does not hold ${missing.join(", ")}, which this file's plan needs`, EXIT.notAllowed, "nothing was changed");
       }) : await teamExportVerb(operatorCtx);

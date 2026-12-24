@@ -53,13 +53,3 @@ export function holdsAll(held: ReadonlySet<Permission>, needed: Iterable<Permiss
   for (const permission of needed) if (!held.has(permission)) return false;
   return true;
 }
-
-/** Waits for 2026-12-13-12: without `bots.manage` this cannot be honored yet, so it does not count. The only place of that
- * rule; the gate and the app both use it, and that change deletes it. */
-const WAITING_FOR_PER_PERSON_DATA: readonly Permission[] = ["webhooks.create"];
-export function effectivePermissions(held: ReadonlySet<Permission>): ReadonlySet<Permission> {
-  if (held.has("bots.manage")) return held;
-  const effective = new Set(held);
-  for (const permission of WAITING_FOR_PER_PERSON_DATA) effective.delete(permission);
-  return effective;
-}
