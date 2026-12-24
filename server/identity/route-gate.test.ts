@@ -49,6 +49,10 @@ describe("each rule against each caller", () => {
     expect(status("GET", "/api/identity/people", OWNER)).toBe("allow");
     expect(status("PUT", "/api/instances/x/icon", person(["connectors.manage"]))).toBe(403);
     expect(status("PUT", "/api/instances/x/icon", person(["providers.manage"]))).toBe("allow");
+    for (const [method, path] of [["PUT", "/api/instances/x/declaration"], ["DELETE", "/api/instances/x/declaration"], ["PUT", "/api/instances/x/credential"], ["DELETE", "/api/instances/x/credential"]] as const) {
+      expect(status(method, path, person(["connectors.manage"])), `${method} ${path}`).toBe(403);
+      expect(status(method, path, person(["providers.manage"])), `${method} ${path}`).toBe("allow");
+    }
   });
 
   it("takes any one of a list, and holds the others to the stricter permission", () => {
