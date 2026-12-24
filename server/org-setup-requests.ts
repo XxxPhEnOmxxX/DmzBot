@@ -8,7 +8,7 @@ import type { OrgOperation, OrgRequestCard, OrgRole } from "../shared/org.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
 import type { OrgHost } from "./host/org-host.ts";
-import { OrgError, ORG_LIMITS } from "./identity/org.ts";
+import { OrgError, ORG_LIMITS, type OrgRefusal } from "./identity/org.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
 import type { Message, Store } from "./store.ts";
 
@@ -39,6 +39,21 @@ export class OrgSetupError extends Error {
     this.status = status;
   }
 }
+
+/** Why a confirmation could not apply, in words. */
+const FAILED: Record<OrgRefusal, ServerLineKey> = {
+  denied: "server.org.failed.denied",
+  missing: "server.org.failed.missing",
+  person: "server.org.failed.person",
+  name: "server.org.failed.name",
+  cycle: "server.org.failed.cycle",
+  depth: "server.org.failed.depth",
+  units: "server.org.failed.units",
+  people: "server.org.failed.people",
+  "not-empty": "server.org.failed.not-empty",
+  outside: "server.org.failed.outside",
+  responsible: "server.org.failed.responsible",
+};
 
 /** Thrown to take back a run that only checks. */
 class Rehearsal extends Error {}
@@ -190,7 +205,8 @@ export function createOrgSetupRequests({ org, store, language }: OrgSetupRequest
           result = { state: "applied" };
         } catch (error) {
           if (!(error instanceof OrgError || error instanceof OrgSetupError)) throw error;
-          result = { state: "failed", error: error.message };
+          // The only refusal of this file that applying can reach is a name two groups took since the card was shown.
+          result = { state: "failed", error: sayTo(person)(error instanceof OrgError ? FAILED[error.code] : "server.org.failed.ambiguous") };
         }
       }
       store.patchMessage(threadId, message.id, { card: { ...card, ...(result.state === "failed" ? { expired: true, options: [], held: result.error } : { answered: behavior }), orgRequest: { ...request, result } } });

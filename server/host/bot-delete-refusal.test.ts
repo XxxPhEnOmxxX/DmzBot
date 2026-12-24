@@ -7,6 +7,7 @@ import { flushMemoryJournal, journalMemoryWrite, resetMemoryJournalState } from 
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../identity/session-record.ts";
+import { readBotResponsibilityWith } from "../bot-responsibility.ts";
 import { createBotDeleteRefusal } from "./bot-delete-refusal.ts";
 
 afterEach(resetMemoryJournalState);
@@ -37,5 +38,18 @@ describe("the owner's delete of their own bot", () => {
     expect(refusal(ana, botId)).toMatchObject({ errorKey: "serverError.bot.usedByOthers" });
     await flushMemoryJournal(layer);
     expect(refusal(ana, botId)).toMatchObject({ errorKey: "serverError.bot.usedByOthers" });
+  });
+});
+
+describe("the responsible of the bot's group deleting it", () => {
+  it("may, and not a bot outside the group nor a person's own DmzBot", () => {
+    const bia = session("bia@example.test");
+    const key = personKey((bia as { session: SessionRecord }).session);
+    const bots: Record<string, object> = { branch: { id: "branch", unitId: "u1" }, outside: { id: "outside" }, theirs: { id: "theirs", unitId: "u1", defaultBot: { person: "p_x" } } };
+    readBotResponsibilityWith((id) => bots[id], (person, unit) => person === key && unit === "u1");
+    const refusal = createBotDeleteRefusal({ store: () => ({ bot: (id: string) => bots[id], tasks: () => [], groups: [], messagesFor: () => [] }) as never, audienceOf: () => memberAudience(key), roomViewers: () => [], routines: () => [], routineHome: () => null, webhooks: () => [] });
+    expect(refusal(bia, "branch")).toBeNull();
+    for (const id of ["outside", "theirs"]) expect(refusal(bia, id)).not.toBeNull();
+    readBotResponsibilityWith(() => undefined, () => false);
   });
 });
