@@ -5,7 +5,6 @@ import { z } from "zod";
 import type { BotSignal, Emitted, SignalEffect, SignalRefusal } from "../event-channels/signal-contract.ts";
 import { botSignals, type BotSignalType, MAX_SIGNAL_TEXT, signalNotice } from "../event-channels/signals.ts";
 import type { EventChannels } from "../event-channels/store.ts";
-import { personDriven } from "../host/unattended-turns.ts";
 import { defuse } from "../records-block.ts";
 import type { RoutineRun } from "../routines.ts";
 import { PASS, type RouteHandler } from "./pass.ts";
@@ -15,18 +14,20 @@ export const CHANNEL_EVENT_PATH = "/api/internal/channel-event";
 /** The bearer of the call, as the server minted it. */
 export interface ChannelEventCaller { botId: string; threadId: string; generation: string; roomHandoffId?: string; externalRuntime?: unknown }
 /** The request the conversation's latest turn answers, as the server recorded it when that turn started. */
-export interface TurnRequest { generations: ReadonlySet<string>; stopped?: boolean; automationRunId?: string; personLine?: true; origin?: { kind: string } }
+export interface TurnRequest { generations: ReadonlySet<string>; stopped?: boolean }
 export interface ChannelRun { id: string; channel: string; subject: string }
 
 /** The channel's run whose own turn is calling, or null. Security invariant: a run may wait for a colleague while a person
- * talks in its conversation, so its being open there proves nothing: the turn's own record has to name it. */
-export function channelRunOf({ botId, threadId, generation, roomHandoffId, externalRuntime }: ChannelEventCaller, { request, run }: {
+ * talks in its conversation, so its being open there proves nothing: the run has to be the one behind this very turn
+ * (host/channel-turns.ts). */
+export function channelRunOf({ botId, threadId, generation, roomHandoffId, externalRuntime }: ChannelEventCaller, { request, runOf, run }: {
   request(threadId: string): TurnRequest | undefined;
+  runOf(generation: string): string | undefined;
   run(id: string): Pick<RoutineRun, "id" | "botId" | "threadId" | "webhookId" | "batchRef" | "subjectRef" | "status"> | undefined;
 }): ChannelRun | null {
-  const turn = request(threadId);
-  if (roomHandoffId || externalRuntime || !turn?.automationRunId || turn.stopped || !turn.generations.has(generation) || personDriven(turn)) return null;
-  const found = run(turn.automationRunId);
+  const turn = request(threadId), own = runOf(generation);
+  if (roomHandoffId || externalRuntime || own === undefined || !turn || turn.stopped || !turn.generations.has(generation)) return null;
+  const found = run(own);
   if (!found || found.botId !== botId || found.threadId !== threadId || (found.status !== "running" && found.status !== "waiting")) return null;
   return found.batchRef === undefined || found.webhookId === undefined || found.subjectRef === undefined ? null : { id: found.id, channel: found.webhookId, subject: found.subjectRef };
 }
@@ -60,7 +61,7 @@ const SAID: { [Is in Exclude<SignalEffect["is"], "refused">]: (effect: Extract<S
   "would-wake": ({ slot }) => `It would have gone to ${named(slot)}, but this channel only watches: nobody was woken.`,
   state: ({ set }) => STATES[set],
   ignored: ({ why }) => IGNORED[why] ?? "Nothing changed: no rule of the channel takes this event as it is. The subject is still yours.",
-  repeated: () => "The channel had already taken this event, and counted it once. Don't send it again.",
+  repeated: () => `The channel had already taken this event, and counted it once; what came of it is not known here. Don't say it was passed, and don't send it again. ${END}`,
 };
 const said = (effect: Exclude<SignalEffect, { is: "refused" }>): string => (SAID[effect.is] as (one: typeof effect) => string)(effect);
 
@@ -83,6 +84,7 @@ function refusal(why: SignalRefusal, field: string | undefined, type: string, ty
 }
 
 export interface ChannelEventTurn {
+  thread: string;
   /** `channelRunOf` this call. */
   run(): ChannelRun | null;
   /** Whether the turn is still running. */
@@ -90,7 +92,7 @@ export interface ChannelEventTurn {
   readBody(): Promise<unknown>;
 }
 
-export function createChannelEvent({ channels, emit }: { channels: { get(id: string): Pick<NonNullable<ReturnType<EventChannels["get"]>>, "flow"> | null }; emit(signal: BotSignal): Pick<Emitted, "effect"> }) {
+export function createChannelEvent({ channels, emit }: { channels: { get(id: string): Pick<NonNullable<ReturnType<EventChannels["get"]>>, "flow"> | null; conversations: Pick<EventChannels["conversations"], "single"> }; emit(signal: BotSignal): Pick<Emitted, "effect"> }) {
   return (turn: ChannelEventTurn): RouteHandler => async ({ res, path, method, json }) => {
     if (path !== CHANNEL_EVENT_PATH) return PASS;
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
@@ -98,6 +100,7 @@ export function createChannelEvent({ channels, emit }: { channels: { get(id: str
     if (!parsed.success) return json(res, 400, { error: "channel_event takes type, and fields as an object with the names the channel's notice lists. Nothing else." });
     // After the body, which may take a while to come: a turn that ended meanwhile sends nothing.
     const run = turn.active() ? turn.run() : null;
+    if (!run && channels.conversations.single(turn.thread)) return json(res, 403, { error: "Not sent: this channel opens a conversation for each event, so an event can be returned only in the very turn that event started, and this is not it. Tell the person what you would have sent." });
     if (!run) return json(res, 403, { error: "Not sent: this turn is over, or is not one an event of the channel started. Only those turns may return an event; tell the person what you would have sent." });
     const { id, type, fields = {} } = parsed.data;
     try {
@@ -108,7 +111,7 @@ export function createChannelEvent({ channels, emit }: { channels: { get(id: str
       return json(res, 409, { error: refusal(effect.why, effect.field, type, flow ? botSignals(flow) : []) });
     } catch (error) {
       console.error(`event channels: could not take an event from a bot (${error instanceof Error ? error.name : "error"})`);
-      return json(res, 500, { error: "Not sent: the channel could not take it. Nothing changed. Try once more, and if it fails again say so and end your turn." });
+      return json(res, 500, { error: `The channel failed, so the event may or may not have been taken. Don't send it again: say what you were passing on. ${END}` });
     }
   };
 }

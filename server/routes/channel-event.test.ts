@@ -20,12 +20,12 @@ const serverOnly = structuredClone(plain);
 
 const RUN = { id: "run-1", botId: "bot-1", threadId: "t-1", webhookId: "ch_1", batchRef: "b-1", subjectRef: "s-1", status: "running" };
 const CALLER: ChannelEventCaller = { botId: "bot-1", threadId: "t-1", generation: "g-1" };
-const REQUEST: TurnRequest = { generations: new Set(["g-1"]), automationRunId: "run-1", origin: { kind: "outside" } };
+const REQUEST: TurnRequest = { generations: new Set(["g-1"]) };
 const ID = "0b7b8a52-3f0f-4d43-9a3c-6a2f0f0d9c11";
 afterEach(() => { vi.restoreAllMocks(); });
 
-const runFor = (request: Partial<TurnRequest> | null = {}, run: object | null = {}, caller: Partial<ChannelEventCaller> = {}) =>
-  channelRunOf({ ...CALLER, ...caller }, { request: () => (request === null ? undefined : { ...REQUEST, ...request }), run: (id) => (run === null || id !== RUN.id ? undefined : { ...RUN, ...run } as never) });
+const runFor = (request: Partial<TurnRequest> | null = {}, run: object | null = {}, caller: Partial<ChannelEventCaller> = {}, own: string | undefined = RUN.id) =>
+  channelRunOf({ ...CALLER, ...caller }, { request: () => (request === null ? undefined : { ...REQUEST, ...request }), runOf: (generation) => (generation === (caller.generation ?? CALLER.generation) ? own : undefined), run: (id) => (run === null || id !== RUN.id ? undefined : { ...RUN, ...run } as never) });
 
 describe("whose turn it is", () => {
   it("is the channel's, also after a colleague's answer brought its run back", () => {
@@ -33,10 +33,8 @@ describe("whose turn it is", () => {
     expect(runFor({ generations: new Set(["g-0", "g-1"]) })).not.toBeNull();
   });
 
-  it("is a person's while the channel's run waits there", () => {
-    expect(runFor({ automationRunId: undefined, origin: { kind: "user" } }, { status: "waiting" })).toBeNull();
-    expect(runFor({ origin: { kind: "user" } }, { status: "waiting" }), "the answer to a card of that turn").toBeNull();
-    expect(runFor({ personLine: true }, { status: "waiting" })).toBeNull();
+  it("is nobody's of the channel when no run began the turn, though one waits there", () => {
+    expect(channelRunOf(CALLER, { request: () => REQUEST, runOf: () => undefined, run: () => ({ ...RUN, status: "waiting" }) as never })).toBeNull();
   });
 
   it.each<[string, Parameters<typeof runFor>]>([
@@ -67,11 +65,11 @@ describe("where the tool is listed", () => {
 });
 
 /** One call, with the door answering `effect`. */
-async function call(effect: SignalEffect | Error, body: unknown = { id: ID, type: "hand_over", fields: { region: "south" } }, turn: { run?: null; active?: boolean; method?: string; path?: string } = {}) {
+async function call(effect: SignalEffect | Error, body: unknown = { id: ID, type: "hand_over", fields: { region: "south" } }, turn: { run?: null; single?: boolean; active?: boolean; method?: string; path?: string } = {}) {
   const sent: BotSignal[] = [];
-  const route = createChannelEvent({ channels: { get: () => ({ flow }) } as never, emit: (signal) => { sent.push(signal); if (effect instanceof Error) throw effect; return { effect }; } });
+  const route = createChannelEvent({ channels: { get: () => ({ flow }), conversations: { single: () => turn.single === true } } as never, emit: (signal) => { sent.push(signal); if (effect instanceof Error) throw effect; return { effect }; } });
   let answer: { status: number; body: { text?: string; error?: string } } | undefined;
-  const out = await route({ run: () => (turn.run === null ? null : { id: "run-1", channel: "ch_1", subject: "s-1" }), active: () => turn.active !== false, readBody: async () => body })({
+  const out = await route({ thread: "t-1", run: () => (turn.run === null ? null : { id: "run-1", channel: "ch_1", subject: "s-1" }), active: () => turn.active !== false, readBody: async () => body })({
     res: {}, path: turn.path ?? "/api/internal/channel-event", method: turn.method ?? "POST", json: (_res: unknown, status: number, said: never) => { answer = { status, body: said }; },
   } as unknown as RouteContext);
   return { sent, out, status: answer?.status, text: answer?.body.text, error: answer?.body.error };
@@ -97,14 +95,19 @@ describe("the route", () => {
     expect(await call({ is: "repeated" }, undefined, { active: false })).toMatchObject({ status: 403, sent: [] });
   });
 
+  it("says that where each event has its conversation only the event's own turn may return one", async () => {
+    expect(await call({ is: "repeated" }, undefined, { run: null, single: true })).toMatchObject({ status: 403, sent: [], error: expect.stringMatching(/a conversation for each event.*only in the very turn/) });
+    expect((await call({ is: "woke", slot: "south-team" }, undefined, { single: true })).status).toBe(200);
+  });
+
   it("answers its own address alone, and only a POST", async () => {
     expect((await call({ is: "repeated" }, undefined, { path: "/api/internal/event-channel" })).out).toBe(PASS);
     expect(await call({ is: "repeated" }, undefined, { method: "GET" })).toMatchObject({ status: 405, sent: [] });
   });
 
-  it("says nothing changed when the door breaks, and logs no word of the event", async () => {
+  it("does not say what came of it when the door breaks, asks for no second try, and logs no word of the event", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await call(new Error("mango"))).toMatchObject({ status: 500, error: expect.stringMatching(/Nothing changed/) });
+    expect(await call(new Error("mango"))).toMatchObject({ status: 500, error: expect.stringMatching(/may or may not.*Don't send it again.*End your turn/s) });
     expect(JSON.stringify(log.mock.calls)).not.toContain("mango");
   });
 });
@@ -129,7 +132,7 @@ describe("what the bot reads", () => {
     expect(states[1]).toMatch(/silenced/);
     for (const why of ["no-case", "no-link", "silenced", "something-new"]) expect(await text({ is: "ignored", why })).toMatch(/Nothing changed/);
     expect(await text({ is: "ignored", why: "silenced" })).toMatch(/silenced/);
-    expect(await text({ is: "repeated" })).toMatch(/already/);
+    expect(await text({ is: "repeated" })).toMatch(/already.*what came of it is not known.*End your turn/s);
   });
 
   it("names the field that is wrong and what is taken, so the next call can be right", async () => {
