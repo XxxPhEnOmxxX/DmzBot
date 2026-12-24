@@ -17,6 +17,7 @@ import { SkillsSection } from "../../SkillsSection";
 import { TeammateSkillsSettings } from "../../TeammateSkillsSettings";
 import { ThreadConcurrencySettings } from "../../ThreadConcurrencySettings";
 import { AdvancedPagePart, AdvancedSection } from "../AdvancedSection";
+import { CapabilityProfilesSettings } from "../CapabilityProfilesSettings";
 
 export function BotsPage() {
   const config = useStoreSelector((state) => state.config);
@@ -34,6 +35,7 @@ export function BotsPage() {
     {server && <AdvancedPagePart anchor="new-bots"><SettingsGroup label={t("settings.bots.newBots")} block="new-bots">
       <SettingsRows><NewBotEffortRow /><DefaultBotSettings simple /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>}
+    <AdvancedPagePart anchor="capability-profiles"><CapabilityProfilesSettings /></AdvancedPagePart>
     {<AdvancedSection anchor="remote-teammates"><AdminOnly permission="connectors.manage"><RemoteTeammatesSettings /></AdminOnly></AdvancedSection>}
     {(server || connectors || providers) && <AdvancedSection anchor="limits" also={["parallel", "group-turns", "tool-time", "keep-warm", "teammate-skills"]}><SettingsGroup label={t("settings.simple.more.limits")} block="limits">
       <SettingsRows selectWidth={160}>

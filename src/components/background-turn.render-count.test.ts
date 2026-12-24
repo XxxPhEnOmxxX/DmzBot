@@ -51,9 +51,12 @@ const answers: Record<string, unknown> = {
   "/api/themes": { themes: [] },
   "/api/themes/history": { items: [] },
 };
+/** Who manages bots, for the page that shows them the capability profiles; the other pages have nobody signed in. */
+const manager = { person: { id: "ada", name: "Ada", email: "ada@example.com" }, permissions: ["bots.manage"] };
 const missing = () => Promise.resolve(new Response(JSON.stringify({ error: "not in this fixture" }), { status: 404 }));
 
 const { StoreProvider, useStore } = await import("@/state/store");
+const { reloadIdentity, forgetIdentity } = await import("@/identity/use-identity");
 const { SettingsModal, TriggersPage, BotSettingsDialog } = await import("./lazy-screens");
 await Promise.all([SettingsModal.preload(), TriggersPage.preload(), BotSettingsDialog.preload()]);
 const { CommandPalette, openCommandPalette } = await import("./CommandPalette");
@@ -109,7 +112,9 @@ beforeAll(async () => {
     const path = String(input).replace(/\?.*$/, "");
     if (path === "/api/bots") return json({ bots: Array.from({ length: 12 }, (_, i) => ({ ...announced(i), messages: [] })), groups: [] });
     if (path in answers) return json(answers[path]);
+    if (path === "/api/capability-profiles") return json({ profiles: [{ id: "support", off: ["pages"], measured: true, altered: false, bots: [{ id: "b7", name: "Bot 7", keeps: [] }] }] });
     if (/^\/api\/bots\/[^/]+\/memory\/file$/.test(path)) return json({ path: "MEMORY.md", text: "" });
+    if (/^\/api\/bots\/[^/]+\/capabilities$/.test(path)) return json({ capabilities: [{ id: "pages", on: true, tokens: 800, calls: 0, refused: 0 }], mcpCalls: {} });
     return /^\/api\/bots\/[^/]+\/overview$/.test(path) ? missing() : json({});
   });
   const container = document.createElement("div");
@@ -128,14 +133,25 @@ afterAll(() => {
   flushSync(() => root.unmount());
   vi.unstubAllGlobals();
 });
-beforeEach(async () => { await show("none"); });
+beforeEach(async () => {
+  delete answers["/api/identity/me"];
+  forgetIdentity();
+  await show("none");
+});
 
 describe("another bot's turn", () => {
   for (const advanced of [true, false]) for (const section of ["overview", "ai", "bots", "general"] as AppSettingsSection[]) {
     it(`draws nothing in Settings → ${section}${advanced ? "" : " (Simple)"}`, async () => {
       mode.advanced = advanced;
+      if (section === "bots") { answers["/api/identity/me"] = manager; await reloadIdentity(); }
       await show("settings", () => dispatch({ type: "toggleAppSettings", open: true, section }));
       expect(document.querySelector("[data-settings-page-body]")).not.toBeNull();
+      if (section === "bots") {
+        const choose = document.querySelector<HTMLButtonElement>('[data-profile="support"] button');
+        expect(choose, "the capability profiles are on the page").not.toBeNull();
+        flushSync(() => choose!.click());
+        expect(document.querySelectorAll('[data-profile="support"] [role="checkbox"]').length, "with the bots to choose from").toBeGreaterThan(1);
+      }
       expect(await drawnByAnotherBotsTurn()).toEqual([]);
       flushSync(() => dispatch({ type: "toggleAppSettings", open: false }));
     });
@@ -152,6 +168,7 @@ describe("another bot's turn", () => {
     it(`draws nothing in the selected bot's settings → ${section}${advanced ? "" : " (Simple)"}`, async () => {
       mode.advanced = advanced;
       await show("bot-settings", () => dispatch({ type: "toggleSettings", open: true, section }));
+      expect(document.querySelectorAll("button").length, "a screen that crashed draws nothing either").toBeGreaterThan(0);
       expect(await drawnByAnotherBotsTurn()).toEqual([]);
       flushSync(() => dispatch({ type: "toggleSettings", open: false }));
     });

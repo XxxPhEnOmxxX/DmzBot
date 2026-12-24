@@ -9,7 +9,7 @@ import { DATA_DIR, type AppConfig } from "../config.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
 import {
-  importedSkillListings, importedSkillsFor, importedSkillsPrompt, listedImportedSkills, nativeSkillFolders, readImportedSkillFile,
+  importedSkillListings, importedSkillsFor, importedSkillsPrompt, listedImportedSkills, nativeSkillFolders, readFileNoFollow, readImportedSkillFile,
   readImportedSkills, type ImportedSkillView, type SkillTurnEngine,
 } from "../imported-skills.ts";
 import { isNativeSkillEnabled } from "../native-skill-choices.ts";
@@ -34,11 +34,15 @@ import {
 } from "../skill-share.ts";
 import { enabledSkillFiles, listSkills, readSkillFile, resolveBotSkills, type SkillListing } from "../skills.ts";
 import { type SkillViewContext } from "../skills-owner-view.ts";
+import { readOwnSkill } from "../own-skill-read.ts";
 import { skillsSystemPrompt } from "../skills-index.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { claudeUserSkillsEnabled, settingsTurnFields } from "../turn-settings.ts";
 import { typedWords } from "../typed-sends.ts";
 import { supportsWorkspaceFiles, TASK_WORKSPACES_DIR } from "../workspace.ts";
+
+/** A skill's text put in a message whole, or not at all: half its steps would be worse than none. */
+const INLINE_SKILL_BYTES = 64 * 1024;
 
 type ReceiptArgs = {
   botId: string;
@@ -379,17 +383,24 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     conversationSkills,
 
     /** A turn's skills index, or the preview's without a thread: the bot's own and library skills, then the ones from
-     * this computer, then the ones the project in `cwd` ships, each with a budget of its own. */
-    skillsIndex(bot: BotRecord, threadId: string | undefined, instance?: TurnInstance, cwd?: string | null, person?: string | null): string {
+     * this computer, then the ones the project in `cwd` ships, each with a budget of its own. `opensFiles` false leaves only
+     * the first, by name: the others are read by path alone. */
+    skillsIndex(bot: BotRecord, threadId: string | undefined, instance?: TurnInstance, cwd?: string | null, person?: string | null, opensFiles = true): string {
       const assigned = threadId === undefined ? (skillsLibraryEnabled(cfg) ? bot.assignedSkills ?? [] : undefined) : conversationSkills(bot, threadId);
+      const own = skillsSystemPrompt(liveBot(bot), assigned, threadId === undefined ? undefined : conversationStartedAt(threadId), { ...(threadId !== undefined ? { threadId } : {}), ...(person !== undefined ? { person } : {}) }, opensFiles);
+      if (!opensFiles) return own;
       const available = importsFor(bot, assigned, instance);
       const listed = listedImports(bot, available);
       const thread = threadId ?? bot.threadId;
       const project = thread ? projectInUse(bot, thread, cwd, instance, assigned) : [];
-      return skillsSystemPrompt(liveBot(bot), assigned, threadId === undefined ? undefined : conversationStartedAt(threadId), { ...(threadId !== undefined ? { threadId } : {}), ...(person !== undefined ? { person } : {}) }) +
+      return own +
         importedSkillsPrompt(listed, available.length - listed.length) + projectSkillsPrompt(project) +
         (skillsLibraryEnabled(cfg) || !skillBurgerEnabled(cfg) ? "" : workflowSkillsPrompt(bot.id, undefined, new Set(listSkills(bot.id).map((skill) => skill.name)))); // with the library on, saved workflows are every-bot library skills already
     },
+
+    /** What skill_read answers for a skill of the bot's in this conversation; null when it has none of that name on. */
+    readOwnSkill: (bot: BotRecord, threadId: string, name: string, file?: string) =>
+      readOwnSkill(liveBot(bot), name, file, skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined, { threadId }),
 
     /** The imported skills a turn links into its task folder: the same ones its index lists, so an engine that loads
      * skill folders by itself sees no more than the prompt does. */
@@ -409,8 +420,9 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
 
     /** Each `/name` called for one of the bot's own, library or imported skills, one its engine loads by itself, or one its
      * project ships. `lines` are the turn's own lines when it is a person's turn: only words they typed can call a skill
-     * past the start of the text. `privateOnly`: the conversation keeps a private folder, as `store.pinTaskCwd` is told. */
-    expandSkillCommand(bot: BotRecord, threadId: string, text: string, instance?: TurnInstance, lines: ReadonlyArray<{ sendId?: string; text?: string }> = [], ownStart = false, privateOnly = false): string {
+     * past the start of the text. `privateOnly`: the conversation keeps a private folder, as `store.pinTaskCwd` is told. `opensFiles` false puts
+     * each skill's own text in the message, for a bot that cannot read it by path. */
+    expandSkillCommand(bot: BotRecord, threadId: string, text: string, instance?: TurnInstance, lines: ReadonlyArray<{ sendId?: string; text?: string }> = [], ownStart = false, privateOnly = false, opensFiles = true): string {
       const typed = typedWords(threadId, lines);
       const mentioned = skillCalls(text, typed, ownStart);
       if (!mentioned.length) return text;
@@ -432,7 +444,8 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
       // A Skill Burger runs exactly with run_workflow, from any bot.
       const burgers = !skillBurgerEnabled(cfg) ? [] : mentioned.flatMap((name) => { const found = !files.has(name) && findWorkflowSkill(bot.id, name); return found ? [{ name, found }] : []; });
       for (const { name } of burgers) if (!files.has(name)) files.set(name, librarySkillFilePath(name));
-      const expanded = skillCommandTurnText(text, files, typed, ownStart);
+      const bodies = opensFiles ? undefined : new Map([...files].map(([name, file]) => [name, readFileNoFollow(file, INLINE_SKILL_BYTES)?.toString("utf8") ?? null]));
+      const expanded = skillCommandTurnText(text, files, typed, ownStart, bodies);
       return burgers.length ? `${expanded}\n\n${burgers.map(({ name, found }) => `/${name} is a saved Skill Burger: run it with the run_workflow tool (name "${name}"), filling its args from the request, rather than by hand.${burgerInputs(found.workflow)}`).join(" ")}` : expanded;
     },
 

@@ -44,13 +44,13 @@ const COMMUNITY = "https://github.com/example/community-templates";
 const clean = (overrides: Partial<BotRecord> = {}) => bot({ soul: "Be brief.", ...overrides });
 
 function host(options: { submit?: (submission: unknown) => Promise<CommunityResult>; signedIn?: boolean; bots?: BotRecord[]; picture?: (bot: BotRecord) => string | undefined; brief?: string;
-  personNames?: Array<string | undefined>; suggestedCredit?: string; skills?: ExportablePackageSkill[] } = {}) {
+  personNames?: Array<string | undefined>; suggestedCredit?: string; skills?: ExportablePackageSkill[]; effective?: (bot: BotRecord) => BotRecord } = {}) {
   const dataDir = scratch(), botFolder = scratch();
   const patches: Array<{ messageId: string; card: TemplateCard }> = [];
   const bots = options.bots ?? [bot()];
   const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => options.signedIn === false ? null : { url: "https://admin.example.com/api/cloud/pages/token", token: "t" } });
   const share = createShareHost({
-    dataDir, bots: () => bots, groups: () => [], routines: () => [routine], brief: () => options.brief,
+    dataDir, bots: () => bots, groups: () => [], routines: () => [routine], brief: () => options.brief, ...(options.effective ? { effective: options.effective } : {}),
     collectTeamSkills: (list) => ({ ok: true, skipped: [], skillsByBot: new Map(list.map((each) => [each.id,
       (options.skills ?? [{ name: "triage", description: "Sort the inbox.", instructions: skillText, enabled: true }]).map((skill) => ({ ...skill }))])) }),
     picture: options.picture ?? (() => undefined), botFolder: (id) => join(botFolder, id),
@@ -79,6 +79,13 @@ describe("making a template", () => {
     expect(folder.document.package.agents[0]).toMatchObject({ tools: { off: ["automations", "images"] } });
     expect(folder.document.package.agents[0]).not.toHaveProperty("connections");
     expect(folder.document.package).not.toHaveProperty("connections");
+  });
+
+  it("carries what the bot's capability profile turns off, and not the profile", () => {
+    const { share } = host({ effective: (one) => ({ ...one, toolsOff: ["automations", "images", "voice"] }) });
+    const [agent] = share.export({ scope: "bot", bot: bot({ capabilityProfile: "analyst", toolsOn: ["setup"] }) }, []).document.package.agents;
+    expect(agent).toMatchObject({ tools: { off: ["automations", "images", "voice"] } });
+    expect(JSON.stringify(agent)).not.toMatch(/analyst|toolsOn|setup/);
   });
 
   it("never shows a department's shared instructions as its line, and says what arrives for a bot or a department", () => {

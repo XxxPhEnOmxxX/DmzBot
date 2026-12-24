@@ -18,6 +18,8 @@ import { createShareGithubAccess, type ShareGithubAccessDeps } from "./share-git
 
 export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups" | "brief" | "botFolder" | "collectTeamSkills" | "skillFiles"> {
   bots(): readonly BotRecord[];
+  /** A bot with what its capability profile turns off too. */
+  effective(bot: BotRecord): BotRecord;
   routines(): readonly Routine[];
   access(): PagesAccess | null;
   selfHosted: boolean;
@@ -56,6 +58,7 @@ function systemUserName(): string | undefined {
 export function createShareWiring(deps: ShareWiringDeps) {
   const profileName = () => deps.github.cfg().profile?.name?.trim() || undefined;
   const host = createShareHost({
+    effective: deps.effective,
     dataDir: deps.dataDir, bots: deps.bots, groups: deps.groups, routines: deps.routines, brief: deps.brief, botFolder: deps.botFolder,
     collectTeamSkills: deps.collectTeamSkills, skillFiles: deps.skillFiles, picture: botPicture,
     publisher: createCommunityPublisher({ access: deps.access, selfHosted: deps.selfHosted }),

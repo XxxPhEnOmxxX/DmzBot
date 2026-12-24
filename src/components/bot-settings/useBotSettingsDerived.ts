@@ -41,6 +41,7 @@ export type BotPatch = Partial<
     | "xResearch"
     | "teamFilesEdit"
     | "toolsOff"
+    | "toolsOn"
     | "voice"
     | "liveVoice"
     | "chiefOfStaff"
@@ -53,6 +54,7 @@ export type BotPatch = Partial<
   >
 > & {
   computer?: Bot["computer"] | null;
+  capabilityProfile?: Bot["capabilityProfile"] | null;
   connectorTools?: Bot["connectorTools"] | null;
   connectorScopes?: Bot["connectorScopes"] | null;
   phoneApps?: Bot["phoneApps"] | null;

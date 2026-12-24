@@ -49,6 +49,18 @@ describe("the capabilities a conversation goes by", () => {
     }
   });
 
+  it("counts the bot's profile, and leaves an open conversation as it was when the bot changes profile or the profile changes", () => {
+    let profile: string[] = ["voice"];
+    const host = createConversationCapabilities({ file, now: () => clock, originOf: () => undefined, effective: (bot) => ({ ...bot, toolsOff: [...(bot.toolsOff ?? []), ...profile] }) });
+    expect(send(host, noPages, "a")).toEqual(["pages", "voice"]);
+    profile = ["email"];
+    expect(send(host, noPages, "a")).toEqual(["pages", "voice"]);
+    expect(host.offInTurn(noPages, "a")).toEqual(["pages", "voice"]);
+    expect(host.offInTurn(noPages, "none yet")).toEqual(["pages", "email"]);
+    expect(send(host, noPages, "b")).toEqual(["pages", "email"]);
+    expect(send(host, noPages, "a", { reset: true })).toEqual(["pages", "email"]);
+  });
+
   it("keeps nothing for a turn that was prepared and never sent", () => {
     const host = open();
     host.forTurn(plain, "a");

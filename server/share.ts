@@ -51,6 +51,8 @@ export class ShareError extends Error {
 export interface ShareHostDeps {
   dataDir: string;
   bots(): readonly BotRecord[];
+  /** A bot with what its capability profile turns off too: a template carries that, never the profile. */
+  effective?(bot: BotRecord): BotRecord;
   groups(): readonly GroupRecord[];
   routines(): readonly Routine[];
   brief(section: string): string | undefined;
@@ -418,7 +420,7 @@ export function createShareHost(deps: ShareHostDeps) {
       if (error instanceof TeamExportError) throw new ShareError(error.message);
       throw error;
     }
-    const made = templateDocument(exported.document, bots, exported.published.keys.bots);
+    const made = templateDocument(exported.document, bots.map((bot) => deps.effective?.(bot) ?? bot), exported.published.keys.bots);
     const { document, counts } = scrubbedPackage(made.document, names);
     const keyOf = new Map(Object.entries(exported.published.keys.bots).map(([id, key]) => [key, id]));
     const avatarsShown: TemplateAvatar[] = document.package.agents.slice(0, 12).map((agent) => {

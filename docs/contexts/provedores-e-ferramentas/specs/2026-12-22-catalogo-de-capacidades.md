@@ -60,10 +60,12 @@ O `toolScope` não serve de base: qualquer seleção nele desliga o pré-arranqu
 | `voice` | Voz | `send_voice_note`, `generate_speech` | 0 | incluído acima |
 | `email` | E-mail | servidor `email` | não medido | 8.909 |
 | `research` | Pesquisa | `x_search`, `research_*` | não medido | 3.835 |
-| `files` | Terminal e arquivos (Claude) | `Bash`, `Read`, `Edit`, `Write` e as demais nativas de arquivo | com os dois abaixo: ~16 KB no pedido | não se aplica |
-| `web` | Web (Claude) | `WebSearch`, `WebFetch` | só os nomes, até serem carregadas | não se aplica |
-| `subagents` | Subagentes (Claude) | `Agent` | 4.638 de definição | não se aplica |
+| `files` | Terminal e arquivos (Claude) | `Bash`, `Read`, `Edit`, `Write`, `Glob`, `Grep`, `NotebookEdit`, `Monitor`, `EnterWorktree`, `ExitWorktree`, `TaskStop`² | 10.748 no pedido (F6) | não se aplica |
+| `web` | Web (Claude) | `WebSearch`, `WebFetch` | nenhum ganho: 21 de nomes, menos que a linha do aviso (F6) | não se aplica |
+| `subagents` | Subagentes (Claude) | `Agent`, `SendMessage` | 6.139 no pedido (F6) | não se aplica |
 | `mcp:<nome>` | cada servidor MCP do bot | o servidor inteiro | os nomes | as definições |
+
+² Lista corrigida na F6 (23/12), por captura do pedido da CLI 2.1.357. Com só `Bash`, `Read`, `Edit` e `Write` negadas, a CLI oferece `Glob` e `Grep` no lugar (mais 4.123 bytes) e o bot continua lendo arquivos. `TaskStop` só encerra o que `Bash` e `Monitor` iniciam. `Skill` e `ToolSearch` ficam sempre.
 
 Os números somam a tabela 1.2 do levantamento de 22/12; onde duas linhas dele viraram uma capacidade, é a soma. O teste de cobertura que hoje prende cada ferramenta a exatamente um grupo (`agents-tool-groups.test.ts`) passa a prendê-la a uma capacidade ou à lista “sempre ligadas”.
 
@@ -85,7 +87,7 @@ O grupo `meetings` não tem ferramenta e sai da lista de valores aceitos.
 - `mcp:<nome>`: a linha escreve `mcpServers`, que é concessão. O catálogo não guarda lista própria de servidores.
 - `research`: `xResearch` continua sendo a permissão, só de `bots.manage`. Com ela desligada, a linha não aparece; com ela ligada, desligar aqui só recorta.
 
-Um perfil pode desligar qualquer uma das três; aí o recorte é do perfil, e a chave do bot não muda.
+Um perfil pode desligar `research`; aí o recorte é do perfil, e a chave do bot não muda. **Errata da F7 (Q601 e Q602):** um perfil não aceita `memory` nem `mcp:<nome>`, e `toolsOn` também não: a API responde 400 com o motivo. Desde a Q600 a chave da memória vale já no turno seguinte, e um perfil só vale em conversa nova; e a lista que a conversa guarda não conhece servidores MCP. A regra está num ponto só, `parseProfileList` (`packages/phone-protocol/src/capability-profiles.ts`). **Pendência `perfil-com-mcp`:** perfil que desliga servidor MCP.
 
 ### O que cada item declara
 
@@ -113,7 +115,7 @@ O catálogo é um módulo de dados em `shared/`, lido pelo servidor e pela tela.
 | `automations` | “me avise quando terminar” deixa de funcionar |
 | `skill-authoring` | o bot deixa de gravar como regra o jeito de fazer que a pessoa ensina |
 | `memory` | o bot deixa de aprender entre conversas |
-| `files` | o bot deixa de rodar comandos, mexer em pastas e ler as próprias skills em arquivo; anexos de texto passam a ir dentro da mensagem |
+| `files` | o bot deixa de rodar comandos, mexer em pastas e abrir arquivos; as próprias skills passam a vir por `skill_read` (Q616), mas o script que uma delas manda rodar não roda; anexos de texto passam a ir dentro da mensagem |
 
 ### O que vale num turno
 
@@ -122,13 +124,18 @@ desligadas = (toolsOff ∪ chaves próprias desligadas ∪ (desligadas no perfil
 ferramentas do turno = (o que o bot já pode − desligadas) ∩ toolScope
 ```
 
-`toolsOn` é a lista de exceções do bot: capacidades que o perfil desliga e este bot mantém. Religar nunca passa do que o bot já pode, porque `xResearch`, `mcpServers` e `toolScope` continuam limitando depois.
+`toolsOn` é a lista de exceções do bot: capacidades que o perfil desliga e este bot mantém. O que o próprio bot desliga continua desligado, mesmo com exceção. Tirar o perfil do bot apaga as exceções; trocar por outro perfil as mantém. Religar nunca passa do que o bot já pode, porque `xResearch`, `mcpServers` e `toolScope` continuam limitando depois.
 
 - **Ferramentas do DmzBot:** saem na origem. `dataIntegration`, o servidor de e-mail, a imagem nativa e os servidores MCP usam a mesma lista.
 - **Texto:** `toolScopePrompt` (`server/tool-scope-prompt.ts`) já tira do prompt o que ensina uma ferramenta negada. Ele passa a receber também os nomes das capacidades desligadas. O `toolScope` enviado ao motor não muda.
 - **Aviso ao bot** (Q492): uma linha na metade estável, com os nomes e onde religar (Configurações do bot, Acesso, Capacidades). Até 250 bytes com quatro nomes e até 450 com todos; nenhum byte quando nada está desligado. Com `setup` ligada, a linha diz também que o bot pode religar a pedido.
+- **Aviso em conversa vinda de fora** (Q604): o bot diz só que não consegue fazer aquilo por ali, sem falar de configurações nem de que está desligado; a linha nunca é maior que a de dentro.
+  - É fato da conversa, não do turno: vale para a que um webhook, um aplicativo ou um canal de entrada abriu, e para o que saiu dela (trabalho repassado, conversa ao lado, cópia). Não muda quando uma pessoa escreve ali pelo app, para o prompt de sistema não ser reescrito.
+  - Ficam com o aviso de dentro: o webhook que entra numa conversa que já existia, as salas e, por ora, a API do bot.
 - **Nativas do Claude** (Q497): vão num campo novo do turno, `builtInsOff`, que o driver junta a `--disallowedTools`. Não passam pelo `toolScope`, então não exigem o `mcp-gate` nem desligam o pré-arranque. Em outro motor os três itens não aparecem, e um perfil que os desligue não tem efeito.
-- **Terminal e arquivos desligados:** saem junto o texto de comandos longos, as instruções de arquivo da memória (ficam as de `memory_update`) e o índice das skills lidas por caminho.
+- **Terminal e arquivos desligados:** saem junto o texto de comandos longos, as instruções de arquivo da memória (ficam as de `memory_update`); o índice das skills deste computador, do projeto aberto e dos fluxos salvos, lidas só por caminho; os locais de arquivos; e as skills embutidas que mandam rodar comando (`needs: ["files"]`: `create-verification-skill`, `publish-to-netlify`, `video-studio` e `wrap-api`). As skills do próprio bot e as da biblioteca atribuídas a ele continuam no índice, sem o caminho, e vêm por `skill_read`: só as ligadas, só os arquivos registrados na entrada, com o hash conferido, sem link e até 128 KB (Q616). Uma skill chamada com `/nome` vai inteira dentro da mensagem, até 64 KB. A ferramenta `Skill` da CLI fica: ela entrega o texto da skill sem abrir arquivo, mas uma skill que manda ler outro arquivo recebe da CLI “No such tool available: Read”, e o bot segue sem ele.
+- **Subagentes desligados:** o DmzBot não usa o `SendMessage` da CLI. A conversa entre bots é das ferramentas dele (`coordinate_bots`, `post_to_thread`, `post_to_room`, `message_person`), que ficam.
+- **Custo de alternar uma nativa:** a conversa aberta não reinicia. A primeira conversa nova parte sem pré-arranque (~0,65 s até o primeiro pedido da CLI, na VM, com servidor falso) e grava o começo do pedido no cache de novo. A tela já diz que a mudança vale em conversa nova.
 
 ### A conversa guarda a sua versão
 
@@ -151,11 +158,11 @@ Três perfis prontos, definidos no código. Guardam **só o que está desligado*
 
 | Perfil | Desliga | Mantém | Sugere |
 | --- | --- | --- | --- |
-| Atendimento | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice`, `pages`, `data` | memória, trabalho entre bots, conversas e busca, cartões | navegador desligado |
+| Atendimento | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice`, `pages`, `data`, `files`, `subagents` | memória, trabalho entre bots, conversas e busca, cartões | navegador desligado |
 | Analista de dados | `automations`, `skill-authoring`, `setup`, `credentials`, `images`, `voice` | dados, páginas, cartões, memória, equipe, conversas | — |
 | Chefe | `skill-authoring`, `credentials`, `images`, `voice`, `pages`, `data` | trabalho entre bots, rotinas, conversas, configuração e equipe | navegador desligado |
 
-- Nenhum dos três desliga `files`, `web` ou `subagents`. O atendimento sem as três é medido como variante; só vira parte do perfil se passar, e a tela diz o que se perde (Q497).
+- Nenhum dos três desliga `web`, e só o Atendimento desliga `files` e `subagents`: foram medidos como variante e entraram no perfil pela Q625, de 23/12. A tela diz o que se perde (Q497). `web` fica fora da variante: desligá-la não diminui o pedido.
 - **Vínculo vivo** (Q494): o bot guarda o id do perfil (`capabilityProfile`), nunca uma cópia. Ajustar o perfil vale para todos os bots dele, em conversa nova.
 - O ajuste fica em `capability-profiles.json`: só os perfis alterados, com a lista e a data. Perfil não alterado segue o código.
 - **Três perfis** (Q532): na primeira entrega se aplicam e ajustam os três; criar outros fica para a segunda.
@@ -186,16 +193,16 @@ Sem migração. O comportamento é:
 
 ## Interfaces e UX
 
-- **Bot (`PATCH /api/bots/:id`):** `toolsOff` aceita os ids do catálogo; `toolsOn` é novo; os dois são editáveis pelo dono e por `bots.manage`. `capabilityProfile` (id ou `null`) só por `bots.manage` (Q491). Id desconhecido dá 400, e `memory` ou `mcp:<nome>` em `toolsOff` também: o bot os desliga pela chave própria. Em `toolsOn` os dois valem.
-- **`GET /api/bots/:id/capabilities`** (quem edita o bot): por item, ligada ou não, quem desligou (bot, perfil ou seleção avançada), se é exceção, peso, uso e avisos de dependência.
+- **Bot (`PATCH /api/bots/:id`):** `toolsOff` aceita os ids do catálogo; `toolsOn` é novo; os dois são editáveis pelo dono e por `bots.manage`. `capabilityProfile` (id ou `null`) só por `bots.manage` (Q491). Id desconhecido dá 400, e `memory` ou `mcp:<nome>` em `toolsOff` também: o bot os desliga pela chave própria. Em `toolsOn` também (errata da F7, acima).
+- **`GET /api/bots/:id/capabilities`** (quem edita o bot): por item, ligada ou não, quem desligou (bot, perfil ou seleção avançada), se é exceção, peso, uso e avisos de dependência. Num bot com perfil, também `profile`: o id e a lista inteira do perfil, para a tela responder ao clique sem nova consulta.
 - **`GET /api/capability-profiles`** e **`PATCH /api/capability-profiles/:id`** (`bots.manage`): lista, bots de cada perfil, ajuste e volta ao original.
 - **`app_settings`:** o ajuste `bots.tools` passa a aceitar os mesmos ids, com as mesmas permissões.
-- **Tela do bot, Acesso:** o cartão “Capacidades” ocupa o lugar dos grupos, em quatro blocos (trabalho, criação, administração, servidores MCP), mais o das nativas quando o motor é Claude. Cada linha tem nome, frase curta, uso, peso e chave. O peso é o do motor do bot, calculado, no lugar dos tokens fixos de hoje, que não valem no Claude. Uma frase fixa diz que a mudança vale em conversas novas.
-- **Perfis:** seletor no topo do cartão, só para `bots.manage`, e uma tela de perfis nas Configurações para aplicar a vários bots e ajustar.
+- **Tela do bot, Acesso:** o cartão “Capacidades” ocupa o lugar dos grupos, em três blocos (trabalho, criação, administração), mais o das nativas quando o motor é Claude. Os servidores MCP ficam só no cartão deles, que ganha o uso (Q569). No modo Simples, uma linha abre o mesmo cartão, sem o peso (Q568). Cada linha tem nome, frase curta, uso, peso e chave. O peso é o do motor do bot, calculado, no lugar dos tokens fixos de hoje, que não valem no Claude. Uma frase fixa diz que a mudança vale em conversas novas e que a já aberta ainda pode usar e gastar (Q571). Memória só tem chave aqui. Pesquisa tem uma linha sobre dois campos: a permissão (`xResearch`), de `bots.manage`, que vale na hora, e o recorte (`toolsOff`), do dono; sem a permissão, a linha fica travada com o motivo (Q593).
+- **Perfis:** seletor no topo do cartão, só para `bots.manage`, e a seção “Perfis de capacidades” em Configurações > Você e seus bots, para aplicar a vários bots e ajustar. Aplicar grava bot por bot, pela rota de cada um; quem falha é citado, e o Desfazer devolve só os que mudaram ao perfil e às exceções que tinham. Sem perfil medido, a seção não aparece, nem na busca, nem na lista de lugares que os bots citam; um perfil não medido em uso aparece só com a saída.
 - `toolScope` só aparece no modo Avançado (Q496).
 - Textos em `en` e `pt-br` (ADR 0008); Midnight e Daylight, tela larga e estreita, teclado e leitor de tela (DESIGN.md).
 
-Backup e pacote de equipe levam a lista efetiva em `toolsOff`, sem o vínculo: o perfil é da instalação.
+Backup e pacote de equipe levam a lista efetiva em `toolsOff`, sem o vínculo: o perfil é da instalação. O backup leva também a memória desligada; o pacote não leva nenhuma chave da memória.
 
 ## Fronteira com as vizinhas
 
@@ -212,7 +219,7 @@ Backup e pacote de equipe levam a lista efetiva em `toolsOff`, sem o vínculo: o
 
 - O catálogo **não é permissão**. A autoridade do turno segue na ADR 0012, e as rotas internas conferem cada chamada como hoje. Para cortar já por segurança, a tela aponta a seleção avançada.
 - Ferramenta desligada chamada mesmo assim: recusa que diz que a capacidade está desligada e onde religar, no lugar de “Unknown tool”.
-- Mudança de perfil, de vínculo ou de lista entra na atividade administrativa com autor, bot, antes e depois (`server/admin-activity.ts`).
+- Mudança de perfil, de vínculo ou de lista entra na atividade administrativa com autor, bot, antes e depois (`server/admin-activity.ts`): no bot, `toolsOff`, `toolsOn`, `capabilityProfile` e `memoryEnabled`; no perfil, a ação `capability-profile.update`.
 - Arquivo de perfis ilegível: o servidor usa os do código e registra o aviso; nenhum turno falha por isso.
 
 ## Medida
@@ -224,7 +231,8 @@ Três medidas, antes e depois de cada fatia que mexe no pedido:
    | Perfil, no Claude | Hoje [M]¹ | Com o perfil pelo `toolScope` [M]¹ | Esperado com o catálogo [E]¹ | Pedido real, medido na F2 [M] |
    | --- | --- | --- | --- | --- |
    | Atendimento | 64.852 | 51.814 (−20%) | ~53.600 (−17%) | 73.109 → 61.186 (−16,3%) |
-   | Atendimento sem as nativas | 64.852 | 35.761 (−45%) | ~37.500 (−42%) | na F6 |
+   | Atendimento sem as nativas | 64.852 | 35.761 (−45%) | ~37.500 (−42%) | 73.109 → 44.998 (−38,4%), na F6 |
+   | Atendimento sem `files` e `subagents` | — | — | — | 73.111 → 45.015 (−38,4%), na F8 |
    | Analista | 64.852 | 55.064 (−15%) | ~56.800 (−12%) | 73.109 → 64.380 (−11,9%) |
    | Chefe | 72.030 | 64.329 (−11%) | ~65.900 (−9%) | 78.499 → 71.642 (−8,7%) |
 
@@ -262,7 +270,7 @@ A nova medida no ambiente funcional (Q388) não foi feita antes desta spec: a le
 6. Bot com perfil mantém o pré-arranque, e a ponte nos motores que a usam. Motor partido antes nunca carrega lista diferente da conversa.
 7. Editar um perfil muda a conversa nova de todos os bots dele, respeitando as exceções; ferramenta nova do produto chega ligada.
 8. O dono liga e desliga no próprio bot e não consegue mudar `capabilityProfile`, `xResearch` nem `toolScope` (403).
-9. A linha de aviso respeita os tetos e some quando nada está desligado.
+9. A linha de aviso respeita os tetos e some quando nada está desligado. Em conversa vinda de fora, não fala de configurações e continua igual, no mesmo processo do motor, com turnos alternados entre webhook e pessoa.
 10. O arquivo de uso não contém conversa, pessoa nem texto, e o dia 31 some.
 11. Nenhum perfil sem `measured` aparece na tela.
 12. Depois de 1 hora sem pedido ou de um `sessionReset`, a conversa adota a lista atual; antes disso, não.

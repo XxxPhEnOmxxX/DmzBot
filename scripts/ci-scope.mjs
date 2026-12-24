@@ -56,6 +56,8 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/email/email-people.e2e.test.ts",
   "server/email/email-prestart.e2e.test.ts",
   "server/own-apps-prestart.e2e.test.ts",
+  "server/bot-capabilities.e2e.test.ts",
+  "server/capability-profiles-access.e2e.test.ts",
   "server/conversation-capabilities-prestart.e2e.test.ts",
   "server/host/room-engine-person-change.e2e.test.ts",
   "server/memory-read-only.linux.test.ts",

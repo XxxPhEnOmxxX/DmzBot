@@ -167,6 +167,8 @@ describe("what a request needs", () => {
     expect(memberBotPatchViolation({ soul: "x" }, "chat")).toBe("soul");
     expect(memberBotPatchViolation({ soul: "x", modelSelection: {}, threadId: "t", composio: true, connectorTools: {}, mcpServers: [], toolsOff: ["data"] }, "edit")).toBeNull();
     expect(memberBotPatchViolation({ toolsOff: ["data"] }, "chat")).toBe("toolsOff");
+    expect(memberBotPatchViolation({ toolsOn: ["data"] }, "edit", false, false, true)).toBeNull();
+    for (const owner of [false, true]) expect(memberBotPatchViolation({ capabilityProfile: null }, "edit", false, false, owner)).toBe("capabilityProfile");
     for (const field of ["approvalMode", "autoApprove", "alwaysAllow", "cwd", "computer", "section", "chiefOfStaff", "peers", "visibility", "access", "reportsTo", "browserProfile"]) {
       expect(memberBotPatchViolation({ [field]: null }, "edit"), field).toBe(field);
     }

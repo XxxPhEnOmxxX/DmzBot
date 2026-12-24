@@ -10,5 +10,5 @@
     "make a verification skill"
   ],
   "requiredCapabilities": ["skillAuthoring"],
-  "needs": ["skill-authoring"]
+  "needs": ["skill-authoring", "files"]
 }

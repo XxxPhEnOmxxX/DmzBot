@@ -23,14 +23,14 @@ export function withoutToolsOff<T extends { name: string }>(tools: T[], off: rea
   return names.size ? tools.filter((tool) => !names.has(tool.name)) : tools;
 }
 
-/** What the bot is told when it reaches for `what`, which `ids` left out. It names no screen: most have no switch on one yet. */
+/** What the bot is told when it reaches for `what`, which `ids` left out. */
 export function turnedOffText(what: string, ids: readonly CapabilityId[]): string {
-  return `${what} is turned off for you (${ids.map((id) => CAPABILITIES[id].label).join(", ")}). Whoever manages this bot can turn it back on.`;
+  return `${what} is turned off for you (${ids.map((id) => CAPABILITIES[id].label).join(", ")}). It is turned back on under Capabilities, in this bot's settings.`;
 }
 
 /** Whether a failed call's `output` is turnedOffText's answer, as an engine may wrap or escape it. */
 export function saysTurnedOff(output: string): boolean {
-  return /\bis turned off for you \([^)]*\)\. Whoever manages this bot can turn it back on\./.test(output);
+  return /\bis turned off for you \([^)]*\)\. It is turned back on under Capabilities, in this bot's settings\./.test(output);
 }
 
 /** What a call to `tool`, spelled `name`, is told when a capability in `off` left it out; undefined when none did. */

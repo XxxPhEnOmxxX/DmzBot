@@ -1,19 +1,29 @@
 import { describe, expect, it } from "vitest";
 
+import { CAPABILITIES } from "../shared/capabilities.ts";
+import { CAPABILITY_PROFILES } from "../shared/capability-profiles.ts";
 import { TOOL_GROUPS } from "../shared/tool-groups.ts";
-import { availableToolGroups, capabilitiesOff, toolsOffPart } from "./tool-groups.ts";
+import { availableToolGroups, builtInsOff, capabilitiesOff, filesOff, toolsOffPart } from "./tool-groups.ts";
 
 describe("tool groups a bot has off", () => {
   it("tells the bot what is off and who can turn it back on, and says nothing when nothing is", () => {
     const part = toolsOffPart({ toolsOff: ["pages", "meetings"] });
     expect(part.id).toBe("tools-off");
     expect(part.text).toContain("Turned off for you: Pages and apps.");
-    expect(part.text).toContain("whoever manages this bot can turn it back on");
+    expect(part.text).toContain("under Capabilities in this bot's settings");
+    expect(part.text, "with its settings tool it can do it when asked").toContain("app_settings");
+    expect(toolsOffPart({ toolsOff: ["pages", "setup"] }).text).not.toContain("app_settings");
     expect(toolsOffPart({ toolsOff: ["meetings"] }).text, "there are no meeting tools to turn back on").toBe("");
-    expect(part.text, "most capabilities have no switch on a screen yet").not.toContain("Settings");
     expect(toolsOffPart({ toolsOff: [] }).text).toBe("");
     expect(toolsOffPart({ toolsOff: ["browser"] }).text).toBe("");
     expect(toolsOffPart(undefined).text).toBe("");
+  });
+
+  it("makes the bot say both that it is off and where it turns back on, in no more bytes than before", () => {
+    // Asked only to "say it is off and turns back on", a bot that serves customers left the second half out (F9).
+    const text = toolsOffPart({ toolsOff: ["pages", "setup"] }).text;
+    expect(text).toMatch(/one line must say both: it is off and turns back on under Capabilities in this bot's settings\.$/);
+    expect(Buffer.byteLength(text.replace(/(?<=for you: ).*?(?=\.)/, "")), "the notice without its names").toBeLessThanOrEqual(127);
   });
 
   it("names a capability the catalog added, too", () => {
@@ -21,10 +31,24 @@ describe("tool groups a bot has off", () => {
   });
 
   it("stays within 250 bytes for the four longest names and 450 for all of them", () => {
-    const bytes = (toolsOff: readonly string[]) => Buffer.byteLength(toolsOffPart({ toolsOff, memoryEnabled: false }).text);
-    const longest = [...TOOL_GROUPS].sort((a, b) => Buffer.byteLength(toolsOffPart({ toolsOff: [b] }).text) - Buffer.byteLength(toolsOffPart({ toolsOff: [a] }).text)).slice(0, 4);
-    expect(Buffer.byteLength(toolsOffPart({ toolsOff: longest }).text)).toBeLessThanOrEqual(250);
+    const bytes = (toolsOff: readonly string[]) => Buffer.byteLength(toolsOffPart({ toolsOff, memoryEnabled: false }, "claudeAgent").text);
+    const longest = [...TOOL_GROUPS].sort((a, b) => Buffer.byteLength(toolsOffPart({ toolsOff: [b] }, "claudeAgent").text) - Buffer.byteLength(toolsOffPart({ toolsOff: [a] }, "claudeAgent").text)).slice(0, 4);
+    expect(Buffer.byteLength(toolsOffPart({ toolsOff: longest }, "claudeAgent").text)).toBeLessThanOrEqual(250);
     expect(bytes(TOOL_GROUPS)).toBeLessThanOrEqual(450);
+  });
+
+  it("takes Claude's own tools from Claude alone, and tells no other AI it lost them", () => {
+    const off = capabilitiesOff({ toolsOff: ["web", "pages", "files"] });
+    expect(builtInsOff(off, "claudeAgent")).toEqual({ builtInsOff: [...CAPABILITIES.files.natives!, "WebSearch", "WebFetch"] });
+    expect(filesOff(off, "claudeAgent")).toBe(true);
+    for (const engine of ["codex", undefined]) { expect(builtInsOff(off, engine)).toEqual({}); expect(filesOff(off, engine)).toBe(false); }
+    expect(builtInsOff(["pages"], "claudeAgent")).toEqual({});
+    expect(filesOff(["web"], "claudeAgent")).toBe(false);
+    const bot = { toolsOff: ["files", "pages"] };
+    expect(toolsOffPart(bot, "claudeAgent").text).toContain("for you: Pages and apps, Terminal and files.");
+    expect(toolsOffPart(bot, "codex").text).toContain("for you: Pages and apps.");
+    expect(toolsOffPart({ toolsOff: ["files"] }, "codex").text).toBe("");
+    expect(toolsOffPart(bot, "claudeAgent", true).text).toContain("Not available here: Pages and apps, Terminal and files.");
   });
 
   it("counts Memory, which has a switch of its own, and no permission a bot was never given", () => {
@@ -32,6 +56,22 @@ describe("tool groups a bot has off", () => {
     expect(capabilitiesOff({ memoryEnabled: true })).toEqual([]);
     expect(capabilitiesOff(undefined)).toEqual([]);
     expect(toolsOffPart({ memoryEnabled: false }).text).toContain("Turned off for you: Memory.");
+  });
+
+  it("tells the bot its research was taken away, though that is no trim a conversation keeps", () => {
+    expect(toolsOffPart({ xResearch: false }).text).toContain("Turned off for you: Research.");
+    expect(toolsOffPart({ xResearch: false, toolsOff: ["research", "voice"] }).text).toMatch(/for you: Voice, Research\./);
+    expect(capabilitiesOff({ xResearch: false })).toEqual([]);
+  });
+
+  it("in a conversation from outside says only that it can't be done there, and never costs more than the notice inside", () => {
+    const outside = (bot: Parameters<typeof toolsOffPart>[0]) => toolsOffPart(bot, undefined, true).text;
+    expect(outside({ toolsOff: ["pages"] })).toContain("Not available here: Pages and apps.");
+    expect(outside({ toolsOff: ["pages"] })).not.toMatch(/Capabilities|app_settings|turned off|turns? back/i);
+    expect(outside({ toolsOff: [] })).toBe("");
+    for (const bot of [...TOOL_GROUPS.map((group) => ({ toolsOff: [group] })), { memoryEnabled: false }, { xResearch: false }, { toolsOff: [...TOOL_GROUPS], memoryEnabled: false }, ...Object.values(CAPABILITY_PROFILES).map(({ off }) => ({ toolsOff: [...off] }))]) {
+      expect(Buffer.byteLength(outside(bot)), JSON.stringify(bot)).toBeLessThanOrEqual(Buffer.byteLength(toolsOffPart(bot).text));
+    }
   });
 
   it("offers the groups this workspace has, Pages and apps always", () => {

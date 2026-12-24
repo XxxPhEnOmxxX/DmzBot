@@ -44,18 +44,30 @@ it("starts a new conversation ahead only from a launch with the same capabilitie
     await engineReady(readyFile, launches().at(-1)!.pid, () => api("GET", "/api/health"));
     expect(launches(), why).toHaveLength(before + 1);
   };
+  /** Opens a conversation for which no engine may start, and gives it. */
+  const startsNothing = async (why: string) => {
+    const before = launches().length, threadId = await newThread();
+    await pause();
+    expect(launches(), why).toHaveLength(before);
+    return threadId;
+  };
 
   const open = await newThread();
   await pause();
   await say(open, "first");
   await startsOneAhead("the same list starts ahead");
 
-  await api("PATCH", `/api/bots/${bot.id}`, { toolsOff: ["pages"] });
+  await api("PATCH", `/api/bots/${bot.id}`, { toolsOff: ["pages", "files"] });
   await say(open, "second");
-  const before = launches().length, threadId = await newThread();
-  await pause();
-  expect(launches(), "the open conversation's launch still has Pages").toHaveLength(before);
+  const cold = await startsNothing("the open conversation's launch still has them");
 
-  await say(threadId, "third");
-  await startsOneAhead("that first cold start left a launch with the new list");
-}, 120_000);
+  await say(cold, "third");
+  await startsOneAhead("that first cold start left a launch with the new list, Claude's own tools included");
+
+  await api("PATCH", `/api/bots/${bot.id}`, { toolsOff: [], capabilityProfile: "chief" });
+  const profiled = await startsNothing("the last launch has another list than the profile");
+  await say(profiled, "fourth");
+  await startsOneAhead("a bot with a profile starts ahead too");
+  await api("PATCH", "/api/capability-profiles/chief", { off: ["voice"] });
+  await startsNothing("the profile changed under it");
+}, 180_000);

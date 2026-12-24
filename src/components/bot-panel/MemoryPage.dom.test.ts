@@ -94,6 +94,6 @@ it("lets what is on disk win when the bot wrote meanwhile", async () => {
 
 it("says memory is off and nothing else when it is off", async () => {
   await show(bot("main", { memoryEnabled: false }));
-  expect(host.textContent).toBe("Memory is off for Counsel.");
+  expect(host.textContent).toBe("Memory is off for Counsel. Turn it back on under Capabilities.");
   expect(host.querySelector("textarea")).toBeNull();
 });

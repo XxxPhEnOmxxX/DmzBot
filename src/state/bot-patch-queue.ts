@@ -36,6 +36,7 @@ export type BotUpdatePatch = Partial<
     | "xResearch"
     | "teamFilesEdit"
     | "toolsOff"
+    | "toolsOn"
     | "pinned"
     | "hidden"
     | "sidebarHidden"
@@ -60,6 +61,8 @@ export type BotUpdatePatch = Partial<
   connectorScopes?: Bot["connectorScopes"] | null;
   phoneApps?: Bot["phoneApps"] | null;
   liveOverride?: Bot["liveOverride"] | null;
+  /** null takes the bot off its profile. */
+  capabilityProfile?: Bot["capabilityProfile"] | null;
   /** null demotes a default bot to a regular one; the server clears the mark. Body only: bot state drops the field. */
   defaultBot?: Bot["defaultBot"] | null;
   /** The server's proof the local-auto warning was shown: wire-only, never folded into bot state. */
@@ -73,7 +76,7 @@ export type BotUpdatePatch = Partial<
 
 export type BotStatePatch = Omit<
   BotUpdatePatch,
-  "computer" | "imageModelSelection" | "connectorTools" | "connectorScopes" | "phoneApps" | "liveOverride" | "defaultBot" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
+  "computer" | "imageModelSelection" | "connectorTools" | "connectorScopes" | "phoneApps" | "liveOverride" | "defaultBot" | "capabilityProfile" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
 > & {
   mainThreadId?: string;
   computer?: Bot["computer"];
@@ -83,6 +86,7 @@ export type BotStatePatch = Omit<
   phoneApps?: Bot["phoneApps"];
   liveOverride?: Bot["liveOverride"];
   defaultBot?: Bot["defaultBot"];
+  capabilityProfile?: Bot["capabilityProfile"];
 };
 
 interface BotPatchQueueEntry {
@@ -143,6 +147,7 @@ const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
     phoneApps,
     liveOverride,
     defaultBot,
+    capabilityProfile,
     ...fields
   } = patch;
   const normalized: BotStatePatch = { ...fields };
@@ -152,6 +157,7 @@ const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
   else if (imageModelSelection !== undefined) normalized.imageModelSelection = imageModelSelection;
   if (defaultBot === null) normalized.defaultBot = undefined;
   else if (defaultBot !== undefined) normalized.defaultBot = defaultBot;
+  if (capabilityProfile !== undefined) normalized.capabilityProfile = capabilityProfile ?? undefined;
   if (connectorTools === null) normalized.connectorTools = undefined;
   else if (connectorTools !== undefined) normalized.connectorTools = connectorTools;
   if (connectorScopes === null) normalized.connectorScopes = undefined;

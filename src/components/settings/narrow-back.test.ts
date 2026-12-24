@@ -19,6 +19,12 @@ describe("the narrow Settings header's back label", () => {
     expect(pick(320, "Desktops & browser")).toBeNull();
   });
 
+  it("gives way to a longer word for Settings: Você e seus bots at 390 px", () => {
+    const back = (width: number, title: string) => narrowBackLabel({ width, full: "Configurações", short: "Voltar", title });
+    expect(back(390, "Você e seus bots")).toBe("Voltar");
+    expect([back(390, "Cofre"), back(430, "Você e seus bots")], "where both fit").toEqual(["Configurações", "Configurações"]);
+  });
+
   it("never gives the title less than the header's own limit for the label it picked", () => {
     for (const title of ["Overview", "AI", "You and your bots", "Desktops & browser", "Import & export", "Your account"]) {
       for (const width of [320, 360, 390, 430, 600, 767]) {

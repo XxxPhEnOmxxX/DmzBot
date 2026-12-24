@@ -16,6 +16,7 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import { endpointDisplayUrl, isAddedEndpoint, localServerAlreadyAdded } from "../openai-compat-endpoints.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PERMISSIONS } from "../../shared/identity/permissions.ts";
+import type { CapabilityId } from "../../shared/capabilities.ts";
 import { asPerson, type OwnProfile, type PersonOrder } from "./owner-scope.ts";
 import { callRoute, type RouteReply } from "../routes/call-route.ts";
 import type { RouteHandler } from "../routes/table.ts";
@@ -79,6 +80,8 @@ export interface RegistryDeps {
   /** PUT /api/config as Settings does; a refusal comes back as its text. */
   saveConfig(patch: Record<string, unknown>): Promise<string | null>;
   bots(): BotRecord[];
+  /** What a bot's profile turns off, its exceptions included. */
+  profileOff?(bot: BotRecord): readonly CapabilityId[];
   sections(): string[];
   reorderBots(botIds: string[]): Promise<string | null>;
   /** Moves bots into a sidebar group, making it when new; an empty name ungroups them. */
@@ -372,6 +375,7 @@ export function findSettings(entries: readonly SettingEntry[], query: string, li
 export function routeBackedRegistry(deps: {
   cfg(): AppConfig;
   store: Pick<Store, "bots" | "sections" | "patchTask">;
+  profileOff: NonNullable<RegistryDeps["profileOff"]>;
   routes: { config: RouteHandler; botOrder: RouteHandler; botPatch: RouteHandler; sections: RouteHandler; instances: RouteHandler } & Record<AppRoute, RouteHandler>;
   providers: Pick<ProviderRegistry, "instances" | "lastSnapshot">;
   credentials(): CredentialConfig;
@@ -416,7 +420,7 @@ export function routeBackedRegistry(deps: {
     return null;
   };
   return createSettingsRegistry(asPerson({
-    cfg: deps.cfg, bots: () => deps.store.bots, sections: () => deps.store.sections, credentials: deps.credentials, window: deps.window,
+    cfg: deps.cfg, bots: () => deps.store.bots, profileOff: deps.profileOff, sections: () => deps.store.sections, credentials: deps.credentials, window: deps.window,
     saveConfig: (patch) => refusal(callRoute(deps.routes.config, { method: "PUT", path: "/api/config", body: patch, auth })),
     reorderBots: (botIds) => refusal(callRoute(deps.routes.botOrder, { method: "PUT", path: "/api/bots/order", body: { botIds }, auth })),
     pinBot: (botId, pinned) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { pinned }, auth })),
