@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { isForgotten, rememberForgotten } from "./profile-learned.ts";
 import { createThreadNotesHome, createThreadScope, readThreadNotes, scopedMemoryUpdate, threadNotesPrompt, threadSaveTarget, updateThreadNotes } from "./thread-notes.ts";
 import { layerId, subjectAudience } from "./audience.ts";
+import { createMemoryWritePolicy } from "./memory-write-policy.ts";
 import { ensureWorkspace, loadMemory, memoryRulesPrompt } from "./workspace.ts";
 
 const PEOPLE: Record<string, string> = { "bia-first": "p_bia", "ana-first": "p_ana", "ana-second": "p_ana", "bia-second": "p_bia", "ana-run": "p_ana", "ana-room": "p_ana" };
@@ -91,6 +92,18 @@ describe("a channel's subject", () => {
     expect(readThreadNotes(own, "subject-1")).toContain("waits for a part");
     expect(readThreadNotes(other, "subject-2")).toBe("");
     expect(loadMemory("notes-bot")?.text).toBe(before);
+  });
+
+  it("passes the server's own rule of who writes a memory with that note, and with nothing wider", () => {
+    const own = home("notes-policy", "subject-1")!, policy = createMemoryWritePolicy({ personal: () => false, closed: subject, manages: () => true });
+    ensureWorkspace(own);
+    const refused = (body: Record<string, unknown>) => policy.toolRefusal("subject-1", { log: false, body, notes: readThreadNotes(own, "subject-1") });
+    const note = { action: "append", text: "The order waits for a part" };
+    expect(refused(note)).toBeNull();
+    expect(scopedMemoryUpdate(own, note, { source: "test", aboutMe: null }, threadSaveTarget(own, "subject-1", true, "append")).ok).toBe(true);
+    expect(refused({ action: "remove", oldText: "waits for a part" })).toBeNull();
+    for (const wider of [{ ...note, scope: "bot" }, { action: "remove", oldText: "in the bot's memory" }, { action: "forget", oldText: "part" }]) expect(refused(wider)).toMatchObject({ ok: false });
+    expect([policy.folder("notes-policy", "subject-1"), policy.serverWrites("subject-1")]).toEqual([false, false]);
   });
 
   it("is told in one short sentence what it may save, in place of the rules of a memory it can't write", () => {

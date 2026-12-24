@@ -955,3 +955,44 @@ describe("ApprovalCard MCP server changes", () => {
     expect(renderToStaticMarkup(createElement(ApprovalCard, { bot, message: turnOn("deny") }))).toContain("Cancelled");
   });
 });
+
+describe("a bot's change to an entry channel", () => {
+  const message = (card: Partial<NonNullable<Message["card"]>>, request: object): Message => ({
+    id: "channel-card", role: "bot", kind: "options", at: 1,
+    card: {
+      title: "Turn on the channel “Orders”", subtitle: "Orders", options: ["Confirm", "Cancel"], requestId: "cr_1", tool: "event_flow", ...card,
+      channelRequest: { requestId: "cr_1", botId: "bot-1", threadId: "thread-1", channel: "ch_1", name: "Orders", ...request } as never,
+    },
+  });
+  const confirm = { title: { key: "eventChannel.card.title.on", values: { name: "Orders" } }, says: [{ key: "eventChannel.card.wakes", values: { who: "Kiwi" } }], asks: [{ key: "eventChannel.card.case.connect" }, { key: "eventChannel.card.of.a.newer.server" }] };
+  const bot = { id: "bot-1", name: "Kiwi" } as never as Bot;
+  const markup = (element: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(StoreProvider, null, element));
+
+  it("says in the person's words what a yes does, and leads to the channel", () => {
+    const asked = message({ fixedOptions: true }, { action: "on", confirm }), [pending] = pendingApprovals([asked]);
+    const panel = markup(createElement(PendingApprovalPanel, { pending: pending!, count: 1, index: 0, botName: "Kiwi" }));
+    for (const shown of [panel, markup(createElement(ApprovalCard, { bot, message: asked, threadId: "thread-1" }))]) {
+      expect(shown).toContain("The channel starts to receive from a real system.\nWakes: Kiwi.");
+      expect(shown).not.toContain("newer.server");
+    }
+    expect(markup(createElement(ApprovalCard, { bot, message: asked, threadId: "thread-1" }))).toContain("Open channel");
+    const actions = markup(createElement(PendingApprovalActions, { pending: pending!, threadId: "thread-1", bot, onCancelTurn: () => undefined }));
+    expect(actions).toContain(">Turn on</button>");
+    expect(actions).not.toContain("Always allow");
+  });
+
+  it("says which bots of a group are left out, once each, on the first line", () => {
+    const off = { key: "eventChannels.lack.bot-off", values: { slot: "team", bot: "Lima", need: "" } }, asked = message({ fixedOptions: true }, { action: "on", confirm: { ...confirm, leftOut: [off, off] } }), [pending] = pendingApprovals([asked]);
+    for (const shown of [markup(createElement(PendingApprovalPanel, { pending: pending!, count: 1, index: 0, botName: "Kiwi" })), markup(createElement(ApprovalCard, { bot, message: asked, threadId: "thread-1" }))]) {
+      expect(shown).toContain(">Left out for now: Turn on Lima, in “team”.\nThe channel starts to receive from a real system.\nWakes: Kiwi.");
+    }
+  });
+
+  it("is one line with Undo when it applied at once, and none for what can't come back", () => {
+    const applied = { answered: "allow", autoApplied: true, options: [] };
+    const paused = markup(createElement(ApprovalCard, { bot, threadId: "thread-1", message: message(applied, { action: "pause", undo: { revision: 2, state: "on" } }) }));
+    expect(paused).toContain("Kiwi paused an automation: Orders");
+    expect(paused).toContain(">Undo</button>");
+    expect(markup(createElement(ApprovalCard, { bot, threadId: "thread-1", message: message(applied, { action: "delete" }) }))).not.toContain(">Undo</button>");
+  });
+});

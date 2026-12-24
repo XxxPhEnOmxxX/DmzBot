@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 export const CHANNELS_DB_FILE = "event-channels.db";
-const SCHEMA_VERSION = 1;
+/** A new number for every change of the tables below, or of what a sealed value holds: a file of another is started over. */
+const SCHEMA_VERSION = 2;
 const SETTLE_EVERY = 4;
 
 /** `ref`, `subject`, `basis`, `summary` and `compared` are keyed references (seal.ts), and every blob is sealed. */
@@ -20,7 +21,7 @@ CREATE TABLE revisions (
 ) STRICT;
 CREATE TABLE subjects (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, status TEXT NOT NULL, sealed BLOB NOT NULL,
-  idle_ms INTEGER, apart INTEGER NOT NULL, last_at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
+  idle_ms INTEGER, apart INTEGER NOT NULL, last_at INTEGER NOT NULL, bot TEXT, slot TEXT, PRIMARY KEY (channel, ref)
 ) STRICT;
 CREATE INDEX subjects_last ON subjects(status, last_at);
 CREATE TABLE conversations (
@@ -35,7 +36,10 @@ CREATE TABLE missed (
 CREATE TABLE batches (
   id TEXT PRIMARY KEY, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT, node TEXT NOT NULL, slot TEXT NOT NULL,
   status TEXT NOT NULL, due_at INTEGER NOT NULL, first_at INTEGER NOT NULL, omitted INTEGER NOT NULL DEFAULT 0, run TEXT,
-  round INTEGER NOT NULL DEFAULT 0, missed INTEGER, missed_since INTEGER
+  round INTEGER NOT NULL DEFAULT 0, missed INTEGER, missed_since INTEGER, bot TEXT, unassigned_at INTEGER, told INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE members (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, slot TEXT NOT NULL, bot TEXT NOT NULL, last_at INTEGER, PRIMARY KEY (channel, slot, bot)
 ) STRICT;
 CREATE INDEX batches_due ON batches(status, due_at);
 CREATE INDEX batches_subject ON batches(channel, subject);
@@ -112,17 +116,28 @@ export function openChannelsDb(dataDir: string) {
     db.prepare("PRAGMA wal_checkpoint(PASSIVE)").get();
     return true;
   };
+  const erased = (): void => { db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get(); };
   try {
     db.exec("PRAGMA busy_timeout = 5000");
     if (versionOf(db) > SCHEMA_VERSION) throw new Error(`${CHANNELS_DB_FILE} was written by a newer version of DmzBot (schema ${versionOf(db)}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
     // FULL, since a system that got its 202 never sends the event again.
     db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
-    transaction(() => { if (versionOf(db) === 0) db.exec(`${SCHEMA} PRAGMA user_version = ${SCHEMA_VERSION};`); });
+    const old = versionOf(db);
+    if (old < SCHEMA_VERSION) {
+      const lost = transaction(() => {
+        const channels = old === 0 ? 0 : (db.prepare("SELECT count(*) AS count FROM channels").get() as { count: number }).count;
+        if (old !== 0) for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]) db.exec(`DROP TABLE "${name}"`);
+        db.exec(`${SCHEMA} PRAGMA user_version = ${SCHEMA_VERSION};`);
+        return channels;
+      });
+      // Nothing of the old file stays in the journal.
+      if (old !== 0) { erased(); console.warn(`event channels: ${CHANNELS_DB_FILE} was of an earlier version and was started over; ${lost} channel${lost === 1 ? "" : "s"} lost`); }
+    }
   } catch (error) {
     db.close();
     throw error;
   }
-  return { db, transaction, unhurried, settle, erased: () => { db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get(); } };
+  return { db, transaction, unhurried, settle, erased };
 }
 
 export type ChannelsDb = ReturnType<typeof openChannelsDb>;

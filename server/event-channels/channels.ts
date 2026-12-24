@@ -103,6 +103,11 @@ export function channelRows(db: DatabaseSync) {
       rows.current.run(expected + 1, id);
       rows.prune.run(id, expected + 1 - KEPT_REVISIONS);
     },
+    /** As it was at this revision, while it is still kept. */
+    contentAt(id: string, number: number): Pick<Channel, "flow" | "slots" | "log"> | null {
+      const row = rows.revision.get(id, number) as RevisionRow | undefined;
+      return row ? { flow: JSON.parse(row.flow) as FlowDocument, slots: JSON.parse(row.slots) as Channel["slots"], log: row.log === 1 } : null;
+    },
     revisions: (id: string) => (rows.revisions.all(id) as { number: number; by: string; at: number; card: string | null }[]).map((row) => ({ ...row })),
     setState: (id: string, state: ChannelState, reason: string | null) => { rows.state.run(state, reason, id); },
     setAuthor: (id: string, person: string) => { rows.author.run(person, id); },

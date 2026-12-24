@@ -2241,6 +2241,49 @@
       }
     },
     {
+      "name": "event_flow",
+      "description": "Set up an entry channel: another system's events (webhook or polling) wake bots by rules, one conversation per subject. For one simple event use trigger. Start with action=guide. mode: collect, watch or on for turn_on; channel or history for delete.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "guide",
+              "list",
+              "read",
+              "change",
+              "test",
+              "sample",
+              "turn_on",
+              "pause",
+              "delete"
+            ]
+          },
+          "topic": {
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "edits": {
+            "type": "array",
+            "items": {}
+          },
+          "events": {
+            "type": "array",
+            "items": {}
+          },
+          "mode": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
       "name": "propose_profile",
       "description": "Change your own name, title, description, standing instructions (SOUL.md), working folder (cwd), notifications or speakReplies, as the person asked. Keep SOUL.md short: who you are and the rules you never break; put step-by-step procedure in a skill. A Chief of Staff may pass for_bot_id (from list_bots) for a requested change to another bot in its section. It applies at once, with an Undo where possible: read the result before saying it did. It never raises another bot's execution permissions.",
       "inputSchema": {

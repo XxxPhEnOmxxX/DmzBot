@@ -39,7 +39,10 @@ const asks: Row[] = [
   ["another path for a text in the notice", "work-orders", (node) => { node("in").fields.note.path.NoteAdded = "note.html"; }, { case: "personal", node: "in", option: "fields", name: "note" }],
   ["more notices a minute", "work-orders", (node) => { node("call").perMinute = 21; }, { case: "loosen", node: "call", option: "perMinute" }],
   ["more notices a minute than the default", "contact-form", (node) => { delete node("call").perMinute; }, { case: "loosen", node: "call", option: "perMinute" }],
+  ["the author told later that nobody is free", "work-orders", (node) => { node("call").tellAfterMinutes = 11; }, { case: "loosen", node: "call", option: "tellAfterMinutes" }],
+  ["more subjects waiting for a bot", "work-orders", (node) => { node("call").maxWaiting = 101; }, { case: "loosen", node: "call", option: "maxWaiting" }],
   ["more notices a day", "work-orders", (_node, flow) => { flow.perDay = 501; }, { case: "loosen", option: "perDay" }],
+  ["more notices a day for each subject", "work-orders", (node) => { node("order").perDay = 51; }, { case: "loosen", node: "order", option: "perDay" }],
   ["a case that closes taken out", "work-orders", (node, flow) => { node("rules").cases.shift(); flow.nodes = flow.nodes.filter(({ id }) => id !== "close"); flow.links = flow.links.filter(([, to]) => to !== "close"); }, { case: "loosen", node: "rules", option: "cases", name: "done" }],
   ["a case that closes edited", "work-orders", (node) => { node("rules").cases[0].when[0].value = ["closed"]; }, { case: "loosen", node: "rules", option: "cases", name: "done" }],
   ["a case that silences put later", "work-orders", (node) => { const [done, taken, opened, ...rest] = node("rules").cases; node("rules").cases = [done, opened, taken, ...rest]; }, { case: "loosen", node: "rules", option: "cases", name: "taken" }],
@@ -63,7 +66,11 @@ const free: [what: string, flow: string, edit: Edit][] = [
   ["the tools it needs", "work-orders", (node) => { node("call").needs = []; }],
   ["how a group shares", "work-orders", (node) => { node("call").distribute = "round-robin"; }],
   ["fewer notices", "work-orders", (node, flow) => { node("call").perMinute = 5; flow.perDay = 100; }],
+  ["a shorter line for a bot, told sooner", "work-orders", (node) => { node("call").tellAfterMinutes = 1; node("call").maxWaiting = 1; }],
+  ["the default line written out", "work-orders", (node) => { node("call").tellAfterMinutes = 10; node("call").maxWaiting = 100; }],
   ["the default written out", "alarms", (node, flow) => { node("call").perMinute = 20; flow.perDay = 500; }],
+  ["fewer notices a day for each subject, or the default written out", "work-orders", (node) => { node("order").perDay = 10; }],
+  ["the default a day for each subject written out", "work-orders", (node) => { node("order").perDay = 50; }],
   ["a wait", "work-orders", (node) => { node("gather").ms = 0; }],
   ["when a subject closes by itself, or its conversation", "work-orders", (node) => { node("order").idleHours = "never"; node("order").conversation = "per-event"; }],
   ["a shorter life for subjects nothing silences", "alarms", (node) => { node("alarm").idleHours = 1; }],
@@ -73,6 +80,7 @@ const free: [what: string, flow: string, edit: Edit][] = [
   ["a new case after the ones that protect", "work-orders", (node, flow) => { node("rules").cases.splice(2, 0, { port: "noregion", when: [{ field: "region", is: "null" }] }); flow.links.push(["rules.noregion", "gather"]); }],
   ["a case that wakes edited or taken out", "work-orders", (node, flow) => { node("rules").cases[2].when[0].value = "doing"; node("rules").cases.splice(3, 1); flow.links = flow.links.filter(([from]) => from !== "rules.news"); }],
   ["more events silenced", "work-orders", (node, flow) => { node("rules").cases.push({ port: "quiet", when: [{ field: "region", is: "null" }] }); flow.links.push(["rules.quiet", "mute"]); }],
+  ["a step's name", "work-orders", (node) => { for (const id of ["in", "rules", "close", "call"]) node(id).name = "Outro nome"; }],
   ["one more type of event", "repository", (node) => { node("in").event.types.push("issues"); for (const name of ["repo", "action"]) expect(node("in").fields[name].path["*"]).toBeTruthy(); node("in").fields.number.path.issues = "issue.number"; }],
   ["a new field nobody uses yet", "work-orders", (node) => { node("in").fields.city = { kind: "text", path: { "*": "order.city" } }; }],
   ["another value a field may have", "work-orders", (node) => { node("in").fields.status.values.push("paused"); }],
@@ -85,6 +93,39 @@ describe("a change to a connected channel", () => {
 
   it.each(free)("does not ask for %s", (_what, flow, edit) => {
     expect(change(flow, edit)).toEqual([]);
+  });
+
+  describe("the limit of each subject is the one that holds at the bot woken, whichever step says it", () => {
+    /** The step that follows the subject under another name, as if one were taken out and another put in. */
+    const swapped = (flow: FlowDocument, perDay?: number): FlowDocument => ({
+      ...flow,
+      nodes: flow.nodes.map((node) => { if (node.id !== "order") return node; const { perDay: _old, ...rest } = node; return { ...rest, id: "order-2", ...(perDay ? { perDay } : {}) } as FlowNode; }),
+      links: flow.links.map(([from, to]) => [from === "order" ? "order-2" : from, to === "order" ? "order-2" : to]),
+    });
+    const limited = (perDay: number) => { const flow = load("work-orders"); flow.nodes.find(({ id }) => id === "order")!.perDay = perDay; return flow; };
+    const limits = (before: FlowDocument, after: FlowDocument) => {
+      expect(validateFlow(after)).toMatchObject({ ok: true });
+      return approvalCases(revision(before), { to: revision(after) }).filter(({ option }) => option === "perDay");
+    };
+
+    it("asks when another step takes its place without the lower limit, or with a higher one", () => {
+      const line = [{ case: "loosen", node: "order-2", option: "perDay" }];
+      expect(limits(limited(5), swapped(limited(5)))).toEqual(line);
+      expect(limits(limited(5), swapped(limited(5), 6))).toEqual(line);
+    });
+
+    it("does not when the limit stays or gets lower", () => {
+      expect(limits(limited(5), swapped(limited(5), 5))).toEqual([]);
+      expect(limits(limited(80), swapped(limited(80)))).toEqual([]);
+    });
+
+    it("asks when a way to the bot no longer follows a subject", () => {
+      const bare: FlowDocument = { ...load("contact-form") }, wake = bare.nodes.find(({ type }) => type === "wake")!, into = bare.links.find(([, to]) => to === wake.id)!;
+      const followed: FlowDocument = { ...bare, nodes: [...bare.nodes, { id: "about", type: "subject", key: ["topic"], perDay: 5 } as FlowNode], links: [...bare.links.filter((link) => link !== into), [into[0], "about"], ["about", wake.id]] };
+      expect(validateFlow(followed)).toMatchObject({ ok: true });
+      expect(approvalCases(revision(followed), { to: revision(bare) })).toContainEqual({ case: "loosen", node: wake.id });
+      expect(approvalCases(revision(bare), { to: revision(followed) })).toEqual([]);
+    });
   });
 
   it("gives one line to one change", () => {

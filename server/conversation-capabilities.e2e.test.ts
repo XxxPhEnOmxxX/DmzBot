@@ -1,5 +1,6 @@
 // End to end on a disposable server and the real agents proxy: what a person turns off for a bot reaches its new
-// conversations and leaves an open one as it was, on the same engine process; what they deny holds from the next turn.
+// conversations and leaves an open one as it was, on the same engine process; what they deny, and memory, change from the
+// next turn.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,15 +99,18 @@ it("holds a list for each bot in a room", async () => {
   expect((await say(two)).tools).not.toContain("show_html");
 }, 180_000);
 
-it("refuses memory at once when it is turned off, and leaves the open conversation on its engine", async () => {
+it("takes memory away from the next turn of an open conversation, and gives it back, with one engine start each", async () => {
   const bot = await newBot("Forgetful");
   await turn(bot.id, bot.activeTaskId);
   const second = await turn(bot.id, bot.activeTaskId);
   expect(second.tools).toContain("memory_update");
   await api(`/api/bots/${bot.id}`, { memoryEnabled: false }, "PATCH");
-  const third = await turn(bot.id, bot.activeTaskId, [{ server: "agents", tool: "memory_update", arguments: { action: "append", text: "Likes tea." }, expectError: true }]);
-  expect(engine(third)).toEqual(engine(second));
-  expect(JSON.stringify(third.answers)).toContain("Memory is disabled for this bot.");
+  const third = await turn(bot.id, bot.activeTaskId), fourth = await turn(bot.id, bot.activeTaskId);
+  for (const { tools } of [third, fourth]) expect(tools).not.toContain("memory_update");
+  await api(`/api/bots/${bot.id}`, { memoryEnabled: true }, "PATCH");
+  const fifth = await turn(bot.id, bot.activeTaskId);
+  expect(fifth.tools).toContain("memory_update");
+  expect([third, fourth, fifth].map(({ pid }, at, all) => pid === (at ? all[at - 1]! : second).pid)).toEqual([false, true, false]);
 }, 180_000);
 
 it("takes away a server and denies a tool from the next turn of an open conversation", async () => {

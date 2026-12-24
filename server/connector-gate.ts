@@ -162,7 +162,7 @@ function failureText(label: string, text: string): string {
 }
 
 /** The text an MCP tools/call result carries. */
-function contentText(result: Json): string {
+export function contentText(result: Json): string {
   return (Array.isArray(result.content) ? result.content : []).flatMap((part) => (isRecord(part) && typeof part.text === "string" ? [part.text] : [])).join("\n");
 }
 

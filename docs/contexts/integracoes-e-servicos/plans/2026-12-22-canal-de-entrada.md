@@ -195,6 +195,8 @@ Em dois PRs, por decisão do orquestrador em 2026-12-23:
 
 ### F8 — Tela em lista
 
+Em duas entregas (Q577). A primeira, na [2026-12-23-19](../../../changes/registro/2026-12-23-19.md), traz a seção “Canais de entrada” e o painel com as ações. Criar, editar e testar vêm com a F12, no editor da [2026-12-23-23](../../../changes/registro/2026-12-23-23.md).
+
 - **Arquivos novos:** `src/components/event-channels/` (lista, cartão genérico de nó desenhado pelo `form` do catálogo, painel de teste, registro, ligar) e `src/state/event-channels.ts`.
 - **Alterados:** `src/components/TriggersPage.tsx`, `src/locales/en.json`, `pt-br` e os hashes pelo gerador.
 - **Testes vermelhos:** testes DOM: montar um fluxo só com teclado; motivo da recusa no nó certo; conflito de revisão sem perder o que a pessoa escreveu; aviso dos cinco casos; esconder o que a pessoa não pode usar.
@@ -207,6 +209,7 @@ Em dois PRs, por decisão do orquestrador em 2026-12-23:
 ### F9 — Importar, exportar e paridade
 
 - **Arquivos novos:** `server/event-channels/transfer.ts` (com `requires` e a recusa de tipo desconhecido), os controles na tela e `server/testing/fixtures/event-flows/` (fluxos sintéticos).
+- **Divisão (2026-12-23-32):** o servidor vem primeiro; os controles de importar e exportar na tela entram com a F8. As rotas são `GET` e `PUT /api/event-channels/:id/file` e `POST /api/event-channels/file`.
 - **Fora deste repositório:** o fluxo do ChatPro entra no ToolBox, em mudança própria de lá.
 - **Testes vermelhos:** critérios 17 e 18; importar não liga; as instruções aparecem inteiras; atualização por arquivo passa pelos cinco casos. A tabela de paridade da spec vira teste, com um fluxo sintético de campos equivalentes.
 - **Piloto, só com autorização do usuário:** F0 concluída; canal em “só observar” ao lado da ponte, na fila de teste; comparação das decisões dos dois; troca, com a ponte desligada naquela fila; volta à ponte se algo divergir. Retirar a ponte é mudança do ToolBox.
@@ -236,16 +239,20 @@ Dividida pelo orquestrador em 2026-12-23. A primeira parte é a [2026-12-23-21](
 - **Modo de teste e amostra:** `simulate.ts` passa a tirar os itens da resposta colada, e a coleta ganha uma primeira leitura.
 - **Testes vermelhos:** troca de script ou chamada pede cartão (Q528); o bot da vaga `as` e a perda de permissão do autor valem na rodada seguinte.
 
+**Segunda parte, na [2026-12-23-33](../../../changes/registro/2026-12-23-33.md):** `app`, `script`, conferência ao ligar, segredo de saída e entrega do aviso. `server/host/event-channel-host.ts` dá um relógio a cada fila. A tela do segredo e os textos dos códigos de falha estão na [2026-12-23-43](../../../changes/registro/2026-12-23-43.md). A amostra e o modo de teste da sondagem são a [2026-12-23-47](../../../changes/registro/2026-12-23-47.md), por decisão do orquestrador em 2026-12-23.
+
 ### F11 — MCP na sondagem
 
 - **Primeiro, a prova:** chamar uma ferramenta de um servidor MCP falso, por comando e por endereço, fora de um turno, com a credencial, o escopo de ferramentas do bot e o registro que um turno teria. A prova vai ao orquestrador antes de qualquer código de produto.
 - **Se falhar:** parar e levar as alternativas ao usuário. `mcp` continua recusado ao ligar, com o motivo.
 - **Se passar:** `poll-run.ts` ganha `mcp`, pela porta que a prova indicar, em módulo de Provedores e ferramentas (`server/mcp-*`).
+**Entregue na [2026-12-23-45](../../../changes/registro/2026-12-23-45.md).** A prova passou. A chamada ficou em `server/host/event-channel-mcp.ts`, e não em `poll-run.ts`, porque conhece o bot e as permissões dele; a porta é `openServerAlone`, em `server/chat-apps-mcp.ts`.
+
 - **Testes vermelhos:** ferramenta fora do escopo do bot é recusada; conexão pessoal nunca é usada; perda de permissão do autor vale na rodada seguinte; o processo do servidor MCP termina com a rodada.
 
 ### F12 — Quadro por nós
 
-Em fatias, a partir de 2026-12-23. A F12b é a primeira, na [2026-12-23-23](../../../changes/registro/2026-12-23-23.md): `ways` e `icon` no registro, o catálogo com o que a tela precisa para desenhar um nó, e o teste do tipo registrado só no teste. A F12a, em seguida, tira a mecânica do quadro do mapa da equipe para `src/components/node-canvas/`, sem mudar o mapa. As Q587 a Q592 foram aprovadas como recomendadas em 2026-12-23, e a segunda parte da F8 é feita junto com as outras fatias. A parte pura da F12c veio antes: `shared/event-channel-edits.ts` aplica as alterações, na página e no servidor, e `server/event-channels/draft.ts` confere e testa um rascunho sem gravar.
+Em fatias, a partir de 2026-12-23. A F12b é a primeira, na [2026-12-23-23](../../../changes/registro/2026-12-23-23.md): `ways` e `icon` no registro, o catálogo com o que a tela precisa para desenhar um nó, e o teste do tipo registrado só no teste. A F12a, em seguida, tira a mecânica do quadro do mapa da equipe para `src/components/node-canvas/`, sem mudar o mapa. As Q587 a Q592 foram aprovadas como recomendadas em 2026-12-23, e a segunda parte da F8 é feita junto com as outras fatias. A parte pura da F12c veio antes: `shared/event-channel-edits.ts` aplica as alterações, na página e no servidor, e `server/event-channels/draft.ts` confere e testa um rascunho sem gravar. O quadro em si é a [2026-12-23-31](../../../changes/registro/2026-12-23-31.md): `src/components/event-channels/`, `src/lib/flow-*.ts` e `src/state/flow-draft.ts`. O teste de um evento, o aviso de rascunho não guardado e os botões de importar e exportar são a [2026-12-23-40](../../../changes/registro/2026-12-23-40.md). O editor que abre tudo isso, com o painel do passo, vem com a segunda parte da F8.
 
 - **Extração primeiro:** a mecânica do quadro (mover, zoom, arrastar, teclado) sai de `src/components/TeamCanvas.tsx` e `src/lib/team-canvas.ts` para `src/components/node-canvas/`, com o mapa da equipe igual. É um commit próprio, com os testes atuais sem edição.
 - **Arquivos novos em `src/components/event-channels/`:** `FlowCanvas.tsx`, `FlowLinks.tsx`, `NodePanel.tsx`; em `src/lib/`, `flow-layout.ts` (colunas) e `flow-links.ts` (quais portas se ligam).

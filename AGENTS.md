@@ -45,6 +45,16 @@ Todo pedido ou achado segue uma trilha, proposta pelo agente e confirmada pelo u
 
 Remoção acontece em dois tempos: primeiro o código, com os dados intactos; a exclusão de dados é mudança separada, com alvo nomeado e backup conferido. Fora disso, migração de banco é aditiva.
 
+## Fluxo provisório de desenvolvimento
+
+Vale desde 2026-12-24, por decisão do usuário, enquanto o projeto não estiver em produção (mudança [2026-12-24-04](docs/changes/registro/2026-12-24-04.md)). Onde difere das seções abaixo, vale esta.
+
+- **Sem GitHub Actions no desenvolvimento.** Os workflows que disparam em push e pull request estão desativados no repositório. Nenhum agente os reativa, dispara workflow ou aplica o label `full-ci` por conta própria.
+- **Verificação local e focada.** Cada mudança roda, na máquina de desenvolvimento, os testes dos arquivos tocados ou as suítes curtas relacionadas (o escopo sai de `node scripts/ci-scope.mjs`, não de lista à mão; quem toca `src/` roda também os guardas `src/**/*.guard.test.ts`), `pnpm typecheck` e `pnpm lint`. A suíte inteira não roda na máquina.
+- **Merge.** Sai com a verificação local verde, lida e descrita no pull request (o que rodou e o que não rodou), a `main` atual na branch, o estado `entregue` e, quando a trilha pede, ledger e relatório. Não espera CI. `scripts/pr-needs-main.mjs` vale só para dizer se a branch precisa juntar a `main`.
+- **Gate completo só com permissão do usuário.** O agente pede; com o sim, reativa o workflow de CI, dispara a execução completa, lê o resultado e desativa de novo. O que o gate quebrar se conserta em um pull request só.
+- **Volta ao fluxo normal** quando houver produção: o gate completo por mudança torna a ser obrigatório e esta seção sai.
+
 ## Verificação
 
 Teste primeiro: o teste falha antes da implementação. Nenhuma conclusão sem rodar a verificação e ler a saída. Correção e ajuste rodam os checks rápidos e os testes do que foi tocado; o gate inteiro é obrigatório em feature, remoção, migração e antes de atualizar o ambiente funcional.

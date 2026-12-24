@@ -65,13 +65,14 @@ type Described = { app: string | null; label: string; labelKey?: string; appKey?
 
 const APP_KEYS: Record<string, string> = { Team: "activity.app.team", Computer: "activity.app.computer", Research: "activity.app.research" };
 
-/** The agents server's X and research tools read as their own app. */
-const RESEARCH_TOOL_LABELS: Record<string, Described> = {
+/** The agents server's X and research tools read as their own app, and a channel by the name its page gives it. */
+const AGENTS_TOOL_LABELS: Record<string, Described> = {
   x_search: { app: "X", label: "Searched X", labelKey: "activity.tool.searchedX" },
   x_user_posts: { app: "X", label: "Read X posts", labelKey: "activity.tool.readXPosts" },
   x_post: { app: "X", label: "Read an X post", labelKey: "activity.tool.readXPost" },
   x_profile: { app: "X", label: "Looked up an X profile", labelKey: "activity.tool.lookedUpXProfile" },
   research_search: { app: "Research", appKey: "activity.app.research", label: "Searched research tools", labelKey: "activity.tool.searchedResearch" },
+  event_flow: { app: "Team", appKey: "activity.app.team", label: "Event channel", labelKey: "activity.tool.team.eventChannel" },
   research_endpoint: { app: "Research", appKey: "activity.app.research", label: "Read a research tool", labelKey: "activity.tool.readResearchTool" },
 };
 
@@ -233,7 +234,7 @@ export function describedTool(name: string, input?: unknown): Described {
         return { ...ownApp(call.label === "Searched X" ? "X" : "Research"), ...call };
       }
       const member = (AGENTS_ACTION_TOOLS[action]?.members.length ?? 0) > 1 ? agentsCallMember(action, callArguments(input)) : action;
-      return Object.hasOwn(RESEARCH_TOOL_LABELS, member) ? RESEARCH_TOOL_LABELS[member]! : ownAction("Team", member, TEAM_ACTION_KEYS);
+      return Object.hasOwn(AGENTS_TOOL_LABELS, member) ? AGENTS_TOOL_LABELS[member]! : ownAction("Team", member, TEAM_ACTION_KEYS);
     }
     if (server === "email") return { app: "Email", appKey: "activity.app.email", label: humanize(action.replace(/^EMAIL_/, "")) };
     if (server.startsWith("claude_ai_")) {

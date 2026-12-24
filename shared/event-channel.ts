@@ -3,6 +3,8 @@
 
 /** Goes up only when an older document would stop being valid. */
 export const FLOW_FORMAT = 1;
+/** Of a flow, and of a file with one, in UTF-8. */
+export const FLOW_MAX_BYTES = 64 * 1024;
 
 export type FlowScalar = string | number | boolean;
 
@@ -10,6 +12,8 @@ export type FlowScalar = string | number | boolean;
 export interface FlowNode {
   id: string;
   type: string;
+  /** What a person calls it, up to 60 letters. */
+  name?: string;
   [option: string]: unknown;
 }
 
@@ -33,7 +37,7 @@ export const CHANNEL_LISTS = ["nodes", "operators", "sources", "auth", "verify",
 export type ChannelListName = (typeof CHANNEL_LISTS)[number];
 
 export const FLOW_PROBLEMS = [
-  "shape", "too-big", "format", "unknown-entry", "unknown-option", "secret",
+  "shape", "too-big", "format", "unknown-entry", "unknown-option", "secret", "kept-secret",
   "duplicate-id", "too-many-nodes", "source-count", "unknown-link", "port-taken", "cycle", "loose-node", "dead-end", "cannot-link", "needs-subject",
   "unknown-field", "unknown-event-type", "key-not-in-type", "field-not-allowed", "not-kept", "bad-value", "destinations",
 ] as const;
@@ -77,9 +81,10 @@ export type FlowWays = readonly string[] | { each: string; name: string };
 export const FLOW_ICONS = ["antenna", "list-tree", "message-square", "signpost", "circle-dot", "hourglass", "bell"] as const;
 export type FlowIcon = (typeof FLOW_ICONS)[number];
 
-/** The controls a page has; "hours" is a number of hours or "never". An entry that needs another one needs page code too. */
+/** The controls a page has; "hours" is a number of hours or "never", and "duration" a
+ * number of milliseconds a person writes in seconds or minutes. An entry that needs another one needs page code too. */
 export const FORM_CONTROLS = [
-  "text", "long-text", "number", "hours", "switch", "choice", "texts", "json",
+  "text", "long-text", "number", "hours", "duration", "switch", "choice", "texts", "json",
   "path", "paths", "slot", "entry", "entries", "field", "fields", "named-fields", "cases", "destinations",
 ] as const;
 export type FormControl = (typeof FORM_CONTROLS)[number];
@@ -92,6 +97,9 @@ export interface FormField {
   choices?: readonly string[];
   /** For "entry" and "entries": the list they are picked from. */
   list?: ChannelListName;
+  /** For "entry", how the flow writes the pick: its name alone, or its name with the entry's own options beside it in the
+   * step. Left out, an object that has the name in `kind` and the options with it. */
+  writes?: "name" | "beside";
   optional?: true;
 }
 

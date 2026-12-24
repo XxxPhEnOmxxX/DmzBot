@@ -24,6 +24,7 @@ import { messageTextRefusal } from "../message-text.ts";
 import { stopReachesLiveTurn } from "../person-stops.ts";
 import type { ReplyTarget } from "../replies.ts";
 import type { McpCardAnswer } from "../host/mcp-requests.ts";
+import type { EventChannelCards } from "../host/event-channel-cards.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import { acceptedSendMatch, parseSendId } from "../send-idempotency.ts";
@@ -101,6 +102,8 @@ export interface BotMessageRouteDeps {
   resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: string, behavior: Behavior): boolean;
   resolveAndSendTeamSetup(res: ServerResponse, args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<boolean>;
   resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer): Promise<boolean>;
+  /** A card about an entry channel; null when it is another kind. */
+  answerChannelCard: EventChannelCards["respond"];
   resolveAndSendRoutine(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendProfile(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendModel(res: ServerResponse, args: CardAnswer): boolean;
@@ -165,7 +168,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     acceptDirectSend, directSendRefusal, startTurn, usageTriggerFor, messageSender,
     cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
     activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
-    turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp,
+    turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp, answerChannelCard,
     resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
     deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
     cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, pressRecords, serverPress, answeredIn, goals,
@@ -173,6 +176,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
   const pinnedClientThread = pinnedClientThreadGuard(store);
   /** Security: a bot's own shell must never approve its own card, so only a person who may set a team up counts. */
   const teamReview = (auth: RequestAuth) => auth.kind === "session" && may(auth, "bots.manage") && may(auth, "bots.trust");
+  const channelCard = (threadId: string, requestId: string) => store.messagesFor(threadId).some(({ card }) => card?.requestId === requestId && card.channelRequest);
   /** widget -> sendId of a press on its way in: a second tap before acceptance must not send a second answer. */
   const pressesInFlight = new Map<string, string | undefined>();
   const appMessageRate = new AppMessageRate();
@@ -598,6 +602,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         const answer = { botId: bot.id, threadId: bot.threadId, requestId: String(body.requestId), behavior, manages: may(auth, "connectors.manage") };
         if (await resolveAndSendTeamSetup(res, answer, teamReview(auth))) return;
         if (await resolveAndSendMcp(res, answer)) return;
+        const channel = channelCard(bot.threadId, answer.requestId) ? await answerChannelCard({ ...answer, auth }) : null;
+        if (channel) return json(res, channel.status, channel.body);
         if (resolveAndSendRoutine(res, {
           botId: bot.id,
           botName: bot.name,
@@ -706,6 +712,8 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           if (!setupBotId) return json(res, 400, { error: "This team setup has no valid owner" });
           if (await resolveAndSendTeamSetup(res, { botId: setupBotId, threadId, requestId, behavior }, teamReview(auth))) return;
         }
+        const channel = channelCard(threadId, requestId) ? await answerChannelCard({ threadId, requestId, behavior, auth }) : null;
+        if (channel) return json(res, channel.status, channel.body);
         const mcpCard = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId && message.card.mcpRequest);
         if (mcpCard) {
           const mcpBotId = mcpCard.from?.botId ?? store.botByThread(threadId)?.id;

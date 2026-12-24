@@ -555,6 +555,10 @@ describe("BotBox: a conversation's memory folder in the audience key", () => {
       const read = keys({ source, write: false });
       expect(read.every((key) => typeof key === "string")).toBe(true);
       expect(keys({ source, write: false }), "the same turn again").toEqual(read);
+      box.scopeAudiences(() => ({ teamReadOnly: true, memoryOff: true }));
+      const off = box.audienceKey({ cwd });
+      expect([read[0], keys()[0]], "a bot's memory turned off").not.toContain(off);
+      expect(keys({ source, write: false }), "and on again").toEqual(read);
       for (const other of [keys({ source, write: true }), keys({ source: `${source}2`, write: false }), keys()]) {
         expect(other[0]).not.toBe(read[0]);
         expect(other[1]).not.toBe(read[1]);

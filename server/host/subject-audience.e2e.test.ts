@@ -100,7 +100,11 @@ async function held(cookie: string, threadId: string, text: string) {
   const client = createHarnessClient(env.DMZ_HARNESS_URL!, env.DMZ_COMMS_TOKEN!);
   const from = { fromBotId: env.DMZ_BOT_ID!, fromThreadId: env.DMZ_THREAD_ID! };
   const read = async (path: string, query: Record<string, string> = {}) => JSON.stringify((await client.apiResponse(`${path}?${new URLSearchParams({ ...from, ...query })}`)).body);
-  return { given, read, end: () => writeFileSync(gate, "finish") };
+  const save = async (path: string, body: Record<string, unknown>) => {
+    const { status, body: said } = await client.apiResponse(path, { method: "POST", body: JSON.stringify({ ...from, ...body }) });
+    return [status, status === 200 ? said.scope : String(said.error).startsWith("Not saved. ")];
+  };
+  return { given, read, save, end: () => writeFileSync(gate, "finish") };
 }
 
 it("gives a turn nothing of another conversation: no word, title, id or note, whichever way it asks", async () => {
@@ -122,6 +126,26 @@ it("gives a turn nothing of another conversation: no word, title, id or note, wh
     await idle(cookie, threadId);
   }
 }, 180_000);
+
+it("saves a turn's notes in the subject's own, whoever asks, and nothing in the bot's memory", async () => {
+  const folder = join(server.dumpPath, "..", "workspaces"), layer = join(folder, `${bot.id}--subject-${second}`), notes = join(layer, "memory", "threads", `${second}.md`);
+  const text = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+  const common = () => [text(join(folder, bot.id, "MEMORY.md")), text(join(layer, "MEMORY.md")), existsSync(join(layer, "memory", "log"))];
+  const turn = await held(owner, second, `Note it. ${randomUUID()}`);
+  try {
+    const before = common(), memory = "/api/internal/memory";
+    expect(turn.given).toContain("saves to this conversation's own notes");
+    expect(await turn.save(memory, { action: "append", text: "Papaya is waiting" })).toEqual([200, "thread"]);
+    expect(await turn.save(memory, { action: "replace", oldText: "waiting", text: "paid", scope: "thread" })).toEqual([200, "thread"]);
+    for (const body of [{ action: "append", text: "Kiwi", scope: "everywhere" }, { action: "prefer", text: "Kiwi" }, { action: "forget", oldText: "Papaya" }, { action: "remove", oldText: "Kiwi" }]) {
+      expect(await turn.save(memory, body), JSON.stringify(body)).toEqual([400, true]);
+    }
+    expect(await turn.save(`${memory}/log`, { text: "Kiwi" })).toEqual([400, true]);
+    expect(text(notes)).toContain("Papaya is paid");
+    expect(common()).toEqual(before);
+  } finally { turn.end(); }
+  await idle(owner, second);
+}, 90_000);
 
 // After the held turns: its lines start turns of their own.
 it("streams to who chats with the bot, and nothing of it to who only sees it", async () => {

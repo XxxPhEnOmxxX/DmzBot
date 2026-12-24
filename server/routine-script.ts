@@ -31,7 +31,7 @@ export { SCRIPT_API } from "./routine-script-api.ts";
 export { BROWSER_FUNCTIONS, type BrowserStep, type ScriptTools } from "./routine-script-globals.ts";
 
 const FAMILIES = new Set(["app", "shell", "browser"]);
-const ROUTINE_TOOLS = new Set(["trigger", "trigger_info", "delete_trigger", "schedule_routine", "manage_routine"]);
+const ROUTINE_TOOLS = new Set(["trigger", "trigger_info", "delete_trigger", "schedule_routine", "manage_routine", "event_flow"]);
 const NO_ROUTINES = "A routine script cannot create, change, pause or delete routines.";
 const NAMED = "Call tools by name, as tools.app(...), tools.shell(...) or tools.browser.open(...), so the ones it uses can be listed for approval.";
 

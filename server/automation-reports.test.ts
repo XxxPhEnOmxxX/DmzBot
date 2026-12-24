@@ -433,6 +433,16 @@ describe("automation reports", () => {
     expect(f.runs.get(run.id)!.report).toMatchObject({ state: "posted", messageId: f.lines()[0]!.id });
   });
 
+  it("does not tell a person of each turn of an entry channel that ends well, only of one that asks them something", () => {
+    const f = fixture(), nowhere = { resultsThreadId: undefined, triggerSource: "webhook" as const };
+    const settle = (said: string, extra: Partial<RoutineRun>) => { const run = f.finished(said, "Orders", { ...nowhere, ...extra }); f.reports.runSettled(run, `turn-${run.id}`); return run; };
+    settle("The order is on its way.", { batchRef: "batch-1" });
+    expect(f.notified).toEqual([]);
+    const asks = settle("I found two orders.\nNEEDS INPUT: Which one?", { batchRef: "batch-2" });
+    const external = settle("The order is on its way.", {});
+    expect(f.notified.map(({ kind, threadId }) => [kind, threadId])).toEqual([["done", asks.threadId], ["done", external.threadId]]);
+  });
+
   it("says once in the chat that a run failed, and stays out of chats a run does not report to", () => {
     const f = fixture();
     const failed = f.finished(null, "Inbox brief", { status: "failed", error: "Signed out" });

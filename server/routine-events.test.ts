@@ -23,6 +23,7 @@ function harness() {
     now: () => now,
     botState: () => "ready",
     createTask: () => ({ threadId: `thread-${++threads}` }),
+    joinConversation: (one) => (one.batchRef === undefined ? null : `thread-${++threads}`),
     startTurn: async (_botId, threadId, prompt) => { started.push({ threadId, prompt }); },
     batchPrompt: (run) => { built.push(run.batchRef!); return texts.get(run.batchRef!) ?? null; },
   };
@@ -55,6 +56,71 @@ const crash = (h: Harness, threadId: string) => h.manager.handleRuntimeEvent({
 afterEach(() => {
   for (const manager of managers.splice(0)) manager.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("what a run of an entry channel keeps of its turn", () => {
+  const at = { provider: "fake" as const, createdAt: new Date(START).toISOString() };
+  const hear = (h: Harness, threadId: string, event: object) => h.manager.handleRuntimeEvent({ eventId: `${threadId}-${JSON.stringify(event).length}`, threadId, ...at, ...event } as never);
+  const says = (h: Harness, threadId: string) => hear(h, threadId, { type: "item.completed", itemType: "assistant_text", text: "The order is pineapple." });
+
+  it("is that it answered, and never the answer, which any other event still keeps", async () => {
+    const h = harness(), channel = batch(h, "subject-a", "batch-a"), webhook = plain(h);
+    await h.manager.tick();
+    for (const { id } of [channel, webhook]) { const { threadId } = run(h.manager, id); says(h, threadId!); done(h, threadId!); }
+    expect(run(h.manager, channel.id)).toMatchObject({ status: "completed" });
+    expect(run(h.manager, channel.id).output).toBeUndefined();
+    expect(run(h.manager, webhook.id).output).toContain("pineapple");
+    h.manager.close();
+    expect(h.disk().match(/pineapple/g)).toHaveLength(1);
+  });
+
+  it("says it is partly done when a step was refused after it answered", async () => {
+    const h = harness(), channel = batch(h, "subject-a", "batch-a");
+    await h.manager.tick();
+    const threadId = run(h.manager, channel.id).threadId!;
+    says(h, threadId);
+    hear(h, threadId, { type: "runtime.error", message: "A step was refused", partial: true, refusedAfterReply: true });
+    hear(h, threadId, { type: "turn.completed", ok: false, stopReason: "tool_error" });
+    expect(run(h.manager, channel.id)).toMatchObject({ status: "completed", partial: true });
+  });
+
+  it("names the tool it waits to use, and nothing the bot asked with it", async () => {
+    const h = harness(), channel = batch(h, "subject-a", "batch-a");
+    await h.manager.tick();
+    const threadId = run(h.manager, channel.id).threadId!;
+    hear(h, threadId, { type: "request.opened", requestId: "r1", requestType: "permission", tool: "Bash", summary: "grep pineapple" });
+    expect(run(h.manager, channel.id)).toMatchObject({ status: "waiting", asked: { tool: "Bash" } });
+    hear(h, threadId, { type: "request.opened", requestId: "r2", requestType: "question", tool: "ask", summary: "Is it pineapple?", questions: [{}] });
+    h.manager.close();
+    expect(h.disk()).not.toContain("pineapple");
+  });
+});
+
+describe("what a run of an entry channel does not open", () => {
+  it("has no chat of results, which any other event still has", () => {
+    const h = harness(), opened: string[] = [];
+    h.options.eventResultsThread = ({ webhookId }) => { opened.push(webhookId); return "results"; };
+    const channel = batch(h, "subject-a", "batch-a"), webhook = plain(h);
+    expect(opened).toHaveLength(1);
+    expect(run(h.manager, channel.id).resultsThreadId).toBeUndefined();
+    expect(run(h.manager, webhook.id).resultsThreadId).toBe("results");
+  });
+
+  it("fails, instead of a chat of the bot, when its subject's conversation cannot be opened", async () => {
+    const h = harness();
+    let conversation: string | null = null, made = 0;
+    h.options.joinConversation = (one) => (one.batchRef === undefined ? null : conversation);
+    h.options.createTask = () => ({ threadId: `chat-${++made}` });
+    const lost = batch(h, "subject-a", "batch-a");
+    await h.manager.tick();
+    expect(run(h.manager, lost.id)).toMatchObject({ status: "failed" });
+    expect([made, h.started]).toEqual([0, []]);
+    conversation = "subject-1";
+    batch(h, "subject-b", "batch-b");
+    plain(h);
+    await h.manager.tick();
+    expect(h.started.map(({ threadId }) => threadId).toSorted()).toEqual(["chat-1", "subject-1"]);
+  });
 });
 
 describe("event runs by subject", () => {

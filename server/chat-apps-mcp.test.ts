@@ -1,4 +1,5 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -672,6 +673,63 @@ describe("a bot page's call to one of its bot's MCP servers, through the connect
     // A tool only the server's own app may call is not one of the bot's.
     expect(await full.gate.call(full.caller(true), { server: "board", tool: "save_board" }, {})).toMatchObject({ ok: false, reason: "not-granted" });
     expect(await gate.list(caller())).toEqual([{ server: "board", label: "board", connected: true, tools: ["show_board", "paint_board", "save_board", "peek_board"] }]);
+  }, 30_000);
+
+  it("keeps one connection for every page, which a caller with its own neither uses nor closes", async () => {
+    const { mcp, bot } = setup(), { gate, caller } = gateFor(mcp, bot, true), call = () => gate.call(caller(true), { server: "board", tool: "show_board" }, { cards: 5 });
+    expect(await call()).toEqual({ ok: true, result: { cards: 5 } });
+    expect(await call()).toEqual({ ok: true, result: { cards: 5 } });
+    expect(mcp.connections.size).toBe(1);
+    const alone = mcp.openServerAlone(bot, "board", new AbortController().signal), opened = await alone.opened;
+    if (!opened.ok) throw new Error("not opened");
+    expect((await opened.server.tools(new AbortController().signal)).map(({ name }) => name)).toContain("show_board");
+    alone.close();
+    await expect(opened.server.call("show_board", {}, new AbortController().signal)).rejects.toThrow();
+    expect(mcp.connections.size).toBe(1);
+    expect(await call()).toEqual({ ok: true, result: { cards: 5 } });
+  }, 30_000);
+
+  const PAGE_FRAMES = [
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}}},"clientInfo":{"name":"DmzBot","version":"1"}}}',
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}',
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"show_board","arguments":{"cards":5}}}',
+  ];
+
+  it("sends a command server the same bytes for a page's call", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-page-bytes-")), sent = join(dir, "sent");
+    cleanup.push(() => removeTempDir(dir));
+    const { command, args } = board();
+    const { mcp, bot } = setup({ servers: { board: { command: "/bin/sh", args: ["-c", 'tee "$0" | "$@"', sent, command, ...args], env: {}, enabled: true } } });
+    const { gate, caller } = gateFor(mcp, bot, true);
+    expect(await gate.call(caller(true), { server: "board", tool: "show_board" }, { cards: 5 })).toEqual({ ok: true, result: { cards: 5 } });
+    expect(readFileSync(sent, "utf8")).toBe([...PAGE_FRAMES, ""].join("\n"));
+  }, 30_000);
+
+  it("sends a server at an address the same bytes for a page's call", async () => {
+    const fake = await startFakeHttpMcp({ tools: [{ name: "show_board", inputSchema: { type: "object" } }] });
+    cleanup.push(() => fake.close());
+    const target = new URL(fake.url), sent: Buffer[] = [];
+    const wire = createServer((from) => {
+      const to = connect(Number(target.port), target.hostname);
+      from.on("data", (bytes: Buffer) => sent.push(bytes));
+      from.on("error", () => to.destroy());
+      to.on("error", () => from.destroy());
+      from.pipe(to).pipe(from);
+    });
+    await new Promise<void>((resolve) => wire.listen(0, "127.0.0.1", resolve));
+    cleanup.push(() => new Promise<void>((resolve) => wire.close(() => resolve())));
+    const { port } = wire.address() as AddressInfo;
+    const { mcp, bot } = setup({ servers: { board: { url: `http://127.0.0.1:${port}${target.pathname}`, headers: { "x-key": "a-key" }, enabled: true } } });
+    const { gate, caller } = gateFor(mcp, bot, true);
+    expect(await gate.call(caller(true), { server: "board", tool: "show_board" }, { cards: 5 })).toMatchObject({ ok: true });
+    const wrote = Buffer.concat(sent).toString("utf8").replaceAll(String(port), "PORT");
+    // What Node's own fetch adds changes with its version, so it is left out.
+    expect(wrote.replace(/^(?:connection|accept-language|sec-fetch-mode|user-agent|accept-encoding): .*\r\n/gm, "")).toBe(PAGE_FRAMES.map((frame, at) => [
+      "POST /mcp HTTP/1.1", "host: 127.0.0.1:PORT", "x-key: a-key", "accept: application/json, text/event-stream",
+      ...(at ? ["mcp-session-id: fake-session", "mcp-protocol-version: 2025-06-18"] : []),
+      "content-type: application/json", `content-length: ${Buffer.byteLength(frame)}`, "", frame,
+    ].join("\r\n")).join(""));
   }, 30_000);
 
   it("refuses a server the bot's selection leaves out, one switched off, and one waiting for a sign-in", async () => {

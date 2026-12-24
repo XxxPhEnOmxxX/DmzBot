@@ -46,7 +46,7 @@ Um módulo novo, `server/memory-write-policy.ts`, responde por turno a três per
 
 ### Conversa fechada
 
-A política recebe uma função `closed(threadId)`. Nesta mudança nenhuma conversa é fechada, e a função responde sempre não. A F5 do canal a liga à audiência criada na F5a.
+A política recebe uma função `closed(threadId)`. Nesta mudança nenhuma conversa é fechada, e a função responde sempre não. A 2026-12-23-28 a liga aos assuntos do canal.
 
 Numa conversa fechada, `memory_update` grava só as notas da própria conversa (Q552). São recusados:
 

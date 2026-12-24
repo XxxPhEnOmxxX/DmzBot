@@ -27,17 +27,16 @@ export type Tested = { read: true; events: TestedEvent[]; omitted: number } | { 
 
 const RELATIVE = /^@body\./;
 
-/** Runs requests through a flow in order, each seeing what the ones before did to its subject. It has no store and no
+interface Source { body: unknown; header(name: string): string | undefined }
+
+/** Runs events through a flow in order, each seeing what the ones before did to its subject. It has no store and no
  * runner, so it writes nothing, opens no conversation and calls no engine. The values it answers with are the ones the
- * caller sent in this same call. */
-export function simulate(flow: FlowDocument, requests: readonly { body: string; headers?: Record<string, string> }[], { now, lists = channelLists }: { now: number; lists?: ChannelLists }): Tested[] {
-  const graph = graphOf(flow, lists), source = graph.start.node, subjects = new Map<string, SubjectState>();
-  const { parse } = findEntry(lists, "body", (source.body as string | undefined) ?? "json")!;
-  return requests.map(({ body, headers = {} }): Tested => {
-    const parsed = parse(body);
-    if (!parsed) return { read: false };
-    const named = new Map(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
-    const { outcomes, omitted } = decide(flow, { body: parsed.value, header: (name) => named.get(name.toLowerCase()) }, { now, subject: (key) => subjects.get(key) ?? null }, lists);
+ * caller gave it in this same call. */
+function through(flow: FlowDocument, sources: readonly (Source | null)[], { now, lists = channelLists }: { now: number; lists?: ChannelLists }): Tested[] {
+  const graph = graphOf(flow, lists), subjects = new Map<string, SubjectState>();
+  return sources.map((source): Tested => {
+    if (!source) return { read: false };
+    const { outcomes, omitted } = decide(flow, source, { now, subject: (key) => subjects.get(key) ?? null }, lists);
     const events = outcomes.map(({ event, subject, effect, steps }): TestedEvent => {
       if (subject) subjects.set(subject.key, subject.after);
       const fields = event && effect.is === "wake" ? noticeFields(effect.fields, graph.fields, event.fields) : null;
@@ -51,6 +50,19 @@ export function simulate(flow: FlowDocument, requests: readonly { body: string; 
     return { read: true, events, omitted };
   });
 }
+
+/** Requests as an address would get them. */
+export function simulate(flow: FlowDocument, requests: readonly { body: string; headers?: Record<string, string> }[], { now, lists = channelLists }: { now: number; lists?: ChannelLists }): Tested[] {
+  const { parse } = findEntry(lists, "body", (graphOf(flow, lists).start.node.body as string | undefined) ?? "json")!;
+  return through(flow, requests.map(({ body, headers = {} }) => {
+    const parsed = parse(body), named = new Map(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+    return parsed && { body: parsed.value, header: (name) => named.get(name.toLowerCase()) };
+  }), { now, lists });
+}
+
+/** Items as a poll reads them. */
+export const simulateItems = (flow: FlowDocument, items: readonly unknown[], { now }: { now: number }): Tested[] =>
+  through(flow, items.map((item) => ({ body: item, header: () => undefined })), { now });
 
 /** A flow's fields against what was collected, which has no value to run: where each is, and as what it came. */
 export function checkSample(flow: FlowDocument, type: string | null, sample: Sample, lists: ChannelLists = channelLists): SampledField[] {
