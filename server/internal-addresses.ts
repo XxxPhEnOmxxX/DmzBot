@@ -1,5 +1,6 @@
 // The exact internal addresses an administrator released in server mode (ADR 0012, 5.5 to 5.7): `apps` for the Postiz
-// the Apps card manages, `browser` for the bots' browsers, `data` for the data a bot loads. Every list starts empty.
+// the Apps card manages, `browser` for the bots' browsers, `data` for the data a bot loads, `mcp` for the company's MCP
+// servers, `poll` for a channel's polling. Every list starts empty.
 // Nothing else opens a fixed block.
 // Kept light (no server imports): safe-fetch.ts, which the remote MCP proxy bundles, reads it.
 import { BlockList, isIP } from "node:net";
