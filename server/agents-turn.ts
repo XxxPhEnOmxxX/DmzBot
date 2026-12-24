@@ -15,7 +15,7 @@ export interface AgentsConversation {
   room: boolean;
   /** The bot works on its team's cloud computer, so it has no computer of its own to pick. */
   teamComputer: boolean;
-  /** Only bots or automation drive it (`botDrivenConversation`): no turn in it is a person's own message to pick a computer for. */
+  /** Only bots or automation drive it (`listsNoComputerPick`): no turn in it is a person's own message to pick a computer for. */
   botDriven?: boolean;
   /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
    * the plan's included app hosting reaches this server; `teammateSkills`: the server's setting, "off" leaving the
@@ -67,6 +67,14 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
 /** A conversation a bot opened, the Bot API's, or a routine's run: a fact of the conversation, so its tool list stays the same turn to turn. */
 export function botDrivenConversation(task: { openedBy?: unknown; botApi?: boolean; routineRunId?: string } | undefined): boolean {
   return Boolean(task && (task.openedBy || task.botApi || task.routineRunId));
+}
+
+/** `AgentsConversation.botDriven` for a turn's tool list. A conversation its trigger reuses (`sameConversation`) is also the
+ * person's: it lists select_computer on the event's turns too, where a pick is refused, since a list that changed with who
+ * started the turn would start the engine again at each change. */
+export function listsNoComputerPick(task: Parameters<typeof botDrivenConversation>[0], automated: boolean, lastRun: { sameConversation?: true } | null | undefined): boolean {
+  if (task?.openedBy || task?.botApi) return true;
+  return !lastRun?.sameConversation && (automated || botDrivenConversation(task));
 }
 
 /** What started a direct turn, in the words a refusal uses. */
