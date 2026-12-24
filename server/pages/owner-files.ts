@@ -2,7 +2,7 @@
 // Each page is written to a fresh folder and swapped in whole, so a reader never sees half an update; files and folders
 // are owner-only, and only paths a page may carry are read back.
 import { randomBytes } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 import { renameWithRetry } from "../atomic.ts";
@@ -61,6 +61,18 @@ export class PublishedPageFiles {
       return lstatSync(full).isFile() ? readFileSync(full) : null;
     } catch {
       return null;
+    }
+  }
+
+  /** The page's files by their relative path, sorted; empty when it has none. */
+  list(pageId: string): string[] {
+    const target = join(this.dir, pageId);
+    try {
+      this.restore(pageId);
+      return readdirSync(target, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+        .map((entry) => relative(target, join(entry.parentPath, entry.name)).split(sep).join("/")).sort();
+    } catch {
+      return [];
     }
   }
 
