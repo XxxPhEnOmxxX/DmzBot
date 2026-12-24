@@ -10119,7 +10119,7 @@
       "eventChannel.card.case.personal": "b3db81f10af6bdd8ca70fe8821dba267e414ffb1a54747b64d6f0168f732ec88",
       "eventChannel.card.case.loosen": "5c4cb0b3ed2637585f908d068e8eedd1b077543698a25a4f7bd03d868090b320",
       "eventChannel.card.case.delete": "b545dd165128ac738f71e7b33bbfcac551b12d0e8796383aeafaa90d595997cd",
-      "eventChannel.card.case.changed": "ec4ae4f18af9c6c580aaa635b2c450618915f3c141f081c7a6cc671fee521414",
+      "eventChannel.card.case.changed": "9f9ccb0ed7e0bd71ce173c8b72f7b5b7f983f71a2c0185b79c3fbbd2af03939c",
       "eventChannel.card.case.perDay": "f24c8d06553c1abed7d6469866339cd67e18fc3495d1c4ef2efa83aa217dd676",
       "eventChannel.card.case.log": "cd1bd3817a2963fb41e77c8a13f5e1e6d86539884a17bb9d539d7babaed80e74",
       "botSettings.lightPeerTurns.title": "85028536e81d396be7db70b97cdc5895c5609de0fcceec5725a90581249e668c",
@@ -10669,7 +10669,10 @@
       "serverError.eventChannel.failed": "b66b7f951872337c8493fcd85510b54eb920a904f769ad99f4a0e926da8fc0fd",
       "eventChannel.card.later": "0ea18e11ea44508d806179c1956726e24cbbf95b516c82669eeec9105a3fbe5d",
       "eventChannels.lacks.watching": "d4f153022975c1213aa51ee35895895239178b278957281b126565d474847e3d",
-      "eventChannels.edit.noBots": "fb8f60fa42ba773a1968b424e68436e236b2822a9e0fafae8d3471ea7e1279f2"
+      "eventChannels.edit.noBots": "fb8f60fa42ba773a1968b424e68436e236b2822a9e0fafae8d3471ea7e1279f2",
+      "eventChannel.card.case.changed.name": "481850a4fbb01fab09aa09cd116b9b0a1d1ec506803f36f66013a287e54f14cc",
+      "eventChannel.card.case.changed.only": "ae65e1dfcc6ba8f727fe54d756fa042defd0efad4ed4c8915f978a6203ba558c",
+      "eventChannels.edit.nobody": "aca294641f54e13988d811c4e7c5a8e86113c74323721ca43988e69ceff5e247"
     }
   }
 }

@@ -91,8 +91,48 @@ describe("the card of a channel", () => {
 
   it("says what changes, from what to what", () => {
     expect(changed({ slot: "sales", to: { team: "north" } }).asks).toEqual([{ key: "eventChannel.card.case.destination.slot", values: { slot: "sales", before: "ana-bot", after: "team north" } }]);
-    expect(changed({ set: "call", options: { perMinute: 9 } }).asks).toEqual([{ key: "eventChannel.card.case.changed", values: { node: "call", name: "", before: 5, after: 9 }, labels: { option: "eventChannel.nodes.wake.option.perMinute" } }]);
+    expect(changed({ set: "call", options: { perMinute: 9 } }).asks).toEqual([{ key: "eventChannel.card.case.changed", values: { before: 5, after: 9 }, labels: { node: "eventChannel.nodes.wake", option: "eventChannel.nodes.wake.option.perMinute" } }]);
     expect(changed({ channel: { perDay: 900, log: false } }).asks).toEqual([{ key: "eventChannel.card.case.perDay", values: { before: 500, after: 900 } }, { key: "eventChannel.card.case.log" }]);
+  });
+
+  it("shows no empty before and after: a list says what changes in it, and the rest that it changes", () => {
+    const flow = load("work-orders"), of = (options: object) => ({ ...channel, flow: { ...flow, nodes: flow.nodes.map((node) => (node.id === "call" ? { ...node, ...options } : node)) } }), wake = "eventChannel.nodes.wake";
+    const line = (option: string, name?: string) => approvalTexts([{ case: "loosen", node: "call", option, ...(name ? { name } : {}) }], of({}), of({ by: "status" }), names)[0]!;
+    expect(line("fields", "note")).toEqual({ key: "eventChannel.card.case.changed.name", values: { name: "note" }, labels: { node: wake, option: `${wake}.option.fields` } });
+    expect(line("fields")).toMatchObject({ key: "eventChannel.card.case.changed.only", labels: { node: wake, option: `${wake}.option.fields` } });
+    expect(line("by")).toMatchObject({ key: "eventChannel.card.case.changed", values: { before: "region", after: "status" } });
+    expect(approvalTexts([{ case: "destination", node: "call", option: "by" }], of({ by: undefined }), of({}), names)[0]!.values).toEqual({ before: "–", after: "region" });
+  });
+
+  describe("names a destination as the screen does, never by its slot", () => {
+    const flow = load("work-orders"), wake = "eventChannel.nodes.wake";
+    /** The same channel with one destination, of no value. */
+    const one = (options: object = {}) => ({ ...channel, slots: { bot: { bots: ["ana-bot"] } } as ChannelRevision["slots"], flow: { ...flow, nodes: flow.nodes.map((node) => (node.type === "wake" ? { ...node, by: undefined, to: [{ slot: "bot" }], ...options } : node)) } });
+
+    it("by its step, or by the name a person gave it", () => {
+      const swap = [{ case: "destination" as const, name: "bot" }], after = (from: ReturnType<typeof one>) => ({ ...from, slots: { bot: { bots: ["b"] } } });
+      expect(approvalTexts(swap, one(), after(one()), names)).toEqual([{ key: "eventChannel.card.case.destination.slot", values: { before: "ana-bot", after: "b" }, labels: { slot: wake } }]);
+      expect(approvalTexts(swap, one(), after(one({ name: "Call the team" })), names)).toEqual([{ key: "eventChannel.card.case.destination.slot", values: { slot: "Call the team", before: "ana-bot", after: "b" } }]);
+    });
+
+    it("by its value, when it has one, also once the step no longer names it", () => {
+      const full = { ...channel, flow, slots: { "north-team": { bots: ["ana-bot"] } } as ChannelRevision["slots"] }, line = [{ case: "destination" as const, name: "north-team" }];
+      expect(approvalTexts(line, full, { ...full, slots: {} }, names)[0]!.values).toMatchObject({ slot: "north" });
+      expect(approvalTexts(line, full, { ...one(), slots: {} }, names)[0]!.values).toMatchObject({ slot: "north" });
+    });
+
+    it("by who is in it, when the step wakes another one", () => {
+      const before = one(), after = { ...one({ to: [{ slot: "other" }] }), slots: { other: { bots: ["b"] } } };
+      expect(approvalTexts([{ case: "destination", node: "call", option: "to", name: "other" }], before, after, names)).toEqual([
+        { key: "eventChannel.card.case.changed.name", values: { name: "b" }, labels: { node: wake, option: `${wake}.option.to` } },
+      ]);
+      expect(approvalTexts([{ case: "destination", node: "call", option: "to", name: "north" }], before, { ...channel, flow }, names)[0]!.values).toMatchObject({ name: "north" });
+    });
+
+    it("and the step of any other line too", () => {
+      expect(approvalTexts([{ case: "destination", node: "call" }], one(), one(), names)).toEqual([{ key: "eventChannel.card.case.destination", values: { name: "" }, labels: { node: wake } }]);
+      expect(approvalTexts([{ case: "loosen", node: "call" }], one(), one({ name: "Call the team" }), names)).toEqual([{ key: "eventChannel.card.case.loosen", values: { node: "Call the team", name: "" } }]);
+    });
   });
 
   it("says from what to what the limit of each subject goes when another step takes the place of the old one", () => {
@@ -100,7 +140,7 @@ describe("the card of a channel", () => {
     const before = { ...channel, flow: { ...flow, nodes: flow.nodes.map((node) => (node === step ? { ...step, perDay: 5 } : node)) } };
     const after = { ...channel, flow: { ...flow, nodes: flow.nodes.map((node) => (node === step ? { ...step, id: "order-2" } : node)), links: flow.links.map(([from, to]) => [from === "order" ? "order-2" : from, to === "order" ? "order-2" : to] as [string, string]) } };
     expect(approvalTexts([{ case: "loosen", node: "order-2", option: "perDay" }], before, after, names)).toEqual([
-      { key: "eventChannel.card.case.changed", values: { node: "order-2", name: "", before: 5, after: 50 }, labels: { option: "eventChannel.nodes.subject.option.perDay" } },
+      { key: "eventChannel.card.case.changed", values: { before: 5, after: 50 }, labels: { node: "eventChannel.nodes.subject", option: "eventChannel.nodes.subject.option.perDay" } },
     ]);
   });
 
