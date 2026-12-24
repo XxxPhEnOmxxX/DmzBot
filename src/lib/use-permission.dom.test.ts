@@ -35,9 +35,8 @@ describe("useCan in server mode", () => {
     expect((await seen("providers.manage", [me])).at(-1)).toBe(false);
   });
 
-  it("does not count what waits for data per person unless the profile manages bots", async () => {
-    expect((await seen("webhooks.create", [{ match: /identity\/me$/, body: meWith(["webhooks.create"]) }])).at(-1)).toBe(false);
-    expect((await seen("webhooks.create", [{ match: /identity\/me$/, body: meWith(["webhooks.create", "bots.manage"]) }])).at(-1)).toBe(true);
+  it("counts webhooks.create without bots.manage", async () => {
+    expect((await seen("webhooks.create", [{ match: /identity\/me$/, body: meWith(["webhooks.create"]) }])).at(-1)).toBe(true);
   });
 
   it("is not known until /api/identity/me has answered, and then follows the permissions", async () => {

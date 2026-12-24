@@ -96,6 +96,23 @@ describe("createOutboundHold", () => {
     expect(() => held.hold.beforeDispatch({ ...held.input, approved: true, gone: AbortSignal.abort() })).toThrow(/stopped waiting/);
   });
 
+  it("asks before a send of a conversation that holds lasting changes, even at Full access with no rule", async () => {
+    const held = setup(bot(undefined));
+    const pending = held.hold.hold({ ...held.input, fullAccess: true, held: "send", active: () => true });
+    expect(held.appended[0]?.message).toMatchObject({ card: { title: "Send on your behalf?", heldCode: "approval.held.outsideContent" } });
+    held.outboundRequests.resolve({ threadId: "t1", requestId: held.outboundRequests.pending("t1")[0]!, behavior: "allow" });
+    await expect(pending).resolves.toEqual({ ok: true, approved: true });
+    expect(() => held.hold.beforeDispatch({ ...held.input, fullAccess: true, held: "send", approved: false })).toThrow();
+  });
+
+  it("keeps Send without asking for a send, and asks for any other lasting change whatever the rule", async () => {
+    const free = setup(bot({ policy: "allow" }));
+    await expect(free.hold.hold({ ...free.input, held: "send", active: () => true })).resolves.toEqual({ ok: true, approved: false });
+    const changed = setup(bot({ policy: "allow" }));
+    void changed.hold.hold({ ...changed.input, fullAccess: true, held: "change", active: () => true });
+    expect(changed.appended[0]?.message).toMatchObject({ card: { title: "Make this change?", outboundRequest: { change: true } } });
+  });
+
   it("Send without asking sends 40 in a day with no card and no refusal, and records each one", async () => {
     const held = setup(bot({ policy: "allow" }));
     for (let sent = 0; sent < 40; sent++) await expect(send(held)).resolves.toEqual({ ok: true, approved: false });

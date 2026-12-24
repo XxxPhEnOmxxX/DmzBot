@@ -20,17 +20,20 @@ export interface DevCaller {
 
 const API = "/api";
 const DESCRIPTOR = "/.well-known/dmzbot/environment";
+/** Public links, read by anyone: handed over as they came, so a page's policy names the address the browser uses. */
+const PUBLIC_LINKS = "/p/";
 
 /** Vite's proxy to the server at `target`, as `caller` when there is one. The app frame's shell is the server's too. Only the API carries
  * the cookie. */
 export function devProxy(target: string, caller: DevCaller | null): Record<string, ProxyOptions> {
-  if (!caller) return { [API]: { ws: true, target }, [DESCRIPTOR]: { target }, [APP_FRAME_SHELL_PATH]: { target } };
+  if (!caller) return { [API]: { ws: true, target }, [DESCRIPTOR]: { target }, [APP_FRAME_SHELL_PATH]: { target }, [PUBLIC_LINKS]: { target } };
   const publicUrl = new URL(caller.publicUrl);
   const asProxy = { host: publicUrl.host, origin: publicUrl.origin, "x-forwarded-proto": "https", "x-forwarded-for": "127.0.0.1" };
   return {
     [API]: { ws: true, target, headers: { ...asProxy, cookie: caller.cookie } },
     [DESCRIPTOR]: { target, headers: asProxy },
     [APP_FRAME_SHELL_PATH]: { target, headers: asProxy },
+    [PUBLIC_LINKS]: { target },
   };
 }
 

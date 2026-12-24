@@ -46,6 +46,24 @@ describe("roomTalks", () => {
       .toEqual({ ok: false, problem: "setup" });
     expect(roomTalks(bots.insider!, room({ setupCompletedAt: 1 }))).toEqual({ ok: true });
   });
+
+  const asked = createRoomAccess({
+    store, privateTo: (threadId) => (threadId === "private-thread" ? "ana" : null),
+    askersOf: (_threadId, generation) => ({ ana: ["ana"], joined: ["ana", "bia"] })[generation] ?? [],
+    reads: (person) => person === "bia",
+  }).roomTalks;
+
+  it("refuses a room the person who asked for the turn does not read, before saying why a private chat cannot post", () => {
+    for (const from of ["room-thread", "private-thread"]) {
+      expect(asked(bots.insider!, room(), from, "ana")).toEqual({ ok: false, problem: "unread" });
+    }
+    expect(asked(bots.insider!, room(), "room-thread", "joined"), "every line's author reads it").toEqual({ ok: false, problem: "unread" });
+  });
+
+  it("changes nothing where no person asked", () => {
+    expect(asked(bots.insider!, room(), "room-thread", "automation")).toEqual({ ok: true });
+    expect(asked(bots.insider!, room())).toEqual({ ok: true });
+  });
 });
 
 

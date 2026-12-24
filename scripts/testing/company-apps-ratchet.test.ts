@@ -14,6 +14,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   "server/index-14.test.ts": "per-bot connector tool grants, on the company's Gmail",
   "server/runtime-roots.e2e.test.ts": "a turn parked on connect cards and run again",
   "server/setup-connect-card.e2e.test.ts": "the setup chat's connect card",
+  "server/turn-taint.e2e.test.ts": "a company app's result marking the conversation as having read outside content",
   "server/trust-controls.e2e.test.ts": "approvals, sending limits and account scopes on the company's Gmail",
 };
 /** What names the switch without asking for it: the switch itself, what carries it, and their tests. */

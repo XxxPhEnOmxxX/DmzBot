@@ -26,7 +26,7 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, Capability>> = {
   automations: { label: "Routines and waits", tools: ["trigger_info", "trigger", "delete_trigger", "wait_until", "list_waits", "cancel_wait", "check_back", "event_flow"] },
   teamwork: {
     label: "Work between bots",
-    tools: ["coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_room_targets", "post_to_room", "manage_room", "burst", "message_person"],
+    tools: ["coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_room_targets", "post_to_room", "manage_room", "burst", "message_person", "agent_link"],
   },
   conversations: {
     label: "Conversations and search",

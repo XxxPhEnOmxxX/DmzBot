@@ -99,6 +99,12 @@ export function createTurnTaint({ file }: { file: string }) {
   return {
     inherit,
     markRead: (threadId: string, source: OutsideSource): void => add(threadId, [source]),
+    /** A turn mounts MCP servers of the person's own. An engine that doesn't say which server a call ran on can't mark at
+     * the call, so mounting marks. */
+    mcpMounted(threadId: string, servers: readonly string[], engineNamesCalls: boolean | undefined): void {
+      if (engineNamesCalls) return;
+      for (const name of servers) add(threadId, [{ kind: "mcp", name }]);
+    },
     /** An outside event's run is itself outside content: a webhook, an app event, a channel, an outside agent. */
     turnStarted(threadId: string, origin: WorkOrigin | undefined): void {
       if (eventOrigin(origin)) add(threadId, [{ kind: "event" }]);

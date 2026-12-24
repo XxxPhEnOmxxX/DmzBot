@@ -27,16 +27,19 @@ describe("ownSkillWriteApplies", () => {
 });
 
 describe("skillImportApplies", () => {
-  it("waits for the person's card on a skill from an MCP server at every level, Full access included", () => {
-    expect(skillImportApplies("full-access", true, true)).toBeNull();
-    expect(skillImportApplies("level", true, true)).toBeNull();
-    expect(skillImportApplies(null, true, true)).toBeNull();
+  it("waits for the person's card on an imported skill at every level, Full access included", () => {
+    expect(skillImportApplies("full-access", true, false)).toBeNull();
+    expect(skillImportApplies("level", true, false)).toBeNull();
+    expect(skillImportApplies(null, true, false)).toBeNull();
   });
 
-  it("keeps every other write's rule", () => {
-    expect(skillImportApplies("full-access", true, false)).toBe("full-access");
-    expect(skillImportApplies(null, true, false)).toBeNull();
+  it("applies the bot's own write as before", () => {
+    expect(skillImportApplies("full-access", false, false)).toBe("full-access");
     expect(skillImportApplies(null, false, false)).toBe("level");
+  });
+
+  it("waits even on the bot's own write once the conversation holds lasting changes", () => {
+    expect(skillImportApplies(null, false, true)).toBeNull();
   });
 });
 
