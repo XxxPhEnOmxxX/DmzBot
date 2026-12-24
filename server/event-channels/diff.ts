@@ -62,7 +62,6 @@ function useIn({ before, after, guards, silences, lists }: Compared, id: string)
     lists, guards: guards.has(id), silences: silences.has(id), guardedPorts: guardedPorts(id),
     types: before.types ? before.types.filter((type) => !after.types || after.types.includes(type)) : [null],
     inside: before.inside.filter((type) => after.inside.includes(type)),
-    inside: before.inside.filter((type) => after.inside.includes(type)),
     readingOf: (name) => [...new Set(reads(before).filter((read) => read.name === name).flatMap((read): ApprovalCase[] => {
       if (read.for === "destination") return ["destination"];
       if (read.for === "notice") return [];
