@@ -15,6 +15,7 @@ import type { EmailToolResult } from "../email/tools.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
 import { personKeyOf } from "../person-key.ts";
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
+import { openSendHold } from "../testing/email-send-hold.ts";
 
 const ANA = personKeyOf("ana"), BIA = personKeyOf("bia");
 const AUDIENCES: Record<string, Audience> = { "ana-chat": `member:${ANA}`, "bia-chat": `member:${BIA}`, room: "room:launch" };
@@ -40,7 +41,7 @@ async function setup(run: EmailHostDeps["run"] = {}) {
   });
   const people = createPersonEmail({ dataDir, available: () => state.available, active: () => true, service: FAKES });
   const bot = (id: string): EmailBot => ({ id, name: id });
-  const host = createEmailHost({
+  const host = createEmailHost({ sendHold: openSendHold,
     service: createEmailService({ dataDir, refusal: "each person's own", ...FAKES }), dataDir, bot, inRoom: (threadId) => threadId === "room",
     appendMessage: () => {}, run,
     people: { of: people.of, person: connections.turnPerson, available: () => state.available },

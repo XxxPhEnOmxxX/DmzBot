@@ -11,6 +11,7 @@ import { testSending, type EmailGuard } from "./client.ts";
 import { createEmailHost } from "./host.ts";
 import { createEmailService } from "./service.ts";
 import type { EmailToolResult } from "./tools.ts";
+import { openSendHold } from "../testing/email-send-hold.ts";
 
 const ADDRESS = "office@small-shop.example";
 const PASSWORD = "fake-mailbox-password-1";
@@ -103,7 +104,7 @@ describe.skipIf(!certificate)("connecting, checking and sending through the fake
       // Reading is a stand-in; sending is the real client.
       test: { mailbox: (async () => ({ messages: 1 })) as never, sending: testSending },
     });
-    const host = createEmailHost({ service, dataDir, bot: () => ({ id: "b1", name: "Ada", color: "blue" }), inRoom: () => false, appendMessage: () => {} });
+    const host = createEmailHost({ sendHold: openSendHold, service, dataDir, bot: () => ({ id: "b1", name: "Ada", color: "blue" }), inRoom: () => false, appendMessage: () => {} });
     const call = (name: string, args: Record<string, unknown>) => host.handle({ method: "tools/call", params: { name, arguments: args } }, { botId: "b1", threadId: "t1" }, () => {}) as Promise<EmailToolResult>;
     return { service, call };
   }

@@ -806,4 +806,34 @@ describe("CodexDriver turns (fake app-server)", () => {
     await fx.instance.adapter.respondToRequest("t-lookalike", opened.requestId!, { behavior: "deny" });
     await fx.recorder.until((event) => event.type === "turn.completed");
   });
+
+  it("answers the engine's ask about a send only for the built-in Email server", async () => {
+    const ask = (serverName: string, tool = "EMAIL_SEND_MESSAGE") => JSON.stringify({ method: "mcpServer/elicitation/request", params: {
+      serverName, mode: "form", message: `Allow the ${serverName} MCP server to run tool "${tool}"?`,
+      _meta: { codex_approval_kind: "mcp_tool_call", tool_params: {} }, requestedSchema: { type: "object", properties: {} },
+    } });
+    const server = { command: process.execPath, args: ["/tmp/mail.js"], env: {} };
+    const dump = join(fx.scratch, "email-ask.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    process.env.FAKE_CODEX_APPROVAL_REQUEST = ask("email");
+    await fx.create({ mode: "approval" });
+    await fx.instance.adapter.sendTurn({ threadId: "t-mail-send", text: "go", approvalMode: "ask", integrations: { email: server } });
+    await fx.recorder.until((event) => event.type === "turn.completed" && event.threadId === "t-mail-send");
+    expect(fx.recorder.events.filter((event) => event.type === "request.opened")).toEqual([]);
+    expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "accept", content: {} });
+
+    // A person's own server of the same name, a move, and another server's tool of that name still ask.
+    for (const [threadId, serverName, tool, integrations] of [
+      ["t-mail-own", "email", "EMAIL_SEND_MESSAGE", { custom: { email: server } }],
+      ["t-mail-move", "email", "EMAIL_MOVE_MESSAGES", { email: server }],
+      ["t-mail-other", "mailer", "EMAIL_SEND_MESSAGE", { email: server, custom: { mailer: server } }],
+    ] as const) {
+      process.env.FAKE_CODEX_APPROVAL_REQUEST = ask(serverName, tool);
+      await fx.create({ mode: "approval" });
+      await fx.instance.adapter.sendTurn({ threadId, text: "go", approvalMode: "ask", integrations });
+      const opened = await fx.recorder.until((event) => event.type === "request.opened" && event.threadId === threadId);
+      await fx.instance.adapter.respondToRequest(threadId, opened.requestId!, { behavior: "deny" });
+      await fx.recorder.until((event) => event.type === "turn.completed" && event.threadId === threadId);
+    }
+  });
 });
