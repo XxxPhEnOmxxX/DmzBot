@@ -78,11 +78,11 @@ export interface Done { effect: TrailLine["effect"]; why: string | null; slot?: 
 interface DoorRows {
   channel(id: string): Channel | null;
   subjects: Pick<ReturnType<typeof subjectRows>, "read" | "entered" | "owner">;
-  batches: Pick<ReturnType<typeof batchRows>, "turn" | "upcoming" | "endRun">;
+  batches: Pick<ReturnType<typeof batchRows>, "ofRun" | "upcoming" | "endRun">;
   receipts: Pick<ReturnType<typeof receiptRows>, "known" | "repeated">;
   trail: Pick<ReturnType<typeof trailRows>, "add">;
   questions: ReturnType<typeof questionRows>;
-  conversations: Pick<SubjectConversations, "about">;
+  conversations: Pick<SubjectConversations, "about" | "slotOf">;
   seal(): Seal;
   now(): number;
   put(channel: Channel, outcome: Outcome, inside: Inside, cancelled: string[]): Done;
@@ -100,12 +100,14 @@ export function signalDoor({ channel: channelOf, subjects, batches, receipts, tr
   /** The destination of the turn that calls, while the subject is still its own: not once it gave the subject away, nor once
    * a rule sent it elsewhere. Else null. */
   function callerOf({ channel, subject, thread, run }: BotSignal): string | null {
-    const about = conversations.about(thread), turn = batches.turn(run, channel, subject);
-    if (about?.channel !== channel || (about.subject !== null && about.subject !== subject) || !turn) return null;
+    const about = conversations.about(thread);
+    if (about?.channel !== channel || (about.subject !== null && about.subject !== subject)) return null;
+    const batch = batches.ofRun(run);
+    if (batch && (batch.status !== "started" || batch.channel !== channel || batch.subject !== subject)) return null;
+    // Without a batch its run is over, and the turn goes on from a card of its own: whoever calls the door saw to that.
+    const slot = batch?.slot ?? conversations.slotOf(thread);
     const next = batches.upcoming(channel, subject), owner = subjects.owner(channel, subject);
-    if (next !== null && next !== turn.slot) return null;
-    // A turn the server's own event woke, as a failure does, works on a subject that may be another's.
-    return owner && owner.slot !== turn.slot && turn.origin !== "server" ? null : turn.slot;
+    return (next !== null && next !== slot) || (owner && owner.slot !== slot) ? null : slot;
   }
 
   /** `asked`: for the server's, the destination it comes from. */

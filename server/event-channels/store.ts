@@ -35,7 +35,7 @@ import { createSeal, readSeal, type Seal } from "./seal.ts";
 import { type OpenQuestion, questionRows, type SubjectQuestions } from "./questions.ts";
 import type { Emitted, Signal } from "./signal-contract.ts";
 import { takenType } from "./source-fields.ts";
-import { type SubjectRules, subjectRows } from "./subjects.ts";
+import { keeps, type SubjectOwner, type SubjectRules, subjectRows } from "./subjects.ts";
 import { type TrailLine, trailRows } from "./trail.ts";
 
 export { CHANNELS_DB_FILE } from "./db.ts";
@@ -288,8 +288,8 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
   const able = (channel: Channel, slot: string): boolean => filled(channel, slot) && answers(channel, slot);
   const limitsOf = ({ flow }: Channel, node: string) => ({ perMinute: (optionOf(flow, node, "perMinute") ?? DEFAULT_PER_MINUTE) as number, perDay: flow.perDay ?? DEFAULT_PER_DAY, perSubject: subjectLimit(flow, node).perDay });
 
-  /** Whom a bot gave this subject to, unless nobody there can answer now, which gives it back to the rules. */
-  function ownerOf(channel: Channel, ref: string): { node: string; slot: string } | null {
+  /** Whom an event from inside gave this subject to, unless nobody there can answer now, which gives it back to the rules. */
+  function ownerOf(channel: Channel, ref: string): SubjectOwner | null {
     const owner = subjects.owner(channel.id, ref);
     if (!owner || (reaches(channel, owner) && able(channel, owner.slot))) return owner;
     subjects.own(channel.id, ref, null);
@@ -329,7 +329,8 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     if (effect.is === "wake" && ref && !inside) {
       // One that opens anew is nobody's yet, though what it was before may still be there.
       const { slot } = effect, owner = subject!.fresh ? null : ownerOf(channel, ref);
-      if (owner && owner.slot !== slot) effect = { ...effect, ...owner };
+      if (owner && keeps(owner, slot)) { if (owner.slot !== slot) effect = { ...effect, node: owner.node, slot: owner.slot }; }
+      else if (owner && channel.state !== "watching") subjects.own(channel.id, ref, null);
     }
     const nobody = inside !== undefined && effect.is === "wake" && channel.state === "on" && !able(channel, effect.slot);
     if (inside && (effect.is !== "wake" || nobody || channel.state !== "on")) receipts.emitted(channel.id, inside.ref, at);
@@ -357,7 +358,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     const passed = inside !== undefined && slot !== inside.from, told = inside
       ? insideNotice(channel.flow, effect.fields, { ...event, server: inside.server }, inside.last)
       : noticeFields(effect.fields, graphOf(channel.flow, channelLists).fields, event.fields);
-    if (inside && !inside.server && (passed || (subjects.owner(channel.id, inside.ref)?.slot ?? slot) !== slot)) subjects.own(channel.id, inside.ref, { node, slot });
+    if (inside && (passed || (subjects.owner(channel.id, inside.ref)?.slot ?? slot) !== slot)) subjects.own(channel.id, inside.ref, { node, slot });
     if (ref && ((passed && (!inside!.server || !conversations.door.apart(channel.id, ref))) || asksElsewhere(channel, ref, slot))) questions.withdraw(channel.id, ref);
     if (ref && !inside && receipts.insideWait(channel.id, ref, insideLimit(channel.flow, subject!.node), at) !== null) batches.loosen(channel.id, ref, at);
     const added = batches.add({ channel: channel.id, subject: ref, node, slot }, effect.waitMs, { type: event.type, at: event.at, fields: told }, at, { origin: !inside ? "outside" : inside.server ? "server" : "bot", passed });

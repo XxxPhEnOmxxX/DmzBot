@@ -52,7 +52,6 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     add: db.prepare("INSERT INTO batches (id, channel, subject, node, slot, status, due_at, first_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)"),
     move: db.prepare("UPDATE batches SET node = ?, slot = ?, status = 'waiting', due_at = ?, round = round + ?, run = NULL, bot = NULL, unassigned_at = NULL, told = 0 WHERE id = ?"),
     mark: db.prepare("UPDATE batches SET origin = ?, passed = ? WHERE id = ?"),
-    turn: db.prepare("SELECT slot, origin FROM batches WHERE run = ? AND channel = ? AND subject = ? AND status = 'started'"),
     loosen: db.prepare("UPDATE batches SET status = 'waiting', due_at = ? WHERE channel = ? AND subject = ? AND status = 'held' AND origin <> 'outside'"),
     ahead: db.prepare("SELECT count(*) AS channel, count(iif(slot = ?, 1, NULL)) AS slot FROM batches WHERE channel = ? AND id <> ? AND status IN ('waiting', 'held') AND due_at <= ?"),
     due: db.prepare(`SELECT batches.* FROM batches JOIN channels ON channels.id = batches.channel WHERE batches.status IN ('waiting', 'held', 'unassigned') AND batches.due_at <= ? AND channels.state = 'on' ORDER BY batches.first_at, batches.rowid LIMIT ${MAX_DUE}`),
@@ -112,9 +111,9 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
         return { subject: row.subject, node: row.node, slot: row.slot, events, since: row.first_at, run: row.run };
       });
     },
-    /** What this run's turn on the subject is of; null when none of it goes on. */
-    turn(run: string, channel: string, subject: string): Pick<Row, "slot" | "origin"> | null {
-      const row = rows.turn.get(run, channel, subject) as Pick<Row, "slot" | "origin"> | undefined;
+    /** What this run is of, begun or not; null once it ended. */
+    ofRun(run: string): Pick<Row, "channel" | "subject" | "slot" | "status"> | null {
+      const row = rows.ofRun.get(run) as Pick<Row, "channel" | "subject" | "slot" | "status"> | undefined;
       return row ? { ...row } : null;
     },
     /** The destination whose turn on this subject comes next; null when none waits. */

@@ -75,6 +75,17 @@ describe("an event from inside in the test mode", () => {
     expect(run([order(), { inside: "hand_over", fields: { team: "north" } }, order({ region: "south" })])[2]).toMatchObject({ effect: { slot: "south-team" } });
   });
 
+  it("gives it back once the rules point to a third destination, and takes it by the server's own too, as in a channel", () => {
+    const third: Edit = (node, flow) => {
+      node("rules").cases.unshift({ port: "third", when: [{ field: "assignee", is: "equals", value: "third" }] });
+      flow.links.push(["rules.third", "reserve"]);
+    };
+    const slots = (requests: ChannelTestInput[]) => run(requests, third).map(({ effect }) => (effect.is === "wake" ? effect.slot : effect.is));
+    expect(slots([order(), over, order({ region: "south" }), order(), order({ assigneeId: "third" }), order()])).toEqual(["north-team", "south-team", "south-team", "south-team", "backup", "north-team"]);
+    expect(slots([order(), { inside: "broke" }, order(), order({ region: "south" }), order()])).toEqual(["north-team", "backup", "backup", "south-team", "north-team"]);
+    expect(slots([order(), over, order({ region: "south" }), { inside: "hand_over", fields: { team: "north" } }, order({ region: "south" }), order({ assigneeId: "third" })])).toEqual(["north-team", "south-team", "south-team", "north-team", "north-team", "backup"]);
+  });
+
   it("says why it is refused: by its field, or by the subject it has not", () => {
     const [first] = run([over]);
     expect(first).toEqual({ type: "hand_over", effect: { is: "ignored", why: "no-subject" }, steps: [], fields: [], subject: null, notice: null });

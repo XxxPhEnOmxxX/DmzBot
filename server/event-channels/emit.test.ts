@@ -185,6 +185,58 @@ describe("a turn that no longer has the subject", () => {
   });
 });
 
+describe("a turn that goes on after its run ended, as for a card answered later", () => {
+  const refused = { is: "refused", why: "not-yours" };
+  /** An order whose turn in north ended well. */
+  const over = (edit?: Edit) => { const one = world(edit), first = one.begun(); one.box.store.finished(first.id); return { one, first }; };
+
+  it("may still give the subject away, once", () => {
+    const { one, first } = over();
+    expect(one.emit(first, "hand_over", south)).toEqual({ is: "woke", slot: "south-team" });
+    expect(one.emit(first, "hush")).toEqual(refused);
+    expect(one.run(0)).toMatchObject([{ slot: "south-team", events: [{ type: "hand_over" }] }]);
+    expect(one.emit(first, "hush")).toEqual(refused);
+  });
+
+  it("may give it to its own destination, which makes nobody its owner", () => {
+    const { one, first } = over();
+    expect(one.emit(first, "hand_over", { team: "north" })).toMatchObject({ is: "woke", slot: "north-team" });
+    one.box.store.finished(one.run(0)[0]!.id);
+    one.send(order({ region: "south" }));
+    expect(one.run()).toMatchObject([{ slot: "south-team" }]);
+  });
+
+  it("is refused once another has the subject, or is next to", () => {
+    const { one, first } = over();
+    one.send(order({ region: "south" }));
+    expect(one.emit(first, "hush")).toEqual(refused);
+    one.box.store.finished(one.run()[0]!.id);
+    expect(one.emit(first, "hush")).toEqual(refused);
+  });
+
+  it("is refused once the subject closed, also if it opened anew", () => {
+    const { one, first } = over();
+    one.send(order({ status: "closed" }));
+    expect(one.emit(first, "hush")).toEqual({ is: "refused", why: "closed" });
+    one.begun();
+    expect(one.emit(first, "hush")).toEqual(refused);
+  });
+
+  it("is refused for a run that is yet to begin again", () => {
+    const one = world(), first = one.begun();
+    one.send(order());
+    for (const { id } of one.due().ready) one.box.store.queued(id, "next");
+    expect(one.emit({ ...first, id: "next" }, "hush")).toEqual(refused);
+  });
+
+  it("is refused in a conversation of one event alone, and in one of another subject", () => {
+    const { one, first } = over((node) => { node("order").conversation = "per-event"; });
+    expect(one.emit(first, "hush")).toEqual(refused);
+    const same = over(), other = same.one.begun({ id: 8 });
+    expect(same.one.emit({ ...same.first, thread: other.thread }, "hush")).toEqual(refused);
+  });
+});
+
 describe("the conversation of a subject", () => {
   it("knows the destination of its last turn", () => {
     const one = world(), first = one.begun(), slotOf = () => new DatabaseSync(join(one.dir, CHANNELS_DB_FILE), { readOnly: true }).prepare("SELECT slot FROM conversations WHERE ended IS NULL").all().map(({ slot }) => slot);

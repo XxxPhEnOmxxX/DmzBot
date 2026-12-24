@@ -12,6 +12,7 @@ import type { Sample, SampleType } from "./sample.ts";
 import type { SignalRefusal } from "./signal-contract.ts";
 import { declaredSignals } from "./signals.ts";
 import type { FieldReading } from "./source-fields.ts";
+import { keeps, type SubjectOwner } from "./subjects.ts";
 
 export interface TestedEvent {
   type: string | null;
@@ -34,8 +35,8 @@ const RELATIVE = /^@body\./;
 
 interface Source { body: unknown; header(name: string): string | undefined }
 type Inside = Extract<ChannelTestInput, { inside: string }>;
-/** A subject as the events before left it. `slot`: whom they woke last, whose bot the next event from inside is from; `owner`: whom a bot gave it to. */
-interface Followed { state: SubjectState; node: string; slot: string | null; owner: { node: string; slot: string } | null }
+/** A subject as the events before left it. `slot`: whom they woke last, whose bot the next event from inside is from; `ruled`: where the rules sent it last; `owner`: whom an event from inside gave it to, and where they sent it by then. */
+interface Followed { state: SubjectState; node: string; slot: string | null; ruled: string | null; owner: SubjectOwner | null }
 
 /** Runs events through a flow in order, each seeing what the ones before did to its subject; one from inside is about the
  * subject of the one before it. It has no store and no runner, so it writes nothing, opens no conversation and calls no
@@ -44,17 +45,19 @@ function through(flow: FlowDocument, sources: readonly (Source | Inside | null)[
   const graph = graphOf(flow, lists), subjects = new Map<string, Followed>();
   let current: string | null = null;
 
-  function tell({ event, subject, effect: ruled, steps }: Outcome, inside: InsideEvent | null): TestedEvent {
+  function tell({ event, subject, effect: said, steps }: Outcome, inside: InsideEvent | null): TestedEvent {
     const known = subject ? subjects.get(subject.key) : undefined, last = known?.state.last;
-    let { slot, owner } = known && !subject!.fresh ? known : { slot: null, owner: null }, effect = ruled;
+    let { slot, ruled, owner } = known && !subject!.fresh ? known : { slot: null, ruled: null, owner: null }, effect = said;
     if (effect.is === "wake") {
-      if (!inside && owner && owner.slot !== effect.slot) effect = { ...effect, ...owner };
-      if (inside && !inside.server && (effect.slot !== slot || (owner && owner.slot !== effect.slot))) owner = { node: effect.node, slot: effect.slot };
+      if (!inside && owner && !keeps(owner, effect.slot)) owner = null;
+      if (!inside) ruled = effect.slot;
+      if (!inside && owner && owner.slot !== effect.slot) effect = { ...effect, node: owner.node, slot: owner.slot };
+      if (inside && (effect.slot !== slot || (owner && owner.slot !== effect.slot))) owner = { node: effect.node, slot: effect.slot, ruled };
       slot = effect.slot;
     }
     if (subject) {
-      if (subject.after.status === "closed") slot = owner = null;
-      subjects.set(subject.key, { state: subject.after, node: subject.node, slot, owner });
+      if (subject.after.status === "closed") slot = ruled = owner = null;
+      subjects.set(subject.key, { state: subject.after, node: subject.node, slot, ruled, owner });
     }
     // What could not be read, or stopped before its subject, is about none.
     current = subject?.key ?? (inside ? current : null);
