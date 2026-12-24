@@ -30,10 +30,10 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 | F6c canal de entrada | F4 | IDX LOC AG |
 | F7 atualização na hora | F2, F4 | IDX |
 | F8 mapa e barra lateral | F2 (contrato) | LOC |
-| F9 retirar departamentos (separável) | F5 a F8, 13-14 L9 e sim do usuário | IDX RP LOC AG |
+| F9 retirar departamentos (separável) | F5 a F8, 13-14 L10 e sim do usuário | IDX RP LOC AG |
 | F10 provas e documentos | todas | — |
 
-**Em paralelo:** F1 sozinha → F2 e F3 (entregam IDX e RP uma por vez, F2 primeiro) → F4 sozinha → F6a, F6b, F6c, F7 e F8, enquanto a 13-14 faz L1 e L2 → F5 (juntar IDX, LOC e AG uma por vez) → F9 → F10. A 13-14 depende da F1, da F2 e da F4 (para usar o grupo como ponta), não da F5. A F5 espera a porta única de alcance da 13-14 (L2). F3, F4 e F6c tocam pontos que a 2026-12-14-28 e a 2026-12-13-13 também tocam: combinar a ordem antes.
+**Em paralelo:** F1 sozinha → F2 e F3 (entregam IDX e RP uma por vez, F2 primeiro) → F4 sozinha → F6a, F6b, F6c, F7 e F8, enquanto a 13-14 faz L1 e L2 → F5 (juntar IDX, LOC e AG uma por vez) → F9 → F10. A 13-14 depende da F1, da F2 e da F4 (para usar o grupo como ponta), não da F5; só a L10 (grupo→grupo e sala dos responsáveis) depende da F5. A F5 espera a porta única de alcance da 13-14 (L2). F3, F4 e F6c tocam pontos que a 2026-12-14-28 e a 2026-12-13-13 também tocam: combinar a ordem antes.
 
 ### F1 — Núcleo de identidade
 
@@ -109,7 +109,7 @@ Depois da 13-14 L1 e L2: a regra de grupo entra como fonte na porta única de al
 
 - **Arquivos:** `server/department-*.ts`, `server/routes/sidebar-sections.ts`, `shared/{departments,department-*}.ts`, diálogos `Department*` e `InterDepartment*`, `src/locales/*`, `server/drivers/*`, `server/index.ts`, `route-permissions.ts`.
 - **Tela e ferramenta:** saem as de departamento (inclusive o `section` do `propose_team_setup`). **Sem pessoa:** nada muda.
-- **Condição:** a coordenação entre departamentos (`server/routes/sidebar-sections.ts`, `InterDepartmentDialog`, `crossDepartment` em `server/index.ts`) só sai depois da 13-14 L9, quando a ligação grupo→grupo puder ser criada pela tela e pelo agente, com a sala dos responsáveis.
+- **Condição:** a coordenação entre departamentos (`server/routes/sidebar-sections.ts`, `InterDepartmentDialog`, `crossDepartment` em `server/index.ts`) só sai depois da 13-14 L10 (que por sua vez depende da F5), quando a ligação grupo→grupo puder ser criada pela tela e pelo agente, com a sala dos responsáveis.
 - **Se o usuário disser não:** F1 a F8 seguem valendo, e o código de departamento fica, mas sem dar acesso, alcance nem contexto (F5 e F6 já trocaram a chave). Se a intenção for que os departamentos continuem **funcionando** lado a lado, F5 e F6 precisam ser replanejadas antes.
 
 ### F10 — Provas e documentos

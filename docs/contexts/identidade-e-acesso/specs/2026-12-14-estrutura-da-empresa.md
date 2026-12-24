@@ -25,7 +25,7 @@
 
 ## Escopo
 
-**Incluído:** grupos em árvore com rótulo livre; membros e responsáveis; grupo de cada bot; acesso pelo grupo; poder do responsável; alcance entre bots, sala do grupo e coordenador; contexto e padrões herdados; o que seguia o departamento (memória de equipe, habilidades, pausa, computador, atribuição de uso, modelos de equipe, diretório no prompt, canal de entrada); telas; ferramenta do agente; auditoria e atualização na hora; retirada dos departamentos (**PENDENTE Q705**; a coordenação entre departamentos que existe hoje só sai quando a ligação entre grupos da 2026-12-13-14 existir).
+**Incluído:** grupos em árvore com rótulo livre; membros e responsáveis; grupo de cada bot; acesso pelo grupo; poder do responsável; alcance entre bots, sala do grupo e coordenador; contexto e padrões herdados; o que seguia o departamento (memória de equipe, habilidades, pausa, computador, atribuição de uso, modelos de equipe, diretório no prompt, canal de entrada); telas; ferramenta do agente; auditoria e atualização na hora; retirada dos departamentos (**PENDENTE Q705**; a coordenação entre departamentos que existe hoje só sai quando a ligação entre grupos existir, na fatia L10 da 2026-12-13-14, que vem depois da regra de grupo desta mudança).
 
 **Fora:** as ligações entre agentes, inclusive de grupo para grupo (rede de agentes, ADR 0023, mudança 2026-12-13-14); mandato e lugar de acompanhamento (2026-12-14-28); credenciais e recursos por grupo (2026-12-13-12); rotinas de sala (2026-12-13-10); importar organograma; menção a um grupo; papéis personalizados; excluir dados de grupo arquivado; modo local (não existe); limites de gasto ou de tokens.
 

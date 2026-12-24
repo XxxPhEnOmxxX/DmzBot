@@ -150,7 +150,7 @@ Todas **PENDENTES**: a coluna mostra a recomendação escrita na ADR, na spec e 
 | Q701 | Um bot pode estar em vários grupos? | não |
 | Q702 | O responsável põe pessoas no grupo e dá acesso? | sim; acesso individual e dono só o administrador |
 | Q704 | Perfil de capacidades por grupo? | só como padrão de bot novo |
-| Q705 | Os departamentos saem da tela e do código? | sim, sem migração; a coordenação entre departamentos, que existe hoje, só sai depois que a ligação grupo→grupo da 13-14 existir |
+| Q705 | Os departamentos saem da tela e do código? | sim, sem migração; a coordenação entre departamentos, que existe hoje, só sai depois que a ligação grupo→grupo existir (13-14 L10, que depende da F5) |
 | Q769 | Grupo só de bots, com responsável e sem membros? | sim |
 | Q771 | Automação sem pessoa mexe em grupos? | só com mandato que inclua a classe “Dar acesso” (ADR 0021); sem ele, recusa, registra e avisa |
 | Q772 | Único responsável desativado? | o grupo passa a quem tem `org.manage`, com aviso |
