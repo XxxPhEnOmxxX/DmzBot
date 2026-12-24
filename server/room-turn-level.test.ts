@@ -34,4 +34,13 @@ describe("room turn level", () => {
     releaseOld();
     expect(levels.forRequest("room-1", "dev", own)).toBe("full");
   });
+
+  it("answers ask while the turn is held for a person without bots.trust, whatever it was sent at", () => {
+    let held = true;
+    const levels = createRoomTurnLevels(() => held);
+    levels.dispatched("room-1", "dev", "full");
+    expect(levels.forRequest("room-1", "dev", own)).toBe("ask");
+    held = false;
+    expect(levels.forRequest("room-1", "dev", own)).toBe("full");
+  });
 });

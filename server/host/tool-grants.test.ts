@@ -75,6 +75,15 @@ describe("always allow for a server each person connects", () => {
     expect([saved("crm", null, [[key!]]), saved("crm", null), saved("notes", null, [[key!]])]).toEqual([true, false, false]);
   });
 
+  it("neither counts nor offers the bot's grants while the turn is held, and keeps the person's own", () => {
+    const { grants } = setup();
+    const crm = { tool: { server: "crm", tool: "read" }, name: "mcp__crm__read", configured: { crm: NOTES } };
+    const { key } = grants.ask(ask("ada-chat", crm));
+    expect(grants.ask(ask("ada-chat", { ...crm, lists: [[key!]], botGrantsOff: true }))).toEqual({ key: null, allowed: false });
+    const own = remember(grants, "ada-chat", "ada@acme.test");
+    expect(grants.ask(ask("ada-chat", { botGrantsOff: true }))).toEqual({ key: own, allowed: true });
+  });
+
   it("stops asking only the person who gave it", () => {
     const { grants } = setup();
     const adas = remember(grants, "ada-chat", "ada@acme.test");

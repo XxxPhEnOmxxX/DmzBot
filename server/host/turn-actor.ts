@@ -10,7 +10,8 @@ export type TurnOrigin =
   | { kind: "person"; person: string }
   | { kind: "author"; person: string | null }
   | { kind: "handoff"; from: TurnOrigin }
-  | { kind: "none" };
+  /** `among`: the people whose own lines opened a turn that is no single person's (askersOf). */
+  | { kind: "none"; among?: readonly string[] };
 
 const PERSON = /^p_[\w-]{22}$/;
 const NOBODY: TurnOrigin = { kind: "none" };
@@ -20,6 +21,12 @@ const MAX_TURNS = 20_000;
 export function actorOf(origin: TurnOrigin): string | null {
   if (origin.kind === "handoff") return actorOf(origin.from);
   return origin.kind === "none" ? null : origin.person;
+}
+
+function askersIn(origin: TurnOrigin): readonly string[] {
+  if (origin.kind === "handoff") return askersIn(origin.from);
+  if (origin.kind === "none") return origin.among ?? [];
+  return origin.kind === "person" ? [origin.person] : [];
 }
 
 export function authorOrigin(item: { createdBy?: string } | null | undefined): TurnOrigin {
@@ -32,7 +39,9 @@ type Line = { id: string; role: string; peerAsk?: unknown; relayed?: boolean; vi
 export function personOrigin(lines: ReadonlyArray<Line | undefined>): TurnOrigin {
   const senders = new Set(lines.map((line) => (line?.role === "user" && !line.peerAsk && !line.relayed && line.via !== "api" ? line.sender?.id : undefined)));
   const [person] = senders;
-  return senders.size === 1 && person && PERSON.test(person) ? { kind: "person", person } : NOBODY;
+  if (senders.size === 1 && person && PERSON.test(person)) return { kind: "person", person };
+  const among = [...senders].filter((sender): sender is string => sender !== undefined && PERSON.test(sender));
+  return among.length ? { kind: "none", among } : NOBODY;
 }
 
 export interface TurnRecords {
@@ -126,6 +135,12 @@ export function createTurnActors(records: TurnRecords) {
     workActorOf: (workId: string): string | null => actorOf(chainOrigin(workId)),
     /** A turn a routine, webhook or app event began, however many hand-offs later. */
     byAutomation: (threadId: string, generation: string): boolean => beganByAutomation(turns.get(keyOf(threadId, generation))),
+    /** Whose own request this turn is, however many hand-offs later: several when their lines were joined, none for an
+     * automation's turn (host/approval-floor.ts). */
+    askersOf(threadId: string, generation: string): readonly string[] {
+      const origin = turns.get(keyOf(threadId, generation));
+      return origin ? askersIn(origin) : [];
+    },
     turnActorOf(threadId: string, generation: string): string | null {
       const origin = turns.get(keyOf(threadId, generation));
       return origin ? actorOf(origin) : null;
