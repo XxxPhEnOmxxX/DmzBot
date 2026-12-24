@@ -60,8 +60,6 @@ describe("engineHint", () => {
   it("gives each other reason its own line", () => {
     const cases: Array<[Partial<EngineHintInput>, EngineHint]> = [
       [{ enabled: false, snapshot: signedOut }, { why: "turned off", connect: `turn it on in ${PROVIDERS}` }],
-      [{ policy: "Acme does not allow the Engine engine on this computer. Choose another model for this bot." },
-        { why: "not allowed by the organization", connect: "Acme does not allow the Engine engine on this computer. Choose another model for this bot." }],
       [{ snapshot: { ...notInstalled, installing: true } }, { why: "being installed now", connect: "nothing to do: it is ready in a few minutes" }],
       [{ snapshot: { state: "available", notEngineCli: true } }, { why: "its program path runs another program", connect: `reset the path in ${PROVIDERS}` }],
       [{ snapshot: { state: "unavailable", ollama: { state: "not-running", url: "http://127.0.0.1:11434" } } },
@@ -147,7 +145,7 @@ describe("list_models on a fresh install with nothing set up", () => {
         get: (id) => byId.get(id) ?? null, knownSnapshot: (id) => snapshot(byId.get(id)!.driverKind),
         connection: (id) => ({ install: byId.get(id)!.install, signIn: byId.get(id)!.signIn, account: byId.get(id)!.account }), entries: () => [],
       },
-      access: (id) => byId.get(id)?.access, policy: () => undefined,
+      access: (id) => byId.get(id)?.access,
     });
     return { live: live as unknown as MenuEngine[], hints };
   };

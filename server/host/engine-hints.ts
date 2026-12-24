@@ -25,8 +25,6 @@ export interface EngineHintInput {
   signIn: { method: string } | undefined;
   /** The account whose subscription that sign-in uses (driver metadata signInAccount). */
   account?: string;
-  /** The organization's rule that turns it off here. */
-  policy?: string;
   /** Its saved settings could not be read. */
   broken?: true;
 }
@@ -48,7 +46,6 @@ export function engineHint(engine: EngineHintInput): EngineHint {
     : `sign in with your ${engine.name.replace(/\s*\(.*\)$/u, "")} account in ${providers}; no API key needed`;
   if (engine.broken) return { why: "its saved settings can't be read", connect: `fix or remove it in ${providers}` };
   if (!engine.enabled) return { why: "turned off", connect: `turn it on in ${providers}` };
-  if (engine.policy) return { why: "not allowed by the organization", connect: clip(engine.policy) };
   if (snapshot?.installing) return { why: "being installed now", connect: "nothing to do: it is ready in a few minutes" };
   if (snapshot?.notEngineCli) return { why: "its program path runs another program", connect: `reset the path in ${providers}` };
   if (snapshot?.ollama) {
@@ -87,7 +84,6 @@ export function createEngineHints(deps: {
   };
   /** The engine's access as Settings has it (a saved override, else its driver's). */
   access(instanceId: string): EngineAccess | undefined;
-  policy(instance: { instanceId: string; driverKind: string }): string | undefined;
 }) {
   const providers = () => placePath("providers");
   return {
@@ -95,11 +91,9 @@ export function createEngineHints(deps: {
       const live = deps.registry.get(instanceId);
       if (!live) return { why: "not set up", connect: `add it in ${providers()}` };
       const { install, signIn, account } = deps.registry.connection(instanceId);
-      const policy = deps.policy({ instanceId, driverKind: live.driverKind });
       return engineHint({
         name: live.displayName || live.driverKind, driverKind: live.driverKind, enabled: live.enabled, access: deps.access(instanceId),
         snapshot: deps.registry.knownSnapshot(instanceId), install, signIn, ...(account ? { account } : {}),
-        ...(policy ? { policy } : {}),
       });
     },
     broken: () => deps.registry.entries().flatMap(({ shadow }) => shadow

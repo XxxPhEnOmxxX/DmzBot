@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { EngineAccess, ModelCatalog, ModelSelection, ProviderSnapshot } from "./contracts.ts";
 import { readyToRun, selectDefaultModelSelection, withInstanceConfig, withNewBotEffort, type SelectableInstance } from "./default-model-selection.ts";
-import { ManagedDesktopPolicy } from "./managed-policy.ts";
 
 const codex = {
   instanceId: "codex",
@@ -210,16 +209,8 @@ describe("new bot default: one ranking with the welcome, tested AIs first", () =
   });
 });
 
-describe("an engine the policy refuses", () => {
-  it("is never picked, and a saved choice of it waits in setup", () => {
-    const refusal = (instance: { instanceId: string }) => instance.instanceId === "claude" ? "Not allowed here." : undefined;
-    expect(selectDefaultModelSelection([claude, codex], undefined, { refusal })).toEqual({ instanceId: "codex", model: "codex-default" });
-    expect(selectDefaultModelSelection([claude, codex], { instanceId: "claude", model: "claude-default" }, { refusal })).toEqual({ instanceId: "", model: "" });
-  });
-});
-
 // The server's own wiring, not a copy: run index.ts's actual defaultSelection
-// and policyModelRefusal against a synthetic registry and policy.
+// against a synthetic registry.
 describe("new bot default model selection wiring in index.ts", () => {
   // Windows checkouts may use CRLF; match on normalised line endings.
   const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -228,38 +219,33 @@ describe("new bot default model selection wiring in index.ts", () => {
     expect(start).toBeGreaterThan(0); expect(end).toBeGreaterThan(start);
     return source.slice(start + 1, end + close.length - 1);
   };
-  const code = ts.transpileModule(`${extract("function policyModelRefusal(")}\n${extract("function selectableInstances<")}\n${extract("async function defaultSelection(")}\n${extract("const selectionContext = {", "\n};\n")}`,
+  const code = ts.transpileModule(`${extract("function selectableInstances<")}\n${extract("async function defaultSelection(")}\n${extract("const selectionContext = {", "\n};\n")}`,
     { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
   const signedOut = { ...claude, snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot };
   function server(instances: unknown[], { saved, credit = null, configs = {}, answered }: { saved?: ModelSelection; credit?: string | null; configs?: Record<string, { enabled?: boolean; access?: EngineAccess }>; answered?: (instance: SelectableInstance) => boolean | undefined } = {}) {
-    const managedPolicy = new ManagedDesktopPolicy();
     const cloudCredit = credit ? { owns: (instanceId: string) => instanceId === credit } : null;
     const describe = vi.fn(async () => instances);
-    const defaultSelection = new Function("cfg", "registry", "managedPolicy", "BUILT_IN_DRIVERS", "selectDefaultModelSelection", "cloudCredit", "providerConfigs", "heldKeys", "withInstanceConfig", "testedAi",
-      `${code}; return defaultSelection;`)({ defaultModelSelection: saved }, { describe }, managedPolicy,
-      [{ driverKind: "claudeAgent", metadata: { displayName: "Claude" } }], selectDefaultModelSelection, cloudCredit, () => configs, null, withInstanceConfig,
+    const defaultSelection = new Function("cfg", "registry", "selectDefaultModelSelection", "cloudCredit", "providerConfigs", "heldKeys", "withInstanceConfig", "testedAi",
+      `${code}; return defaultSelection;`)({ defaultModelSelection: saved }, { describe }, selectDefaultModelSelection, cloudCredit, () => configs, null, withInstanceConfig,
       { answered: answered ?? (() => undefined) }) as (saved?: ModelSelection | null, instances?: readonly SelectableInstance[]) => Promise<ModelSelection>;
-    return { defaultSelection, describe, close: () => managedPolicy.close() };
+    return { defaultSelection, describe };
   }
 
   it("honors a disabled configured provider in both automatic and saved selection", async () => {
     const fixture = server([claude, codex], { configs: { claude: { enabled: false } } });
     await expect(fixture.defaultSelection()).resolves.toEqual({ instanceId: "codex", model: "codex-default" });
     await expect(fixture.defaultSelection({ instanceId: "claude", model: "claude-default" })).resolves.toEqual({ instanceId: "", model: "" });
-    fixture.close();
   });
 
   it("uses configured custom credentials instead of an unrelated account's sign-in state", async () => {
     const fixture = server([signedOut], { configs: { claude: { access: "custom" } } });
     await expect(fixture.defaultSelection({ instanceId: "claude", model: "claude-default" })).resolves.toEqual({ instanceId: "claude", model: "claude-default" });
-    fixture.close();
   });
 
   it("uses a supplied inventory without probing the provider a second time", async () => {
     const fixture = server([claude]);
     await expect(fixture.defaultSelection(null, [codex])).resolves.toEqual({ instanceId: "codex", model: "codex-default" });
     expect(fixture.describe).not.toHaveBeenCalled();
-    fixture.close();
   });
 
   it("on a Cloud home, the trial's Claude credit runs a new bot only while nothing of the person's own can", async () => {
@@ -275,7 +261,6 @@ describe("new bot default model selection wiring in index.ts", () => {
     const saved = server([claude, codex], { saved: { instanceId: "computer", model: "claude-fable-5" } });
     await expect(saved.defaultSelection()).resolves.toEqual({ instanceId: "", model: "" });
     await expect(saved.defaultSelection(null)).resolves.toEqual({ instanceId: "claude", model: "claude-default" });
-    saved.close();
   });
 
   it("passes what each AI's test message showed into the choice, and never past a saved default", async () => {

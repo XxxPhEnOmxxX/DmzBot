@@ -13,7 +13,6 @@ export interface SelectableInstance {
 }
 
 export interface DefaultSelectionContext {
-  refusal?: (instance: SelectableInstance) => string | undefined;
   /** What this AI's test message showed: true it answered, false it didn't, undefined not tested (server/tested-ai.ts). */
   answered?: (instance: SelectableInstance) => boolean | undefined;
 }
@@ -48,8 +47,8 @@ export function signedOut(instance: SelectableInstance): boolean {
   return instance.snapshot.state === "available" && instance.access !== "custom" && instance.snapshot.authenticated === false;
 }
 
-export function readyToRun(instance: SelectableInstance, context: DefaultSelectionContext = {}): boolean {
-  return instance.enabled !== false && confirmedAvailable(instance) && context.refusal?.(instance) === undefined && !signedOut(instance);
+export function readyToRun(instance: SelectableInstance): boolean {
+  return instance.enabled !== false && confirmedAvailable(instance) && !signedOut(instance);
 }
 
 const defaultModel = (instance: SelectableInstance) => instance.models.default.trim()
@@ -69,8 +68,6 @@ export function selectDefaultModelSelection(
       instance.enabled === false ||
       signedOut(instance) ||
       !preferred.model.trim() ||
-      // A disallowed saved engine is unusable like an unavailable one: setup, never another provider.
-      context.refusal?.(instance) !== undefined ||
       (preferred.variant !== undefined && !instance.capabilities?.modelVariants) ||
       !(instance.models.default === preferred.model || instance.models.options.some((model) => model.id === preferred.model))
     ) {
@@ -81,8 +78,8 @@ export function selectDefaultModelSelection(
     if (selection.effort && !offeredEffortLevels(instance, selection.model).includes(selection.effort)) delete selection.effort;
     return selection;
   }
-  const available = instances.filter((instance) => instance.enabled !== false && confirmedAvailable(instance) && context.refusal?.(instance) === undefined && defaultModel(instance));
-  const ready = available.filter((instance) => readyToRun(instance, context));
+  const available = instances.filter((instance) => instance.enabled !== false && confirmedAvailable(instance) && defaultModel(instance));
+  const ready = available.filter(readyToRun);
   const pick = best(ready, context) ?? best(available, context);
   return { instanceId: pick?.instanceId ?? "", model: pick ? defaultModel(pick) : "" };
 }

@@ -92,7 +92,6 @@ export interface ConfigRouteDeps {
   managedBoatOwners(): boat.ManagedBoatOwner[];
   providerOperationConflict(provider: RemoteComputerProvider): string | null;
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
-  policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
   browserSessionSpec(binaryPath: string, session: string, profile: string | undefined): { command: string; env: Record<string, string> };
   configStatus(): ConfigStatus;
   /** A page read the server's settings: it is open, for the daily check-in. */
@@ -125,7 +124,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
     closeBrowser, browserEngineSwitched, composioProjectShared, providerConfigs,
     vpsIdleMs, vpsIdles,
     providerConfigBusy, computerProviderConfigTransitions, managedBoatOwners, providerOperationConflict,
-    checkedModelSelection, policyModelRefusal, browserSessionSpec, configStatus,
+    checkedModelSelection, browserSessionSpec, configStatus,
     configForAccess, resyncOpenCodeProviderKeys, revokeEngineCapabilities, reloadProviders, broadcast, drainQueuedSends, ownProfile, ownHints, postiz,
   } = deps;
   return async ({ req, res, path, method, auth, json, readBody }) => {
@@ -150,8 +149,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         if (!checked.ok) return json(res, checked.status, refusalBody(checked));
         const target = registry.get(checked.selection.instanceId);
         if (!target?.enabled) return json(res, 400, { error: "Enable the engine before selecting it for thread titles." });
-        const refusal = policyModelRefusal(target);
-        if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
         if (!target.generateText) return json(res, 400, { error: "This engine cannot generate thread titles." });
         const model = target.models.options.find((option) => option.id === checked.selection.model);
         if (model?.orgBlocked || model?.needsCliUpdate) return json(res, 400, { error: "This model is unavailable for thread titles." });
@@ -198,8 +195,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         if (!checked.ok) return json(res, checked.status, refusalBody(checked));
         const target = registry.get(checked.selection.instanceId)!;
         if (!target.enabled) return json(res, 400, { error: "Enable the backup engine before selecting it for recovery." });
-        const refusal = policyModelRefusal(target);
-        if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
         patch.automaticRecovery.backup = checked.selection;
       }
       if (!Object.keys(patch).length) return json(res, 400, { error: "nothing to save" });

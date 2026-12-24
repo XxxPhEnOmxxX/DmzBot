@@ -46,7 +46,6 @@ async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof cr
     fallbackPublicUrl: null,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpServerResponse,
-    mcpPolicyRefusal: () => undefined,
     persistMcpServers: (next) => { cfg.mcpServers = next; },
     savedCustomDomain: () => null,
     changed: () => {},

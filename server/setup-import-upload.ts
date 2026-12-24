@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { holdsCredential, redactSecretsInText } from "../shared/redact.ts";
 import type { SetupSource } from "../shared/setup-import.ts";
 import { isRemoteMcpServer, type StoredMcpServer } from "./mcp-registry.ts";
-import { findTools, uploadedSkills, type SetupHost, type SetupMachine } from "./setup-import.ts";
+import { findTools, uploadedSkills, type SetupMachine } from "./setup-import.ts";
 import { listZipSync, readZipMemberSync, safeArchivePath, type ZipMember } from "./zip-archive.ts";
 
 export const UPLOAD_LIMITS = { zipBytes: 24 * 1024 * 1024, entries: 5_000, directoryBytes: 2 * 1024 * 1024, totalBytes: 64 * 1024 * 1024 };
@@ -159,7 +159,7 @@ function withoutSecrets(server: StoredMcpServer): { server: StoredMcpServer; val
   return { server: { ...off, env }, values: Object.keys(env) };
 }
 
-export function openUpload(zip: Buffer, host: Partial<Pick<SetupHost, "mcpPolicyRefusal">>): Upload {
+export function openUpload(zip: Buffer): Upload {
   if (zip.length > UPLOAD_LIMITS.zipBytes) throw new UploadRefused("large");
   const folder = mkdtempSync(join(tmpdir(), "dmz-import-"));
   const close = () => rmSync(folder, { recursive: true, force: true });
@@ -170,8 +170,8 @@ export function openUpload(zip: Buffer, host: Partial<Pick<SetupHost, "mcpPolicy
     return {
       skills: () => uploadedSkills(machine),
       tools(current) {
-        const found = findTools(machine, current, { mcpPolicyRefusal: host.mcpPolicyRefusal ?? (() => undefined) });
-        const listed = [["new", found.fresh], ["present", found.present], ["conflict", found.conflicts], ["policy", found.refused]] as const;
+        const found = findTools(machine, current);
+        const listed = [["new", found.fresh], ["present", found.present], ["conflict", found.conflicts]] as const;
         return listed.flatMap(([status, tools]) => tools.map(({ name, source, server }): UploadedTool => {
           const safe = withoutSecrets(server);
           return safe ? { name, source, status, ...safe }

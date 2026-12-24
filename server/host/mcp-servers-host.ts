@@ -29,8 +29,6 @@ export interface McpServersHostDeps {
   cfg(): AppConfig;
   persist(next: Record<string, unknown>): void;
   bots(): readonly Bot[];
-  /** The organisation's MCP policy over a bot's servers. */
-  policy<T extends object>(servers: Record<string, T>): Record<string, T>;
   /** One plain line for the person about `bot`. */
   tell(text: string, bot: { id: string; name: string }): void;
   /** Whether this bot's AI starts config.json servers at all. */
@@ -102,7 +100,7 @@ function withRestarts(servers: Record<string, McpServerSpec>, restarts: Readonly
 }
 
 export function createMcpServersHost(deps: McpServersHostDeps) {
-  const configured = (bot: Bot): Record<string, McpServerSpec> => deps.policy(customMcpServers(deps.cfg(), bot.mcpServers, bot.id));
+  const configured = (bot: Bot): Record<string, McpServerSpec> => customMcpServers(deps.cfg(), bot.mcpServers, bot.id);
   /** The bot's servers with their Vault keys read, and those whose key it can't have now, with why. */
   const keyed = (bot: Bot): { servers: Record<string, McpServerSpec>; off: McpServerOff[] } => {
     const servers: Record<string, McpServerSpec> = {}, off: McpServerOff[] = [];
@@ -135,10 +133,9 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     tell: deps.tell,
   });
   const urls = createMcpUrlChecks({
-    // The organisation's policy first: a server it blocks is never contacted.
     servers: () => {
       const personal = new Set(deps.personMcp?.() ?? []);
-      return deps.policy(Object.fromEntries(Object.entries(enabledUrlServers(deps.cfg())).filter(([name]) => !personal.has(name))));
+      return Object.fromEntries(Object.entries(enabledUrlServers(deps.cfg())).filter(([name]) => !personal.has(name)));
     },
     users: (name) => deps.bots().filter((bot) => started(bot).includes(name)),
     probe: async (name, server) => {

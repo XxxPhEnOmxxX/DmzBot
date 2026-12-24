@@ -43,7 +43,6 @@ interface Options {
   mcpServers?: string[];
   leftOut?: string[];
   servers?: Record<string, unknown>;
-  refuse?: (name: string) => string | undefined;
   boxed?: boolean;
   usedBy?: Record<string, string[]>;
   signInRefusal?: { status: number; error: string };
@@ -65,7 +64,6 @@ function fixture(options: Options = {}) {
     fallbackPublicUrl: null,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpServerResponse: () => ({ servers: listMcpServers(cfg.mcpServers) }),
-    mcpPolicyRefusal: (name) => options.refuse?.(name),
     persistMcpServers: (next) => { cfg.mcpServers = next; },
     savedCustomDomain: () => null,
     changed: () => {},
@@ -103,8 +101,6 @@ function fixture(options: Options = {}) {
     config, cfg: () => cfg as AppConfig,
     personal: () => options.personal ?? [],
     authState: (name, url) => mcpOAuth.authState(name, url),
-    managedBy: (name) => options.refuse?.(name) ? "Acme IT" : undefined,
-    policyRefusal: (name) => options.refuse?.(name),
     signOut: (name, url) => mcpOAuth.signOut(name, url),
     testAs: () => null,
     redeem: (raw) => vault.redeem(raw, owner, (path) => path.length === 2 && (path[0] === "env" || path[0] === "headers" || (path[0] === "oauth" && path[1] === "clientSecret")), "mcp_server's env, headers and oauth.clientSecret"),
@@ -479,21 +475,6 @@ describe("internal mcp_server route, Full access", () => {
     expect(cfg.mcpServers?.local).toMatchObject({ runsOn: { environmentId: "env-studio", label: "Studio" } });
   });
 
-  it("refuses removing a server the organisation's policy refuses, with the policy's words", async () => {
-    const refuse = (name: string) => (name === "linear" ? "Acme IT hasn't approved this MCP server." : undefined);
-    const { post, cfg } = fixture({ servers: { linear }, refuse });
-    expect(await post({ action: "remove", name: "linear" })).toEqual({ status: 403, body: { error: "Acme IT hasn't approved this MCP server." } });
-    expect(cfg.mcpServers).toEqual({ linear });
-  });
-
-  it("refuses with the policy's words where the organisation's policy refuses the server", async () => {
-    const refuse = (name: string) => (name === "linear" ? "Acme IT hasn't approved this MCP server." : undefined);
-    const { post, stored } = fixture({ servers: { linear: { ...linear, enabled: false } }, refuse });
-    const out = await post({ action: "enable", name: "linear" });
-    expect(out).toEqual({ status: 403, body: { error: "Acme IT hasn't approved this MCP server." } });
-    expect(stored("linear")?.enabled).toBe(false);
-  });
-
   it("a non-admin on a Team Cloud is refused with \"Ask a workspace admin to add it.\" for add, update, enable, disable, sign_out and remove", async () => {
     const probe = probeWith({ ok: true, tools: [] });
     const { post, cfg } = fixture({ admin: false, servers: { linear } });
@@ -566,11 +547,8 @@ describe("internal mcp_server route, Full access", () => {
 
   it("a secretRef is committed only after the change persists", async () => {
     probeWith({ ok: true, tools: [] });
-    const refuse = (name: string) => (name === "blocked" ? "Not approved." : undefined);
-    const { post, ref, stored } = fixture({ refuse });
+    const { post, ref, stored } = fixture();
     const key = ref("lin_secret");
-    const refused = await post({ action: "add", name: "blocked", url: "https://mcp.linear.app/mcp", headers: { Authorization: `Bearer ${key}` } });
-    expect(refused.status).toBe(403);
     const added = await post({ action: "add", name: "linear", url: "https://mcp.linear.app/mcp", headers: { Authorization: `Bearer ${key}` } });
     expect(added.status).toBe(201);
     expect(stored("linear")).toMatchObject({ headers: { Authorization: "Bearer lin_secret" } });
@@ -585,17 +563,6 @@ describe("internal mcp_server route, Full access", () => {
     expect(status).toBe(200);
     expect(stored("notes")).toMatchObject({ command: "npx", args: ["-y", "notes-mcp"], env: { NOTES_TOKEN: "fresh-token", NOTES_SPACE: "saved-space" } });
     expect(body.dropped).toBeUndefined();
-  });
-
-  it("an update the config refuses leaves its secretRef unspent", async () => {
-    probeWith({ ok: true, tools: [] });
-    const refuse = (name: string) => (name === "notes" ? "Not approved." : undefined);
-    const blocked = fixture({ servers: { notes }, refuse });
-    const key = blocked.ref("fresh-token");
-    expect(await blocked.post({ action: "update", name: "notes", env: { NOTES_TOKEN: key } })).toEqual({ status: 403, body: { error: "Not approved." } });
-    expect(blocked.stored("notes")).toMatchObject({ env: { NOTES_TOKEN: "saved-token" } });
-    expect((await blocked.post({ action: "add", name: "other", url: "https://other.example/mcp", headers: { Authorization: key } })).status).toBe(201);
-    expect(blocked.stored("other")).toMatchObject({ headers: { Authorization: "fresh-token" } });
   });
 
   it("an update across transports is refused and changes nothing", async () => {
@@ -616,13 +583,6 @@ describe("internal mcp_server route, Full access", () => {
     between.deps.config = { ...between.config, setEnabled: () => ({ status: 409, error: "MCP servers are already being updated." }) };
     const out = await createInternalMcpRoutesCall(between.deps, { action: "add", name: "github", url: "https://api.github.example/mcp" });
     expect(out).toEqual({ status: 409, body: { error: "Saved github, but it is still off: MCP servers are already being updated. Try again in a moment." } });
-  });
-
-  it("an update to an address the organisation's policy refuses is refused with the policy's words", async () => {
-    const refuse = (name: string) => (name === "linear" ? "Acme IT hasn't approved this MCP server." : undefined);
-    const { post, stored } = fixture({ servers: { linear }, refuse });
-    expect(await post({ action: "update", name: "linear", url: "https://mcp.linear.app/v2" })).toEqual({ status: 403, body: { error: "Acme IT hasn't approved this MCP server." } });
-    expect(stored("linear")).toMatchObject({ url: linear.url });
   });
 
   it("an update keeps the add path's folder rules where bots are boxed", async () => {
@@ -668,13 +628,12 @@ describe("internal mcp_server route, Full access", () => {
     expect(body.dropped).toBeUndefined();
   });
 
-  it("list names the computer a server runs on and marks a policy-refused one as managed", async () => {
-    const refuse = (name: string) => (name === "linear" ? "Not approved." : undefined);
-    const { call } = fixture({ servers: { linear, notes: { ...notes, runsOn: MAC } }, refuse });
+  it("list names the computer a server runs on", async () => {
+    const { call } = fixture({ servers: { linear, notes: { ...notes, runsOn: MAC } } });
     const { body } = await call("GET");
     const rows = JSON.parse(body.text!.slice(body.text!.indexOf("\n") + 1)) as Array<Record<string, unknown>>;
     expect(rows).toEqual([
-      expect.objectContaining({ name: "linear", owner: "managed", managedBy: "Acme IT", forThisBot: true }),
+      expect.objectContaining({ name: "linear", forThisBot: true }),
       expect.objectContaining({ name: "notes", owner: "elsewhere", runsOn: "Ada's Mac", forThisBot: true }),
     ]);
   });
@@ -978,12 +937,6 @@ describe("internal mcp_server route, below Full access", () => {
 
     const everything = JSON.stringify([listed, refused, chat, lines]);
     for (const token of [PATH_TOKEN, USER_TOKEN]) expect(everything).not.toContain(token);
-  });
-
-  it("a proposal the organisation's policy refuses posts no card", async () => {
-    const { post, chat } = fixture({ full: false, servers: { linear: { ...linear, enabled: false } }, refuse: (name) => (name === "linear" ? "Acme IT blocks linear." : undefined) });
-    for (const action of ["enable", "remove"]) expect(await post({ action, name: "linear" }), action).toEqual({ status: 403, body: { error: "Acme IT blocks linear." } });
-    expect(chat).toEqual([]);
   });
 
   it("sign_in asks for a Sign in card at any level, in one activity line, and tells the bot to end its turn", async () => {

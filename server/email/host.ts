@@ -54,8 +54,6 @@ export interface EmailHostDeps {
   bot(id: string): EmailBot | undefined | null;
   inRoom(threadId: string): boolean;
   appendMessage(threadId: string, message: Record<string, unknown>): void;
-  /** An organisation's policy can keep this app off. */
-  appAllowed?(): boolean;
   /** Calls back on what the store changes. */
   onChange?(listener: (change: { type: string; threadId?: string; botId?: string }) => void): unknown;
   /** Test seams. */
@@ -107,9 +105,8 @@ export function createEmailHost(deps: EmailHostDeps) {
     }
   });
   const run = { listMailboxes, listMessages, readMessage, searchMessages, sendMessage, saveDraft, moveMessages, ...deps.run };
-  const allowedHere = () => deps.appAllowed?.() ?? true;
   const shown = (bot: EmailBot) => emailAllowedFor(bot) && !serverTurnedOff(bot.toolsOff, "email") && canUseMcpServer(bot.toolScope, "email");
-  const mounts = (bot: EmailBot, turn?: EmailTurn) => allowedHere() && shown(bot) && reach(bot.id, turn)?.service.mounted() === true;
+  const mounts = (bot: EmailBot, turn?: EmailTurn) => shown(bot) && reach(bot.id, turn)?.service.mounted() === true;
 
   function account(service: EmailService, address: unknown): EmailAccount | EmailToolResult {
     const accounts = service.store.list();
@@ -178,14 +175,14 @@ export function createEmailHost(deps: EmailHostDeps) {
   return {
     mounts,
     /** A bot can be given the Email tools here. */
-    available: () => allowedHere() && (people ? people.available() : deps.service.mounted()),
+    available: () => (people ? people.available() : deps.service.mounted()),
     integration(bot: EmailBot, mint: () => string, harnessUrl: string, turn?: EmailTurn): { command: string; args: string[]; env: Record<string, string> } | null {
       if (!mounts(bot, turn)) return null;
       return { command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, EMAIL_MCP_SERVER], env: { ...AGENTS_NODE_FLAG, [harnessMcpTokenEnv("email")]: mint(), DMZ_HARNESS_URL: harnessUrl } };
     },
     /** Server mode says nothing without a person of its own: the connections prompt names Email there. */
     prompt(bot: EmailBot, turn?: EmailTurn): string {
-      const service = allowedHere() && shown(bot) ? reach(bot.id, turn)?.service : undefined;
+      const service = shown(bot) ? reach(bot.id, turn)?.service : undefined;
       if (!service || service.status().state === "unavailable") return "";
       if (!service.mounted()) return EMAIL_TO_CONNECT_PROMPT;
       const scopes = bot.connectorScopes ? { apps: { [EMAIL_SLUG]: bot.connectorScopes.apps[EMAIL_SLUG]! } } : undefined;
