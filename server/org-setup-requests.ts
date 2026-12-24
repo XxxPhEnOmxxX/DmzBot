@@ -9,6 +9,7 @@ import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
 import type { OrgHost } from "./host/org-host.ts";
 import { OrgError, ORG_LIMITS } from "./identity/org.ts";
+import { serverLine, type ServerLineKey } from "./server-lines.ts";
 import type { Message, Store } from "./store.ts";
 
 const MAX_OPERATIONS = 40;
@@ -45,6 +46,8 @@ class Rehearsal extends Error {}
 export interface OrgSetupRequestsDeps {
   org: OrgHost;
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
+  /** The language of the person the card is for. */
+  language?(person: string): string | undefined;
 }
 
 interface Submit {
@@ -61,10 +64,15 @@ interface Submit {
 type Answer = { status: number; body: Record<string, unknown> };
 type Undone = { claimed: false } | { claimed: true; state: "undone" | "already_undone" } | { claimed: true; state: "invalid"; error: string; status: number; stale?: true };
 
-export function createOrgSetupRequests({ org, store }: OrgSetupRequestsDeps) {
+export function createOrgSetupRequests({ org, store, language }: OrgSetupRequestsDeps) {
+  const sayTo = (person: string) => {
+    const spoken = language?.(person);
+    return (key: ServerLineKey, params?: Record<string, string>) => serverLine(spoken, key, params);
+  };
   /** Runs the operations in order, in one transaction. `lines` is what each does, `undo` what takes it back (newest
    * first) and `confirm` whether one of them needs a yes. */
   function run(person: string, operations: readonly OrgOperation[]) {
+    const say = sayTo(person);
     const lines: string[] = [], undo: OrgOperation[] = [];
     let confirm = false, undoable = true;
     const nameOf = (id: string) => org.units().find((unit) => unit.id === id)?.name ?? id;
@@ -84,7 +92,7 @@ export function createOrgSetupRequests({ org, store }: OrgSetupRequestsDeps) {
       for (const operation of operations) {
         if (operation.op === "create_group") {
           const unit = org.createUnit(person, { name: operation.name, parentId: parentId(operation.parent), label: operation.label, defaultLevel: operation.level });
-          lines.push(`Create group "${unit.name}"${unit.parentId ? ` inside "${nameOf(unit.parentId)}"` : ""}.`);
+          lines.push(unit.parentId ? say("server.org.createdInside", { name: unit.name, parent: nameOf(unit.parentId) }) : say("server.org.created", { name: unit.name }));
           undo.unshift({ op: "archive_group", group: unit.id });
           continue;
         }
@@ -97,30 +105,30 @@ export function createOrgSetupRequests({ org, store }: OrgSetupRequestsDeps) {
             ...(operation.level !== undefined ? { defaultLevel: operation.level } : {}),
           });
           const changes = [
-            after.name !== unit.name ? `renamed to "${after.name}"` : "",
-            after.parentId !== unit.parentId ? (after.parentId ? `moved inside "${nameOf(after.parentId)}"` : "moved to the top") : "",
-            after.label !== unit.label ? `labelled "${after.label}"` : "",
-            after.defaultLevel !== unit.defaultLevel ? `default level ${after.defaultLevel}` : "",
+            after.name !== unit.name ? say("server.org.renamed", { name: after.name }) : "",
+            after.parentId !== unit.parentId ? (after.parentId ? say("server.org.movedInside", { parent: nameOf(after.parentId) }) : say("server.org.movedTop")) : "",
+            after.label !== unit.label ? say("server.org.labelled", { label: after.label }) : "",
+            after.defaultLevel !== unit.defaultLevel ? say(after.defaultLevel === "chat" ? "server.org.levelChat" : "server.org.levelView") : "",
           ].filter(Boolean);
-          lines.push(`Group "${unit.name}": ${changes.join(", ") || "unchanged"}.`);
+          lines.push(say("server.org.changedGroup", { name: unit.name, changes: changes.join(", ") || say("server.org.unchanged") }));
           confirm ||= unit.defaultLevel === "view" && after.defaultLevel === "chat";
           undo.unshift({ op: "change_group", group: unit.id, name: unit.name, parent: unit.parentId ?? TOP, label: unit.label, level: unit.defaultLevel });
         } else if (operation.op === "archive_group") {
           org.archiveUnit(person, unit.id);
-          lines.push(`Archive group "${unit.name}". It cannot be brought back.`);
+          lines.push(say("server.org.archived", { name: unit.name }));
           confirm = true;
           undoable = false;
         } else if (operation.op === "add_person") {
           const target = known(operation.person), before = roleIn(unit.id, target.id), role = operation.role ?? "member";
           org.setPerson(person, unit.id, target.id, role);
-          lines.push(`Put ${target.name} (${target.email}) in "${unit.name}" as ${role}.`);
+          lines.push(say(role === "member" ? "server.org.putMember" : "server.org.putResponsible", { name: target.name, email: target.email, group: unit.name }));
           confirm ||= before !== role;
           undo.unshift(before ? { op: "add_person", group: unit.id, person: target.id, role: before } : { op: "remove_person", group: unit.id, person: target.id });
         } else {
           const found = personOf(operation.person), personId = found?.id ?? operation.person;
           const before = roleIn(unit.id, personId);
           org.removePerson(person, unit.id, personId);
-          lines.push(`Take ${found ? `${found.name} (${found.email})` : personId} out of "${unit.name}".`);
+          lines.push(say("server.org.takenOut", { who: found ? `${found.name} (${found.email})` : personId, group: unit.name }));
           if (before) undo.unshift({ op: "add_person", group: unit.id, person: personId, role: before });
         }
       }
@@ -156,15 +164,16 @@ export function createOrgSetupRequests({ org, store }: OrgSetupRequestsDeps) {
       if (args.owner && args.owner !== args.person) rehearse(args.owner, operations);
       const preview = rehearse(args.person, operations);
       const request: OrgRequestCard = { requestId: newId(), botId: args.botId, threadId: args.threadId, person: args.person, reason, operations };
-      const detail = [`Why: ${reason}`, ...preview.lines].join("\n");
+      const say = sayTo(args.person);
+      const detail = [say("server.org.why", { reason }), ...preview.lines].join("\n");
       if (preview.confirm) {
-        const messageId = append(args, request, { title: "Change the groups?", subtitle: detail, options: ["Confirm", "Cancel"], fixedOptions: true });
-        return { requestId: request.requestId, messageId, title: "Change the groups?", summary: "Change the groups?", detail, applied: false, state: "pending" as const };
+        const messageId = append(args, request, { title: say("server.org.changeTitle"), subtitle: detail, options: ["Confirm", "Cancel"], fixedOptions: true });
+        return { requestId: request.requestId, messageId, title: say("server.org.changeTitle"), summary: say("server.org.changeTitle"), detail, applied: false, state: "pending" as const };
       }
       const done = run(args.person, operations);
       const messageId = append(args, { ...request, result: { state: "applied" }, ...(done.undoable && done.undo.length ? { undo: done.undo, version: org.version() } : {}) },
-        { title: "Groups changed", subtitle: detail, options: [], answered: "allow", autoApplied: true });
-      return { requestId: request.requestId, messageId, title: "Groups changed", summary: "Groups changed", detail, applied: true, state: "applied" as const };
+        { title: say("server.org.changedTitle"), subtitle: detail, options: [], answered: "allow", autoApplied: true });
+      return { requestId: request.requestId, messageId, title: say("server.org.changedTitle"), summary: say("server.org.changedTitle"), detail, applied: true, state: "applied" as const };
     },
 
     /** Null when no groups card has this id. */

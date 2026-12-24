@@ -1,0 +1,21 @@
+// The client of /api/org: the groups as the Settings page reads and changes them.
+import { identityDelete, identityGet, identityPatch, identityPost, identityPut, type Refusal } from "@/identity/identity-api";
+import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
+import type { OrgLevel, OrgRole, OrgView } from "../../shared/org";
+
+export interface UnitDraft { name: string; label: string; parentId: string | null; defaultLevel: OrgLevel }
+
+/** The refusals the structure gives by name; any other is the client's own sentence for the status. */
+const CODES = ["denied", "missing", "person", "name", "cycle", "depth", "units", "people", "not-empty", "outside", "responsible"];
+
+export const orgErrorText = (refusal: Refusal): string =>
+  refusal.code && CODES.includes(refusal.code) ? t(`org.error.${refusal.code}` as LocaleKey) : refusal.message;
+
+const unit = (id: string) => `/api/org/units/${id}`;
+export const loadOrg = () => identityGet<OrgView>("/api/org");
+export const createUnit = (draft: UnitDraft) => identityPost<{ unit: { id: string } }>("/api/org/units", draft);
+export const changeUnit = (id: string, draft: UnitDraft) => identityPatch(unit(id), draft);
+export const archiveUnit = (id: string) => identityDelete(unit(id));
+export const setPerson = (id: string, personId: string, role: OrgRole) => identityPut(`${unit(id)}/people/${personId}`, { role });
+export const removePerson = (id: string, personId: string) => identityDelete(`${unit(id)}/people/${personId}`);

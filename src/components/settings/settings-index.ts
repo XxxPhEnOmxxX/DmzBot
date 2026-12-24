@@ -1,6 +1,6 @@
 import { isSettingsPage } from "./settings-pages.ts";
 import {
-  Archive, ArrowLeftRight, Bot, Coins, HardDrive, IdCard, LockKeyhole, Monitor, Network, Palette, ScrollText, Server, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, Users,
+  Archive, ArrowLeftRight, Bot, Building2, Coins, HardDrive, IdCard, LockKeyhole, Monitor, Network, Palette, ScrollText, Server, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, Users,
   type LucideIcon,
 } from "lucide-react";
 import { CAPABILITY_PROFILES } from "../../../shared/capability-profiles.ts";
@@ -83,6 +83,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "people", owner: "place", labelKey: "settings.section.people", icon: Users,
     when: byPermission("people.manage"),
     synonyms: ["people", "members", "invite", "roles", "bot access", "sharing", "team"] },
+  { id: "groups", owner: "place", labelKey: "settings.page.groups", icon: Building2, when: notClient,
+    synonyms: ["groups", "group", "departments", "stores", "branches", "structure", "responsible", "members of a group"] },
   { id: "security", owner: "place", labelKey: "identity.security.page", icon: ShieldCheck,
     when: (ctx) => (ctx.can("security.manage") || ctx.can("agents.network")) && !ctx.client,
     synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy"] },
