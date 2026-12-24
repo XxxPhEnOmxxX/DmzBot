@@ -35,6 +35,8 @@ Todas na opção recomendada.
 | Q768 | Lugar de acompanhamento das automações. É da 2026-12-14-28; esta mudança só emite os eventos dela. |
 | Q770 | Servidor MCP próprio: sem ninguém classificar, vale o que o servidor declara como só leitura e o verbo de leitura no nome; o resto conta como "pode mudar algo". A pessoa corrige na tela, no cartão ou pedindo ao agente. |
 | Q774 | Numa automação, comandos, arquivos e navegador são uma chave escolhida ao ligar: livres ou recusados. |
+| Q771 | Dar acesso é uma classe de ação própria. |
+| Q775 | Ampliar o que roda sem perguntar pela conversa, inclusive rebaixar uma ferramenta para leitura, pede confirmação em cartão. |
 | Q789 | A marca "leu conteúdo de fora" vale para a conversa inteira até ela começar um contexto novo. |
 | Q790 | A regra "enviar sem perguntar" que a pessoa escolheu para o bot continua valendo mesmo em conversa marcada; só o padrão do acesso total, que ninguém escolheu, passa a perguntar. Risco: um texto de fora pode induzir esse bot a enviar, sem cartão, o que ele consegue ler (dados da empresa ou de clientes) para quem o texto indicar, e envio feito não se desfaz. |
 
@@ -48,4 +50,4 @@ Todas na opção recomendada.
 
 ## Confirmação
 
-Usuário, 2026-12-24, depois de ler a lista completa das perguntas: "Prossiga com as recomendações" (repassada pela sessão que coordena as mudanças). Confirma Q713 a Q720, Q768, Q770, Q774, Q789 e Q790.
+Usuário, 2026-12-24, depois de ler a lista completa das perguntas: "Prossiga com as recomendações" (repassada pela sessão que coordena as mudanças). Confirma Q713 a Q720, Q768, Q770, Q771, Q774, Q775, Q789 e Q790 (Q771 e Q775 são perguntas da 2026-12-14-28, respondidas na mesma resposta).

@@ -1,6 +1,6 @@
 # Conteúdo de fora não dá ordem (2026-12-13-13)
 
-Estado: **aprovada** pelo usuário em 2026-12-24 ("Prossiga com as recomendações"). Os pontos ainda marcados como PENDENTE são do mandato (2026-12-14-28) e estão escritos com a opção recomendada. [Grilling](../../../../.superpowers/sdd/2026-12-13-13-conteudo-de-fora/grilling.md) · [ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md) · [plano](../plans/2026-12-24-conteudo-de-fora.md)
+Estado: **aprovada** pelo usuário em 2026-12-24 ("Prossiga com as recomendações"). [Grilling](../../../../.superpowers/sdd/2026-12-13-13-conteudo-de-fora/grilling.md) · [ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md) · [plano](../plans/2026-12-24-conteudo-de-fora.md)
 
 ## Objetivo e experiência
 
@@ -34,7 +34,7 @@ Ao primeiro resultado de fora, o servidor anota na conversa a marca "leu conteú
 - sobrevive a resumo do contexto, retomada e reinício do servidor;
 - nunca é apagada por pedido do modelo.
 
-### 4. Ações de risco (PENDENTE Q771)
+### 4. Ações de risco
 
 As classes são as do mandato (ADR 0021), as mesmas para turno com e sem pessoa.
 
@@ -43,7 +43,7 @@ As classes são as do mandato (ADR 0021), as mesmas para turno com e sem pessoa.
 | Enviar e pagar | mensagem, e-mail, publicação, convite, compartilhamento, cobrança, pagamento, ligação |
 | Gravar e alterar | memória, instruções, skill, rotina, gatilho, conexão, servidor MCP e registro num sistema ligado |
 | Apagar | qualquer exclusão, no DmzBot ou num sistema ligado |
-| Dar acesso (PENDENTE Q771) | pôr e tirar pessoas e bots de grupos, conceder recurso, conectar agentes |
+| Dar acesso | pôr e tirar pessoas e bots de grupos, conceder recurso, conectar agentes |
 
 Ler, procurar, organizar e responder na própria conversa não pedem classe. **O que não se reconhece como leitura conta como Gravar e alterar.** Comando de terminal, arquivo e clique no navegador não se classificam.
 
@@ -80,7 +80,7 @@ Cadastrar um servidor MCP continua bastando para ele funcionar. Ninguém precisa
 - **Padrão sem classificar:** é leitura o que o servidor declara como só leitura (e não destrutivo) ou o que tem verbo de leitura no nome; todo o resto conta como "pode mudar algo". Isso não bloqueia nada: só pesa nas três situações acima (regra "perguntar sempre", conversa marcada, automação).
 - **Classificar conversando:** a pessoa pede "quais ferramentas deste servidor contam como envio?"; o agente lista, propõe e a pessoa confirma num cartão. O cartão de confirmação de uma ferramenta também oferece "é só leitura". A ferramenta existente `mcp_server` ganha essa ação; não há ferramenta nova.
 - **Tela:** a edição do servidor lista as ferramentas com a classe de cada uma.
-- **Ressalvas:** a declaração "só leitura" vem do próprio servidor, que pode mentir; o nome também é dele. Quem não confia no servidor marca as ferramentas. O agente só propõe: a descrição de uma ferramenta é texto de fora. **Rebaixar uma ferramenta para leitura pede confirmação da pessoa num cartão, também no acesso total** (a mesma da ampliação de mandato; PENDENTE Q775, da 2026-12-14-28); na tela, quem rebaixa é a própria pessoa. Subir a classe vale na hora. Turno de automação não muda classe.
+- **Ressalvas:** a declaração "só leitura" vem do próprio servidor, que pode mentir; o nome também é dele. Quem não confia no servidor marca as ferramentas. O agente só propõe: a descrição de uma ferramenta é texto de fora. **Rebaixar uma ferramenta para leitura pede confirmação da pessoa num cartão, também no acesso total** (a mesma da ampliação de mandato, Q775); na tela, quem rebaixa é a própria pessoa. Subir a classe vale na hora. Turno de automação não muda classe.
 
 ### 9. Skill importada
 
