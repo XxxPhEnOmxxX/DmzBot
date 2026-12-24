@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 3;
+export const IDENTITY_SCHEMA_VERSION = 4;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -182,6 +182,48 @@ CREATE TABLE operator_credentials (
 `);
 }
 
+/** Version 3 to 4 (2026-12-13-14, ADR 0023): the links between agents, a kind and an id at each end. Additive. */
+function migrateToV4(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE agent_links (
+  id TEXT PRIMARY KEY,
+  pair_id TEXT,
+  from_kind TEXT NOT NULL CHECK (from_kind IN ('bot', 'person', 'group', 'external')),
+  from_id TEXT NOT NULL,
+  from_scope TEXT CHECK (from_scope IN ('people', 'bots-coordinator', 'bots-all')),
+  to_kind TEXT NOT NULL CHECK (to_kind IN ('bot', 'person', 'group', 'external')),
+  to_id TEXT NOT NULL,
+  to_scope TEXT CHECK (to_scope IN ('people', 'bots-coordinator', 'bots-all')),
+  can TEXT NOT NULL CHECK (can <> ''),
+  mode TEXT NOT NULL DEFAULT 'requester' CHECK (mode IN ('requester', 'granted')),
+  released TEXT NOT NULL DEFAULT '{}',
+  max_rounds INTEGER CHECK (max_rounds > 0),
+  expires_at INTEGER,
+  state TEXT NOT NULL CHECK (state IN ('pending', 'active', 'ended')),
+  requested_by TEXT NOT NULL REFERENCES people (id),
+  granted_by TEXT REFERENCES people (id),
+  granted_at INTEGER,
+  admin_by TEXT REFERENCES people (id),
+  admin_at INTEGER,
+  from_paused_by TEXT REFERENCES people (id),
+  to_paused_by TEXT REFERENCES people (id),
+  ended_by TEXT REFERENCES people (id),
+  ended_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((from_kind = 'group') = (from_scope IS NOT NULL)),
+  CHECK ((to_kind = 'group') = (to_scope IS NOT NULL)),
+  CHECK (NOT (from_kind = to_kind AND from_id = to_id AND from_scope IS to_scope)),
+  CHECK (mode = 'granted' OR released = '{}'),
+  CHECK (state <> 'active' OR (granted_by IS NOT NULL AND granted_at IS NOT NULL)),
+  CHECK ((state = 'ended') = (ended_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX agent_links_live ON agent_links (from_kind, from_id, ifnull(from_scope, ''), to_kind, to_id, ifnull(to_scope, '')) WHERE state <> 'ended';
+CREATE INDEX agent_links_from ON agent_links (from_kind, from_id);
+CREATE INDEX agent_links_to ON agent_links (to_kind, to_id);
+`);
+}
+
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 /** Has every changing statement of `db` ask whether the request at hand may write. */
@@ -246,6 +288,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 3 (${file}); it stays at schema 2: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 3");
+        at = 3;
+      }
+      if (at === 3) {
+        try {
+          migrateToV4(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 4 (${file}); it stays at schema 3: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 4");
       }
     });
     guardWrites(db);
