@@ -7,6 +7,7 @@ import { BotPickerList } from "./BotPickerList";
 import { RoomFarMembers, farMembersOf } from "./RoomFarMembers";
 import { nextMemberIds } from "@/lib/room-members";
 import { t } from "@/lib/i18n";
+import { canChat } from "@/lib/can-chat";
 
 export function ManageMembersPanel({
   group,
@@ -26,7 +27,7 @@ export function ManageMembersPanel({
 
   // Archived bots stay listed while still members, or a room could keep a member you cannot remove.
   const bots = useMemo(
-    () => storeBots.filter((b) => !b.hidden || group.memberIds.includes(b.id)),
+    () => storeBots.filter((b) => (!b.hidden && canChat(b)) || group.memberIds.includes(b.id)),
     [storeBots, group.memberIds],
   );
 

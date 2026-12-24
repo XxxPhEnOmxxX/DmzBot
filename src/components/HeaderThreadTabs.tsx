@@ -14,6 +14,7 @@ import { reducedMotion } from "./MenuMotion";
 import { botShowsTabs, neighbourOf, openTabId, sameTabs, stripTabs, type ThreadTab } from "./thread-tabs";
 import { useSlidingIndicator, useTabMotion } from "./thread-tab-motion";
 import { UndoToast, useUndoToast } from "./UndoToast";
+import { canChat } from "@/lib/can-chat";
 
 const TAB = "thread-tab group/tab relative z-[1] flex h-8.5 min-w-24 max-w-42 shrink items-center rounded-t-lg ps-3 pe-1 pb-0.5 text-[13px] leading-[18px] outline-none transition-colors duration-[120ms] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none";
 const CLOSE = "pointer-events-none ms-1 flex size-5 shrink-0 items-center justify-center rounded-full text-ink-tertiary opacity-0 transition-opacity duration-[120ms] hover:bg-ink/[0.08] hover:text-ink group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-focus-within/tab:pointer-events-auto group-focus-within/tab:opacity-100 touch:pointer-events-auto touch:opacity-100 motion-reduce:transition-none";
@@ -52,7 +53,7 @@ export function edgeFade(element: HTMLElement, fade = FADE): string | undefined 
 type StripProps = { bot: Bot; tabs: ThreadTab[]; active: string };
 
 const sameStrip = (a: StripProps, b: StripProps) => a.active === b.active && sameTabs(a.tabs, b.tabs)
-  && a.bot.id === b.bot.id && a.bot.yourAccess === b.bot.yourAccess && sameDrawnBot(a.bot, b.bot);
+  && a.bot.id === b.bot.id && canChat(a.bot) === canChat(b.bot) && sameDrawnBot(a.bot, b.bot);
 
 const Strip = memo(function Strip({ bot, tabs, active }: StripProps) {
   useActiveLocale();
@@ -67,7 +68,7 @@ const Strip = memo(function Strip({ bot, tabs, active }: StripProps) {
   const finishing = useRef(false);
   const [toast, setToast] = useUndoToast();
   const [fade, setFade] = useState<string | undefined>();
-  const canWrite = bot.yourAccess !== "view";
+  const canWrite = canChat(bot);
   const behindDraft = useStoreSelector((state) => state.bots.find((each) => each.id === bot.id)?.threadId);
 
   const measure = useCallback(() => {

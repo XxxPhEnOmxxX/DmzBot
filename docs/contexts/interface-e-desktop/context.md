@@ -35,7 +35,8 @@ Fica fora: o estado canônico de conversas, threads e turnos ([Servidor e conver
   - o dono do bot é mostrado e trocado pelo menu do bot, só por quem tem `bots.manage` (`src/components/TeamOwner.tsx`);
   - “Quem pode ver”, nas configurações do bot, é a lista de níveis por pessoa, só para `bots.manage` (`src/components/bot-settings/PersonAccessSection.tsx`);
   - não aparece nenhum controle de compartilhar bot ou conversa, nem o pedido de acesso;
-  - um bot sem conversa da pessoa abre vazio, e só convida a escrever quem pode conversar (`src/components/ChatEmptyState.tsx`).
+  - um bot sem conversa da pessoa abre vazio, e só convida a escrever quem pode conversar (`src/components/ChatEmptyState.tsx`);
+  - quem só vê um bot, ou o gerencia sem ler as conversas dele (`settingsOnly` na cópia do bot), não recebe oferta de conversa: a regra é `canChat` (`src/lib/can-chat.ts`), e no lugar do campo de mensagem há uma linha que diz o porquê (2026-12-14-30).
 - **Atualização manual:** a origem de atualização é `none` (ver [Distribuição e operação](../distribuicao-e-operacao/context.md)). Configurações → Atualizações mostra `settings.updates.manual`, sem botão nem switch automático; a linha do servidor mostra `sidebar.update.manual` quando `/api/updates/check` responde `manual: true`.
 
 Invariantes:

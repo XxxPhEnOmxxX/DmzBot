@@ -15,7 +15,8 @@ import { setShowThreads, useShowThreadsChoice } from "@/lib/thread-preferences";
 import { setPinnedCircles, setUniversalPins, usePinnedCircles, useUniversalPins } from "@/lib/sidebar-preferences";
 import { parseSendKey, SEND_KEYS, sendKeyLabel, setSendKey, useSendKey } from "@/lib/send-key";
 import { alternateSendLabel, parseFollowUpDefault, setFollowUpDefault, useFollowUpDefault } from "@/lib/follow-up";
-import { effectiveLanguage, setLanguageChoice, useLanguageChoice } from "@/lib/language-preference";
+import { followAccountLanguage, languageChoice, useLanguageChoice } from "@/lib/language-preference";
+import { identityPost } from "@/identity/identity-api";
 import { Select } from "./Select";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
@@ -123,8 +124,14 @@ export function ReplayTourRow() {
 }
 
 export function LanguageRow({ simple = false }: { simple?: boolean }) {
-  const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  const current = effectiveLanguage(useLanguageChoice(), state.config?.language);
+  const current = useLanguageChoice() ?? "";
+
+  const choose = async (language: string) => {
+    const before = languageChoice() ?? "";
+    followAccountLanguage(language);
+    const saved = await identityPost("/api/identity/me/language", { language });
+    if (!saved.ok) followAccountLanguage(before);
+  };
 
   return (
     <SettingRow
@@ -134,7 +141,7 @@ export function LanguageRow({ simple = false }: { simple?: boolean }) {
       <Select size="sm" variant={simple ? "ghost" : "field"} className={simple ? undefined : "w-full max-w-[240px]"}
         value={current}
         aria-label={t("settings.language.aria")}
-        onChange={(event) => setLanguageChoice(event.target.value)}
+        onChange={(event) => void choose(event.target.value)}
       >
         <option value="">{t(simple ? "settings.simple.language.system" : "settings.language.system")}</option>
         {localeChoices.map(({ code, label }) => (

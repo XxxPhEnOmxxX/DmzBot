@@ -33,7 +33,7 @@ const id = z.string().min(1).max(64);
 const language = z.string().max(16);
 const code = z.string().regex(/^\d{6}$/);
 
-export const signInRequestSchema = z.strictObject({ email, password, language: language.optional() });
+export const signInRequestSchema = z.strictObject({ email, password });
 export const codeRequestSchema = z.strictObject({ challengeId: id, code });
 export const resendRequestSchema = z.strictObject({ challengeId: id });
 export const linkRequestSchema = z.strictObject({ token });
@@ -65,6 +65,8 @@ export const setupCodeRequestSchema = z.strictObject({ token, code });
 export const reauthRequestSchema = z.strictObject({ password });
 export const changePasswordRequestSchema = z.strictObject({ currentPassword: password, newPassword: password });
 export const changeEmailRequestSchema = z.strictObject({ email });
+/** A person's own language: a tag such as "pt-br", or empty for automatic (the server's, else the browser's). */
+export const changeLanguageRequestSchema = z.strictObject({ language: language.regex(/^([a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3})?$/) });
 /** A person's own name: runs of spaces, tabs and line breaks become one space, and no control or direction mark stays. */
 export const changeNameRequestSchema = z.strictObject({
   name: z.string().max(400).transform((raw) => raw.replace(/\s+/g, " ").trim())
@@ -133,6 +135,8 @@ export interface LinkCheckResponse {
 }
 export interface MeResponse {
   person: { id: string; email: string; name: string; profile: ProfileRef };
+  /** The account's language; empty is automatic. */
+  language: string;
   /** What the profile gives now, as the server counts it; the screens show and hide by it. */
   permissions: Permission[];
   serverName: string;
