@@ -2,7 +2,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AgentNetwork } from "../agent-network/policy.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { personKeyOf } from "../person-key.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
+import { destinationChange } from "../agent-network/destination-list.ts";
 import { createAgentNetworkRoutes } from "./agent-network.ts";
 import { PASS } from "./pass.ts";
 
@@ -14,8 +16,14 @@ function setup(start: AgentNetwork = { mode: "free", destinations: [] }) {
   let policy = start;
   const record = vi.fn();
   const changed = vi.fn();
+  const bots: Record<string, { networkAllow?: string[]; reportsTo?: string }> = { b1: { networkAllow: ["a.example.com"] }, b2: {} };
   const list = vi.fn(async (_opts: { cursor?: string; limit: number }) => ({ destinations: [{ host: "a.example.com", port: 443, bot: "b1", person: null, count: 2, lastAt: "2026-12-24T10:00:00.000Z" }], next: "n1" }));
-  const route = createAgentNetworkRoutes({ policy: () => policy, save: (next) => { policy = next; }, record, changed, destinations: list });
+  const route = createAgentNetworkRoutes({ policy: () => policy, save: (actor, next) => {
+      record(actor, "agents.network-changed", { scope: "server", mode: next.mode, ...destinationChange(policy.destinations, next.destinations) });
+      policy = next;
+      changed();
+    }, destinations: list,
+    bot: (id) => bots[id], manages: (auth, id) => may(auth, "bots.manage") || (id === "b1" && auth.kind === "session" && auth.session.userId === "resp") });
   const call = async (method: string, path = "/api/agent-network", body?: object, auth: RequestAuth = admin) => {
     const out: { status?: number; body?: any } = {};
     const url = new URL(`http://x${path}`);
@@ -28,7 +36,7 @@ function setup(start: AgentNetwork = { mode: "free", destinations: [] }) {
     });
     return result === PASS ? "pass" as const : out;
   };
-  return { call, record, changed, list, policy: () => policy };
+  return { call, record, changed, list, bots, policy: () => policy };
 }
 
 describe("/api/agent-network", () => {
@@ -87,5 +95,32 @@ describe("/api/agent-network", () => {
     const { call } = setup();
     expect(await call("DELETE")).toMatchObject({ status: 405 });
     expect(await call("POST", "/api/agent-network/destinations")).toMatchObject({ status: 405 });
+  });
+});
+
+describe("GET /api/bots/:id/network", () => {
+  const as = (userId: string, permissions: string[] = []) => person(permissions, { userId, identityPerson: true });
+
+  it("answers the list to who may change it: agents.network and who manages the bot", async () => {
+    const { call } = setup();
+    for (const auth of [as("u1", ["agents.network"]), as("u2", ["bots.manage"]), as("resp")]) {
+      expect(await call("GET", "/api/bots/b1/network", undefined, auth)).toEqual({ status: 200, body: { networkAllow: ["a.example.com"] } });
+    }
+    expect(await call("GET", "/api/bots/b2/network", undefined, as("u1", ["agents.network"]))).toEqual({ status: 200, body: { networkAllow: [] } });
+  });
+
+  it("tells the bot's owner who may not change it only that it is restricted", async () => {
+    const { call, bots } = setup();
+    bots.b1!.reportsTo = personKeyOf("u9");
+    expect(await call("GET", "/api/bots/b1/network", undefined, as("u9"))).toEqual({ status: 200, body: { restricted: true } });
+    bots.b2!.reportsTo = personKeyOf("u9");
+    expect(await call("GET", "/api/bots/b2/network", undefined, as("u9"))).toEqual({ status: 200, body: { restricted: false } });
+  });
+
+  it("answers nobody else, an unknown bot, or another method", async () => {
+    const { call } = setup();
+    expect(await call("GET", "/api/bots/b1/network", undefined, as("u3"))).toMatchObject({ status: 403 });
+    expect(await call("GET", "/api/bots/nope/network", undefined, as("u1", ["agents.network"]))).toMatchObject({ status: 404 });
+    expect(await call("PUT", "/api/bots/b1/network", {}, as("u1", ["agents.network"]))).toMatchObject({ status: 405 });
   });
 });

@@ -1016,3 +1016,16 @@ describe("a change that cannot be undone from its receipt", () => {
     }
   });
 });
+
+describe("what the conversation read, on a card", () => {
+  const held = (extra: Record<string, unknown>) => ({ id: "h", role: "bot", kind: "options", at: 1, card: { title: "Send on your behalf?", subtitle: "x", options: ["Allow", "Deny"], requestId: "r", tool: "message_person", ...extra } }) as unknown as Message;
+
+  it("names the kinds on the pending panel and on a full card, and nothing when there are none", () => {
+    const message = held({ outsideSources: ["email", "web-search"] });
+    const [pending] = pendingApprovals([message]);
+    expect(renderToStaticMarkup(createElement(StoreProvider, null, createElement(PendingApprovalPanel, { pending: pending!, count: 1 } as never)))).toContain("This conversation read content from outside: e-mail and a web search");
+    // A permission card collapses to a row, and the pending panel is where it is decided; a proposal keeps its card.
+    expect(renderToStaticMarkup(createElement(ApprovalCard, { message: held({ outsideSources: ["email"], profileRequest: { botId: "a", targetBotId: "a", targetName: "A", changes: {}, before: {} } }) }))).toContain("data-outside-sources");
+    expect(renderToStaticMarkup(createElement(ApprovalCard, { message: held({ profileRequest: { botId: "a", targetBotId: "a", targetName: "A", changes: {}, before: {} } }) }))).not.toContain("data-outside-sources");
+  });
+});

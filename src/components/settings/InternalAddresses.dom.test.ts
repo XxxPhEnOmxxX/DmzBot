@@ -122,7 +122,8 @@ describe("released internal addresses", () => {
   it("offers to read the lists again when that fails", async () => {
     const sent = await mount(["agents.network"], [{ match: "/api/agent-addresses", status: 500, body: {} }]);
     expect(host.querySelector("[role=alert]")).not.toBeNull();
-    await click(buttonText(host, "Try again"));
+    // The agents' internet access above has its own Try again.
+    await click(buttonText(host.querySelector<HTMLElement>("[data-settings-block=addresses]")!, "Try again"));
     expect(sent.filter((call) => call.path === "/api/agent-addresses")).toHaveLength(2);
   });
 });
