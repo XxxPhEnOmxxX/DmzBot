@@ -30,7 +30,7 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 
 1. **Mandato** é a lista, por automação, do que ela pode fazer sozinha, escrita em **classes de ação**, mais o que fazer quando uma ação está fora dele.
 2. O mandato **só recorta, nunca concede**. A cada ação, o que vale é: permissões de hoje do responsável ∩ dono do bot ∩ configuração do bot (ADR 0012, item 1.2) ∩ mandato. O servidor grava a intenção de quem deu o mandato e nunca grava permissões.
-3. Não há mandato dentro de um pedido de pessoa presente: ali valem a autoridade dela e os cartões de hoje.
+3. Não há mandato dentro de um pedido de pessoa presente: ali valem a autoridade dela, os cartões de hoje e a porta de risco da 2026-12-13-13 em conversa marcada.
 
 ### 2. Classes de ação — PENDENTE Q715 e Q771
 
@@ -43,7 +43,7 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 
 1. Ler, procurar, pensar, organizar e responder no lugar da própria automação não pedem classe: valem sempre, dentro da autoridade.
 2. "Registro num sistema ligado" em **Gravar e alterar** é leitura desta ADR da Q715 (b), para o motor que opera processos: **PENDENTE Q715**.
-3. A classificação fica num módulo só, que toda porta consulta. O que não se reconhece como leitura conta como **Gravar e alterar**. O responsável pode reclassificar uma ferramenta na própria automação.
+3. A classificação fica num módulo só, que toda porta consulta (`server/action-class.ts`, da 2026-12-13-13, [ADR 0022](0022-conteudo-de-fora.md) quando aceita). O que não se reconhece como leitura conta como **Gravar e alterar**. O responsável pode reclassificar uma ferramenta na própria automação; a reclassificação vence a classe salva no servidor MCP, que vence a declaração. Rebaixar para leitura **amplia** o mandato e pede a confirmação do item 3.5. Skill importada dentro de uma automação não é aplicada, mesmo com "Gravar e alterar" no mandato (regra da 2026-12-13-13).
 4. **Limite declarado:** o servidor aplica o mandato onde ele é o intermediário. Comando de terminal, arquivo e clique no navegador não se classificam. Para eles, o mandato tem uma chave só, **Comandos, arquivos e navegador**: livres (vale o nível do bot) ou recusados (o turno roda em "perguntar" e o servidor recusa o pedido, como na `read-and-draft`). Não há padrão silencioso: a escolha é feita ao ligar, pelos modelos do item 3, e "recusados" é só o valor da falha segura. **PENDENTE Q774**.
 5. **Efeito para um agente operacional que vive de terminal e navegador:** com a chave em "recusados", ele não faz o trabalho dele, só lê e responde pelas ferramentas do DmzBot. Com "livres", trabalha, mas dentro do terminal e do navegador as quatro classes **não seguram nada**: um comando pode enviar, gravar ou apagar. Quem liga precisa de `bots.trust`, e a tela e o agente dizem isso na hora. O mandato não é isolamento.
 
@@ -126,24 +126,28 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 
 ## Contrato para as portas
 
-Esta seção é para quem escreve a 2026-12-13-13 e a 2026-12-13-11. A 14-28 entrega o módulo (`server/host/mandate.ts`, tipos em `shared/mandate.ts`); a 13-13 liga as classes nas portas de ação, chamando-o. A tela do mandato só entra na `main` com as portas ligadas.
+Esta seção é para quem escreve a 2026-12-13-13 e a 2026-12-13-11. A 14-28 entrega a decisão (`server/host/mandate.ts`, tipos em `shared/mandate.ts`) e o registro (`server/host/automation-log.ts`). A 13-13 entrega a classificação (`server/action-class.ts`, com o tipo `ActionClass` em `shared/action-class.ts`, primeira fatia dela) e liga as portas, inclusive a de comandos, arquivos e navegador. A tela do mandato só entra na `main` com as portas ligadas.
 
 ```ts
-// shared/mandate.ts
+// shared/action-class.ts (13-13)
 export type ActionClass = "send-pay" | "write" | "delete" | "grant-access";
 
-export interface ActionAsk {
-  botId: string;
-  threadId: string;
-  generation: string;               // do turno; o módulo descobre por ele a origem, o mandato e o responsável
+// server/action-class.ts (13-13); null é leitura, livre
+classOf(call: { tool: string; server?: string; args: unknown; threadId: string; override?: ActionClass | "read" }): ActionClass | null;
+
+// shared/mandate.ts (14-28)
+export interface TurnRef { botId: string; threadId: string; generation: string }  // o módulo descobre por ele a origem
+
+export interface ActionAsk extends TurnRef {
   cls: ActionClass | "native";      // "native": comando, arquivo ou navegador do motor
   tool: string;
   server?: string;                  // servidor MCP ou app ligado, quando houver
   target?: string;                  // nome curto do alvo, nunca o conteúdo
+  pendingId?: string;               // reconferência depois de uma espera: a resposta nunca é "wait"
 }
 
 export type MandateAnswer =
-  | { kind: "not-unattended" }      // há uma pessoa pedindo: valem as regras e os cartões de hoje
+  | { kind: "not-unattended" }      // há uma pessoa pedindo: o mandato não decide
   | { kind: "allow" }
   | { kind: "refuse"; reason: MandateRefusal; message: string }  // message: o que a porta devolve ao modelo
   | { kind: "wait"; pendingId: string };
@@ -151,18 +155,26 @@ export type MandateAnswer =
 export type MandateRefusal =
   | "outside-mandate" | "responsible-lacks" | "bot-rule" | "no-answer" | "unknown-mandate";
 
-// server/host/mandate.ts
-classOf(call: { tool: string; server?: string; args: unknown; threadId: string }): ActionClass | null;  // null: leitura, livre
+export interface UnattendedTurn {
+  subject: WorkEvent["subject"];
+  responsible?: string;
+  runId?: string;
+  override(tool: string, server?: string): ActionClass | "read" | undefined;  // a reclassificação da automação
+}
+
+// server/host/mandate.ts (14-28)
+unattended(turn: TurnRef): UnattendedTurn | null;   // null: há uma pessoa pedindo
 ask(action: ActionAsk): MandateAnswer;
 settled(pendingId: string): Promise<{ kind: "allow" } | { kind: "refuse"; reason: MandateRefusal; message: string }>;
 ```
 
 Regras da porta:
 
-1. Classifica com `classOf`; o que volta `null` segue sem perguntar.
-2. Pergunta com `ask` **antes** de executar, e de novo imediatamente antes do envio real se houve espera (a permissão é lida na hora).
+1. Chama `unattended`; classifica com `classOf`, passando como `override` a reclassificação da automação ou, sem ela, a classe salva no servidor MCP. O que volta `null` segue sem perguntar.
+2. Sem pessoa, pergunta com `ask` **antes** de executar. `settled` relê a permissão antes de responder; se a porta demorar entre a resposta e o envio real, repete `ask` com o `pendingId`.
 3. Em `refuse`, não executa e devolve `message`. Em `wait`, aguarda `settled`. Qualquer erro do módulo vale como recusa.
-4. A porta **não** grava recusa, pendência nem aviso: o módulo faz isso (registro da execução, Auditoria, um aviso por execução).
+4. A porta **não** grava recusa por mandato, pendência nem aviso: o módulo faz isso (registro da execução, Auditoria, um aviso por execução). Os eventos próprios dela (`gate-refused`, `outside-content-read`, `data-egress`) ela grava com `record`, com `subject`, `responsible` e `runId` vindos de `unattended`.
+5. Turno com pessoa não grava `WorkEvent`: não há `subject`. Fica no registro de decisões e na Auditoria.
 
 ### Evento de acompanhamento
 
@@ -172,7 +184,7 @@ As mudanças vizinhas gravam o que querem mostrar na tela de Automações por um
 export interface WorkEvent {
   at: number;
   type: "mandate-refused" | "mandate-waiting" | "mandate-answered"
-      | "gate-refused" | "outside-content-read" | "group-without-responsible";
+      | "gate-refused" | "outside-content-read" | "data-egress" | "group-without-responsible";
   subject: { kind: "routine" | "webhook" | "app" | "channel" | "external-agent" | "group"; id: string };
   responsible?: string;             // chave p_ da pessoa
   runId?: string;
@@ -186,7 +198,7 @@ export interface WorkEvent {
 record(event: WorkEvent): void;
 ```
 
-Nenhum campo leva conteúdo de conversa, chave ou endereço completo. Repetições iguais na mesma execução viram uma linha com contagem. `type` novo é uma entrada a mais na lista, com a frase dele.
+Nenhum campo leva conteúdo de conversa, chave ou endereço completo. Quem grava chama `record` a cada ocorrência; o registro junta as iguais da mesma execução numa linha com contagem. `type` novo é uma entrada a mais na lista, com a frase dele.
 
 ## Perguntas em aberto
 

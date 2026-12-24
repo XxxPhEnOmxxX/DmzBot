@@ -13,8 +13,8 @@ Marcas: **[idx]** `server/index.ts`; **[rp]** `server/identity/route-permissions
 | Fatia | Depende | Marcas |
 | --- | --- | --- |
 | F1 recusa | — | idx loc |
-| F2 mandato, dado e decisão | F1 | idx |
-| F3 mandato na tela e na ferramenta | F2 e as portas da 2026-12-13-13 para entrar na `main` | loc |
+| F2 mandato, dado e decisão | F1 e a F0 da 2026-12-13-13 (classificação) | idx |
+| F3 mandato na tela e na ferramenta | F2; só entra na `main` com a F7 da 2026-12-13-13 | loc |
 | F4 acompanhamento e item pausado | F2 | idx rp loc |
 | F5 “perguntar” sem `bots.trust` | — | idx |
 | F6 agente de fora | F2 | idx rp loc |
@@ -36,11 +36,12 @@ F1, F5 e F7 começam juntas. Fila para `server/index.ts`: F1, F2, F5, F7, F4, F6
 
 ### F2 — Mandato: dado e decisão
 
-- **Entrega:** o contrato da ADR 0021: `classOf`, `ask`, `settled`, `record`; mandato gravado na automação e levado no repasse; pendências que sobrevivem ao reinício; chave de comandos e navegador; `read-and-draft` como mandato pronto; campo `mayAsk` reservado, sem uso, para a 2026-12-13-14; exceção do agente pessoal como regra do servidor, com a permissão nova que um perfil pode perder (PENDENTE Q713, Q715, Q771, Q774, Q776, Q787).
+- **Entrega:** o contrato da ADR 0021: `unattended`, `ask`, `settled`, `record`, com a classificação importada de `server/action-class.ts` (13-13; não é desta mudança); mandato gravado na automação e levado no repasse; pendências que sobrevivem ao reinício; chave de comandos e navegador; `read-and-draft` como mandato pronto; campo `mayAsk` reservado, sem uso, para a 2026-12-13-14; exceção do agente pessoal como regra do servidor, com a permissão nova que um perfil pode perder (PENDENTE Q713, Q715, Q771, Q774, Q776, Q787).
 - **Arquivos:** `shared/mandate.ts`, `server/host/mandate.ts`, `server/host/automation-log.ts` (novos), `server/routine-input.ts`, `server/routine-load.ts`, `server/webhooks.ts`, `server/app-events.ts`, `server/event-channels/`, `server/host/automation-authority.ts`, `server/host/turn-actor.ts`; com a Q787 (a), `shared/identity/permissions.ts`, `server/identity/db.ts` (aditivo) e os catálogos com o nome da permissão **[loc]**.
 - **Tela / ferramenta:** as da F3 e F4; a permissão nova aparece em Perfis e na ferramenta que já os muda.
 - **Sem pessoa:** é o caso principal; erro ou mandato desconhecido é recusa.
-- **Teste vermelho:** automação sem mandato recusa o pedido do motor sem abrir cartão; repasse e reinício mantêm o mandato; automação não amplia; com a Q787 (a), Membro marca classe no agente pessoal e não em bot de grupo.
+- **Fronteira com a 13-13:** as portas, inclusive comandos e navegador, são dela. Skill importada dentro de uma automação não é aplicada mesmo com "Gravar e alterar" (recusa dela).
+- **Teste vermelho:** automação sem mandato recebe `refuse` para cada classe e para `native`, sem cartão (ligar as portas é da 13-13); repasse e reinício mantêm o mandato; automação não amplia; com a Q787 (a), Membro marca classe no agente pessoal e não em bot de grupo.
 
 ### F3 — Mandato ao ligar
 
