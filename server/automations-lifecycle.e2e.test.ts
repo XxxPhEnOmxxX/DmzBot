@@ -29,10 +29,10 @@ it("turns schedules and webhooks back on, removes a deleted bot's automations, a
     const scout = await newBot("Scout");
     const gone = await newBot("Gone");
     const old = await newBot("Old");
-    // One instant for every schedule, far enough ahead for everything below to happen first (asserted before step 6).
-    const madeAt = Date.now();
-    const dueAt = madeAt + hostTimeout(10_000);
-    const every = (botId: string, name: string) => api("POST", "/api/routines", { name, prompt: `${name}: reply with one line.`, botId, schedule: { type: "interval", everyMinutes: 60, anchorAt: dueAt } }, 201);
+    // One instant for every schedule, out of reach of everything below: step 6 brings the first one's near.
+    let dueAt = Date.now() + 3_600_000;
+    const hourly = () => ({ type: "interval", everyMinutes: 60, anchorAt: dueAt });
+    const every = (botId: string, name: string) => api("POST", "/api/routines", { name, prompt: `${name}: reply with one line.`, botId, schedule: hourly() }, 201);
     const hook = (botId: string, name: string) => api("POST", "/api/webhooks", { name, prompt: `${name}: reply with one line.`, botId }, 201);
     const { routine } = await every(scout, "Morning summary");
     const scoutHook = await hook(scout, "Sales form leads");
@@ -87,8 +87,13 @@ it("turns schedules and webhooks back on, removes a deleted bot's automations, a
     expect(readFileSync(join(server.dataDir, "routines.json"), "utf8")).not.toContain(oldRoutine.id);
     expect(readFileSync(join(server.dataDir, "webhooks.json"), "utf8")).not.toContain(oldHook.webhook.id);
 
-    // 6. The schedule switched back on runs at its time, across the restart; nothing runs for either deleted bot.
-    expect(Date.now(), `steps 1-5 took ${Date.now() - madeAt} ms, past the schedule's time`).toBeLessThan(dueAt);
+    // 6. The schedule switched back on is still on after the restart, with its time, and runs at the time it has; nothing
+    // runs for either deleted bot. A time that passed before the server read it would mean the next hour: ask for another.
+    expect(now.routines.find((candidate) => candidate.id === routine.id)).toMatchObject({ enabled: true, nextRunAt: dueAt });
+    await expect.poll(async () => {
+      dueAt = Date.now() + 1_000;
+      return (await api("PATCH", `/api/routines/${routine.id}`, { schedule: hourly() })).routine.nextRunAt === dueAt;
+    }, { timeout: hostTimeout(30_000) }).toBe(true);
     await expect.poll(async () => (await state()).runs.find((run) => run.routineId === routine.id && !run.manual)?.status, { timeout: hostTimeout(60_000), interval: 250 }).toBe("completed");
     now = await state();
     expect(now.runs.find((run) => run.routineId === routine.id && !run.manual)).toMatchObject({ scheduledFor: dueAt });
