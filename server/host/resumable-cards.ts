@@ -2,6 +2,8 @@ import type { OptionCardData } from "../../shared/wire.ts";
 import type { Store } from "../store.ts";
 
 function decision(card: OptionCardData | undefined): { kind: string; request: { result?: unknown; resumed?: boolean } } | null {
+  // Its result and whether the turn heard it live on the card itself (held-actions.ts).
+  if (card?.heldAction) return { kind: "decision", request: card.heldAction };
   if (card?.teamSetupRequest) return { kind: "team setup decision", request: card.teamSetupRequest };
   if (card?.mcpRequest) return { kind: "MCP server decision", request: card.mcpRequest };
   if (card?.channelRequest) return { kind: "entry channel decision", request: card.channelRequest };
