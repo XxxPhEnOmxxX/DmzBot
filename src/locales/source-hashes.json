@@ -10780,7 +10780,10 @@
       "org.level.view": "151dc282a69ec2fedad943b4692e924680fc9f1a2e6d2150425ef7f37fbd4ca0",
       "org.level.chat": "dabc9684c9bf57690863f8f9cd7864fa54491f78640d36aa0cd3e5282b4bf63c",
       "org.role.member": "7c968fb71f50e335442b35062a35620a508bbd0bd3ee7888deff2490636a5311",
-      "org.role.responsible": "bc110a6d0722098ac63e93b5fd6222afe478819ec5a6f4ce2557330684eb6264"
+      "org.role.responsible": "bc110a6d0722098ac63e93b5fd6222afe478819ec5a6f4ce2557330684eb6264",
+      "approval.action.changeGroups": "d416751cf4b4b5e7e4b501c696152301b9105db3d17ecc12bb9d9bcf404671e9",
+      "approval.status.groupsChanged": "6898393e0a949cac74f2f317b12bace94b60ca3efce4f2c8902c4e012f055593",
+      "approval.applied.groups": "4b2a28b2b29d83838db78f4ee6388df0b53b2793c91155feeca2a9313e74a545"
     }
   }
 }

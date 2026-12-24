@@ -114,6 +114,7 @@ export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "l
   modelRequest?: ModelRequestCardData;
   teamSetupRequest?: import("../../shared/team-setup").TeamSetupRequest;
   questionRequest?: QuestionRequestCardData;
+  orgRequest?: import("../../shared/org").OrgRequestCard;
 }
 
 export type ConnectorCardData = import("../../shared/connector-card").ConnectorCardData;
