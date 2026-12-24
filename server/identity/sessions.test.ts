@@ -118,7 +118,7 @@ describe("sessions", () => {
     const found = gate().session(token)!;
     expect(found.principal).toMatchObject({ personId: member.id, profile: { id: "member", kind: "member" }, credential: "browser" });
     // Connections are each person's own (2026-12-17-21), so everyone connects theirs.
-    expect([...found.principal.permissions].sort()).toEqual(["bots.create", "connections.own", "rooms.create", "routines.create", "tokens.create"]);
+    expect([...found.principal.permissions].sort()).toEqual(["bots.create", "connections.own", "mandate.own", "rooms.create", "routines.create", "tokens.create"]);
     // A profile edited after the session opened counts at the next request.
     db.prepare("INSERT INTO profile_permissions (profile_id, permission) VALUES ('member', 'audit.view')").run();
     expect(gate().session(token)!.principal.permissions.has("audit.view")).toBe(true);

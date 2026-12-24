@@ -51,6 +51,17 @@ describe("the words of the card", () => {
     expect(card().subtitle).toContain("Motivo: Pedido");
     expect(card().subtitle).toContain(`(${gina.email}) em "Sul" como membro.`);
   });
+
+  it("say why a confirmation could not apply in that language too", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    host.createUnit(boss.key, { name: "Sul" });
+    const told = createOrgSetupRequests({ org: host, language: () => "pt-BR",
+      store: { messagesFor: () => messages, appendMessage: (_t: string, message: Omit<Message, "id" | "at">) => { messages.push({ ...message, id: "m", at: 1 } as Message); return messages.at(-1)!; }, patchMessage: (_t: string, _id: string, patch: Partial<Message>) => { Object.assign(messages.at(-1)!, patch); } } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage"> });
+    const asked = told.submit({ botId: "b1", threadId: "t1", person: boss.key, owner: null, plan: { reason: "Pedido", org: [{ op: "add_person", group: "Sul", person: gina.email }] } });
+    identity.db.prepare("UPDATE org_units SET archived_at = 1").run();
+    told.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: boss.key });
+    expect(card().held).toBe("Não há um grupo assim.");
+  });
 });
 
 describe("what applies at once", () => {

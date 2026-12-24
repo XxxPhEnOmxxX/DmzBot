@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { readBotResponsibilityWith } from "../bot-responsibility.ts";
 import { namedPerson, personCardRefusal } from "./person-cards.ts";
 
 const person = (userId: string, permissions: readonly string[] = []): RequestAuth => ({
@@ -76,4 +77,14 @@ describe("a card that changes a bot's skills", () => {
     expect(refusal(manager, undefined, [], where)).not.toContain("Only the person this bot belongs to");
     expect(refusal(manager, undefined, [], place({ skillOwner: "p_someoneelse", asked: null }))).toBeNull();
   });
+});
+
+it("counts the responsible of the bot's group as whoever manages it, for its own cards and nothing else", () => {
+  readBotResponsibilityWith((id) => ({ unitId: id === "branch" ? "u1" : "u2" }), (who, unit) => who === key("diego") && unit === "u1");
+  const at = (botId: string, reads = true) => ({ ...place({ asked: null, reads }), botId });
+  expect(refusal(diego, {}, [], at("branch"))).toBeNull();
+  expect(refusal(diego, { teamMemoryRequest: {} } as never, [], at("branch"))).toBeNull();
+  expect(refusal(diego, {}, [], at("outside"))).toMatch(/manages bots/);
+  expect(refusal(diego, {}, [], at("branch", false))).toMatch(/manages bots/);
+  readBotResponsibilityWith(() => undefined, () => false);
 });
