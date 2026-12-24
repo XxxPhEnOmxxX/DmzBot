@@ -81,3 +81,12 @@ describe("audit sentences", () => {
     expect(auditSentence(line("thing.from.the.future"))).toBe("thing.from.the.future");
   });
 });
+
+describe("audit sentences about groups", () => {
+  it("names the group the line recorded", () => {
+    setLocale("pt-br");
+    const group = { details: { name: "Financeiro" } };
+    expect(auditSentence(line("org.unit-created", { actorName: "Ana Souza", targetName: null, ...group }))).toBe("Ana Souza criou o grupo Financeiro");
+    expect(auditSentence(line("org.person-removed", { actorName: "Ana Souza", targetName: "Beto Lima", ...group }))).toBe("Ana Souza tirou Beto Lima do grupo Financeiro");
+  });
+});

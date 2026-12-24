@@ -610,7 +610,7 @@ describe("the life of an installation", () => {
   it("shows a person their profile and permissions, and refuses the old server-wide code switch", async () => {
     const me = (await owner.get("/api/identity/me")).body;
     expect(me.person.profile).toMatchObject({ kind: "owner" });
-    expect(me.permissions).toHaveLength(18);
+    expect(me.permissions).toHaveLength(19);
     await reauth(owner, OWNER);
     expect((await owner.send("PATCH", "/api/identity/policy", { mfaForMembers: true })).status).toBe(400);
   });

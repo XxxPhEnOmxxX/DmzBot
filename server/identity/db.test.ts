@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { ADMINISTRATIVE_PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { openIdentityDb, withTransaction } from "./db.ts";
 import { identityDbV1 } from "./test-fixtures.ts";
 
@@ -19,6 +20,8 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+const DROP_ORG = "DROP TABLE org_coordinators; DROP TABLE org_unit_people; DROP TABLE org_units; DROP TABLE org_version";
+
 const openAt = (path = dir) => {
   const db = openIdentityDb(path);
   open.push(db);
@@ -26,16 +29,16 @@ const openAt = (path = dir) => {
 };
 
 describe("identity.db", () => {
-  it("is born at schema 4 with the tables of the spec", () => {
+  it("is born at schema 5 with the tables of the spec", () => {
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
       .all()
       .map((row) => row.name);
-    expect(tables).toEqual(["agent_links", "audit", "challenges", "devices", "links", "operator_credentials", "passwords", "people", "profile_permissions", "profiles", "script_tokens", "sessions", "settings", "throttles"]);
+    expect(tables).toEqual(["agent_links", "audit", "challenges", "devices", "links", "operator_credentials", "org_coordinators", "org_unit_people", "org_units", "org_version", "passwords", "people", "profile_permissions", "profiles", "script_tokens", "sessions", "settings", "throttles"]);
     expect(statSync(join(dir, "identity.db")).isFile()).toBe(true);
   });
 
@@ -51,9 +54,9 @@ describe("identity.db", () => {
 
   it("refuses a file written by a newer version, and says why", () => {
     const newer = new DatabaseSync(join(dir, "identity.db"));
-    newer.exec("PRAGMA user_version = 5");
+    newer.exec("PRAGMA user_version = 6");
     newer.close();
-    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 5, this build knows 4\)/);
+    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 6, this build knows 5\)/);
   });
 
   it("refuses a file that is not a database, and says which", () => {
@@ -81,17 +84,17 @@ describe("migration from schema 1", () => {
     if (membersAskForCode) db.prepare("INSERT INTO settings VALUES ('mfa_for_members', '1')").run();
   };
 
-  it("opens a version 1 file at 4 with everything kept and the members' code rule moved to the Member profile", () => {
+  it("opens a version 1 file at 5 with everything kept and the members' code rule moved to the Member profile", () => {
     const old = identityDbV1(dir);
     seed(old, true);
     old.close();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     expect(db.prepare("SELECT id, profile_id FROM people ORDER BY id").all().map((r) => [r.id, r.profile_id])).toEqual([["a", "admin"], ["m", "member"], ["o", "owner"]]);
     expect(db.prepare("SELECT count(*) AS n FROM sessions").get()!.n).toBe(1);
     expect(db.prepare("SELECT permissions FROM script_tokens WHERE id = 't'").get()!.permissions).toBe("");
     expect(db.prepare("SELECT id, requires_code FROM profiles ORDER BY id").all().map((r) => [r.id, r.requires_code])).toEqual([["admin", 1], ["member", 1], ["owner", 1]]);
-    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'admin'").get()!.n).toBe(18);
+    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'admin'").get()!.n).toBe(19);
     expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'member'").get()!.n).toBe(5);
   });
 
@@ -152,9 +155,9 @@ describe("agent_links, schema 4", () => {
 
   it("is added empty to a file at schema 3", () => {
     const old = openAt();
-    old.exec("DROP TABLE agent_links; PRAGMA user_version = 3");
+    old.exec(`DROP TABLE agent_links; ${DROP_ORG}; PRAGMA user_version = 3`);
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     expect(db.prepare("SELECT count(*) AS n FROM agent_links").get()!.n).toBe(0);
   });
 
@@ -188,5 +191,45 @@ describe("agent_links, schema 4", () => {
     add(db, { id: "l3", from_kind: "group", from_id: "g", from_scope: "bots-all" });
     db.prepare("UPDATE agent_links SET state = 'ended', ended_at = 1 WHERE id = 'l1'").run();
     add(db, { id: "l4", from_kind: "group", from_id: "g", from_scope: "people" });
+  });
+});
+
+describe("groups, schema 5", () => {
+  /** A file as schema 4 left it, with data: an administrator, a link, and profiles with all and with part of the administrative permissions. */
+  const atSchema4 = () => {
+    const old = openAt();
+    old.exec(`${DROP_ORG}; DELETE FROM profile_permissions WHERE permission = 'org.manage'; PRAGMA user_version = 4`);
+    old.exec(`
+      INSERT INTO profiles (id, kind, name, requires_code, created_at, updated_at) VALUES ('full', 'custom', 'Full', 1, 0, 0), ('part', 'custom', 'Part', 1, 0, 0);
+      INSERT INTO profile_permissions SELECT 'full', permission FROM profile_permissions WHERE profile_id = 'admin';
+      INSERT INTO profile_permissions VALUES ('part', 'bots.manage'), ('part', 'people.manage');
+      INSERT INTO people (id, email, name, role, state, profile_id, created_at, updated_at) VALUES ('p', 'p@example.test', '', 'member', 'active', 'admin', 0, 0);
+      INSERT INTO agent_links (id, from_kind, from_id, to_kind, to_id, can, state, requested_by, created_at, updated_at) VALUES ('l', 'person', 'p', 'bot', 'b', 'ask', 'pending', 'p', 0, 0);
+    `);
+    return old;
+  };
+  const holders = (db: DatabaseSync) =>
+    db.prepare("SELECT profile_id FROM profile_permissions WHERE permission = 'org.manage' ORDER BY profile_id").all().map((r) => r.profile_id);
+
+  it("opens a version 4 file at 5, gives org.manage to the Administrator and whoever held every administrative permission, and keeps the data", () => {
+    atSchema4();
+    const db = openAt();
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(holders(db)).toEqual(["admin", "full"]);
+    const full = db.prepare("SELECT permission FROM profile_permissions WHERE profile_id = 'full'").all().map((r) => r.permission);
+    expect(full).toEqual(expect.arrayContaining([...ADMINISTRATIVE_PERMISSIONS]));
+    expect(db.prepare("SELECT count(*) AS n FROM agent_links").get()!.n).toBe(1);
+    expect(db.prepare("SELECT version FROM org_version").all()).toEqual([{ version: 0 }]);
+    expect(db.prepare("SELECT count(*) AS n FROM org_units").get()!.n).toBe(0);
+  });
+
+  it("stays at version 4 and says why when the migration fails midway", () => {
+    atSchema4().exec("CREATE TABLE org_version (stray TEXT)");
+    expect(() => openIdentityDb(dir)).toThrow(/could not be upgraded to schema 5.*stays at schema 4/);
+    const again = new DatabaseSync(join(dir, "identity.db"));
+    open.push(again);
+    expect(again.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(again.prepare("SELECT name FROM sqlite_master WHERE name = 'org_units'").all()).toEqual([]);
+    expect(holders(again)).toEqual([]);
   });
 });

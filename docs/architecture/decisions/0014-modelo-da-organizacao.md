@@ -41,6 +41,7 @@ O que existe hoje é o departamento herdado:
 5. **Emenda ao item 3.2 da ADR 0011.** O responsável tem sobre os bots do seu grupo e dos de baixo as ações de gestão de `bots.manage`. **Q702:** ele também põe e tira pessoas nesses grupos. Ele **não** dá acesso individual e **não** troca o dono de um bot: isso é só de `bots.manage` (Q477). Não define responsáveis nem mexe na árvore. Nunca lê conversa privada nem memória pessoal.
 6. Toda checagem de gestão sobre um bot passa por uma função única, “gerencia este bot?”. O portão de rotas não conhece o bot; as rotas de bot passam a `base` e chamam a função no tratamento. Um teste recusa rota de bot que volte a checar `bots.manage` direto.
 7. **Q772:** se o único responsável de um grupo é desativado, o grupo passa a quem tem `org.manage`, com aviso. Nada é arquivado sozinho.
+   - **Esclarecimento da Q772 (2026-12-24, sessão Chefe, na F1):** sem responsável ativo no grupo nem acima, quem tem `org.manage` gerencia as pessoas e o coordenador do grupo, mas não ganha os bots dele: o item 2 continua valendo, e gerenciar um bot segue sendo de `bots.manage` ou de um responsável.
 
 ### 3. Audiência, alcance e coordenador
 

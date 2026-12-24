@@ -10746,7 +10746,16 @@
       "audit.event.agents.link-resumed": "18a3c5a47ddff8e567d4f913ea8c7b7f663cef3a0ab245c2d31c6fe24a010794",
       "audit.event.agents.link-refused": "e223c04c42d7936ccca7283b970ec01eaddea731021bb17c16538902a86e2fb9",
       "audit.event.agents.link-ended": "5cd066d40a098a66db219ae4494351f63bece68364d28265e127b176b966e275",
-      "audit.event.agents.link-policy": "1156304347b5b22db1e9beadbd2effa3b393e03cad45d33c391e5e8be4772036"
+      "audit.event.agents.link-policy": "1156304347b5b22db1e9beadbd2effa3b393e03cad45d33c391e5e8be4772036",
+      "audit.event.org.unit-created": "4c42a8d0c2cf4aa7e0bd65993abd935a96a68252a33f2e26339297a7c8938c19",
+      "audit.event.org.unit-changed": "332a53f59f271979913525a6b5d3d747e657e8794c4eba27cffc24deddc09da3",
+      "audit.event.org.unit-archived": "e98fd1d65a73815eefa4cba19553d9c0e0bfae22ba5dcc603a4de1f226fa076a",
+      "audit.event.org.person-set": "e35715f73e5df91e36acbe2bb2ba18faaf17b752a8fe70f881d640943a0094f8",
+      "audit.event.org.person-removed": "470b060a64c13e64b467207d30de25e724d5b766b89d4622733c5163ee5ae71b",
+      "audit.event.org.coordinator-changed": "c3948863ac5cf533abc2a3bc1585dd69ce9878b485a0f637e933b95efb027218",
+      "identity.audit.group.org": "39bbb719fa2b9d2251039cbf2cd072e1120a414278263e2f11d99af0236c4262",
+      "permission.org.manage.name": "faabea83be9e46b55a48a91328c70faab58b846dd635c98e2c107c6628bd6627",
+      "permission.org.manage.help": "baaec2a01a65da91f09241b0189c695ada886ce279433d494636ff3b23e56500"
     }
   }
 }
