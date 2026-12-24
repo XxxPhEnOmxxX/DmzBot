@@ -23,6 +23,7 @@ import { DEVICE_SIGN_IN_COPY, deviceSignInProvider } from "./DeviceSignIn";
 import { AntigravityFreeSpace } from "./AntigravityFreeSpace";
 import { CacheKeepWarmSettings } from "./CacheKeepWarmSettings";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ProviderUseReason, ProviderUseScope, useProviderUse } from "./ProviderUse";
 import { Select } from "./Select";
 import { SettingsFoldRow, SettingsGroup, SettingsMark, SettingsRows, StatusDot } from "./SettingsPrimitives";
 import { OllamaModels, ollamaShortStatus } from "./OllamaStatusLine";
@@ -350,7 +351,7 @@ function EngineAccountAction({ instance, action, cli = false, removeBody = "acco
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const remove = action === "remove";
-  const usedBy = useStoreSelector((s) => remove ? s.bots.filter((bot) => bot.modelSelection.instanceId === instance.instanceId).length : 0);
+  const use = useProviderUse(instance.instanceId), reason = remove ? use.reason : null;
   const label = t(remove ? "accounts.remove" : "accounts.signOut");
   const run = async () => {
     setConfirming(false);
@@ -360,17 +361,17 @@ function EngineAccountAction({ instance, action, cli = false, removeBody = "acco
       const path = `/api/instances/${encodeURIComponent(instance.instanceId)}${remove ? "" : instance.ownSignIn ? "/own-auth/sign-out" : "/auth/sign-out"}`;
       await showInstances(await api(path, { method: remove ? "DELETE" : "POST" }));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (!remove || !use.refused(cause)) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setRunning(false);
     }
   };
   return <>
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" disabled={running || usedBy > 0} onClick={() => setConfirming(true)} aria-label={remove ? undefined : t("accounts.signOutAria", { name: instance.displayName })} className={cn("rounded-lg px-2.5 py-1.5 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-50", remove ? "text-danger hover:bg-danger/10" : "text-ink-secondary hover:bg-raised hover:text-ink")}>
+      <button type="button" disabled={running || reason !== null} aria-describedby={reason ? use.reasonId : undefined} onClick={() => setConfirming(true)} aria-label={remove ? undefined : t("accounts.signOutAria", { name: instance.displayName })} className={cn("rounded-lg px-2.5 py-1.5 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-50", remove ? "text-danger hover:bg-danger/10" : "text-ink-secondary hover:bg-raised hover:text-ink")}>
         {running ? <Loader2 size={13} className="animate-spin" /> : label}
       </button>
-      {usedBy > 0 && <p className="text-[11px] text-ink-secondary">{t("accounts.inUse", { count: String(usedBy) })}</p>}
+      <ProviderUseReason id={use.reasonId} reason={reason} />
     </div>
     {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
     <ConfirmDialog open={confirming} title={t(remove ? "accounts.removeTitle" : "accounts.signOutTitle", { name: instance.displayName })}
@@ -599,9 +600,9 @@ export function AiSignInSettings() {
       ? <AccountsCard group={group} accounts={groups.get(group)!} bare={bare} advanced={group === "antigravity" ? accountsAdvanced(group, groups.get(group)!) : undefined} />
       : <EngineRow instance={instance} bare={bare} />;
   };
-  return <AdminOnly permission="providers.manage"><div data-ai-sign-in="">
+  return <AdminOnly permission="providers.manage"><ProviderUseScope><div data-ai-sign-in="">
     <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} accountsOnly more={{ id: "ai-sign-in-more", open: false, onToggle: () => {} }} />
-  </div></AdminOnly>;
+  </div></ProviderUseScope></AdminOnly>;
 }
 
 export function EnginesSettings({ simple = false, more }: { simple?: boolean; more?: { id: string; open: boolean; onToggle: () => void } }) {
@@ -624,15 +625,15 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
       : <EngineRow instance={instance} bare={bare} />;
   };
 
-  if (simple && more) return <CliUpdatesProvider>
+  if (simple && more) return <CliUpdatesProvider><ProviderUseScope>
     <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} offerGemini={!hostedWorkspace && !hasGeminiServer(state.instances)}
       offerModelgo={modelgoOfferable(state.policy)} />
     {orphanEndpoints && <div className="px-4"><ClaudeEndpoints /><ClaudeBedrockEndpoints /></div>}
     {orphanCodexEndpoints && <div className="px-4"><CodexEndpoints /></div>}
-  </CliUpdatesProvider>;
+  </ProviderUseScope></CliUpdatesProvider>;
 
   return (
-    <CliUpdatesProvider>
+    <CliUpdatesProvider><ProviderUseScope>
     <div className="flex min-w-0 flex-col gap-6 pb-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-60 space-y-2 px-4">
@@ -647,6 +648,6 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
       <HiddenEngines />
       <CacheKeepWarmSettings />
     </div>
-    </CliUpdatesProvider>
+    </ProviderUseScope></CliUpdatesProvider>
   );
 }

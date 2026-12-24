@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { blockedReasonText } from "./PaidPlanNotice";
 import { Check, Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { api, type InstanceInfo } from "@/state/store";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch } from "@/state/store-select";
 import { useShowInstances } from "@/state/use-show-instances";
 import { t } from "@/lib/i18n";
 import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
@@ -10,6 +10,7 @@ import { engineDisplayName } from "@/lib/engine-name";
 import { cn } from "@/lib/cn";
 import type { LocaleKey } from "@/locales";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ProviderUseReason, useProviderUse } from "./ProviderUse";
 import { ClaudeRenewal, ClaudeSignIn, ClaudeSignInFacts } from "./ClaudeSignIn";
 import { claudeSignedInText } from "@/lib/claude-sign-in";
 import { DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
@@ -85,8 +86,10 @@ function summaryFor(group: AccountGroup, accounts: InstanceInfo[]): EngineCardSu
   };
 }
 
+const inUseId = (instance: InstanceInfo) => `account-in-use-${instance.instanceId}`;
+
 function AccountMenu({ group, instance, signingIn, onRename }: { group: AccountGroup; instance: InstanceInfo; signingIn: boolean; onRename: () => void }) {
-  const usedBy = useStoreSelector((state) => state.bots.filter((bot) => bot.modelSelection.instanceId === instance.instanceId || bot.fallback?.some((backup) => backup.instanceId === instance.instanceId)).length);
+  const { reason, reasonId, refused } = useProviderUse(instance.instanceId);
   const showInstances = useShowInstances();
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<"signOut" | "remove" | null>(null);
@@ -119,7 +122,7 @@ function AccountMenu({ group, instance, signingIn, onRename }: { group: AccountG
       const init = action === "signOut" ? { method: "POST" } : action === "remove" ? { method: "DELETE" } : { method: "PATCH", body: JSON.stringify({ hidden: true }) };
       await showInstances(await api(path, init)).catch(() => {});
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (action === "signOut" || !refused(cause)) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
     }
@@ -128,8 +131,8 @@ function AccountMenu({ group, instance, signingIn, onRename }: { group: AccountG
   const item = "ui-menu-row w-full text-left disabled:cursor-not-allowed disabled:opacity-50";
   return (
     <div ref={menuRef} className="relative flex items-center gap-1">
-      {canRemove && <button type="button" disabled={busy || usedBy > 0} onClick={() => setConfirm("remove")}
-        title={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : undefined}
+      {canRemove && <button type="button" disabled={busy || reason !== null} onClick={() => setConfirm("remove")}
+        aria-describedby={reason ? inUseId(instance) : undefined}
         className="rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50">
         {t("accounts.remove")}
       </button>}
@@ -142,8 +145,8 @@ function AccountMenu({ group, instance, signingIn, onRename }: { group: AccountG
         <div role="menu" className={cn("absolute right-0 top-full z-40 mt-1 w-[220px] overflow-hidden text-[13px]", MENU_SHEET)}>
           <button type="button" role="menuitem" disabled={signingIn} className={cn(item, "text-ink")} onClick={() => { setOpen(false); onRename(); }}>{t("accounts.rename")}</button>
           {canSignOut && <button type="button" role="menuitem" className={cn(item, "text-ink")} onClick={() => { setOpen(false); setConfirm("signOut"); }}>{t("accounts.signOut")}</button>}
-          {canHide && <button type="button" role="menuitem" disabled={usedBy > 0} title={t("engines.hideHint")} className={cn(item, "text-ink")} onClick={() => { setOpen(false); void run("hide"); }}>{t("engines.hide")}</button>}
-          {(canRemove || canHide) && usedBy > 0 && <p className="px-3 pb-1 pt-0.5 text-[11px] leading-snug text-ink-secondary">{t("accounts.inUse", { count: String(usedBy) })}</p>}
+          {canHide && <button type="button" role="menuitem" disabled={reason !== null} aria-describedby={reason ? reasonId : undefined} title={t("engines.hideHint")} className={cn(item, "text-ink")} onClick={() => { setOpen(false); void run("hide"); }}>{t("engines.hide")}</button>}
+          {canHide && <ProviderUseReason id={reasonId} reason={reason} className="px-3 pb-1 pt-0.5" />}
         </div>
       )}
       {error && <p role="alert" className="absolute right-0 top-full z-30 mt-1 w-[260px] rounded-lg bg-card p-2 text-[12px] text-danger shadow-lg">{error}</p>}
@@ -225,6 +228,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
   }, []);
   const wasSigningIn = useRef(false);
   const state = accountState(instance);
+  const { reason: inUse } = useProviderUse(instance.instanceId);
   const account = instance.snapshot.account;
   // This server cannot run the provider's sign-in (a remote browser for a local-only flow): say why, offer nothing.
   const blocked = blockedReasonText(instance.snapshot);
@@ -272,6 +276,7 @@ function AccountRow({ group, instance, several, signingIn, onSignIn, onSignInDon
           </>
         )}
       </div>
+      {accountActions(group, instance).remove && <ProviderUseReason id={inUseId(instance)} reason={inUse} className="mt-1 ps-9" />}
       {setsUp && <div data-account-setup={instance.instanceId} className="pl-9"><EngineSetup instance={instance} unframed inAccount /></div>}
       {group === "claude" && signedIn && !signingIn && <div className="ps-9">
         <ClaudeSignInFacts account={account} />

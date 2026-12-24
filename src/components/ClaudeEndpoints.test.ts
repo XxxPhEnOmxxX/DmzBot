@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as store from "@/state/store";
+import type { ProviderUse } from "../../shared/provider-use";
+import { ProviderUseContext } from "./ProviderUse";
 import { ClaudeEndpoints } from "./ClaudeEndpoints";
 
 const endpoint = (extra: Record<string, unknown> = {}) => ({
@@ -20,7 +22,7 @@ const endpoint = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 }) as unknown as store.InstanceInfo;
 
-function render(instances: store.InstanceInfo[]) {
+function render(instances: store.InstanceInfo[], uses: Record<string, ProviderUse> = {}) {
   vi.stubGlobal("window", {});
   vi.spyOn(store, "useStore").mockReturnValue({
     state: { ...store.initialState, instances, bots: [] },
@@ -29,7 +31,7 @@ function render(instances: store.InstanceInfo[]) {
     refreshInstances: vi.fn(),
     refreshModels: vi.fn(),
   } as unknown as ReturnType<typeof store.useStore>);
-  return renderToStaticMarkup(createElement(ClaudeEndpoints));
+  return renderToStaticMarkup(createElement(ProviderUseContext.Provider, { value: { uses, learn: () => {} } }, createElement(ClaudeEndpoints)));
 }
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -55,39 +57,11 @@ describe("Claude custom endpoints settings", () => {
     expect(html).not.toMatch(/tokenSaved|sk-/u);
   });
 
-  it("counts a bot that keeps the endpoint as a fallback", () => {
-    const bot = { id: "bot-2", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
-      fallback: [{ instanceId: "claude-endpoint-fixture", model: "deepseek-chat" }] };
-    vi.stubGlobal("window", {});
-    vi.spyOn(store, "useStore").mockReturnValue({
-      state: { ...store.initialState, instances: [endpoint()], bots: [bot] },
-      dispatch: vi.fn(), flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(),
-    } as unknown as ReturnType<typeof store.useStore>);
-    const html = renderToStaticMarkup(createElement(ClaudeEndpoints));
-    expect(html).toContain("1 bot(s) use this account");
-  });
-
-  it("counts a task that still points at the endpoint", () => {
-    const bot = { id: "bot-3", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
-      tasks: [{ modelSelection: { instanceId: "claude-endpoint-fixture", model: "deepseek-chat" } }] };
-    vi.stubGlobal("window", {});
-    vi.spyOn(store, "useStore").mockReturnValue({
-      state: { ...store.initialState, instances: [endpoint()], bots: [bot] },
-      dispatch: vi.fn(), flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(),
-    } as unknown as ReturnType<typeof store.useStore>);
-    const html = renderToStaticMarkup(createElement(ClaudeEndpoints));
-    expect(html).toContain("1 bot(s) use this account");
-  });
-
-  it("waits for bots to move off an endpoint before offering its removal", () => {
-    const bot = { id: "bot-1", modelSelection: { instanceId: "claude-endpoint-fixture", model: "deepseek-chat" } };
-    vi.stubGlobal("window", {});
-    vi.spyOn(store, "useStore").mockReturnValue({
-      state: { ...store.initialState, instances: [endpoint()], bots: [bot] },
-      dispatch: vi.fn(), flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn(),
-    } as unknown as ReturnType<typeof store.useStore>);
-    const html = renderToStaticMarkup(createElement(ClaudeEndpoints));
-    expect(html).toContain("1 bot(s) use this account");
-    expect(html).toContain("disabled");
+  it("writes out what holds it, as the server says, and waits to offer its removal", () => {
+    const use = { bots: [{ name: "Kiwi", backup: true as const }], unseenBots: 0, conversations: [{ title: "Report", bot: "Kiwi" }], unseenConversations: 0, newBotDefault: false, running: false };
+    const html = render([endpoint()], { "claude-endpoint-fixture": use });
+    expect(html).toContain("Bots: Kiwi (backup model). Conversations with their own model: “Report” (Kiwi).");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Remove /);
+    expect(render([endpoint()])).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Remove /);
   });
 });
