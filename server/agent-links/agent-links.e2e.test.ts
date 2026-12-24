@@ -239,4 +239,20 @@ describe("one person's agent asking another's through a link", () => {
     // No route of a person makes or changes a link: only the turn's own tool.
     expect((await server.answer("POST", "/api/internal/agent-links", ana, {}, { action: "list" })).status).toBeGreaterThanOrEqual(400);
   }, 180_000);
+
+  it("has the installation's settings changed by who administers, talking to their own agent", async () => {
+    const admin = await dmzBot(owner);
+    const made = (await ok(owner, "POST", `/api/bots/${admin.id}/tasks`, { title: "Settings" })) as { task: { threadId: string } };
+    const asking = await asks(owner, { ...admin, threadId: made.task.threadId }, "Set the link rounds");
+    const set = await asking.link({ action: "settings", rounds: 9 });
+    expect(set.status, set.text).toBe(200);
+    expect(set.text).toContain("Rounds per request: 9.");
+    expect(await messages(owner, made.task.threadId)).toContain("Link settings changed");
+    asking.finish();
+    const other = await asks(ana, anas, "Change the link rounds too");
+    expect((await other.link({ action: "settings", rounds: 2 })).text).toContain("administers");
+    other.finish();
+    expect(server.database((db) => agentLinkStore(db).rounds())).toBe(9);
+  }, 120_000);
 });
+
