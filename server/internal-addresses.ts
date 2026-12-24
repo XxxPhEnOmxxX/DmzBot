@@ -24,7 +24,7 @@ export type InternalAddress = z.output<typeof internalAddressSchema>;
 export interface AddressTarget { scheme?: AddressScheme; host: string; port: number }
 
 /** Docker's TCP API and Caddy's admin API: never released, whatever their address. */
-const NEVER_PORTS: ReadonlySet<number> = new Set([2375, 2376, 2019]);
+export const NEVER_PORTS: ReadonlySet<number> = new Set([2375, 2376, 2019]);
 /** Common databases: released only on a list whose rule says so (USE_RULES). */
 const DATABASE_PORTS: ReadonlySet<number> = new Set([5432, 3306, 6379, 27017, 9200]);
 
