@@ -16,6 +16,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
 import { AppStates } from "../app-state.ts";
 import { pageRows } from "./bot-page-rpc.ts";
+import { DataFailure } from "../data/types.ts";
 import { createChatAppRoutes, type ChatAppRouteDeps } from "./chat-apps.ts";
 import { dispatchRoutes } from "./table.ts";
 import { ownerTestSession } from "../testing/session.ts";
@@ -154,6 +155,13 @@ describe("dmzbot.data.query on the rpc route", () => {
     paused = false;
     const off = await fixture({ dataOff: true });
     expect((await off.rpc(off.show({ uses: ["data"] }), "dmzbot/data/query", { sql: "SELECT 1" })).body.error.message).toContain("Data is switched off");
+  });
+
+  it("answers 503 while every database the server's memory allows is in use", async () => {
+    const { rpc, show } = await fixture();
+    const busy = vi.spyOn(engine, "forBot").mockRejectedValueOnce(new DataFailure({ code: "engine_busy", message: "The data is busy right now. Try again in a moment.", retryable: true }));
+    expect((await rpc(show({ uses: ["data"] }), "dmzbot/data/query", { sql: "SELECT 1" })).status).toBe(503);
+    busy.mockRestore();
   });
 
   it("is refused to a person who cannot see the conversation, for data and state alike; the owner still reads it", async () => {

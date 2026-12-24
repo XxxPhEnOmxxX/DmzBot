@@ -1,0 +1,334 @@
+// The mandate of an automation (ADR 0021): with nobody watching, an action runs only when the automation's responsible
+// authorised its class beforehand and may still do it; otherwise it is refused, or waits for them.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+
+import type { ActionAsk, Mandate, TurnRef } from "../../shared/mandate.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
+import type { AuditEntry } from "../identity/audit.ts";
+import { removeTempDir } from "../testing/cleanup.ts";
+import type { AutomationItem } from "./automation-authority.ts";
+import { createAutomationLog } from "./automation-log.ts";
+import { createMandate, type MandateDeps } from "./mandate.ts";
+
+const ANA = `p_${"a".repeat(22)}`, MARCOS = `p_${"m".repeat(22)}`;
+const folder = mkdtempSync(join(tmpdir(), "dmz-mandate-"));
+afterAll(async () => { await removeTempDir(folder); });
+afterEach(() => { vi.useRealTimers(); });
+let files = 0;
+
+const CLASSES = ["send-pay", "write", "delete", "grant-access"] as const;
+const NONE: Mandate = { classes: [], native: "refused", outside: "refuse" };
+const mandate = (more: Partial<Mandate> = {}): Mandate => ({ ...NONE, ...more });
+
+function setup(over: Partial<MandateDeps> = {}, at = ++files) {
+  const items = new Map<string, AutomationItem>([["r1", { id: "r1", name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true }]]);
+  const permissions = new Map<string, Set<Permission>>([[MARCOS, new Set(["routines.create", "bots.trust", "mandate.own"])], [ANA, new Set(["routines.create", "mandate.own"])]]);
+  /** generation to what the server recorded about the turn. */
+  const turns = new Map<string, { automation?: string; askers?: string[]; runId?: string }>([["auto", { automation: "r1", runId: "run1" }], ["chat", { askers: [ANA] }]]);
+  const blocked = new Set<string>(), ownAgents = new Set<string>();
+  const audits: AuditEntry[] = [], refused: unknown[] = [], waiting: unknown[] = [];
+  const log = createAutomationLog({ file: join(folder, `log-${at}.json`) });
+  const mandates = createMandate({
+    file: join(folder, `mandates-${at}.json`), pendingFile: join(folder, `pending-${at}.json`), log,
+    authority: {
+      item: (id) => items.get(id),
+      subjectOf: (id) => (items.has(id) ? { kind: "routine", id } : undefined),
+      blocked: (_kind, item) => (blocked.has((item as AutomationItem).id) ? "author-lacks-access" : undefined),
+    },
+    turns: {
+      automationOf: (_thread, generation) => turns.get(generation)?.automation,
+      byAutomation: (_thread, generation) => turns.get(generation)?.automation !== undefined,
+      askersOf: (_thread, generation) => turns.get(generation)?.askers ?? [],
+    },
+    runOf: (_thread, generation) => turns.get(generation)?.runId,
+    waitSetByPerson: (runId) => runId === "wait-run",
+    botApiThread: (threadId) => threadId === "api",
+    permissionsOf: (key) => permissions.get(key) ?? null,
+    ownerOf: () => null,
+    ownAgent: (person, botId) => ownAgents.has(`${person}/${botId}`),
+    botAsksBeforeSending: () => false,
+    confined: () => false,
+    refused: (turn, run, cls, tool) => { refused.push({ generation: turn.generation, ...run, cls, tool }); },
+    waiting: (person, news) => { waiting.push({ person, ...news }); },
+    personId: (key) => `id-${key.slice(2, 3)}`,
+    audit: (entry) => { audits.push(entry); },
+    ...over,
+  });
+  return { mandates, items, permissions, turns, blocked, ownAgents, audits, refused, waiting, log, at };
+}
+const turn = (generation = "auto", threadId = "t1"): TurnRef => ({ botId: "bot", threadId, generation });
+const action = (cls: ActionAsk["cls"] = "send-pay", more: Partial<ActionAsk> = {}): ActionAsk => ({ ...turn(), cls, tool: "send_mail", ...more });
+const marcos = { person: MARCOS, unattended: false };
+
+describe("an automation with no mandate", () => {
+  it("is refused every class and native work, and nobody is shown a card", () => {
+    const { mandates, waiting } = setup();
+    for (const cls of [...CLASSES, "native"] as const) {
+      expect(mandates.ask(action(cls)), cls).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    }
+    expect(waiting).toEqual([]);
+  });
+
+  it("records each refusal with its class and tells the run's refusals apart, without content", () => {
+    const { mandates, log, refused } = setup();
+    mandates.ask(action("send-pay", { target: "boss@example.com" }));
+    mandates.ask(action("send-pay"));
+    mandates.ask(action("delete"));
+    expect(log.events()).toMatchObject([
+      { type: "mandate-refused", cls: "send-pay", count: 2, subject: { kind: "routine", id: "r1" }, responsible: MARCOS, runId: "run1", needsAttention: true },
+      { type: "mandate-refused", cls: "delete", count: 1 },
+    ]);
+    expect(JSON.stringify(log.events())).not.toContain("example.com");
+    expect(refused).toHaveLength(3);
+  });
+});
+
+describe("whose turn it is", () => {
+  it("leaves a person's own turn, their wait and the Bot API to today's rules", () => {
+    const { mandates, turns } = setup();
+    expect(mandates.unattended(turn("chat"))).toBeNull();
+    expect(mandates.ask({ ...action(), generation: "chat" })).toEqual({ kind: "not-unattended" });
+    turns.set("later", { runId: "wait-run" });
+    expect(mandates.ask({ ...action(), generation: "later" })).toEqual({ kind: "not-unattended" });
+    turns.set("api-turn", {});
+    expect(mandates.ask({ ...action(), threadId: "api", generation: "api-turn" })).toEqual({ kind: "not-unattended" });
+  });
+
+  it("refuses a turn with nobody behind it and no automation the server knows", () => {
+    const { mandates, log } = setup();
+    expect(mandates.unattended(turn("outside"))).toMatchObject({ override: expect.any(Function) });
+    expect(mandates.unattended(turn("outside"))?.subject).toBeUndefined();
+    expect(mandates.ask({ ...action(), generation: "outside" })).toMatchObject({ kind: "refuse", reason: "unknown-mandate" });
+    expect(log.events()).toEqual([]);
+  });
+
+  it("is a refusal when deciding fails", () => {
+    const { mandates } = setup({ confined: () => { throw new Error("routines could not be read"); } });
+    expect(mandates.ask(action())).toMatchObject({ kind: "refuse", reason: "unknown-mandate" });
+  });
+});
+
+describe("what the mandate allows", () => {
+  it("allows the classes it names and native work only when it frees it", () => {
+    const { mandates } = setup();
+    mandates.give("r1", mandate({ classes: ["send-pay"] }), marcos);
+    expect(mandates.ask(action("send-pay"))).toEqual({ kind: "allow" });
+    expect(mandates.ask(action("write"))).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    expect(mandates.ask(action("native"))).toMatchObject({ kind: "refuse" });
+    mandates.give("r1", mandate({ native: "free" }), marcos);
+    expect(mandates.ask(action("native"))).toEqual({ kind: "allow" });
+    expect(mandates.ask(action("send-pay")), "a narrower mandate counts from the next action").toMatchObject({ kind: "refuse" });
+  });
+
+  it("refuses without pausing once the responsible loses bots.trust, and works again when it is back", () => {
+    const { mandates, permissions, items } = setup();
+    mandates.give("r1", mandate({ classes: ["write"], native: "free" }), marcos);
+    const had = permissions.get(MARCOS)!;
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(mandates.ask(action("write"))).toMatchObject({ kind: "refuse", reason: "responsible-lacks" });
+    expect(mandates.ask(action("native"))).toMatchObject({ kind: "refuse", reason: "responsible-lacks" });
+    expect(items.get("r1")!.enabled).toBe(true);
+    permissions.set(MARCOS, had);
+    expect(mandates.ask(action("write"))).toEqual({ kind: "allow" });
+  });
+
+  it("refuses a responsible who may not run the automation now", () => {
+    const { mandates, blocked } = setup();
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    blocked.add("r1");
+    expect(mandates.ask(action("write"))).toMatchObject({ kind: "refuse", reason: "responsible-lacks" });
+  });
+
+  it("asks the same of the bot's owner as of the responsible", () => {
+    let owner: string | null = null;
+    const { mandates } = setup({ ownerOf: () => owner });
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    owner = ANA;
+    expect(mandates.ask(action("write"))).toMatchObject({ kind: "refuse", reason: "responsible-lacks" });
+  });
+
+  it("is not inherited by whoever takes the automation over", () => {
+    const { mandates, items } = setup();
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    items.set("r1", { ...items.get("r1")!, createdBy: ANA });
+    expect(mandates.ask(action("write"))).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+  });
+
+  it("is gone with its automation", () => {
+    const { mandates } = setup();
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    mandates.forget("r1");
+    expect(mandates.get("r1")).toBeUndefined();
+    expect(mandates.ask(action("write"))).toMatchObject({ kind: "refuse" });
+  });
+
+  it("drops the mandates of channels that are gone when the server starts", () => {
+    const { mandates, items } = setup();
+    items.set("ch_1", { id: "ch_1", name: "Inbox", botId: "bot", createdBy: MARCOS, enabled: true });
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    mandates.give("ch_1", mandate({ classes: ["write"] }), marcos);
+    items.delete("ch_1");
+    mandates.sweep();
+    expect([mandates.get("ch_1"), mandates.get("r1")?.classes]).toEqual([undefined, ["write"]]);
+  });
+
+  it("follows work handed on and a restart, both knowing the automation", () => {
+    const first = setup();
+    first.mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    first.turns.set("handed", { automation: "r1" });
+    expect(first.mandates.ask({ ...action("write"), botId: "other", generation: "handed" })).toEqual({ kind: "allow" });
+    const restarted = setup({}, first.at);
+    expect(restarted.mandates.ask(action("write"))).toEqual({ kind: "allow" });
+  });
+
+  it("keeps a read-and-draft run to the draft it may write, whatever its mandate says", () => {
+    const { mandates } = setup({ confined: () => true });
+    mandates.give("r1", mandate({ classes: ["send-pay", "write"], native: "free" }), marcos);
+    expect(mandates.ask(action("write", { tool: "GMAIL_CREATE_EMAIL_DRAFT" }))).toEqual({ kind: "allow" });
+    for (const cls of ["send-pay", "write", "native"] as const) expect(mandates.ask(action(cls)), cls).toMatchObject({ kind: "refuse" });
+  });
+
+  it("keeps a send behind a bot that always asks before sending", () => {
+    const { mandates } = setup({ botAsksBeforeSending: () => true });
+    mandates.give("r1", mandate({ classes: ["send-pay", "write"] }), marcos);
+    expect(mandates.ask(action("send-pay"))).toMatchObject({ kind: "refuse", reason: "bot-rule" });
+    expect(mandates.ask(action("write"))).toEqual({ kind: "allow" });
+  });
+
+  it("reads the automation's own class for a tool, and never lowers one to reading without trust", () => {
+    const { mandates, permissions } = setup();
+    mandates.give("r1", mandate({ overrides: [{ tool: "lookup", server: "crm", cls: "read" }] }), marcos);
+    expect(mandates.unattended(turn())!.override("lookup", "crm")).toBe("read");
+    expect(mandates.unattended(turn())!.override("lookup", "erp")).toBeUndefined();
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(mandates.unattended(turn())!.override("lookup", "crm")).toBeUndefined();
+  });
+});
+
+describe("who gives a mandate", () => {
+  it("lets a person without bots.trust mark classes in their own agent only, and never native work", () => {
+    const { mandates, items, ownAgents, permissions } = setup();
+    items.set("r1", { ...items.get("r1")!, createdBy: ANA });
+    const ana = { person: ANA, unattended: false };
+    expect(() => mandates.give("r1", mandate({ classes: ["write"] }), ana)).toThrow();
+    ownAgents.add(`${ANA}/bot`);
+    mandates.give("r1", mandate({ classes: ["write"] }), ana);
+    expect(mandates.ask(action("write"))).toEqual({ kind: "allow" });
+    expect(() => mandates.give("r1", mandate({ native: "free" }), ana)).toThrow();
+    mandates.give("r1", mandate({ outside: "wait" }), ana);
+    permissions.set(ANA, new Set(["routines.create"]));
+    expect(() => mandates.give("r1", mandate({ classes: ["write"] }), ana), "a profile that lost mandate.own").toThrow();
+  });
+
+  it("is only its responsible", () => {
+    const { mandates } = setup();
+    expect(() => mandates.give("r1", mandate(), { person: ANA, unattended: false })).toThrow();
+    expect(() => mandates.give("gone", mandate(), marcos)).toThrow();
+  });
+
+  it("never lets a turn with nobody watching widen one", () => {
+    const { mandates } = setup();
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    const alone = { person: MARCOS, unattended: true };
+    for (const wider of [mandate({ classes: ["write", "delete"] }), mandate({ classes: ["write"], native: "free" }), mandate({ classes: ["write"], outside: "wait" }),
+      mandate({ classes: ["write"], mayAsk: [{ kind: "bot", id: "x" }] }), mandate({ classes: ["write"], overrides: [{ tool: "t", cls: "read" }] })]) {
+      expect(() => mandates.give("r1", wider, alone), JSON.stringify(wider)).toThrow();
+    }
+    mandates.give("r1", mandate(), alone);
+    expect(mandates.get("r1")!.classes).toEqual([]);
+  });
+
+  it("is written to the audit, without content", () => {
+    const { mandates, audits } = setup();
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    expect(audits).toEqual([{ actor: "id-m", event: "agents.mandate-changed", details: { automation: "r1", kind: "routine", classes: "write", native: "refused", outside: "refuse" } }]);
+  });
+});
+
+describe("waiting for the responsible", () => {
+  const waitingSetup = (more: Partial<MandateDeps> = {}) => {
+    const world = setup(more);
+    world.mandates.give("r1", mandate({ outside: "wait", waitMinutes: 10 }), marcos);
+    const answer = world.mandates.ask(action("delete"));
+    if (answer.kind !== "wait") throw new Error(`expected a wait, got ${answer.kind}`);
+    return { ...world, pendingId: answer.pendingId };
+  };
+
+  it("opens one pending action, tells the responsible and records it", () => {
+    const { mandates, log, waiting, pendingId } = waitingSetup();
+    expect(waiting).toEqual([expect.objectContaining({ person: MARCOS })]);
+    expect(log.events()).toMatchObject([{ type: "mandate-waiting", cls: "delete", needsAttention: true }]);
+    expect(mandates.pendings()).toMatchObject([{ id: pendingId, state: "waiting", responsible: MARCOS }]);
+  });
+
+  it("runs once the responsible says yes, only they may, and an answer counts once", async () => {
+    const { mandates, pendingId } = waitingSetup();
+    const settled = mandates.settled(pendingId);
+    expect(mandates.answer(pendingId, true, ANA)).toBe(false);
+    expect(mandates.answer(pendingId, true, MARCOS)).toBe(true);
+    expect(mandates.answer(pendingId, false, MARCOS)).toBe(false);
+    await expect(settled).resolves.toEqual({ kind: "allow" });
+    expect(mandates.ask(action("delete", { pendingId }))).toEqual({ kind: "allow" });
+    expect(mandates.ask(action("write", { pendingId })), "another action").toMatchObject({ kind: "refuse" });
+  });
+
+  it("is refused when they say no", async () => {
+    const { mandates, pendingId } = waitingSetup();
+    const settled = mandates.settled(pendingId);
+    mandates.answer(pendingId, false, MARCOS);
+    await expect(settled).resolves.toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+  });
+
+  it("is refused when nobody answers in time", async () => {
+    vi.useFakeTimers();
+    const { mandates, pendingId } = waitingSetup();
+    const settled = mandates.settled(pendingId);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await expect(settled).resolves.toMatchObject({ kind: "refuse", reason: "no-answer" });
+    expect(mandates.answer(pendingId, true, MARCOS)).toBe(false);
+  });
+
+  it("survives a restart", async () => {
+    const first = waitingSetup();
+    const restarted = setup({}, first.at);
+    const settled = restarted.mandates.settled(first.pendingId);
+    expect(restarted.mandates.answer(first.pendingId, true, MARCOS)).toBe(true);
+    await expect(settled).resolves.toEqual({ kind: "allow" });
+  });
+
+  it("lets a permission taken away before it runs win over the yes", async () => {
+    const { mandates, blocked, pendingId } = waitingSetup();
+    mandates.answer(pendingId, true, MARCOS);
+    await expect(mandates.settled(pendingId)).resolves.toEqual({ kind: "allow" });
+    blocked.add("r1");
+    expect(mandates.ask(action("delete", { pendingId }))).toMatchObject({ kind: "refuse", reason: "responsible-lacks" });
+  });
+
+  it("never answers a pending id with another wait", () => {
+    const { mandates, pendingId } = waitingSetup();
+    expect(mandates.ask(action("delete", { pendingId }))).toMatchObject({ kind: "refuse", reason: "no-answer" });
+    expect(mandates.ask(action("delete", { pendingId: "nope" }))).toMatchObject({ kind: "refuse" });
+  });
+});
+
+describe("the named extension points", () => {
+  it("refuse with nobody watching until their changes arrive, and leave a person's turn alone", () => {
+    const { mandates } = setup();
+    expect(mandates.askPeer(turn(), { kind: "bot", id: "x" })).toMatchObject({ kind: "refuse" });
+    expect(mandates.askPage(turn(), "page")).toMatchObject({ kind: "refuse" });
+    expect(mandates.askPeer(turn("chat"), { kind: "bot", id: "x" })).toEqual({ kind: "not-unattended" });
+    expect(mandates.askPage(turn("chat"), "page")).toEqual({ kind: "not-unattended" });
+  });
+});
+
+describe("what the responsible may give", () => {
+  it("follows their permissions and the bot's rules", () => {
+    const { mandates, permissions } = setup({ botAsksBeforeSending: () => true });
+    expect(mandates.able("r1")).toEqual({ classes: true, native: true, botAsksFirst: true });
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(mandates.able("r1")).toMatchObject({ classes: false, native: false });
+  });
+});

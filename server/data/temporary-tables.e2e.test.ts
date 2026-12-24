@@ -21,7 +21,9 @@ async function api(method: string, path: string, body?: unknown, headers: Record
 }
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: key });
+  // Every test here leaves temporary tables on a new bot, which the memory budget keeps open for a minute: small instances
+  // let them all fit, whatever the machine. The budget's own refusal is engine-budget.test.ts's.
+  fixture = await launchVerificationServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_DUCKDB_MEMORY_LIMIT: "192MiB" });
   expect(await runControlDmz(["doctor"], { env: fixture.auth!.env })).toMatchObject({ ok: true });
 }, 60_000);
 afterAll(async () => { await fixture?.close(); });

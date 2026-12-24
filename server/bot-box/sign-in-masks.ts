@@ -65,6 +65,56 @@ export function signInFilePresent(driver: string, home: string, fs: Pick<SignInF
   return engineSignInFiles(driver, home).some((path) => fs.isFile(path) || fs.isDirectory(path));
 }
 
+type Placed = ReadonlyArray<{ source: string; target: string }>;
+
+/** Server mode, a box in an audience's engine home (BoxRequest.home): of the engines' sign-ins it gets only its own
+ * engine's, none where the spawn names no engine. `shared` and `signInFolders` come back as that subset, and `masks`
+ * covers what the home already keeps of the others' (copies, links): in the box only, nothing on disk changes.
+ * Security: a whole folder is covered, not the file, because a later sign-in copy is renamed over the old one
+ * (engine-homes/sign-ins.ts), which would lift a file's mask in a box that is still running. */
+export function engineHomeSignIns(input: { home: string; env: Record<string, string | undefined>; engine?: string | null; shared?: Placed; signInFolders?: Placed }, fs: SignInFiles = files): { shared: Placed; signInFolders: Placed; masks: SignInMasks } {
+  const home = resolve(input.home);
+  const own = new Set<string>();
+  const others: Array<{ folder: string; file: string }> = [];
+  for (const folder of ENGINE_FOLDERS) {
+    const named = folder.env ? input.env[folder.env] : undefined;
+    const bases = [join(home, folder.home), ...(named && isAbsolute(named) ? [resolve(named)] : [])];
+    // A folder several programs share (HOME itself, an XDG one) is covered only as far as the engine's own subfolder.
+    const wide = folder.home === "" || folder.env?.startsWith("XDG_") === true;
+    for (const base of bases) {
+      for (const name of folder.shared) {
+        const file = join(base, name);
+        if (input.engine && folder.drivers.includes(input.engine)) own.add(file);
+        else others.push({ folder: wide ? join(base, name.split("/")[0]!) : base, file });
+      }
+    }
+  }
+  const shared = (input.shared ?? []).filter((file) => own.has(resolve(file.target)));
+  const signInFolders = (input.signInFolders ?? []).filter((folder) => [...own].some((file) => under(file, resolve(folder.target))));
+  const kept = [...own, ...shared.map((file) => resolve(file.target))];
+  const sources = new Map((input.shared ?? []).map((file) => [resolve(file.target), file.source]));
+  const folders = new Set<string>(), hidden = new Set<string>(), masked = new Set<string>();
+  const inside = (path: string) => path !== home && under(path, home);
+  for (const { folder, file } of others) {
+    if (own.has(file) || !inside(file)) continue;
+    const source = sources.get(file);
+    if (!fs.isFile(file) && !fs.isDirectory(folder) && !(source && fs.isFile(source))) continue;
+    // A link out of the home shows nothing: the box mounts no other engine's sign-in.
+    const real = fs.realpath(folder) ?? folder;
+    if (!inside(real)) continue;
+    if (kept.some((path) => under(path, real))) { if (fs.isFile(file)) masked.add(file); } else hidden.add(real);
+    // Every folder above is a mount point too, so a bot cannot rename one away with what it holds.
+    for (let parent = dirname(real); inside(parent); parent = dirname(parent)) folders.add(parent);
+  }
+  return {
+    shared, signInFolders,
+    masks: {
+      folders: [...folders].sort((a, b) => a.split(sep).length - b.split(sep).length || a.localeCompare(b)),
+      own: [], masked: [...masked], hidden: [...hidden],
+    },
+  };
+}
+
 export interface SignInFiles {
   realpath(path: string): string | null;
   isFile(path: string): boolean;

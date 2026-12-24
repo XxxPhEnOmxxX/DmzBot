@@ -6,7 +6,7 @@ import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
 import { ipPrefix } from "./devices.ts";
 import { mfaRequirement } from "./mfa-policy.ts";
-import { getPerson } from "./people.ts";
+import { getPerson, setLanguage } from "./people.ts";
 import { getProfile } from "./profiles.ts";
 import { REAUTH_WINDOW_MS } from "./reauth.ts";
 
@@ -26,6 +26,7 @@ export function createAccount(context: IdentityContext) {
       const changed = db.prepare("SELECT changed_at AS at FROM passwords WHERE person_id = ?").get(personId)?.at;
       return {
         person: { id: person.id, email: person.email, name: person.name, profile: { id: profile?.id ?? "", kind: profile?.kind ?? "member", name: profile?.name ?? "" } },
+        language: person.language,
         permissions: [...effectivePermissions(profile?.permissions ?? new Set())],
         serverName: serverName(),
         mfa: mfaRequirement(db, person),
@@ -44,6 +45,11 @@ export function createAccount(context: IdentityContext) {
         db.prepare("UPDATE people SET name = ?, updated_at = ? WHERE id = ?").run(name, now(), personId);
         appendAudit(db, { actor: personId, event: "person.renamed", target: personId, ipPrefix: ipPrefix(client.origin) ?? undefined, details: { from, to: name } }, now());
       });
+    },
+
+    /** The person's own language, by themselves, as `rename`. */
+    chooseLanguage(personId: string, language: string): void {
+      setLanguage(db, personId, language);
     },
 
     /** The devices with a session still open. */

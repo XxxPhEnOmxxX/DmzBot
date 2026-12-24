@@ -39,6 +39,7 @@ function setup(more: Partial<RemoteHandoffDeps> = {}) {
     coordinator: () => coordinator!,
     localBots: () => [{ id: "chief-id", name: "Chief" }, { id: "local-ada-twin", name: "Builder" }],
     botName: (id) => (id === "chief-id" ? "Chief" : undefined),
+    eventTurn: () => false,
     file: join(dir, "remote-teammate-work.json"),
     wait: vi.fn(async () => {}),
     log: () => {},
@@ -113,6 +114,17 @@ describe("remote teammate hand-off: list_bots and coordinate_bots", () => {
     expect(s.coordinator.children("gen-1")).toHaveLength(1);
     expect(s.remote.resolve("local-ad")).toBeUndefined();
     expect(s.remote.resolve("LOCAL-ADA-TWIN")).toBeUndefined();
+  });
+
+  it("sends nothing from a turn an outside event started, and says why; this server's bots still get theirs", async () => {
+    const s = setup({ eventTurn: (threadId) => threadId === "chief-chat" });
+    local.mockClear();
+    const result = await s.remote.coordinate(call([REMOTE, "Builder"]), s.context, local);
+    expect(local).toHaveBeenCalledWith(expect.objectContaining({ botIds: ["Builder"] }));
+    const [refused] = result.body.receipts as Array<{ botId: string; outcome: string; detail: string }>;
+    expect(refused).toMatchObject({ botId: REMOTE, outcome: "failed", detail: expect.stringContaining("outside event") });
+    expect(refused!.detail).toContain("nothing was sent");
+    expect(s.coordinator.children("gen-1")).toEqual([]);
   });
 
   it("refuses rooms, answers, posts, and consult without a reply", async () => {

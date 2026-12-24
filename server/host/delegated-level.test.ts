@@ -6,7 +6,7 @@ import { createDelegatedLevel, type DelegatedLevelDeps, type Hop } from "./deleg
 
 // Clive (a Chief) handed work to Ada, and Ada's turn hands work on: the chain is the hand-off nodes' parents.
 function world(levels: Record<string, ApprovalMode>, nodes: Record<string, Hop>,
-  saved: Record<string, ApprovalMode> = {}, bridges = new Set<string>()) {
+  saved: Record<string, ApprovalMode> = {}, bridges = new Set<string>(), held = new Set<string>()) {
   const bots: Record<string, Partial<BotRecord>> = {
     clive: { id: "clive", name: "Clive", chiefOfStaff: true }, ada: { id: "ada", name: "Ada" }, bea: { id: "bea", name: "Bea" }, ola: { id: "ola", name: "Ola" },
   };
@@ -23,7 +23,7 @@ function world(levels: Record<string, ApprovalMode>, nodes: Record<string, Hop>,
   const sourceLevel = vi.fn(level);
   const delegated = createDelegatedLevel({
     store, node: id => nodes[id], sourceLevel, turnLevel: (bot, _peer, threadId) => level(bot.id, threadId),
-    driverKind: () => "claudeAgent", bridged: (from, target) => bridges.has(`${from.id}>${target.id}`),
+    driverKind: () => "claudeAgent", bridged: (from, target) => bridges.has(`${from.id}>${target.id}`), held: (botId) => held.has(botId),
   });
   return { ...delegated, patched, lines, sourceLevel, bot: (id: string) => bots[id] as BotRecord };
 }
@@ -124,5 +124,13 @@ describe("a Chief's level, every hop down", () => {
     // Already higher than the chain: the record says what runs, and no Chief level.
     expect(world({ "clive:room": "auto", bea: "full" }, chain).levelOf({ botId: "bea", threadId: "room", groupId: "g" }, chain["room-ada"]))
       .toEqual({ level: "full", driverKind: "claudeAgent" });
+  });
+});
+
+describe("the floor of a person without bots.trust, in a room", () => {
+  it("is not passed by the level a Chief hands down", () => {
+    const w = world({ "clive:room": "full", ada: "full" }, chain, {}, new Set(), new Set(["ada"]));
+    expect(w.roomTurn(w.bot("ada"), "room", chain["room-root"])).toBe("ask");
+    expect(w.levelOf({ botId: "ada", threadId: "room", groupId: "g" }, chain["room-root"]).level).toBe("ask");
   });
 });

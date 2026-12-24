@@ -17,6 +17,8 @@ export interface ToolGrantAsk {
   provider?: string;
   configured: Record<string, unknown>;
   lists: Array<readonly string[] | undefined>;
+  /** The turn is held for a person without bots.trust (approval-floor.ts): the bot's grants neither count nor are offered. */
+  botGrantsOff?: boolean;
 }
 
 export interface ToolGrantDeps {
@@ -52,6 +54,7 @@ export function createToolGrants(deps: ToolGrantDeps) {
       const key = `own-tool:${person}:${tool.server}:${base}`;
       return { key, allowed: deps.connections.people.toolGrants(person, input.botId).includes(key) };
     }
+    if (input.botGrantsOff) return { key: null, allowed: false };
     const config = tool ? providerToolConfig(tool.server, input.configured, input.provider) : undefined;
     const key = config === undefined ? null : providerResolvedToolAllowKey(input.instanceId, tool, input.name, config, input.summary);
     return { key, allowed: savedToolGrant(key, ...input.lists) };

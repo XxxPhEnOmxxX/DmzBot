@@ -27,6 +27,7 @@ import { UsageBars } from "./EngineUsage";
 import { PUBLISH_ITEM, usePublishItem } from "./publish-template";
 import { api } from "@/state/api";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { canChat } from "@/lib/can-chat";
 
 /** One item list for the chat's ⋯ menu wherever it sits; it lists the threads whenever the sidebar hides them. The
  * Simple bot panel draws the same items as rows, and its Share button holds Publish and the two that export. */
@@ -101,7 +102,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => requestChatFind(bot.threadId),
     },
     ...phoneScreen,
-    ...(showThreads ? [] : [{
+    ...(showThreads || !canChat(profile) ? [] : [{
       key: "new-thread",
       heading: t("task.list"),
       separatorBefore: true,
@@ -125,7 +126,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       })),
       onSelect: () => {},
     } satisfies SidebarMenuItem]),
-    {
+    ...(canChat(profile) ? [{
       key: "start-fresh",
       label: t("chat.startFresh"),
       icon: <RotateCcw size={16} />,
@@ -133,7 +134,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       title: t(bot.busy ? "contextWarning.busy" : "chat.startFresh.hint"),
       trailing: <ShortcutHint id="start-fresh" />,
       onSelect: () => contextAction.run(`/api/bots/${profile.id}/start-fresh`, { threadId: bot.threadId }),
-    },
+    }] : []),
     ...(reviewOn ? [{
       key: "review-now",
       label: t("chat.reviewNow"),

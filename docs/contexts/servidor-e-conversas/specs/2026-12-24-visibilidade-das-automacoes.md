@@ -1,6 +1,6 @@
 # Spec — quem vê cada automação (2026-12-13-10)
 
-Mudança [2026-12-13-10](../../../changes/registro/2026-12-13-10.md). Decisões: [grilling](../../../../.superpowers/sdd/2026-12-13-10-visibilidade-das-automacoes/grilling.md) e [ADR 0027](../../../architecture/decisions/0027-quem-ve-cada-automacao.md) (proposta). As decisões de produto estão confirmadas; **esta spec e o plano ainda voltam ao usuário antes do código.**
+Mudança [2026-12-13-10](../../../changes/registro/2026-12-13-10.md). Decisões: [grilling](../../../../.superpowers/sdd/2026-12-13-10-visibilidade-das-automacoes/grilling.md) e [ADR 0027](../../../architecture/decisions/0027-quem-ve-cada-automacao.md) (aceita). Spec e plano aprovados pelo usuário em 2026-12-24.
 
 ## Dois pontos para conferir antes de aprovar
 

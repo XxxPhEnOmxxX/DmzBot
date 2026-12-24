@@ -115,6 +115,9 @@ export type RuntimeEvent = RuntimeEventBase &
         type: "item.started";
         itemType: "tool" | "reasoning";
         title?: string;
+        /** The MCP server that runs the call, where the title does not carry it: what a person's own server brings back is
+         * outside content (server/turn-taint.ts). */
+        mcpServer?: string;
         /** The tool's name for the usage record, set where the title carries call text (a shell line). */
         toolName?: string;
         /** The shell command the call runs, on one redacted line of at most

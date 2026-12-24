@@ -1,8 +1,8 @@
 # Plano — quem vê cada automação (2026-12-13-10)
 
-Mudança [2026-12-13-10](../../../changes/registro/2026-12-13-10.md). [Spec](../specs/2026-12-24-visibilidade-das-automacoes.md) e [ADR 0027](../../../architecture/decisions/0027-quem-ve-cada-automacao.md). **Ainda não aprovado pelo usuário.** Nenhum código começou.
+Mudança [2026-12-13-10](../../../changes/registro/2026-12-13-10.md). [Spec](../specs/2026-12-24-visibilidade-das-automacoes.md) e [ADR 0027](../../../architecture/decisions/0027-quem-ve-cada-automacao.md). **Aprovado pelo usuário em 2026-12-24.** Nenhum código de correção começou.
 
-**Base:** este plano supõe que o lote de correções, que traz a 2026-12-24-33 e a 2026-12-24-34, estará na `main` antes da F0. Em 2026-12-24 ele ainda não estava; sem ele a F0 não começa, porque o `routine-visibility.e2e.test.ts` vem nele.
+**Base:** a `main` de 2026-12-24 já tem o lote de correções (2026-12-24-33 e 24-34), com o `server/routine-visibility.e2e.test.ts`, onde os casos marcados `LEAK?` registram o que a F0 passa a exigir. Tem também o servidor do mandato e do acompanhamento da 2026-12-14-28 (`server/routes/automation-mandate.ts` e `automation-activity.ts`), que hoje decidem quem vê por `sees`, em `server/host/mandate-surface.ts`: quem vê a automação na lista. Tela do acompanhamento e do mandato: a conferir no começo da F5.
 
 **Regras de todas as fatias:** TypeScript, sem dependência nova, sem migração. `server/index.ts` não cresce: regra em módulo novo. Teste vermelho antes, com a saída lida. Texto novo em `en.json` e `pt-br.json` (`pnpm i18n:check`). Verificação: os testes dos arquivos tocados e os que os importam, `pnpm typecheck`, `pnpm lint` e, nas rotas, o e2e que as chama. Commits `feat(servidor-e-conversas): … (2026-12-13-10)`.
 
@@ -67,7 +67,7 @@ F2 e F3 rodam em paralelo depois da F1. F4, F5 e F6 usam `src/locales`: uma por 
 
 ### F6 — Resultado no acompanhamento (Q758) [loc]
 
-- **Arquivos:** os da F4 da 2026-12-14-28 (`server/routes/automation-activity.ts`, a tela e a ferramenta `trigger_info`); só o autor recebe o estado e a resposta final de cada execução.
+- **Arquivos:** `server/routes/automation-activity.ts`, `server/routes/automation-mandate.ts`, `server/host/mandate-surface.ts` (`sees` passa a usar `automationView`), a tela do acompanhamento e a ferramenta `trigger_info`; só o autor recebe o estado e a resposta final de cada execução. Quem vê em resumo recebe só estado e contagens: o conteúdo do mandato, as esperas e os eventos ficam de fora, pela lista do que entra.
 - **Teste vermelho:** quem gerencia sem ler cria, a execução roda e a resposta aparece para ela e para mais ninguém.
 
 ### F7 — Fechamento

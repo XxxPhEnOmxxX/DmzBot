@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-24 |
 | Escopo | plataforma |
 | Mudanças | 2026-12-13-10; 2026-12-14-28 (acompanhamento e mandato); 2026-12-13-11 (responsável de grupo) |
@@ -10,7 +10,7 @@
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-13-10-visibilidade-das-automacoes/grilling.md) |
 | Spec e plano | [spec](../../contexts/servidor-e-conversas/specs/2026-12-24-visibilidade-das-automacoes.md) · [plano](../../contexts/servidor-e-conversas/plans/2026-12-24-visibilidade-das-automacoes.md) |
 
-As escolhas de produto (Q758, Q760 a Q762) foram confirmadas pelo usuário em 2026-12-24. O texto desta ADR passa a `accepted` quando ele aprovar a spec e o plano.
+As escolhas de produto (Q758, Q760 a Q762) foram confirmadas pelo usuário em 2026-12-24. Aceita em 2026-12-24, com a aprovação da spec e do plano pelo usuário.
 
 ## Contexto e problema
 

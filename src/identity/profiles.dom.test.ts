@@ -29,7 +29,7 @@ const LIST = [
   profile({ id: "ti", name: "TI", permissions: ["server.manage"], requiresCode: true, people: 2, editable: false }),
 ];
 const me = (permissions: Permission[]): MeResponse => ({
-  person: { id: "p1", email: "ada@example.test", name: "Ada", profile: { id: "mine", kind: "custom", name: "Chefia" } }, permissions, serverName: "Acme",
+  person: { id: "p1", email: "ada@example.test", name: "Ada", profile: { id: "mine", kind: "custom", name: "Chefia" } }, permissions, language: "", serverName: "Acme",
   mfa: { required: false, reason: null }, passwordChangedAt: 1, mustChangePassword: false, session: { expiresAt: 2, maxExpiresAt: 3, reauthUntil: null }, sensitiveBlockedUntil: null,
 });
 

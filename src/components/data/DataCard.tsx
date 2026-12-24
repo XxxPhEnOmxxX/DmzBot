@@ -120,7 +120,7 @@ export function DataCard({ bot, card, theme, controls, running, onCancel }: Data
     : card.status === "failed"
       ? <div role="alert" className="min-h-0 flex-1 overflow-auto px-3 py-2 text-[12px] text-danger" data-testid="card-error">
           <div className="font-medium">{t("data.card.failed")}{card.error?.line ? ` · ${t("data.card.line", { line: card.error.line })}` : ""}</div>
-          <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[12px]">{card.error?.message}</pre>
+          <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[12px]">{card.error?.code === "engine_busy" ? t("serverError.data.busy") : card.error?.message}</pre>
           {card.error?.hint && <p className="mt-1 text-ink-secondary">{card.error.hint}</p>}
         </div>
       : card.kind === "chart" && card.vegaLite && view === "chart"

@@ -107,7 +107,7 @@ describe("someone is left to manage", () => {
     person("m@example.test", "member", p.id);
     try { changeProfile(db, "cli", p.id, { name: "Mgr", requiresCode: true, permissions: ["people.manage"], updatedAt: p.updatedAt }); expect.unreachable(); }
     catch (error) { expect((error as ProfileError).code).toBe("last-manager"); }
-    expect(getProfile(db, p.id)!.permissions.size).toBe(2);
+    expect(getProfile(db, p.id)!.permissions.size).toBe(3);
   });
 
   it("does not let two connections that save together both pass", () => {

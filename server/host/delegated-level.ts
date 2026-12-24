@@ -20,6 +20,8 @@ export interface DelegatedLevelDeps {
   driverKind: (bot: BotRecord) => string | undefined;
   /** `target` is reached from `from` across audiences by the department bridge alone (personal-reach.ts bridgeOnly). */
   bridged: (from: BotRecord, target: BotRecord) => boolean;
+  /** The floor of a person without bots.trust (approval-floor.ts), which no level handed down passes. */
+  held: (botId: string, threadId: string) => boolean;
 }
 
 const NAMES: Partial<Record<ApprovalMode, string>> = { edits: "Auto-accept edits", auto: "Approve for me", full: "Full access" };
@@ -75,6 +77,7 @@ export function createDelegatedLevel(deps: DelegatedLevelDeps) {
 
   /** A room thread is shared, so a Chief's level rides the hand-off (`source`, the requester's node) and never lands on it. */
   function roomTurn(bot: BotRecord, threadId: string, source: Hop | undefined): ApprovalMode {
+    if (deps.held(bot.id, threadId)) return "ask";
     const own = deps.turnLevel(bot, source !== undefined, threadId);
     return handedDown(source, bot, own)?.level ?? own;
   }

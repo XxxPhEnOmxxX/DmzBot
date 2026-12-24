@@ -26,6 +26,8 @@ export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups
   localFolders: boolean;
   visibleBot?(auth: RequestAuth): (botId: string) => boolean;
   visibleRoutine?(auth: RequestAuth): (routine: Routine) => boolean;
+  /** The page's rule for routines (`visibleRoutine`), for the person who asked a turn. */
+  routinesShownTo(person: string): (routine: Routine) => boolean;
   patchMessage(threadId: string, messageId: string, patch: { text: string; template: TemplateCard }): void;
   importDeps(): Promise<PackageImportDeps>;
   publicBot(bot: BotRecord): WireBot;
@@ -73,6 +75,8 @@ export function createShareWiring(deps: ShareWiringDeps) {
     routines: (auth) => { const shown = deps.visibleRoutine?.(auth); return shown ? deps.routines().filter(shown) : deps.routines(); },
     importDeps: async (auth) => ({ ...await deps.importDeps(), ...(auth ? teamCreator(auth) : {}) }),
   });
-  const tool = createShareToolRoute({ host, localFolders: deps.localFolders, ...view, github, bots: deps.bots, routines: deps.routines, importDeps: () => deps.importDeps() });
+  const tool = createShareToolRoute({ host, localFolders: deps.localFolders, ...view, github, bots: deps.bots, importDeps: () => deps.importDeps(),
+    // Security: the tool takes what the page would for whoever asked the turn; with nobody behind it, no routine.
+    routines: (person) => (person ? deps.routines().filter(deps.routinesShownTo(person)) : []) });
   return { host, routes, tool };
 }

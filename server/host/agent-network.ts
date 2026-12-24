@@ -1,13 +1,18 @@
 // The agents' network in server mode, wired to the box's egress gate and the bots' browser gate (2026-12-13-05's minimal
-// wiring; the routes, the Audit log and the rest come with 2026-12-14-28): the policy in config.json, Livre without one,
-// a bot's own list, the destinations log in the data folder, and who asked from the turn's record (turn-actor.ts).
+// wiring): the policy in config.json, Livre without one, a bot's own list, the destinations log in the data folder, who
+// asked from the turn's record (turn-actor.ts), and the routes and Audit log lines of 2026-12-14-28.
 import { join } from "node:path";
 
 import { openDestinationsLog, type DestinationsLog } from "../agent-network/destinations-log.ts";
 import { agentNetworkOf, type AgentNetwork, type AgentNetworkSource } from "../agent-network/policy.ts";
 import type { BoxAgentNetwork } from "../bot-box/egress-gate.ts";
-import type { EgressSetup } from "../browser/egress/registry.ts";
+import { browserEgress, type EgressSetup } from "../browser/egress/registry.ts";
+import { destinationChange } from "../agent-network/destination-list.ts";
+import { createAgentNetworkRoutes } from "../routes/agent-network.ts";
+import type { RouteHandler } from "../routes/pass.ts";
+import type { RequestAuth } from "../request-auth.ts";
 import type { TurnOwner } from "../turn-resources.ts";
+import { createDenialLines } from "./agent-network-denials.ts";
 
 export const DESTINATIONS_FOLDER = "agent-network-destinations";
 
@@ -16,7 +21,13 @@ export interface AgentNetworkHostDeps {
   now?(): Date;
   /** Read at each new connection. */
   config(): { agentNetwork?: AgentNetwork };
-  bot(id: string): { networkAllow?: readonly string[] } | undefined;
+  bot(id: string): { name?: string; networkAllow?: readonly string[] } | undefined;
+  /** Saves the policy, for its route. */
+  save?(patch: { agentNetwork: AgentNetwork }): void;
+  /** A line of the Audit log. */
+  record?(entry: { actor: string; event: "agents.network-changed" | "agents.network-denied"; details: Record<string, string | number> }): void;
+  /** The id the Audit log knows a person by, from their key. */
+  personId?(person: string): string | null;
   /** Who asked for a turn (turn-actor.ts `turnActorOf`). */
   actorOf(threadId: string, generation: string): string | null;
   /** The turn running now in a conversation, if any. */
@@ -31,6 +42,12 @@ export interface AgentNetworkHostDeps {
 
 export interface AgentNetworkHost {
   log: DestinationsLog;
+  /** /api/agent-network; none without `save`. */
+  routes: RouteHandler[];
+  /** Writes the denials still waiting for their window. */
+  flush(): void;
+  /** A person changed a bot's own list: a line, and what the old list opened is closed. */
+  botListChanged(auth: RequestAuth, bot: { name: string; id: string }, before: readonly string[], after: readonly string[]): void;
   /** For botBox.governNetwork. */
   box: BoxAgentNetwork;
   /** For browserEgress.configure. */
@@ -43,10 +60,16 @@ export interface AgentNetworkHost {
 export function createAgentNetworkHost(deps: AgentNetworkHostDeps): AgentNetworkHost {
   const log = openDestinationsLog(join(deps.dataDir, DESTINATIONS_FOLDER), deps.now ?? (() => new Date()));
   log.prune();
+  const denials = createDenialLines(({ bot, person, host, port, reason }, count) => deps.record?.({
+    actor: (person && deps.personId?.(person)) || "system",
+    event: "agents.network-denied",
+    details: { bot: deps.bot(bot)?.name ?? bot, botId: bot, host, port, reason, count },
+  }));
   const source: AgentNetworkSource = {
     policy: () => agentNetworkOf(deps.config()),
     botAllow: (bot) => deps.bot(bot)?.networkAllow,
     record: (entry) => log.record(entry),
+    denied: (entry) => denials.add(entry),
   };
   const personOf = (threadId: string) => {
     const generation = deps.activeGeneration(threadId);
@@ -72,5 +95,19 @@ export function createAgentNetworkHost(deps: AgentNetworkHostDeps): AgentNetwork
     const last = lastBot.get(session);
     return last ? { bot: last, person: null, threadId: lastThread.get(session) ?? null } : null;
   };
-  return { log, box: { source, personOf }, browser: { who, agentNetwork: () => source } };
+  const save = deps.save;
+  const routes = save ? [createAgentNetworkRoutes({
+    policy: () => agentNetworkOf(deps.config()),
+    save: (agentNetwork) => save({ agentNetwork }),
+    record: (actor, event, details) => deps.record?.({ actor, event, details }),
+    changed: () => browserEgress.dropConnections(),
+    destinations: (opts) => log.list(opts),
+  })] : [];
+  const botListChanged: AgentNetworkHost["botListChanged"] = (auth, bot, before, after) => {
+    const change = destinationChange(before, after);
+    if (!change.added && !change.removed) return;
+    deps.record?.({ actor: auth.kind === "session" ? auth.session.userId ?? "system" : "system", event: "agents.network-changed", details: { scope: "bot", bot: bot.name, botId: bot.id, ...change } });
+    browserEgress.dropConnections();
+  };
+  return { log, routes, flush: denials.flush, botListChanged, box: { source, personOf }, browser: { who, agentNetwork: () => source } };
 }

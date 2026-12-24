@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { checkAgentConnection, type AgentNetwork } from "../agent-network/policy.ts";
 import { openBoxEgressGate } from "../bot-box/egress-gate.ts";
@@ -86,7 +86,7 @@ describe("the agents' network wiring in server mode (2026-12-13-05's minimal wir
     const browser = browserConnects(host.browser, "session-a", { host: "www.exemplo.com", port: 443 });
     expect(browser.allow).toBe(true);
     if (browser.allow) browser.reached();
-    await expect.poll(() => host.log.list({ limit: 10 }).destinations.map(({ host: name, port, bot, person }) => ({ host: name, port, bot, person })).sort((a, b) => a.host.localeCompare(b.host))).toEqual([
+    await expect.poll(async () => (await host.log.list({ limit: 10 })).destinations.map(({ host: name, port, bot, person }) => ({ host: name, port, bot, person })).sort((a, b) => a.host.localeCompare(b.host))).toEqual([
       { host: "api.exemplo.com", port: box.port, bot: "bot-a", person: ANA },
       { host: "www.exemplo.com", port: 443, bot: "bot-a", person: ANA },
     ]);
@@ -98,7 +98,7 @@ describe("the agents' network wiring in server mode (2026-12-13-05's minimal wir
     expect(await box.connectTo("other.exemplo.com")).toEqual({ status: "403", blocked: "outside-policy" });
     expect(browserConnects(host.browser, "session-a", { host: "other.exemplo.com", port: 443 })).toEqual({ allow: false, reason: "outside-policy" });
     expect((await box.connectTo("api.exemplo.com")).status).toBe("200");
-    expect(host.log.list({ limit: 10 }).destinations).toEqual([]);
+    expect((await host.log.list({ limit: 10 })).destinations).toEqual([]);
   });
 
   it("the bot's own list narrows Livre for its box and its browser", async () => {
@@ -142,6 +142,52 @@ describe("the agents' network wiring in server mode (2026-12-13-05's minimal wir
     writeFileSync(join(folder, "2026-12.ndjson"), "");
     createAgentNetworkHost({ ...baseDeps(dataDir) });
     expect(readdirSync(folder).sort()).toEqual(["2026-12.ndjson"]);
+  });
+});
+
+describe("a denial reaches the Audit log (2026-12-14-28)", () => {
+  function audited(options: { networkAllow?: string[]; policy?: AgentNetwork } = {}) {
+    const record = vi.fn();
+    const host = createAgentNetworkHost({
+      ...baseDeps(tempDir()), record, config: () => (options.policy ? { agentNetwork: options.policy } : {}),
+      bot: () => ({ name: "Scout", networkAllow: options.networkAllow }), personId: (key) => (key === ANA ? "u-ana" : null),
+    });
+    const connect = (hostName: string, person: string | null = ANA) => checkAgentConnection({ host: hostName, port: 443 }, { bot: "bot-a", person }, host.box.source);
+    return { host, record, connect };
+  }
+
+  it("one line per bot, person, destination and reason, with how many times, after the window", () => {
+    vi.useFakeTimers();
+    cleanup.push(() => { vi.useRealTimers(); });
+    const { record, connect } = audited({ policy: { mode: "allowlist", destinations: ["ok.example.com"] } });
+    for (let i = 0; i < 3; i += 1) connect("evil.example.com");
+    connect("other.example.com", null);
+    expect(record).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(60_000);
+    expect(record.mock.calls.map(([entry]) => entry)).toEqual([
+      { actor: "u-ana", event: "agents.network-denied", details: { bot: "Scout", botId: "bot-a", host: "evil.example.com", port: 443, reason: "outside-policy", count: 3 } },
+      { actor: "system", event: "agents.network-denied", details: { bot: "Scout", botId: "bot-a", host: "other.example.com", port: 443, reason: "outside-policy", count: 1 } },
+    ]);
+    connect("evil.example.com");
+    vi.advanceTimersByTime(60_000);
+    expect(record).toHaveBeenCalledTimes(3);
+    expect(record.mock.lastCall![0].details.count).toBe(1);
+  });
+
+  it("the bot's own list is a reason too, and flush writes what is waiting once", () => {
+    const { host, record, connect } = audited({ networkAllow: ["ok.example.com"] });
+    connect("evil.example.com");
+    host.flush();
+    host.flush();
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.lastCall![0].details).toMatchObject({ reason: "outside-bot-list", count: 1 });
+  });
+
+  it("records nothing for what passes", () => {
+    const { host, record, connect } = audited();
+    connect("ok.example.com");
+    host.flush();
+    expect(record).not.toHaveBeenCalled();
   });
 });
 

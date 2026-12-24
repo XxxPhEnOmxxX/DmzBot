@@ -1,0 +1,188 @@
+// One person's agent asking another's through a link, on a real server with a fake engine that holds its turns open
+// (2026-12-13-14): the answer is made in a conversation only the granting person reads, with the bot's common knowledge
+// and nothing of theirs, and only the answer's text goes back.
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { memberAudience, layerId } from "../audience.ts";
+import { agentLinkStore } from "../identity/agent-links.ts";
+import { createPeopleDirectory } from "../identity/people-directory.ts";
+import { createPeopleAbout } from "../people-about.ts";
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { linkRecord } from "./fixtures.ts";
+
+type Task = { threadId: string; title: string; busy?: boolean; openedBy?: { kind?: string; linkId?: string } };
+type Bot = { id: string; threadId: string; name: string; defaultBot?: { person?: string }; tasks?: Task[] };
+type Dump = { prompt: unknown; systemPrompt?: string; askSocket?: string; mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } };
+
+const COMMON = "COMMON-FACT: the shop opens at nine.";
+const PRIVATE = "PRIVATE-FACT: Bruno's diary.";
+const PROFILE = "PROFILE-FACT: Bruno lives on Elm Street.";
+
+describe("one person's agent asking another's through a link", () => {
+  let server: IdentityServer;
+  let owner: string, ana: string, bruno: string;
+  let anas: Bot, brunos: Bot;
+  let ids: { ana: string; bruno: string };
+  const dir = mkdtempSync(join(tmpdir(), "dmz-agent-links-"));
+  const gate = join(dir, "finish");
+  const dump = join(dir, "spawn.json");
+  const dumps = () => readdirSync(dir).filter((name) => name.startsWith("spawn.json.")).map((name) => join(dir, name))
+    .sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs).map((file) => JSON.parse(readFileSync(file, "utf8")) as Dump);
+  const turnWith = async (text: string, also: (one: Dump) => boolean = () => true) => {
+    let found: Dump | undefined;
+    await vi.waitFor(() => {
+      found = dumps().findLast((one) => JSON.stringify(one.prompt).includes(text) && also(one));
+      expect(found, `no engine was given "${text}"`).toBeDefined();
+    }, { timeout: 40_000, interval: 100 });
+    return found!;
+  };
+  const ok = async (cookie: string, method: string, path: string, body: unknown = {}) => {
+    const answer = await server.answer(method, path, cookie, {}, body);
+    expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+    return answer.body;
+  };
+  const botsOf = async (cookie: string) => (await ok(cookie, "GET", "/api/bots")).bots as Bot[];
+  const dmzBot = async (cookie: string) => (await botsOf(cookie)).find((bot) => bot.defaultBot)!;
+  const linkThread = async () => (await dmzBot(bruno)).tasks!.filter((task) => task.openedBy?.kind === "link");
+  const messages = async (cookie: string, threadId: string) => JSON.stringify((await server.answer("GET", `/api/threads/${threadId}/messages`, cookie)).body);
+  const setLink = (over: Parameters<typeof linkRecord>[0]) => server.database((db) => {
+    const store = agentLinkStore(db);
+    const link = linkRecord({ from: { kind: "person", id: ids.ana }, to: { kind: "person", id: ids.bruno }, requestedBy: ids.ana, grantedBy: ids.bruno, ...over });
+    if (store.get(link.id)) store.save(link);
+    else store.insert(link);
+  });
+
+  /** Ana asks in her own DmzBot chat; the engine holds the turn, and its bearer hands the work on. */
+  async function anaAsks(text: string) {
+    // Whatever the last test set going ends first: holding the gate again would keep it, and queue this message behind it.
+    writeFileSync(gate, "");
+    await vi.waitFor(async () => {
+      const busy = [...await botsOf(ana), ...await botsOf(bruno)].flatMap((bot) => (bot.tasks ?? []).filter((task) => task.busy));
+      expect(busy).toEqual([]);
+    }, { timeout: 40_000, interval: 200 });
+    rmSync(gate, { force: true });
+    for (const name of readdirSync(dir)) if (name.startsWith("spawn.json.")) rmSync(join(dir, name), { force: true });
+    expect((await server.answer("POST", `/api/bots/${anas.id}/messages`, ana, {}, { threadId: anas.threadId, text, sendId: `send-${text.replaceAll(/\W/g, "-")}-0001` })).status).toBeLessThan(300);
+    const env = (await turnWith(text)).mcpConfig.mcpServers.agents!.env;
+    const call = async (path: string, body?: unknown) => {
+      const res = await fetch(`${env.DMZ_HARNESS_URL}${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      return { status: res.status, text: JSON.stringify(await res.json().catch(() => ({}))) };
+    };
+    return {
+      list: () => call("/api/internal/agents"),
+      hand: (message: string, more: Record<string, unknown> = {}) => call("/api/internal/coordinate-bots", { botIds: [brunos.id], message, consult: true, ...more }),
+      finish: () => writeFileSync(gate, ""),
+    };
+  }
+
+  beforeAll(async () => {
+    server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.284" });
+    owner = server.ownerCookie();
+    const wrapper = join(dir, "claude-per-process.mjs");
+    writeFileSync(wrapper, [
+      "#!/usr/bin/env node",
+      `process.env.FAKE_CLAUDE_DUMP = ${JSON.stringify(dump)} + "." + process.pid;`,
+      `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`,
+    ].join("\n"), { mode: 0o700 });
+    expect((await server.answer("PATCH", "/api/instances/claude", owner, {}, { cli: wrapper })).status).toBeLessThan(300);
+    ana = server.cookieFor(["bots.create"]);
+    bruno = server.cookieFor(["bots.create"]);
+    anas = await dmzBot(ana);
+    brunos = await dmzBot(bruno);
+    const keys = [anas.defaultBot!.person!, brunos.defaultBot!.person!];
+    ids = server.database((db) => {
+      const people = createPeopleDirectory(db).everyone();
+      const of = (ref: string) => people.find((person) => person.key === ref || person.email === ref)!;
+      return { ana: of(keys[0]!).id, bruno: of(keys[1]!).id };
+    });
+    const brunoKey = server.database((db) => createPeopleDirectory(db).everyone().find((person) => person.id === ids.bruno)!.key);
+    await server.restart((dataDir) => {
+      const write = (folder: string, text: string) => {
+        mkdirSync(join(dataDir, "workspaces", folder), { recursive: true });
+        writeFileSync(join(dataDir, "workspaces", folder, "MEMORY.md"), `# Memory\n\n- ${text}\n`);
+      };
+      write(brunos.id, COMMON);
+      write(layerId(brunos.id, memberAudience(brunoKey)), PRIVATE);
+      createPeopleAbout(dataDir).write(brunoKey, PROFILE);
+    });
+    setLink({});
+  }, 180_000);
+  afterAll(async () => { writeFileSync(gate, ""); await server?.stop(); rmSync(dir, { recursive: true, force: true }); });
+
+  it("answers in a conversation of the granting person, with the bot's common knowledge, and only its text goes back", async () => {
+    const turn = await anaAsks("Find out when the shop opens");
+    expect((await turn.list()).text).toContain('"byLink":true');
+    const handed = await turn.hand("LINK-REQUEST-ONE: when do you open?");
+    expect(handed.status, handed.text).toBeLessThan(300);
+
+    const attendant = await turnWith("LINK-REQUEST-ONE", (one) => !JSON.stringify(one.prompt).includes("Find out when"));
+    const given = `${attendant.systemPrompt ?? ""}\n${JSON.stringify(attendant.prompt)}`;
+    expect(given).toContain(COMMON);
+    expect(given).not.toContain(PRIVATE);
+    expect(given).not.toContain(PROFILE);
+    expect(Object.keys(attendant.mcpConfig?.mcpServers ?? {}).filter((name) => name !== "ogb")).toEqual([]);
+
+    // A request to approve is refused at once, with no card for anyone.
+    const answered = await new Promise<string>((resolve, reject) => {
+      const socket = createConnection(attendant.askSocket!);
+      let heard = "";
+      socket.on("error", reject);
+      socket.on("data", (chunk) => { heard += chunk; if (heard.includes("\n")) { socket.destroy(); resolve(heard); } });
+      socket.write(`${JSON.stringify({ t: "ask", id: "tu-link-1", tool: "Bash", input: { command: "cat /etc/hosts" } })}\n`);
+    });
+    expect(JSON.parse(answered)).toMatchObject({ behavior: "deny" });
+
+    const [thread] = await linkThread();
+    expect(thread!.title).toMatch(/^Link: /);
+    expect((await dmzBot(bruno)).threadId).not.toBe(thread!.threadId);
+    const transcript = await messages(bruno, thread!.threadId);
+    expect(transcript).toContain("LINK-REQUEST-ONE");
+    expect(transcript).toContain("Refused: what comes through a link cannot do this");
+    expect(transcript).not.toContain('"card"');
+    // Nobody else reads it, not even whoever asked, and its person only reads it.
+    expect((await server.answer("GET", `/api/threads/${thread!.threadId}/messages`, ana)).status).toBeGreaterThanOrEqual(400);
+    expect((await server.answer("GET", `/api/threads/${thread!.threadId}/messages`, owner)).status).toBeGreaterThanOrEqual(400);
+    const typed = await server.answer("POST", `/api/bots/${brunos.id}/messages`, bruno, {}, { threadId: thread!.threadId, text: "hello", sendId: "send-read-only-0001" });
+    expect(typed.status).toBe(409); // and there is no message of theirs to edit: the request is the asking bot's line
+    expect(JSON.stringify(typed.body)).toContain("only for reading");
+
+    turn.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-ONE"));
+    // What is refused there reaches the automations' record, under the link.
+    await server.restart((dataDir) => {
+      const { events } = JSON.parse(readFileSync(join(dataDir, "automation-log.json"), "utf8")) as { events: unknown[] };
+      expect(events).toContainEqual(expect.objectContaining({ type: "gate-refused", subject: { kind: "link", id: "l1" }, reason: "outside-link", tool: "Bash" }));
+    });
+  }, 120_000);
+
+  it("reuses the link's conversation, and gives back nothing once the link is undone", async () => {
+    const turn = await anaAsks("Ask again");
+    const handed = await turn.hand("LINK-REQUEST-TWO: still open at nine?");
+    expect(handed.status, handed.text).toBeLessThan(300);
+    await turnWith("LINK-REQUEST-TWO", (one) => !JSON.stringify(one.prompt).includes("Ask again"));
+    expect(await linkThread()).toHaveLength(1);
+    setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
+    turn.finish();
+    // What resumes the asking agent is the refusal, without the other side's words.
+    const resumed = await turnWith("no longer allows this");
+    expect(JSON.stringify(resumed.prompt)).not.toContain("reply to:");
+  }, 120_000);
+
+  it("sends nothing by a link that does not allow the kind of request, or with no link", async () => {
+    setLink({ state: "active", endedAt: null, endedBy: null });
+    const turn = await anaAsks("Hand them a job");
+    const work = await turn.hand("LINK-REQUEST-THREE", { consult: false });
+    expect(work.status, work.text).toBeGreaterThanOrEqual(400);
+    expect(work.text).toMatch(/doesn't allow this kind of request/);
+    setLink({ state: "ended", endedAt: 3, endedBy: ids.bruno });
+    const none = await turn.hand("LINK-REQUEST-FOUR");
+    expect(none.status).toBeGreaterThanOrEqual(400);
+    expect(none.text).toMatch(/No bot with id/);
+    turn.finish();
+  }, 120_000);
+});
