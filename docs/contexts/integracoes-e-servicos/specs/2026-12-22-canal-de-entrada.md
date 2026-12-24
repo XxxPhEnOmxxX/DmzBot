@@ -198,10 +198,11 @@ Além do que chega do sistema, a fonte pode declarar até 10 tipos que nascem no
 
 - **Caminho:** o evento entra no nó `subject` que criou o assunto e segue pelo mesmo motor. Nunca abre nem reabre assunto. Um pedido externo com o nome de um tipo de dentro conta como tipo não declarado.
 - **`@type`:** um campo `choice` com `path: { "*": "@type" }` recebe o nome do tipo, de fora ou de dentro, para as regras. Um evento do servidor só acorda ou muda estado por uma saída do `decide` cuja regra cita o tipo dele.
-- **Passagem:** quando o evento devolvido por um bot acorda outro destino, o assunto fica com esse destino, mesmo que o próximo evento de fora aponte para o antigo. Outra passagem, o encerramento, o destino que saiu do fluxo ou ninguém ali poder responder a desfazem.
+- **Passagem:** quando um evento de dentro, do bot ou do servidor, acorda outro destino, o assunto fica com esse destino, mesmo que o próximo evento de fora aponte para o antigo. Outra passagem, um evento de fora que aponta para um terceiro destino, o encerramento, o destino que saiu do fluxo ou ninguém ali poder responder a desfazem.
 - **Valores guardados:** enquanto o assunto está aberto, o canal guarda cifrado o último valor de cada campo que não é pessoal nem texto. O aviso de um evento de dentro completa com eles os campos que faltam, marcados como “last known”. Uma chave de assunto pessoal não é guardada.
 - **Teto:** `internalPerDay`, 10 por assunto em 24 horas se nada for dito, de 1 a 100, soma as três origens. Cheio, o aviso é segurado e o autor é avisado; uma regra que encerra ou silencia vale mesmo assim. Um evento de fora nunca espera por ele.
 - **Sem regra que trate,** a falha e a pergunta vencida avisam o autor.
+- **Quando o bot pode devolver:** no turno que o canal abriu e, em conversa por assunto, na resposta de uma pessoa a um cartão que esse turno deixou aberto. Uma mensagem escrita na conversa não basta.
 
 Limites: a pergunta que um colega faz em outra conversa, enquanto o bot do canal espera por ele, não tem prazo; e, se o servidor reinicia durante essa espera, o turno retomado não pode devolver evento.
 

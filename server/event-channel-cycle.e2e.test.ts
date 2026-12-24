@@ -1,6 +1,6 @@
 // The whole life of a subject in an entry channel, on a real server with a fake engine whose bots call the tool through
 // their own MCP server: a bot passes it on, the next one keeps it, a failure and a question nobody answers go back to the
-// flow, two bots passing it to each other stop at the limit, and no turn of a person's can return an event.
+// flow, two bots passing it to each other stop at the limit, and only a turn of the channel, or the answer to a card one left, can return an event.
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -23,9 +23,10 @@ const CALLS = {
   "boxes-are-twelve": pass("south", "needs-a-part"), "chairs-are-four": pass("south", "from-a-person"), "from-a-person": [],
   "count-the-boxes": [{ name: "Bash", input: { command: "count boxes" }, hold: true }], "count-the-chairs": [],
   "ask-about-chairs": ask("Clerk", "count-the-chairs"), "pass-it-for-me": pass("south", "from-a-person"),
+  "to-the-south": pass("south", "from-the-card"), "from-the-card": [], "mango-card": [],
   "mango-ask": ask("Counter", "count-the-boxes"), "mango-loop": pass("south", "loop-to-south"), mango: pass("south", "needs-a-part"),
 };
-const REPLIES = { "Veja o que falhou": "It failed there.\n\nNEEDS INPUT: Which street is it?", "count-the-boxes": "boxes-are-twelve", "count-the-chairs": "chairs-are-four" };
+const REPLIES = { "Veja o que falhou": "It failed there.\n\nNEEDS INPUT: Which street is it?", "mango-card": "NEEDS INPUT: Who takes it?", "count-the-boxes": "boxes-are-twelve", "count-the-chairs": "chairs-are-four" };
 const FAILING = "claude-sonnet-5-6";
 let server: IdentityServer, owner: string;
 const bots: Record<string, string> = {};
@@ -42,8 +43,8 @@ const asked = async (threadId: string): Promise<string[]> => (await messages(thr
 const file = <T>(use: (db: DatabaseSync) => T): T => { const db = new DatabaseSync(join(dirname(server.dumpPath), CHANNELS_DB_FILE)); try { return use(db); } finally { db.close(); } };
 
 async function channel(name: string) {
-  const flow = flowOf((node) => { delete node("call").needs; node("gather").ms = 500; });
-  const edits = [{ channel: { name } }, ...flow.nodes.map((node: FlowNode) => ({ add: node })), ...flow.links.map((link) => ({ link })), ...Object.entries({ "north-team": "North", "south-team": "South", backup: "North" }).map(([slot, bot]) => ({ slot, to: { bots: [bots[bot]] } }))];
+  const flow = flowOf((node) => { delete node("call").needs; node("gather").ms = 500; node("call").to.push({ value: "east", slot: "east-team" }); });
+  const edits = [{ channel: { name } }, ...flow.nodes.map((node: FlowNode) => ({ add: node })), ...flow.links.map((link) => ({ link })), ...Object.entries({ "north-team": "North", "south-team": "South", "east-team": "Counter", backup: "North" }).map(([slot, bot]) => ({ slot, to: { bots: [bots[bot]] } }))];
   const { id } = (await ok("POST", "/api/event-channels", { edits })).channel as { id: string };
   const { secret } = await ok("POST", `/api/event-channels/${id}/secret`, { revision: 1, confirmed: true }) as { secret: string };
   await ok("POST", `/api/event-channels/${id}/state`, { to: "on", revision: 1, confirmed: true });
@@ -65,7 +66,9 @@ async function channel(name: string) {
   });
   /** What came of each event from inside, in order. */
   const inside = () => file((db) => (db.prepare("SELECT signal, effect, why, slot FROM trail WHERE channel = ? AND signal IS NOT NULL ORDER BY rowid").all(id) as object[]).map((row) => ({ ...row })));
-  return { id, post, threads, talk, inside };
+  /** Where the last event from outside went, whatever the rules said. */
+  const outside = () => file((db) => ({ ...(db.prepare("SELECT slot FROM trail WHERE channel = ? AND signal IS NULL AND effect = 'wake' ORDER BY rowid DESC LIMIT 1").get(id) as { slot: string }) }).slot);
+  return { id, post, threads, talk, inside, outside };
 }
 
 beforeAll(async () => {
@@ -113,6 +116,35 @@ it("goes back to the flow when the next bot fails, and closes when nobody answer
   } finally { rmSync(at("plays.json"), { force: true }); }
 }, 180_000);
 
+it("leaves the bot it was passed to once the rules point to a third one, and not when they point to the old one", async () => {
+  const one = await channel("Third");
+  await one.post("mango-3");
+  await one.talk("South");
+  await one.post("mango-3", { status: "doing" });
+  await one.talk("South", 2);
+  // The third bot only reads it: the same order would have it passed on again.
+  writeFileSync(at("calls.json"), JSON.stringify({ ...CALLS, mango: [] }));
+  try {
+    await one.post("mango-3", { region: "east", status: "new" });
+    expect((await asked(await one.talk("Counter")))[0]).toContain('order: "mango-3"');
+    expect(one.outside()).toBe("east-team");
+    await one.post("mango-3", { region: "east", status: "doing" });
+    await one.talk("Counter", 2);
+  } finally { writeFileSync(at("calls.json"), JSON.stringify(CALLS)); }
+}, 180_000);
+
+it("stays with the bot a failure took it to", async () => {
+  const one = await channel("Kept");
+  writeFileSync(at("plays.json"), JSON.stringify({ [FAILING]: "refused" }));
+  try {
+    await one.post("mango-4");
+    await until(() => { expect(one.inside().at(-1)).toMatchObject({ signal: "failed", effect: "wake", slot: "backup" }); });
+    expect(one.outside()).toBe("north-team");
+    await one.post("mango-4", { status: "doing" });
+    await until(() => { expect(one.outside()).toBe("backup"); });
+  } finally { rmSync(at("plays.json"), { force: true }); }
+}, 180_000);
+
 it("stops at the limit when two bots pass it to each other", async () => {
   const one = await channel("Loop");
   await one.post("mango-loop");
@@ -142,6 +174,23 @@ it("takes an event only from the channel's own turn, also when a colleague's ans
   writeFileSync(at("release"), "");
   expect((await asked(await one.talk("South")))[0]).toContain('note: "needs-a-part"');
   expect(one.inside()).toEqual([expect.objectContaining({ signal: "bot", effect: "wake", slot: "south-team" })]);
+}, 180_000);
+
+it("returns an event once a person answers the card its finished turn left, and not when they only write", async () => {
+  const one = await channel("Carded"), card = async (threadId: string) => (await messages(threadId)).find((message) => message.card?.requestId)?.card;
+  await one.post("mango-card");
+  const north = await one.talk("North"), asks = await until(async () => { const found = await card(north); expect(found).toBeTruthy(); return found; });
+  await ok("POST", `/api/threads/${north}/respond`, { requestId: asks.requestId, behavior: "answer", message: "to-the-south" });
+  expect((await asked(await one.talk("South")))[0]).toContain('note: "from-the-card"');
+  expect(one.inside()).toEqual([expect.objectContaining({ signal: "bot", effect: "wake", slot: "south-team" })]);
+  const other = await channel("Written");
+  await other.post("mango-card-2");
+  const written = await other.talk("North");
+  await until(async () => { expect(await card(written)).toBeTruthy(); });
+  await ok("POST", `/api/bots/${bots.North}/messages`, { threadId: written, text: "to-the-south" });
+  await other.talk("North", 2);
+  await quiet();
+  expect(other.inside()).toEqual([]);
 }, 180_000);
 
 it("shows what it ignored by its shape alone, and forgets it when asked", async () => {
