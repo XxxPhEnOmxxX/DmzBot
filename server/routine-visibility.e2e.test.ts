@@ -307,6 +307,21 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     }
   }, 90_000);
 
+  // 2026-12-24-39.
+  it("export: each person's template stays their own when someone else exports the same bot", async () => {
+    const make = async (who: FixturePerson) => (await ok(who, "POST", "/api/share/export", { botId })).id as string;
+    const prompts = async (who: FixturePerson, id: string) => JSON.stringify((await ok(who, "GET", `/api/share/${id}`)).details.routines);
+    const first = await make(managerWriter);
+    expect(await prompts(managerWriter, first)).toContain("PROMPT-MINE-END");
+    const second = await make(webhookWriter);
+    expect(await prompts(managerWriter, first), "the first person's card").toContain("PROMPT-MINE-END");
+    expect(second).not.toBe(first);
+    // The person who asks a turn and the person on the page are one owner.
+    await exportedByTool(managerWriter);
+    const card = (await ok(managerWriter, "GET", `/api/threads/${chats.get(managerWriter)}/messages?limit=50`)).messages.findLast((line: any) => line.template);
+    expect(card.template.id).toBe(first);
+  }, 90_000);
+
   it("model context: who has no access to the bot, or only manages it, cannot open a turn at all", async () => {
     for (const who of [manager, admin, outsider]) {
       const sent = await who.api("POST", `/api/bots/${botId}/tasks`, { title: "Probe" });
