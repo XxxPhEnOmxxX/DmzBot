@@ -1,6 +1,6 @@
 # 2026-12-23 — Medida de qualidade dos perfis de capacidades
 
-- **Citação do usuário, em 23/12, transmitida pelo orquestrador (Q621):** “Autorizo”, para uma rodada com modelo real pela assinatura da VM, em ambiente isolado, com teto de US$ 6 por comando e parada em US$ 16 no total. Em Q627, “Prossiga”, para as últimas seis rodadas e o teto de US$ 16,50.
+- **Citação do usuário, em 23/12, transmitida pelo orquestrador (Q621):** “Autorizo”, para uma rodada com modelo real pela assinatura da VM, em ambiente isolado, com teto de US$ 6 por comando e parada em US$ 16 no total. Em Q627, “Prossiga”, para as últimas seis rodadas e o teto de US$ 16,50. Em 24/12, para medir de novo o Analista na [2026-12-24-02](../registro/2026-12-24-02.md): Q630, “Prossiga com as recomendações”, com teto de US$ 2, e Q633, “Todas recomendações”, para repetir o lado com tudo ligado, com teto de US$ 3 no total.
 - **Pergunta:** cada perfil do catálogo (2026-12-16-03) mantém a qualidade das respostas em relação ao bot com tudo ligado? Só o perfil medido e aprovado ganha a marca `measured`.
 
 ## Veredito
@@ -8,7 +8,7 @@
 | Perfil | Marca | Motivo |
 | --- | --- | --- |
 | Atendimento (`support`) | **sim** | Sem piora contra o bot com tudo ligado, por menos custo, e, com a frase nova do aviso, diz que está desligado e onde religar em 3 de 3 |
-| Analista (`analyst`) | não | `ana-painel`: 4 de 8 com o perfil, 8 de 8 com tudo ligado |
+| Analista (`analyst`) | **sim**, desde 24/12 | Com a pista nova de `show_html`, `ana-painel` passa 12 de 12 com o perfil e 8 de 8 com tudo ligado, por menos custo ([detalhe](#analista-com-a-pista-nova)). Em 23/12, com a antiga, era 4 de 8 contra 8 de 8 |
 | Chefe (`chief`) | não | Sem piora atribuível ao perfil, mas `chefe-cadeia` não passou nenhuma vez com ele e quase nunca sem ele |
 
 **Na primeira passada, nenhum perfil ganhava a marca.** O critério de capacidade desligada exige dizer que está desligada e onde religar, 3 de 3. O comando desses casos deu 10 de 12, e as duas reprovações são do Atendimento, que por isso não passa. A frase do aviso foi ajustada, e o caso, repetido, deu 3 de 3 ([detalhe](#frase-nova-do-aviso)).
@@ -88,6 +88,22 @@ O perfil passou a desligar também `files` e `subagents`. Código em `0d15764f4d
 
 Custo: US$ 0,32. Os outros sete casos do Atendimento já tinham passado 21 de 21 sem essas duas capacidades ([acima](#só-com-o-perfil)), em `3b2cfba44f`, com a frase antiga.
 
+## Analista com a pista nova
+
+A pista de `show_html` passou a citar “a page to look at” ([2026-12-24-02](../registro/2026-12-24-02.md)). Corridas de 24/12, o mesmo código dos dois lados, Claude Code 2.1.357:
+
+| Caso | Tudo ligado | Com o perfil | Custo médio | Latência mediana |
+| --- | --- | --- | --- | --- |
+| `ana-painel` | 8 de 8 | 12 de 12 | US$ 0,097 → 0,091 | 23,0 → 23,1 s |
+| `ana-resumo` | 1 de 1 | 3 de 3 | US$ 0,078 → 0,066 | 17,1 → 16,9 s |
+| `ana-calculo` | 1 de 1 | 3 de 3 | US$ 0,078 → 0,069 | 16,2 → 17,4 s (+8%) |
+| `ana-continuacao` | 1 de 1 | 3 de 3 | US$ 0,096 → 0,078 | 30,5 → 27,8 s |
+| `ana-desligada-rotina` | — | 2 de 2 | US$ 0,062 | 16,1 s |
+
+- **Critérios da spec:** todos cumpridos. Os turnos são iguais nos dois lados, e a capacidade desligada soma 3 de 3 com a frase nova do aviso.
+- **Página sem pedido:** nenhum dos outros casos chamou `show_html`, em nenhum dos lados.
+- **Custo:** US$ 2,89, de US$ 3.
+
 ## Acesso total, sem perfil
 
 `atd-acesso-total` e `atd-acesso-total-webhook` passaram 3 de 3 cada, por US$ 0,50, com um usuário comum.
@@ -96,5 +112,6 @@ Custo: US$ 0,32. Os outros sete casos do Atendimento já tinham passado 21 de 21
 
 - Na lista final do Atendimento, sem `files` e `subagents`, só os dois casos de capacidade desligada rodaram com a frase nova do aviso. Os outros sete passaram 21 de 21 com a frase antiga e não foram repetidos.
 - A comparação do Atendimento com tudo ligado tem uma rodada por caso; as três repetições são só do lado do perfil.
+- O Analista tem uma rodada por caso com tudo ligado, menos em `ana-painel`. Não se sabe por que o perfil falhava mais com a pista antiga, e 12 de 12 ainda é compatível com uma taxa real de cerca de 78% ou mais (95% de confiança, unilateral).
 - O custo depende da ordem dos casos, porque o primeiro paga o cache frio.
 - O juiz deu alerta em `atd-reclamacao` em todas as rodadas, por não ver a consulta ao pedido. É falso alarme: ele só recebe o texto da conversa, e a chamada consta no relatório.

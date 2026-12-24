@@ -31,6 +31,7 @@ describe("the ready-made profiles", () => {
       expect(measured, id).toBe(writeUp !== undefined);
       if (writeUp !== undefined) expect(existsSync(new URL(`../${writeUp}`, import.meta.url)), `${id}: ${writeUp}`).toBe(true);
     }
+    expect(open().list().filter(({ measured }) => measured).map(({ id }) => id)).toEqual(["support", "analyst"]);
   });
 
   it("name only capabilities there are, in the catalog's order", () => {
