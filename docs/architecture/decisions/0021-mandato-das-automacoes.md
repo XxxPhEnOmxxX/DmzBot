@@ -1,10 +1,10 @@
 # ADR 0021 — Mandato das automações: o que roda sozinho é autorizado antes
 
-**Proposta, não aceita.** O que está marcado **PENDENTE Q<n>** segue a opção recomendada e ainda não foi decidido pelo usuário.
-
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
+| Aprovação | 2026-12-24, usuário: “Prossiga com as recomendações” (repassada pelo orquestrador; [grilling](../../../.superpowers/sdd/2026-12-14-28-resto-da-autoridade-dos-agentes/grilling.md#confirmação)) |
+| Emenda | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), item 1.6, no agente pessoal (item 3.7) |
 | Data | 2026-12-24 |
 | Escopo | plataforma |
 | Mudanças | 2026-12-14-28 (autor, mandato no registro, perguntas de autoridade); 2026-12-13-13 (aplicação do mandato nas portas de ação); 2026-12-13-11 (ponto de encaixe da rede de agentes) |
@@ -32,19 +32,19 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 2. O mandato **só recorta, nunca concede**. A cada ação, o que vale é: permissões de hoje do responsável ∩ dono do bot ∩ configuração do bot (ADR 0012, item 1.2) ∩ mandato. O servidor grava a intenção de quem deu o mandato e nunca grava permissões.
 3. Não há mandato dentro de um pedido de pessoa presente: ali valem a autoridade dela, os cartões de hoje e a porta de risco da 2026-12-13-13 em conversa marcada.
 
-### 2. Classes de ação — PENDENTE Q715 e Q771
+### 2. Classes de ação
 
 | Classe | Inclui |
 | --- | --- |
 | **Enviar e pagar** | mensagem, e-mail, publicação, convite, compartilhamento, cobrança, pagamento, ligação |
 | **Gravar e alterar** | memória, instruções, skill, rotina, gatilho, conexão e registro num sistema ligado |
 | **Apagar** | qualquer exclusão, dentro do DmzBot ou num sistema ligado |
-| **Dar acesso** | pôr e tirar pessoas e bots de grupos, conceder recurso; criar, aceitar e ampliar ligação entre agentes (ADR 0023). **PENDENTE Q771** |
+| **Dar acesso** | pôr e tirar pessoas e bots de grupos, conceder recurso; criar, aceitar e ampliar ligação entre agentes (ADR 0023). |
 
 1. Ler, procurar, pensar, organizar e responder no lugar da própria automação não pedem classe: valem sempre, dentro da autoridade.
-2. "Registro num sistema ligado" em **Gravar e alterar** é leitura desta ADR da Q715 (b), para o motor que opera processos: **PENDENTE Q715**.
+2. "Registro num sistema ligado" em **Gravar e alterar** é leitura desta ADR da Q715 (b), para o motor que opera processos.
 3. A classificação fica num módulo só, que toda porta consulta (`server/action-class.ts`, da 2026-12-13-13, [ADR 0022](0022-conteudo-de-fora.md) quando aceita). O que não se reconhece como leitura conta como **Gravar e alterar**. O responsável pode reclassificar uma ferramenta na própria automação; a reclassificação vence a classe salva no servidor MCP, que vence a declaração. Rebaixar para leitura **amplia** o mandato e pede a confirmação do item 3.5. Skill importada dentro de uma automação não é aplicada, mesmo com "Gravar e alterar" no mandato (regra da 2026-12-13-13).
-4. **Limite declarado:** o servidor aplica o mandato onde ele é o intermediário. Comando de terminal, arquivo e clique no navegador não se classificam. Para eles, o mandato tem uma chave só, **Comandos, arquivos e navegador**: livres (vale o nível do bot) ou recusados (o turno roda em "perguntar" e o servidor recusa o pedido, como na `read-and-draft`). Não há padrão silencioso: a escolha é feita ao ligar, pelos modelos do item 3, e "recusados" é só o valor da falha segura. **PENDENTE Q774**.
+4. **Limite declarado:** o servidor aplica o mandato onde ele é o intermediário. Comando de terminal, arquivo e clique no navegador não se classificam. Para eles, o mandato tem uma chave só, **Comandos, arquivos e navegador**: livres (vale o nível do bot) ou recusados (o turno roda em "perguntar" e o servidor recusa o pedido, como na `read-and-draft`). Não há padrão silencioso: a escolha é feita ao ligar, pelos modelos do item 3, e "recusados" é só o valor da falha segura.
 5. **Efeito para um agente operacional que vive de terminal e navegador:** com a chave em "recusados", ele não faz o trabalho dele, só lê e responde pelas ferramentas do DmzBot. Com "livres", trabalha, mas dentro do terminal e do navegador as quatro classes **não seguram nada**: um comando pode enviar, gravar ou apagar. Quem liga precisa de `bots.trust`, e a tela e o agente dizem isso na hora. O mandato não é isolamento.
 
 ### 3. Quem dá e quando
@@ -60,17 +60,17 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 
 3. Pela conversa, o agente **propõe** o mandato a partir da tarefa descrita: o que ela precisa, classe por classe, com o porquê de cada uma. A pessoa confirma uma vez.
 4. **Falha segura, nunca caminho normal:** automação criada por outra automação, ou cujo mandato se perdeu, fica sem classe nenhuma e com comandos recusados.
-5. A tela e a ferramenta do agente configuram o mesmo mandato, com a autoridade de quem pediu (ADR 0012). Pela conversa, **ampliar** o mandato pede a confirmação da pessoa num cartão, também em Full access, como as cinco aprovações do canal; reduzir vale na hora. **PENDENTE Q775**.
+5. A tela e a ferramenta do agente configuram o mesmo mandato, com a autoridade de quem pediu (ADR 0012). Pela conversa, **ampliar** o mandato pede a confirmação da pessoa num cartão, também em Full access, como as cinco aprovações do canal; reduzir vale na hora.
 6. Nenhum turno de automação, nem repasse que nasceu de um, amplia mandato: nem o dele, nem o de outra. Também não cria, aceita nem amplia ligação entre agentes, mesmo com **Dar acesso** no mandato (ADR 0023, item 2.4): a classe vale para grupos e recursos.
-7. O mandato é limitado ao que o responsável pode no momento de ligar: a tela mostra a classe indisponível e o motivo. **PENDENTE Q706** (na forma revista: sem cartão no meio da execução). Consequência direta da ADR 0012, item 1.6: quem não tem `bots.trust` não marca classes nem libera comandos; pode escolher "esperar aprovação". De fábrica têm `bots.trust` o Dono e o Administrador; o Membro não tem (`server/identity/db.ts:157-167`, `server/identity/profiles.ts:71`). A organização pode dar a permissão ao perfil Membro ou a um perfil próprio. **PENDENTE Q787:** a opção recomendada abre uma exceção no agente pessoal da própria pessoa: nele, ela marca classes dentro do que ela mesma pode fazer, sem `bots.trust`; comandos, arquivos e navegador continuam pedindo `bots.trust`; um perfil pode perder a exceção, pela permissão nova proposta `mandate.own`, que todo perfil tem de fábrica. Agente pessoal é regra do servidor: o `defaultBot.person` do bot é a própria pessoa (gravado só na criação, `server/default-bot.ts:30`) e só ela o usa (`botUsedOnlyBy`, `server/host/server-connections.ts:61-67`). Aceita, esta exceção emenda o item 1.6 da ADR 0012 para o que roda sozinho.
-8. Se o bot tem a regra "Perguntar sempre" para envios, ela continua valendo: o mandato não a passa por cima, e a tela avisa ao ligar que o envio será recusado ou esperará. **PENDENTE Q776**.
-9. Reativar ou assumir uma automação pausada pode ser pedido pela conversa, pela própria pessoa, com a confirmação dela num cartão. Hoje é só pela tela (`server/host/automation-authority.ts`, `PAUSED_FOR_AUTHORITY`). **PENDENTE Q777**.
-10. **Duas regras de confirmação, lado a lado. PENDENTE Q775.** **Ampliar um mandato** pela conversa pede confirmação num cartão (item 3.5). **Aceitar ou ampliar uma ligação** entre agentes é pela própria conversa, sem cartão nem botão (decisão do usuário de 2026-12-13 para a 2026-12-13-14): o servidor só aceita em turno da própria pessoa que concede, em conversa privada dela, sem conteúdo de fora no turno, e mostra o que foi liberado, com Desfazer (ADR 0023, item 2.3). A segunda é exceção à primeira.
+7. O mandato é limitado ao que o responsável pode no momento de ligar: a tela mostra a classe indisponível e o motivo.. Consequência direta da ADR 0012, item 1.6: quem não tem `bots.trust` não marca classes nem libera comandos; pode escolher "esperar aprovação". De fábrica têm `bots.trust` o Dono e o Administrador; o Membro não tem (`server/identity/db.ts:157-167`, `server/identity/profiles.ts:71`). A organização pode dar a permissão ao perfil Membro ou a um perfil próprio. Há uma exceção (Q787) no agente pessoal da própria pessoa: nele, ela marca classes dentro do que ela mesma pode fazer, sem `bots.trust`; comandos, arquivos e navegador continuam pedindo `bots.trust`; um perfil pode perder a exceção, pela permissão nova `mandate.own`, que todo perfil tem de fábrica. Agente pessoal é regra do servidor: o `defaultBot.person` do bot é a própria pessoa (gravado só na criação, `server/default-bot.ts:30`) e só ela o usa (`botUsedOnlyBy`, `server/host/server-connections.ts:61-67`). Esta exceção emenda o item 1.6 da ADR 0012 para o que roda sozinho.
+8. Se o bot tem a regra "Perguntar sempre" para envios, ela continua valendo: o mandato não a passa por cima, e a tela avisa ao ligar que o envio será recusado ou esperará.
+9. Reativar ou assumir uma automação pausada pode ser pedido pela conversa, pela própria pessoa, com a confirmação dela num cartão. Hoje é só pela tela (`server/host/automation-authority.ts`, `PAUSED_FOR_AUTHORITY`).
+10. **Duas regras de confirmação, lado a lado. (Q775)** **Ampliar um mandato** pela conversa pede confirmação num cartão (item 3.5). **Aceitar ou ampliar uma ligação** entre agentes é pela própria conversa, sem cartão nem botão (decisão do usuário de 2026-12-13 para a 2026-12-13-14): o servidor só aceita em turno da própria pessoa que concede, em conversa privada dela, sem conteúdo de fora no turno, e a linha diz o que foi liberado e que basta pedir ao agente para desfazer, sem botão (ADR 0023, item 2.3). A segunda é exceção à primeira.
 
 ### 4. Fora do mandato
 
-1. **Padrão: recusar.** A ação não acontece, a ferramenta devolve o motivo ao modelo, o turno segue com o que dá, a recusa entra no registro da execução e na Auditoria (sem o conteúdo), e o responsável recebe um aviso na caixa de entrada, um por execução, não um por tentativa. **PENDENTE Q713** (forma revista).
-2. **Opção por automação: esperar aprovação.** A ação fica pendente, o responsável é avisado e responde no acompanhamento (item 6) ou pelo aviso. O prazo é da automação; sem resposta, vale como recusa. A espera sobrevive a reinício. **PENDENTE Q713 e Q719**.
+1. **Padrão: recusar.** A ação não acontece, a ferramenta devolve o motivo ao modelo, o turno segue com o que dá, a recusa entra no registro da execução e na Auditoria (sem o conteúdo), e o responsável recebe um aviso na caixa de entrada, um por execução, não um por tentativa..
+2. **Opção por automação: esperar aprovação.** A ação fica pendente, o responsável é avisado e responde no acompanhamento (item 6) ou pelo aviso. O prazo é da automação; sem resposta, vale como recusa. A espera sobrevive a reinício.
 3. O aviso e a recusa não dependem de o modelo cooperar: quem decide é o servidor.
 
 ### 5. Quando o responsável perde permissão
@@ -79,7 +79,7 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 2. Perder só o que uma classe exige (por exemplo, `bots.trust`) **não pausa**: a automação segue, a classe passa a ser recusada a cada ação, com registro e aviso. Ao recuperar, o mandato gravado volta a valer.
 3. Trocou o responsável (assumir), o mandato **não é herdado**: quem assume dá o seu. Mudança de conteúdo feita pelo próprio responsável mantém o mandato.
 
-### 6. Como se acompanha — PENDENTE Q768
+### 6. Como se acompanha
 
 1. O lugar é a tela de **Automações**, não uma conversa. Por automação: responsável, mandato, estado e motivo da pausa, execuções, ações recusadas pelo mandato e pendências esperando resposta. Há um filtro "precisa de mim".
 2. O agente responde o mesmo, por ferramenta, para quem pergunta, dentro do que essa pessoa pode ver (2026-12-13-10).
@@ -95,7 +95,7 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 | Webhook | quem o criou | no webhook | quem tem o endereço só dispara, nunca amplia |
 | Evento de app | quem o criou | no gatilho | o mesmo |
 | Canal de entrada | o autor do canal | no canal, um para todos os destinos | as cinco aprovações de configuração da ADR 0020 continuam e não são o mandato; ampliar o mandato se soma a elas |
-| Agente externo | a pessoa registrada junto com ele | no registro do agente | pode iniciar trabalho em nome dela; sem ela, pausa como rotina e canal. **PENDENTE Q707** |
+| Agente externo | a pessoa registrada junto com ele | no registro do agente | pode iniciar trabalho em nome dela; sem ela, pausa como rotina e canal. |
 
 1. Trabalho repassado entre bots carrega o mandato da origem e nunca cresce (ADR 0012, item 1.4; a exceção do modo de ligação está no item 7.7). O mandato fica salvo junto do trabalho; se, depois de um reinício, não der para saber qual era, vale o vazio.
 2. Espera e retorno marcados por um turno de automação levam o mandato dela. Os marcados por uma pessoa ficam como hoje.
@@ -103,7 +103,7 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 4. A Bot API continua cercada como hoje; não ganha mandato.
 5. Forma nova de disparo entra no mesmo contrato: responsável, mandato, registro de execução.
 6. **Pedido que chega por ligação cadastrada não é pedido de pessoa presente** para quem atende: nunca há cartão. O que o atendente pode fazer é o que a ligação libera (classes e fontes, ADR 0023), e, se a origem é uma automação, também o mandato dela. Fora da ligação, recusa; fora só do mandato de origem, vale a opção da automação (recusar ou esperar). O caminho calculado do DmzBot de uma pessoa para os bots que ela já usa, respondido na conversa privada dela, continua como hoje: lido no código, sem rodar, o bot atende numa conversa privada da pessoa (`carries`, `server/host/personal-reach.ts`) e o que pede aprovação é dela (`askedPerson`, `server/ask-routing.ts:38-47`). Não conferido: se o cartão aparece espelhado na conversa de origem.
-7. **Teto de quem atende** (ADR 0023, item 3, **PENDENTE Q780**): no modo padrão, o do item 7.1. No modo "com o que foi liberado na ligação", o teto é o dono do destino ∩ a configuração do destino ∩ o liberado: pode passar do que quem pede poderia sozinho, nunca do que o dono do destino pode. O mandato da automação de origem limita os dois modos.
+7. **Teto de quem atende** (ADR 0023, item 3, Q780, a confirmar na ADR 0023): no modo padrão, o do item 7.1. No modo "com o que foi liberado na ligação", o teto é o dono do destino ∩ a configuração do destino ∩ o liberado: pode passar do que quem pede poderia sozinho, nunca do que o dono do destino pode. O mandato da automação de origem limita os dois modos.
 
 ## Alternativas
 
@@ -125,7 +125,7 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 
 - Sem instalação em produção: nenhuma migração. Automação sem mandato nasce com o vazio.
 - Evidências: cada uma das quatro classes × cada forma de disparo × recusar e esperar; repasse e reinício mantêm o mandato; automação não amplia; perda de `bots.trust` recusa sem pausar; troca de responsável zera; nenhum caminho de automação abre cartão sem a opção de esperar; e2e em servidor isolado com motor falso.
-- Aceita, atualiza o `context.md` de Provedores e ferramentas e de Servidor e conversas e o `docs/approval-levels.md`.
+- Na entrega, atualiza o `context.md` de Provedores e ferramentas e de Servidor e conversas e o `docs/approval-levels.md`.
 
 ## Contrato para as portas
 
@@ -205,11 +205,6 @@ record(event: WorkEvent): void;
 
 Nenhum campo leva conteúdo de conversa, chave ou endereço completo. Quem grava chama `record` a cada ocorrência; o registro junta as iguais da mesma execução numa linha com contagem. `type` novo é uma entrada a mais na lista, com a frase dele.
 
-## Perguntas em aberto
+## Decisões do usuário
 
-- **Q706, Q707, Q713, Q715, Q719, Q768, Q771:** como marcadas acima.
-- **Q774:** comandos, arquivos e navegador, que o servidor não classifica, numa automação. Recomendado: chave por automação, escolhida ao ligar pelos modelos. Alternativa: livres sempre, como hoje.
-- **Q775:** ampliar o mandato conversando pede confirmação em cartão? Recomendado: sim. Alternativa: aplica na hora, como a configuração em Full.
-- **Q776:** bot com "Perguntar sempre" e automação com envio marcado. Recomendado: a regra do bot vence. Alternativa: o mandato de quem pode editar o bot vence.
-- **Q787:** Membro sem `bots.trust` e o agente pessoal dele. Recomendado: pode dar mandato no próprio agente pessoal. Alternativas: só "esperar aprovação"; dar `bots.trust` ao perfil Membro.
-- **Q777:** reativar ou assumir automação pausada pela conversa. Recomendado: sim, com confirmação. Alternativa: só na tela, como hoje.
+Em 2026-12-24, depois de ler a lista de perguntas: “Prossiga com as recomendações” (repassado pelo orquestrador). Valem na opção recomendada a Q706, a Q707, a Q713, a Q715, a Q719, a Q768, a Q771, a Q774 a Q777 e a Q787 (opção a, com `mandate.own`). Do mesmo dia: a web serve para visualizar como a estrutura de agentes funciona e para configurá-la; a conexão com o agente de outra pessoa é só pelo agente (2026-12-13-14).

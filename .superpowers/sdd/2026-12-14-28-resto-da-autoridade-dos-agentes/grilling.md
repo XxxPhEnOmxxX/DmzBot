@@ -4,7 +4,7 @@ Pedido do usuário: “Pronto vamos ajustar a mudança conforme os achados que v
 
 Mudança 2026-12-14-28. Relacionadas: 2026-12-14-27 (caixa e provedores), 2026-12-13-13 (conteúdo de fora), 2026-12-13-11 (organização), 2026-12-13-10 (quem vê rotinas), 2026-12-13-12 (catálogo de recursos).
 
-**Nenhuma pergunta abaixo foi respondida.** Cada linha mostra a recomendação.
+Todas as perguntas abaixo foram decididas na opção recomendada em 2026-12-24 (ver “Confirmação”).
 
 ## Fatos levantados
 
@@ -19,7 +19,7 @@ Mudança 2026-12-14-28. Relacionadas: 2026-12-14-27 (caixa e provedores), 2026-1
 
 ## Decisões
 
-| Q | Decisão (recomendada, PENDENTE) |
+| Q | Decisão |
 | --- | --- |
 | Q706 | O que roda sozinho não abre cartão no meio. O mandato é limitado ao que o responsável pode ao ligar; o que ele não pode é recusado e registrado. Pessoa presente sem `bots.trust` continua em “perguntar”. |
 | Q707 | O agente de fora ganha um responsável, trabalha em nome dele e pausa quando ele perde a permissão. |
@@ -39,6 +39,8 @@ Mudança 2026-12-14-28. Relacionadas: 2026-12-14-27 (caixa e provedores), 2026-1
 | Q777 | Reativar ou assumir automação pausada também pela conversa, com confirmação. |
 | Q787 | No agente pessoal da própria pessoa, ela pode dar mandato dentro do que ela mesma pode fazer, sem `bots.trust`; comandos e navegador continuam pedindo a permissão; o perfil pode perder isso. Alternativas: só esperar aprovação; dar `bots.trust` ao Membro. |
 
+Decisão nova do usuário, 2026-12-24: a web serve para visualizar como a estrutura de agentes funciona e para configurá-la; a conexão com o agente de outra pessoa é só pelo agente, sem tela (2026-12-13-14).
+
 Do orquestrador (sessão “chefe”), não do usuário, em 2026-12-24: ligar sempre pede o mandato com modelos prontos; a 14-28 entrega o mandato e a 13-13 liga as classes nas portas.
 
 ## Fora do escopo
@@ -50,4 +52,4 @@ Do orquestrador (sessão “chefe”), não do usuário, em 2026-12-24: ligar se
 
 ## Confirmação
 
-Sem confirmação do usuário. Este registro não autoriza código.
+2026-12-24, o usuário, depois de ler a lista completa de perguntas: “Prossiga com as recomendações”. A resposta foi repassada a esta sessão pelo orquestrador (sessão “chefe”), que informou confirmadas Q706 a Q713, Q715, Q719, Q768, Q771, Q774 a Q777 e Q787 (opção a, com `mandate.own`), e a spec e o plano aprovados.

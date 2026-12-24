@@ -6,6 +6,8 @@
 
 > **Emendada em 2026-12-18** (mudanças 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54): o item 5.1 ganha duas exceções por endereço exato e a prévia do bot na própria caixa (itens 5.5 a 5.8). Origem: [endereços internos liberados](../../changes/decisions.md#enderecos-internos-liberados) e [prévia do bot](../../changes/decisions.md#previa-do-bot).
 
+> **Emendada pela [ADR 0021](0021-mandato-das-automacoes.md)** (2026-12-24, Q787): o item 1.6 ganha uma exceção para o que roda sozinho no agente pessoal da própria pessoa, que autoriza por mandato o que ela mesma pode fazer. Vale quando a 2026-12-14-28 for entregue.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
