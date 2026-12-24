@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { ChannelLack } from "../../shared/event-channel-view.ts";
 import { approvalTexts, type CardNames, type ChannelCard, channelCard } from "./card.ts";
 import { approvalCases, type ChannelRevision } from "./diff.ts";
 import { applyEdits } from "./edits.ts";
@@ -36,6 +37,14 @@ describe("the card of a channel", () => {
     expect(line(channel.slots)).toEqual([]);
     expect(line({ ...channel.slots, sales: { bots: ["a", "b"] } })).toEqual([{ maxWaiting: 100, minutes: 10 }]);
     expect(line({ sales: { team: "t" }, press: { team: "t" } }, { maxWaiting: 900, tellAfterMinutes: 60 })).toEqual([{ maxWaiting: 900, minutes: 60 }]);
+  });
+
+  it("says only who is woken now, and who comes in later without another yes", () => {
+    const slots = { sales: { bots: ["ana", "off", "far"] }, press: { team: "t" } }, out = [{ code: "bot-off", slot: "sales", bot: "off" }, { code: "need-missing", slot: "sales", bot: "off", need: "x" }, { code: "bot-off", slot: "sales", bot: "far" }, { code: "bot-off", slot: "press", bot: "late" }] as const;
+    const says = (leftOut: readonly ChannelLack[]) => channelCard({ asks: { turnOn: "on" }, lines: [] }, { ...channel, slots }, names, { leftOut }).says.filter(({ key }) => /wakes|later|readers/.test(key)).map(({ key, values }) => [key.replace("eventChannel.card.", ""), values!.who]);
+    const all = names.who(slots.sales), team = names.who(slots.press);
+    expect(says(out)).toEqual([["wakesBy", names.who({ bots: ["ana"] })], ["later", names.who({ bots: ["off", "far"] })], ["readers", all], ["wakesBy", team], ["later", names.who({ bots: ["late"] })], ["readers", team]]);
+    expect(says([])).toEqual([["wakesBy", all], ["readers", all], ["wakesBy", team], ["readers", team]]);
   });
 
   it("says who is woken, by what, with which fields, who reads it and the limits", () => {

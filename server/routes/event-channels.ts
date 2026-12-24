@@ -89,11 +89,11 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     return auth?.kind === "path-secret" ? { url, secret } : { url: endpointUrl, header: auth?.header ?? DEFAULT_SECRET_HEADER, secret };
   }
 
-  const card = (channel: Channel, asks: RequestedChange, lines: ApprovalLine[]) => channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id) });
+  const card = (channel: Channel, asks: RequestedChange, lines: ApprovalLine[], leftOut: ChannelLack[] = []) => channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id), leftOut });
   /** Whoever says yes says it to this revision. */
   function approved(channel: Channel, asks: RequestedChange, yes: boolean | undefined, without: ChannelLack[] = []): void {
     const lines = needsCard(channel, asks);
-    if (lines.length && yes !== true) throw conflict({ confirm: card(channel, asks, lines), ...(without.length ? { leftOut: without } : {}) });
+    if (lines.length && yes !== true) throw conflict({ confirm: card(channel, asks, lines, without), ...(without.length ? { leftOut: without } : {}) });
   }
 
   function turn(channel: Channel, to: ChannelTarget, person: string, yes: boolean | undefined): void {

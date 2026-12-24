@@ -113,7 +113,7 @@ export function createEventChannelCards({ dataDir, channels, requests, views, na
     }
     const title = titleOf(turn.thread, action, name), without = action === "on" ? leftOut(channel, turn.person) : [];
     const confirm = {
-      ...channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id) }),
+      ...channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id), leftOut: without }),
       ...(without.length ? { leftOut: without.map(({ code, slot = "", bot, need = "" }) => ({ key: `eventChannels.lack.${code}`, values: { slot, bot: bot ? names.who({ bots: [bot] }) : "", need } })) } : {}),
     };
     append(turn, { requestId, botId: turn.bot, threadId: turn.thread, channel: channel.id, name, action, confirm },

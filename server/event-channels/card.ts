@@ -1,6 +1,7 @@
 // What a person reads before a channel's change happens, on a card in the chat or on the page. Phrases are translation
 // keys, so both say the same in the person's language. Security: a flow's own words only fill values, never a phrase.
 import { APPROVAL_CASES, type ApprovalLine, optionLabelKey } from "../../shared/event-channel.ts";
+import type { ChannelLack } from "../../shared/event-channel-view.ts";
 import type { Channel } from "./channels.ts";
 import { type ChannelRevision, DEFAULT_PER_DAY } from "./diff.ts";
 import { graphOf, optionAt } from "./registry/graph.ts";
@@ -34,7 +35,7 @@ const PREFIX = "eventChannel.card";
 /** Every phrase there is, for the catalogs to be checked against. */
 export const CARD_KEYS: readonly string[] = [
   ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
-  ...["wakes", "wakesBy", "tells", "limits", "limitsSubject", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
+  ...["wakes", "wakesBy", "later", "tells", "limits", "limitsSubject", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
   ...channelLists.calls.filter(({ card }) => card).map(({ name }) => `${PREFIX}.calls.${name}`),
   ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.destination.slot`, `${PREFIX}.case.changed`, `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
 ];
@@ -60,8 +61,9 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
   });
 }
 
-/** `sharing`: how many other channels that ask now make this kind of call. */
-export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "lines">, channel: Pick<Channel, "flow" | "slots" | "log">, names: CardNames, { sharing }: { sharing?(kind: string): number } = {}): ChannelCard {
+/** `sharing`: how many other channels that ask now make this kind of call. `leftOut`: the bots not ready yet. They come in by
+ * themselves once they are, so who reads the subjects counts them already. */
+export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "lines">, channel: Pick<Channel, "flow" | "slots" | "log">, names: CardNames, { sharing, leftOut = [] }: { sharing?(kind: string): number; leftOut?: readonly ChannelLack[] } = {}): ChannelCard {
   const name = channel.flow.name;
   if ("delete" in asks) return { title: text(`title.delete.${asks.delete}`, { name }), says: [], asks: approvalTexts(lines, channel, channel, names) };
   if ("change" in asks) return { title: text("title.change", { name }), says: [], asks: approvalTexts(lines, channel, asks.change, names) };
@@ -78,8 +80,9 @@ export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "line
     if (node.type === "subject") limits.push(text("limitsSubject", { perDay: (node.perDay as number | undefined) ?? DEFAULT_PER_SUBJECT }));
     if (!entry.links.wakes) continue;
     for (const { slot, value } of node.to as { slot: string; value?: string | number }[]) {
-      const filling = channel.slots[slot], who = names.who(filling);
-      says.push(value === undefined ? text("wakes", { who }) : text("wakesBy", { who, field: node.by as string, value }), names.openToAll(filling) ? text("readersAll", { who }) : text("readers", { who }));
+      const filling = channel.slots[slot], who = names.who(filling), out = [...new Set(leftOut.flatMap((one) => (one.slot === slot && one.bot ? [one.bot] : [])))];
+      const now = filling && "bots" in filling ? names.who({ bots: filling.bots.filter((id) => !out.includes(id)) }) : who;
+      says.push(value === undefined ? text("wakes", { who: now }) : text("wakesBy", { who: now, field: node.by as string, value }), ...(out.length ? [text("later", { who: names.who({ bots: out }) })] : []), names.openToAll(filling) ? text("readersAll", { who }) : text("readers", { who }));
     }
     says.push(text("tells", { fields: (node.fields as string[]).join(", ") }), text("limits", { perMinute: (node.perMinute as number | undefined) ?? DEFAULT_PER_MINUTE, perDay: channel.flow.perDay ?? DEFAULT_PER_DAY }));
     const shared = (node.to as { slot: string }[]).some(({ slot }) => { const filling = channel.slots[slot]; return filling && ("team" in filling || filling.bots.length > 1); });

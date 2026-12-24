@@ -114,6 +114,11 @@ describe("AskDetail", () => {
     expect(long).toContain("font-mono");
     expect(long).toContain('aria-expanded="false"');
   });
+
+  it("folds the text inside its padding, where a fourth line would show", () => {
+    const html = renderToStaticMarkup(createElement(AskDetail, { text: "one\ntwo\nthree\nfour", label: "Details" }));
+    expect(html).toMatch(/aria-label="Details" class="[^"]*py-2[^"]*"><div class="line-clamp-3">one\ntwo\nthree\nfour<\/div><\/div>/);
+  });
 });
 
 describe("AskSettledLine", () => {
