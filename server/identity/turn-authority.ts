@@ -9,6 +9,8 @@ export interface TurnAuthorityDeps {
   ownerOf(botId: string): string | null;
   /** What a bot nobody owns may do: the catalog's permissions of use. */
   useOnly: ReadonlySet<Permission>;
+  /** Whether the person answers for the bot through its group (server/bot-responsibility.ts). */
+  respondsFor?(person: string, botId: string): boolean;
 }
 
 /** `actor`: whoever asked for the turn, set by the server as the turn began (server/host/turn-actor.ts). */
@@ -25,6 +27,19 @@ export function createTurnAuthority(deps: TurnAuthorityDeps) {
     const owner = deps.ownerOf(capability.botId);
     return owner === null ? deps.useOnly : deps.permissionsOf(owner);
   };
+  /** Whoever asked and the owner of the bot that runs must each pass `may`. A bot nobody owns passes for none, whoever asks. */
+  const both = (capability: TurnCapability, may: (person: string, held: ReadonlySet<Permission>) => boolean): TurnAnswer => {
+    const refuse = (reason: TurnRefusal["reason"]): TurnRefusal => ({ ok: false, permission: "bots.manage", reason });
+    if (!capability.actor) return refuse("no-actor");
+    const asker = deps.permissionsOf(capability.actor);
+    if (!asker || !may(capability.actor, asker)) return refuse("actor-lacks");
+    const runningOwner = deps.ownerOf(capability.botId);
+    if (runningOwner === null) return refuse("owner-lacks");
+    const owner = deps.permissionsOf(runningOwner);
+    if (!owner) return refuse("owner-inactive");
+    return may(runningOwner, owner) ? { ok: true } : refuse("owner-lacks");
+  };
+  const manages = (target: string) => (person: string, held: ReadonlySet<Permission>) => held.has("bots.manage") || deps.respondsFor?.(person, target) === true;
   return {
     effectivePermissions(capability: TurnCapability): ReadonlySet<Permission> {
       const asker = askerOf(capability);
@@ -49,19 +64,14 @@ export function createTurnAuthority(deps: TurnAuthorityDeps) {
     mayJoinIn(capability: TurnCapability): boolean {
       return Boolean(capability.actor && deps.permissionsOf(capability.actor) && ownerOf(capability));
     },
-    /** Changing the bot `target`: whoever asked and the owner of the bot that runs must each own it or hold `bots.manage`. A
-     * bot nobody owns changes none, whoever asks. */
+    /** Changing the bot `target`: whoever asked and the owner of the bot that runs must each own it or manage it. */
     mayEdit(capability: TurnCapability, target: string): TurnAnswer {
-      const refuse = (reason: TurnRefusal["reason"]): TurnRefusal => ({ ok: false, permission: "bots.manage", reason });
-      const targetOwner = deps.ownerOf(target), runningOwner = deps.ownerOf(capability.botId);
-      const mayChange = (person: string, held: ReadonlySet<Permission>) => person === targetOwner || held.has("bots.manage");
-      if (!capability.actor) return refuse("no-actor");
-      const asker = deps.permissionsOf(capability.actor);
-      if (!asker || !mayChange(capability.actor, asker)) return refuse("actor-lacks");
-      if (runningOwner === null) return refuse("owner-lacks");
-      const owner = deps.permissionsOf(runningOwner);
-      if (!owner) return refuse("owner-inactive");
-      return mayChange(runningOwner, owner) ? { ok: true } : refuse("owner-lacks");
+      const targetOwner = deps.ownerOf(target);
+      return both(capability, (person, held) => person === targetOwner || manages(target)(person, held));
+    },
+    /** What of the bot `target` takes managing it, which owning it does not give. */
+    mayManage(capability: TurnCapability, target: string): TurnAnswer {
+      return both(capability, manages(target));
     },
   };
 }

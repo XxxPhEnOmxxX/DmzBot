@@ -56,7 +56,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("rooms.create", "create-room", "manage-room"),
 
   // ── What every later turn of the bot gets, whoever asks (Q195, Q196, Q200) ──────────────────────────────────────────
-  ...post("bots.manage", "team-memory", "bot-deletion-requests"),
+  ...post("bots.manage", "team-memory"),
+  ...byBody("chat", "for whoever manages the bot it names", "bot-deletion-requests"),
 
   // ── A computer, and a saved sign-in typed into a page (Q198) ────────────────────────────────────────────────────────
   ...post("bots.trust", "vm-exec", "computer/mcp", "computer/select", "computer/journal", "cloud-computer/reset", "fill-login"),

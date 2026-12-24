@@ -1,5 +1,7 @@
 // Loopback requests (Host and Origin both loopback) or paired sessions (bearer, cookie, stream ticket); a session swaps the loopback rule for same-origin (CSRF) and a scope check.
 // Browsers never get loopback trust: a page a bot opens is a browser on this machine too.
+import { personKey } from "./person-key.ts";
+import { respondsForBot } from "./bot-responsibility.ts";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { isIP } from "node:net";
 import { normalizeClientPlatform, type SessionClientPlatform } from "../shared/session-device.ts";
@@ -450,6 +452,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       // The table of permissions decides, before any handler runs. A session without a principal holds nothing.
       const verdict = judgeRoute(method, path, {
         kind: "person", permissions: principal?.permissions ?? new Set<Permission>(), credential: principal?.credential ?? (via === "bearer" ? "token" : "browser"),
+        manages: (botId) => respondsForBot(personKey(session), botId),
       });
       if (!verdict.allow) return denyRoute(verdict, method, path);
     }

@@ -10870,7 +10870,23 @@
       "server.automations.mandate.grant": "e8a2e90f820ccfd8c3f9be76c73fa2a971e5ce8e7d4506becde5cf13c4d1aa67",
       "server.automations.mandate.native": "2e69e0b0ed438389810cf094b2793a69726a97063f21699217333acbbb140b57",
       "server.automations.mandate.nothing": "0822ff0d18922e1fc2def60c954cc92fe983f1f473b7680a403b7a1201cb3f95",
-      "server.automations.mandate.wait": "9ca894ffee5318e1a03c756b0c18bd66a69c8ba9d677ceb2f95a05d2a3ff181a"
+      "server.automations.mandate.wait": "9ca894ffee5318e1a03c756b0c18bd66a69c8ba9d677ceb2f95a05d2a3ff181a",
+      "server.org.failed.denied": "ac5e34f6df44947ee5264543ce38b3fba32aeeb8641dee0030a2044092edc069",
+      "server.org.failed.missing": "50ab189df8a033af4dc294ed959c1eaf189171c61ada54295c588924157e2c9c",
+      "server.org.failed.person": "d16384f482086e602b9f506fdfa3bfd2f5ed6a11b3a4efcb059fbfe147965044",
+      "server.org.failed.name": "060f43c617108b7c834a6912e85e689b3bda3b90e62a3e0ed646c9eaec22fee9",
+      "server.org.failed.cycle": "683530c81cea795d40cd9ebe0e0c08719503cdc0207430404cc1a959bbc230ce",
+      "server.org.failed.depth": "9fd700acfc306dc8363fd5242ced1a5feec06009a1ae63f09d95b5bb6e452fe1",
+      "server.org.failed.units": "7f3221a9c588d7cfd6600c4af0154898fc3ebe3a841c65db6f39f4361aa36286",
+      "server.org.failed.people": "134eaf6bd9c43683ece73e06e1ba01439c99383d3fd44fc4dc535db1b54339b0",
+      "server.org.failed.not-empty": "574e8354bf14b682d4400c795042173429f7775a19632391beb9fd38d9e34a17",
+      "server.org.failed.outside": "c3cb56f5dd4a98160c48a0ad363eca5ec494cb2a30024f8c78def8902865732f",
+      "server.org.failed.responsible": "9e5cfab99d05e5c7bf4ade005022f96be47ed00fdf5211396c51d6356f399a63",
+      "server.org.failed.ambiguous": "4dcfb9f42d35aedc831d40032b343c424fba4ef17f77f6bfe30c0ccf30bd21a4",
+      "audit.event.agents.resource-granted": "d087a134fbf6f8642de0db4a679620502c4600355d75454654db8fc48828a290",
+      "audit.event.agents.resource-granted.all": "ad40ee9a7f59883662f1d329c230ee1fca4fb520fd185f0d1c0e1e01dcfe53bb",
+      "audit.event.agents.resource-revoked": "faca7825680936c6210102fa402d610ef660fb7ce844af34db246b4fd1e70db9",
+      "audit.event.agents.resource-revoked.all": "3a0e86374c2656d8ab88aa130c061b57e4ca615c66be313fc173bd746876b560"
     }
   }
 }
