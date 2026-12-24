@@ -10,6 +10,7 @@ import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { BotAvatar } from "./Avatar";
+import { canChat } from "@/lib/can-chat";
 
 const MIN_BESIDE_WIDTH = 320;
 const PANEL_WIDTH = 360;
@@ -84,7 +85,7 @@ export function SidebarNewChatPanel({
     selectedRef.current?.scrollIntoView({ block: "nearest" });
   }, [cursor]);
 
-  const bots = rankByName(storeBots.filter((bot) => !bot.hidden && !isPlaceId(bot.id)), query);
+  const bots = rankByName(storeBots.filter((bot) => !bot.hidden && !isPlaceId(bot.id) && canChat(bot)), query);
   const actions = [
     ...(onNewBot ? [{ key: "bot", icon: <Plus size={16} />, label: t("sidebar.newChat.createBot"), run: onNewBot }] : []),
     { key: "group", icon: <Users size={16} />, label: t("sidebar.newChat.createGroup"), run: onNewGroup },
