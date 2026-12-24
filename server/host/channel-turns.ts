@@ -31,7 +31,7 @@ function answeredRun(rows: readonly Message[], thread: string, id: string): stri
     if (line.automated) return line.channelRunId;
     const card = rows.slice(0, at).find((row) => row.id === line.replyToId), asked = card?.card, before = rows[at - 1];
     if (line.role !== "user" || !card?.requestMessageId || !asked?.requestId || line.sendId !== lateQuestionSendId(thread, asked.requestId)) return undefined;
-    if (asked.answered !== "answer" || asked.answeredBy || asked.answeredText !== line.text) return undefined;
+    if (asked.answered !== "answer" || (asked.answeredBy && asked.answeredBy.kind !== "session") || asked.answeredText !== line.text) return undefined;
     if (before?.role === "user" && !before.automated) return undefined;
     at = rows.slice(0, at).findIndex((row) => row.id === card.requestMessageId);
   }

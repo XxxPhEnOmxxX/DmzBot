@@ -1459,7 +1459,7 @@ function boatNotConfigured(bot: { name: string }, source: PlaceSource): PlaceUna
 const directTurnDispatchClaims = createDispatchClaims<DirectTurnDispatchClaim>();
 const directTurnGenerationByThread = new Map<string, string>();
 // Latest direct request per thread, kept past Stop until completion or failure cleanup; unknown continuations deliberately lose proof.
-const channelTurns = createChannelTurns({ rootOf: (id) => coordinator.node(id)?.rootId }); const directRequestOwners = new Map<string, {
+const channelTurns = createChannelTurns({ rootOf: (id) => coordinator.node(id)?.rootId, lines: (threadId) => store.messagesFor(threadId) }); const directRequestOwners = new Map<string, {
   generation: string; messageId?: string; generations: Set<string>; turnId: string | null; stopped?: boolean;
   automation?: RoutineRunTrigger; automationRunId?: string;
   origin?: WorkOrigin; personLine?: true; kind?: TurnKind;
@@ -6410,7 +6410,7 @@ async function beginTurn(
   const requestGenerations = requestMessageId && previousRequest?.messageId === requestMessageId
     ? previousRequest.generations : new Set<string>();
   if (requestGenerations.size >= 500) { requestGenerations.clear(); requestMessageId = undefined; }
-  requestGenerations.add(dispatchClaimId); channelTurns.started(dispatchClaimId, opts ?? {}, requestGenerations);
+  requestGenerations.add(dispatchClaimId); channelTurns.started(dispatchClaimId, opts ?? {}, requestGenerations, { thread: threadId, line: requestMessageId });
   // A continuation keeps its request's origin and never re-reads a stored line, which cannot say a routine or webhook wrote it.
   const continuation = Boolean(opts?.cardContinuation || opts?.computerSelectionContinuation);
   const continued = continuedOrigin(previousRequest, requestMessageId, opts?.cardContinuation);

@@ -71,6 +71,16 @@ describe("the answer to a question card", () => {
     expect(early).toBeUndefined();
     expect(one.continues("g2", "g1")).toEqual(OF_RUN);
   });
+
+  it("stays so once the card names the person who answered, and not when a bot did", async () => {
+    const one = conversation(), card = one.ask(one.notice());
+    await one.answer(card);
+    const named = (answeredBy: NonNullable<Message["card"]>["answeredBy"]) => one.store.patchMessage(one.thread, card.id, { card: { ...one.store.messagesFor(one.thread).find(({ id }) => id === card.id)!.card!, answeredBy } });
+    named({ kind: "session", name: "Ana", person: "p1" });
+    expect(one.turn("g1")).toEqual(OF_RUN);
+    named({ kind: "bot", name: "South" });
+    expect(one.turn("g2")).toBeUndefined();
+  });
 });
 
 describe("no work of the run", () => {
