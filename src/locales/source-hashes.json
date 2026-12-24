@@ -10945,7 +10945,25 @@
       "chat.notice.part.linkPolicyOwners": "c57d2ac2451b1cb43bfc717855efb361c8b915bfbfeb7476fd9c1fa704e083bc",
       "chat.notice.part.linkPolicyAdmin": "15f000cf86c16d4e2bb7fcdfa81d45e159351aea57a52817f2bb7b8c48473f83",
       "chat.notice.part.linkPolicyNobody": "dfc277e765d7f21fd4c671969c9079f7cd9f39c1de8d4307cd79d53c303ca4c3",
-      "audit.event.agents.link-rounds": "586caafbcbebc192388660b8d8ab0cceb6438c3697d06a1b906af0023bcfad3c"
+      "audit.event.agents.link-rounds": "586caafbcbebc192388660b8d8ab0cceb6438c3697d06a1b906af0023bcfad3c",
+      "botSettings.personAccess.alsoGroup": "f1686a0f706cd26dbea45e85b9d25f9fe05588130aad7bce19f57ea303fb09ad",
+      "audit.event.publiclink.switched-on": "472ecd220b04e8a608fd6c9019df5063bef2f6a1d4ea8a8e2f66358cb203f023",
+      "audit.event.publiclink.switched-off": "c16f94fc35692d005a44dd9104df9d5efb630cc4c64f66e5e1e1374499879b12",
+      "audit.event.publiclink.validity-changed": "085eee3744a0fce868ce200f7d4f4084b0cf61c917c786c5d97fe5d8080bbf5c",
+      "audit.event.publiclink.created": "8905099957dfc32382d2910dfd2183c460b52362adebe81f3def2a88c13bbb00",
+      "audit.event.publiclink.updated": "81ae28983b04a0c7616afc7bc962b7a42b26663fed95dec1a03423f3a46cc15a",
+      "audit.event.publiclink.rotated": "9fb0ded0a7394435054c3a15c86d3dc23fa2582c06b90c78d18f253cf711d816",
+      "audit.event.publiclink.expiry-changed": "fb8b06078f7ba6244a475db66c5a244787a5d09d9aabbdffaf76d2ba3d333ccd",
+      "audit.event.publiclink.revoked": "dd6b40e670d1b517bb176f6aebbc547478c04e92eaac2426a8ac6dffffe2c064",
+      "audit.event.publiclink.expired": "684bacf1f22ec8cbbb922009e177f246a6d2244c01001d5988406f0af3443451",
+      "serverError.publicLink.off": "5db92ed350a86f5078e15a0b8216ed8589b09813c84a6b1d83af469f91afb654",
+      "serverError.publicLink.notFound": "42e073cff37a5eff4186138a81470b231bc822d743a5791d9927021aed4d5586",
+      "serverError.publicLink.notAllowed": "ba9ceb3476390458882ed5befc7b0b286f8f1d3140a5fea9bc216613854cfefc",
+      "serverError.publicLink.days": "7b24e75c5e9289623baec6f74b7c1afbb44bd352ffbefae6324066fc886f4edd",
+      "serverError.publicLink.limit": "01a93f7195135827e1f76d78a2e1bfb98e049232749b3cccdfd1ae9c0381fde9",
+      "serverError.publicLink.nothingPending": "558ccb73e5be5408d2e3196ab91e8eb2bc9fa48dae42a896ebc5074ac40c3258",
+      "serverError.publicLink.browserOnly": "395ee3e0996a90536fd814b491bb99ac6715e8657b6ba67da0367d637483a03f",
+      "serverError.publicLink.settings": "ae0139a9c243a87c77d6b01ab7303fb8d208223dd5b5fbc5f6f11f0c2a2a8656"
     }
   }
 }

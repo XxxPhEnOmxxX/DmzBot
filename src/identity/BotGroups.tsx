@@ -95,7 +95,7 @@ export function NewBotGroup({ name, onChange }: { name: string; onChange: (unitI
         <option value="">{t("org.bots.noGroup")}</option>
         {choices.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
       </Select>
-      <ConfirmDialog open={asking !== null} tone="neutral"
+      <ConfirmDialog open={asking !== null} tone="neutral" layer="z-[80]"
         title={t("org.bots.readTitle", { bot: name, group: asking?.name ?? "" })} body={t("org.bots.readBody")} confirmLabel={t("org.bots.confirm")}
         onCancel={() => setAsking(null)} onConfirm={() => { choose(asking!.id); setAsking(null); }} />
     </div>

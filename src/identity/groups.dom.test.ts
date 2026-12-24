@@ -198,6 +198,8 @@ describe("the bots of a group", () => {
     await wait();
     await choose("Group", "u1");
     expect(dialog()!.textContent).toContain("Put Balcão in Sul?");
+    // The New bot dialog is at z-[70]: the question must be above it, or nobody can answer it.
+    expect(Number(/z-\[(\d+)\]/.exec(dialog()!.parentElement!.className)?.[1])).toBeGreaterThan(70);
     expect(chosen).not.toHaveBeenCalled();
     await confirm();
     expect(chosen).toHaveBeenCalledWith("u1");

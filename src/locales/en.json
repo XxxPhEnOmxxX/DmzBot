@@ -4309,6 +4309,7 @@
   "botSettings.personAccess.subtitle": "Choose who uses this bot. Their conversations stay theirs; nothing here shows anyone else's.",
   "botSettings.personAccess.onlyYou": "Only you use this bot.",
   "botSettings.personAccess.onlyOwner": "Only the owner uses this bot.",
+  "botSettings.personAccess.alsoGroup": "People in its group or department use it too.",
   "botSettings.personAccess.owner": "Owner",
   "botSettings.personAccess.manager": "Manages bots",
   "botSettings.personAccess.search": "Search people",
