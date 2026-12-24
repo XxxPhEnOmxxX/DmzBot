@@ -53,7 +53,7 @@ function setup(options: { quota?: number; liveRoots?: (botId: string, threadId: 
     call?: { assertActive?: () => void; signal?: AbortSignal } }) => pages.publisher.publish({
     botId: input.botId ?? "bot-1", threadId: input.threadId ?? "thread-1", path: input.path, title: input.title ?? "Bake sale",
     ...(input.pageId ? { pageId: input.pageId } : {}), ...(input.live !== undefined ? { live: input.live } : {}),
-    ...(input.visibility ? { visibility: input.visibility } : {}), ...(input.call ? { call: input.call } : {}), roots: [work], post: post(input.threadId ?? "thread-1") });
+    visibility: input.visibility ?? "public", ...(input.call ? { call: input.call } : {}), roots: [work], post: post(input.threadId ?? "thread-1") });
   return { service, pages, work, data, cards, publish };
 }
 const ownerUrl = (pageId: string) => `https://cloud.example.test/api/published-pages/${pageId}/`;
@@ -456,7 +456,7 @@ describe("a page tool call whose turn ends", () => {
       post: () => "m1" });
     // A public link goes to the pages service, which the tool's route never asks for: the publisher is called as it would be.
     const publishPublic = () => f.pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: join(f.work, "site"), title: "Bake sale",
-      roots: [f.work], post: () => "m1", call: { signal: options.signal ?? new AbortController().signal,
+      visibility: "public", roots: [f.work], post: () => "m1", call: { signal: options.signal ?? new AbortController().signal,
         assertActive: () => { if (!turn.active) throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 }); } } });
     return { call, sent, publishPublic };
   }
@@ -797,7 +797,7 @@ describe("sharing a chat page from its card", () => {
 
 describe("a live published page", () => {
   const publishLive = (f: ReturnType<typeof setup>, live?: boolean) => f.pages.publisher.publish({
-    botId: "bot-1", threadId: "thread-1", path: "site", title: "Bake sale", roots: [f.work], post: () => "m1", ...(live !== undefined ? { live } : {}) });
+    botId: "bot-1", threadId: "thread-1", path: "site", title: "Bake sale", visibility: "public", roots: [f.work], post: () => "m1", ...(live !== undefined ? { live } : {}) });
 
   it("carries a version and a reload check in its index.html, and is remembered as live", async () => {
     const f = setup();
@@ -819,7 +819,7 @@ describe("a live published page", () => {
     const site = writeSite(join(f.work, "site"));
     await publishLive(f, true);
     writeSite(join(f.work, "still"), { "index.html": "<p>Still</p>" });
-    await f.pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: "still", title: "Still", roots: [f.work], post: () => "m2" });
+    await f.pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: "still", title: "Still", visibility: "public", roots: [f.work], post: () => "m2" });
     const [page] = [...f.service.pages.keys()];
     const version = () => /content="([^"]+)"/u.exec(f.service.pages.get(page!)!.files.get("index.html")!)?.[1];
     const first = version();

@@ -12,6 +12,8 @@ import { filterDepartmentMeta, type DepartmentMetaSnapshot } from "../shared/dep
 import type { BotVisibility } from "../shared/wire.ts";
 import { audienceIncludes, audienceSubject, BOT_MANAGERS_KEY, memberAudience, type Audience } from "./audience.ts";
 import { mainThread } from "./main-thread.ts";
+import { respondsForBot } from "./bot-responsibility.ts";
+import { automationView, type AutomationView } from "./automation-view.ts";
 
 export type { BotVisibility };
 
@@ -217,7 +219,7 @@ export interface DepartmentRule {
   /** Who sees the bot: its own sharing widened by its department's people. */
   audience(bot: VisibilityBot): BotVisibility;
   /** What the bot's department gives this address: none, chat, or edit for a Lead. */
-  level(bot: VisibilityBot, email: string | undefined): BotAccessLevel;
+  level(bot: VisibilityBot, email: string | undefined, person?: string): BotAccessLevel;
   /** Whether this address is on the department's list. */
   member(email: string | undefined, section: string | undefined): boolean;
   /** Whether the bot's department gives it to anyone but whoever looks after it. */
@@ -269,15 +271,20 @@ export class VisibleSet {
    * chats with every bot they see, as before levels; with them, the bot's sharing decides (memberLevel). */
   level(id: string): BotAccessLevel {
     if (!this.bot(id)) return "none";
-    if (this.viewer.kind === "all" || this.viewer.manages) return "edit";
+    if (this.viewer.kind === "all" || this.viewer.manages || this.responsibleFor(id)) return "edit";
     const bot = this.audiences ? this.bots.get(id) : undefined;
     if (!bot) return "chat";
     return this.sharedLevel(bot, this.viewer);
   }
 
+  /** The person answers for the bot's group, asked of the structure as it is now: it gives the settings, never a conversation. */
+  private responsibleFor(id: string): boolean {
+    return this.viewer.kind === "member" && respondsForBot(this.viewer.person, id);
+  }
+
   /** What the bot's own sharing and its department give the person, whatever they manage. */
   private sharedLevel(bot: VisibilityBot, who: { person?: string; email?: string }): BotAccessLevel {
-    return higherLevel(memberLevel(bot, who), this.department?.level(bot, who.email) ?? "none");
+    return higherLevel(memberLevel(bot, who), this.department?.level(bot, who.email, who.person) ?? "none");
   }
 
   /** Security invariant: a subject's conversation is read by who uses the bot it was given to: seeing the bot, or
@@ -308,7 +315,8 @@ export class VisibleSet {
     const bot = this.bots.get(id);
     const configurable = this.viewer.kind === "member" && this.viewer.manages === true && bot !== undefined;
     // Whoever manages bots configures every bot, another person's own DmzBot only once that person is deactivated.
-    return (configurable && (!this.someoneElsesOwn(bot) || this.audiences?.ownerActive?.(defaultBotPerson(bot)) === false)) || this.reads(id);
+    return (configurable && (!this.someoneElsesOwn(bot) || this.audiences?.ownerActive?.(defaultBotPerson(bot)) === false))
+      || (bot !== undefined && this.responsibleFor(id)) || this.reads(id);
   }
 
   /** Whether the bot's and its rooms' conversations are open to the viewer, which managing bots does not change: what
@@ -443,22 +451,40 @@ export class VisibleSet {
     return this.viewer.kind === "member" && typeof routine.createdBy === "string" && !routine.groupId && routine.createdBy !== (this.audiences?.person ?? null);
   }
 
-  /** Server mode: a webhook or app trigger someone made on a bot is theirs, and who manages bots'. A room's is the room's. */
-  automationShown(item: RoutineRef): boolean {
-    return !this.anothersRoutine(item) || (this.viewer.kind === "member" && this.viewer.manages === true);
+  /** How much of a routine, webhook or app event this person sees (ADR 0027). */
+  automationLevel(item: RoutineRef): AutomationView {
+    if (this.viewer.kind !== "member") return "full";
+    const person = this.audiences?.person ?? null, author = typeof item.createdBy === "string" ? item.createdBy : null;
+    const bot = typeof item.botId === "string" ? this.bots.get(item.botId) : undefined;
+    const home = this.audiences?.routineHome?.(item) ?? null, elsewhere = home !== null && home !== person;
+    const origin = typeof item.sourceThreadId === "string" && item.sourceThreadId ? item.sourceThreadId : null;
+    const room = origin === null ? undefined : this.ownerOf(origin)?.group;
+    // A conversation that is gone and left no audience says nothing of who read it: its author's alone.
+    const originRead = origin === null || (room !== undefined ? this.group(room)
+      : (this.ownerOf(origin) !== undefined || this.audiences?.of(origin) !== undefined) && this.audienceShows(origin));
+    const groupId = typeof item.groupId === "string" && item.groupId ? item.groupId : null;
+    return automationView({
+      authorless: author === null,
+      mine: author !== null && author === person,
+      manages: this.viewer.manages === true || (bot !== undefined && this.responsibleFor(bot.id)),
+      ...(groupId === null ? {} : { groupRoom: this.group(groupId) || this.goneRoom(groupId) ? "reads" as const : "unread" as const }),
+      anothersOwnBot: bot !== undefined && this.someoneElsesOwn(bot) && this.audiences?.ownerActive?.(defaultBotPerson(bot)) !== false,
+      // Another's private chat keeps out what was made in a conversation, what nobody signed and what is on a DmzBot;
+      // one made on the screen that only reports there is still who manages bots' to pause.
+      originHidden: !originRead || (elsewhere && (origin !== null || author === null || this.ownDmzBot(item.botId))),
+    });
   }
 
-  /** Server mode. A routine is its author's; who manages bots sees it too, to pause it or take it over, and none of its
-   * runs. One in someone's private chat that they did not make is theirs alone: no other member and no admin. */
+  /** Whether a webhook or app trigger is in this person's lists. */
+  automationShown(item: RoutineRef): boolean {
+    const level = this.automationLevel(item);
+    // ponytail: the lists still send content, so answering for a group alone shows nothing until they send the summary (13-10 F2).
+    return level === "full" || (level === "summary" && this.viewer.kind === "member" && this.viewer.manages === true);
+  }
+
+  /** The same for a routine; a run is shown only to who sees its automation whole. */
   routineShown(routine: RoutineRef): boolean {
-    const author = typeof routine.createdBy === "string" && !routine.groupId ? routine.createdBy : null;
-    if (author !== null && author === this.audiences?.person) return true;
-    const home = this.audiences?.routineHome?.(routine) ?? null;
-    const manages = typeof routine.routineId !== "string" && this.viewer.kind === "member" && this.viewer.manages === true;
-    // Someone else's chat keeps out who manages bots only for a routine made in a conversation (13-10): one made on the
-    // screen that came to report into a private chat is still theirs to pause. A person's own DmzBot stays theirs.
-    if (home !== null && home !== this.audiences!.person) return manages && author !== null && !routine.sourceThreadId && !this.ownDmzBot(routine.botId);
-    return author === null || manages;
+    return typeof routine.routineId === "string" ? this.automationLevel(routine) === "full" : this.automationShown(routine);
   }
 
   /** Whether `attachment` answers yes before it asks which conversations name the file: everything is visible, or it is

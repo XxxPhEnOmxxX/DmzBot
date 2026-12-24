@@ -70,6 +70,11 @@ export function createOrgHost(deps: OrgHostDeps) {
       return people.active().find((person) => person.id === reference.trim() || person.email.toLowerCase() === wanted)?.id ?? null;
     },
     transaction: org.transaction,
+    /** Q769, for a change to where the bots are. */
+    answerable: keepAnswerable,
+    moveBot(key: string, bot: { id: string; name: string }, to: string | null): void {
+      org.moveBot(idOf(key), bot, to, deps.now?.());
+    },
     createUnit: (key: string, input: UnitInput): Unit => org.createUnit(idOf(key), input, deps.now?.()),
     changeUnit: (key: string, id: string, patch: Partial<UnitInput>): Unit => org.changeUnit(idOf(key), id, patch, deps.now?.()),
     archiveUnit(key: string, id: string): void {

@@ -8,13 +8,15 @@ import type { OrgOperation, OrgRequestCard, OrgRole } from "../shared/org.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
 import type { OrgHost } from "./host/org-host.ts";
-import { OrgError, ORG_LIMITS } from "./identity/org.ts";
+import { OrgError, ORG_LIMITS, type OrgRefusal } from "./identity/org.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
 import type { Message, Store } from "./store.ts";
 
 const MAX_OPERATIONS = 40;
 /** `parent` for the top of the tree: a blank string means "not given" to strict engines. */
 const TOP = "top";
+/** `group` of a bot taken out of its group. */
+const NONE = "none";
 const group = z.string().trim().min(1).max(ORG_LIMITS.name * 4);
 const fields = { name: z.string().max(ORG_LIMITS.name * 4), parent: z.string().max(ORG_LIMITS.name * 4), label: z.string().max(ORG_LIMITS.label * 4), level: z.enum(["view", "chat"]) };
 const operationSchema = z.discriminatedUnion("op", [
@@ -23,6 +25,7 @@ const operationSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("archive_group"), group }).strict(),
   z.object({ op: z.literal("add_person"), group, person: z.string().trim().min(1).max(254), role: z.enum(["member", "responsible"]).optional() }).strict(),
   z.object({ op: z.literal("remove_person"), group, person: z.string().trim().min(1).max(254) }).strict(),
+  z.object({ op: z.literal("move_bot"), bot: z.string().trim().min(1).max(128), group, subgroups: z.boolean().optional() }).strict(),
 ]);
 const planSchema = z.object({ reason: z.string().trim().min(1).max(500), org: z.array(operationSchema).min(1).max(MAX_OPERATIONS) }).strict();
 
@@ -40,11 +43,39 @@ export class OrgSetupError extends Error {
   }
 }
 
+/** Why a confirmation could not apply, in words. */
+const FAILED: Record<OrgRefusal, ServerLineKey> = {
+  denied: "server.org.failed.denied",
+  missing: "server.org.failed.missing",
+  person: "server.org.failed.person",
+  name: "server.org.failed.name",
+  cycle: "server.org.failed.cycle",
+  depth: "server.org.failed.depth",
+  units: "server.org.failed.units",
+  people: "server.org.failed.people",
+  "not-empty": "server.org.failed.not-empty",
+  outside: "server.org.failed.outside",
+  responsible: "server.org.failed.responsible",
+  bot: "server.org.failed.bot",
+};
+
 /** Thrown to take back a run that only checks. */
 class Rehearsal extends Error {}
 
+/** The bots, which live outside identity.db. A plan stages where they would go, and places them only once it holds. */
+export interface OrgBots {
+  all(): readonly { id: string; name: string; unitId?: string; unitSubgroups?: boolean; defaultBot?: unknown }[];
+  /** Whether this person may move the bot from one group to another (routes/bot-unit.ts). */
+  may(person: string, botId: string, from: string | null, to: string | null): boolean;
+  /** Where the bot is for whoever counts a group's bots, while a plan runs. */
+  stage(botId: string, unitId: string | null): void;
+  unstage(): void;
+  place(person: string, botId: string, at: { unitId: string | null; subgroups: boolean }): void;
+}
+
 export interface OrgSetupRequestsDeps {
   org: OrgHost;
+  bots: OrgBots;
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
   /** The language of the person the card is for. */
   language?(person: string): string | undefined;
@@ -64,14 +95,14 @@ interface Submit {
 type Answer = { status: number; body: Record<string, unknown> };
 type Undone = { claimed: false } | { claimed: true; state: "undone" | "already_undone" } | { claimed: true; state: "invalid"; error: string; status: number; stale?: true };
 
-export function createOrgSetupRequests({ org, store, language }: OrgSetupRequestsDeps) {
+export function createOrgSetupRequests({ org, bots, store, language }: OrgSetupRequestsDeps) {
   const sayTo = (person: string) => {
     const spoken = language?.(person);
     return (key: ServerLineKey, params?: Record<string, string>) => serverLine(spoken, key, params);
   };
   /** Runs the operations in order, in one transaction. `lines` is what each does, `undo` what takes it back (newest
    * first) and `confirm` whether one of them needs a yes. */
-  function run(person: string, operations: readonly OrgOperation[]) {
+  function run(person: string, operations: readonly OrgOperation[], keep = true) {
     const say = sayTo(person);
     const lines: string[] = [], undo: OrgOperation[] = [];
     let confirm = false, undoable = true;
@@ -88,12 +119,40 @@ export function createOrgSetupRequests({ org, store, language }: OrgSetupRequest
     const personOf = (reference: string) => org.people().find((one) => one.id === reference || one.email.toLowerCase() === reference.toLowerCase());
     const known = (reference: string) => personOf(reference) ?? (() => { throw new OrgError("person"); })();
     const roleIn = (unitId: string, personId: string): OrgRole | undefined => org.view(person).units.find((unit) => unit.id === unitId)?.people?.find((one) => one.id === personId)?.role;
-    org.transaction(() => {
+    const places = new Map<string, { unitId: string | null; subgroups: boolean }>();
+    const botOf = (reference: string) => {
+      const all = bots.all().filter((bot) => !bot.defaultBot);
+      const named = all.filter((bot) => bot.name.toLocaleLowerCase() === reference.toLocaleLowerCase());
+      const found = all.find((bot) => bot.id === reference) ?? (named.length === 1 ? named[0] : undefined);
+      if (!found) throw new OrgError("bot");
+      return found;
+    };
+    try { org.transaction(() => {
       for (const operation of operations) {
         if (operation.op === "create_group") {
           const unit = org.createUnit(person, { name: operation.name, parentId: parentId(operation.parent), label: operation.label, defaultLevel: operation.level });
           lines.push(unit.parentId ? say("server.org.createdInside", { name: unit.name, parent: nameOf(unit.parentId) }) : say("server.org.created", { name: unit.name }));
           undo.unshift({ op: "archive_group", group: unit.id });
+          continue;
+        }
+        if (operation.op === "move_bot") {
+          const bot = botOf(operation.bot);
+          const before = places.get(bot.id) ?? { unitId: bot.unitId ?? null, subgroups: bot.unitSubgroups === true };
+          const to = operation.group === NONE ? null : find(operation.group).id;
+          const subgroups = to !== null && (operation.subgroups ?? (to === before.unitId && before.subgroups));
+          if (!bots.may(person, bot.id, before.unitId, to)) throw new OrgError("denied");
+          if (to === before.unitId && subgroups === before.subgroups) continue;
+          places.set(bot.id, { unitId: to, subgroups });
+          bots.stage(bot.id, to);
+          if (to !== before.unitId) {
+            if (to !== null) org.answerable(to);
+            org.moveBot(person, bot, to);
+          }
+          lines.push(to === null ? say("server.org.botOut", { bot: bot.name })
+            : say(to === before.unitId ? "server.org.botUnder" : "server.org.botIn", { bot: bot.name, group: nameOf(to) }));
+          // Giving a group the bot gives its people the bot's shared conversations (Q773).
+          confirm ||= to !== null && (to !== before.unitId || (subgroups && !before.subgroups));
+          undo.unshift({ op: "move_bot", bot: bot.id, group: before.unitId ?? NONE, subgroups: before.subgroups });
           continue;
         }
         const unit = find(operation.group);
@@ -133,6 +192,10 @@ export function createOrgSetupRequests({ org, store, language }: OrgSetupRequest
         }
       }
     });
+    } finally {
+      bots.unstage();
+    }
+    if (keep) for (const [botId, at] of places) bots.place(person, botId, at);
     return { lines, undo, confirm, undoable };
   }
 
@@ -141,7 +204,7 @@ export function createOrgSetupRequests({ org, store, language }: OrgSetupRequest
     let seen: ReturnType<typeof run> | undefined;
     try {
       org.transaction(() => {
-        seen = run(person, operations);
+        seen = run(person, operations, false);
         throw new Rehearsal();
       });
     } catch (error) {
@@ -190,7 +253,8 @@ export function createOrgSetupRequests({ org, store, language }: OrgSetupRequest
           result = { state: "applied" };
         } catch (error) {
           if (!(error instanceof OrgError || error instanceof OrgSetupError)) throw error;
-          result = { state: "failed", error: error.message };
+          // The only refusal of this file that applying can reach is a name two groups took since the card was shown.
+          result = { state: "failed", error: sayTo(person)(error instanceof OrgError ? FAILED[error.code] : "server.org.failed.ambiguous") };
         }
       }
       store.patchMessage(threadId, message.id, { card: { ...card, ...(result.state === "failed" ? { expired: true, options: [], held: result.error } : { answered: behavior }), orgRequest: { ...request, result } } });

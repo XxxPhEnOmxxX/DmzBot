@@ -84,7 +84,7 @@ describe("a live turn's auth", () => {
   });
 
   it("deletes no bot, and continues nobody's limited work", () => {
-    expect(memberDeleteRefusal(turn)).not.toBeNull();
+    expect(memberDeleteRefusal(turn, "any")).not.toBeNull();
     const access = createLimitResumeAccess({ visibleFor: () => ({ bot: () => true, thread: () => true }) as never, turnPerson: () => null, privateTo: () => null, bot: () => null } as never);
     expect(access.member(turn)).toBe(true);
     expect(access.refusal(turn, "bot", "thread")).toMatchObject({ status: 403 });

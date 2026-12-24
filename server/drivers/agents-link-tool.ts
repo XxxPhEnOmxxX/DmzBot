@@ -1,0 +1,31 @@
+// The agents catalog's agent_link tool: the links between agents, made and undone in conversation. The server
+// (server/agent-links/tool.ts) reads who is asking from the turn and decides.
+import type { ToolCallContext, ToolCallResult } from "./agents-call.ts";
+import type { Json } from "./agents-client.ts";
+
+export const LINK_TOOL_NAMES: ReadonlySet<string> = new Set(["agent_link"]);
+
+export async function callLinkTool(args: Json, context: ToolCallContext): Promise<ToolCallResult> {
+  const { ok, body } = await context.client.apiResponse("/api/internal/agent-links", { method: "POST", body: JSON.stringify(args) });
+  return ok ? { text: String(body.text ?? "") } : { text: String(body.error ?? "The link could not be changed. Try again shortly."), isError: true };
+}
+
+export const LINK_TOOL_DEFINITIONS = [
+  {
+    name: "agent_link",
+    description: "Links to other people's agents or bots, only as the person says. list shows ids and invitations.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        action: { type: "string", enum: ["list", "invite", "accept", "refuse", "limit", "pause", "resume", "end"] },
+        with: { type: "string", description: "invite: name, email or bot_id." },
+        link: { type: "string" },
+        can: { type: "array", items: { type: "string", enum: ["ask", "work", "notify"] } },
+        days: { type: "integer", description: "Expires after." },
+        rounds: { type: "integer", description: "Per request." },
+      },
+      required: ["action"],
+    },
+  },
+];

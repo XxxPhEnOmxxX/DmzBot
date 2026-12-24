@@ -18,19 +18,33 @@ let identity: ReturnType<typeof temporaryIdentity>, dir: string;
 let messages: Message[];
 let host: ReturnType<typeof createOrgHost>;
 let requests: ReturnType<typeof createOrgSetupRequests>;
+type Bot = { id: string; name: string; unitId?: string; unitSubgroups?: boolean; defaultBot?: unknown };
+let bots: Bot[];
+const staged = new Map<string, string | null>();
+const registry = () => ({
+  all: () => bots,
+  may: (person: string, botId: string) => person.startsWith("p_") && (botId !== "locked"),
+  stage: (botId: string, unitId: string | null) => void staged.set(botId, unitId),
+  unstage: () => staged.clear(),
+  place: (_person: string, botId: string, at: { unitId: string | null; subgroups: boolean }) => {
+    Object.assign(bots.find((one) => one.id === botId)!, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined });
+  },
+});
 
 beforeEach(() => {
   identity = temporaryIdentity();
   dir = mkdtempSync(join(tmpdir(), "dmz-org-requests-"));
   messages = [];
+  bots = [{ id: "till", name: "Caixa" }, { id: "locked", name: "Cofre" }, { id: "own", name: "DmzBot", defaultBot: { person: "x" } }];
+  staged.clear();
   const org = createOrg(identity.db);
-  host = createOrgHost({ org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botsIn: () => 0, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  host = createOrgHost({ org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
   const store = {
     messagesFor: () => messages,
     appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
     patchMessage: (_threadId: string, id: string, patch: Partial<Message>) => { Object.assign(messages.find((one) => one.id === id)!, patch); },
   } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
-  requests = createOrgSetupRequests({ org: host, store });
+  requests = createOrgSetupRequests({ org: host, store, bots: registry() });
 });
 afterEach(() => { identity.close(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -45,11 +59,22 @@ describe("the words of the card", () => {
     const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
     host.createUnit(boss.key, { name: "Sul" });
     const store = { messagesFor: () => messages, appendMessage: (_t: string, message: Omit<Message, "id" | "at">) => { messages.push({ ...message, id: "m", at: 1 } as Message); return messages.at(-1)!; }, patchMessage: () => {} } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
-    createOrgSetupRequests({ org: host, store, language: (key) => (key === boss.key ? "pt-BR" : undefined) })
+    createOrgSetupRequests({ org: host, store, bots: registry(), language: (key) => (key === boss.key ? "pt-BR" : undefined) })
       .submit({ botId: "b1", threadId: "t1", person: boss.key, owner: null, plan: { reason: "Pedido", org: [{ op: "add_person", group: "Sul", person: gina.email }] } });
     expect(card().title).toBe("Mudar os grupos?");
     expect(card().subtitle).toContain("Motivo: Pedido");
     expect(card().subtitle).toContain(`(${gina.email}) em "Sul" como membro.`);
+  });
+
+  it("say why a confirmation could not apply in that language too", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    host.createUnit(boss.key, { name: "Sul" });
+    const told = createOrgSetupRequests({ org: host, bots: registry(), language: () => "pt-BR",
+      store: { messagesFor: () => messages, appendMessage: (_t: string, message: Omit<Message, "id" | "at">) => { messages.push({ ...message, id: "m", at: 1 } as Message); return messages.at(-1)!; }, patchMessage: (_t: string, _id: string, patch: Partial<Message>) => { Object.assign(messages.at(-1)!, patch); } } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage"> });
+    const asked = told.submit({ botId: "b1", threadId: "t1", person: boss.key, owner: null, plan: { reason: "Pedido", org: [{ op: "add_person", group: "Sul", person: gina.email }] } });
+    identity.db.prepare("UPDATE org_units SET archived_at = 1").run();
+    told.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: boss.key });
+    expect(card().held).toBe("Não há um grupo assim.");
   });
 });
 
@@ -126,5 +151,61 @@ describe("authority", () => {
     expect(() => submit(gina, [{ op: "add_person", group: "Norte", person: ana.email }])).toThrow(/do not manage/);
     expect(submit(gina, [{ op: "add_person", group: "Sul", person: ana.email }])).toMatchObject({ state: "pending" });
     expect(() => submit(boss, [{ op: "create_group", name: "Y" }], caio.key)).toThrow(/do not manage/);
+  });
+});
+
+describe("a bot's group", () => {
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, sul, gina.id, "responsible");
+    return { boss, gina, sul };
+  };
+  const caixa = () => bots[0]!;
+  const move = (group: string, more: object = {}, bot = "Caixa") => ({ op: "move_bot", bot, group, ...more });
+
+  it("asks before putting a bot in a group, which gives its people the bot, and places it on the yes", () => {
+    const { boss, sul } = setUp();
+    expect(submit(boss, [move("Sul")])).toMatchObject({ applied: false, state: "pending" });
+    expect(card().subtitle).toContain("Caixa");
+    expect(card().subtitle).toContain("shared conversations");
+    expect(caixa().unitId).toBeUndefined();
+    requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
+    expect(caixa().unitId).toBe(sul);
+  });
+
+  it("takes a bot out at once, and Undo puts it back where it was", () => {
+    const { boss, sul } = setUp();
+    Object.assign(caixa(), { unitId: sul, unitSubgroups: true });
+    expect(submit(boss, [move("none")])).toMatchObject({ applied: true });
+    expect(caixa().unitId).toBeUndefined();
+    expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
+    expect(caixa()).toMatchObject({ unitId: sul, unitSubgroups: true });
+  });
+
+  it("asks before opening a bot to the groups under it", () => {
+    const { boss, sul } = setUp();
+    caixa().unitId = sul;
+    expect(submit(boss, [move("Sul", { subgroups: true })])).toMatchObject({ state: "pending" });
+    expect(card().subtitle).toContain("groups under");
+  });
+
+  it("refuses a bot it may not move, a person's own DmzBot, an unknown bot and a group nobody answers for", () => {
+    const { boss } = setUp();
+    host.createUnit(boss.key, { name: "Vazio" });
+    expect(() => submit(boss, [move("Sul", {}, "Cofre")])).toThrow(/do not manage/);
+    expect(() => submit(boss, [move("Sul", {}, "DmzBot")])).toThrow(/no such bot/);
+    expect(() => submit(boss, [move("Sul", {}, "Nada")])).toThrow(/no such bot/);
+    expect(() => submit(boss, [move("Vazio")])).toThrow(/needs a responsible/);
+    expect(messages).toEqual([]);
+  });
+
+  it("leaves the bot registry alone while a plan is only checked, and when a later operation is refused", () => {
+    const { boss, sul } = setUp();
+    caixa().unitId = sul;
+    expect(() => submit(boss, [move("none"), { op: "archive_group", group: "Nada" }])).toThrow();
+    expect(caixa().unitId).toBe(sul);
+    submit(boss, [move("none"), { op: "archive_group", group: "Sul" }]);
+    expect(caixa().unitId).toBe(sul);
   });
 });

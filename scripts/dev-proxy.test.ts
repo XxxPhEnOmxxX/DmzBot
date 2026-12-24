@@ -21,6 +21,7 @@ describe("the dev proxy", () => {
       "/api": { ws: true, target: TARGET },
       "/.well-known/dmzbot/environment": { target: TARGET },
       "/app-frame-shell": { target: TARGET },
+      "/p/": { target: TARGET },
     });
   });
 
@@ -34,7 +35,9 @@ describe("the dev proxy", () => {
 
   it("never sends the cookie anywhere but the API", () => {
     const proxy = devProxy(TARGET, OWNER);
-    expect(Object.keys(proxy).sort()).toEqual(["/.well-known/dmzbot/environment", "/api", "/app-frame-shell"]);
+    expect(Object.keys(proxy).sort()).toEqual(["/.well-known/dmzbot/environment", "/api", "/app-frame-shell", "/p/"]);
+    // A public link is read by anyone: handed over as it came, so the page's policy names the address the browser uses.
+    expect(proxy["/p/"]).toEqual({ target: TARGET });
     const shell = proxy["/app-frame-shell"]!;
     expect(shell.headers).toMatchObject({ host: "dmz.example.test", origin: "https://dmz.example.test", "x-forwarded-proto": "https" });
     expect(shell.headers).not.toHaveProperty("cookie");

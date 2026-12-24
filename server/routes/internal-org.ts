@@ -29,6 +29,7 @@ export interface InternalOrgDeps {
   /** Records the refusal and tells the responsible (server/host/agent-denials.ts). */
   deny(turn: OrgTurn): void;
   changed(): void;
+  bots(): Parameters<typeof orgCatalog>[2];
   decided(turn: OrgTurn, result: { requestId: string; detail: string; applied: boolean }): void;
 }
 
@@ -36,21 +37,25 @@ export const NO_PERSON = "Changing groups needs a person in this conversation: n
 const NOT_MANAGER = "The person you act for manages no group.";
 
 /** The groups a bot's person manages, with their people. `structure` sees every group's name, to create and move. */
-export function orgCatalog(org: OrgHost, person: string) {
+export function orgCatalog(org: OrgHost, person: string, bots: readonly { id: string; name: string; unitId?: string }[] = []) {
   const view = org.view(person);
   const address = new Map(org.people().map((one) => [one.id, one.email]));
-  return view.units.filter((unit) => unit.manages || view.structure).map((unit) => ({
-    id: unit.id, name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel,
-    ...(unit.manages && unit.people ? { people: unit.people.map(({ id, name, role }) => ({ id, name, email: address.get(id) ?? "", role })) } : {}),
-  }));
+  return view.units.filter((unit) => unit.manages || view.structure).map((unit) => {
+    const inside = unit.manages ? bots.filter((bot) => bot.unitId === unit.id).map(({ id, name }) => ({ id, name })) : [];
+    return {
+      id: unit.id, name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel,
+      ...(unit.manages && unit.people ? { people: unit.people.map(({ id, name, role }) => ({ id, name, email: address.get(id) ?? "", role })) } : {}),
+      ...(inside.length ? { bots: inside } : {}),
+    };
+  });
 }
 
-export function createInternalOrgRoutes({ org, requests, turn, deny, changed, decided, readBody }: InternalOrgDeps): RouteHandler {
+export function createInternalOrgRoutes({ org, requests, turn, deny, changed, decided, readBody, bots }: InternalOrgDeps): RouteHandler {
   return async ({ res, path, method, json }: RouteContext) => {
     if (method === "GET" && path === "/api/internal/team-setup-catalog") {
       const now = turn();
       if (now.chief) return PASS;
-      return now.actor && org.managesAny(now.actor) ? void json(res, 200, { groups: orgCatalog(org, now.actor) }) : void json(res, 403, { error: NOT_MANAGER });
+      return now.actor && org.managesAny(now.actor) ? void json(res, 200, { groups: orgCatalog(org, now.actor, bots()) }) : void json(res, 403, { error: NOT_MANAGER });
     }
     if (method !== "POST" || path !== "/api/internal/team-setup-requests") return PASS;
     const body = await readBody() as { plan?: unknown } | null;

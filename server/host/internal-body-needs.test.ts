@@ -141,8 +141,8 @@ describe("a change to a bot", () => {
   });
 
   it("asks for bots.manage for a field its owner may not change, and for trust for its folder", () => {
-    expect(asked("profile-requests", { changes: { browserProfile: "work" } })).toEqual([{ edits: "nova" }, "bots.manage"]);
-    expect(asked("profile-requests", { changes: { title: "Counts", cwd: "C:/work" } })).toEqual([{ edits: "nova" }, "bots.manage", "bots.trust"]);
+    expect(asked("profile-requests", { changes: { browserProfile: "work" } })).toEqual([{ edits: "nova" }, { manages: "nova" }]);
+    expect(asked("profile-requests", { changes: { title: "Counts", cwd: "C:/work" } })).toEqual([{ edits: "nova" }, { manages: "nova" }, "bots.trust"]);
   });
 });
 
@@ -163,7 +163,7 @@ describe("team-setup-requests", () => {
   it("asks for the right to edit each bot it changes", () => {
     expect(plan([update("atlas", { title: "Counts", soulAppend: "Be brief." }), update("orion", { modelSelection: { instanceId: "a", model: "b" } })])).toEqual([{ edits: "atlas" }, { edits: "orion" }]);
     expect(plan([update("atlas", { section: "Sales" })])).toEqual([{ edits: "atlas" }, "bots.manage"]);
-    expect(plan([create(), update("atlas", { cwd: "C:/work" })])).toEqual(["bots.create", { edits: "atlas" }, "bots.manage", "bots.trust"]);
+    expect(plan([create(), update("atlas", { cwd: "C:/work" })])).toEqual(["bots.create", { edits: "atlas" }, { manages: "atlas" }, "bots.trust"]);
   });
 
   it("asks for bots.create for a plan it can't read, which the route then refuses", () => {
@@ -186,4 +186,14 @@ describe("memory", () => {
     expect(asked("memory/log", { action: "prefer", text: "Short answers." })).toEqual(["bots.manage"]);
     expect(asked("memory", { action: "forget", oldText: "prefer" })).toEqual(["bots.manage"]);
   });
+});
+
+it("asks to manage the bot that is edited for a field that stays within it, and the permission for one that reaches past it", () => {
+  for (const changes of [{ memoryEnabled: false }, { capabilityProfile: "full" }]) {
+    expect(asked("profile-requests", { forBotId: "till", changes })).toEqual([{ edits: "till" }, { manages: "till" }]);
+  }
+  for (const changes of [{ section: "Sales" }, { chiefOfStaff: true }, { memoryEnabled: false, visibility: [] }]) {
+    expect(asked("profile-requests", { forBotId: "till", changes })).toEqual([{ edits: "till" }, "bots.manage"]);
+  }
+  expect(asked("bot-deletion-requests", { targetBotId: "till" })).toEqual([{ manages: "till" }]);
 });

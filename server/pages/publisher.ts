@@ -5,6 +5,7 @@ import { PageBundleError, pageSignature, pageSource, readPageBundle, skippedNote
 import { liveFiles } from "./live.ts";
 import type { PagesCall, PagesClient, PagesFailure, PageUsage } from "./client.ts";
 import type { PublishedPageFiles } from "./owner-files.ts";
+import type { PublicLinks } from "./public-links.ts";
 import type { PagesStore } from "./store.ts";
 
 /** What a publish or unpublish comes to: the sentence for the bot (or the person's card), and whether it failed. */
@@ -31,7 +32,7 @@ export interface PublishInput {
   call?: PagesCall;
   /** Publish it again by itself whenever its folder changes; kept as it was for a page published before when omitted. */
   live?: boolean;
-  /** Who may open it; kept as it was for a page published before when omitted, and public for a new page. */
+  /** Who may open it; kept as it was for a page published before when omitted, and the owner alone for a new page. */
   visibility?: PublishedPageVisibility;
 }
 
@@ -55,6 +56,11 @@ export function cardText(card: PublishedPageCard): string {
 
 /** A publish, with the folder's fingerprint when a live republish took it before reading the files. */
 type LivePublish = Pick<PublishInput, "botId" | "threadId" | "title" | "pageId" | "post" | "call" | "live" | "visibility" | "person"> & { signature?: string | null; refresh?: true };
+
+// The "public" branch below (the pages Worker: upload, plan limit, uncertain upload, the public/owner switch) is dead in
+// production: no caller passes "public" (the routes refuse it) and the server holds no Worker credential. It stays, and
+// client.ts with it, until its removal is approved as a change of its own. A page without an account is read through
+// public-links.ts instead.
 
 /** Owner-only pages are kept on this server, under the owner's sign-in, instead of being uploaded to the pages Worker. */
 const ownerPageId = () => randomBytes(16).toString("hex");
@@ -85,6 +91,8 @@ export function createPagePublisher(deps: {
   liveRoots?(botId: string, threadId: string): readonly string[] | null;
   /** True while the workspace is being backed up, restored or moved: live pages wait. */
   paused?(): boolean;
+  /** The pages' public links: an approved "live" one follows each publish, and unpublishing a page kills its link. */
+  links?: Pick<PublicLinks, "refresh" | "revoke">;
 }) {
   const { client, store } = deps;
   // A conversation shows the plan's limit card once: asked again there, the bot is told and passes it on in words.
@@ -105,6 +113,7 @@ export function createPagePublisher(deps: {
   };
 
   const markUnpublished = (pageId: string, usage: PageUsage | null): PublishedPageCard | null => {
+    deps.links?.revoke(pageId);
     const record = store.forget(pageId);
     if (!record) return null;
     const card: PublishedPageCard = { state: "unpublished", title: record.title, pageId, url: record.url,
@@ -161,7 +170,8 @@ export function createPagePublisher(deps: {
     const remembered = target ? store.get(target) : null;
     // A live republish is the server's own: it keeps the page's person and names no other.
     if (remembered && !input.refresh && !reaches(remembered, input)) return NOT_THEIRS;
-    const visibility = input.visibility ?? remembered?.visibility ?? "public";
+    // A record without the field is a Worker page's: it lives in the public file.
+    const visibility = input.visibility ?? (remembered ? remembered.visibility ?? "public" : "owner");
     const live = input.live ?? remembered?.live === true;
     const signature = live ? input.signature ?? null : null;
     const files = live ? liveFiles(bundle.files) : bundle.files;
@@ -204,6 +214,7 @@ export function createPagePublisher(deps: {
       store.published({ pageId, url, title, botId: remembered?.botId ?? input.botId, source: bundle.source, person: input.person,
         ...(remembered && remembered.visibility !== "owner" ? { earlierCards: remembered.cards } : {}),
         card: messageId ? { threadId: input.threadId, messageId } : null, visibility: "owner", live, signature });
+      deps.links?.refresh(pageId);
       if (remembered?.pageId !== pageId || remembered?.visibility !== "owner") patchOtherCards(card, messageId);
       const updated = Boolean(target) && remembered?.visibility === "owner";
       const lines = [
