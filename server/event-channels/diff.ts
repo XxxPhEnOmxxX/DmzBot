@@ -8,6 +8,7 @@ import type { ApprovalHit, ChangeUse, ChannelEntry, ChannelLists, Options } from
 import { type FlowGraph, formOf, graphOf, type GraphNode, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { findEntry, isRecord } from "./registry/schema.ts";
+import { loosenedLimits } from "./subject-limit.ts";
 
 export const DEFAULT_PER_DAY = 500;
 
@@ -92,6 +93,13 @@ function linkLines({ before, after, guards }: Compared): ApprovalLine[] {
   });
 }
 
+/** One line for each step that now sets a looser limit, or for the `wake` node that lost it. */
+function limitLines(before: ChannelRevision, after: ChannelRevision): ApprovalLine[] {
+  const lines = loosenedLimits(before.flow, after.flow).map(({ wake, before: was, after: now }): ApprovalLine =>
+    (now.open && !was.open ? { case: "loosen", node: wake } : { case: "loosen", node: now.by!, option: "perDay" }));
+  return lines.filter((line, at) => lines.findIndex((one) => isDeepStrictEqual(one, line)) === at);
+}
+
 const filling = (one: SlotFilling | undefined): unknown => (one && "bots" in one ? { bots: [...one.bots].sort() } : one);
 
 export function approvalCases(before: ChannelRevision, change: ChannelChange, lists: ChannelLists = channelLists): ApprovalLine[] {
@@ -113,6 +121,7 @@ export function approvalCases(before: ChannelRevision, change: ChannelChange, li
   return [
     ...[...now.nodes.values()].flatMap((one) => nodeLines(compared, one)),
     ...linkLines(compared),
+    ...limitLines(before, after),
     ...Object.keys(after.slots).filter((slot) => !isDeepStrictEqual(filling(before.slots[slot]), filling(after.slots[slot]))).map((slot): ApprovalLine => ({ case: "destination", name: slot })),
     ...((after.flow.perDay ?? DEFAULT_PER_DAY) > (before.flow.perDay ?? DEFAULT_PER_DAY) ? [{ case: "loosen", option: "perDay" } as const] : []),
     ...(before.log && !after.log ? [{ case: "loosen", option: "log" } as const] : []),

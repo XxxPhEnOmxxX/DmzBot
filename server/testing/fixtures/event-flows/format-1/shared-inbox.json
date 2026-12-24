@@ -1,0 +1,225 @@
+{
+  "format": 1,
+  "id": "shared-inbox",
+  "version": "1.0.0",
+  "name": "Shared inbox",
+  "perDay": 200,
+  "nodes": [
+    {
+      "id": "in",
+      "type": "source",
+      "mode": "webhook",
+      "auth": {
+        "kind": "path-secret"
+      },
+      "body": "json",
+      "verify": {
+        "kind": "none"
+      },
+      "event": {
+        "type": "event",
+        "types": [
+          "RecordChanged",
+          "NoteAdded"
+        ],
+        "id": {
+          "NoteAdded": [
+            "note.id"
+          ],
+          "*": [
+            "changeId"
+          ]
+        },
+        "at": "sentAt"
+      },
+      "fields": {
+        "record": {
+          "kind": "id",
+          "path": {
+            "NoteAdded": "note.record.id",
+            "*": "record.id"
+          }
+        },
+        "status": {
+          "kind": "choice",
+          "values": [
+            "open",
+            "done"
+          ],
+          "path": {
+            "NoteAdded": "note.record.status",
+            "*": "record.status"
+          }
+        },
+        "holder": {
+          "kind": "id",
+          "path": {
+            "NoteAdded": "note.record.holderId",
+            "*": "record.holderId"
+          }
+        },
+        "sector": {
+          "kind": "id",
+          "path": {
+            "NoteAdded": "note.record.sectorId",
+            "*": "record.sectorId"
+          }
+        },
+        "contact": {
+          "kind": "id",
+          "personal": true,
+          "read": [
+            "digits"
+          ],
+          "path": {
+            "NoteAdded": "note.record.phone",
+            "*": "record.phone"
+          }
+        },
+        "updated": {
+          "kind": "date",
+          "path": {
+            "NoteAdded": "note.createdAt",
+            "*": "record.updatedAt"
+          }
+        },
+        "origin": {
+          "kind": "choice",
+          "values": [
+            "outside",
+            "inside"
+          ],
+          "path": {
+            "NoteAdded": "note.origin"
+          }
+        },
+        "said": {
+          "kind": "text",
+          "path": {
+            "NoteAdded": "note.text"
+          }
+        }
+      }
+    },
+    {
+      "id": "thread",
+      "type": "subject",
+      "key": [
+        "record"
+      ],
+      "order": "updated",
+      "conversation": "per-subject",
+      "idleHours": 24
+    },
+    {
+      "id": "rules",
+      "type": "decide",
+      "cases": [
+        {
+          "port": "over",
+          "when": [
+            {
+              "field": "status",
+              "is": "equals",
+              "value": "done"
+            }
+          ]
+        },
+        {
+          "port": "taken",
+          "when": [
+            {
+              "field": "holder",
+              "is": "filled"
+            }
+          ]
+        },
+        {
+          "port": "barred",
+          "when": [
+            {
+              "field": "contact",
+              "is": "not-in",
+              "value": [
+                "+00 (00) 0000-0001",
+                "00 00 0000 0002"
+              ]
+            }
+          ]
+        },
+        {
+          "port": "asked",
+          "when": [
+            {
+              "field": "origin",
+              "is": "equals",
+              "value": "outside"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "type": "state",
+      "set": "closed"
+    },
+    {
+      "id": "mute",
+      "type": "state",
+      "set": "silenced"
+    },
+    {
+      "id": "gather",
+      "type": "wait",
+      "ms": 4000
+    },
+    {
+      "id": "call",
+      "type": "wake",
+      "by": "sector",
+      "to": [
+        {
+          "value": "10",
+          "slot": "first-sector"
+        },
+        {
+          "value": "20",
+          "slot": "second-sector"
+        }
+      ],
+      "fields": [
+        "record",
+        "said"
+      ],
+      "instructions": "Read the record and answer.\n\nSay the next step in one line.",
+      "perMinute": 2
+    }
+  ],
+  "links": [
+    [
+      "in",
+      "thread"
+    ],
+    [
+      "thread",
+      "rules"
+    ],
+    [
+      "rules.over",
+      "close"
+    ],
+    [
+      "rules.taken",
+      "mute"
+    ],
+    [
+      "rules.asked",
+      "gather"
+    ],
+    [
+      "gather",
+      "call"
+    ]
+  ]
+}

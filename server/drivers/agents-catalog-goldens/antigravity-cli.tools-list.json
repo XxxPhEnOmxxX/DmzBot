@@ -1561,6 +1561,48 @@
       }
     },
     {
+      "name": "event_flow",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "guide",
+              "list",
+              "read",
+              "change",
+              "test",
+              "sample",
+              "turn_on",
+              "pause",
+              "delete"
+            ]
+          },
+          "topic": {
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "edits": {
+            "type": "array",
+            "items": {}
+          },
+          "events": {
+            "type": "array",
+            "items": {}
+          },
+          "mode": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
       "name": "propose_profile",
       "inputSchema": {
         "type": "object",

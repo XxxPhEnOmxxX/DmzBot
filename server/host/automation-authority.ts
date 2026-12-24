@@ -11,15 +11,15 @@ import type { RequestAuth } from "../request-auth.ts";
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
 export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true }
 export type AutomationKind = "routine" | "webhook" | "app" | "channel";
-export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
+export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; /** Where any one bot of each group will do, instead of every one of `botIds`. */ botGroups?: readonly (readonly string[])[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
 /** How a manager lets its items be paused and resumed. */
 export interface AutomationSource {
   kind: AutomationKind;
   list(): readonly AutomationItem[];
   /** Turns the item off with the reason, and drops its runs that did not start. */
   pause(id: string, reason: AutomationPause): void;
-  /** Takes the reason away and turns the item on again. */
-  resume(id: string): void;
+  /** Takes the reason away and turns the item on again. False when it stays off for something else. */
+  resume(id: string): void | false;
   /** Drops the runs that did not start of an item that is already off. */
   cancelQueued(id: string): void;
   runs?(): ReadonlyArray<{ id: string; routineId: string }>;
@@ -60,13 +60,14 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
   const sources: AutomationSource[] = [];
   const holds = (person: string, kind: AutomationKind) => people.permissionsOf(person)?.has(AREA[kind]) === true;
   /** Why the item may not run now; undefined when it may. */
-  const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[]; continuation?: true }): AutomationPause | undefined => {
+  const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[]; botGroups?: AutomationItem["botGroups"]; continuation?: true }): AutomationPause | undefined => {
     if (!item.createdBy) return "no-author";
     const permissions = people.permissionsOf(item.createdBy);
     if (!permissions) return "author-inactive";
     // A continuation is the person's own turn going on, not an automation they made.
     if (!item.continuation && !permissions.has(AREA[kind])) return "author-lacks-permission";
-    const author = item.createdBy, talks = !level || (item.botIds ?? [item.botId]).every((botId) => atLeast(level(author, botId), "chat"));
+    const author = item.createdBy, reaches = (botId: string) => !level || atLeast(level(author, botId), "chat");
+    const talks = item.botGroups ? item.botGroups.every((group) => !group.length || group.some(reaches)) : (item.botIds ?? [item.botId]).every(reaches);
     return talks ? undefined : "author-lacks-access";
   };
   /** Whether this person may become the author of it, over these bots. */
@@ -88,7 +89,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
         if (news) paused.push(news);
       }
     } else if (item.pausedReason && item.pausedReason !== "no-author") {
-      source.resume(item.id);
+      if (source.resume(item.id) === false) return;
       report?.({ type: "resumed", items: [about(source.kind, item)] });
     }
   };

@@ -4,7 +4,7 @@ import type { FlowDocument, FlowProblem } from "./event-channel.ts";
 import type { SlotFilling } from "./event-channel-edits.ts";
 
 export type ChannelViewState = "draft" | "on" | "watching" | "paused";
-export type ChannelPause = "no-author" | "author-inactive" | "author-lacks-permission" | "author-lacks-access" | "key-lost" | "poll-failing";
+export type ChannelPause = "no-author" | "author-inactive" | "author-lacks-permission" | "author-lacks-access" | "key-lost" | "poll-failing" | "not-ready";
 export type ChannelEffect = "wake" | "would-wake" | "state" | "ignored" | "unexpected" | "held" | "sent" | "lost" | "poll-failed" | "paused";
 
 export interface ChannelView {
@@ -22,7 +22,8 @@ export interface ChannelView {
   /** Whether the person reads what came of its events. False: `last`, `day` and `missed` are null for that alone. */
   canRead: boolean;
   log: boolean;
-  source: { mode: string; everyMinutes?: number; askedAt?: number | null };
+  /** `callSecret`: what its call sends to `origin`, and whether it was given. Never the value. */
+  source: { mode: string; everyMinutes?: number; askedAt?: number | null; callSecret?: { name: string; origin: string; kept: boolean } };
   slots: { slot: string; bots?: string[]; team?: string; name?: string }[];
   last: { at: number; effect: ChannelEffect; why: string | null } | null;
   /** The last 24 hours; null while the channel keeps no record. */
@@ -38,25 +39,43 @@ export interface ChannelView {
 export interface ChannelText { key: string; values?: Record<string, string | number>; labels?: Record<string, string> }
 export interface ChannelConfirmation { title: ChannelText; says: ChannelText[]; asks: ChannelText[] }
 export type ReadinessCode =
-  | "polls" | "no-secret" | "author-inactive" | "author-lacks-permission"
-  /** A slot with several bots or a team waits for groups (F5b). */
+  /** `no-call-secret`: the one its call to the system sends. */
+  | "no-secret" | "no-call-secret" | "author-inactive" | "author-lacks-permission"
+  /** `slot-group`: the slot its system is asked as takes one bot alone. */
   | "slot-empty" | "slot-group" | "bot-off" | "bot-personal" | "author-lacks-access"
-  | "need-missing" | "need-asks" | "author-lacks-trust"
-  /** This server does not wake bots from a channel yet. */
-  | "waking-off";
+  | "need-missing" | "need-asks" | "author-lacks-trust";
 export interface ChannelLack { code: ReadinessCode; slot?: string; bot?: string; need?: string }
 
 export interface ChannelTrailLine { id: number; at: number; effect: ChannelEffect; why: string | null; count: number }
 
 export type ChannelTarget = "on" | "watching" | "paused";
 /** Why a change did not happen: it needs a yes, something is missing, or the channel is at another revision. */
-export type ChannelConflict = { confirm: ChannelConfirmation } | { lacks: ChannelLack[] } | { revision: number };
+export type ChannelConflict = { confirm: ChannelConfirmation; /** The bots of a group that get no subject for now, and why. */ leftOut?: ChannelLack[] } | { lacks: ChannelLack[] } | { revision: number };
+
+/** A text of a flow that a bot or the server follows word for word. */
+export interface ChannelFileText { node: string; option: string; text: string }
+/** Values written in a flow that go in its file, for a page to say so before it is downloaded. Never the values. */
+export interface ChannelFileValues { node: string; field: string; count: number; personal: boolean }
+export interface ChannelOtherFlow { from: { id: string; name: string }; to: { id: string; name: string } }
+/** What a person reads before a file makes or updates a channel; sending it again with `confirmed` goes ahead. */
+export interface ChannelFileConflict {
+  /** Null when none of the five cases applies, and for a new channel. */
+  confirm: ChannelConfirmation | null;
+  texts: ChannelFileText[];
+  /** The file is of another flow than the one the channel has. */
+  otherFlow: ChannelOtherFlow | null;
+  /** The slots the flow no longer has, with who is taken out of them. */
+  leaving: ChannelView["slots"];
+}
 
 /** `url` carries the secret itself when the system can send no header. */
 export interface ChannelAddress { url: string; header?: string; secret?: string }
 
-export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean } }
-export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean }
+/** A department, by the key it keeps when it is renamed: what a slot is filled with. */
+export interface ChannelDepartment { key: string; name: string }
+/** `departments`: those this person may put in a channel. */
+export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean }; departments: ChannelDepartment[] }
+export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean; fileValues: ChannelFileValues[] }
 export interface ChannelTrailPage { lines: ChannelTrailLine[]; more: boolean }
 
 /** A change tried and not saved. `confirm` only without problems. */
@@ -78,3 +97,18 @@ export interface ChannelTestedEvent {
 export type ChannelTested = { read: true; events: ChannelTestedEvent[]; omitted: number } | { read: false };
 /** `tested` is null with problems. */
 export interface ChannelDraftTest { problems: FlowProblem[]; tested: ChannelTested[] | null }
+
+/** A field seen in what a system answered: its name, never a value. `in`: the lists it is inside of. */
+export interface ChannelSeenField { path: string; in?: string[]; types: ("text" | "number" | "switch" | "null" | "object" | "list")[]; present: number; of: number }
+/** What the answer looks like. `of`: the items of the list the flow reads, or, when that list was not there, the answer itself. */
+export interface ChannelSeen { of: "items" | "answer"; count: number; fields: ChannelSeenField[]; hiddenNames: number; leftOut: number }
+/** A system asked once, to see what it answers. Nothing is kept and no bot wakes. `tested`: the first items through the flow. */
+export type ChannelQueried =
+  | { is: "read"; seen: ChannelSeen; tested: ChannelTested[]; more: number }
+  | { is: "failed"; why: string; seen: ChannelSeen | null }
+  /** Not asked: it could change something outside, and this is not the call a person already approved. */
+  | { is: "refused"; why: "only-reads" }
+  /** Not asked: another query, or a round, has the turn, or one of this channel was asked a moment ago. */
+  | { is: "wait"; why: "busy" | "too-soon" };
+/** `queried` is null with problems. */
+export interface ChannelDraftQuery { problems: FlowProblem[]; queried: ChannelQueried | null }

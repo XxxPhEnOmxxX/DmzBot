@@ -291,6 +291,9 @@ export class RoutineManager {
   /** Why routines are held now (routine-holds.ts): a change between two of these pauses or frees routines. */
   private holds: RoutineHoldCause[] = [];
   private readonly failureFacts = new Map<string, RoutineFailureFacts>();
+  /** Runs of entry channels whose turn said something: what it said is not kept here. */
+  private readonly answered = new WeakSet<RoutineRun>();
+  private hasAnswered(run: RoutineRun): boolean { return Boolean(run.output) || this.answered.has(run); }
   /** Saves are refused while unreadable, so an empty state never overwrites the file; malformedAttachments: a saved list failed to load, so no clear may trust attachmentPaths(). */
   private unreadable = false; private malformedAttachments = false; private noStartOffsChecked = false; private turnedBackOn: Routine[] = [];
   private readonly clock = new RunClock(); private readonly slowStops = new SlowStops(() => this.now(), (threadId, state) => this.stopChanged(threadId, state));
@@ -1042,7 +1045,7 @@ export class RoutineManager {
           ? run.groupId
             ? this.options.createGoalTask?.(run.groupId, title) ?? null
             : this.options.createTask(run.botId, title, run)
-          : this.options.createTask(run.botId, title, run);
+          : run.batchRef === undefined ? this.options.createTask(run.botId, title, run) : null; // a channel's events never go to a chat of the bot
         if (!task) {
           this.failRun(run, run.target === "room-goal"
             ? "Could not create a room task for this goal"
@@ -1201,7 +1204,9 @@ export class RoutineManager {
       if (run.asked) this.wait(run, waitingFor(run.asked));
       else this.clock.work(run, this.now());
     } else if (event.type === "item.completed" && event.itemType === "assistant_text") {
-      run.output = keptRunOutput(run.output, redactSecretsInText(event.text, run.botId).trim(), 2_000);
+      // Privacy: what an entry channel's turn answers may repeat its events, and only its conversation keeps it.
+      if (run.batchRef !== undefined) { if (event.text.trim()) this.answered.add(run); }
+      else run.output = keptRunOutput(run.output, redactSecretsInText(event.text, run.botId).trim(), 2_000);
     } else if (event.type === "runtime.error") {
       Object.assign(run, runLineFields("error", event.message, event.text, run.botId));
       this.failureFacts.set(run.id, engineFacts(event));
@@ -1211,11 +1216,11 @@ export class RoutineManager {
       if (event.denials?.length) run.denials = [...new Set([...(run.denials ?? []), ...event.denials])];
       const facts = { ...this.failureFacts.get(run.id), stopReason: event.stopReason };
       // A reply delivered beside a refusal (a safety-floor block, or the person's no on a card) completes the run, partly done with the step kept in its error line; any other failure still fails it.
-      const delivered = !event.ok && event.stopReason === "tool_error" && facts.partial === true && facts.refusedAfterReply === true && Boolean(run.output);
+      const delivered = !event.ok && event.stopReason === "tool_error" && facts.partial === true && facts.refusedAfterReply === true && this.hasAnswered(run);
       if (!event.ok && !delivered) { this.settleFailure(run, routineFailure(run.error, event.stopReason), facts); return cloneRun(run); }
       this.failureFacts.delete(run.id);
       const waitsOnTeammates = this.options.hasPendingDelegations?.(event.threadId) === true, handoffRefused = waitsOnTeammates ? null : this.options.refusedHandoff?.(event.threadId);
-      if (handoffRefused) { const said = typeof handoffRefused === "string" ? { text: handoffRefused } : handoffRefused; this.failRun(Object.assign(run, { partial: (said.partial !== false && Boolean(run.output)) || undefined }, said.lendingRefused ? { lendingRefused: true as const } : {}), said.text); queueMicrotask(() => this.tickInBackground()); return cloneRun(run); }
+      if (handoffRefused) { const said = typeof handoffRefused === "string" ? { text: handoffRefused } : handoffRefused; this.failRun(Object.assign(run, { partial: (said.partial !== false && this.hasAnswered(run)) || undefined }, said.lendingRefused ? { lendingRefused: true as const } : {}), said.text); queueMicrotask(() => this.tickInBackground()); return cloneRun(run); }
       if (waitsOnTeammates) this.wait(run, ROUTINE_HANDOFF_WAIT);
       else { Object.assign(run, { status: "completed", attention: undefined, finishedAt: this.now() } satisfies Partial<RoutineRun>, delivered ? { partial: true } : {}); this.ownerNotices = this.ownerNotices.filter((notice) => notice.botId !== run.botId); }
       if (!delivered) run.error = undefined;
@@ -1244,7 +1249,7 @@ export class RoutineManager {
     if (this.closing) return;
     const held = facts.limit !== undefined || facts.limitResetsAt !== undefined ? facts.limit ?? "engine" : facts.stopReason === "auth_required" ? "signed-out" : undefined, backupReady = held !== undefined && this.options.limitBackup?.(run.botId, held) === true;
     const recovery = recoverRun(run, failure, { ...facts, ...(backupReady ? { backupReady } : {}), nextScheduled: nextScheduledRun(run, this.routines) }, this.now(), this.ownerNotices);
-    if (!recovery.queued) this.failRun(Object.assign(run, { partial: (facts.partial && Boolean(run.output)) || undefined }), recovery.error, "failed", recovery.alert);
+    if (!recovery.queued) this.failRun(Object.assign(run, { partial: (facts.partial && this.hasAnswered(run)) || undefined }), recovery.error, "failed", recovery.alert);
     else {
       this.saveLater();
       this.emitRun(run);
@@ -1294,7 +1299,7 @@ export class RoutineManager {
 
   private async stopRun(run: RoutineRun, detail: string, status: "stopped" | "limit-reached") {
     if (run.target === "room-goal") run.goalStatus = status;
-    this.failRun(Object.assign(run, { partial: Boolean(run.output) || undefined }), detail);
+    this.failRun(Object.assign(run, { partial: this.hasAnswered(run) || undefined }), detail);
     if (!run.threadId) return;
     if (run.target === "room-goal") await this.options.interruptGoal?.(run.groupId, run.threadId, { status, detail }).catch(() => {});
     else await this.options.interruptTurn?.(run.botId, run.threadId).catch(() => {});

@@ -12,6 +12,8 @@ interface RoutineAsk {
   approval: boolean;
   /** "to use COMPOSIO_SEARCH_TOOLS", "to run “ls”", or the question asked. */
   subject: string;
+  /** The tool an approval is for, by name alone: `subject` can carry its arguments. Absent when the engine does not say. */
+  tool?: string;
 }
 
 /** The first outstanding request and any others; their overlapping wait is counted once. */
@@ -36,12 +38,22 @@ function approvalSubject(tool: string, summary: string): string {
   return named && !GENERIC_TOOLS.has(named.toLowerCase()) ? `to use ${plain(named, 80)}` : `for “${what}”`;
 }
 
+function toolName(tool: string): string | undefined {
+  const [prefix, server, ...rest] = tool.split("__");
+  if (prefix === "mcp" && server && rest.length) return plain(`${server}: ${rest.join("__")}`, 80);
+  return !tool || GENERIC_TOOLS.has(tool.toLowerCase()) ? undefined : plain(tool, 80);
+}
+
 export function openAsk(run: RoutineRun, event: Opened, now: number): RoutineRunAsk {
   const approval = event.requestType === "permission" && !event.questions?.length;
+  // Privacy: an entry channel's turn may repeat what its events brought, which only its conversation keeps.
+  const summary = run.batchRef === undefined ? event.summary : "";
+  const tool = approval ? toolName(event.tool) : undefined;
   const ask: RoutineAsk = {
     ...(event.requestId ? { requestId: event.requestId } : {}),
     approval,
-    subject: approval ? approvalSubject(event.tool, event.summary) : plain(event.summary, 500),
+    subject: approval ? approvalSubject(event.tool, summary) : plain(summary, 500),
+    ...(tool === undefined ? {} : { tool }),
   };
   const current = run.asked;
   if (!current) return run.asked = { ...ask, since: now };

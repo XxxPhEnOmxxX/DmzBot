@@ -1,0 +1,80 @@
+// A bot sets up an entry channel in its conversation, on a real server with a fake engine: its turn makes the channel and
+// tries it, asks to turn it on, and stops; a person says yes, the same bot hears it, and an event wakes the bot. The turn
+// that event started can change no channel. It proves who decides and what applies, not a model's judgement.
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+
+import type { FlowDocument } from "../shared/event-channel.ts";
+import { removeTempDir } from "./testing/cleanup.ts";
+import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+
+const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+const folder = mkdtempSync(join(tmpdir(), "dmz-channel-tool-e2e-")), gate = join(folder, "finish"), dumped = join(folder, "turn.json");
+const finish = (yes: boolean) => { if (yes) writeFileSync(gate, "finish"); else rmSync(gate, { force: true }); };
+let server: IdentityServer, owner: string;
+
+const ok = async (method: string, path: string, body?: unknown) => {
+  const answer = (await server.answer(method, path, owner, {}, body)) as { status: number; body: any };
+  expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+  return answer.body;
+};
+const until = <T>(look: () => T | Promise<T>) => vi.waitFor(look, { timeout: 60_000, interval: 100 });
+const port = () => Number(/dmzbot server on http:\/\/127\.0\.0\.1:(\d+)/.exec(server.output())![1]);
+/** What the turn that is running was told, and the tool as that turn calls it. */
+const turnSaying = (words: string) => until(() => {
+  const dump = JSON.parse(readFileSync(dumped, "utf8")), content = dump.prompt?.message?.content;
+  const prompt = Array.isArray(content) ? content.map((block: { text?: string }) => block.text ?? "").join("\n") : String(content ?? "");
+  expect(prompt).toContain(words);
+  const token = dump.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN as string;
+  return async (body: object) => {
+    const response = await fetch(`http://127.0.0.1:${port()}/api/internal/event-channel`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+    return { status: response.status, body: await response.json() as { text?: string; error?: string } };
+  };
+});
+
+beforeAll(async () => {
+  finish(false);
+  server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_DUMP: dumped });
+  owner = server.ownerCookie();
+}, 120_000);
+afterAll(async () => { finish(true); await server?.stop(); if (existsSync(folder)) await removeTempDir(folder); });
+
+it("makes a channel, tries it, has it turned on by a person, and is woken by it", async () => {
+  const bot = (await ok("POST", "/api/bots", { name: "Support", visibility: "everyone" })).bot as { id: string; threadId: string };
+  const settled = () => until(async () => { expect((await ok("GET", "/api/bots?messages=0")).bots.find((one: any) => one.id === bot.id).busy ?? false).toBe(false); });
+  const cards = async () => ((await ok("GET", `/api/threads/${bot.threadId}/messages`)).messages as any[]).filter(({ card }) => card?.channelRequest).map(({ card }) => card);
+  await ok("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.threadId, text: "Wake yourself for new orders" });
+  const call = await turnSaying("Wake yourself for new orders");
+  expect((await call({ action: "guide" })).body.text).toContain("A channel is a flow");
+  const nodes = flow.nodes.map((node) => { const { needs: _needs, ...rest } = node as typeof node & { needs?: unknown }; return rest.type === "wait" ? { ...rest, ms: 500 } : rest; });
+  const made = await call({ action: "change", edits: [{ channel: { name: "Orders" } }, ...nodes.map((add) => ({ add })), ...flow.links.map((link) => ({ link })), ...["north-team", "south-team"].map((slot) => ({ slot, to: { bots: [bot.id] } }))] });
+  expect(made, JSON.stringify(made)).toMatchObject({ status: 200 });
+  const [id] = /ch_[\w-]+/.exec(made.body.text!)!;
+  const event = (eventId: string, order: string) => ({ event: "OrderChanged", eventId, sentAt: "2026-12-23T12:00:00Z", order: { id: order, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-23T12:00:00Z" } });
+  expect((await call({ action: "test", channel_id: id, events: [event("t1", "mango-0")] })).body.text).toContain('"wake"');
+  const asked = await call({ action: "turn_on", channel_id: id, revision: 1, mode: "on" });
+  expect(asked.body.text).toMatch(/End this turn/);
+  expect((await ok("GET", `/api/event-channels/${id}`)).channel.state).toBe("draft");
+
+  finish(true);
+  await settled();
+  const [receipt, card] = await cards();
+  expect(receipt).toMatchObject({ autoApplied: true, channelRequest: { action: "create" } });
+  finish(false);
+  await ok("POST", `/api/threads/${bot.threadId}/respond`, { requestId: card.requestId, behavior: "allow" });
+  expect((await ok("GET", `/api/event-channels/${id}`)).channel.state).toBe("on");
+  await turnSaying("The person approved it. The channel is on.");
+  finish(true);
+  await settled();
+  finish(false);
+
+  const { secret } = await ok("GET", `/api/event-channels/${id}/address`) as { secret: string };
+  expect((await fetch(`http://127.0.0.1:${port() + 1}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(event("e1", "mango-1")) })).status).toBe(202);
+  const woken = await turnSaying("mango-1");
+  expect((await woken({ action: "read", channel_id: id })).status).toBe(200);
+  for (const body of [{ action: "pause", channel_id: id }, { action: "change", channel_id: id, revision: 1, edits: [{ set: "gather", options: { ms: 1 } }] }]) expect((await woken(body)).status).toBe(403);
+  expect((await ok("GET", `/api/event-channels/${id}`)).channel).toMatchObject({ state: "on", revision: 1 });
+  expect(JSON.stringify(await ok("GET", `/api/threads/${bot.threadId}/messages`)) + server.output()).not.toContain(secret);
+}, 180_000);

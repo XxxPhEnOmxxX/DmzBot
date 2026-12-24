@@ -36,7 +36,7 @@ export const source: NodeEntry = {
     })).refine((fields) => Object.keys(fields).length > 0 && Object.keys(fields).length <= 60, "Name from 1 to 60 fields."),
   }),
   form: [
-    { name: "mode", control: "entry", list: "sources" }, { name: "event.type", control: "path", optional: true }, { name: "event.types", control: "texts", optional: true },
+    { name: "mode", control: "entry", list: "sources", writes: "beside" }, { name: "event.type", control: "path", optional: true }, { name: "event.types", control: "texts", optional: true },
     { name: "event.id", control: "paths" }, { name: "event.at", control: "path", optional: true }, { name: "fields", control: "named-fields" },
   ],
   approval: {

@@ -75,14 +75,17 @@ describe("the capabilities a conversation goes by", () => {
     expect(capabilitiesOff(host.forTurn(noPages, "a"))).toEqual([]);
   });
 
-  it("keeps Memory's own switch with the rest and leaves every other field live", () => {
+  it("follows Memory's own switch at once, both ways, and leaves every other field live", () => {
     const host = open();
     send(host, plain, "a");
-    const live = { id: "bot", memoryEnabled: false, toolScope: { deny: ["native:bash"] }, mcpServers: [] as string[] };
+    const live = { id: "bot", memoryEnabled: false, toolsOff: ["pages"], toolScope: { deny: ["native:bash"] }, mcpServers: [] as string[] };
     const asked = host.forTurn(live, "a");
-    expect(capabilitiesOff(asked)).toEqual([]);
+    expect(capabilitiesOff(asked)).toEqual(["memory"]);
     expect(asked).toMatchObject({ toolScope: live.toolScope, mcpServers: [] });
-    expect(live.memoryEnabled).toBe(false);
+    host.sent(asked, "a");
+    expect(send(host, plain, "a")).toEqual([]);
+    origins.fork = "a";
+    expect(send(host, live, "fork", { reset: true })).toEqual(["memory"]);
   });
 
   it("holds one list per bot in a room", () => {

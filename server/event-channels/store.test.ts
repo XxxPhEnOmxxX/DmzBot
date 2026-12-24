@@ -1,13 +1,15 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument, FlowNode } from "../../shared/event-channel.ts";
 import { decide } from "./engine.ts";
 import { CHANNELS_KEY_FILE } from "./seal.ts";
 import { CHANNELS_DB_FILE, type EventChannels, type NewRevision, openEventChannels, SAMPLE_KEEP_MS } from "./store.ts";
+import { subjectLimit } from "./subject-limit.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
@@ -19,12 +21,12 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function world(name = "work-orders", edit?: Edit) {
+function world(name = "work-orders", edit?: Edit, more: Omit<Parameters<typeof openEventChannels>[1] & object, "now"> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-store-")), clock = { now: Date.UTC(2026, 11, 22, 12) };
   dirs.push(dir);
   const flow = load(name);
   edit?.((id) => flow.nodes.find((node) => node.id === id)!, flow);
-  const start = () => { const one = openEventChannels(dir, { now: () => clock.now }); open.push(one); return one; };
+  const start = () => { const one = openEventChannels(dir, { now: () => clock.now, ...more }); open.push(one); return one; };
   const box = { store: start(), id: "" };
   const revision = (more: Partial<NewRevision> = {}): NewRevision => ({ flow, slots: { "north-team": { bots: ["a"] } }, log: true, by: "p_author", ...more });
   box.id = box.store.create(revision()).id;
@@ -200,7 +202,7 @@ describe("a batch", () => {
     send(order());
     expect(send(order({ assigneeId: "9" })).cancelled).toEqual([]);
     clock.now += 5_000;
-    expect(box.store.due()).toEqual({ ready: [], held: [] });
+    expect(box.store.due()).toMatchObject({ ready: [], held: [] });
   });
 
   it("keeps the newest twenty events and says how many it left out", () => {
@@ -290,6 +292,25 @@ describe("a batch", () => {
     one.box.store.finished("run1");
     one.box.store.recover(() => "gone");
     expect(one.box.store.due().ready).toMatchObject([{ id: ids[2] }]);
+  });
+
+  it("goes as many times a day for one subject as the flow says, by the strictest of the subjects that lead to the bot", () => {
+    const { send, box, run, clock } = world("work-orders", (node) => { node("order").perDay = 2; });
+    for (let at = 0; at < 2; at++) { send(note(`n${at}`)); expect(run()).toHaveLength(1); }
+    send(note("mais uma"));
+    clock.now += 5_000;
+    expect(box.store.due()).toMatchObject({ ready: [], held: [{ why: "per-subject" }] });
+    send(order({ id: 8 }));
+    expect(run()).toHaveLength(1);
+    const flow = structuredClone(box.store.get(box.id)!.flow), old = flow.nodes.find(({ id }) => id === "order")!;
+    old.perDay = 30;
+    expect(subjectLimit(flow, "call").perDay).toBe(30);
+    flow.nodes.push({ ...old, id: "other", perDay: 3 });
+    flow.links.push(["other", "gather"]);
+    expect(subjectLimit(flow, "call").perDay).toBe(3);
+    delete old.perDay;
+    flow.links.pop();
+    expect(subjectLimit(flow, "call").perDay).toBe(50);
   });
 
   it("goes at most fifty times a day for one subject, and the others go on", () => {
@@ -516,7 +537,7 @@ describe("the limits", () => {
     one.clock.now += 5_000;
     const first = one.box.store.due();
     expect([first.ready.length, first.held.length]).toEqual([2, 1]);
-    expect(one.box.store.due()).toEqual({ ready: [], held: [] });
+    expect(one.box.store.due()).toMatchObject({ ready: [], held: [] });
     expect(one.box.store.nextDue()).toBe(one.clock.now + 60_000);
     one.clock.now += 60_000;
     expect(one.box.store.due().ready).toHaveLength(1);
@@ -586,6 +607,41 @@ describe("what the file holds", () => {
     raw.exec("PRAGMA user_version = 99");
     raw.close();
     expect(() => openEventChannels(one.dir)).toThrow(/newer/);
+  });
+});
+
+describe("a file an earlier version wrote", () => {
+  const OLD = readFileSync(new URL("../testing/fixtures/event-channels-schema-1.sql", import.meta.url), "utf8");
+
+  it("is started over, empty, and works, with its key or without it", () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const keyed of [true, false]) {
+      const one = world(), file = join(one.dir, CHANNELS_DB_FILE);
+      one.box.store.close();
+      for (const name of readdirSync(one.dir)) if (name.startsWith(CHANNELS_DB_FILE) || !keyed) rmSync(join(one.dir, name));
+      const old = new DatabaseSync(file);
+      old.exec(OLD);
+      old.close();
+      one.restart();
+      expect([one.box.store.list(), one.box.store.keyLost]).toEqual([[], false]);
+      expect(one.bytes()).not.toContain("p_author");
+      one.box.id = one.box.store.create(one.revision()).id;
+      one.box.store.newSecret(one.box.id, "secret");
+      one.box.store.setState(one.box.id, "on");
+      one.send(order());
+      expect(one.run()).toHaveLength(1);
+      one.restart();
+      expect(one.box.store.list().map(({ id }) => id)).toEqual([one.box.id]);
+    }
+    expect(warned.mock.calls.map(([line]) => line)).toEqual(Array(2).fill(expect.stringMatching(/started over.*1 channel/)));
+    warned.mockRestore();
+  });
+
+  it("has a version of its own for each shape: a change of the tables takes a new number", () => {
+    const one = world(), raw = new DatabaseSync(join(one.dir, CHANNELS_DB_FILE), { readOnly: true });
+    const shape = (raw.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name").all() as { sql: string }[]).map(({ sql }) => sql.replace(/\s+/g, " ")).join("\n"), { user_version } = raw.prepare("PRAGMA user_version").get() as { user_version: number };
+    raw.close();
+    expect([user_version, createHash("sha256").update(shape).digest("hex").slice(0, 16)]).toEqual([2, "7daaa2dd9e0dad09"]);
   });
 });
 
@@ -776,4 +832,45 @@ it("answers for a channel from then on whoever turned it on", () => {
   expect(box.store.get(box.id)!.author).toBe("p_author");
   box.store.setState(box.id, "on", undefined, "p_other");
   expect(box.store.get(box.id)!.author).toBe("p_other");
+});
+
+describe("whoever changes what a channel does", () => {
+  function owned(taking: (by: string) => { unpause?: boolean } = () => ({})) {
+    const taken: [string, string][] = [], { box, revision } = world(undefined, undefined, { authorship: { taking: (_channel, _after, by) => taking(by), taken: ({ author }, previous) => { taken.push([previous, author]); } } });
+    return { store: box.store, id: box.id, revision, taken, author: () => box.store.get(box.id)!.author };
+  }
+
+  it("answers for it from then on, and saving the same leaves it as it was", () => {
+    const one = owned();
+    one.store.revise(one.id, 1, one.revision({ by: "p_other" }));
+    expect([one.author(), one.taken]).toEqual(["p_author", []]);
+    one.store.revise(one.id, 2, one.revision({ by: "p_other", log: false }));
+    expect([one.author(), one.taken]).toEqual(["p_other", [["p_author", "p_other"]]]);
+    one.store.setState(one.id, "on", undefined, "p_author");
+    one.store.setState(one.id, "paused");
+    expect([one.author(), one.taken.at(-1), one.taken.length]).toEqual(["p_author", ["p_other", "p_author"], 2]);
+  });
+
+  it("changes nothing when they may not answer for it, or when it changed meanwhile", () => {
+    const one = owned(() => { throw Object.assign(new Error("no"), { status: 403 }); });
+    expect(() => one.store.revise(one.id, 1, one.revision({ by: "p_other", log: false }))).toThrow(expect.objectContaining({ status: 403 }));
+    expect(() => one.store.revise(one.id, 7, one.revision({ by: "p_other", log: false }))).toThrow(expect.objectContaining({ status: 409 }));
+    expect(one.store.get(one.id)).toMatchObject({ revision: 1, author: "p_author", log: true });
+    expect(one.taken).toEqual([]);
+  });
+
+  it("leaves a channel paused for its former author to be turned on by a person", () => {
+    const one = owned(() => ({ unpause: true }));
+    one.store.setState(one.id, "paused", "author-inactive");
+    one.store.revise(one.id, 1, one.revision({ by: "p_other", log: false }));
+    expect(one.store.get(one.id)).toMatchObject({ state: "paused", pausedReason: null, author: "p_other" });
+  });
+});
+
+it("hands over every secret kept for a channel's calls, whatever address each is for", () => {
+  const { box } = world();
+  box.store.setCallSecret(box.id, "one", "https://a.example.com", "olive");
+  box.store.setCallSecret(box.id, "two", "https://b.example.com", "sardine");
+  expect(box.store.callSecrets(box.id).toSorted()).toEqual(["olive", "sardine"]);
+  expect(box.store.callSecret(box.id, "one", "https://b.example.com")).toBeNull();
 });

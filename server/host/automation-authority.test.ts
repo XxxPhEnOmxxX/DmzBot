@@ -284,4 +284,12 @@ describe("an entry channel", () => {
     expect(authority.check("channel", "ch_1")).toBe("author-inactive");
     expect(seen).toEqual(["author-lacks-permission", "resumed", "author-lacks-access", "author-inactive"]);
   });
+
+  it("is not said to be running again when it stayed off for something else", () => {
+    const told: string[] = [], authority = createAutomationAuthority({ people: { permissionsOf: () => new Set(["webhooks.create"] as const) }, report: ({ type }) => { told.push(type); } });
+    const item: AutomationItem = { id: "ch_1", name: "Orders", botId: "a", createdBy: DIEGO, enabled: false, pausedReason: "author-lacks-access" };
+    authority.register({ kind: "channel", list: () => [item], cancelQueued: () => {}, pause: () => {}, resume: () => { delete item.pausedReason; return false; } });
+    authority.reconcile();
+    expect(told).toEqual([]);
+  });
 });

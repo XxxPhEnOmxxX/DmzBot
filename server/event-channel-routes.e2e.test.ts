@@ -1,5 +1,5 @@
 // The entry channels on a real server: made and run by a person through the app, called at the receiver's own port. While
-// no bot is woken, whatever arrives opens no conversation, queues nothing, and no value of it reaches the server's output.
+// a channel is not on, whatever arrives opens no conversation, queues nothing, and no value of it reaches the server's output.
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
@@ -36,7 +36,7 @@ async function channel(name: string, bot: string) {
 it("takes events at channels that collect, watch or are paused, wakes nobody, and tells a stranger nothing", async () => {
   const bot = (await api("POST", "/api/bots", { name: "Scout" })).body.bot.id;
   const collecting = await channel("Collecting", bot), watching = await channel("Watching", bot), paused = await channel("Paused", bot);
-  expect((await watching.state("on")).body).toEqual({ lacks: [{ code: "waking-off" }] });
+  expect((await watching.state("on")).body).toMatchObject({ lacks: [{ code: "need-missing", need: "mcp:orders" }, { code: "need-missing" }] });
   expect((await watching.state("watching")).status).toBe(200);
   await paused.state("watching");
   expect((await paused.state("paused")).status).toBe(200);

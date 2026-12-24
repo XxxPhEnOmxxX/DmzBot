@@ -48,7 +48,7 @@ Fora do escopo:
 | Canal que pertence a um setor (o dono, não o destino): o formato aceita, mas ligar é recusado enquanto não houver unidades | 2026-12-13-11 |
 | Bot que precisa agir sem ninguém olhando: o autor responsável tem de ter `bots.trust`, porque sem ela o turno roda em “perguntar” (ADR 0012, item 1.6) | tarefa 6 da 2026-12-14-28, que aplica o nível |
 | Criar canal exige `webhooks.create` e, hoje, também `bots.manage` | 2026-12-13-12, que retira o desconto |
-| Sondagem que chama servidor MCP do bot | fatia F11 do plano; ver [risco aberto](#risco-aberto-mcp-fora-de-um-turno) |
+| Sondagem que chama servidor MCP do bot | fatia F11 do plano; ver [MCP fora de um turno](#mcp-fora-de-um-turno) |
 
 O formato também não expressa estes casos. Cada um tem um contorno:
 
@@ -131,7 +131,9 @@ As chaves são em inglês, como o código; a tela as mostra traduzidas.
 }
 ```
 
-O documento é a parte que viaja. A **instalação** do canal guarda à parte o que é local: dono, autor, segredo, qual bot ocupa cada vaga (`slot`), ligado ou pausado, revisão e posições dos nós na tela.
+O documento é a parte que viaja. A **instalação** do canal guarda à parte o que é local: dono, autor, segredo, qual bot ocupa cada vaga (`slot`), ligado ou pausado e revisão. A posição dos nós no quadro é de cada pessoa e fica no navegador dela, fora do documento e do servidor (Q589).
+
+Todo nó aceita `name`, opcional, com até 60 letras (Q590): é como a pessoa chama o passo na tela. Não muda o que o nó faz, não pede cartão e não entra no aviso ao bot.
 
 ### Os sete nós
 
@@ -139,11 +141,11 @@ O documento é a parte que viaja. A **instalação** do canal guarda à parte o 
 | --- | --- | --- |
 | `source` | recebe ou busca; diz onde está cada dado | `mode`, `auth`, `body` e `verify`, ou `poll`; `event`; `fields` |
 | `split` | separa uma lista do corpo em eventos | `items`; valem os 100 primeiros, e o registro diz quantos ficaram de fora e por quê |
-| `subject` | acha o assunto, um por caminho; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours` |
+| `subject` | acha o assunto, um por caminho; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours`, `perDay` |
 | `decide` | casos em ordem; vale o primeiro que casa | `cases` |
 | `state` | muda o estado do assunto | `set`: `noted`, `silenced`, `open`, `closed` |
 | `wait` | junta eventos do assunto; depois dele só vem `wake` | `ms`, de 0 a 600.000 |
-| `wake` | acorda o destino | `by`, `to`, `fields`, `needs`, `instructions`, `perMinute`, `distribute` |
+| `wake` | acorda o destino | `by`, `to`, `fields`, `needs`, `instructions`, `perMinute`, `distribute`, `tellAfterMinutes`, `maxWaiting` |
 
 **Os três efeitos da Q503:** chegar a `wake` acorda; chegar a `state` só atualiza; porta sem ligação, ou nenhum caso que case, ignora. Todo ignorado é contado com o motivo.
 
@@ -209,7 +211,7 @@ Uma função só, usada pela tela, pela ferramenta do bot e pela importação. E
 - nome de campo desconhecido, tipo fora de `types`, ou chave do assunto sem caminho para algum tipo aceito;
 - tipo, operador, modo ou opção desconhecidos, ou chave a mais;
 - documento acima de 64 KB ou de 20 níveis, instruções acima de 20.000 caracteres ou algo com forma de segredo;
-- `perMinute` fora de 1 a 120, `perDay` fora de 1 a 10.000.
+- `perMinute` fora de 1 a 120, `perDay` fora de 1 a 10.000, `tellAfterMinutes` fora de 1 a 1.440, `maxWaiting` fora de 1 a 1.000.
 
 Repetidos, estado silenciado, tetos, pausa e registro são do núcleo. Não são nós, e um fluxo não consegue omiti-los.
 
@@ -326,7 +328,7 @@ O risco é devolver o que veio de fora. O eco só sai depois de conferir o segre
 
 **Reabrir.** Só um nó `state` com `open` tira o silêncio. Um evento que leve a `wake` num assunto encerrado abre um assunto novo com a mesma chave, em conversa nova. A memória continua: uma ordem encerrada que volta a mudar de situação conta como `changed`.
 
-**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`) e 500 por dia por canal (`perDay`, no documento), ambos ajustáveis, e de 50 por dia por assunto, ainda sem ajuste no fluxo. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
+**Tetos.** O padrão é de 20 avisos por minuto por destino (`perMinute`, no nó `wake`), 500 por dia por canal (`perDay`, no documento) e 50 por dia por assunto (`perDay`, no nó `subject`), todos ajustáveis no fluxo. Se mais de um nó `subject` leva ao mesmo `wake`, vale o menor. O dia são as últimas 24 horas. Passar do teto segura o lote até haver espaço e avisa o autor: um aviso por canal e motivo a cada 24 horas, ou a cada hora no limite por minuto, com a contagem do que foi segurado desde o anterior. O cartão compara o teto por assunto que vale em cada `wake`, seja qual for o nó que o define. Eventos que mudam estado são sempre processados, mesmo no teto e com o canal pausado: perdê-los faria o bot agir num assunto que já saiu das mãos dele.
 
 **Pausa.** Com o canal pausado, ninguém acorda e nenhum campo fica guardado: o lote que esperava é apagado, com a execução que já estava na fila. O assunto fica marcado com quantos avisos perdeu e a hora do primeiro, sem valores, e o canal mostra os marcados. A marca sai quando o próximo turno do assunto começa, que a recebe, ou quando um evento encerra o assunto. Ao retomar, acorda uma vez cada assunto marcado que segue aberto e tem conversa com o bot do destino, dentro dos mesmos tetos; dos demais, o autor recebe só a contagem.
 
@@ -353,7 +355,7 @@ Um grupo funciona como fila (Q536 a Q539). O documento continua nomeando vagas; 
 - **Equipe (Q536)** é o departamento de hoje, citado pela chave estável, que sobrevive a renomear. A lista de bots é lida na hora. Bot oculto e DmzBot próprio ficam de fora.
 - **Mudança de composição (Q539):** o bot que entra na equipe passa a receber na hora, com aviso ao autor, e só se o autor tiver acesso a ele. Trocar a equipe ou a lista de bots do canal é o caso 2 da Q514. Um bot sem acesso do autor é pulado, sem pausar o canal.
 - **Distribuição (Q537):** cada assunto novo vai a um só bot. Entre os que podem começar um turno, vai ao que tem menos assuntos abertos do canal; empate, rodízio.
-- **Todos ocupados:** o lote espera, cifrado, no canal, e a execução só nasce quando há bot. Padrões, ajustáveis: aviso ao autor em 10 minutos e até 100 assuntos à espera. Acima disso, o assunto novo não acorda ninguém, e isso é registrado e avisado.
+- **Todos ocupados:** o lote espera, cifrado, no canal, e a execução só nasce quando há bot. Padrões, ajustáveis no nó `wake`: aviso ao autor em 10 minutos (`tellAfterMinutes`) e até 100 assuntos à espera (`maxWaiting`). Quem espera há mais tempo sai primeiro. Acima disso, o assunto novo não acorda ninguém, e isso é registrado e avisado.
 - **Fixação (Q538):** o assunto fica com o bot até encerrar. O bot que sai do grupo termina os abertos e não recebe novos. Se ele é pausado, apagado ou perde o acesso do autor, o próximo aviso vai a outro, em conversa nova, que relê a situação com as ferramentas dele.
 - **Leitura:** cada conversa segue o bot que a recebeu, então quem usa só um bot da equipe vê só os assuntos dele.
 - **Ao ligar:** pelo menos um bot do grupo tem de cumprir `needs`; a tela lista os que ficam de fora e por quê.
@@ -439,13 +441,16 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 
 ### Falhas
 
-- A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, e o assunto continua aberto.
-- Turno parado em pergunta ou aprovação por 5 minutos avisa o autor; o lote seguinte espera.
+- A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, no máximo uma vez por canal a cada 24 horas, com quantas houve, e o assunto continua aberto.
+- Turno que termina bem não gera aviso de “concluído” ao autor (Q609): ele ouve de falha, limite atingido e turno parado. Se a resposta termina com uma pergunta à pessoa (`NEEDS INPUT`), ela chega como antes, por decisão do orquestrador. Rotina e evento externo comum não mudam.
+- Turno parado em pergunta ou aprovação por 5 minutos avisa o autor, uma vez por espera, e diz qual ferramenta pediu, só pelo nome; o lote seguinte espera.
+- Se a conversa do assunto não abre, a execução falha: ela nunca cai numa conversa comum do bot.
+- Turno cortado por reinício continua na mesma conversa: se a sessão do motor ainda tem o aviso, recebe só uma nota curta; senão, recebe o aviso de novo com o pedido de conferir o que já foi feito. O texto de um evento nunca conta como `/comando`, nem para decidir isso.
 - Reinício: assuntos, lotes e repetidos estão no banco. Um lote cuja execução se perdeu antes de o turno ler o aviso sai de novo.
 
 ## Sondagem
 
-O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com o motivo, até a execução existir e a conferência ao ligar a aceitar (F10).
+Um canal de sondagem liga com `app`, `http`, `script` e `mcp`.
 
 ```json
 { "id": "in", "type": "source", "mode": "poll",
@@ -457,7 +462,9 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
               "assignee": { "kind": "id", "optional": true, "path": { "*": "assigneeId" } } } }
 ```
 
-- **O que pode chamar (Q519):** `mcp`, `app`, `http` ou `script`, sem lista de permitidos no canal. O script devolve a lista de itens, e não um aviso.
+- **O que pode chamar (Q519):** `mcp`, `app`, `http` ou `script`, sem lista de permitidos no canal. O script devolve a lista de itens, e não um aviso: `items` é o caminho dela no que ele devolve, ou `@body` quando ele devolve a própria lista. Um `state` ao lado da lista, de até 64 KB, volta a ele na rodada seguinte; é guardado selado, só depois que a rodada foi gravada, e recomeça vazio quando a comparação recomeça.
+- **Só leitura:** a sondagem não chama ferramenta de app ou de servidor MCP que faça mais do que ler, também dentro do script, porque o canal não age no outro sistema (Q508). A recusa vem ao salvar, com o nome da ferramenta e o motivo; o nome que o script só monta ao rodar é recusado na hora da chamada. **Limite:** vale o nome da ferramenta, então uma leitura de nome incomum, ou de um app com `_` no próprio nome, pode ser recusada. `shell`, `fetch` e `browser` do script não são julgados.
+- **Autor sem permissão:** nada é chamado, também em “só observar”, e a rodada conta como falha.
 - **Quem chama:** o bot da vaga `as`, com a autoridade do autor do canal e do dono do bot (ADR 0012). `app` e `script` passam pelas mesmas portas que o script de rotina usa, em `server/host/routine-script-tools.ts`. `http` sai do próprio servidor, por `server/safe-fetch.ts`: só alcança endereço público, também ao ser redirecionada, e não usa a lista de endereços internos liberados pela administração. A política de endereços internos é da mudança 2026-12-23-06.
 - **O que comparar:** `compare` lista os campos, pelo nome. O núcleo guarda por item só um resumo com chave (HMAC) desses campos, e gera evento quando ele muda.
 - **O que distingue um item:** os campos de `key`. Sem ela, a chave do assunto; num fluxo sem assunto, o id do evento. Dois itens com a mesma chave, ou um item sem ela, são falha visível. Quem não quer um evento a cada atualização não põe a hora da atualização na chave.
@@ -478,10 +485,13 @@ O formato entra na primeira entrega; ligar um canal de sondagem é recusado, com
 - **Uma rodada por vez.** Falhas seguidas espaçam a próxima, de 15 minutos a 4 horas. Depois de 20 seguidas, perto de três dias, o canal é pausado, com o motivo no canal e no registro. Religar ou editar zera a conta.
 - **Sistema ocupado** (429, 503 ou 403 com `Retry-After`): espera o que ele pede, até 24 horas, e nunca menos que o intervalo do canal e o recuo acima.
 - **Credencial recusada** (401 ou 403): depois de 3 recusas seguidas, em 45 minutos, o canal é pausado, porque insistir pode bloquear a conta no outro sistema (Q584).
-- **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583). O núcleo só dá o sinal; a entrega é da segunda parte da F10b.
-- **No servidor,** até 4 canais consultam ao mesmo tempo.
+- **Aviso ao autor:** na 4ª falha seguida, perto de 1h45 depois da primeira, e quando o canal é pausado (Q583). Vai para a Caixa de entrada dele: a falha, no máximo uma vez a cada 24 horas por motivo; a pausa, sempre. O texto não traz nada do que o sistema respondeu.
+- **No servidor,** até 4 canais consultam ao mesmo tempo. Os que rodam script têm fila própria, um por vez, e os que abrem um servidor MCP por comando têm outra; nenhuma segura as demais.
+- **Rodada atrasada é pulada, nunca acumulada.** Um canal está na fila no máximo uma vez, e o intervalo seguinte conta do fim da rodada. Se ele espera a vez por mais que o próprio intervalo, os intervalos que passaram contam como rodadas puladas, e o autor é avisado do atraso, no máximo uma vez a cada 24 horas por canal. Canal pausado e servidor desligado não contam. O cartão de ligar diz quantos outros canais com script estão ligados. Com 50 scripts que levem os 30 s do limite, cada canal consulta a cada 25 minutos, em vez de 5.
 - **Resposta que não serve:** mais de 500 itens (Q585), mais de 1 MB, mais de 30 s ou formato inesperado é falha visível, sem avançar o cursor. Os três limites somam todas as páginas da rodada. O registro guarda só um código, nunca um pedaço da resposta nem um cabeçalho.
 - **Credencial:** `app` e `mcp` usam a conexão que já existe. `http` pode citar um segredo do canal, guardado selado e posto no cabeçalho pelo servidor; o documento traz só o nome. O segredo é preso à origem para a qual foi dado (protocolo, nome e porta) e não vai a nenhuma outra. Só sai por `https`; por `http`, a rodada falha com o motivo. Chave no endereço ou nos argumentos é recusada ao salvar, com a alternativa na mensagem (Q586).
+- **Segredo de saída:** a pessoa que pode mudar o canal o entrega por `PUT /api/event-channels/<id>/call-secret`, com o nome que o fluxo cita. A origem sai do fluxo, nunca do pedido. Nenhuma resposta devolve o valor: a tela só sabe se ele foi dado. Ela diz para qual origem ele vai, pede de novo quando a origem muda e explica como parar de usá-lo. Não há rota para apagar: o valor sai com o canal ou quando outro é dado com o mesmo nome.
+- **Motivo da falha:** o registro diz em palavras o código de cada rodada que falhou, sem endereço nem resposta.
 - **Ligar:** não pede segredo de entrada, porque o canal não tem endereço.
 - **Sem mudança, zero turnos.**
 
@@ -502,18 +512,31 @@ São fatos da rotina com script, que a sondagem herda:
 
 O script é lido ao salvar, e só as famílias de ferramentas que o código usa são entregues a ele. Isso continua: não é uma lista que o fluxo declara, é o que o cartão mostra à pessoa.
 
-Trocar o script ou a chamada de uma sondagem já ligada pede cartão, como ligar de novo (Q528, caso 1).
+Trocar o script ou a chamada de uma sondagem já ligada pede cartão, como ligar de novo (Q528, caso 1). A [consulta de teste](#amostra-e-modo-de-teste) é a única exceção (Q615), e só para leitura.
 
-### Risco aberto: MCP fora de um turno
+### Consulta de um fluxo ainda não salvo
 
-Os servidores MCP do bot são montados pelo motor para um turno. Chamá-los sem turno, com a credencial, o escopo de ferramentas e o registro certos, **não está provado**. A F11 começa por essa prova. Se ela falhar, a sondagem fica com `app`, `http` e `script`, e a alternativa volta ao usuário. Nada nesta spec depende da F11.
+Quem consulta recebe o conteúdo, fluxo e vagas, e não só o canal salvo: a chamada vai como o bot que o rascunho nomeia, com as mesmas recusas de uma rodada. Com `readOnly`, para a chamada a que ninguém disse sim ainda, o script só olha: `shell`, navegador, `fetch` que não seja GET ou HEAD e `fetch` com corpo são recusados nas portas dele, no momento da chamada. O motivo é `only-reads`, mesmo que o script esconda o erro, e vale também para ferramenta de app ou MCP que não seja de leitura. **Limite:** um GET ainda pode mudar algo num sistema que não respeita o método.
+
+### MCP fora de um turno
+
+A prova pedida pela F11 passou em 2026-12-23. A sondagem chama uma ferramenta de um servidor MCP do bot da vaga `as`, em `server/host/event-channel-mcp.ts`:
+
+- **O que pode chamar:** só a ferramenta que o bot usaria sem perguntar, por Acesso total ou “Sempre permitir” salvo, dentro do escopo de ferramentas dele, e cujo nome é de leitura, pela mesma regra dos apps (`server/event-channels/read-only.ts`). O modo em que o provedor revisa sozinho não basta, porque fora de um turno não há quem revise.
+- **O que o servidor diz da ferramenta só aperta:** se ele a marca como de mudança, é recusada. Se não marca nada, o nome e a permissão do bot bastam.
+- **Quando confere:** o nome, ao salvar; servidor, escopo e permissão, ao ligar e em cada rodada, de novo logo antes da chamada. Ligar não abre o servidor: uma ferramenta que não existe aparece como falha da primeira rodada.
+- **Conexão pessoal** nunca é usada. Chave do cofre e entrada da organização valem como num turno.
+- **Conexão própria:** cada rodada abre a sua e a fecha no fim, também em falha ou prazo, e com ela o processo que abriu. As páginas do bot continuam com a delas.
+- **Fila:** servidor por comando abre um processo, então roda um por vez, em fila própria. Por endereço, vai com `http` e `app`.
+- **Resposta:** o conteúdo estruturado ou, sem ele, o texto lido como JSON. Acima de 1 MB é recusada inteira. Nada do que o servidor diz numa falha vai a registro, aviso ou log.
+- **Registro de decisões:** uma linha por recusa e uma quando uma pessoa liga o canal com a ferramenta ou a troca com ele ligado. Uma rodada que chamou não gera linha: seriam até 288 por dia e canal, iguais entre si, e o registro do canal já diz como as rodadas falharam.
 
 ## Configuração
 
 ### Autoridade
 
 - Cria, edita e liga quem tem `webhooks.create` e gerencia os bots das vagas. Com um bot, vale a permissão de quem pediu.
-- O autor responsável é quem ligou o canal: antes disso, quem o criou. Pausar ou só observar não troca o autor. O canal entra em `server/host/automation-authority.ts` como mais uma espécie: pausa se o autor é desativado, perde a permissão ou o acesso ao bot de uma vaga, e volta ou é assumido como hoje. Numa vaga com grupo, o bot sem acesso é pulado, e o canal só pausa se não sobrar nenhum.
+- O autor responsável é quem ligou o canal ou quem mudou o conteúdo dele por último: antes disso, quem o criou. Vale a regra das rotinas e dos webhooks: quem muda assume, com a conferência feita para essa pessoa, ou a mudança é recusada. O autor anterior é avisado na Caixa de entrada. Pausar ou só observar não troca o autor. O canal entra em `server/host/automation-authority.ts` como mais uma espécie: pausa se o autor é desativado, perde a permissão ou o acesso ao bot de uma vaga, e volta ou é assumido como hoje. Antes de voltar sozinho, ele passa de novo pela conferência de ligar: se falta algo, continua pausado, com esse motivo, e o autor é avisado. Numa vaga com grupo, o bot sem acesso é pulado, e o canal só pausa se não sobrar nenhum.
 - Um bot só muda um canal numa conversa com uma pessoa. Um turno aberto por evento externo não muda canal nenhum, nem para pausar (Q527). O endereço com segredo já segue essa regra (`server/webhook-address.ts`).
 
 ### Os cinco casos
@@ -525,15 +548,16 @@ O servidor compara a revisão nova com a atual e classifica a diferença. O mode
 | 1. Ligar a um sistema real | gerar o primeiro endereço com segredo, a primeira rodada de sondagem, ou trocar o script ou a chamada de sondagem ligada |
 | 2. Mudar o destino de fluxo ligado | vaga que troca de bot, de lista de bots ou de departamento; caminho ou leitura do campo de `by`; valor ou destino novo em `to`, `by` diferente, `wake` novo; saída que passa de um `wake` a outro, mesmo que os dois já existam |
 | 3. Incluir dado pessoal ou texto de terceiros | campo novo em `fields` com `personal` ou `text`; campo que passa a ser um deles ou perde a marca `personal`; caminho ou leitura trocados num campo assim |
-| 4. Afrouxar proteção | subir `perMinute` ou `perDay`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
+| 4. Afrouxar proteção | subir `perMinute` ou `perDay`, do canal ou do assunto; subir `maxWaiting` ou `tellAfterMinutes`; tirar, editar ou passar para depois um caso que leva a `silenced` ou `closed`, ou trocar o caminho ou a leitura de um campo que ele usa, ou o que esse campo aceita; pôr um caso antes dele; mudar para onde ele leva; quando afeta o caminho que silencia ou encerra, tirar tipo de evento ou mudar onde o tipo é lido, a chave, a ordem do assunto ou a lista do `split`; trocar a forma de autenticação ou subir `toleranceSeconds`; encurtar `idleHours` num fluxo que silencia, porque o silêncio é esquecido mais cedo; desligar o registro |
 | 5. Apagar | fluxo que já tem endereço ou já foi ligado, ou o histórico dele |
 
 - **Canal nunca ligado nem observado** muda sem cartão, também quando já tem endereço e só coleta amostra (Q576): ele não acorda ninguém, e o cartão de ligar mostra tudo. Apagar um canal com endereço continua a pedir. Depois que passou a observar, valem os cinco casos.
 - **De só observar para ligado** pede o cartão de ligar, também quando há uma pausa no meio: o banco guarda se o canal pausado estava ligado. Voltar de uma pausa comum é livre.
 - **Pedido à espera:** fica no banco do canal, sobrevive a um reinício e vale 7 dias. Guarda a revisão, a configuração pedida e as linhas do caso, sem evento nem segredo. Pedir de novo na mesma conversa substitui o anterior. O sim confere outra vez o que falta para ligar.
 - O cartão diz em frases quem acorda, com que campos, os tetos e o que muda, e traz o atalho para a tela. Ele vale para aquela revisão: se o fluxo mudar antes da resposta, o cartão expira.
-- Só responde uma pessoa que poderia fazer a mudança pela tela. A mudança comum que vier no mesmo pedido espera junto.
-- O resto vale na hora, com o cartão de desfazer que os gatilhos já têm (Q523).
+- As frases que pedem o sim vêm primeiro no cartão.
+- Só responde, aceitando ou recusando, uma pessoa que poderia fazer a mudança pela tela. A mudança comum que vier no mesmo pedido espera junto.
+- O resto vale na hora, com o cartão de desfazer que os gatilhos já têm (Q523). Desfazer pede a mesma permissão e vale enquanto o canal está como a mudança o deixou; um canal apagado não volta.
 - Pela tela, a própria pessoa confirma a mudança num aviso com o mesmo texto.
 
 ### Conferência ao ligar
@@ -543,10 +567,14 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 - cada vaga tem pelo menos um bot ativo que o autor alcança;
 - cada item de `needs` está permitido ao bot sem pedir aprovação, e o autor tem `bots.trust` se algum pediria;
 - o dono é a organização;
-- a fonte é webhook, até a F10;
-- este servidor já acorda bots por canal. Até a 2026-12-23-16, ligar é sempre recusado por isso (`waking-off`).
+- a fonte por webhook tem o segredo de entrada;
+- a fonte por sondagem tem a vaga `as` com um bot ativo que o autor alcança, uma chamada que o servidor já faz e o segredo de saída que ela cita.
 
-**Só observar** exige menos: fonte por webhook, segredo e quem pede ativo e com `webhooks.create`. Os bots das vagas não são conferidos, porque ninguém é acordado. O que o canal registra continua lido só por quem vê esses bots.
+Mudar um canal ligado, ou que só observa, repete essa conferência sobre o que ficaria gravado.
+
+Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem acesso total (e o autor, `bots.trust`) ou se alguma ferramenta dela está em “sempre permitir”. `needs` não diz qual ferramenta: outra da mesma conexão ainda pode parar o turno para perguntar, e então vale o aviso de 5 minutos. A que cada pessoa conecta com a própria conta conta como ausente: não há pessoa por trás do turno do canal.
+
+**Só observar** exige menos: o que a fonte pede e quem pede ativo e com `webhooks.create`. Dos bots, só o da vaga `as` é conferido, porque é como ele que a sondagem consulta; os outros não, porque ninguém é acordado. O que o canal registra continua lido só por quem vê esses bots.
 
 `needs` só declara. Ele não concede ferramenta nem escolhe perfil de capacidades.
 
@@ -555,37 +583,53 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 - **Colar uma amostra:** a pessoa ou o bot entrega um corpo de exemplo. O servidor o usa na memória e responde com nomes e tipos dos campos. Um fluxo com vários tipos de evento pede uma amostra por tipo.
 - **Coletar do sistema:** com o endereço já aprovado, até 50 eventos entram só como nomes, tipos e presença de campos (Q506). Nenhum valor é guardado, nem o do tipo do evento; os valores das regras vêm da pessoa ou da documentação do sistema. A amostra se separa pelos tipos que já estão escritos no fluxo; um tipo desconhecido entra sem nome. Nome de campo que parece dado de alguém, ou que o fluxo não conseguiria escrever, fica de fora e é contado. Tentativa recusada não entra nem conta. A coleta vale para um canal nunca ligado, exige um fluxo válido, some em 24 horas e é apagada quando o canal é ligado ou passa a só observar.
 - **Modo de teste (Q513):** passa a amostra pelo motor e mostra, nó a nó, o nome e o caminho de cada campo, o que casou, o estado, o destino, o que o bot receberia e os bytes. Não grava, não acorda e não gasta modelo. Os valores que ele mostra são só os da amostra colada na própria chamada. Sobre a amostra coletada, que não tem valor, ele mostra onde cada campo do fluxo está, com que tipo e em quantos eventos.
+- **Consulta de teste (Q615):** num canal que consulta um sistema, a pessoa pede uma consulta com o que está na tela, salvo ou não. Só ela pede: a ferramenta do bot não tem isso.
+  - **Mostra:** quantos itens vieram; nome, tipo e presença de cada campo, sem valor; e os 20 primeiros itens pelo modo de teste, que mostra só os valores que o fluxo lê. A resposta do sistema não chega à tela. Se a lista não está onde o fluxo diz, mostra os nomes que a resposta tem.
+  - **Não guarda nada:** nem cursor, nem estado do script, nem registro, nem falha, e não conta para nenhum teto. Ignora o ponto em que o canal parou: busca as últimas 24 horas quando o cursor é tempo, e do início nos outros casos.
+  - **Só lê.** Ferramenta de app ou de MCP que não seja de leitura é sempre recusada. Comando, navegador ou `fetch` que não seja GET ou HEAD, que leve corpo ou que peça outro método por cabeçalho, dentro de um script, e chamada `http` que não seja GET só rodam se a chamada inteira, a vaga e o bot dela forem iguais aos salvos num canal que já foi ligado ou só observou. O servidor compara, e barra o script também enquanto ele roda.
+  - **Quem pode:** quem pode mudar o canal e editar todos os bots do rascunho.
+  - **Ritmo:** uma por vez em cada canal, com 10 segundos entre uma e outra. Usa a mesma fila das rodadas: se um script está rodando, a pessoa é avisada para tentar depois.
 - **Só observar:** o canal decide, lembra do assunto e registra “acordaria” sem acordar, sem lote e sem marca de aviso perdido. Passar de ligado a só observar trata o lote em espera como na pausa. É assim que ele roda ao lado da ponte.
 
 ### Ferramenta do bot
 
-- Uma ferramenta, `event_channel`, com `action`: `guide`, `list`, `read`, `change`, `test`, `sample`, `turn_on`, `pause` e `delete`.
+- Uma ferramenta, `event_flow`, com `action`: `guide`, `list`, `read`, `change`, `test`, `sample`, `turn_on`, `pause` e `delete`.
 - `turn_on` leva um `mode`: `collect` gera o endereço e guarda só o formato do que chega, sem conferir o que falta para ligar; `watch` só observa; `on` liga. `collect` vale para canal por webhook nunca ligado.
+- `delete` também leva um `mode`: `channel` apaga o canal; `history`, só o histórico.
 - `change` leva a `revision` lida e alterações por nó, ligação, vaga ou canal. Uma alteração errada, e nada é gravado. Revisão velha é recusada, para bot e pessoa não se sobrescreverem.
-- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. Para começar a coletar basta uma fonte com um campo e um nó de acordar, com a vaga vazia. A definição no catálogo tem até 700 bytes, é adiada no Claude e fica na busca da ponte nos outros motores.
+- O formato dos nós vem de `guide`, montado dos registros, só quando pedido. Para começar a coletar basta uma fonte com um campo e um nó de acordar, com a vaga vazia. A definição no catálogo tem até 700 bytes, ou 425 no corte mínimo, é adiada no Claude e fica na busca da ponte nos outros motores.
 - `read` nunca devolve segredo nem endereço com segredo.
 
 ### Importar e exportar
 
-- O arquivo é o documento, com `format`, `version` e `requires` ([compatibilidade](#compatibilidade-do-formato)). Não leva dono, autor, segredo, bots nem posições.
-- Importar cria um canal desligado, com as vagas vazias. As instruções aparecem inteiras para a pessoa, porque o bot as tomará como texto de confiança.
-- Atualizar um canal a partir de arquivo passa pela mesma comparação dos cinco casos.
+- O arquivo é o documento, com `format`, `version` e `requires` ([compatibilidade](#compatibilidade-do-formato)). Não leva dono, autor, segredo, bots nem posições. `requires` entra ao exportar e sai ao importar.
+- **Teto:** 64 KB, o mesmo do documento, conferido antes de ler o conteúdo. Um fluxo perto do teto sai sem espaços; se com `requires` ele passar do teto, exportar é recusado.
+- **Segredo:** exportar é recusado, com o nó e sem mostrar o valor, quando o fluxo tem algo com forma de segredo ou repete um segredo guardado no canal. **Limite:** uma senha comum escrita à mão nas instruções, que o canal não guarda, não é reconhecida.
+- **Valores das regras:** vão no arquivo, também os de campo pessoal, como uma lista de telefones permitidos; sem eles, a cópia decidiria outra coisa. Antes de baixar, a tela avisa, pede para conferir se as instruções não têm senha e diz quais regras e destinos levam valores, com destaque para os de campo pessoal (Q603).
+- Importar cria um canal desligado, com as vagas vazias. As instruções e o código de script aparecem inteiros para a pessoa, porque o bot e o servidor os tomarão como texto de confiança. Nada é gravado antes do sim.
+- Atualizar um canal a partir de arquivo passa pela mesma comparação dos cinco casos. A confirmação diz também se o arquivo é de outro fluxo e quais bots saem com as vagas que deixam de existir. O segredo não muda, e quem importa passa a ser o autor, como em qualquer mudança.
+- **Outro fluxo:** o `id` é diferente. Um canal criado na tela ou pelo bot tem sempre o mesmo `id`; nele, o nome diferente é que diz.
 - Os fluxos prontos moram no ToolBox. O repositório do DmzBot só tem exemplos sintéticos nos testes.
 
 ## Interfaces e UX
 
 - **Rotas**, em dois arquivos. `server/routes/event-channels.ts`: listar, ler, criar, mudar por revisão, ligar, pausar, apagar, registro, exportar e ler o endereço e o catálogo de tipos, com a conferência e o teste de um rascunho; exportar é da F9. `server/routes/event-channel-tool.ts`: a rota interna da ferramenta do bot. Cada rota tem linha em `server/identity/route-permissions.ts`.
-- **Quem vê um canal:** o autor, quem vê todos os bots das vagas e, com departamento na vaga ou sem bot nenhum, só quem tem `bots.manage` (além do autor). Um bot que a pessoa não vê esconde o canal, também de quem gerencia; bot apagado não conta. O registro e os números do dia pedem ver os bots, até do autor.
+- **Quem vê um canal:** o autor, quem pode conversar com todos os bots das vagas e, com departamento na vaga ou sem bot nenhum, só quem tem `bots.manage` (além do autor). O nível “ver” não basta para a lista, o fluxo nem o arquivo, como na conversa do canal (Q624). Um bot com que a pessoa não conversa esconde o canal, também de quem gerencia; bot apagado não conta. O registro, os números, a amostra e os pedidos de mudança pedem conversar com os bots, até do autor, e um pedido só aparece a quem lê a conversa em que nasceu.
 - **Quem muda:** quem tem `webhooks.create` e edita todos os bots, os atuais e os do rascunho. Departamento pede `bots.manage`.
-- **Ordem da recusa:** 404 de quem não vê, igual ao de canal que não existe e antes de ler o corpo; 403; 409 de revisão velha; 400 do que está errado; 409 com o texto do cartão, quando falta o sim. A página manda só alterações: um fluxo pronto é recusado.
+- **Ordem da recusa:** 404 de quem não vê, igual ao de canal que não existe e antes de ler o corpo; 403; 409 de revisão velha; 400 do que está errado; 409 com o texto do cartão, quando falta o sim. A página manda só alterações: um fluxo pronto é recusado, menos nas rotas `/file`, que recebem o arquivo e mostram os textos dele antes de gravar.
 - **Conferir e testar um rascunho** não grava, não chama ninguém e não acorda bot.
-- **Tela em lista (F8):** uma seção “Canais” na página de gatilhos. Cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
-- **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista.
+- **Tela em lista (F8):** uma seção “Canais de entrada” na página de Automações, no Simples e no Avançado, com o painel de cada canal: estado, endereço, avisos e ações. “Pausar todas” não inclui canais, e “Apagar histórico” é separado de apagar o canal. A tela relê os canais ao abrir, depois de cada ação e a cada minuto. Editar vem com a F12: cada passo é um cartão em ordem, com “próximo passo” em lista. Há painel de teste, registro com filtros, tetos, pausa e aviso do que falta para ligar.
+- **Quadro por nós (F12):** o mesmo documento, com a mecânica do mapa da equipe extraída para um quadro genérico, sem mudar o mapa. Ligar nós funciona com mouse e com teclado. Em tela estreita fica a lista. O quadro não cita tipo de nó: desenha pelo catálogo. As mudanças ficam num rascunho no navegador, por pessoa e canal, até salvar de uma vez (Q587, Q588); salvar, descartar e sair da conta apagam o rascunho. Acima de 256 KiB, ou quando o servidor acha nele algo com forma de segredo, ele não fica guardado, e a tela avisa.
+- **Teste na tela:** a pessoa cola um ou mais eventos, na ordem em que chegariam, e vê o que foi lido, o que aconteceria, o que o bot receberia e o caminho aceso no quadro. Usa só as rotas `/test`, com as mudanças ainda não salvas: não acorda bot, não usa modelo e não grava. O evento fica na memória da tela; não vai para o rascunho.
+- **Arquivo na tela:** exportar baixa o fluxo salvo e avisa antes quais regras levam valores. Importar cria um canal ou atualiza um, e só grava depois de a pessoa ver tudo o que o servidor devolve: as mudanças do cartão, os textos inteiros, se é outro fluxo e quem deixa de ser acordado.
+- **Tempo:** a opção com o controle `duration` é escrita em segundos ou minutos na tela e guardada em milissegundos. A guia do bot continua a pedir o número.
 - Textos em `en` e `pt-br`; Midnight e Daylight, tela larga e estreita ([DESIGN.md](../../../../DESIGN.md)).
 
 ## Dados
 
 Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que o projeto já usa. Não há migração de banco existente nem dependência nova.
+
+O arquivo guarda o número do esquema, hoje 2. Se ele foi escrito por um esquema anterior, o servidor o recomeça vazio na partida e diz no log quantos canais se perderam: não há instalação em produção para migrar. Toda mudança nas tabelas, ou no que um valor cifrado guarda, pede um número novo.
 
 | Tabela | Guarda |
 | --- | --- |
@@ -603,7 +647,7 @@ Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que 
 
 - **Chave de cifra:** 32 bytes aleatórios num arquivo próprio, `event-channels-key`, com permissão 0600, criado com o banco e fora de cópias. É o desenho do `webhook-key` de `server/webhooks.ts`, com arquivo separado. A cifra é AES-256-GCM, de `node:crypto`. As chaves dos HMAC derivam dela por finalidade.
 - **Chave perdida ou danificada:** os canais pausam com o motivo, o servidor sobe, e nada é apagado: devolver o arquivo e reiniciar recupera tudo. Quando a pessoa gera o primeiro segredo novo, nasce outra chave, e o que a antiga protegia sai: segredos, assuntos, repetidos e lotes em espera, estes contados no registro. Uma chave válida de outra instalação conta como perdida.
-- **Dado pessoal:** os campos do aviso ficam cifrados do recebimento até a execução dele terminar de vez, e aí o lote é apagado. Uma segunda tentativa recebe o mesmo texto. Na partida saem os lotes cuja execução já terminou. `routines.json` guarda só a referência do lote. Depois disso, o texto existe só na conversa.
+- **Dado pessoal:** os campos do aviso ficam cifrados do recebimento até a execução dele terminar de vez, e aí o lote é apagado. Uma segunda tentativa recebe o mesmo texto. Na partida saem os lotes cuja execução já terminou. `routines.json` guarda só a referência do lote: a resposta do turno e o texto das perguntas dele também ficam fora. Depois disso, o texto existe só na conversa.
 - **Registro:** sem valores, por 90 dias; padrão, ajustável. Assuntos encerrados saem no mesmo prazo.
 - **Apagar:** apagar o canal remove o canal, os assuntos e o registro; as conversas ficam. Apagar o histórico remove também as conversas dos assuntos. Com a conversa saem as notas, os arquivos e as tabelas do assunto.
 

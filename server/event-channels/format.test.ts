@@ -27,6 +27,13 @@ describe("a flow document", () => {
     expect(validateFlow(flow)).toEqual({ ok: true, flow, requires: "0.2.0" });
   });
 
+  it("lets a person name any step, up to 60 letters", () => {
+    const named = (name: unknown) => orders((flow) => { for (const node of flow.nodes) Object.assign(node, { name }); });
+    expect(named("Fechar a ordem")).toEqual([]);
+    expect(named("a".repeat(60))).toEqual([]);
+    for (const bad of ["", "  ", "a".repeat(61), 7]) expect(named(bad), String(bad)).toContainEqual(expect.objectContaining({ code: "shape", node: "close", option: "name" }));
+  });
+
   const refused: [string, FlowProblemCode, { node?: string; name?: string; option?: string }, Edit][] = [
     ["no source", "source-count", {}, (flow) => { flow.nodes.shift(); flow.links.shift(); }],
     ["two sources", "source-count", {}, (flow, node) => { flow.nodes.push({ ...node("in"), id: "in2" }); flow.links.push(["in2", "order"]); }],
@@ -92,6 +99,28 @@ describe("a flow document", () => {
     const send = (args: object) => problems("poll-orders", (_flow, node) => { node("in").poll.call.args = args; });
     expect(send({ filter: { api_key: "plainwords" } })).toContainEqual(expect.objectContaining({ code: "secret", node: "in", name: "api_key" }));
     expect(send({ page_token: "@cursor", status: "open" })).toEqual([]);
+  });
+
+  it("refuses a script a poll could never run, when it is saved", () => {
+    const script = (code: string) => problems("poll-orders", (_flow, node) => { node("in").poll.call = { kind: "script", code }; });
+    expect(script("return tools.app('orders', 'ORDERS_LIST', {});")).toEqual([]);
+    for (const code of ["return tools[args.name]();", "return ask.ai('which?');", "return ("]) expect(script(code), code).toContainEqual(expect.objectContaining({ code: "shape", node: "in", option: "poll.call.code" }));
+  });
+
+  it("refuses an app tool that does more than read, by its name, alone or in a script", () => {
+    const call = (one: object) => problems("poll-orders", (_flow, node) => { node("in").poll.call = one; });
+    const app = (name: string, tool: string) => call({ kind: "app", app: name, tool });
+    expect(app("gmail", "gmail.search_emails")).toEqual([]);
+    for (const [name, tool] of [["orders", "ORDERS_DELETE_ORDER"], ["orders", "OTHER_LIST"], ["gmail_send", "GMAIL_SEND_GET_WELL_CARD"], ["orders", "COMPOSIO_MULTI_EXECUTE_TOOL"]]) {
+      expect(app(name!, tool!), tool).toContainEqual(expect.objectContaining({ code: "shape", node: "in", option: "poll.call.tool", message: expect.stringContaining(tool!) }));
+    }
+    expect(call({ kind: "script", code: "await tools.app('orders', 'ORDERS_DELETE_ORDER', {}); return [];" })).toContainEqual(expect.objectContaining({ option: "poll.call.code", message: expect.stringContaining("ORDERS_DELETE_ORDER") }));
+  });
+
+  it("refuses an MCP tool whose own name does not begin by reading", () => {
+    const tool = (name: string) => problems("poll-orders", (_flow, node) => { node("in").poll.call = { kind: "mcp", server: "orders", tool: name }; });
+    for (const name of ["list_orders", "searchOrders", "get-order"]) expect(tool(name), name).toEqual([]);
+    for (const name of ["delete_order", "orders_list", "show_orders"]) expect(tool(name), name).toContainEqual(expect.objectContaining({ code: "shape", node: "in", option: "poll.call.tool", message: expect.stringContaining(name) }));
   });
 
   it("without a subject takes a rule and a destination, and refuses changed", () => {

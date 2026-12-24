@@ -6,7 +6,7 @@ Branch: `dev/2026-12-23-10-canal-navegador`, sobre a `dev/2026-12-23-01-canal-au
 
 ## Estado
 
-Implementada, à espera do PR. Executora `exec-fila`, orquestrada pelo CHEFE.
+Entregue na `main` pelo [PR #276](https://github.com/XxxPhEnOmxxX/DmzBot/pull/276), em 2026-12-23. [Relatório](report.md). Executora `exec-fila`, orquestrada pelo CHEFE.
 
 ## Tarefas
 

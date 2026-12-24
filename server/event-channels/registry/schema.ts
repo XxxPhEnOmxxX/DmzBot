@@ -44,16 +44,19 @@ export function issuesOf(error: z.ZodError): Issue[] {
 export function entryIssues(lists: ChannelLists, list: ChannelListName, key: string, value: unknown, common: z.ZodRawShape = {}): Issue[] {
   if (!isRecord(value)) return [{ code: "shape", path: [], message: "Expected an object." }];
   if (typeof value[key] !== "string") return [{ code: "shape", path: [key], message: `Say which one in "${key}".` }];
+  const fits: NonNullable<ChannelEntry["fits"]>[] = [];
   let shape: z.ZodRawShape = { ...common, [key]: z.string() };
   for (let at: { key: string; list: ChannelListName } | undefined = { key, list }; at;) {
     const entry: ChannelEntry | undefined = findEntry(lists, at.list, value[at.key]);
     if (!entry) return [typeof value[at.key] === "string" ? unknownEntry(at.list, value[at.key], [at.key]) : { code: "shape", path: [at.key], message: `Say which one in "${at.key}".` }];
     used.get(lists)?.get(entry)?.push(value);
     shape = { ...shape, ...entry.options(lists) };
+    if (entry.fits) fits.push(entry.fits);
     at = entry.variant;
   }
   const result = z.strictObject(shape).safeParse(value);
-  return result.success ? [] : issuesOf(result.error);
+  if (!result.success) return issuesOf(result.error);
+  return fits.flatMap((fit) => { const wrong = fit(value); return wrong ? [{ code: "shape", path: [wrong.option], message: wrong.message }] : []; });
 }
 
 const report = (ctx: z.RefinementCtx, issues: readonly Issue[]) => {

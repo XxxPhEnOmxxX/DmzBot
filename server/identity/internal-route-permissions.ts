@@ -64,6 +64,7 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...byBody(["routines.create", "webhooks.create"], "a schedule, or a webhook or an app's trigger", "trigger-requests"),
   ...byBody("chat", "by the area of the setting", "app-settings"),
   ...byBody("chat", "listing is chat; a change is connectors.manage, and bots.trust for a server that runs a program", "mcp-servers"),
+  ...byBody("chat", "reading, trying and the guide are chat; a change is webhooks.create", "event-channel"),
   ...byBody("chat", "publishing, importing or exporting a bot", "share"),
   ...byBody("chat", "the owner's own bot, when they ask; any other skill change is bots.manage", "skills/stage"),
   ...byBody("chat", "whoever saved the Skill Burger, when they ask their own bot; else bots.manage", "skill-burgers/edit", "skill-burgers/undo"),

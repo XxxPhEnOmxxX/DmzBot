@@ -30,6 +30,8 @@ export interface RoutineScriptToolsDeps {
   browser: BurgerHostDeps["browser"];
   /** Where the bot's commands start. */
   folder(botId: string): string;
+  /** The most an app may answer; 256 KB when left out. */
+  appBytes?: number;
   /** For tests: in place of the public-only fetch (routine-script-fetch.ts). */
   fetch?: ScriptTools["fetch"];
 }
@@ -44,7 +46,7 @@ const errorOf = (body: Record<string, unknown>, fallback: string): string => {
   return typeof message === "string" ? message : fallback;
 };
 
-export function createRoutineScriptTools(deps: RoutineScriptToolsDeps): (routine: Routine) => ScriptTools {
+export function createRoutineScriptTools(deps: RoutineScriptToolsDeps): (routine: Pick<Routine, "id" | "botId">) => ScriptTools {
   return (routine) => {
     let turn: ScriptRunTurn | null = null;
     let host: ReturnType<typeof burgerTurn> | null = null;
@@ -97,8 +99,8 @@ export function createRoutineScriptTools(deps: RoutineScriptToolsDeps): (routine
 
     return {
       async app({ app, tool, args, account, signal }) {
-        const done = await executors().app({ app, tool, args, ...(account ? { account } : {}), signal, maxBytes: OUTPUT_BYTES });
-        if (!done.ok) throw new Error(done.error);
+        const done = await executors().app({ app, tool, args, ...(account ? { account } : {}), signal, maxBytes: deps.appBytes ?? OUTPUT_BYTES });
+        if (!done.ok) throw Object.assign(new Error(done.error), done.tooLarge ? { tooLarge: true } : {});
         return done.output;
       },
       async shell({ command, cwd, where, signal }) {

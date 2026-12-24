@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
-import type { ChannelLack } from "../../shared/event-channel-view.ts";
+import type { ChannelConfirmation } from "../../shared/event-channel-view.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { CHANNELS_DB_FILE } from "../event-channels/store.ts";
 import { json, readBody } from "../harness/http.ts";
@@ -17,10 +17,12 @@ import { createEventChannelHost } from "../host/event-channel-host.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { routeRule } from "../testing/route-rule.ts";
+import { fakeChannelHost } from "../testing/event-channel-host.ts";
 import { testSession } from "../testing/session.ts";
 import { dispatchRoutes } from "./table.ts";
 
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+const asking = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => { vi.restoreAllMocks(); for (const undo of cleanup.splice(0).toReversed()) await undo(); });
 
@@ -31,15 +33,16 @@ const LEVELS: Record<string, Record<string, "view" | "chat" | "edit">> = {
   [keyOf(boss)]: { a: "edit", b: "edit", c: "edit" }, [keyOf(maker)]: { a: "edit", b: "edit" }, [keyOf(reader)]: { a: "chat", b: "chat" }, [keyOf(stranger)]: {},
 };
 
-async function world({ wakes = false, slots = { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } } as Record<string, { bots: string[] }>, author = maker } = {}) {
+async function world({ slots = { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } } as Record<string, { bots: string[] }>, author = maker, off = [] as string[], trusts = undefined as RequestAuth | undefined, departments = new Map<string, string>() } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-routes-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const bots: Record<string, { name: string }> = { a: { name: "Ana" }, b: { name: "Bia" }, c: { name: "Caio" } };
+  const lent = fakeChannelHost(Object.keys(bots));
   const host = createEventChannelHost({
-    dataDir: dir, wakes, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
-    visible: (auth) => { const levels = LEVELS[keyOf(auth)]!; return { bot: (id) => id in levels, level: (id) => levels[id] ?? "none" }; },
-    people: { permissionsOf: () => new Set<Permission>(["webhooks.create"]) }, level: (who, id) => LEVELS[who]?.[id] ?? "none",
-    bot: (id) => (bots[id] ? { ...bots[id], ready: true, owner: null, open: false } : null), team: () => null,
+    ...lent.deps, departments: () => departments, dataDir: dir, ingress: () => ({ available: true, baseUrl: "https://bots.example.com" }),
+    visible: (auth) => { const levels = LEVELS[keyOf(auth)]!; return { level: (id) => levels[id] ?? "none", thread: () => true }; },
+    people: { permissionsOf: (who) => new Set<Permission>(["webhooks.create", ...(trusts && keyOf(trusts) === who ? ["bots.trust" as const] : [])]) }, level: (who, id) => LEVELS[who]?.[id] ?? "none",
+    bot: (id) => (bots[id] ? { ...bots[id], ready: !off.includes(id), owner: null, open: false } : null), team: () => null,
   });
   cleanup.push(() => host.close());
   const { channels } = host, { id } = channels.create({ flow, slots, log: true, by: keyOf(author) });
@@ -63,7 +66,7 @@ async function world({ wakes = false, slots = { "north-team": { bots: ["a"] }, "
       return Object.fromEntries(tables.map((name) => [name, db.prepare(`SELECT * FROM "${name}"`).all()]));
     } finally { db.close(); }
   };
-  return { dir, host, channels, id, as, rows };
+  return { dir, host, channels, id, as, rows, lent };
 }
 
 const rename = (name: string) => ({ channel: { name } });
@@ -97,7 +100,7 @@ describe("who sees and changes a channel", () => {
   const calls = (id: string): [string, string, unknown?][] => [
     ["GET", `/${id}`], ["GET", `/${id}/trail`], ["GET", `/${id}/address`], ["PUT", `/${id}`, { revision: 1, edits: [rename("x")] }], ["PUT", `/${id}`, "{not json"], ["PUT", `/${id}`, { nonsense: 1 }],
     ["POST", `/${id}/check`, { revision: 1, edits: [rename("x")] }], ["POST", `/${id}/check`, { flow: {} }], ["POST", `/${id}/test`, { revision: 1, edits: [], requests: [{ body: event() }] }], ["POST", `/${id}/test`, {}],
-    ["POST", `/${id}/state`, { to: "paused", revision: 1 }], ["POST", `/${id}/state`, { to: "nowhere" }], ["POST", `/${id}/secret`, { revision: 1 }],
+    ["POST", `/${id}/state`, { to: "paused", revision: 1 }], ["POST", `/${id}/state`, { to: "nowhere" }], ["POST", `/${id}/secret`, { revision: 1 }], ["PUT", `/${id}/call-secret`, { revision: 1, name: "orders-key", value: "v" }],
     ["DELETE", `/${id}/samples`], ["DELETE", `/${id}?what=channel&revision=1&confirmed=true`], ["DELETE", `/${id}?what=nothing`],
   ];
   it("answers one the person does not see as one that does not exist, whatever the request says", async () => {
@@ -136,9 +139,19 @@ describe("who sees and changes a channel", () => {
     }
   });
 
+  it("words each refusal by key, for the page to say it in the person's language", async () => {
+    const { as, id } = await world(), key = async (who: RequestAuth, ...one: [string, string, unknown?]) => (await as(who)(...one)).body.errorKey;
+    expect(await key(stranger, "GET", `/${id}`)).toBe("serverError.eventChannel.gone");
+    expect(await key(reader, "GET", `/${id}/address`)).toBe("serverError.eventChannel.forbidden");
+    expect(await key(maker, "GET", `/${id}/address`)).toBe("serverError.eventChannel.noAddress");
+    expect(await key(maker, "PUT", `/${id}`, "{not json")).toBe("serverError.eventChannel.unreadable");
+    const apart = await world({ slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["c"] } }, author: maker });
+    expect((await apart.as(maker)("GET", `/${apart.id}/trail`)).body.errorKey).toBe("serverError.eventChannel.logHidden");
+  });
+
   it("asks the server's own table for what opens each route", () => {
     expect([routeRule("GET", "/api/event-channels"), routeRule("GET", "/api/event-channels/ch_1"), routeRule("GET", "/api/event-channels/ch_1/trail"), routeRule("GET", "/api/event-channels/catalog")]).toEqual(["base", "base", "base", "base"]);
-    for (const [method, path] of [["GET", "/ch_1/address"], ["POST", ""], ["POST", "/check"], ["POST", "/test"], ["PUT", "/ch_1"], ["DELETE", "/ch_1"], ["DELETE", "/ch_1/samples"], ["POST", "/ch_1/check"], ["POST", "/ch_1/test"], ["POST", "/ch_1/state"], ["POST", "/ch_1/secret"]] as const) {
+    for (const [method, path] of [["GET", "/ch_1/address"], ["POST", ""], ["POST", "/check"], ["POST", "/test"], ["PUT", "/ch_1"], ["DELETE", "/ch_1"], ["DELETE", "/ch_1/samples"], ["POST", "/ch_1/check"], ["POST", "/ch_1/test"], ["POST", "/ch_1/state"], ["POST", "/ch_1/secret"], ["PUT", "/ch_1/call-secret"]] as const) {
       expect(routeRule(method, `/api/event-channels${path}`), `${method} ${path}`).toBe("webhooks.create");
     }
   });
@@ -207,7 +220,7 @@ describe("checking and testing a draft", () => {
   });
 
   it("changes nothing, calls nobody and wakes nobody, in a channel that is called and in one that asks", async () => {
-    const { as, id, channels, rows } = await world({ wakes: true }), fetched = vi.fn();
+    const { as, id, channels, rows } = await world(), fetched = vi.fn();
     const asks = structuredClone(flow), at = asks.nodes.findIndex((node) => node.type === "source");
     asks.nodes[at] = { ...asks.nodes[at]!, ...(JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument).nodes.find((node) => node.type === "source")!, id: asks.nodes[at]!.id };
     channels.newSecret(id, "secret");
@@ -221,7 +234,79 @@ describe("checking and testing a draft", () => {
       expect((await as(maker)("POST", "/test", { edits: [{ add: asks.nodes[at] }], requests: [{ body: event() }] })).status).toBe(200);
     }
     expect(rows()).toEqual(before);
-    expect([fetched.mock.calls.length, channels.due(), channels.nextDue(), channels.trail(id)]).toEqual([0, { ready: [], held: [] }, null, []]);
+    expect([fetched.mock.calls.length, channels.due(), channels.nextDue(), channels.trail(id)]).toMatchObject([0, { ready: [], held: [] }, null, []]);
+  });
+});
+
+describe("a channel that asks its system", () => {
+  const VALUE = "Bearer palavra-secreta";
+  async function asks(call: Record<string, unknown>) {
+    const one = await world(), make = (name: string, made = call) => {
+      const own = structuredClone(asking);
+      own.name = name;
+      (own.nodes[0]!.poll as { call: unknown }).call = made;
+      return one.channels.create({ flow: own, slots: { planner: { bots: ["a"] }, reader: { bots: ["b"] } }, log: true, by: keyOf(maker) }).id;
+    };
+    const id = make("Asks"), put = (body: object, who = maker) => one.as(who)("PUT", `/${id}/call-secret`, { revision: 1, name: "orders-key", value: VALUE, ...body });
+    return { ...one, id, make, put, to: (state: string, more: object = {}) => one.as(maker)("POST", `/${id}/state`, { to: state, revision: 1, ...more }) };
+  }
+  const http = { kind: "http", url: "https://api.example.com/orders", secret: "orders-key" }, script = { kind: "script", code: "return { data: [] };" };
+
+  it("takes the secret its call names, for that address alone, and never says it back", async () => {
+    const { as, id, channels, put, to } = await asks(http), shown = async () => (await as(maker)("GET", `/${id}`)).body.channel.source.callSecret;
+    expect(await shown()).toEqual({ name: "orders-key", origin: "https://api.example.com", kept: false });
+    expect(await to("watching", { confirmed: true })).toMatchObject({ status: 409, body: { lacks: [{ code: "no-call-secret" }] } });
+    const kept = await put({});
+    expect(kept).toMatchObject({ status: 200, body: { channel: { id, source: { callSecret: { kept: true } } } } });
+    expect([channels.callSecret(id, "orders-key", "https://api.example.com"), channels.callSecret(id, "orders-key", "https://other.example.com")]).toEqual([VALUE, null]);
+    const on = await to("watching", { confirmed: true }), read = await as(maker)("GET", `/${id}`);
+    expect(on).toMatchObject({ status: 200, body: { channel: { state: "watching" } } });
+    for (const answer of [kept, on, read]) expect(answer.text).not.toContain("palavra-secreta");
+  });
+
+  it("refuses a secret its call does not name, one no header carries, and one from who may not change it", async () => {
+    const { put, rows } = await asks(http), before = rows(), logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const wrong of [{ name: "another" }, { value: "" }, { value: "palavra-secreta\nx: y" }, { origin: "https://evil.example.com" }]) {
+      const refused = await put(wrong);
+      expect(refused.status, JSON.stringify(wrong)).toBe(400);
+      expect(refused.text).not.toContain("palavra-secreta");
+    }
+    expect((await put({}, reader)).status).toBe(403);
+    expect((await put({ revision: 9 })).status).toBe(409);
+    expect(rows()).toEqual(before);
+    expect(logged).not.toHaveBeenCalled();
+    expect((await (await asks(script)).put({})).status).toBe(400);
+  });
+
+  it("says before it is on how many others take turns with it, counting only those that ask now", async () => {
+    const { channels, make, to } = await asks(script), says = async () => (await to("on")).body.confirm.says.find(({ key }: { key: string }) => key.endsWith("takesTurns"));
+    expect(await says()).toMatchObject({ values: { count: 0 } });
+    make("Draft");
+    make("App", { kind: "app", app: "orders", tool: "ORDERS_LIST" });
+    for (const [name, state] of [["On", "on"], ["Watching", "watching"], ["Paused", "paused"]] as const) { const other = make(name); channels.setState(other, "on"); channels.setState(other, state); }
+    channels.setState(make("Another call", { kind: "app", app: "orders", tool: "ORDERS_LIST" }), "on");
+    expect(await says()).toMatchObject({ values: { count: 2 } });
+  });
+
+  it("leaves one line for the tool of a server each time it is on with it, and for another tool", async () => {
+    const { as, id, lent, to } = await asks({ kind: "mcp", server: "orders", tool: "list_orders" }), line = (tool: string) => [id, "b", "orders", tool];
+    lent.seen.tool = "asks";
+    expect(await to("watching", { confirmed: true })).toMatchObject({ status: 409, body: { lacks: [{ code: "need-asks", bot: "b", need: "mcp:orders:list_orders" }] } });
+    expect(lent.seen.taken).toEqual([]);
+    lent.seen.tool = "allowed";
+    expect((await to("watching", { confirmed: true })).status).toBe(200);
+    expect(lent.seen.taken).toEqual([line("list_orders")]);
+    const put = (revision: number, edit: object) => as(maker)("PUT", `/${id}`, { revision, edits: [edit], confirmed: true });
+    expect((await put(1, rename("Other"))).status).toBe(200);
+    expect(lent.seen.taken).toHaveLength(1);
+    const poll = { ...(asking.nodes[0]!.poll as object), call: { kind: "mcp", server: "orders", tool: "get_orders" } };
+    expect((await put(2, { set: "in", options: { poll } })).status).toBe(200);
+    expect(lent.seen.taken).toEqual([line("list_orders"), line("get_orders")]);
+  });
+
+  it("has no address to collect at", async () => {
+    const { as, id } = await asks(script);
+    expect((await as(maker)("POST", `/${id}/secret`, { revision: 1, confirmed: true })).status).toBe(400);
   });
 });
 
@@ -249,11 +334,12 @@ describe("running a channel", () => {
     }
   });
 
-  it("only watches while this server wakes nobody, and says so when asked to turn it on", async () => {
-    const { as, id, channels } = await world(), to = (state: string, more: object = {}) => as(maker)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
+  it("watches after a yes, and says what is missing first", async () => {
+    const { as, id, channels, lent } = await world(), to = (state: string, more: object = {}) => as(maker)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
     expect(await to("watching", { confirmed: true })).toMatchObject({ status: 409, body: { lacks: [{ code: "no-secret" }] } });
     channels.newSecret(id, "secret");
-    expect((await to("on", { confirmed: true })).body).toEqual({ lacks: [{ code: "waking-off" }] satisfies ChannelLack[] });
+    lent.seen.need = "asks";
+    expect((await to("on", { confirmed: true })).body).toMatchObject({ lacks: ["a", "b"].map((bot) => ({ code: "need-asks", bot, need: "mcp:orders" })) });
     expect(channels.get(id)!.state).toBe("draft");
     expect(await to("watching")).toMatchObject({ status: 409, body: { confirm: { title: { key: "eventChannel.card.title.watch" } } } });
     expect(await to("watching", { confirmed: true })).toMatchObject({ status: 200, body: { channel: { state: "watching" } } });
@@ -261,8 +347,16 @@ describe("running a channel", () => {
     expect(await to("watching")).toMatchObject({ status: 200, body: { channel: { state: "watching" } } });
   });
 
+  it("says, with what it asks to confirm, which bots of a group are left out", async () => {
+    const { as, channels, id } = await world({ slots: { "north-team": { bots: ["a", "c"] }, "south-team": { bots: ["b"] } }, off: ["c"] });
+    channels.newSecret(id, "secret");
+    const asked = await as(boss)("POST", `/${id}/state`, { revision: 1, to: "on" });
+    expect(asked).toMatchObject({ status: 409, body: { confirm: {}, leftOut: [{ code: "bot-off", slot: "north-team", bot: "c" }] } });
+    expect((asked.body as { confirm: ChannelConfirmation }).confirm.says.filter(({ key }) => key.endsWith(".later"))).toHaveLength(1);
+  });
+
   it("turns on, where bots are woken, in the name of who said yes; and goes back to on without another", async () => {
-    const { as, id, channels } = await world({ wakes: true }), to = (state: string, more: object = {}) => as(boss)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
+    const { as, id, channels } = await world(), to = (state: string, more: object = {}) => as(boss)("POST", `/${id}/state`, { to: state, revision: 1, ...more });
     channels.newSecret(id, "secret");
     expect(await to("on")).toMatchObject({ status: 409, body: { confirm: { title: { key: "eventChannel.card.title.on" }, says: expect.arrayContaining([expect.objectContaining({ values: expect.objectContaining({ who: "Ana" }) })]) } } });
     expect(await to("on", { confirmed: true })).toMatchObject({ status: 200, body: { channel: { state: "on", wasOn: true } } });
@@ -272,7 +366,7 @@ describe("running a channel", () => {
   });
 
   it("keeps answering in the name of whoever turned it on when another person pauses it or only watches", async () => {
-    const { as, id, channels } = await world({ wakes: true }), to = (who: RequestAuth, state: string) => as(who)("POST", `/${id}/state`, { to: state, revision: 1, confirmed: true });
+    const { as, id, channels } = await world(), to = (who: RequestAuth, state: string) => as(who)("POST", `/${id}/state`, { to: state, revision: 1, confirmed: true });
     channels.newSecret(id, "secret");
     const after: string[] = [];
     for (const [who, state] of [[boss, "watching"], [boss, "paused"], [boss, "on"], [maker, "paused"], [maker, "watching"], [maker, "on"]] as const) {
@@ -280,6 +374,53 @@ describe("running a channel", () => {
       after.push(channels.get(id)!.author);
     }
     expect(after).toEqual([maker, maker, boss, boss, boss, maker].map(keyOf));
+  });
+
+  /** On, with one notice of order 7 in the queue and its conversation open. */
+  async function woken() {
+    const one = await world(), { id, channels, host, lent } = one;
+    channels.newSecret(id, "secret");
+    channels.setState(id, "on");
+    host.start();
+    host.intake.take(id, { body: JSON.parse(event()), header: () => undefined, headers: [] });
+    await vi.waitFor(() => { expect(lent.seen.runs).toHaveLength(1); }, { timeout: 8_000 });
+    const thread = host.wake.threadOf({ id: "run-1", botId: "a", webhookId: id, batchRef: lent.seen.runs[0]!.batchRef!, subjectRef: lent.seen.runs[0]!.subjectRef! })!;
+    expect(lent.threads("a")).toEqual([thread]);
+    return { ...one, thread, status: () => lent.seen.runs[0]!.status };
+  }
+
+  it("stops what waits in the queue when it is paused, only watches or is deleted, and keeps the conversations", async () => {
+    for (const [method, path, body] of [["POST", "/state", { to: "paused", revision: 1 }], ["POST", "/state", { to: "watching", revision: 1, confirmed: true }], ["DELETE", "?what=channel&revision=1&confirmed=true", undefined]] as const) {
+      const one = await woken();
+      expect((await one.as(maker)(method, `/${one.id}${path}`, body)).status).toBe(200);
+      expect([one.status(), one.lent.threads("a")]).toEqual(["cancelled", [one.thread]]);
+    }
+  }, 40_000);
+
+  it("deletes the conversations with the history, once their turns have stopped", async () => {
+    const one = await woken();
+    one.lent.seen.busy.add(one.thread);
+    expect((await one.as(maker)("DELETE", `/${one.id}?what=history&revision=1&confirmed=true`)).status).toBe(200);
+    expect([one.status(), one.lent.threads("a"), one.channels.conversations.of(one.id)]).toEqual(["cancelled", [], []]);
+  }, 20_000);
+
+  it("wakes, when it is on again, the subject that a pause kept a notice from", async () => {
+    const one = await woken(), to = (state: string) => one.as(maker)("POST", `/${one.id}/state`, { to: state, revision: 1, confirmed: true });
+    await to("paused");
+    one.host.intake.take(one.id, { body: { ...JSON.parse(event()), eventId: "e2" }, header: () => undefined, headers: [] });
+    await to("on");
+    expect(one.lent.seen.news).toEqual([{ channel: one.id, type: "missed", woken: 1, left: 0 }]);
+  }, 20_000);
+
+  it("checks again what a change to a channel that is on would lack, before the yes, and saves nothing", async () => {
+    const { as, id, channels, lent } = await world(), put = () => as(maker)("PUT", `/${id}`, { revision: 1, edits: [rename("Other")], confirmed: true });
+    channels.newSecret(id, "secret");
+    channels.setState(id, "on");
+    lent.seen.need = "missing";
+    expect(await put()).toMatchObject({ status: 409, body: { lacks: [{ code: "need-missing", bot: "a" }, { code: "need-missing", bot: "b" }] } });
+    expect(channels.get(id)!.revision).toBe(1);
+    channels.setState(id, "paused");
+    expect((await put()).status).toBe(200);
   });
 
   it("does not pause what was never turned on", async () => {
@@ -294,7 +435,8 @@ describe("running a channel", () => {
     channels.setState(id, "watching");
     host.intake.take(id, { body: JSON.parse(event()), header: () => undefined, headers: [] });
     expect(await as(maker)("GET", `/${id}/trail`)).toMatchObject({ body: { lines: [{ effect: "would-wake", why: null, count: 1 }], more: false } });
-    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1`)).body).toMatchObject({ confirm: { title: { key: "eventChannel.card.title.delete.history" } } });
+    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1`)).body).toMatchObject({ confirm: { title: { key: "eventChannel.card.title.delete.history" }, asks: [{ key: "eventChannel.card.case.delete.history" }] } });
+    expect((await as(maker)("DELETE", `/${id}?what=channel&revision=1`)).body).toMatchObject({ confirm: { asks: [{ key: "eventChannel.card.case.delete" }] } });
     expect((await as(maker)("DELETE", `/${id}?what=history&revision=1&confirmed=true`)).status).toBe(200);
     expect((await as(maker)("GET", `/${id}/trail`)).body).toEqual({ lines: [], more: false });
     expect((await as(maker)("DELETE", `/${id}?what=channel&revision=1&confirmed=true&extra=1`)).status).toBe(400);
@@ -335,5 +477,125 @@ describe("running a channel", () => {
     expect(logged).toHaveLength(2);
     expect(`${logged.join("\n")}${answers.map(({ text }) => text).join("")}`).not.toMatch(new RegExp(`${secret}|sardine`));
     expect(logged[0]).toContain(id);
+  });
+});
+
+describe("a channel in use that someone else changes", () => {
+  const instructions = (text: string) => ({ set: flow.nodes.find(({ type }) => type === "wake")!.id, options: { instructions: text } });
+  const next = (text: string) => { const one = structuredClone(flow); one.nodes.find(({ type }) => type === "wake")!.instructions = text; return JSON.stringify(one); };
+  async function inUse(options: Parameters<typeof world>[0] = {}) {
+    const one = await world({ author: boss, ...options });
+    one.channels.newSecret(one.id, "secret");
+    one.channels.setState(one.id, "on");
+    return one;
+  }
+
+  it("acts in the name of whoever changed it, by its edits or by a file", async () => {
+    for (const [path, body] of [["", { revision: 1, edits: [instructions("Say it.")] }], ["/file", { revision: 1, file: next("Say it."), confirmed: true }]] as const) {
+      const { as, id, channels, host, lent } = await inUse();
+      host.start();
+      expect((await as(maker)("PUT", `/${id}${path}`, body)).status).toBe(200);
+      expect(channels.get(id)).toMatchObject({ state: "on", author: keyOf(maker) });
+      expect(lent.seen.news).toEqual([{ channel: id, type: "taken", previous: keyOf(boss) }]);
+      host.intake.take(id, { body: JSON.parse(event()), header: () => undefined, headers: [] });
+      await vi.waitFor(() => { expect(lent.seen.runs).toMatchObject([{ createdBy: keyOf(maker) }]); }, { timeout: 8_000 });
+    }
+  }, 30_000);
+
+  it("is refused, and stays its author's, when whoever changes it could not turn it on", async () => {
+    const { as, id, channels, lent } = await inUse({ trusts: boss });
+    lent.seen.need = "by-trust";
+    for (const [path, body] of [["", { edits: [instructions("Say it.")] }], ["/file", { file: next("Say it.") }]] as const) {
+      const refused = await as(maker)("PUT", `/${id}${path}`, { revision: 1, confirmed: true, ...body });
+      expect([refused.status, refused.body.lacks?.[0]?.code]).toEqual([409, "author-lacks-trust"]);
+    }
+    expect(channels.get(id)).toMatchObject({ author: keyOf(boss), revision: 1 });
+    expect((await as(boss)("PUT", `/${id}`, { revision: 1, edits: [instructions("Say it.")] })).status).toBe(200);
+  });
+
+  it("stays paused after a change while it lacks what it needs, whoever made it", async () => {
+    const { as, id, channels, host, lent } = await inUse();
+    channels.setState(id, "paused", "author-lacks-access");
+    lent.seen.need = "missing";
+    expect((await as(boss)("PUT", `/${id}`, { revision: 1, edits: [rename("Orders")] })).status).toBe(200);
+    host.wake.source.resume(id);
+    expect(channels.get(id)).toMatchObject({ state: "paused", pausedReason: "not-ready" });
+    expect((await as(maker)("POST", `/${id}/state`, { revision: 2, to: "on", confirmed: true })).status).toBe(409);
+  });
+});
+
+it("neither the address nor what was collected is for whoever only sees the channel, and departments are for who manages bots", async () => {
+  const { as, id, channels } = await world({ departments: new Map([["Sales", "d1"]]) });
+  channels.newSecret(id, "secret");
+  expect([(await as(reader)("GET", `/${id}/address`)).status, (await as(reader)("DELETE", `/${id}/samples`)).status]).toEqual([403, 403]);
+  const offered = await Promise.all([boss, maker, reader].map(async (who) => (await as(who)("GET")).body.departments));
+  expect(offered).toEqual([[{ key: "d1", name: "Sales" }], [], []]);
+});
+
+describe("asking the system once, to see what it answers", () => {
+  const poll = (call: object = {}) => { const one = structuredClone(asking); Object.assign(one.nodes[0]!.poll as object, call); return one; };
+  const slots = { planner: { bots: ["a"] }, reader: { bots: ["a"] } };
+  async function asked(more: Parameters<typeof world>[0] = {}) {
+    const one = await world(more), { id } = one.channels.create({ flow: poll(), slots, log: true, by: keyOf(maker) });
+    one.channels.setState(id, "watching");
+    one.lent.seen.items = () => [{ id: 7, status: "new", assigneeId: null, updatedAt: "2026-12-23T12:00:00Z", customer: "valor-de-fora" }];
+    return { ...one, poll: id, query: (who: RequestAuth, edits: unknown[] = [], revision = one.channels.get(id)!.revision) => one.as(who)("POST", `/${id}/query`, { revision, edits }) };
+  }
+
+  it("shows what came and what the flow does with it, and leaves the file as it was, on or watching", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const on of [false, true]) {
+      const one = await asked();
+      if (on) one.channels.setState(one.poll, "on");
+      const before = one.rows(), got = await one.query(maker);
+      expect(got).toMatchObject({ status: 200, cache: "no-store", body: { problems: [], queried: { is: "read", seen: { of: "items", count: 1 }, tested: [{ read: true, events: [{ effect: { is: "wake" } }] }] } } });
+      expect(got.text).not.toContain("valor-de-fora");
+      expect(one.rows()).toEqual(before);
+      expect([one.lent.seen.runs, one.lent.seen.news]).toEqual([[], []]);
+    }
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("asks what the draft says, which stays unsaved", async () => {
+    const one = await asked(), before = one.rows();
+    const { body } = await one.query(maker, [{ set: "in", options: { fields: { ...(asking.nodes[0]!.fields as object), state: { kind: "id", path: { "*": "status" } } } } }]);
+    expect(body.queried.tested[0].events[0].fields.map(({ name }: { name: string }) => name)).toContain("state");
+    expect(one.rows()).toEqual(before);
+  });
+
+  it("is only for who may change the channel and every bot of the draft", async () => {
+    const one = await asked();
+    expect((await one.query(reader)).status).toBe(403);
+    expect((await one.query(stranger)).status).toBe(404);
+    expect((await one.query(maker, [{ slot: "reader", to: { bots: ["c"] } }])).status).toBe(403);
+    expect(one.lent.seen.asked).toEqual([]);
+  });
+
+  it("asks for a channel that was never turned on, which stays off", async () => {
+    const one = await asked(), { id } = one.channels.create({ flow: poll(), slots, log: true, by: keyOf(maker) });
+    expect((await one.as(maker)("POST", `/${id}/query`, { revision: 1, edits: [] })).body).toMatchObject({ problems: [], queried: { is: "read" } });
+    expect(one.channels.get(id)!.state).toBe("draft");
+  });
+
+  it("refuses a tool that does more than read before it is called", async () => {
+    const one = await asked(), call = { ...(asking.nodes[0]!.poll as { call: object }), call: { kind: "app", app: "orders", tool: "ORDERS_DELETE" } };
+    const { body } = await one.query(maker, [{ set: "in", options: { poll: call } }]);
+    expect(body).toMatchObject({ queried: null, problems: [{ node: "in" }] });
+    expect(one.lent.seen.asked).toEqual([]);
+  });
+
+  it("tells a draft that is wrong, one that is old, and a channel that asks nobody", async () => {
+    const one = await asked();
+    expect((await one.query(maker, [{ remove: "call" }])).body).toMatchObject({ queried: null, problems: [expect.anything()] });
+    expect(await one.query(maker, [], 99)).toMatchObject({ status: 409, body: { revision: 1 } });
+    expect((await one.as(maker)("POST", `/${one.id}/query`, { revision: 1, edits: [] })).status).toBe(400);
+    expect((await one.as(maker)("POST", "/query", { edits: [] })).status, "not created yet").toBe(418);
+  });
+
+  it("asks once at a time, and not again right after", async () => {
+    const one = await asked(), first = one.query(maker);
+    expect((await Promise.all([first, one.query(boss)])).map(({ body }) => body.queried.is).sort()).toEqual(["read", "wait"]);
+    expect((await one.query(boss)).body.queried).toEqual({ is: "wait", why: "too-soon" });
+    expect(one.lent.seen.asked).toHaveLength(1);
   });
 });
