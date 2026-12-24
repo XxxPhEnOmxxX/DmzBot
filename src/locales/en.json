@@ -7388,6 +7388,7 @@
   "botAccess.toast.department": "Only people in {department} and anyone added can find it now",
   "botAccess.undoFailed": "Couldn't undo that. Open Share to change it back.",
   "botAccess.viewOnly": "You can view {bot}, not chat with it.",
+  "botAccess.settingsOnly": "You manage the settings of {bot}. Its conversations belong to whoever uses it.",
   "botAccess.viewOnlyRoom": "You can only view {bot}, so you can read this room but not write in it.",
   "settings.section.botAccess": "Bot access",
   "botAccess.overview.noBots": "There are no team bots yet.",

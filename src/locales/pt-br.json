@@ -7403,6 +7403,7 @@
   "botAccess.toast.department": "Agora só pessoas de {department} e quem foi adicionado podem encontrá-lo",
   "botAccess.undoFailed": "Não foi possível desfazer. Abra Compartilhar para reverter a mudança.",
   "botAccess.viewOnly": "Você pode ver {bot}, mas não conversar com ele.",
+  "botAccess.settingsOnly": "Você gerencia as configurações de {bot}. As conversas dele são de quem o usa.",
   "botAccess.viewOnlyRoom": "Você só pode ver {bot}, então pode ler este grupo, mas não escrever nele.",
   "settings.section.botAccess": "Acesso aos bots",
   "botAccess.overview.noBots": "A equipe ainda não tem bots.",

@@ -15,6 +15,7 @@ import { labelIconButtonCls, ListHeading, panelCardSurfaceCls, RowIcon, rowCls, 
 import { localizedTaskTitle } from "@/lib/task-title";
 import { useSettingsPlace } from "../settings/settings-place";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { canChat } from "@/lib/can-chat";
 
 export const CONVERSATIONS_SHOWN = 3;
 const PANEL_ROW_LOOK = "[&_.font-semibold]:font-medium [&_time]:text-[12px] [&_time]:text-ink-tertiary [&_span.bg-accent]:size-2";
@@ -198,7 +199,7 @@ export function forgetConversationLines(): void {
 function useStartNewThread(bot: Bot): (() => void) | undefined {
   const dispatch = useStoreDispatch();
   const phone = !useMediaQuery(SIDEBAR_INLINE, true);
-  if (bot.yourAccess === "view") return undefined;
+  if (!canChat(bot)) return undefined;
   const project = bot.projects?.find((folder) => folder.id === bot.tasks?.find((task) => task.threadId === bot.threadId)?.projectId);
   return () => {
     dispatch({ type: "newTask", botId: bot.id, ...(project ? { projectId: project.id } : {}) });

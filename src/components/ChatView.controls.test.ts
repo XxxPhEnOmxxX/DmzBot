@@ -689,6 +689,18 @@ describe("the composer of a bot this person can only view", () => {
   });
 });
 
+describe("the composer of a bot this person manages without reading", () => {
+  it("gives way to a line saying whose the conversations are, with no button", () => {
+    const managed = renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, yourAccess: "edit", settingsOnly: true } }));
+    const line = managed.slice(managed.indexOf('data-testid="settings-only-composer"'));
+    expect(line).toContain(en["botAccess.settingsOnly"].replace("{bot}", "Pepper"));
+    expect(line).not.toContain("<button");
+    expect(managed).not.toContain("<textarea");
+    expect(managed).not.toContain('data-testid="citation-toolbar"');
+    expect(managed).not.toContain('data-testid="view-only-composer"');
+  });
+});
+
 const { awayFromMainThread, openBot } = await import("@/state/store");
 
 describe("the way back to the bot's own conversation", () => {
