@@ -285,4 +285,38 @@ describe("an event from inside", () => {
     await run(order());
     expect(result()).toContain(words);
   });
+
+  describe("through the real flow", () => {
+    const outcomes = () => [...container.querySelectorAll("[data-test-outcome]")].map((one) => one.textContent);
+    const real = async (body: string, fill: () => Promise<void>) => {
+      await withInside();
+      const { flow } = content;
+      test.mockImplementation(async (requests) => {
+        const checked = validateFlow(flow);
+        return checked.ok ? { is: "tested", tested: simulate(checked.flow, requests, { now: Date.parse("2026-12-23T12:00:00Z") }) as never } : { is: "problems", problems: checked.problems };
+      });
+      await type("[data-test-body='0']", body);
+      await click(/^Add an event from inside$/);
+      await fill();
+      await click(/^Test$/);
+      if (container.querySelector("[data-test-outcome='1']")) await act(async () => find("[data-test-outcome='1']").click());
+    };
+
+    it("takes it to the subject of the one before, by what the bot gave", async () => {
+      await real(order(), async () => { await write("[data-inside-field='team']", "south"); await write("[data-inside-field='note']", "All done."); await pick("[data-inside-field='status']", "closed"); });
+      expect(container.querySelector("[role=alert]")?.textContent ?? "").toBe("");
+      expect(outcomes()).toHaveLength(2);
+      expect(find("[data-test-field=status]").textContent).toContain("closed");
+      expect(find("[data-test-field=region]").textContent).toContain("south");
+      expect(result()).toContain("Subject pineapple: it was open, now closed");
+      expect(onTested.mock.lastCall![0]!.type).toBe("hand_over");
+    });
+
+    it("names the field that was not right, and says when the subject is closed", async () => {
+      await real(order(), async () => { await write("[data-inside-field='team']", "not a code"); await pick("[data-inside-field='status']", "doing"); await pick("[data-inside-field='urgent']", "true"); });
+      expect(result()).toContain("Not in the expected format: team");
+      await real(order({ status: "closed" }), async () => { await write("[data-inside-field='team']", "south"); await pick("[data-inside-field='status']", "doing"); });
+      expect(result()).toContain("nothing to do: subject closed");
+    });
+  });
 });
