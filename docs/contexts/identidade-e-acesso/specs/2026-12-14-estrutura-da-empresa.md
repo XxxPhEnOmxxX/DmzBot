@@ -25,17 +25,24 @@
 
 ## Escopo
 
-**Incluído:** grupos em árvore com rótulo livre; membros e responsáveis; grupo de cada bot; acesso pelo grupo; poder do responsável; alcance entre bots, sala do grupo, coordenador e ligações; contexto e padrões herdados; o que seguia o departamento (memória de equipe, habilidades, pausa, computador, atribuição de uso, modelos de equipe, diretório no prompt, canal de entrada); telas; ferramenta do agente; auditoria e atualização na hora; retirada dos departamentos (**PENDENTE Q705**).
+**Incluído:** grupos em árvore com rótulo livre; membros e responsáveis; grupo de cada bot; acesso pelo grupo; poder do responsável; alcance entre bots, sala do grupo e coordenador; contexto e padrões herdados; o que seguia o departamento (memória de equipe, habilidades, pausa, computador, atribuição de uso, modelos de equipe, diretório no prompt, canal de entrada); telas; ferramenta do agente; auditoria e atualização na hora; retirada dos departamentos (**PENDENTE Q705**; a coordenação entre departamentos que existe hoje só sai quando a ligação entre grupos da 2026-12-13-14 existir).
 
-**Fora:** a conexão entre o agente pessoal de alguém e outros agentes (rede de agentes, ADR 0023); mandato e lugar de acompanhamento (2026-12-14-28); credenciais e recursos por grupo (2026-12-13-12); rotinas de sala (2026-12-13-10); importar organograma; menção a um grupo; papéis personalizados; excluir dados de grupo arquivado; modo local (não existe); limites de gasto ou de tokens.
+**Fora:** as ligações entre agentes, inclusive de grupo para grupo (rede de agentes, ADR 0023, mudança 2026-12-13-14); mandato e lugar de acompanhamento (2026-12-14-28); credenciais e recursos por grupo (2026-12-13-12); rotinas de sala (2026-12-13-10); importar organograma; menção a um grupo; papéis personalizados; excluir dados de grupo arquivado; modo local (não existe); limites de gasto ou de tokens.
 
 **Dependências:** 2026-12-13-04 (entregue). Não depende da 2026-12-14-02 (descartada). O comportamento das automações sem pessoa depende do mandato da 2026-12-14-28; sem ele, elas são recusadas, registradas e avisadas.
+
+> **O que só passa a funcionar com a 13-14 (as duas mudanças são um par)**
+> - Filas ou setores **com pessoas diferentes** passando trabalho um ao outro. Até lá, os bots deles não se falam, mesmo com o ajuste em “livre”, porque quem lê a conversa precisa ver os dois.
+> - A sala de coordenação lida pelos responsáveis dos dois grupos.
+> - O ajuste “só por coordenadores e **ligações**”: até lá, vale só pelos coordenadores.
+>
+> Dentro do grupo tudo funciona, e o DmzBot de cada pessoa continua alcançando os bots com que ela conversa. Grupos lidos pelas mesmas pessoas (por exemplo, equipes só de bots com o mesmo responsável) devem se falar: **não testado**.
 
 ## Design
 
 ### Dados
 
-`identity.db` sobe de v3 para **v4**, só com tabelas novas: grupos (`id`, pai, nome, rótulo, nível padrão, arquivado), pessoas do grupo (pessoa, papel), ligações, coordenadores e a versão da estrutura. A migração dá `org.manage` ao perfil de administrador e a todo perfil com todas as permissões administrativas. Só `server/identity/` abre o banco; `server/identity/org.ts` lê por um retrato em memória, refeito a cada escrita.
+`identity.db` sobe de v3 para **v4**, só com tabelas novas: grupos (`id`, pai, nome, rótulo, nível padrão, arquivado), pessoas do grupo (pessoa, papel), coordenadores e a versão da estrutura. A migração dá `org.manage` ao perfil de administrador e a todo perfil com todas as permissões administrativas. Só `server/identity/` abre o banco; `server/identity/org.ts` lê por um retrato em memória, refeito a cada escrita.
 
 O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e somados). Sem conversão de departamentos.
 
@@ -50,9 +57,9 @@ O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e s
 **Alcance entre bots,** numa função única:
 - no mesmo grupo, os bots se falam;
 - entre grupos, vale o ajuste da instalação: **livre**, **só por coordenadores e ligações** (padrão) ou **nunca** (**PENDENTE Q699**);
-- em qualquer caso, quem lê a conversa precisa ver os dois bots (regra separada, que a rede de agentes pode excepcionar).
+- em qualquer caso, quem lê a conversa precisa ver os dois bots (regra separada, que a rede de agentes pode excepcionar). A função única de alcance é entregue pela 2026-12-13-14 (fatia L2); esta mudança põe nela a regra de grupo.
 
-**Ligação:** une os coordenadores de dois grupos numa sala lida só pelos responsáveis. Sem coordenador, fica inativa.
+**Ligação entre grupos:** não é desta mudança (ver a caixa acima).
 
 **Canal de entrada:** a vaga de “equipe” passa a apontar para um grupo (pelo id), lido na hora. Um canal pode ser **de um grupo**, o que a [spec do canal](../../integracoes-e-servicos/specs/2026-12-22-canal-de-entrada.md) recusa hoje por não haver unidades; quem o vê e muda é o responsável do grupo ou o administrador, mantidas as exigências de hoje (`webhooks.create` e o autor responsável).
 
@@ -61,7 +68,7 @@ O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e s
 ### Ferramenta do agente
 
 Estende `list_team_setup` e `propose_team_setup`, sem ferramenta nova:
-- criar, renomear, mover e arquivar grupo; pôr e tirar pessoas, responsáveis e bots; coordenador, ligações, padrões e contexto (este como proposta, ver abaixo);
+- criar, renomear, mover e arquivar grupo; pôr e tirar pessoas, responsáveis e bots; coordenador, padrões e contexto (este como proposta, ver abaixo);
 - o DmzBot de um responsável (e de quem tem `org.manage`) passa a ter essas ferramentas; hoje só o de quem tem `bots.manage` as tem (`server/chief-level.ts`);
 - a lista de pessoas e grupos devolvida é só do ramo que quem pediu gerencia;
 - o servidor confere a autoridade de quem pediu a cada operação; um bot não faz o que a pessoa não faria;
@@ -86,14 +93,14 @@ Cada escrita soma à versão da estrutura, na mesma transação, e publica um ev
 
 ## Interfaces e UX
 
-- **Rotas** `/api/org/*`, todas declaradas no portão: ler (toda pessoa ativa), grupos e responsáveis (`org.manage`), membros, coordenador, contexto e padrões (quem gerencia o grupo), ligações (`org.manage`); `PUT /api/bots/:id/unit` (gerencia o bot, a origem e o destino).
-- **Tela “Grupos”** nas Configurações: árvore, criar, renomear, mover, arquivar, rótulo, nível padrão, responsáveis, ligações. **Painel do grupo:** membros, bots, coordenador, contexto, padrões. **Mapa** e barra lateral mostram a árvore e só os bots visíveis.
+- **Rotas** `/api/org/*`, todas declaradas no portão: ler (toda pessoa ativa), grupos e responsáveis (`org.manage`), membros, coordenador, contexto e padrões (quem gerencia o grupo); `PUT /api/bots/:id/unit` (gerencia o bot, a origem e o destino).
+- **Tela “Grupos”** nas Configurações: árvore, criar, renomear, mover, arquivar, rótulo, nível padrão, responsáveis. **Painel do grupo:** membros, bots, coordenador, contexto, padrões. **Mapa** e barra lateral mostram a árvore e só os bots visíveis.
 - **Aviso** ao pôr alguém num grupo com nível “conversar”: “esta pessoa passa a ler os atendimentos que chegam aos bots deste grupo”.
 - Estados de vazio, carregando, erro com “Tentar de novo”, limite e grupo não vazio. Teclado completo na árvore; 1440 e 390 px; catálogos `en` e `pt-br`.
 
 ## Segurança e operação
 
-Invariantes, cada um com teste: nenhum grupo, responsável ou `org.manage` lê conversa privada ou memória pessoal; a sala da ligação é a única exceção à regra de “vê os dois bots” aberta aqui; nenhum agente grava contexto de grupo sem confirmação da pessoa ou mandato; nenhuma rota de bot checa `bots.manage` fora da função única; nenhum turno sem pessoa abre cartão. Mudanças vão à Auditoria (`org.*`), a troca de grupo de um bot à Atividade, sem conteúdo nem e-mail novo. A v4 impede voltar o servidor sem cópia da pasta de dados.
+Invariantes, cada um com teste: nenhum grupo, responsável ou `org.manage` lê conversa privada ou memória pessoal; nada aqui abre exceção à regra de “vê os dois bots”; nenhum agente grava contexto de grupo sem confirmação da pessoa ou mandato; nenhuma rota de bot checa `bots.manage` fora da função única; nenhum turno sem pessoa abre cartão. Mudanças vão à Auditoria (`org.*`), a troca de grupo de um bot à Atividade, sem conteúdo nem e-mail novo. A v4 impede voltar o servidor sem cópia da pasta de dados.
 
 ## Verificação e mudança
 

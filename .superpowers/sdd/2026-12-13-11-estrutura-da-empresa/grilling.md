@@ -131,7 +131,7 @@ Na `main` em b62961a020, só leitura, sem teste:
 | Q141 (modo local continua) | não há modo local |
 | Q146 (acesso nunca desce) | opção por bot (Q700) |
 | Q147 (líder libera acesso individual e troca dono) | só o administrador (Q477, decidida) |
-| Q151, Q152 (só ponte entre bots chefes) | ajuste da instalação (Q699); a ligação continua |
+| Q151, Q152 (só ponte entre bots chefes) | ajuste da instalação (Q699); a ligação entre grupos passa à 2026-12-13-14 (ADR 0023) |
 | Q161, Q177 (migração v3) | v4 |
 | Q141, Q165 (departamentos) | saem (Q705); o que os seguia passa ao grupo |
 
@@ -151,7 +151,7 @@ Todas **PENDENTES**: a coluna mostra a recomendação escrita na ADR, na spec e 
 | Q702 | O responsável põe pessoas no grupo e dá acesso? | sim; acesso individual e dono só o administrador |
 | Q703 | Liberar bots pessoais num bot do grupo (antiga 17-40)? | revista pelo Chefe: não adiar; é parte da rede de agentes (ADR 0023) |
 | Q704 | Perfil de capacidades por grupo? | só como padrão de bot novo |
-| Q705 | Os departamentos saem da tela e do código? | sim, sem migração |
+| Q705 | Os departamentos saem da tela e do código? | sim, sem migração; a coordenação entre departamentos, que existe hoje, só sai depois que a ligação grupo→grupo da 13-14 existir |
 | Q769 | Grupo só de bots, com responsável e sem membros? | sim |
 | Q771 | Automação sem pessoa mexe em grupos? | só com mandato que inclua a classe “Dar acesso” (ADR 0021); sem ele, recusa, registra e avisa |
 | Q772 | Único responsável desativado? | o grupo passa a quem tem `org.manage`, com aviso |
@@ -160,7 +160,7 @@ Todas **PENDENTES**: a coluna mostra a recomendação escrita na ADR, na spec e 
 
 ### Fora do escopo
 
-Conexão entre o agente pessoal e outros agentes (rede); mandato e acompanhamento (14-28); recursos e credenciais por grupo; menção a grupo; papéis personalizados; importar organograma; limites de gasto ou tokens.
+Ligações entre agentes, inclusive grupo→grupo e a sala dos responsáveis (2026-12-13-14); mandato e acompanhamento (14-28); recursos e credenciais por grupo; menção a grupo; papéis personalizados; importar organograma; limites de gasto ou tokens.
 
 ### Confirmação
 

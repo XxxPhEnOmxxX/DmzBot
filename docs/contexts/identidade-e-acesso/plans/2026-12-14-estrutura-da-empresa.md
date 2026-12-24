@@ -24,16 +24,16 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 | F2 grupos e pessoas | F1 | IDX RP LOC AG |
 | F3 poder do responsável | F1 | IDX RP |
 | F4 bot no grupo e acesso | F2, F3 | IDX RP LOC AG |
-| F5 alcance, sala, coordenador, ligações | F4 | IDX LOC AG |
+| F5 alcance, sala, coordenador | F4 e 13-14 L2 | IDX LOC AG |
 | F6a contexto, padrões, diretório | F4 | IDX LOC AG |
 | F6b o que seguia o departamento | F4 | IDX |
 | F6c canal de entrada | F4 | IDX LOC AG |
 | F7 atualização na hora | F2, F4 | IDX |
 | F8 mapa e barra lateral | F2 (contrato) | LOC |
-| F9 retirar departamentos (separável) | F5 a F8 e sim do usuário | IDX RP LOC AG |
+| F9 retirar departamentos (separável) | F5 a F8, ligação grupo→grupo e sim do usuário | IDX RP LOC AG |
 | F10 provas e documentos | todas | — |
 
-**Em paralelo:** F1 sozinha → F2 e F3 (entregam IDX e RP uma por vez, F2 primeiro) → F4 sozinha → F5, F6a, F6b, F6c, F7 e F8 (juntar IDX, LOC e AG uma por vez) → F9 → F10. F3, F4 e F6c tocam pontos que a 2026-12-14-28 e a 2026-12-13-13 também tocam: combinar a ordem antes.
+**Em paralelo:** F1 sozinha → F2 e F3 (entregam IDX e RP uma por vez, F2 primeiro) → F4 sozinha → F6a, F6b, F6c, F7 e F8, enquanto a 13-14 faz L1 e L2 → F5 (juntar IDX, LOC e AG uma por vez) → F9 → F10. A F5 espera a porta única de alcance da [13-14](../../servidor-e-conversas/plans/2026-12-24-ligacoes-entre-agentes.md) (L2). F3, F4 e F6c tocam pontos que a 2026-12-14-28 e a 2026-12-13-13 também tocam: combinar a ordem antes.
 
 ### F1 — Núcleo de identidade
 
@@ -64,11 +64,14 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 - **Ferramenta:** mover bot, criar bot no grupo e marcar subgrupos, pela mesma dupla de ferramentas e `create_bot` (mesmo teto). Mover vale na hora com desfazer; marcar subgrupos pede confirmação (dá acesso).
 - **Sem pessoa:** mover bot é da classe “Dar acesso” do mandato; sem ela, recusado, registrado e avisado.
 
-### F5 — Alcance, sala, coordenador e ligações
+### F5 — Alcance, sala do grupo e coordenador
+
+Depois da 13-14 L1 e L2: a regra de grupo entra como fonte na porta única de alcance que a L2 entrega. Nenhuma tabela, tela, ferramenta ou sala de ligação aqui.
+
 
 - **Arquivos:** `server/{peer-roster,default-groups,department-wall,chief-level,chief-of-staff}.ts`, `server/host/{chief-rooms,personal-reach}.ts`, `server/app-settings/*`, `shared/{bot-owner,department-reach}.ts`, `server/drivers/*`, tela de Grupos, `server/index.ts`, `src/locales/*`.
-- **Teste vermelho:** os três valores do ajuste (**PENDENTE Q699**); a regra “vê os dois bots” continua em todos; ligação sem coordenador inativa; sala da ligação lida só por responsáveis. A decisão de alcance fica numa função única, com fontes de permissão, para a rede de agentes.
-- **Tela:** coordenador e ligações no painel; ajuste de alcance nas Configurações. **Ferramenta:** coordenador e ligações em `propose_team_setup`; ajuste em `app_settings`.
+- **Teste vermelho:** os três valores do ajuste (**PENDENTE Q699**); a regra “vê os dois bots” continua em todos; mesmo grupo e coordenadores respondem pela porta única.
+- **Tela:** coordenador no painel; ajuste de alcance nas Configurações. **Ferramenta:** coordenador em `propose_team_setup`; ajuste em `app_settings`.
 - **Sem pessoa:** bots se falam pelas mesmas regras; mudar o ajuste exige administrador presente.
 
 ### F6a — Contexto, padrões e diretório
@@ -105,6 +108,7 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 
 - **Arquivos:** `server/department-*.ts`, `server/routes/sidebar-sections.ts`, `shared/{departments,department-*}.ts`, diálogos `Department*` e `InterDepartment*`, `src/locales/*`, `server/drivers/*`, `server/index.ts`, `route-permissions.ts`.
 - **Tela e ferramenta:** saem as de departamento (inclusive o `section` do `propose_team_setup`). **Sem pessoa:** nada muda.
+- **Condição:** a coordenação entre departamentos (`server/routes/sidebar-sections.ts`, `InterDepartmentDialog`, `crossDepartment` em `server/index.ts`) só sai depois que a ligação grupo→grupo da 13-14 puder ser criada pela tela e pelo agente, com a sala dos responsáveis.
 - **Se o usuário disser não:** F1 a F8 seguem valendo, e o código de departamento fica, mas sem dar acesso, alcance nem contexto (F5 e F6 já trocaram a chave). Se a intenção for que os departamentos continuem **funcionando** lado a lado, F5 e F6 precisam ser replanejadas antes.
 
 ### F10 — Provas e documentos

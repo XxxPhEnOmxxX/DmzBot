@@ -28,14 +28,14 @@ O que existe hoje é o departamento herdado:
 1. A estrutura é um conjunto de **grupos** em árvore. **PENDENTE Q698:** vários grupos podem estar no topo; não há raiz obrigatória.
 2. Cada grupo tem id estável, nome e um **rótulo livre opcional** (“Filial”, “Turno”, “Cliente”). **PENDENTE Q697:** na tela chama-se “Grupos”. Nenhuma regra depende do nome nem do rótulo. No código o nome é `unit`, porque `group` já é a sala.
 3. A profundidade máxima é 5, e uma instalação tem no máximo 500 grupos e 2.000 membros por grupo. São tetos técnicos, recusados com motivo.
-4. Grupos, pessoas de cada grupo, ligações, coordenador (pelo id do bot) e a versão da estrutura moram no `identity.db`. Os outros contextos leem pela fronteira de `server/identity/`. Contexto e padrões de bot novo ficam em Servidor e conversas, pelo id do grupo.
+4. Grupos, pessoas de cada grupo, coordenador (pelo id do bot) e a versão da estrutura moram no `identity.db`. Os outros contextos leem pela fronteira de `server/identity/`. Contexto e padrões de bot novo ficam em Servidor e conversas, pelo id do grupo.
 5. O grupo de cada bot fica no registro do bot (`unitId`), que toma o lugar de `section`. Cada bot tem zero ou um grupo (**PENDENTE Q701**). O DmzBot próprio de uma pessoa nunca tem grupo.
 6. Só se arquiva grupo vazio, sem bots nem subgrupos. Nada é excluído.
 
 ### 2. Pessoas, responsável e acesso
 
 1. Uma pessoa ativa pode estar em vários grupos, como **membro** ou **responsável**. Um grupo pode ter vários responsáveis, e pode ter **só bots e um responsável, sem membros** (**PENDENTE Q769**); nesse caso o responsável é obrigatório.
-2. A permissão nova `org.manage` cria, renomeia, move e arquiva grupos e define responsáveis, coordenadores e ligações. Não dá acesso a conversas nem a bots.
+2. A permissão nova `org.manage` cria, renomeia, move e arquiva grupos e define responsáveis e coordenadores. Não dá acesso a conversas nem a bots.
 3. O membro recebe, nos bots do grupo, o nível padrão do grupo: “ver” ou “conversar” (padrão). O acesso individual se soma, e vale o maior.
 4. **PENDENTE Q700:** o acesso não desce pela árvore, salvo nos bots marcados “vale também para os subgrupos” (desmarcado por padrão).
 5. **Emenda ao item 3.2 da ADR 0011.** O responsável tem sobre os bots do seu grupo e dos de baixo as ações de gestão de `bots.manage`. **PENDENTE Q702:** ele também põe e tira pessoas nesses grupos. Ele **não** dá acesso individual e **não** troca o dono de um bot: isso é só de `bots.manage` (Q477). Não define responsáveis nem mexe na árvore. Nunca lê conversa privada nem memória pessoal.
@@ -45,10 +45,10 @@ O que existe hoje é o departamento herdado:
 ### 3. Audiência, alcance e coordenador
 
 1. **Emenda ao item 2.5 da ADR 0011.** O grupo não cria um tipo novo de camada. Cada grupo tem uma sala própria, mantida pelo servidor, lida pelos membros e responsáveis do momento; a memória dela é a camada de sala.
-2. O alcance entre bots é decidido numa **função única** com fontes de permissão: mesmo grupo, coordenadores ligados e o ajuste da instalação. **PENDENTE Q699:** o ajuste vale entre grupos diferentes e tem três valores: “livre”, “só por coordenadores e ligações” (padrão) e “nunca”. Bot sem grupo segue só a regra do item 3.
-3. Regra separada da anterior: um bot só alcança outro quando quem lê a conversa vê os dois. A ADR da rede de agentes (0023) pode abrir exceção a ela; esta ADR não a declara permanente para conexões que aquela desenhar.
+2. O alcance entre bots é decidido numa **função única** com fontes de permissão: mesmo grupo, coordenadores e o ajuste da instalação, e é nela que as ligações da ADR 0023 entram como mais uma fonte. **PENDENTE Q699:** o ajuste vale entre grupos diferentes e tem três valores: “livre”, “só por coordenadores e ligações” (padrão) e “nunca”. Bot sem grupo segue só a regra do item 3.
+3. Regra separada da anterior: um bot só alcança outro quando quem lê a conversa vê os dois. Esta ADR não abre exceção a ela; a ADR da rede de agentes (0023) pode abrir.
 4. Cada grupo tem no máximo um bot **coordenador**, opcional. Ele supervisiona o grupo e os de baixo, dentro da autoridade do turno (ADR 0012).
-5. Uma **ligação** une dois grupos, só entre os coordenadores, numa sala lida só pelos responsáveis dos dois. Essa sala é a exceção ao item 3 que esta ADR abre. Sem coordenador numa ponta, a ligação fica inativa.
+5. A ligação entre dois grupos, com a sala lida pelos responsáveis, **não é desta ADR**: é uma ligação grupo→grupo do objeto da [ADR 0023](0023-ligacoes-entre-agentes.md) (mudança 2026-12-13-14). Até ela existir, grupos com leitores diferentes não se falam.
 6. O contexto do grupo e os padrões de bot novo descem pela árvore. **PENDENTE Q788:** o agente grava o contexto só como proposta: com pessoa na conversa, ela vê o texto inteiro e confirma, e o servidor grava exatamente o que ela viu; sem pessoa, só com a classe “Gravar e alterar” do mandato (ADR 0021). Importar modelo, preset ou pacote nunca o grava. Os padrões não copiam `mcpServers` nem `toolScope` (Q276). **PENDENTE Q704:** podem incluir o id de um perfil de capacidades, que só recorta.
 
 ### 4. Quem faz: tela, agente e automação
@@ -59,7 +59,7 @@ O que existe hoje é o departamento herdado:
 
 ### 5. Rede de agentes
 
-O grupo tem id estável, que pode ser alvo de uma conexão, e o alcance tem uma função única onde uma nova fonte de permissão se soma. A conexão entre um agente pessoal e outro agente (incluído o que era a 2026-12-17-40) é desenhada pela ADR 0023. **PENDENTE Q703** (forma revista: não é adiada, é parte da rede).
+O grupo tem id estável, que pode ser alvo de uma conexão, e o alcance tem uma função única onde uma nova fonte de permissão se soma. A ligação entre agentes (pessoal com outro agente, grupo com grupo, incluído o que era a 2026-12-17-40) é desenhada pela ADR 0023. Esta ADR não cria tabela, tela, ferramenta nem sala de ligação. **PENDENTE Q703** (forma revista: não é adiada, é parte da rede).
 
 ### 6. Registro e eventos
 
@@ -86,11 +86,11 @@ O grupo tem id estável, que pode ser alvo de uma conexão, e o alcance tem uma 
   - pôr uma pessoa num grupo passa a abrir a ela as conversas de evento dos bots do grupo (ADR 0020, item 7); a tela avisa;
   - uma rota que esqueça a função única dá ou nega poder errado; o teste que varre as rotas mitiga;
   - a migração v4 impede voltar o servidor sem cópia da pasta de dados.
-- **Segurança:** nenhum grupo, responsável ou `org.manage` lê conversa privada; a sala da ligação é a única exceção aberta aqui; nenhum agente grava contexto de grupo por conta própria (confirmação da pessoa ou mandato, **PENDENTE Q788**).
+- **Segurança:** nenhum grupo, responsável ou `org.manage` lê conversa privada; esta ADR não abre exceção à regra dos mesmos leitores; nenhum agente grava contexto de grupo por conta própria (confirmação da pessoa ou mandato, **PENDENTE Q788**).
 - **Contratos e dados:** `identity.db` sobe de v3 para v4, só com tabelas novas; o registro do bot ganha `unitId`; o fio ganha o evento da estrutura; o catálogo ganha `org.manage`; o canal de entrada passa a aceitar grupo como vaga e como dono.
 
 ## Migração e verificação
 
-- Sem instalação em produção: não há conversão de departamentos nem compatibilidade com dados antigos. **PENDENTE Q705:** os departamentos saem da tela e do código.
-- Evidências: e2e de privacidade e poder (grupos em árvore, responsável, membro, pessoa de fora, ligação, grupo só de bots, turno sem pessoa); teste que varre as rotas de bot; fixture isolada; telas nas duas aparências e larguras.
+- Sem instalação em produção: não há conversão de departamentos nem compatibilidade com dados antigos. **PENDENTE Q705:** os departamentos saem da tela e do código. A coordenação entre departamentos, que existe hoje, só sai depois que a ligação grupo→grupo existir (ADR 0023).
+- Evidências: e2e de privacidade e poder (grupos em árvore, responsável, membro, pessoa de fora, grupo só de bots, turno sem pessoa); teste que varre as rotas de bot; fixture isolada; telas nas duas aparências e larguras.
 - Ao ser aceita: atualiza os charters dos quatro contextos e os itens 2.5 e 3.2 da ADR 0011, na mesma mudança.
