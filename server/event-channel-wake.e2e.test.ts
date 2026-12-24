@@ -74,6 +74,19 @@ it("makes one turn of an event, in the conversation of its subject, and none of 
   expect(server.output()).not.toContain("pineapple");
 }, 180_000);
 
+it("still wakes a bot whose person turned off the capability that sets channels up", async () => {
+  const one = await channel("Kept");
+  await ok("PATCH", `/api/bots/${bot}`, { toolsOff: ["automations"] });
+  try {
+    await one.post("k1", { id: "kiwi-1" });
+    const [thread] = await idle(one, 1);
+    expect(await asked(thread!.threadId)).toEqual([expect.stringContaining("kiwi-1")]);
+    const woken = JSON.parse(readFileSync(server.dumpPath, "utf8"));
+    expect(JSON.stringify(woken.prompt)).toContain("kiwi-1");
+    expect(woken.mcpConfig.mcpServers.agents.env.DMZ_TOOLS_OFF).toBe("automations");
+  } finally { await ok("PATCH", `/api/bots/${bot}`, { toolsOff: [] }); }
+}, 180_000);
+
 it("wakes nobody for a subject that is silenced or closed, or while it is paused; and once for that when it is on again", async () => {
   const one = await channel("Quiet");
   await one.post("q1", { id: "plum-1", assigneeId: 9 });
