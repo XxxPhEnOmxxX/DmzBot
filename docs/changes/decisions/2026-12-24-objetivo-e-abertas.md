@@ -10,6 +10,8 @@
 - O objetivo passa a constar do `AGENTS.md`, a pedido do usuário (“Já ajuste no Agents.md”).
 - O `ROADMAP.md` ainda descreve o produto como “uso interno em instalação privada e auto-hospedada”. O texto não foi alterado aqui; a revisão dele é decisão a levar ao usuário.
 
+- **Agentes sem pessoa na conversa.** Citação: “vão ter bots e equipes de bots que não vão ter interação direta por um canal, por exemplo, chat, humano, WhatsApp, Telegram, diretamente voltada para a interação com o humano. Muitos agentes vão rodar ali em background, rodando, interagindo com sistemas.” O `AGENTS.md` passa a dizer que nenhum desenho depende de alguém olhando para responder.
+
 ## Decisões
 
 - **Encerrar sem código:** [2026-12-14-17](../registro/2026-12-14-17.md) (limites de conexões e upload por pessoa), [2026-12-17-22](../registro/2026-12-17-22.md) (consumo de voz fora do teto) e [2026-12-22-09](../registro/2026-12-22-09.md) (tabelas comuns do bot) ficam `descartada`.

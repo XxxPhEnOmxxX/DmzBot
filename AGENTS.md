@@ -4,6 +4,8 @@
 
 O DmzBot é um motor de agentes: uma arquitetura com um agente ou com vários, que se pluga em qualquer negócio e em qualquer processo (dito pelo usuário em 2026-12-24, [decisão](docs/changes/decisions/2026-12-24-objetivo-e-abertas.md)).
 
+Muitos agentes e equipes de agentes rodam em segundo plano, falando com sistemas, sem uma pessoa numa conversa (dito pelo usuário em 2026-12-24). Nenhum desenho pode depender de alguém estar olhando para responder: a autorização se dá antes, ao ligar o trabalho, e todo trabalho tem um responsável e um lugar onde é acompanhado.
+
 Toda proposta se mede por esse objetivo. Um caso concreto, como o atendimento por um sistema de mensagens, entra como configuração ou como primeiro exemplo, nunca como formato do produto. Mudança que prende o motor a um ramo, a um sistema ou a um processo volta ao usuário antes do plano.
 
 ## Autoridade e aprovação
