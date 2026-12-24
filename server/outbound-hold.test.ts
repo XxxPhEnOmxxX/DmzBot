@@ -110,7 +110,7 @@ describe("createOutboundHold", () => {
     await expect(free.hold.hold({ ...free.input, held: "send", active: () => true })).resolves.toEqual({ ok: true, approved: false });
     const changed = setup(bot({ policy: "allow" }));
     void changed.hold.hold({ ...changed.input, fullAccess: true, held: "change", active: () => true });
-    expect(changed.appended[0]?.message).toMatchObject({ card: { title: "Make this change?" } });
+    expect(changed.appended[0]?.message).toMatchObject({ card: { title: "Make this change?", outboundRequest: { change: true } } });
   });
 
   it("Send without asking sends 40 in a day with no card and no refusal, and records each one", async () => {

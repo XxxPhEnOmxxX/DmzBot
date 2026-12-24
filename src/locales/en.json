@@ -1401,6 +1401,8 @@
   "approval.outbound.sendTo": "Send to {app}?",
   "approval.outbound.sendOnBehalf": "Send on your behalf?",
   "approval.outbound.runCode": "Run code on {app}?",
+  "approval.outbound.change": "Make this change?",
+  "approval.outbound.changeIn": "Make this change in {app}?",
   "approval.outbound.more": "+{count} more",
   "approval.aria.routineDetails": "Routine details",
   "approval.aria.skillDetails": "Skill details",

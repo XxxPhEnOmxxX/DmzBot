@@ -84,7 +84,7 @@ export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
             tool: outboundTool,
             held: HELD_NOTE[holds ? "approval.held.outsideContent" : "approval.held.outbound"],
             heldCode: holds ? "approval.held.outsideContent" : "approval.held.outbound",
-            outboundRequest: { tool: outboundTool, app, calls },
+            outboundRequest: { tool: outboundTool, app, calls, ...(holds === "change" ? { change: true as const } : {}) },
           },
         });
         appendDecision(DATA_DIR, {

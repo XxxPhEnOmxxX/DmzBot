@@ -1443,6 +1443,8 @@
   "approval.outbound.sendTo": "Enviar para {app}?",
   "approval.outbound.sendOnBehalf": "Enviar em seu nome?",
   "approval.outbound.runCode": "Executar código em {app}?",
+  "approval.outbound.change": "Fazer esta alteração?",
+  "approval.outbound.changeIn": "Fazer esta alteração em {app}?",
   "approval.outbound.more": "mais {count}",
   "approval.aria.routineDetails": "Detalhes da rotina",
   "approval.aria.skillDetails": "Detalhes da habilidade",
