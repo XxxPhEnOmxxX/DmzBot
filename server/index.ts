@@ -10552,7 +10552,6 @@ ROUTES.push(createDataRoutes({
     const visible = visibleTo(viewerFor(auth)), layer = connectorThread(botId, threadId) && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visible.thread(threadId) ? dataLayers.of(botId, threadId) : null; return layer && visible.seesAudience(botId, layer.audience) ? layer : null; }, engine: dataEngine,
   sheets: dataSheets,
   compileChart, validateVegaLite, renderer: chartRenderer,
-  exportRoots: (botId, threadId) => [dataFoldersOf(botId, threadId).exportTo],
 }));
 ROUTES.push(threadPages.routes);
 ROUTES.push(createLiveRoutes({
