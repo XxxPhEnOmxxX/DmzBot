@@ -157,6 +157,8 @@ Todas **PENDENTES**: a coluna mostra a recomendação escrita na ADR, na spec e 
 | Q772 | Único responsável desativado? | o grupo passa a quem tem `org.manage`, com aviso |
 | Q773 | Pelo agente, na hora ou com confirmação? | na hora com desfazer para criar, renomear e mover bot; confirmação ao dar acesso a pessoa; sem pessoa, o mandato |
 
+A confirmar com o usuário: a Q149 e a Q179 (só pessoas gravam o contexto, nunca um agente) seguem valendo nos documentos e são a única configuração de grupo sem ferramenta, apesar do princípio de 24/12 de que o agente configura o que a tela configura.
+
 ### Fora do escopo
 
 Conexão entre o agente pessoal e outros agentes (rede); mandato e acompanhamento (14-28); recursos e credenciais por grupo; menção a grupo; papéis personalizados; importar organograma; limites de gasto ou tokens.

@@ -21,7 +21,7 @@
 - Gina edita o “Contas” e põe Diego no “Financeiro”. Ela não dá acesso avulso a Caio (só o administrador faz isso) e não vê a conversa privada de Ana.
 - Beto sai do “Financeiro” e, na hora, perde o acesso que vinha do grupo.
 
-**Critérios de sucesso:** o e2e de privacidade e poder passa; toda configuração de grupo existe na tela e pelo agente; nenhuma automação sem pessoa abre cartão.
+**Critérios de sucesso:** o e2e de privacidade e poder passa; toda configuração de grupo existe na tela e pelo agente, com uma exceção: o contexto do grupo (texto que vai para o prompt dos bots) só é gravado por pessoa, decisão de 14/12 (Q149, Q179) que o usuário pode rever; nenhuma automação sem pessoa abre cartão.
 
 ## Escopo
 
@@ -61,7 +61,7 @@ O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e s
 ### Ferramenta do agente
 
 Estende `list_team_setup` e `propose_team_setup`, sem ferramenta nova:
-- criar, renomear, mover e arquivar grupo; pôr e tirar pessoas, responsáveis e bots; coordenador, ligações, contexto e padrões;
+- criar, renomear, mover e arquivar grupo; pôr e tirar pessoas, responsáveis e bots; coordenador, ligações e padrões (o contexto não);
 - o DmzBot de um responsável (e de quem tem `org.manage`) passa a ter essas ferramentas; hoje só o de quem tem `bots.manage` as tem (`server/chief-level.ts`);
 - a lista de pessoas e grupos devolvida é só do ramo que quem pediu gerencia;
 - o servidor confere a autoridade de quem pediu a cada operação; um bot não faz o que a pessoa não faria;
@@ -94,4 +94,4 @@ Invariantes, cada um com teste: nenhum grupo, responsável ou `org.manage` lê c
 - Charters de Identidade e acesso, Servidor e conversas, Integrações e serviços auxiliares e Interface e desktop; ADR 0014 aceita e itens 2.5 e 3.2 da ADR 0011; `DESIGN.md`.
 - Sem migração de dados antigos.
 
-**Aceite:** as jornadas e os três exemplos funcionam; os invariantes têm teste; tela e agente fazem o mesmo; catálogo dentro do teto.
+**Aceite:** as jornadas e os três exemplos funcionam; os invariantes têm teste; tela e agente fazem o mesmo, salvo o contexto do grupo; catálogo dentro do teto.
