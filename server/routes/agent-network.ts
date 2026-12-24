@@ -36,7 +36,7 @@ export function createAgentNetworkRoutes(deps: AgentNetworkRouteDeps): RouteHand
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
       const cursor = url.searchParams.get("cursor");
       const limit = Number(url.searchParams.get("limit")) || DEFAULT_PAGE;
-      return json(res, 200, deps.destinations({ ...(cursor ? { cursor } : {}), limit }));
+      return json(res, 200, await deps.destinations({ ...(cursor ? { cursor } : {}), limit }));
     }
     if (method === "GET") return json(res, 200, deps.policy());
     if (method !== "PUT") return json(res, 405, { error: "method not allowed" });
