@@ -1,6 +1,6 @@
 # Plano — Catálogo de recursos da empresa (2026-12-13-12)
 
-Estado: **aguarda a aprovação do usuário**, com a [spec](../specs/2026-12-24-catalogo-de-recursos.md). Arquitetura: [ADR 0024](../../../architecture/decisions/0024-catalogo-de-recursos.md). Stack do projeto; `server/index.ts` não cresce (troca de linhas); regra nova em módulo próprio; sem dependência nova, sem migração de dados antigos, sem serviço real.
+Estado: **aguarda a aprovação do usuário**, com a [spec](../specs/2026-12-24-catalogo-de-recursos.md). Arquitetura: [ADR 0025](../../../architecture/decisions/0025-catalogo-de-recursos-e-enderecos-internos.md). Stack do projeto; `server/index.ts` não cresce (troca de linhas); regra nova em módulo próprio; sem dependência nova, sem migração de dados antigos, sem serviço real.
 
 ## Ordem e paralelo
 
@@ -28,6 +28,7 @@ Dependências de fora:
 - **2026-12-13-11 (grupos):** só a F8. O esquema do `identity.db` usa o próximo número livre no momento da F1 (a 13-14 e a 13-11 reservam os seguintes ao atual, v3).
 - **2026-12-13-13 (conteúdo de fora):** liberar recurso é “Dar acesso”; a classificação e a porta são dela. F5 divide `server/drivers/agents-catalog.ts` com a F4 dela.
 - **2026-12-14-28 (mandato):** F5 consulta `unattended` e `ask`; F6 usa `record`. Sem eles, sem pessoa a ação é recusada. F5 divide o catálogo com a F3 dela. A rota dos conectores de rede é fechada pela F7 dela, não aqui.
+- **2026-12-23-06 (dados):** divide com a F7 a lista, a rota e a tela de endereços internos. Ela cria a finalidade `data` e a regra de portas dela; a F7 cria `mcp` e `poll`. O seletor de finalidade é de quem entregar primeiro; `server/internal-addresses.ts`, a rota e `InternalAddresses.tsx` são usados por uma mudança de cada vez.
 - **2026-12-13-14 (ligações):** nenhuma. A ligação não concede recurso; o filtro daqui vale no bot de destino.
 
 Cada tarefa: teste que falha antes, implementação mínima, testes do que foi tocado, `pnpm typecheck` e `pnpm lint`. Commits `feat(provedores-e-ferramentas): … (2026-12-13-12)`.

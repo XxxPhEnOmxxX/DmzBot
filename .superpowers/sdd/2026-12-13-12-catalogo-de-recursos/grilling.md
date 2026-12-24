@@ -26,7 +26,7 @@ A coluna “Situação” diz o que vale hoje.
 
 | Q | Decisão | Situação em 2026-12-24 |
 | --- | --- | --- |
-| Q261 | ADR 0015, “Catálogo de recursos e concessões no modo servidor”, emendando a 0011, a 0012 e a 0014. | Vale, com outro número: ADR 0024 (o 0015 fica vazio). |
+| Q261 | ADR 0015, “Catálogo de recursos e concessões no modo servidor”, emendando a 0011, a 0012 e a 0014. | Vale, com outro número: ADR 0025 (o 0015 fica vazio). |
 | Q262 | Só recursos externos (MCP da empresa e do bot, apps da Composio, e-mail, GitHub, Postiz, gatilhos, cofre); as ferramentas próprias seguem pela 05 e por `toolsOff`/`toolScope`. | Vale. |
 | Q263 | No modo servidor, nada vale até ser concedido; a lista do bot (`mcpServers`, `connectorTools`) só restringe a concessão. Modo local intacto. | Substituída pela Q721 e Q722; “modo local intacto” é obsoleto (ADR 0016). |
 | Q264 | Concessões no `identity.db` (Auditoria na cadeia); cada recurso fica onde está, referido por chave opaca `tipo:id`. | Vale. |

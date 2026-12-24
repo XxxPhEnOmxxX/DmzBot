@@ -1,6 +1,18 @@
 # Spec — Catálogo de recursos da empresa (2026-12-13-12)
 
-> **Aguarda a aprovação do usuário.** As perguntas Q721 a Q727 já estão respondidas ([grilling](../../../../.superpowers/sdd/2026-12-13-12-catalogo-de-recursos/grilling.md)). Os pontos marcados **PARA CONFERIR** são detalhes derivados delas e do mandato, que ninguém perguntou. Arquitetura: [ADR 0024](../../../architecture/decisions/0024-catalogo-de-recursos.md).
+> **Aguarda a aprovação do usuário.** As perguntas Q721 a Q727 já estão respondidas ([grilling](../../../../.superpowers/sdd/2026-12-13-12-catalogo-de-recursos/grilling.md)). Arquitetura: [ADR 0025](../../../architecture/decisions/0025-catalogo-de-recursos-e-enderecos-internos.md).
+
+## Para você conferir
+
+Cinco detalhes que ninguém perguntou. Deduzi das suas respostas e do [mandato](../../../architecture/decisions/0021-mandato-das-automacoes.md); se algum estiver errado, diga qual.
+
+1. **Liberar pela conversa pede confirmação num cartão**; retirar vale na hora. É o mesmo critério de dar acesso a uma pessoa (Q773) e de ampliar um mandato (Q775).
+2. **Uma automação só libera recurso** se tiver “Dar acesso” no mandato e um responsável que administra conexões.
+3. **Liberar um endereço interno nunca é feito por automação**: abre a rede da empresa, então pede uma pessoa.
+4. **Um servidor MCP criado para um bot só** já nasce liberado para ele, sem segunda pergunta.
+5. **Retirar um recurso avisa** o responsável de cada automação dos bots atingidos.
+
+E uma coisa que fica de fora, apesar de o resumo antigo prometer: **credenciais próprias de um grupo** (uma conta do setor). Entra só a liberação.
 
 ## Objetivo e experiência
 
@@ -44,7 +56,7 @@ Uma rotina do bot “Cobrança” lê o sistema financeiro toda manhã. Meses de
 
 Regras:
 
-- Um servidor MCP preso a um bot já nasce liberado só para ele. **PARA CONFERIR.**
+- Um servidor MCP preso a um bot já nasce liberado só para ele.
 - Remover um recurso apaga as concessões dele: recriar com o mesmo nome não herda nada.
 - Apagar um bot apaga as concessões dele.
 - Concessão não viaja em pacote exportado; bot criado por bot recebe só o que é de “todos os bots”.
@@ -58,19 +70,19 @@ Quem tem `connectors.manage`. O dono do bot e o responsável de grupo não conce
 
 ### Pela conversa
 
-A ferramenta `mcp_server` ganha as ações de liberar e retirar (vale para servidor MCP e app da empresa) e devolve, por recurso, quem pode usar. Liberar é da classe **Dar acesso** (ADR 0021): com pessoa presente, o servidor pede confirmação num cartão; retirar vale na hora. **PARA CONFERIR** (o mesmo critério das Q773 e Q775). Teto de texto novo no catálogo de ferramentas: **500 bytes**, medidos no golden.
+A ferramenta `mcp_server` ganha as ações de liberar e retirar (vale para servidor MCP e app da empresa) e devolve, por recurso, quem pode usar. Liberar é da classe **Dar acesso** (ADR 0021): com pessoa presente, o servidor pede confirmação num cartão; retirar vale na hora. (Para conferir, 1.) Teto de texto novo no catálogo de ferramentas: **500 bytes**, medidos no golden.
 
 ### Sem pessoa olhando
 
 - Recurso não liberado não é montado; nada pergunta nada.
 - Uma automação só libera recurso com “Dar acesso” no mandato e responsável com `connectors.manage`; fora disso, recusa, registro e aviso.
-- Retirar um recurso gera, em Automações, um aviso para cada automação dos bots atingidos. **PARA CONFERIR.**
+- Retirar um recurso gera, em Automações, um aviso para cada automação dos bots atingidos.
 - O canal mostra “falta liberar o recurso” no quadro de pendências dele.
-- Liberar endereço interno **nunca** é feito por automação. **PARA CONFERIR.**
+- Liberar endereço interno **nunca** é feito por automação.
 
 ### Endereço interno
 
-A liberação de hoje (`apps`, `browser`) ganha dois usos: servidor MCP e sondagem de canal. Vale o endereço exato (esquema, host e porta), conferido ao salvar e a cada conexão. Portas de banco de dados e da API do Docker continuam fechadas sempre. Quem libera: `agents.network`. Pela conversa, com cartão. A lista de destinos por bot (2026-12-14-28) continua valendo por cima.
+Há uma lista e uma tela só, **Endereços internos liberados** (Configurações → Segurança), com a finalidade de cada linha. As finalidades de hoje são apps (`apps`) e navegador (`browser`). Esta mudança cria **servidor MCP** (`mcp`) e **sondagem de canal** (`poll`). A [2026-12-23-06](../../../changes/registro/2026-12-23-06.md) cria **dados** (`data`), com o formato e a regra de portas de banco dela. O seletor de finalidade é comum: quem entregar primeiro o faz, o outro só acrescenta o valor. Vale o endereço exato (esquema, host e porta), conferido ao salvar e a cada conexão. Nas finalidades desta mudança, portas de banco de dados e da API do Docker continuam sempre fechadas. Quem libera: `agents.network`. Pela conversa, com cartão. A lista de destinos por bot (2026-12-14-28) continua valendo por cima.
 
 ## Interfaces e UX
 
@@ -90,6 +102,6 @@ A liberação de hoje (`apps`, `browser`) ganha dois usos: servidor MCP e sondag
 ## Verificação e mudança
 
 - Testes da regra; um teste que falha quando um caminho novo monta recurso sem passar pela função única; e2e em servidor isolado com motor falso (um caso com pessoa, um sem); golden do catálogo; testes de tela.
-- Charters: Identidade e acesso (inclusive a linha do desconto), Provedores e ferramentas, Integrações e serviços auxiliares; ADR 0024.
+- Charters: Identidade e acesso (inclusive a linha do desconto), Provedores e ferramentas, Integrações e serviços auxiliares; ADR 0025.
 
 **Aceite:** os dois exemplos funcionam de ponta a ponta e os critérios de sucesso têm teste.
