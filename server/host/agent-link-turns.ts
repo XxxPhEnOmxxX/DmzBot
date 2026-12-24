@@ -11,7 +11,7 @@ import { linkFacts } from "./agent-link-facts.ts";
 export interface LinkTurnsHostDeps {
   dataDir: string;
   store: Pick<Store, "bot" | "botByThread" | "taskByThread" | "tasks" | "createTask">;
-  links: Pick<AgentLinkStore, "list">;
+  links: Pick<AgentLinkStore, "list" | "rounds">;
   people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
   registry: Pick<ProviderRegistry, "get">;
   starters: { set(threadId: string, person: string): unknown };
@@ -33,6 +33,7 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
       deps.store.createTask(botId, title, false, undefined, openedBy, "ask", undefined, undefined,
         (created) => deps.starters.set(created.threadId, opener)) ?? undefined,
     linkOf: (id) => deps.links.list().find((link) => link.id === id) ?? null,
+    defaultRounds: () => deps.links.rounds(),
     keyOfPerson: facts.keyOfPerson,
     nameOfPerson: (id) => deps.people.everyone().find((person) => person.id === id)?.name ?? null,
     personalOwner: facts.personalOwner,
