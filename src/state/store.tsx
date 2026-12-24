@@ -425,7 +425,6 @@ export interface InstanceInfo extends InstanceEndpointInfo {
   icon?: import("../../shared/provider-icon").ProviderIcon; /** An OpenAI-compatible server recognised as Ollama. */ serverKind?: "ollama";
   readOnly?: boolean; /** On a Team Cloud: a Claude subscription account each person signs in to with their own (`own-auth`). */ ownSignIn?: boolean;
   trialCredit?: "active" | "used_up" | "ended";
-  managed?: { organizationId: string; organizationName: string };
   policy?: { organizationName: string; reason: string; team?: boolean };
   snapshot: {
     state: "available" | "unavailable";

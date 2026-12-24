@@ -13,7 +13,6 @@ export interface SelectableInstance {
 }
 
 export interface DefaultSelectionContext {
-  company?: (instanceId: string) => boolean;
   refusal?: (instance: SelectableInstance) => string | undefined;
   /** What this AI's test message showed: true it answered, false it didn't, undefined not tested (server/tested-ai.ts). */
   answered?: (instance: SelectableInstance) => boolean | undefined;
@@ -57,8 +56,7 @@ const defaultModel = (instance: SelectableInstance) => instance.models.default.t
   ? instance.models.default
   : instance.models.options.find((model) => model.id.trim())?.id ?? "";
 
-/** A saved choice is intentional: an unavailable provider sends new bots to setup, never silently to another provider. On
- * an enrolled desktop a working personal engine beats a Company one, so billing stays the person's choice. */
+/** A saved choice is intentional: an unavailable provider sends new bots to setup, never silently to another provider. */
 export function selectDefaultModelSelection(
   instances: readonly SelectableInstance[],
   preferred?: ModelSelection,
@@ -85,11 +83,7 @@ export function selectDefaultModelSelection(
   }
   const available = instances.filter((instance) => instance.enabled !== false && confirmedAvailable(instance) && context.refusal?.(instance) === undefined && defaultModel(instance));
   const ready = available.filter((instance) => readyToRun(instance, context));
-  const company = context.company;
-  const personal = company && instances.some((instance) => company(instance.instanceId))
-    ? best(ready.filter((instance) => !company(instance.instanceId)), context)
-    : undefined;
-  const pick = personal ?? best(ready, context) ?? best(available, context);
+  const pick = best(ready, context) ?? best(available, context);
   return { instanceId: pick?.instanceId ?? "", model: pick ? defaultModel(pick) : "" };
 }
 

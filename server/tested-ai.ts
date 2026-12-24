@@ -235,12 +235,10 @@ export function createTestedAi(deps: TestedAiDeps) {
     return run;
   };
 
-  /** The person's own AIs, in the default's order, one at a time; an organization's models and the trial credit are theirs
-   * to look after. One miss waits for its retry; two hand over to the next AI. */
+  /** The person's own AIs, in the default's order, one at a time; the trial credit is looked after elsewhere. One miss waits for its retry; two hand over to the next AI. */
   const sweep = () => {
     if (!background || fixed()) return;
-    const own = lastInstances.filter((instance) => readyToRun(instance, deps.context) && hasModel(instance)
-      && deps.context.company?.(instance.instanceId) !== true);
+    const own = lastInstances.filter((instance) => readyToRun(instance, deps.context) && hasModel(instance));
     for (const instance of rankAis(own)) {
       if (running.has(instance.instanceId)) return;
       const result = resultOf(instance);

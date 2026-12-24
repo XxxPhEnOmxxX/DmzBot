@@ -45,8 +45,6 @@ describe("engineHint", () => {
     // A key engine with its own program is installed first, then given the key.
     expect(hint({ name: "DeepSeek Harness", driverKind: "deepseekAgent", access: "subscription", install: driver("deepseekAgent").install, snapshot: notInstalled }).connect)
       .toBe(`install it in ${PROVIDERS}, then save its API key in ${KEYS} (use is billed to that key)`);
-    // A company's key is the company's: no key of the person's own is asked for.
-    expect(hint({ ...mistral, managed: true, snapshot: { state: "available", authenticated: false } }).connect).not.toMatch(/API key/u);
   });
 
   it("names the account and the terminal step of an engine signed in outside the app", () => {
@@ -149,7 +147,7 @@ describe("list_models on a fresh install with nothing set up", () => {
         get: (id) => byId.get(id) ?? null, knownSnapshot: (id) => snapshot(byId.get(id)!.driverKind),
         connection: (id) => ({ install: byId.get(id)!.install, signIn: byId.get(id)!.signIn, account: byId.get(id)!.account }), entries: () => [],
       },
-      access: (id) => byId.get(id)?.access, managed: () => false, policy: () => undefined,
+      access: (id) => byId.get(id)?.access, policy: () => undefined,
     });
     return { live: live as unknown as MenuEngine[], hints };
   };

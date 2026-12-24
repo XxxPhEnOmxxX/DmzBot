@@ -650,7 +650,7 @@ describe("OpenCode catalog", () => {
     const policy = source.slice(source.indexOf("const openCodeKeysAllowed = "), wired);
     expect(policy).toContain("sharedSignIn: sharedSignIn(signInAllowList())");
     expect(policy).toContain("organisationManaged: openCodeOrganisationManaged()");
-    expect(source).toContain("openCodeOrganisationManaged = () => managedPolicy.current() !== null || managedDesktop.enrolled();");
+    expect(source).toContain("openCodeOrganisationManaged = () => managedPolicy.current() !== null;");
   });
 
   it("keeps the server's own provider keys out on a Cloud home or a managed desktop", async () => {

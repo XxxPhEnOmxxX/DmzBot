@@ -29,8 +29,6 @@ export interface EngineHintInput {
   policy?: string;
   /** Its saved settings could not be read. */
   broken?: true;
-  /** Set up by a company: never a key of the person's own. */
-  managed?: true;
 }
 
 const REASON_CHARS = 160;
@@ -51,7 +49,6 @@ export function engineHint(engine: EngineHintInput): EngineHint {
   if (engine.broken) return { why: "its saved settings can't be read", connect: `fix or remove it in ${providers}` };
   if (!engine.enabled) return { why: "turned off", connect: `turn it on in ${providers}` };
   if (engine.policy) return { why: "not allowed by the organization", connect: clip(engine.policy) };
-  if (engine.managed) return { why: snapshot?.authenticated === false ? "not signed in" : "can't run now", connect: "the company that manages it fixes this: ask its admin" };
   if (snapshot?.installing) return { why: "being installed now", connect: "nothing to do: it is ready in a few minutes" };
   if (snapshot?.notEngineCli) return { why: "its program path runs another program", connect: `reset the path in ${providers}` };
   if (snapshot?.ollama) {
@@ -90,8 +87,6 @@ export function createEngineHints(deps: {
   };
   /** The engine's access as Settings has it (a saved override, else its driver's). */
   access(instanceId: string): EngineAccess | undefined;
-  /** Set up by a company, not by the person. */
-  managed(instanceId: string): boolean;
   policy(instance: { instanceId: string; driverKind: string }): string | undefined;
 }) {
   const providers = () => placePath("providers");
@@ -104,7 +99,6 @@ export function createEngineHints(deps: {
       return engineHint({
         name: live.displayName || live.driverKind, driverKind: live.driverKind, enabled: live.enabled, access: deps.access(instanceId),
         snapshot: deps.registry.knownSnapshot(instanceId), install, signIn, ...(account ? { account } : {}),
-        ...(deps.managed(instanceId) ? { managed: true as const } : {}),
         ...(policy ? { policy } : {}),
       });
     },
