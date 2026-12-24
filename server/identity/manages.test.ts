@@ -28,6 +28,14 @@ const unit = (id: string, personId: string) => manages.managesUnit(personKeyOf(p
 const bot = (personId: string, unitId: string | null, personal = false) => manages.managesBot(personKeyOf(personId), { unitId, personal });
 
 describe("who manages", () => {
+  it("tells a group's responsibility apart from the permission over every bot", () => {
+    const a = make("A"), ana = person("ana@example.test"), boss = person("boss@example.test", "admin");
+    org.setPerson("cli", a, ana, "responsible");
+    expect(manages.respondsFor(personKeyOf(ana), a)).toBe(true);
+    expect(manages.respondsFor(personKeyOf(boss), a)).toBe(false);
+    expect(bot(boss, a)).toBe(true);
+  });
+
   it("is the responsible of the group or of one above, never of a sibling, and not a member", () => {
     const top = make("Top"), mid = make("Mid", top), leaf = make("Leaf", mid), side = make("Side", top);
     const up = person("up@example.test"), here = person("here@example.test"), sib = person("sib@example.test"), member = person("member@example.test");

@@ -12,6 +12,7 @@ import { filterDepartmentMeta, type DepartmentMetaSnapshot } from "../shared/dep
 import type { BotVisibility } from "../shared/wire.ts";
 import { audienceIncludes, audienceSubject, BOT_MANAGERS_KEY, memberAudience, type Audience } from "./audience.ts";
 import { mainThread } from "./main-thread.ts";
+import { respondsForBot } from "./bot-responsibility.ts";
 
 export type { BotVisibility };
 
@@ -269,10 +270,15 @@ export class VisibleSet {
    * chats with every bot they see, as before levels; with them, the bot's sharing decides (memberLevel). */
   level(id: string): BotAccessLevel {
     if (!this.bot(id)) return "none";
-    if (this.viewer.kind === "all" || this.viewer.manages) return "edit";
+    if (this.viewer.kind === "all" || this.viewer.manages || this.responsibleFor(id)) return "edit";
     const bot = this.audiences ? this.bots.get(id) : undefined;
     if (!bot) return "chat";
     return this.sharedLevel(bot, this.viewer);
+  }
+
+  /** The person answers for the bot's group, asked of the structure as it is now: it gives the settings, never a conversation. */
+  private responsibleFor(id: string): boolean {
+    return this.viewer.kind === "member" && respondsForBot(this.viewer.person, id);
   }
 
   /** What the bot's own sharing and its department give the person, whatever they manage. */
@@ -308,7 +314,8 @@ export class VisibleSet {
     const bot = this.bots.get(id);
     const configurable = this.viewer.kind === "member" && this.viewer.manages === true && bot !== undefined;
     // Whoever manages bots configures every bot, another person's own DmzBot only once that person is deactivated.
-    return (configurable && (!this.someoneElsesOwn(bot) || this.audiences?.ownerActive?.(defaultBotPerson(bot)) === false)) || this.reads(id);
+    return (configurable && (!this.someoneElsesOwn(bot) || this.audiences?.ownerActive?.(defaultBotPerson(bot)) === false))
+      || (bot !== undefined && this.responsibleFor(id)) || this.reads(id);
   }
 
   /** Whether the bot's and its rooms' conversations are open to the viewer, which managing bots does not change: what
