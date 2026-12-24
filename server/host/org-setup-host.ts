@@ -16,6 +16,7 @@ import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { AutomationLog } from "./automation-log.ts";
 import type { AgentDenials } from "./agent-denials.ts";
+import { readBotResponsibilityWith } from "../bot-responsibility.ts";
 import { askerOf } from "./event-channel-view.ts";
 import { createOrgHost } from "./org-host.ts";
 
@@ -72,6 +73,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       patchMessage: (threadId, id, patch) => deps.store().patchMessage(threadId, id, patch),
     },
   });
+  readBotResponsibilityWith((id) => deps.store().bot(id) ?? undefined, (person, unitId) => deps.identity.manages.respondsFor(person, unitId));
   readPersonOrgWith((person) => {
     try {
       return host.managesAny(person);

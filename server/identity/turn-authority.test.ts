@@ -146,3 +146,25 @@ describe("read from identity.db on every call", () => {
     expect(authority.mayTurn(asAna(), "publish.create")).toEqual({ ok: false, permission: "publish.create", reason: "owner-inactive" });
   });
 });
+
+describe("a bot of the responsible's group", () => {
+  const answering = (people: Record<string, Permission[]>, owners: Record<string, string>) => createTurnAuthority({
+    permissionsOf: (key) => (people[key] ? new Set(people[key]) : null), ownerOf: (botId) => owners[botId] ?? null, useOnly: USE,
+    respondsFor: (person, botId) => person === ANA && botId === "branch",
+  });
+
+  it("is edited and managed through the responsible's own bot, and no other is", () => {
+    const turns = answering({ [ANA]: [], [DIEGO]: [] }, { dmzbot: ANA, branch: DIEGO, outside: DIEGO });
+    for (const ask of [turns.mayEdit, turns.mayManage]) {
+      expect(ask({ botId: "dmzbot", actor: ANA }, "branch")).toEqual({ ok: true });
+      expect(ask({ botId: "dmzbot", actor: ANA }, "outside")).toMatchObject({ ok: false, permission: "bots.manage", reason: "actor-lacks" });
+      expect(ask({ botId: "dmzbot" }, "branch")).toMatchObject({ ok: false, reason: "no-actor" });
+    }
+  });
+
+  it("takes the owner of the bot that runs to manage it too, and owning it is not managing it", () => {
+    const turns = answering({ [ANA]: [], [DIEGO]: [] }, { branch: DIEGO });
+    expect(turns.mayEdit({ botId: "branch", actor: ANA }, "branch")).toEqual({ ok: true }); // Diego owns it
+    expect(turns.mayManage({ botId: "branch", actor: ANA }, "branch")).toMatchObject({ ok: false, reason: "owner-lacks" });
+  });
+});

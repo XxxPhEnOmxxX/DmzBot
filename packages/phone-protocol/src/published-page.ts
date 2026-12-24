@@ -1,5 +1,6 @@
-/** Who may open a published page: anyone with its link, or only the owner's own signed-in devices. Absent on a page
- * published before this setting existed means public. */
+/** Who may open a published page: only its owner's signed-in devices, the default for a new page, or anyone with its
+ * link ("public", the pages Worker's path, which nothing this server offers reaches). Someone without an account reads a
+ * page through its separate public link (PublicLinkState), never by changing this. */
 export type PublishedPageVisibility = "public" | "owner";
 
 /** A page a bot published to a link, as its chat card shows it (WireMessage.publishedPage). The message's `text` says the
@@ -22,6 +23,13 @@ export interface PublishedPageCard {
   /** limit cards: "free" (signed in, no Cloud) or the Cloud plan's tier. */
   plan?: string;
 }
+
+/** A page's public link on this server (ADR 0026): asked for and waiting for a person's confirmation, open to anyone who
+ * has its address, past its date, or taken down while the organization has public links off. */
+export type PublicLinkState = "pending" | "public" | "expired" | "off";
+/** The validities a public link may be given, in days; a link may also have none (null). */
+export const PUBLIC_LINK_DAYS: readonly number[] = [7, 30, 90];
+export const PUBLIC_LINK_DEFAULT_DAYS = 30;
 
 /** The DmzBot pages Worker's page ids: one DNS label of lowercase letters and digits. */
 export const PAGE_ID = /^[a-z0-9]{20,63}$/;

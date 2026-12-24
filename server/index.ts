@@ -788,12 +788,12 @@ function cloudOwnerSession(auth: RequestAuth): boolean {
 }
 
 
-const skillCardOwner = (threadId: string, requestId: string) => { const id = store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.card?.skillRequest?.botId, bot = id ? store.bot(id) : undefined; return bot ? botOwner(bot) : null; }; const cardAskedPerson = (threadId: string, requestId: string) => teamOwners.routing.askedPerson(store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.from?.botId ?? store.botByThread(threadId)?.id, threadId); /** Decides only whose answer to an existing card counts; it adds no card, gate or prompt. */
+const cardBot = (threadId: string, requestId: string) => { const line = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId); return line?.card?.skillRequest?.botId ?? line?.from?.botId ?? store.botByThread(threadId)?.id; }; const skillCardOwner = (threadId: string, requestId: string) => { const id = store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.card?.skillRequest?.botId, bot = id ? store.bot(id) : undefined; return bot ? botOwner(bot) : null; }; const cardAskedPerson = (threadId: string, requestId: string) => teamOwners.routing.askedPerson(store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.from?.botId ?? store.botByThread(threadId)?.id, threadId); /** Decides only whose answer to an existing card counts; it adds no card, gate or prompt. */
 function cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null {
   if (auth.kind !== "session") {
     return auth.kind === "turn" && behavior !== "deny" ? "A local service can only decline this request. Approve or answer it in DmzBot while signed in." : null;
   }
-  return allBotsSkills.cardRefusal(threadId, requestId, personKey(auth.session)) ?? personCardRefusal(auth, store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card, [threadStarters.get(threadId), cardRequesterKey(threadId, requestId), roomJobs.laneAsker(threadId)], { threadId, asked: cardAskedPerson(threadId, requestId), visible: visibleTo(viewerFor(auth)), skillOwner: skillCardOwner(threadId, requestId) }) ?? (approvalFloor.refusesAnswer(threadId, personKey(auth.session), may(auth, "bots.trust"), () => { const botId = store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.from?.botId ?? store.botByThread(threadId)?.id ?? ""; return roomTurnLevels.forRequest(threadId, botId, () => sourceApprovalMode(botId, threadId)); }) ? USER_ERROR["serverError.card.othersTurn"] : null);
+  return allBotsSkills.cardRefusal(threadId, requestId, personKey(auth.session)) ?? personCardRefusal(auth, store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card, [threadStarters.get(threadId), cardRequesterKey(threadId, requestId), roomJobs.laneAsker(threadId)], { threadId, asked: cardAskedPerson(threadId, requestId), visible: visibleTo(viewerFor(auth)), skillOwner: skillCardOwner(threadId, requestId), botId: cardBot(threadId, requestId) }) ?? (approvalFloor.refusesAnswer(threadId, personKey(auth.session), may(auth, "bots.trust"), () => { const botId = store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.from?.botId ?? store.botByThread(threadId)?.id ?? ""; return roomTurnLevels.forRequest(threadId, botId, () => sourceApprovalMode(botId, threadId)); }) ? USER_ERROR["serverError.card.othersTurn"] : null);
 }
 
 function canManageCommandAllowlist(auth: RequestAuth): boolean {
@@ -2369,7 +2369,7 @@ const wireTask = (task: TaskRecord, botModel: ModelSelection, awaiting = threads
 
 /** Strips provider session ids (resumeCursors) here, not at call sites, so no broadcast or paired phone ever gets them. */
 const wireBot = (bot: BotRecord, onlyThreadId?: string): WireBot => {
-  const { resumeCursors: _resumeCursors, tasks, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, assignedSkills: _assignedSkills, mainThreadChoice: _mainThreadChoice, mainThreadKept: _mainThreadKept, ...rest } = bot;
+  const { resumeCursors: _resumeCursors, tasks, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, assignedSkills: _assignedSkills, mainThreadChoice: _mainThreadChoice, mainThreadKept: _mainThreadKept, unitId: _unitId, ...rest } = bot;
   // Clients see Ask while an elevated grant awaits the desktop's confirmation, never a grant that may still roll back.
   const visible = approvalGrant && !approvalGrant.threadOnly
     ? { ...rest, approvalMode: "ask" as const, autoApprove: false }
@@ -10552,7 +10552,6 @@ ROUTES.push(createDataRoutes({
     const visible = visibleTo(viewerFor(auth)), layer = connectorThread(botId, threadId) && (auth.kind !== "session" || sessions.isLive(auth.session.id)) && visible.thread(threadId) ? dataLayers.of(botId, threadId) : null; return layer && visible.seesAudience(botId, layer.audience) ? layer : null; }, engine: dataEngine,
   sheets: dataSheets,
   compileChart, validateVegaLite, renderer: chartRenderer,
-  exportRoots: (botId, threadId) => [dataFoldersOf(botId, threadId).exportTo],
 }));
 ROUTES.push(threadPages.routes);
 ROUTES.push(createLiveRoutes({
@@ -10688,7 +10687,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       return;
     }
     // Two public routes come first; everything else needs the loopback owner or a paired session with the right scope.
-    if (method === "GET" && !path.startsWith("/api/") && !path.startsWith("/.well-known/") && serveStatic(res, path, STATIC_DIR, req)) return;
+    if (method === "GET" && !path.startsWith("/api/") && !path.startsWith("/.well-known/") && path !== "/p" && !path.startsWith("/p/") && serveStatic(res, path, STATIC_DIR, req)) return;
     if (method === "GET" && path === "/.well-known/dmzbot/environment") {
       return json(res, 200, environmentDescriptor({ environmentId: ENVIRONMENT_ID }));
     }
