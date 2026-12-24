@@ -1,6 +1,8 @@
 // What every event from inside DmzBot goes through, whoever makes it: one door, one answer. The tool, the clock of a
 // question and the end of a run only know these types (the door itself is `emit` in store.ts).
 
+import type { FullWhy } from "./receipts.ts";
+
 /** Security: `subject` is the keyed reference the run or the conversation holds. A bot never says it. */
 interface About { channel: string; subject: string; /** Of the call, the run or the question: the same one never counts twice. */ id: string }
 
@@ -17,8 +19,8 @@ export type SignalRefusal = (typeof SIGNAL_REFUSALS)[number];
 export type SignalEffect =
   | { is: "woke"; slot: string }
   /** Woke nobody yet: a limit of the channel, of its slot or of the subject, or that of events from inside, has room again
-   * then. */
-  | { is: "held"; slot: string; until: number }
+   * then. `why`: which one. The notice is stored as held, so `due` does not tell of it: whoever calls the door does. */
+  | { is: "held"; slot: string; until: number; why: FullWhy }
   /** The rules chose a destination where no bot can answer, not even later: nothing changed, and the subject stays where
    * it was. */
   | { is: "nobody"; slot: string }
