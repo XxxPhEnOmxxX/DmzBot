@@ -97,6 +97,12 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── Everything a signed-in person may do (what CLIENT_ALLOW opened to a member) ──────────────────────────────────────
   base(["GET"], "/api/announcements"),
   base(["GET"], "/api/app-triggers"),
+  // Who sees the automation reads its mandate; only its responsible writes it (server/routes/automation-mandate.ts).
+  base(["GET", "PUT"], "/api/automations/:id/mandate"),
+  // The follow-up (server/routes/automation-activity.ts): the yes or no is the responsible's alone.
+  base(["GET"], "/api/automations/activity"),
+  base(["GET"], "/api/automations/:id/activity"),
+  base(["POST"], "/api/automations/:id/pendings/:pendingId"),
   base(["POST"], "/api/attachments"),
   base(["DELETE"], "/api/attachments/:id"),
   base(["GET"], "/api/attachments/:id"),
