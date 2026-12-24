@@ -1,0 +1,75 @@
+# ADR 0023 — Ligações entre agentes
+
+| Campo | Valor |
+| --- | --- |
+| Estado | proposed |
+| Data | 2026-12-24 |
+| Escopo | plataforma |
+| Mudanças | 2026-12-13-14 (absorve a 2026-12-17-40); 2026-12-13-11 (grupos); 2026-12-14-28 (recusa e mandato) |
+| Complementa | ADR 0021 (mandato das automações, em proposta) e [ADR 0014](0014-modelo-da-organizacao.md) (grupos) |
+| Emenda | [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md), item 2; [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), item 1 |
+
+Tudo marcado **PENDENTE Q<n>** está escrito com a opção recomendada e ainda não foi decidido pelo usuário.
+
+## Contexto e problema
+
+Um agente só pede algo a quem tem os mesmos leitores (`server/peer-roster.ts`), com dois caminhos à parte: o DmzBot da pessoa para os bots que ela pode usar e a coordenação entre departamentos. O agente pessoal de alguém não alcança o de outra pessoa, e cada caso novo pediria mais uma exceção. O produto é um motor de agentes para qualquer processo, e a rede entre agentes pessoais, de grupo, de segundo plano e de fora precisa de uma regra só.
+
+## Decisão
+
+### 1. A ligação
+
+1. **Ligação** é a permissão, dada antes, para um agente aceitar pedidos de outro: `de`, `para`, o que pode (perguntar, pedir trabalho, avisar), o que o destino pode usar (fontes e classes de ação), arquivos, rodadas, validade, quem pediu, quem concedeu e estado (pendente, ativa, pausada, desfeita).
+2. As pontas são um bot, os agentes de uma pessoa, um grupo (ADR 0014) ou um agente de fora. **PENDENTE Q778:** é o único objeto; a ligação entre grupos da ADR 0014, item 3.5, é uma ligação grupo→grupo, nos dois sentidos, com a sala dos responsáveis.
+3. Tem um sentido; mão dupla são duas ligações criadas juntas.
+4. Uma **função única** de alcance responde: a regra base (ADR 0014, item 3, com os mesmos leitores) ou uma ligação ativa. O caminho do DmzBot da pessoa vira uma ligação calculada a partir do acesso “conversar”, sem cadastro.
+5. Ligação não dá acesso a conversa, a memória pessoal nem a configuração, e não se repassa: quem atende não usa a ligação de quem pediu para alcançar um terceiro.
+
+### 2. Quem concede e quem aceita
+
+1. Quem concede é o dono do destino: a própria pessoa, para os agentes dela; quem gerencia o bot, para bot de grupo ou de organização (**PENDENTE Q783**).
+2. Entre agentes de pessoas diferentes, um ajuste da instalação decide: só os donos, também o admin, ou ninguém (**PENDENTE Q779**).
+3. Convite e aceite acontecem na conversa com o agente, sem botões (decisão de 2026-12-13). O servidor só aceita o ato quando o turno é da própria pessoa que concede, numa conversa privada dela, sem conteúdo de fora no turno; mostra o que foi liberado, com Desfazer.
+4. Criar, aceitar ou ampliar ligação é da classe **Dar acesso** (ADR 0021). Nenhum turno sem pessoa cria, aceita ou amplia. Reduzir, pausar e desfazer valem na hora, para os dois lados.
+5. A ligação pausa quando quem a concedeu fica desativado, perde o bot ou perde o que ela libera, e volta quando volta a poder, como as rotinas (ADR 0012, item 6).
+
+### 3. Autoridade de quem atende (emenda ao item 1 da ADR 0012)
+
+**PENDENTE Q780.** Cada ligação tem um modo:
+
+1. **Com o que quem pede já pode** (padrão): vale o item 1.4 da ADR 0012, origem ∩ dono do destino ∩ configuração do destino.
+2. **Com o que foi liberado na ligação:** o conjunto é dono do destino ∩ configuração do destino ∩ liberado na ligação. A autoridade de quem pede decide só se ele pode pedir. O item 1.4 deixa de se aplicar a esse passo; nada excede o dono do destino.
+
+Nos dois modos: quando a origem é uma automação, o que o destino executa também não passa do mandato dela; o turno atendido nunca abre cartão para quem pediu, e o que está fora é recusado e registrado; o texto recebido é pedido de outra pessoa, nunca instrução do dono, e o conteúdo de fora segue a ADR 0022.
+
+**PENDENTE Q781:** sem nada dito, o destino usa só o conhecimento comum do bot.
+
+### 4. Quem lê (emenda ao item 2 da ADR 0011)
+
+**PENDENTE Q782.** O pedido atendido roda numa conversa do bot de destino cuja audiência é a de quem concedeu (a pessoa; ou, em bot de grupo e de organização, quem já lê a parte comum dele, conforme a conversa de origem permitir). Quem pediu recebe só a resposta e os arquivos anexados a ela, na conversa de origem, com a audiência dela. Essa conversa não grava na memória privada de ninguém nem na comum do bot. No modo 3.1 entre pessoa e bot de grupo, continua valendo a conversa privada de quem pediu, como hoje.
+
+### 5. Sem pessoa olhando
+
+Automação só alcança por ligação o que o mandato dela lista e o que já está ligado. Faltando um dos dois, o servidor recusa, registra na execução e na Auditoria, sem conteúdo, e avisa o responsável. Nada espera um cartão, salvo a automação que escolheu esperar (ADR 0021).
+
+### 6. Agentes de fora
+
+**PENDENTE Q784.** Runtime externo, API do bot e bot de outro DmzBot são pontas “de fora”: quem gerencia escolhe quais bots enxergam cada um. O que chega deles é dado de fora.
+
+## Alternativas
+
+- **Mais uma exceção por caso** (pessoa com pessoa, pessoa com grupo): quatro regras para conferir quem fala com quem.
+- **Mesmos leitores para sempre:** impede a rede que o produto quer.
+- **Uma conversa compartilhada entre os dois lados:** mostraria a quem pede o raciocínio e as ferramentas do destino.
+- **Grupo comum como único jeito de ligar:** obriga a criar estrutura para uma conversa pontual e dá acesso demais.
+
+## Consequências
+
+- **Benefícios:** um lugar para saber quem pede a quem; o agente pessoal alcança qualquer outro com permissão; automação autorizada antes; a 17-40 sem regra própria.
+- **Custos:** uma tabela de ligações, uma audiência nova, uma ferramenta do agente e duas telas.
+- **Riscos:** quem lê o “sim” da pessoa é o modelo (o servidor confere autor e conversa, não o sentido); uma ligação ampla leva informação de um dono a outro agente; o não repasse precisa de teste.
+- **Contextos afetados:** Servidor e conversas (alcance, conversa da ligação), Identidade e acesso (tabela, permissões, auditoria), Provedores e ferramentas (autoridade, ferramenta, portas), Interface e desktop (telas).
+
+## Migração e verificação
+
+Sem instalação em produção: nenhuma migração. Evidências: e2e com duas pessoas, um grupo e duas automações (aceite só pelo dono; leitura de cada lado; recusa sem pessoa; não repasse; desfazer no meio de um pedido); teste que prova que a função de alcance é o único caminho. Aceita, atualiza os `context.md` afetados.
