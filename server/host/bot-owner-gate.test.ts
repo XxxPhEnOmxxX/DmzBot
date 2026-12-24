@@ -10,7 +10,9 @@ import { flushMemoryJournal, journalTurnWrite, readMemoryJournal } from "../memo
 import { writeMemoryDoc } from "../memory-store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { ensureWorkspace } from "../workspace.ts";
+import { readBotResponsibilityWith } from "../bot-responsibility.ts";
 import { createBotOwnerGate } from "./bot-owner-gate.ts";
+import { judgeRoute } from "../identity/route-gate.ts";
 
 const session = { identityPerson: "ana-id", email: "ana@example.com" };
 const ana = { kind: "session", session, principal: { permissions: new Set() } } as unknown as RequestAuth;
@@ -47,5 +49,22 @@ describe("the owner of a shared bot", () => {
     const undo = (id: string) => { const path = `/api/bots/${botId}/memory/journal/${id}/revert`; return () => gate(request(path), undefined, ana, "POST", path, visible); };
     expect(undo(theirs)).toThrow("no such memory change");
     expect(undo(mine)()).toBeNull();
+  });
+});
+
+describe("the responsible of a bot's group", () => {
+  const inGroup = createBotOwnerGate({ bot: (id) => (id === "branch" || id === "other" ? { createdBy: "p_somebody" } : undefined) });
+  const asked = (method: string, path: string) => inGroup(request(path), undefined, ana, method, path, visible);
+  const answersFor = (botId: string) => readBotResponsibilityWith(() => ({ unitId: "u1" }), (person) => person === personKey(session as never) && botId === "branch");
+
+  it("passes what managing bots passes for that bot, and nothing for who may use it or whose it is", () => {
+    readBotResponsibilityWith((id) => (id === "branch" ? { unitId: "u1" } : {}), (person) => person === personKey(session as never));
+    for (const [method, path] of [["GET", "/api/bots/branch/memory"], ["PUT", "/api/bots/branch/skills-library"], ["GET", "/api/bots/branch/something-new"], ["DELETE", "/api/bots/branch"]] as const) {
+      expect([path, asked(method, path)]).toEqual([path, null]);
+      expect(asked(method, path.replace("branch", "other")), path).not.toBeNull();
+    }
+    answersFor("branch");
+    const member = { kind: "person", permissions: new Set<never>(), credential: "browser" } as const;
+    for (const path of ["/api/bots/branch/access", "/api/bots/branch/reports-to"]) expect(judgeRoute("PUT", path, member)).toMatchObject({ allow: false });
   });
 });

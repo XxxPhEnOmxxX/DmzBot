@@ -38,7 +38,7 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...get("chat", "agents", "rooms", "room-targets", "threads", "folders", "session-search", "session-read", "assignment-status", "team-setup-catalog", "team-library"),
   ...post("chat", "threads", "threads/:id/close", "main-thread", "folders", "folders/move"),
   // Work and messages between bots, rooms and people (Q193).
-  ...post("chat", "coordinate-bots", "retry-thread", "post-to-thread", "post-to-room", "people/message", "bursts"),
+  ...post("chat", "coordinate-bots", "retry-thread", "post-to-thread", "post-to-room", "people/message", "bursts", "agent-links"),
   // An event returned to the entry channel that woke it, about its own subject: only that channel's own turn gets past it.
   ...post("chat", "channel-event"),
   // Apps already connected, and asking a person for one, for a secret or for a sign-in (Q197, Q198).
@@ -56,7 +56,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("rooms.create", "create-room", "manage-room"),
 
   // ── What every later turn of the bot gets, whoever asks (Q195, Q196, Q200) ──────────────────────────────────────────
-  ...post("bots.manage", "team-memory", "bot-deletion-requests"),
+  ...post("bots.manage", "team-memory"),
+  ...byBody("chat", "for whoever manages the bot it names", "bot-deletion-requests"),
 
   // ── A computer, and a saved sign-in typed into a page (Q198) ────────────────────────────────────────────────────────
   ...post("bots.trust", "vm-exec", "computer/mcp", "computer/select", "computer/journal", "cloud-computer/reset", "fill-login"),

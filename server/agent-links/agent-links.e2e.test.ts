@@ -57,8 +57,9 @@ describe("one person's agent asking another's through a link", () => {
     else store.insert(link);
   });
 
-  /** Ana asks in her own DmzBot chat; the engine holds the turn, and its bearer hands the work on. */
-  async function anaAsks(text: string) {
+  const anaAsks = (text: string) => asks(ana, anas, text);
+  /** A person asks in their own DmzBot chat; the engine holds the turn, and its bearer is used. */
+  async function asks(cookie: string, bot: Bot, text: string) {
     // Whatever the last test set going ends first: holding the gate again would keep it, and queue this message behind it.
     writeFileSync(gate, "");
     await vi.waitFor(async () => {
@@ -67,13 +68,15 @@ describe("one person's agent asking another's through a link", () => {
     }, { timeout: 40_000, interval: 200 });
     rmSync(gate, { force: true });
     for (const name of readdirSync(dir)) if (name.startsWith("spawn.json.")) rmSync(join(dir, name), { force: true });
-    expect((await server.answer("POST", `/api/bots/${anas.id}/messages`, ana, {}, { threadId: anas.threadId, text, sendId: `send-${text.replaceAll(/\W/g, "-")}-0001` })).status).toBeLessThan(300);
+    expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, cookie, {}, { threadId: bot.threadId, text, sendId: `send-${text.replaceAll(/\W/g, "-")}-0001` })).status).toBeLessThan(300);
     const env = (await turnWith(text)).mcpConfig.mcpServers.agents!.env;
     const call = async (path: string, body?: unknown) => {
       const res = await fetch(`${env.DMZ_HARNESS_URL}${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
       return { status: res.status, text: JSON.stringify(await res.json().catch(() => ({}))) };
     };
     return {
+      env,
+      link: (args: Record<string, unknown>) => call("/api/internal/agent-links", args),
       list: () => call("/api/internal/agents"),
       hand: (message: string, more: Record<string, unknown> = {}) => call("/api/internal/coordinate-bots", { botIds: [brunos.id], message, consult: true, ...more }),
       finish: () => writeFileSync(gate, ""),
@@ -185,4 +188,55 @@ describe("one person's agent asking another's through a link", () => {
     expect(none.text).toMatch(/No bot with id/);
     turn.finish();
   }, 120_000);
+
+  const linkIn = (text: string) => /([\w-]{36}): /.exec(text)![1]!;
+
+  it("is combined, used and undone by talking to one's own agent, and gives nothing after outside content", async () => {
+    // Both start again: what came back through the link before is outside content in Ana's conversation.
+    const fresh = async (cookie: string, bot: Bot) => {
+      const made = (await ok(cookie, "POST", `/api/bots/${bot.id}/tasks`, { title: "Links" })) as { task: { threadId: string } };
+      return { ...bot, threadId: made.task.threadId };
+    };
+    writeFileSync(gate, "");
+    const anaTainted = await anaAsks("Link me from the old chat");
+    const tainted = await anaTainted.link({ action: "invite", with: "nobody@acme.test" });
+    expect(tainted.status, tainted.text).toBe(409);
+    expect(tainted.text).toMatch(/content from outside/);
+    anaTainted.finish();
+
+    const [anaNew, brunoNew] = [await fresh(ana, anas), await fresh(bruno, brunos)];
+    const brunoEmail = server.database((db) => String(db.prepare("SELECT email FROM people WHERE id = ?").get(ids.bruno)!.email));
+    const inviting = await asks(ana, anaNew, "Link with Bruno");
+    expect(inviting.env.DMZ_CHIEF).toBe("1"); // the person's own DmzBot is offered the tool
+    const invited = await inviting.link({ action: "invite", with: brunoEmail, days: 30 });
+    expect(invited.status, invited.text).toBe(200);
+    const id = linkIn((await inviting.link({ action: "list" })).text);
+    expect((await inviting.link({ action: "accept", link: id })).status).toBe(409);
+    expect(await messages(ana, anaNew.threadId)).toContain("Link invitation sent");
+    expect(await messages(bruno, brunos.threadId)).toContain("asks for a link"); // in the main conversation, not the one open now
+    inviting.finish();
+
+    const accepting = await asks(bruno, brunoNew, "Accept Ana");
+    expect((await accepting.link({ action: "list" })).text).toContain("waiting for your yes");
+    const accepted = await accepting.link({ action: "accept", link: id });
+    expect(accepted.status, accepted.text).toBe(200);
+    expect(await messages(bruno, brunoNew.threadId)).toContain("To undo it, just ask me");
+    accepting.finish();
+
+    const asking = await asks(ana, anaNew, "Ask Bruno's agent");
+    const handed = await asking.hand("LINK-REQUEST-FIVE: are you there?");
+    expect(handed.status, handed.text).toBeLessThan(300);
+    await turnWith("LINK-REQUEST-FIVE", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"));
+    asking.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FIVE"));
+
+    const undoing = await asks(bruno, brunoNew, "Undo it");
+    expect((await undoing.link({ action: "end", link: id })).status).toBe(200);
+    undoing.finish();
+    const after = await asks(ana, anaNew, "Ask again after the undo");
+    expect((await after.hand("LINK-REQUEST-SIX")).text).toMatch(/No bot with id/);
+    after.finish();
+    // No route of a person makes or changes a link: only the turn's own tool.
+    expect((await server.answer("POST", "/api/internal/agent-links", ana, {}, { action: "list" })).status).toBeGreaterThanOrEqual(400);
+  }, 180_000);
 });

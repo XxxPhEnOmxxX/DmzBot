@@ -7,6 +7,10 @@ import { SETTINGS_INDEX, SETTINGS_PAGES } from "./settings-index";
 import { buildSettingsPlaces, settingsPlacesFile } from "./settings-places";
 
 describe("the places bots cite", () => {
+  it("Storage is on every server, not only a Cloud's", () => {
+    expect(SETTINGS_PLACES.find((place) => place.id === "page:storage")).not.toHaveProperty("only");
+  });
+
   it("are written out as Settings' own index reads in English (node --experimental-strip-types scripts/gen-settings-places.ts)", () => {
     expect(readFileSync(new URL("../../../shared/settings-places.ts", import.meta.url), "utf8")).toBe(settingsPlacesFile(en));
   });

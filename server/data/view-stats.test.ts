@@ -46,7 +46,7 @@ async function serve() {
   await replace("(1, 1), (2, NULL)");
   await sql("CREATE VIEW live_counts AS SELECT * FROM counts");
   const routes = createDataRoutes({
-    engine, conversation: (_auth, botId) => ({ id: botId, audience: "member:a", scope: "member" }), sheets: { for: () => sheet }, ...services, exportRoots: () => [root],
+    engine, conversation: (_auth, botId) => ({ id: botId, audience: "member:a", scope: "member" }), sheets: { for: () => sheet }, ...services,
     bot: (id) => id === "stats-bot" ? { id, cwd: root } : null,
   });
   const server = createServer(async (req, res) => {

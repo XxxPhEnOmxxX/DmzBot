@@ -1,8 +1,7 @@
 // GET /api/diagnostics/performance: the performance recorder's plain lines for the desktop's diagnostics export.
 // GET /api/diagnostics/bots: every bot's processes, threads, memory and CPU at the last sample (perf/bot-footprint.ts), bot
-// ids and numbers only. GET /api/diagnostics/storage: what fills a Cloud home's volume (perf/disk-usage.ts), null elsewhere, with the
-// volume as it is now and when the owner may ask for a pass; POST /api/diagnostics/storage/measure asks for one. All admin scope (request-auth's default), so on a Cloud home a bot's shell, a service-trust
-// loopback caller, never reaches them.
+// ids and numbers only. GET /api/diagnostics/storage: what fills the data folder's volume (perf/disk-usage.ts), with the
+// volume as it is now and when the owner may ask for a pass; POST /api/diagnostics/storage/measure asks for one. All admin scope (request-auth's default).
 import type { BotFootprintReport } from "../perf/bot-footprint.ts";
 import type { StorageReport, VolumeBytes } from "../perf/disk-usage.ts";
 import type { MeasureAnswer } from "../perf/storage-measure.ts";

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
@@ -164,10 +164,12 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     expect(afterRun.cards).toHaveLength(3);
     expect(afterRun.cards[2]).toMatchObject({ title: "Count", by: "person", status: "ready", rowCount: 1 });
 
-    const exported = await api("POST", DATA_ROUTES.export(bot.id, threadId), { cardId: tableCard.data.id, format: "csv" });
-    expect(dirname(exported.path)).toBe(workspace(bot.id, threadId));
-    expect(existsSync(exported.path)).toBe(true);
-    expect(readFileSync(exported.path, "utf8").split("\n")[0]).toBe("region,total");
+    const exported = await fixtureFetch(url + DATA_ROUTES.export(bot.id, threadId), {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cardId: tableCard.data.id, format: "csv" }), signal: AbortSignal.timeout(60_000),
+    }, fixture.auth!);
+    expect(exported.status).toBe(200);
+    expect(exported.headers.get("content-disposition")).toBe('attachment; filename="totals.csv"');
+    expect((await exported.text()).split("\n")[0]).toBe("region,total");
 
     await api("PATCH", DATA_ROUTES.card(bot.id, threadId, tableCard.data.id), { title: "Totals by region" });
     await api("DELETE", DATA_ROUTES.card(bot.id, threadId, afterRun.cards[2]!.id));

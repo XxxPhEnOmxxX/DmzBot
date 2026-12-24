@@ -106,6 +106,59 @@ describe("a routine script's fetch and this computer's own public address", () =
   });
 });
 
+// The one address of this computer a script reaches: the exact origin people use for this server (DMZ_PUBLIC_URL).
+describe("a routine script's fetch and this server's own public address", () => {
+  const anywhere = async () => [{ address: OWN_V4, family: 4 }];
+  const at = (port: number) => `http://own.example.test:${port}`;
+
+  it("passes at that exact origin, pinned to the checked address, though it is this computer's", async () => {
+    const { port, seen } = await service();
+    pinned.length = 0;
+    await expect(publicFetch(get(`${at(port)}/api/health`), { lookup, publicUrl: `${at(port)}/` })).resolves.toMatchObject({ status: 200 });
+    expect([seen, pinned]).toEqual([["/api/health"], [OWN_V4]]);
+  });
+
+  it.each(["127.0.0.1", "127.0.1.1", "::1", "10.0.0.5", OWN_V6])("passes when that name resolves to %s", async (address) => {
+    const { port } = await service();
+    const answer = async () => [{ address, family: address.includes(":") ? 6 : 4 }];
+    await expect(publicFetch(get(`${at(port)}/`), { lookup: answer, publicUrl: at(port) })).resolves.toMatchObject({ status: 200 });
+  });
+
+  it.each(["169.254.169.254", "fd00:ec2::254", "169.254.3.4", "fe80::1", "0.0.0.0", "fdaa::3"])("never passes when that name resolves to %s", async (address) => {
+    const answer = async () => [{ address, family: address.includes(":") ? 6 : 4 }];
+    await expect(publicFetch(get("http://own.example.test/"), { lookup: answer, publicUrl: "http://own.example.test" })).rejects.toThrow(/fetch reaches public addresses only/);
+  });
+
+  it("opens nothing else of this computer: another port, name or scheme, or no public address at all", async () => {
+    const { port, seen } = await service();
+    const publicUrl = at(port + 1);
+    for (const url of [`${at(port)}/`, `http://own6.example.test:${port + 1}/`, `http://${OWN_V4}:${port + 1}/`, `https://own.example.test:${port + 1}/`]) {
+      await expect(publicFetch(get(url), { lookup: anywhere, publicUrl }), url).rejects.toThrow(/fetch reaches public addresses only/);
+    }
+    for (const none of [undefined, "", "not an address"]) {
+      await expect(publicFetch(get(`${at(port)}/`), { lookup, publicUrl: none }), String(none)).rejects.toThrow(/fetch reaches public addresses only/);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it("judges every redirect from it again", async () => {
+    const other = await service();
+    const { port, seen } = await service(() => `http://own.example.test:${other.port}/private`);
+    await expect(publicFetch(get(`${at(port)}/start`), { lookup, publicUrl: at(port) })).rejects.toThrow(/own\.example\.test is on this computer/);
+    expect([seen, other.seen]).toEqual([["/start"], []]);
+  });
+
+  it("sends no credential of its own", async () => {
+    const headers: string[][] = [];
+    const server = createServer((req, res) => { headers.push(Object.keys(req.headers).sort()); res.end(); });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+    await publicFetch(get(`${at(port)}/`), { lookup, publicUrl: at(port) });
+    expect(headers).toEqual([["connection", "host"]]);
+  });
+});
+
 // MCP OAuth discovery judges a URL's address with the looser rule too, but its requests go through safeFetch.
 describe("MCP OAuth discovery and this computer's own public address", () => {
   it("sends nothing to it: safeFetch refuses every request by the fixed blocks", async () => {

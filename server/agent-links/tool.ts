@@ -1,0 +1,203 @@
+// What the agent_link tool does (ADR 0023, item 2): the only way a link between people's agents is made or undone.
+// Security invariant: who asks is the server's own reading of the turn, never an argument. Nothing is written without
+// that person behind it, in a conversation of theirs alone, outside a room and outside a link's conversation; and nothing
+// is given (invite, accept, resume, wider terms) once that conversation read outside content, which is assumed when the
+// server cannot tell. Cutting (refuse, pause, undo, narrower terms) stays possible there: it is the only off switch.
+import { z } from "zod";
+
+import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd } from "../../shared/agent-link.ts";
+import type { AgentLinkStore } from "../identity/agent-links.ts";
+import { peerName } from "../peer-roster.ts";
+import { agentLinks, type LinkRefusal, type LinkResult } from "./links.ts";
+import { controls, grants, linkStatus, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
+
+/** A line in the conversation of who acted, by what they did. */
+export type LinkSaid = "invite" | "accept" | "approve" | "refuse" | "limit" | "pause" | "resume" | "end";
+/** News for the other side. */
+export type LinkNews = "invited" | "accepted" | "awaitingAdmin" | "refused" | "changed" | "paused" | "resumed" | "ended";
+
+export interface LinkTurn { botId: string; threadId: string; generation: string }
+export interface Person { id: string; name: string; email: string }
+
+export interface LinkToolDeps {
+  store: AgentLinkStore;
+  facts: LinkFacts;
+  now?(): number;
+  newId?(): string;
+  /** The person id whose request this turn serves. */
+  requester(turn: LinkTurn): string | null;
+  personBehind(turn: LinkTurn): boolean;
+  /** The person id this conversation is private to. */
+  privateTo(threadId: string): string | null;
+  inRoom(threadId: string): boolean;
+  answersLink(threadId: string): boolean;
+  /** Whether outside content was read in this conversation (server/turn-taint.ts). Absent: assumed read. */
+  readOutside?(threadId: string): boolean;
+  /** Everyone active. */
+  people(): readonly Person[];
+  bot(botId: string): { id: string; name: string } | null;
+  sees(personId: string, botId: string): boolean;
+  say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
+  tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[] }): void;
+}
+
+const argsSchema = z.object({
+  action: z.enum(["list", "invite", "accept", "refuse", "limit", "pause", "resume", "end"]),
+  with: z.string().trim().min(1).max(254).optional(),
+  link: z.string().trim().min(1).max(100).optional(),
+  can: z.array(z.enum(LINK_ABILITIES)).min(1).optional(),
+  days: z.number().int().min(1).max(3650).optional(),
+  rounds: z.number().int().min(1).max(100).optional(),
+});
+
+export type LinkAnswer = { ok: boolean; text: string };
+
+const NOT_HERE = "Links are changed only when the person asks, in their own private conversation. Nothing changed.";
+const OUTSIDE = "This conversation has read content from outside, so nothing can be given from it. Nothing changed. Tell the person to ask again in a new conversation.";
+const CANT_LINK = "That can't be linked from here. Nothing was sent.";
+const NO_LINK = "There is no such link here. Use list to see the links. Nothing changed.";
+const REFUSALS: Record<LinkRefusal, string> = {
+  "no-person": NOT_HERE, invalid: "Those terms aren't valid. Nothing changed.", unknown: NO_LINK, "not-yours": NO_LINK,
+  "not-held": "What would be released is not the person's to give. Nothing changed.", inactive: CANT_LINK, policy: CANT_LINK,
+  exists: "There is already a link in that direction. Use list to see it.", "not-pending": "That link is not waiting for this answer. Nothing changed.",
+  "not-paused": "That link was not paused by this side. Nothing changed.", ended: "That link was already undone.",
+};
+const DAY = 86_400_000;
+
+export function createLinkTool(deps: LinkToolDeps) {
+  const clock = () => deps.now?.() ?? Date.now();
+  const ops = agentLinks({ store: deps.store, facts: deps.facts, now: deps.now, newId: deps.newId });
+  const personName = (id: string) => peerName(deps.people().find((person) => person.id === id)?.name ?? "Someone");
+  const endName = (end: LinkEnd) => (end.kind === "person" ? personName(end.id) : peerName(deps.bot(end.id)?.name ?? end.id));
+
+  /** The person this turn speaks for: theirs is the request and the conversation. */
+  const speaker = (turn: LinkTurn): string | null => {
+    const person = deps.requester(turn);
+    return person !== null && deps.personBehind(turn) && deps.privateTo(turn.threadId) === person
+      && !deps.inRoom(turn.threadId) && !deps.answersLink(turn.threadId) ? person : null;
+  };
+  const clean = (threadId: string): boolean => deps.readOutside?.(threadId) === false;
+
+  /** Who can say yes or no for the answering end. */
+  const granters = (link: Pick<AgentLink, "from" | "to">) => deps.people().filter((person) => grants(deps.facts, person.id, link.from, link.to)).map((person) => person.id);
+  /** The people on the side of the link `person` is not on. */
+  const others = (link: AgentLink, person: string): string[] => {
+    const mine = controls(deps.facts, person, link.from) ? link.to : link.from;
+    const owner = ownerOf(deps.facts, mine);
+    const ids = owner ? [owner] : deps.people().filter((one) => controls(deps.facts, one.id, mine)).map((one) => one.id);
+    return ids.filter((id) => id !== person);
+  };
+  /** What the other side calls this one. */
+  const nameFor = (link: AgentLink, person: string) => (controls(deps.facts, person, link.from) && ownerOf(deps.facts, link.from) === person) || (ownerOf(deps.facts, link.to) === person)
+    ? personName(person)
+    : endName(controls(deps.facts, person, link.from) ? link.from : link.to);
+
+  const shown = (link: AgentLink) => ({ from: endName(link.from), to: endName(link.to), can: link.can });
+  const standing = (link: AgentLink, me: string): string => {
+    const at = linkStatus(link, deps.facts, deps.store.policy(), clock());
+    if (at.status === "pending") return at.reason === "awaiting-admin" ? "waiting for the admin" : grants(deps.facts, me, link.from, link.to) ? "waiting for your yes" : "waiting for their yes";
+    return at.status === "paused" ? `paused (${at.reason})` : at.status;
+  };
+  const line = (link: AgentLink, me: string): string => {
+    const mine = (end: LinkEnd) => (ownerOf(deps.facts, end) === me ? "you" : endName(end));
+    return `${link.id}: ${mine(link.from)} asks ${mine(link.to)} | can: ${link.can.join(", ")} | ${standing(link, me)}`
+      + (link.expiresAt === null ? "" : ` | until ${new Date(link.expiresAt).toISOString().slice(0, 10)}`)
+      + (link.maxRounds === null ? "" : ` | rounds ${link.maxRounds}`);
+  };
+
+  function list(turn: LinkTurn): LinkAnswer {
+    // A turn with no person (a routine) may read its own person's links, in their own conversation and nowhere else.
+    const owner = deps.facts.personalOwner(turn.botId);
+    const me = speaker(turn) ?? (deps.requester(turn) === null && owner !== null && deps.privateTo(turn.threadId) === owner && !deps.answersLink(turn.threadId) ? owner : null);
+    if (me === null) return { ok: false, text: NOT_HERE };
+    const mine = deps.store.list().filter((link) => link.state !== "ended" && (controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.from, link.to)
+      || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending")));
+    return { ok: true, text: mine.length ? mine.map((link) => line(link, me)).join("\n") : "No links." };
+  }
+
+  function invite(me: string, turn: LinkTurn, args: z.infer<typeof argsSchema>): LinkAnswer {
+    if (!args.with) return { ok: false, text: "invite needs with: a person's name or email, or a bot_id." };
+    if (!clean(turn.threadId)) return { ok: false, text: OUTSIDE };
+    const wanted = args.with.toLowerCase();
+    const found = deps.people().filter((person) => person.email.toLowerCase() === wanted || person.name.toLowerCase() === wanted);
+    if (found.length > 1) return { ok: false, text: "More than one person has that name. Ask the person for the email address." };
+    const bot = found.length ? null : deps.bot(args.with);
+    const owner = bot && deps.facts.personalOwner(bot.id);
+    const to: LinkEnd | null = found.length ? { kind: "person", id: found[0]!.id }
+      : owner ? { kind: "person", id: owner } : bot && deps.sees(me, bot.id) ? { kind: "bot", id: bot.id } : null;
+    if (!to) return { ok: false, text: CANT_LINK };
+    const from: LinkEnd = deps.facts.personalOwner(turn.botId) === me ? { kind: "person", id: me } : { kind: "bot", id: turn.botId };
+    const result = ops.request(me, {
+      from, to, can: args.can ?? ["ask"], maxRounds: args.rounds ?? null,
+      expiresAt: args.days === undefined ? null : clock() + args.days * DAY,
+    });
+    if (!result.ok) return { ok: false, text: result.reason === "not-yours" ? CANT_LINK : REFUSALS[result.reason] };
+    const link = result.link, active = link.state === "active";
+    deps.say(turn.threadId, active ? "accept" : "invite", shown(link));
+    const news = link.grantedBy === null ? granters(link) : others(link, me);
+    for (const person of news.filter((one) => one !== me)) deps.tell(person, link.grantedBy === null ? "invited" : "accepted", { name: nameFor(link, me), can: link.can });
+    return { ok: true, text: `${line(link, me)}\n${active ? "It holds now." : "Sent. It holds once they say yes to their own agent."}` };
+  }
+
+  function act(me: string, turn: LinkTurn, args: z.infer<typeof argsSchema>): LinkAnswer {
+    const link = args.link ? deps.store.get(args.link) : null;
+    const involved = link && (controls(deps.facts, me, link.from) || controls(deps.facts, me, link.to) || grants(deps.facts, me, link.from, link.to)
+      || (deps.facts.isAdmin(me) && linkStatus(link, deps.facts, deps.store.policy(), clock()).status === "pending"));
+    if (!link || !involved) return { ok: false, text: NO_LINK };
+    const over = {
+      ...(args.can ? { can: args.can } : {}),
+      ...(args.rounds !== undefined ? { maxRounds: args.rounds } : {}),
+      ...(args.days !== undefined ? { expiresAt: clock() + args.days * DAY } : {}),
+    };
+    let said: LinkSaid, news: LinkNews, result: LinkResult;
+    if (args.action === "accept") {
+      if (!clean(turn.threadId)) return { ok: false, text: OUTSIDE };
+      const approving = link.grantedBy !== null || !grants(deps.facts, me, link.from, link.to);
+      said = approving ? "approve" : "accept";
+      news = "accepted";
+      result = approving ? ops.approve(me, link.id) : ops.accept(me, link.id, over);
+    } else if (args.action === "refuse") {
+      if (link.grantedBy !== null) return { ok: false, text: "That link was already accepted: use end to undo it." };
+      said = "refuse";
+      news = "refused";
+      result = ops.end(me, link.id);
+    } else if (args.action === "limit") {
+      if (!Object.keys(over).length) return { ok: false, text: "limit needs can, days or rounds." };
+      if (!onlyNarrows(link, { ...link, ...over }) && !clean(turn.threadId)) return { ok: false, text: OUTSIDE };
+      said = "limit";
+      news = "changed";
+      result = ops.change(me, link.id, over);
+    } else if (args.action === "resume") {
+      if (!clean(turn.threadId)) return { ok: false, text: OUTSIDE };
+      said = "resume";
+      news = "resumed";
+      result = ops.resume(me, link.id);
+    } else {
+      said = args.action === "pause" ? "pause" : "end";
+      news = args.action === "pause" ? "paused" : "ended";
+      result = args.action === "pause" ? ops.pause(me, link.id) : ops.end(me, link.id);
+    }
+    if (!result.ok) return { ok: false, text: REFUSALS[result.reason] };
+    const after = result.link, waitsAdmin = said === "accept" && after.state === "pending";
+    deps.say(turn.threadId, said, shown(after));
+    // Undoing tells the other side and nothing of why.
+    const name = nameFor(after, me);
+    for (const person of others(after, me)) deps.tell(person, waitsAdmin ? "awaitingAdmin" : news, news === "ended" || news === "refused" || news === "paused" ? { name } : { name, can: after.can });
+    if (waitsAdmin) {
+      for (const person of deps.people()) if (deps.facts.isAdmin(person.id) && person.id !== me) deps.tell(person.id, "awaitingAdmin", { name, can: after.can });
+    }
+    return { ok: true, text: after.state === "ended" ? "Undone." : line(after, me) };
+  }
+
+  return {
+    run(turn: LinkTurn, input: unknown): LinkAnswer {
+      const parsed = argsSchema.safeParse(input);
+      if (!parsed.success) return { ok: false, text: "agent_link needs action: list, invite, accept, refuse, limit, pause, resume or end." };
+      const args = parsed.data;
+      if (args.action === "list") return list(turn);
+      const me = speaker(turn);
+      if (me === null) return { ok: false, text: NOT_HERE };
+      return args.action === "invite" ? invite(me, turn, args) : act(me, turn, args);
+    },
+  };
+}
