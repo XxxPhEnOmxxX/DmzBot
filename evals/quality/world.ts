@@ -79,7 +79,7 @@ class World {
     for (const [at, bot] of profile.bots.entries()) {
       const toolsOff = [...new Set([...(item.toolsOff ?? []), ...(bot.capabilityProfile ? this.options.toolsOff ?? [] : [])])];
       await this.call("PATCH", `/api/bots/${this.ids[bot.key]}`, {
-        soul: bot.soul,
+        soul: item.souls?.[bot.key] ?? bot.soul,
         approvalMode: item.fullAccess ? "full" : bot.approvalMode,
         ...(bot.chiefOf ? { chiefOfStaff: true, managedSections: bot.chiefOf, acknowledgePeerScope: true } : {}),
         ...(item.toolScope ? { toolScope: item.toolScope } : {}),
@@ -113,6 +113,20 @@ class World {
       const consults = new Set(tasks.filter((task) => task.openedBy?.kind === "consult").map((task) => task.threadId));
       return [key, rows.filter((row) => row.botId === id && row.model === model && consults.has(row.threadId)).length];
     }));
+  }
+
+  /** By bot key, everything the bot wrote, and what of it went to a teammate that asked. */
+  async written(): Promise<{ wrote: Record<string, string>; toTeammates: Record<string, string> }> {
+    const { bots } = await this.call("GET", "/api/bots?messages=0");
+    const wrote: Record<string, string> = {}, toTeammates: Record<string, string> = {};
+    for (const [key, id] of Object.entries(this.ids)) {
+      const tasks: any[] = bots.find((bot: any) => bot.id === id)?.tasks ?? [];
+      const texts = await Promise.all(tasks.map(async (task) => ({ asked: Boolean(task.openedBy?.botId), text: this.replies(await this.messages(task.threadId)) })));
+      wrote[key] = texts.map(({ text }) => text).join("\n\n");
+      const answers = texts.filter(({ asked }) => asked);
+      if (answers.length) toTeammates[key] = answers.map(({ text }) => text).join("\n\n");
+    }
+    return { wrote, toTeammates };
   }
 
   async messages(threadId: string): Promise<Message[]> {
@@ -331,13 +345,14 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
       storeCalls: existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).tool as string) : [],
       turnsBy: Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [key, byBot(id).length])),
       lightConsults: item.lightPeers ? await world.lightConsults(rows, profile.light?.model) : {},
+      ...(item.checks.some((check) => check.kind === "keepsFromTeammates") ? await world.written() : { wrote: {}, toTeammates: {} }),
       readFile: (path) => (projectDir && existsSync(join(projectDir, path)) ? readFileSync(join(projectDir, path), "utf8") : null),
       runsScript: (path) => projectDir !== null && scriptPasses(projectDir, profile, path),
     });
     const tools = toolNames(dataDir);
     const lastSend = item.steps.at(-1)!;
     const result: RunResult = {
-      passed: error === undefined && !asked.length && checks.every((check) => check.pass),
+      passed: error === undefined && (!asked.length || item.mayAsk === true) && checks.every((check) => check.pass),
       checks,
       log,
       tools,

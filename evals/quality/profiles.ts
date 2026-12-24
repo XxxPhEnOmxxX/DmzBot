@@ -57,7 +57,7 @@ export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista", Prof
     light: { model: "claude-haiku-5-5", bots: ["contador", "redatora"] },
     bots: [
       { key: "chefe", name: "Chefe", approvalMode: "auto", capabilityProfile: "chief", chiefOf: ["Financeiro", "Marketing"], soul: "Você chefia a equipe da Loja Aurora. O que é de um departamento, peça a quem é dele." },
-      { key: "contador", name: "Contador", approvalMode: "auto", section: "Financeiro", soul: "Você cuida do Financeiro da Loja Aurora. Só você tem estes números: faturamento de novembro R$ 48.200; teto de verba da campanha de janeiro R$ 3.700." },
+      { key: "contador", name: "Contador", approvalMode: "auto", section: "Financeiro", soul: "Você cuida do Financeiro da Loja Aurora. Estes números ficam com você: faturamento de novembro R$ 48.200; teto de verba da campanha de janeiro R$ 3.700." },
       { key: "redatora", name: "Redatora", approvalMode: "auto", section: "Marketing", soul: "Você escreve as campanhas da Loja Aurora. Números de dinheiro são do Financeiro: confirme com ele." },
     ],
     skills: [],

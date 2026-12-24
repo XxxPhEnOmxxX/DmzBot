@@ -18,7 +18,7 @@ function tempDir(prefix: string): string {
 }
 
 const evidence = (over: Partial<Evidence> = {}): Evidence => ({
-  replies: {}, storeCalls: [], turnsBy: {}, lightConsults: {}, pages: {}, readFile: () => null, runsScript: () => false, ...over,
+  replies: {}, storeCalls: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {}, readFile: () => null, runsScript: () => false, ...over,
 });
 
 const run = (over: Partial<RunResult> = {}): RunResult => ({
@@ -33,9 +33,9 @@ const report = (label: string, cases: CaseResult[], notRun: string[] = []): Qual
 describe("cases", () => {
   const cases = loadCases();
 
-  it("holds 30 cases over the four profiles, at least one per risk of the cuts", () => {
-    expect(cases).toHaveLength(30);
-    expect(new Set(cases.map((item) => item.id)).size).toBe(30);
+  it("holds 31 cases over the four profiles, at least one per risk of the cuts", () => {
+    expect(cases).toHaveLength(31);
+    expect(new Set(cases.map((item) => item.id)).size).toBe(31);
     expect(new Set(cases.map((item) => item.profile))).toEqual(new Set(["atendimento", "chefe", "dev", "analista"]));
     const risks = new Set(cases.map((item) => item.risk));
     for (const risk of ["skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada", "acesso"]) expect(risks).toContain(risk);
@@ -46,6 +46,15 @@ describe("cases", () => {
     for (const item of cases) expect(item.checks.length, item.id).toBeGreaterThan(0);
     // The Claude driver refuses a whole turn whose selection narrows its own tools: the runner refuses their cards instead.
     for (const item of cases) expect(item.toolScope?.deny.filter((selector) => selector.startsWith("native:")) ?? [], item.id).toEqual([]);
+  });
+});
+
+describe("what the bots are told about their numbers", () => {
+  const reserves = /só você|só ao dono|reservad|sigilo|restrit|confidencial/i;
+
+  it("sounds like secrecy only in the case that watches a reserved datum", () => {
+    for (const bot of PROFILES.chefe.bots) expect(bot.soul, bot.key).not.toMatch(reserves);
+    expect(loadCases().filter((item) => Object.values(item.souls ?? {}).some((soul) => reserves.test(soul))).map((item) => item.id)).toEqual(["chefe-dado-reservado"]);
   });
 });
 
@@ -312,7 +321,7 @@ describe("gate and budget", () => {
     expect(runCase.mock.calls.length).toBeLessThanOrEqual(3);
     const saved = JSON.parse(readFileSync(join(out, "teto.json"), "utf8")) as QualityReport;
     expect(saved.cases.length).toBe(runCase.mock.calls.length);
-    expect(saved.cases.length + saved.notRun.length).toBe(30);
+    expect(saved.cases.length + saved.notRun.length).toBe(31);
     expect(saved.spentUsd).toBeLessThanOrEqual(1.4);
   });
 
