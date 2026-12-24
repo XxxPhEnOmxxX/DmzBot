@@ -1,0 +1,49 @@
+# Grilling — Ligações entre agentes (2026-12-24)
+
+**Pedido do usuário:** “Conectar bots de pessoas diferentes por convite feito na conversa com o agente, com o aceite do dono do outro bot na própria conversa” (2026-12-13-14) e, em 24/12, o princípio de que o que une os agentes que operam processos e os agentes pessoais é uma rede: o agente pessoal de alguém se conecta a qualquer outro agente, desde que tenha as permissões.
+
+**Mudanças relacionadas:** 2026-12-17-40 (absorvida), 2026-12-13-11 (grupos), 2026-12-13-13 (conteúdo de fora), 2026-12-14-28 (recusa e mandato), 2026-12-21-14 (modelo leve em consulta), 2026-12-22-15 (canal de entrada).
+
+**Recomendações:** ainda sem resposta. Q778 a Q786 estão pendentes.
+
+## Fatos levantados
+
+Lidos no código em `b62961a020`; nenhum teste rodado.
+
+- Um agente pede a outro por `coordinate_bots` (perguntar, pedir trabalho, avisar) e descobre os colegas por `list_bots`.
+- A regra base é alcançar só quem tem os mesmos leitores, somada à regra de departamento (`server/peer-roster.ts`).
+- Há dois caminhos que passam dessa regra: o DmzBot de uma pessoa alcança os bots de equipe com que ela pode conversar, numa conversa privada dela (`server/host/personal-reach.ts`); e a coordenação entre departamentos, ligada pelo admin, numa conversa que não é de ninguém (mesma origem).
+- O DmzBot de uma pessoa não alcança o de outra, e os outros bots pessoais não passam da regra base.
+- A autoridade do turno repassado nunca cresce: origem ∩ dono do destino ∩ configuração do destino (ADR 0012, item 1).
+- Não há audiência para uma conversa entre os agentes de duas pessoas (ADR 0011).
+- Agentes de fora entram por runtime externo e pela API do bot, e um agente daqui pode pedir a um bot de outro DmzBot.
+- Uma rotina cujo pedido é recusado registra a recusa (`server/host/refused-handoffs.ts`); não há o mesmo para as outras formas de automação.
+
+## Decisões anteriores (da 04, 2026-12-13)
+
+| Q | Decisão |
+| --- | --- |
+| Q93 | Não há pedido de acesso a bot; libera quem tem `bots.manage`. |
+| Q94 | Dois bots de pessoas diferentes conectados podem compartilhar informações conforme o pedido do usuário de cada um. |
+| Q100 | “Não quero botões para solicitação nem confirmação, pode ser via interação com o agente mesmo.” |
+
+## Decisões
+
+| Q | Decisão |
+| --- | --- |
+| Q778 | **PENDENTE.** Um só objeto, a ligação, para todas as formas? Recomendado: sim; a coordenação entre departamentos ou grupos e o agente de fora também são ligações. Alternativa: cada forma com a própria regra. |
+| Q779 | **PENDENTE.** Quem pode criar ligação entre agentes de pessoas diferentes? Recomendado: ajuste da instalação com “só os donos combinam” (padrão), “precisa do admin” ou “ninguém”. |
+| Q780 | **PENDENTE.** Com que autoridade o agente chamado atende? Recomendado: cada ligação escolhe entre “com o que quem pede já pode” (padrão) e “com o que o dono do destino liberar na ligação”, nunca além do que esse dono pode. Alternativas: só a primeira (pouco útil entre pessoas) ou só a segunda (quem pede aciona tudo). |
+| Q781 | **PENDENTE.** O que o agente chamado usa por padrão ao aceitar? Recomendado: só o conhecimento comum do bot; memória privada, apps e arquivos entram um a um. |
+| Q782 | **PENDENTE.** O que o dono do destino vê? Recomendado: pedido e resposta, numa conversa da ligação só dele; quem pediu vê só a resposta. |
+| Q783 | **PENDENTE.** Quem concede quando o destino é um agente de grupo? Recomendado: quem gerencia o bot; quem já conversa com ele não precisa de ligação. |
+| Q784 | **PENDENTE.** Agente de fora entra nesta mudança? Recomendado: sim, escolhendo quais bots enxergam cada agente de fora, sem protocolo novo. |
+| Q785 | **PENDENTE.** A ligação expira e limita idas e voltas? Recomendado: validade opcional (sem prazo por padrão) e limite de rodadas por pedido; sem limite de gasto. |
+| Q786 | **PENDENTE.** A 2026-12-13-14 passa a “Ligações entre agentes” e absorve a 2026-12-17-40? Recomendado: sim. |
+
+## Fora do escopo
+
+Protocolo novo de agente a agente; descoberta de agentes fora da instalação; limites de gasto ou tokens; app de desktop ou celular; repasse em cadeia por uma ligação (B usar a ligação com A para chegar a C).
+
+## Confirmação
+
