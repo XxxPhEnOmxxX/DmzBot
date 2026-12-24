@@ -18,15 +18,24 @@ export function createBotOperate(deps: BotOperateDeps) {
     const visible = deps.visibleTo(viewer);
     return atLeast(visible.level(botId), "chat") && visible.reads(botId);
   };
+  const viewerOf = (person: string): Viewer | null => {
+    const who = deps.people.byKey(person);
+    if (who?.state !== "active") return null;
+    const manages = deps.people.permissionsOf(person)?.has("bots.manage") === true;
+    return { kind: "member", email: who.email, person, ...(manages ? { manages: true as const } : {}) };
+  };
   return {
     /** Whether this request's sender operates the bot now. */
     byAuth: (auth: RequestAuth, botId: string): boolean => operates(deps.viewerFor(auth), botId),
     /** The same of a person known by their key alone, as the browser's gate knows who took control. */
     byPerson(person: string, botId: string): boolean {
-      const who = deps.people.byKey(person);
-      if (who?.state !== "active") return false;
-      const manages = deps.people.permissionsOf(person)?.has("bots.manage") === true;
-      return operates({ kind: "member", email: who.email, person, ...(manages ? { manages: true as const } : {}) }, botId);
+      const viewer = viewerOf(person);
+      return viewer !== null && operates(viewer, botId);
+    },
+    /** Whether that person sees the bot, its settings included, operating it or not. */
+    seesByPerson(person: string, botId: string): boolean {
+      const viewer = viewerOf(person);
+      return viewer !== null && deps.visibleTo(viewer).bot(botId);
     },
   };
 }

@@ -396,8 +396,6 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   helperModel?: boolean;
   /** Which of the app-wide MCP servers this bot mounts, by name. */
   mcpServers?: string[];
-  /** Server mode: the bot's own internet destinations, which only narrow the server's policy. Absent: no list. */
-  networkAllow?: string[];
   /** Owner-selected original tool identities. An empty allowlist permits none. */
   toolScope?: ToolScope;
   /** Id of a named browser profile; absent = the bot's own private session. */
