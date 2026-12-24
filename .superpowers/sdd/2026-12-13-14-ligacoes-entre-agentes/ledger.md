@@ -27,3 +27,7 @@
 - Depende da 13-13 F1 (branch `dev/2026-12-13-13-f1-marca`, mesclada aqui): `markOutside` e `readOutside` ligados.
 - `manages` exposto pelo serviço de identidade; bots ainda não têm grupo, então hoje quem gerencia um bot é quem tem `bots.manage` ou o dono.
 - Teste vermelho antes: `tool.test.ts` com módulo ausente e depois `FOREIGN KEY`; e2e com 403 `route_undeclared`.
+
+## Ajustes (antes da L6a)
+
+- Ação `settings` do `agent_link` (política e rodadas), e2e em `server/agent-links/agent-links.e2e.test.ts`. Vermelho antes: 4 testes em `tool.test.ts` e `turn.test.ts`.

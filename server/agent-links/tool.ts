@@ -5,11 +5,12 @@
 // server cannot tell. Cutting (refuse, pause, undo, narrower terms) stays possible there: it is the only off switch.
 import { z } from "zod";
 
-import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd } from "../../shared/agent-link.ts";
+import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy } from "../../shared/agent-link.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
 import { peerName } from "../peer-roster.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "./links.ts";
 import { controls, grants, linkStatus, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
+import { LINK_ROUNDS } from "./turn.ts";
 
 /** A line in the conversation of who acted, by what they did. */
 export type LinkSaid = "invite" | "accept" | "approve" | "refuse" | "limit" | "pause" | "resume" | "end";
@@ -39,15 +40,17 @@ export interface LinkToolDeps {
   sees(personId: string, botId: string): boolean;
   say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
   tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[] }): void;
+  saySettings(threadId: string, settings: { rounds: number; policy: LinkPolicy }): void;
 }
 
 const argsSchema = z.object({
-  action: z.enum(["list", "invite", "accept", "refuse", "limit", "pause", "resume", "end"]),
+  action: z.enum(["list", "invite", "accept", "refuse", "limit", "pause", "resume", "end", "settings"]),
   with: z.string().trim().min(1).max(254).optional(),
   link: z.string().trim().min(1).max(100).optional(),
   can: z.array(z.enum(LINK_ABILITIES)).min(1).optional(),
   days: z.number().int().min(1).max(3650).optional(),
   rounds: z.number().int().min(1).max(100).optional(),
+  policy: z.enum(["owners", "admin", "nobody"]).optional(),
 });
 
 export type LinkAnswer = { ok: boolean; text: string };
@@ -62,6 +65,7 @@ const REFUSALS: Record<LinkRefusal, string> = {
   exists: "There is already a link in that direction. Use list to see it.", "not-pending": "That link is not waiting for this answer. Nothing changed.",
   "not-paused": "That link was not paused by this side. Nothing changed.", ended: "That link was already undone.",
 };
+const NOT_ADMIN = "Only who administers this installation reads or changes these settings. Nothing changed.";
 const DAY = 86_400_000;
 
 export function createLinkTool(deps: LinkToolDeps) {
@@ -189,14 +193,29 @@ export function createLinkTool(deps: LinkToolDeps) {
     return { ok: true, text: after.state === "ended" ? "Undone." : line(after, me) };
   }
 
+  /** The installation's two settings (Q779 and the usual rounds), for who administers it. Changing either is giving or
+   * taking what everyone's links may do, so it waits for a conversation that read nothing from outside. */
+  function settings(me: string, turn: LinkTurn, args: z.infer<typeof argsSchema>): LinkAnswer {
+    if (!deps.facts.isAdmin(me)) return { ok: false, text: NOT_ADMIN };
+    const current = () => ({ rounds: deps.store.rounds() ?? LINK_ROUNDS, policy: deps.store.policy() });
+    const said = () => `Rounds per request: ${current().rounds}. Links between people's agents: ${current().policy}.`;
+    if (args.rounds === undefined && args.policy === undefined) return { ok: true, text: said() };
+    if (!clean(turn.threadId)) return { ok: false, text: OUTSIDE };
+    if (args.rounds !== undefined) ops.setRounds(me, args.rounds);
+    if (args.policy !== undefined) ops.setPolicy(me, args.policy);
+    deps.saySettings(turn.threadId, current());
+    return { ok: true, text: said() };
+  }
+
   return {
     run(turn: LinkTurn, input: unknown): LinkAnswer {
       const parsed = argsSchema.safeParse(input);
-      if (!parsed.success) return { ok: false, text: "agent_link needs action: list, invite, accept, refuse, limit, pause, resume or end." };
+      if (!parsed.success) return { ok: false, text: "agent_link needs action: list, invite, accept, refuse, limit, pause, resume, end or settings." };
       const args = parsed.data;
       if (args.action === "list") return list(turn);
       const me = speaker(turn);
       if (me === null) return { ok: false, text: NOT_HERE };
+      if (args.action === "settings") return settings(me, turn, args);
       return args.action === "invite" ? invite(me, turn, args) : act(me, turn, args);
     },
   };

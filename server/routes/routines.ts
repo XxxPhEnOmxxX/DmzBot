@@ -1,6 +1,7 @@
 import { editorOf } from "../host/automation-authority.ts";
 import type { IncomingMessage } from "node:http";
-import { routineForViewer, routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
+import { runReceipt } from "../automation-summary.ts";
+import { routineForViewer, routineRunVisible, routineVisible, routineWhole, type VisibleSet } from "../bot-visibility.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { routineModelRefusal, type RoutineModelChecks } from "../routine-input.ts";
 import { routineRunLimits } from "../routine-run-limits.ts";
@@ -40,7 +41,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       return json(res, 200, {
         routines: routines.listRoutines().filter((routine) => routineVisible(routine, visible)).map((routine) => routineForViewer(routine, visible)),
         runs: routineRunsFor((from, to) => routines.listRuns(from, to), url.searchParams).filter((run) => routineRunVisible(run, visible)),
-        ...routineHistoryFor(routines, url.searchParams, (routine) => routineVisible(routine, visible)),
+        ...routineHistoryFor(routines, url.searchParams, (routine) => routineWhole(routine, visible)),
         runLimits: routineRunLimits(),
       });
     }
@@ -69,7 +70,8 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     if (routineMatch && method === "POST") {
       const run = routines.runNow(routineMatch[1]!, undefined, editorOf(auth));
       if (run && may(auth, "server.manage")) deps.recordOwnerStartedRun(run.id);
-      return run ? json(res, 201, { run }) : json(res, 404, { error: "no such routine" });
+      // Whoever only sees its summary started it in its author's name: which run, not what it says.
+      return run ? json(res, 201, { run: routineRunVisible(run, visible) ? run : runReceipt(run) }) : json(res, 404, { error: "no such routine" });
     }
     routineMatch = path.match(/^\/api\/routines\/([\w-]+)$/);
     if (routineMatch && method === "PATCH") {
@@ -96,6 +98,8 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     }
     const runMatch = path.match(/^\/api\/routine-runs\/([\w-]+)\/(cancel|seen)$/);
     if (runMatch && method === "POST") {
+      const held = routines.listRuns().find((candidate) => candidate.id === runMatch[1]);
+      if (held && !routineRunVisible(held, visible)) return json(res, 404, { error: "no such active run" });
       const run = runMatch[2] === "cancel"
         ? await routines.cancelRun(runMatch[1]!)
         : routines.markSeen(runMatch[1]!);

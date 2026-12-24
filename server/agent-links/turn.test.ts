@@ -79,14 +79,16 @@ describe("the conversation that answers a link", () => {
   });
 
   it("limits the rounds of one request: the link's, else four", () => {
-    const rounds = (maxRounds: number | null) => {
-      const at = world();
+    const rounds = (maxRounds: number | null, usual: number | null = null) => {
+      const at = world({ defaultRounds: () => usual });
       let sent = 0;
       try { for (;;) { at.turns.open(link({ maxRounds }), ask); sent += 1; if (sent > 20) break; } } catch (error) { expect((error as Error).message).toMatch(/server\.links\.rounds/); }
       return sent;
     };
     expect(rounds(2)).toBe(2);
     expect(rounds(null)).toBe(4);
+    expect(rounds(null, 7)).toBe(7);
+    expect(rounds(2, 7)).toBe(2);
   });
 });
 
