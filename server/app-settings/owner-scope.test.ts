@@ -2,6 +2,7 @@
 // (2026-12-17-32): a bot that changed hands, a bot of someone else's, a field that takes a permission.
 import { describe, expect, it, vi } from "vitest";
 
+import { readBotResponsibilityWith } from "../bot-responsibility.ts";
 import type { BotRecord } from "../store.ts";
 import { asPerson, NOT_THEIR_BOT, settingsAs } from "./owner-scope.ts";
 import type { RegistryDeps } from "./registry.ts";
@@ -57,5 +58,19 @@ describe("what an owner changes by asking their bot", () => {
     await deps.patchBot("his", { approvalMode: "full" });
     expect(raw.patchBot).toHaveBeenCalledTimes(2);
     expect(deps.bots().map((bot) => bot.id)).toEqual(["hers", "his"]);
+  });
+});
+
+describe("what the responsible of a bot's group changes by asking", () => {
+  it("is what an owner changes, of the bots of their group only", async () => {
+    const { deps, records, raw } = fixture();
+    Object.assign(records[1]!, { unitId: "u1" });
+    readBotResponsibilityWith((id) => records.find((bot) => bot.id === id), (person, unit) => person === ANA && unit === "u1");
+    expect(owning(() => deps.bots().map((bot) => bot.id))).toEqual(["hers", "his"]);
+    expect(await owning(() => deps.patchBot("his", { voiceNotes: false }))).toBeNull();
+    for (const body of [{ visibility: [] }, { section: "Ops" }, { approvalMode: "full" }]) expect(await owning(() => deps.patchBot("his", body))).toEqual(expect.stringContaining("Nothing changed"));
+    expect(raw.patchBot).toHaveBeenCalledTimes(1);
+    readBotResponsibilityWith(() => undefined, () => false);
+    expect(await owning(() => deps.patchBot("his", { voiceNotes: false }))).toBe(NOT_THEIR_BOT);
   });
 });

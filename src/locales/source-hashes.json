@@ -10914,7 +10914,12 @@
       "server.links.news.changed": "974f47e958ecc117fac41c04d10e7cd5469fa665cb959c8678bb4faf3d2d3505",
       "server.links.news.paused": "83da6849f6e5cf04931a42f78b2eea6afc4339309737b7029aacc1267e245a6c",
       "server.links.news.resumed": "93ce08076fda6eafd19267ad4ac3c8cbbcc2e31e33d76ba2b3d5ba15da052fb7",
-      "server.links.news.ended": "a67e35187980a90a03744760a291e62ac93458cbbdfa130f9eb07a7443d82a82"
+      "server.links.news.ended": "a67e35187980a90a03744760a291e62ac93458cbbdfa130f9eb07a7443d82a82",
+      "audit.event.org.bot-moved": "ba0806d47080485ec1498ec1654d0b32123298c8f14ff8f66a4cae405cfb1397",
+      "server.org.botIn": "7f156c9a9add5a1905b775248abac75673a323d185b9138c2b54ada335fe1590",
+      "server.org.botUnder": "411fd832796f793755e050720a8464398b270aab9b43f79616749e61cf9f024b",
+      "server.org.botOut": "52801118bb600456463a268adb0afa58793aaba72128503734424142982c7e46",
+      "server.org.failed.bot": "1ce4f3770744cef6df664284647453fdb2598ed7e9776d27d372854369bd9ce7"
     }
   }
 }
