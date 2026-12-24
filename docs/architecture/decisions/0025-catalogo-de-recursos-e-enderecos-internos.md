@@ -22,7 +22,7 @@ O que a empresa conecta vale hoje para todos os bots: sem lista `mcpServers`, o 
 4. **Uma função única** responde se o bot pode usar o recurso, e todo caminho que monta ou chama o recurso passa por ela. Falha de leitura é não.
 5. Só `connectors.manage` concede. Pela conversa e em automação vale a classe “Dar acesso” (ADR 0021).
 6. Ficam fora: recursos pessoais (ADR 0011), que seguem a pessoa, e o cofre, que já concede por bot.
-7. **Endereço interno** é liberado numa lista única, por endereço exato e **finalidade**, por quem tem `agents.network`, e nunca por automação. Uma finalidade não vale para outra. Finalidades: `apps`, `browser`, `mcp`, `poll` e `data`. As portas proibidas continuam proibidas, salvo na finalidade de dados, cuja regra é da 2026-12-23-06.
+7. **Endereço interno** é liberado numa lista única, por endereço exato e **finalidade**, por quem tem `agents.network`, e nunca por automação. Uma finalidade não vale para outra. Finalidades: `apps`, `browser`, `mcp`, `poll` e `data`. A regra de porta é por finalidade: as de banco de dados só se liberam na de dados (2026-12-23-06); a API do Docker, a do Caddy, as portas do DmzBot e os metadados nunca.
 8. **Conectores de rede** não fazem parte do catálogo. Voltam, por mudança própria, só se houver cliente com o DmzBot fora da rede dele.
 
 ## Alternativas

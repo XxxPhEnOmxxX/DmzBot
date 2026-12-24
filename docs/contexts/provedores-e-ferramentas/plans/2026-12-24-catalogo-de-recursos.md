@@ -28,7 +28,7 @@ Dependências de fora:
 - **2026-12-13-11 (grupos):** só a F8. O esquema do `identity.db` usa o próximo número livre no momento da F1 (a 13-14 e a 13-11 reservam os seguintes ao atual, v3).
 - **2026-12-13-13 (conteúdo de fora):** liberar recurso é “Dar acesso”; a classificação e a porta são dela. F5 divide `server/drivers/agents-catalog.ts` com a F4 dela.
 - **2026-12-14-28 (mandato):** F5 consulta `unattended` e `ask`; F6 usa `record`. Sem eles, sem pessoa a ação é recusada. F5 divide o catálogo com a F3 dela. A rota dos conectores de rede é fechada pela F7 dela, não aqui.
-- **2026-12-23-06 (dados):** divide com a F7 a lista, a rota e a tela de endereços internos. Ela cria a finalidade `data` e a regra de portas dela; a F7 cria `mcp` e `poll`. O seletor de finalidade é de quem entregar primeiro; `server/internal-addresses.ts`, a rota e `InternalAddresses.tsx` são usados por uma mudança de cada vez.
+- **2026-12-23-06 (dados):** divide com a F7 a lista, a rota e a tela de endereços internos. Ela cria a finalidade `data` (com as portas de banco e os esquemas de banco); a F7 cria `mcp` e `poll`. Quem entregar primeiro cria o comum: a regra de porta por finalidade em `server/internal-addresses.ts` e a tela montada a partir da lista de finalidades. A F7 não roda em paralelo com as fatias L1 e L4 dela. Cada uma acrescenta a sua finalidade na emenda da ADR 0012, itens 5.5 e 5.6.
 - **2026-12-13-14 (ligações):** nenhuma. A ligação não concede recurso; o filtro daqui vale no bot de destino.
 
 Cada tarefa: teste que falha antes, implementação mínima, testes do que foi tocado, `pnpm typecheck` e `pnpm lint`. Commits `feat(provedores-e-ferramentas): … (2026-12-13-12)`.
