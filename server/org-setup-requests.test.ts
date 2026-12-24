@@ -10,6 +10,7 @@ import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
 import { createAutomationLog } from "./host/automation-log.ts";
 import { createOrgHost } from "./host/org-host.ts";
 import { createOrgSetupRequests } from "./org-setup-requests.ts";
+import "./server-line-packs.ts";
 import { personKeyOf } from "./person-key.ts";
 import type { Message, Store } from "./store.ts";
 
@@ -38,6 +39,19 @@ const names = () => host.units().map((unit) => unit.name);
 const card = () => messages.at(-1)!.card!;
 const submit = (who: { key: string }, operations: unknown[], owner: string | null = null) =>
   requests.submit({ botId: "b1", threadId: "t1", person: who.key, owner, plan: { reason: "asked", org: operations } });
+
+describe("the words of the card", () => {
+  it("are in the language of who asked, the group's and person's names as written", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    host.createUnit(boss.key, { name: "Sul" });
+    const store = { messagesFor: () => messages, appendMessage: (_t: string, message: Omit<Message, "id" | "at">) => { messages.push({ ...message, id: "m", at: 1 } as Message); return messages.at(-1)!; }, patchMessage: () => {} } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
+    createOrgSetupRequests({ org: host, store, language: (key) => (key === boss.key ? "pt-BR" : undefined) })
+      .submit({ botId: "b1", threadId: "t1", person: boss.key, owner: null, plan: { reason: "Pedido", org: [{ op: "add_person", group: "Sul", person: gina.email }] } });
+    expect(card().title).toBe("Mudar os grupos?");
+    expect(card().subtitle).toContain("Motivo: Pedido");
+    expect(card().subtitle).toContain(`(${gina.email}) em "Sul" como membro.`);
+  });
+});
 
 describe("what applies at once", () => {
   it("creates and renames, leaving a receipt the person can undo", () => {
