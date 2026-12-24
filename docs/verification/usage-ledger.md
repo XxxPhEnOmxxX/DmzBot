@@ -104,6 +104,26 @@ the Live badge), stretches one into a realistic job with browser and computer
 steps, adds two rows from before traces, mounts the Usage page alone and prints
 its preview URL.
 
+## Where a turn's tokens went
+
+```sh
+node scripts/analyze-usage.mjs DATA_DIR
+node scripts/analyze-usage.mjs DATA_DIR --turn TURN_ID
+node scripts/analyze-usage.mjs DATA_DIR --trigger channel --bot BOT_ID --from 2026-12-01 --to 2026-12-24
+```
+
+It reads the ledger, the spans and the ids of `routines.json` on the server's
+own disk, writes nothing and prints JSON: no message, prompt, tool argument, bot
+name or person. Without a filter it adds up the whole folder. With one it gives,
+for the turns that match, the tokens each tool added to the context, each prompt
+section's bytes and estimated tokens, and `unexplained`: the input the records
+cannot attribute (tool definitions, history, the engine's own instructions).
+`--turn` adds each AI step's input, cached and output tokens; a selection lists
+its costliest turns, with the ids to open. `--trigger` is `user`, `owner`,
+`routine`, `webhook`, `channel` (an entry channel), `bot` or `helper`; days are
+UTC. `turns.measured` says how many turns `input` covers: an engine that reports
+one sum for several model calls is left out of it.
+
 ## Unit regressions
 
 The chat header's input/output breakdown has a separate real-renderer fixture:
