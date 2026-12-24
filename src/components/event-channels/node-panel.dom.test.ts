@@ -446,6 +446,20 @@ describe("events from inside", () => {
     expect(problems()).toEqual([]);
   });
 
+  it.each(["taken out", "made by the server"])("a field only that event had goes when it is %s, unless a step uses it", async (how) => {
+    const flow = load("work-orders");
+    Object.assign(flow.nodes[0]!.fields as object, { summary: { kind: "text", path: { hand_over: "summary" } }, team: { kind: "id", path: { hand_over: "team" } } });
+    flow.nodes[0]!.internal = { hand_over: { kind: "bot" } };
+    (flow.nodes.find(({ id }) => id === "call")!.fields as string[]).push("team");
+    await open(flow, "in");
+    await click(one(event("hand_over"), "button"));
+    if (how === "taken out") await click(named(event("hand_over"), "button", "Remove event")); else await from("hand_over", "failed");
+    expect(gestures).toHaveLength(1);
+    expect(fields()).not.toHaveProperty("summary");
+    expect(fields().team!.path).toEqual({});
+    expect(problems().map(({ option }) => option), "said at the field itself").toEqual(["fields.team.path"]);
+  });
+
   it("says which one is wrong, by its options or by its name", async () => {
     await open("work-orders", "in");
     await add("hand_over"); await add("failed");

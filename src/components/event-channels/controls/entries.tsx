@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 
 import type { ChannelEdit } from "../../../../shared/event-channel-edits";
-import { BY_BOT, givenFields, hasTypeField, isRecord, optionAt, type Options, typesGone, withGiven, withoutType, withType, withTypeField } from "@/lib/flow-options";
+import { BY_BOT, givenFields, hasTypeField, isRecord, optionAt, type Options, typesGone, withGiven, withoutGiven, withoutType, withType, withTypeField } from "@/lib/flow-options";
 import { t, tFromServer } from "@/lib/i18n";
 import type { ControlProps } from "./control";
 import { Checks, EntryControl, pickedEntry } from "./picks";
@@ -24,7 +24,7 @@ export function NamedEntriesControl({ form, field, path, value, onChange }: Cont
   const add = () => { if (!name || wrong) return; put(name, { kind: origins[0]!.name }, ...alongside(withType(fields, name))); setAdding(""); setOpen(name); };
   const remove = (type: string) => {
     const left = Object.fromEntries(Object.entries(events).filter(([one]) => one !== type));
-    onChange(Object.keys(left).length ? left : undefined, ...alongside(withoutType(fields, type)));
+    onChange(Object.keys(left).length ? left : undefined, ...alongside(withoutType(form.content.flow, fields, type)));
     input.current?.focus();
   };
   return <div className="flex flex-col gap-2">
@@ -37,7 +37,7 @@ export function NamedEntriesControl({ form, field, path, value, onChange }: Cont
         </button>
         {open === type && <div className="flex flex-col gap-3 pb-2 pt-1">
           <label className="flex flex-col gap-1.5 text-[13px] text-ink">{t("eventChannels.edit.inside.from")}
-            <EntryControl form={form} field={{ ...field, control: "entry", optional: undefined }} path={`${path}.${type}`} label={t("eventChannels.edit.inside.from")} value={now} onChange={(next) => put(type, isRecord(next) ? next : {}, ...(pickedEntry(next) === BY_BOT ? [] : alongside(withGiven(fields, type, []))))} /></label>
+            <EntryControl form={form} field={{ ...field, control: "entry", optional: undefined }} path={`${path}.${type}`} label={t("eventChannels.edit.inside.from")} value={now} onChange={(next) => put(type, isRecord(next) ? next : {}, ...(pickedEntry(next) === BY_BOT ? [] : alongside(withoutGiven(form.content.flow, fields, type))))} /></label>
           {origin && origin.form.length > 0 && <OptionForm key={origin.name} form={form} fields={origin.form} path={`${path}.${type}.`} options={now} onPatch={(patch, ...more) => put(type, { ...now, ...patch }, ...more)} />}
           {origin?.name === BY_BOT && <div role="group" aria-label={t("eventChannels.edit.inside.fields")} className="flex flex-col gap-1.5 text-[13px] text-ink">{t("eventChannels.edit.inside.fields")}
             <Checks picked={given.filter((one) => one.given).map((one) => one.name)} options={given.map((one) => ({ value: one.name, label: one.name }))} onChange={(next = []) => setFields(withGiven(fields, type, next))} empty={t("eventChannels.edit.noFields")} /></div>}

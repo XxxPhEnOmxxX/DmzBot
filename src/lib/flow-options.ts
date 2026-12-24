@@ -56,11 +56,19 @@ export function withGiven(fields: Options, type: string, given: readonly string[
   });
 }
 
+const says = (value: unknown, name: string): boolean => (typeof value === "object" && value !== null ? Object.values(value).some((one) => says(one, name)) : value === name);
+/** The fields once a bot no longer gives any with an event. One that was only there goes too, unless another step names it:
+ * then it stays, to be given another place. */
+export function withoutGiven(flow: FlowDocument, fields: Options, type: string): Options {
+  const homeless = (name: string, now: unknown) => fields[name] !== now && isRecord(now) && isRecord(now.path) && !Object.keys(now.path).length;
+  return Object.fromEntries(Object.entries(withGiven(fields, type, [])).filter(([name, now]) => !homeless(name, now) || flow.nodes.some((node) => !isRecord(node.fields) && says(node, name))));
+}
+
 /** The fields once an event from inside comes or goes: the one that is the type of the event lists it, or no longer does. */
 export const withType = (fields: Options, type: string): Options =>
   eachField(fields, (field) => (isTypeField(field) && !listed(field).includes(type) ? { ...field, values: [...listed(field), type] } : field));
-export const withoutType = (fields: Options, type: string): Options =>
-  eachField(withGiven(fields, type, []), (field) => (isTypeField(field) ? { ...field, values: listed(field).filter((one) => one !== type) } : field));
+export const withoutType = (flow: FlowDocument, fields: Options, type: string): Options =>
+  eachField(withoutGiven(flow, fields, type), (field) => (isTypeField(field) ? { ...field, values: listed(field).filter((one) => one !== type) } : field));
 
 export const hasTypeField = (fields: Options): boolean => Object.values(fields).some(isTypeField);
 /** The fields and one more, which the rules tell the types of event apart by. An event from outside has no type where the
