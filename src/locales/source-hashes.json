@@ -10941,7 +10941,12 @@
       "approval.outsideKind.mcp": "29b3f6ee6a7071bfffa132b456489e290ae14f77fa9fc5f1ba982c48a76f0e76",
       "approval.outsideKind.unknown": "0b97b3d9090865554255c6c04764a79dd289c3ae43ecb9a4c2c13ccdd5996445",
       "approval.outsideKind.web-search": "9f5ac4e85f7b5b8da8e3a0c8f58cad51069f6fde06a1b64b39c12607b9601886",
-      "approval.outsideSources": "e2f434f33eeb1914a487911fa65ace78049c26aef52685f4c4cba86f845865a5"
+      "approval.outsideSources": "e2f434f33eeb1914a487911fa65ace78049c26aef52685f4c4cba86f845865a5",
+      "chat.notice.linkSettings": "06b7a9352bc75940f4f7307610d9585653a3761b643e7f4192ee6f36bbf22eba",
+      "chat.notice.part.linkPolicyOwners": "c57d2ac2451b1cb43bfc717855efb361c8b915bfbfeb7476fd9c1fa704e083bc",
+      "chat.notice.part.linkPolicyAdmin": "15f000cf86c16d4e2bb7fcdfa81d45e159351aea57a52817f2bb7b8c48473f83",
+      "chat.notice.part.linkPolicyNobody": "dfc277e765d7f21fd4c671969c9079f7cd9f39c1de8d4307cd79d53c303ca4c3",
+      "audit.event.agents.link-rounds": "586caafbcbebc192388660b8d8ab0cceb6438c3697d06a1b906af0023bcfad3c"
     }
   }
 }

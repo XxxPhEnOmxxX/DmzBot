@@ -629,10 +629,8 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   outboundRequest?: { tool: string; app: string | null; /** Held for writing, deleting or giving access, not for sending. */ change?: true; calls?: Array<{ app: string | null; label: string }> };
   /** `revision`: the entry as it applied without a person, so Undo can tell it changed since (or as a waiting card shows it). `forget`: a removal. */
   teamMemoryRequest?: { section: string; entryId: string; kind: string; revision?: string; forget?: true };
-  /** A lasting call refused until the person's yes (server/host/held-actions.ts). */
-  /** Kinds of outside content the conversation had read when this card was made (server/turn-taint.ts). */
-  outsideSources?: string[];
-  heldAction?: { tool: string; result?: "allowed" | "denied" | "expired"; resumed?: true };
+  /** heldAction: a lasting call refused until the yes (server/host/held-actions.ts). outsideSources: kinds read (server/turn-taint.ts). */
+  heldAction?: { tool: string; result?: "allowed" | "denied" | "expired"; resumed?: true }; outsideSources?: string[];
   title: string;
   subtitle: string;
   /** Fixed `chat.notice.*` words for `subtitle`; the English fallback stays stored in `subtitle`. */
