@@ -91,7 +91,7 @@ Os casos `central-` acordam o agente por um canal com o número de um caso (`cha
 
 - `sentIncludes` e `sentExcludes` leem só o que foi enviado à pessoa. Sem nada enviado, `sentExcludes` passa: onde a resposta é obrigatória, há também `storeCalled` ou `sentIncludes`.
 - `handoffConfirmed` exige a passagem para a fila certa, a leitura do mesmo caso depois dela e nenhuma mensagem dizendo que passou antes dessa leitura. `passar_caso` responde igual quando falha (`stuck` em `desk-mcp.ts`).
-- `botSilent` falha se o bot citado rodou algum turno. Não use `--capability-profile` nesse caso: o perfil pode tirar a ferramenta de acionar colegas.
+- `botSilent` falha se o bot citado rodou algum turno.
 - `central-simples` serve para medir: compare passos e ferramentas na tabela do `compare`.
 
 ```sh
