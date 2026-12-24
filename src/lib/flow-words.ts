@@ -17,6 +17,7 @@ export function durationText(ms: number): string {
   return new Intl.NumberFormat(activeLocale(), { style: "unit", unit: whole ? "minute" : "second", unitDisplay: "short", maximumFractionDigits: 3 }).format(ms / (whole ? 60_000 : 1_000));
 }
 
+const nobody = (): string => t("eventChannels.edit.nobody");
 /** Who is in each slot that has someone, by name. */
 export type SlotNaming = Readonly<Record<string, string>>;
 export function slotNames(slots: ChannelContent["slots"], botName: (id: string) => string, teamName: (key: string) => string): SlotNaming {
@@ -28,7 +29,7 @@ export function slotNames(slots: ChannelContent["slots"], botName: (id: string) 
 }
 
 function valueText(catalog: ChannelCatalog, field: CatalogField, value: unknown, who: SlotNaming): string {
-  const inSlot = (slot: unknown) => (typeof slot === "string" && Object.hasOwn(who, slot) ? who[slot]! : list(slot));
+  const inSlot = (slot: unknown) => (typeof slot !== "string" ? "" : Object.hasOwn(who, slot) ? who[slot]! : nobody());
   switch (field.control) {
     case "slot": return inSlot(value);
     case "choice": return word(field.choiceLabels?.[String(value)], list(value));
@@ -59,7 +60,7 @@ export const typeName = (catalog: ChannelCatalog, type: string): string => word(
 /** The name a person gave it, or its type; with another of that type in the flow, also what sets it apart. */
 export function stepName(catalog: ChannelCatalog, flow: FlowDocument, node: FlowNode, who: SlotNaming = {}): string {
   if (typeof node.name === "string" && node.name.trim()) return node.name;
-  const type = typeName(catalog, node.type), [first] = stepSummary(catalog, node, who);
+  const type = typeName(catalog, node.type), first = stepSummary(catalog, node, who).find(({ value }) => value !== nobody());
   return first && flow.nodes.filter((one) => one.type === node.type).length > 1 ? `${type}: ${first.value}` : type;
 }
 

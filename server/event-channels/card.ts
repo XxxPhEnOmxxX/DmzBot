@@ -1,12 +1,13 @@
 // What a person reads before a channel's change happens, on a card in the chat or on the page. Phrases are translation
 // keys, so both say the same in the person's language. Security: a flow's own words only fill values, never a phrase.
 import { APPROVAL_CASES, type ApprovalLine, optionLabelKey } from "../../shared/event-channel.ts";
-import type { ChannelLack } from "../../shared/event-channel-view.ts";
+import type { ChannelLack, ChannelStepName } from "../../shared/event-channel-view.ts";
 import type { Channel } from "./channels.ts";
 import { type ChannelRevision, DEFAULT_PER_DAY } from "./diff.ts";
 import { graphOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { DEFAULT_PER_SUBJECT } from "./registry/nodes/subject.ts";
+import { slotSteps, stepNameOf } from "./slot-steps.ts";
 import { loosenedLimits } from "./subject-limit.ts";
 import { DEFAULT_MAX_WAITING, DEFAULT_PER_MINUTE, DEFAULT_TELL_AFTER_MINUTES } from "./registry/nodes/wake.ts";
 import { findEntry } from "./registry/schema.ts";
@@ -37,11 +38,14 @@ export const CARD_KEYS: readonly string[] = [
   ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
   ...["wakes", "wakesBy", "later", "tells", "limits", "limitsSubject", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
   ...channelLists.calls.filter(({ card }) => card).map(({ name }) => `${PREFIX}.calls.${name}`),
-  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.destination.slot`, `${PREFIX}.case.changed`, `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
+  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.destination.slot`, ...["changed", "changed.name", "changed.only"].map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
 ];
 const text = (name: string, values?: CardText["values"], labels?: CardText["labels"]): CardText => ({ key: `${PREFIX}.${name}`, ...(values ? { values } : {}), ...(labels ? { labels } : {}) });
 
 const isShort = (value: unknown): value is string | number => typeof value === "number" || (typeof value === "string" && value.length <= 80);
+
+/** A value of a phrase by the name on the screen: one the person or the event gave, else the type's, which is translated. */
+const called = (value: "node" | "slot", { label, name }: ChannelStepName, given = name): Pick<CardText, "values" | "labels"> => (given === undefined ? { labels: { [value]: label } } : { values: { [value]: given } });
 
 /** One phrase for each thing that needs a yes: the same on the card and on the page. */
 export function approvalTexts(lines: readonly ApprovalLine[], before: Content, after: Content, names: CardNames): CardText[] {
@@ -52,12 +56,20 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
     if (which === "personal" && name) return text("case.personal", { name });
     if (!node && option === "perDay") return text("case.perDay", { before: before.flow.perDay ?? DEFAULT_PER_DAY, after: after.flow.perDay ?? DEFAULT_PER_DAY });
     if (!node && option === "log") return text("case.log");
-    if (!node && name && which === "destination") return text("case.destination.slot", { slot: name, before: names.who(before.slots[name]), after: names.who(after.slots[name]) });
+    if (!node && name && which === "destination") {
+      const step = slotSteps(after.flow).get(name) ?? slotSteps(before.flow).get(name), slot = step ? called("slot", step, step.value ?? step.name) : { values: { slot: name } };
+      return text("case.destination.slot", { ...slot.values, before: names.who(before.slots[name]), after: names.who(after.slots[name]) }, slot.labels);
+    }
     const now = node === undefined ? undefined : is.get(node) ?? was.get(node), old = node === undefined ? undefined : was.get(node);
-    if (!now || !option) return text(`case.${which}`, { node: node ?? "", name: name ?? "" });
+    const step = now ? called("node", stepNameOf(now.node)) : { values: { node: node ?? "" } };
+    if (!now || !option) return text(`case.${which}`, { ...step.values, name: name ?? "" }, step.labels);
     const limit = option === "perDay" ? loosenedLimits(before.flow, after.flow).find(({ after: { by } }) => by === node) : undefined;
     const one = limit ? limit.before.perDay : old && optionAt(old.node, option), other = limit ? limit.after.perDay : optionAt(now.node, option);
-    return text("case.changed", { node: now.node.id, name: name ?? "", before: isShort(one) ? one : "", after: isShort(other) ? other : "" }, { option: optionLabelKey("nodes", now.node.type, option) });
+    const labels = { ...step.labels, option: optionLabelKey("nodes", now.node.type, option) };
+    // Only what changes inside a list has a name, and a list has no before and after to show.
+    if (name) return text("case.changed.name", { ...step.values, name: which === "destination" && Array.isArray(other) && other.some((to) => to.slot === name && to.value === undefined) ? names.who(after.slots[name]) : name }, labels);
+    if (!isShort(one) && !isShort(other)) return text("case.changed.only", step.values, labels);
+    return text("case.changed", { ...step.values, before: isShort(one) ? one : "–", after: isShort(other) ? other : "–" }, labels);
   });
 }
 
