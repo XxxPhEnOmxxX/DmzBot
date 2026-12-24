@@ -103,7 +103,7 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 4. A Bot API continua cercada como hoje; não ganha mandato.
 5. Forma nova de disparo entra no mesmo contrato: responsável, mandato, registro de execução.
 6. **Pedido que chega por ligação cadastrada não é pedido de pessoa presente** para quem atende: nunca há cartão. O que o atendente pode fazer é o que a ligação libera (classes e fontes, ADR 0023), e, se a origem é uma automação, também o mandato dela. Fora da ligação, recusa; fora só do mandato de origem, vale a opção da automação (recusar ou esperar). O caminho calculado do DmzBot de uma pessoa para os bots que ela já usa, respondido na conversa privada dela, continua como hoje: lido no código, sem rodar, o bot atende numa conversa privada da pessoa (`carries`, `server/host/personal-reach.ts`) e o que pede aprovação é dela (`askedPerson`, `server/ask-routing.ts:38-47`). Não conferido: se o cartão aparece espelhado na conversa de origem.
-7. **Teto de quem atende** (ADR 0023, item 3, Q780, a confirmar na ADR 0023): no modo padrão, o do item 7.1. No modo "com o que foi liberado na ligação", o teto é o dono do destino ∩ a configuração do destino ∩ o liberado: pode passar do que quem pede poderia sozinho, nunca do que o dono do destino pode. O mandato da automação de origem limita os dois modos.
+7. **Teto de quem atende** (ADR 0023, item 3, Q780, confirmada na ADR 0023): no modo padrão, o do item 7.1. No modo "com o que foi liberado na ligação", o teto é o dono do destino ∩ a configuração do destino ∩ o liberado: pode passar do que quem pede poderia sozinho, nunca do que o dono do destino pode. O mandato da automação de origem limita os dois modos.
 
 ## Alternativas
 
