@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
-import { CREDENTIAL_DECLARATIONS, declarationOf, isCredentialEnvName, serverModeRefusalOf, type CredentialDeclaration } from "./credential-declaration.ts";
+import { CREDENTIAL_DECLARATIONS, declarationOf, declarationProblem, isCredentialEnvName, serverModeRefusalOf, type CredentialDeclaration } from "./credential-declaration.ts";
 
 const token = `dmz_t0_${"a".repeat(48)}`;
 const of = (driver: string, environment: Record<string, string> = {}, config?: unknown) => ({ driver, instanceId: `${driver}-test`, environment, ...(config === undefined ? {} : { config }) });
@@ -150,7 +150,7 @@ describe("an instance with a provider declaration (ADR 0024 §1)", () => {
     of(driver, environment, { ...config, declaration: value });
 
   it("a complete declaration is a key the broker covers, on every engine that admits one", () => {
-    for (const driver of ["customAcp", "qwenAgent", "hermesAgent", "kimiAgent", "codex"]) {
+    for (const driver of ["customAcp", "qwenAgent", "hermesAgent", "codex"]) {
       expect(declarationOf(declared(driver)), driver).toBe("brokered-key");
       expect(serverModeRefusalOf(declared(driver)), driver).toBeNull();
     }
@@ -163,6 +163,17 @@ describe("an instance with a provider declaration (ADR 0024 §1)", () => {
     const { baseUrlEnv: _, ...noEnv } = declaration;
     for (const driver of ["qwenAgent", "hermesAgent", "codex"]) expect(declarationOf(declared(driver, noEnv)), driver).toBe("brokered-key");
     for (const driver of ["customAcp", "kimiAgent"]) expect(declarationOf(declared(driver, noEnv)), driver).toBe("unbrokered-key");
+  });
+
+  it("Kimi takes only the names it reads", () => {
+    const names = { ...declaration, keyEnv: "KIMI_MODEL_API_KEY", baseUrlEnv: "KIMI_MODEL_BASE_URL" };
+    expect(declarationOf(declared("kimiAgent", names))).toBe("brokered-key");
+    for (const value of [declaration, { ...names, keyEnv: "ACME_API_KEY" }, { ...names, baseUrlEnv: "ACME_BASE_URL" }]) {
+      expect(declarationOf(declared("kimiAgent", value))).toBe("unbrokered-key");
+      expect(declarationProblem("kimiAgent", value)).toBe("serverError.provider.kimiNames");
+    }
+    expect(declarationProblem("kimiAgent", names)).toBeNull();
+    expect(declarationProblem("customAcp", declaration)).toBeNull();
   });
 
   it("an engine that lists no models of its own needs them in the declaration", () => {

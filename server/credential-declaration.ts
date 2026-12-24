@@ -59,7 +59,7 @@ interface DriverDeclaration {
   /** The provider keys this engine's CLI is proven to send through the broker (a base URL it honours). */
   brokered?: readonly string[];
   /** Admits a provider declaration; `addressInFile` when the engine reads the address from a file, not a variable. */
-  declarable?: { addressInFile?: true; needsModels?: true };
+  declarable?: { addressInFile?: true; needsModels?: true; names?: { keyEnv: string; baseUrlEnv: string; refusal: "serverError.provider.kimiNames" } };
   /** Whether a subscription of this instance may be one the server holds (Claude's token, the ChatGPT plan). */
   holdable?(config: Config): boolean;
   /** The worst class the driver admits: what an instance gets when its environment is unknown. */
@@ -139,7 +139,7 @@ export const CREDENTIAL_DECLARATIONS: Readonly<Record<string, DriverDeclaration>
     // GOOGLE_API_KEY is the Vertex method (Q183), weighed with the environment's keys.
     base: (_config, env) => (has(env, "GEMINI_API_KEY") || has(env, "GOOGLE_API_KEY") ? "none" : "subscription-login"),
   },
-  kimiAgent: { ...always("subscription-login"), declarable: { needsModels: true } },
+  kimiAgent: { ...always("subscription-login"), declarable: { needsModels: true, names: { keyEnv: "KIMI_MODEL_API_KEY", baseUrlEnv: "KIMI_MODEL_BASE_URL", refusal: "serverError.provider.kimiNames" } } },
   droidAgent: keyOrLogin("FACTORY_API_KEY"),
   opencodeGo: manyKeys,
   qwenAgent: { ...always("unbrokered-key"), declarable: { addressInFile: true, needsModels: true } },
@@ -191,10 +191,19 @@ const isAddress = (value: unknown) => {
   } catch { return false; }
 };
 
+/** Why a declaration would be saved and never work on this engine, as the line that says so, or null. */
+export function declarationProblem(driver: string, value: unknown): "serverError.provider.kimiNames" | null {
+  const declarable = Object.hasOwn(CREDENTIAL_DECLARATIONS, driver) ? CREDENTIAL_DECLARATIONS[driver]!.declarable : undefined;
+  if (!declarable) return null;
+  const { keyEnv, baseUrlEnv } = asConfig(value);
+  const { names } = declarable;
+  return names && (keyEnv !== names.keyEnv || baseUrlEnv !== names.baseUrlEnv) ? names.refusal : null;
+}
+
 /** The declaration when it is one the broker can serve for this driver, or null. */
 export function usableDeclaration(driver: string, value: unknown): ProviderDeclaration | null {
   const declarable = Object.hasOwn(CREDENTIAL_DECLARATIONS, driver) ? CREDENTIAL_DECLARATIONS[driver]!.declarable : undefined;
-  if (!declarable) return null;
+  if (!declarable || declarationProblem(driver, value)) return null;
   const addressInFile = declarable.addressInFile === true;
   const { keyEnv, header, baseUrlEnv, baseUrl, internal, models } = asConfig(value);
   // Security: the key's variable must be one the spawn refusal knows as a credential, and no switch to another sign-in.

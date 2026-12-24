@@ -38,6 +38,7 @@ async function serve(auth: RequestAuth = ownerTestSession()) {
     acme: { driver: "customAcp", config: { cli: "acme-agent" } },
     qwen: { driver: "qwenAgent", config: {} },
     droid: { driver: "droidAgent", config: {} },
+    kimi: { driver: "kimiAgent", config: {} },
     coder: { driver: "codex", config: { endpoint: { url: "https://llm.acme.test/v1", models: ["m"] } } },
   } } as unknown as AppConfig;
   const deps = {
@@ -147,6 +148,15 @@ describe("a provider's declaration and key", () => {
     const changed = await declare("qwen", { baseUrlEnv: undefined, models: ["m1", "m2"] });
     expect(changed).toMatchObject({ status: 200, body: { credentialRemoved: false, credential: { state: "configured" } } });
     expect((await listed("qwen")).declaration.models).toEqual(["m1", "m2"]);
+  });
+
+  it("refuses Kimi a declaration under other names, saying which it reads", async () => {
+    const { declare, cfg } = await serve();
+    const refused = await declare("kimi", { models: ["m1"] });
+    expect(refused).toMatchObject({ status: 400, body: { errorKey: "serverError.provider.kimiNames" } });
+    expect(refused.body.error).toMatch(/KIMI_MODEL_API_KEY.*KIMI_MODEL_BASE_URL/);
+    expect(cfg.instances!.kimi!.config).not.toHaveProperty("declaration");
+    expect((await declare("kimi", { keyEnv: "KIMI_MODEL_API_KEY", baseUrlEnv: "KIMI_MODEL_BASE_URL", models: ["m1"] })).status).toBe(200);
   });
 
   it("removing the declaration removes the key", async () => {
