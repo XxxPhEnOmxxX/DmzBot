@@ -293,3 +293,15 @@ describe("an entry channel", () => {
     expect(told).toEqual([]);
   });
 });
+
+describe("the item behind a run", () => {
+  it("is named by its kind and id, whichever source holds it", () => {
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => new Set() } });
+    const none = { pause: () => {}, resume: () => {}, cancelQueued: () => {} };
+    authority.register({ ...none, kind: "routine", list: () => [{ id: "r1", name: "R", botId: "b", enabled: true }], runs: () => [{ id: "run1", routineId: "r1" }, { id: "run2", routineId: "hook1" }] });
+    authority.register({ ...none, kind: "webhook", list: () => [{ id: "hook1", name: "H", botId: "b", enabled: true }] });
+    expect(authority.subjectOfRun("run1")).toEqual({ kind: "routine", id: "r1" });
+    expect(authority.subjectOfRun("run2")).toEqual({ kind: "webhook", id: "hook1" });
+    expect(authority.subjectOfRun("gone")).toBeUndefined();
+  });
+});

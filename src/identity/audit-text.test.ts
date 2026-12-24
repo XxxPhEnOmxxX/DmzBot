@@ -81,3 +81,11 @@ describe("audit sentences", () => {
     expect(auditSentence(line("thing.from.the.future"))).toBe("thing.from.the.future");
   });
 });
+
+describe("a refused action", () => {
+  it("says who the bot worked for, in both languages", () => {
+    expect(auditSentence(line("agents.denied"))).toBe("A bot working for Ada Synthetic was refused an action for lack of permission");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.denied"))).toBe("Um bot que trabalhava para Ada Synthetic teve uma ação recusada por falta de permissão");
+  });
+});

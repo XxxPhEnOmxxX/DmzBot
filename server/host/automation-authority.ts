@@ -183,6 +183,12 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     item(id: string): AutomationItem | undefined {
       return sources.flatMap((source) => source.list()).find((one) => one.id === id);
     },
+    /** The routine, webhook, app event or channel a run belongs to. */
+    subjectOfRun(runId: string): { kind: AutomationKind; id: string } | undefined {
+      const run = sources.flatMap((source) => source.runs?.() ?? []).find((one) => one.id === runId);
+      const source = run && sources.find((one) => one.list().some((item) => item.id === run.routineId));
+      return source && { kind: source.kind, id: run!.routineId };
+    },
     /** Whose the item behind this run is now, read when its turn begins. */
     authorOfRun(runId: string): string | undefined {
       const run = sources.flatMap((source) => source.runs?.() ?? []).find((one) => one.id === runId);
