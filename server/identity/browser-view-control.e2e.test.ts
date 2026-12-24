@@ -53,8 +53,8 @@ describe.skipIf(process.platform === "win32")("who operates a bot's browser in s
   }, 60_000);
 
   /** The desktop app's view: a WebSocket, and what the server last said about control. */
-  async function stream(cookie: string) {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/api/bots/${bot}/browser/stream?threadId=${room}&maxWidth=800&maxHeight=600`, { headers: headers(cookie) });
+  async function stream(cookie: string, conversation = `threadId=${room}&`) {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/api/bots/${bot}/browser/stream?${conversation}maxWidth=800&maxHeight=600`, { headers: headers(cookie) });
     const view = { control: null as Control | null, closed: 0, send: (message: unknown) => socket.send(JSON.stringify(message)), close: () => socket.close() };
     closers.push(() => socket.terminate());
     socket.on("message", (data, binary) => {
@@ -69,9 +69,9 @@ describe.skipIf(process.platform === "win32")("who operates a bot's browser in s
   }
 
   /** The phone's view: server-sent events, and actions as POSTs. */
-  async function live(cookie: string) {
+  async function live(cookie: string, conversation = `?threadId=${room}`) {
     let viewerId = "";
-    const req = request({ host: "127.0.0.1", port, path: `/api/bots/${bot}/browser/live?threadId=${room}`, headers: { ...headers(cookie), accept: "text/event-stream" } }, (res) => {
+    const req = request({ host: "127.0.0.1", port, path: `/api/bots/${bot}/browser/live${conversation}`, headers: { ...headers(cookie), accept: "text/event-stream" } }, (res) => {
       res.setEncoding("utf8");
       res.on("data", (chunk: string) => { viewerId ||= /"viewerId":"([^"]+)"/u.exec(chunk)?.[1] ?? ""; });
     });
@@ -80,7 +80,7 @@ describe.skipIf(process.platform === "win32")("who operates a bot's browser in s
     closers.push(() => req.destroy());
     await expect.poll(() => viewerId, { timeout: 30_000 }).not.toBe("");
     return {
-      post: async (body: unknown) => (await call("POST", `/api/bots/${bot}/browser/action?threadId=${room}`, cookie, { ...body as object, viewerId })).status,
+      post: async (body: unknown) => (await call("POST", `/api/bots/${bot}/browser/action${conversation}`, cookie, { ...body as object, viewerId })).status,
       close: () => req.destroy(),
     };
   }
@@ -170,5 +170,25 @@ describe.skipIf(process.platform === "win32")("who operates a bot's browser in s
     await access("none");
     await expect.poll(() => view.closed, { timeout: 10_000 }).not.toBe(0);
     await freeForOwner();
+  }, 120_000);
+
+  // Managing bots configures them; operating a bot's browser also takes reading its conversations (2026-12-14-30).
+  // Last: restricting the bot to nobody narrows the room the other cases watch from.
+  it("lets whoever manages the bot without reading it operate nothing, and operate once they read it", async () => {
+    await access("none");
+    const manager = server.cookieFor(["bots.manage"]);
+    const view = await stream(manager, "");
+    expect(view.control?.canOperate).toBe(false);
+    view.send({ type: "takeControl" });
+    expect(await does(view)).toEqual([]);
+    expect(view.control).toMatchObject({ controlling: false, held: false });
+    view.close();
+    const phone = await live(manager, "");
+    expect(await phone.post({ type: "take" })).toBe(409);
+    phone.close();
+    await access("chat");
+    const reading = await stream(manager, "");
+    expect(reading.control?.canOperate).toBe(true);
+    reading.close();
   }, 120_000);
 });
