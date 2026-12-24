@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { personKeyOf } from "./person-key.ts";
 import { seedFixturePerson, type FixturePerson } from "./testing/server-fixture.ts";
 import { launchRestartableServer, type RestartableServer } from "./testing/restartable-server.ts";
+import { openSse } from "./testing/sse.ts";
 
 const KINDS = ["CHAT", "SCREEN", "SCREENPRIVATE", "ROOMBORN", "GOALOPEN", "GOALCLOSED", "HOOK", "HOOKCLOSED", "APP"] as const;
 type Kind = (typeof KINDS)[number];
@@ -328,4 +329,102 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
       expect(sent.status).toBe(404);
     }
   });
+});
+
+// 2026-12-13-10, F0: what who only manages bots is handed of each automation's content, what stays out already, and what
+// happens to one made by who manages a bot without reading it (Q758). "LEAK?" lines record today; ADR 0027 closes them.
+describe.skipIf(process.platform === "win32")("the content of another person's automation, as who manages bots gets it today", () => {
+  let fixture: RestartableServer;
+  let botId = "";
+  let ownBotId = "";
+  let author: FixturePerson;
+  let manager: FixturePerson;
+  /** Manages bots and may make automations, and is not given this bot's conversations. */
+  let blind: FixturePerson;
+
+  const later = () => ({ type: "once", at: Date.now() + 30 * 86_400_000 });
+  const get = async (who: FixturePerson, path: string) => (await who.api("GET", path)).body as any;
+  const made = async (who: FixturePerson, path: string, body: unknown) => {
+    const response = await who.api("POST", path, body);
+    expect(response.status, `${path} ${JSON.stringify(response.body)}`).toBe(201);
+    return response.body as any;
+  };
+
+  beforeAll(async () => {
+    fixture = await launchRestartableServer({ scripted: true });
+    const person = (name: string, permissions: Parameters<typeof seedFixturePerson>[2]["permissions"]) =>
+      seedFixturePerson(fixture.dataDir, fixture.url, { email: `${name}@acme.test`, name, permissions });
+    author = person("ana", ["routines.create", "bots.manage", "webhooks.create", "bots.create"]);
+    manager = person("marta", ["bots.manage"]);
+    blind = person("bia", ["bots.manage", "routines.create", "webhooks.create"]);
+    botId = ((await fixture.api("POST", "/api/bots", { name: "Helper", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).body as any).bot.id;
+    expect((await fixture.api("PUT", `/api/bots/${botId}/access`, { everyone: "none", people: { [personKeyOf(author.person.id)]: "edit" } })).status).toBe(200);
+    ownBotId = (await get(author, "/api/bots?messages=0")).bots.find((bot: any) => bot.defaultBot).id;
+
+    for (const [mark, bot] of [["SHARED", botId], ["OWN", ownBotId]] as const) {
+      await made(author, "/api/routines", { name: `NAME-${mark}`, prompt: `PROMPT-${mark}-ROUTINE`, botId: bot, runOn: "computer", schedule: later(), script: { code: `console.log("SCRIPT-${mark}")` } });
+      await made(author, "/api/webhooks", { name: `NAME-${mark}`, prompt: `PROMPT-${mark}-HOOK`, botId: bot });
+    }
+    await fixture.stop();
+    const app = (mark: string, bot: string) => ({
+      id: `app-${mark.toLowerCase()}`, name: `NAME-${mark}`, prompt: `PROMPT-${mark}-APP`, botId: bot, runOn: "computer", enabled: true, app: "slack", appName: "Slack",
+      event: "SLACK_CHANNEL_MESSAGE_RECEIVED", eventName: "Message", delivery: "poll", accountId: `ACCOUNT-${mark}`, config: { channel: `CONFIG-${mark}` },
+      verificationSample: `SAMPLE-${mark}`, remote: { state: "active" }, createdBy: personKeyOf(author.person.id), received: 0, filtered: 0, createdAt: Date.now(), updatedAt: Date.now(),
+    });
+    writeFileSync(join(fixture.dataDir, "app-triggers.json"), JSON.stringify({ version: 1, pollerId: "fixture-poller-0001", cursor: 0, triggers: [app("SHARED", botId), app("OWN", ownBotId)] }));
+    await fixture.start();
+  }, 120_000);
+
+  afterAll(async () => { await fixture?.close(); });
+
+  const handed = async (who: FixturePerson) => ({
+    routines: (await get(who, "/api/routines")).routines, webhooks: (await get(who, "/api/webhooks")).webhooks, apps: (await get(who, "/api/app-triggers")).triggers,
+  });
+
+  // LEAK? Q760, Q762: all of these are content, and the summary of ADR 0027 carries none of them.
+  it("a routine, webhook and app event of another person arrive with their content", async () => {
+    const { routines, webhooks, apps } = await handed(manager);
+    expect(routines[0]).toMatchObject({ prompt: "PROMPT-SHARED-ROUTINE", script: { code: 'console.log("SCRIPT-SHARED")' }, attachments: [] });
+    expect(webhooks[0]).toMatchObject({ prompt: "PROMPT-SHARED-HOOK", endpointId: expect.any(String) });
+    expect(apps[0]).toMatchObject({ prompt: "PROMPT-SHARED-APP", config: { channel: "CONFIG-SHARED" }, accountId: "ACCOUNT-SHARED" });
+    expect(apps[0]).not.toHaveProperty("verificationSample");
+  });
+
+  it("nothing of an automation on another person's own DmzBot arrives", async () => {
+    const all = JSON.stringify(await handed(manager));
+    expect(all).not.toContain("NAME-OWN");
+    expect(all).not.toContain("-OWN");
+  });
+
+  // LEAK? The same content reaches the open screen as it changes.
+  it("live events carry the instructions too", async () => {
+    const events = await openSse(`${fixture.url}/api/events`, {}, { as: { cookie: manager.cookie, token: manager.token, env: {} } as never });
+    try {
+      const id = (await get(author, "/api/routines")).routines.find((one: any) => one.botId === botId).id;
+      expect((await author.api("PATCH", `/api/routines/${id}`, { prompt: "PROMPT-SHARED-EDITED" })).status).toBe(200);
+      expect(await events.until((frame) => JSON.stringify(frame).includes("PROMPT-SHARED-EDITED"))).toBeTruthy();
+    } finally {
+      events.close();
+    }
+  }, 60_000);
+
+  // Q758: it is made, runs and does not pause; the answer already reaches its author's inbox, not their run list.
+  it("who manages a bot without reading it makes a routine that runs, and hears its answer only in the inbox", async () => {
+    expect((await blind.api("POST", `/api/bots/${botId}/tasks`, { title: "Probe" })).status).toBe(404);
+    await made(blind, "/api/webhooks", { name: "NAME-BLIND-HOOK", prompt: "PROMPT-BLIND-HOOK", botId });
+    const { routine } = await made(blind, "/api/routines", { name: "NAME-BLIND", prompt: "PROMPT-BLIND", botId, runOn: "computer", schedule: later() });
+    writeFileSync(fixture.planPath, JSON.stringify({ [botId]: { reply: "OUTPUT-BLIND" } }));
+    await made(blind, `/api/routines/${routine.id}/run`, {});
+    const deadline = Date.now() + 30_000;
+    while (!JSON.stringify(await get(blind, "/api/inbox")).includes("OUTPUT-BLIND")) {
+      expect(Date.now(), "the answer in the inbox").toBeLessThan(deadline);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const after = await get(blind, "/api/routines");
+    const mine = after.routines.find((one: any) => one.id === routine.id);
+    expect(mine).toMatchObject({ enabled: true, weekRuns: { ok: 1, total: 1 } });
+    expect(after.runs.filter((run: any) => run.routineId === routine.id)).toEqual([]);
+    expect((await blind.api("GET", `/api/threads/${mine.lastReportedThreadId}/messages`)).status).toBe(404);
+    expect(JSON.stringify(await get(manager, "/api/inbox"))).not.toContain("OUTPUT-BLIND");
+  }, 90_000);
 });
