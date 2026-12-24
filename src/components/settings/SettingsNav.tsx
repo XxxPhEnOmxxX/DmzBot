@@ -15,7 +15,7 @@ import { devicesDot, devicesPlaceKey, useDevicesSignal, type NavDot } from "./de
 import type { SettingsPlace } from "./settings-context";
 import { OWNERS, pageById, type SearchHit, type SettingsContext, type SettingsOwner, type SettingsPage, type SettingsPageId } from "./settings-index";
 import { keySection, type KeyEntry } from "../keys/key-catalog";
-import { HELP_CENTER_URL, desktopAppVersion } from "@/lib/app-links";
+import { HELP_CENTER_URL } from "@/lib/app-links";
 import { preloadSettingsPage } from "./pages/SettingsPageBody";
 
 export const NAV_ITEM = "relative flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-[9px] py-[7px] text-left text-[13px] leading-5 text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
@@ -58,20 +58,15 @@ export function usePlaceSubLine(place: SettingsPlace): string {
   return place.kind === "server" ? t("settings.place.running") : t("settings.place.alwaysOn");
 }
 
-export function useAppSubLine(desktop: boolean): string {
-  if (!desktop) return t("settings.scope.browser");
-  return t("settings.app.upToDateLine", { version: desktopAppVersion() });
-}
-
-export function ownerLabel(owner: SettingsOwner, place: SettingsPlace, desktop: boolean): string {
+export function ownerLabel(owner: SettingsOwner, place: SettingsPlace): string {
   if (owner === "place") return place.name;
   if (owner === "account") return t("settings.page.account");
-  return desktop ? t("settings.page.app") : t("settings.page.browser");
+  return t("settings.page.browser");
 }
 
-export function pageLabel(page: SettingsPage, place: SettingsPlace, desktop: boolean): string {
+export function pageLabel(page: SettingsPage, place: SettingsPlace): string {
   if (page.id === "overview") return place.name;
-  if (page.id === "account" || page.id === "app") return ownerLabel(page.owner, place, desktop);
+  if (page.id === "account" || page.id === "app") return ownerLabel(page.owner, place);
   return t(page.labelKey);
 }
 
@@ -187,13 +182,12 @@ function moveFocus(event: ReactKeyboardEvent<HTMLElement>) {
 
 export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, onKey, onQuery, onOpen, onHit, onClose, narrow, onAdvanced = setAdvancedMode }: NavProps) {
   const placeLine = usePlaceSubLine(place);
-  const appLine = useAppSubLine(ctx.desktop);
   const devicesMark = useDevicesDot(place);
   const listRef = useRef<HTMLDivElement>(null);
   const lines: Record<SettingsOwner, { badge: ReactNode; name: string; line: string; page: SettingsPageId }> = {
     place: { badge: <PlaceBadge place={place} size={24} />, name: place.name, line: placeLine, page: "overview" },
     account: { badge: <YouAvatar size={24} />, name: t("settings.page.account"), line: accountLine({ browser: true, place: place.name }), page: "account" },
-    app: { badge: <AppIcon size={24} />, name: ctx.desktop ? t("settings.page.app") : t("settings.page.browser"), line: appLine, page: "app" },
+    app: { badge: <AppIcon size={24} />, name: t("settings.page.browser"), line: t("settings.scope.browser"), page: "app" },
   };
   const dot = (page: SettingsPageId) => (page === "devices" ? devicesMark : null);
   const searching = query.trim() !== "";
@@ -209,7 +203,7 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
           const identity = lines[owner];
           return (
             <div key={owner} role="group" aria-label={identity.name} data-settings-group={owner} className={cn("flex flex-col gap-0.5", index > 0 && "mt-4")}>
-              {owner === "place" && !ctx.client ? (
+              {owner === "place" ? (
                 <div className="flex min-w-0 items-center gap-1">
                   <div className="min-w-0 flex-1">
                     <IdentityRow page={identity.page} current={current === identity.page} badge={identity.badge} name={identity.name} line={identity.line} narrow={narrow} onOpen={() => onOpen(identity.page)} />
@@ -282,18 +276,18 @@ function highlight(label: string, query: string): ReactNode {
   return <>{label.slice(0, at)}<span className="font-medium">{label.slice(at, end)}</span>{label.slice(end)}</>;
 }
 
-export function hitLabel(hit: SearchHit, place: SettingsPlace, desktop: boolean): string {
+export function hitLabel(hit: SearchHit, place: SettingsPlace): string {
   if (hit.entry.id === "page:overview") return place.name;
   if (hit.entry.id === "page:account") return t("settings.page.account");
-  if (hit.entry.id === "page:app") return desktop ? t("settings.page.app") : t("settings.page.browser");
+  if (hit.entry.id === "page:app") return t("settings.page.browser");
   return t(hit.entry.labelKey, { app: productName(), helper: "" });
 }
 
 function HitRow({ ctx, place, hit, query, onHit }: { ctx: SettingsContext; place: SettingsPlace; hit: SearchHit; query: string; onHit: (hit: SearchHit) => void }) {
   const entry = hit.entry;
-  const label = hitLabel(hit, place, ctx.desktop);
-  const where = searchWhere(hit, place, ctx);
-  const full = searchLocation(hit, place, ctx);
+  const label = hitLabel(hit, place);
+  const where = searchWhere(hit, place);
+  const full = searchLocation(hit, place);
   const Icon = entry.jump ? null : pageById(entry.page).icon;
   const tag = hit.advanced && !ctx.advanced;
   // The title gets the whole width (up to two lines); the second line is "owner › page", where the owner gives way
@@ -334,29 +328,29 @@ const PAGE_KEY: Partial<Record<SettingsPageId, Parameters<typeof t>[0]>> = {
 };
 
 /** A result's second line: its owner and its page ("This computer › Devices"), or what a jump opens. */
-export function searchWhere(hit: SearchHit, place: SettingsPlace, ctx: SettingsContext): { owner: string; page?: string } | null {
+export function searchWhere(hit: SearchHit, place: SettingsPlace): { owner: string; page?: string } | null {
   const entry = hit.entry;
-  if (entry.jump) return { owner: searchLocation(hit, place, ctx) };
+  if (entry.jump) return { owner: searchLocation(hit, place) };
   if (entry.id.startsWith("page:") && (entry.page === "overview" || entry.page === "account" || entry.page === "app")) return null;
   const owner = PAGE_OWNER[entry.page];
-  const ownerName = owner === "place" ? place.name : ownerLabel(owner, place, ctx.desktop);
+  const ownerName = owner === "place" ? place.name : ownerLabel(owner, place);
   const pageKey = PAGE_KEY[entry.page];
   return { owner: ownerName, ...(pageKey && !entry.id.startsWith("page:") ? { page: t(pageKey) } : {}) };
 }
 
 /** The full path, owner first ("This computer › Devices › How your phone reaches this computer"): the tooltip. */
-export function searchLocation(hit: SearchHit, place: SettingsPlace, ctx: SettingsContext): string {
+export function searchLocation(hit: SearchHit, place: SettingsPlace): string {
   const entry = hit.entry;
   if (entry.jump === "apps") return t("settings.search.opensApps");
   if (entry.jump === "bot") return t("settings.search.onEachBot");
   if (entry.jump === "shortcuts") return t("settings.search.opensShortcuts");
   const owner = PAGE_OWNER[entry.page];
   // Every location starts with its owner (the place, Your account, This app), so the path reads the same everywhere.
-  const ownerName = owner === "place" ? place.name : ownerLabel(owner, place, ctx.desktop);
+  const ownerName = owner === "place" ? place.name : ownerLabel(owner, place);
   const pageKey = PAGE_KEY[entry.page];
   const parts: string[] = [ownerName];
   if (pageKey && !entry.id.startsWith("page:")) parts.push(t(pageKey));
-  const label = hitLabel(hit, place, ctx.desktop);
+  const label = hitLabel(hit, place);
   if (entry.sectionKey && t(entry.sectionKey) !== label) parts.push(t(entry.sectionKey));
   if (entry.id.startsWith("page:") && (entry.page === "overview" || entry.page === "account" || entry.page === "app")) return "";
   return parts.join(" › ");

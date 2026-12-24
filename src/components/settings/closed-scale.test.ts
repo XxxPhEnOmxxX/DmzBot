@@ -74,7 +74,6 @@ const FILES = [
   "src/components/settings/pages/OverviewPage.tsx",
   "src/components/settings/pages/SettingsPageBody.tsx",
   "src/components/settings/pages/SpendingPage.tsx",
-  "src/components/settings/plan-parts.tsx",
   "src/components/usage/TraceWaterfall.tsx",
 ];
 

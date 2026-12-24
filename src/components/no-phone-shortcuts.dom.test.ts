@@ -104,7 +104,7 @@ describe.each(CASES)("the Overview's Devices row with the identity $name", ({ st
   it("says nothing of phones", async () => {
     identity.state = state;
     const permissions: Permission[] = ["server.manage"];
-    const ctx = fullContext({ desktop: false, here: false, can: (p) => permissions.includes(p) });
+    const ctx = fullContext({ can: (p) => permissions.includes(p) });
     await render(createElement(SettingsShellContext.Provider, { value: shell(ctx) }, createElement(OverviewPage)));
     const row = $("[data-glance='devices']");
     expect(row).not.toBeNull();

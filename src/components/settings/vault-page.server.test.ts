@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 import { fullContext, visiblePages } from "./settings-index";
 
 describe("the Vault page on a server", () => {
-  it("is shown to a member with no permission at all, and to no desktop client", () => {
-    const member = fullContext({ desktop: false, here: false, can: () => false });
+  it("is shown to a member with no permission at all", () => {
+    const member = fullContext({ can: () => false });
     expect(visiblePages(member).map((page) => page.id)).toContain("vault");
-    expect(visiblePages({ ...member, client: true }).map((page) => page.id)).not.toContain("vault");
   });
 });
