@@ -30,7 +30,8 @@ export interface PublishedAppsDeps {
   /** The folder that is one conversation's alone: only its own turns work there. */
   ownFolder(botId: string, threadId: string): string;
   pages(): readonly PublishedPageRecord[];
-  unpublishPage(pageId: string): Promise<{ status: number; text: string }>;
+  /** `by` is the person who clicked, for the record. */
+  unpublishPage(pageId: string, by?: string): Promise<{ status: number; text: string }>;
   /** Security: the Netlify token this person's own action may use for this bot's app from this conversation, or null.
    * Never another person's. */
   netlifyToken(botId: string, auth: RequestAuth, threadId: string | undefined): string | null;
@@ -140,7 +141,7 @@ export function createPublishedApps(deps: PublishedAppsDeps) {
         publishedAt: page.updatedAt, access: page.visibility === "owner" ? "owner" as const : "link" as const },
       threads: () => page.cards.map((card) => card.threadId).reverse(),
       needsThread: true,
-      remove: async () => ((await deps.unpublishPage(page.pageId)).status === 200 ? null : "failed"),
+      remove: async (auth: RequestAuth) => ((await deps.unpublishPage(page.pageId, auth.kind === "session" ? personKey(auth.session) : undefined)).status === 200 ? null : "failed"),
     }));
   }
 

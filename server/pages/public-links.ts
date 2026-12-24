@@ -16,7 +16,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, extname, join } from "node:path";
 import { webOrigin } from "../../shared/app-frame/csp.ts";
-import { PAGE_FILE_TYPES, PAGE_ID, PAGE_MAX_BYTES, PAGE_MAX_FILES, PUBLIC_LINK_DAYS, PUBLIC_LINK_DEFAULT_DAYS, type PublicLinkState } from "../../shared/published-page.ts";
+import { PAGE_FILE_TYPES, PAGE_ID, PAGE_MAX_BYTES, PAGE_MAX_FILES, PUBLIC_LINK_DAYS, PUBLIC_LINK_DEFAULT_DAYS, type PublicLinkState, type PublicLinkValidity, type PublicLinkView } from "../../shared/published-page.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { pageFilePath } from "../page-files.ts";
 import { requestOrigin } from "../request-auth.ts";
@@ -74,15 +74,33 @@ export interface PublicLinkEvent {
   action: "created" | "updated" | "rotated" | "expiry-changed" | "revoked" | "expired";
   pageId: string;
   botId: string;
-  /** Whose act it was; for what happens on its own, whoever approved the link. */
+  title: string;
+  /** Whose act it was; for what happens on its own, whoever approved the link; "" when nobody's (the bot was deleted). */
   person: string;
 }
+
+const MAX_DAYS = 3650, MAX_CHOICES = 8;
+const wholeDays = (days: number) => Number.isInteger(days) && days >= 1 && days <= MAX_DAYS;
+/** True when a link may be given `days` (null: none) under these rules. A ceiling rules out a link with no date. */
+const fits = (days: number | null, rules: PublicLinkValidity) =>
+  days === null ? rules.maxDays === null : rules.days.includes(days) && (rules.maxDays === null || days <= rules.maxDays);
+
+/** The organization's validity settings, when every choice and the default can be honoured. */
+export function usableValidity(rules: PublicLinkValidity): boolean {
+  return rules.days.length >= 1 && rules.days.length <= MAX_CHOICES && (rules.maxDays === null || wholeDays(rules.maxDays))
+    && rules.days.every((days) => wholeDays(days) && fits(days, rules)) && fits(rules.defaultDays, rules);
+}
+
+export const DEFAULT_VALIDITY: PublicLinkValidity = { days: [...PUBLIC_LINK_DAYS], defaultDays: PUBLIC_LINK_DEFAULT_DAYS, maxDays: null };
 
 /** The organization's side of the links. Absent means closed. */
 export interface PublicLinkRules {
   enabled?(): boolean;
   /** True while this person may publish pages (`publish.create`) and their account is active. */
   mayPublish?(person: string): boolean;
+  /** The days offered, the default and the ceiling. A change never moves a link already approved: it holds the next
+   * request, confirmation or change of date. */
+  validity?(): PublicLinkValidity;
   events?(event: PublicLinkEvent): void;
   now?(): number;
 }
@@ -120,22 +138,6 @@ interface Entry {
 const usable = (entry: Entry | null): entry is Entry =>
   typeof entry?.pageId === "string" && PAGE_ID.test(entry.pageId) && (entry.link === undefined || (TOKEN.test(entry.link.token) && Array.isArray(entry.link.files)));
 
-/** A link as the screen and the tool see it. `path` is the address: show it only to who may have it. */
-export interface PublicLinkView {
-  pageId: string;
-  botId: string;
-  person: string;
-  title: string;
-  state: PublicLinkState;
-  path?: string;
-  expiresAt?: number | null;
-  live?: boolean;
-  approvedBy?: string;
-  visits?: number;
-  lastVisitAt?: number;
-  pending?: { requestId: string; days: number | null; live: boolean; files: string[] };
-}
-
 export function createPublicLinks(deps: {
   dataDir: string;
   /** The page as this server records it, or null once it is gone. */
@@ -161,7 +163,7 @@ export function createPublicLinks(deps: {
   };
   const entryOf = (pageId: string) => entries.find((each) => each.pageId === pageId);
   const emit = (action: PublicLinkEvent["action"], entry: Entry, person: string) => {
-    try { deps.events?.({ action, pageId: entry.pageId, botId: entry.botId, person }); } catch (error) { console.error("pages: public link event failed", error); }
+    try { deps.events?.({ action, pageId: entry.pageId, botId: entry.botId, title: (entry.link ?? entry.pending)!.title, person }); } catch (error) { console.error("pages: public link event failed", error); }
   };
   /** The page, only while it is still this person's owner-only page. */
   const theirs = (pageId: string, person: string | undefined) => {
@@ -170,7 +172,8 @@ export function createPublicLinks(deps: {
   };
   const expired = (link: Approved) => link.expiresAt !== null && link.expiresAt <= now();
   const expiryFor = (days: number | null) => (days === null ? null : now() + days * DAY_MS);
-  const validDays = (days: number | null) => days === null || PUBLIC_LINK_DAYS.includes(days);
+  const validity = () => deps.validity?.() ?? DEFAULT_VALIDITY;
+  const validDays = (days: number | null) => fits(days, validity());
   const newToken = () => randomBytes(16).toString("base64url");
 
   /** The page's files now, or null when they are more than a page holds. */
@@ -249,7 +252,7 @@ export function createPublicLinks(deps: {
       const page = theirs(pageId, person);
       if (!page) return { ok: false, reason: "not-found" };
       if (!allowed(person!)) return { ok: false, reason: "not-allowed" };
-      const days = options.days === undefined ? PUBLIC_LINK_DEFAULT_DAYS : options.days;
+      const days = options.days === undefined ? validity().defaultDays : options.days;
       if (!validDays(days)) return { ok: false, reason: "days" };
       const files = snapshot(pageId);
       if (!files) return { ok: false, reason: "limit" };
@@ -270,6 +273,7 @@ export function createPublicLinks(deps: {
       if (!allowed(person!)) return { ok: false, reason: "not-allowed" };
       const pending = entry.pending;
       if (!pending || pending.id !== requestId) return { ok: false, reason: "nothing-pending" };
+      if (!validDays(pending.days)) return { ok: false, reason: "days" };
       const files = stored(pendingCopies, pageId, pending.files);
       if (files.some((each) => !each.data)) return { ok: false, reason: "nothing-pending" };
       keep(approvedCopies, pageId, files as PageFile[]);
@@ -325,7 +329,7 @@ export function createPublicLinks(deps: {
     },
 
     forgetBot(botId: string): void {
-      for (const entry of entries.filter((each) => each.botId === botId)) drop(entry, entry.person);
+      for (const entry of entries.filter((each) => each.botId === botId)) drop(entry, "");
     },
 
     /** The copy a visitor's address opens, or null. Every kept address is compared, so the time taken tells nothing of which

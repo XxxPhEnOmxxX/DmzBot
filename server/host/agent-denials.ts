@@ -107,6 +107,18 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
         }));
       }
     },
+    /** A gate refused unattended work: its line, with the reason's code, and one notice to the responsible per run. */
+    gate(turn: DeniedTurn, tool: string, reason: string): void {
+      let run: UnattendedRun | null = null;
+      attempt(() => { run = deps.unattended({ threadId: turn.threadId, generation: turn.generation ?? "" }); });
+      const { subject, runId } = (run ?? {}) as UnattendedRun;
+      if (!subject || !runId) return;
+      attempt(() => deps.log.record({
+        at: deps.now?.() ?? Date.now(), type: "gate-refused", subject, runId, threadId: turn.threadId, tool,
+        ...(turn.actor ? { responsible: turn.actor } : {}), reason, needsAttention: true,
+      }));
+      if (turn.actor) tellOnce(turn.actor, turn.botId, 1, { subject, runId });
+    },
     refused(turn: DeniedTurn, run: UnattendedRun & { responsible?: string }, cls: string, tool: string): void {
       const key = keyOf(turn.threadId, turn.generation);
       const refused = mandated.get(key) ?? { botId: turn.botId, run, lines: new Map() };
