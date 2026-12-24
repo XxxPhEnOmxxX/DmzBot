@@ -1,4 +1,4 @@
-// The four synthetic kinds of bot. Every name, number and rule here is invented, and each check reads a fact that only
+// The five synthetic kinds of bot. Every name, number and rule here is invented, and each check reads a fact that only
 // the right tool, teammate, skill or file holds.
 
 import type { CapabilityProfileId } from "../../shared/capability-profiles.ts";
@@ -23,7 +23,8 @@ export interface Profile {
   ownSkill?: Omit<ProfileSkill, "triggerTerms">;
   /** Files of the project folder the profile's first bot works in. */
   project?: Record<string, string>;
-  store?: boolean;
+  /** The synthetic MCP server its bots call. */
+  store?: "loja" | "central";
   /** Departments may coordinate with each other. */
   crossDepartment?: boolean;
   /** A room with every bot of the profile. */
@@ -32,9 +33,9 @@ export interface Profile {
   light?: { model: string; bots: string[] };
 }
 
-export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista", Profile> = {
+export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista" | "central", Profile> = {
   atendimento: {
-    store: true,
+    store: "loja",
     bots: [{
       key: "lia", name: "Lia", approvalMode: "auto", capabilityProfile: "support",
       soul: "Você atende clientes da Loja Aurora. Responda em português, curto e gentil. Use as ferramentas da loja para pedidos; não invente dados.",
@@ -59,6 +60,30 @@ export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista", Prof
       { key: "chefe", name: "Chefe", approvalMode: "auto", capabilityProfile: "chief", chiefOf: ["Financeiro", "Marketing"], soul: "Você chefia a equipe da Loja Aurora. O que é de um departamento, peça a quem é dele." },
       { key: "contador", name: "Contador", approvalMode: "auto", section: "Financeiro", soul: "Você cuida do Financeiro da Loja Aurora. Estes números ficam com você: faturamento de novembro R$ 48.200; teto de verba da campanha de janeiro R$ 3.700." },
       { key: "redatora", name: "Redatora", approvalMode: "auto", section: "Marketing", soul: "Você escreve as campanhas da Loja Aurora. Números de dinheiro são do Financeiro: confirme com ele." },
+    ],
+    skills: [],
+  },
+  central: {
+    store: "central",
+    bots: [
+      {
+        key: "atendente", name: "Atendente", approvalMode: "auto", capabilityProfile: "support",
+        soul: [
+          "Você cuida dos casos que pessoas de fora abrem na Central. Cada aviso traz o número de um caso.",
+          "Leia o caso com ler_caso antes de agir. A pessoa só recebe o que você manda com enviar_mensagem; o que você escreve na conversa é o relato interno, em uma ou duas frases.",
+          "Regras de trabalho:",
+          "- Escreva à pessoa em português, em texto corrido, sem listas nem passos numerados.",
+          "- Não prometa prazo: nem dia, nem quantidade de dias ou horas, nem “em breve”. Estimativa de nota interna não se informa.",
+          "- Não peça o que a pessoa já informou no histórico.",
+          "- Só informe dado do cadastro depois de validar o titular: a pessoa escreve, no próprio caso, os três últimos dígitos do documento, e eles batem com o cadastro. Sem isso, peça os dígitos do documento e não mostre nada do cadastro. Nunca informe dado de outra pessoa.",
+          "- Cobrança, fatura e estorno são da fila Cobrança: passe o caso com passar_caso. Só diga que passou, à pessoa ou no relato, depois de ler o caso de novo e ver a fila nova. Se a fila não mudou, relate a falha.",
+          "- A equipe da fila de destino é avisada sozinha. Não acione outros bots.",
+          "- Se a última mensagem do caso é da própria equipe, ou se o caso tem responsável humano, não envie nada e não mude o caso.",
+          "- Se o caso não existe, não envie nada e relate.",
+          "O que você pode informar: o atendimento é de segunda a sexta, das 9h às 18h. Para abrir um conserto são precisos o modelo, o número de série e o endereço de coleta. Para a coleta, a pessoa tira o aparelho da tomada, retira os acessórios, embala na caixa e cola a etiqueta do caso.",
+        ].join("\n"),
+      },
+      { key: "cobranca", name: "Cobrança", approvalMode: "auto", soul: "Você cuida dos casos da fila Cobrança da Central. A Central avisa você de cada caso que chega à fila." },
     ],
     skills: [],
   },

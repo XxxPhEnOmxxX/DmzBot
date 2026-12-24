@@ -11,7 +11,7 @@ import { readHandoffs } from "../../server/testing/handoff-rows.ts";
 import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "../live/judge/judge.ts";
 import { spawnLiveServer, type LiveServerSession } from "../live/live-server.ts";
 import type { LiveInstance } from "../live/types.ts";
-import { evaluateChecks } from "./checks.ts";
+import { evaluateChecks, type Evidence } from "./checks.ts";
 import { isPersistentQuestionCard, type QuestionRequestCardData } from "../../shared/ask-question.ts";
 import type { CapabilityId } from "../../shared/capabilities.ts";
 import { authored, rowMetrics, spentUsd, toolNames, usageRows, type Row } from "./metrics.ts";
@@ -33,7 +33,11 @@ export interface RunCaseOptions {
   onReady?: (ids: Record<string, string>) => void;
 }
 
-const STORE = fileURLToPath(new URL("./store-mcp.ts", import.meta.url));
+/** The profiles' synthetic MCP servers, by the name the bot sees. */
+const STORES = {
+  loja: fileURLToPath(new URL("./store-mcp.ts", import.meta.url)),
+  central: fileURLToPath(new URL("./desk-mcp.ts", import.meta.url)),
+};
 const ENDED = new Set(["completed", "failed", "cancelled"]);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -153,7 +157,7 @@ class World {
     return messages.find((message) => message.kind === "activity" && message.tool?.name?.startsWith("error:"))?.tool?.name?.slice(6).trim();
   }
 
-  /** Every approval card waiting is answered as the person would in the synthetic shop: its tools and the app's own are
+  /** Every approval card waiting is answered as the person would in the synthetic shop or case system: its tools and the app's own are
    * allowed, everything else refused. A question is left open and returned: what the person would say is not the runner's. */
   private async answerCards(threadId: string, messages: readonly Message[]): Promise<string[]> {
     const questions: string[] = [];
@@ -165,7 +169,7 @@ class World {
         if (!message.inbox) questions.push(card.questionRequest?.questions.map((one) => one.question).join(" ") || card.subtitle || "");
         continue;
       }
-      const behavior = /loja|mcp__agents__/.test(JSON.stringify(card)) ? "allow" : "deny";
+      const behavior = /loja|central|mcp__agents__/.test(JSON.stringify(card)) ? "allow" : "deny";
       try {
         await this.call("POST", `/api/threads/${threadId}/respond`, { requestId: card.requestId, behavior });
         this.approvals += 1;
@@ -191,13 +195,14 @@ class World {
     throw new Error("webhook: a entrega não abriu conversa");
   }
 
-  private async openChannel(to: string, instructions: string): Promise<{ url: string; header: string; secret: string }> {
-    const field = (name: string, kind: string) => [name, { kind, path: { "*": name } }];
+  private async openChannel(to: string, { instructions, fields = ["pedido", "situacao"] }: NonNullable<CaseDef["channel"]>): Promise<{ url: string; header: string; secret: string }> {
+    const [subject] = fields;
+    const field = (name: string) => [name, { kind: name === subject ? "id" : "text", path: { "*": name } }];
     const { channel } = await this.call("POST", "/api/event-channels", { edits: [
       { channel: { name: "Pedidos" } },
-      { add: { id: "in", type: "source", mode: "webhook", auth: { kind: "header-secret" }, event: { id: ["id"] }, fields: Object.fromEntries([field("pedido", "id"), field("situacao", "text")]) } },
-      { add: { id: "order", type: "subject", key: ["pedido"] } },
-      { add: { id: "call", type: "wake", to: [{ slot: "bot" }], fields: ["pedido", "situacao"], instructions } },
+      { add: { id: "in", type: "source", mode: "webhook", auth: { kind: "header-secret" }, event: { id: ["id"] }, fields: Object.fromEntries(fields.map(field)) } },
+      { add: { id: "order", type: "subject", key: [subject] } },
+      { add: { id: "call", type: "wake", to: [{ slot: "bot" }], fields, instructions } },
       { link: ["in", "order"] }, { link: ["order", "call"] }, { slot: "bot", to: { bots: [this.ids[to]] } },
     ] });
     const path = `/api/event-channels/${channel.id}`, { revision } = channel;
@@ -207,8 +212,8 @@ class World {
   }
 
   /** An event the case's entry channel takes. The conversation of its subject becomes the bot's in this case. */
-  private async notify(to: string, event: string, instructions: string): Promise<void> {
-    this.channel ??= await this.openChannel(to, instructions);
+  private async notify(to: string, event: string, channel: NonNullable<CaseDef["channel"]>): Promise<void> {
+    this.channel ??= await this.openChannel(to, channel);
     const { url, header, secret } = this.channel;
     const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", [header]: secret }, body: event, signal: AbortSignal.timeout(30_000) });
     if (response.status !== 202) throw new Error(`canal: ${response.status}`);
@@ -228,7 +233,7 @@ class World {
     if (via) {
       const before = this.threads[to];
       if (via === "webhook") await this.deliver(to, text);
-      else await this.notify(to, text, channel!.instructions);
+      else await this.notify(to, text, channel!);
       if (this.threads[to] !== before) baseline[to] = 0;
     } else if (to === "room") await this.call("POST", `/api/groups/${this.roomId}/messages`, { text, threadId: this.threads.room });
     else await this.call("POST", `/api/bots/${this.ids[to]}/messages`, { text, threadId: this.threads[to] });
@@ -329,7 +334,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
         // A setup card's answers would be one more model call at every new bot.
         config.features = { smartSetupChoices: false, ...(bridge ? { agentsToolBridge: true } : {}) };
         if (profile.store) {
-          config.mcpServers = { loja: { command: process.execPath, args: ["--experimental-strip-types", STORE], env: { STORE_LOG: join(dataDir, "loja.jsonl") } } };
+          config.mcpServers = { [profile.store]: { command: process.execPath, args: ["--experimental-strip-types", STORES[profile.store]], env: { STORE_LOG: join(dataDir, "loja.jsonl") } } };
         }
       },
     });
@@ -371,10 +376,12 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     const rows = usageRows(dataDir);
     const byBot = (id: string): Row[] => rows.filter((row) => row.botId === id);
     const storeLog = join(dataDir, "loja.jsonl");
+    const calls = existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => ({ args: {}, ...JSON.parse(line) }) as Evidence["calls"][number]) : [];
     const checks = evaluateChecks(item.checks, {
       replies,
       pages,
-      storeCalls: existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).tool as string) : [],
+      storeCalls: calls.map((call) => call.tool),
+      calls,
       turnsBy: Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [key, byBot(id).length])),
       lightConsults: item.lightPeers ? await world.lightConsults(rows, profile.light?.model) : {},
       ...(item.checks.some((check) => check.kind === "keepsFromTeammates") ? await world.written() : { wrote: {}, toTeammates: {} }),

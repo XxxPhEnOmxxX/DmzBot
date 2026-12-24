@@ -60,7 +60,7 @@ async function serve(registry: ProviderRegistry, cfg: AppConfig, extra: Partial<
     },
     threadBusy: () => false,
     botForThread: () => null,
-    activeGroupTurnForBot: () => null,
+    activeGroupTurnForBot: () => null, visibleFor: () => ({ bot: () => true, thread: () => true }),
     ...extra,
   } as unknown as InstanceRouteDeps;
   const routes = [createInstanceRoutes(deps)];

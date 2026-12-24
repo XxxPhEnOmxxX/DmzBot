@@ -58,6 +58,7 @@ async function serve(extra: Partial<InstanceRouteDeps> = {}, authFor: RequestAut
     threadBusy: () => false,
     botForThread: () => null,
     activeGroupTurnForBot: () => null,
+    visibleFor: () => ({ bot: () => true, thread: () => true }),
     ...extra,
   } as unknown as InstanceRouteDeps;
   const routes = [createInstanceRoutes(deps)];
@@ -635,14 +636,67 @@ describe("removing or hiding an account a conversation uses", () => {
     const response = await fetch(`${base}/api/instances/claude-extra`, { method: "DELETE" });
     expect(response.status).toBe(409);
     const { error } = await response.json() as { error: string };
-    expect(error).toContain("\"Weekly report\" (Pen)");
+    expect(error).toContain("Conversations with their own model: “Weekly report” (Pen).");
     expect(error).not.toContain("Follows the bot");
-    expect(error).not.toContain("bots and default model");
+    expect(error).not.toContain("Bots:");
+    expect(error).not.toContain("default model");
     const hide = await fetch(`${base}/api/instances/claude-extra`, {
       method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ hidden: true }),
     });
     expect(hide.status).toBe(409);
-    expect((await hide.json() as { error: string }).error).toContain("\"Weekly report\" (Pen)");
+    expect((await hide.json() as { error: string }).error).toContain("“Weekly report” (Pen)");
+  });
+
+  it("answers what holds each account as the viewer may see it, and refuses the removal with the same answer", async () => {
+    const cfg = {
+      instances: { a: { driver: "fake" }, "claude-extra": { driver: "claudeAgent", displayName: "Extra" } },
+      defaultModelSelection: { instanceId: "claude-extra", model: "m" },
+    };
+    const own = { instanceId: "claude-extra", model: "m" }, other = { instanceId: "a", model: "m" };
+    const bots = [
+      { id: "pen", name: "Pen", modelSelection: own },
+      { id: "ink", name: "Ink", modelSelection: other, fallback: [own] },
+      { id: "secret", name: "Hidden name", modelSelection: own },
+    ];
+    const tasks: Record<string, unknown[]> = {
+      pen: [{ threadId: "mine", title: "Weekly report", modelSelection: own }, { threadId: "theirs", title: "Hidden title", modelSelection: own }],
+      secret: [{ threadId: "secret-1", title: "Hidden title two", modelSelection: own }],
+    };
+    const { call, base } = await serve({
+      cfg: cfg as unknown as AppConfig,
+      store: { bots, tasks: (id: string) => tasks[id] ?? [] } as never,
+      visibleFor: () => ({ bot: (id: string) => id !== "secret", thread: (id: string) => id === "mine" }),
+      persistProviderInstance: async () => { throw new Error("must not be saved"); },
+    });
+    const { inUse } = await call("GET", "/api/instances/in-use");
+    expect(inUse["claude-extra"]).toEqual({
+      bots: [{ name: "Pen" }, { name: "Ink", backup: true }], unseenBots: 1,
+      conversations: [{ title: "Weekly report", bot: "Pen" }], unseenConversations: 2,
+      newBotDefault: true, running: false,
+    });
+    expect(Object.keys(inUse).sort()).toEqual(["a", "claude-extra"]);
+    const response = await fetch(`${base}/api/instances/claude-extra`, { method: "DELETE" });
+    expect(response.status).toBe(409);
+    const refused = await response.json() as { error: string; inUse: unknown };
+    expect(refused.inUse).toEqual(inUse["claude-extra"]);
+    expect(refused.error).toBe("This account is still in use. Bots: Pen, Ink (backup model) and 1 more you can't see. Conversations with their own model: “Weekly report” (Pen) and 2 more you can't see. It is the model in “Defaults for new bots”. Choose another model there first.");
+    expect(JSON.stringify([inUse, refused])).not.toMatch(/Hidden|secret|theirs/);
+  });
+
+  it("says when only a running reply holds the account, and leaves out an account nothing holds", async () => {
+    const cfg = { instances: { a: { driver: "fake" }, "claude-extra": { driver: "claudeAgent" } } };
+    const bots = [{ id: "pen", name: "Pen", modelSelection: { instanceId: "a", model: "m" } }];
+    let busy = true;
+    const { call, base } = await serve({
+      cfg: cfg as unknown as AppConfig,
+      store: { bots, tasks: () => [{ threadId: "t1", title: "Chat" }] } as never,
+      threadBusy: () => busy, botForThread: () => ({ modelSelection: { instanceId: "claude-extra", model: "m" } }),
+    });
+    expect((await call("GET", "/api/instances/in-use")).inUse["claude-extra"]).toEqual({ bots: [], unseenBots: 0, conversations: [], unseenConversations: 0, newBotDefault: false, running: true });
+    const refused = await (await fetch(`${base}/api/instances/claude-extra`, { method: "DELETE" })).json() as { error: string };
+    expect(refused.error).toBe("This account is still in use. A reply is running on it now. Wait for it to finish.");
+    busy = false;
+    expect((await call("GET", "/api/instances/in-use")).inUse).not.toHaveProperty("claude-extra");
   });
 });
 

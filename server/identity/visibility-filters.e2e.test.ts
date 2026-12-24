@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
+import type { ProviderUse } from "../../shared/provider-use.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -102,6 +103,15 @@ const hidden = () => [hr.id, hr.threadId, mixed.id, mixed.threadId, payroll.id, 
 const expectNothingOfIt = (seen: unknown) => { for (const mark of hidden()) expect(JSON.stringify(seen)).not.toContain(mark); };
 
 describe("a bot a person may not use", () => {
+  it("is only counted, never named, to who manages the accounts and asks what still uses one", async () => {
+    const manager = server.cookieFor(["providers.manage"]);
+    const { inUse } = await get(manager, "/api/instances/in-use") as { inUse: Record<string, ProviderUse> };
+    expect(inUse.claude!.bots.map((bot) => bot.name)).toEqual(expect.arrayContaining(["Helpdesk Otter", "Scout"]));
+    expect(inUse.claude!.unseenBots).toBeGreaterThan(0);
+    expectNothingOfIt(inUse);
+    expect(await status(bia, "GET", "/api/instances/in-use")).toBe(403);
+  });
+
   it("is in none of their lists, their team map or their search", async () => {
     const hers = await get(ana, "/api/bots?messages=5") as { bots: Bot[] };
     expect(hers.bots.map((bot) => bot.id)).toContain(hr.id);
