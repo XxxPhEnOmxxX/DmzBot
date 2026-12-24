@@ -1,7 +1,7 @@
 // Who sees the name, instructions and schedule of each kind of automation on a server, over the real routes and the
 // model's own context. The room rule and the bot tools' are fixed (2026-12-24-33); a case marked "LEAK?" is what the
 // server does today and still waits for the person's decision (2026-12-13-10).
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -259,6 +259,33 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     await until(async () => (await ok(author, "GET", "/api/routines")).runs.find((one: any) => one.id === run.id)?.status === "completed", "the run");
     const entry = evidence().slice(before).find((one) => one.botId === botId)!;
     expect(named(toolText(entry, "trigger_info"))).toEqual([...ALL_ROUTINES, "HOOKCLOSED"]);
+  }, 60_000);
+
+  /** The instructions written into the template folder the share tool made. */
+  let exported = "";
+  const exportedByTool = async (who: FixturePerson) => {
+    chats.set(who, (await ok(who, "POST", `/api/bots/${botId}/tasks`, { title: "Export" })).task.threadId);
+    const answer = toolText(await botTurn(who, [{ tool: "share", arguments: { action: "export" }, ...(who === other ? { expectError: true } : {}) }]), "share");
+    const dir = /template folder at (.+?) \(/.exec(answer)?.[1];
+    if (!dir) return answer;
+    exported = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+      .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8")).join("\n");
+    return prompted(exported);
+  };
+  it("export: the page leaves out what its asker cannot see, and the share tool needs bots.manage", async () => {
+    const page = await manager.api("POST", "/api/share/export", { botId });
+    expect(page.body.counts.routines).toBe(3);
+    expect((await other.api("POST", "/api/share/export", { botId })).status).toBe(403);
+    expect(await exportedByTool(other)).toContain("needs the permission bots.manage");
+  }, 60_000);
+  // 2026-12-24-34. The second manager wrote none of them: only the screen's reach them, as on the page.
+  it("export: the bot's share tool carries what the page would, for whoever asks", async () => {
+    expect(await exportedByTool(webhookWriter)).toEqual(["SCREEN", "SCREENPRIVATE", "ROOMBORN"]);
+  }, 60_000);
+  it("export: whoever asks still takes the routine of their own private conversation", async () => {
+    await botTurn(managerWriter, [create("NAME-MINE-END", { ...interval, instructions: "PROMPT-MINE-END" })]);
+    expect(await exportedByTool(managerWriter)).toEqual(["SCREEN", "SCREENPRIVATE", "ROOMBORN"]);
+    expect(exported).toContain("PROMPT-MINE-END");
   }, 60_000);
 
   it("model context: who has no access to the bot, or only manages it, cannot open a turn at all", async () => {
