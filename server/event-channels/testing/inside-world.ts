@@ -7,7 +7,7 @@ import { afterEach } from "vitest";
 import type { FlowDocument, FlowNode } from "../../../shared/event-channel.ts";
 import type { NoticeField } from "../notice-fields.ts";
 import type { Signal, SignalEffect } from "../signal-contract.ts";
-import { CHANNELS_DB_FILE, type ChannelGroups, type EventChannels, openEventChannels, type SlotAnswers } from "../store.ts";
+import { CHANNELS_DB_FILE, type ChannelGroups, type EventChannels, type NewRevision, openEventChannels, type SlotAnswers } from "../store.ts";
 import { createIntake } from "../intake.ts";
 
 export const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -58,7 +58,7 @@ export function world(edit?: Edit, { log = true, answers, groups }: { log?: bool
   const signal = (subject: string | null, type: string, fields: Record<string, unknown> = {}, id = `call:${++tick}`): Signal => ({ by: "bot", channel: box.id, subject: subject!, id, type, fields });
   const emit = (...args: Parameters<typeof signal>): SignalEffect => box.store.emit(signal(...args)).effect;
   const restart = () => { box.store.close(); box.store = start(); };
-  const revise = (edit: Edit) => { const { revision } = box.store.get(box.id)!; box.store.revise(box.id, revision, { flow: flowOf(edit), slots, log, by: "p" }); };
+  const revise = (edit: Edit, filling: NewRevision["slots"] = slots) => { const { revision } = box.store.get(box.id)!; box.store.revise(box.id, revision, { flow: flowOf(edit), slots: filling, log, by: "p" }); };
   const bytes = () => readdirSync(dir).filter((file) => file.startsWith(CHANNELS_DB_FILE)).map((file) => readFileSync(join(dir, file)).toString("latin1")).join("");
   return { box, dir, clock, send, due, run, begun, signal, emit, restart, revise, bytes, slots };
 }
