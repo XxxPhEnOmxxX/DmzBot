@@ -1,0 +1,132 @@
+// The conversation that answers a link (ADR 0023, items 3 and 4): one per link, of the bot that is asked, private to who
+// granted it. Security invariant: its turns are confined as an outside request's are (server/bot-api-fence.ts) — the
+// bot's own instructions and common memory, no tool, app or person's data —, every request to approve is refused and
+// recorded, never a card, and only the final text goes back.
+import type { AgentLink, LinkAbility } from "../../shared/agent-link.ts";
+import type { RuntimeEvent } from "../../shared/runtime-events.ts";
+import type { ServerTextParams } from "../../shared/server-text.ts";
+import type { DecisionRow } from "../decision-log.ts";
+import type { AutomationLog } from "../host/automation-log.ts";
+import { noticeTool } from "../chat-notices.ts";
+import { peerName, type RosterMember } from "../peer-roster.ts";
+import type { Message, TaskRecord } from "../store.ts";
+
+/** How many times one request may go through a link that names no limit, as for a teammate on another server. */
+export const LINK_ROUNDS = 4;
+
+type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;
+type OpenedBy = NonNullable<TaskRecord["openedBy"]>;
+type Asker = { id: string; name: string; modelSelection: { instanceId: string } };
+type Say = (message: Pick<Message, "role" | "kind" | "tool">) => unknown;
+
+export type LinkKey =
+  | "server.links.title" | "server.links.notAllowed" | "server.links.notInRoom" | "server.links.noFiles" | "server.links.engine"
+  | "server.links.rounds" | "server.links.readOnly";
+
+export interface LinkTurnsDeps {
+  tasks(botId: string): readonly TaskRecord[];
+  /** The conversation with this id, whosever it is. */
+  taskOf(threadId: string): TaskRecord | undefined;
+  /** A new conversation of `botId` private to `opener`, at Ask. */
+  open(botId: string, title: string, openedBy: OpenedBy, opener: string): TaskRecord | undefined;
+  linkOf(linkId: string): AgentLink | null;
+  keyOfPerson(personId: string): string | null;
+  nameOfPerson(personId: string): string | null;
+  personalOwner(botId: string): string | null;
+  /** The bot's engine honours a confined turn. */
+  confinedEngine(botId: string): boolean;
+  line(threadId: string, key: LinkKey, params?: ServerTextParams): string;
+  respond(instanceId: string, threadId: string, requestId: string, decision: { behavior: "deny" | "answer"; message: string }): Promise<unknown>;
+  release(threadId: string): void;
+  decide(row: Omit<DecisionRow, "at">): void;
+  log: Pick<AutomationLog, "record">;
+  /** Text from the other end of a link is outside content in the conversation it lands in. */
+  markOutside?(threadId: string, source: { kind: "link"; name: string }): void;
+  now?(): number;
+}
+
+export interface LinkSend {
+  from: RosterMember;
+  target: RosterMember;
+  fromThreadId: string;
+  generation: string;
+  mode: "consult" | "work" | "notify";
+  room: boolean;
+  files: number;
+}
+
+const ABILITY: Record<LinkSend["mode"], LinkAbility> = { consult: "ask", work: "work", notify: "notify" };
+const REFUSAL = "This work comes through a link: DmzBot refused this. Do not try another way.";
+const ROUNDS_KEPT = 1_000;
+
+export function createLinkTurns(deps: LinkTurnsDeps) {
+  const clock = deps.now ?? Date.now;
+  const rounds = new Map<string, number>();
+  const linkIdOf = (threadId: string): string | null => {
+    const opened = deps.taskOf(threadId)?.openedBy;
+    return opened?.kind === "link" ? opened.linkId ?? null : null;
+  };
+  /** Who the other end is, for the people reading: the person whose own agent asks, else the bot. */
+  const askedBy = (from: RosterMember): string => {
+    const owner = deps.personalOwner(from.id);
+    return peerName((owner && deps.nameOfPerson(owner)) || from.name);
+  };
+
+  return {
+    linkIdOf,
+    confines: (threadId: string): boolean => linkIdOf(threadId) !== null,
+
+    /** The conversation this work runs in; throws with the sentence for the asking bot when it may not be sent. */
+    open(link: AgentLink, send: LinkSend): TaskRecord {
+      const refuse = (key: LinkKey): Error => new Error(deps.line(send.fromThreadId, key, { name: peerName(send.target.name) }));
+      if (!link.can.includes(ABILITY[send.mode])) throw refuse("server.links.notAllowed");
+      if (send.room) throw refuse("server.links.notInRoom");
+      if (send.files > 0) throw refuse("server.links.noFiles");
+      if (!deps.confinedEngine(send.target.id)) throw refuse("server.links.engine");
+      const request = `${link.id}\n${send.generation}`, done = rounds.get(request) ?? 0;
+      if (done >= (link.maxRounds ?? LINK_ROUNDS)) throw refuse("server.links.rounds");
+      const opener = link.grantedBy && deps.keyOfPerson(link.grantedBy);
+      if (!opener) throw refuse("server.links.notAllowed");
+      const name = askedBy(send.from);
+      const live = deps.tasks(send.target.id).find((task) =>
+        task.openedBy?.kind === "link" && task.openedBy.linkId === link.id && !task.closedBy && task.archivedAt === undefined);
+      const task = live ?? deps.open(send.target.id, deps.line(send.fromThreadId, "server.links.title", { name }),
+        { botId: send.from.id, name: send.from.name, threadId: send.fromThreadId, at: clock(), kind: "link", linkId: link.id }, opener);
+      if (!task) throw refuse("server.links.notAllowed");
+      rounds.set(request, done + 1);
+      if (rounds.size > ROUNDS_KEPT) rounds.delete(rounds.keys().next().value!);
+      deps.markOutside?.(task.threadId, { kind: "link", name });
+      return task;
+    },
+
+    /** True when the request is in a link's conversation and was refused here, before any grant or card. */
+    answers(event: RequestOpened, asker: Asker, say: Say): boolean {
+      const linkId = linkIdOf(event.threadId);
+      if (linkId === null) return false;
+      const granter = deps.linkOf(linkId)?.grantedBy;
+      const responsible = granter ? deps.keyOfPerson(granter) : null;
+      say({ role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkRefused", { what: event.summary.slice(0, 120) }, { ok: false }) });
+      deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: "auto-denied", source: "link" });
+      deps.log.record({
+        at: clock(), type: "gate-refused", subject: { kind: "link", id: linkId }, ...(responsible ? { responsible } : {}),
+        ...(event.turnId ? { runId: event.turnId } : {}), threadId: event.threadId, ...(event.tool ? { tool: event.tool } : {}),
+        reason: "outside-link", needsAttention: true,
+      });
+      const behavior = event.requestType === "question" ? "answer" as const : "deny" as const;
+      void (async () => {
+        if (event.requestId !== undefined) await deps.respond(event.providerInstanceId ?? asker.modelSelection.instanceId, event.threadId, event.requestId, { behavior, message: REFUSAL });
+        deps.release(event.threadId);
+      })().catch(() => console.error("[link] Could not refuse a request."));
+      return true;
+    },
+
+    /** What a finished hand-off in a link's conversation gives back: its final text alone. Null when it is not one. */
+    handBack<T extends { ok: boolean; text: string }>(threadId: string, parentThreadId: string | undefined, outcome: T, from: string): Pick<T, "ok" | "text"> | null {
+      if (linkIdOf(threadId) === null) return null;
+      if (parentThreadId) deps.markOutside?.(parentThreadId, { kind: "link", name: peerName(from) });
+      return { ok: outcome.ok, text: outcome.text };
+    },
+  };
+}
+
+export type LinkTurns = ReturnType<typeof createLinkTurns>;

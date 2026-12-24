@@ -106,9 +106,9 @@ export interface AgentDenialsHostDeps {
   language(person: string): string | undefined;
 }
 
-export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials {
+export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials & { log: AutomationLog } {
   const log = createAutomationLog({ file: join(deps.dataDir, AUTOMATION_LOG_FILE) });
-  return createAgentDenials({
+  return Object.assign(createAgentDenials({
     log,
     botName: (id) => deps.store.bot(id)?.name,
     personId: (key) => deps.people.byKey(key)?.id,
@@ -133,5 +133,5 @@ export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials
         text: serverLine(language, "server.automations.refusedNotice", { name, count }),
       });
     },
-  });
+  }), { log });
 }
