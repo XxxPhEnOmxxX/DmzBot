@@ -1,0 +1,180 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { agentLinkStore } from "../identity/agent-links.ts";
+import { openIdentityDb } from "../identity/db.ts";
+import { factsOf, world } from "./fixtures.ts";
+import { createLinkTool, type LinkToolDeps } from "./tool.ts";
+
+const DAY = 86_400_000;
+const people = [{ id: "ana", name: "Ana Souza", email: "ana@acme.test" }, { id: "bruno", name: "Bruno Lima", email: "bruno@acme.test" }, { id: "adm", name: "Adm", email: "adm@acme.test" }];
+const botNames: Record<string, string> = { "ana-bot": "DmzBot", "bruno-bot": "DmzBot", billing: "Billing", stock: "Stock" };
+const cleanups: Array<() => void> = [];
+afterEach(() => { for (const close of cleanups.splice(0)) close(); });
+
+function server(over: Partial<LinkToolDeps> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-link-tool-"));
+  const db = openIdentityDb(dir);
+  for (const { id, email } of people) db.prepare("INSERT INTO people (id, email, name, role, state, created_at, updated_at) VALUES (?, ?, '', 'member', 'active', 0, 0)").run(id, email);
+  cleanups.push(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+  const store = agentLinkStore(db);
+  const at = world();
+  const lines: Array<[string, string, Record<string, unknown>]> = [];
+  const told: Array<[string, string, Record<string, unknown>]> = [];
+  let turn = { person: "ana" as string | null, behind: true, private: true, room: false, link: false, outside: false };
+  let made = 0;
+  const deps: LinkToolDeps = {
+    store,
+    facts: factsOf(at),
+    now: () => 1_000,
+    newId: () => `l${++made}`,
+    requester: () => turn.person,
+    personBehind: () => turn.behind,
+    privateTo: () => (turn.private ? turn.person ?? "ana" : "someone-else"),
+    inRoom: () => turn.room,
+    answersLink: () => turn.link,
+    readOutside: () => turn.outside,
+    people: () => people,
+    bot: (id) => (botNames[id] ? { id, name: botNames[id]! } : null),
+    sees: (_person, botId) => botId !== "stock",
+    say: (threadId, key, params) => void lines.push([threadId, key, params]),
+    tell: (person, key, params) => void told.push([person, key, params]),
+    ...over,
+  };
+  const tool = createLinkTool(deps);
+  const as = (person: string | null, changes: Partial<typeof turn> = {}) => {
+    turn = { person, behind: true, private: true, room: false, link: false, outside: false, ...changes };
+    const botId = person === "bruno" ? "bruno-bot" : "ana-bot";
+    return (args: Record<string, unknown>) => tool.run({ botId, threadId: `${person ?? "nobody"}-chat`, generation: "g" }, args);
+  };
+  return { as, store, lines, told, at, deps };
+}
+
+describe("the agent's link tool", () => {
+  it("invites by a person's name, tells the other side, and says how to undo", () => {
+    const at = server();
+    expect(at.as("ana")({ action: "invite", with: "bruno lima", can: ["ask"], days: 30 })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ from: { kind: "person", id: "ana" }, to: { kind: "person", id: "bruno" }, state: "pending", expiresAt: 1_000 + 30 * DAY });
+    expect(at.told).toEqual([["bruno", "invited", expect.objectContaining({ name: "Ana Souza" })]]);
+    expect(at.lines).toEqual([["ana-chat", "invite", { from: "Ana Souza", to: "Bruno Lima", can: ["ask"] }]]);
+  });
+
+  it("lets only the other owner accept, who is told and told how to undo", () => {
+    const at = server();
+    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    expect(at.as("ana")({ action: "accept", link: "l1" })).toMatchObject({ ok: false });
+    expect(at.as("bruno")({ action: "list" }).text).toMatch(/l1: .*waiting for your yes/);
+    at.told.length = 0;
+    expect(at.as("bruno")({ action: "accept", link: "l1" })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ state: "active", grantedBy: "bruno" });
+    expect(at.lines.at(-1)).toEqual(["bruno-chat", "accept", { from: "Ana Souza", to: "Bruno Lima", can: ["ask"] }]);
+    expect(at.told).toEqual([["ana", "accepted", expect.objectContaining({ name: "Bruno Lima" })]]);
+  });
+
+  it("answers the same way for a person who does not exist and for one it may not link", () => {
+    const at = server();
+    at.at.inactive.add("bruno");
+    const unknown = at.as("ana")({ action: "invite", with: "nobody@acme.test" });
+    expect(at.as("ana")({ action: "invite", with: "bruno@acme.test" })).toEqual(unknown);
+    expect(at.as("ana")({ action: "invite", with: "stock" })).toEqual(unknown);
+    const none = at.as("ana")({ action: "end", link: "nope" });
+    at.at.inactive.clear();
+    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    expect(at.as("adm")({ action: "pause", link: "l1" })).toEqual(none);
+  });
+
+  const invited = () => {
+    const at = server();
+    at.as("ana")({ action: "invite", with: "bruno@acme.test", can: ["ask", "work"] });
+    return at;
+  };
+  const withAccepted = () => {
+    const at = invited();
+    at.as("bruno")({ action: "accept", link: "l1", can: ["ask"] });
+    return at;
+  };
+
+  it.each<[string, Parameters<ReturnType<typeof server>["as"]>[1]]>([
+    ["no person asked", { person: null }],
+    ["no person is behind the turn", { behind: false }],
+    ["the conversation is not theirs alone", { private: false }],
+    ["it is a room", { room: true }],
+    ["it answers a link", { link: true }],
+  ])("writes nothing when %s", (_name, changes) => {
+    const at = invited();
+    for (const action of ["accept", "refuse", "end", "pause"]) expect(at.as("bruno", changes)({ action, link: "l1" })).toMatchObject({ ok: false });
+    expect(at.as("bruno", changes)({ action: "invite", with: "ana@acme.test" })).toMatchObject({ ok: false });
+    expect(at.store.list()).toHaveLength(1);
+    expect(at.store.get("l1")).toMatchObject({ state: "pending" });
+  });
+
+  describe("after outside content was read in the conversation", () => {
+    const tainted = { outside: true };
+
+    it("gives nothing: no invite, accept, resume or widening", () => {
+      const fresh = invited();
+      expect(fresh.as("bruno", tainted)({ action: "accept", link: "l1" }).text).toMatch(/new conversation/);
+      expect(fresh.as("ana", tainted)({ action: "invite", with: "adm@acme.test" })).toMatchObject({ ok: false });
+      const at = withAccepted();
+      expect(at.as("bruno", tainted)({ action: "limit", link: "l1", can: ["ask", "work"] })).toMatchObject({ ok: false });
+      at.as("bruno")({ action: "pause", link: "l1" });
+      expect(at.as("bruno", tainted)({ action: "resume", link: "l1" })).toMatchObject({ ok: false });
+      expect(at.store.get("l1")).toMatchObject({ can: ["ask"], toPausedBy: "bruno" });
+    });
+
+    it("still cuts: limit, pause, undo and refuse", () => {
+      const at = withAccepted();
+      expect(at.as("bruno", tainted)({ action: "limit", link: "l1", days: 1 })).toMatchObject({ ok: true });
+      expect(at.as("bruno", tainted)({ action: "pause", link: "l1" })).toMatchObject({ ok: true });
+      expect(at.as("bruno", tainted)({ action: "end", link: "l1" })).toMatchObject({ ok: true });
+      expect(invited().as("bruno", tainted)({ action: "refuse", link: "l1" })).toMatchObject({ ok: true });
+    });
+
+    it("is assumed when the server cannot tell", () => {
+      const at = server({ readOutside: undefined });
+      expect(at.as("ana")({ action: "invite", with: "bruno@acme.test" })).toMatchObject({ ok: false });
+      expect(at.store.list()).toEqual([]);
+    });
+  });
+
+  it("undoes for either side and tells the other, without a reason", () => {
+    const at = withAccepted();
+    at.told.length = 0;
+    expect(at.as("ana")({ action: "end", link: "l1" })).toMatchObject({ ok: true });
+    expect(at.told).toEqual([["bruno", "ended", { name: "Ana Souza" }]]);
+  });
+
+  it("refuses an invitation with refuse, and keeps an accepted link for end", () => {
+    const at = withAccepted();
+    expect(at.as("bruno")({ action: "refuse", link: "l1" }).text).toMatch(/use end/);
+    expect(at.store.get("l1")).toMatchObject({ state: "active" });
+  });
+
+  it("asks the admin too where the installation does", () => {
+    const at = server();
+    at.store.setPolicy("admin");
+    at.as("ana")({ action: "invite", with: "bruno@acme.test" });
+    at.as("bruno")({ action: "accept", link: "l1" });
+    expect(at.store.get("l1")).toMatchObject({ state: "pending" });
+    expect(at.told.some(([person]) => person === "adm")).toBe(true);
+    expect(at.as("adm")({ action: "accept", link: "l1" })).toMatchObject({ ok: true });
+    expect(at.store.get("l1")).toMatchObject({ state: "active", adminBy: "adm" });
+  });
+
+  it("lists in a turn with no person only what the person's own agent has, and writes nothing", () => {
+    const at = withAccepted();
+    expect(at.as(null, { behind: false })({ action: "list" }).text).toMatch(/l1/);
+    expect(at.as(null, { behind: false })({ action: "end", link: "l1" })).toMatchObject({ ok: false });
+    expect(at.as(null, { private: false })({ action: "list" }).text).not.toMatch(/l1/);
+  });
+
+  it("tells who manages a bot when it is the one invited", () => {
+    const tell = vi.fn();
+    const at = server({ tell });
+    at.as("ana")({ action: "invite", with: "billing" });
+    expect(tell).toHaveBeenCalledWith("adm", "invited", expect.anything());
+    expect(tell).not.toHaveBeenCalledWith("bruno", expect.anything(), expect.anything());
+  });
+});
