@@ -10,6 +10,7 @@ import { dirname, join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { instanceConfigs, type AppConfig } from "../config.ts";
+import { CREDENTIAL_VAULT_FOLDER } from "../credential-declaration.ts";
 import { PROVIDER_CREDENTIAL_ENV, WORKSPACE_CREDENTIAL_ENV } from "../credential-env.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { ENGINE_FOLDERS } from "../engine-homes/layout.ts";
@@ -79,7 +80,7 @@ const bridge = { socat: null, bridgeScript: "/app/box-bridge.js", node: "/usr/lo
 function server(name: string, except: readonly string[] = []) {
   const home = join(root, name), dataDir = join(home, ".dmzbot");
   const files: string[] = [];
-  for (const file of [...PROTECTED_SERVER_FILES, "config.json.bak.20261214-000000", "identity.db-wal", "sessions.json.tmp", join("doctor-backups", "20261214", "config.json"), join(".backups", "company.tar"), join("people-connections", "github", `p_${"a".repeat(22)}`, "token.json")]) {
+  for (const file of [...PROTECTED_SERVER_FILES, "config.json.bak.20261214-000000", "identity.db-wal", "sessions.json.tmp", join("doctor-backups", "20261214", "config.json"), join(".backups", "company.tar"), join("people-connections", "github", `p_${"a".repeat(22)}`, "token.json"), join(CREDENTIAL_VAULT_FOLDER, "acme.json")]) {
     put(join(dataDir, file), secret(`data ${file}`));
     files.push(join(dataDir, file));
   }
@@ -280,6 +281,9 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
       ["the data folder elsewhere", mounted([{ kind: "ro", source: fixture.dataDir, target: "/team-files" }])],
       ["a person's GitHub sign-in", mounted([{ kind: "ro", source: join(fixture.dataDir, "people-connections"), target: "/apps" }])],
       ["doctor-backups", mounted([{ kind: "ro", source: join(fixture.dataDir, "doctor-backups"), target: "/backups" }])],
+      ["the providers folder", mounted([{ kind: "bind", source: join(fixture.dataDir, "providers"), target: join(fixture.dataDir, "providers") }])],
+      ["the providers folder elsewhere", mounted([{ kind: "ro", source: join(fixture.dataDir, "providers"), target: "/engines" }])],
+      ["one provider credential elsewhere", mounted([{ kind: "ro", source: join(fixture.dataDir, CREDENTIAL_VAULT_FOLDER, "acme.json"), target: "/key.json" }])],
     ];
     for (const [what, mutated] of mutations) {
       // The ratchet's own check sees it: a mutation that mounts a protected file makes this test fail.
@@ -291,6 +295,27 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
     expect(result).toHaveProperty("refused");
     if ("refused" in result) expect(result.refused.reason).toBe("server-file");
   });
+
+  it("an engine's own folder under providers/ is still shown: only the vault is closed", () => {
+    const fixture = server("engine-folder-under-providers"), folder = join(fixture.dataDir, "providers", "claude-endpoint");
+    const plan = planBox(fixture.setup(), fixture.request({}), signInMasks({ home: fixture.home, dataDir: fixture.dataDir, env: {}, serverMode: true }));
+    const mounted = { ...plan, mounts: [...plan.mounts, { kind: "bind" as const, source: folder, target: folder }] };
+    expect(() => assertProcessPlanIsBrokered({ plan: mounted, env: { PATH: "/usr/bin" } }, { home: fixture.home, dataDir: fixture.dataDir })).not.toThrow();
+  });
+
+  it("a declared engine's key reaches no process: refused while raw, passing as the broker's token", () => {
+    const fixture = server("declared-engine", ["customAcp"]), raw = secret("instance declared");
+    const run = (value: string) => attempt(fixture.runner({ serverMode: true, lookup: true }), fixture.request({ engine: "customAcp", env: { ACME_API_KEY: value }, allowEnv: ["ACME_API_KEY"] }));
+    const refused = run(raw);
+    expect(refused).toHaveProperty("refused");
+    if ("refused" in refused) expect(refused.refused.subject).toBe("ACME_API_KEY");
+    const passed = run(`dmz_t0_${hex()}`);
+    expect(passed).toHaveProperty("wrapped");
+    if ("wrapped" in passed) expect(leaks(passed.wrapped, fixture.files)).toEqual([]);
+  });
+
+  // F1 (BoxRequest.declared) is on another branch: the Chefe turns this on when the two are merged.
+  it.todo("a declared engine gets dmz_t0_ in its keyEnv and the broker in its baseUrlEnv from BoxRunner, never the key `current()` gives (waits for F1's BoxRequest.declared)");
 
   it.each([WEBHOOK_KEY_FILE, "event-channels-key", "event-channels.db", "event-channels.db-wal"])("refuses a plan that mounts %s, at its own place or elsewhere", (name) => {
     const fixture = server(`protected-${name}`), file = join(fixture.dataDir, name);
