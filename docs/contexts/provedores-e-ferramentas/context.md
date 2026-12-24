@@ -127,6 +127,8 @@ Dívida conhecida:
 
 ## Trabalho vigente e índices
 
+Mudança 2026-12-13-13, conteúdo de fora (aceita, ainda sem código): [ADR 0022](../../architecture/decisions/0022-conteudo-de-fora.md), [spec](specs/2026-12-24-conteudo-de-fora.md) e [plano](plans/2026-12-24-conteudo-de-fora.md).
+
 Mudança 2026-12-21-14, modelo leve para consulta e aviso entre bots: [ADR 0018](../../architecture/decisions/0018-modelo-leve-por-instancia.md), [spec](specs/2026-12-21-modelo-leve-entre-bots.md), [plano](plans/2026-12-21-modelo-leve-entre-bots.md), [ledger](../../../.superpowers/sdd/2026-12-21-14-modelo-por-tipo-de-turno/ledger.md) e [verificação](../../verification/light-peer-turns.md). As telas são a 2026-12-21-22.
 
 A mudança 2026-12-14-26 ([ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), [spec](../servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) e [plano](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md)) retira o modo local e toca daqui só o que o parágrafo “Um modo só (em curso)” lista. Referências: [docs/custom-mcp-servers.md](../../custom-mcp-servers.md), [docs/mcp-server.md](../../mcp-server.md), [docs/verification/README.md](../../verification/README.md).
