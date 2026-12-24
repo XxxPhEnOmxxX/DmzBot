@@ -1,0 +1,144 @@
+// A provider's declaration and key (change 2026-12-14-27), for whoever holds providers.manage: written, never read back.
+// A change of destination removes the saved key, and every change goes to the Audit without it.
+import { isIP } from "node:net";
+import { z } from "zod";
+
+import { addressClass } from "../../shared/egress-addresses.mjs";
+import type { ProviderCredentialStatus, ProviderDeclaration } from "../../shared/provider-credential.ts";
+import { BOX_BROKER_PORT, BOX_EGRESS_PORT } from "../bot-box/box.ts";
+import { persistableInstanceConfigs, type AppConfig } from "../config.ts";
+import { declaredProvider, usableDeclaration } from "../credential-declaration.ts";
+import type { InstanceConfigMap } from "../contracts.ts";
+import type { AuditEntry } from "../identity/audit.ts";
+import { destinationOf, type ProviderCredentialStore } from "../provider-credential-store.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
+import { PASS, type RouteContext } from "./table.ts";
+
+export interface ProviderCredentialDeps {
+  store: ProviderCredentialStore;
+  record(entry: AuditEntry): void;
+  /** The server's own port, which no internal address may name on this machine. */
+  port: number;
+  /** How an internal address' name is looked up. */
+  resolve(host: string): Promise<ReadonlyArray<{ address: string }>>;
+}
+
+export interface ProviderCredentialHost {
+  cfg: AppConfig;
+  busy: { get(): boolean; set(busy: boolean): void };
+  inUse(instanceId: string): boolean;
+  persist(instanceId: string, instances: InstanceConfigMap): Promise<void>;
+  changed(): void;
+}
+
+const declarationBody = z.object({
+  keyEnv: z.string().trim().min(1).max(100), header: z.string().trim().min(1).max(100),
+  baseUrlEnv: z.string().trim().min(1).max(100).optional(), baseUrl: z.string().trim().min(1).max(2000), internal: z.boolean().optional(),
+}).strict();
+/** Printable, with no space: what a header can carry, and no line break to add another. */
+const credentialBody = z.object({ secret: z.string().trim().regex(/^[\x21-\x7e]{1,8192}$/) }).strict();
+
+const ROUTE = /^\/api\/instances\/([\w.-]+)\/(declaration|credential)$/;
+
+/** Each instance that takes a declaration, with it and the state of its key. Only for who manages providers: the member's
+ * list drops both (instances.ts memberInstances). */
+export function withProviderCredentials(described: unknown, configs: InstanceConfigMap, store: ProviderCredentialStore): unknown {
+  if (!Array.isArray(described)) return described;
+  return described.map((instance: Record<string, unknown>) => {
+    const id = String(instance.instanceId), declared = declaredProvider(configs[id]);
+    if (!declared) return instance;
+    const credential: ProviderCredentialStatus = { state: store.state(id, declared.declaration) };
+    return { ...instance, credential, ...(declared.declaration ? { declaration: declared.declaration } : {}) };
+  });
+}
+
+/** Whether an internal address may be declared: never cloud metadata, link-local or a reserved address, and on this
+ * machine never the server's port or the box's own. */
+async function internalRefusal(baseUrl: string, deps: ProviderCredentialDeps): Promise<string | null> {
+  const url = new URL(baseUrl);
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const addresses = isIP(host) ? [{ address: host }] : await deps.resolve(host).catch(() => []);
+  if (!addresses.length) return "That address was not found.";
+  const port = Number(url.port) || (url.protocol === "https:" ? 443 : 80);
+  const reserved = [deps.port, BOX_BROKER_PORT, BOX_EGRESS_PORT];
+  for (const { address } of addresses) {
+    const kind = addressClass(address);
+    if (kind === "metadata" || kind === "link-local" || kind === "reserved") return "That address can never be released.";
+    if ((kind === "loopback" || kind === "this-machine") && reserved.includes(port)) return "That port belongs to this server.";
+  }
+  return null;
+}
+
+export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderCredentialDeps | undefined, host: ProviderCredentialHost): Promise<typeof PASS | void> {
+  const { req, res, method, path, auth, json, readBody } = ctx;
+  const route = ROUTE.exec(path);
+  if (!deps || !route || (method !== "PUT" && method !== "DELETE")) return PASS;
+  const actor = actorOf(auth);
+  if (!actor) return json(res, 403, { error: "Only a signed-in person who manages providers can change this." });
+  if (method === "PUT" && !String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+    return json(res, 415, { error: "content-type must be application/json" });
+  }
+  res.setHeader("cache-control", "no-store");
+  const [, instanceId, what] = route as unknown as [string, string, "declaration" | "credential"];
+  const body = method === "PUT" ? await readBody(req, 16384) : null;
+  const record = (event: AuditEntry["event"], details: Record<string, string> = {}) => deps.record({ actor, event, details: { resource: instanceId, ...details } });
+  const instances = persistableInstanceConfigs(host.cfg);
+  const entry = Object.hasOwn(instances, instanceId) ? instances[instanceId] : undefined;
+  if (!entry) return json(res, 404, { error: "unknown instance" });
+  const declared = declaredProvider(entry);
+  if (!declared) return json(res, 400, { error: "This engine does not take a declared provider." });
+
+  if (what === "credential") {
+    if (method === "DELETE") {
+      if (deps.store.remove(instanceId)) {
+        record("agents.provider-key-removed");
+        host.changed();
+      }
+      return json(res, 200, { state: "missing" });
+    }
+    const parsed = credentialBody.safeParse(body);
+    if (!parsed.success) return json(res, 400, { error: "Enter the key on one line, without spaces." });
+    if (!declared.declaration) return json(res, 409, { error: "Declare the provider's address before saving its key." });
+    deps.store.set(instanceId, parsed.data.secret, declared.declaration);
+    record("agents.provider-key-saved");
+    host.changed();
+    return json(res, 200, { state: "configured" });
+  }
+
+  let next: ProviderDeclaration | undefined;
+  if (method === "PUT") {
+    const parsed = declarationBody.safeParse(body);
+    next = parsed.success ? usableDeclaration(entry.driver, parsed.data) ?? undefined : undefined;
+    if (!next) return json(res, 400, { error: "Check the key's variable, the header and the address." });
+    const refusal = next.internal ? await internalRefusal(next.baseUrl, deps) : null;
+    if (refusal) return json(res, 400, { error: refusal });
+  }
+  if (host.busy.get()) return json(res, 409, { error: "provider settings are already being updated" });
+  if (host.inUse(instanceId)) return json(res, 409, { error: "Wait for bots using this engine to finish before changing its settings." });
+  host.busy.set(true);
+  try {
+    // Read again inside the busy section: an address lookup waited in between.
+    const current = persistableInstanceConfigs(host.cfg);
+    const target = current[instanceId]!;
+    const before = declaredProvider(target)?.declaration;
+    const config: Record<string, unknown> = { ...(target.config as Record<string, unknown> | undefined) };
+    if (next) config.declaration = next;
+    else delete config.declaration;
+    // The key goes first: a failure after it leaves no key, never a key for a destination it was not given to.
+    const removed = (!next || !before || destinationOf(before) !== destinationOf(next)) && deps.store.remove(instanceId);
+    await host.persist(instanceId, { ...current, [instanceId]: { ...target, config: config as never } });
+    record(next ? "agents.provider-declared" : "agents.provider-removed");
+    const internalBefore = before?.internal ? before.baseUrl : null, internalNow = next?.internal ? next.baseUrl : null;
+    if (internalBefore && internalBefore !== internalNow) record("agents.internal-endpoint-removed", { address: internalBefore });
+    if (internalNow && internalNow !== internalBefore) record("agents.internal-endpoint-declared", { address: internalNow });
+    host.changed();
+    return json(res, 200, { ...(next ? { declaration: next } : {}), credential: { state: deps.store.state(instanceId, next) }, credentialRemoved: removed });
+  } finally {
+    host.busy.set(false);
+  }
+}
+
+/** A person, signed in: an API token configures no destination of a key. */
+function actorOf(auth: RequestAuth): string | null {
+  return auth.kind === "session" && !auth.session.token && may(auth, "providers.manage") ? auth.session.userId ?? null : null;
+}

@@ -1,0 +1,218 @@
+// A provider's declaration and key: written by who holds providers.manage, never read back, gone when the destination
+// changes, and every change in the Audit without the key.
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { AppConfig } from "../config.ts";
+import { json, readBody } from "../harness/http.ts";
+import type { AuditEntry } from "../identity/audit.ts";
+import { createProviderCredentialStore } from "../provider-credential-store.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { holding, ownerTestSession } from "../testing/session.ts";
+import { createInstanceRoutes, type InstanceRouteDeps } from "./instances.ts";
+import { dispatchRoutes } from "./table.ts";
+
+const SECRET = "fake-provider-key-0123456789";
+const declaration = { keyEnv: "ACME_API_KEY", header: "authorization", baseUrlEnv: "ACME_BASE_URL", baseUrl: "https://llm.acme.test/v1" };
+const ADDRESSES: Record<string, string> = { "llm.acme.test": "203.0.113.10", "model.internal": "10.255.255.1", "metadata.internal": "169.254.169.254", "link.internal": "169.254.7.7", "self.internal": "127.0.0.1", "zero.internal": "0.0.0.0" };
+
+const servers: Server[] = [];
+const dirs: string[] = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+async function serve(auth: RequestAuth = ownerTestSession()) {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-provider-routes-"));
+  dirs.push(dataDir);
+  const credentials = createProviderCredentialStore(dataDir);
+  const audit: AuditEntry[] = [], seen: unknown[] = [];
+  for (const level of ["log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args) => { seen.push(args); });
+  const cfg = { instances: {
+    acme: { driver: "customAcp", config: { cli: "acme-agent" } },
+    qwen: { driver: "qwenAgent", config: {} },
+    droid: { driver: "droidAgent", config: {} },
+  } } as unknown as AppConfig;
+  const deps = {
+    store: { bots: [], tasks: () => [] },
+    cfg,
+    registry: { get: () => null, forgetSnapshots: () => {} },
+    sessions: { isLive: () => true },
+    providerAuthSessions: {},
+    providerConfigBusy: { get: () => false, set: () => {} },
+    providerInstancesChanging: new Set<string>(),
+    describeInstances: async () => Object.entries(cfg.instances!).map(([instanceId, entry]) => ({ instanceId, driverKind: entry.driver, snapshot: {}, models: { options: [] } })),
+    persistProviderInstance: async (_id: string, instances: AppConfig["instances"]) => { cfg.instances = instances; },
+    configStatus: () => ({}),
+    broadcast: (payload: unknown) => { seen.push(payload); },
+    threadBusy: () => false,
+    botForThread: () => null,
+    activeGroupTurnForBot: () => null,
+    visibleFor: () => ({ bot: () => true, thread: () => true }),
+    providerCredentials: {
+      store: credentials, port: 8799,
+      record: (entry: AuditEntry) => { audit.push(entry); },
+      resolve: async (host: string) => (ADDRESSES[host] ? [{ address: ADDRESSES[host]!, family: 4 }] : []),
+    },
+  } as unknown as InstanceRouteDeps;
+  const routes = [createInstanceRoutes(deps)];
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    try {
+      const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody });
+      if (!handled) json(res, 404, { from: "inline routes" });
+    } catch (error) {
+      const status = (error as { status?: unknown })?.status;
+      json(res, typeof status === "number" ? status : 500, { error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  servers.push(server);
+  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const call = async (method: string, path: string, body?: unknown) => {
+    const response = await fetch(`${base}${path}`, {
+      method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    });
+    const text = await response.text();
+    seen.push(text);
+    return { status: response.status, body: JSON.parse(text) as any };
+  };
+  const declare = (id: string, over: Record<string, unknown> = {}) => call("PUT", `/api/instances/${id}/declaration`, { ...declaration, ...over });
+  const save = (id: string, secret = SECRET) => call("PUT", `/api/instances/${id}/credential`, { secret });
+  const listed = async (id: string) => (await call("GET", "/api/instances")).body.instances.find((instance: any) => instance.instanceId === id);
+  const everything = () => JSON.stringify([seen, audit]);
+  return { cfg, credentials, audit, call, declare, save, listed, everything };
+}
+
+const events = (audit: AuditEntry[]) => audit.map((entry) => entry.event);
+
+describe("a provider's declaration and key", () => {
+  it("declares the provider, saves its key, and only ever says whether there is one", async () => {
+    const { declare, save, listed, cfg, credentials, audit, everything } = await serve();
+    expect((await declare("acme")).body).toEqual({ declaration, credential: { state: "missing" }, credentialRemoved: false });
+    expect(cfg.instances!.acme!.config).toEqual({ cli: "acme-agent", declaration });
+    expect((await save("acme")).body).toEqual({ state: "configured" });
+    expect(await listed("acme")).toMatchObject({ declaration, credential: { state: "configured" } });
+    expect(await listed("qwen")).toMatchObject({ credential: { state: "missing" } });
+    expect(await listed("droid")).not.toHaveProperty("credential");
+    expect(await credentials.current("acme", declaration)).toBe(SECRET);
+    expect(events(audit)).toEqual(["agents.provider-declared", "agents.provider-key-saved"]);
+    expect(everything()).not.toContain(SECRET);
+  });
+
+  it("removes the key: the next request has none", async () => {
+    const { declare, save, call, credentials, audit } = await serve();
+    await declare("acme");
+    await save("acme");
+    expect((await call("DELETE", "/api/instances/acme/credential")).body).toEqual({ state: "missing" });
+    expect(await credentials.current("acme", declaration)).toBeNull();
+    expect(events(audit).at(-1)).toBe("agents.provider-key-removed");
+    await call("DELETE", "/api/instances/acme/credential");
+    expect(events(audit).filter((event) => event === "agents.provider-key-removed")).toHaveLength(1);
+  });
+
+  it.each([
+    { baseUrl: "https://model.internal/v1" }, { header: "x-api-key" }, { internal: true, baseUrl: "http://model.internal:8000/v1" }, { keyEnv: "OTHER_API_KEY" },
+  ])("drops the saved key when the destination changes (%o), and says it must be saved again", async (over) => {
+    const { declare, save, call, listed, credentials } = await serve();
+    await declare("acme");
+    await save("acme");
+    expect((await declare("acme", over)).body).toMatchObject({ credential: { state: "missing" }, credentialRemoved: true });
+    expect(await credentials.current("acme", { ...declaration, ...over })).toBeNull();
+    expect(await credentials.current("acme", declaration)).toBeNull();
+    expect(await listed("acme")).toMatchObject({ credential: { state: "missing" } });
+    expect((await call("GET", "/api/instances")).status).toBe(200);
+  });
+
+  it("keeps the key when only the base URL's variable changes", async () => {
+    const { declare, save } = await serve();
+    await declare("acme");
+    await save("acme");
+    expect((await declare("acme", { baseUrlEnv: "OTHER_BASE_URL" })).body).toMatchObject({ credential: { state: "configured" }, credentialRemoved: false });
+  });
+
+  it("removing the declaration removes the key", async () => {
+    const { declare, save, call, cfg, credentials, audit } = await serve();
+    await declare("acme");
+    await save("acme");
+    expect((await call("DELETE", "/api/instances/acme/declaration")).body).toEqual({ credential: { state: "missing" }, credentialRemoved: true });
+    expect(cfg.instances!.acme!.config).toEqual({ cli: "acme-agent" });
+    expect(await credentials.current("acme", declaration)).toBeNull();
+    expect(events(audit).at(-1)).toBe("agents.provider-removed");
+  });
+
+  it("refuses a declaration that is incomplete, on an engine that takes none, or on no instance", async () => {
+    const { call, declare, save, audit } = await serve();
+    expect((await declare("acme", { keyEnv: "ACME_HOST" })).status).toBe(400);
+    expect((await declare("acme", { baseUrlEnv: undefined })).status).toBe(400);
+    expect((await declare("qwen", { baseUrlEnv: undefined })).status).toBe(200);
+    expect((await declare("acme", { extra: true })).status).toBe(400);
+    expect((await declare("droid")).status).toBe(400);
+    expect((await declare("nobody")).status).toBe(404);
+    expect((await save("acme")).status).toBe(409);
+    expect((await call("PUT", "/api/instances/droid/credential", { secret: SECRET })).status).toBe(400);
+    expect(events(audit)).toEqual(["agents.provider-declared"]);
+  });
+
+  it("refuses a key that cannot go in a header, without repeating it", async () => {
+    const { declare, call, everything } = await serve();
+    await declare("acme");
+    for (const body of [{ secret: "" }, { secret: "   " }, { secret: `${SECRET}\r\nx-evil: 1` }, { secret: `${SECRET} two` }, { secret: 42 }, { secret: SECRET, also: SECRET }, `{"secret":"${SECRET}"`]) {
+      expect((await call("PUT", "/api/instances/acme/credential", body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect(everything()).not.toContain(SECRET);
+  });
+});
+
+describe("an internal address", () => {
+  it("is declared with its own line in the Audit, and removed with one", async () => {
+    const { declare, call, audit, everything } = await serve();
+    expect((await declare("acme", { internal: true, baseUrl: "http://model.internal:8000/v1" })).status).toBe(200);
+    expect(audit.at(-1)).toMatchObject({ event: "agents.internal-endpoint-declared", details: { resource: "acme", address: "http://model.internal:8000/v1" } });
+    expect((await declare("acme")).status).toBe(200);
+    expect(events(audit).filter((event) => event === "agents.internal-endpoint-removed")).toHaveLength(1);
+    await declare("acme", { internal: true, baseUrl: "http://model.internal:8000/v1" });
+    await call("DELETE", "/api/instances/acme/declaration");
+    expect(events(audit).filter((event) => event === "agents.internal-endpoint-removed")).toHaveLength(2);
+    expect(everything()).not.toContain(SECRET);
+  });
+
+  it.each([
+    "http://metadata.internal/v1", "http://169.254.169.254/v1", "http://link.internal/v1", "http://zero.internal/v1", "http://nobody.internal/v1",
+    "http://self.internal:8799/v1", "http://self.internal:18080/v1", "http://127.0.0.1:3128/v1", "http://[::1]:8799/v1",
+  ])("is refused at %s", async (baseUrl) => {
+    const { declare, cfg, audit } = await serve();
+    expect((await declare("acme", { internal: true, baseUrl })).status).toBe(400);
+    expect(cfg.instances!.acme!.config).toEqual({ cli: "acme-agent" });
+    expect(audit).toEqual([]);
+  });
+
+  it("may be a model on this machine, on a port of its own", async () => {
+    const { declare } = await serve();
+    expect((await declare("acme", { internal: true, baseUrl: "http://self.internal:11434/v1" })).status).toBe(200);
+  });
+});
+
+describe("who may", () => {
+  it.each([
+    ["a member", holding()],
+    ["someone with another permission", holding("connectors.manage", "server.manage")],
+  ])("is nobody but providers.manage: %s is refused and reads nothing", async (_who, auth) => {
+    const { call, declare, save, listed, audit, everything } = await serve(auth);
+    expect((await declare("acme")).status).toBe(403);
+    expect((await save("acme")).status).toBe(403);
+    expect((await call("DELETE", "/api/instances/acme/credential")).status).toBe(403);
+    expect((await call("DELETE", "/api/instances/acme/declaration")).status).toBe(403);
+    const row = await listed("acme");
+    expect(row).not.toHaveProperty("credential");
+    expect(row).not.toHaveProperty("declaration");
+    expect(audit).toEqual([]);
+    expect(everything()).not.toContain(SECRET);
+  });
+});

@@ -10886,7 +10886,13 @@
       "audit.event.agents.resource-granted": "d087a134fbf6f8642de0db4a679620502c4600355d75454654db8fc48828a290",
       "audit.event.agents.resource-granted.all": "ad40ee9a7f59883662f1d329c230ee1fca4fb520fd185f0d1c0e1e01dcfe53bb",
       "audit.event.agents.resource-revoked": "faca7825680936c6210102fa402d610ef660fb7ce844af34db246b4fd1e70db9",
-      "audit.event.agents.resource-revoked.all": "3a0e86374c2656d8ab88aa130c061b57e4ca615c66be313fc173bd746876b560"
+      "audit.event.agents.resource-revoked.all": "3a0e86374c2656d8ab88aa130c061b57e4ca615c66be313fc173bd746876b560",
+      "audit.event.agents.provider-declared": "700f0ce3e667f62687b74aefce1bdbc8fba76930063543eb76f5aba904343a6d",
+      "audit.event.agents.provider-removed": "24286ba867d56cd3fab15270a97ce4e0b1cd5866fbc28ccb8d51cc1847699e7c",
+      "audit.event.agents.provider-key-saved": "4de183f598eab035dc38225e9ab6e5cdb2cb59d24b6a7d04a380d5ca9e07bd38",
+      "audit.event.agents.provider-key-removed": "f07fdc34877b9833b0744a4f9b664b3915130eb238bdb6518b5924fe3f050464",
+      "audit.event.agents.internal-endpoint-declared": "1f3a07851ae31e1df1adc5cf5ccb4c6633e269878b3c758e5eed8595969692bc",
+      "audit.event.agents.internal-endpoint-removed": "6d3fc24bf3c4a95a377c32f0637dab481a31e59a44021bf6242bb41090ef78c5"
     }
   }
 }
