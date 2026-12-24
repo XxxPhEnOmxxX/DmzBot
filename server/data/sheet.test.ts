@@ -164,4 +164,23 @@ describe("DataSheetStore", () => {
     expect(registry.for("b2", layer)).not.toBe(before);
     expect(existsSync(join(dir, layer.id, SHEET_FILE))).toBe(true);
   });
+
+  it("forgets one layer's store, which then writes, tells and drops nothing", async () => {
+    const dir = freshDir();
+    const frames: DataBroadcast[] = [], dropped: string[] = [];
+    const registry = new DataSheetRegistry({ broadcast: (frame) => frames.push(frame), dropResult: async (_layer, name) => { dropped.push(name); }, dir: (id) => join(dir, id) });
+    const layer: DataLayer = { id: "b3--room-r1", audience: "room:r1", scope: "room:r1" };
+    const held = registry.for("b3", layer);
+    const card = await held.addCard({ kind: "table", title: "t", by: "bot", status: "ready", result: "q_1" });
+    rmSync(join(dir, layer.id), { recursive: true });
+    registry.forget(layer.id);
+    const told = frames.length;
+    held.nextResultName();
+    held.updateCard(card.id, { title: "later" });
+    await held.removeCard(card.id);
+    expect(existsSync(join(dir, layer.id))).toBe(false);
+    expect(frames.length).toBe(told);
+    expect(dropped).toEqual([]);
+    expect(registry.for("b3", layer)).not.toBe(held);
+  });
 });
