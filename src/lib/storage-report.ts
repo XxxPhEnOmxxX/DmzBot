@@ -1,4 +1,4 @@
-// Settings → Storage and the sidebar's quiet storage line read one answer: GET /api/diagnostics/storage, the Cloud home's
+// Settings → Storage and the sidebar's quiet storage line read one answer: GET /api/diagnostics/storage, the server's
 // storage report beside the volume as it is now. Display only; nothing here deletes or clears anything.
 import { activeLocale } from "@/lib/i18n";
 

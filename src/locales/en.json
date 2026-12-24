@@ -9612,7 +9612,7 @@
   "settings.storage.measured": "Measured {when}.",
   "settings.storage.measureAgain": "Measure again",
   "settings.storage.measuring": "Measuring…",
-  "settings.storage.firstPass": "Measuring what uses this space. This can take a while on a large Cloud.",
+  "settings.storage.firstPass": "Measuring what uses this space. This can take a while when there is a lot of data.",
   "settings.storage.failed": "The last measurement didn't finish, so these figures are from the one before.",
   "settings.storage.failedFirst": "Couldn't measure what uses this space yet. It tries again on its own.",
   "settings.storage.overcount": "Some files may be counted twice, so the parts add up to {size} more than is used.",

@@ -55,8 +55,8 @@ export interface PerfHostDeps {
   /** Watch for main-thread stalls (stall-watch.ts): on a Cloud home and a self-hosted server, not in the desktop app. Never
    * without the sampler timer. */
   watchStalls?: boolean;
-  /** A Cloud home, whose HOME is its volume: what fills it is measured (disk-usage.ts). Never a person's own computer. */
-  storage?: { home: string; knownBot: (id: string) => boolean };
+  /** Measure what fills the data folder's volume (disk-usage.ts). Only the data folder is walked, never the HOME around it. */
+  storage?: { knownBot: (id: string) => boolean };
   /** Tests: the storage sampler. */
   disk?: DiskUsage;
 }
@@ -129,7 +129,7 @@ export function createPerfHost(deps: PerfHostDeps) {
   const caught = () => guarded("stall-watch", () => stallReportLines(watch?.recent() ?? []), []);
   /** Stall records right under the heading: a @devs report keeps only the first lines of this part. */
   const stallsFirst = (lines: string[]) => { const stalls = caught(); return lines[0]?.startsWith("## ") ? [lines[0], ...stalls, ...lines.slice(1)] : [...stalls, ...lines]; };
-  const disk: DiskUsage | null = deps.disk ?? (deps.storage ? createDiskUsage({ roots: [{ path: deps.storage.home, scope: "home" }, { path: deps.dataDir, scope: "data" }], volume: deps.storage.home,
+  const disk: DiskUsage | null = deps.disk ?? (deps.storage ? createDiskUsage({ roots: [{ path: deps.dataDir, scope: "data" }], volume: deps.dataDir,
     busy: () => timings.running(), knownBot: deps.storage.knownBot, file: join(deps.dataDir, STORAGE_FILE),
     progressFile: join(deps.dataDir, STORAGE_PROGRESS_FILE), now }) : null);
   if (deps.timer !== false) disk?.start();
@@ -156,7 +156,7 @@ export function createPerfHost(deps: PerfHostDeps) {
     /** What fills the volume, from the last full pass; null where it is not measured or the report failed. */
     storage: (): StorageReport | null => guarded("storage", () => disk?.report() ?? null, null),
     /** The measured volume as it is now, for Settings → Storage; null where nothing is measured. */
-    storageNow: (): Promise<VolumeBytes | null> => (deps.storage ? readVolumeNow(deps.storage.home) : Promise.resolve(null)),
+    storageNow: (): Promise<VolumeBytes | null> => (deps.storage ? readVolumeNow(deps.dataDir) : Promise.resolve(null)),
     /** Seconds until the owner may ask for a pass; null where nothing is measured. */
     storageMeasureInS: (): number | null => guarded("storage", () => measure?.inS() ?? null, null),
     measureStorage: (): MeasureAnswer | null => guarded("storage", () => measure?.measure() ?? null, null),

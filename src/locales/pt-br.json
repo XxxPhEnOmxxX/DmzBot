@@ -9246,7 +9246,7 @@
   "settings.storage.measured": "Medido {when}.",
   "settings.storage.measureAgain": "Medir de novo",
   "settings.storage.measuring": "Medindo…",
-  "settings.storage.firstPass": "Medindo o que usa este espaço. Em uma Cloud grande, isso pode demorar um bom tempo.",
+  "settings.storage.firstPass": "Medindo o que usa este espaço. Com muitos dados, isso pode demorar um bom tempo.",
   "settings.storage.failed": "A última medição não terminou, então estes números são da anterior.",
   "settings.storage.failedFirst": "Ainda não foi possível medir o que ocupa este espaço. Uma nova tentativa será feita automaticamente.",
   "settings.storage.overcount": "Alguns arquivos podem ter sido contados duas vezes, então as partes somam {size} a mais do que o usado.",
