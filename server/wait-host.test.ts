@@ -176,4 +176,12 @@ describe("the store side of waits", () => {
     for (const patch of [{ id: "other" }, { eventSource: "app" as const }, { triggerSource: "schedule" as const }, { webhookId: "wait:w2" }, { deliveryId: undefined }])
       expect(waitLineFields({ ...run, ...patch }, "run-1")).toEqual({});
   });
+
+  it("names a channel's run on the line its turn starts with, and no other run", () => {
+    const run = { id: "run-1", triggerSource: "webhook" as const, webhookId: "ch_1", deliveryId: "d1", batchRef: "b-1" };
+    expect(waitLineFields(run, "run-1")).toEqual({ channelRunId: "run-1" });
+    expect(waitLineFields(run, "run-2")).toEqual({});
+    expect(waitLineFields(run, undefined)).toEqual({});
+    expect(waitLineFields({ ...run, batchRef: undefined }, "run-1")).toEqual({});
+  });
 });

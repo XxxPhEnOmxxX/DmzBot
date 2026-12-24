@@ -40,11 +40,13 @@ export function waitContinuesHere(
   return store.messagesFor(threadId).some((message) => message.wait?.status === "fired" && message.wait.id === run.deliveryId);
 }
 
-/** The wait a follow-up's line starts, recorded on that line: only for the turn its own run started. */
+/** What the line that starts a run's turn records of it, only for the turn that run itself started: the wait it follows up,
+ * or the run of an entry channel. */
 export function waitLineFields(
-  run: Pick<RoutineRun, "id" | "eventSource" | "triggerSource" | "webhookId" | "deliveryId"> | null,
+  run: Pick<RoutineRun, "id" | "eventSource" | "triggerSource" | "webhookId" | "deliveryId" | "batchRef"> | null,
   originatingRunId: string | undefined,
-): { waitId?: string } {
+): { waitId?: string; channelRunId?: string } {
+  if (run && run.id === originatingRunId && run.batchRef !== undefined) return { channelRunId: run.id };
   return run && originatingRunId && run.id === originatingRunId && run.eventSource === "wait" && run.triggerSource === "webhook"
     && run.deliveryId && run.webhookId === `wait:${run.deliveryId}` ? { waitId: run.deliveryId } : {};
 }

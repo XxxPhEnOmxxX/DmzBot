@@ -24,21 +24,32 @@ const REQUEST: TurnRequest = { generations: new Set(["g-1"]) };
 const ID = "0b7b8a52-3f0f-4d43-9a3c-6a2f0f0d9c11";
 afterEach(() => { vi.restoreAllMocks(); });
 
-const runFor = (request: Partial<TurnRequest> | null = {}, run: object | null = {}, caller: Partial<ChannelEventCaller> = {}, own: string | undefined = RUN.id) =>
-  channelRunOf({ ...CALLER, ...caller }, { request: () => (request === null ? undefined : { ...REQUEST, ...request }), runOf: (generation) => (generation === (caller.generation ?? CALLER.generation) ? own : undefined), run: (id) => (run === null || id !== RUN.id ? undefined : { ...RUN, ...run } as never) });
+const runFor = (request: Partial<TurnRequest> | null = {}, run: object | null = {}, caller: Partial<ChannelEventCaller> = {}, own: string | undefined = RUN.id, resumed = false) =>
+  channelRunOf({ ...CALLER, ...caller }, { request: () => (request === null ? undefined : { ...REQUEST, ...request }), runOf: (generation) => (generation === (caller.generation ?? CALLER.generation) && own !== undefined ? { run: own, resumed } : undefined), run: (id) => (run === null || id !== RUN.id ? undefined : { ...RUN, ...run } as never) });
 
 describe("whose turn it is", () => {
   it("is the channel's, also after a colleague's answer brought its run back", () => {
-    expect(runFor()).toEqual({ id: "run-1", channel: "ch_1", subject: "s-1" });
+    expect(runFor()).toEqual({ id: "run-1", channel: "ch_1", subject: "s-1", over: false });
     expect(runFor({ generations: new Set(["g-0", "g-1"]) })).not.toBeNull();
   });
 
   it("is the channel's when a colleague's answer resumes it, with the hand-off its bearer then names", () => {
     const bearer = { ...CALLER, generation: "g-2", roomHandoffId: "node" };
-    const asked = (own: string | undefined) => channelRunOf(bearer, { request: () => ({ generations: new Set(["g-1", "g-2"]) }), runOf: (generation) => (generation === "g-2" ? own : undefined), run: () => ({ ...RUN, status: "waiting" }) as never });
-    expect(asked("run-1")).toEqual({ id: "run-1", channel: "ch_1", subject: "s-1" });
+    const asked = (own: string | undefined) => channelRunOf(bearer, { request: () => ({ generations: new Set(["g-1", "g-2"]) }), runOf: (generation) => (generation === "g-2" && own !== undefined ? { run: own, resumed: true } : undefined), run: () => ({ ...RUN, status: "waiting" }) as never });
+    expect(asked("run-1")).toEqual({ id: "run-1", channel: "ch_1", subject: "s-1", over: false });
     expect(asked(undefined), "a room's turn, or a person's work coming back").toBeNull();
   });
+
+  it("is the channel's when a card its turn left open is answered after its run ended well", () => {
+    expect(runFor({}, { status: "completed" }, {}, RUN.id, true)).toEqual({ id: "run-1", channel: "ch_1", subject: "s-1", over: true });
+  });
+
+  it.each<[string, Parameters<typeof runFor>]>([
+    ["whose run failed", [{}, { status: "failed" }]], ["whose run was cancelled", [{}, { status: "cancelled" }]], ["whose run was missed", [{}, { status: "missed" }]],
+    ["whose run a person interrupted", [{}, { status: "completed", endedBy: "interrupted" }]],
+    ["of a person's request", [{}, { status: "completed" }, {}, "none"]], ["of a request a newer one took over", [{ generations: new Set(["g-2"]) }, { status: "completed" }]],
+    ["stopped since", [{ stopped: true }, { status: "completed" }]], ["of another bot", [{}, { status: "completed", botId: "bot-2" }]],
+  ])("is not the channel's when a card is answered %s", (_name, [request, run, caller = {}, own = RUN.id]) => { expect(runFor(request, run, caller, own, true)).toBeNull(); });
 
   it("is nobody's of the channel when no run began the turn, though one waits there", () => {
     expect(channelRunOf(CALLER, { request: () => REQUEST, runOf: () => undefined, run: () => ({ ...RUN, status: "waiting" }) as never })).toBeNull();
@@ -73,11 +84,11 @@ describe("where the tool is listed", () => {
 });
 
 /** One call, with the door answering `effect`. */
-async function call(effect: SignalEffect | Error, body: unknown = { id: ID, type: "hand_over", fields: { region: "south" } }, turn: { run?: null; single?: boolean; active?: boolean; method?: string; path?: string } = {}) {
+async function call(effect: SignalEffect | Error, body: unknown = { id: ID, type: "hand_over", fields: { region: "south" } }, turn: { run?: null; over?: true; about?: { channel: string; subject: string | null } | null; single?: boolean; active?: boolean; method?: string; path?: string } = {}) {
   const sent: BotSignal[] = [];
-  const route = createChannelEvent({ channels: { get: () => ({ flow }), conversations: { single: () => turn.single === true } } as never, emit: (signal) => { sent.push(signal); if (effect instanceof Error) throw effect; return { effect }; } });
+  const route = createChannelEvent({ channels: { get: () => ({ flow }), conversations: { single: () => turn.single === true, about: () => (turn.about === undefined ? { channel: "ch_1", subject: "s-1" } : turn.about) } } as never, emit: (signal) => { sent.push(signal); if (effect instanceof Error) throw effect; return { effect }; } });
   let answer: { status: number; body: { text?: string; error?: string } } | undefined;
-  const out = await route({ thread: "t-1", run: () => (turn.run === null ? null : { id: "run-1", channel: "ch_1", subject: "s-1" }), active: () => turn.active !== false, readBody: async () => body })({
+  const out = await route({ thread: "t-1", run: () => (turn.run === null ? null : { id: "run-1", channel: "ch_1", subject: "s-1", over: turn.over === true }), active: () => turn.active !== false, readBody: async () => body })({
     res: {}, path: turn.path ?? "/api/internal/channel-event", method: turn.method ?? "POST", json: (_res: unknown, status: number, said: never) => { answer = { status, body: said }; },
   } as unknown as RouteContext);
   return { sent, out, status: answer?.status, text: answer?.body.text, error: answer?.body.error };
@@ -99,13 +110,29 @@ describe("the route", () => {
   });
 
   it("refuses a turn that is not the channel's, or that is over, before it reaches the door", async () => {
-    expect(await call({ is: "repeated" }, undefined, { run: null })).toMatchObject({ status: 403, sent: [], error: expect.stringMatching(/not one an event of the channel started/) });
+    expect(await call({ is: "repeated" }, undefined, { run: null })).toMatchObject({ status: 403, sent: [], error: expect.stringMatching(/not one an event of the channel started.*nor.*card/s) });
     expect(await call({ is: "repeated" }, undefined, { active: false })).toMatchObject({ status: 403, sent: [] });
   });
 
   it("says that where each event has its conversation only the event's own turn may return one", async () => {
     expect(await call({ is: "repeated" }, undefined, { run: null, single: true })).toMatchObject({ status: 403, sent: [], error: expect.stringMatching(/a conversation for each event.*only in the very turn/) });
     expect((await call({ is: "woke", slot: "south-team" }, undefined, { single: true })).status).toBe(200);
+  });
+
+  it("takes what a card answered after the turn's end resumed, while the conversation is still the subject's", async () => {
+    const { status, sent } = await call({ is: "woke", slot: "south-team" }, undefined, { over: true });
+    expect(status).toBe(200);
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each<[string, { about: { channel: string; subject: string | null } | null; single?: boolean }, RegExp]>([
+    ["the conversation ended", { about: null }, /no longer the subject's.*End your turn/s],
+    ["it is of another subject", { about: { channel: "ch_1", subject: "s-2" } }, /no longer the subject's/],
+    ["it is of another channel", { about: { channel: "ch_2", subject: "s-1" } }, /no longer the subject's/],
+    ["each event has its conversation, and a question keeps this one open", { about: { channel: "ch_1", subject: null }, single: true }, /a conversation for each event/],
+    ["each event has its conversation, and this one ended", { about: null, single: true }, /a conversation for each event/],
+  ])("refuses what a card resumed once %s", async (_name, turn, says) => {
+    expect(await call({ is: "repeated" }, undefined, { over: true, ...turn })).toMatchObject({ status: 403, sent: [], error: expect.stringMatching(says) });
   });
 
   it("answers its own address alone, and only a POST", async () => {

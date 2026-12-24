@@ -257,6 +257,13 @@ describe("nothing stale waits on the person", () => {
     expect(w.notified, "the end of the turn tells the person of it").toEqual([]);
   });
 
+  it.each(["Two streets.\nNEEDS INPUT: Which one?", "NEEDS INPUT: Which one?"])("keeps the request its turn answered on the card: %j", (text) => {
+    const w = world();
+    w.store.appendMessage("chat", { role: "bot", kind: "text", text, turnId: "t1", requestMessageId: "m-1" });
+    w.cards.ownQuestion("ledger", "chat", "t1");
+    expect(w.rows("chat").find((row) => row.card)).toMatchObject({ requestMessageId: "m-1" });
+  });
+
   it("the one of a run is told of by itself, once: its report has nothing to ask any more", () => {
     const w = world();
     w.store.appendMessage("chat", { role: "bot", kind: "text", text: "NEEDS INPUT: Which street is it?", turnId: "t1" });

@@ -6,6 +6,7 @@ import type { BotSignal, Emitted, SignalEffect, SignalRefusal } from "../event-c
 import { botSignals, type BotSignalType, MAX_SIGNAL_TEXT, signalNotice } from "../event-channels/signals.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import { defuse } from "../records-block.ts";
+import type { TurnBehind } from "../host/channel-turns.ts";
 import type { RoutineRun } from "../routines.ts";
 import { PASS, type RouteHandler } from "./pass.ts";
 
@@ -15,21 +16,23 @@ export const CHANNEL_EVENT_PATH = "/api/internal/channel-event";
 export interface ChannelEventCaller { botId: string; threadId: string; generation: string; externalRuntime?: unknown }
 /** The request the conversation's latest turn answers, as the server recorded it when that turn started. */
 export interface TurnRequest { generations: ReadonlySet<string>; stopped?: boolean }
-export interface ChannelRun { id: string; channel: string; subject: string }
+/** `over`: the run ended well, and a card its turn left open brought the work back. */
+export interface ChannelRun { id: string; channel: string; subject: string; over: boolean }
 
 /** The channel's run whose own turn is calling, or null. Security invariant: a run may wait for a colleague while a person
  * talks in its conversation, so its being open there proves nothing: the run has to be the one behind this very turn
- * (host/channel-turns.ts). A room's turn is behind none, and work handed on to another conversation is not the run's own. */
+ * (host/channel-turns.ts). A room's turn is behind none, and work handed on to another conversation is not the run's own.
+ * Once the run is over, only what a card its turn left open resumed is still its own, and only if it ended well. */
 export function channelRunOf({ botId, threadId, generation, externalRuntime }: ChannelEventCaller, { request, runOf, run }: {
   request(threadId: string): TurnRequest | undefined;
-  runOf(generation: string): string | undefined;
-  run(id: string): Pick<RoutineRun, "id" | "botId" | "threadId" | "webhookId" | "batchRef" | "subjectRef" | "status"> | undefined;
+  runOf(generation: string): TurnBehind | undefined;
+  run(id: string): Pick<RoutineRun, "id" | "botId" | "threadId" | "webhookId" | "batchRef" | "subjectRef" | "status" | "endedBy"> | undefined;
 }): ChannelRun | null {
   const turn = request(threadId), own = runOf(generation);
   if (externalRuntime || own === undefined || !turn || turn.stopped || !turn.generations.has(generation)) return null;
-  const found = run(own);
-  if (!found || found.botId !== botId || found.threadId !== threadId || (found.status !== "running" && found.status !== "waiting")) return null;
-  return found.batchRef === undefined || found.webhookId === undefined || found.subjectRef === undefined ? null : { id: found.id, channel: found.webhookId, subject: found.subjectRef };
+  const found = run(own.run), over = found?.status === "completed" && found.endedBy === undefined && own.resumed;
+  if (!found || found.botId !== botId || found.threadId !== threadId || (found.status !== "running" && found.status !== "waiting" && !over)) return null;
+  return found.batchRef === undefined || found.webhookId === undefined || found.subjectRef === undefined ? null : { id: found.id, channel: found.webhookId, subject: found.subjectRef, over };
 }
 
 /** Whether a conversation lists the tool: a fact of its channel, the same on every turn there, also once its subject ended. */
@@ -93,7 +96,7 @@ export interface ChannelEventTurn {
   readBody(): Promise<unknown>;
 }
 
-export function createChannelEvent({ channels, emit }: { channels: { get(id: string): Pick<NonNullable<ReturnType<EventChannels["get"]>>, "flow"> | null; conversations: Pick<EventChannels["conversations"], "single"> }; emit(signal: BotSignal): Pick<Emitted, "effect"> }) {
+export function createChannelEvent({ channels, emit }: { channels: { get(id: string): Pick<NonNullable<ReturnType<EventChannels["get"]>>, "flow"> | null; conversations: Pick<EventChannels["conversations"], "single" | "about"> }; emit(signal: BotSignal): Pick<Emitted, "effect"> }) {
   return (turn: ChannelEventTurn): RouteHandler => async ({ res, path, method, json }) => {
     if (path !== CHANNEL_EVENT_PATH) return PASS;
     if (method !== "POST") return json(res, 405, { error: "method not allowed" });
@@ -101,8 +104,12 @@ export function createChannelEvent({ channels, emit }: { channels: { get(id: str
     if (!parsed.success) return json(res, 400, { error: "channel_event takes type, and fields as an object with the names the channel's notice lists. Nothing else." });
     // After the body, which may take a while to come: a turn that ended meanwhile sends nothing.
     const run = turn.active() ? turn.run() : null;
-    if (!run && channels.conversations.single(turn.thread)) return json(res, 403, { error: "Not sent: this channel opens a conversation for each event, so an event can be returned only in the very turn that event started, and this is not it. Tell the person what you would have sent." });
-    if (!run) return json(res, 403, { error: "Not sent: this turn is over, or is not one an event of the channel started. Only those turns may return an event; tell the person what you would have sent." });
+    if ((!run || run.over) && channels.conversations.single(turn.thread)) return json(res, 403, { error: "Not sent: this channel opens a conversation for each event, so an event can be returned only in the very turn that event started, and this is not it. Tell the person what you would have sent." });
+    if (!run) return json(res, 403, { error: "Not sent: this turn is over, or is not one an event of the channel started, nor what a card that turn left open brought back. Only those may return an event; tell the person what you would have sent." });
+    if (run.over) {
+      const about = channels.conversations.about(turn.thread);
+      if (about?.channel !== run.channel || about.subject !== run.subject) return json(res, 403, { error: `Not sent: this conversation is no longer the subject's. The subject was closed or passed on after your turn ended. ${END}` });
+    }
     const { id, type, fields = {} } = parsed.data;
     try {
       // Security: the prefix keeps a bot from using up the id of an event the server makes.

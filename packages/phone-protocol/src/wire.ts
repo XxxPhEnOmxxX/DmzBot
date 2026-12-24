@@ -530,6 +530,9 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   /** A user line a routine, webhook, room coordination or another bot's
    * message started a turn with: the person did not write it. */
   automated?: boolean;
+  /** On an `automated` line: the entry channel's run whose turn it started. Only the server writes it, as it starts that
+   * turn: no send, edit or import carries it. */
+  channelRunId?: string;
   /** Which person sent this user message, when the workspace has more than
    * one. Absent reads as the profile name. */
   sender?: ResolvedSender;

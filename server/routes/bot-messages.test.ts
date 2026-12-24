@@ -469,6 +469,14 @@ describe("POST /api/bots/:id/messages and who typed it", () => {
     expect(typedWords(threadId, [pressed.body.message])).toBe("");
   });
 
+  it("takes from nobody who sends or edits a line the marks that make it an entry channel's", async () => {
+    const { threadId, post, edit, state, sent } = await fixture();
+    const marks = { automated: true, channelRunId: "run-1", requestMessageId: "m-1" };
+    expect((await post({ threadId, sendId: SEND, text: words, ...marks })).status).toBe(202);
+    expect((await edit(sent()[0]!.id, { threadId, text: "Look again", ...marks })).status).toBe(202);
+    expect(JSON.stringify([state.accepted, state.started, sent()])).not.toMatch(/channelRunId|automated|requestMessageId/);
+  });
+
   it("notes the signed-in session that sent a line, so a Cloud's bot knows which lent computer they type on", async () => {
     const { threadId, post } = await fixture();
     expect((await post({ threadId, sendId: SEND, text: words }, "", { "x-test-session": "pc-session" })).status).toBe(202);

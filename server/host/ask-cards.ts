@@ -206,7 +206,9 @@ export function createAskCards(deps: AskCardsDeps) {
       return true;
     }
     if (asking) store.patchMessage(node.threadId, asking.id, { text: before });
-    store.appendMessage(node.threadId, { role: "bot", kind: "options", text: asked.question, card: full, ...from });
+    // The card stands for the reply it was cut from, so it names the request that reply answered.
+    const requestMessageId = node.parentId ? undefined : asking?.requestMessageId;
+    store.appendMessage(node.threadId, { role: "bot", kind: "options", text: asked.question, card: full, ...from, ...(requestMessageId ? { requestMessageId } : {}) });
     return true;
   }
 

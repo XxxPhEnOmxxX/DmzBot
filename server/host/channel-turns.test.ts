@@ -8,7 +8,8 @@ function conversation() {
   const roots = new Map<string, string>(), turns = createChannelTurns({ rootOf: (work) => roots.get(work) });
   let request = new Set<string>();
   return {
-    runOf: turns.runOf,
+    runOf: (generation: string) => turns.runOf(generation)?.run,
+    resumed: (generation: string) => turns.runOf(generation)?.resumed,
     /** A turn of its own request: a run's, or a person's message. */
     begins(generation: string, run?: string) { request = new Set([generation]); turns.started(generation, run === undefined ? {} : { automationRunId: run }, request); },
     /** What a colleague was given in `from` came back. While a run is open, the server names it on every continuation. */
@@ -17,7 +18,13 @@ function conversation() {
       request = sameRequest ? new Set([...request, generation]) : new Set([generation]);
       turns.started(generation, { cardContinuation: true, automationRunId: "R", coordination: { id: `work-of-${from}` } }, request);
     },
-    /** A card of the latest request was answered, or its turn goes on for another reason. */
+    /** A card its turn `from` left open was answered: the server goes on with that turn's own work, which no run is open for. */
+    cardAnswered(generation: string, from: string, sameRequest = true) {
+      roots.set(from, from);
+      request = sameRequest ? new Set([...request, generation]) : new Set([generation]);
+      turns.started(generation, { cardContinuation: true, coordination: { id: from } }, request);
+    },
+    /** The latest request goes on for another reason: a retry, or a check of its work. */
     goesOn(generation: string) { request = new Set([...request, generation]); turns.started(generation, { cardContinuation: true, automationRunId: "R" }, request); },
     /** Woken by something that names no request: a check-back, a goal's step. */
     wakes(generation: string) { request = new Set([generation]); turns.started(generation, { cardContinuation: true, automationRunId: "R" }, request); },
@@ -66,4 +73,22 @@ it("are not known for work whose beginning is not, as after a restart", () => {
   const one = conversation();
   one.comesBack("g2", "g1");
   expect(one.runOf("g2")).toBeUndefined();
+});
+
+it("tell what a card of the run's own turn, once answered, resumed from what goes on by itself", () => {
+  const one = conversation();
+  one.begins("g1", "R");
+  one.goesOn("g2");
+  one.cardAnswered("g3", "g1");
+  expect(["g1", "g2", "g3"].map(one.runOf)).toEqual(["R", "R", "R"]);
+  expect(["g1", "g2", "g3"].map(one.resumed)).toEqual([false, false, true]);
+});
+
+it("are not a person's card, nor their message, after the run's turn", () => {
+  const one = conversation();
+  one.begins("p1");
+  one.begins("g1", "R");
+  one.cardAnswered("p2", "p1", false);
+  one.begins("p3");
+  expect(["p2", "p3"].map(one.runOf)).toEqual([undefined, undefined]);
 });

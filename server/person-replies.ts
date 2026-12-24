@@ -45,6 +45,10 @@ const conflict = (message: string) => Object.assign(new Error(message), { status
 /** A bot answered the question: the person's own answer still replaces it. */
 const decidedByBot = (card: NonNullable<Message["card"]>): boolean => card.answeredBy?.kind === "bot";
 
+/** The id of the line that answers a question card after its turn ended: one for each card. */
+export const lateQuestionSendId = (threadId: string, requestId: string): string =>
+  `late-question-${createHash("sha256").update(`${threadId}:${requestId}`).digest("hex").slice(0, 32)}`;
+
 export function createPersonReplies(deps: PersonReplyDeps) {
   const { store, sendSequencer } = deps;
 
@@ -120,7 +124,7 @@ export function createPersonReplies(deps: PersonReplyDeps) {
     const latestCard = () => store.messagesFor(threadId).find((message) => message.id === cardMessage.id)?.card;
     const receipt = await deliver({
       auth, threadId, owner, target: cardMessage, answer, via, callId, about: "question",
-      sendId: `late-question-${createHash("sha256").update(`${threadId}:${requestId}`).digest("hex").slice(0, 32)}`,
+      sendId: lateQuestionSendId(threadId, requestId),
       refusal: () => {
         const card = latestCard();
         return !card || (card.answered && !decidedByBot(card)) || card.dismissed ? "this question has already been answered" : null;
