@@ -138,6 +138,17 @@ describe("a provider's declaration and key", () => {
     expect((await declare("acme", { baseUrlEnv: "OTHER_BASE_URL" })).body).toMatchObject({ credential: { state: "configured" }, credentialRemoved: false });
   });
 
+  it("asks an engine that lists none for its models, and changing them keeps the key", async () => {
+    const { declare, save, listed } = await serve();
+    expect((await declare("qwen", { baseUrlEnv: undefined })).status).toBe(400);
+    expect((await declare("qwen", { baseUrlEnv: undefined, models: ["has space"] })).status).toBe(400);
+    expect((await declare("qwen", { baseUrlEnv: undefined, models: ["m1"] })).status).toBe(200);
+    expect((await save("qwen")).status).toBe(200);
+    const changed = await declare("qwen", { baseUrlEnv: undefined, models: ["m1", "m2"] });
+    expect(changed).toMatchObject({ status: 200, body: { credentialRemoved: false, credential: { state: "configured" } } });
+    expect((await listed("qwen")).declaration.models).toEqual(["m1", "m2"]);
+  });
+
   it("removing the declaration removes the key", async () => {
     const { declare, save, call, cfg, credentials, audit } = await serve();
     await declare("acme");
@@ -152,7 +163,7 @@ describe("a provider's declaration and key", () => {
     const { call, declare, save, audit } = await serve();
     expect((await declare("acme", { keyEnv: "ACME_HOST" })).status).toBe(400);
     expect((await declare("acme", { baseUrlEnv: undefined })).status).toBe(400);
-    expect((await declare("qwen", { baseUrlEnv: undefined })).status).toBe(200);
+    expect((await declare("qwen", { baseUrlEnv: undefined, models: ["m1"] })).status).toBe(200);
     expect((await declare("acme", { extra: true })).status).toBe(400);
     expect((await declare("droid")).status).toBe(400);
     expect((await declare("nobody")).status).toBe(404);

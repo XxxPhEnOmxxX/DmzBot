@@ -1,5 +1,5 @@
 // The server's side of the agent_link tool: who is behind the turn, the words each side reads and the internal route.
-import type { LinkAbility } from "../../shared/agent-link.ts";
+import type { LinkAbility, LinkPolicy } from "../../shared/agent-link.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import { createLinkTool, type LinkNews, type LinkSaid, type LinkToolDeps, type LinkTurn } from "../agent-links/tool.ts";
 import { noticeTool, type ChatNoticeKey } from "../chat-notices.ts";
@@ -36,6 +36,9 @@ const PARTS: Record<string, ChatNoticeKey> = {
   ask: "chat.notice.part.linkAsk", work: "chat.notice.part.linkWork", notify: "chat.notice.part.linkNotify",
   "ask,work": "chat.notice.part.linkAskWork", "ask,notify": "chat.notice.part.linkAskNotify",
   "work,notify": "chat.notice.part.linkWorkNotify", "ask,work,notify": "chat.notice.part.linkAll",
+};
+const POLICY: Record<LinkPolicy, ChatNoticeKey> = {
+  owners: "chat.notice.part.linkPolicyOwners", admin: "chat.notice.part.linkPolicyAdmin", nobody: "chat.notice.part.linkPolicyNobody",
 };
 const ABILITY_ORDER: LinkAbility[] = ["ask", "work", "notify"];
 const part = (can: readonly LinkAbility[]) => PARTS[ABILITY_ORDER.filter((one) => can.includes(one)).join()]!;
@@ -78,6 +81,9 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     },
     say: (threadId, said, { from, to, can }) => {
       deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(SAID[said], { from, to, why: part(can) }, { ok: true }) });
+    },
+    saySettings: (threadId, { rounds, policy }) => {
+      deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkSettings", { rounds, why: POLICY[policy] }, { ok: true }) });
     },
     tell: (personId, news, { name, can }) => {
       const who = person(personId);

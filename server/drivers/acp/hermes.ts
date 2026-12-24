@@ -10,7 +10,8 @@ import type { ModelCatalog } from "../../contracts.ts";
 import { findCliCandidates, harnessHome, resolveCliSpawn, splitCliString, whichWin } from "../../env-path.ts";
 import { killCliTree, resolveCli, spawnCli } from "../../procs.ts";
 import { decodeInjectId, hostApiKey, INJECT_SEP, localHost, mergeLocalInject } from "../local-inject.ts";
-import { createAcpDriver, type AcpSupport } from "./core.ts";
+import type { AcpSupport } from "./core.ts";
+import { declarableAcpDriver, type DeclaredProvider } from "./declared.ts";
 import { hermesPermissionRequest } from "./hermes-mcp-trust.ts";
 import { selectAdvertisedMode } from "./session-modes.ts";
 
@@ -36,8 +37,9 @@ function quoteYaml(value: string): string {
   return JSON.stringify(value);
 }
 
-function upsertHermesProvider(text: string, hostId: string, baseUrl: string, apiKey: string): string {
-  const block = [`  ${hostId}:`, `    base_url: ${quoteYaml(baseUrl)}`, `    api_key: ${quoteYaml(apiKey)}`];
+/** `keyLine`: the key itself (`api_key`), or the name of the variable that holds it (`key_env`). */
+function upsertHermesProvider(text: string, hostId: string, baseUrl: string, keyLine: string): string {
+  const block = [`  ${hostId}:`, `    base_url: ${quoteYaml(baseUrl)}`, `    ${keyLine}`];
   const lines = text.split("\n");
   const header = lines.findIndex((line) => /^providers:[ \t\r]*$/.test(line));
   if (header < 0) {
@@ -79,7 +81,7 @@ export function ensureHermesInjectProvider(
   } catch {
     text = "";
   }
-  const next = upsertHermesProvider(text, inject.host, host.baseUrl, hostApiKey(host, env));
+  const next = upsertHermesProvider(text, inject.host, host.baseUrl, `api_key: ${quoteYaml(hostApiKey(host, env))}`);
   // The provider entry carries its api key, so this file is the server user's alone: the mode applies only when
   // the write creates it, so an existing file is chmodded too.
   if (next !== text) {
@@ -495,4 +497,17 @@ const support: AcpSupport = {
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
 };
 
-export const HermesAgentDriver = createAcpDriver(support);
+/** A declared provider in Hermes' config, the broker's address and the key's variable, never a key. `key_env` is from
+ * Hermes' documentation and not checked against a real Hermes. */
+function writeHermesDeclared(model: string, env: Record<string, string | undefined>, provider: DeclaredProvider): string {
+  const dir = env.HERMES_HOME || harnessHome("hermes", env);
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, "config.yaml");
+  let text = "";
+  try { text = readFileSync(path, "utf8"); } catch {}
+  const next = upsertHermesProvider(text, provider.name, provider.url, `key_env: ${quoteYaml(provider.keyEnv)}`);
+  if (next !== text) writeFileSync(path, next, { mode: 0o600 });
+  return `custom:${provider.name}:${model}`;
+}
+
+export const HermesAgentDriver = declarableAcpDriver(support, { turnModel: writeHermesDeclared });
