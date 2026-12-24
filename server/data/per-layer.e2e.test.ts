@@ -196,11 +196,13 @@ describe("files", () => {
     await refused(toolA("data_load", { source: roomLayer, kind: "folder", name: "database" }), "source_not_found");
   });
 
-  it("are exported to the conversation's own folder, by the bot and in the tab, and nowhere else", async () => {
+  it("are exported by the bot to the conversation's own folder and nowhere else, and by the tab to no folder", async () => {
     const made = await works(toolA("data_export", { sql: "SELECT v FROM of_a", format: "csv" }));
     expect(dirname(made.structuredContent.path)).toBe(ownFolder(threadA));
     const tab = await server.answer("POST", DATA_ROUTES.export(bot.id, threadA2), personA, {}, { table: "of_a", format: "csv" });
-    expect(dirname((tab.body as Any).path)).toBe(ownFolder(threadA2));
+    // The tab's file goes to the browser: the server keeps none and names no path.
+    expect([tab.status, tab.body]).toEqual([200, {}]);
+    expect(existsSync(join(ownFolder(threadA2), "of_a.csv"))).toBe(false);
     mkdirSync(join(data(), "Downloads"), { recursive: true });
     for (const folder of [join(data(), "Downloads"), join(data(), "workspaces", bot.id), ownFolder(threadB)]) {
       await refused(toolA("data_export", { sql: "SELECT 1", format: "csv", path: join(folder, "out.csv") }), "invalid_input");

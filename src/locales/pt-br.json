@@ -6434,7 +6434,7 @@
   "data.card.reduction.m4": "com amostragem reduzida",
   "data.card.reduction.sample": "por amostragem",
   "data.card.reduction.none": "como estão",
-  "data.card.exported": "Salvo em {path}",
+  "data.card.exported": "Baixado: {name}",
   "data.card.exportFailed": "Não foi possível exportar: {reason}",
   "data.card.copied": "Copiado",
   "data.card.copyFailed": "Não foi possível copiar",
