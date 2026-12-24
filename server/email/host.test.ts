@@ -11,6 +11,7 @@ import { createEmailHost, emailAccess, emailAllowedFor, type EmailBot, type Emai
 import { createEmailService } from "./service.ts";
 import type { EmailToolResult } from "./tools.ts";
 import { EMAIL_READ_TOOL_NAMES, EMAIL_TOOL_NAMES } from "../../shared/email.ts";
+import { openSendHold } from "../testing/email-send-hold.ts";
 
 const PASSWORD = "fake-mailbox-password-1";
 const dirs: string[] = [];
@@ -22,7 +23,7 @@ async function fixture(run: EmailHostDeps["run"] = {}, bot: EmailBot | null = { 
   const service = createEmailService({ dataDir, guard: openGuard, discover: { fetchText: async () => null, mx: async () => [], srv: async () => [], cname: async () => [], reverse: async () => [] }, test: { mailbox: (async () => ({ messages: 1 })) as never, sending: (async () => {}) as never } });
   if (connected) await service.connect({ address: "me@shop.example", password: PASSWORD });
   const rows: Array<Record<string, unknown>> = [];
-  const host = createEmailHost({ service, dataDir, bot: () => bot, inRoom: () => false, appendMessage: (_thread, message) => rows.push(message), run });
+  const host = createEmailHost({ sendHold: openSendHold, service, dataDir, bot: () => bot, inRoom: () => false, appendMessage: (_thread, message) => rows.push(message), run });
   const call = (name: string, args: Record<string, unknown> = {}) => host.handle({ method: "tools/call", params: { name, arguments: args } }, { botId: "b1", threadId: "t1" }, () => {}) as Promise<EmailToolResult>;
   return { host, service, rows, call, dataDir };
 }
@@ -39,7 +40,7 @@ describe("a turn's Email tools", () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-host-")); dirs.push(dataDir);
     const service = createEmailService({ dataDir, guard: openGuard });
     let change: (event: { type: string; threadId?: string; botId?: string }) => void = () => {};
-    createEmailHost({ service, dataDir, bot: () => null, inRoom: () => false, appendMessage: () => {}, onChange: (listener) => { change = listener; } });
+    createEmailHost({ sendHold: openSendHold, service, dataDir, bot: () => null, inRoom: () => false, appendMessage: () => {}, onChange: (listener) => { change = listener; } });
     const file = (bot: string, thread: string) => { const folder = boxUploadsDir(dataDir, bot, thread); mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, "a.pdf"), "x"); return join(folder, "a.pdf"); };
     const [one, two, three] = [file("b1", "t1"), file("b1", "t2"), file("b2", "t3")];
     change({ type: "thread.deleted", threadId: "t1" });

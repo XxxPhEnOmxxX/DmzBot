@@ -53,14 +53,19 @@ describe("which routines a bot's turn knows of on a server", () => {
   const team = createTeamRoutines({
     team: false, privateTo: (threadId: string) => private_[threadId] ?? null, managesBots: (person: string) => person === "boss",
     task: () => undefined, routines: () => null, authors: null,
+    roomThread: () => "hall", readsThread: (from: string) => from === "hall",
+    viewOf: (person: string) => ({ group: () => person === "bia", hides: () => false }),
   } as never);
   const known = (routine: object) => ["bia-chat", "carla-chat", "boss-chat", "hall"].filter((threadId) => team.inTurn(routine as never, threadId));
 
   it("is its author's chats and the private chat of who manages bots", () => {
     expect(known({ botId: "bot", createdBy: "bia" })).toEqual(["bia-chat", "boss-chat"]);
   });
-  it("is every conversation for a room's routine and for one with no author", () => {
-    expect(known({ botId: "bot", createdBy: "bia", groupId: "room", target: "room" })).toHaveLength(4);
+  // Until 2026-12-24-33 a room's routine was known to every conversation of its bot, whoever read the room.
+  it("is the conversations that read the room for a room's routine", () => {
+    expect(known({ botId: "bot", createdBy: "bia", groupId: "room", target: "room" })).toEqual(["bia-chat", "hall"]);
+  });
+  it("is every conversation for one with no author", () => {
     expect(known({ botId: "bot" })).toHaveLength(4);
   });
 });

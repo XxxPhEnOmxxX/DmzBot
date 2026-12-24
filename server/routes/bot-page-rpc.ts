@@ -91,7 +91,7 @@ async function query(deps: PageRpcDeps, { botId, threadId, params }: PageCall): 
   } catch (error) {
     if (!(error instanceof DataFailure)) throw error;
     const { code, message, hint } = error.error;
-    const status = code === "write_refused" ? 409 : code === "timeout" || code === "engine_unavailable" ? 503 : 422;
+    const status = code === "write_refused" ? 409 : code === "timeout" || code === "engine_unavailable" || code === "engine_busy" ? 503 : 422;
     const text = code === "timeout" ? `The query ran past ${APP_LIMITS.pageQueryMs / 1000} seconds. Aggregate or filter first.` : message;
     return refuse(status, hint && code === "write_refused" ? `${text} ${hint}` : text);
   }

@@ -654,6 +654,8 @@ describe("BoxRunner.wrap: the process's token in the proxy address", () => {
     for (const name of PROXY_NAMES) expect(wrapped.env[name]).toBe(wrapped.env.HTTP_PROXY);
     expect(wrapped.token).toBe(token![1]);
     expect(minted.live.get(token![1])).toEqual({ botId: "b1", threadId: "t1", grants: [] });
+    // git sends the proxy credential only after a 407, which the gate never answers, unless told to send it at once.
+    expect(wrapped.env.GIT_HTTP_PROXY_AUTHMETHOD).toBe("basic");
     wrapped.release();
     expect(minted.live.has(token![1])).toBe(false);
   });
@@ -696,5 +698,6 @@ describe("BoxRunner.wrap: the process's token in the proxy address", () => {
     const wrapped = runner.wrap({ command: "/usr/bin/sh", args: ["-c", "true"], cwd: "/data/.dmzbot/task-workspaces/b1/t1", env: { PATH: "/usr/bin", HOME: "/data" } });
     for (const name of PROXY_NAMES) expect(wrapped.env[name]).toBe(`http://127.0.0.1:${BOX_EGRESS_PORT}`);
     expect(wrapped.token).toBeNull();
+    expect(runner.wrap({ command: "/usr/bin/sh", args: [], env: { PATH: "/usr/bin" } }).env.GIT_HTTP_PROXY_AUTHMETHOD).toBeUndefined();
   });
 });

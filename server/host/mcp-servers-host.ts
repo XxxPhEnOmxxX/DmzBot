@@ -103,15 +103,19 @@ function withRestarts(servers: Record<string, McpServerSpec>, restarts: Readonly
 
 export function createMcpServersHost(deps: McpServersHostDeps) {
   const configured = (bot: Bot): Record<string, McpServerSpec> => deps.policy(customMcpServers(deps.cfg(), bot.mcpServers, bot.id));
-  /** The bot's servers with their Vault keys read, and those whose key it can't have now, with why. */
-  const keyed = (bot: Bot): { servers: Record<string, McpServerSpec>; off: McpServerOff[] } => {
-    const servers: Record<string, McpServerSpec> = {}, off: McpServerOff[] = [];
+  /** The bot's servers with their Vault keys read, and those whose key it can't have now, with why. `unread`: those of
+   * them that only wait for a turn to read a linked manager, as configured. */
+  const keyed = (bot: Bot): { servers: Record<string, McpServerSpec>; off: McpServerOff[]; unread: Record<string, McpServerSpec> } => {
+    const servers: Record<string, McpServerSpec> = {}, off: McpServerOff[] = [], unread: Record<string, McpServerSpec> = {};
     for (const [name, server] of Object.entries(configured(bot))) {
       const resolved = deps.keys ? deps.keys.resolve(name, server, bot.id) : { ok: true as const, server };
       if (resolved.ok) servers[name] = resolved.server;
-      else off.push({ name, error: resolved.why, key: true });
+      else {
+        off.push({ name, error: resolved.why, key: true });
+        if (resolved.reason === "unread") unread[name] = server;
+      }
     }
-    return { servers, off };
+    return { servers, off, unread };
   };
   /** None on an AI that starts no servers, and only those its tool selection reaches. */
   const started = (bot: Bot): string[] => (deps.startsServers(bot.id) ? Object.keys(configured(bot)).filter((name) => canUseMcpServer(bot.toolScope, name)) : []);
@@ -168,7 +172,11 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     async settled(): Promise<void> { await Promise.all([checks.settled(), urls.settled()]); },
   };
 
-  const mounted = (bot: Bot): Record<string, McpServerSpec> => withRestarts(urls.usable(health.usable(bot.id, keyed(bot).servers)), restarts);
+  const usable = (bot: Bot, servers: Record<string, McpServerSpec>): Record<string, McpServerSpec> => withRestarts(urls.usable(health.usable(bot.id, servers)), restarts);
+  const mounted = (bot: Bot): Record<string, McpServerSpec> => usable(bot, keyed(bot).servers);
+  /** Which servers the bot has, for a question asked between turns: `mounted`, and those whose key a turn has yet to
+   * read. Never to start or call one: theirs still holds the pointer. */
+  const declared = (bot: Bot): Record<string, McpServerSpec> => { const { servers, unread } = keyed(bot); return usable(bot, { ...servers, ...unread }); };
   /** `servers` as a saved "Always allow" names them (mcp-grant-spec.ts): no Vault key's value and no restart count. */
   const grantSpecs = (servers: Record<string, McpServerSpec>): Record<string, McpServerSpec> => {
     const stored = deps.cfg().mcpServers ?? {};
@@ -197,6 +205,7 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     /** How Test starts a command server: as the turns of its bot, or of any bot. */
     probeAs: (server: { bot?: string }) => (server.bot ? asBot(server.bot) : {}),
     mounted,
+    declared,
     grantSpecs,
     /** The servers set for this bot, started or not: who a change to one reaches. */
     given: (bot: Bot): string[] => Object.keys(configured(bot)),

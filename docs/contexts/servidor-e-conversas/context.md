@@ -51,6 +51,7 @@ Invariantes:
   - a que um bot abre a partir de uma sala ou de outra conversa é lida por quem lê a origem; se a origem não existe mais, ninguém a lê;
   - a conversa de consulta segue essa regra e nunca junta audiências: consultas de outra pessoa ou sala abrem outra (`server/host/consult-thread.ts`);
   - a rotina nascida numa conversa privada é só da pessoa dessa conversa, com as execuções e os relatórios dela (`server/routine-home.ts`, `server/automation-destinations.ts`);
+  - a meta e o webhook de uma sala só são vistos e mudados por quem lê a sala, também pelas ferramentas de gatilho do bot, que ainda só entregam as execuções das conversas que o turno lê (`server/host/team-routines.ts`, 2026-12-24-33);
   - a de cada execução, resultado ou mensagem de rotina, webhook ou gatilho de app é do autor dele (ou de quem o assumiu), nunca do dono do bot; no DmzBot próprio, da pessoa dele; sem autor, de ninguém (`server/host/automation-person.ts`, 2026-12-17-39). A meta de sala de uma rotina também age pelo autor (`server/host/turn-actor.ts`, 2026-12-23-39), mas só grava na memória da sala se ele gerencia bots. O que o turno alcança (memória, conversas, arquivos, navegador, Cofre) segue essa pessoa;
   - a de um assunto do canal de entrada (`openedBy.kind: "channel"`) não tem pessoa: lê quem lê o bot e tem nele “conversar” ou “editar”, e `bots.manage` sozinho não basta; o trabalho que ela abre em outro bot pede também ler esse bot; no DmzBot próprio, ninguém a lê ([ADR 0020](../../architecture/decisions/0020-canal-de-entrada.md), item 7). Nada no produto cria essa conversa ainda;
   - a outra sem origem é de quem era dono do bot quando ela começou, e a troca de dono não a move; num bot sem dono, ninguém a lê;
@@ -78,7 +79,7 @@ Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR` (`server/data-dir.ts`):
 - `bots.json` e `groups.json` (`server/registry-store.ts`); `routines.json` (`server/routines.ts`).
 - `~/.dmzbot/events/`, um log NDJSON por thread, escrito pelo barramento (`server/harness/bus.ts`).
 - Por pessoa, sempre pela chave e nunca pelo e-mail: `thread-starters.json` (de quem é cada conversa, até ela ser excluída), `people/<chave>/` (“Sobre você” e anexos enviados), `bot-orders.json`, `room-reads.json` e as camadas de memória `workspaces/<bot>--member-<chave>` e `--room-<id>`.
-- Tabelas e folha de dados (`server/data/`): um banco DuckDB por pessoa e por sala, em `bots/<bot>--member-<chave>/` e `bots/<bot>--room-<id>/`. Toda entrada (turno, aba Dados, página, stream) resolve a camada pela conversa, em `server/data/layer.ts`. A carga e o export usam só as pastas da conversa (`server/data/folders.ts`).
+- Tabelas e folha de dados (`server/data/`): um banco DuckDB por pessoa e por sala, em `bots/<bot>--member-<chave>/` e `bots/<bot>--room-<id>/`. Toda entrada (turno, aba Dados, página, stream) resolve a camada pela conversa, em `server/data/layer.ts`. A carga e o export usam só as pastas da conversa (`server/data/folders.ts`). As instâncias abertas somam no máximo metade da memória da máquina (`server/data/budget.ts`): sem espaço, fecha a parada há mais tempo, protegendo por 60 s a que tem temporária, ou recusa com `engine_busy` ([2026-12-22-06](../../changes/registro/2026-12-22-06.md)). Cada comando DuckDB segura uma thread do pool do Node, então só roda com uma vaga (`server/data/slots.ts`), que deixa threads para o resto do servidor; o launcher sobe o pool com 16 ([2026-12-24-35](../../changes/registro/2026-12-24-35.md)).
 - `~/.dmzbot/attachments/` (`server/attachments.ts`), `~/.dmzbot/themes/` (`server/themes/`) e `data-format.json`.
 - `config.json` (`server/config.ts`); as entradas `instances` e `mcpServers` têm formato definido por [Provedores e ferramentas](../provedores-e-ferramentas/context.md).
 
@@ -90,7 +91,6 @@ Riscos abertos:
 
 - o shell de um bot não tem a confiança de loopback nem `service` (a 2026-12-13-05, Tarefa 4; `resolveLoopbackTrust` já saiu do código); a rota interna de um turno passa só pelo bearer do turno e pelas permissões do autor dele. O auth do turno é próprio (`{ kind: "turn" }`, 2026-12-14-26, passo 4a.1, fechando [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service)): não é pessoa nem serviço local, não tem poder de dono nem de administrador, e o portão o recusa fora de `/api/internal/`;
 - `thread-starters.json` é regravado inteiro a cada conversa nova: um custo de desempenho, não de privacidade; a exclusão de conversas grava uma vez por lote (2026-12-14-12);
-- cada camada de dados aberta é uma instância DuckDB com a própria reserva de memória, sem teto conjunto (2026-12-22-06);
 - os dados de uma sala ou de um bot apagado ficam no disco, sem acesso por nenhuma rota (2026-12-22-08).
 
 ## Contratos e relações
