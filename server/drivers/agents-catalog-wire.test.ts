@@ -83,7 +83,7 @@ const CHIEF_TARGET_TOOLS = ["propose_profile", "propose_model"];
 const CHIEF_PROFILE_TARGET = " A Chief of Staff may pass for_bot_id (from list_bots) for a requested change to another bot in its section.";
 const CHIEF_SKILLS_TARGET = " A Chief of Staff may switch teammates' skills in one go (action teammates).";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
-const DMZBOT_TOOLS = ["list_unread_notifications", "mark_notifications_read"];
+const DMZBOT_TOOLS = ["agent_link", "list_unread_notifications", "mark_notifications_read"];
 /** DmzBot's tools may make its list at most this much longer than the same Chief's without them. */
 const DMZBOT_ADDS = 0.02;
 const RESEARCH_TOOLS = ["x_search", "research_search", "research_endpoint", "research_call"];

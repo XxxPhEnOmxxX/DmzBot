@@ -1,0 +1,110 @@
+// The server's side of the agent_link tool: who is behind the turn, the words each side reads and the internal route.
+import type { LinkAbility } from "../../shared/agent-link.ts";
+import { defaultBotPerson } from "../../shared/default-bot.ts";
+import { createLinkTool, type LinkNews, type LinkSaid, type LinkToolDeps, type LinkTurn } from "../agent-links/tool.ts";
+import { noticeTool, type ChatNoticeKey } from "../chat-notices.ts";
+import type { AgentLinkStore } from "../identity/agent-links.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { PASS } from "../routes/table.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
+import type { BotRecord, Message } from "../store.ts";
+import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
+
+export const AGENT_LINKS_PATH = "/api/internal/agent-links";
+
+export interface AgentLinkToolHostDeps {
+  store: AgentLinkStore;
+  people: PeopleDirectory;
+  manages: LinkFactsDeps["manages"];
+  bots(): readonly BotRecord[];
+  tasks(botId: string): readonly { threadId: string; createdAt: number }[];
+  appendMessage(threadId: string, message: Pick<Message, "role" | "kind" | "tool">): unknown;
+  /** The person key whose request the turn serves. */
+  requester(threadId: string, generation: string): string | null | undefined;
+  personBehind(botId: string, threadId: string): boolean;
+  privateTo(threadId: string): string | null;
+  inRoom(threadId: string): boolean;
+  answersLink(threadId: string): boolean;
+  readOutside?(threadId: string): boolean;
+  sees(personKey: string, bot: BotRecord): boolean;
+  /** A line in the person's Inbox. */
+  deliver(personKey: string, news: { title: string; text: string; botId: string }): void;
+  language(personKey: string): string | undefined;
+}
+
+const PARTS: Record<string, ChatNoticeKey> = {
+  ask: "chat.notice.part.linkAsk", work: "chat.notice.part.linkWork", notify: "chat.notice.part.linkNotify",
+  "ask,work": "chat.notice.part.linkAskWork", "ask,notify": "chat.notice.part.linkAskNotify",
+  "work,notify": "chat.notice.part.linkWorkNotify", "ask,work,notify": "chat.notice.part.linkAll",
+};
+const ABILITY_ORDER: LinkAbility[] = ["ask", "work", "notify"];
+const part = (can: readonly LinkAbility[]) => PARTS[ABILITY_ORDER.filter((one) => can.includes(one)).join()]!;
+const SAID: Record<LinkSaid, ChatNoticeKey> = {
+  invite: "chat.notice.linkInvited", accept: "chat.notice.linkAccepted", approve: "chat.notice.linkApproved", refuse: "chat.notice.linkDeclined",
+  limit: "chat.notice.linkChanged", pause: "chat.notice.linkPaused", resume: "chat.notice.linkResumed", end: "chat.notice.linkEnded",
+};
+const CAN: Record<LinkAbility, ServerLineKey> = { ask: "server.links.can.ask", work: "server.links.can.work", notify: "server.links.can.notify" };
+const NEWS: Record<LinkNews, ServerLineKey> = {
+  invited: "server.links.news.invited", accepted: "server.links.news.accepted", awaitingAdmin: "server.links.news.awaitingAdmin",
+  refused: "server.links.news.refused", changed: "server.links.news.changed", paused: "server.links.news.paused",
+  resumed: "server.links.news.resumed", ended: "server.links.news.ended",
+};
+
+export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
+  const bot = (id: string) => deps.bots().find((one) => one.id === id && !one.hidden) ?? null;
+  const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages });
+  const person = (id: string) => deps.people.everyone().find((one) => one.id === id);
+  const idOf = (key: string | null | undefined) => (key ? deps.people.everyone().find((one) => one.key === key)?.id ?? null : null);
+  /** The person's own agent: where its news also lands, as a line in that conversation. */
+  const ownAgent = (key: string, email: string) => deps.bots().find((one) => {
+    const ref = !one.hidden && defaultBotPerson(one);
+    return ref === key || ref === email;
+  });
+
+  const toolDeps: LinkToolDeps = {
+    store: deps.store,
+    facts,
+    requester: ({ threadId, generation }) => idOf(deps.requester(threadId, generation)),
+    personBehind: ({ botId, threadId }) => deps.personBehind(botId, threadId),
+    privateTo: (threadId) => idOf(deps.privateTo(threadId)),
+    inRoom: deps.inRoom,
+    answersLink: deps.answersLink,
+    readOutside: deps.readOutside,
+    people: () => deps.people.active(),
+    bot,
+    sees: (personId, botId) => {
+      const who = person(personId), one = bot(botId);
+      return Boolean(who && one && deps.sees(who.key, one));
+    },
+    say: (threadId, said, { from, to, can }) => {
+      deps.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool(SAID[said], { from, to, why: part(can) }, { ok: true }) });
+    },
+    tell: (personId, news, { name, can }) => {
+      const who = person(personId);
+      if (!who) return;
+      const language = deps.language(who.key);
+      const allowed = can ? ABILITY_ORDER.filter((one) => can.includes(one)).map((one) => serverLine(language, CAN[one])).join(", ") : "";
+      const text = serverLine(language, NEWS[news], { name, can: allowed });
+      const own = ownAgent(who.key, who.email);
+      deps.deliver(who.key, { title: serverLine(language, "server.links.news.title"), text, botId: own?.id ?? "" });
+      // A personal DmzBot's main conversation is its first one, whichever is open now.
+      const main = own && [...deps.tasks(own.id)].sort((a, b) => a.createdAt - b.createdAt)[0]?.threadId;
+      if (main) deps.appendMessage(main, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkNews", { text }, { ok: true }) });
+    },
+  };
+  const tool = createLinkTool(toolDeps);
+
+  return {
+    /** Inside index.ts's /api/internal/ block: the bot, the conversation and the turn are the capability's. */
+    async internal(ctx: {
+      method: string; path: string; res: Parameters<Json>[0]; json: Json; turn: LinkTurn; readBody(): Promise<unknown>;
+    }): Promise<typeof PASS | void> {
+      if (ctx.path !== AGENT_LINKS_PATH) return PASS;
+      if (ctx.method !== "POST") return ctx.json(ctx.res, 405, { error: "method not allowed" });
+      const answer = tool.run(ctx.turn, await ctx.readBody());
+      return ctx.json(ctx.res, answer.ok ? 200 : 409, answer.ok ? { text: answer.text } : { error: answer.text });
+    },
+  };
+}
+
+type Json = (res: import("node:http").ServerResponse, status: number, body: unknown) => void;

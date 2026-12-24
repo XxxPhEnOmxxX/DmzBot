@@ -1,6 +1,7 @@
 // DmzBot's notification tools: read the unread notifications, then mark finished work read. The catalog shows them
 // only to a DmzBot; the internal route (server/routes/dmzbot-notifications.ts) refuses every other bot regardless.
 // The guidance lives in their results, so the descriptions that ride every DmzBot turn stay short.
+import { LINK_TOOL_DEFINITIONS } from "./agents-link-tool.ts";
 import type { ToolCallContext, ToolCallResult } from "./agents-call.ts";
 import type { Json } from "./agents-client.ts";
 import { agentToolAnnotations } from "../agent-tool-policy.ts";
@@ -15,6 +16,7 @@ export async function callDmzBotTool(name: string, args: Json, context: ToolCall
 }
 
 export const DMZBOT_TOOL_DEFINITIONS = [
+  ...LINK_TOOL_DEFINITIONS,
   {
     name: "list_unread_notifications",
     description: "The person's unread notifications, newest first, when they ask what they missed or to tidy them up.",
