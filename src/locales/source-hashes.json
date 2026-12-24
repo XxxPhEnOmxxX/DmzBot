@@ -10736,7 +10736,10 @@
       "eventChannels.edit.inside.typeField": "13bdbcef90519fcea63b07862fa2ff98383f4c133f917d64da6f517338d6e474",
       "eventChannels.edit.inside.typeGone": "2afa658297961ab9f04a048142d0a80a13aff318140049787275a7816e17e744",
       "server.eventChannels.heldInside": "cc6b9a9b696802c185b1dde86d06ebca3ccfcd3b76413722cbc51f8cbd0f304a",
-      "server.eventChannels.unanswered": "3fa47dab19b29628177aa69eff3b885476aeb8bbb7a5a769b66aaabab3f0b317"
+      "server.eventChannels.unanswered": "3fa47dab19b29628177aa69eff3b885476aeb8bbb7a5a769b66aaabab3f0b317",
+      "audit.event.agents.network-changed": "4676c5aec66aeca688532ddfa02e34cc9e25cdaa586fdff26dffb84593c3f739",
+      "audit.event.agents.network-changed.bot": "a13ab6ee1975637a928d95caf4897e75a72a61ab6d6888eedbdbba1ac03082ef",
+      "audit.event.agents.network-denied": "d98b07643f131355d5cd87b9ff3c6f2947513b4485b48a99dcb907f5df7db70a"
     }
   }
 }
