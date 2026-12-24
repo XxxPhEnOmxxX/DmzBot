@@ -9,6 +9,7 @@
 // conversation: only a viewer who sees everything here is shown it.
 import type { PublishedApp, PublishedAppDeleteFailure, PublishedAppDeleteRefusal } from "../../shared/published-apps.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
+import { personKey } from "../person-key.ts";
 import type { PublishedPageRecord } from "../pages/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { dirname, resolve } from "node:path";
@@ -130,10 +131,12 @@ export function createPublishedApps(deps: PublishedAppsDeps) {
     return null;
   }
 
-  function pageEntries(): Entry[] {
+  /** An owner-only page's link goes to the person who published it; the card stays, to be taken down by whoever may. */
+  function pageEntries(auth: RequestAuth): Entry[] {
+    const viewer = auth.kind === "session" ? personKey(auth.session) : null;
     const names = new Map(deps.bots().map((bot) => [bot.id, bot.name]));
     return deps.pages().map((page) => ({
-      app: { id: `page-${page.pageId}`, source: "page" as const, title: page.title || page.pageId, url: page.url, bot: { id: page.botId, name: names.get(page.botId) ?? "" },
+      app: { id: `page-${page.pageId}`, source: "page" as const, title: page.title || page.pageId, url: page.visibility !== "owner" || (viewer && page.person === viewer) ? page.url : "", bot: { id: page.botId, name: names.get(page.botId) ?? "" },
         publishedAt: page.updatedAt, access: page.visibility === "owner" ? "owner" as const : "link" as const },
       threads: () => page.cards.map((card) => card.threadId).reverse(),
       needsThread: true,
@@ -209,7 +212,7 @@ export function createPublishedApps(deps: PublishedAppsDeps) {
 
   async function shown(visible: VisibleSet, auth: RequestAuth): Promise<Shown[]> {
     const bots = deps.bots().filter((bot) => visible.bot(bot.id));
-    const entries = [...pageEntries(), ...await siteEntries(bots), ...await includedEntries(bots, visible.everything)];
+    const entries = [...pageEntries(auth), ...await siteEntries(bots), ...await includedEntries(bots, visible.everything)];
     const out: Shown[] = [], listed = new Set<string>();
     for (const entry of entries) {
       const botId = entry.app.bot.id;
