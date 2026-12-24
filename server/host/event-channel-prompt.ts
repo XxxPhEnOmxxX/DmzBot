@@ -32,7 +32,7 @@ const rulesBlock = (instructions: string, signals: readonly BotSignalType[] = []
 const noCommand = (text: string): string => text.replace(/(?<=\s)\//g, "\\/");
 const fieldLine = (field: NoticeField): string => {
   if ("omitted" in field) return `${field.name}: (left out: ${LEFT_OUT[field.omitted]})`;
-  return `${field.name}: ${noCommand(JSON.stringify(typeof field.value === "string" ? defuse(field.value) : field.value))}`;
+  return `${field.name}${field.kept ? " (last known)" : ""}: ${noCommand(JSON.stringify(typeof field.value === "string" ? defuse(field.value) : field.value))}`;
 };
 const eventText = ({ type, at, fields }: BatchEvent, index: number): string =>
   [[`Event ${index + 1}`, ...(type === null ? [] : [noCommand(defuse(type))]), ...(at === null ? [] : [at])].join(" - "), ...fields.map(fieldLine)].join("\n");

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 
 import type { ApprovalHit, ChangeUse, ChannelLists, NamedField, NodeEntry, NodeProblem, Options } from "../contract.ts";
-import { pathFor, readValue, TYPE_PLACE } from "../reading.ts";
+import { insidePath, pathFor, readValue, TYPE_PLACE } from "../reading.ts";
 import { fieldName, fieldPath, findEntry, nameOf, oneOf, valuePath } from "../schema.ts";
 
 type EventPlace = { type?: string; types?: string[]; id: string[] | Record<string, string[]> };
@@ -13,9 +13,18 @@ const insideName = z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/, "A name: lower-ca
 const insideOf = (node: Options) => Object.entries((node.internal ?? {}) as Record<string, Options>);
 const madeBy = (lists: ChannelLists, options: Options) => findEntry(lists, "signals", options.kind)?.by;
 
+/** Whether a bot gives this field now, with a type it already returned, and did not before: it can do more by it. */
+const gained = (before: NamedField | undefined, after: NamedField, use: ChangeUse): boolean => use.inside.some((type) => {
+  const at = insidePath(after.path, type);
+  return at !== undefined && at !== TYPE_PLACE && (!before || insidePath(before.path, type) === undefined);
+});
+/** What a bot can do by a field that is new to it, whatever reads it today. */
+const gainedHits = (name: string, use: ChangeUse): ApprovalHit[] => [{ case: "loosen", name }, ...(use.noticed(name) && use.sensitive(name) ? [{ case: "personal", name } as const] : [])];
+
 /** A field keeps its approval only while each event type both revisions take gives it the same value. */
 function fieldHits(name: string, before: NamedField, after: NamedField, use: ChangeUse): ApprovalHit[] {
-  const moved = before.kind !== after.kind || !isDeepStrictEqual(before.read, after.read) || use.types.some((type) => pathFor(before.path, type) !== pathFor(after.path, type));
+  const moved = before.kind !== after.kind || !isDeepStrictEqual(before.read, after.read) || use.types.some((type) => pathFor(before.path, type) !== pathFor(after.path, type))
+    || use.inside.some((type) => { const at = insidePath(before.path, type); return at !== undefined && at !== insidePath(after.path, type); });
   const touched = use.readingOf(name), cases = new Set(moved ? touched : []);
   const guards = touched.includes("loosen");
   if (guards && Boolean(before.optional) !== Boolean(after.optional)) cases.add("loosen");
@@ -81,10 +90,13 @@ export const source: NodeEntry = {
   approval: {
     mode: "connect", "event.type": "guard", "event.id": "free", "event.at": "free",
     "event.types": (before, after, use) => (use.guards ? ((before as string[] | undefined) ?? []).filter((type) => !(after as string[] | undefined)?.includes(type)).map((name) => ({ case: "loosen", name })) : []),
-    fields: (before, after, use) => Object.entries((before ?? {}) as Record<string, NamedField>).flatMap(([name, field]) => {
-      const now = (after as Record<string, NamedField>)[name];
-      return now ? fieldHits(name, field, now, use) : [];
-    }),
+    fields: (before, after, use) => {
+      const old = (before ?? {}) as Record<string, NamedField>;
+      return Object.entries(after as Record<string, NamedField>).flatMap(([name, field]) => {
+        const was = Object.hasOwn(old, name) ? old[name] : undefined, hits = was ? fieldHits(name, was, field, use) : [];
+        return gained(was, field, use) ? [...gainedHits(name, use), ...hits].filter((hit, at, all) => all.findIndex((one) => one.case === hit.case) === at) : hits;
+      });
+    },
     internal: (before, after, use) => {
       const old = (before ?? {}) as Record<string, Options>, now = (after ?? {}) as Record<string, Options>;
       const same = (type: string) => Object.hasOwn(old, type) && Object.hasOwn(now, type) && old[type]!.kind === now[type]!.kind;

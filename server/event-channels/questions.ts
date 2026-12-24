@@ -16,10 +16,11 @@ export function questionRows(db: DatabaseSync) {
     add: db.prepare("INSERT INTO questions (thread, id, channel, subject, slot, bot, run, due_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (thread, id) DO NOTHING"),
     of: db.prepare(`SELECT ${COLUMNS} FROM questions WHERE thread = ? ORDER BY rowid`),
     due: db.prepare(`UPDATE questions SET state = 'due' WHERE state = 'open' AND due_at <= ? AND ${QUESTION_RUNS}`),
-    in: db.prepare(`SELECT ${COLUMNS} FROM questions WHERE state = ? ORDER BY due_at, rowid`),
+    withdrawn: db.prepare(`SELECT ${COLUMNS} FROM questions WHERE state = 'withdrawn' ORDER BY due_at, rowid`),
+    up: db.prepare(`SELECT ${COLUMNS} FROM questions WHERE state = 'due' AND ${QUESTION_RUNS} ORDER BY due_at, rowid`),
     next: db.prepare(`SELECT min(due_at) AS at FROM questions WHERE state = 'open' AND ${QUESTION_RUNS}`),
     withdraw: db.prepare("UPDATE questions SET state = 'withdrawn' WHERE channel = ? AND subject = ?"),
-    withdrawRun: db.prepare("UPDATE questions SET state = 'withdrawn' WHERE run = ?"),
+    withdrawRun: db.prepare("UPDATE questions SET state = 'withdrawn' WHERE run = ? AND (state = 'open' OR ?)"),
     drop: db.prepare("DELETE FROM questions WHERE thread = ? AND id = ?"),
   };
   const plain = (found: unknown[]) => (found as OpenQuestion[]).map((row) => ({ ...row }));
@@ -30,17 +31,19 @@ export function questionRows(db: DatabaseSync) {
       open({ thread, id, channel, subject, slot, bot, run, dueAt }: OpenQuestion): void { rows.add.run(thread, id, channel, subject, slot, bot, run, dueAt); },
       of: (thread: string): OpenQuestion[] => plain(rows.of.all(thread)),
       /** Those whose time is up, marked so before anything else is done about them, and those a stop left marked. Each is
-       * asked for again until `expire` or `drop` settles it. */
-      take(now: number): OpenQuestion[] { rows.due.run(now); return plain(rows.in.all("due")); },
+       * asked for again until `expire` or `drop` settles it. One marked
+       * before a pause or a silence waits for its end: `next` does not tell of it, so ask when either ends. */
+      take(now: number): OpenQuestion[] { rows.due.run(now); return plain(rows.up.all()); },
       /** Those to take out of the conversation with no event: their subject is elsewhere or closed, or their turn failed.
        * One whose `run` still waits on it keeps the subject's next turns from starting: that run is stopped too, which is no failure. */
-      withdrawn: (): OpenQuestion[] => plain(rows.in.all("withdrawn")),
+      withdrawn: (): OpenQuestion[] => plain(rows.withdrawn.all()),
       next: (): number | null => (rows.next.get() as { at: number | null }).at,
       /** Answered, or taken out. False when it was not there. */
       drop: (thread: string, id: string): boolean => rows.drop.run(thread, id).changes > 0,
     },
     withdraw(channel: string, subject: string): void { rows.withdraw.run(channel, subject); },
-    withdrawRun(run: string): void { rows.withdrawRun.run(run); },
+    /** A turn stopped because the question's time was up leaves it due; one that failed first is told of as a failure alone. */
+    withdrawRun(run: string, how: "failed" | "interrupted"): void { rows.withdrawRun.run(run, Number(how === "failed")); },
   };
 }
 

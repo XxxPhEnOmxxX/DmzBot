@@ -53,6 +53,11 @@ Events you may return to this channel with channel_event, about this subject onl
     expect(text.match(/\[\/USER-CONFIGURED CHANNEL INSTRUCTIONS\]/g)).toHaveLength(1);
   });
 
+  it("says which values the event did not bring", () => {
+    const text = channelNotice({ ...base, events: [{ type: "hand_over", at: null, fields: [{ name: "team", value: "billing" }, { name: "status", value: "new", kept: true }] }] });
+    expect(text).toContain('team: "billing"\nstatus (last known): "new"');
+  });
+
   it("does not repeat instructions the conversation holds", () => {
     const again = channelNotice({ ...base, heard: { rules: true, before: true } });
     expect(again).not.toContain("Read the order.");

@@ -22,9 +22,16 @@ export interface MissedCount { count: number; since: number }
 /** waiting: for its time; held: for room under a limit; unassigned: for a bot of its
  * group to be free; ready: let go, with no run yet; queued: has a run; started: its
  * turn has read it. */
-export type RunState = "live" | "ended" | "failed" | "gone";
+/** `interrupted`: somebody stopped it, which is neither a failure nor an end its questions outlive. */
+export type RunFinish = "ended" | "failed" | "interrupted";
+export type RunState = "live" | RunFinish | "gone";
 type Status = "waiting" | "held" | "unassigned" | "ready" | "queued" | "started";
-type Row = Omit<ReadyBatch, "bot"> & { bot: string | null; unassigned_at: number | null; told: number; status: Status; due_at: number; first_at: number; omitted: number; run: string | null; missed: number | null; missed_since: number | null };
+/** Where the events of a batch came from, the strongest first: one from outside among them makes it one from outside. */
+const ORIGINS = ["outside", "bot", "server"] as const;
+export type BatchOrigin = (typeof ORIGINS)[number];
+/** `waits`: it was not let go yet, and looks for room at `due`; `anew`: a notice of its own, or one that was held. */
+export interface Added { id: string; bytes: number; origin: BatchOrigin; due: number; waits: boolean; anew: boolean; /** The run that must not start, when the batch had one for another destination. */ cancelled: string | null }
+type Row = Omit<ReadyBatch, "bot"> & { origin: BatchOrigin; passed: number; bot: string | null; unassigned_at: number | null; told: number; status: Status; due_at: number; first_at: number; omitted: number; run: string | null; missed: number | null; missed_since: number | null };
 
 /** The event as text within a batch's size: past it, the longest text is cut, and says by how much. */
 function fitted(event: BatchEvent): string {
@@ -44,6 +51,10 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     ofChannel: db.prepare("SELECT * FROM batches WHERE channel = ? AND status <> 'started'"),
     add: db.prepare("INSERT INTO batches (id, channel, subject, node, slot, status, due_at, first_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)"),
     move: db.prepare("UPDATE batches SET node = ?, slot = ?, status = 'waiting', due_at = ?, round = round + ?, run = NULL, bot = NULL, unassigned_at = NULL, told = 0 WHERE id = ?"),
+    mark: db.prepare("UPDATE batches SET origin = ?, passed = ? WHERE id = ?"),
+    started: db.prepare("SELECT slot FROM batches WHERE channel = ? AND subject = ? AND status = 'started' ORDER BY rowid DESC LIMIT 1"),
+    loosen: db.prepare("UPDATE batches SET status = 'waiting', due_at = ? WHERE channel = ? AND subject = ? AND status = 'held' AND origin <> 'outside'"),
+    ahead: db.prepare("SELECT count(*) AS channel, count(iif(slot = ?, 1, NULL)) AS slot FROM batches WHERE channel = ? AND id <> ? AND status IN ('waiting', 'held') AND due_at <= ?"),
     due: db.prepare(`SELECT batches.* FROM batches JOIN channels ON channels.id = batches.channel WHERE batches.status IN ('waiting', 'held', 'unassigned') AND batches.due_at <= ? AND channels.state = 'on' ORDER BY batches.first_at, batches.rowid LIMIT ${MAX_DUE}`),
     next: db.prepare("SELECT min(batches.due_at) AS at FROM batches JOIN channels ON channels.id = batches.channel WHERE batches.status IN ('waiting', 'held', 'unassigned') AND channels.state = 'on'"),
     ready: db.prepare("SELECT id, channel, subject, node, slot, round, bot FROM batches WHERE status = 'ready' ORDER BY first_at, rowid"),
@@ -62,7 +73,7 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     withRun: db.prepare("SELECT id, status, run FROM batches WHERE run IS NOT NULL"),
     begin: db.prepare("UPDATE batches SET status = 'started', missed = ?, missed_since = ? WHERE id = ?"),
     again: db.prepare("UPDATE batches SET status = 'ready', run = NULL, round = round + 1 WHERE id = ?"),
-    endRun: db.prepare("DELETE FROM batches WHERE run = ? RETURNING channel, slot"),
+    endRun: db.prepare("DELETE FROM batches WHERE run = ? RETURNING channel, slot, subject, origin"),
     drop: db.prepare("DELETE FROM batches WHERE id = ?"),
     addEvent: db.prepare("INSERT INTO batch_events (batch, bytes, sealed) VALUES (?, ?, ?)"),
     sizes: db.prepare("SELECT id, bytes FROM batch_events WHERE batch = ? ORDER BY id DESC"),
@@ -74,9 +85,8 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
   const sizes = (id: string) => rows.sizes.all(id) as { id: number; bytes: number }[];
 
   return {
-    /** Adds an event to the subject's batch, or opens one. Answers with the run that must not start, when the batch had
-     * one for another destination. */
-    add(to: Omit<ReadyBatch, "id" | "round">, waitMs: number, event: BatchEvent, now: number): { bytes: number; cancelled: string | null } {
+    /** Adds an event to the subject's batch, or opens one. `passed`: it gives the subject to that destination. */
+    add(to: Omit<ReadyBatch, "id" | "round">, waitMs: number, event: BatchEvent, now: number, { origin, passed }: { origin: BatchOrigin; passed: boolean }): Added {
       const open = to.subject === null ? undefined : rows.open.get(to.channel, to.subject) as Row | undefined;
       const id = open?.id ?? randomUUID(), text = fitted(event), size = Buffer.byteLength(text);
       const due = Math.min(now + waitMs, (open?.first_at ?? now) + Math.max(MAX_WAIT_MS, waitMs));
@@ -84,12 +94,14 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
       if (!open) rows.add.run(id, to.channel, to.subject, to.node, to.slot, due, now);
       else if (open.status === "waiting") rows.move.run(to.node, to.slot, due, 0, id);
       else if (moved) rows.move.run(to.node, to.slot, now + waitMs, 1, id);
+      const from = open && ORIGINS.indexOf(open.origin) < ORIGINS.indexOf(origin) ? open.origin : origin;
+      rows.mark.run(from, Number(passed || (!moved && open?.passed === 1)), id);
       rows.addEvent.run(id, size, seal().seal("batch", id, text));
       let bytes = 0;
       const past = sizes(id).filter((row, at) => { bytes += row.bytes; return at > 0 && (at >= MAX_BATCH_EVENTS || bytes > MAX_BATCH_BYTES); });
       for (const row of past) rows.dropEvent.run(row.id);
       if (past.length) rows.omit.run(past.length, id);
-      return { bytes: size, cancelled: moved ? open.run : null };
+      return { id, bytes: size, origin: from, due, waits: !open || moved || open.status === "waiting" || open.status === "held", anew: !open || open.status === "held", cancelled: moved ? open.run : null };
     },
     /** Drops what has not started of a subject, or of the whole channel. */
     drop(channel: string, subject?: string): (Pick<Row, "subject" | "node" | "slot" | "run"> & { events: number; since: number })[] {
@@ -100,6 +112,12 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
         return { subject: row.subject, node: row.node, slot: row.slot, events, since: row.first_at, run: row.run };
       });
     },
+    /** The destination whose turn on this subject is going on. */
+    started: (channel: string, subject: string): string | null => (rows.started.get(channel, subject) as { slot: string } | undefined)?.slot ?? null,
+    /** An event from outside does not wait for a limit of those from inside: what they held is looked at again. */
+    loosen: (channel: string, subject: string, now: number) => { rows.loosen.run(now, channel, subject); },
+    /** How many notices of the channel, and of the slot, may take the room before this one. */
+    ahead: (channel: string, slot: string, id: string, until: number) => ({ ...rows.ahead.get(slot, channel, id, until) as { channel: number; slot: number } }),
     due: (now: number) => rows.due.all(now) as unknown as Row[],
     next: () => (rows.next.get() as { at: number | null }).at,
     release: (id: string, now: number, bot: string | null) => { rows.release.run(now, bot, id); },
@@ -123,10 +141,17 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     queued: (id: string, run: string) => rows.assign.run(run, id).changes === 1,
     /** Those let go before the server stopped, which nobody queued. */
     unqueued: () => (rows.ready.all() as unknown as Row[]).map(plain),
-    /** Opens an empty batch, due now, for what a pause kept from a subject; false when it has one already. */
-    open(to: Omit<ReadyBatch, "id" | "round"> & { subject: string }, now: number): boolean {
+    /** Opens a batch, due now, for what a pause kept from a subject; false when it has one already. `given`: what to tell
+     * the destination the subject was given to, which never heard of it. */
+    open(to: Omit<ReadyBatch, "id" | "round"> & { subject: string }, now: number, given?: BatchEvent): boolean {
       if (rows.open.get(to.channel, to.subject)) return false;
-      rows.add.run(randomUUID(), to.channel, to.subject, to.node, to.slot, now, now);
+      const id = randomUUID();
+      rows.add.run(id, to.channel, to.subject, to.node, to.slot, now, now);
+      if (given) {
+        const text = fitted(given);
+        rows.mark.run("outside", 1, id);
+        rows.addEvent.run(id, Buffer.byteLength(text), seal().seal("batch", id, text));
+      }
       return true;
     },
     /** What the run's turn is told, the same at each start of it. `unmiss` is asked for at the first alone. */
@@ -139,21 +164,21 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
       const { id, channel, subject, node, slot, round } = row;
       return { batch: { id, channel, subject, node, slot, round }, events, omitted: row.omitted, missed };
     },
-    endRun(run: string): { channel: string; slot: string } | null {
-      const row = rows.endRun.get(run) as { channel: string; slot: string } | undefined;
+    endRun(run: string): Pick<Row, "channel" | "slot" | "subject" | "origin"> | null {
+      const row = rows.endRun.get(run) as Pick<Row, "channel" | "slot" | "subject" | "origin"> | undefined;
       return row ? { ...row } : null;
     },
     /** Settles what a stop left tied to a run: one that ended, or was read and is gone, takes its batch along; one lost
-     * before its turn read it lets the batch go again. Those that failed are answered with, for `endRun`. */
-    recover(state: (run: string) => RunState): string[] {
-      const failed: string[] = [];
+     * before its turn read it lets the batch go again. Those that ended are answered with, for `endRun`. */
+    recover(state: (run: string) => RunState): { run: string; how: RunFinish }[] {
+      const over: { run: string; how: RunFinish }[] = [];
       for (const { id, status, run } of rows.withRun.all() as { id: string; status: Status; run: string }[]) {
         const now = state(run);
         if (now === "gone" && status === "queued") rows.again.run(id);
-        else if (now === "failed") failed.push(run);
-        else if (now !== "live") rows.drop.run(id);
+        else if (now === "gone") rows.drop.run(id);
+        else if (now !== "live") over.push({ run, how: now });
       }
-      return failed;
+      return over;
     },
     remove: (id: string) => { rows.drop.run(id); },
     counts: () => rows.counts.all() as { channel: string; events: number }[],

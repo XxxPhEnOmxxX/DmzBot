@@ -23,7 +23,11 @@ export const pathFor = (path: Record<string, string>, type: string | null): stri
 /** The place that stands for the type of the event, which no body holds. */
 export const TYPE_PLACE = "@type";
 
-/** The same for a type from inside, by the name whoever makes it gives the value. The place for the rest is only for the
+/** That field in an event of this type. A source that tells no types apart has none to give, which no rule takes for a
+ * missing value. */
+export const typeReading = (lists: ChannelLists, field: NamedField, type: string | null): FieldReading => (type === null ? { is: "not-in-type" } : readValue(lists, field, type));
+
+/** The place of a field in a type from inside, by the name whoever makes it gives the value. The place for the rest is only for the
  * outside types, so a field of theirs is never one a bot may send without the flow saying so. */
 export function insidePath(path: Record<string, string>, type: string): string | undefined {
   if (Object.hasOwn(path, type)) return path[type];

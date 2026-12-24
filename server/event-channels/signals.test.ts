@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { FlowDocument, FlowNode } from "../../shared/event-channel.ts";
+import { pollBasis } from "./poll-diff.ts";
 import { approvalCases, type ChannelRevision } from "./diff.ts";
 import { validateFlow } from "./format.ts";
 import type { EventView } from "./registry/contract.ts";
 import { graphOf } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
-import { insidePath, readValue } from "./registry/reading.ts";
+import { insidePath, readValue, typeReading } from "./registry/reading.ts";
 import { botSignals, MAX_SIGNAL_NOTICE_BYTES, serverSignal, signalNotice } from "./signals.ts";
 
 type Node = FlowNode & Record<string, any>;
@@ -97,6 +98,11 @@ describe("a field that is the type of the event", () => {
     expect(problems(typed([], "id"))).toEqual([{ code: "field-not-allowed", node: "in", option: "fields.what", name: "what" }]);
   });
 
+  it("is in no event of a system that tells none apart", () => {
+    const field = { kind: "choice", values: ["broke"], path: { "*": "@type" } };
+    expect([typeReading(channelLists, field, null), typeReading(channelLists, field, "broke")]).toEqual([{ is: "not-in-type" }, { is: "value", value: "broke" }]);
+  });
+
   it("is so for every type at once, and is never asked of a bot", () => {
     expect(problems((node) => { typed(NAMES)(node); node("in").fields.what.path = { hand_over: "@type" }; })).toEqual([{ code: "field-not-allowed", node: "in", option: "fields.what.path", name: "what" }]);
     expect(problems((node) => { typed(NAMES)(node); node("in").fields.what.path = { "*": "@type", hand_over: "what" }; })).toEqual([{ code: "field-not-allowed", node: "in", option: "fields.what.path", name: "what" }]);
@@ -125,6 +131,25 @@ describe("what a person confirms of them", () => {
     expect(lines((node) => { node("in").internal.quiet.afterMinutes = 30; })).toEqual(from("quiet"));
     const without = flow((node) => { delete node("in").internal.quiet; }), revision = (one: FlowDocument): ChannelRevision => ({ flow: one, connected: true, log: true, slots: {} });
     expect(approvalCases(revision(without), { to: revision(flow()) })).toEqual(from("quiet"));
+  });
+
+  it("is a field more that a bot may give with a type already approved, by where it is read", () => {
+    const from = (name: string, one = "loosen") => ({ case: one, node: "in", option: "fields", name });
+    expect(lines((node) => { node("in").fields.status.path.finished = "status"; })).toEqual([from("status")]);
+    expect(lines((node) => { node("in").fields.region.path.finished = "region"; })).toEqual([from("region")]);
+    expect(lines((node) => { node("in").fields.note.path.finished = "summary"; })).toEqual([from("note"), from("note", "personal")]);
+    expect(lines((node) => { node("in").fields.more = { kind: "id", path: { finished: "more" } }; })).toEqual([from("more")]);
+  });
+
+  it("is one it gave that closed a subject or chose where it goes, once it is gone or has another name", () => {
+    const revision = (one: FlowDocument): ChannelRevision => ({ flow: one, connected: true, log: true, slots: {} });
+    const old = flow((node) => { node("in").fields.status.path.finished = "status"; });
+    for (const at of [undefined, "state"]) {
+      const now = structuredClone(old), path = (now.nodes.find(({ id }) => id === "in") as Node).fields.status.path;
+      if (at) path.finished = at; else delete path.finished;
+      expect(approvalCases(revision(old), { to: revision(now) })).toEqual([{ case: "loosen", node: "in", option: "fields", name: "status" }]);
+    }
+    expect(lines((node) => { node("in").fields.region.path.hand_over = "area"; })).toEqual([{ case: "destination", node: "in", option: "fields", name: "region" }]);
   });
 
   it("is not a lower limit, more time to answer or a failure told", () => {
@@ -158,4 +183,13 @@ describe("a rule of its own for what the server makes", () => {
     expect(run("broke", true, [common, others])).toEqual({ move: "go", port: "fresh" });
     expect(run("broke", true, [{ port: "late", when: [{ field: "what", is: "equals", value: "quiet" }] }, common])).toEqual({ move: "go", port: "fresh" });
   });
+});
+
+it("change nothing of what a polled list is compared by", () => {
+  const load = () => JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/poll-orders.json", import.meta.url), "utf8")) as FlowDocument;
+  const old = load(), now = load(), source = now.nodes.find(({ type }) => type === "source") as Node;
+  source.internal = { finished: { kind: "bot" } };
+  for (const name of source.poll.compare) source.fields[name].path.finished = name;
+  expect(validateFlow(now)).toMatchObject({ ok: true });
+  expect(pollBasis(now)).toBe(pollBasis(old));
 });

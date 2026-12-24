@@ -37,6 +37,8 @@ export interface ChangeUse {
   lists: ChannelLists;
   /** The event types both revisions take; null stands for a source that tells none apart. */
   types: readonly (string | null)[];
+  /** Those from inside both revisions take. */
+  inside: readonly string[];
   /** The entry is on the way to silencing or closing a subject. */
   guards: boolean;
   /** It is on the way to silencing one. */

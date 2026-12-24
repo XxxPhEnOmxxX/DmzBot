@@ -43,7 +43,7 @@ it("waits while the channel is paused or the subject silenced, and comes due aft
 
 it("is withdrawn, never due, once its subject moved on or its turn did not end well", () => {
   rows.door.open(ask("one")); rows.door.open(ask("two", { subject: "other" })); rows.door.open(ask("three", { subject: "other", run: "r" }));
-  rows.withdraw("c", "s"); rows.withdrawRun("r");
+  rows.withdraw("c", "s"); rows.withdrawRun("r", "interrupted");
   expect([ids(rows.door.withdrawn()), ids(rows.door.take(500))]).toEqual([["one", "three"], ["two"]]);
 });
 
@@ -64,4 +64,22 @@ it("keeps it no longer than any other while its time does not run", () => {
   expect(subjects.read("c", "s", 3 * HOUR)?.status).toBe("closed");
   file.db.exec("UPDATE channels SET state = 'on'; UPDATE subjects SET status = 'silenced'");
   expect(subjects.closeIdle(3 * HOUR)).toEqual([{ channel: "c", subject: "s" }]);
+});
+
+it("whose time is up stays due when its turn is stopped for it, and not when that turn failed first", () => {
+  rows.door.open(ask("one", { run: "r" }));
+  rows.door.take(100);
+  rows.withdrawRun("r", "interrupted");
+  expect(ids(rows.door.take(100))).toEqual(["one"]);
+  rows.withdrawRun("r", "failed");
+  expect([ids(rows.door.take(100)), ids(rows.door.withdrawn())]).toEqual([[], ["one"]]);
+});
+
+it("whose time was up before a pause waits for the channel, and its subject with it", () => {
+  rows.door.open(ask("one"));
+  rows.door.take(100);
+  file.db.exec("UPDATE channels SET state = 'paused'");
+  expect([rows.door.take(200), subjects.closeIdle(3 * HOUR)]).toEqual([[], []]);
+  file.db.exec("UPDATE channels SET state = 'on'");
+  expect(ids(rows.door.take(200))).toEqual(["one"]);
 });

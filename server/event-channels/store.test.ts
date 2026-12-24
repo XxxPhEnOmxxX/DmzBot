@@ -296,17 +296,19 @@ describe("a batch", () => {
 
   it("ends with its run once, and a start finds the runs that failed before their end was written", () => {
     const one = world();
-    for (const id of [1, 2, 3]) one.send(order({ id }));
+    for (const id of [1, 2, 3, 4]) one.send(order({ id }));
     one.clock.now += 5_000;
     one.box.store.due().ready.forEach(({ id }, at) => { one.box.store.queued(id, `run${at + 1}`); });
-    for (const run of ["run1", "run2", "run3"]) one.box.store.start(run);
+    for (const run of ["run1", "run2", "run3", "run4"]) one.box.store.start(run);
     const end = (run: string) => ({ run, channel: one.box.id, slot: "north-team", emitted: null });
     const asked = { thread: "t", channel: one.box.id, subject: "s", slot: "north-team", bot: "a", dueAt: 1 };
-    for (const [id, run] of [["q1", "run1"], ["q3", "run3"]] as const) one.box.store.questions.open({ ...asked, id, run });
-    expect([one.box.store.finished("run1", true), one.box.store.finished("run1", true)]).toEqual([end("run1"), null]);
+    for (const [id, run] of [["q1", "run1"], ["q3", "run3"], ["q4", "run4"]] as const) one.box.store.questions.open({ ...asked, id, run });
+    expect([one.box.store.finished("run1", "failed"), one.box.store.finished("run1", "failed")]).toEqual([end("run1"), null]);
     one.restart();
-    expect(one.box.store.recover((run) => (run === "run2" ? "failed" : "ended"))).toEqual([end("run2")]);
-    expect(one.box.store.questions.withdrawn().map(({ id }) => id)).toEqual(["q1"]);
+    expect(one.box.store.recover((run) => (run === "run2" ? "failed" : run === "run4" ? "interrupted" : "ended"))).toEqual([end("run2")]);
+    expect(one.box.store.questions.withdrawn().map(({ id }) => id)).toEqual(["q1", "q4"]);
+    one.box.store.conversations.forget("t");
+    expect(one.box.store.questions.of("t")).toEqual([]);
     expect([one.box.store.start("run2"), one.box.store.start("run3")]).toEqual([null, null]);
   });
 

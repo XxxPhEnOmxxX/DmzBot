@@ -14,6 +14,8 @@ export interface FlowGraph {
   edges: readonly GraphEdge[];
   fields: Readonly<Record<string, NamedField>>;
   types: readonly string[] | null;
+  /** The types it takes from inside. */
+  inside: readonly string[];
   /** The entries the flow names, each with the options at every place that names it. */
   uses: ReadonlyMap<ChannelEntry, readonly Options[]>;
   next(from: string, port?: string): GraphNode | undefined;
@@ -37,8 +39,8 @@ function buildGraph(flow: FlowDocument, lists: ChannelLists): FlowGraph {
   const nodes = new Map(flow.nodes.map((node): [string, GraphNode] => [node.id, { node, entry: findEntry(lists, "nodes", node.type)! }]));
   const edges = flow.links.map(([from, to]): GraphEdge => { const [id, port = ""] = from.split("."); return { from: id!, port, to }; });
   const ways = new Map(edges.map(({ from, port, to }) => [`${from}.${port}`, nodes.get(to)]));
-  const start = [...nodes.values()].find(({ entry }) => entry.links.start)!, { fields, types } = start.entry.links.start!;
-  return { start, nodes, edges, fields: fields(start.node), types: types(start.node), uses: seen, next: (from, port = "") => ways.get(`${from}.${port}`) };
+  const start = [...nodes.values()].find(({ entry }) => entry.links.start)!, { fields, types, inside } = start.entry.links.start!, option = inside?.(start.node);
+  return { start, nodes, edges, fields: fields(start.node), types: types(start.node), inside: option ? Object.keys(optionAt(start.node, option) as object) : [], uses: seen, next: (from, port = "") => ways.get(`${from}.${port}`) };
 }
 
 export const optionAt = (options: Options, name: string): unknown => name.split(".").reduce<unknown>((value, key) => (isRecord(value) ? value[key] : undefined), options);

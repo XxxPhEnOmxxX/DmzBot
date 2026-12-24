@@ -7,7 +7,7 @@ import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { RoutineScriptJson } from "../../shared/routines.ts";
 import type { ChannelIgnoredGroup, ChannelTrailPage, ChannelView } from "../../shared/event-channel-view.ts";
 import { assigning, type ChannelGroups, type Joined } from "./assign.ts";
-import { batchRows, type BatchEvent, type MissedCount, type ReadyBatch, type RunState } from "./batches.ts";
+import { batchRows, type BatchEvent, type MissedCount, type ReadyBatch, type RunFinish, type RunState } from "./batches.ts";
 import { type Channel, channelRows, type ChannelState, type NewRevision, refuse, type SecretKind } from "./channels.ts";
 import { conversationRows, type SubjectConversations } from "./conversations.ts";
 import { openChannelsDb } from "./db.ts";
@@ -138,9 +138,10 @@ export interface EventChannels {
    * batch. Null when the run has no batch. */
   start(run: string): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null;
   /** The run ended for good: nothing of its batch is left in the file. */
-  /** `failed`: the event of its failure, if the flow takes one, goes in with its end or not at all. Null when that run held
+  /** A failure's event, if the flow takes one, goes in with its end or not at all; the questions of a run that failed or was
+   * interrupted are withdrawn. Null when that run held
    * no batch, as once it was settled. */
-  finished(run: string, failed?: boolean): RunEnd | null;
+  finished(run: string, how?: RunFinish): RunEnd | null;
   /** At the start: settles the batches a stop left tied to a run. Answers with those that failed, as `finished` does. */
   recover(state: (run: string) => RunState): RunEnd[];
   /** Wakes once each subject a pause kept a notice from that is still open and in conversation with the bot of its
@@ -313,9 +314,9 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
     return answer("wake", null, { slot: effect.slot, bytes: added.bytes });
   }
 
-  /** Takes along the batch of a run that ended, and a question its failure left open. */
-  function ended(run: string, failed: boolean): RunEnd | null {
-    if (failed) questions.withdrawRun(run);
+  /** Takes along the batch of a run that ended, and a question its failure or its stop left open. */
+  function ended(run: string, how: RunFinish): RunEnd | null {
+    if (how !== "ended") questions.withdrawRun(run, how);
     const batch = batches.endRun(run);
     return batch && { run, ...batch, emitted: null };
   }
@@ -454,9 +455,9 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
     nextDue: () => (unqueued.length ? now() : batches.next()),
     queued(batch, run) { if (!batches.queued(batch, run)) refuse(409, "This batch is not waiting for a run."); },
     start: (run) => transaction(() => batches.start(run, ({ channel, subject }) => (subject === null ? null : subjects.unmiss(channel, subject)))),
-    finished(run, failed = false) { const end = transaction(() => ended(run, failed)); if (end) file.erased(); return end; },
+    finished(run, how = "ended") { const end = transaction(() => ended(run, how)); if (end) file.erased(); return end; },
     recover(state) {
-      const failed = transaction(() => batches.recover(state).flatMap((run) => ended(run, true) ?? []));
+      const failed = transaction(() => batches.recover(state).flatMap(({ run, how }) => { const end = ended(run, how); return end && how === "failed" ? [end] : []; }));
       unqueued = seal ? batches.unqueued() : [];
       file.erased();
       return failed;

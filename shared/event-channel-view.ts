@@ -105,7 +105,7 @@ export interface ChannelTestedEvent {
     | { is: "ignored"; why: string; node?: string }
     | { is: "unexpected"; what: string; node?: string };
   subject: { key: string; before: "open" | "silenced" | "closed" | null; after: "open" | "silenced" | "closed"; fresh: boolean } | null;
-  notice: { slot: string; waitMs: number; fields: ({ name: string; value: string | number | boolean | null } | { name: string; omitted: "missing" | "unexpected-kind" | "looks-personal" })[]; bytes: number } | null;
+  notice: { slot: string; waitMs: number; fields: ({ name: string; value: string | number | boolean | null; /** The last value the subject had, which the event did not bring. */ kept?: true } | { name: string; omitted: "missing" | "unexpected-kind" | "looks-personal" })[]; bytes: number } | null;
 }
 export type ChannelTested = { read: true; events: ChannelTestedEvent[]; omitted: number } | { read: false };
 /** `tested` is null with problems. */

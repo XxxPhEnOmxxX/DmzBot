@@ -23,6 +23,7 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
     ended: db.prepare("SELECT thread, bot FROM conversations WHERE ended IS NOT NULL AND settled = 0 ORDER BY rowid"),
     settle: db.prepare("UPDATE conversations SET settled = 1 WHERE thread = ?"),
     forget: db.prepare("DELETE FROM conversations WHERE thread = ?"),
+    forgetQuestions: db.prepare("DELETE FROM questions WHERE thread = ?"),
   };
   const plain = (found: unknown[]) => (found as SubjectConversation[]).map((row) => ({ ...row }));
   return {
@@ -52,7 +53,7 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
       /** Those that ended and are still to be closed. */
       ended: (): SubjectConversation[] => plain(rows.ended.all()),
       settled(thread: string): void { rows.settle.run(thread); },
-      forget(thread: string): void { rows.forget.run(thread); },
+      forget(thread: string): void { rows.forgetQuestions.run(thread); rows.forget.run(thread); },
     },
     endSubject(channel: string, subject: string): void { rows.endSubject.run(now(), channel, subject); },
     endChannel(channel: string): void { rows.endChannel.run(now(), channel); },
