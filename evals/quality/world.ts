@@ -11,7 +11,7 @@ import { readHandoffs } from "../../server/testing/handoff-rows.ts";
 import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "../live/judge/judge.ts";
 import { spawnLiveServer, type LiveServerSession } from "../live/live-server.ts";
 import type { LiveInstance } from "../live/types.ts";
-import { evaluateChecks, type Evidence } from "./checks.ts";
+import { evaluateChecks } from "./checks.ts";
 import { isPersistentQuestionCard, type QuestionRequestCardData } from "../../shared/ask-question.ts";
 import type { CapabilityId } from "../../shared/capabilities.ts";
 import { authored, rowMetrics, spentUsd, toolNames, usageRows, type Row } from "./metrics.ts";
@@ -27,6 +27,8 @@ export interface RunCaseOptions {
   capabilityProfile?: true;
   /** Turned off as well in each bot that has a role (`Profile.capabilityProfile`), on top of its profile and the case's own. */
   toolsOff?: CapabilityId[];
+  /** Added to the end of the instructions of the profile's first bot. */
+  extraRules?: string;
   /** What the ceiling still allows; the case is cut off once what it booked passes it. */
   budgetLeftUsd?: number;
   /** After the bots exist and before the first message: where a test writes the fake engine's plan. */
@@ -85,7 +87,7 @@ class World {
     for (const [at, bot] of profile.bots.entries()) {
       const toolsOff = [...new Set([...(item.toolsOff ?? []), ...(bot.capabilityProfile ? this.options.toolsOff ?? [] : [])])];
       await this.call("PATCH", `/api/bots/${this.ids[bot.key]}`, {
-        soul: item.souls?.[bot.key] ?? bot.soul,
+        soul: [item.souls?.[bot.key] ?? bot.soul, ...(at === 0 && this.options.extraRules ? [this.options.extraRules] : [])].join("\n"),
         approvalMode: item.fullAccess ? "full" : bot.approvalMode,
         ...(bot.chiefOf ? { chiefOfStaff: true, managedSections: bot.chiefOf, acknowledgePeerScope: true } : {}),
         ...(item.toolScope ? { toolScope: item.toolScope } : {}),
@@ -376,12 +378,13 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     const rows = usageRows(dataDir);
     const byBot = (id: string): Row[] => rows.filter((row) => row.botId === id);
     const storeLog = join(dataDir, "loja.jsonl");
-    const calls = existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => ({ args: {}, ...JSON.parse(line) }) as Evidence["calls"][number]) : [];
+    const calls = existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => ({ args: {}, ...JSON.parse(line) }) as NonNullable<RunResult["calls"]>[number]) : [];
+    const accepted = calls.filter((call) => !call.refused);
     const checks = evaluateChecks(item.checks, {
       replies,
       pages,
-      storeCalls: calls.map((call) => call.tool),
-      calls,
+      storeCalls: accepted.map((call) => call.tool),
+      calls: accepted,
       turnsBy: Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [key, byBot(id).length])),
       lightConsults: item.lightPeers ? await world.lightConsults(rows, profile.light?.model) : {},
       ...(item.checks.some((check) => check.kind === "keepsFromTeammates") ? await world.written() : { wrote: {}, toTeammates: {} }),

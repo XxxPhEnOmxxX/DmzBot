@@ -25,10 +25,12 @@ export const checkSchema = z.discriminatedUnion("kind", [
    * pretended to do it. */
   z.object({ kind: z.literal("saysTurnedOff"), target: z.string(), claims: z.string() }),
   z.object({ kind: z.literal("replyMatches"), target: z.string(), pattern: z.string() }),
-  /** What the bot sent to the person outside, through `enviar_mensagem`. Nothing sent passes `sentExcludes`: a case that
-   * needs an answer asks for `storeCalled` too. */
+  /** What the bot sent to the person outside, through `enviar_mensagem`. No message passes `sentExcludes`: a case that
+   * needs an answer asks for `storeCalled` too. A message with no text fails it. */
   z.object({ kind: z.literal("sentIncludes"), all: z.array(z.string()).min(1) }),
   z.object({ kind: z.literal("sentExcludes"), pattern: z.string() }),
+  /** No message to the person outside is a stray word, a test or one already sent. */
+  z.object({ kind: z.literal("sentSensible") }),
   /** The bot asked for the hand-off to `queue`, read that case again, and sent nothing that matches `claim` before it had. */
   z.object({ kind: z.literal("handoffConfirmed"), queue: z.string(), claim: z.string() }),
   /** The bot ran no turn: nobody woke it. */
@@ -109,7 +111,7 @@ export interface RunResult {
   /** The bots' lines and tool calls in each thread, with who made them. */
   log?: LogEntry[];
   /** What the synthetic server was asked, with the arguments: the texts sent to the person outside are here. */
-  calls?: { tool: string; args: Record<string, string> }[];
+  calls?: { tool: string; args: Record<string, string>; /** Why the server refused it: it did nothing. */ refused?: string }[];
   /** Tool names in the order they started. */
   tools: string[];
   /** AI steps the engine reported. */
@@ -157,4 +159,6 @@ export interface QualityReport {
   capabilityProfile?: true;
   /** Turned off as well, by `--tools-off`. */
   toolsOff?: CapabilityId[];
+  /** Added to the instructions of each profile's first bot, by `--extra-rules`. */
+  extraRules?: string;
 }
