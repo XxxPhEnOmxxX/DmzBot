@@ -1,6 +1,6 @@
 # Plano — Catálogo de recursos da empresa (2026-12-13-12)
 
-Estado: **aguarda a aprovação do usuário**, com a [spec](../specs/2026-12-24-catalogo-de-recursos.md). Arquitetura: [ADR 0025](../../../architecture/decisions/0025-catalogo-de-recursos-e-enderecos-internos.md). Stack do projeto; `server/index.ts` não cresce (troca de linhas); regra nova em módulo próprio; sem dependência nova, sem migração de dados antigos, sem serviço real.
+Estado: **aprovado** em 2026-12-24 (usuário, 2026-12-24: “Aprovo as cinco”, em resposta aos PRs #343 a #347 (transmitida pelo Chefe)), com a [spec](../specs/2026-12-24-catalogo-de-recursos.md). Arquitetura: [ADR 0025](../../../architecture/decisions/0025-catalogo-de-recursos-e-enderecos-internos.md). Stack do projeto; `server/index.ts` não cresce (troca de linhas); regra nova em módulo próprio; sem dependência nova, sem migração de dados antigos, sem serviço real.
 
 ## Ordem e paralelo
 

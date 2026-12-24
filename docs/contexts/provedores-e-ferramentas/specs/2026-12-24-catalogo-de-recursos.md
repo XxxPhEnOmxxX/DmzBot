@@ -1,10 +1,10 @@
 # Spec — Catálogo de recursos da empresa (2026-12-13-12)
 
-> **Aguarda a aprovação do usuário.** As perguntas Q721 a Q727 já estão respondidas ([grilling](../../../../.superpowers/sdd/2026-12-13-12-catalogo-de-recursos/grilling.md)). Arquitetura: [ADR 0025](../../../architecture/decisions/0025-catalogo-de-recursos-e-enderecos-internos.md).
+> **Aprovada em 2026-12-24** (usuário, 2026-12-24: “Aprovo as cinco”, em resposta aos PRs #343 a #347 (transmitida pelo Chefe)). As perguntas Q721 a Q727 já estão respondidas ([grilling](../../../../.superpowers/sdd/2026-12-13-12-catalogo-de-recursos/grilling.md)). Arquitetura: [ADR 0025](../../../architecture/decisions/0025-catalogo-de-recursos-e-enderecos-internos.md).
 
-## Para você conferir
+## Detalhes aprovados com a spec
 
-Cinco detalhes que ninguém perguntou. Deduzi das suas respostas e do [mandato](../../../architecture/decisions/0021-mandato-das-automacoes.md); se algum estiver errado, diga qual.
+Cinco detalhes que não tinham pergunta própria, deduzidos das respostas e do [mandato](../../../architecture/decisions/0021-mandato-das-automacoes.md).
 
 1. **Liberar pela conversa pede confirmação num cartão**; retirar vale na hora. É o mesmo critério de dar acesso a uma pessoa (Q773) e de ampliar um mandato (Q775).
 2. **Uma automação só libera recurso** se tiver “Dar acesso” no mandato e um responsável que administra conexões.
@@ -70,7 +70,7 @@ Quem tem `connectors.manage`. O dono do bot e o responsável de grupo não conce
 
 ### Pela conversa
 
-A ferramenta `mcp_server` ganha as ações de liberar e retirar (vale para servidor MCP e app da empresa) e devolve, por recurso, quem pode usar. Liberar é da classe **Dar acesso** (ADR 0021): com pessoa presente, o servidor pede confirmação num cartão; retirar vale na hora. (Para conferir, 1.) Teto de texto novo no catálogo de ferramentas: **500 bytes**, medidos no golden.
+A ferramenta `mcp_server` ganha as ações de liberar e retirar (vale para servidor MCP e app da empresa) e devolve, por recurso, quem pode usar. Liberar é da classe **Dar acesso** (ADR 0021): com pessoa presente, o servidor pede confirmação num cartão; retirar vale na hora. (Detalhes aprovados, 1.) Teto de texto novo no catálogo de ferramentas: **500 bytes**, medidos no golden.
 
 ### Sem pessoa olhando
 

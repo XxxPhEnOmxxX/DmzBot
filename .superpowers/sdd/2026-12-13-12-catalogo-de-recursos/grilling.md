@@ -74,3 +74,5 @@ Concessão a perfil de pessoa; credenciais próprias de um grupo; recursos pesso
 2026-12-14: “Confirmo”, ao entendimento das rodadas 1 e 2.
 
 2026-12-24, usuário, depois de ler a lista de perguntas com as recomendações: “Prossiga com as recomendações” (transmitida pelo Chefe). Vale para Q721 a Q727 e Q712.
+
+2026-12-24, spec, plano e ADR 0025: “Aprovo as cinco”, em resposta aos PRs #343 a #347 (transmitida pelo Chefe).

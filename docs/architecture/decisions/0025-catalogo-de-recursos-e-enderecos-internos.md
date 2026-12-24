@@ -2,13 +2,14 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
+| Aprovação | 2026-12-24, usuário, 2026-12-24: “Aprovo as cinco”, em resposta aos PRs #343 a #347 (transmitida pelo Chefe) |
 | Data | 2026-12-24 |
 | Escopo | plataforma |
 | Mudanças | 2026-12-13-12; 2026-12-23-06 (finalidade de dados na mesma lista) |
 | Complementa | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (itens 1 e 5), [ADR 0014](0014-modelo-da-organizacao.md) (grupos) e [ADR 0021](0021-mandato-das-automacoes.md) (classe “Dar acesso”) |
 
-Substitui o número 0015, reservado no grilling de 2026-12-14 e nunca escrito. Passa a `accepted` quando o usuário aprovar a spec.
+Substitui o número 0015, reservado no grilling de 2026-12-14 e nunca escrito. Nada disto está implementado ainda.
 
 ## Contexto e problema
 
