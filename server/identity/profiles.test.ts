@@ -16,13 +16,13 @@ const input = (name: string, permissions: Permission[] = [], requiresCode = fals
 const give = (personId: string, profileId: string) => db.prepare("UPDATE people SET profile_id = ? WHERE id = ?").run(profileId, personId);
 
 describe("factory profiles", () => {
-  it("gives the Administrator all 18, the Member 5 of the 7 everyday ones, and the Owner everything without stored rows", () => {
-    expect(getProfile(db, "admin")!.permissions.size).toBe(18);
+  it("gives the Administrator all 19, the Member 5 of the 7 everyday ones, and the Owner everything without stored rows", () => {
+    expect(getProfile(db, "admin")!.permissions.size).toBe(19);
     const member = getProfile(db, "member")!;
     expect([...member.permissions].sort()).toEqual(["bots.create", "connections.own", "rooms.create", "routines.create", "tokens.create"]);
     expect(member.requiresCode).toBe(false);
     db.prepare("DELETE FROM profile_permissions WHERE profile_id = 'owner'").run();
-    expect(getProfile(db, "owner")!.permissions.size).toBe(18);
+    expect(getProfile(db, "owner")!.permissions.size).toBe(19);
     expect(getProfile(db, "owner")!.requiresCode).toBe(true);
     expect(getProfile(db, "admin")!.requiresCode).toBe(true);
   });

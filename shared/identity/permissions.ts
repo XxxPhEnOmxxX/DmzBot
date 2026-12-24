@@ -15,6 +15,7 @@ export const ADMINISTRATIVE_PERMISSIONS = [
   "server.manage",
   "bots.manage",
   "bots.trust",
+  "org.manage",
 ] as const;
 
 export const EVERYDAY_PERMISSIONS = [
@@ -33,7 +34,7 @@ export const permissionSchema = z.enum(PERMISSIONS);
 
 export type PermissionGroupId = "people" | "server" | "bots" | "everyday";
 export const PERMISSION_GROUPS: readonly { id: PermissionGroupId; permissions: readonly Permission[] }[] = [
-  { id: "people", permissions: ["people.manage", "profiles.manage", "security.manage", "audit.view"] },
+  { id: "people", permissions: ["people.manage", "profiles.manage", "security.manage", "audit.view", "org.manage"] },
   { id: "server", permissions: ["agents.network", "providers.manage", "connectors.manage", "usage.manage", "server.manage"] },
   { id: "bots", permissions: ["bots.manage", "bots.trust"] },
   { id: "everyday", permissions: EVERYDAY_PERMISSIONS },
