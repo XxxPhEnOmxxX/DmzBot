@@ -26,7 +26,7 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 
 - Arquivos: `server/turn-taint.ts` (novo, com teste), `server/email/host.ts`, `server/browser/dispatch.ts`, `server/data/tools.ts`, `server/host/outside-lineage.ts`, relé de conectores em `server/index.ts`; busca nativa na web a partir dos eventos do motor, onde ele informar (conferir por motor antes).
 - Produz: `markRead(conversa, fonte)`, `readSources(conversa)`, persistido; herdado no repasse.
-- Teste vermelho: ler por cada fonte marca a conversa; a marca sobrevive a reinício e a repasse; contexto novo a limpa; argumento do modelo não a altera.
+- Teste vermelho: ler por cada fonte marca a conversa; a marca sobrevive a reinício e a repasse; texto que chega por ligação entre agentes marca (quando a 13-14 existir); contexto novo a limpa; argumento do modelo não a altera.
 - Sem pessoa: igual; é automático. Configura algo: não.
 
 ### F2 — Marca no texto [I]
@@ -58,7 +58,7 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 
 ### F6 — Eventos de leitura, recusa e saída
 
-- Depende da `record` de `server/host/automation-log.ts` (14-28) e do `type` `data-egress` na lista.
+- Depende, na 14-28, da `record` de `server/host/automation-log.ts`, do `type` `data-egress` na lista e de um modo de obter `subject`, responsável e execução do turno.
 - Arquivos: `server/turn-taint.ts`, `server/risk-gate.ts`, `server/browser/dispatch.ts`, `server/data/tools.ts`, `server/decision-log.ts` (turno com pessoa).
 - Produz os três eventos da spec; consumidor: tela de Automações. Repetição na mesma execução é contada por quem grava; falha ao gravar nunca solta a ação.
 - Teste vermelho: cada evento grava os campos e nenhum texto lido, endereço completo ou segredo; turno com pessoa não grava `WorkEvent`.
@@ -66,7 +66,7 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 
 ### F7 — A porta consulta o mandato quando não há pessoa [I]
 
-- Depende de `ask` e `settled` de `server/host/mandate.ts` (14-28, ADR 0021).
+- Depende de `ask` e `settled` de `server/host/mandate.ts` (14-28, ADR 0021, "Contrato para as portas"). A porta manda `botId`, `threadId`, `generation`, classe (ou `native`), ferramenta, servidor e nome curto do alvo.
 - Arquivos: `server/risk-gate.ts`, `server/outbound-hold.ts`, `server/direct-apply.ts`, `server/routines.ts`, `server/webhooks.ts`, `server/event-channels/`, nível do turno em `server/index.ts` (chave "Comandos, arquivos e navegador").
 - Teste vermelho: cada resposta (pessoa, permitir, recusar, esperar); erro do módulo recusa; `esperar` pergunta de novo antes do envio; comandos recusados não rodam; skill importada não se aplica; repasse de automação conta como automação; nenhum cartão aberto fora de `esperar`.
 - Tela e ferramenta do mandato: da 2026-12-14-28.

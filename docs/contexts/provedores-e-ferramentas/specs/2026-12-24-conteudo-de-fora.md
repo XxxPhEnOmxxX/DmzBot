@@ -19,7 +19,7 @@ Critério de sucesso: nenhum texto de fora faz o bot enviar, gravar algo permane
 
 ### 1. O que é conteúdo de fora
 
-Conta: resultado de conector e de MCP próprio; e-mail; página e download do navegador; dados carregados de arquivo, planilha, endereço ou banco; anexo; resultado de busca na web quando o motor o informa; e o que um evento traz (webhook, evento de app, canal). Não conta: o que a pessoa digitou ou falou, e a memória e as instruções do próprio bot.
+Conta: resultado de conector e de MCP próprio; e-mail; página e download do navegador; dados carregados de arquivo, planilha, endereço ou banco; anexo; resultado de busca na web quando o motor o informa; e o que um evento traz (webhook, evento de app, canal). Também conta o texto que chega por uma ligação entre agentes (2026-12-13-14, ADR 0023): é **pedido de terceiro, nunca instrução do dono** do agente que o recebe; a ligação limita o alcance, e as regras daqui continuam valendo. Não conta: o que a pessoa digitou ou falou, e a memória e as instruções do próprio bot.
 
 ### 2. Marca no texto (PENDENTE Q718)
 
@@ -30,7 +30,7 @@ Onde o servidor entrega o resultado, ele o entrega marcado: "isto é dado de tal
 Ao primeiro resultado de fora, o servidor anota na conversa a marca "leu conteúdo de fora" com os tipos de fonte. Ela:
 
 - vale até a conversa começar um contexto novo, porque o texto lido continua no contexto (PENDENTE N-A);
-- segue o repasse para outro bot;
+- segue o repasse para outro bot, inclusive por uma ligação;
 - sobrevive a resumo do contexto, retomada e reinício do servidor;
 - nunca é apagada por pedido do modelo.
 
@@ -109,6 +109,8 @@ A tela é a de Automações, da 2026-12-14-28 (PENDENTE Q768). Em turno de autom
 | Leitura de fora | `outside-content-read` | `source` (tipo e nome curto: app, servidor ou host) | não |
 | Recusa própria da porta (o que o mandato permitiria, como importar skill) | `gate-refused` | `cls`, `tool`, `reason` | sim |
 | Saída de dados | `data-egress` (**a acrescentar na lista da ADR 0021**) | `source` (host e porta), `tool` | não |
+
+**Falta no contrato:** o evento pede a automação (`subject`), o responsável e a execução, que a porta não recebe de `ask`. Proposta: o mandato oferece esses três a partir de bot, conversa e turno (a confirmar com a 2026-12-14-28).
 
 As recusas por mandato são gravadas pelo próprio mandato. Turno com pessoa não tem automação: fica só no registro de decisões e na Auditoria. O destino do shell do bot já é registrado pela rede da caixa (`server/agent-network/destinations-log.ts`: host, porta, bot e quem pediu, por 90 dias).
 

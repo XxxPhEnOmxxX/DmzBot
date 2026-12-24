@@ -2,7 +2,7 @@
 
 **Pedido:** "Defender os agentes de prompt injection: tratar como dado não confiável o conteúdo de e-mails, páginas, arquivos e conectores, separá-lo das instruções e pedir aprovação humana para a ação de risco que ele provocar" (enunciado da mudança, [registro](../../../docs/changes/registro/2026-12-13-13.md)).
 
-**Mudanças relacionadas:** 2026-12-14-28 (mandato das automações e lugar de acompanhamento), 2026-12-13-05 (autoridade do turno, ADR 0012), 2026-12-22-15 (canal de entrada), 2026-12-24-29 (envio de e-mail).
+**Mudanças relacionadas:** 2026-12-14-28 (mandato das automações e lugar de acompanhamento), 2026-12-13-05 (autoridade do turno, ADR 0012), 2026-12-22-15 (canal de entrada), 2026-12-13-14 (ligações entre agentes, ADR 0023), 2026-12-24-29 (envio de e-mail).
 
 **Recomendações:** nenhuma aceita nem recusada ainda. O usuário não respondeu; as linhas abaixo são propostas.
 
