@@ -34,12 +34,17 @@ const OPENABLE = new Set(["private", "loopback", "this-machine"]);
 
 export type Forbidden = "never" | "port" | "dmz";
 
+/** Security: a non-public address that may be opened at all: this machine or its network, never metadata, link-local,
+ * reserved or Fly's private network. */
+export function openable(address: string, own: BlockList = ownAddresses()): boolean {
+  const bare = address.split("%", 1)[0]!;
+  return OPENABLE.has(addressClass(bare, own)) && !(isIP(bare) === 6 && FLY_PRIVATE.check(bare, "ipv6"));
+}
+
 /** Why `address:port` is never released, or null. A public address needs no release and is not forbidden. */
 export function forbidden(address: string, port: number, ownPort: (port: number) => boolean, own: BlockList = ownAddresses()): Forbidden | null {
   const bare = address.split("%", 1)[0]!;
-  const kind = addressClass(bare, own);
-  if (kind !== "public" && !OPENABLE.has(kind)) return "never";
-  if (isIP(bare) === 6 && FLY_PRIVATE.check(bare, "ipv6")) return "never";
+  if ((addressClass(bare, own) !== "public" || isIP(bare) === 6 && FLY_PRIVATE.check(bare, "ipv6")) && !openable(bare, own)) return "never";
   if (NEVER_PORTS.has(port)) return "port";
   if (ownPort(port)) return "dmz";
   return null;
