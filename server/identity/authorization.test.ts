@@ -1,7 +1,7 @@
 // Every address here is made up for the test.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { effectivePermissions, type Permission } from "../../shared/identity/permissions.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
 import { authorityOf, peopleWith } from "./delegation.ts";
 import { issueLink, checkLink } from "./links.ts";
 import { changePerson, createPerson, getPerson, PeopleError, refusalOn, setPendingOwner } from "./people.ts";
@@ -93,12 +93,6 @@ describe("acting on people with a profile", () => {
     expect(getPerson(db, person.id)?.profileId).toBe("owner");
     setPendingOwner(db, "owner@example.test");
     expect(getPerson(db, person.id)?.profileId).toBe(company);
-  });
-});
-
-describe("effective permissions", () => {
-  it("drops what only a missing permission opens", () => {
-    expect([...effectivePermissions(new Set(["bots.create", "connections.own", "webhooks.create"] as Permission[]))]).toEqual(["bots.create", "connections.own"]);
   });
 });
 

@@ -1,9 +1,8 @@
-import { effectivePermissions, type Permission } from "../../shared/identity/permissions";
+import type { Permission } from "../../shared/identity/permissions";
 import { currentIdentity, useIdentity } from "@/identity/use-identity";
 
 const holds = (given: Permission[], needed: Permission[]) => {
-  const held = effectivePermissions(new Set(given));
-  return needed.every((permission) => held.has(permission));
+  return needed.every((permission) => given.includes(permission));
 };
 
 /** Whether this person may use what `permissions` open (all of them, when the server asks for more than one), by what
