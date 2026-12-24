@@ -1,253 +1,97 @@
-# Spec — Estrutura da empresa no modo servidor (2026-12-13-11)
+# Spec — Grupos de pessoas e de bots (2026-12-13-11)
 
-Fonte das decisões: o [grilling](../../../../.superpowers/sdd/2026-12-13-11-estrutura-da-empresa/grilling.md) (Q140 a Q179) e a [ADR 0014](../../../architecture/decisions/0014-modelo-da-organizacao.md), que emenda a [ADR 0011](../../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md). Base: o código da 2026-12-13-04, da 2026-12-13-05, da 2026-12-14-02 e da 2026-12-13-06, que vêm antes na [ordem](../../../changes/decisions.md#ordem-depois-da-04). O levantamento do código está no inventário (`.superpowers/sdd/2026-12-13-11-estrutura-da-empresa/inventario.md`, scratch).
+> **Para o usuário ler e aprovar.** Revista em 2026-12-24; substitui a spec “Estrutura da empresa”, de 14/12. O que está **PENDENTE Q<n>** mostra a opção recomendada e ainda não foi decidido. Fontes: [grilling](../../../../.superpowers/sdd/2026-12-13-11-estrutura-da-empresa/grilling.md) e [ADR 0014](../../../architecture/decisions/0014-modelo-da-organizacao.md) (`proposed`).
 
 ## Objetivo e experiência
 
-**Problema.** No modo servidor não há como dizer que um bot é do setor Financeiro da filial Sul, quem lidera o setor e quem o usa. Os departamentos herdados são nomes soltos e listas por e-mail, e no modo servidor não dão acesso a ninguém: só `bots.manage` gerencia. Um coordenador de setor precisa receber `bots.manage` global, e com ele passa a gerenciar todos os bots da empresa.
+**Problema.** Hoje não há como dizer quais pessoas usam quais bots, quem cuida deles e quais bots podem pedir coisas uns aos outros. O departamento atual é só um nome e não dá acesso a ninguém.
 
-**Usuários:**
-- quem desenha a empresa (`org.manage`);
-- o Lead de uma unidade;
-- os membros;
-- quem não pertence à unidade.
+**Resultado.** Um único modelo, **grupos**, que serve a um time pequeno, a um atendimento, a uma fábrica, a um escritório ou a uma equipe só de bots. Nada depende de nome de cargo, ramo ou sistema.
 
-**Jornadas e resultado observável.**
-- Olívia, com `org.manage`, cria em “Estrutura da empresa” a filial Sul e, dentro dela, o setor Financeiro. Define Gina como Lead da filial Sul e Ana e Beto como membros do Financeiro.
-- Gina move o bot “Contas” para o Financeiro. Ana e Beto passam a conversar com ele na hora. Caio, de fora, não o vê.
-- Gina, sem `bots.manage`, edita o “Contas”, libera acesso individual a Caio e põe Diego no Financeiro. Ela não vê a conversa privada de Ana com o bot e não consegue editar um bot da filial Norte.
-- O “Contas”, Chief do Financeiro, e o Chief do Comercial se falam pela ponte que Olívia criou, numa sala de coordenação que só os Leads das duas unidades leem.
-- Beto sai do Financeiro. Na hora, perde a sala da unidade e o acesso que tinha pela unidade, e mantém o acesso individual, se tiver.
-- O mapa mostra a todos a árvore, os Leads, os Chiefs e as pontes. Cada pessoa vê só os bots que pode ver.
+### Três exemplos do mesmo modelo
 
-**Critério de sucesso:**
-- o e2e de privacidade e de poder passa;
-- nenhuma rota de bot decide gestão sem a função “gerencia este bot?”;
-- o modo local passa na bateria de departamentos sem mudar nenhuma expectativa.
+1. **Time de cinco pessoas, sem hierarquia.** Ninguém cria grupo nenhum: os bots funcionam como hoje, com acesso individual. Quando quiserem, criam dois grupos (“Vendas”, “Suporte”), lado a lado, sem “empresa” no topo e sem responsável.
+2. **Atendimento com filas.** Cada fila é um grupo de bots, com os atendentes como membros e um supervisor como responsável. O canal de entrada entrega cada assunto a um bot da fila. O supervisor vê os atendimentos dos bots da fila, põe atendentes e cuida dos bots, sem ver as outras filas.
+3. **Equipe só de bots em segundo plano.** Um grupo com quatro bots e uma responsável, sem membros. Os bots se falam, um coordena, e tudo roda sem ninguém numa conversa. A responsável acompanha o que foi feito e o que foi recusado no lugar de acompanhamento (da 2026-12-14-28). (**PENDENTE Q769**)
+
+### Jornada
+
+- Olívia (administra a estrutura) cria o grupo “Sul” e, dentro dele, “Financeiro”. Define Gina como responsável por “Sul” e põe Ana e Beto como membros do “Financeiro”. Faz isso pela tela ou pedindo ao DmzBot dela.
+- Gina move o bot “Contas” para o “Financeiro”. Ana e Beto passam a conversar com ele na hora. Caio, de fora, não o vê.
+- Gina edita o “Contas” e põe Diego no “Financeiro”. Ela não dá acesso avulso a Caio (só o administrador faz isso) e não vê a conversa privada de Ana.
+- Beto sai do “Financeiro” e, na hora, perde o acesso que vinha do grupo.
+
+**Critérios de sucesso:** o e2e de privacidade e poder passa; toda configuração de grupo existe na tela e pelo agente; nenhuma automação sem pessoa abre cartão.
 
 ## Escopo
 
-**Incluído:**
-- Unidades em árvore no `identity.db`, com membros, Leads, pontes, Chief por unidade e versão da estrutura (Q140, Q142, Q144, Q150, Q152, Q175, Q177).
-- `org.manage` (Q143, Q176).
-- A unidade de cada bot no registro do bot (Q145, Q164) e a troca de unidade (Q157).
-- O acesso pelo pertencimento (Q146) e a função única “gerencia este bot?” com o poder do Lead (Q147, Q156, Q167 a Q169).
-- A sala da unidade e a sala da ponte (Q148, Q152, Q172).
-- O alcance entre bots (Q151, Q171).
-- O Chief da unidade (Q150, Q170).
-- O contexto e os padrões herdados (Q149, Q173, Q179).
-- Arquivar (Q154) e mover com limites (Q158).
-- Auditoria, Atividade e o evento com versão (Q159, Q163, Q175).
-- Invalidação na hora (Q178).
-- Telas: “Estrutura da empresa”, mapa e painel da unidade (Q153, Q160, Q162).
-- O que dependia do departamento passa a seguir a unidade (Q165), e as salas antigas viram salas comuns (Q166).
-- A ADR 0014, a emenda da ADR 0011 e os charters.
+**Incluído:** grupos em árvore com rótulo livre; membros e responsáveis; grupo de cada bot; acesso pelo grupo; poder do responsável; alcance entre bots, sala do grupo, coordenador e ligações; contexto e padrões herdados; o que seguia o departamento (memória de equipe, habilidades, pausa, computador, atribuição de uso, modelos de equipe, diretório no prompt, canal de entrada); telas; ferramenta do agente; auditoria e atualização na hora; retirada dos departamentos (**PENDENTE Q705**).
 
-**Fora:**
-- credenciais e recursos por unidade (2026-12-13-12);
-- conexão entre bots de pessoas diferentes (2026-12-13-14);
-- rotinas da equipe (2026-12-13-10);
-- excluir dados de unidades arquivadas;
-- importar organograma;
-- menção a uma unidade (Q174);
-- comportamento novo para memória de equipe, habilidades, pausa, computador, uso e modelos além da troca de chave (Q165);
-- ponte entre todos os bots;
-- o modo local.
+**Fora:** a conexão entre o agente pessoal de alguém e outros agentes (rede de agentes, ADR 0023); mandato e lugar de acompanhamento (2026-12-14-28); credenciais e recursos por grupo (2026-12-13-12); rotinas de sala (2026-12-13-10); importar organograma; menção a um grupo; papéis personalizados; excluir dados de grupo arquivado; modo local (não existe); limites de gasto ou de tokens.
 
-**Dependências:**
-- 2026-12-13-04, com merge: chave da pessoa, audiência, acesso individual e dono;
-- 2026-12-13-05: interseção de autoridade do turno, que passa a usar a função única;
-- 2026-12-13-06: retirada do código do Cloud que encosta nos departamentos (`department-access` pelo Cloud, `ruleFloor`, `cloud-team-policy`, `team-mentions`); esta spec parte do que a 06 deixar.
+**Dependências:** 2026-12-13-04 (entregue). Não depende da 2026-12-14-02 (descartada). O comportamento das automações sem pessoa depende do mandato da 2026-12-14-28; sem ele, elas são recusadas, registradas e avisadas.
 
 ## Design
 
 ### Dados
 
-**`identity.db` v3**, migração só com tabelas novas, no padrão de `server/identity/db.ts` (`BEGIN IMMEDIATE`, versão relida sob o lock):
-- `org_units`: `id`, `parent_id` (nulo só na raiz), `name`, `kind` (`company`, `branch`, `sector`, `other`), `default_level` (`view` ou `chat`, padrão `chat`), `archived_at`, `created_at`. A raiz é criada na migração, com o nome da empresa das configurações ou “Empresa”.
-- `org_members`: `unit_id`, `person_id`, `role` (`member` ou `lead`), `added_at`; chave (`unit_id`, `person_id`).
-- `org_bridges`: `id`, `unit_a`, `unit_b`, `created_at`; par sem ordem, único, entre unidades distintas.
-- `org_chiefs`: `unit_id`, `bot_id`, único por unidade.
-- `org_meta`: `version`, inteiro crescente, gravado na mesma transação de cada mudança.
-- A migração acrescenta `org.manage` a `profile_permissions` do perfil admin semeado e de todo perfil que tenha todas as permissões administrativas (Q176).
+`identity.db` sobe de v3 para **v4**, só com tabelas novas: grupos (`id`, pai, nome, rótulo, nível padrão, arquivado), pessoas do grupo (pessoa, papel), ligações, coordenadores e a versão da estrutura. A migração dá `org.manage` ao perfil de administrador e a todo perfil com todas as permissões administrativas. Só `server/identity/` abre o banco; `server/identity/org.ts` lê por um retrato em memória, refeito a cada escrita.
 
-Nenhum módulo fora de `server/identity/` abre o `identity.db`. Um módulo `server/identity/org.ts` expõe a leitura e a escrita, e a leitura usa um retrato em memória invalidado a cada escrita, para não reler a cada checagem (risco de custo do inventário, seção 3).
-
-**Registro do bot:** campo `unitId` no modo servidor. `section` deixa de ser lido ali. No modo local nada muda.
-
-**Contexto e padrões:** o arquivo de contexto do servidor (`section-contexts.json`) guarda, no modo servidor, as entradas pelo id da unidade. Cada unidade tem até 24 KB.
-
-**Emenda (Q276 da 2026-12-13-12, 2026-12-14):** no modo servidor, os padrões de bot novo da unidade não copiam `mcpServers` nem `toolScope`; o acesso a recursos externos vem da concessão à unidade, pelo catálogo da 2026-12-13-12.
+O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e somados). Sem conversão de departamentos.
 
 ### Regras
 
-**Função única** `managesBot(person, bot)`, em Identidade e acesso:
-- é verdadeira se a pessoa tem `bots.manage` efetiva, ou se é Lead ativo da unidade do bot ou de uma unidade acima dela, não arquivada;
-- o DmzBot próprio de uma pessoa nunca é gerido por Lead, só por `bots.manage`, como hoje;
-- `managesUnit(person, unit)` aplica a mesma regra a uma unidade e às de baixo.
+**Quem gerencia** (`managesBot`, `managesUnit`): quem tem `bots.manage`, ou o responsável ativo do grupo do bot ou de um grupo acima. O DmzBot próprio de uma pessoa nunca é gerido por responsável.
 
-**Onde a função entra:** os pontos do inventário, seção 2.1:
-- visibilidade (`viewerFor`, `VisibleSet.level` e `bot`), acesso individual, edição do bot e troca de dono;
-- exclusão, revisão de memória comum, parar turno, perguntas de bot sem dono e frame de bot inteiro no stream;
-- API do bot, pedido de setup, modelo padrão, skill-burger por bot e mover de unidade.
+**Acesso de uma pessoa a um bot:** o maior entre o acesso individual, o nível padrão do grupo (se membro ou responsável; ou membro de um subgrupo, quando o bot está marcado para isso, **PENDENTE Q700**) e “editar” (se gerencia).
 
-As rotas de bot que o portão manda a `bots.manage` (`/api/bots/*`, `DELETE /api/bots/:id`, `PUT /api/bots/:id/access` e `PUT /api/team/reports-to`) passam a `base`, e o tratamento chama a função antes de qualquer efeito (Q167). Com isso o `viewer` deixa de ter um `manages` global: o nível `edit` passa a ser decidido por bot.
+**Poder do responsável:** tudo o que `bots.manage` permite sobre os bots do ramo, mais membros (**PENDENTE Q702**), coordenador, contexto e padrões do ramo. Acesso individual e troca de dono, só o administrador (Q477).
 
-**Acesso de membro.** Na visibilidade, o nível da pessoa num bot com unidade é o maior entre:
-- o acesso individual;
-- o `default_level` da unidade, se a pessoa é membro ou Lead dela;
-- `edit`, se `managesBot`.
+**Alcance entre bots,** numa função única:
+- no mesmo grupo, os bots se falam;
+- entre grupos, vale o ajuste da instalação: **livre**, **só por coordenadores e ligações** (padrão) ou **nunca** (**PENDENTE Q699**);
+- em qualquer caso, quem lê a conversa precisa ver os dois bots (regra separada, que a rede de agentes pode excepcionar).
 
-**Sala da unidade:**
-- é uma sala com `defaultKind: "unit"` e o `unitId`;
-- é criada quando a unidade nasce e tem como membros os bots da unidade, como a sala de departamento de hoje;
-- é lida por quem é membro ou Lead da unidade no momento da checagem;
-- não existe sala “Everyone” no modo servidor (Q148, Q166).
+**Ligação:** une os coordenadores de dois grupos numa sala lida só pelos responsáveis. Sem coordenador, fica inativa.
 
-**Alcance entre bots:** `canReach` passa a exigir duas coisas:
-- os dois bots estão na mesma unidade, ou há ponte ativa entre as unidades e os dois são os Chiefs delas;
-- quem lê a conversa vê os dois bots (Q151, Q171).
+**Canal de entrada:** a vaga de “equipe” passa a apontar para um grupo (pelo id), lido na hora. Um canal pode ser **de um grupo**, o que a [spec do canal](../../integracoes-e-servicos/specs/2026-12-22-canal-de-entrada.md) recusa hoje por não haver unidades; quem o vê e muda é o responsável do grupo ou o administrador, mantidas as exigências de hoje (`webhooks.create` e o autor responsável).
 
-O muro de departamento e o `ruleFloor` não são lidos no modo servidor.
+**Grupo sem responsável ativo:** passa a quem tem `org.manage`, com aviso (**PENDENTE Q772**).
 
-**Ponte:**
-- fica ativa quando as duas unidades têm Chief;
-- a sala de coordenação, `defaultKind: "bridge"`, tem os dois Chiefs e é lida só pelos Leads das duas unidades (Q152, Q172);
-- arquivar uma unidade exige que ela esteja vazia, e a ponte de uma unidade arquivada fica inativa.
+### Ferramenta do agente
 
-**Chief:**
-- o Lead da unidade ou `org.manage` escolhe o Chief entre os bots da unidade;
-- `chiefScope` passa a ser `unit:<id>` quando o bot é Chief de uma unidade, e `hasAuthority` vale para os bots da unidade e das de baixo;
-- o Chief sem unidade mantém o escopo do dono (Q170);
-- o DmzBot de um Lead tem os poderes de Chief só sobre os bots que o Lead gerencia, dentro da interseção da 05 (Q169).
+Estende `list_team_setup` e `propose_team_setup`, sem ferramenta nova:
+- criar, renomear, mover e arquivar grupo; pôr e tirar pessoas, responsáveis e bots; coordenador, ligações, contexto e padrões;
+- o DmzBot de um responsável (e de quem tem `org.manage`) passa a ter essas ferramentas; hoje só o de quem tem `bots.manage` as tem (`server/chief-level.ts`);
+- a lista de pessoas e grupos devolvida é só do ramo que quem pediu gerencia;
+- o servidor confere a autoridade de quem pediu a cada operação; um bot não faz o que a pessoa não faria;
+- aplica na hora com desfazer; **PENDENTE Q773:** dar acesso a uma pessoa pede confirmação.
 
-**Contexto herdado:**
-- o turno lê o contexto da unidade do bot e o das unidades acima, nessa ordem de prioridade, até 24 KB somados;
-- o excesso sai das unidades mais altas (Q173);
-- só `PUT` pela rota da unidade, por quem gerencia a unidade, grava o contexto. Modelos, presets e pacotes não gravam (Q179).
+**Custo em tokens:** hoje as duas ferramentas somam 2.690 bytes no catálogo completo (`list_team_setup` 445, `propose_team_setup` 2.245, medidos no golden `server/drivers/agents-catalog-goldens/full.tools-list.json`). Teto proposto: **mais 800 bytes** no total; quem não gerencia nada não recebe nenhum byte.
 
-**Padrões de bot novo:** são os da unidade escolhida, completados campo a campo pelos da unidade acima mais próxima e, por fim, pelos do servidor (Q149).
+### Sem pessoa olhando
 
-**O que seguia o departamento** passa a usar o `unitId` como chave no modo servidor, com o mesmo comportamento (Q165): memória de equipe, habilidades, pausa, computador de equipe, atribuição de uso e modelos de equipe.
+Uma rotina, webhook ou canal que mexa em grupos nunca abre cartão. Vale o mandato (ADR 0021); **PENDENTE Q771:** dar acesso só se o mandato incluir essa classe de ação. Sem mandato (ou enquanto ele não existir): recusa, registro e aviso ao responsável.
 
-**Bot novo e troca de unidade:**
-- quem cria o bot só pode pôr uma unidade que gerencie (Q157);
-- mover um bot exige gerenciar a origem e o destino;
-- o acesso de membro da origem cai na hora, e o acesso individual fica.
+### Eventos, erros e invalidação
 
-**Árvore:**
-- só `org.manage` move uma unidade;
-- o servidor recusa ciclo, profundidade acima de 5, mais de 500 unidades e mais de 2.000 membros, com motivo;
-- arquivar exige unidade vazia (Q154, Q158).
-
-### Eventos e invalidação
-
-- Cada escrita da estrutura incrementa `org_meta.version` na mesma transação e publica um evento `org` com a versão e o retrato da estrutura (unidades, Leads, Chiefs, pontes). Ele vai a todas as sessões ativas (Q153, Q159, Q175).
-- O cliente aplica só versão maior que a sua e relê `GET /api/org` quando vê um salto. Repetição e fora de ordem são inofensivos.
-- Uma mudança de pertencimento, Lead, árvore, unidade de bot ou perfil:
-  - invalida os `VisibleSet` em cache;
-  - reavalia os streams abertos das pessoas afetadas, fechando-os com um código de “permissões mudaram” para o cliente reconectar com o novo `viewer` e o novo `may` (Q178).
-
-  A mudança de perfil, que hoje não chega a um stream aberto, usa o mesmo caminho.
-- No modo servidor, o `departmentMeta` não é enviado. O modo local continua com ele.
-
-### Erros
-
-| Situação | Resposta |
-| --- | --- |
-| Gestão negada | `403` com o motivo de catálogo |
-| Unidade arquivada ou inexistente | `404` |
-| Ciclo, profundidade, limite, unidade não vazia ao arquivar ou Chief fora da unidade | `409`, com o motivo |
-
-Toda escrita é uma transação. Duas escritas concorrentes não perdem versão.
+Cada escrita soma à versão da estrutura, na mesma transação, e publica um evento `org`; o cliente que vê um salto relê `GET /api/org`. Mudança de pessoa, grupo, árvore ou perfil invalida a visibilidade e reabre os streams abertos com as permissões novas. Recusas: `403` (gestão negada), `404` (grupo inexistente ou arquivado), `409` (ciclo, profundidade, limite, grupo não vazio ao arquivar, coordenador fora do grupo).
 
 ## Interfaces e UX
 
-### Rotas novas
-
-Todas com portão `base` e checagem no tratamento, salvo onde está indicado:
-
-| Rota | Quem pode |
-| --- | --- |
-| `GET /api/org` | Toda pessoa ativa. Devolve a estrutura e a versão, e os bots só como contagem por unidade. |
-| `POST /api/org/units`, `PATCH /api/org/units/:id` (nome, tipo, pai, nível padrão, arquivar) | `org.manage` no portão |
-| `PUT /api/org/units/:id/leads` | `org.manage` no portão |
-| `PUT /api/org/units/:id/members` | `managesUnit`. Só pessoas ativas que já existem. |
-| `PUT /api/org/units/:id/chief` | `managesUnit`. O bot precisa ser da unidade. |
-| `POST /api/org/bridges`, `DELETE /api/org/bridges/:id` | `org.manage` no portão |
-| `GET/PUT /api/org/units/:id/context` e `/defaults` | `GET`: quem vê a unidade. `PUT`: `managesUnit`. |
-| `PUT /api/bots/:id/unit` | `managesBot` do bot e `managesUnit` da origem e do destino |
-
-### Contrato
-
-O contrato fica em `shared/` e `packages/phone-protocol`:
-- `OrgSnapshot` e `OrgUnit`;
-- o frame `org` do stream;
-- `unitId` em `WireBot` e `WireGroup`;
-- `defaultKind` `unit` e `bridge`.
-
-Os campos de departamento continuam no fio para o modo local.
-
-### Telas
-
-Seguem o `DESIGN.md`:
-- **“Estrutura da empresa”:** página nova nas Configurações do modo servidor, na web e no desktop, só para `org.manage` (Q162). Tem a árvore com criar, renomear, mover, arquivar, nível padrão, Leads e pontes, e o aviso de ponte inativa.
-- **Painel da unidade:** abre pelo mapa e pela árvore, e quem gerencia a unidade o usa para editar membros, Chief, contexto (com o medidor do contexto herdado) e padrões.
-- **Mapa** (`TeamMapPage`): no modo servidor desenha a árvore de unidades, os Leads, os Chiefs e as pontes, e os bots visíveis. Quem tem `org.manage` edita por ele.
-- **Fora do modo servidor:** `DepartmentPeopleDialog`, `DepartmentDefaultsDialog`, `InterDepartmentDialog` e a escolha de departamento no bot novo saem da tela no modo servidor. No bot novo entra a escolha de unidade entre as que a pessoa gerencia.
-- **Estados:** vazio (só a raiz), carregando, erro com “Tentar de novo”, limite atingido e unidade não vazia ao arquivar.
-- **Acesso:** teclado completo na árvore, com setas, Enter e Esc. Foco visível que volta ao item depois de cada diálogo, e anúncio da mudança.
-- **Tamanhos:** 1440 e 390 px sem rolagem lateral. Textos em catálogo (en e pt-br), com `pnpm i18n:check`.
+- **Rotas** `/api/org/*`, todas declaradas no portão: ler (toda pessoa ativa), grupos e responsáveis (`org.manage`), membros, coordenador, contexto e padrões (quem gerencia o grupo), ligações (`org.manage`); `PUT /api/bots/:id/unit` (gerencia o bot, a origem e o destino).
+- **Tela “Grupos”** nas Configurações: árvore, criar, renomear, mover, arquivar, rótulo, nível padrão, responsáveis, ligações. **Painel do grupo:** membros, bots, coordenador, contexto, padrões. **Mapa** e barra lateral mostram a árvore e só os bots visíveis.
+- **Aviso** ao pôr alguém num grupo com nível “conversar”: “esta pessoa passa a ler os atendimentos que chegam aos bots deste grupo”.
+- Estados de vazio, carregando, erro com “Tentar de novo”, limite e grupo não vazio. Teclado completo na árvore; 1440 e 390 px; catálogos `en` e `pt-br`.
 
 ## Segurança e operação
 
-- **Invariantes, cada um com teste:**
-  - nenhum caminho de unidade, Lead ou `org.manage` lê conversa privada ou memória pessoal de outra pessoa;
-  - a sala da ponte é a única exceção à mesma audiência, e é lida só por Leads;
-  - nenhum agente grava contexto de unidade;
-  - nenhuma rota de bot checa `bots.manage` sem passar pela função única.
-- **Catracas:**
-  - toda rota `/api/org/*` tem linha no portão;
-  - os pontos da seção 2.1 do inventário chamam `managesBot`, e um grep proibido acusa `may("bots.manage")` sobre um bot fora de `server/identity/`;
-  - o escopo `admin` continua com quem o tinha.
-- **Auditoria:**
-  - eventos novos na lista fechada de `audit-events.ts`, com quem pediu: `org.unit.create`, `org.unit.update`, `org.unit.archive`, `org.unit.move`, `org.lead.update`, `org.member.update`, `org.bridge.create`, `org.bridge.delete`, `org.chief.update` e `org.context.update`;
-  - a troca de unidade de um bot vai à Atividade (`bot.update` com `unitId`).
-- **Logs:** sem nomes nem e-mails além do que o `identity.db` já registra.
-- **Limites:** 500 unidades, profundidade 5, 2.000 membros por unidade e 24 KB de contexto por unidade e somados. O retrato em memória evita ler o banco a cada checagem.
-- **Recuperação:** a migração v3 impede voltar o servidor sem o backup da pasta de dados, e a nota da release diz isso (Q177).
+Invariantes, cada um com teste: nenhum grupo, responsável ou `org.manage` lê conversa privada ou memória pessoal; a sala da ligação é a única exceção à regra de “vê os dois bots” aberta aqui; nenhum agente grava contexto de grupo; nenhuma rota de bot checa `bots.manage` fora da função única; nenhum turno sem pessoa abre cartão. Mudanças vão à Auditoria (`org.*`), a troca de grupo de um bot à Atividade, sem conteúdo nem e-mail novo. A v4 impede voltar o servidor sem cópia da pasta de dados.
 
 ## Verificação e mudança
 
-**Testes:**
-- **Migração:** v2 para v3 com dados existentes. O admin mantém o escopo. A raiz é criada. O `db.test.ts` deixa de usar 3 como “mais nova”.
-- **Unidade:** `managesBot` e `managesUnit` na árvore (Lead acima, Lead de irmã, arquivada, DmzBot), limites, ciclo, profundidade e versão.
-- **e2e de privacidade e poder** (`server/identity/org.e2e.test.ts`), com Olívia (`org.manage`), Gina (Lead da filial), Ana e Beto (membros do setor), Caio (de fora) e duas unidades ligadas por ponte. Prova:
-  - acesso de membro e saída na hora, inclusive com stream aberto;
-  - o poder do Lead só no seu ramo;
-  - a conversa privada invisível ao Lead;
-  - a sala da unidade;
-  - o alcance só pela ponte entre Chiefs;
-  - a sala da ponte lida só pelos Leads;
-  - o contexto herdado e cortado;
-  - nenhum agente gravando contexto;
-  - Auditoria e Atividade;
-  - o evento com versão.
-- **Catracas:** portão de rotas, função única e escopo `admin`.
-- **Modo local:** a bateria de departamentos passa sem mudar nenhuma expectativa.
-- **Interface:** testes DOM da árvore, do painel, do mapa e do bot novo; a galeria e o app real em Marinho e Marfim, a 1440 e 390 px, com teclado; a fixture isolada (`verify-dmz`) em modo servidor.
+- Testes de unidade das regras, e2e `server/identity/org.e2e.test.ts` (inclusive grupo só de bots e turno sem pessoa), teste que varre rotas de bot, golden do catálogo, testes DOM das telas e a fixture isolada (`verify-dmz`).
+- Charters de Identidade e acesso, Servidor e conversas, Integrações e serviços auxiliares e Interface e desktop; ADR 0014 aceita e itens 2.5 e 3.2 da ADR 0011; `DESIGN.md`.
+- Sem migração de dados antigos.
 
-**Mudança:**
-- é feature, com `full-ci`;
-- a ADR 0014 passa a `accepted`;
-- a emenda dos itens 2.5 e 3.2 da ADR 0011;
-- charters de Identidade e acesso (unidades, `org.manage`, v3, eventos de auditoria), de Servidor e conversas (unidade do bot, alcance, salas, contexto) e de Interface e desktop (telas);
-- `DESIGN.md` para a árvore e o painel;
-- a release que levar a v3 avisa da volta sem backup.
-
-**Critérios de aceite:**
-1. As jornadas da primeira seção, todas no e2e.
-2. Nenhuma rota de bot sem a função única, na catraca.
-3. Os admins existentes mantêm o escopo depois da migração.
-4. O modo local passa sem alteração.
-5. As telas conferidas nos dois temas e nas duas larguras.
+**Aceite:** as jornadas e os três exemplos funcionam; os invariantes têm teste; tela e agente fazem o mesmo; catálogo dentro do teto.

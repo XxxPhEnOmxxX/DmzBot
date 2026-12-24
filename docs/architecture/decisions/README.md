@@ -18,7 +18,7 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0011](0011-dados-por-pessoa-no-modo-servidor.md), aceita em 2026-12-13, complementa a `0005` e a `0010`: no modo servidor, a pessoa tem chave estável pelo id do `identity.db`, ninguém lê a conversa privada de outra pessoa e só quem gerencia bots libera o acesso a eles.
 - A [0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), aceita em 2026-12-14, complementa a `0010` e a `0011`: autoridade do turno pela interseção, nenhum loopback confiável, modo servidor só em Linux com caixa e broker, e política de rede dos agentes.
 - A [0013](0013-openmausbot-como-referencia.md), aceita em 2026-12-14, complementa a `0001`: o OpenMausBot fica como referência, sem merge do upstream.
-- A [0014](0014-modelo-da-organizacao.md), proposta, define o modelo da organização no modo servidor.
+- A [0014](0014-modelo-da-organizacao.md), proposta, define os grupos de pessoas e de bots: acesso, responsável e alcance entre bots.
 - A [0016](0016-somente-modo-servidor.md), aceita em 2026-12-14, retira o modo local: o DmzBot passa a ter só o modo servidor, e o desktop vira cliente (emendada pelo passo 6 da 2026-12-14-26: não há aplicativo de desktop, só o servidor com a interface web).
 - A [0017](0017-assinaturas-pelo-broker.md), aceita em 2026-12-15, emenda a `0012` (§4 e §5.1): assinaturas e demais provedores pelo broker, com a credencial atual a cada requisição, renovada pelo servidor, e o modelo interno só pelo broker.
 - A [0019](0019-main-verificada-e-juncao-por-sobreposicao.md), aceita em 2026-12-21, altera a `0002` e a `0006`: o CI roda na `main` depois de cada merge, um PR verde só junta a `main` de novo com sobreposição, e cada mudança tem um arquivo próprio no registro.
