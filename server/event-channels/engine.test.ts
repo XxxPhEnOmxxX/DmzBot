@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { FlowDocument, FlowNode } from "../../shared/event-channel.ts";
-import { decide, type Outcome, type SubjectState } from "./engine.ts";
+import { decide, decideInside, type InsideEvent, type Outcome, type SubjectState } from "./engine.ts";
+import type { FieldReading } from "./source-fields.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 12);
 const load = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
@@ -227,5 +228,75 @@ describe("the flows kept from format 1", () => {
 
   it("orders by polling: an item is an event like any other", () => {
     expect(channel("poll-orders").one({ id: 1, updatedAt: "2026-12-22T10:00:00Z", status: "new" })).toMatchObject({ effect: { is: "wake", slot: "planner" }, event: { at: "2026-12-22T10:00:00.000Z" } });
+  });
+});
+
+describe("the last value of each field a subject keeps", () => {
+  const last = (outcome: Outcome) => outcome.subject!.after.last;
+
+  it("is what the newest event with that field brought, and null once it came empty", () => {
+    const orders = channel("work-orders", (node) => { node("in").fields.region = { kind: "id", optional: true, path: { OrderChanged: "order.region" } }; });
+    expect(last(orders.one(order({ assigneeId: null })))).toEqual({ order: "7", status: "doing", assignee: null, region: "north", updated: "2026-12-22T12:00:00.000Z" });
+    expect(last(orders.one(note("oi", { status: "new" })))).toMatchObject({ status: "new", region: "north" });
+    const { region: _gone, ...rest } = order().order;
+    expect(last(orders.one({ ...order(), order: rest }))).toMatchObject({ region: "north" });
+    expect(last(orders.one(order({ region: "" })))).toMatchObject({ region: null });
+  });
+
+  it("is never text, personal, what looks like someone's contact, or the type of the event", () => {
+    const orders = channel("work-orders", (node) => {
+      node("in").fields.region.personal = true;
+      node("in").fields.what = { kind: "choice", values: ["OrderChanged", "NoteAdded"], path: { "*": "@type" } };
+    });
+    expect(Object.keys(last(orders.one(note("palavras", { assigneeId: "5511900000000" })))!).sort()).toEqual(["order", "status", "updated"]);
+  });
+
+  it("is gone once the subject closes", () => {
+    const orders = channel("work-orders");
+    orders.one(order());
+    expect(last(orders.one(order({ status: "closed" })))).toBeUndefined();
+  });
+});
+
+it("tells the type of an event it does not take apart from the event, which it does not hand on", () => {
+  expect(channel("work-orders").one(order({}, "Ping"))).toMatchObject({ event: null, foreign: "Ping" });
+});
+
+describe("an event from inside", () => {
+  const typed: Edit = (node, flow) => {
+    node("in").internal = { hand_over: { kind: "bot" }, broke: { kind: "failed" } };
+    node("in").fields.what = { kind: "choice", values: ["OrderChanged", "NoteAdded", "hand_over", "broke"], path: { "*": "@type" } };
+    node("rules").cases.unshift({ port: "failed", when: [{ field: "what", is: "equals", value: "broke" }] }, { port: "over", when: [{ field: "what", is: "equals", value: "hand_over" }] });
+    flow.links.push(["rules.over", "gather"], ["rules.failed", "gather"]);
+  };
+  const open = (more: Partial<SubjectState> = {}): SubjectState => ({ status: "open", order: "2026-12-22T12:00:00.000Z", memory: { changed: { status: "doing" } }, last: { order: "7", status: "doing" }, ...more });
+  const run = (type: string, fields: InsideEvent["fields"], { edit, state = open(), server = false }: { edit?: Edit; state?: SubjectState; server?: boolean } = {}) => {
+    const flow = load("work-orders"), node = (id: string) => flow.nodes.find((one) => one.id === id)!;
+    typed(node, flow);
+    edit?.(node, flow);
+    const names = Object.keys(node("in").fields as object), all = Object.fromEntries(names.map((name): [string, FieldReading] => [name, fields[name] ?? { is: "not-in-type" }]));
+    return decideInside(flow, { type, id: "i1", at: null, fields: { ...all, what: { is: "value", value: type } }, server }, { node: "order", key: "k", state }, NOW);
+  };
+  const north: InsideEvent["fields"] = { region: { is: "value", value: "north" } };
+
+  it("enters after the subject, with no key and no order of its own, and leaves what rules compare as it was", () => {
+    const outcome = run("hand_over", { region: { is: "value", value: "south" }, status: { is: "value", value: "new" } });
+    expect(outcome.effect).toMatchObject({ is: "wake", slot: "south-team", waitMs: 4_000 });
+    expect(outcome.subject).toEqual({ node: "order", key: "k", before: open(), after: open({ last: { order: "7", status: "new", region: "south" } }), fresh: false });
+    expect(outcome.steps.map(({ node }) => node)).toEqual(["order", "rules", "gather", "call"]);
+  });
+
+  it("wakes nobody while the subject is silenced", () => {
+    expect(run("hand_over", north, { state: open({ status: "silenced" }) }).effect).toMatchObject({ is: "ignored", why: "silenced" });
+  });
+
+  it("made by the server goes only by a way that names it", () => {
+    expect(run("broke", north, { server: true }).effect).toMatchObject({ is: "wake", slot: "north-team" });
+    const common: Edit = (node) => { node("rules").cases = [{ port: "opened", when: [{ field: "status", is: "equals", value: "doing" }] }]; };
+    const doing: InsideEvent["fields"] = { ...north, status: { is: "value", value: "doing" } };
+    expect(run("hand_over", doing, { edit: common }).effect).toMatchObject({ is: "wake" });
+    expect(run("broke", doing, { edit: common, server: true }).effect).toMatchObject({ is: "ignored", why: "no-case" });
+    const none: Edit = (_node, flow) => { flow.links = flow.links.filter(([from]) => from !== "order").concat([["order", "gather"]]); };
+    expect(run("broke", north, { edit: none, server: true }).effect).toMatchObject({ is: "ignored", why: "no-case" });
   });
 });

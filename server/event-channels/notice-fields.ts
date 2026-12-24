@@ -9,7 +9,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONES = [/^\+\d(?:[\s().-]*\d){7,14}$/, /^\(?\d{2}\)?[\s.-]+9?\d{4}[\s.-]?\d{4}$/, /^\(\d{2}\)9?\d{4}[\s.-]?\d{4}$/, /^55\d{10,11}$/];
 
 /** A net under the flow's own marks, not the classification: whoever sets the flow up marks what is personal. */
-const looksPersonal = (value: FlowScalar): boolean => typeof value === "string" && (EMAIL.test(value.trim()) || PHONES.some((phone) => phone.test(value.trim())));
+export const looksPersonal = (value: FlowScalar): boolean => typeof value === "string" && (EMAIL.test(value.trim()) || PHONES.some((phone) => phone.test(value.trim())));
 
 export function noticeFields(names: readonly string[], fields: Readonly<Record<string, NamedField>>, readings: Readonly<Record<string, FieldReading>>): NoticeField[] {
   return names.flatMap((name): NoticeField[] => {

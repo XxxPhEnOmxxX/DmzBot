@@ -89,4 +89,15 @@ describe("the named fields of an event", () => {
     expect(readEvent(source("contact-form"), delivery(form))).toMatchObject({ fields: { topic: { is: "value", value: "sales" }, phone: { is: "value", value: "551100000000" } } });
     expect(readEvent(source("contact-form"), delivery({ ...form, phone: "none" }))).toMatchObject({ fields: { phone: { is: "null" } } });
   });
+
+  it("say which ones that may be missing were not there, apart from those that came empty", () => {
+    const node = source("work-orders", (one) => { one.fields.assignee.optional = true; one.fields.region.optional = true; }), { region: _gone, ...rest } = order;
+    expect(readEvent(node, delivery({ ...changed, order: rest }))).toMatchObject({ absent: ["region"], fields: { assignee: { is: "null" }, region: { is: "null" } } });
+  });
+
+  it("may be the type of the event itself, whichever it is, and in none where the flow tells none apart", () => {
+    const typed = (name: string, values: string[]) => source(name, (one) => { one.fields.what = { kind: "choice", values, path: { "*": "@type" } }; });
+    expect(readEvent(typed("work-orders", ["OrderChanged", "NoteAdded"]), delivery(noted))).toMatchObject({ fields: { what: { is: "value", value: "NoteAdded" } } });
+    expect(readEvent(typed("poll-orders", ["broke"]), delivery({ id: 1, updatedAt: "2026-12-22T10:00:00Z", status: "new" }))).toMatchObject({ fields: { what: { is: "not-in-type" } } });
+  });
 });
