@@ -267,3 +267,15 @@ describe("the automation behind a turn", () => {
     expect(turns.automationOf("room", "g2")).toBeUndefined();
   });
 });
+
+describe("who wrote the lines that opened this very turn", () => {
+  it("is the person, and nobody for handed-on work or an automation", () => {
+    const turns = world({ threads: { t: [said("a", ANA)] }, runs: { run1: DIEGO } });
+    turns.directTurn("t", "g1", request("g1", { messageId: "a" }), {});
+    expect(turns.ownLineOf("t", "g1")).toBe(ANA);
+    turns.directTurn("t", "g2", request("g2", { origin: handedFor(ANA) }), {});
+    expect([turns.turnActorOf("t", "g2"), turns.ownLineOf("t", "g2")]).toEqual([ANA, null]);
+    turns.directTurn("t", "g3", request("g3", { automationRunId: "run1" }), {});
+    expect(turns.ownLineOf("t", "g3")).toBeNull();
+  });
+});

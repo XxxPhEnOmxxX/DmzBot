@@ -146,6 +146,11 @@ export function createTurnActors(records: TurnRecords) {
     byAutomation: (threadId: string, generation: string): boolean => beganByAutomation(turns.get(keyOf(threadId, generation))),
     /** The automation that began this turn's work, however many hand-offs later. */
     automationOf: (threadId: string, generation: string): string | undefined => itemOf(turns.get(keyOf(threadId, generation))),
+    /** Who wrote the lines that opened this very turn; null for handed-on work, an automation or two people's lines. */
+    ownLineOf(threadId: string, generation: string): string | null {
+      const origin = turns.get(keyOf(threadId, generation));
+      return origin?.kind === "person" ? origin.person : null;
+    },
     /** Whose own request this turn is, however many hand-offs later: several when their lines were joined, none for an
      * automation's turn (host/approval-floor.ts). */
     askersOf(threadId: string, generation: string): readonly string[] {

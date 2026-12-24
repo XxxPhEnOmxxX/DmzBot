@@ -44,6 +44,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/server-audit.e2e.test.ts",
   "server/app-settings/server-profile.e2e.test.ts",
   "server/app-settings/server-secret.e2e.test.ts",
+  "server/automation-mandate.e2e.test.ts",
   "server/bot-box/test-box-hook.test.ts",
   "server/browser/chrome/host-setup.test.ts",
   "server/built-in-instances.test.ts",

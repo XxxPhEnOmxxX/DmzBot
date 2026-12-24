@@ -133,7 +133,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
   return {
     /** What bots ask for, and who answers it. */
     cards, tool: createEventChannelTool({ channels, requests, views, cards, departments }),
-    channels, intake, door, wake,
+    channels, views, intake, door, wake,
     /** The channel_event tool, and which conversations list it. */
     event: createChannelEvent({ channels, emit: wake.emit }), listsEvent: (threadId: string): boolean => !closed && listsChannelEvent(channels, threadId),
     /** The person key of whom this conversation's asks are for; null when no channel opened it. */
