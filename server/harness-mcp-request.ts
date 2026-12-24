@@ -1,8 +1,7 @@
 // One MCP request to DmzBot's own browser, computer, data or Email tools, made with a turn's capability: the
 // stdio proxy an engine starts and the HTTP endpoint an engine reaches both answer through it.
-import { request as httpRequest } from "node:http";
-import { Readable } from "node:stream";
 
+import { postAndWait } from "./long-post.ts";
 import { DATA_INSTRUCTIONS } from "./data/instructions.ts";
 import { EMAIL_INSTRUCTIONS } from "./email/instructions.ts";
 import { EMAIL_SEND_TOOL } from "./email/send-tool.ts";
@@ -66,18 +65,6 @@ async function boundedJson(response: Response, name: string): Promise<unknown> {
 }
 
 const timeoutOrCancel = (timeout: AbortSignal, signal: AbortSignal | undefined) => signal ? AbortSignal.any([signal, timeout]) : timeout;
-
-/** A POST that waits for its answer as long as `signal` allows: fetch gives up on the headers after 300 seconds. */
-function postAndWait(url: URL, headers: Record<string, string>, body: string, signal: AbortSignal): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const fail = (error: unknown) => reject(signal.aborted ? signal.reason : new TypeError("fetch failed", { cause: error }));
-    const outgoing = httpRequest(url, { method: "POST", headers: { ...headers, "content-length": String(Buffer.byteLength(body)) }, signal }, (incoming) => {
-      resolve(new Response(Readable.toWeb(incoming) as ReadableStream<Uint8Array>, { status: incoming.statusCode }));
-    });
-    outgoing.on("error", fail);
-    outgoing.end(body);
-  });
-}
 
 export async function harnessMcpRequest(
   frame: unknown,

@@ -14,3 +14,6 @@ export const EMAIL_SEND_PROXY_TIMEOUT_MS = 9 * 60_000 + 50_000;
 export const HARNESS_PROXY_TIMEOUTS_MS: Partial<Record<"browser" | "computer" | "data" | "email", number>> = {
   computer: COMPUTER_PROXY_TIMEOUT_MS,
 };
+
+/** The connected-apps bridge's wait for one call: past the nine minutes a send's card waits (server/outbound-hold.ts). */
+export const CONNECTOR_PROXY_TIMEOUT_MS = 10 * 60_000;

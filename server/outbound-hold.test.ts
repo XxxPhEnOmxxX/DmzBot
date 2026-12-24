@@ -77,6 +77,25 @@ const send = async (held: ReturnType<typeof setup>, options: { fullAccess?: bool
 };
 
 describe("createOutboundHold", () => {
+  it("closes the card when the caller goes away, so a later Allow sends nothing (2026-12-24-37)", async () => {
+    const held = setup(bot({ policy: "ask" }));
+    const caller = new AbortController();
+    const answer = held.hold.hold({ ...held.input, active: () => true, gone: caller.signal });
+    const [requestId] = held.outboundRequests.pending("t1");
+    caller.abort();
+    // At once, not when the card's own time runs out.
+    await expect(Promise.race([answer, new Promise((resolve) => setTimeout(resolve, 200, "still waiting"))])).resolves.toMatchObject({ ok: false });
+    expect(held.outboundRequests.resolve({ threadId: "t1", requestId: requestId!, behavior: "allow" })).not.toMatchObject({ state: "allowed" });
+    expect(held.patches.at(-1)?.patch).toMatchObject({ card: { answered: "unavailable", dismissed: true } });
+  });
+
+  it("shows no card to a caller already gone, and refuses at dispatch when it left after the Allow (2026-12-24-37)", async () => {
+    const held = setup(bot({ policy: "ask" }));
+    await expect(held.hold.hold({ ...held.input, active: () => true, gone: AbortSignal.abort() })).resolves.toMatchObject({ ok: false });
+    expect(held.appended).toEqual([]);
+    expect(() => held.hold.beforeDispatch({ ...held.input, approved: true, gone: AbortSignal.abort() })).toThrow(/stopped waiting/);
+  });
+
   it("Send without asking sends 40 in a day with no card and no refusal, and records each one", async () => {
     const held = setup(bot({ policy: "allow" }));
     for (let sent = 0; sent < 40; sent++) await expect(send(held)).resolves.toEqual({ ok: true, approved: false });
