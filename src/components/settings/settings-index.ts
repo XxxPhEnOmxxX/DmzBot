@@ -52,7 +52,7 @@ const notClient = (ctx: SettingsContext) => !ctx.client;
 const byPermission = (permission: Permission) => (ctx: SettingsContext) => !ctx.client && ctx.can(permission);
 /** A page Simple mode leaves out: its everyday rows show elsewhere in Simple (Overview, This app, Plan & billing). */
 const advancedOnly = (when: (ctx: SettingsContext) => boolean) => (ctx: SettingsContext) => ctx.advanced && when(ctx);
-/** Simple mode's eleven entries: the place (Overview, Devices, AI, Vault, Spending, Import & export, Storage on a Cloud,
+/** Simple mode's eleven entries: the place (Overview, Devices, AI, Vault, Spending, Import & export, Storage,
  * and Features), Your account (Plan & billing) and This app (Appearance). Advanced adds You and your bots, Desktops & browser,
  * Data and General. */
 export const ADVANCED_PAGES: readonly SettingsPageId[] = ["bots", "desktops", "data", "general"];
