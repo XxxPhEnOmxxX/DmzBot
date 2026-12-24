@@ -62,6 +62,7 @@ function world({ started = true, of = flow } = {}) {
       },
       conversation: (thread) => ({ messages: talk.get(thread) ?? [], said: () => true }),
       members: (filling) => ("bots" in filling ? filling.bots : []), ready: () => [], botNow: () => "free",
+      questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
     });
     return { channels, threads, routines, wake, stop() { if (!live) return; live = false; wake.stop(); routines.close(); channels.close(); } };
   };

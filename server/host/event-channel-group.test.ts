@@ -49,6 +49,7 @@ function world(filling: SlotFilling = { team: "sales" }, options: object = {}, s
       channels, threads, check: () => undefined, tell: (one) => { news.push(one); }, conversation: () => ({ messages: [], said: () => true }),
       runs: { enqueueWebhook: (input) => routines.enqueueWebhook(input), cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id) },
       members: (one: SlotFilling) => ("team" in one ? at.team : one.bots), ready: () => [], botNow: (id: string) => at.now[id] ?? "off",
+      questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
     } as EventChannelWakeDeps);
     return { channels, routines, wake, stop() { if (!live) return; live = false; wake.stop(); routines.close(); channels.close(); } };
   };

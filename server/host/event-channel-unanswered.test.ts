@@ -396,6 +396,7 @@ describe("a turn that does not end well", () => {
     const news: ChannelNews[] = [], late = createEventChannelWake({
       channels: one.box.channels, threads: one.box.threads, check: () => undefined, tell: (told) => { news.push(told); }, conversation: () => ({ messages: [], said: () => false }),
       runs: { enqueueWebhook: () => ({ id: "" }), cancelRun: async () => {}, runById: () => ({ ...run, status: "failed" }) }, members: () => [], ready: () => [], botNow: () => "free",
+      questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
     });
     cleanups.push(() => { late.stop(); });
     one.at.effect = IGNORED;

@@ -51,8 +51,8 @@ export interface EventChannelWakeDeps {
   /** Whether a bot could take a subject of this slot now. */
   botNow: ChannelGroups["now"];
   tell(news: ChannelNews): void;
-  /** For the questions nobody answers. Without it none is withdrawn. */
-  questions?: QuestionHost;
+  /** For the questions nobody answers. */
+  questions: QuestionHost;
 }
 
 type EndingRun = Pick<RoutineRun, "id" | "webhookId" | "botId" | "status" | "threadId" | "asked" | "endedBy" | "retried">;
