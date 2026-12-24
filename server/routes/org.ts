@@ -8,7 +8,7 @@ import type { OrgHost } from "../host/org-host.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
 const STATUS: Record<OrgRefusal, number> = {
-  denied: 403, missing: 404, person: 404, name: 400, cycle: 409, depth: 409, units: 409, people: 409, "not-empty": 409, outside: 409, responsible: 409,
+  denied: 403, missing: 404, person: 404, name: 400, cycle: 409, depth: 409, units: 409, people: 409, "not-empty": 409, outside: 409, responsible: 409, bot: 404,
 };
 
 export const unitInput = z.object({

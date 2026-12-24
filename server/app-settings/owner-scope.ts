@@ -4,6 +4,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { botOwner } from "../../shared/bot-owner.ts";
+import { reachesPastTheBot, respondsForBot } from "../bot-responsibility.ts";
 import { botFieldsNeedTrust } from "../identity/trust-fields.ts";
 import type { PersonBotOrder } from "../host/person-bot-order.ts";
 import { ownerBotPatchViolation } from "../request-auth.ts";
@@ -31,13 +32,15 @@ export interface OwnProfile {
 }
 
 export function asPerson(deps: RegistryDeps, records: () => readonly BotRecord[], order: PersonOrder | null, profiles: OwnProfile | null = null): RegistryDeps {
-  const theirs = (person: string, id: string) => records().some((bot) => bot.id === id && botOwner(bot) === person);
+  /** Their own bot, or one of a group they answer for. */
+  const theirs = (person: string, id: string) => records().some((bot) => bot.id === id && (botOwner(bot) === person || respondsForBot(person, bot.id)));
   /** Null to let the write through: the bot is theirs as of now and every field is one an owner sets. */
   const refusal = (id: string, body: Record<string, unknown>): string | null => {
     const as = settingsAs.getStore();
     if (!as?.ownOnly) return null;
     if (!theirs(as.person, id)) return NOT_THEIR_BOT;
-    const field = ownerBotPatchViolation(body) ?? botFieldsNeedTrust(body);
+    const past = reachesPastTheBot(body) && !records().some((bot) => bot.id === id && botOwner(bot) === as.person);
+    const field = ownerBotPatchViolation(body) ?? botFieldsNeedTrust(body) ?? (past ? Object.keys(body)[0]! : null);
     return field ? `Nothing changed: "${field}" takes a permission the owner of a bot doesn't have by owning it.` : null;
   };
   const refused = <A extends unknown[]>(write: (...args: A) => Promise<string | null>) => (...args: A): Promise<string | null> =>
@@ -54,7 +57,7 @@ export function asPerson(deps: RegistryDeps, records: () => readonly BotRecord[]
       const as = settingsAs.getStore();
       if (!as) return deps.bots();
       const listed: BotRecord[] = order ? order.list.ordered(as.person, records()) : [...records()];
-      return as.ownOnly ? listed.filter((bot) => botOwner(bot) === as.person) : listed;
+      return as.ownOnly ? listed.filter((bot) => theirs(as.person, bot.id)) : listed;
     },
     reorderBots: (botIds) => {
       const as = settingsAs.getStore();

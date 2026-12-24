@@ -36,7 +36,9 @@ export type OrgOperation =
   | { op: "change_group"; group: string; name?: string; parent?: string; label?: string; level?: OrgLevel }
   | { op: "archive_group"; group: string }
   | { op: "add_person"; group: string; person: string; role?: OrgRole }
-  | { op: "remove_person"; group: string; person: string };
+  | { op: "remove_person"; group: string; person: string }
+  /** `group` is where the bot goes, or "none" to take it out; `subgroups` opens it to the groups under that one. */
+  | { op: "move_bot"; bot: string; group: string; subgroups?: boolean };
 
 /** A bot's card about the groups: waiting for the yes of who asked, or the receipt of what applied at once. */
 export interface OrgRequestCard {
