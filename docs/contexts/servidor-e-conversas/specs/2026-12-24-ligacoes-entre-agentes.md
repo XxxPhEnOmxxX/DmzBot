@@ -41,11 +41,14 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 
 ## Design
 
-- **Quem concede** é o dono de quem atende: a pessoa, para os agentes dela; quem gerencia o bot, para os de grupo e organização. Quem já pode conversar com um bot de grupo não precisa de ligação, como hoje.
+- **Quem concede** é o dono de quem atende: a pessoa, para os agentes dela; quem gerencia o bot, para os de grupo e organização. Quem já pode conversar com um bot de grupo não precisa de ligação, como hoje: o bot atende numa conversa privada dessa pessoa e, se precisar de aprovação, pergunta a ela.
+- **Pedido por ligação combinada** nunca abre cartão para ninguém: o que não foi liberado é recusado e registrado. Automação nunca cria, aceita nem amplia ligação.
 - **Quem pede** pode ser o agente de uma pessoa, um bot, os agentes das pessoas de um grupo ou um agente de fora. Uma direção; “um pelo outro” cria duas.
+- **Grupo como ponta** tem dois sentidos: os agentes das pessoas do grupo, ou os bots do grupo (para filas que se passam trabalho). Nos bots, entra só o coordenador por padrão, ou todos, se quem cria escolher (**PENDENTE Q791**). Sem coordenador, no padrão a ligação fica parada e a tela diz por quê.
+- **Entre grupos:** a ligação grupo→grupo é criada pela tela ou pela conversa e tem uma sala que só os responsáveis dos dois leem.
 - **O que se libera** (Q780, Q781): por padrão, o agente atende só com o que quem pede já pode e com o conhecimento comum do bot. O dono pode liberar mais: agenda ou outro app dele, memória, arquivos e classes de ação (enviar e pagar, gravar e alterar, apagar), nunca além do que ele próprio pode.
-- **Ajuste da instalação** (Q779): “só os donos combinam”, “precisa do admin” ou “ninguém”.
-- **Ligação e grupos:** o ajuste entre grupos “nunca” vale só para o alcance padrão; uma ligação explícita passa, e quem desliga ligações é o ajuste da instalação acima (**PENDENTE Q699**, dentro da decisão dos grupos).
+- **Ajuste da instalação** (Q779): “só os donos combinam” (nos grupos, os responsáveis), “precisa do admin” ou “ninguém”. Vale entre agentes de pessoas diferentes e entre grupos.
+- **Ligação e grupos:** o ajuste entre grupos “nunca” vale só para o alcance padrão; uma ligação explícita passa, e quem desliga ligações, inclusive entre grupos, é o ajuste da instalação acima (**PENDENTE Q699**, dentro da decisão dos grupos).
 - **Validade** (Q785): opcional. Idas e voltas por pedido têm limite.
 - **Desfazer:** vale na hora, inclusive para pedido em andamento, que não devolve resposta. O outro lado é avisado, sem motivo.
 - **Ligação pausa** quando quem concedeu é desativado, perde o bot ou perde o que liberou.

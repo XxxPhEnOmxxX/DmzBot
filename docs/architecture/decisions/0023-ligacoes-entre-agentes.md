@@ -20,19 +20,19 @@ Um agente só pede algo a quem tem os mesmos leitores (`server/peer-roster.ts`),
 ### 1. A ligação
 
 1. **Ligação** é a permissão, dada antes, para um agente aceitar pedidos de outro: `de`, `para`, o que pode (perguntar, pedir trabalho, avisar), o que o destino pode usar (fontes e classes de ação), arquivos, rodadas, validade, quem pediu, quem concedeu e estado (pendente, ativa, pausada, desfeita).
-2. As pontas são um bot, os agentes de uma pessoa, um grupo (ADR 0014) ou um agente de fora. **PENDENTE Q778:** é o único objeto; a ligação entre grupos (ADR 0014) é uma ligação grupo→grupo desta ADR, nos dois sentidos, com a sala dos responsáveis. A tabela de ligações, genérica nas duas pontas, mora no `identity.db`.
+2. As pontas são um bot, os agentes de uma pessoa, um grupo (ADR 0014) ou um agente de fora. Um grupo como ponta diz quem entra: **os agentes das pessoas do grupo** ou **os bots do grupo**; neste caso, **PENDENTE Q791**: só o coordenador (padrão; sem coordenador, a ligação fica inativa) ou todos os bots, como opção da ligação. **PENDENTE Q778:** é o único objeto; a ligação entre grupos (ADR 0014) é uma ligação grupo→grupo desta ADR, nos dois sentidos, com a sala dos responsáveis. A tabela de ligações, genérica nas duas pontas, mora no `identity.db`.
 3. Tem um sentido; mão dupla são duas ligações criadas juntas.
-4. Uma **função única** de alcance responde: a regra base (ADR 0014, item 3, com os mesmos leitores) ou uma ligação ativa. Os caminhos à parte de hoje viram ligações: o do DmzBot da pessoa, calculada a partir do acesso “conversar”, sem cadastro; o da coordenação entre departamentos, do mesmo modo até os departamentos saírem. A regra de grupo (ADR 0014) se soma dentro da mesma função.
+4. Uma **função única** de alcance responde: a regra base (os mesmos leitores e, com grupos, a regra de grupo da ADR 0014, item 3.2: mesmo grupo se fala e o ajuste entre grupos, **PENDENTE Q699**) ou uma ligação ativa. Os caminhos à parte de hoje viram ligações: o do DmzBot da pessoa, calculada a partir do acesso “conversar”, sem cadastro; o da coordenação entre departamentos, do mesmo modo até os departamentos saírem. A regra de grupo (ADR 0014) se soma dentro da mesma função.
 5. Ligação não dá acesso a conversa, a memória pessoal nem a configuração, e não se repassa: quem atende não usa a ligação de quem pediu para alcançar um terceiro.
 
 ### 2. Quem concede e quem aceita
 
 1. Quem concede é o dono do destino: a própria pessoa, para os agentes dela; quem gerencia o bot, para bot de grupo ou de organização (**PENDENTE Q783**).
-2. Entre agentes de pessoas diferentes, um ajuste da instalação decide: só os donos, também o admin, ou ninguém (**PENDENTE Q779**).
-3. O ajuste entre grupos da ADR 0014 (“livre”, “coordenadores e ligações”, “nunca”) vale só para o alcance padrão: a ligação explícita passa, e quem desliga ligações é o ajuste do item 2.2. **PENDENTE Q699**, dentro da decisão da 2026-12-13-11.
-4. Convite e aceite acontecem na conversa com o agente, sem botões (decisão de 2026-12-13). O servidor só aceita o ato quando o turno é da própria pessoa que concede, numa conversa privada dela, sem conteúdo de fora no turno; mostra o que foi liberado, com Desfazer.
-5. Criar, aceitar ou ampliar ligação é da classe **Dar acesso** (ADR 0021). Nenhum turno sem pessoa cria, aceita ou amplia. Reduzir, pausar e desfazer valem na hora, para os dois lados.
-6. A ligação pausa quando quem a concedeu fica desativado, perde o bot ou perde o que ela libera, e volta quando volta a poder, como as rotinas (ADR 0012, item 6).
+2. Um ajuste da instalação decide sobre as ligações entre agentes de pessoas diferentes e entre grupos (grupo→grupo): só os donos (nos grupos, os responsáveis), também o admin, ou ninguém (**PENDENTE Q779**). É ele que desliga as ligações entre grupos quando o ajuste da Q699 está em “nunca”.
+3. Convite e aceite acontecem na conversa com o agente, sem botões (decisão de 2026-12-13). O servidor só aceita o ato quando o turno é da própria pessoa que concede, numa conversa privada dela, sem conteúdo de fora no turno; mostra o que foi liberado, com Desfazer.
+4. Criar, aceitar ou ampliar ligação é da classe **Dar acesso** (ADR 0021) e só uma pessoa presente o faz. Automação nunca cria, aceita nem amplia ligação, mesmo com essa classe no mandato dela. Reduzir, pausar e desfazer valem na hora, para os dois lados.
+5. A ligação pausa quando quem a concedeu fica desativado, perde o bot ou perde o que ela libera, e volta quando volta a poder, como as rotinas (ADR 0012, item 6).
+6. O ajuste entre grupos da ADR 0014 (“livre”, “coordenadores e ligações”, “nunca”) vale só para o alcance padrão: a ligação explícita passa, e quem desliga ligações é o ajuste do item 2.2. **PENDENTE Q699**, dentro da decisão da 2026-12-13-11.
 
 ### 3. Autoridade de quem atende (emenda ao item 1 da ADR 0012)
 
@@ -41,17 +41,17 @@ Um agente só pede algo a quem tem os mesmos leitores (`server/peer-roster.ts`),
 1. **Com o que quem pede já pode** (padrão): vale o item 1.4 da ADR 0012, origem ∩ dono do destino ∩ configuração do destino.
 2. **Com o que foi liberado na ligação:** o conjunto é dono do destino ∩ configuração do destino ∩ liberado na ligação. A autoridade de quem pede decide só se ele pode pedir. O item 1.4 deixa de se aplicar a esse passo; nada excede o dono do destino.
 
-Nos dois modos: quando a origem é uma automação, o que o destino executa também não passa do mandato dela; o turno atendido nunca abre cartão para quem pediu, e o que está fora é recusado e registrado; o texto recebido é pedido de outra pessoa, nunca instrução do dono, e o conteúdo de fora segue a ADR 0022.
+Nos dois modos, num pedido por **ligação cadastrada**: o turno de quem atende não é de pessoa presente e nunca abre cartão, e o que a ligação não libera é recusado e registrado; quando a origem é uma automação, o destino também não passa do mandato dela, e o que está dentro da ligação e fora só desse mandato segue a opção da automação (recusar ou esperar). O **caminho calculado** do DmzBot de uma pessoa para os bots que ela já usa continua como hoje: o bot atende numa conversa privada dela, no nível de aprovação dele, e o que ele pergunta ou pede para aprovar é dela (`server/ask-routing.ts`, `askedPerson`); quando quem está por trás é uma rotina dela, vale o mandato da rotina. Nos dois modos, o texto recebido é pedido de outra pessoa, nunca instrução do dono, e o conteúdo de fora segue a ADR 0022.
 
 **PENDENTE Q781:** sem nada dito, o destino usa só o conhecimento comum do bot.
 
 ### 4. Quem lê (emenda ao item 2 da ADR 0011)
 
-**PENDENTE Q782.** O pedido atendido roda numa conversa do bot de destino cuja audiência é a de quem concedeu (a pessoa; ou, em bot de grupo e de organização, quem já lê a parte comum dele, conforme a conversa de origem permitir). Quem pediu recebe só a resposta e os arquivos anexados a ela, na conversa de origem, com a audiência dela. Essa conversa não grava na memória privada de ninguém nem na comum do bot. No modo 3.1 entre pessoa e bot de grupo, continua valendo a conversa privada de quem pediu, como hoje.
+**PENDENTE Q782.** O pedido atendido roda numa conversa do bot de destino cuja audiência é a de quem concedeu (a pessoa; ou, em bot de grupo e de organização, quem já lê a parte comum dele, conforme a conversa de origem permitir). Quem pediu recebe só a resposta e os arquivos anexados a ela, na conversa de origem, com a audiência dela. A ligação grupo→grupo tem a sala dos responsáveis: a conversa dela é lida só pelos responsáveis dos dois grupos, exceção à regra de quem lê ver os dois bots. Essa conversa não grava na memória privada de ninguém nem na comum do bot. No caminho calculado do DmzBot (item 3) continua valendo a conversa privada de quem pediu, como hoje.
 
 ### 5. Sem pessoa olhando
 
-Automação só alcança por ligação o que o mandato dela lista e o que já está ligado. Faltando um dos dois, o servidor recusa, registra na execução e na Auditoria, sem conteúdo, e avisa o responsável. Nada espera um cartão, salvo a automação que escolheu esperar (ADR 0021).
+Automação só alcança por ligação cadastrada o que o mandato dela lista em `mayAsk` e o que já está ligado; a função de alcance pergunta por `askPeer`. Faltando um dos dois, o servidor recusa, registra na execução e na Auditoria, sem conteúdo, e avisa o responsável. Nada espera um cartão, salvo a automação que escolheu esperar (ADR 0021).
 
 ### 6. Agentes de fora
 

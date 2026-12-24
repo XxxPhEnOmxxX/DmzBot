@@ -4,7 +4,7 @@
 
 **Mudanças relacionadas:** 2026-12-17-40 (absorvida), 2026-12-13-11 (grupos), 2026-12-13-13 (conteúdo de fora), 2026-12-14-28 (recusa e mandato), 2026-12-21-14 (modelo leve em consulta), 2026-12-22-15 (canal de entrada).
 
-**Recomendações:** ainda sem resposta. Q778 a Q786 estão pendentes.
+**Recomendações:** ainda sem resposta. Q778 a Q786 e Q791 estão pendentes.
 
 ## Fatos levantados
 
@@ -32,13 +32,14 @@ Lidos no código em `b62961a020`; nenhum teste rodado.
 | Q | Decisão |
 | --- | --- |
 | Q778 | **PENDENTE.** Um só objeto, a ligação, para todas as formas? Recomendado: sim; a coordenação entre departamentos ou grupos e o agente de fora também são ligações. Alternativa: cada forma com a própria regra. |
-| Q779 | **PENDENTE.** Quem pode criar ligação entre agentes de pessoas diferentes? Recomendado: ajuste da instalação com “só os donos combinam” (padrão), “precisa do admin” ou “ninguém”. |
+| Q779 | **PENDENTE.** Quem pode criar ligação entre agentes de pessoas diferentes? E entre grupos? Recomendado: um ajuste da instalação, para os dois casos, com “só os donos combinam” (padrão; nos grupos, os responsáveis), “precisa do admin” ou “ninguém”. |
 | Q780 | **PENDENTE.** Com que autoridade o agente chamado atende? Recomendado: cada ligação escolhe entre “com o que quem pede já pode” (padrão) e “com o que o dono do destino liberar na ligação”, nunca além do que esse dono pode. Alternativas: só a primeira (pouco útil entre pessoas) ou só a segunda (quem pede aciona tudo). |
 | Q781 | **PENDENTE.** O que o agente chamado usa por padrão ao aceitar? Recomendado: só o conhecimento comum do bot; memória privada, apps e arquivos entram um a um. |
 | Q782 | **PENDENTE.** O que o dono do destino vê? Recomendado: pedido e resposta, numa conversa da ligação só dele; quem pediu vê só a resposta. |
 | Q783 | **PENDENTE.** Quem concede quando o destino é um agente de grupo? Recomendado: quem gerencia o bot; quem já conversa com ele não precisa de ligação. |
 | Q784 | **PENDENTE.** Agente de fora entra nesta mudança? Recomendado: sim, escolhendo quais bots enxergam cada agente de fora, sem protocolo novo. |
 | Q785 | **PENDENTE.** A ligação expira e limita idas e voltas? Recomendado: validade opcional (sem prazo por padrão) e limite de rodadas por pedido; sem limite de gasto. |
+| Q791 | **PENDENTE.** Numa ligação em que a ponta é “os bots de um grupo”, quais entram? Recomendado: só o coordenador, com a opção “todos os bots” na ligação. Alternativa: sempre todos. |
 | Q786 | **PENDENTE.** A 2026-12-13-14 passa a “Ligações entre agentes” e absorve a 2026-12-17-40? Recomendado: sim. |
 
 **PENDENTE Q699** (grupos, 2026-12-13-11): o “nunca” entre grupos vale para ligações? Recomendado: não; vale só para o alcance padrão, a ligação explícita passa e quem desliga ligações é o ajuste da Q779.
