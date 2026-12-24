@@ -29,7 +29,7 @@ import { DENIED_SYSCALLS, seccompBytes, seccompSupported } from "./seccomp.ts";
 import { RELAY_SOCKET_NAME, TEAM_FOLDER_KEPT, boxUploadsConversation, boxUploadsDir, teamFolderOf, under, bwrapArgs, inBoxSocket, planBox, taskWorkspaceIds, type BoxAudience, type BoxBridge, type BoxPlan, type BoxRequest, type BoxSetup } from "./plan.ts";
 import { listenBoxRelay, openBoxRelay, type BoxRelay } from "./relay.ts";
 import { previewBoxes } from "./preview.ts";
-import { signInMasks } from "./sign-in-masks.ts";
+import { engineHomeSignIns, signInMasks } from "./sign-in-masks.ts";
 import { CACHE_ROOT_SWITCH, ensureToolCacheRoot, toolCacheEnvironment, toolCacheRoot, toolCachesOn } from "./tool-caches.ts";
 
 /** The loopback port inside a box that reaches the egress gate. The harness gate sits at the server's own port. */
@@ -173,10 +173,11 @@ export class BoxRunner {
       for (const name of TEAM_FOLDER_KEPT) if (name !== "MEMORY.md") try { mkdirSync(join(team, name), { recursive: true, mode: 0o700 }); } catch {}
     }
     const preview = this.previewRelay(given, threadId);
-    const request: BoxRequest = { ...given, ...(audience ? { audience } : {}), ...(preview ? { relay: preview.socketPath } : {}) };
+    const homed = given.home && this.options.serverMode ? engineHomeSignIns({ home: given.home, env: given.env, engine: given.engine, shared: given.shared, signInFolders: given.signInFolders }) : null;
+    const request: BoxRequest = { ...given, ...(audience ? { audience } : {}), ...(preview ? { relay: preview.socketPath } : {}), ...(homed ? { shared: homed.shared, signInFolders: homed.signInFolders } : {}) };
     const extraFds: number[] = [];
     const seccomp = this.options.seccompFile && !this.options.setup.mutate?.has("no-seccomp") ? this.options.seccompFile : null;
-    const signIns = request.home ? undefined : signInMasks({ home: this.options.setup.home, dataDir: this.options.setup.dataDir, env: request.env, engine: request.engine, serverMode: this.options.serverMode });
+    const signIns = request.home ? homed?.masks : signInMasks({ home: this.options.setup.home, dataDir: this.options.setup.dataDir, env: request.env, engine: request.engine, serverMode: this.options.serverMode });
     const plan = planBox({ ...this.options.setup, seccompFd: seccomp ? BOX_SECCOMP_FD : undefined }, request, signIns);
     const mutate = this.options.setup.mutate;
     const env = mutate?.has("env-all")

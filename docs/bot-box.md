@@ -218,7 +218,8 @@ off a Team Cloud HOME is bound read-write into every box (`plan.ts`), and every 
 and settings there, so a bot can read other bots' engine transcripts and plant settings, hooks or dotfiles that other
 bots' engines then load (inside their own boxes). A Team Cloud gives each audience an engine home of its own
 (`server/engine-homes/`), and even there the engines' shared sign-in files, which include configuration (Codex's
-`config.toml`, Gemini's and Factory's `settings.json`), are bound read-write into every box. The bots' web browser runs
+`config.toml`, Gemini's and Factory's `settings.json`), are bound read-write into every box, except in server mode: there
+a box gets only its own engine's files, and the other engines' folders in the home are covered, in the box only. The bots' web browser runs
 outside the box off a Team Cloud. Bots can make user namespaces of their own inside the box (bubblewrap runs without
 `--disable-userns`, and the host's seccomp profile allows `clone`, `unshare` and `mount`), which reaches more of the
 kernel than a stock Docker container does; the self-check reports it as `nested-userns-blocked`, a check that only warns.
@@ -236,7 +237,8 @@ planted there: Codex's account and catalog reads name OpenAI's provider (a plant
   one a process outside any box replaces by renaming a new file over it, is readable in a box that was already running
   until that box's process ends. Engines whose sign-in is not in `ENGINE_FOLDERS` keep theirs in HOME, readable from
   every box. On a Team Cloud every audience's engine home holds a copy
-  of every engine's team sign-in, so a box there reads all of them.
+  of every engine's team sign-in, so a box there reads all of them; in server mode a box covers the other engines'
+  folders there (`engineHomeSignIns`, `server/bot-box/sign-in-masks.ts`).
 - The box runs as the server's own user inside a user namespace; a separate Linux user per bot needs a privileged
   spawn service (T0c notes).
 - On a Team Cloud each Chrome of the bots' browsers runs in a box of its own (`BotBox.browserBox`, written into the

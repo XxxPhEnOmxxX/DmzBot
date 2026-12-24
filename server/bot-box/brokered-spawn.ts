@@ -81,9 +81,11 @@ function shown(plan: BoxPlan, path: string): boolean {
  * Claude's settings (a key in their env block or apiKeyHelper); and the sign-in folders server mode masks whole. */
 function signInCandidates(home: string, env: Record<string, string>): { files: string[]; folders: string[] } {
   const paths = new Set<string>();
+  // An engine home (the spawn's HOME) keeps copies of the sign-ins beside the server's own.
+  const homes = [home, ...(env.HOME && isAbsolute(env.HOME) ? [resolve(env.HOME)] : [])];
   for (const folder of ENGINE_FOLDERS) {
     const named = folder.env ? env[folder.env] : undefined;
-    for (const base of [join(home, folder.home), ...(named && isAbsolute(named) ? [resolve(named)] : [])]) {
+    for (const base of [...homes.map((at) => join(at, folder.home)), ...(named && isAbsolute(named) ? [resolve(named)] : [])]) {
       for (const name of folder.shared) paths.add(join(base, name));
     }
   }
