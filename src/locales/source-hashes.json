@@ -10930,7 +10930,12 @@
       "server.org.botIn": "7f156c9a9add5a1905b775248abac75673a323d185b9138c2b54ada335fe1590",
       "server.org.botUnder": "411fd832796f793755e050720a8464398b270aab9b43f79616749e61cf9f024b",
       "server.org.botOut": "52801118bb600456463a268adb0afa58793aaba72128503734424142982c7e46",
-      "server.org.failed.bot": "1ce4f3770744cef6df664284647453fdb2598ed7e9776d27d372854369bd9ce7"
+      "server.org.failed.bot": "1ce4f3770744cef6df664284647453fdb2598ed7e9776d27d372854369bd9ce7",
+      "chat.notice.linkSettings": "06b7a9352bc75940f4f7307610d9585653a3761b643e7f4192ee6f36bbf22eba",
+      "chat.notice.part.linkPolicyOwners": "c57d2ac2451b1cb43bfc717855efb361c8b915bfbfeb7476fd9c1fa704e083bc",
+      "chat.notice.part.linkPolicyAdmin": "15f000cf86c16d4e2bb7fcdfa81d45e159351aea57a52817f2bb7b8c48473f83",
+      "chat.notice.part.linkPolicyNobody": "dfc277e765d7f21fd4c671969c9079f7cd9f39c1de8d4307cd79d53c303ca4c3",
+      "audit.event.agents.link-rounds": "586caafbcbebc192388660b8d8ab0cceb6438c3697d06a1b906af0023bcfad3c"
     }
   }
 }
