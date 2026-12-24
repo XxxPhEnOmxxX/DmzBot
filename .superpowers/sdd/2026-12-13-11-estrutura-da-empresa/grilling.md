@@ -2,6 +2,8 @@
 
 Pedido do usuário: “Sim, todas as recomendações”, à proposta do orquestrador de abrir o grilling da 2026-12-13-11 em paralelo com o fechamento da 2026-12-13-04 ([decisão](../../../docs/changes/decisions.md#plano-da-14-10)). Escopo registrado: unidades em árvore (empresa, filiais e setores), acesso e Lead por unidade pela pessoa do `identity.db`, pontes entre unidades (inclusive salas de coordenação entre bots chefes) e o mapa da equipe, no lugar dos departamentos e do piso vindo do Admin do Cloud, com uma ADR do modelo da organização ([ampliação](../../../docs/changes/decisions.md#grilling-da-04)).
 
+> **Revisão de 2026-12-24 no fim do arquivo.** Várias decisões abaixo foram substituídas; a revisão diz quais.
+
 Mudanças relacionadas:
 - 2026-12-13-04 (dados por pessoa), base desta: chave da pessoa, audiência, acesso por pessoa e dono do bot (ADR 0011);
 - 2026-12-13-05 (autoridade e rede dos agentes): a interseção de autoridade do turno;
@@ -102,3 +104,67 @@ Rodada complementar (Q162–Q179): “Sobre o grilling acima será todas recomen
 Spec e ADR 0014: “Aprovo tudo” (2026-12-14).
 
 Plano: “Aprovo sim.” (2026-12-14).
+
+## Revisão de 2026-12-24 — grupos
+
+Pedido do usuário (24/12, citado nos princípios da orquestração): “basicamente a ideia do negocio é ser um motor de agentes uma arquitetura multi ou sigle agents que pode plugar em qualquer negocio e em qualquer processo.” A revisão do plano de 14/12 (sessão plan-1311) mostrou que ele não se executava e propôs “grupos em árvore”. O usuário respondeu em 24/12, depois de ler a lista: “Prossiga com as recomendações”.
+
+Mudanças relacionadas: 2026-12-14-28 (autor, mandato e acompanhamento, ADR 0021), ADR 0023 (rede de agentes), 2026-12-22-15 (canal de entrada).
+
+### Fatos levantados
+
+Na `main` em b62961a020, só leitura, sem teste:
+
+- nada da 13-11 existe no código (`git grep -E 'unitId|org\.manage|org_units'` não acha nada);
+- `identity.db` já está na v3 (`server/identity/db.ts:8`), pela credencial de operador;
+- não há modo local (ADR 0016); a 2026-12-14-02 foi descartada;
+- a Q477 (22/12) tira do responsável o acesso individual e a troca de dono;
+- a spec do canal de entrada recusa ligar canal de um setor enquanto não houver unidades;
+- hoje o DmzBot de uma pessoa só tem as ferramentas de Chief se ela tem `bots.manage` (`server/chief-level.ts`);
+- as ferramentas de montar equipe somam 2.690 bytes no catálogo completo.
+
+### Decisões anteriores que mudam
+
+| Anterior | Agora |
+|---|---|
+| Q140 (raiz única “empresa”, tipos filial/setor) | rótulo livre e vários no topo (Q697, Q698) |
+| Q141 (modo local continua) | não há modo local |
+| Q146 (acesso nunca desce) | opção por bot (Q700) |
+| Q147 (líder libera acesso individual e troca dono) | só o administrador (Q477, decidida) |
+| Q151, Q152 (só ponte entre bots chefes) | ajuste da instalação (Q699); a ligação entre grupos passa à 2026-12-13-14 (ADR 0023) |
+| Q161, Q177 (migração v3) | a próxima versão do esquema: a 13-14 L1 fica com a v4 e esta com a v5 |
+| Q141, Q165 (departamentos) | saem (Q705); o que os seguia passa ao grupo |
+
+As demais (Q142 a Q145, Q148 a Q150, Q153 a Q160, Q162 a Q176, Q178, Q179) valem com “grupo” no lugar de “unidade” e “responsável” no lugar de “Lead”.
+
+### Decisões
+
+Todas decididas na opção recomendada (usuário, 2026-12-24).
+
+| Q | Pergunta | Decisão |
+|---|---|---|
+| Q697 | Como a tela chama a estrutura? | “Grupos”, com rótulo livre por grupo |
+| Q698 | Há um topo obrigatório? | não; vários no topo |
+| Q699 | Bots de grupos diferentes conversam? | ajuste da instalação: livre; só coordenadores e ligações (padrão); nunca. “Nunca” vale para o padrão entre grupos; ligação explícita passa, e quem desliga ligação é o ajuste da Q779 (13-14) |
+| Q700 | Membro de um grupo usa bots de outro nível? | opção por bot “vale para subgrupos”, desligada |
+| Q701 | Um bot pode estar em vários grupos? | não |
+| Q702 | O responsável põe pessoas no grupo e dá acesso? | sim; acesso individual e dono só o administrador |
+| Q704 | Perfil de capacidades por grupo? | só como padrão de bot novo |
+| Q705 | Os departamentos saem da tela e do código? | sim, sem migração; a coordenação entre departamentos, que existe hoje, só sai depois que a ligação grupo→grupo existir (13-14 L10, que depende da F5) |
+| Q769 | Grupo só de bots, com responsável e sem membros? | sim |
+| Q771 | Automação sem pessoa mexe em grupos? | só com mandato que inclua a classe “Dar acesso” (ADR 0021); sem ele, recusa, registra e avisa |
+| Q772 | Único responsável desativado? | o grupo passa a quem tem `org.manage`, com aviso |
+| Q788 | O agente pode gravar o contexto do grupo? (revê Q149 e Q179 de 14/12) | sim, como proposta que a pessoa confirma; sem pessoa, pela classe “Gravar e alterar” do mandato |
+| Q773 | Pelo agente, na hora ou com confirmação? | na hora com desfazer para criar, renomear e mover bot; confirmação ao dar acesso a pessoa; sem pessoa, o mandato |
+
+Também decidido pelo usuário em 24/12: a web serve para ver a estrutura de agentes e configurá-la; a conexão com o agente de outra pessoa é só pelo agente (13-14). Grupos são estrutura e têm tela e ferramenta.
+
+A execução da F9 (apagar o código dos departamentos) continua pedindo o sim do usuário na hora.
+
+### Fora do escopo
+
+Ligações entre agentes, inclusive grupo→grupo e a sala dos responsáveis (2026-12-13-14); mandato e acompanhamento (14-28); recursos e credenciais por grupo; menção a grupo; papéis personalizados; importar organograma; limites de gasto ou tokens.
+
+### Confirmação
+
+2026-12-24, o usuário, depois de ler a lista completa das perguntas: “Prossiga com as recomendações” (transmitido pela sessão Chefe). Vale para as perguntas acima, a ADR 0014, a spec e o plano.
