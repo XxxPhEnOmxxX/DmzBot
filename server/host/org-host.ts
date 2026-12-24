@@ -1,0 +1,111 @@
+// The groups as the other contexts use them: every question is asked by a person's key, and what identity.db does not know
+// (how many bots a group holds) comes in from outside. The rules of the structure itself are server/identity/org.ts.
+import type { OrgRole, OrgUnitView, OrgView } from "../../shared/org.ts";
+import type { createManages } from "../identity/manages.ts";
+import { OrgError, type Org, type Unit, type UnitInput } from "../identity/org.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
+import type { AutomationLog } from "./automation-log.ts";
+
+export interface OrgHostDeps {
+  org: Org;
+  manages: ReturnType<typeof createManages>;
+  people: PeopleDirectory;
+  /** Bots live in the bot registry, outside identity.db. */
+  botsIn(unitId: string): number;
+  log: AutomationLog;
+  /** The notice to one person who can fix a group left with no responsible. */
+  tell(person: string, news: { unit: string; name: string }): void;
+  now?(): number;
+}
+
+export function createOrgHost(deps: OrgHostDeps) {
+  const { org, manages, people } = deps;
+
+  const idOf = (key: string): string => {
+    const found = people.byKey(key);
+    if (found?.state !== "active") throw new OrgError("denied");
+    return found.id;
+  };
+  const hasStructure = (key: string): boolean => people.permissionsOf(key)?.has("org.manage") === true;
+  const living = (): Unit[] => [...org.read().units.values()].filter((unit) => !unit.archived);
+
+  /** Q769: a group of bots alone answers to someone. Checked on what the change leaves, in the same transaction. */
+  function keepAnswerable(unitId: string): void {
+    const roles = [...(org.read().people.get(unitId)?.values() ?? [])];
+    if (deps.botsIn(unitId) > 0 && roles.length === 0) throw new OrgError("responsible");
+  }
+
+  function view(key: string): OrgView {
+    const me = idOf(key);
+    const snapshot = org.read();
+    const byId = new Map(people.everyone().map((person) => [person.id, person]));
+    const units = living().map((unit): OrgUnitView => {
+      const list = snapshot.people.get(unit.id) ?? new Map<string, OrgRole>();
+      const mine = manages.managesUnit(key, unit.id);
+      return {
+        id: unit.id, parentId: unit.parentId, name: unit.name, label: unit.label, defaultLevel: unit.defaultLevel, manages: mine,
+        ...(mine || list.has(me) ? {
+          people: [...list].map(([id, role]) => ({ id, role, name: byId.get(id)?.name ?? "", active: byId.get(id)?.state === "active" })),
+        } : {}),
+      };
+    });
+    const structure = hasStructure(key);
+    return {
+      version: snapshot.version, structure, units,
+      ...(structure || units.some((unit) => unit.manages)
+        ? { candidates: people.active().map(({ id, name, email }) => ({ id, name, email })) } : {}),
+    };
+  }
+
+  return {
+    view,
+    managesAny: (key: string): boolean => hasStructure(key) || living().some((unit) => manages.managesUnit(key, unit.id)),
+    hasStructure,
+    units: living,
+    /** Null when no active person has this id or address. */
+    personId(reference: string): string | null {
+      const wanted = reference.trim().toLowerCase();
+      return people.active().find((person) => person.id === reference.trim() || person.email.toLowerCase() === wanted)?.id ?? null;
+    },
+    transaction: org.transaction,
+    createUnit: (key: string, input: UnitInput): Unit => org.createUnit(idOf(key), input, deps.now?.()),
+    changeUnit: (key: string, id: string, patch: Partial<UnitInput>): Unit => org.changeUnit(idOf(key), id, patch, deps.now?.()),
+    archiveUnit(key: string, id: string): void {
+      org.archiveUnit(idOf(key), id, { bots: deps.botsIn(id) }, deps.now?.());
+    },
+    setPerson(key: string, unitId: string, personId: string, role: OrgRole): void {
+      org.transaction(() => {
+        org.setPerson(idOf(key), unitId, personId, role, deps.now?.());
+        keepAnswerable(unitId);
+      });
+    },
+    removePerson(key: string, unitId: string, personId: string): void {
+      org.transaction(() => {
+        org.removePerson(idOf(key), unitId, personId, deps.now?.());
+        keepAnswerable(unitId);
+      });
+    },
+
+    /** Q772: a group whose responsibles are all gone falls to `org.manage`, who is told once. */
+    noticeOrphans(): void {
+      const snapshot = org.read();
+      const state = new Map(people.everyone().map((person) => [person.id, person.state]));
+      const responsibles = (unitId: string) => [...(snapshot.people.get(unitId) ?? [])].filter(([, role]) => role === "responsible").map(([id]) => id);
+      for (const unit of living()) {
+        const own = responsibles(unit.id);
+        if (!own.length) continue;
+        let covered = false;
+        for (let at: string | null = unit.id; at !== null && !covered; at = snapshot.units.get(at)!.parentId) {
+          covered = responsibles(at).some((id) => state.get(id) === "active");
+        }
+        if (covered || !deps.log.claimNotice(`org-orphan:${unit.id}:${own.sort().join(",")}`)) continue;
+        deps.log.record({ at: deps.now?.() ?? Date.now(), type: "group-without-responsible", subject: { kind: "group", id: unit.id }, needsAttention: true });
+        for (const person of people.active()) {
+          if (hasStructure(person.key)) deps.tell(person.key, { unit: unit.id, name: unit.name });
+        }
+      }
+    },
+  };
+}
+
+export type OrgHost = ReturnType<typeof createOrgHost>;
