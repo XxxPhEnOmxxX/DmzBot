@@ -8,6 +8,7 @@ import { openGuard } from "./client.ts";
 import { createEmailHost } from "./host.ts";
 import { createEmailService } from "./service.ts";
 import type { EmailToolResult } from "./tools.ts";
+import { openSendHold } from "../testing/email-send-hold.ts";
 
 const fake = vi.hoisted(() => ({ source: Buffer.alloc(0) as Buffer, raw: Buffer.alloc(0) as Buffer, filed: Buffer.alloc(0) as Buffer }));
 vi.mock("nodemailer", () => ({ createTransport: () => ({
@@ -41,7 +42,7 @@ it.each([
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-email-threading-")); dirs.push(dataDir);
   const service = createEmailService({ dataDir, guard: openGuard, discover: { fetchText: async () => null, mx: async () => [], srv: async () => [], cname: async () => [], reverse: async () => [] }, test: { mailbox: (async () => ({ messages: 1 })) as never, sending: (async () => {}) as never } });
   await service.connect({ address: "me@shop.example", password: "fake-password" });
-  const host = createEmailHost({ service, dataDir, bot: () => ({ id: "b1", name: "Test" }), inRoom: () => false, appendMessage() {} });
+  const host = createEmailHost({ sendHold: openSendHold, service, dataDir, bot: () => ({ id: "b1", name: "Test" }), inRoom: () => false, appendMessage() {} });
   const result = await host.handle({ method: "tools/call", params: { name: "EMAIL_SEND_MESSAGE", arguments: { to: ["sender@example.test"], subject: "Re: Thread", text: "Reply", reply_to_uid: 9 } } }, { botId: "b1", threadId: "t1" }, () => {}) as EmailToolResult;
   expect(result.isError, JSON.stringify(result)).toBeUndefined();
   const parsed = await simpleParser(fake.raw);

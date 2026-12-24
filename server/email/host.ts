@@ -13,9 +13,10 @@ import { conversationLanguage, serverLine } from "../server-lines.ts";
 import { boxUploadsDir } from "../bot-box/plan.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "../proxy-paths.ts";
-import { EmailError, LASTING_SENDING_FAULTS, LIST_MAX, listMailboxes, MAX_FILE_ATTACHMENT_BYTES, listMessages, moveMessages, readMessage, saveDraft, searchMessages, sendMessage, SendingError, type FileAttachment } from "./client.ts";
+import { EmailError, LASTING_SENDING_FAULTS, LIST_MAX, listMailboxes, MAX_FILE_ATTACHMENT_BYTES, listMessages, moveMessages, readMessage, saveDraft, searchMessages, sendMessage, SendingError, type FileAttachment, type SendInput } from "./client.ts";
 import { EMAIL_CANT_SEND_PROMPT, EMAIL_CANT_SEND_TEXT, EMAIL_INSTRUCTIONS, EMAIL_NOT_CONNECTED_TEXT, EMAIL_NOT_SENT_TEXT, EMAIL_NOT_YOURS_TEXT, EMAIL_PROMPT, EMAIL_TO_CONNECT_PROMPT } from "./instructions.ts";
 import { sendingProblem, type EmailService } from "./service.ts";
+import type { EmailSendHold } from "./send-hold.ts";
 import type { EmailAccount } from "./store.ts";
 import { EMAIL_TOOLS, emailError, emailText, emailToolCallProblem, isEmailRead, isEmailToolName, type EmailTool, type EmailToolResult } from "./tools.ts";
 import { serverTurnedOff } from "../drivers/agents-tool-groups.ts";
@@ -56,6 +57,8 @@ export interface EmailHostDeps {
   appendMessage(threadId: string, message: Record<string, unknown>): void;
   /** An organisation's policy can keep this app off. */
   appAllowed?(): boolean;
+  /** Security: every send from a mailbox passes it (send-hold.ts); the engines' own question about a send counts on it. */
+  sendHold: EmailSendHold;
   /** Calls back on what the store changes. */
   onChange?(listener: (change: { type: string; threadId?: string; botId?: string }) => void): unknown;
   /** Test seams. */
@@ -156,8 +159,14 @@ export function createEmailHost(deps: EmailHostDeps) {
           threading = { ...(original.messageId ? { inReplyTo: original.messageId } : {}), ...(references.length ? { references: references.join(" ") } : {}) };
         }
         const attached = await files(args.attachments, openFile);
+        // Copied before the card: what goes out is what it showed.
+        const input = { ...structuredClone({ to: args.to, subject: args.subject, text: args.text, ...pick(args, ["cc", "bcc", "html", "inline_images"]), ...threading }), ...attached } as SendInput;
         assertActive();
-        return { result: emailText({ account: from, ...await run.sendMessage(mailbox, guard, { to: args.to, subject: args.subject, text: args.text, ...pick(args, ["cc", "bcc", "html", "inline_images"]), ...attached, ...threading }, assertActive) }) };
+        const held = await deps.sendHold({ botId: capability.botId, threadId: capability.threadId, from, input }, assertActive);
+        if (!held.ok) return { result: emailError(held.text) };
+        assertActive();
+        held.dispatch();
+        return { result: emailText({ account: from, ...await run.sendMessage(mailbox, guard, input, assertActive) }) };
       }
       case "EMAIL_MOVE_MESSAGES": {
         assertActive();

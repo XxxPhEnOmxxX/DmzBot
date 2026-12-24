@@ -8,6 +8,9 @@ export const HARNESS_CALL_BUDGET_MS = 120_000;
 export const COMPUTER_COPY_BUDGET_MS = 9 * 60_000;
 /** Outwaits the longest cloud computer call; Codex, which ends a tool call itself, waits a little longer still. */
 export const COMPUTER_PROXY_TIMEOUT_MS = COMPUTER_COPY_BUDGET_MS + 10_000;
+/** An Email send waits on the person's "Send on your behalf?" card (outbound-hold.ts), then on the mail server; still under
+ * the chat engine's 10-minute limit on one tool call. */
+export const EMAIL_SEND_PROXY_TIMEOUT_MS = 9 * 60_000 + 50_000;
 export const HARNESS_PROXY_TIMEOUTS_MS: Partial<Record<"browser" | "computer" | "data" | "email", number>> = {
   computer: COMPUTER_PROXY_TIMEOUT_MS,
 };

@@ -9,6 +9,7 @@ import { createEmailHost, type EmailFileReader } from "./host.ts";
 import { createEmailService } from "./service.ts";
 import type { EmailAccount } from "./store.ts";
 import type { EmailToolResult } from "./tools.ts";
+import { openSendHold } from "../testing/email-send-hold.ts";
 
 const fake = vi.hoisted(() => ({
   boxes: [] as Array<{ path: string; specialUse?: string }>, appended: [] as Array<{ path: string; raw: Buffer; flags: string[] }>,
@@ -113,7 +114,7 @@ describe("the host", () => {
     const rows: unknown[] = [];
     const sent: Array<Record<string, unknown>> = [];
     const drafts: Array<Record<string, unknown>> = [];
-    const mail = createEmailHost({ service, dataDir, bot: () => ({ id: "b1", name: "Ada" }), inRoom: () => false, appendMessage: (_t, row) => rows.push(row), 
+    const mail = createEmailHost({ sendHold: openSendHold, service, dataDir, bot: () => ({ id: "b1", name: "Ada" }), inRoom: () => false, appendMessage: (_t, row) => rows.push(row), 
       run: { sendMessage: (async (_a: unknown, _g: unknown, input: Record<string, unknown>) => { sent.push(input); return { messageId: "<1@x>", accepted: ["a@b.example"], rejected: [], filed: true }; }) as never,
         saveDraft: (async (_a: unknown, _g: unknown, input: Record<string, unknown>) => { drafts.push(input); return { mailbox: "Drafts", uid: 3 }; }) as never } });
     const call = (name: string, args: Record<string, unknown>) => mail.handle({ method: "tools/call", params: { name, arguments: args } }, { botId: "b1", threadId: "t1" }, () => {}, undefined, openFile) as Promise<EmailToolResult>;

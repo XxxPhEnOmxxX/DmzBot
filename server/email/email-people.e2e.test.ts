@@ -11,7 +11,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 
 type Mounted = { command: string; args: string[]; env: Record<string, string> };
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string } };
-type Message = { role: string; text?: string; card?: { requestId?: string } };
+type Message = { role: string; text?: string; card?: { requestId?: string; title?: string } };
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-mail-people-"));
 const gate = join(dir, "finish"), mailLog = join(dir, "mail.jsonl"), replyFile = join(dir, "reply"), asks = join(dir, "asks.jsonl");
@@ -134,7 +134,17 @@ describe("a person's mailbox on the real server", () => {
       expect((await server.answer("POST", `/api/threads/${task}/respond`, ana, {}, { requestId, behavior: "allow" })).status).toBe(200);
       await expect.poll(() => (existsSync(asks) ? readFileSync(asks, "utf8") : ""), { timeout: 30_000 }).toContain('"allow"');
     });
-    expect((await (await proxy(asked.email!))("EMAIL_SEND_MESSAGE", { to: ["carla@shop.example"], subject: "Hi", text: "Hi" })).isError).toBe(false);
+    // The server holds the send on its own card (email/send-hold.ts), which is theirs alone to answer too.
+    let done: { isError: boolean } | undefined;
+    void (await proxy(asked.email!))("EMAIL_SEND_MESSAGE", { to: ["carla@shop.example"], subject: "Hi", text: "Hi" }).then((answer) => { done = answer; });
+    let held = "";
+    await expect.poll(async () => (held = (await messages(ana, task)).find((message) => message.card?.title === "Send on your behalf?")?.card?.requestId ?? ""), { timeout: 30_000 }).not.toBe("");
+    for (const cookie of [bia, admin, owner]) {
+      expect([403, 404]).toContain((await server.answer("POST", `/api/threads/${task}/respond`, cookie, {}, { requestId: held, behavior: "allow" })).status);
+    }
+    expect(mail().filter((entry) => entry.sent)).toEqual([]);
+    expect((await server.answer("POST", `/api/threads/${task}/respond`, ana, {}, { requestId: held, behavior: "allow" })).status).toBe(200);
+    await expect.poll(() => done?.isError, { timeout: 30_000 }).toBe(false);
     expect(mail().filter((entry) => entry.sent).map((entry) => entry.sent)).toEqual([ADDRESS.ana]);
     await asked.finish();
   }, 120_000);

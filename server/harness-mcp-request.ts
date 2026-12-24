@@ -1,8 +1,12 @@
 // One MCP request to DmzBot's own browser, computer, data or Email tools, made with a turn's capability: the
 // stdio proxy an engine starts and the HTTP endpoint an engine reaches both answer through it.
+import { request as httpRequest } from "node:http";
+import { Readable } from "node:stream";
+
 import { DATA_INSTRUCTIONS } from "./data/instructions.ts";
 import { EMAIL_INSTRUCTIONS } from "./email/instructions.ts";
-import { HARNESS_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUTS_MS } from "./harness-budget.ts";
+import { EMAIL_SEND_TOOL } from "./email/send-tool.ts";
+import { EMAIL_SEND_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUTS_MS } from "./harness-budget.ts";
 import { capToolListResult } from "./tool-count-limit.ts";
 import { toolsListResultForShareProfile } from "./tool-list-budget.ts";
 import { withoutResultImages } from "./mcp-text-only.ts";
@@ -63,6 +67,18 @@ async function boundedJson(response: Response, name: string): Promise<unknown> {
 
 const timeoutOrCancel = (timeout: AbortSignal, signal: AbortSignal | undefined) => signal ? AbortSignal.any([signal, timeout]) : timeout;
 
+/** A POST that waits for its answer as long as `signal` allows: fetch gives up on the headers after 300 seconds. */
+function postAndWait(url: URL, headers: Record<string, string>, body: string, signal: AbortSignal): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const fail = (error: unknown) => reject(signal.aborted ? signal.reason : new TypeError("fetch failed", { cause: error }));
+    const outgoing = httpRequest(url, { method: "POST", headers: { ...headers, "content-length": String(Buffer.byteLength(body)) }, signal }, (incoming) => {
+      resolve(new Response(Readable.toWeb(incoming) as ReadableStream<Uint8Array>, { status: incoming.statusCode }));
+    });
+    outgoing.on("error", fail);
+    outgoing.end(body);
+  });
+}
+
 export async function harnessMcpRequest(
   frame: unknown,
   connection: { url: string; token: string; kind: HarnessMcpKind; toolLimit?: number; schemaProfile?: unknown; textOnly?: boolean },
@@ -84,6 +100,8 @@ export async function harnessMcpRequest(
   };
   if (message.method === "ping") return { jsonrpc: "2.0", id, result: {} };
   if (message.method !== "tools/list" && message.method !== "tools/call") return failure(id, message.method, "Method not found.", -32601);
+  const sendsMail = connection.kind === "email" && message.method === "tools/call" && (message.params as { name?: unknown } | null | undefined)?.name === EMAIL_SEND_TOOL;
+  const waitMs = sendsMail ? EMAIL_SEND_PROXY_TIMEOUT_MS : HARNESS_PROXY_TIMEOUTS_MS[connection.kind] ?? HARNESS_PROXY_TIMEOUT_MS;
   try {
     const url = new URL(connection.url);
     if (!connection.token || url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
@@ -91,11 +109,10 @@ export async function harnessMcpRequest(
     }
     const body = JSON.stringify({ method: message.method, params: message.params ?? {} });
     if (Buffer.byteLength(body) > MAX_INPUT_BYTES) throw new Error(`${name} request exceeded the size limit.`);
-    const response = await fetch(new URL(`/api/internal/${connection.kind}/mcp`, url), {
-      method: "POST", redirect: "error",
-      headers: { "content-type": "application/json", authorization: `Bearer ${connection.token}` },
-      body, signal: timeoutOrCancel(AbortSignal.timeout(HARNESS_PROXY_TIMEOUTS_MS[connection.kind] ?? HARNESS_PROXY_TIMEOUT_MS), signal),
-    });
+    const target = new URL(`/api/internal/${connection.kind}/mcp`, url);
+    const headers = { "content-type": "application/json", authorization: `Bearer ${connection.token}` };
+    const until = timeoutOrCancel(AbortSignal.timeout(waitMs), signal);
+    const response = sendsMail ? await postAndWait(target, headers, body, until) : await fetch(target, { method: "POST", redirect: "error", headers, body, signal: until });
     const payload = await boundedJson(response, name) as { result?: unknown; error?: unknown };
     if (!response.ok || !payload || typeof payload !== "object" || !Object.hasOwn(payload, "result")) {
       throw new Error(typeof payload?.error === "string" ? payload.error.slice(0, 2_000) : `${name} server is unavailable. Start a new bot turn or try again.`);
@@ -108,7 +125,7 @@ export async function harnessMcpRequest(
     }
     return { jsonrpc: "2.0", id, result };
   } catch (error) {
-    return failure(id, message.method, unansweredText(error, name, HARNESS_PROXY_TIMEOUTS_MS[connection.kind] ?? HARNESS_PROXY_TIMEOUT_MS) + RECOVERY[connection.kind]);
+    return failure(id, message.method, unansweredText(error, name, waitMs) + RECOVERY[connection.kind]);
   }
 }
 
