@@ -8,7 +8,7 @@ export interface RoomAccessDeps {
   /** The person a conversation is private to on a Team Cloud; null elsewhere. */
   privateTo?(threadId: string): string | null;
   /** A person's own DmzBot reaching the bots they may chat with (personal-reach.ts). */
-  personalReach?(): Pick<PersonalReach, "carries" | "refusal">;
+  personalReach?(): Pick<PersonalReach, "carries" | "refusal"> & { linkRefusal?(from: BotRecord, target: BotRecord, threadId: string): string | null };
 }
 
 /** Security: what is said in a Team Cloud member's private chat never reaches a room. */
@@ -33,8 +33,11 @@ export function createRoomAccess({ store, privateTo = () => null, personalReach 
     const ruled = teamRuleRefusal(from, bot);
     if (ruled) return ruled;
     const together = node.groupId ? store.group(node.groupId)?.memberIds.includes(from.id) === true : false;
-    if (peerAllowed(from, bot)) return together ? undefined : departmentWallRefusal(from, bot) ?? undefined;
     const personal = personalReach?.();
+    if (peerAllowed(from, bot)) {
+      const walled = together ? null : departmentWallRefusal(from, bot);
+      return walled ? personal?.linkRefusal?.(from, bot, parent.threadId) ?? walled : undefined;
+    }
     if (personal?.carries(from, bot, parent.threadId, node)) return undefined;
     return personal?.refusal(from, bot, parent.threadId) ?? reachRefusal(from, bot)!;
   }
