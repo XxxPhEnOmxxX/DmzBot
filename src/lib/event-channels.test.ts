@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import type { PollFailure } from "../../server/event-channels/poll-failed";
 import type { ChannelView, ReadinessCode } from "../../shared/event-channel-view";
 import { channelNotes, channelStatus, channelWho, lackText, lastEventLine, whyText } from "./event-channels";
+import { setLocale } from "./i18n";
 
 const NOW = new Date(2026, 11, 23, 15, 0).getTime(), HOUR = 3_600_000;
 const channel = (over: Partial<ChannelView> = {}): ChannelView => ({
@@ -74,6 +75,17 @@ it("has words for all that can be missing to turn a channel on", () => {
     "author-lacks-access": true, "need-missing": true, "need-asks": true, "author-lacks-trust": true,
   };
   for (const code of Object.keys(every) as ReadinessCode[]) expect(lackText({ code, slot: "main" }, () => "Ana"), code).not.toBe("Something in “main” isn't ready.");
+});
+
+it.each([
+  ["en", { label: "eventChannel.nodes.wake" }, "Choose a bot for “Wake a bot”."],
+  ["pt-br", { label: "eventChannel.nodes.wake" }, "Escolha um bot para “Acordar um bot”."],
+  ["en", { label: "eventChannel.nodes.wake", name: "Call the team" }, "Choose a bot for “Call the team”."],
+  ["en", { label: "eventChannel.nodes.wake", value: "north" }, "Choose a bot for “Wake a bot: north”."],
+  ["en", { label: "eventChannel.nodes.later" }, "Choose a bot for “bot”."],
+])("names in %s the step of what is missing as the person reads it: %o", (locale, step, words) => {
+  setLocale(locale);
+  try { expect(lackText({ code: "slot-empty", slot: "bot", step }, () => "Ana")).toBe(words); } finally { setLocale("en"); }
 });
 
 /** Typed whole, so a new reason of the server's asks for its words here. */

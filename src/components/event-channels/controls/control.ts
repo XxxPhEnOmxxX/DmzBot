@@ -9,8 +9,8 @@ export interface StepForm {
   catalog: ChannelCatalog;
   content: ChannelContent;
   node: FlowNode;
-  /** Those this person may put here. */
-  bots: readonly { id: string; name: string }[];
+  /** Those this person sees. `personal`: it belongs to one person, so no channel may use it. */
+  bots: readonly { id: string; name: string; personal?: boolean }[];
   teams: readonly ChannelDepartment[];
   problems: readonly FlowProblem[];
   onEdit: (...edits: ChannelEdit[]) => void;
