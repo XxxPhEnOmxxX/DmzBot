@@ -177,6 +177,11 @@ export function createUnanswered({ channels, runs, store, waits, stopTurn, expir
     }
   });
 
+  /** The run does its work over, and asks again what it still needs. */
+  function overAgain(thread: string, run: string): void {
+    for (const one of questions.of(thread)) if (one.run === run && !settling.has(keyOf(one))) void withdraw(one);
+  }
+
   return {
     /** What a stop left behind. */
     start(): void { for (const { thread } of conversations.live()) safely(thread); },
@@ -189,7 +194,9 @@ export function createUnanswered({ channels, runs, store, waits, stopTurn, expir
       for (const one of questions.take(Date.now())) if (!settling.has(keyOf(one))) void expire(one);
     },
     nextAt: (): number | null => { const next = questions.next(); return retryAt === null ? next : Math.min(retryAt, next ?? Infinity); },
-    turnStarted(thread: string, turn: Turn): void { turns.set(thread, turn); },
+    turnStarted(thread: string, turn: Turn): void { overAgain(thread, turn.run); turns.set(thread, turn); },
+    /** A try failed and another comes. One a restart cut may have waited on the question: it has its time until the turn starts. */
+    triesAgain({ id, threadId, retried }: Pick<RoutineRun, "id" | "threadId" | "retried">): void { if (threadId && retried !== undefined && retried !== "restarted") overAgain(threadId, id); },
     /** The bot of this subject's turn gave it away or closed it: what it still asks there is nobody's. */
     subjectLeft(channel: string, subject: string, slot: string | null): void {
       for (const turn of turns.values()) if (turn.channel === channel && turn.subject === subject && turn.slot !== slot && live(turn.run)) turn.left = true;

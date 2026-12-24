@@ -367,6 +367,27 @@ describe("a turn that does not end well", () => {
     expect([one.statuses(), one.expired, one.cardOf("a-1", id).dismissed, one.news]).toEqual([["failed"], [], true, []]);
   });
 
+  it("leaves no question behind when it is to be tried again, which would come due while the bot does the work over", async () => {
+    const one = await world(), id = one.card("a-1");
+    one.end("a-1", "overloaded");
+    await vi.advanceTimersByTimeAsync(0);
+    expect([one.statuses(), one.waiting("a-1"), one.cardOf("a-1", id).dismissed]).toEqual([["queued"], [], true]);
+    await one.pass(2 * MINUTE);
+    const again = one.card("a-1");
+    await one.pass(HOUR);
+    expect([one.expired, one.news]).toEqual([[again], []]);
+  });
+
+  it("cut by a restart keeps its question only until it starts over", async () => {
+    const one = await world(), id = one.ask("a-1");
+    one.restart();
+    expect(one.waiting("a-1")).toEqual([id]);
+    await one.pass(MINUTE);
+    expect([one.statuses(), one.waiting("a-1")]).toEqual([["running"], []]);
+    await one.pass(HOUR);
+    expect([one.expired, one.cardOf("a-1", id).dismissed]).toEqual([[], true]);
+  });
+
   it("takes its question along when a person stops it, and makes no event", async () => {
     const one = await world(), id = one.ask("a-1");
     await one.box.routines.cancelRun(one.box.routines.listRuns()[0]!.id);

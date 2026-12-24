@@ -278,6 +278,7 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       // Past the stop the file is closed: the next start settles what is left.
       if (run.batchRef === undefined || stopped) return;
       hearAsk(run);
+      if (run.status === "queued") asks?.triesAgain(run);
       if (!ENDED.has(run.status)) return;
       if (started) over(run); else early.push(run);
     },
