@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsLook } from "@/components/SettingsPrimitives";
 import { setLocale } from "@/lib/i18n";
+import { forgetIdentity } from "./use-identity";
 import { buttonText, byLabel, scriptFetch, settle, typeInto, type Scripted } from "@/testing/identity-dom";
 import type { OrgView } from "../../shared/org";
+import { BotGroup, NewBotGroup } from "./BotGroups";
 import { GroupsPage } from "./GroupsPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,7 +45,7 @@ const rowOf = (name: string) => [...host.querySelectorAll("li")].find((li) => li
 const open = async (name: string) => click(rowOf(name).querySelector<HTMLButtonElement>("[data-data-list-open]"));
 const writes = () => sent.filter((call) => call.method !== "GET");
 
-beforeEach(() => { setLocale("en"); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { forgetIdentity(); setLocale("en"); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
 describe("the list of groups", () => {
@@ -137,5 +139,67 @@ describe("the holder of the structure", () => {
     await click(buttonText(host, "Arquivar grupo"));
     await click([...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].at(-1)!);
     expect(host.querySelector('[role="alert"]')!.textContent).toContain("ainda tem");
+  });
+});
+
+describe("the bots of a group", () => {
+  const BOTS = [{ id: "b1", name: "Balcão", unitId: "u1" }, { id: "b2", name: "Caixa rápido", unitId: null }];
+  const me = (permissions: string[]): Scripted => ({ match: /identity\/me$/, body: { person: { id: "p1", email: "gina@acme.test", name: "Gina", profile: { id: "x", kind: "custom", name: "X" } }, permissions } });
+  const dialog = () => document.querySelector('[role="alertdialog"]');
+  const confirm = () => click([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].at(-1)!);
+
+  it("adds one only after warning that the group's people will read its conversations", async () => {
+    serve(view({ movable: BOTS }), [me(["bots.manage"]), { match: "/api/bots/b2/unit", method: "PUT", body: { unitId: "u1", subgroups: false } }]);
+    await mount();
+    await open("Sul");
+    expect(host.textContent).toContain("Balcão");
+    await choose("Add a bot", "b2");
+    await click(buttonText(host, "Put in group"));
+    expect(dialog()!.textContent).toContain("Put Caixa rápido in Sul?");
+    expect(dialog()!.textContent).toContain("can read this bot's service conversations");
+    expect(writes()).toEqual([]);
+    await confirm();
+    expect(writes()).toEqual([{ method: "PUT", path: "/api/bots/b2/unit", body: { unitId: "u1" } }]);
+  });
+
+  it("takes one out at once, which only who manages bots is offered", async () => {
+    serve(view({ movable: BOTS }), [me(["bots.manage"]), { match: "/api/bots/b1/unit", method: "PUT", body: { unitId: null, subgroups: false } }]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Remove Balcão"));
+    expect(dialog()).toBeNull();
+    expect(writes()).toEqual([{ method: "PUT", path: "/api/bots/b1/unit", body: { unitId: null } }]);
+    forgetIdentity();
+    serve(view({ movable: BOTS }), [me([])]);
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await mount();
+    await open("Sul");
+    expect(host.textContent).toContain("Balcão");
+    expect(buttonText(host, "Remove Balcão")).toBeNull();
+  });
+
+  it("in the bot's panel, asks before a move or opening to the subgroups gives access, and offers no way out to the responsible", async () => {
+    serve(view({ movable: BOTS }), [me([]), { match: "/api/bots/b1/unit", method: "PUT", body: { unitId: "u1", subgroups: true } }]);
+    await act(async () => { root.render(createElement(BotGroup, { botId: "b1" })); });
+    await wait();
+    const options = [...host.querySelectorAll('select[aria-label="Group"] option')].map((option) => option.textContent);
+    expect(options).toEqual(["Sul"]);
+    await click(host.querySelector<HTMLInputElement>('input[type="checkbox"]'));
+    expect(writes()).toEqual([]);
+    await confirm();
+    expect(writes()).toEqual([{ method: "PUT", path: "/api/bots/b1/unit", body: { unitId: "u1", subgroups: true } }]);
+  });
+
+  it("for a bot about to be created, hands on a group only after the same warning", async () => {
+    const chosen = vi.fn();
+    serve(view({ movable: [] }), [me(["bots.manage"])]);
+    await act(async () => { root.render(createElement(NewBotGroup, { name: "Balcão", onChange: chosen })); });
+    await wait();
+    await choose("Group", "u1");
+    expect(dialog()!.textContent).toContain("Put Balcão in Sul?");
+    expect(chosen).not.toHaveBeenCalled();
+    await confirm();
+    expect(chosen).toHaveBeenCalledWith("u1");
   });
 });

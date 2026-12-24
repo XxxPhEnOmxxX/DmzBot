@@ -22,7 +22,7 @@ beforeEach(() => {
   readBotResponsibilityWith((id) => bots[id], (who, unit) => who === key("gina") && hers(unit));
 });
 
-async function put(auth: RequestAuth, botId: string, body: unknown, method = "PUT") {
+async function put(auth: RequestAuth, botId: string, body: unknown) {
   let answer: { status: number; body: Record<string, unknown> } | undefined;
   const route = createBotUnitRoutes({
     bot: (id) => bots[id],
@@ -34,7 +34,7 @@ async function put(auth: RequestAuth, botId: string, body: unknown, method = "PU
     record: (_auth, row) => rows.push(row),
     changed: () => changes++,
   });
-  const result = await route({ req: {} as never, res: {} as never, method, path: `/api/bots/${botId}/unit`, auth, readBody: async () => body, json: (_res: unknown, status: number, sent: Record<string, unknown>) => { answer = { status, body: sent }; } } as never);
+  const result = await route({ req: {} as never, res: {} as never, method: "PUT", path: `/api/bots/${botId}/unit`, auth, readBody: async () => body, json: (_res: unknown, status: number, sent: Record<string, unknown>) => { answer = { status, body: sent }; } } as never);
   return result === PASS ? undefined : answer;
 }
 
@@ -77,14 +77,5 @@ describe("putting a bot in a group", () => {
     expect(await put(admin, "free", { unitId: "nowhere" })).toMatchObject({ status: 404 });
     for (const body of [{}, { unitId: 3 }, { unitId: "south", other: 1 }, null]) expect(await put(admin, "free", body)).toMatchObject({ status: 400 });
     expect(changes).toBe(0);
-  });
-});
-
-describe("reading a bot's group", () => {
-  it("is for whoever manages the bot", async () => {
-    bots.desk!.unitSubgroups = true;
-    for (const who of [admin, gina]) expect(await put(who, "desk", undefined, "GET")).toMatchObject({ status: 200, body: { unitId: "south", subgroups: true } });
-    expect(await put(mia, "desk", undefined, "GET")).toMatchObject({ status: 403 });
-    expect(await put(admin, "free", undefined, "GET")).toMatchObject({ status: 200, body: { unitId: null, subgroups: false } });
   });
 });

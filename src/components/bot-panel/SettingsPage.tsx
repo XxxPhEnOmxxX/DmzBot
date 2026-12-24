@@ -30,6 +30,7 @@ import { CheckWorkSetting } from "../bot-settings/CheckWorkSetting";
 import { PackageProvenance } from "../bot-settings/PackageProvenance";
 import { REPLY_STYLE_LABELS } from "../bot-settings/ReplyStyleField";
 import { PersonAccessSection, useShowsPersonAccess } from "../bot-settings/PersonAccessSection";
+import { BotGroup } from "@/identity/BotGroups";
 import { useShowsBotVault, VaultSettings } from "../VaultSettings";
 import { useBotApps } from "../bot-settings/useBotApps";
 import { useSlackManagementUrl } from "../bot-settings/useSlackManagement";
@@ -255,6 +256,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
             {showsPersonAccess && (
               <PopupSection data-popup-section="visibility" title={t("botSettings.personAccess.title")}><PersonAccessSection bot={bot} /></PopupSection>
             )}
+            {manages && <BotGroup botId={bot.id} />}
           </>,
         };
       case "check-work":
