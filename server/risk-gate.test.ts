@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createRiskGate } from "./risk-gate.ts";
+import { appCallsToHold, createRiskGate } from "./risk-gate.ts";
 
 const gate = (over: Partial<Parameters<typeof createRiskGate>[0]> = {}) => createRiskGate({
   readOutside: () => true,
@@ -32,5 +32,20 @@ describe("createRiskGate", () => {
 
   it("holds outside a running turn: nothing says it is unattended", () => {
     expect(gate({ generationOf: () => undefined, unattended: () => true }).holds("bot", "t")).toBe(true);
+  });
+});
+
+describe("appCallsToHold", () => {
+  const send = { slug: "GMAIL_SEND_EMAIL", arguments: {} }, remove = { slug: "GMAIL_DELETE_MESSAGE", arguments: {} }, read = { slug: "GMAIL_FETCH_EMAILS", arguments: {} };
+
+  it("holds every lasting call, and keeps the bot's sending rule only when all of them are sends", () => {
+    expect(appCallsToHold([send, read], "t")).toEqual({ calls: [send], held: "send" });
+    expect(appCallsToHold([send, remove, read], "t")).toEqual({ calls: [send, remove], held: "change" });
+    expect(appCallsToHold([read], "t")).toBeNull();
+  });
+
+  it("holds code nobody can read as a change", () => {
+    const code = { slug: "COMPOSIO_PROXY_EXECUTE", arguments: {} };
+    expect(appCallsToHold([code], "t")).toEqual({ calls: [code], held: "change" });
   });
 });
