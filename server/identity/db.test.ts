@@ -31,7 +31,7 @@ const openAt = (path = dir) => {
 describe("identity.db", () => {
   it("is born at schema 5 with the tables of the spec", () => {
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     const tables = db
@@ -54,9 +54,9 @@ describe("identity.db", () => {
 
   it("refuses a file written by a newer version, and says why", () => {
     const newer = new DatabaseSync(join(dir, "identity.db"));
-    newer.exec("PRAGMA user_version = 6");
+    newer.exec("PRAGMA user_version = 7");
     newer.close();
-    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 6, this build knows 5\)/);
+    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 7, this build knows 6\)/);
   });
 
   it("refuses a file that is not a database, and says which", () => {
@@ -84,18 +84,18 @@ describe("migration from schema 1", () => {
     if (membersAskForCode) db.prepare("INSERT INTO settings VALUES ('mfa_for_members', '1')").run();
   };
 
-  it("opens a version 1 file at 5 with everything kept and the members' code rule moved to the Member profile", () => {
+  it("opens a version 1 file at the latest with everything kept and the members' code rule moved to the Member profile", () => {
     const old = identityDbV1(dir);
     seed(old, true);
     old.close();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(db.prepare("SELECT id, profile_id FROM people ORDER BY id").all().map((r) => [r.id, r.profile_id])).toEqual([["a", "admin"], ["m", "member"], ["o", "owner"]]);
     expect(db.prepare("SELECT count(*) AS n FROM sessions").get()!.n).toBe(1);
     expect(db.prepare("SELECT permissions FROM script_tokens WHERE id = 't'").get()!.permissions).toBe("");
     expect(db.prepare("SELECT id, requires_code FROM profiles ORDER BY id").all().map((r) => [r.id, r.requires_code])).toEqual([["admin", 1], ["member", 1], ["owner", 1]]);
-    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'admin'").get()!.n).toBe(19);
-    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'member'").get()!.n).toBe(5);
+    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'admin'").get()!.n).toBe(20);
+    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'member'").get()!.n).toBe(6);
   });
 
   it("leaves the Member without the code when the server did not ask it of members", () => {
@@ -157,7 +157,7 @@ describe("agent_links, schema 4", () => {
     const old = openAt();
     old.exec(`DROP TABLE agent_links; ${DROP_ORG}; PRAGMA user_version = 3`);
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(db.prepare("SELECT count(*) AS n FROM agent_links").get()!.n).toBe(0);
   });
 
@@ -198,7 +198,7 @@ describe("groups, schema 5", () => {
   /** A file as schema 4 left it, with data: an administrator, a link, and profiles with all and with part of the administrative permissions. */
   const atSchema4 = () => {
     const old = openAt();
-    old.exec(`${DROP_ORG}; DELETE FROM profile_permissions WHERE permission = 'org.manage'; PRAGMA user_version = 4`);
+    old.exec(`${DROP_ORG}; DELETE FROM profile_permissions WHERE permission IN ('org.manage', 'mandate.own'); DROP TRIGGER profiles_own_agent; PRAGMA user_version = 4`);
     old.exec(`
       INSERT INTO profiles (id, kind, name, requires_code, created_at, updated_at) VALUES ('full', 'custom', 'Full', 1, 0, 0), ('part', 'custom', 'Part', 1, 0, 0);
       INSERT INTO profile_permissions SELECT 'full', permission FROM profile_permissions WHERE profile_id = 'admin';
@@ -211,10 +211,10 @@ describe("groups, schema 5", () => {
   const holders = (db: DatabaseSync) =>
     db.prepare("SELECT profile_id FROM profile_permissions WHERE permission = 'org.manage' ORDER BY profile_id").all().map((r) => r.profile_id);
 
-  it("opens a version 4 file at 5, gives org.manage to the Administrator and whoever held every administrative permission, and keeps the data", () => {
+  it("opens a version 4 file at the latest, gives org.manage to the Administrator and whoever held every administrative permission, and keeps the data", () => {
     atSchema4();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(holders(db)).toEqual(["admin", "full"]);
     const full = db.prepare("SELECT permission FROM profile_permissions WHERE profile_id = 'full'").all().map((r) => r.permission);
     expect(full).toEqual(expect.arrayContaining([...ADMINISTRATIVE_PERMISSIONS]));
@@ -231,5 +231,17 @@ describe("groups, schema 5", () => {
     expect(again.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     expect(again.prepare("SELECT name FROM sqlite_master WHERE name = 'org_units'").all()).toEqual([]);
     expect(holders(again)).toEqual([]);
+  });
+});
+
+describe("own agent, schema 6", () => {
+  const holders = (db: DatabaseSync) =>
+    db.prepare("SELECT profile_id FROM profile_permissions WHERE permission = 'mandate.own' ORDER BY profile_id").all().map((r) => r.profile_id);
+
+  it("gives mandate.own to every profile it finds and to every profile made later", () => {
+    const db = openAt();
+    expect(holders(db)).toEqual(["admin", "member", "owner"]);
+    db.prepare("INSERT INTO profiles (id, kind, name, requires_code, created_at, updated_at) VALUES ('x', 'custom', 'X', 0, 0, 0)").run();
+    expect(holders(db)).toEqual(["admin", "member", "owner", "x"]);
   });
 });

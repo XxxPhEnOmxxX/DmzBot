@@ -9,7 +9,7 @@ type Line = ReturnType<TurnRecords["lines"]>[number];
 const said = (id: string, person?: string, more: Partial<Line> = {}): Line => ({ id, role: "user", ...(person ? { sender: { id: person } } : {}), ...more });
 const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes", ...(person ? { person } : {}) });
 
-function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string>; runs?: Record<string, string> } = {}) {
+function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string> } = {}) {
   return createTurnActors({
     lines: (threadId) => records.threads?.[threadId] ?? [],
     root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
@@ -17,6 +17,7 @@ function world(records: { threads?: Record<string, Line[]>; nodes?: Record<strin
     routineOfWork: (workId) => records.routines?.[workId],
     routineAuthor: (routineId) => records.authors?.[routineId],
     runAuthor: (runId) => records.runs?.[runId],
+    runItem: (runId) => records.items?.[runId],
   });
 }
 const request = (generation: string, more: { messageId?: string; generations?: string[]; automation?: string; automationRunId?: string; origin?: WorkOrigin } = {}) =>
@@ -242,5 +243,27 @@ describe("whose own request a turn is", () => {
     turns.directTurn("t", "g1", request("g1", { messageId: "a" }), { joined: ["b", "c", "d"] });
     expect(turns.turnActorOf("t", "g1")).toBeNull();
     expect(turns.askersOf("t", "g1")).toEqual([ANA, DIEGO]);
+  });
+});
+
+describe("the automation behind a turn", () => {
+  const authored = { routines: { w1: "r1" }, authors: { r1: DIEGO }, runs: { run1: DIEGO }, items: { run1: "r1" } };
+
+  it("is the run's, whoever the turn was handed to, also after a restart", () => {
+    const turns = world(authored);
+    turns.directTurn("t", "g1", request("g1", { automationRunId: "run1" }), {});
+    expect(turns.automationOf("t", "g1")).toBe("r1");
+    turns.directTurn("other", "g2", request("g2", { origin: { kind: "outside", routine: "r1" } as WorkOrigin }), {});
+    expect(turns.automationOf("other", "g2")).toBe("r1");
+    turns.directTurn("third", "g3", undefined, { workId: "w1" });
+    expect(turns.automationOf("third", "g3")).toBe("r1");
+  });
+
+  it("is a room goal's routine, and nothing for a person's turn", () => {
+    const turns = world({ ...authored, threads: { room: [said("m", ANA)] } });
+    turns.roomTurn("room", "g1", { goalRun: { runId: "run1" } });
+    expect(turns.automationOf("room", "g1")).toBe("r1");
+    turns.roomTurn("room", "g2", { openingMessageId: "m" });
+    expect(turns.automationOf("room", "g2")).toBeUndefined();
   });
 });

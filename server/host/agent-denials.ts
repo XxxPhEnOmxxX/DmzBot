@@ -36,12 +36,38 @@ interface Pending {
   lines: Map<string, { permission: Permission; route: string; count: number }>;
 }
 
+interface MandateRefused {
+  botId: string;
+  run: UnattendedRun & { responsible?: string };
+  lines: Map<string, { cls: string; tool: string; count: number }>;
+}
+
 const attempt = (what: () => void) => {
   try { what(); } catch (error) { console.error("agent denials: could not record", error); }
 };
 
 export function createAgentDenials(deps: AgentDenialsDeps) {
   const turns = new Map<string, Pending>();
+  /** What the mandate refused in each turn (host/mandate.ts, which records the run's line itself). */
+  const mandated = new Map<string, MandateRefused>();
+  const tellOnce = (person: string, botId: string, count: number, run: UnattendedRun) => attempt(() => {
+    if (!run.runId || deps.log.claimNotice(run.runId)) deps.tell(person, { botId, count, ...(run.subject ? { subject: run.subject } : {}) });
+  });
+  const settleMandate = (key: string) => {
+    const refused = mandated.get(key);
+    if (!refused) return;
+    mandated.delete(key);
+    const { botId, run } = refused;
+    let count = 0;
+    for (const line of refused.lines.values()) {
+      count += line.count;
+      attempt(() => deps.audit({
+        actor: (run.responsible && deps.personId(run.responsible)) || "system", event: "agents.mandate-refused",
+        details: { bot: botId, botName: deps.botName(botId) ?? "", class: line.cls, tool: line.tool, count: line.count },
+      }));
+    }
+    if (run.responsible) tellOnce(run.responsible, botId, count, run);
+  };
   const keyOf = (threadId: string, generation = "") => `${threadId}\n${generation}`;
   const settle = (key: string) => {
     const pending = turns.get(key);
@@ -57,14 +83,9 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
         details: { bot: botId, botName, permission: line.permission, route: line.route, count: line.count },
       }));
     }
-    if (!run || !actor) return;
-    attempt(() => {
-      if (!run.runId || deps.log.claimNotice(run.runId)) deps.tell(actor, { botId, count, ...(run.subject ? { subject: run.subject } : {}) });
-    });
+    if (run && actor) tellOnce(actor, botId, count, run);
   };
   return {
-    /** The one automation log, for the other events of unattended work. */
-    log: deps.log,
     deny(turn: DeniedTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void {
       const key = keyOf(turn.threadId, turn.generation);
       let pending = turns.get(key);
@@ -86,8 +107,22 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
         }));
       }
     },
-    flush(turn: { threadId: string; generation: string }): void { settle(keyOf(turn.threadId, turn.generation)); },
-    flushAll(): void { for (const key of turns.keys()) settle(key); },
+    refused(turn: DeniedTurn, run: UnattendedRun & { responsible?: string }, cls: string, tool: string): void {
+      const key = keyOf(turn.threadId, turn.generation);
+      const refused = mandated.get(key) ?? { botId: turn.botId, run, lines: new Map() };
+      mandated.set(key, refused);
+      const id = `${cls}\n${tool}`, line = refused.lines.get(id);
+      refused.lines.set(id, { cls, tool, count: (line?.count ?? 0) + 1 });
+    },
+    flush(turn: { threadId: string; generation: string }): void {
+      const key = keyOf(turn.threadId, turn.generation);
+      settle(key);
+      settleMandate(key);
+    },
+    flushAll(): void {
+      for (const key of turns.keys()) settle(key);
+      for (const key of mandated.keys()) settleMandate(key);
+    },
   };
 }
 
@@ -108,9 +143,21 @@ export interface AgentDenialsHostDeps {
   language(person: string): string | undefined;
 }
 
-export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials & { log: AutomationLog } {
+export type AgentDenialsHost = AgentDenials & {
+  /** The one automation log of this server. */
+  log: AutomationLog;
+  /** Tells the responsible, once per run, that an action waits for their answer. */
+  waiting(person: string, news: { botId: string; subject: WorkEvent["subject"]; runId?: string }): void;
+};
+
+export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenialsHost {
   const log = createAutomationLog({ file: join(deps.dataDir, AUTOMATION_LOG_FILE) });
-  return Object.assign(createAgentDenials({
+  const send = (person: string, botId: string, titleKey: "server.automations.refusedTitle" | "server.automations.waitingTitle", textKey: "server.automations.refusedNotice" | "server.automations.waitingNotice", values: { name: string; count?: number }) => {
+    const language = deps.language(person);
+    deps.inbox().deliver(person, { kind: "message", from: { name: "DmzBot", botId }, notify: "incident", title: serverLine(language, titleKey), text: serverLine(language, textKey, values) });
+  };
+  const nameOf = (botId: string, subject?: WorkEvent["subject"]) => (subject && deps.authority()?.item(subject.id)?.name) || deps.store.bot(botId)?.name || "";
+  const denials = createAgentDenials({
     log,
     botName: (id) => deps.store.bot(id)?.name,
     personId: (key) => deps.people.byKey(key)?.id,
@@ -126,14 +173,15 @@ export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials
       const subject = runId ? deps.authority()?.subjectOfRun(runId) : undefined;
       return { ...(runId ? { runId } : {}), ...(subject ? { subject } : {}) };
     },
-    tell: (person, { botId, count, subject }) => {
-      const language = deps.language(person);
-      const name = (subject && deps.authority()?.item(subject.id)?.name) || deps.store.bot(botId)?.name || "";
-      deps.inbox().deliver(person, {
-        kind: "message", from: { name: "DmzBot", botId }, notify: "incident",
-        title: serverLine(language, "server.automations.refusedTitle"),
-        text: serverLine(language, "server.automations.refusedNotice", { name, count }),
+    tell: (person, { botId, count, subject }) => send(person, botId, "server.automations.refusedTitle", "server.automations.refusedNotice", { name: nameOf(botId, subject), count }),
+  });
+  return {
+    ...denials,
+    log,
+    waiting(person, { botId, subject, runId }) {
+      attempt(() => {
+        if (!runId || log.claimNotice(`wait:${runId}`)) send(person, botId, "server.automations.waitingTitle", "server.automations.waitingNotice", { name: nameOf(botId, subject) });
       });
     },
-  }), { log });
+  };
 }

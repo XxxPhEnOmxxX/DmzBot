@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 5;
+export const IDENTITY_SCHEMA_VERSION = 6;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -224,6 +224,17 @@ CREATE INDEX agent_links_to ON agent_links (to_kind, to_id);
 `);
 }
 
+/** Version 5 to 6 (2026-12-14-28, ADR 0021): `mandate.own`, held by every profile from the start and by every new one,
+ * until someone takes it off. Additive. */
+function migrateToV6(db: DatabaseSync): void {
+  db.exec(`
+INSERT OR IGNORE INTO profile_permissions (profile_id, permission) SELECT id, 'mandate.own' FROM profiles;
+CREATE TRIGGER IF NOT EXISTS profiles_own_agent AFTER INSERT ON profiles BEGIN
+  INSERT OR IGNORE INTO profile_permissions (profile_id, permission) VALUES (NEW.id, 'mandate.own');
+END;
+`);
+}
+
 /** The administrative permissions as they stood before `org.manage`: whoever held all of them runs the server. */
 const ADMINISTRATIVE_BEFORE_V5 = [
   "people.manage", "profiles.manage", "security.manage", "audit.view", "agents.network", "providers.manage",
@@ -354,6 +365,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 5 (${file}); it stays at schema 4: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 5");
+        at = 5;
+      }
+      if (at === 5) {
+        try {
+          migrateToV6(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 6 (${file}); it stays at schema 5: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 6");
       }
     });
     guardWrites(db);

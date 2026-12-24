@@ -131,7 +131,7 @@ describe("read from identity.db on every call", () => {
 
   it("gives nothing to a person who is disabled, unknown or without a profile", () => {
     const authority = turns();
-    expect(authority.effectivePermissions(asAna()).size).toBe(1);
+    expect(authority.effectivePermissions(asAna()).size).toBe(2);
     db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(ana.id);
     expect(authority.effectivePermissions(asAna()).size).toBe(0);
     db.prepare("UPDATE people SET state = 'active', profile_id = NULL WHERE id = ?").run(ana.id);
