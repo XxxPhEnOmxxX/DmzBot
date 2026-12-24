@@ -283,12 +283,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       const currentBoatToken = cfg.box?.signIn ? BOAT_SIGN_IN_MARK : cfg.box?.token?.trim() ?? "";
       const nextBoatToken = patch.box?.token === undefined ? currentBoatToken : patch.box.token || (boatSignIn()?.connected() ? BOAT_SIGN_IN_MARK : "");
       const changingBoatToken = patch.box?.token !== undefined && nextBoatToken !== currentBoatToken;
-      // The checks below call Boat with the sign-in. A token due for renewal must be saved before it is used, and the
-      // packaged app's save waits for this very request: renew it outside the request and ask for the save again.
-      if (changingBoatToken && [currentBoatToken, nextBoatToken].includes(BOAT_SIGN_IN_MARK) && url.searchParams.get("secretStorage") === "external" && boatSignIn()?.renewalDue()) {
-        void boatSignIn()?.accessToken().catch(() => undefined);
-        return json(res, 503, { error: "Your Boat account sign-in is being renewed. Save the key again in a moment." });
-      }
       const currentVpsAlias = vpsSshAlias(cfg);
       const nextVpsAlias = patch.vps === undefined
         ? currentVpsAlias
@@ -585,57 +579,16 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         ? vpsAliasLeftBehindNotice(nextVpsAlias ? "Saved" : "Removed", vpsLeftOn, vpsEnvironmentFilter(), `label=${vps.VPS_MANAGED_LABEL}=1`)
         : null;
       const enginesBefore = engineLaunches(providerConfigs());
-      const externalSecretStorage = url.searchParams.get("secretStorage") === "external";
       try {
         if (patch.live) patch.live = liveSavePatch(cfg.live, patch.live);
         // Before the provider commit, so a failed write never leaves a foreign voice id to speak.
         if (changingVoiceProvider) store.clearVoiceSelections();
-        if (externalSecretStorage) {
-          // Supplied credentials are already in the OS-encrypted store: tombstone them so no older plaintext survives the merge.
-          const persisted = structuredClone(patch);
-          if (persisted.openai?.key !== undefined) persisted.openai.key = "";
-          if (persisted.anthropic?.key !== undefined) persisted.anthropic.key = "";
-          if (persisted.openrouter?.key !== undefined) persisted.openrouter.key = "";
-          if (persisted.mistral?.key !== undefined) persisted.mistral.key = "";
-          if (persisted.minimax?.key !== undefined) persisted.minimax.key = "";
-          if (persisted.cerebras?.key !== undefined) persisted.cerebras.key = "";
-          if (persisted.groq?.key !== undefined) persisted.groq.key = "";
-          if (persisted.greenference?.key !== undefined) persisted.greenference.key = "";
-          if (persisted.modelgo?.key !== undefined) persisted.modelgo.key = "";
-          if (persisted.meta?.key !== undefined) persisted.meta.key = "";
-          if (persisted.deepseek?.key !== undefined) persisted.deepseek.key = "";
-          if (persisted.openaiCompat?.key !== undefined) persisted.openaiCompat.key = "";
-          if (persisted.xai?.key !== undefined) persisted.xai.key = "";
-          if (persisted.composio?.apiKey !== undefined) persisted.composio.apiKey = "";
-          if (persisted.box?.token !== undefined) persisted.box.token = "";
-          if (persisted.opencodeGo?.apiKey !== undefined) persisted.opencodeGo.apiKey = "";
-          if (persisted.tts?.key !== undefined) persisted.tts.key = "";
-          if (persisted.tts?.fishKey !== undefined) persisted.tts.fishKey = "";
-          if (persisted.tts?.geminiKey !== undefined) persisted.tts.geminiKey = "";
-          if (persisted.tts?.cartesiaKey !== undefined) persisted.tts.cartesiaKey = "";
-          if (persisted.decider?.key !== undefined) persisted.decider.key = "";
-          if (persisted.decider?.openrouterKey !== undefined) persisted.decider.openrouterKey = "";
-          if (persisted.decider?.workersAiToken !== undefined) persisted.decider.workersAiToken = "";
-          if (persisted.decider?.customKey !== undefined) persisted.decider.customKey = "";
-          if (persisted.imageGen?.key !== undefined) persisted.imageGen.key = "";
-          if (persisted.imageGen?.customApiKey !== undefined) persisted.imageGen.customApiKey = "";
-          if (persisted.imageGen?.geminiKey !== undefined) persisted.imageGen.geminiKey = "";
-          if (persisted.live?.key !== undefined) persisted.live.key = "";
-          if (persisted.treg?.key !== undefined) persisted.treg.key = "";
-          if (persisted.postiz?.key !== undefined) persisted.postiz.key = "";
-          saveConfig(persisted);
-          configWriteCommitted = true;
-          savedVpsNotice = vpsNotice;
-          syncCredentialEnv(patch);
-          Object.assign(cfg, loadConfig());
-        } else {
-          saveConfig(patch);
-          configWriteCommitted = true;
-          savedVpsNotice = vpsNotice;
-          // loadConfig prefers env over the file for credentials, so the env must follow the save.
-          syncCredentialEnv(patch);
-          Object.assign(cfg, loadConfig());
-        }
+        saveConfig(patch);
+        configWriteCommitted = true;
+        savedVpsNotice = vpsNotice;
+        // loadConfig prefers env over the file for credentials, so the env must follow the save.
+        syncCredentialEnv(patch);
+        Object.assign(cfg, loadConfig());
       } catch (error) {
         if (configWriteCommitted) {
           for (const request of browserCleanupRequests) {
@@ -648,8 +601,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         throw error;
       }
       if (patch.box?.token) {
-        // The key was set last, so it is the one used from now on. Never awaited: the packaged app saves this key and the
-        // sign-in through one queue, and this request is inside that queue's turn.
+        // The key was set last, so it is the one used from now on.
         void boatSignIn()?.preferKey().catch(() => undefined);
         Object.assign(cfg, loadConfig());
       }
