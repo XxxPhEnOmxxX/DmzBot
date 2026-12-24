@@ -178,3 +178,12 @@ describe("reading the identity audit", () => {
   });
 });
 
+
+describe("a refused action on the Audit page", () => {
+  it("is a line of the agents group, in the hash chain", () => {
+    const db = fresh();
+    write(db, "agents.denied", at("2026-12-24T00:00:00Z"));
+    expect(readAudit(db, { type: "agents" }).events.map((line) => line.event)).toEqual(["agents.denied"]);
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 1 });
+  });
+});
