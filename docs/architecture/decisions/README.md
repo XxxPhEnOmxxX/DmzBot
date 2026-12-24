@@ -27,3 +27,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0021](0021-mandato-das-automacoes.md), aceita em 2026-12-24, emenda a `0012` (item 1.6, no agente pessoal) e define o mandato das automações: o que roda sozinho é autorizado antes, por classe de ação, e se acompanha fora das conversas.
 - A [0022](0022-conteudo-de-fora.md), aceita em 2026-12-24, complementa a `0012`: trata o conteúdo de fora como dado: a ação de risco que ele possa provocar é decidida pelo servidor.
 - A [0023](0023-ligacoes-entre-agentes.md), aceita em 2026-12-24, define a ligação entre agentes e emenda a `0011` (audiência da conversa de uma ligação) e a `0012` (autoridade de quem atende).
+- A [0024](0024-provedores-por-declaracao-e-caixa-obrigatoria.md), proposta em 2026-12-24, emenda a `0017` (motor por declaração, sem modelo reserva por instância, experimentos) e a `0012` (caixa obrigatória por padrão com o servidor no ar).
