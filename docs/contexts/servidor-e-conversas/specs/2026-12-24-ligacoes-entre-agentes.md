@@ -1,6 +1,6 @@
 # Spec — Ligações entre agentes (2026-12-13-14)
 
-> **Para o usuário ler e aprovar.** O que está **PENDENTE Q<n>** mostra a opção recomendada e ainda não foi decidido. Fontes: [grilling](../../../../.superpowers/sdd/2026-12-13-14-ligacoes-entre-agentes/grilling.md) e [ADR 0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md) (`proposed`).
+> Aprovada pelo usuário em 2026-12-24 (“Prossiga com as recomendações”). Fontes: [grilling](../../../../.superpowers/sdd/2026-12-13-14-ligacoes-entre-agentes/grilling.md) e [ADR 0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md) (`accepted`).
 
 ## Objetivo e experiência
 
@@ -44,22 +44,22 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 - **Quem concede** é o dono de quem atende: a pessoa, para os agentes dela; quem gerencia o bot, para os de grupo e organização. Quem já pode conversar com um bot de grupo não precisa de ligação, como hoje: o bot atende numa conversa privada dessa pessoa e, se precisar de aprovação, pergunta a ela.
 - **Pedido por ligação combinada** nunca abre cartão para ninguém: o que não foi liberado é recusado e registrado. Automação nunca cria, aceita nem amplia ligação.
 - **Quem pede** pode ser o agente de uma pessoa, um bot, os agentes das pessoas de um grupo ou um agente de fora. Uma direção; “um pelo outro” cria duas.
-- **Grupo como ponta** tem dois sentidos: os agentes das pessoas do grupo, ou os bots do grupo (para filas que se passam trabalho). Nos bots, entra só o coordenador por padrão, ou todos, se quem cria escolher (**PENDENTE Q791**). Sem coordenador, no padrão a ligação fica parada e a tela diz por quê.
+- **Grupo como ponta** tem dois sentidos: os agentes das pessoas do grupo, ou os bots do grupo (para filas que se passam trabalho). Nos bots, entra só o coordenador por padrão, ou todos, se quem cria escolher (Q791). Sem coordenador, no padrão a ligação fica parada e a tela diz por quê.
 - **Entre grupos:** a ligação grupo→grupo é criada pela tela ou pela conversa e tem uma sala que só os responsáveis dos dois leem.
 - **O que se libera** (Q780, Q781): por padrão, o agente atende só com o que quem pede já pode e com o conhecimento comum do bot. O dono pode liberar mais: agenda ou outro app dele, memória, arquivos e classes de ação (enviar e pagar, gravar e alterar, apagar), nunca além do que ele próprio pode.
 - **Ajuste da instalação** (Q779): “só os donos combinam” (nos grupos, os responsáveis), “precisa do admin” ou “ninguém”. Vale entre agentes de pessoas diferentes e entre grupos.
-- **Ligação e grupos:** o ajuste entre grupos “nunca” vale só para o alcance padrão; uma ligação explícita passa, e quem desliga ligações, inclusive entre grupos, é o ajuste da instalação acima (**PENDENTE Q699**, dentro da decisão dos grupos).
+- **Ligação e grupos:** o ajuste entre grupos “nunca” vale só para o alcance padrão; uma ligação explícita passa, e quem desliga ligações, inclusive entre grupos, é o ajuste da instalação acima (Q699, dos grupos).
 - **Validade** (Q785): opcional. Idas e voltas por pedido têm limite.
 - **Desfazer:** vale na hora, inclusive para pedido em andamento, que não devolve resposta. O outro lado é avisado, sem motivo.
 - **Ligação pausa** quando quem concedeu é desativado, perde o bot ou perde o que liberou.
-- **De fora** (Q784): o admin cadastra; quem gerencia escolhe quais bots enxergam cada um.
+- **De fora** (Q784): o admin cadastra; quem gerencia escolhe quais bots enxergam cada um. Até essa escolha existir, os agentes de outro servidor seguem como hoje (Q792).
 
 ## Interfaces e UX
 
 - **Ferramenta do agente** `agent_link` (ver, convidar, aceitar, recusar, limitar, pausar, desfazer), carregada só quando usada. `list_bots` mostra quais colegas vêm por ligação.
-- **Entre agentes de pessoas não há tela de ação.** A linha que confirma o aceite diz o que foi liberado e que basta pedir ao agente para desfazer. Se o admin precisar aprovar, ele também responde ao agente dele. **PENDENTE Q793:** um botão que só pausa ou desfaz; até a resposta, não há.
+- **Entre agentes de pessoas não há tela de ação.** A linha que confirma o aceite diz o que foi liberado e que basta pedir ao agente para desfazer. Se o admin precisar aprovar, ele também responde ao agente dele. Desfazer também é só pela conversa (Q793). Risco aceito, a rever se aparecer em uso: se o agente não entender o pedido, a pessoa não tem um corte por botão.
 - **Visualização (somente leitura):** a pessoa vê as ligações do agente dela (com quem, o que pode, até quando) e os pedidos feitos e recebidos; quem administra vê a rede no mapa da equipe (quem alcança quem, pedidos em andamento, recusas). Quem concedeu continua vendo pedido e resposta (Q782), só para ler.
-- **Configuração da estrutura na web (PENDENTE Q794):** o ajuste da instalação, ligação grupo→grupo, quais bots enxergam cada agente de fora e “quem pode pedir a este agente” num bot de grupo ou de organização; tudo também pelo agente.
+- **Configuração da estrutura na web (Q794):** o ajuste da instalação, ligação grupo→grupo, quais bots enxergam cada agente de fora e “quem pode pedir a este agente” num bot de grupo ou de organização; tudo também pelo agente.
 - Telas em `en` e `pt-br`, teclado completo, 1440 e 390 px.
 - Recusa em palavras do dia a dia, sem revelar o que há do outro lado.
 

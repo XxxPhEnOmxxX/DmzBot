@@ -1,6 +1,6 @@
 # Plano — Ligações entre agentes (2026-12-13-14)
 
-Spec: [2026-12-24-ligacoes-entre-agentes](../specs/2026-12-24-ligacoes-entre-agentes.md) · ADR: [0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md). **Aguarda a aprovação do usuário** (Q778 a Q786, Q791, Q793 e Q794).
+Spec: [2026-12-24-ligacoes-entre-agentes](../specs/2026-12-24-ligacoes-entre-agentes.md) · ADR: [0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md). **Aprovado pelo usuário em 2026-12-24** (“Prossiga com as recomendações”), com as Q778 a Q786 e Q791 a Q794.
 
 **Arquitetura:** um objeto (ligação, numa tabela genérica com tipo e id nas duas pontas) e uma porta única de alcance, `podePedir`, as duas desta mudança. A porta nasce da regra de hoje (mesmos leitores) com os caminhos à parte virados ligações; a 2026-12-13-11 (F5) depois só soma a regra de grupo dentro dela. **Stack:** a do projeto. **Restrições:** `server/index.ts` não cresce; TDD; sem limite de gasto.
 
@@ -20,7 +20,7 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 | L3 | Atender um pedido por ligação com o conhecimento comum do bot | L2; 14-28 F1 | IDX | não |
 | L4 | `agent_link`: convidar, aceitar, limitar e desfazer conversando | L1, L2; 13-13 F1 (leitura de fora) | IDX RP LOC AG | não |
 | L5 | Visualização, só leitura: ligações do meu agente, pedidos e rede no mapa | L1, L2 (pedidos: L3) | IDX RP LOC | não |
-| L5b | Configuração da estrutura na web: ajuste da instalação e quem pode pedir a um bot (**PENDENTE Q794**) | L4 | IDX RP LOC | não |
+| L5b | Configuração da estrutura na web: ajuste da instalação e quem pode pedir a um bot | L4 | IDX RP LOC | não |
 | L6 | Liberar mais que o comum: apps, memória, arquivos e classes de ação | L3; 14-28 F2; 13-13 F0 e portas | IDX | não |
 | L7 | Agentes de fora por bot | L1, L2; 14-28 F1 | IDX RP LOC | não |
 | L8 | Automações sem pessoa: mandato, recusa e acompanhamento | L6; 14-28 F1, F2 e F3 | IDX LOC | não |
@@ -35,7 +35,7 @@ A 13-11 F5 vem depois da L2. A 13-11 F9 (retirar os departamentos) depende da L1
 **Em paralelo:** L1 → L2 → (L3, L4, L7) → (L5, L5b, L6) → (L8, L9) → L10 → L11; L5 começa com dados falsos. Na web não há ação nenhuma sobre ligação entre agentes de pessoas (decisão de 2026-12-24). A 13-11 F5 vem depois da L2. Juntar IDX, LOC e AG uma por vez. A cada entrega parcial, o e2e e os charters do que ela entrega vão junto.
 
 ### L1 — Tabela e regras
-- **Arquivos:** novos `shared/agent-link.ts`, `server/agent-links/{links,policy}.ts`; tabela nova no `identity.db` por `server/identity/` (`db.ts`, novo `agent-links.ts`), na próxima versão livre do esquema (quem entrar primeiro, esta ou a 13-11 F1, fica com a v4); `shared/identity/audit-events.ts`.
+- **Arquivos:** novos `shared/agent-link.ts`, `server/agent-links/{links,policy}.ts`; tabela nova no `identity.db` por `server/identity/` (`db.ts`, novo `agent-links.ts`), na **v4** do esquema (a L1 entra primeiro; a 13-11 F1 fica com a v5); `shared/identity/audit-events.ts`.
 - **Teste vermelho:** pontas por tipo e id (bot, pessoa, grupo, de fora); estados; quem concede; ajuste da instalação (Q779), inclusive sobre ligação entre grupos; os dois sentidos do grupo como ponta; validade; pausa e volta; não repasse.
 - **Tela:** nenhuma. **Ferramenta:** nenhuma. **Sem pessoa:** a regra recusa criar, aceitar e ampliar.
 
@@ -61,7 +61,7 @@ A 13-11 F5 vem depois da L2. A 13-11 F9 (retirar os departamentos) depende da L1
 - **Teste vermelho:** cada pessoa vê só as ligações e os pedidos do que é dela; quem administra vê quem alcança quem sem nenhum conteúdo de conversa; a tela e a rota não têm ação de escrita.
 - **Tela:** ligações do agente e pedidos feitos e recebidos; camada de ligações no mapa; conferência em 1440 e 390 px, duas aparências. Recusas e execuções de automação entram pela L8, com o acompanhamento da 14-28. **Ferramenta:** nenhuma (`agent_link` já lista). **Sem pessoa:** não se aplica.
 
-### L5b — Configuração da estrutura (só se a Q794 confirmar)
+### L5b — Configuração da estrutura
 - **Arquivos:** `server/routes/agent-links.ts`, `src/components/{bot-panel,settings}/`.
 - **Teste vermelho:** só quem tem autoridade muda; a tela não alcança ligação entre agentes de pessoas.
 - **Tela:** ajuste da instalação e “quem pode pedir a este agente” em bot de grupo ou de organização. **Ferramenta:** as mesmas ações já existem na L4. **Sem pessoa:** não se aplica.
@@ -69,12 +69,12 @@ A 13-11 F5 vem depois da L2. A 13-11 F9 (retirar os departamentos) depende da L1
 ### L6 — Liberar mais que o comum
 - **Arquivos:** `server/agent-links/turn.ts`, `server/host/{acting-person,delegated-level}.ts`, as portas da 13-13. **Esta fatia registra no mandato da 14-28 a fonte do que cada ligação libera**, e o turno por ligação passa a ser `unattended` com `subject.kind: "link"`; fora do liberado, `outside-link`.
 - **Teste vermelho:** os dois modos (Q780); cada fonte e classe liberada vale e a não liberada é recusada; nunca além do dono do destino.
-- **Tela:** nenhuma entre agentes de pessoas; para bot de grupo ou de organização, a escolha entra na tela da L5b (**PENDENTE Q794**). **Ferramenta:** ações `accept` e `limit` ganham os campos, dentro do teto. **Sem pessoa:** nunca cartão; o não liberado é recusado.
+- **Tela:** nenhuma entre agentes de pessoas; para bot de grupo ou de organização, a escolha entra na tela da L5b. **Ferramenta:** ações `accept` e `limit` ganham os campos, dentro do teto. **Sem pessoa:** nunca cartão; o não liberado é recusado.
 
 ### L7 — Agentes de fora
 - **Arquivos:** `server/external-runtime.ts`, `server/bot-api.ts`, `server/remote-teammates.ts`, `server/host/remote-teammate-handoff.ts`, `server/routes/remote-teammates.ts`, `src/components/RemoteTeammatesSettings.tsx`.
-- **Teste vermelho:** só os bots escolhidos enxergam cada agente de fora; o que chega é dado de fora. Combinar a ordem com correções abertas nesses arquivos.
-- **Tela:** escolha de bots no cadastro (estrutura, **PENDENTE Q794**). **Ferramenta:** `agent_link` lista as pontas de fora. **Sem pessoa:** recusa registrada.
+- **Teste vermelho:** só os bots escolhidos enxergam cada agente de fora; o que chega é dado de fora. Até esta fatia, os agentes de outro servidor seguem como hoje (Q792). Combinar a ordem com correções abertas nesses arquivos.
+- **Tela:** escolha de bots no cadastro (estrutura). **Ferramenta:** `agent_link` lista as pontas de fora. **Sem pessoa:** recusa registrada.
 
 ### L8 — Sem pessoa
 - **Arquivos:** `server/agent-links/reach.ts` (chama `askPeer`), `server/host/refused-handoffs.ts`, `server/host/event-channel-*.ts`, o mandato (`shared/mandate.ts`, `server/host/mandate.ts`) e o registro de acompanhamento (`server/host/automation-log.ts`) da 14-28.
@@ -84,12 +84,12 @@ A 13-11 F5 vem depois da L2. A 13-11 F9 (retirar os departamentos) depende da L1
 ### L9 — Grupo como ponta (pessoas)
 - **Arquivos:** `server/agent-links/{policy,reach}.ts`, telas da L5 e do grupo, `server/drivers/agents-link-tool.ts`.
 - **Teste vermelho:** responsável concede para os bots do ramo; “os agentes das pessoas do grupo” como ponta, com quem entra e sai do grupo valendo na hora.
-- **Tela:** o grupo como ponta na visualização e, se a Q794 confirmar, na configuração. **Ferramenta:** `agent_link` aceita grupo. **Sem pessoa:** como na L8.
+- **Tela:** o grupo como ponta na visualização e na configuração. **Ferramenta:** `agent_link` aceita grupo. **Sem pessoa:** como na L8.
 
 ### L10 — Grupo com grupo
 - **Arquivos:** `server/agent-links/{policy,reach}.ts`, a sala dos responsáveis em `server/default-groups.ts`, `server/routes/agent-links.ts`, `server/drivers/agents-link-tool.ts`, telas da L5 e do grupo.
-- **Teste vermelho:** “os bots do grupo” como ponta, só o coordenador (padrão) e todos (**PENDENTE Q791**); sem coordenador, inativa; grupo→grupo criável por tela e por agente, sala lida só pelos responsáveis; passa com o padrão entre grupos em “nunca” (**PENDENTE Q699**) e para com o ajuste da Q779 em “ninguém”.
-- **Tela:** ligações no painel do grupo (criar e mudar pela web só se a Q794 confirmar). **Ferramenta:** `agent_link` cria grupo→grupo, dentro do teto de bytes. **Sem pessoa:** como na L8.
+- **Teste vermelho:** “os bots do grupo” como ponta, só o coordenador (padrão) e todos (Q791); sem coordenador, inativa; grupo→grupo criável por tela e por agente, sala lida só pelos responsáveis; passa com o padrão entre grupos em “nunca” (Q699) e para com o ajuste da Q779 em “ninguém”.
+- **Tela:** ligações no painel do grupo (criar e mudar também pela web). **Ferramenta:** `agent_link` cria grupo→grupo, dentro do teto de bytes. **Sem pessoa:** como na L8.
 
 ### L11 — Provas e documentos
 - **Arquivos:** novo `server/agent-links/agent-links.e2e.test.ts`; `context.md` dos quatro contextos; ADR 0023 aceita; `DESIGN.md`.
