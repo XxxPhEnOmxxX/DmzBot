@@ -233,9 +233,10 @@ describe("the flows kept from format 1", () => {
 
 describe("the last value of each field a subject keeps", () => {
   const last = (outcome: Outcome) => outcome.subject!.after.last;
+  const taking = (edit?: Edit): Edit => (node, flow) => { node("in").internal = { broke: { kind: "failed" } }; edit?.(node, flow); };
 
   it("is what the newest event with that field brought, and null once it came empty", () => {
-    const orders = channel("work-orders", (node) => { node("in").fields.region = { kind: "id", optional: true, path: { OrderChanged: "order.region" } }; });
+    const orders = channel("work-orders", taking((node) => { node("in").fields.region = { kind: "id", optional: true, path: { OrderChanged: "order.region" } }; }));
     expect(last(orders.one(order({ assigneeId: null })))).toEqual({ order: "7", status: "doing", assignee: null, region: "north", updated: "2026-12-22T12:00:00.000Z" });
     expect(last(orders.one(note("oi", { status: "new" })))).toMatchObject({ status: "new", region: "north" });
     const { region: _gone, ...rest } = order().order;
@@ -244,17 +245,24 @@ describe("the last value of each field a subject keeps", () => {
   });
 
   it("is never text, personal, what looks like someone's contact, or the type of the event", () => {
-    const orders = channel("work-orders", (node) => {
+    const orders = channel("work-orders", taking((node) => {
       node("in").fields.region.personal = true;
       node("in").fields.what = { kind: "choice", values: ["OrderChanged", "NoteAdded"], path: { "*": "@type" } };
-    });
+    }));
     expect(Object.keys(last(orders.one(note("palavras", { assigneeId: "5511900000000" })))!).sort()).toEqual(["order", "status", "updated"]);
   });
 
-  it("is gone once the subject closes", () => {
-    const orders = channel("work-orders");
+  it("is gone once the subject closes, and one that opens again starts with none", () => {
+    const orders = channel("work-orders", taking((node) => { node("in").fields.region.optional = true; }));
     orders.one(order());
     expect(last(orders.one(order({ status: "closed" })))).toBeUndefined();
+    const [[key, state]] = [...orders.subjects] as [[string, SubjectState]], { region: _gone, ...rest } = order().order;
+    orders.subjects.set(key, { ...state, last: { region: "north" } });
+    expect(Object.keys(last(orders.one({ ...order(), order: { ...rest, assigneeId: "9" } }))!)).not.toContain("region");
+  });
+
+  it("is kept only by a flow that takes events from inside, which are all it is for", () => {
+    expect(last(channel("work-orders").one(order()))).toBeUndefined();
   });
 });
 

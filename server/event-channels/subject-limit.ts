@@ -1,6 +1,6 @@
 // How many notices a day one subject may take to each bot: the limit that holds there, whichever step says it.
 import type { FlowDocument, FlowNode } from "../../shared/event-channel.ts";
-import { DEFAULT_PER_SUBJECT } from "./registry/nodes/subject.ts";
+import { DEFAULT_INSIDE_PER_SUBJECT, DEFAULT_PER_SUBJECT } from "./registry/nodes/subject.ts";
 
 export interface SubjectLimit {
   perDay: number;
@@ -25,6 +25,10 @@ export function subjectLimit(flow: FlowDocument, wake: string): SubjectLimit {
   }
   return limit.by === null ? { ...limit, perDay: DEFAULT_PER_SUBJECT } : limit;
 }
+
+/** How many events from inside a day a subject that entered at this step takes. */
+export const insideLimit = (flow: FlowDocument, subject: string | null): number =>
+  (flow.nodes.find(({ id }) => id === subject)?.internalPerDay ?? DEFAULT_INSIDE_PER_SUBJECT) as number;
 
 const wakesOf = (flow: FlowDocument) => flow.nodes.filter(({ type }) => type === "wake");
 const slotsOf = (node: FlowNode) => (node.to as { slot: string }[]).map(({ slot }) => slot);

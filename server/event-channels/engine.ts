@@ -19,7 +19,8 @@ export interface SubjectState {
   order: FlowScalar | null;
   /** By entry name. */
   memory: Record<string, unknown>;
-  /** The last value events brought of each field that may be kept (`keeps`), null when it came empty. Gone once it closes. */
+  /** The last value events brought of each field that may be kept (`keeps`), null when it came empty. For the events
+   * from inside alone: a flow that takes none keeps none, and they are gone once it closes. */
   last?: Record<string, FlowScalar | null>;
 }
 
@@ -79,7 +80,7 @@ export const keeps = (field: NamedField, lists: ChannelLists): boolean =>
 
 function lastValues(graph: FlowGraph, lists: ChannelLists, before: SubjectState | null, { fields, absent }: ReadEvent): NonNullable<SubjectState["last"]> {
   return Object.fromEntries(Object.entries(graph.fields).flatMap(([name, field]): [string, FlowScalar | null][] => {
-    const reading = fields[name]!, old = before?.last;
+    const reading = fields[name]!, old = before?.status === "closed" ? undefined : before?.last;
     if (!keeps(field, lists)) return [];
     if (reading.is === "value") return looksPersonal(reading.value) ? [] : [[name, reading.value]];
     if (reading.is === "null" && !absent?.includes(name)) return [[name, null]];
@@ -141,7 +142,7 @@ function walk(graph: FlowGraph, lists: ChannelLists, event: ReadEvent, known: Kn
   const effect = go(), followed = subject as Followed | null;
   if (!followed || effect.is === "unexpected") return { event, subject: null, effect, steps };
   const { node, key, before, order, memory } = followed, status = statusAfter(effect, before);
-  const after: SubjectState = { status, order, memory, ...(status === "closed" ? {} : { last: lastValues(graph, lists, before, event) }) };
+  const after: SubjectState = { status, order, memory, ...(status === "closed" || !graph.start.entry.links.start!.inside?.(graph.start.node) ? {} : { last: lastValues(graph, lists, before, event) }) };
   return { event, subject: { node, key, before, after, fresh: !before || (before.status === "closed" && status !== "closed") }, effect, steps };
 }
 

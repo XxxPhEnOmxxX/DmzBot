@@ -4,7 +4,7 @@ import type { ChannelLists, HeaderReader, NamedField } from "./registry/contract
 import { channelLists } from "./registry/index.ts";
 import { isoDate } from "./registry/kinds.ts";
 import { valueAt } from "./registry/lookup.ts";
-import { type FieldReading, pathFor, readValue, TYPE_PLACE } from "./registry/reading.ts";
+import { type FieldReading, pathFor, readValue, TYPE_PLACE, typeReading } from "./registry/reading.ts";
 
 export type { FieldReading };
 export interface Delivery { header: HeaderReader; body: unknown; /** The item of a split list the event is. */ item?: unknown }
@@ -43,8 +43,9 @@ export function readEvent(source: FlowNode, delivery: Delivery, lists: ChannelLi
   if (!parts.length || parts.includes(null)) return { is: "unexpected", what: "id" };
   const absent: string[] = [], fields = Object.entries(source.fields as Record<string, NamedField>).filter(([name]) => !only || only.has(name)).map(([name, field]): [string, FieldReading] => {
     const path = pathFor(field.path, type);
-    if (path === undefined || (path === TYPE_PLACE && type === null)) return [name, { is: "not-in-type" }];
-    const raw = path === TYPE_PLACE ? type : rawAt(delivery, path);
+    if (path === undefined) return [name, { is: "not-in-type" }];
+    if (path === TYPE_PLACE) return [name, typeReading(lists, field, type)];
+    const raw = rawAt(delivery, path);
     if (raw === undefined && field.optional) absent.push(name);
     return [name, raw === undefined ? { is: field.optional ? "null" : "missing" } : readValue(lists, field, raw)];
   });

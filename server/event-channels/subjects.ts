@@ -18,6 +18,11 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
     place: db.prepare("UPDATE subjects SET bot = ?, slot = ? WHERE channel = ? AND ref = ?"),
     left: db.prepare("UPDATE subjects SET bot = NULL, slot = NULL, ruled_slot = NULL, owner_node = NULL, owner_slot = NULL WHERE channel = ? AND ref = ?"),
     own: db.prepare("UPDATE subjects SET owner_node = ?, owner_slot = ? WHERE channel = ? AND ref = ?"),
+    owned: db.prepare("SELECT DISTINCT owner_node AS node, owner_slot AS slot FROM subjects WHERE channel = ? AND owner_slot IS NOT NULL"),
+    disown: db.prepare("UPDATE subjects SET owner_node = NULL, owner_slot = NULL WHERE channel = ? AND owner_node = ? AND owner_slot = ?"),
+    entered: db.prepare("SELECT node FROM subjects WHERE channel = ? AND ref = ?"),
+    ruled: db.prepare("UPDATE subjects SET ruled_slot = ? WHERE channel = ? AND ref = ?"),
+    reseal: db.prepare("UPDATE subjects SET sealed = ? WHERE channel = ? AND ref = ?"),
     owner: db.prepare("SELECT owner_node AS node, owner_slot AS slot FROM subjects WHERE channel = ? AND ref = ? AND owner_slot IS NOT NULL"),
     placed: db.prepare("SELECT bot, slot FROM subjects WHERE channel = ? AND ref = ? AND bot IS NOT NULL"),
     open: db.prepare("SELECT bot, count(*) AS count FROM subjects WHERE channel = ? AND status = 'open' AND bot IS NOT NULL GROUP BY bot"),
@@ -28,15 +33,17 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
     missed: db.prepare("SELECT subject, count, first_at AS since, node, slot FROM missed WHERE channel = ? AND slot <> '' ORDER BY first_at, subject"),
     pruneMissed: db.prepare("DELETE FROM missed WHERE first_at < ?"),
   };
+  type Kept = Omit<SubjectState, "status">;
   const bound = (channel: string, ref: string) => `${channel}/${ref}`;
+  const open = (channel: string, ref: string, sealed: Uint8Array): Kept | null => { const text = seal().open("subject", bound(channel, ref), sealed); return text ? JSON.parse(text) as Kept : null; };
+  const sealOf = (channel: string, ref: string, { order, memory, last }: Kept) => seal().seal("subject", bound(channel, ref), JSON.stringify({ order, memory, last }));
   return {
     read(channel: string, ref: string, now: number): SubjectState | null {
-      const row = rows.one.get(channel, ref) as Row | undefined, text = row && seal().open("subject", bound(channel, ref), row.sealed);
-      if (!row || !text) return null;
-      return { ...JSON.parse(text) as Omit<SubjectState, "status">, status: rows.idle.get(channel, ref, now) ? "closed" : row.status };
+      const row = rows.one.get(channel, ref) as Row | undefined, kept = row && open(channel, ref, row.sealed);
+      return kept ? { ...kept, status: rows.idle.get(channel, ref, now) ? "closed" : row.status } : null;
     },
-    write(channel: string, ref: string, { status, order, memory }: SubjectState, { node, idleMs, apart }: SubjectRules, now: number): void {
-      rows.put.run(channel, ref, status, seal().seal("subject", bound(channel, ref), JSON.stringify({ order, memory })), idleMs, Number(apart), now, node);
+    write(channel: string, ref: string, { status, ...kept }: SubjectState, { node, idleMs, apart }: SubjectRules, now: number): void {
+      rows.put.run(channel, ref, status, sealOf(channel, ref, kept), idleMs, Number(apart), now, node);
     },
     /** Which bot of a group has it, and from which slot; null once it ended, and then nobody owns it either. */
     place(channel: string, ref: string, to: { bot: string; slot: string } | null): void { if (to) rows.place.run(to.bot, to.slot, channel, ref); else rows.left.run(channel, ref); },
@@ -46,10 +53,23 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
       const row = rows.owner.get(channel, ref) as { node: string; slot: string } | undefined;
       return row ? { ...row } : null;
     },
+    /** Takes it back from every destination that may no longer have it. */
+    disown(channel: string, may: (owner: { node: string; slot: string }) => boolean): void {
+      for (const owner of rows.owned.all(channel) as { node: string; slot: string }[]) if (!may(owner)) rows.disown.run(channel, owner.node, owner.slot);
+    },
+    /** The step of the flow it entered at; null when there is no such subject. */
+    entered: (channel: string, ref: string): string | null => (rows.entered.get(channel, ref) as { node: string } | undefined)?.node ?? null,
+    /** Where the rules sent an event from outside, whoever got it. */
+    ruled(channel: string, ref: string, slot: string): void { rows.ruled.run(slot, channel, ref); },
     placed: (channel: string, ref: string) => (rows.placed.get(channel, ref) as { bot: string; slot: string } | undefined) ?? null,
     /** How many open subjects each bot of a group has. */
     open: (channel: string) => new Map((rows.open.all(channel) as { bot: string; count: number }[]).map(({ bot, count }) => [bot, count])),
-    closeIdle: (now: number) => (rows.close.all(now) as { channel: string; subject: string }[]).map((row) => ({ ...row })),
+    /** The last values events brought go with it, as when a rule closes one. */
+    closeIdle: (now: number) => (rows.close.all(now) as { channel: string; subject: string }[]).map(({ channel, subject }) => {
+      const kept = open(channel, subject, (rows.one.get(channel, subject) as Row).sealed);
+      if (kept?.last) rows.reseal.run(sealOf(channel, subject, { ...kept, last: undefined }), channel, subject);
+      return { channel, subject };
+    }),
     prune(before: number): void { rows.prune.run(before); rows.pruneMissed.run(before); },
     /** Counts notices a pause kept from a subject, with where the last would have gone; "" stands for events without one. */
     miss(channel: string, subject: string | null, count: number, at: number, to: { node: string; slot: string }): void { rows.miss.run(channel, subject ?? "", count, at, to.node, to.slot); },
