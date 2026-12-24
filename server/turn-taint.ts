@@ -26,6 +26,8 @@ const fileSchema = z.object({
 const NAME_MAX = 64;
 /** Past this a conversation is marked enough: more names would only grow the file. */
 const SOURCES_MAX = 32;
+/** How a file that came with a person's message is written into its text (src/lib/composer-attachments.ts). */
+const FILE_TAG = /<attached-(?:file|image)[\t ]+path="/;
 const WEB_TOOLS = new Set(["WebSearch", "WebFetch", "web_search"]);
 const ownServer = (name: string): boolean => RESERVED_MCP_NAMES.has(name) || name === ASK_SERVER;
 
@@ -42,7 +44,7 @@ export function sourceOfToolStart(event: { itemType: string; title?: string; mcp
 export interface StoreNews {
   type: string;
   threadId?: string;
-  message?: { role: string; kind: string; attachments?: ReadonlyArray<{ kind: string }>; compaction?: { fresh?: boolean }; threadPost?: { fromThreadId: string } };
+  message?: { role: string; kind: string; text?: string; attachments?: ReadonlyArray<{ kind: string }>; compaction?: { fresh?: boolean }; threadPost?: { fromThreadId: string } };
 }
 
 const same = (a: OutsideSource, b: OutsideSource): boolean => a.kind === b.kind && a.name === b.name;
@@ -110,7 +112,7 @@ export function createTurnTaint({ file }: { file: string }) {
       if (message.kind === "compaction" && message.compaction?.fresh) return freshStart(threadId);
       if (message.threadPost) inherit(message.threadPost.fromThreadId, threadId);
       // A voice note is the person speaking.
-      if (message.role === "user" && message.attachments?.some((file) => file.kind !== "audio")) add(threadId, [{ kind: "attachment" }]);
+      if (message.role === "user" && (FILE_TAG.test(message.text ?? "") || message.attachments?.some((file) => file.kind !== "audio"))) add(threadId, [{ kind: "attachment" }]);
     },
     observe(event: { type: string; threadId: string; itemType?: string; title?: string; mcpServer?: string }): void {
       if (event.type !== "item.started") return;

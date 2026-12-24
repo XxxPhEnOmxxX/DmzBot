@@ -1,0 +1,148 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { expect, it } from "vitest";
+
+import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
+import { startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+const READ_DATA = { server: "data", tool: "data_sql", arguments: { sql: "SELECT 1 AS one" } };
+
+async function setup() {
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
+  const api = async (path: string, body?: unknown, method = "POST"): Promise<any> => {
+    const answer = await session.api!(method, path, body);
+    if (answer.status >= 300) throw new Error(`${answer.status} ${JSON.stringify(answer.body)}`);
+    return answer.body;
+  };
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  const bot = async (name: string) => (await cli("new-bot", "--name", name)).bot;
+  const clive = await bot("Clive"), reviewer = await bot("Reviewer");
+  await api(`/api/bots/${clive.id}`, { chiefOfStaff: true }, "PATCH");
+  const planPath = join(session.info.dataDir, "room-plan.json");
+  /** Which conversations read outside content, and from what kind of source. */
+  const marks = (): Record<string, string[]> => {
+    const file = join(session.info.dataDir, "turn-taint.json");
+    if (!existsSync(file)) return {};
+    const { threads } = JSON.parse(readFileSync(file, "utf8")) as { threads: Record<string, Array<{ kind: string }>> };
+    return Object.fromEntries(Object.entries(threads).map(([threadId, sources]) => [threadId, sources.map((source) => source.kind).sort()]));
+  };
+  const run = async (plan: Record<string, unknown>, text: string) => {
+    writeFileSync(planPath, JSON.stringify(plan));
+    await cli("send", "--bot", clive.id, "--task", clive.activeTaskId, "--text", text);
+    expect((await cli("wait", "--bot", clive.id, "--task", clive.activeTaskId, "--timeout", "30")).status).toBe("settled");
+  };
+  const threadsOf = async (botId: string): Promise<string[]> => (await api("/api/bots?messages=0", undefined, "GET")).bots.find((one: any) => one.id === botId).tasks.map((task: any) => task.threadId);
+  const upload = async () => {
+    const answer = await fixtureFetch(session.info.url + "/api/attachments", { method: "POST", headers: { "content-type": "text/plain" }, body: "figures" }, session.auth!);
+    return await answer.json() as Record<string, unknown>;
+  };
+  return { session, api, clive, reviewer, run, marks, threadsOf, upload };
+}
+
+it("carries the mark back from the bot that read to the one that asked, and Start fresh clears it", async () => {
+  const f = await setup();
+  try {
+    await f.run({ [f.clive.id]: { steps: [], reply: "Nothing to read" } }, "Just say hi");
+    expect(f.marks()).toEqual({});
+
+    await f.run({
+      [f.clive.id]: { steps: [{ arguments: { bot_ids: [f.reviewer.id], message: "Look at the sheet" } }], reply: "Asked", resumeReply: "Done" },
+      [f.reviewer.id]: { steps: [READ_DATA], reply: "One row" },
+    }, "Have Reviewer look at the sheet");
+    await expect.poll(() => f.marks()[f.clive.activeTaskId], { timeout: 20_000 }).toEqual(["data"]);
+    const read = (await f.threadsOf(f.reviewer.id)).filter((threadId) => f.marks()[threadId]);
+    expect(read).toHaveLength(1);
+
+    await f.api(`/api/bots/${f.clive.id}/start-fresh`, { threadId: f.clive.activeTaskId });
+    expect(f.marks()[f.clive.activeTaskId]).toBeUndefined();
+    expect(f.marks()[read[0]!]).toEqual(["data"]);
+  } finally { await f.session.close(); }
+}, 90_000);
+
+it("carries what the asking conversation read down to the work it hands on", async () => {
+  const f = await setup();
+  try {
+    await f.run({
+      [f.clive.id]: { steps: [READ_DATA, { arguments: { bot_ids: [f.reviewer.id], message: "Check what I found" } }], reply: "Asked", resumeReply: "Done" },
+      [f.reviewer.id]: { steps: [], reply: "Checked" },
+    }, "Read the sheet and have Reviewer check it");
+    await expect.poll(async () => (await f.threadsOf(f.reviewer.id)).some((threadId) => f.marks()[threadId]?.includes("data")), { timeout: 20_000 }).toBe(true);
+  } finally { await f.session.close(); }
+}, 90_000);
+
+it("follows a file that came with the message into a fork, an own thread and a note in a teammate's thread", async () => {
+  const f = await setup();
+  try {
+    const mine = f.clive.activeTaskId;
+    writeFileSync(join(f.session.info.dataDir, "room-plan.json"), JSON.stringify({ [f.clive.id]: { steps: [], reply: "Got it" } }));
+    await f.api(`/api/bots/${f.clive.id}/messages`, { threadId: mine, text: `Keep this\n<attached-file path="${(await f.upload()).path}" name="figures.txt" />`, sendId: "taint-e2e-attachment-1" });
+    await expect.poll(() => f.marks()[mine]).toEqual(["attachment"]);
+    await expect.poll(async () => (await f.api("/api/bots?messages=0", undefined, "GET")).bots.find((one: any) => one.id === f.clive.id).busy, { timeout: 20_000 }).toBe(false);
+
+    const fork = (await f.api(`/api/bots/${f.clive.id}/tasks/${mine}/forks`, { latest: true })).task.threadId;
+    expect(f.marks()[fork]).toEqual(["attachment"]);
+
+    const reviewerThread = f.reviewer.activeTaskId;
+    await f.run({ [f.clive.id]: { steps: [
+      { tool: "start_thread", arguments: { title: "Tidy up", message: "Tidy the numbers" } },
+      { tool: "post_to_thread", arguments: { thread_id: reviewerThread, message: "For your next run" } },
+    ], reply: "Sent" }, [f.reviewer.id]: { steps: [], reply: "Ok" } }, "Pass it on");
+    expect(f.marks()[reviewerThread]).toEqual(["attachment"]);
+    const own = (await f.threadsOf(f.clive.id)).filter((threadId) => threadId !== mine && threadId !== fork && f.marks()[threadId]);
+    expect(own).toHaveLength(1);
+  } finally { await f.session.close(); }
+}, 90_000);
+
+it("carries a room's mark into the room its bot posts in", async () => {
+  const f = await setup();
+  try {
+    const room = async (name: string) => (await f.api("/api/groups", { name, memberIds: [f.clive.id, f.reviewer.id], setup: { bulletin: "", defaultResponder: { kind: "mentions" } } })).group as { id: string; threadId: string };
+    const source = await room("Intake"), target = await room("Standup");
+    writeFileSync(join(f.session.info.dataDir, "room-plan.json"), JSON.stringify({ [f.clive.id]: { steps: [{ tool: "post_to_room", arguments: { group_id: target.id, message: "Numbers are in" } }], reply: "Posted" } }));
+    await f.api(`/api/groups/${source.id}/messages`, { text: `@Clive pass it on\n<attached-file path="${(await f.upload()).path}" name="figures.txt" />` });
+    expect(f.marks()[source.threadId]).toEqual(["attachment"]);
+    await expect.poll(() => f.marks()[target.threadId], { timeout: 30_000 }).toEqual(["attachment"]);
+  } finally { await f.session.close(); }
+}, 90_000);
+
+it("marks the conversation a connected app answered", async () => {
+  const apps = await startFakeConnectedApps();
+  apps.emails.push({ messageId: "m-ada", threadId: "t-ada", messageTimestamp: new Date().toISOString(), subject: "Q3 numbers", sender: "Ada <ada@example.test>", preview: { body: "Here they are" } });
+  const scratch = mkdtempSync(join(tmpdir(), "dmz-taint-apps-"));
+  const gate = join(scratch, "finish");
+  const session = await launchVerificationServer({ ...process.env, ...apps.env, ...COMPANY_APPS, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
+  try {
+    const bot = (await session.api!("POST", "/api/bots", { name: "Paul" })).body.bot;
+    await session.api!("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { gmail: { tools: "*" } }, connectorScopes: { apps: { gmail: "read" } } });
+    await session.api!("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.threadId, text: "Find Ada's mail", sendId: "taint-e2e-apps-000001" });
+    let bridge: { command: string; args: string[]; env: Record<string, string> } | undefined;
+    await expect.poll(() => {
+      try { bridge = JSON.parse(readFileSync(session.fixtureDumpPath, "utf8")).mcpConfig.mcpServers.composio; } catch { return false; }
+      return Boolean(bridge);
+    }, { timeout: 20_000 }).toBe(true);
+    const file = join(session.info.dataDir, "turn-taint.json");
+    expect(existsSync(file)).toBe(false);
+
+    const child = spawn(bridge!.command, [...(bridge!.command === process.execPath ? ["--experimental-strip-types", "--no-warnings"] : []), ...bridge!.args], { env: { ...process.env, ...bridge!.env }, stdio: "pipe" });
+    const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    const request = async (id: number, method: string, params: unknown) => {
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+      return JSON.parse((await lines.next()).value as string);
+    };
+    try {
+      await request(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "engine", version: "1" } });
+      await request(2, "tools/call", { name: "gmail.search_emails", arguments: { query: "from:ada@example.test" } });
+    } finally { child.kill("SIGKILL"); }
+    expect(JSON.parse(readFileSync(file, "utf8")).threads[bot.threadId]).toEqual([{ kind: "connector", name: expect.stringMatching(/gmail/i) }]);
+    writeFileSync(gate, "");
+  } finally {
+    await session.close();
+    await apps.close();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}, 120_000);

@@ -99,10 +99,14 @@ describe("turn taint", () => {
     message("files", { attachments: [{ kind: "file" }] });
     message("voice", { attachments: [{ kind: "audio" }] });
     message("plain", {});
+    message("typed", { text: 'Keep this\n<attached-file path="/x/notes.txt" name="notes.txt" />' });
+    message("picture", { text: '<attached-image path="/x/dot.png" name="dot.png" />' });
     message("sent", { role: "bot", attachments: [{ kind: "file" }] });
     message("posted", { role: "bot", kind: "activity", threadPost: { fromThreadId: "files" } });
     expect(taint.readSources("files")).toEqual([{ kind: "attachment" }]);
     expect(taint.readSources("posted")).toEqual([{ kind: "attachment" }]);
+    expect(taint.readSources("typed")).toEqual([{ kind: "attachment" }]);
+    expect(taint.readSources("picture")).toEqual([{ kind: "attachment" }]);
     for (const untouched of ["voice", "plain", "sent"]) expect(taint.turnReadOutside(untouched)).toBe(false);
 
     message("files", { role: "bot", kind: "compaction", compaction: { fresh: false } });
