@@ -68,6 +68,7 @@ export const SETTINGS_PLACES = [
   {"id":"ai-apps","path":"Settings → Import & export → Bring things in → From your AI apps","words":["import","bring","skills","mcp","claude code","codex","cursor","gemini","hermes","openclaw"]},
   {"id":"bring-in","path":"Settings → Import & export → Bring things in","words":["import","move from","bring"]},
   {"id":"storage","path":"Settings → Data → Storage","words":["attachments","clear attachments","event log","cleanup","retention"],"advanced":true},
+  {"id":"agent-network","path":"Settings → Security → Agents' internet access","words":["internet","internet access","agents network","allowed destinations","allowlist","domains","destinations"],"only":"a self-hosted server's Settings, for admins"},
   {"id":"addresses","path":"Settings → Security → Released internal addresses","words":["internal address","internal addresses","internal network","private network","release","intranet","local site","postiz","agents network"],"only":"a self-hosted server's Settings, for admins"},
   {"id":"members","path":"Settings → People → Members","words":["invite","roles","admins"],"only":"a self-hosted server's Settings, for admins"},
   {"id":"bot-access","path":"Settings → People → Bot access","words":["who can","share","permissions"],"only":"a self-hosted server's Settings, for admins"},

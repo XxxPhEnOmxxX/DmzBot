@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { setReleaseSource, type InternalAddress } from "../internal-addresses.ts";
 import { createDataEngine } from "./engine.ts";
 import { DataSheetStore } from "./sheet.ts";
 import { loadData, type DataContext, type LoadInput } from "./tools.ts";
@@ -23,7 +24,10 @@ async function refusalOf(ctx: DataContext, input: LoadInput): Promise<string> {
 }
 
 const servers: Server[] = [];
-afterEach(() => { for (const server of servers.splice(0)) server.close(); });
+afterEach(() => {
+  setReleaseSource(null);
+  for (const server of servers.splice(0)) server.close();
+});
 
 describe("data_load of an internal address", () => {
   it.each<[string, LoadInput]>([
@@ -114,5 +118,135 @@ describe("data_load of an internal address", () => {
     ctx.database.load = (async (from: LoadFrom) => { if (from.kind === "download") await from.save(join(tmpdir(), "dmz-load-address-never")); }) as never;
     const said = await refusalOf(ctx, { source: `http://127.0.0.1:${(server.address() as AddressInfo).port}/a.csv` });
     expect(said).toContain("public addresses only");
+  });
+});
+
+const release = (...entries: InternalAddress[]) => setReleaseSource({ entries: () => entries, ownPort: (port) => port === 8799 });
+const entry = (scheme: InternalAddress["scheme"], host: string, port: number, address = host, use: InternalAddress["use"] = "data"): InternalAddress =>
+  ({ use, scheme, host, port, addresses: [address] });
+
+async function fileServer(answer: (url: string) => { status: number; location?: string } = () => ({ status: 200 })) {
+  const asked: string[] = [];
+  const server = createServer((request, response) => {
+    asked.push(request.url ?? "");
+    const reply = answer(request.url ?? "");
+    response.writeHead(reply.status, reply.location ? { location: reply.location } : {}).end("id\n1\n");
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { asked, port: (server.address() as AddressInfo).port };
+}
+
+/** A load whose download runs and whose attach is recorded; DuckDB itself is left out. */
+function opening(network: Record<string, unknown>) {
+  const statements: string[] = [];
+  const downloads: string[] = [];
+  const { ctx } = context({ network });
+  ctx.database.load = (async (from: LoadFrom, _options: unknown, work: (loader: unknown) => Promise<unknown>) => {
+    const folder = mkdtempSync(join(tmpdir(), "dmz-load-address-"));
+    try {
+      if (from.kind === "download") { await from.save(join(folder, "file.csv")); downloads.push(readFileSync(join(folder, "file.csv"), "utf8")); throw new Error("stop"); }
+      return await work({ run: async (sql: string) => { statements.push(sql); if (sql.startsWith("ATTACH")) throw new Error("stop"); return { rows: [] }; } });
+    } finally { rmSync(folder, { recursive: true, force: true }); }
+  }) as never;
+  return { ctx, statements, downloads };
+}
+
+describe("data_load of an address released for data", () => {
+  const inside = { internal: true };
+
+  it("downloads from the exact address, and tells nobody of a refusal", async () => {
+    const { asked, port } = await fileServer();
+    release(entry("http", "127.0.0.1", port));
+    const refused = vi.fn();
+    const { ctx, downloads } = opening({ ...inside, refused });
+    await refusalOf(ctx, { source: `http://127.0.0.1:${port}/a.csv` });
+    expect([asked, downloads, refused.mock.calls]).toEqual([["/a.csv"], ["id\n1\n"], []]);
+  });
+
+  it.each<[string, (port: number) => InternalAddress[]]>([
+    ["nothing is released", () => []],
+    ["the name now has another IP", (port) => [entry("http", "127.0.0.1", port, "10.0.0.9")]],
+    ["another port was released", (port) => [entry("http", "127.0.0.1", port + 1)]],
+    ["another scheme was released", (port) => [entry("https", "127.0.0.1", port)]],
+    ["it is released for the browser and apps alone", (port) => [entry("http", "127.0.0.1", port, "127.0.0.1", "browser"), entry("http", "127.0.0.1", port, "127.0.0.1", "apps")]],
+  ])("refuses when %s, and says so to whoever asked to know", async (_label, entries) => {
+    const { asked, port } = await fileServer();
+    release(...entries(port));
+    const refused = vi.fn();
+    const { ctx } = opening({ ...inside, refused });
+    expect(await refusalOf(ctx, { source: `http://127.0.0.1:${port}/a.csv` })).toContain("administrator can release that exact address");
+    expect(asked).toEqual([]);
+    expect(refused).toHaveBeenCalled();
+  });
+
+  it("reaches nothing internal unless the caller says it may: a conversation answering a link or the API", async () => {
+    const { asked, port } = await fileServer();
+    release(entry("http", "127.0.0.1", port), entry("postgres", "10.0.0.5", 5432));
+    for (const network of [{}, { internal: false }]) {
+      for (const source of [`http://127.0.0.1:${port}/a.csv`, "postgres://bob@10.0.0.5/shop"]) {
+        expect(await refusalOf(opening(network).ctx, { source }), source).toContain("never reaches internal addresses");
+      }
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("judges every redirect: another internal address is refused, a released one is followed", async () => {
+    const other = await fileServer();
+    const { port } = await fileServer(() => ({ status: 302, location: `http://127.0.0.1:${other.port}/b.csv` }));
+    release(entry("http", "127.0.0.1", port));
+    expect(await refusalOf(opening(inside).ctx, { source: `http://127.0.0.1:${port}/a.csv` })).toContain("public addresses only");
+    expect(other.asked).toEqual([]);
+    release(entry("http", "127.0.0.1", port), entry("http", "127.0.0.1", other.port));
+    const { ctx, downloads } = opening(inside);
+    await refusalOf(ctx, { source: `http://127.0.0.1:${port}/a.csv` });
+    expect([other.asked, downloads]).toEqual([["/b.csv"], ["id\n1\n"]]);
+  });
+
+  it.each([
+    ["postgres://bob:hunter2@DB.local/shop", "postgres://bob:hunter2@DB.local/shop?hostaddr=10.0.0.5"],
+    ["postgresql://bob@db.local:6432/shop?sslmode=require", "postgresql://bob@db.local:6432/shop?sslmode=require&hostaddr=10.0.0.5"],
+  ])("pins Postgres at %s to the saved IP", async (source, attached) => {
+    release(entry("postgres", "db.local", 5432, "10.0.0.5"), entry("postgres", "db.local", 6432, "10.0.0.5"));
+    const { ctx, statements } = opening({ ...inside, resolve: async () => [{ address: "10.0.0.5", family: 4 }] });
+    await refusalOf(ctx, { source });
+    expect(statements.at(-1)).toContain(`ATTACH '${attached}'`);
+  });
+
+  it("refuses a released Postgres whose name now answers another IP, or one of them unsaved", async () => {
+    release(entry("postgres", "db.local", 5432, "10.0.0.5"));
+    for (const addresses of [["10.0.0.6"], ["10.0.0.5", "10.0.0.6"]]) {
+      const { ctx, statements } = opening({ ...inside, resolve: async () => addresses.map((address) => ({ address, family: 4 })) });
+      expect(await refusalOf(ctx, { source: "postgres://bob@db.local/shop" })).toContain("public addresses only");
+      expect(statements).toEqual([]);
+    }
+  });
+
+  it("keeps an internal MySQL refused, released or not", async () => {
+    release(entry("mysql", "10.0.0.5", 3306));
+    const refused = vi.fn();
+    const { ctx, statements } = opening({ ...inside, refused });
+    expect(await refusalOf(ctx, { source: "mysql://bob@10.0.0.5/shop" })).toContain("Internal MySQL servers are not supported yet");
+    expect(statements).toEqual([]);
+    expect(refused).toHaveBeenCalled();
+  });
+});
+
+describe("data_load of object storage and database parameters", () => {
+  const anywhere = { resolve: async () => [{ address: "93.184.216.34", family: 4 }] };
+
+  it.each(["s3://bucket/a.csv?", "s3://bucket/part-?.csv", "gs://bucket/a.csv?x", "r2://bucket/a.csv?\n&s3_endpoint=127.0.0.1:9000", "S3://bucket/a.csv?\n&s3_url_style=path"])(
+    "refuses any ? in %j, and says to use *", async (source) => {
+      const { ctx, load } = context();
+      expect(await refusalOf(ctx, { source, kind: "csv" })).toContain("use *");
+      expect(load).not.toHaveBeenCalled();
+    });
+
+  it("refuses connect-timeout for MySQL, which its extension does not take, and keeps it for Postgres", async () => {
+    const { ctx } = context({ network: anywhere });
+    expect(await refusalOf(ctx, { source: "mysql://bob@db.example.com/shop?connect-timeout=5" })).toContain("only these parameters: ssl-mode, compression.");
+    const pg = opening(anywhere);
+    await refusalOf(pg.ctx, { source: "postgres://bob@db.example.com/shop?connect_timeout=5" });
+    expect(pg.statements.at(-1)).toContain("connect_timeout=5");
   });
 });

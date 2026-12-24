@@ -39,11 +39,11 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     if (channel) return deps.channelSeen(auth, channel);
     const seen = deps.visible(auth);
     const routine = byId(deps.routines(), id);
-    if (routine) return routineVisible(routine, seen);
+    if (routine) return routineVisible(routine, seen) && seen.followedUp(routine);
     const webhook = byId(deps.webhooks(), id);
-    if (webhook) return webhookVisible(webhook, seen);
+    if (webhook) return webhookVisible(webhook, seen) && seen.followedUp(webhook);
     const app = deps.apps(id);
-    return Boolean(app && seen.bot(app.botId) && seen.automationShown(app as never));
+    return Boolean(app && seen.bot(app.botId) && seen.followedUp(app as never));
   }
 
   const item = (id: string) => deps.authority.item(id);

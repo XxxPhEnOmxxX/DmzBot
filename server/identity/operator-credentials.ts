@@ -4,7 +4,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-import { effectivePermissions, type Permission } from "../../shared/identity/permissions.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
 import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
 import { findPerson, normalizeEmail } from "./people.ts";
@@ -33,7 +33,7 @@ export function issueOperatorCredential(db: DatabaseSync, input: { email: string
   if (!person) return { status: "unknown" };
   const profile = person.state === "active" && person.profileId ? getProfile(db, person.profileId) : null;
   if (!profile) return { status: "inactive" };
-  const held = effectivePermissions(profile.permissions);
+  const held = profile.permissions;
   const missing = input.needs.filter((permission) => !held.has(permission));
   if (missing.length > 0) return { status: "lacks", missing };
   const credential = `${OPERATOR_PREFIX}${randomBytes(32).toString("base64url")}`;

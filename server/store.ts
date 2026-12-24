@@ -174,7 +174,7 @@ export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
   assignedSkills?: string[]; /** The group the bot is in (ADR 0014), whose responsibles manage it. */ unitId?: string; /** Its group gives it to the groups under it too. */ unitSubgroups?: true; /** Server mode: the bot's own destinations, which only narrow the server's policy (agent-network/policy.ts). */ networkAllow?: string[];
 }
 
-export type BotWirePrivateKeys = "resumeCursors" | "home" | "mainThreadChoice" | "mainThreadKept" | "tasks" | "avatarUrl" | "approvalGrant" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "assignedSkills" | "unitId" | "unitSubgroups";
+export type BotWirePrivateKeys = "resumeCursors" | "home" | "mainThreadChoice" | "mainThreadKept" | "tasks" | "avatarUrl" | "approvalGrant" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "assignedSkills" | "unitId" | "unitSubgroups" | "networkAllow";
 export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWirePrivateKeys>>;
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
@@ -1115,10 +1115,10 @@ export class Store {
     }
     return null;
   }
-
+  /** Adds to a card what only the server knows about its conversation (server/turn-taint.ts). */ noteCard: (threadId: string, message: Message) => Message = (_threadId, message) => message;
   appendMessage(threadId: string, message: Omit<Message, "id" | "at"> & { at?: number }, command?: Command): Message {
     const t = this.thread(threadId);
-    const full: Message = { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message, message.role === "bot" ? message.from?.botId ?? this.botByThread(threadId)?.id : undefined) };
+    const full: Message = this.noteCard(threadId, { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message, message.role === "bot" ? message.from?.botId ?? this.botByThread(threadId)?.id : undefined) });
     const persist = () => { mdb.appendMessage(threadId, full); return full; };
     const committed = command ? runCommand(command, persist) : persist();
     if (committed.id !== full.id) return committed;

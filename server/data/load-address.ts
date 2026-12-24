@@ -1,7 +1,8 @@
-// Where data_load may go: public addresses only, judged as the server's other fetches judge them (safe-fetch.ts).
+// Where data_load may go: public addresses, judged as the server's other fetches judge them (safe-fetch.ts), and the
+// exact internal ones an administrator released for data (../internal-addresses.ts).
 // Security invariant: a file from http or https is downloaded here, by safeFetch, which checks and pins every hop, so
 // DuckDB never opens a network connection for it. A database is opened by DuckDB itself, so its address must be written
-// in a form that reads one way only, and every address its host has must be public.
+// in a form that reads one way only, and every address its host has must be public, or released.
 import { createWriteStream } from "node:fs";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
@@ -10,38 +11,61 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 
+import type { AddressScheme } from "../../shared/internal-addresses.ts";
+import { released } from "../internal-addresses.ts";
 import { createSafeFetch, FIXED_BLOCK_CODE, isFixedBlock, type ResolvedAddress, type SafeFetchOptions } from "../safe-fetch.ts";
 import { DATA_LIMITS } from "../../shared/data-surface.ts";
 import { DataFailure, type DataExtension, type LoadFrom } from "./types.ts";
 
-/** For tests: how a name resolves and which addresses are closed. */
-export type LoadNetwork = SafeFetchOptions;
+export interface LoadNetwork extends SafeFetchOptions {
+  /** Security: whether this load may use a released internal address. Closed unless the caller says so: a conversation
+   * answering a link or the API may not, since whoever asks may have no right to the source. */
+  internal?: boolean;
+  /** Told when an internal address is refused. */
+  refused?(): void;
+}
 
 const refusal = (message: string): DataFailure => new DataFailure({ code: "source_unsupported", message: `data_load reaches public addresses only${message}` });
-const internal = (host: string) => refusal(`, and ${host} is on this computer, its network or a cloud's own service. Internal servers cannot be loaded until an administrator can release them, which is not available yet.`);
+
+function internal(host: string, network: LoadNetwork | undefined, type?: "mysql"): DataFailure {
+  network?.refused?.();
+  const way = !network?.internal ? "This conversation never reaches internal addresses."
+    : type === "mysql" ? "Internal MySQL servers are not supported yet, even when released."
+      : "An administrator can release that exact address for data sources, and a load reaches it then.";
+  return refusal(`, and ${host} is on this computer, its network or a cloud's own service. ${way}`);
+}
 
 const resolveName = (host: string): Promise<ResolvedAddress[]> => lookup(host, { all: true, verbatim: true }).catch(() => []);
 
-/** Every address the host has, once all of them are public. */
-async function publicAddresses(host: string, network: LoadNetwork | undefined): Promise<ResolvedAddress[]> {
+/** Security: whether this load's caller may use the released address it names. */
+const releasedForData = (network: LoadNetwork | undefined, scheme: AddressScheme, host: string, port: number, addresses: readonly ResolvedAddress[]): boolean =>
+  network?.internal === true && released("data", { scheme, host, port }, addresses.map(({ address }) => address));
+
+const releasedUrl = (network: LoadNetwork | undefined, url: URL, addresses: readonly ResolvedAddress[]): boolean => {
+  const scheme = url.protocol === "https:" ? "https" : "http";
+  return releasedForData(network, scheme, url.hostname, Number(url.port) || (scheme === "https" ? 443 : 80), addresses);
+};
+
+/** Every address the host has, once all of them are public or `release` opens them. */
+async function allowedAddresses(host: string, network: LoadNetwork | undefined, release: (addresses: readonly ResolvedAddress[]) => boolean, type?: "mysql"): Promise<ResolvedAddress[]> {
   const name = host.replace(/^\[|\]$/gu, "");
   const literal = isIP(name);
   const addresses = literal ? [{ address: name, family: literal }] : await (network?.resolve ?? resolveName)(name);
   if (!addresses.length) throw new DataFailure({ code: "source_not_found", message: `${name} could not be found.` });
-  if (addresses.some(({ address }) => (network?.isBlocked ?? isFixedBlock)(address))) throw internal(name);
+  if (addresses.some(({ address }) => (network?.isBlocked ?? isFixedBlock)(address)) && !release(addresses)) throw internal(name, network, type);
   return addresses;
 }
 
 /** The parameters that change how a database connection talks, never where it goes or which server files it reads. */
 const DATABASE_PARAMETERS = {
   postgres: ["sslmode", "connect_timeout", "application_name", "channel_binding", "gssencmode", "target_session_attrs", "options"],
-  mysql: ["ssl-mode", "compression", "connect-timeout"],
+  mysql: ["ssl-mode", "compression"],
 };
 
 /** Security: DuckDB's extensions parse the address with their own readers, which differ from URL's on `#`, a second `@`
  * and the like. Only this grammar, which all of them read alike, goes through. */
 const PART = "[^:@/?#=&\\s]*";
-const DATABASE_URL = new RegExp(`^(postgres|postgresql|mysql)://(?:${PART}(?::${PART})?@)?([A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+\\])(?::\\d{1,5})?(?:/${PART})?(?:\\?(${PART}=${PART}(?:&${PART}=${PART})*))?$`);
+const DATABASE_URL = new RegExp(`^(postgres|postgresql|mysql)://(?:${PART}(?::${PART})?@)?([A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+\\])(?::(\\d{1,5}))?(?:/${PART})?(?:\\?(${PART}=${PART}(?:&${PART}=${PART})*))?$`);
 
 /** The connection string DuckDB gets. Postgres takes the checked address beside the name, which TLS still verifies.
  * MySQL has no such field, and putting the address in the name's place would break TLS identity checks, so its name is
@@ -52,10 +76,12 @@ async function checkedDatabase(type: "postgres" | "mysql", connection: string, n
     const port = type === "mysql" ? 3306 : 5432;
     throw refusal(`, and checks a database's server before connecting, so write the connection as ${type}://user:password@host:${port}/database, with one host. A key=value connection string or a local socket is not taken. Percent-encode : @ / ? # = & and spaces inside the user, password or database.`);
   }
-  const [, , host, query] = read;
+  const [, , host, port, query] = read;
   const allowed = DATABASE_PARAMETERS[type];
   if (query?.split("&").some((pair) => !allowed.includes(pair.split("=")[0]!))) throw refusal(`, and a database address takes only these parameters: ${allowed.join(", ")}.`);
-  const [first] = await publicAddresses(host!, network);
+  // MySQL cannot be held to a saved address, so none of its internal servers is opened.
+  const release = (addresses: readonly ResolvedAddress[]) => type === "postgres" && releasedForData(network, type, host!, Number(port ?? 5432), addresses);
+  const [first] = await allowedAddresses(host!, network, release, type === "mysql" ? type : undefined);
   return type === "postgres" ? `${connection}${query === undefined ? "?" : "&"}hostaddr=${first!.address}` : connection;
 }
 
@@ -65,10 +91,12 @@ const AZURE_HOSTS = /\.(blob|dfs)\.core\.(windows\.net|chinacloudapi\.cn|usgovcl
 async function checkRemoteFile(source: string, network?: LoadNetwork): Promise<void> {
   if (/^https?:\/\//iu.test(source)) {
     if (!URL.canParse(source)) throw refusal(", and that address could not be read.");
-    await publicAddresses(new URL(source).hostname, network);
+    const url = new URL(source);
+    await allowedAddresses(url.hostname, network, (addresses) => releasedUrl(network, url, addresses));
     return;
   }
   // Object storage goes to its provider's own endpoint; DuckDB lets a query string point it elsewhere.
+  if (/^(?:s3|gs|r2):/iu.test(source) && source.includes("?")) throw refusal(", so a load cannot set its own storage endpoint: remove the ? and what follows it. To match several files, use *, not ?.");
   if (/\?.*=/u.test(source)) throw refusal(", so a load cannot set its own storage endpoint: remove the parameters after ?.");
   const azure = /^(?:az|azure):\/\/([^/]*)/iu.exec(source)?.[1];
   if (azure?.includes(".") && !AZURE_HOSTS.test(azure)) throw refusal(`, and ${azure} is not an Azure storage host. Load a file on another host by its https:// address.`);
@@ -83,9 +111,9 @@ async function downloadTo(source: string, path: string, signal: AbortSignal, net
     url.username = "";
     url.password = "";
   }
-  const answer = await createSafeFetch(network)(url, { headers, signal }).catch((error: unknown) => {
+  const answer = await createSafeFetch(network)(url, { headers, signal, release: (to, addresses) => releasedUrl(network, to, addresses) }).catch((error: unknown) => {
     const cause = (error as { cause?: Error & { code?: string } }).cause;
-    if (cause?.code === FIXED_BLOCK_CODE) throw internal("the address it redirects to");
+    if (cause?.code === FIXED_BLOCK_CODE) throw internal("the address it redirects to", network);
     throw cause ? new DataFailure({ code: "source_not_found", message: `${source} could not be fetched: ${cause.message}` }) : error;
   });
   if (!answer.ok || !answer.body) {

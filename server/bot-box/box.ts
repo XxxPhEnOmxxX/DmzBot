@@ -15,7 +15,7 @@ import { homeProgramDirs, resetPathCache } from "../env-path.ts";
 import { SERVER_ROOT, resolveProxy } from "../proxy-paths.ts";
 import { bridgedCommand, usesNodeBridge, type BridgeTools } from "./bridge.ts";
 import { GITHUB_GRANT, boxGithubGit } from "../github/git-access.ts";
-import { brokerRewrite } from "./broker-env.ts";
+import { brokerRewrite, declaredRewrite } from "./broker-env.ts";
 import { openCredentialBroker, type BrokerGrant, type CredentialBroker, type CredentialBrokerOptions } from "./broker.ts";
 import { assertProcessPlanIsBrokered } from "./brokered-spawn.ts";
 import { boxWanted, detectBox, podmanContainer, serverImage, type BoxDetection, type BoxKind } from "./detect.ts";
@@ -259,7 +259,13 @@ export class BoxRunner {
     // A process the bot's conversations share belongs to none of them.
     const threadId = request.botThreads ? null : ids?.threadId ?? null;
     const minted = broker.mintForProcess({ botId: plan.botId, threadId, grants: {} });
-    const rewrite = brokerRewrite(env, minted.token, broker.port);
+    // Declared providers first: their keys are tokens by then, so the fixed list leaves them alone.
+    const rewritten = (token: string) => {
+      const own = declaredRewrite(env, request.declared ?? [], token, broker.port);
+      const fixed = brokerRewrite(own.env, token, broker.port);
+      return { ...fixed, grants: { ...fixed.grants, ...own.grants } };
+    };
+    const rewrite = rewritten(minted.token);
     const github = boxGithubGit(request.botThreads ? null : this.conversation(request).threadId, [request.cwd, request.conversationFolder].filter((folder): folder is string => Boolean(folder)));
     if (!Object.keys(rewrite.grants).length && !github) {
       // Server mode: a process with no key keeps the token, which grants nothing and only names it to the egress gate.
@@ -269,7 +275,7 @@ export class BoxRunner {
     }
     broker.revoke(minted.token);
     const granted = broker.mintForProcess({ botId: plan.botId, threadId, grants: { ...rewrite.grants, ...(github ? { [GITHUB_GRANT]: github.grant } : {}) } });
-    const again = brokerRewrite(env, granted.token, broker.port);
+    const again = rewritten(granted.token);
     const out = github ? { ...again.env, ...github.env({ port: broker.port, token: granted.token }) } : again.env;
     return { env: out, token: granted.token, release: () => broker.revoke(granted.token), unbrokered: again.unbrokered };
   }
@@ -456,7 +462,7 @@ export class BotBox {
     const gates = boxGateOptions({ identify: (token) => this.credentials?.identify(token) ?? null, agentNetwork: () => this.agentNetwork });
     this.egress = await openBoxEgressGate({ socketPath: egressSocket, ...gates.egress });
     this.harness = await openHarnessGate({ socketPath: harnessSocket, port: options.port });
-    this.credentials = await openCredentialBroker({ socketPath: brokerSocket, ...gates.broker });
+    this.credentials = await openCredentialBroker({ socketPath: brokerSocket, ...gates.broker, serverPorts: [options.port, BOX_BROKER_PORT] });
     this.seccompFile = writeSeccompFile(dir);
     const bridges: BoxBridge[] = [
       { name: "egress", port: BOX_EGRESS_PORT, socket: egressSocket },

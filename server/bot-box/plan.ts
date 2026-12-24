@@ -26,6 +26,7 @@ import { statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { isLayerId } from "../audience.ts";
+import type { DeclaredCredential } from "./broker-env.ts";
 
 export type BoxNet = "isolated" | "shared";
 
@@ -108,6 +109,8 @@ export interface BoxRequest {
   keyByProtocol?: boolean;
   /** The driver kind of the engine this process runs, whose sign-in in the server's HOME it keeps (SignInMasks). */
   engine?: string;
+  /** The declared providers this process uses, which the broker grants to its token (broker-env.ts). */
+  declared?: readonly DeclaredCredential[];
 }
 
 /** What of the engines' sign-ins in the server's HOME a box keeps (sign-in-masks.ts), for a box that has that HOME. */

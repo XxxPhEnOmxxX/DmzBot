@@ -78,7 +78,7 @@ const AGENTS: Record<string, Rule> = {
   }),
   // Links between agents (ADR 0023): making, accepting, widening and resuming give access (the class cannot tell a
   // narrowing limit apart); seeing and cutting ask nothing. A link's own yes is given in conversation, never on a card.
-  agent_link: by({ ...actions(null, "list", "refuse", "pause", "end"), ...actions("grant-access", "invite", "accept", "limit", "resume") }),
+  agent_link: by({ ...actions(null, "list", "refuse", "pause", "end"), ...actions("grant-access", "invite", "accept", "limit", "resume", "settings") }),
   manage_room: by({ ...actions("write", "rename", "set_bulletin", "new_thread"), ...actions("grant-access", "create", "add_members", "remove_members", "set_members") }),
 };
 
