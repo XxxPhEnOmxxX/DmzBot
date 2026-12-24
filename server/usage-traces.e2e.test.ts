@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { TraceDetail, TraceList, TraceNode, TraceTool, TraceTurn } from "../shared/usage-trace.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 // The owner's session: an answer outside 2xx throws, as the API client it stands for does.
 const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
@@ -83,6 +84,35 @@ it("traces a person's message to the Chief through the teammate it delegated to 
     expect(root.durationMs).toBe(Math.max(...all.map((turn) => turn.endedAt!)) - first!.startedAt);
     const byResearcher = await api(`/api/usage/traces/${encodeURIComponent(`${research.threadId}~${research.turnId}`)}?at=${research.startedAt}`, undefined, "GET");
     expect(byResearcher.root.id).toBe(root.id);
+  } finally {
+    await session.close();
+  }
+}, 90_000);
+
+it("tells an admin how many turns of other people's and deleted conversations the list leaves out, and nothing more", async () => {
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
+  try {
+    const ana = seedFixturePerson(session.info.dataDir, session.info.url, { profile: "member", name: "Ana Souza", email: "ana@acme.test" });
+    const { bot } = (await session.api("POST", "/api/bots", { name: "Ada", section: "Ops", visibility: "everyone" })).body as any;
+    const list = async () => (await session.api("GET", "/api/usage/traces")).body as TraceList;
+    const booked = async () => ((await session.api("GET", "/api/usage")).body as any).total.turns as number;
+    const say = async (api: typeof session.api, text: string) => {
+      const before = await booked();
+      const { threadId } = ((await api("POST", `/api/bots/${bot.id}/tasks`, { title: text })).body as any).task;
+      expect((await api("POST", `/api/bots/${bot.id}/messages`, { threadId, text })).status).toBe(202);
+      await expect.poll(booked, { timeout: 20_000 }).toBe(before + 1);
+      return threadId as string;
+    };
+    const own = await say(session.api, "Mine");
+    const hers = await say(ana.api as typeof session.api, "Ana's secret plan");
+    const before = await list();
+    expect(before.roots.map((root) => root.title)).toEqual(["Mine"]);
+    expect(before.hidden).toBe(1);
+    expect(JSON.stringify(before)).not.toContain(hers);
+    expect(JSON.stringify(before)).not.toContain("secret");
+    expect((await session.api("DELETE", `/api/bots/${bot.id}/tasks/${own}`)).status).toBe(200);
+    expect(await list()).toMatchObject({ roots: [], hidden: 2 });
+    expect((await ana.api("GET", "/api/usage/traces")).status).toBe(403);
   } finally {
     await session.close();
   }

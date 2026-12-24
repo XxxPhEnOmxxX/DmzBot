@@ -3977,6 +3977,8 @@
   "usage.page.runs": "Runs",
   "usage.page.runsHint": "Each message or routine run, with every bot it brought in. Open one to see its trace.",
   "usage.page.runsEmpty": "No runs in this period yet.",
+  "usage.page.hidden.one": "{count} turn isn't listed: it's in a conversation you can't see or that was deleted.",
+  "usage.page.hidden.other": "{count} turns aren't listed: they're in conversations you can't see or that were deleted.",
   "usage.page.more": "Show more",
   "usage.page.untimedNote": "Runs from before this update show their totals without a timeline. Only new runs are timed.",
   "usage.page.turns": "{count} turns",

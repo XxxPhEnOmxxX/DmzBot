@@ -151,4 +151,5 @@ scope on both routes.
   whole figure.
 - A member's chat-only device cannot open traces: the routes are owner-only,
   like the rest of Usage, and a trace leaves out turns in threads its viewer
-  cannot see.
+  cannot see. The list tells only how many (`hidden`): finished turns of the period
+  in someone else's or a deleted conversation. Side jobs are not counted.

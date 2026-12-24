@@ -37,18 +37,30 @@ export function createTraceService(deps: TraceServiceDeps) {
     return asked?.text ? clip(asked.text) : "";
   }
 
-  /** Visible roots, newest first, each limited to the turns in threads the viewer may see. */
-  async function roots(from: number, to: number, visible: (threadId: string) => boolean): Promise<TurnNode[]> {
+  /** Visible roots, newest first, each limited to the turns in threads the viewer may see, and how many turns that left
+   * out. Security invariant: of a hidden turn only the count is told, and only once it is booked, as `/api/usage` counts
+   * it: a running one would tell that someone is at work. */
+  async function roots(from: number, to: number, visible: (threadId: string) => boolean): Promise<{ found: TurnNode[]; hidden: number }> {
     const rows = await ledgerRows(deps.dataDir, from - LINK_SLACK_MS, to + LINK_SLACK_MS);
     const prune = (node: TurnNode) => { node.children = node.children.filter((child) => visible(child.threadId)); node.children.forEach(prune); };
-    return linkTurns(rows, deps.recorder.liveTurns(), deps.liveBot)
-      .filter((root) => root.startedAt >= from && root.startedAt <= to && visible(root.threadId))
+    const inPeriod = (node: TurnNode) => node.startedAt >= from && node.startedAt <= to;
+    // A side job's row has no turn id: it is in no conversation.
+    const hiddenIn = (node: TurnNode, above: boolean): number => {
+      const hides = above || !visible(node.threadId);
+      const own = hides && node.turnId && !node.liveSpans && inPeriod(node) ? 1 : 0;
+      return node.children.reduce((total, child) => total + hiddenIn(child, hides), own);
+    };
+    const all = linkTurns(rows, deps.recorder.liveTurns(), deps.liveBot);
+    const hidden = all.reduce((total, root) => total + hiddenIn(root, false), 0);
+    const found = all
+      .filter((root) => inPeriod(root) && visible(root.threadId))
       .map((root) => { prune(root); return root; })
       .sort((a, b) => b.startedAt - a.startedAt);
+    return { found, hidden };
   }
 
   async function list(range: { from: Date; to: Date }, page: { offset: number; limit: number }, visible: (threadId: string) => boolean): Promise<TraceList> {
-    const found = await roots(range.from.getTime(), range.to.getTime(), visible);
+    const { found, hidden } = await roots(range.from.getTime(), range.to.getTime(), visible);
     const totals = emptyTotals();
     const at = now();
     const summaries: TraceRootSummary[] = [];
@@ -59,14 +71,14 @@ export function createTraceService(deps: TraceServiceDeps) {
       if (inPage) summaries.push(summary);
     });
     const next = page.offset + page.limit;
-    return { from: range.from.toISOString(), to: range.to.toISOString(), totals, roots: summaries, ...(next < found.length ? { next } : {}) };
+    return { from: range.from.toISOString(), to: range.to.toISOString(), totals, roots: summaries, hidden, ...(next < found.length ? { next } : {}) };
   }
 
   /** The tree of the root holding `id`, which names a root or any turn under one; `around` is when it ran. */
   async function detail(id: string, around: number | null, visible: (threadId: string) => boolean): Promise<TraceDetail | null> {
     const at = now();
     const center = around ?? at;
-    const found = await roots(center - LINK_SLACK_MS, Math.min(at, center + DAY_MS), visible);
+    const { found } = await roots(center - LINK_SLACK_MS, Math.min(at, center + DAY_MS), visible);
     // The id is minted with encodeURIComponent (build.ts), so it is decoded here into the raw `thread:turn` key the tree
     // was built with. A malformed escape names no root, which is the same answer as an id that matches nothing.
     let key: string;

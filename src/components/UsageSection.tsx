@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsLook, SettingsRows, SIMPLE_CARD } from "./SettingsPrimitives";
 import { ArrowLeft, ChevronRight, Download, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { activeLocale, documentLanguage, t } from "@/lib/i18n";
+import { activeLocale, documentLanguage, intlLocale, t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
 import { modelColor, modelFamily } from "@/lib/model-color";
 import { formatTokens, hasFiniteCost, headlineTokens } from "@/lib/usage";
@@ -281,6 +281,12 @@ export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () =>
   );
 }
 
+/** How many turns the runs list leaves out, or nothing when it leaves out none. */
+function hiddenNote(hidden: number | undefined): string | undefined {
+  if (!hidden) return undefined;
+  return t(hidden === 1 ? "usage.page.hidden.one" : "usage.page.hidden.other", { count: new Intl.NumberFormat(intlLocale()).format(hidden) });
+}
+
 /** The Usage page: the period's analytics, every run as a trace, and the limits that apply. */
 export function UsageSection() {
   const settings = useContext(SettingsLook);
@@ -319,6 +325,8 @@ export function UsageSection() {
     void fetchTraces(range, list.next).then((page) => setList((current) => current ? { ...page, roots: [...current.roots, ...page.roots] } : page));
   };
   const untimed = list?.roots.some((root) => !root.timed);
+  const hidden = hiddenNote(list?.hidden);
+  const notes = [untimed && t("usage.page.untimedNote"), list?.roots.length ? hidden : undefined].filter(Boolean).join(" ");
   const choosePeriod = (next: UsagePeriod) => { setPeriod(next); setOpen(null); };
   const controls = (
     <div className="flex flex-wrap items-center gap-2" data-testid="usage-controls">
@@ -349,9 +357,9 @@ export function UsageSection() {
           {error && <p role="alert" className="px-1 text-[12px] text-danger">{error}</p>}
           {insights}
           <CostCaveats summary={summary} />
-          <SettingsGroup label={t("usage.page.runs")} block="runs" footnote={untimed ? t("usage.page.untimedNote") : undefined}>
+          <SettingsGroup label={t("usage.page.runs")} block="runs" footnote={notes || undefined}>
             <SettingsRows>
-              {list && !list.roots.length && <SettingsEmptyRow>{t("usage.page.runsEmpty")}</SettingsEmptyRow>}
+              {list && !list.roots.length && <SettingsEmptyRow>{hidden ?? t("usage.page.runsEmpty")}</SettingsEmptyRow>}
               {list?.roots.length ? <ul className="flex flex-col p-1">{list.roots.map((root) => <RunRow key={root.id} root={root} onOpen={() => setOpen({ id: root.id, at: root.startedAt })} />)}</ul> : null}
               {list?.next !== undefined && <div className="px-4 py-2"><button type="button" onClick={more} className="settings-quiet cursor-pointer">{t("usage.page.more")}</button></div>}
             </SettingsRows>
@@ -390,14 +398,14 @@ export function UsageSection() {
               <h3 className="text-[15px] font-medium text-ink">{t("usage.page.runs")}</h3>
               <p className="mt-0.5 text-[13px] text-ink-secondary">{t("usage.page.runsHint")}</p>
             </div>
-            {list && !list.roots.length && <p className="px-3 py-3 text-[13px] text-ink-secondary">{t("usage.page.runsEmpty")}</p>}
+            {list && !list.roots.length && <p className="px-3 py-3 text-[13px] text-ink-secondary">{hidden ?? t("usage.page.runsEmpty")}</p>}
             <ul className="mt-1 flex flex-col">
               {list?.roots.map((root) => <RunRow key={root.id} root={root} onOpen={() => setOpen({ id: root.id, at: root.startedAt })} />)}
             </ul>
             {list?.next !== undefined && (
               <button type="button" onClick={more} className="m-2 rounded-lg px-3 py-1.5 text-[13px] text-accent hover:bg-raised/50">{t("usage.page.more")}</button>
             )}
-            {untimed && <p className="px-3 pb-3 pt-1 text-[12px] text-ink-tertiary">{t("usage.page.untimedNote")}</p>}
+            {notes && <p className="px-3 pb-3 pt-1 text-[12px] text-ink-tertiary">{notes}</p>}
           </section>
         </>
       )}
