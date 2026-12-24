@@ -1,0 +1,128 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { botTarget, mcpResource, appResource } from "../../shared/resource-grants.ts";
+import { json, readBody } from "../harness/http.ts";
+import { createResourceGrants } from "../identity/resource-grants.ts";
+import { temporaryIdentity } from "../identity/test-fixtures.ts";
+import { ownerTestSession } from "../testing/session.ts";
+import { createResourceGrantRoutes, type ResourceGrantRouteDeps } from "./resource-grants.ts";
+import { dispatchRoutes } from "./table.ts";
+
+let server: Server | undefined;
+const closes: (() => void)[] = [];
+afterEach(async () => {
+  for (const close of closes.splice(0)) close();
+  const active = server;
+  server = undefined;
+  if (active) await new Promise<void>((resolve, reject) => active.close((error) => error ? reject(error) : resolve()));
+});
+
+const BOTS = [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta", mcpServers: ["crm"] }];
+const STORED = {
+  crm: { type: "http", url: "https://crm.example/mcp", enabled: true },
+  erp: { type: "http", url: "https://erp.example/mcp", enabled: false },
+  mine: { type: "http", url: "https://mine.example/mcp", enabled: true, bot: "a" },
+  other: { type: "http", url: "https://other.example/mcp", enabled: true, bot: "b" },
+};
+
+async function serve(overrides: Partial<ResourceGrantRouteDeps> = {}) {
+  const { db, close } = temporaryIdentity();
+  closes.push(close);
+  const grants = createResourceGrants(db);
+  const route = createResourceGrantRoutes({
+    grants,
+    mcpServers: () => STORED,
+    connectedApps: async () => ["gmail", "slack", "notion"],
+    personApps: () => ["notion"],
+    bot: (id) => BOTS.find((bot) => bot.id === id) ?? null,
+    cutTakesEffect: (name) => (name === "crm" ? "now" : "next-turn"),
+    ...overrides,
+  });
+  const active = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    await dispatchRoutes([route], { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: ownerTestSession(), json, readBody });
+  });
+  server = active;
+  await new Promise<void>((ready) => active.listen(0, "127.0.0.1", ready));
+  const base = `http://127.0.0.1:${(active.address() as AddressInfo).port}`;
+  const get = async (path: string) => { const answer = await fetch(`${base}${path}`); return { status: answer.status, body: await answer.json() }; };
+  const put = async (path: string, body: unknown, type = "application/json") => {
+    const answer = await fetch(`${base}${path}`, { method: "PUT", headers: { "content-type": type }, body: JSON.stringify(body) });
+    return { status: answer.status, body: await answer.json() };
+  };
+  return { grants, get, put };
+}
+
+describe("who may use each resource of the company", () => {
+  it("lists what each resource was released to", async () => {
+    const { grants, get } = await serve();
+    grants.grant(mcpResource("crm"), "all", "system");
+    grants.grant(appResource("gmail"), botTarget("a"), "system");
+    expect((await get("/api/resource-grants")).body).toEqual({
+      grants: { "mcp:crm": { all: true, bots: [] }, "app:gmail": { all: false, bots: ["a"] } },
+    });
+  });
+
+  it("sets the choice of all bots, these bots, or nobody", async () => {
+    const { grants, put } = await serve();
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "bots", bots: ["a", "b"] })).body).toEqual({ resource: "mcp:crm", all: false, bots: ["a", "b"] });
+    expect(grants.granted("a", mcpResource("crm"))).toBe(true);
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "all" })).body).toEqual({ resource: "mcp:crm", all: true, bots: [] });
+    expect(grants.list(mcpResource("crm"))).toHaveLength(1);
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "none" })).status).toBe(200);
+    expect(grants.granted("a", mcpResource("crm"))).toBe(false);
+  });
+
+  it("says when a withdrawal takes effect, and only when something was withdrawn", async () => {
+    const { put } = await serve();
+    expect((await put("/api/resource-grants/mcp/erp", { scope: "all" })).body).not.toHaveProperty("takesEffect");
+    expect((await put("/api/resource-grants/mcp/erp", { scope: "bots", bots: ["a"] })).body).toMatchObject({ takesEffect: "next-turn" });
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "bots", bots: ["a"] })).body).not.toHaveProperty("takesEffect");
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "none" })).body).toMatchObject({ takesEffect: "now" });
+    expect((await put("/api/resource-grants/app/gmail", { scope: "all" })).body).not.toHaveProperty("takesEffect");
+    expect((await put("/api/resource-grants/app/gmail", { scope: "none" })).body).toMatchObject({ takesEffect: "now" });
+  });
+
+  it("refuses what is not a resource of the company, an unknown bot, and a bad choice", async () => {
+    const { grants, put } = await serve();
+    for (const path of ["mcp/nothing", "app/notion", "app/unknown", "mcp/mine"]) {
+      expect((await put(`/api/resource-grants/${path}`, { scope: "all" })).status, path).toBe(404);
+    }
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "bots", bots: ["ghost"] })).status).toBe(400);
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "some" })).status).toBe(400);
+    expect((await put("/api/resource-grants/mcp/crm", { scope: "all" }, "text/plain")).status).toBe(415);
+    expect(grants.list()).toEqual([]);
+  });
+
+  it("says nothing is releasable when the apps cannot be listed", async () => {
+    const { put } = await serve({ connectedApps: async () => { throw new Error("down"); } });
+    expect((await put("/api/resource-grants/app/gmail", { scope: "all" })).status).toBe(502);
+  });
+});
+
+describe("what one bot gets", () => {
+  it("lists the bot's servers and apps with whether each is released to it, never who else has them", async () => {
+    const { grants, get } = await serve();
+    grants.grant(mcpResource("crm"), botTarget("b"), "system");
+    grants.grant(mcpResource("erp"), botTarget("a"), "system");
+    grants.grant(mcpResource("mine"), botTarget("a"), "system");
+    grants.grant(appResource("gmail"), "all", "system");
+    expect((await get("/api/bots/a/resources")).body).toEqual({
+      mcp: [
+        { name: "crm", enabled: true, on: true, released: false },
+        { name: "erp", enabled: false, on: false, released: true },
+        { name: "mine", enabled: true, on: true, released: true },
+      ],
+      apps: [{ slug: "gmail", released: true }, { slug: "slack", released: false }],
+    });
+    const forB = (await get("/api/bots/b/resources")).body as { mcp: Array<{ name: string; on: boolean }> };
+    expect(forB.mcp.map((server) => [server.name, server.on])).toEqual([["crm", true], ["erp", false], ["other", false]]);
+  });
+
+  it("answers 404 for a bot that is not there", async () => {
+    const { get } = await serve();
+    expect((await get("/api/bots/ghost/resources")).status).toBe(404);
+  });
+});
