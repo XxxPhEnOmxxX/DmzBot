@@ -86,7 +86,7 @@ describe("the agents' network wiring in server mode (2026-12-13-05's minimal wir
     const browser = browserConnects(host.browser, "session-a", { host: "www.exemplo.com", port: 443 });
     expect(browser.allow).toBe(true);
     if (browser.allow) browser.reached();
-    await expect.poll(() => host.log.list({ limit: 10 }).destinations.map(({ host: name, port, bot, person }) => ({ host: name, port, bot, person })).sort((a, b) => a.host.localeCompare(b.host))).toEqual([
+    await expect.poll(async () => (await host.log.list({ limit: 10 })).destinations.map(({ host: name, port, bot, person }) => ({ host: name, port, bot, person })).sort((a, b) => a.host.localeCompare(b.host))).toEqual([
       { host: "api.exemplo.com", port: box.port, bot: "bot-a", person: ANA },
       { host: "www.exemplo.com", port: 443, bot: "bot-a", person: ANA },
     ]);
@@ -98,7 +98,7 @@ describe("the agents' network wiring in server mode (2026-12-13-05's minimal wir
     expect(await box.connectTo("other.exemplo.com")).toEqual({ status: "403", blocked: "outside-policy" });
     expect(browserConnects(host.browser, "session-a", { host: "other.exemplo.com", port: 443 })).toEqual({ allow: false, reason: "outside-policy" });
     expect((await box.connectTo("api.exemplo.com")).status).toBe("200");
-    expect(host.log.list({ limit: 10 }).destinations).toEqual([]);
+    expect((await host.log.list({ limit: 10 })).destinations).toEqual([]);
   });
 
   it("the bot's own list narrows Livre for its box and its browser", async () => {

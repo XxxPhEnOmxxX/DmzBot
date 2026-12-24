@@ -14,7 +14,7 @@ function setup(start: AgentNetwork = { mode: "free", destinations: [] }) {
   let policy = start;
   const record = vi.fn();
   const changed = vi.fn();
-  const list = vi.fn((_opts: { cursor?: string; limit: number }) => ({ destinations: [{ host: "a.example.com", port: 443, bot: "b1", person: null, count: 2, lastAt: "2026-12-24T10:00:00.000Z" }], next: "n1" }));
+  const list = vi.fn(async (_opts: { cursor?: string; limit: number }) => ({ destinations: [{ host: "a.example.com", port: 443, bot: "b1", person: null, count: 2, lastAt: "2026-12-24T10:00:00.000Z" }], next: "n1" }));
   const route = createAgentNetworkRoutes({ policy: () => policy, save: (next) => { policy = next; }, record, changed, destinations: list });
   const call = async (method: string, path = "/api/agent-network", body?: object, auth: RequestAuth = admin) => {
     const out: { status?: number; body?: any } = {};
