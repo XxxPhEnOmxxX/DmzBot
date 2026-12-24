@@ -27,6 +27,7 @@ export const SETTINGS_PLACES = [
   {"id":"page:storage","path":"Settings → Storage","words":["storage","disk","disk space","space","full","free space","volume","what uses space","cache","downloads"],"only":"a DmzBot Cloud's Settings, for its owner or admins"},
   {"id":"page:data","path":"Settings → Data","words":["data","storage","attachments","activity","audit"],"advanced":true},
   {"id":"page:people","path":"Settings → People","words":["people","members","invite","roles","bot access","sharing","team"],"only":"a self-hosted server's Settings, for admins"},
+  {"id":"page:groups","path":"Settings → Groups","words":["groups","group","departments","stores","branches","structure","responsible","members of a group"]},
   {"id":"page:security","path":"Settings → Security","words":["security","mail server","smtp","email server","code","two-step","verification","invite domain","policy"],"only":"a self-hosted server's Settings, for admins"},
   {"id":"page:profiles","path":"Settings → Profiles","words":["profiles","profile","permissions","roles","role","access","who can","admin","member"],"only":"a self-hosted server's Settings, for admins"},
   {"id":"page:audit","path":"Settings → Audit","words":["audit","audit log","activity","history","who did what","export","csv","sign-ins"],"only":"a self-hosted server's Settings, for admins"},
