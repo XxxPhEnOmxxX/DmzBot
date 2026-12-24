@@ -1,6 +1,6 @@
-// Characterization of 2026-12-13-10: who sees the name, instructions and schedule of each kind of automation on a server
-// today, over the real routes and the model's own context. It states what is, not what should be: a case marked "LEAK?"
-// is one that looks wrong and waits for the person's decision.
+// Who sees the name, instructions and schedule of each kind of automation on a server, over the real routes and the
+// model's own context. The room rule and the bot tools' are fixed (2026-12-24-33); a case marked "LEAK?" is what the
+// server does today and still waits for the person's decision (2026-12-13-10).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -27,6 +27,8 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
   let manager: FixturePerson;
   let admin: FixturePerson;
   let outsider: FixturePerson;
+  /** May make webhooks and has the bot, but is not in the closed room. */
+  let webhookWriter: FixturePerson;
   let openRoom: { id: string; threadId: string };
   let closedRoom: { id: string; threadId: string };
   const chats = new Map<FixturePerson, string>();
@@ -76,14 +78,15 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     manager = person("marta", { permissions: ["bots.manage"] });
     admin = person("adele", { profile: "admin" });
     outsider = person("caio", { permissions: ["routines.create"] });
+    webhookWriter = person("nina", { permissions: ["bots.manage", "webhooks.create", "routines.create"] });
 
     const made = async (name: string) => (await ok(null, "POST", "/api/bots", { name, modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).bot.id as string;
     botId = await made("Helper");
     const secretBot = await made("Restricted");
     const share = (id: string, people: FixturePerson[]) => ok(null, "PUT", `/api/bots/${id}/access`,
       { everyone: "none", people: Object.fromEntries(people.map((one) => [personKeyOf(one.person.id), "chat"])) });
-    await share(botId, [author, other, managerWriter]);
-    await share(secretBot, [author, other, managerWriter]);
+    await share(botId, [author, other, managerWriter, webhookWriter]);
+    await share(secretBot, [author, other, managerWriter, webhookWriter]);
 
     const room = async (name: string, memberIds: string[]) => (await ok(null, "POST", "/api/groups", { name, memberIds })).group;
     openRoom = await room("Open room", [botId]);
@@ -194,9 +197,68 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
   it("model context: the author's conversation", async () => {
     expect(await model(author)).toEqual(sees(["CHAT"], [...ALL_ROUTINES, "HOOKCLOSED"]));
   }, 60_000);
+  // A room's automation is known only to who reads the room (2026-12-24-33).
+  it("model context: another person's conversation", async () => {
+    expect(await model(other)).toEqual(sees([], ["GOALOPEN"]));
+  }, 60_000);
   // LEAK? Same as the lists: ROOMBORN and SCREENPRIVATE reach whoever manages bots, here through the model.
   it("model context: the conversation of a manager who has the bot", async () => {
     expect(await model(managerWriter)).toEqual(sees([], ["SCREEN", "SCREENPRIVATE", "ROOMBORN", "GOALOPEN", "GOALCLOSED", "HOOK", "HOOKCLOSED", "APP"]));
+  }, 60_000);
+
+  it("model context: a turn in another room", async () => {
+    const entry = await turn(other, `/api/groups/${openRoom.id}`, openRoom.threadId, [{ tool: "trigger_info", arguments: { action: "list" } }]);
+    expect(named(toolText(entry, "trigger_info"))).toEqual(["GOALOPEN"]);
+  }, 60_000);
+
+  const idOf = async (kind: Kind) => [...(await ok(author, "GET", "/api/routines")).routines, ...(await ok(managerWriter, "GET", "/api/webhooks")).webhooks]
+    .find((one: any) => one.name === nameOf(kind))?.id as string;
+
+  it("a person without the room cannot change or delete its automations", async () => {
+    for (const [who, kind] of [[other, "GOALCLOSED"], [webhookWriter, "HOOKCLOSED"]] as const) {
+      const trigger_id = await idOf(kind);
+      chats.set(who, (await ok(who, "POST", `/api/bots/${botId}/tasks`, { title: "Write" })).task.threadId);
+      const entry = await botTurn(who, [
+        { tool: "trigger", arguments: { action: "pause", trigger_id }, expectError: true },
+        { tool: "delete_trigger", arguments: { trigger_id }, expectError: true },
+      ]);
+      for (const tool of ["trigger", "delete_trigger"]) {
+        expect(toolText(entry, tool)).toContain("No trigger with that id");
+        expect(toolText(entry, tool)).not.toContain(promptOf(kind));
+      }
+    }
+    expect((await ok(author, "GET", "/api/routines")).routines.find((one: any) => one.name === nameOf("GOALCLOSED"))).toMatchObject({ enabled: true });
+    expect((await ok(managerWriter, "GET", "/api/webhooks")).webhooks.find((one: any) => one.name === nameOf("HOOKCLOSED"))).toMatchObject({ enabled: true });
+  }, 60_000);
+
+  it("whoever is in the room still changes its goal from their own conversation", async () => {
+    const trigger_id = await idOf("GOALCLOSED");
+    chats.set(author, (await ok(author, "POST", `/api/bots/${botId}/tasks`, { title: "Write" })).task.threadId);
+    await botTurn(author, [{ tool: "trigger", arguments: { action: "pause", trigger_id } }, { tool: "trigger", arguments: { action: "resume", trigger_id } }]);
+    expect((await ok(author, "GET", "/api/routines")).routines.find((one: any) => one.id === trigger_id)).toMatchObject({ enabled: true });
+  }, 60_000);
+
+  it("what a run said in its author's private chat stays out of another person's trigger_info", async () => {
+    const trigger_id = await idOf("SCREENPRIVATE");
+    writeFileSync(fixture.planPath, JSON.stringify({ [botId]: { reply: "OUTPUT-PRIVATE-END" } }));
+    const { run } = await ok(author, "POST", `/api/routines/${trigger_id}/run`);
+    await until(async () => (await ok(author, "GET", "/api/routines")).runs.find((one: any) => one.id === run.id)?.status === "completed", "the run");
+    const read = async (who: FixturePerson) => {
+      chats.set(who, (await ok(who, "POST", `/api/bots/${botId}/tasks`, { title: "Read" })).task.threadId);
+      return toolText(await botTurn(who, [{ tool: "trigger_info", arguments: { action: "list", trigger_id } }, { tool: "trigger_info", arguments: { action: "list" } }]), "trigger_info");
+    };
+    expect(await read(author)).toContain("OUTPUT-PRIVATE-END");
+    expect(await read(managerWriter)).not.toContain("OUTPUT-PRIVATE-END");
+  }, 60_000);
+
+  it("an automation's own run, with nobody typing, knows what its author's conversation knows", async () => {
+    const trigger_id = await idOf("SCREEN");
+    writeFileSync(fixture.planPath, JSON.stringify({ [botId]: { steps: [{ tool: "trigger_info", arguments: { action: "list" } }], reply: "Done." } }));
+    const before = evidence().length;
+    const { run } = await ok(author, "POST", `/api/routines/${trigger_id}/run`);
+    await until(async () => (await ok(author, "GET", "/api/routines")).runs.find((one: any) => one.id === run.id)?.status === "completed", "the run");
+    const entry = evidence().slice(before).find((one) => one.botId === botId)!;
+    expect(named(toolText(entry, "trigger_info"))).toEqual([...ALL_ROUTINES, "HOOKCLOSED"]);
   }, 60_000);
 
   it("model context: who has no access to the bot, or only manages it, cannot open a turn at all", async () => {
