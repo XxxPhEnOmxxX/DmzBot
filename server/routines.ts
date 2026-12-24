@@ -150,7 +150,7 @@ export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetr
   finishedAt?: number;
   output?: string;
   attention?: string;
-  /** Of one that did not end well: the server let it go before its turn (a usage cap, a paused bot), or its turn was stopped. Absent: anything else. */
+  /** Of one that did not end well: the server let it go before its turn (a usage cap, a paused bot), or its turn was stopped. Absent: anything else, a turn the server itself had to end included. */
   endedBy?: "server" | "interrupted";
   error?: string; partial?: boolean; /** It could not use the computer the person lends because its routine isn't confirmed as theirs: said on every run, never spacing it out. */ lendingRefused?: true;
   cost?: number | null;
@@ -1221,7 +1221,7 @@ export class RoutineManager {
       const facts = { ...this.failureFacts.get(run.id), stopReason: event.stopReason };
       // A reply delivered beside a refusal (a safety-floor block, or the person's no on a card) completes the run, partly done with the step kept in its error line; any other failure still fails it.
       const delivered = !event.ok && event.stopReason === "tool_error" && facts.partial === true && facts.refusedAfterReply === true && this.hasAnswered(run);
-      if (!event.ok && !delivered) { this.settleFailure(run, routineFailure(run.error, event.stopReason), facts); return cloneRun(run); }
+      if (!event.ok && !delivered) { if (event.stopReason === "interrupted" || event.stopReason === "cancelled") run.endedBy = "interrupted"; this.settleFailure(run, routineFailure(run.error, event.stopReason), facts); return cloneRun(run); }
       this.failureFacts.delete(run.id);
       const waitsOnTeammates = this.options.hasPendingDelegations?.(event.threadId) === true, handoffRefused = waitsOnTeammates ? null : this.options.refusedHandoff?.(event.threadId);
       if (handoffRefused) { const said = typeof handoffRefused === "string" ? { text: handoffRefused } : handoffRefused; this.failRun(Object.assign(run, { partial: (said.partial !== false && this.hasAnswered(run)) || undefined }, said.lendingRefused ? { lendingRefused: true as const } : {}), said.text); queueMicrotask(() => this.tickInBackground()); return cloneRun(run); }
@@ -1253,7 +1253,7 @@ export class RoutineManager {
     if (this.closing) return;
     const held = facts.limit !== undefined || facts.limitResetsAt !== undefined ? facts.limit ?? "engine" : facts.stopReason === "auth_required" ? "signed-out" : undefined, backupReady = held !== undefined && this.options.limitBackup?.(run.botId, held) === true;
     const recovery = recoverRun(run, failure, { ...facts, ...(backupReady ? { backupReady } : {}), nextScheduled: nextScheduledRun(run, this.routines) }, this.now(), this.ownerNotices);
-    if (!recovery.queued) this.failRun(Object.assign(run, { partial: (facts.partial && this.hasAnswered(run)) || undefined }, facts.stopReason === "interrupted" || facts.stopReason === "cancelled" ? { endedBy: "interrupted" as const } : {}), recovery.error, "failed", recovery.alert);
+    if (!recovery.queued) this.failRun(Object.assign(run, { partial: (facts.partial && this.hasAnswered(run)) || undefined }), recovery.error, "failed", recovery.alert);
     else {
       this.saveLater();
       this.emitRun(run);

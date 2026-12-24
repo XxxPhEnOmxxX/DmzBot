@@ -4277,6 +4277,16 @@ describe("how a run that did not end well says who ended it", () => {
       expect([run.status, run.endedBy], stopReason).toEqual(["failed", endedBy]);
     }
   });
+
+  it("is not an interruption when the server itself had to end the turn", async () => {
+    const h = harness();
+    h.options.joinConversation = () => "t-channel"; h.options.batchPrompt = () => "A notice";
+    const id = queued(h);
+    await h.manager.tick();
+    h.manager.failThread("t-channel", "Provider settings changed while this thread was running", { stopReason: "interrupted" });
+    expect(h.manager.runById(id)).toMatchObject({ status: "failed" });
+    expect(h.manager.runById(id)!.endedBy).toBeUndefined();
+  });
 });
 
 describe("a reached usage cap", () => {
