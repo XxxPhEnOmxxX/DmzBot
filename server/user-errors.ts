@@ -48,6 +48,7 @@ export const USER_ERROR = {
   "serverError.auth.teamLeft": "unauthorized: you are no longer in this team",
   "serverError.auth.lacksScope": "forbidden: this session lacks the {scope} scope",
   ...PAIRING_INPUT_PROBLEM_TEXT,
+  "serverError.data.busy": "The data is busy right now; try again in a moment.",
   "serverError.disk.full": "This server's disk is almost full, so it takes no new files now. An admin can make room by deleting files or chats.",
   "serverError.model.botBusy": "the bot is working — stop it before changing models",
   "serverError.model.accountUpdating": "this provider account is being updated — try again shortly",
