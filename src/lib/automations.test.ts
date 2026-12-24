@@ -57,6 +57,17 @@ describe("the plain sentence", () => {
     expect(doesPhrase("If it is urgent, call me")).toBe("if it is urgent, call you");
   });
 
+  it("makes no English verb of a word that already is one in its form, nor of another language", () => {
+    expect(doesPhrase("Gathers events that come close together")).toBe("gathers events that come close together");
+    expect(doesPhrase("Sends the report and archives it")).toBe("sends the report and archives it");
+    expect(doesPhrase("Este é um aviso de teste")).toBe("este é um aviso de teste");
+    expect(doesPhrase("Verifique os pedidos novos e me avise")).toBe("verifique os pedidos novos e me avise");
+    expect(doesPhrase("Revisa los pedidos")).toBe("revisa los pedidos");
+    expect(doesPhrase("Gather leads")).toBe("gathers leads");
+    expect(doesPhrase("Remind me at noon")).toBe("reminds you at noon");
+    expect(doesPhrase("Focus on the urgent ones")).toBe("focuses on the urgent ones");
+  });
+
   it("says how often a step cron runs, as the bot writes one for every 2 minutes", () => {
     expect(plainWhen({ type: "cron", expression: "*/2 * * * *", timeZone: "UTC" })).toBe("Every 2 minutes");
     expect(plainWhen({ type: "cron", expression: "*/15 * * * *", timeZone: "Asia/Kolkata" })).toBe("Every 15 minutes");

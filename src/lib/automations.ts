@@ -177,8 +177,17 @@ const NOT_A_VERB = new Set(["if", "when", "whenever", "every", "each", "please",
 const PHRASE_CHARS = 60;
 const COMMON_VERBS = "add|archive|book|check|create|draft|email|file|flag|forward|label|list|message|move|notify|open|ping|post|reply|report|review|save|schedule|send|share|summarize|tell|update|write";
 
+/** Verbs that open instructions often, and are no word of the other languages people write them in. */
+const OPENING_VERBS = new RegExp(`^(?:${COMMON_VERBS}|ask|call|collect|fetch|find|focus|gather|get|give|help|keep|look|make|pull|read|remind|research|run|scan|search|watch)$`, "i");
+const ENGLISH_WORDS = /\b(?:the|an|and|of|to|with|from|you|your|my|mine|each|every|it|by|any|all|what|who|new)\b/i;
+const OTHER_LANGUAGE = /[\u00c0-\u024f]|\b(?:o|os|um|uma|da|das|do|dos|que|para|el|los|una|les|des)\b/i;
+/** The app's language says nothing of the instructions': a Portuguese "Este é um aviso" is no verb to conjugate. */
+const readsAsEnglish = (clause: string) => ENGLISH_WORDS.test(clause) || (OPENING_VERBS.test(clause.split(/\s/)[0]!) && !OTHER_LANGUAGE.test(clause));
+
 function thirdPerson(verb: string): string {
   const lower = verb.toLowerCase();
+  // Already "gathers" or "sends"; "focus" and "discuss" are not.
+  if (/[^su]s$/.test(lower)) return lower;
   if (IRREGULAR[lower]) return IRREGULAR[lower]!;
   if (/(s|sh|ch|x|z|o)$/.test(lower)) return `${lower}es`;
   if (/[^aeiou]y$/.test(lower)) return `${lower.slice(0, -1)}ies`;
@@ -196,7 +205,7 @@ const TECHNICAL_TAIL = /\s+(?:in|from|of|inside)\s+(?:the\s+)?(?:(?:incoming|web
 export function doesPhrase(instructions: string, english = activeLocale().startsWith("en")): string {
   let clause = instructions.replace(/^\s*please\s+/i, "").split(/[.:;!?\n]|\s[—–-]\s/)[0]?.trim().replace(TECHNICAL_TAIL, "") ?? "";
   if (!clause) return t("automations.does.default");
-  if (english) {
+  if (english && readsAsEnglish(clause)) {
     clause = clause.replace(/\bme\b/gi, "you").replace(/\bmy\b/gi, "your").replace(/\bmine\b/gi, "yours").replace(/\bI\b/g, "you");
     const [first = "", ...rest] = clause.split(/\s+/);
     clause = keepsCase(first) ? clause : /^[A-Za-z]+$/.test(first) && !NOT_A_VERB.has(first.toLowerCase())
