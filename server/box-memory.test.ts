@@ -32,14 +32,14 @@ describe("the container's server command", () => {
     const command = serverCommand(here, { DMZ_DATA_DIR: join("/srv", "dmz"), DMZ_PORT: "8799" }, { exists: () => true, box: small });
     expect(command).toEqual({
       args: ["--max-old-space-size=614", join(here, "desktop-entry.mjs")],
-      env: { DMZ_DATA_DIR: join("/srv", "dmz"), DMZ_PORT: "8799", DMZ_SERVER_COMPILE_CACHE: join("/srv", "dmz", "cache", "node-compile") },
+      env: { DMZ_DATA_DIR: join("/srv", "dmz"), DMZ_PORT: "8799", UV_THREADPOOL_SIZE: "16", DMZ_SERVER_COMPILE_CACHE: join("/srv", "dmz", "cache", "node-compile") },
     });
     expect(serverCommand(here, {}, { exists: () => true, box: small }).env.DMZ_SERVER_COMPILE_CACHE)
       .toBe(join(homedir(), ".dmzbot", "cache", "node-compile"));
   });
 
   it("runs index.js itself without the bootstrap, and leaves the heap alone without a limit or when NODE_OPTIONS sizes it", () => {
-    expect(serverCommand(here, {}, { exists: () => false, box: { bytes: 16 * GB, cgroupLimit: null } })).toEqual({ args: [join(here, "index.js")], env: {} });
+    expect(serverCommand(here, {}, { exists: () => false, box: { bytes: 16 * GB, cgroupLimit: null } })).toEqual({ args: [join(here, "index.js")], env: { UV_THREADPOOL_SIZE: "16" } });
     expect(serverCommand(here, { NODE_OPTIONS: "--max-old-space-size=900" }, { exists: () => true, box: small }).args).toEqual([join(here, "desktop-entry.mjs")]);
   });
 });
