@@ -1,6 +1,6 @@
 // One copy of the storage answer for the page, shared by Settings → Storage and the sidebar's line. Only an owner or admin
-// asks (the route is admin scope: a team's member gets nothing and sends nothing). A page whose server has no report (a
-// person's own computer, an older Cloud, a refusal) is "none" and shows no Storage at all.
+// asks (the route is admin scope: a team's member gets nothing and sends nothing). A page whose server has no report (none yet,
+// or a refusal) is "none" and shows no Storage at all.
 import { useEffect, useState } from "react";
 
 import { api } from "@/state/api";
