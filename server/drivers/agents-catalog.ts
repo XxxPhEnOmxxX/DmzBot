@@ -943,8 +943,9 @@ function catalogTools(profile: CatalogProfile) {
     return { ...tool, description: only.description, inputSchema: { ...tool.inputSchema, properties, required: only.required } } as typeof tool;
   };
   const shown = (tool: (typeof RESEARCH_READY_TOOLS)[number]) => !CHIEF_ONLY_TOOL_NAMES.has(tool.name) || (profile.org === true && Object.hasOwn(ORG_ONLY_TOOLS, tool.name));
+  const orgReady = profile.org === true ? RESEARCH_READY_TOOLS : RESEARCH_READY_TOOLS.map(withoutOrg);
   const ROLE_TOOLS = profile.chief
-    ? (profile.teammateSkills === false ? RESEARCH_READY_TOOLS.map(withoutTeammates) : RESEARCH_READY_TOOLS).map((tool) => (profile.org === true ? tool : withoutOrg(tool)))
+    ? orgReady.map((tool) => (profile.teammateSkills === false ? withoutTeammates(tool) : tool))
     : RESEARCH_READY_TOOLS.filter(shown).map((tool) => {
       if (Object.hasOwn(ORG_ONLY_TOOLS, tool.name)) return orgOnly(tool);
       if (tool.name === "skill_manage") return withoutTeammates(tool);

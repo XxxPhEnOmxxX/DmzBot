@@ -8824,6 +8824,8 @@
   "server.automations.noAuthorNotice": "Em pausa: {name}. Não há autor. Alguém com permissão pode ativar pela tela e passa a ser o autor.",
   "server.automations.privatePausedNotice": "Uma rotina privada de {person} está em pausa. Só {person} pode reativar.",
   "server.automations.refusedTitle": "Ação recusada",
+  "server.org.orphanNotice": "O grupo {name} ficou sem pessoa responsável ativa. Nomeie uma, ou gerencie você.",
+  "server.org.orphanTitle": "Um grupo ficou sem responsável",
   "server.automations.refusedNotice": "{name}: {count} ação(ões) recusada(s) por falta de permissão. Os detalhes estão na Auditoria.",
   "server.eventChannels.title": "Canal de entrada: {name}",
   "server.eventChannels.card.on": "Ligar o canal “{name}”",

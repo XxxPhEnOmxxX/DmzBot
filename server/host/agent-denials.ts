@@ -63,6 +63,8 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
     });
   };
   return {
+    /** The one automation log, for the other events of unattended work. */
+    log: deps.log,
     deny(turn: DeniedTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void {
       const key = keyOf(turn.threadId, turn.generation);
       let pending = turns.get(key);
