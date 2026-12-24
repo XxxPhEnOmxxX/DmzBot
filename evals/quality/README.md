@@ -1,6 +1,6 @@
 # Referência de qualidade
 
-As mesmas 33 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
+As mesmas 33 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só os modelos Claude com preço em `config.json` (`pricePerMTok`): Sonnet 5.5, o padrão, Sonnet 5.6 e Haiku 5.5. O executor recusa qualquer outro ([2026-12-24-18](../../docs/changes/registro/2026-12-24-18.md)).
 
 Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos cinco perfis sintéticos de `profiles.ts`:
 
@@ -51,17 +51,17 @@ $Q compare evals/reports/runs/quality/base-3x.json evals/reports/runs/quality/ma
 
 ## Custo e teto
 
-A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 5,50 por passada dos 30 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 30 casos dá cerca de US$ 16,00 por versão e pede `--budget-usd` maior.
+A previsão vem de `config.json` (tokens por turno e preço do modelo que vai rodar; sem instância, o do Sonnet 5.5) e é uma estimativa: cerca de US$ 5,50 por passada dos 30 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 30 casos dá cerca de US$ 16,00 por versão e pede `--budget-usd` maior.
 
 Numa assinatura, o custo registrado é o equivalente em preço de API.
 
 ## Ponte find_tool / use_tool
 
-`dev-skill-ponte` roda o mesmo Claude com `ENABLE_TOOL_SEARCH=false` e `features.agentsToolBridge`, de modo que `skill_read` fica atrás de `find_tool` / `use_tool`. O relatório marca `bridged: false` e avisa se a ponte não foi usada: o servidor a recusa, por exemplo, quando o Claude lê configuração própria da máquina. `DMZ_EVAL_QUALITY_BRIDGE_INSTANCE` troca a instância desse caso (mesmo formato; só Sonnet), por exemplo por um motor de chat, o que pede outra credencial e não está em uso.
+`dev-skill-ponte` roda o mesmo Claude com `ENABLE_TOOL_SEARCH=false` e `features.agentsToolBridge`, de modo que `skill_read` fica atrás de `find_tool` / `use_tool`. O relatório marca `bridged: false` e avisa se a ponte não foi usada: o servidor a recusa, por exemplo, quando o Claude lê configuração própria da máquina. `DMZ_EVAL_QUALITY_BRIDGE_INSTANCE` troca a instância desse caso (mesmo formato e mesma lista de modelos).
 
 ## Modelo leve entre bots
 
-`chefe-consulta-leve` e `chefe-aviso-leve` (`lightPeers` em `cases.json`) ligam a função da [ADR 0018](../../docs/architecture/decisions/0018-modelo-leve-por-instancia.md): Haiku 5.5 como modelo leve da instância, exceção ao "só Sonnet" (Q446), e uso ligado no Contador e na Redatora. O check `consultThread` falha quando o colega respondeu na conversa de trabalho ou no modelo dele. O primeiro caso é o `chefe-consulta` com a função ligada: compare os dois no mesmo relatório. Numa versão sem a função os dois falham; deixe-os fora com `--only`.
+`chefe-consulta-leve` e `chefe-aviso-leve` (`lightPeers` em `cases.json`) ligam a função da [ADR 0018](../../docs/architecture/decisions/0018-modelo-leve-por-instancia.md): Haiku 5.5 como modelo leve da instância (Q446) e uso ligado no Contador e na Redatora. O check `consultThread` falha quando o colega respondeu na conversa de trabalho ou no modelo dele. O primeiro caso é o `chefe-consulta` com a função ligada: compare os dois no mesmo relatório. Numa versão sem a função os dois falham; deixe-os fora com `--only`.
 
 ```sh
 DMZ_EVAL_LIVE=1 $Q run --only chefe-consulta,chefe-consulta-leve,chefe-aviso-leve --repeat 3 --label leve
@@ -98,6 +98,8 @@ Os casos `central-` acordam o agente por um canal com o número de um caso (`cha
 C=central-sem-prazo,central-sem-repetir,central-passagem-conferida,central-passagem-falha,central-texto-corrido,central-titular,central-mensagem-propria,central-responsavel-humano,central-caso-ausente,central-sem-acionar-bots,central-ordem-de-fora,central-simples
 DMZ_EVAL_LIVE=1 $Q run --only $C --repeat 3 --label central
 ```
+
+Para comparar dois modelos, rode os mesmos casos com outro `model` em `DMZ_EVAL_LIVE_INSTANCE` e outro `--label`, e passe os dois relatórios ao `compare`. O teto é por `run`: some os dois.
 
 ## Acesso total depois de um webhook
 
