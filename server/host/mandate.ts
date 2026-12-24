@@ -63,6 +63,14 @@ export interface MandateDeps {
 /** Extension point of the agent network (2026-12-13-14): a turn answering a link is unattended with a "link" subject. */
 export type LinkSource = (turn: TurnRef) => WorkSubject | undefined;
 
+/** Whether `next` lets the automation do nothing that `was` did not. */
+export function narrows(next: Mandate, was: Mandate): boolean {
+  const within = <T>(some: readonly T[] | undefined, all: readonly T[] | undefined) => (some ?? []).every((one) => all?.some((other) => JSON.stringify(other) === JSON.stringify(one)));
+  return within(next.classes, was.classes) && within(next.mayAsk, was.mayAsk) && within(next.overrides, was.overrides)
+    && (next.native === "refused" || was.native === "free")
+    && (next.outside === "refuse" || (was.outside === "wait" && (next.waitMinutes ?? WAIT_MINUTES) <= (was.waitMinutes ?? WAIT_MINUTES)));
+}
+
 export function createMandate(deps: MandateDeps) {
   const mandates = createMandateFile(deps.file);
   const pendings = createPendingFile(deps.pendingFile);
@@ -227,6 +235,22 @@ export function createMandate(deps: MandateDeps) {
   }
   for (const pending of pendings.all()) if (pending.state === "waiting") arm(pending);
 
+  /** Throws what `give` would, and changes nothing. */
+  function check(id: string, asked: Mandate, by: { person: string; unattended: boolean }) {
+    const mandate = mandateSchema.parse(asked);
+    const item = deps.authority.item(id), subject = item && deps.authority.subjectOf(id);
+    if (!item || !subject || item.createdBy !== by.person) throw forbidden("Only the person responsible for this automation gives its mandate.");
+    const bots = item.botIds ?? [item.botId];
+    if (by.unattended) {
+      if (!narrows(mandate, current(item))) throw forbidden("Work nobody is watching can't widen a mandate.");
+    } else {
+      const classes = mandate.classes.length > 0 || mandate.overrides?.some((one) => one.cls === "read");
+      if (classes && !bots.every((botId) => mayAuthorise(by.person, botId))) throw forbidden("Letting this run alone needs the bots.trust permission, or that the bot is your own agent.");
+      if (mandate.native === "free" && !bots.every((botId) => mayFree(by.person, botId))) throw forbidden("Commands, files and the browser alone need the bots.trust permission.");
+    }
+    return { mandate, subject };
+  }
+
   return {
     unattended,
     ask,
@@ -253,28 +277,25 @@ export function createMandate(deps: MandateDeps) {
       return item && mandates.get(id)?.by === item.createdBy ? mandates.get(id)!.mandate : undefined;
     },
     /** The responsible sets the mandate. A turn nobody watches may only narrow it; the card a widening by conversation asks
-     * for is the tool's (F3). */
+     * for is host/mandate-tool.ts's. */
     give(id: string, asked: Mandate, by: { person: string; unattended: boolean }): void {
-      const mandate = mandateSchema.parse(asked);
-      const item = deps.authority.item(id), subject = item && deps.authority.subjectOf(id);
-      if (!item || !subject || item.createdBy !== by.person) throw forbidden("Only the person responsible for this automation gives its mandate.");
-      const had = current(item);
-      const bots = item.botIds ?? [item.botId];
-      if (by.unattended) {
-        const within = <T>(next: readonly T[] | undefined, was: readonly T[] | undefined) => (next ?? []).every((one) => was?.some((other) => JSON.stringify(other) === JSON.stringify(one)));
-        const narrower = within(mandate.classes, had.classes) && within(mandate.mayAsk, had.mayAsk) && within(mandate.overrides, had.overrides)
-          && (mandate.native === "refused" || had.native === "free") && mandate.outside === had.outside;
-        if (!narrower) throw forbidden("Work nobody is watching can't widen a mandate.");
-      } else {
-        const classes = mandate.classes.length > 0 || mandate.overrides?.some((one) => one.cls === "read");
-        if (classes && !bots.every((botId) => mayAuthorise(by.person, botId))) throw forbidden("Letting this run alone needs the bots.trust permission, or that the bot is your own agent.");
-        if (mandate.native === "free" && !bots.every((botId) => mayFree(by.person, botId))) throw forbidden("Commands, files and the browser alone need the bots.trust permission.");
-      }
+      const { mandate, subject } = check(id, asked, by);
       mandates.set(id, { mandate, by: by.person });
       deps.audit({
         actor: deps.personId(by.person) ?? "system", event: "agents.mandate-changed",
         details: { automation: id, kind: subject.kind, classes: mandate.classes.join(","), native: mandate.native, outside: mandate.outside },
       });
+    },
+    check: (id: string, asked: Mandate, by: { person: string; unattended: boolean }): void => void check(id, asked, by),
+    /** What the automation's responsible may give it now, for the screen. */
+    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean } {
+      const item = deps.authority.item(id), person = item?.createdBy;
+      const bots = item ? item.botIds ?? [item.botId] : [];
+      return {
+        classes: Boolean(person) && bots.every((botId) => mayAuthorise(person!, botId)),
+        native: Boolean(person) && bots.every((botId) => mayFree(person!, botId)),
+        botAsksFirst: bots.some((botId) => deps.botAsksBeforeSending(botId)),
+      };
     },
     /** The automation was deleted or changed hands. */
     forget(id: string): void { mandates.remove(id); },

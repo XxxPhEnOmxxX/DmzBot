@@ -8326,7 +8326,7 @@
       "settings.storage.measured": "f19ba7e1902f84e6cd96028faffc9d67761b93a2da426839a5b96d418de6302a",
       "settings.storage.measureAgain": "31794226d5ce2c10d8322b56c9523f766276da16707360765e7a00faa9ea5ddc",
       "settings.storage.measuring": "a1f421df5e5094b6ae873c432d8334301475a87878e21c12fbb93cbb859ef445",
-      "settings.storage.firstPass": "3c9a61d374143984dc4de620d59be625a1656742abf898c7dcaa819e6a4da101",
+      "settings.storage.firstPass": "bee61429cb80cd885c9a0b6cf1f0fb1f6b1c4d6e16c3091e2aa46b0bf512deb5",
       "settings.storage.failed": "029f28c073f5411be9e68ffcc3d1144ddf0f8b8f306ca40da15eb5aec4fe9420",
       "settings.storage.failedFirst": "dba17d969d462fd1b15ebff769d778397d1b83f9e6628afae7e07b5a5f58855d",
       "settings.storage.overcount": "c106943c812582032699e2986cb1d932d0b2d22761b563cf28a051d192791a81",
@@ -10860,7 +10860,17 @@
       "org.error.people": "3e08a6e4d13a4cd2348c8d99ed42ed588a4ebce59811a9eeb28eb64a728643c3",
       "org.error.not-empty": "0bdd71326ccaf9c014370847137a63f9c73a097782e4b8968c750476cc9f0db1",
       "org.error.outside": "9a60863c0e582d0708df7cf3c418ed8ad1a14b2982eeb3d44579336e4b96d407",
-      "org.error.responsible": "9e5cfab99d05e5c7bf4ade005022f96be47ed00fdf5211396c51d6356f399a63"
+      "org.error.responsible": "9e5cfab99d05e5c7bf4ade005022f96be47ed00fdf5211396c51d6356f399a63",
+      "serverError.card.othersTurn": "9ddec2ba8ae4ab9728ac2a14a7634403a2a722843fde7afae8300af409594c39",
+      "server.automations.mandate.title": "a52c8706ecd96725f45c333d97af18c4796cdf61224b43cb1ecc90b71d13eb71",
+      "server.automations.mandate.allows": "0a796597cc7de76585d1137fe6632ce5d818fe9525512182f4e3febe6599bb07",
+      "server.automations.mandate.send": "c505ef5c6ce3509ed05650b0a5071fc1410f4005304a0be2d469d2fa23364f8a",
+      "server.automations.mandate.write": "a22f16a2cacf20e6c7aaff3dfa3a087681fd45662e6c5a6f3a86d0180bb111d1",
+      "server.automations.mandate.delete": "6197595503f01ee2a34e403fe08d2e1d9d0c14cf1cdfc2b74739895dc9a15a04",
+      "server.automations.mandate.grant": "e8a2e90f820ccfd8c3f9be76c73fa2a971e5ce8e7d4506becde5cf13c4d1aa67",
+      "server.automations.mandate.native": "2e69e0b0ed438389810cf094b2793a69726a97063f21699217333acbbb140b57",
+      "server.automations.mandate.nothing": "0822ff0d18922e1fc2def60c954cc92fe983f1f473b7680a403b7a1201cb3f95",
+      "server.automations.mandate.wait": "9ca894ffee5318e1a03c756b0c18bd66a69c8ba9d677ceb2f95a05d2a3ff181a"
     }
   }
 }

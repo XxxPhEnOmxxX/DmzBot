@@ -22,7 +22,7 @@ function host(over: Partial<BurstHostDeps> = {}) {
       appendMessage: (_threadId: string, message: Record<string, unknown>) => { const id = `m-${messages.size}`; messages.set(id, message); return { id, ...message }; },
       patchMessage: (_threadId: string, id: string, patch: Record<string, unknown>) => { messages.set(id, { ...messages.get(id), ...patch }); return null; },
     } as unknown as BurstHostDeps["store"],
-    language: () => "en", startTurn: async () => undefined, stop: () => {}, threadBusy: () => false, opened: () => {}, origin: () => ({ kind: "user", request: "x" }),
+    language: () => "en", startTurn: async () => undefined, stop: () => {}, threadBusy: () => false, opened: () => {}, returned: () => {}, origin: () => ({ kind: "user", request: "x" }),
     approval: () => undefined, defaultModel: () => ({ instanceId: "i", model: "fast" }), modelName: (selection) => selection.model,
     route: (notification) => { routed.push(notification); return notification; }, announce: (notification) => { announced.push(notification); }, log: () => {},
     ...over,
@@ -57,7 +57,9 @@ describe("burst host", () => {
   it("puts the whole result in the Inbox line and a short one in the notification", async () => {
     const parts: Array<(text: string) => void> = [];
     let finishMerge = (_ok: string) => {};
+    const returned: string[] = [];
     const { made, routed, announced } = host({
+      returned: (child, parent) => { returned.push(`${child}>${parent}`); },
       startTurn: async (_bot, _text, opts) => {
         if (opts.cardContinuation) finishMerge = (text) => opts.onSettled({ ok: true, text });
         else parts.push((text) => opts.onSettled({ ok: true, text }));
@@ -69,6 +71,8 @@ describe("burst host", () => {
     parts[1]!("part two");
     await new Promise((resolve) => setTimeout(resolve, 0));
     const merged = "x".repeat(3_000);
+    expect(returned).toHaveLength(2);
+    expect(returned.every((one) => one.startsWith("t-"))).toBe(true);
     finishMerge(merged);
     expect(routed[0]!.body).toHaveLength(2_000);
     expect(announced[0]!.body.length).toBeLessThanOrEqual(140);

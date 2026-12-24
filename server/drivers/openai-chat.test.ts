@@ -208,6 +208,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
       await vi.waitFor(() => expect(events.some((event) => event.type === "turn.completed")).toBe(true), { timeout: 10_000 });
       expect(events.filter((event) => event.type === "request.opened")).toEqual([]);
       expect(readFileSync(receipt, "utf8")).toBe("write\n");
+      expect(events.flatMap((event) => (event.type === "item.started" && event.mcpServer ? [event.mcpServer] : []))).toContain("fx");
       const withheld = bodies[1].messages.find((message: any) => message.role === "tool" && message.tool_call_id === "withheld");
       expect(JSON.parse(withheld.content)).toMatchObject({ ok: false });
       expect(withheld.content).toMatch(/tool selection excludes/i);
