@@ -110,7 +110,7 @@ export function createRoutineScriptTools(deps: RoutineScriptToolsDeps): (routine
         return done.ok ? { ok: true, output: typeof done.output === "string" ? done.output : JSON.stringify(done.output) } : { ok: false, output: done.error };
       },
       browser,
-      fetch: (input) => (deps.fetch ?? publicFetch)(input),
+      fetch: (input) => (deps.fetch ? deps.fetch(input) : publicFetch(input, { publicUrl: process.env.DMZ_PUBLIC_URL })),
       close() {
         if (turn) deps.close(turn);
         turn = null; host = null;

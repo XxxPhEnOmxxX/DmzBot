@@ -6,15 +6,20 @@
 //   A "live" link follows the page's later publishes while its approver keeps the permission.
 // - The address is 128 random bits. It is kept in public-links.json (server alone) and handed to the screen; it is never
 //   written to a log, an event or an error.
+// - The door (`serve`, /p/<address>/) is read-only and ahead of the sign-in gate: it reads no cookie, sets none, runs the
+//   page sandboxed and able to load only its own files, and answers one same "Not found." to everything else.
 //
 // Copies are bounded by a page's own limits (shared/published-page.ts: PAGE_MAX_BYTES, PAGE_MAX_FILES), plus the few KiB
 // a live page's reload check adds to index.html (live.ts).
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { PAGE_ID, PAGE_MAX_BYTES, PAGE_MAX_FILES, PUBLIC_LINK_DAYS, PUBLIC_LINK_DEFAULT_DAYS, type PublicLinkState } from "../../shared/published-page.ts";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { dirname, extname, join } from "node:path";
+import { webOrigin } from "../../shared/app-frame/csp.ts";
+import { PAGE_FILE_TYPES, PAGE_ID, PAGE_MAX_BYTES, PAGE_MAX_FILES, PUBLIC_LINK_DAYS, PUBLIC_LINK_DEFAULT_DAYS, type PublicLinkState } from "../../shared/published-page.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { pageFilePath } from "../page-files.ts";
+import { requestOrigin } from "../request-auth.ts";
 import type { PageFile } from "./bundle.ts";
 import { PublishedPageFiles } from "./owner-files.ts";
 import type { PublishedPageRecord } from "./store.ts";
@@ -24,6 +29,46 @@ const LIVE_CHECK_BYTES = 4 * 1024;
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 /** PublishedPageFiles takes a path as a URL spells it, percent-decoding it; a file's own name is encoded on the way in. */
 const asUrl = (name: string) => name.split("/").map(encodeURIComponent).join("/");
+
+export const PUBLIC_LINK_PREFIX = "/p/";
+
+/** What every answer of the door carries, found or not. Nothing names the server, and no cookie is read or set. */
+const DOOR_HEADERS = {
+  "cache-control": "no-store",
+  "referrer-policy": "no-referrer",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "x-robots-tag": "noindex, nofollow",
+} as const;
+
+/** The page's policy: its own files under `folder` and inline code, nothing else: no CDN, no API of this server, no form,
+ * no frame. The sandbox keeps it in an opaque origin, away from the app's cookies and storage. */
+function doorCsp(folder: string): string {
+  return [
+    "default-src 'none'",
+    `script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' ${folder}`,
+    `style-src 'unsafe-inline' ${folder}`,
+    `font-src data: ${folder}`,
+    `img-src data: blob: ${folder}`,
+    `media-src data: blob: ${folder}`,
+    `connect-src ${folder}`,
+    `worker-src blob: ${folder}`,
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "manifest-src 'none'",
+    "frame-ancestors 'none'",
+    "sandbox allow-scripts allow-downloads",
+  ].join("; ");
+}
+
+function refuseDoor(res: ServerResponse, status: 404 | 405): true {
+  res.writeHead(status, { ...DOOR_HEADERS, "content-type": "text/plain; charset=utf-8", "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+    ...(status === 405 ? { allow: "GET, HEAD" } : {}) });
+  res.end(status === 405 ? "Read only." : "Not found.");
+  return true;
+}
 
 export interface PublicLinkEvent {
   action: "created" | "updated" | "rotated" | "expiry-changed" | "revoked" | "expired";
@@ -197,7 +242,7 @@ export function createPublicLinks(deps: {
     emit("updated", entry, link.approvedBy);
   };
 
-  return {
+  const links = {
     /** Freezes the page's files and asks its person to confirm them. Publishes nothing. */
     request(pageId: string, person: string | undefined, options: { days?: number | null; live?: boolean }): { ok: true; requestId: string; files: Array<{ path: string; bytes: number }> } | Refused {
       if (!enabled()) return { ok: false, reason: "off" };
@@ -330,6 +375,45 @@ export function createPublicLinks(deps: {
       for (const entry of passed) emit("expired", entry, entry.link!.approvedBy);
       return passed.length;
     },
+
+    /** The anonymous door, ahead of the sign-in gate. False for a request that is not under it. */
+    serve(req: IncomingMessage, res: ServerResponse, path: string, method: string): boolean {
+      if (path !== "/p" && !path.startsWith(PUBLIC_LINK_PREFIX)) return false;
+      if (method !== "GET" && method !== "HEAD") return refuseDoor(res, 405);
+      try {
+        const rest = path.slice(PUBLIC_LINK_PREFIX.length), slash = rest.indexOf("/");
+        const token = slash === -1 ? rest : rest.slice(0, slash);
+        const found = links.resolve(token);
+        if (!found) return refuseDoor(res, 404);
+        if (slash === -1) {
+          const at = req.url?.indexOf("?") ?? -1;
+          res.writeHead(308, { ...DOOR_HEADERS, location: `${token}/${at >= 0 ? req.url!.slice(at) : ""}` });
+          res.end();
+          return true;
+        }
+        const asked = rest.slice(slash + 1);
+        const file = asked === "" || asked.endsWith("/") ? `${asked}index.html` : asked;
+        const body = found.read(file);
+        if (!body) return refuseDoor(res, 404);
+        const origin = webOrigin(requestOrigin(req)) ?? "http://127.0.0.1";
+        res.writeHead(200, {
+          ...DOOR_HEADERS,
+          "content-type": PAGE_FILE_TYPES[extname(file).slice(1).toLowerCase()] ?? "application/octet-stream",
+          "content-length": String(body.byteLength),
+          "content-security-policy": doorCsp(`${origin}${PUBLIC_LINK_PREFIX}${token}/`),
+          // The sandboxed page is an opaque origin: it reads its own data across origins, with no credentials.
+          "access-control-allow-origin": "*",
+        });
+        res.end(method === "HEAD" ? undefined : body);
+        // Someone opening the page, not its own live check (a fetch).
+        if (method === "GET" && file === "index.html" && req.headers["sec-fetch-dest"] !== "empty") links.visit(found.pageId);
+        return true;
+      } catch (error) {
+        console.error("pages: public link request failed", error);
+        return res.headersSent ? true : refuseDoor(res, 404);
+      }
+    },
   };
+  return links;
 }
 export type PublicLinks = ReturnType<typeof createPublicLinks>;

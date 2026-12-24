@@ -4,6 +4,7 @@
 // refused until it does. The class is the whole instance's, and the worst of what it holds decides (Q184).
 import { join } from "node:path";
 
+import type { ProviderDeclaration } from "../shared/provider-credential.ts";
 import { BROKERED_PROVIDERS, UNBROKERED_KEY_ENV } from "./bot-box/broker-env.ts";
 
 /**
@@ -30,18 +31,7 @@ export interface CredentialInstance {
   environment?: Record<string, string>;
 }
 
-/** How a provider with a key and an address is declared on an instance (InstanceConfig.config.declaration, ADR 0024 §1). */
-export interface ProviderDeclaration {
-  /** The environment name the engine reads its key from. */
-  keyEnv: string;
-  /** The header the key goes in, lower case: `authorization` is sent as `Bearer <key>`, any other carries the key as is. */
-  header: string;
-  /** The environment name of the base URL; absent when the engine reads the address from a file DmzBot writes. */
-  baseUrlEnv?: string;
-  baseUrl: string;
-  /** An address inside the company that only the broker reaches. */
-  internal?: boolean;
-}
+export type { ProviderDeclaration };
 
 /** Where the server keeps provider credentials, below its data folder. No box may show it (brokered-spawn.ts). */
 export const CREDENTIAL_VAULT_FOLDER = join("providers", ".credentials");
@@ -199,8 +189,11 @@ const isAddress = (value: unknown) => {
   } catch { return false; }
 };
 
-/** The declaration when it is one the broker can serve, or null. */
-function usableDeclaration(value: unknown, addressInFile: boolean): ProviderDeclaration | null {
+/** The declaration when it is one the broker can serve for this driver, or null. */
+export function usableDeclaration(driver: string, value: unknown): ProviderDeclaration | null {
+  const declarable = Object.hasOwn(CREDENTIAL_DECLARATIONS, driver) ? CREDENTIAL_DECLARATIONS[driver]!.declarable : undefined;
+  if (!declarable) return null;
+  const addressInFile = declarable.addressInFile === true;
   const { keyEnv, header, baseUrlEnv, baseUrl, internal } = asConfig(value);
   // Security: the key's variable must be one the spawn refusal knows as a credential, and no switch to another sign-in.
   if (typeof keyEnv !== "string" || !ENV_NAME.test(keyEnv) || !isCredentialEnvName(keyEnv)
@@ -209,6 +202,14 @@ function usableDeclaration(value: unknown, addressInFile: boolean): ProviderDecl
   if (baseUrlEnv === undefined ? !addressInFile : typeof baseUrlEnv !== "string" || !ENV_NAME.test(baseUrlEnv) || isCredentialEnvName(baseUrlEnv)) return null;
   if (internal !== undefined && typeof internal !== "boolean") return null;
   return value as ProviderDeclaration;
+}
+
+/** For an instance that takes a declaration, the usable one it has (or none yet); null when it takes none. */
+export function declaredProvider(instance: { driver: string; config?: unknown } | undefined): { declaration: ProviderDeclaration | undefined } | null {
+  if (!instance || !Object.hasOwn(CREDENTIAL_DECLARATIONS, instance.driver) || !CREDENTIAL_DECLARATIONS[instance.driver]!.declarable) return null;
+  const config = asConfig(instance.config);
+  if (config.authMode !== undefined) return null;
+  return { declaration: usableDeclaration(instance.driver, config.declaration) ?? undefined };
 }
 
 /** The instance's class, or null when its driver declares none. */
@@ -220,7 +221,7 @@ export function declarationOf(instance: CredentialInstance, ctx: ServerModeRefus
   let base = declared.base(config, env), brokered = declared.brokered ?? [];
   // A Codex instance in a sign-in mode of its own takes no declaration.
   if (declared.declarable && config.declaration !== undefined && config.authMode === undefined) {
-    const usable = usableDeclaration(config.declaration, declared.declarable.addressInFile === true);
+    const usable = usableDeclaration(instance.driver, config.declaration);
     base = usable ? "brokered-key" : "unbrokered-key";
     if (usable) brokered = [...brokered, usable.keyEnv];
   }

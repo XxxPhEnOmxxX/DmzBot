@@ -97,4 +97,15 @@ describe("/api/agent-addresses", () => {
     expect(changed).toHaveBeenCalledTimes(1);
     expect(await call("DELETE", { use: "apps", address: "https://postiz.local:4007" })).toMatchObject({ status: 404 });
   });
+
+  it("keeps a database address on the data list, never with a user or password", async () => {
+    const { call, record, entries } = setup();
+    const out = await call("POST", { use: "data", address: "postgres://ana:s3cret@postiz.local:5432" });
+    expect(out).toMatchObject({ status: 400, body: { errorKey: "serverError.addresses.invalid" } });
+    expect(JSON.stringify(out)).not.toContain("s3cret");
+    expect([entries(), record.mock.calls]).toEqual([[], []]);
+    expect(await call("POST", { use: "data", address: "postgres://postiz.local" })).toEqual({ status: 200, body: { entries: [{ use: "data", address: "postgres://postiz.local:5432", addresses: ["10.0.0.5"] }] } });
+    expect(record).toHaveBeenCalledWith("u1", "agents.address-added", { list: "data", address: "postgres://postiz.local:5432" });
+    expect(await call("DELETE", { use: "data", address: "postgresql://postiz.local:5432" })).toEqual({ status: 200, body: { entries: [] } });
+  });
 });

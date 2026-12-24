@@ -20,3 +20,10 @@
 - Teste vermelho antes: `turn.test.ts` com módulo ausente e 7 casos de `reach.test.ts`; e2e `agent-links.e2e.test.ts` com motor falso, sem mudar o motor falso.
 - Costura para a 13-13 F1: `markOutside?(threadId, { kind: "link", name })` em `createLinkTurnsHost`, ainda sem quem ligar; chamada no texto que chega e no que volta.
 - Fora da L3: arquivos (L6), pedido sem pessoa (L4 e L7), grupo como ponta (L9 e L10).
+
+## L4 — Ferramenta, convite e aceite (2026-12-24)
+
+- `server/agent-links/tool.ts`, `server/host/agent-link-tool.ts`, `server/drivers/agents-link-tool.ts`; rota interna `POST /api/internal/agent-links` (declarada em `internal-route-permissions.ts`); `agent_link` em `action-class.ts` e na capacidade de equipe.
+- Depende da 13-13 F1 (branch `dev/2026-12-13-13-f1-marca`, mesclada aqui): `markOutside` e `readOutside` ligados.
+- `manages` exposto pelo serviço de identidade; bots ainda não têm grupo, então hoje quem gerencia um bot é quem tem `bots.manage` ou o dono.
+- Teste vermelho antes: `tool.test.ts` com módulo ausente e depois `FOREIGN KEY`; e2e com 403 `route_undeclared`.
