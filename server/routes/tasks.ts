@@ -1,4 +1,5 @@
 import { mayMoveCustom } from "../identity/trust-fields.ts";
+import { mayManageBot } from "../host/bot-manages.ts";
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { threadLinkUrl } from "../../shared/thread-link.ts";
 import type { TaskResponse, WireBot, WireTask } from "../../shared/wire.ts";
@@ -291,8 +292,8 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (!current) return json(res, 404, { error: "no such task" });
       const allowed = new Set(["title", "projectId", "modelSelection", "updateBotDefault", "resetApprovalToAsk", "approvalMode", "autoApprove", "requireAvailableModel", "pinnedMessageId", "archivedAt", "pinned", "snoozedUntil", "surface", "refreshPermissions", "link"]);
       if (Object.keys(body).some((key) => !allowed.has(key))) return json(res, 400, { error: "unsupported thread setting" });
-      const ownsBotModel = may(auth, "bots.manage");
-      if (body.updateBotDefault === true && !may(auth, "bots.manage")) {
+      const ownsBotModel = mayManageBot(auth, m[1]);
+      if (body.updateBotDefault === true && !ownsBotModel) {
         return json(res, 403, userError("serverError.model.defaultAdmin"));
       }
       for (const key of ["requireAvailableModel", "updateBotDefault", "resetApprovalToAsk"] as const) {

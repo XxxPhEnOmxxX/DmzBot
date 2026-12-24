@@ -38,6 +38,14 @@ export function createManages(db: DatabaseSync, read: () => OrgSnapshot) {
     return row ? String(row.id) : null;
   };
   return {
+    /** The group's responsibility alone, an active person's: no permission over bots counts here. */
+    respondsFor(key: string, unitId: string): boolean {
+      const id = idOf(key);
+      if (id === null || !isActive(db, id)) return false;
+      const snapshot = read();
+      const unit = snapshot.units.get(unitId);
+      return Boolean(unit && !unit.archived) && respondsFor(snapshot, id, unitId);
+    },
     managesUnit(key: string, unitId: string): boolean {
       const id = idOf(key);
       return id !== null && managesUnitAs(db, read(), authorityOf(db, id), unitId);
@@ -47,10 +55,7 @@ export function createManages(db: DatabaseSync, read: () => OrgSnapshot) {
       const id = idOf(key);
       if (id === null) return false;
       if (holds(authorityOf(db, id), "bots.manage")) return true;
-      if (bot.personal || !bot.unitId || !isActive(db, id)) return false;
-      const snapshot = read();
-      const unit = snapshot.units.get(bot.unitId);
-      return Boolean(unit && !unit.archived) && respondsFor(snapshot, id, bot.unitId);
+      return !bot.personal && Boolean(bot.unitId) && this.respondsFor(key, bot.unitId!);
     },
   };
 }
