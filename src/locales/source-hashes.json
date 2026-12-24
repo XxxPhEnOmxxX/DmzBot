@@ -10793,7 +10793,8 @@
       "server.automations.waitingTitle": "1bb3801eed2035e6a1a3796ac7aa6a5659accae6d79f3e8a13b1c7b21129d577",
       "server.automations.waitingNotice": "031aafcf889d1cbb063723c5fd4b63b55da844ea02901b52a8f3426d7d397e94",
       "permission.mandate.own.name": "afd8df21e9033f0594d796f613f7b2f88451903b207ea7fa63b32e9746c5b680",
-      "permission.mandate.own.help": "61e62ef885eebed0e4a8fc8a3d0316f65b7be42d94f0b4465c7dab2d760b1d50"
+      "permission.mandate.own.help": "61e62ef885eebed0e4a8fc8a3d0316f65b7be42d94f0b4465c7dab2d760b1d50",
+      "serverError.card.othersTurn": "9ddec2ba8ae4ab9728ac2a14a7634403a2a722843fde7afae8300af409594c39"
     }
   }
 }

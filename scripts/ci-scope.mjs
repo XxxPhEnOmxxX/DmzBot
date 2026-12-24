@@ -61,6 +61,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/org.e2e.test.ts",
   "server/identity/own-language.e2e.test.ts",
   "server/identity/approval-floor.e2e.test.ts",
+  "server/identity/floor-joiner.e2e.test.ts",
   "server/email/email-prestart.e2e.test.ts",
   "server/own-apps-prestart.e2e.test.ts",
   "server/bot-capabilities.e2e.test.ts",

@@ -8953,6 +8953,7 @@
   "shortcuts.send-follow-up": "Enquanto um bot trabalha: colocar na fila em vez de enviar agora, ou o contrário",
   "serverError.bot.viewOnly": "Você pode ver {bot}, mas não conversar com ele.",
   "serverError.bot.usedByOthers": "Outras pessoas usam este bot. Peça a quem gerencia bots para excluí-lo.",
+  "serverError.card.othersTurn": "Este cartão é do turno de outra pessoa, que age sem pedir confirmação. Quem fez aquele pedido, ou alguém que possa deixar bots agirem sozinhos e responder aqui, é quem responde.",
   "serverError.bot.alwaysAllowFull": "Este bot já permite sempre {max} ferramentas. Remova uma em Acesso nas configurações dele e tente de novo.",
   "serverError.share.notTeammate": "{name} não faz parte desta equipe.",
   "serverError.share.cantUse": "{name} não pode conversar com {bot}, então não é possível compartilhar esta conversa com essa pessoa.",
