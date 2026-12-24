@@ -50,5 +50,5 @@
     "publish a website"
   ],
   "requiredCapabilities": [],
-  "needs": ["pages"]
+  "needs": ["pages", "files"]
 }

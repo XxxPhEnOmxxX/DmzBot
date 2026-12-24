@@ -1035,7 +1035,7 @@ process.stdin.on("data", (chunk) => {
             { server: "agents", tool: "use_tool", arguments: { name: "list_triggers", arguments: {} } },
             { server: "agents", tool: "use_tool", arguments: { name: "words the model made up" } },
             { server: "agents", tool: "memory_update", arguments: {} },
-            { server: "agents", tool: "show_widget", arguments: {}, refusal: "show_widget is turned off for you (Cards and forms). Whoever manages this bot can turn it back on." },
+            { server: "agents", tool: "show_widget", arguments: {}, refusal: "show_widget is turned off for you (Cards and forms). It is turned back on under Capabilities, in this bot's settings." },
             { server: "crm", tool: "use_tool", arguments: { name: "show_widget" } },
           ].entries()) {
             const { refusal, ...named } = call as typeof call & { refusal?: string };

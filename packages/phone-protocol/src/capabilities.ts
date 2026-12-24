@@ -13,7 +13,7 @@ export interface Capability {
   tools: readonly string[];
   /** Whole MCP servers (turn integrations) it stands for. */
   servers?: readonly ("data" | "email")[];
-  /** Claude's own tools it stands for. Nothing leaves them out yet, so `toolsOff` refuses these capabilities. */
+  /** Claude's own tools it stands for, which only its driver leaves out: no other AI has them, nor these capabilities. */
   natives?: readonly string[];
   /** Capabilities that do less without this one. Only ever a warning. */
   weakens?: readonly CapabilityId[];
@@ -45,7 +45,12 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, Capability>> = {
   voice: { label: "Voice", tools: ["send_voice_note", "generate_speech"] },
   email: { label: "Email", tools: [], servers: ["email"] },
   research: { label: "Research", tools: ["x_search", "research_search", "research_endpoint", "research_call"] },
-  files: { label: "Terminal and files", tools: [], natives: ["Bash", "Read", "Edit", "Write"] },
+  files: {
+    label: "Terminal and files",
+    tools: [],
+    // The whole family: without Read alone, Claude Code offers Glob and Grep in its place. TaskStop only ends what Bash and Monitor start.
+    natives: ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "Monitor", "EnterWorktree", "ExitWorktree", "TaskStop"],
+  },
   web: { label: "Web", tools: [], natives: ["WebSearch", "WebFetch"] },
-  subagents: { label: "Subagents", tools: [], natives: ["Agent"] },
+  subagents: { label: "Subagents", tools: [], natives: ["Agent", "SendMessage"] },
 };

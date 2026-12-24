@@ -131,7 +131,7 @@ export interface WireTask extends InboxTask, HandoffStatusField, TaskCreation {
   /** Organizational grouping only; never a directory or provider context. */
   projectId?: string;
   /** Detached routine execution, reachable through its visible results card. */ routineRunId?: string;
-  /** Read by nothing: a conversation keeps no mark of the outside work it held, and a saved one stays only so a record still loads. */ outside?: true;
+  /** A webhook's delivery or the Bot API opened it, set then and never after. It decides only what a bot says about what is turned off (server/host/outside-lineage.ts), no permission. */ outside?: true;
   /** An outside caller opened this thread through the bot's API, so only it may continue it; such a thread is outside too. */ botApi?: true; /** Opened with a key its owner marked as acting for them: at the bot's own level, not outside, while that key still does (server/bot-api-host.ts). */ botApiAsOwner?: true;
   /** Set when a bot, not a person, opened this thread. */ openedBy?: TaskOpenedBy;
   /** On a team's server: one person's conversation, seen by them alone (never by another member or an admin). */
@@ -343,7 +343,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   /** Whether this bot uses native memory. Absent/true = enabled. */
   memoryEnabled?: boolean;
   /** Built-in tool groups turned off for this bot (shared/tool-groups.ts). Absent or empty: all on. */
-  toolsOff?: ToolGroup[];
+  toolsOff?: ToolGroup[]; /** The profile whose capabilities it goes without too, in new conversations. */ capabilityProfile?: import("./capability-profiles.ts").CapabilityProfileId;
+  /** Its exceptions: what the profile turns off and this bot keeps. */ toolsOn?: import("./capabilities.ts").CapabilityId[];
   /** Queue direct-chat messages behind outstanding delegated work. */
   parkDirectMessages?: boolean;
   /** true after an edit/branch-switch rewound the visible conversation. */

@@ -262,11 +262,12 @@ const BOT_PROFILE_SETTINGS: ReadonlySet<string> = new Set([
  * team's connected apps and MCP servers it uses, and which built-in tool groups it is shown. Never what it may do on its
  * computer, where it runs, its department or whom it answers to or directs: those stay an admin's. */
 const EDITOR_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
-  ...BOT_PROFILE_SETTINGS, "threadId", "composio", "connectorTools", "connectorScopes", "mcpServers", "toolsOff",
+  ...BOT_PROFILE_SETTINGS, "threadId", "composio", "connectorTools", "connectorScopes", "mcpServers", "toolsOff", "toolsOn",
 ]);
 /** A member who can only view a bot marks it read, nothing else. */
 /** What the owner of a bot sets besides, in server mode, without `bots.manage` (2026-12-17-32). The one list: the screen's
- * PATCH and the bot's own `app_settings` calls both read it. `xResearch` spends the company's key and stays out. */
+ * PATCH and the bot's own `app_settings` calls both read it. `xResearch` spends the company's key and stays out, and so does
+ * `capabilityProfile`: the owner makes exceptions to it (`toolsOn`). */
 const OWNER_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
   ...EDITOR_BOT_PATCH_FIELDS, "voiceNotes", "voiceNoteEveryReply", "memoryEnabled", "memoryUpkeep", "memoryLearnAboutMe", "browser", "recordBrowserSteps",
   "cacheKeepWarm", "helperModel", "parkDirectMessages",

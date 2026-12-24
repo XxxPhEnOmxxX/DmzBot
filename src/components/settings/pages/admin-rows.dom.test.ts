@@ -28,6 +28,7 @@ vi.mock("../../TeammateSkillsSettings", () => ({ TeammateSkillsSettings: () => n
 vi.mock("../../ProfileSettings", () => ({ ProfileFields: () => null }));
 vi.mock("../../AwayEmailsSetting", () => ({ AwayEmailsSetting: () => null }));
 vi.mock("../../RemoteTeammatesSettings", () => ({ RemoteTeammatesSettings: () => null }));
+vi.mock("../CapabilityProfilesSettings", () => ({ CapabilityProfilesSettings: () => null }));
 vi.mock("../AdvancedSection", () => ({
   AdvancedSection: ({ children }: { children: React.ReactNode }) => children,
   AdvancedPagePart: ({ children }: { children: React.ReactNode }) => children,

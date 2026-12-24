@@ -136,7 +136,6 @@ export function BotSettingsDialog({ bot, overlay = false }: {
             key={bot.id}
             bot={bot}
             active={!collapsed && section === "memory"}
-            onToggle={(enabled) => derived.patch({ memoryEnabled: enabled })}
           />
         );
       case "library":

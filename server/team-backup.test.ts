@@ -128,6 +128,20 @@ describe("additive portable team backups", () => {
     expect(() => parseTeamBackup(invalid)).toThrow();
   });
 
+  it("carries what each bot goes without, its profile's part included, and leaves the profile here", () => {
+    const { store, routines, chief, scout } = fixture();
+    store.patchBot(chief.id, { toolsOff: ["pages"], capabilityProfile: "analyst", toolsOn: ["voice"] });
+    const effective = <T extends { id: string }>(bot: T) => bot.id === chief.id ? { ...bot, toolsOff: ["pages", "setup"], memoryEnabled: false } as T : bot;
+    const backup = createTeamBackup(store, routines.listRoutines(), "Trimmed", undefined, effective);
+    expect(backup.bots.find((bot) => bot.key === scout.id)).not.toHaveProperty("toolsOff");
+    const restored = importTeamBackup(store, routines, parseTeamBackup(JSON.parse(JSON.stringify(backup))), selection()).bots;
+    const mira = restored.find((bot) => bot.name === "Mira 2")!;
+    expect(mira).toMatchObject({ toolsOff: ["pages", "setup"], memoryEnabled: false });
+    expect(mira.capabilityProfile).toBeUndefined();
+    expect(mira.toolsOn).toBeUndefined();
+    expect(restored.find((bot) => bot.name === "Scout 2")!.toolsOff).toBeUndefined();
+  });
+
   it("backs up and restores a silver bot in silver", () => {
     const { store, routines } = fixture();
     const maus = store.createBot({ name: "DmzBot", color: "silver" }, { seedMessages: false });

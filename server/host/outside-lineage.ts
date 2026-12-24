@@ -3,6 +3,7 @@
 // from it. Whether a turn is outside work is read from the run it belongs to and from the origin the harness recorded.
 import { eventOrigin, type WorkOrigin } from "../peer-provenance.ts";
 import type { RoutineRun } from "../routines.ts";
+import type { TaskRecord } from "../store.ts";
 
 /** An outside event started this run: every webhook-kind run but the follow-up of a wait a person's own turn set, which is
  * that person's work still. A wait with no such record (an older one, or one a turn that proved nothing set) stays outside. */
@@ -23,4 +24,20 @@ export function createOutsideLineage(deps: OutsideLineageDeps) {
   const eventTurn = (threadId: string): boolean => eventRun(threadId) || eventOrigin(deps.requestOrigin(threadId));
 
   return { eventRun, eventTurn };
+}
+
+type Born = Pick<TaskRecord, "outside" | "botApi" | "openedBy" | "origin" | "sideOf">;
+
+/** This conversation was opened by a webhook's delivery or an entry channel, or came out of one that was. A fact of the
+ * conversation, whoever writes in it, so what its bot is told by it never changes from turn to turn. Not the Bot API's. */
+export function outsideBorn(threadId: string, task: (threadId: string) => Born | undefined): boolean {
+  const seen = new Set<string>();
+  for (let at: string | undefined = threadId; at !== undefined && !seen.has(at);) {
+    seen.add(at);
+    const born = task(at);
+    if (!born) return false;
+    if (born.outside ? !born.botApi : born.openedBy?.kind === "channel") return true;
+    at = born.openedBy?.threadId ?? born.openedBy?.parentThreadId ?? born.origin?.threadId ?? born.sideOf;
+  }
+  return false;
 }

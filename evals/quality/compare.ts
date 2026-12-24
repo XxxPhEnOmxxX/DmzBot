@@ -1,3 +1,4 @@
+import { askedLine } from "./report.ts";
 import type { CaseResult, QualityReport } from "./types.ts";
 
 export interface ComparedCase {
@@ -55,6 +56,7 @@ function side(result: CaseResult | undefined): string[] {
   return result.runs.flatMap((run, at) => [
     `Rodada ${at + 1}: ${run.passed ? "passou" : "falhou"}; ferramentas: ${run.tools.join(", ") || "nenhuma"}`,
     ...(run.error ? [`Erro: ${run.error}`] : []),
+    ...(run.asked ?? []).map(askedLine),
     ...run.checks.filter((check) => !check.pass).map((check) => `Falhou ${check.kind}: ${check.detail}`),
     ...(run.judge ? [`Juiz (só alerta): ${run.judge.pass ? "ok" : "ALERTA"}, ${run.judge.detail}`] : []),
     "", ...run.reply.split("\n").map((line) => `> ${line}`), "",

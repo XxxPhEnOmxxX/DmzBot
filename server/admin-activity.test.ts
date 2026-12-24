@@ -260,6 +260,12 @@ describe("the Activity view", () => {
   });
 });
 
+it("records what a bot goes without, its profile and its exceptions", () => {
+  const before = botAuditSnapshot({ id: "b", toolsOff: ["voice"] }), after = botAuditSnapshot({ id: "b", toolsOff: ["pages"], toolsOn: ["setup"], capabilityProfile: "chief", memoryEnabled: false });
+  expect(botChangeRows({ id: "b" }, before, after)).toEqual([expect.objectContaining({ action: "bot.update", changed: ["toolsOff", "toolsOn", "capabilityProfile", "memoryEnabled"],
+    before: { toolsOff: ["voice"], toolsOn: null, capabilityProfile: null, memoryEnabled: null }, after: { toolsOff: ["pages"], toolsOn: ["setup"], capabilityProfile: "chief", memoryEnabled: false } })]);
+});
+
 it("records explicit tool selection and connected-app permission changes", () => {
   const before = botAuditSnapshot({ id: "b" });
   const after = botAuditSnapshot({ id: "b", toolScope: { allow: ["native:read"] }, connectorScopes: { apps: { gmail: "read" } }, connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] } } });

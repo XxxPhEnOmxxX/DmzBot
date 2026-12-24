@@ -9,7 +9,7 @@ import { AGENTS_TOOLS, toolsOffNames } from "./drivers/agents-tool-groups.ts";
 import { HANDOFF_BROWSER_NOTE } from "./host/handoff-browser.ts";
 import { PROVENANCE_PROMPT } from "./provenance-label.ts";
 import { RECENT_WORK_INTRO } from "./recent-work.ts";
-import { computerSelectionPrompt } from "./surface.ts";
+import { computerSelectionPrompt, OWN_SHELL_STILL_WORKS } from "./surface.ts";
 import {
   AUTOMATION_COMPLETION_PROMPT, CREDENTIAL_PROMPT, LEARN_PROMPT, LEARN_RULES_PROMPT, PROFILE_PROMPT, ROOM_CLOSE_PROMPT,
   TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, WIDGET_CARDS_PROMPT, type PromptPart,
@@ -46,11 +46,14 @@ const SENTENCE_PARTS = new Set(["setup", "files", "shell", "computer", "computer
 const INTROS: Readonly<Record<string, string>> = { recent: RECENT_WORK_INTRO, memory: SCOPE_RULES };
 /** Parts about working with other bots, empty for one that cannot hand work on. */
 const TEAM_PARTS = new Set(["roster", "availability", "mentions"]);
+/** What only a bot with a terminal and files of its own can follow: where they are, long commands. */
+const FILE_PARTS = new Set(["files", "shell"]);
 const SERVER_PARTS: Readonly<Record<string, string>> = { composio: "composio", browser: "browser", data: "data" };
 
 export function toolScopePrompt(scope: ToolScope | undefined, off: readonly CapabilityId[] = []) {
   const offNames = toolsOffNames(off), untouched = scope === undefined && off.length === 0;
   const allows = (name: string) => !offNames.has(name) && allowsTool(scope, { kind: "mcp", server: "agents", name });
+  const opensFiles = !off.includes("files");
   const uses = (server: string) => canUseMcpServer(scope, server);
   const denied = untouched ? [] : [
     ...NAMED_TOOLS.filter((name) => !allows(name)).map((name) => new RegExp(`\\b${name}\\b`)),
@@ -60,11 +63,12 @@ export function toolScopePrompt(scope: ToolScope | undefined, off: readonly Capa
   ];
   const namesDenied = (text: string) => denied.some((call) => call.test(text));
   const whole = (text: string) => untouched ? text : STRETCHES.reduce((out, { text: stretch, needs }) =>
-    needs.every(allows) ? out : out.replaceAll(stretch(), "").replaceAll(stretch().trim(), ""), text);
+    needs.every(allows) ? out : out.replaceAll(stretch(), "").replaceAll(stretch().trim(), ""), opensFiles ? text : text.replaceAll(OWN_SHELL_STILL_WORKS, ""));
   /** Harness text as this selection leaves it. */
   const say = (text: string) => whole(text).split(/(?<=[.!?;])(?=\s)/).filter((sentence) => !namesDenied(sentence)).join("");
 
   const partText = ({ id, text }: PromptPart): string => {
+    if (!opensFiles && (FILE_PARTS.has(id) || (id === "skills" && !allows("skill_read")))) return "";
     if (SERVER_PARTS[id] && !uses(SERVER_PARTS[id])) return "";
     if (TEAM_PARTS.has(id) && !allows("coordinate_bots")) return "";
     if (id === "coordination") {
@@ -86,12 +90,15 @@ export function toolScopePrompt(scope: ToolScope | undefined, off: readonly Capa
 
   return {
     off,
+    /** Whether the bot keeps the terminal and file tools its AI has. */
+    opensFiles,
     allows,
     uses,
     say,
     parts: (parts: PromptPart[]): PromptPart[] => untouched ? parts : parts.map((part) => ({ ...part, text: partText(part) })),
     /** "When to use tools", cueing only what is left. */
     cues: (env: NodeJS.ProcessEnv) => toolCues(availableTools(catalogProfileFromEnv(env)).filter((tool) => allows(tool.name))),
-    memory: <T extends object>(opts: T): T & { noWrites?: true } => allows("memory_update") ? opts : { ...opts, noWrites: true },
+    memory: <T extends object>(opts: T): T & { noWrites?: true; fileTools?: boolean } =>
+      ({ ...opts, ...(opensFiles ? {} : { fileTools: false }), ...(allows("memory_update") ? {} : { noWrites: true as const }) }),
   };
 }

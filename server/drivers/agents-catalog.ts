@@ -718,7 +718,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "skill_read",
-    description: "Load one of the built-in skills your instructions list, before a task it covers: returns its SKILL.md and folder. Follow it.",
+    description: "Load one of the skills your instructions list, before a task it covers: returns its SKILL.md and folder. Follow it.",
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {

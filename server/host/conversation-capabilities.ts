@@ -13,13 +13,15 @@ import { CACHE_TTL_MS } from "../cache-keepwarm.ts";
 import type { Store, StoreChange } from "../store.ts";
 import { capabilitiesOff } from "../tool-groups.ts";
 
-export interface SwitchedBot { id: string; toolsOff?: readonly string[]; memoryEnabled?: boolean }
+export interface SwitchedBot { id: string; toolsOff?: readonly string[]; memoryEnabled?: boolean; capabilityProfile?: string; toolsOn?: readonly string[] }
 
 export interface ConversationCapabilitiesDeps {
   file: string;
   now?: () => number;
   /** The conversation `threadId` was forked from, until `botId` has had a turn of its own in the fork. */
   originOf(threadId: string, botId: string): string | undefined;
+  /** The bot with what its profile turns off too (capability-profiles.ts). */
+  effective?(bot: SwitchedBot): SwitchedBot;
 }
 
 /** `off` is what the bot's last request there went without, and `at` when that request was made or ended. */
@@ -62,8 +64,8 @@ export function forkOrigin(store: Pick<Store, "groupByThread" | "groupTaskByThre
   return own.some((message) => message.role === "bot" && message.kind === "text" && message.from?.botId === botId) ? undefined : origin.threadId;
 }
 
-export function createConversationCapabilities({ file, now = Date.now, originOf }: ConversationCapabilitiesDeps) {
-  const threads = load(file);
+export function createConversationCapabilities({ file, now = Date.now, originOf, effective = (bot) => bot }: ConversationCapabilitiesDeps) {
+  const threads = load(file), current = (bot: SwitchedBot) => capabilitiesOff(effective(bot));
   /** Whose request each conversation made last: the one a keep-warm request or the end of a turn stands for. */
   const lastAsked = new Map<string, string>();
   let changed = false;
@@ -74,10 +76,10 @@ export function createConversationCapabilities({ file, now = Date.now, originOf 
 
   function offFor(bot: SwitchedBot, threadId: string, reset: boolean): CapabilityId[] {
     const kept = threads.get(threadId)?.get(bot.id);
-    if (kept) return (reset ? undefined : standing(kept)) ?? capabilitiesOff(bot);
+    if (kept) return (reset ? undefined : standing(kept)) ?? current(bot);
     // A fork's first turn always starts a session, so that reset says nothing about its list.
     const origin = originOf(threadId, bot.id);
-    return (origin === undefined ? undefined : standing(threads.get(origin)?.get(bot.id))) ?? capabilitiesOff(bot);
+    return (origin === undefined ? undefined : standing(threads.get(origin)?.get(bot.id))) ?? current(bot);
   }
 
   function prune(): void {
@@ -128,7 +130,7 @@ export function createConversationCapabilities({ file, now = Date.now, originOf 
       return { ...bot, toolsOff: toolsOff.length ? toolsOff : undefined, memoryEnabled: bot.memoryEnabled !== false };
     },
     /** What the request running there was made without, however long it runs. */
-    offInTurn: (bot: SwitchedBot, threadId: string): CapabilityId[] => threads.get(threadId)?.get(bot.id)?.off ?? capabilitiesOff(bot),
+    offInTurn: (bot: SwitchedBot, threadId: string): CapabilityId[] => threads.get(threadId)?.get(bot.id)?.off ?? current(bot),
     /** The turn prepared for `asked`, which forTurn returned, goes to the engine now. */
     sent(asked: SwitchedBot, threadId: string): void {
       const bots = threads.get(threadId) ?? new Map<string, Kept>();

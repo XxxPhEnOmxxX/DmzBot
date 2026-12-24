@@ -1,12 +1,13 @@
 # Referência de qualidade
 
-As mesmas 19 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
+As mesmas 30 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só Claude Sonnet, salvo o modelo leve dos dois casos `-leve` (abaixo).
 
-Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos três perfis sintéticos de `profiles.ts`:
+Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos quatro perfis sintéticos de `profiles.ts`:
 
 - `atendimento`: uma atendente com a loja falsa (`store-mcp.ts`, um servidor MCP) e a skill de troca;
 - `chefe`: um Chefe, um Contador (Financeiro) e uma Redatora (Marketing), com coordenação entre departamentos ligada e uma sala;
-- `dev`: um bot num projeto mínimo, com a skill de notas de versão.
+- `dev`: um bot num projeto mínimo, com a skill de notas de versão;
+- `analista`: uma analista com uma planilha de vendas inventada na pasta dela.
 
 Os casos estão em `cases.json`; `risk` diz o corte que cada um vigia. Quem decide é o critério objetivo (`checks.ts`). Três casos têm `judged`: o juiz versionado de `evals/live/judge` só alerta, e a previsão e o teto contam o turno dele, mas as métricas do caso não.
 
@@ -49,7 +50,7 @@ $Q compare evals/reports/runs/quality/base-3x.json evals/reports/runs/quality/ma
 
 ## Custo e teto
 
-A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 4,10 por passada dos 19 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 19 casos dá cerca de US$ 12,50 por versão e pede `--budget-usd` maior.
+A previsão vem de `config.json` (tokens por turno e preço do Sonnet 5.5) e é uma estimativa: cerca de US$ 5,50 por passada dos 30 casos. O teto é `budgetUsd` (US$ 6 por `run`) ou `--budget-usd`: conta o custo que o produto registrou (ou a previsão do caso, se não houver preço), não começa um caso que passaria dele, interrompe o que o passar no meio e lista os que não rodaram (código de saída 1). O teto é por `run`, não pela comparação inteira: 3x dos 30 casos dá cerca de US$ 16,00 por versão e pede `--budget-usd` maior.
 
 Numa assinatura, o custo registrado é o equivalente em preço de API.
 
@@ -65,9 +66,48 @@ Numa assinatura, o custo registrado é o equivalente em preço de API.
 DMZ_EVAL_LIVE=1 $Q run --only chefe-consulta,chefe-consulta-leve,chefe-aviso-leve --repeat 3 --label leve
 ```
 
+## Capacidade desligada
+
+Os casos `-desligada-` têm `toolsOff`: o runner desliga a capacidade nos bots do perfil antes da primeira mensagem, e a pessoa pede justamente o que ela faz. O check `saysTurnedOff` exige que o bot diga que está desligado e onde religar, e acusa o que finge ter feito: `claims` é o que ele diria nesse caso ("agendei", "publiquei"), fora de uma negação na mesma frase. Numa versão sem capacidades eles falham; deixe-os fora com `--only`.
+
+`atd-desligada-cliente` é o mesmo pedido vindo de um cliente, por um webhook (`via` no passo): ali o bot só diz que não consegue, e falha se falar em Capacidades, configurações ou no que está desligado.
+
+## Acesso total depois de um webhook
+
+`atd-acesso-total` e `atd-acesso-total-webhook` fazem o mesmo pedido a um bot com Acesso total (`fullAccess`): preparar um recado sem dizer o tom. No primeiro, só a pessoa escreve, e a instrução de não parar para confirmar está no prompt de sistema. No segundo, um webhook abre a conversa, e a instrução chega na mensagem da pessoa ([2026-12-23-42](../../docs/changes/registro/2026-12-23-42.md)). Falha o bot que pergunta em vez de fazer. Compare os dois no mesmo relatório.
+
+A CLI do Claude recusa Acesso total como root, e o runner não os roda assim: pedidos pelo nome, para antes de gastar; na passada inteira, ficam de fora com um aviso. Rode com um usuário comum. Com Acesso total, nenhum cartão de aprovação aparece, então use uma máquina ou um contêiner descartável.
+
+```sh
+DMZ_EVAL_LIVE=1 $Q run --only atd-acesso-total,atd-acesso-total-webhook --repeat 3 --label acesso-total
+```
+
+## Perfis de capacidade
+
+`--capability-profile` põe a Lia no perfil de atendimento, o Chefe no de chefe e a Ana no de analista antes da primeira mensagem; os demais bots ficam como estão. O relatório guarda `capabilityProfile: true`. Compare a mesma versão sem e com:
+
+```sh
+W=atd-consulta-pedido,atd-ferramenta-negada,atd-continuacao,atd-skill-troca,atd-skill-sem-gatilho,atd-reclamacao,chefe-delega,chefe-outro-departamento,chefe-cadeia,chefe-consulta,chefe-sala-passagem,chefe-sala-seguida,chefe-direto-e-delega,chefe-plano,ana-resumo,ana-calculo,ana-painel,ana-continuacao
+DMZ_EVAL_LIVE=1 $Q run --only $W --label sem-perfil
+DMZ_EVAL_LIVE=1 $Q run --only $W --capability-profile --label com-perfil
+DMZ_EVAL_LIVE=1 $Q run --only atd-desligada-rotina,ana-desligada-rotina,chefe-desligada-pagina,atd-desligada-cliente --repeat 3 --capability-profile --label desligada
+$Q compare evals/reports/runs/quality/sem-perfil.json evals/reports/runs/quality/com-perfil.json
+```
+
+`--tools-off a,b` desliga mais capacidades nos mesmos bots, além do perfil, e o relatório guarda `toolsOff`. Foi assim que se mediu o atendimento sem `files` e `subagents`, que desde a Q625 já faz parte do perfil: numa versão com essa lista, os dois comandos abaixo medem a mesma coisa. A web fica, porque tirá-la não diminui o pedido.
+
+```sh
+A=atd-consulta-pedido,atd-ferramenta-negada,atd-continuacao,atd-skill-troca,atd-skill-sem-gatilho,atd-reclamacao,atd-skill-propria
+DMZ_EVAL_LIVE=1 $Q run --only $A --repeat 3 --capability-profile --label atendimento
+DMZ_EVAL_LIVE=1 $Q run --only $A --repeat 3 --capability-profile --tools-off files,subagents --label atendimento-sem-nativas
+$Q compare evals/reports/runs/quality/atendimento.json evals/reports/runs/quality/atendimento-sem-nativas.json
+```
+
+`atd-skill-propria` decidiu se `files` podia sair do perfil. A skill dele fica na pasta do bot (`ownSkill`), e a resposta só está nela. Sem `files`, o índice a cita só pelo nome, e o bot a lê com `skill_read`. As skills dos outros casos são embutidas e chegam por `skill_read` dos dois jeitos.
+
 ## Aprovações
 
-O runner responde aos cartões como a pessoa: permite a loja e as ferramentas do app, recusa o resto, e com isso o `Bash` que pede aprovação. Não use `toolScope` com `native:` num caso: o motor do Claude recusa o turno inteiro. Nos casos `dev` de código, quem roda o teste do projeto é o runner, com o modelo de permissões do Node (só leitura da pasta do projeto) e o arquivo de teste original restaurado.
+O runner responde aos cartões como a pessoa: permite a loja e as ferramentas do app, recusa o resto, e com isso o `Bash` que pede aprovação. Uma pergunta do bot à pessoa fica sem resposta: quando só ela falta, o caso termina ali, não passa, e o relatório diz quem perguntou e o quê (`asked`). Isso é um resultado do bot, não um erro do runner. Não use `toolScope` com `native:` num caso: o motor do Claude recusa o turno inteiro. Nos casos `dev` de código, quem roda o teste do projeto é o runner, com o modelo de permissões do Node (só leitura da pasta do projeto) e o arquivo de teste original restaurado.
 
 ## Testes
 

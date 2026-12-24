@@ -48,5 +48,5 @@
     "add a voiceover"
   ],
   "requiredCapabilities": [],
-  "needs": ["images"]
+  "needs": ["images", "files"]
 }
