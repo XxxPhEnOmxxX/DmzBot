@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 
+import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { personKeyOf } from "../person-key.ts";
 import { createApprovalFloor } from "./approval-floor.ts";
 
 const ADMIN = personKeyOf("admin"), MEMBER = personKeyOf("member"), OTHER = personKeyOf("other");
 
-function world({ askers = [] as string[], owner = null as string | null, trusted = [ADMIN], live = true } = {}) {
+function world({ askers = [] as string[], owner = null as string | null, trusted = [ADMIN], live = true, actor = null as string | null, level = "full" as ApprovalMode } = {}) {
   const held = new Set(trusted);
   const floor = createApprovalFloor({
     generationOf: () => (live ? "g1" : undefined),
     askersOf: (threadId, generation) => (threadId === "t" && generation === "g1" ? askers : []),
     ownerOf: () => owner,
+    actorOf: () => actor,
     permissionsOf: (key) => (key === "p_gone" ? null : new Set<Permission>(held.has(key) ? ["bots.trust"] : ["bots.manage"])),
   });
-  return { holds: () => floor.holds("bot", "t"), cap: () => floor.cap("bot", "t", "full"), next: (person: string | null) => floor.capFor("bot", person, "full"), held };
+  return { holds: () => floor.holds("bot", "t"), cap: () => floor.cap("bot", "t", "full"), next: (person: string | null) => floor.capFor("bot", person, "full"), refuses: (person: string, may = false) => floor.refusesAnswer("t", person, may, () => level), held };
 }
 
 describe("the floor of a person without bots.trust", () => {
@@ -59,5 +61,20 @@ describe("the floor of a person without bots.trust", () => {
 
   it("holds nothing in a conversation with no turn running", () => {
     expect(world({ askers: [MEMBER], live: false }).holds()).toBe(false);
+  });
+});
+
+describe("a card of another person's turn", () => {
+  it("is not answered by a person without bots.trust while that turn runs above Ask", () => {
+    expect(world({ actor: ADMIN }).refuses(MEMBER)).toBe(true);
+    for (const level of ["auto", "edits", "custom"] as const) expect(world({ actor: ADMIN, level }).refuses(MEMBER), level).toBe(true);
+    expect(world({ actor: null }).refuses(MEMBER), "a turn nobody is the actor of").toBe(true);
+  });
+
+  it("is theirs to answer in their own turn, in a turn at Ask, once no turn runs, and with the permission", () => {
+    expect(world({ actor: MEMBER }).refuses(MEMBER)).toBe(false);
+    expect(world({ actor: ADMIN, level: "ask" }).refuses(MEMBER)).toBe(false);
+    expect(world({ actor: ADMIN, live: false }).refuses(MEMBER)).toBe(false);
+    expect(world({ actor: ADMIN }).refuses(OTHER, true)).toBe(false);
   });
 });

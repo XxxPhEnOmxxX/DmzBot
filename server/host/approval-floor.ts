@@ -10,6 +10,8 @@ export interface ApprovalFloorDeps {
   askersOf(threadId: string, generation: string): readonly string[];
   /** The key of the person who owns the bot, or null for a bot nobody owns. */
   ownerOf(botId: string): string | null;
+  /** The one person that turn acts for, or null (host/turn-actor.ts). */
+  actorOf(threadId: string, generation: string): string | null;
   /** A person's effective permissions as identity.db has them now. */
   permissionsOf(key: string): ReadonlySet<Permission> | null;
 }
@@ -28,6 +30,12 @@ export function createApprovalFloor(deps: ApprovalFloorDeps) {
   }
   return {
     holds,
+    /** Whether `person` may not answer a card while this conversation's turn runs: someone else's turn that acts without
+     * asking, where their words or their yes would act with no card of their own. `level`: the running turn's. */
+    refusesAnswer(threadId: string, person: string, mayActAlone: boolean, level: () => ApprovalMode): boolean {
+      const generation = mayActAlone ? undefined : deps.generationOf(threadId);
+      return generation !== undefined && deps.actorOf(threadId, generation) !== person && level() !== "ask";
+    },
     /** A level worked out before the turn's asker was recorded, as that turn runs it. */
     cap: (botId: string, threadId: string, level: ApprovalMode): ApprovalMode => (holds(botId, threadId) ? "ask" : level),
     /** The level of a conversation that is `person`'s own before their turn begins: what an engine started ahead runs at. */

@@ -111,6 +111,11 @@ The person answers their own card, which says why it asks.
 - **Threads opened from a held conversation** are saved at Ask, and stay at Ask
   even if someone with the permission uses them later.
 
+- **Someone else's turn.** While a turn that acts without asking runs, a person
+  without the permission answers none of that conversation's cards or questions,
+  whether to allow, deny or reply, unless the turn is their own. The refusal says
+  who can. In a shared conversation their messages already wait their turn.
+
 The rule is `server/host/approval-floor.ts`.
 
 ### Changing the level while the bot works
