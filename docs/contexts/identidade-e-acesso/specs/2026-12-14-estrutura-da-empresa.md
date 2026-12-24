@@ -56,7 +56,7 @@ O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e s
 
 **Alcance entre bots,** numa função única:
 - no mesmo grupo, os bots se falam;
-- entre grupos, vale o ajuste da instalação: **livre**, **só por coordenadores e ligações** (padrão) ou **nunca** (**PENDENTE Q699**);
+- entre grupos, vale o ajuste da instalação: **livre**, **só por coordenadores e ligações** (padrão) ou **nunca** (**PENDENTE Q699**). “Nunca” é o padrão entre grupos: uma ligação explícita da 13-14 ainda passa, e quem desliga ligações é o ajuste dela (Q779);
 - em qualquer caso, quem lê a conversa precisa ver os dois bots (regra separada, que a rede de agentes pode excepcionar). A função única de alcance é entregue pela 2026-12-13-14 (fatia L2); esta mudança põe nela a regra de grupo.
 
 **Ligação entre grupos:** não é desta mudança (ver a caixa acima).

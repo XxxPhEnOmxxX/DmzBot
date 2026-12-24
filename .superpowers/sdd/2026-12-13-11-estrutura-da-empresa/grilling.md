@@ -109,7 +109,7 @@ Plano: “Aprovo sim.” (2026-12-14).
 
 Pedido do usuário (24/12, citado nos princípios da orquestração): “basicamente a ideia do negocio é ser um motor de agentes uma arquitetura multi ou sigle agents que pode plugar em qualquer negocio e em qualquer processo.” A revisão do plano de 14/12 (sessão plan-1311) mostrou que ele não se executava e propôs “grupos em árvore”. **Nenhuma das perguntas abaixo foi respondida pelo usuário ainda.**
 
-Mudanças relacionadas: 2026-12-14-28 (autor, mandato e acompanhamento, ADR 0021), ADR 0023 (rede de agentes, em desenho), 2026-12-22-15 (canal de entrada), 2026-12-17-40 (fundida aqui).
+Mudanças relacionadas: 2026-12-14-28 (autor, mandato e acompanhamento, ADR 0021), ADR 0023 (rede de agentes, em desenho), 2026-12-22-15 (canal de entrada).
 
 ### Fatos levantados
 
@@ -145,11 +145,10 @@ Todas **PENDENTES**: a coluna mostra a recomendação escrita na ADR, na spec e 
 |---|---|---|
 | Q697 | Como a tela chama a estrutura? | “Grupos”, com rótulo livre por grupo |
 | Q698 | Há um topo obrigatório? | não; vários no topo |
-| Q699 | Bots de grupos diferentes conversam? | ajuste da instalação: livre; só coordenadores e ligações (padrão); nunca |
+| Q699 | Bots de grupos diferentes conversam? | ajuste da instalação: livre; só coordenadores e ligações (padrão); nunca. “Nunca” vale para o padrão entre grupos; ligação explícita passa, e quem desliga ligação é o ajuste da Q779 (13-14) |
 | Q700 | Membro de um grupo usa bots de outro nível? | opção por bot “vale para subgrupos”, desligada |
 | Q701 | Um bot pode estar em vários grupos? | não |
 | Q702 | O responsável põe pessoas no grupo e dá acesso? | sim; acesso individual e dono só o administrador |
-| Q703 | Liberar bots pessoais num bot do grupo (antiga 17-40)? | revista pelo Chefe: não adiar; é parte da rede de agentes (ADR 0023) |
 | Q704 | Perfil de capacidades por grupo? | só como padrão de bot novo |
 | Q705 | Os departamentos saem da tela e do código? | sim, sem migração; a coordenação entre departamentos, que existe hoje, só sai depois que a ligação grupo→grupo da 13-14 existir |
 | Q769 | Grupo só de bots, com responsável e sem membros? | sim |

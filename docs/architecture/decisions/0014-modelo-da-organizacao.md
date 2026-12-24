@@ -45,7 +45,7 @@ O que existe hoje é o departamento herdado:
 ### 3. Audiência, alcance e coordenador
 
 1. **Emenda ao item 2.5 da ADR 0011.** O grupo não cria um tipo novo de camada. Cada grupo tem uma sala própria, mantida pelo servidor, lida pelos membros e responsáveis do momento; a memória dela é a camada de sala.
-2. O alcance entre bots é decidido numa **função única** com fontes de permissão: mesmo grupo, coordenadores e o ajuste da instalação, e é nela que as ligações da ADR 0023 entram como mais uma fonte. **PENDENTE Q699:** o ajuste vale entre grupos diferentes e tem três valores: “livre”, “só por coordenadores e ligações” (padrão) e “nunca”. Bot sem grupo segue só a regra do item 3.
+2. O alcance entre bots é decidido numa **função única** com fontes de permissão: mesmo grupo, coordenadores e o ajuste da instalação, e é nela que as ligações da ADR 0023 entram como mais uma fonte. **PENDENTE Q699:** o ajuste vale entre grupos diferentes e tem três valores: “livre”, “só por coordenadores e ligações” (padrão) e “nunca”. “Nunca” vale para o padrão entre grupos: uma ligação explícita (ADR 0023) passa, e quem desliga ligações é o ajuste da instalação da Q779, da 2026-12-13-14. Bot sem grupo segue só a regra do item 3.
 3. Regra separada da anterior: um bot só alcança outro quando quem lê a conversa vê os dois. Esta ADR não abre exceção a ela; a ADR da rede de agentes (0023) pode abrir.
 4. Cada grupo tem no máximo um bot **coordenador**, opcional. Ele supervisiona o grupo e os de baixo, dentro da autoridade do turno (ADR 0012).
 5. A ligação entre dois grupos, com a sala lida pelos responsáveis, **não é desta ADR**: é uma ligação grupo→grupo do objeto da [ADR 0023](0023-ligacoes-entre-agentes.md) (mudança 2026-12-13-14). Até ela existir, grupos com leitores diferentes não se falam.
@@ -59,7 +59,7 @@ O que existe hoje é o departamento herdado:
 
 ### 5. Rede de agentes
 
-O grupo tem id estável, que pode ser alvo de uma conexão, e o alcance tem uma função única onde uma nova fonte de permissão se soma. A ligação entre agentes (pessoal com outro agente, grupo com grupo, incluído o que era a 2026-12-17-40) é desenhada pela ADR 0023. Esta ADR não cria tabela, tela, ferramenta nem sala de ligação. **PENDENTE Q703** (forma revista: não é adiada, é parte da rede).
+O grupo tem id estável, que pode ser alvo de uma conexão, e o alcance tem uma função única onde uma nova fonte de permissão se soma. A ligação entre agentes (pessoal com outro agente, grupo com grupo) é desenhada pela ADR 0023. Esta ADR não cria tabela, tela, ferramenta nem sala de ligação.
 
 ### 6. Registro e eventos
 
