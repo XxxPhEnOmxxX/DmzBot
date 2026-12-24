@@ -77,17 +77,15 @@ describe("a subject a bot gave away", () => {
     expect(goes(other)).toEqual(["north-team"]);
   });
 
-  it("goes to whom it was given last, also back in the same turn", () => {
+  it("goes to whom it was given last", () => {
     const one = world(), first = one.begun();
     one.emit(first.subject, "hand_over", south);
-    one.emit(first.subject, "hand_over", { team: "north" });
     one.box.store.finished(first.id);
-    const [turn, ...rest] = one.run(0);
-    expect([turn!.slot, rest]).toEqual(["north-team", []]);
-    one.emit(turn!.subject, "hand_over", south);
+    const [turn] = one.run(0);
+    one.emit(turn!, "hand_over", { team: "north" });
     one.box.store.finished(turn!.id);
     for (const { id } of one.run(0)) one.box.store.finished(id);
-    expect(goes(one)).toEqual(["south-team"]);
+    expect([goes(one), goes(one, { region: "south" })]).toEqual([["north-team"], ["north-team"]]);
   });
 });
 
@@ -168,8 +166,8 @@ describe("a subject given away stays so", () => {
   });
 
   it("through a pause, after which who has it is woken for what came meanwhile", () => {
-    const one = world(), subject = given(one);
-    one.box.store.conversations.opened({ thread: "t", bot: "b", channel: one.box.id, subject });
+    const one = world();
+    given(one);
     one.box.store.setState(one.box.id, "paused");
     one.send(order());
     one.box.store.setState(one.box.id, "on");
@@ -183,7 +181,7 @@ describe("a subject given away stays so", () => {
     one.box.store.finished(first.id);
     one.box.store.setState(one.box.id, "paused");
     one.box.store.setState(one.box.id, "on");
-    expect(one.box.store.wakeMissed(one.box.id, () => "a")).toEqual({ woken: 1, left: 0 });
+    expect(one.box.store.wakeMissed(one.box.id, (slot) => (slot === "south-team" ? "b" : "a"))).toEqual({ woken: 1, left: 0 });
     expect(one.run(0)).toMatchObject([{ slot: "south-team", missed: { count: 1 }, events: [{ type: null, fields: [{ name: "order", value: "7", kept: true }, { name: "status", value: "new", kept: true }] }] }]);
   });
 });

@@ -52,7 +52,7 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     add: db.prepare("INSERT INTO batches (id, channel, subject, node, slot, status, due_at, first_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)"),
     move: db.prepare("UPDATE batches SET node = ?, slot = ?, status = 'waiting', due_at = ?, round = round + ?, run = NULL, bot = NULL, unassigned_at = NULL, told = 0 WHERE id = ?"),
     mark: db.prepare("UPDATE batches SET origin = ?, passed = ? WHERE id = ?"),
-    started: db.prepare("SELECT slot FROM batches WHERE channel = ? AND subject = ? AND status = 'started' ORDER BY rowid DESC LIMIT 1"),
+    turn: db.prepare("SELECT slot, origin FROM batches WHERE run = ? AND channel = ? AND subject = ? AND status = 'started'"),
     loosen: db.prepare("UPDATE batches SET status = 'waiting', due_at = ? WHERE channel = ? AND subject = ? AND status = 'held' AND origin <> 'outside'"),
     ahead: db.prepare("SELECT count(*) AS channel, count(iif(slot = ?, 1, NULL)) AS slot FROM batches WHERE channel = ? AND id <> ? AND status IN ('waiting', 'held') AND due_at <= ?"),
     due: db.prepare(`SELECT batches.* FROM batches JOIN channels ON channels.id = batches.channel WHERE batches.status IN ('waiting', 'held', 'unassigned') AND batches.due_at <= ? AND channels.state = 'on' ORDER BY batches.first_at, batches.rowid LIMIT ${MAX_DUE}`),
@@ -112,8 +112,13 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
         return { subject: row.subject, node: row.node, slot: row.slot, events, since: row.first_at, run: row.run };
       });
     },
-    /** The destination whose turn on this subject is going on. */
-    started: (channel: string, subject: string): string | null => (rows.started.get(channel, subject) as { slot: string } | undefined)?.slot ?? null,
+    /** What this run's turn on the subject is of; null when none of it goes on. */
+    turn(run: string, channel: string, subject: string): Pick<Row, "slot" | "origin"> | null {
+      const row = rows.turn.get(run, channel, subject) as Pick<Row, "slot" | "origin"> | undefined;
+      return row ? { ...row } : null;
+    },
+    /** The destination whose turn on this subject comes next; null when none waits. */
+    upcoming: (channel: string, subject: string): string | null => (rows.open.get(channel, subject) as Row | undefined)?.slot ?? null,
     /** An event from outside does not wait for a limit of those from inside: what they held is looked at again. */
     loosen: (channel: string, subject: string, now: number) => { rows.loosen.run(now, channel, subject); },
     /** How many notices of the channel, and of the slot, may take the room before this one. */
@@ -154,11 +159,11 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
       }
       return true;
     },
-    /** What the run's turn is told, the same at each start of it. `unmiss` is asked for at the first alone. */
-    start(run: string, unmiss: (batch: ReadyBatch) => MissedCount | null): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null {
+    /** What the run's turn is told, the same at each start of it. `begins` is called at the first alone, for what the subject missed. */
+    start(run: string, begins: (batch: ReadyBatch) => MissedCount | null): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null {
       const row = rows.ofRun.get(run) as Row | undefined;
       if (!row) return null;
-      const missed = row.status !== "started" ? unmiss(plain(row)) : row.missed === null ? null : { count: row.missed, since: row.missed_since! };
+      const missed = row.status !== "started" ? begins(plain(row)) : row.missed === null ? null : { count: row.missed, since: row.missed_since! };
       if (row.status !== "started") rows.begin.run(missed?.count ?? null, missed?.since ?? null, row.id);
       const events = (rows.events.all(row.id) as { sealed: Uint8Array }[]).flatMap(({ sealed }) => { const text = seal().open("batch", row.id, sealed); return text === null ? [] : [JSON.parse(text) as BatchEvent]; });
       const { id, channel, subject, node, slot, round } = row;

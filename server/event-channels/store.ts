@@ -382,7 +382,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
       return { effect, why };
     });
   }
-  const door = signalDoor({ channel: channels.get, subjects, batches, receipts, trail, questions, seal: sealed, now, put: (channel, outcome, inside, cancelled) => put(channel, outcome, null, cancelled, inside) });
+  const door = signalDoor({ channel: channels.get, subjects, batches, receipts, trail, questions, conversations: conversations.door, seal: sealed, now, put: (channel, outcome, inside, cancelled) => put(channel, outcome, null, cancelled, inside) });
 
   /** Tells, once for each subject, that a slot has nobody free for too long: with it, of all that wait there. */
   function late(channel: Channel, node: string, slot: string, since: number | null, at: number, found: Due): void {
@@ -521,7 +521,11 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     freed: (at) => batches.freed(at),
     nextDue: () => (unqueued.length ? now() : batches.next()),
     queued(batch, run) { if (!batches.queued(batch, run)) refuse(409, "This batch is not waiting for a run."); },
-    start: (run) => transaction(() => batches.start(run, ({ channel, subject }) => (subject === null ? null : subjects.unmiss(channel, subject)))),
+    start: (run) => transaction(() => batches.start(run, ({ channel, subject, slot }) => {
+      if (subject === null) return null;
+      conversations.turn(channel, subject, slot);
+      return subjects.unmiss(channel, subject);
+    })),
     finished(run, how = "ended") { const end = transaction(() => door.ended(run, how)); if (end) file.erased(); return end; },
     recover(state) {
       const failed = transaction(() => batches.recover(state).flatMap(({ run, how }) => { const end = door.ended(run, how); return end && how === "failed" ? [end] : []; }));

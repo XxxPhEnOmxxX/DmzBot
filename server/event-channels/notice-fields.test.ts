@@ -16,6 +16,13 @@ describe("the fields of a notice", () => {
       .toEqual([{ name: "a", omitted: "missing" }, { name: "b", omitted: "unexpected-kind" }]);
   });
 
+  it("take what the event did not bring from what the subject last had, and say so", () => {
+    const fields = { a: field("id"), b: field("id"), c: field("id"), d: field("id"), e: field("text") }, last = { a: value("old"), b: value("2"), c: { is: "null" }, e: value("someone@example.com") } as const;
+    expect(noticeFields(["a", "b", "c", "d", "e"], fields, { a: value("1"), b: { is: "not-in-type" } }, last))
+      .toEqual([{ name: "a", value: "1" }, { name: "b", value: "2", kept: true }, { name: "c", value: null, kept: true }, { name: "e", omitted: "looks-personal" }]);
+    expect(noticeFields(["a", "b"], fields, { a: { is: "null" }, b: { is: "missing" } }, last)).toEqual([{ name: "a", value: null }, { name: "b", omitted: "missing" }]);
+  });
+
   it("leave out an e-mail or a phone nobody marked as personal", () => {
     const send = (raw: string | number, more: object = {}, kind = "id") => noticeFields(["a"], { a: field(kind, more) }, { a: value(raw) })[0];
     for (const raw of ["someone@example.com", "+55 (11) 90000-0000", "(11) 90000-0000", "5511900000000"]) {

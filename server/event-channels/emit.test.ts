@@ -1,10 +1,12 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
 import type { Signal, SignalEffect } from "./signal-contract.ts";
-import { openEventChannels, type SlotAnswers } from "./store.ts";
+import { CHANNELS_DB_FILE, openEventChannels, type SlotAnswers } from "./store.ts";
 import { DAY, type Edit, HOUR, MINUTE, order, south, values, world } from "./testing/inside-world.ts";
+import { pollWorld } from "./testing/poll-world.ts";
 
 describe("an event a bot returns", () => {
   it("goes by the same rules, and wakes where they say once the turn ends", () => {
@@ -78,7 +80,7 @@ describe("an event a bot returns", () => {
     expect(emit(first.subject, "hand_over", south)).toEqual({ is: "refused", why: "channel-off" });
     box.store.setState(box.id, "on");
     expect(box.store.nextDue()).toBeNull();
-    expect(box.store.emit({ by: "bot", channel: "ch_gone", subject: "s", id: "1", type: "hand_over", fields: {} }).effect).toEqual({ is: "refused", why: "channel-off" });
+    expect(box.store.emit({ by: "bot", channel: "ch_gone", subject: "s", thread: "t", run: "r", id: "1", type: "hand_over", fields: {} }).effect).toEqual({ is: "refused", why: "channel-off" });
   });
 
   it("is refused once the step its subject entered at is gone or has another name", () => {
@@ -111,6 +113,86 @@ describe("an event a bot returns", () => {
     const spoiled = { ...one, get fields(): Record<string, unknown> { throw new Error("lost"); } };
     expect(() => box.store.emit(spoiled as Signal)).toThrow("lost");
     expect(box.store.emit(one).effect).toMatchObject({ is: "woke" });
+  });
+});
+
+describe("a turn that no longer has the subject", () => {
+  const refused = { is: "refused", why: "not-yours" }, events = [["hand_over", { team: "north" }], ["hand_over", south], ["hush", {}], ["finished", {}]] as const;
+
+  it("is refused whatever it sends once it gave the subject away, and that costs nothing", () => {
+    for (const [type, fields] of events) {
+      const one = world((node) => { node("order").internalPerDay = 2; }), first = one.begun(), again = one.signal(first, type, fields);
+      one.emit(first, "hand_over", south);
+      expect([one.box.store.emit(again).effect, one.box.store.emit(again).effect], type).toEqual([refused, refused]);
+      one.box.store.finished(first.id);
+      const [next] = one.run(0);
+      expect(next).toMatchObject({ slot: "south-team", events: [{ type: "hand_over" }] });
+      expect(one.emit(next!, "hand_over", { team: "north" })).toEqual({ is: "woke", slot: "north-team" });
+    }
+  });
+
+  it("still hears that the event which gave it away was taken", () => {
+    const one = world(), first = one.begun();
+    one.emit(first, "hand_over", south, "same");
+    expect(one.emit(first, "hand_over", south, "same")).toEqual({ is: "repeated" });
+  });
+
+  it("is refused once a rule sent an event from outside to another destination", () => {
+    const one = world(), first = one.begun();
+    one.send(order());
+    expect(one.emit(first, "finished")).not.toEqual(refused);
+    one.send(order({ region: "south" }));
+    for (const [type, fields] of events) expect(one.emit(first, type, fields), type).toEqual(refused);
+    one.box.store.finished(first.id);
+    expect(one.run()).toMatchObject([{ slot: "south-team" }]);
+  });
+
+  it("is refused while the next one goes on, and after it ended itself", () => {
+    for (const conversation of ["per-subject", "per-event"]) {
+      const one = world((node) => { node("order").conversation = conversation; }), first = one.begun();
+      one.emit(first, "hand_over", south);
+      const [next] = one.run(0);
+      expect(one.emit(first, "hush"), conversation).toEqual(refused);
+      one.box.store.finished(first.id);
+      expect(one.emit(first, "hush"), conversation).toEqual(refused);
+      expect(one.emit(next!, "hush"), conversation).toEqual({ is: "state", set: "silenced" });
+    }
+  });
+
+  it("is refused when a pause dropped the notice of whom it gave the subject to", () => {
+    const one = world(), first = one.begun();
+    one.emit(first, "hand_over", south);
+    one.box.store.setState(one.box.id, "paused");
+    one.box.store.setState(one.box.id, "on");
+    expect(one.emit(first, "hush")).toEqual(refused);
+  });
+
+  it("is not one a failure woke, though the subject is another's", () => {
+    const one = world(), first = one.begun();
+    one.emit(first, "hand_over", south);
+    one.box.store.finished(first.id);
+    one.box.store.finished(one.run(0)[0]!.id, "failed");
+    const [reserve] = one.run(0);
+    expect(reserve!.slot).toBe("backup");
+    expect(one.emit(reserve!, "hand_over", { team: "north" })).toEqual({ is: "woke", slot: "north-team" });
+  });
+
+  it("is refused from a conversation that is not of the subject", () => {
+    const one = world(), first = one.begun(), other = one.begun({ id: 8 });
+    expect(one.emit({ ...first, thread: other.thread }, "hush")).toEqual(refused);
+    expect(one.emit({ ...first, id: other.id }, "hush")).toEqual(refused);
+    expect(one.emit({ ...first, thread: "none" }, "hush")).toEqual(refused);
+  });
+});
+
+describe("the conversation of a subject", () => {
+  it("knows the destination of its last turn", () => {
+    const one = world(), first = one.begun(), slotOf = () => new DatabaseSync(join(one.dir, CHANNELS_DB_FILE), { readOnly: true }).prepare("SELECT slot FROM conversations WHERE ended IS NULL").all().map(({ slot }) => slot);
+    expect(slotOf()).toEqual(["north-team"]);
+    one.emit(first, "hand_over", south);
+    one.run(0);
+    one.box.store.start(first.id);
+    expect(slotOf()).toEqual(["south-team"]);
   });
 });
 
@@ -274,7 +356,7 @@ describe("the end of a run", () => {
   });
 
   it("wakes nobody without a way that names it", () => {
-    const { box, begun } = world((node, flow) => { node("rules").cases = node("rules").cases.filter(({ port }: { port: string }) => port !== "failed"); flow.links = flow.links.filter(([from]) => from !== "rules.failed").concat([["rules.over", "call"]].slice(1) as []); flow.nodes = flow.nodes.filter(({ id }) => id !== "reserve"); });
+    const { box, begun } = world((node, flow) => { node("rules").cases = node("rules").cases.filter(({ port }: { port: string }) => port !== "failed"); flow.links = flow.links.filter(([from]) => from !== "rules.failed"); flow.nodes = flow.nodes.filter(({ id }) => id !== "reserve"); });
     expect(box.store.finished(begun().id, "failed")).toMatchObject({ emitted: { effect: { is: "ignored", why: "no-case" } } });
   });
 
@@ -359,8 +441,7 @@ describe("a question nobody answered", () => {
   it("is taken back when an event from outside goes to another destination, unless each has its own conversation", () => {
     for (const [conversation, left] of [["per-subject", 1], ["per-event", 0]] as const) {
       const one = world((node) => { node("order").conversation = conversation; }), first = one.begun();
-      if (conversation === "per-subject") one.box.store.conversations.opened({ thread: "t", bot: "a", channel: one.box.id, subject: first.subject! });
-      ask(one, first);
+      ask(one, first, "q", { thread: first.thread });
       one.send(order());
       expect(one.box.store.questions.withdrawn(), conversation).toEqual([]);
       one.send(order({ region: "south" }));
@@ -426,5 +507,16 @@ describe("what an event ignored looks like", () => {
     });
     one.send({ event: "OrderChanged", orders: [1, 2, 3].map((id) => ({ ...order({ id, status: "doing" }) })) });
     expect(ignored(one)).toEqual([{ why: "no-case", type: "OrderChanged", events: 1 }]);
+  });
+
+  it("is kept of the items of a poll too", async () => {
+    const answer = { data: [] as unknown[] }, one = pollWorld({}, () => Response.json(answer));
+    const { flow, id } = one, rules = { id: "rules", type: "decide", cases: [{ port: "free", when: [{ field: "assignee", is: "filled" }] }] };
+    one.store.revise(id, one.store.get(id)!.revision, { flow: { ...flow, nodes: [...flow.nodes, rules], links: [["in", "order"], ["order", "rules"], ["rules.free", "call"]] }, slots: { planner: { bots: ["a"] }, reader: { bots: ["a"] } }, log: true, by: "p" });
+    await one.round();
+    answer.data = [{ id: 2, status: "new", assigneeId: { segredo: 1 }, updatedAt: "2026-12-23T12:01:00Z" }];
+    await one.round();
+    expect(one.store.ignored(one.id)).toMatchObject([{ why: "unexpected" }]);
+    expect(JSON.stringify(one.store.ignored(one.id))).toContain("assigneeId");
   });
 });

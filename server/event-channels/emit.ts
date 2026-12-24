@@ -3,6 +3,7 @@
 import type { FlowDocument, FlowScalar } from "../../shared/event-channel.ts";
 import type { batchRows, RunFinish } from "./batches.ts";
 import type { Channel } from "./channels.ts";
+import type { SubjectConversations } from "./conversations.ts";
 import { decideInside, type InsideEvent, keeps, type Outcome, type SubjectState } from "./engine.ts";
 import { type NoticeField, noticeFields } from "./notice-fields.ts";
 import type { OpenQuestion, questionRows } from "./questions.ts";
@@ -13,7 +14,7 @@ import { channelLists } from "./registry/index.ts";
 import { type FieldReading, readValue, TYPE_PLACE, typeReading } from "./registry/reading.ts";
 import { findEntry } from "./registry/schema.ts";
 import type { Seal } from "./seal.ts";
-import type { Emitted, Signal, SignalEffect, SignalRefusal } from "./signal-contract.ts";
+import type { BotSignal, Emitted, Signal, SignalEffect, SignalRefusal } from "./signal-contract.ts";
 import { botSignals, declaredSignals, serverSignal } from "./signals.ts";
 import type { subjectRows } from "./subjects.ts";
 import type { TrailLine, trailRows } from "./trail.ts";
@@ -77,10 +78,11 @@ export interface Done { effect: TrailLine["effect"]; why: string | null; slot?: 
 interface DoorRows {
   channel(id: string): Channel | null;
   subjects: Pick<ReturnType<typeof subjectRows>, "read" | "entered" | "owner">;
-  batches: Pick<ReturnType<typeof batchRows>, "started" | "endRun">;
+  batches: Pick<ReturnType<typeof batchRows>, "turn" | "upcoming" | "endRun">;
   receipts: Pick<ReturnType<typeof receiptRows>, "known" | "repeated">;
   trail: Pick<ReturnType<typeof trailRows>, "add">;
   questions: ReturnType<typeof questionRows>;
+  conversations: Pick<SubjectConversations, "about">;
   seal(): Seal;
   now(): number;
   put(channel: Channel, outcome: Outcome, inside: Inside, cancelled: string[]): Done;
@@ -94,8 +96,20 @@ function effectOf({ effect, why, slot, set, held }: Done): SignalEffect {
 }
 
 /** Each runs inside the store's transaction. */
-export function signalDoor({ channel: channelOf, subjects, batches, receipts, trail, questions, seal, now, put }: DoorRows) {
-  function enter(signal: Signal, from: string | null): Emitted {
+export function signalDoor({ channel: channelOf, subjects, batches, receipts, trail, questions, conversations, seal, now, put }: DoorRows) {
+  /** The destination of the turn that calls, while the subject is still its own: not once it gave the subject away, nor once
+   * a rule sent it elsewhere. Else null. */
+  function callerOf({ channel, subject, thread, run }: BotSignal): string | null {
+    const about = conversations.about(thread), turn = batches.turn(run, channel, subject);
+    if (about?.channel !== channel || (about.subject !== null && about.subject !== subject) || !turn) return null;
+    const next = batches.upcoming(channel, subject), owner = subjects.owner(channel, subject);
+    if (next !== null && next !== turn.slot) return null;
+    // A turn the server's own event woke, as a failure does, works on a subject that may be another's.
+    return owner && owner.slot !== turn.slot && turn.origin !== "server" ? null : turn.slot;
+  }
+
+  /** `asked`: for the server's, the destination it comes from. */
+  function enter(signal: Signal, asked: string | null): Emitted {
     const refused = (why: SignalRefusal, field?: string): Emitted => ({ effect: { is: "refused", why, ...(field === undefined ? {} : { field }) }, cancelled: [] });
     const channel = channelOf(signal.channel), at = now(), ref = signal.subject;
     if (channel?.state !== "on" && channel?.state !== "watching") return refused("channel-off");
@@ -112,6 +126,8 @@ export function signalDoor({ channel: channelOf, subjects, batches, receipts, tr
     const state = subjects.read(channel.id, ref, at), node = subjects.entered(channel.id, ref);
     if (!state || node === null || !graph.nodes.get(node)?.entry.subjectKey) return refused("no-subject");
     if (state.status === "closed") return refused("closed");
+    const from = signal.by === "bot" ? callerOf(signal) : asked;
+    if (signal.by === "bot" && from === null) return refused("not-yours");
     const event = signal.by === "bot" ? botEvent(flow, type, signal.fields, signal.id, at) : serverEvent(flow, type, state.last, signal.id, at);
     if ("refused" in event) return refused(event.refused, event.field);
     receipts.repeated(channel.id, receipt, at);
@@ -120,7 +136,7 @@ export function signalDoor({ channel: channelOf, subjects, batches, receipts, tr
   }
 
   return {
-    emit: (signal: Signal): Emitted => enter(signal, batches.started(signal.channel, signal.subject)),
+    emit: (signal: Signal): Emitted => enter(signal, null),
     expire(asked: Pick<OpenQuestion, "thread" | "id">): Emitted | null {
       // Also null while a pause or a silence came in between: it stays, for when that ends.
       const found = questions.door.take(0).find((one) => one.thread === asked.thread && one.id === asked.id);
