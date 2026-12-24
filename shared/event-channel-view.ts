@@ -1,5 +1,6 @@
 // What the server tells a person's screen about its entry channels. No value of an event and no secret, except in
 // ChannelAddress, which only a person's own request gets, and in a test, which answers the person who sent the events.
+import type { ChannelPhrase } from "./channel-request.ts";
 import type { FlowDocument, FlowProblem } from "./event-channel.ts";
 import type { SlotFilling } from "./event-channel-edits.ts";
 
@@ -36,7 +37,7 @@ export interface ChannelView {
   requests: { id: string; at: number; bot: string; thread: string }[];
 }
 
-export interface ChannelText { key: string; values?: Record<string, string | number>; labels?: Record<string, string> }
+export type ChannelText = ChannelPhrase;
 export interface ChannelConfirmation { title: ChannelText; says: ChannelText[]; asks: ChannelText[] }
 export type ReadinessCode =
   /** `no-call-secret`: the one its call to the system sends. */

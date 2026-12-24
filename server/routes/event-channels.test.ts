@@ -199,6 +199,21 @@ describe("saving a change", () => {
   });
 });
 
+describe("a way out that leads elsewhere", () => {
+  it("is said by its rules, never by its own name, on what a person confirms", async () => {
+    const { as, id, channels, host } = await world(), node = "eventChannel.nodes.decide";
+    channels.newSecret(id, "secret");
+    channels.setState(id, "watching");
+    // An event went through those very rules: what it brought is not for the card.
+    host.intake.take(id, { body: JSON.parse(event(7, { assigneeId: "assignee-of-the-event" })), header: () => undefined, headers: [] });
+    const swap = [["rules.taken", "mute", "gather"], ["rules.news", "gather", "mute"]].flatMap(([from, was, now]) => [{ unlink: [from, was] }, { link: [from, now] }]);
+    const asked = await as(maker)("PUT", `/${id}`, { revision: 1, edits: swap });
+    expect(asked).toMatchObject({ status: 409 });
+    expect(JSON.stringify(asked.body)).not.toContain("assignee-of-the-event");
+    expect(asked.body.confirm.asks).toEqual([{ key: "eventChannel.card.case.loosen.way", labels: { node }, rules: { way: [{ field: "assignee", is: "eventChannel.operators.filled", value: "" }] } }]);
+  });
+});
+
 describe("checking and testing a draft", () => {
   it("says what is wrong, or what a yes would be needed for", async () => {
     const { as, id, channels } = await world();

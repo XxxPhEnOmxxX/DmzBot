@@ -1,10 +1,11 @@
 // What a person reads before a channel's change happens, on a card in the chat or on the page. Phrases are translation
 // keys, so both say the same in the person's language. Security: a flow's own words only fill values, never a phrase.
-import { APPROVAL_CASES, type ApprovalLine, optionLabelKey } from "../../shared/event-channel.ts";
+import { APPROVAL_CASES, type ApprovalLine, entryLabelKey, optionLabelKey, wayLabelKey, wayRules } from "../../shared/event-channel.ts";
+import type { ChannelPhrase } from "../../shared/channel-request.ts";
 import type { ChannelLack, ChannelStepName } from "../../shared/event-channel-view.ts";
 import type { Channel } from "./channels.ts";
 import { type ChannelRevision, DEFAULT_PER_DAY } from "./diff.ts";
-import { graphOf, optionAt } from "./registry/graph.ts";
+import { type GraphNode, graphOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { DEFAULT_PER_SUBJECT } from "./registry/nodes/subject.ts";
 import { slotSteps, stepNameOf } from "./slot-steps.ts";
@@ -13,12 +14,7 @@ import { DEFAULT_MAX_WAITING, DEFAULT_PER_MINUTE, DEFAULT_TELL_AFTER_MINUTES } f
 import { findEntry } from "./registry/schema.ts";
 import type { ChannelRequest } from "./request-rows.ts";
 
-export interface CardText {
-  key: string;
-  values?: Record<string, string | number>;
-  /** Values that are translation keys themselves. */
-  labels?: Record<string, string>;
-}
+export type CardText = ChannelPhrase;
 
 export interface ChannelCard { title: CardText; says: CardText[]; asks: CardText[] }
 
@@ -38,7 +34,7 @@ export const CARD_KEYS: readonly string[] = [
   ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
   ...["wakes", "wakesBy", "later", "tells", "limits", "limitsSubject", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
   ...channelLists.calls.filter(({ card }) => card).map(({ name }) => `${PREFIX}.calls.${name}`),
-  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.destination.slot`, ...["changed", "changed.name", "changed.only"].map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
+  ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), ...["destination.slot", "destination.way", "loosen.way"].map((name) => `${PREFIX}.case.${name}`), ...["changed", "changed.name", "changed.only"].map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
 ];
 const text = (name: string, values?: CardText["values"], labels?: CardText["labels"]): CardText => ({ key: `${PREFIX}.${name}`, ...(values ? { values } : {}), ...(labels ? { labels } : {}) });
 
@@ -46,6 +42,18 @@ const isShort = (value: unknown): value is string | number => typeof value === "
 
 /** A value of a phrase by the name on the screen: one the person or the event gave, else the type's, which is translated. */
 const called = (value: "node" | "slot", { label, name }: ChannelStepName, given = name): Pick<CardText, "values" | "labels"> => (given === undefined ? { labels: { [value]: label } } : { values: { [value]: given } });
+
+/** A way out as the board says it: by its rules, now or as they were, or by its fixed name. */
+function wayOut(hole: string, way: string, ...steps: (GraphNode | undefined)[]): Pick<CardText, "labels" | "rules"> | null {
+  for (const step of steps) {
+    const ways = step?.entry.links.ways;
+    if (!step || !ways) continue;
+    if (!("each" in ways)) { if (ways.includes(way)) return { labels: { [hole]: wayLabelKey(step.node.type, way) } }; continue; }
+    const rules = wayRules(ways, step.node, way);
+    if (rules.length) return { rules: { [hole]: rules.map((rule) => ({ ...rule, is: entryLabelKey("operators", rule.is) })) } };
+  }
+  return null;
+}
 
 /** One phrase for each thing that needs a yes: the same on the card and on the page. */
 export function approvalTexts(lines: readonly ApprovalLine[], before: Content, after: Content, names: CardNames): CardText[] {
@@ -62,10 +70,18 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
     }
     const now = node === undefined ? undefined : is.get(node) ?? was.get(node), old = node === undefined ? undefined : was.get(node);
     const step = now ? called("node", stepNameOf(now.node)) : { values: { node: node ?? "" } };
-    if (!now || !option) return text(`case.${which}`, { ...step.values, name: name ?? "" }, step.labels);
+    if (!now || !option) {
+      const way = name ? wayOut("way", name, now, old) : null;
+      return { ...text(`case.${which}${way ? ".way" : ""}`, step.values, way?.labels ? { ...step.labels, ...way.labels } : step.labels), ...(way?.rules ? { rules: way.rules } : {}) };
+    }
     const limit = option === "perDay" ? loosenedLimits(before.flow, after.flow).find(({ after: { by } }) => by === node) : undefined;
     const one = limit ? limit.before.perDay : old && optionAt(old.node, option), other = limit ? limit.after.perDay : optionAt(now.node, option);
     const labels = { ...step.labels, option: optionLabelKey("nodes", now.node.type, option) };
+    const ways = now.entry.links.ways;
+    if (name && ways && "each" in ways && ways.each === option) {
+      const way = wayOut("name", name, now, old);
+      return { ...text(way ? "case.changed.name" : "case.changed.only", step.values, labels), ...way };
+    }
     // Only what changes inside a list has a name, and a list has no before and after to show.
     if (name) return text("case.changed.name", { ...step.values, name: which === "destination" && Array.isArray(other) && other.some((to) => to.slot === name && to.value === undefined) ? names.who(after.slots[name]) : name }, labels);
     if (!isShort(one) && !isShort(other)) return text("case.changed.only", step.values, labels);

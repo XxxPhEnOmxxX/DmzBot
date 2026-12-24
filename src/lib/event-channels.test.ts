@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import type { PollFailure } from "../../server/event-channels/poll-failed";
 import type { ChannelView, ReadinessCode } from "../../shared/event-channel-view";
-import { channelNotes, channelStatus, channelWho, lackText, lastEventLine, whyText } from "./event-channels";
+import { channelNotes, channelStatus, channelWho, lackText, lastEventLine, serverText, whyText } from "./event-channels";
 import { setLocale } from "./i18n";
 
 const NOW = new Date(2026, 11, 23, 15, 0).getTime(), HOUR = 3_600_000;
@@ -86,6 +86,23 @@ it.each([
 ])("names in %s the step of what is missing as the person reads it: %o", (locale, step, words) => {
   setLocale(locale);
   try { expect(lackText({ code: "slot-empty", slot: "bot", step }, () => "Ana")).toBe(words); } finally { setLocale("en"); }
+});
+
+it.each([
+  ["en", "loosen", "At step Decide, the way out “status is one of closed, canceled and assignee is filled in” protects less."],
+  ["pt-br", "loosen", "No passo Decidir, a saída “status é um destes closed, canceled e assignee está preenchido” protege menos."],
+  ["en", "destination", "At step Decide, the way out “status is one of closed, canceled and assignee is filled in” now leads to another destination."],
+  ["pt-br", "destination", "No passo Decidir, a saída “status é um destes closed, canceled e assignee está preenchido” agora leva a outro destino."],
+])("says in %s the way out of a phrase by its rules, as the board does: %s", (locale, which, words) => {
+  const way = [{ field: "status", is: "eventChannel.operators.in", value: "closed, canceled" }, { field: "assignee", is: "eventChannel.operators.filled", value: "" }];
+  setLocale(locale);
+  try { expect(serverText({ key: `eventChannel.card.case.${which}.way`, labels: { node: "eventChannel.nodes.decide" }, rules: { way } })).toBe(words); } finally { setLocale("en"); }
+});
+
+it("still reads a phrase written before it had rules, and one with an operator of a newer server", () => {
+  expect(serverText({ key: "eventChannel.card.case.loosen", values: { name: "taken" }, labels: { node: "eventChannel.nodes.decide" } })).toBe("Step Decide protects less.");
+  expect(serverText({ key: "eventChannel.card.case.changed.name", values: { name: "done" }, labels: { node: "eventChannel.nodes.decide", option: "eventChannel.nodes.decide.option.cases" } })).toBe("At step Decide, “Rules” changes: done.");
+  expect(serverText({ key: "eventChannel.card.case.loosen.way", labels: { node: "eventChannel.nodes.decide" }, rules: { way: [{ field: "status", is: "eventChannel.operators.later", value: "new" }] } })).toBe("At step Decide, the way out “status new” protects less.");
 });
 
 /** Typed whole, so a new reason of the server's asks for its words here. */

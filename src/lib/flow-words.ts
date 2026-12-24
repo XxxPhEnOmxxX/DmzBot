@@ -1,5 +1,5 @@
 // A step in words, from the catalog alone, for the board, the list, the panel and the test to say the same.
-import { type CatalogField, type ChannelCatalog, type FlowDocument, type FlowNode, type FlowProblem } from "../../shared/event-channel";
+import { type CatalogField, type ChannelCatalog, type FlowDocument, type FlowNode, type FlowProblem, wayRules } from "../../shared/event-channel";
 import type { ChannelContent } from "../../shared/event-channel-edits";
 import { activeLocale, t } from "@/lib/i18n";
 import { stepEntry } from "@/lib/flow-links";
@@ -64,13 +64,14 @@ export function stepName(catalog: ChannelCatalog, flow: FlowDocument, node: Flow
   return first && flow.nodes.filter((one) => one.type === node.type).length > 1 ? `${type}: ${first.value}` : type;
 }
 
+/** Rules that must all hold, `is` already in words. */
+export const rulesText = (rules: readonly { field: string; is: string; value: string }[]): string =>
+  new Intl.ListFormat(activeLocale(), { type: "conjunction" }).format(rules.map(({ field, is, value }) => [field, is, value].filter(Boolean).join(" ")));
+
 export function wayText(catalog: ChannelCatalog, node: FlowNode, way: string): string {
   const entry = stepEntry(catalog, node), ways = entry?.ways;
   if (!ways || !("each" in ways)) return word(entry?.wayLabels?.[way], way);
-  const items = node[ways.each], one = Array.isArray(items) ? items.filter(record).find((item) => item[ways.name] === way) : undefined;
-  const rules = (Array.isArray(one?.when) ? one.when : []).filter(record).map(({ field, is, ...rest }) =>
-    [list(field), word(catalog.lists.operators.find(({ name }) => name === is)?.label, list(is)), ...Object.values(rest).map(list)].filter(Boolean).join(" "));
-  return new Intl.ListFormat(activeLocale(), { type: "conjunction" }).format(rules) || way;
+  return rulesText(wayRules(ways, node, way).map((rule) => ({ ...rule, is: word(catalog.lists.operators.find(({ name }) => name === rule.is)?.label, rule.is) }))) || way;
 }
 
 /** A problem as a person reads it: the server's own message is English, for a bot. */

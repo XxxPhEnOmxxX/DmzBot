@@ -130,9 +130,23 @@ describe("the card of a channel", () => {
     });
 
     it("and the step of any other line too", () => {
-      expect(approvalTexts([{ case: "destination", node: "call" }], one(), one(), names)).toEqual([{ key: "eventChannel.card.case.destination", values: { name: "" }, labels: { node: wake } }]);
-      expect(approvalTexts([{ case: "loosen", node: "call" }], one(), one({ name: "Call the team" }), names)).toEqual([{ key: "eventChannel.card.case.loosen", values: { node: "Call the team", name: "" } }]);
+      expect(approvalTexts([{ case: "destination", node: "call" }], one(), one(), names)).toEqual([{ key: "eventChannel.card.case.destination", labels: { node: wake } }]);
+      expect(approvalTexts([{ case: "loosen", node: "call" }], one(), one({ name: "Call the team" }), names)).toEqual([{ key: "eventChannel.card.case.loosen", values: { node: "Call the team" } }]);
     });
+  });
+
+  it("says a way out by the rules it has now, or by those it had", () => {
+    const flow = load("work-orders"), now = { ...channel, flow }, gone = { ...channel, flow: { ...flow, nodes: flow.nodes.map((node) => (node.id === "rules" ? { ...node, name: "Triage", cases: [] } : node)) } };
+    const rules = { way: [{ field: "status", is: "eventChannel.operators.in", value: "closed, canceled" }] };
+    for (const which of ["loosen", "destination"] as const) {
+      expect(approvalTexts([{ case: which, node: "rules", name: "done" }], now, now, names)).toEqual([{ key: `eventChannel.card.case.${which}.way`, labels: { node: "eventChannel.nodes.decide" }, rules }]);
+      expect(approvalTexts([{ case: which, node: "rules", name: "done" }], now, gone, names)).toEqual([{ key: `eventChannel.card.case.${which}.way`, values: { node: "Triage" }, rules }]);
+    }
+    const option = "eventChannel.nodes.decide.option.cases";
+    expect(approvalTexts([{ case: "loosen", node: "rules", option: "cases", name: "done" }], now, gone, names)).toEqual([{ key: "eventChannel.card.case.changed.name", values: { node: "Triage" }, labels: { option }, rules: { name: rules.way } }]);
+    expect(approvalTexts([{ case: "loosen", node: "rules", option: "cases", name: "nowhere" }], now, now, names)).toEqual([{ key: "eventChannel.card.case.changed.only", labels: { node: "eventChannel.nodes.decide", option } }]);
+    // A name nobody can say in words is left out of the phrase.
+    expect(approvalTexts([{ case: "loosen", node: "rules", name: "nowhere" }], now, now, names)).toEqual([{ key: "eventChannel.card.case.loosen", labels: { node: "eventChannel.nodes.decide" } }]);
   });
 
   it("says from what to what the limit of each subject goes when another step takes the place of the old one", () => {
