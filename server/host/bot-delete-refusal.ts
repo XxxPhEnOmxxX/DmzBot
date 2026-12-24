@@ -67,7 +67,7 @@ export function createBotDeleteRefusal(deps: BotDeleteRefusalDeps) {
   }
 
   return function deleteRefusal(auth: RequestAuth, botId: string): { error: string } | null {
-    const lacking = memberDeleteRefusal(auth);
+    const lacking = memberDeleteRefusal(auth, botId);
     if (!lacking) return null;
     if (auth.kind !== "session" || may(auth, "bots.manage")) return { error: lacking };
     const bot = deps.store().bot(botId);

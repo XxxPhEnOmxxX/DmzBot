@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { mayManageBot } from "../host/bot-manages.ts";
+import { reachesPastTheBot } from "../bot-responsibility.ts";
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { normalizeConnectorScopes } from "../../shared/connector-scopes.ts";
 import { isBotLiveVoice } from "../../shared/live-call.ts";
@@ -121,11 +123,13 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       // The bot's own network list (spec 2026-12-13-05) is bots.manage's or agents.network's, which gets this field alone.
       const asksNetworkList = Object.hasOwn(body, "networkAllow");
-      if (asksNetworkList && !may(auth, "bots.manage") && !may(auth, "agents.network")) {
+      // The group's responsible manages the bot, short of what reaches past it (bot-responsibility.ts).
+      const manages = may(auth, "bots.manage") || (mayManageBot(auth, m[1]) && !reachesPastTheBot(body));
+      if (asksNetworkList && !manages && !may(auth, "agents.network")) {
         return json(res, 403, { ...permissionRefusal("agents.network") });
       }
       const networkListOnly = asksNetworkList && may(auth, "agents.network") && Object.keys(body).length === 1;
-      if (!networkListOnly && !may(auth, "bots.manage")) {
+      if (!networkListOnly && !manages) {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = deps.levelOf(auth, m[1]);
         const field = memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team", Boolean(session?.identityPerson) && botOwner(store.bot(m[1]) ?? {}) === personKey(session!));
