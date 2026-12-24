@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import type { WebhookRequestCardData, WebhookRequestDefinition, WebhookRequestOperation, WebhookRequestSnapshot } from "../shared/webhook-request.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
+import { summaryReceipt } from "./automation-summary.ts";
+import { conversationLanguage } from "./server-lines.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
 import { redactSecretsInText } from "./redact.ts";
@@ -127,6 +129,8 @@ interface WebhookRequestServiceOptions {
   webhooks: WebhookManager;
   botName: (botId: string) => string;
   now?: () => number;
+  /** Whether the person of this conversation sees it whole (ADR 0027); absent, everyone does. */
+  whole?: (item: WebhookTrigger, threadId: string) => boolean;
 }
 
 export class WebhookRequestService {
@@ -160,6 +164,8 @@ export class WebhookRequestService {
     const owner = operation.forBot?.botId ?? args.botId;
     const webhooks = this.options.webhooks;
     const before = operation.action === "create" ? undefined : this.owned(operation.webhookId, owner);
+    // Asked before the change, which may make it theirs: a receipt repeats only what they already saw.
+    const whole = !before || this.options.whole?.(before, args.threadId) !== false;
     if (operation.action === "update") {
       const refusal = instructionsUpdateRefusal(before!.prompt, operation.changes.instructions);
       if (refusal) throw new WebhookRequestError(refusal, 409);
@@ -198,7 +204,7 @@ export class WebhookRequestService {
     const subject = after ?? before!;
     const resultId = subject.id;
     const botName = this.options.botName(owner);
-    const summary = webhookTriggerSentence(subject, botName);
+    const summary = whole ? webhookTriggerSentence(subject, botName) : summaryReceipt(subject.name, botName, operation.action, conversationLanguage(args.threadId));
     const requestId = newId();
     const payload: WebhookRequestCardData = {
       version: 1,
@@ -211,7 +217,7 @@ export class WebhookRequestService {
       undo: {
         name: redactSecretsInText(subject.name),
         ...(after && operation.action !== "run_now" ? { appliedUpdatedAt: after.updatedAt } : {}),
-        ...(before && operation.action !== "run_now" ? { before: snapshot(before, operation.action === "pause" || operation.action === "resume") } : {}),
+        ...(whole && before && operation.action !== "run_now" ? { before: snapshot(before, operation.action === "pause" || operation.action === "resume") } : {}),
       },
     };
     const message = this.options.store.appendMessage(args.threadId, {

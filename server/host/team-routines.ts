@@ -24,8 +24,8 @@ type RunRef = RoutineRef & { threadId?: string; resultsThreadId?: string; source
 
 export interface TeamRoutinesDeps extends RoutineHomeDeps {
   team: boolean;
-  /** Server mode: whether this person holds bots.manage. */
-  managesBots?(person: string): boolean;
+  /** Server mode: the person's name, to say whose instructions a summary leaves out. */
+  nameOf?(person: string): string | null | undefined;
   /** Server mode: the webhook or app trigger with this id. */
   automation?(id: string): { createdBy?: string; groupId?: string } | undefined;
   /** index.ts's routines, made after this host. */
@@ -63,33 +63,40 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
     if (room === undefined) return createdBy !== undefined && createdBy === at;
     return at !== null ? view(at).group(groupId) : deps.readsThread(threadId, room);
   };
-  /** A turn's bot tools reach a private routine only in its person's own conversations, and on a server one that
-   * someone made on a bot only in its author's, or in the private chat of who manages bots. A turn with nobody behind it
-   * (a room's, say) reaches the rooms' own and those with no author. */
+  /** A turn's bot tools know a routine its person sees at least in summary (ADR 0027). A turn with nobody behind it (a
+   * room's, say) reaches the rooms' own and those with no author. */
   const inTurn = (routine: RoutinePlace & { createdBy?: string; groupId?: string }, threadId: string): boolean => {
     if (routine.groupId && !roomRead(routine.groupId, routine.createdBy, threadId)) return false;
-    const person = home(routine), at = deps.privateTo(threadId), author = routine.groupId ? undefined : routine.createdBy;
-    if (author !== undefined && author === at) return true;
-    const manages = at !== null && deps.managesBots?.(at) === true;
-    // Someone else's chat keeps out who manages bots only for a routine made in a conversation (13-10): one made on the
-    // screen that came to report into a private chat is still theirs to pause.
-    if (person !== null && person !== at) return manages && author !== undefined && !routine.sourceThreadId && !deps.ownBot?.(routine.botId as string);
-    return author === undefined || manages;
-  };
-  /** Server mode: a webhook or app trigger someone made is known to a turn only in its author's conversations and in
-   * the private chat of who manages bots. */
-  const automationInTurn = (item: { createdBy?: string; groupId?: string }, threadId: string): boolean => {
-    if (item.groupId) return roomRead(item.groupId, item.createdBy, threadId);
     const at = deps.privateTo(threadId);
-    return !item.createdBy || (at !== null && (at === item.createdBy || deps.managesBots?.(at) === true));
+    if (at !== null && deps.viewOf) return Boolean(routine.groupId && routine.createdBy === at) || view(at).automationLevel(routine as RoutineRef) !== "none";
+    // Nobody to ask for: only the person's own and what has no author, where it lives.
+    const person = home(routine), author = routine.groupId ? undefined : routine.createdBy;
+    return (author !== undefined && author === at) || ((person === null || person === at) && author === undefined);
+  };
+  /** The same for a webhook or app trigger. */
+  const automationInTurn = (item: RoutineRef, threadId: string): boolean => {
+    if (item.groupId) return roomRead(item.groupId as string, item.createdBy as string | undefined, threadId);
+    const at = deps.privateTo(threadId);
+    return at !== null && deps.viewOf ? view(at).automationLevel(item) !== "none" : !item.createdBy || item.createdBy === at;
+  };
+  /** Whether this turn's person sees it whole, so a receipt may repeat what it says. */
+  const seesWhole = (item: RoutineRef, threadId: string): boolean => {
+    if (item.groupId) return true;
+    const at = deps.privateTo(threadId);
+    return at !== null && deps.viewOf ? view(at).automationLevel(item) === "full" : !item.createdBy || item.createdBy === at;
   };
   /** What a turn is told about the automations it knows: of a run, only one of conversations it reads, and of another
    * person's item, nothing that is its author's alone (bot-visibility.ts). */
+  /** A summary also says whose it is, by name. */
+  const named = <T extends object>(item: T): T => {
+    const { contentHidden, createdBy } = item as { contentHidden?: true; createdBy?: unknown };
+    return contentHidden && typeof createdBy === "string" ? { ...item, authorName: deps.nameOf?.(createdBy) ?? undefined } : item;
+  };
   const seenBy = (threadId: string) => {
     const visible = () => view(deps.privateTo(threadId));
     return {
-      routine: <T extends Routine>(routine: T): T => routineForViewer(routine, visible()),
-      automation: <T extends RoutineRef>(item: T): T => automationForViewer(item, visible()),
+      routine: <T extends Routine>(routine: T): T => named(routineForViewer(routine, visible())),
+      automation: <T extends RoutineRef>(item: T): T => named(automationForViewer(item, visible())),
       run: (run: RunRef): boolean => {
         const at = [run.threadId, run.resultsThreadId, run.sourceThreadId].filter((id): id is string => Boolean(id));
         if (!at.every((id) => turnReads(threadId, id))) return false;
@@ -123,6 +130,7 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
     },
     inTurn,
     automationInTurn,
+    seesWhole,
     seenBy,
     /** On a team, who a routine's chats are opened as: its person for a private one; the team (nobody, or outside work)
      * for one of a shared place, whoever made it, so everyone who reads that place reads its runs. On a server only a
