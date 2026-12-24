@@ -15,17 +15,23 @@ export interface TrustAnswerDeps {
   dataDir: string;
   teamMemoryRequests: Remembered;
   outboundRequests: OutboundRequestService;
+  heldActions: { resolve(threadId: string, requestId: string, behavior: string): object | null };
 }
 
 /** The person's answer to a team-memory or "Send on your behalf?" card. */
 export function createTrustAnswers(deps: TrustAnswerDeps) {
-  const { store, teamMemoryRequests, outboundRequests } = deps;
+  const { store, teamMemoryRequests, outboundRequests, heldActions } = deps;
   const DATA_DIR = deps.dataDir;
 
   function resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: string, behavior: "allow" | "deny" | "answer"): boolean {
     const remembered = teamMemoryRequests.resolve(threadId, requestId, behavior);
     if (remembered) {
       json(res, 200, remembered);
+      return true;
+    }
+    const held = heldActions.resolve(threadId, requestId, behavior);
+    if (held) {
+      json(res, 200, held);
       return true;
     }
     const outboundCard = store.messagesFor(threadId).find(
