@@ -971,6 +971,7 @@ export class RoutineRequestService {
       createdAt: cardAt,
       operation,
       ...(args.by?.person ? { askedBy: args.by.person } : {}), ...(args.by?.continuation ? { continuation: true as const } : {}),
+      ...(submitted && this.holds?.(botId, threadId) ? { heldOutside: true as const } : {}),
     };
     const definition = effectiveDefinition(operation, this.routines);
     const timeZone = definition?.schedule.type === "cron" ? definition.schedule.timeZone : this.timeZone();
@@ -992,7 +993,7 @@ export class RoutineRequestService {
     // A submitted change applies with no card of DmzBot's own, unless the conversation holds lasting changes; the grant only names why.
     const grant = submitted ? this.autoApply?.(botId, threadId, owner) ?? null : null;
     // A script's tools run with nobody watching: the person approves them once, on the card, unless at Full access.
-    const automatic = submitted && !this.holds?.(botId, threadId) && (grant === "full-access" || !scriptNeedsApproval(operation, this.routines));
+    const automatic = submitted && !payload.heldOutside && (grant === "full-access" || !scriptNeedsApproval(operation, this.routines));
     // Check and append stay adjacent and synchronous, so no other proposal can interleave.
     const persistence = this.canPersist?.(botId, threadId, !automatic);
     if (persistence && !persistence.ok) {

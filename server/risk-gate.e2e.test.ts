@@ -6,6 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 
 const READ_DATA = { server: "data", tool: "data_sql", arguments: { sql: "SELECT 1 AS one" } };
 const NEW_ROUTINE = { tool: "trigger", arguments: { action: "create", when: "schedule", name: "Morning brief", instructions: "Summarize the queue.", schedule: { type: "weekly", time: "09:00", weekdays: ["monday"] } } };
+const NEW_PROFILE = { tool: "propose_profile", arguments: { description: "Files the sheets.", reason: "Asked." } };
 const NEW_SKILL = { tool: "skill_manage", arguments: { action: "create", source: "conversation", skill_md: "---\nname: filing\ndescription: File the sheets.\n---\n\nPut each sheet in its folder.\n" } };
 
 async function setup() {
@@ -21,9 +22,17 @@ async function setup() {
   };
   /** The change cards of the conversation, and whether each still waits on the person. */
   const cards = async () => ((await api(`/api/threads/${bot.activeTaskId}/messages`, undefined, "GET")).messages as Array<any>)
-    .filter((message) => message.card?.routineRequest || message.card?.skillRequest)
-    .map((message) => ({ kind: message.card.routineRequest ? "routine" : "skill", waiting: !message.card.answered && message.card.options.length > 0 }));
-  return { session, run, cards };
+    .filter((message) => message.card?.routineRequest || message.card?.skillRequest || message.card?.profileRequest)
+    .map((message) => ({ kind: message.card.routineRequest ? "routine" : message.card.skillRequest ? "skill" : "profile", waiting: !message.card.answered && message.card.options.length > 0 }));
+  /** The person allows every card that waits, each through the route the app uses. */
+  const allowAll = async () => {
+    for (const message of (await api(`/api/threads/${bot.activeTaskId}/messages`, undefined, "GET")).messages as Array<any>) {
+      if (!message.card?.requestId || message.card.answered || !message.card.options.length) continue;
+      const answer = await session.api!("POST", `/api/bots/${bot.id}/respond`, { threadId: bot.activeTaskId, requestId: message.card.requestId, behavior: "allow", ...(message.card.skillRequest ? { reviewedSha256: message.card.skillRequest.sha256 } : {}) });
+      expect({ card: message.card.title, ...(answer.body as object) }).toMatchObject({ ok: true, outcome: "allowed-once" });
+    }
+  };
+  return { session, run, cards, allowAll };
 }
 
 it("applies a routine and a learned skill at Full access while the conversation read nothing from outside", async () => {
@@ -37,7 +46,9 @@ it("applies a routine and a learned skill at Full access while the conversation 
 it("leaves them on a card for the person once the conversation read outside content", async () => {
   const f = await setup();
   try {
-    await f.run([READ_DATA, NEW_ROUTINE, NEW_SKILL], "Read the sheet and set both up", "needs-user");
-    expect(await f.cards()).toEqual([{ kind: "routine", waiting: true }, { kind: "skill", waiting: true }]);
+    await f.run([READ_DATA, NEW_ROUTINE, NEW_SKILL, NEW_PROFILE], "Read the sheet and set it all up", "needs-user");
+    expect(await f.cards()).toEqual([{ kind: "routine", waiting: true }, { kind: "skill", waiting: true }, { kind: "profile", waiting: true }]);
+    await f.allowAll();
+    expect((await f.cards()).map((card) => card.waiting)).toEqual([false, false, false]);
   } finally { await f.session.close(); }
 }, 90_000);

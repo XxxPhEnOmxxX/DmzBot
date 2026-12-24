@@ -1,3 +1,4 @@
+import { awaitsScriptApproval } from "../shared/routine-request.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -124,7 +125,12 @@ describe("RoutineRequestService", () => {
     expect(held.state).toBe("pending");
     expect(routines.listRoutines()).toEqual([]);
     expect(store.messagesFor("thread-a")[0]!.card!.options.length).toBeGreaterThan(0);
-    expect((await service.submit({ botId: "bot-a", threadId: "thread-b", proposal: createProposal() })).state).toBe("applied");
+    const card = store.messagesFor("thread-a")[0]!.card as RoutineRequestOptionCard;
+    // The server and the app both treat a routine card nobody may confirm as expired.
+    expect(awaitsScriptApproval(card.routineRequest)).toBe(true);
+    expect(service.resolve({ botId: "bot-a", threadId: "thread-a", requestId: card.requestId!, behavior: "allow" })).toMatchObject({ claimed: true, state: "applied" });
+    expect(routines.listRoutines()).toHaveLength(1);
+    expect((await service.submit({ botId: "bot-a", threadId: "thread-b", proposal: createProposal({ name: "Other brief", instructions: "Something else." }) })).state).toBe("applied");
   });
 
   it("refuses instruction replacement after redaction without saving a card or changing other fields", async () => {
