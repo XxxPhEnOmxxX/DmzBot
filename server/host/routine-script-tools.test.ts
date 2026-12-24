@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { scanScript } from "../routine-script.ts";
@@ -144,5 +144,26 @@ describe("a routine script's tools", () => {
     const h = host(port);
     expect(await h.run("const r = await fetch('https://api.example.com/status'); return { state: { status: r.status, ci: r.headers['x-ci'], body: await r.json() } };"))
       .toEqual({ ok: true, state: { status: 201, ci: "green", body: { url: "https://api.example.com/status" } } });
+  });
+});
+
+// The real fetch, not the fake: the server's own public address comes from DMZ_PUBLIC_URL.
+describe("a routine script's fetch and DMZ_PUBLIC_URL", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("reaches the address people use for this server, and nothing else of this computer", async () => {
+    const site = createServer((_req, res) => res.end("this server"));
+    await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${(site.address() as { port: number }).port}`;
+    const tools = createRoutineScriptTools({ port: 1, open: () => "gen-1", close: () => {}, mint: () => "t", browser: async () => null, folder: () => "." })(routine);
+    const get = () => tools.fetch({ url: `${url}/`, method: "GET", headers: {}, signal: new AbortController().signal });
+    try {
+      vi.stubEnv("DMZ_PUBLIC_URL", "");
+      await expect(get()).rejects.toThrow(/fetch reaches public addresses only/);
+      vi.stubEnv("DMZ_PUBLIC_URL", url);
+      await expect(get()).resolves.toMatchObject({ status: 200, body: "this server" });
+    } finally {
+      await new Promise((resolve) => site.close(resolve));
+    }
   });
 });

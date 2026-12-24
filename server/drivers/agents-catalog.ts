@@ -122,10 +122,11 @@ const HANDOFF_DONE_WHEN_MAX = 1_000;
 /** Said only to a bot whose person manages groups (org); the others never see it, nor the field. */
 const ORG_TARGET = " org changes groups of people and bots, alone in its plan (ids from list_team_setup); giving access or archiving waits for the person's yes.";
 const ORG_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 40, items: { type: "object", additionalProperties: false, properties: {
-  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person"] },
-  group: { type: "string", description: "Group id or name." }, name: { type: "string" },
+  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot"] },
+  group: { type: "string", description: "Group id or name; none takes a bot out." }, name: { type: "string" },
   parent: { type: "string", description: "Group to sit inside, or top." }, label: { type: "string" }, level: { type: "string", enum: ["view", "chat"] },
   person: { type: "string", description: "Email or id." }, role: { type: "string", enum: ["member", "responsible"] },
+  bot: { type: "string" }, subgroups: { type: "boolean" },
 }, required: ["op"] } };
 /** What a person who manages groups, without a Chief's powers, gets of the pair: groups and nothing else. */
 const ORG_ONLY_TOOLS: Record<string, { description: string; properties: string[]; required: string[] }> = {
