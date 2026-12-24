@@ -157,3 +157,21 @@ describe("mcpMounted", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
+
+describe("the card that says the conversation read outside content", () => {
+  const dir = mkdtempSync(join(tmpdir(), "turn-taint-card-"));
+  afterEach(() => rmSync(join(dir, "turn-taint.json"), { force: true }));
+  const card = (extra: Record<string, unknown>): { id: string; kind: string; card?: object } => ({ id: "m1", kind: "options", card: { requestId: "r1", title: "Send?", ...extra } });
+
+  it("names each kind once on a send or a change waiting for a yes, and nothing elsewhere", () => {
+    const taint = createTurnTaint({ file: join(dir, "turn-taint.json") });
+    expect(taint.noteCard("t1", card({ outboundRequest: {} }))).toEqual(card({ outboundRequest: {} }));
+    taint.markRead("t1", { kind: "email" });
+    taint.markRead("t1", { kind: "mcp", name: "a" });
+    taint.markRead("t1", { kind: "mcp", name: "b" });
+    for (const field of ["outboundRequest", "heldAction", "routineRequest", "skillBatch"])
+      expect(taint.noteCard("t1", card({ [field]: {} })).card).toMatchObject({ outsideSources: ["email", "mcp"] });
+    for (const plain of [card({}), card({ routineRequest: {}, requestType: "question" }), { id: "m2", kind: "text" } as ReturnType<typeof card>])
+      expect(taint.noteCard("t1", plain)).toEqual(plain);
+  });
+});
