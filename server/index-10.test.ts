@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { api, departmentBots, BASE, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, releaseTurn, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 useIndexServer();
 
 describe("harness HTTP API", () => {
@@ -46,6 +47,7 @@ describe("harness HTTP API", () => {
     try {
       expect((await api("POST", "/api/mcp/servers", { name: "ledger", command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP_SERVER] })).status).toBe(201);
       expect((await api("PATCH", "/api/mcp/servers/ledger", { enabled: true })).status).toBe(200);
+      releaseMcpServers(join(home, ".dmzbot"), ["ledger"]);
       expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-haiku-4-5" }, approvalMode: "auto" })).status).toBe(200);
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "read my ledger" })).status).toBe(202);

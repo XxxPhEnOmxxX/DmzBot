@@ -79,7 +79,6 @@ it("imports atomically and mounts the selected MCP servers in fresh direct and r
     expect((await api("POST", "/api/mcp/servers/import", { json: JSON.stringify({ newone: command, bad: { url: "ftp://invalid.example/mcp" } }) })).status).toBe(400);
     expect((await api("GET", "/api/mcp/servers")).body).toEqual(before);
     expect((await api("POST", "/api/mcp/servers/notes/test")).body).toMatchObject({ ok: true, tools: [{ name: "read_notes" }] });
-    releaseMcpServers(dataDir, ["notes", "constructor"]);
     const { bot } = await control(["new-bot", "--name", "MCP fixture"]) as { bot: Bot };
     const selected = async (mcpServers: string[] | null) => {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers })).status).toBe(200);
@@ -95,6 +94,8 @@ it("imports atomically and mounts the selected MCP servers in fresh direct and r
     await turn([]);
     for (const name of ["notes", "constructor"]) expect((await api("PATCH", `/api/mcp/servers/${name}`, { enabled: true })).status).toBe(200);
     await selected(["notes"]);
+    await turn([]); // on and picked for the bot, and still not its own: the company has not released it (ADR 0025)
+    releaseMcpServers(dataDir, ["notes", "constructor"]);
     const first = await turn(["notes"]);
     expect(first.systemPrompt).toContain('an MCP server for you: "notes"');
     await selected([]);
