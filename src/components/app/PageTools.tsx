@@ -58,7 +58,7 @@ export function usePageVersion(app: AppPayload): { rev: number; first: number; l
 type Share =
   | { kind: "idle" }
   | { kind: "busy" }
-  | { kind: "refused"; text: string; card?: PublishedPageCard }
+  | { kind: "refused"; text: string }
   | { kind: "unpublishing" }
   | { kind: "unpublish-failed" };
 
@@ -76,7 +76,7 @@ export function usePageShare(threadId: string, messageId: string, published: Pub
     // A card published before this one had a public link publishes to a new one: "updated at the same link" would be false.
     setAgain(Boolean(live) && outcome.ok && sameLink);
     if (outcome.ok) setShare({ kind: "idle" });
-    else setShare({ kind: "refused", text: outcome.card?.message ?? outcome.error, ...(outcome.card ? { card: outcome.card } : {}) });
+    else setShare({ kind: "refused", text: outcome.error });
   };
   const unpublish = async () => {
     if (!live?.pageId) return;

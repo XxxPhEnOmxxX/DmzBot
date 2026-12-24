@@ -16,15 +16,12 @@ export interface PublishedPageRecord {
   person?: string;
   createdAt: number;
   updatedAt: number;
-  /** Absent means public. An owner-only page is kept in `owner-pages.json` and served by this server behind the owner's
-   * sign-in, never uploaded to the pages Worker. */
+  /** "owner": served by this server behind the person's sign-in. */
   visibility?: PublishedPageVisibility;
   /** Published again by itself whenever its folder changes (publish_page `live`). */
   live?: true;
   /** The folder's fingerprint when it was last published, for a live page. */
   signature?: string;
-  /** The upload's answer was lost: the page may be public, and stays listed so it can be unpublished. */
-  uncertain?: boolean;
 }
 
 const MAX_RECORDS = 5_000, MAX_CARDS = 50;
@@ -68,20 +65,17 @@ export class PublishedPagesStore {
     return this.records;
   }
 
-  /** Records a publish and the card that shows it. `visibility` is "owner" only for the separate owner-only file; a public
-   * record carries no field, so a page from before the setting reads as public. `earlierCards` carries the ones a
-   * visibility switch leaves behind in the record this one replaces, so they stay registered with the new record too. */
+  /** Records a publish and the card that shows it. */
   published(input: { pageId: string; url: string; title: string; botId: string; source: string; card: { threadId: string; messageId: string } | null;
-    earlierCards?: PublishedPageRecord["cards"];
-    live?: boolean; signature?: string | null; uncertain?: boolean; visibility?: PublishedPageVisibility; person?: string }, now = Date.now()): PublishedPageRecord {
+    live?: boolean; signature?: string | null; visibility?: PublishedPageVisibility; person?: string }, now = Date.now()): PublishedPageRecord {
     const existing = this.get(input.pageId);
-    const cards = [...(existing?.cards ?? []), ...(input.earlierCards ?? []), ...(input.card ? [input.card] : [])].slice(-MAX_CARDS);
+    const cards = [...(existing?.cards ?? []), ...(input.card ? [input.card] : [])].slice(-MAX_CARDS);
     const person = existing?.person ?? input.person;
     const record: PublishedPageRecord = { pageId: input.pageId, url: input.url, title: input.title, botId: input.botId, source: input.source, cards,
       ...(person ? { person } : {}),
       createdAt: existing?.createdAt ?? now, updatedAt: now,
       ...(input.visibility === "owner" ? { visibility: "owner" as const } : {}),
-      ...(input.live ? { live: true as const, ...(input.signature ? { signature: input.signature } : {}) } : {}), ...(input.uncertain ? { uncertain: true } : {}) };
+      ...(input.live ? { live: true as const, ...(input.signature ? { signature: input.signature } : {}) } : {}) };
     this.records = [...this.records.filter((each) => each.pageId !== input.pageId), record].slice(-MAX_RECORDS);
     this.save();
     return record;
@@ -96,46 +90,9 @@ export class PublishedPagesStore {
   }
 }
 
-/** Both files: pages anyone with the link can open (`published-pages.json`, the one every release reads) and owner-only
- * pages (`owner-pages.json`, which a release before this one never opens). Keeping them apart means a rollback leaves an
- * owner-only page untouched and cannot republish it to the public Worker. */
-export class PagesStore {
-  private readonly publicPages: PublishedPagesStore;
-  private readonly ownerPages: PublishedPagesStore;
-
+/** This server's pages (`owner-pages.json`). */
+export class PagesStore extends PublishedPagesStore {
   constructor(dataDir: string) {
-    this.publicPages = new PublishedPagesStore(join(dataDir, "published-pages.json"));
-    this.ownerPages = new PublishedPagesStore(join(dataDir, "owner-pages.json"));
-  }
-
-  get(pageId: string): PublishedPageRecord | null {
-    return this.publicPages.get(pageId) ?? this.ownerPages.get(pageId);
-  }
-
-  fromSource(botId: string, source: string, person?: string): PublishedPageRecord | null {
-    return this.publicPages.fromSource(botId, source, person) ?? this.ownerPages.fromSource(botId, source, person);
-  }
-
-  list(): readonly PublishedPageRecord[] {
-    return [...this.publicPages.list(), ...this.ownerPages.list()];
-  }
-
-  /** Records an owner-only publish; every other publish is a public page. */
-  published(input: Parameters<PublishedPagesStore["published"]>[0], now = Date.now()): PublishedPageRecord {
-    return (input.visibility === "owner" ? this.ownerPages : this.publicPages).published(input, now);
-  }
-
-  forget(pageId: string): PublishedPageRecord | null {
-    return this.publicPages.forget(pageId) ?? this.ownerPages.forget(pageId);
-  }
-
-  /** Takes the record from one file only, for a page whose visibility changes: the other file's record stays until the
-   * switch has gone through. */
-  forgetPublic(pageId: string): PublishedPageRecord | null {
-    return this.publicPages.forget(pageId);
-  }
-
-  forgetOwner(pageId: string): PublishedPageRecord | null {
-    return this.ownerPages.forget(pageId);
+    super(join(dataDir, "owner-pages.json"));
   }
 }

@@ -119,7 +119,7 @@ export async function sendAppMessage(args: { botId: string; threadId: string; me
   }
 }
 
-export type PagePublishOutcome = { ok: true; card: PublishedPageCard } | { ok: false; error: string; card?: PublishedPageCard };
+export type PagePublishOutcome = { ok: true; card: PublishedPageCard } | { ok: false; error: string };
 
 /** Publishes the version on screen to a public link, or one only the owner's signed-in devices can open, the same link
  * every time while its visibility stays the same. */
@@ -130,8 +130,7 @@ export async function publishAppPage(threadId: string, messageId: string, rev: n
     return { ok: true, card: body.card };
   } catch (error) {
     if (!(error instanceof ApiError)) return { ok: false, error: OFFLINE_ERROR.message };
-    const card = isRecord(error.body) && isRecord(error.body.card) ? error.body.card as unknown as PublishedPageCard : undefined;
-    return { ok: false, error: error.message, ...(card ? { card } : {}) };
+    return { ok: false, error: error.message };
   }
 }
 
