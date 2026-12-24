@@ -5,7 +5,7 @@
 | Estado | accepted |
 | Data | 2026-12-22 |
 | Escopo | plataforma (Integrações e serviços auxiliares, Servidor e conversas, Provedores e ferramentas, Interface e desktop) |
-| Mudança | 2026-12-22-15 |
+| Mudança | 2026-12-22-15; itens 11 e 13 emendados pela [2026-12-24-15](../../changes/registro/2026-12-24-15.md) |
 | Emenda | [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md), itens 2.1 e 2.5 |
 | Complementa | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (autoridade do turno e autor), sem alterá-la |
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-22-15-canal-de-entrada/grilling.md), Q501 a Q547 · [spec](../../contexts/integracoes-e-servicos/specs/2026-12-22-canal-de-entrada.md) |
@@ -33,9 +33,9 @@ Pôr as regras de cada sistema no código do servidor prenderia o produto ao pri
 8. **O conteúdo do evento não manda.** Um valor do evento só escolhe entre os destinos que o fluxo lista. Ele nunca nomeia bot, conversa, ferramenta ou modelo. Um bot só muda um canal numa conversa com uma pessoa, nunca num turno aberto por evento externo (Q527).
 9. **Destino em grupo.** Um destino pode ser um bot, uma lista de bots ou um departamento. No grupo, cada assunto novo vai a um só bot e fica com ele até encerrar. O canal escolhe o bot antes de criar a execução.
 10. **Autonomia com cinco aprovações.** Um bot configura o canal por completo. O servidor, e não o modelo, compara as revisões e pede a aprovação de uma pessoa nos cinco casos da Q514, também em acesso total.
-11. **Dado pessoal só na conversa.** Enquanto o evento espera, só os campos escolhidos ficam guardados, cifrados, e são apagados quando o turno começa. O registro do canal não tem valores.
+11. **Dado pessoal só na conversa.** Enquanto o evento espera, só os campos escolhidos ficam guardados, cifrados, e são apagados quando o turno começa. O registro do canal não tem valores. *Emenda de 2026-12-24 (Q670):* enquanto o assunto está aberto, o canal guarda também, cifrado, o último valor de cada campo que não é pessoal nem texto livre, para um evento de dentro ter o que as regras leem. Some quando o assunto encerra.
 12. **Emenda à decisão Q269 da 2026-12-13-12.** O recurso “gatilho por webhook” do catálogo é o canal, com vários destinos. A concessão será ao canal, pela chave `tipo:id`; o canal não cria tabela de permissão própria.
-13. **Crescimento por registros (Q547).** Nó, operador, modo de fonte e opção são entradas de registros do servidor. Cada entrada declara esquema, execução, classificação nos cinco casos, texto de guia, formulário e exemplos; motor, validador, tela e ferramenta percorrem os registros. Testes recusam entrada incompleta. Tipo novo entra por mudança própria no DmzBot: não há plugin de terceiros nem nó de código.
+13. **Crescimento por registros (Q547).** Nó, operador, modo de fonte e opção são entradas de registros do servidor. Cada entrada declara esquema, execução, classificação nos cinco casos, texto de guia, formulário e exemplos; motor, validador, tela e ferramenta percorrem os registros. Testes recusam entrada incompleta. Tipo novo entra por mudança própria no DmzBot: não há plugin de terceiros nem nó de código. *Emenda de 2026-12-24 (Q650):* as origens de **evento de dentro** (devolvido pelo bot, turno que falhou, pergunta sem resposta) são mais um registro. Todas entram por uma porta só, sobre um assunto que já existe; o servidor tira canal e assunto do turno em andamento, e o item 8 continua valendo: o bot manda um valor, e a regra escolhe o destino.
 14. **Formato compatível.** `format` só sobe quando um documento antigo deixaria de valer. Acrescentar tipo ou opção não sobe, o significado de um nome publicado não muda, e o arquivo exportado diz a versão mínima do DmzBot.
 
 ## Alternativas

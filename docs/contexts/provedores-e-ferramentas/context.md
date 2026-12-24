@@ -81,7 +81,7 @@ Segredos: chaves de API entram por variável de ambiente ou `config.json` e são
 
   O barramento `server/harness/bus.ts` junta esses eventos, grava o log por thread e os entrega ao servidor. A união também inclui `turn.progress` (`packages/phone-protocol/src/turn-progress.ts`), que só vai ao vivo.
 - **MCP e ferramentas:**
-  - Catálogo de agentes: `server/drivers/agents-catalog.ts`.
+  - Catálogo de agentes: `server/drivers/agents-catalog.ts`. A `channel_event` só existe na conversa de um canal de entrada que declara evento devolvido pelo bot; quem confere o turno é `server/routes/channel-event.ts` (2026-12-24-15).
   - Ponte, portão e OAuth: `server/mcp-bridge.ts`, `server/mcp-gate.ts`, `server/mcp-oauth.ts`.
   - Proxy do harness para browser, computer e dados: `server/harness-mcp-proxy.ts`.
   - O MCP de controle para agentes externos fica em `scripts/mcp-server.ts` ([docs/mcp-server.md](../../mcp-server.md)).

@@ -104,9 +104,9 @@ it("goes back to the flow when the next bot fails, and closes when nobody answer
     expect(await cards()).toHaveLength(1);
     const told = ((await ok("GET", "/api/notifications")).notifications as { kind: string; threadId: string }[]).filter(({ threadId }) => threadId === card.threadId);
     expect(told, JSON.stringify(told)).toHaveLength(1);
-    expect(file((db) => db.prepare("UPDATE questions SET due_at = 1 WHERE thread = ?").run(card.threadId).changes)).toBe(1);
-    // Any event has the clock look again.
-    await one.post("kiwi-closed", { status: "closed" });
+    // Its time is up while the server is stopped.
+    await server.restart(() => { expect(file((db) => db.prepare("UPDATE questions SET due_at = 1 WHERE thread = ?").run(card.threadId).changes)).toBe(1); });
+    owner = server.ownerCookie();
     await until(async () => { expect((await one.threads("North")).find(({ threadId }) => threadId === card.threadId)!.closedBy).toBeTruthy(); });
     expect((await cards())[0].card).toMatchObject({ expired: true });
     expect(one.inside().at(-1)).toMatchObject({ signal: "unanswered", effect: "state" });
