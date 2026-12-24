@@ -24,3 +24,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0019](0019-main-verificada-e-juncao-por-sobreposicao.md), aceita em 2026-12-21, altera a `0002` e a `0006`: o CI roda na `main` depois de cada merge, um PR verde só junta a `main` de novo com sobreposição, e cada mudança tem um arquivo próprio no registro.
 - A [0018](0018-modelo-leve-por-instancia.md), aceita em 2026-12-21, complementa a `0017` (§6): modelo leve por instância, usado só na consulta e no aviso que um bot recebe de outro, numa conversa própria, quando o bot o liga.
 - A [0020](0020-canal-de-entrada.md), aceita em 2026-12-22, emenda a `0011` e complementa a `0012`: eventos de qualquer sistema, por webhook ou sondagem, entram por um canal descrito como fluxo de dados, com conversa por assunto.
+- A [0022](0022-conteudo-de-fora.md), proposta, trata o conteúdo de fora como dado: a ação de risco que ele possa provocar é decidida pelo servidor.
