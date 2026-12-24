@@ -1,0 +1,137 @@
+// What a refusal for want of a permission leaves behind (ADR 0021, item 4; the refusal itself is internal-turn-gate.ts):
+// a line in the conversation, one per permission in a turn; on the Audit page, one per permission and route, counted and
+// written when the turn ends; for unattended work, a line in the automation log and one notice to its responsible per run.
+// Security invariant: none of it carries a body, a query or words of the conversation, and none of it can undo the refusal.
+import { join } from "node:path";
+
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { noticeTool } from "../chat-notices.ts";
+import type { AuditEntry } from "../identity/audit.ts";
+import type { TurnRefusal } from "../identity/turn-authority.ts";
+import { serverLine } from "../server-lines.ts";
+import type { BotRecord, Message, Store } from "../store.ts";
+import type { AutomationAuthority } from "./automation-authority.ts";
+import { createAutomationLog, type AutomationLog, type WorkEvent } from "./automation-log.ts";
+
+export interface DeniedTurn { botId: string; threadId: string; generation?: string; actor?: string }
+/** Unattended work: the automation and run behind it, when the server still knows them. */
+export interface UnattendedRun { subject?: WorkEvent["subject"]; runId?: string }
+
+export interface AgentDenialsDeps {
+  botName(botId: string): string | undefined;
+  personId(key: string): string | undefined;
+  audit(entry: AuditEntry): void;
+  notice(threadId: string, botId: string, permission: Permission): void;
+  /** Null for a turn a person asked for. */
+  unattended(turn: Required<Pick<DeniedTurn, "threadId" | "generation">>): UnattendedRun | null;
+  tell(person: string, news: { botId: string; count: number; subject?: WorkEvent["subject"] }): void;
+  log: AutomationLog;
+  now?(): number;
+}
+
+interface Pending {
+  botId: string;
+  actor?: string;
+  run: UnattendedRun | null;
+  lines: Map<string, { permission: Permission; route: string; count: number }>;
+}
+
+const attempt = (what: () => void) => {
+  try { what(); } catch (error) { console.error("agent denials: could not record", error); }
+};
+
+export function createAgentDenials(deps: AgentDenialsDeps) {
+  const turns = new Map<string, Pending>();
+  const keyOf = (threadId: string, generation = "") => `${threadId}\n${generation}`;
+  const settle = (key: string) => {
+    const pending = turns.get(key);
+    if (!pending) return;
+    turns.delete(key);
+    const { botId, actor, run } = pending;
+    const botName = deps.botName(botId) ?? "";
+    let count = 0;
+    for (const line of pending.lines.values()) {
+      count += line.count;
+      attempt(() => deps.audit({
+        actor: (actor && deps.personId(actor)) || "system", event: "agents.denied",
+        details: { bot: botId, botName, permission: line.permission, route: line.route, count: line.count },
+      }));
+    }
+    if (!run || !actor) return;
+    attempt(() => {
+      if (!run.runId || deps.log.claimNotice(run.runId)) deps.tell(actor, { botId, count, ...(run.subject ? { subject: run.subject } : {}) });
+    });
+  };
+  return {
+    deny(turn: DeniedTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void {
+      const key = keyOf(turn.threadId, turn.generation);
+      let pending = turns.get(key);
+      if (!pending) {
+        let run: UnattendedRun | null = null;
+        attempt(() => { run = deps.unattended({ threadId: turn.threadId, generation: turn.generation ?? "" }); });
+        pending = { botId: turn.botId, ...(turn.actor ? { actor: turn.actor } : {}), run, lines: new Map() };
+        turns.set(key, pending);
+      }
+      if (![...pending.lines.values()].some((line) => line.permission === permission)) attempt(() => deps.notice(turn.threadId, turn.botId, permission));
+      const id = `${permission}\n${route}`, line = pending.lines.get(id);
+      pending.lines.set(id, { permission, route, count: (line?.count ?? 0) + 1 });
+      const run = pending.run;
+      if (run?.subject && run.runId) {
+        attempt(() => deps.log.record({
+          at: deps.now?.() ?? Date.now(), type: "mandate-refused", subject: run.subject!, runId: run.runId, threadId: turn.threadId, tool: route,
+          ...(turn.actor ? { responsible: turn.actor } : {}), reason: reason === "owner-lacks" || reason === "owner-inactive" ? reason : "responsible-lacks",
+          needsAttention: true,
+        }));
+      }
+    },
+    flush(turn: { threadId: string; generation: string }): void { settle(keyOf(turn.threadId, turn.generation)); },
+    flushAll(): void { for (const key of turns.keys()) settle(key); },
+  };
+}
+
+export type AgentDenials = ReturnType<typeof createAgentDenials>;
+
+export const AUTOMATION_LOG_FILE = "automation-log.json";
+
+export interface AgentDenialsHostDeps {
+  dataDir: string;
+  store: Pick<Store, "bot" | "groupByThread" | "appendMessage">;
+  people: { byKey(key: string): { id: string } | null };
+  audit(entry: AuditEntry): void;
+  authority(): Pick<AutomationAuthority, "item" | "subjectOfRun"> | undefined;
+  turns: { byAutomation(threadId: string, generation: string): boolean };
+  /** The run the conversation's turn was started by, when it was started by one. */
+  runOf(threadId: string, generation: string): string | undefined;
+  inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string; botId?: string }; text: string; title: string; notify: "incident" }): unknown };
+  language(person: string): string | undefined;
+}
+
+export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials {
+  const log = createAutomationLog({ file: join(deps.dataDir, AUTOMATION_LOG_FILE) });
+  return createAgentDenials({
+    log,
+    botName: (id) => deps.store.bot(id)?.name,
+    personId: (key) => deps.people.byKey(key)?.id,
+    audit: (entry) => deps.audit(entry),
+    notice: (threadId, botId, permission) => {
+      const bot: BotRecord | undefined = deps.store.bot(botId) ?? undefined;
+      const from: Message["from"] = bot && deps.store.groupByThread(threadId) ? { botId, name: bot.name, color: bot.color } : undefined;
+      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", ...(from ? { from } : {}), tool: noticeTool("chat.notice.agentPermission", { permission }, { ok: false }) });
+    },
+    unattended: ({ threadId, generation }) => {
+      if (!deps.turns.byAutomation(threadId, generation)) return null;
+      const runId = deps.runOf(threadId, generation);
+      const subject = runId ? deps.authority()?.subjectOfRun(runId) : undefined;
+      return { ...(runId ? { runId } : {}), ...(subject ? { subject } : {}) };
+    },
+    tell: (person, { botId, count, subject }) => {
+      const language = deps.language(person);
+      const name = (subject && deps.authority()?.item(subject.id)?.name) || deps.store.bot(botId)?.name || "";
+      deps.inbox().deliver(person, {
+        kind: "message", from: { name: "DmzBot", botId }, notify: "incident",
+        title: serverLine(language, "server.automations.refusedTitle"),
+        text: serverLine(language, "server.automations.refusedNotice", { name, count }),
+      });
+    },
+  });
+}
