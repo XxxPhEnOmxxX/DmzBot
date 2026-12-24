@@ -230,6 +230,17 @@ export function createOrg(db: DatabaseSync) {
       });
     },
 
+    /** The bot leaves its group: it stops coordinating it. No authority is asked here, the move's was (routes/bot-unit.ts). */
+    releaseBot(actor: string, botId: string, now: number = Date.now()): void {
+      withTransaction(db, () => {
+        const snapshot = read();
+        const unitId = [...snapshot.coordinators].find(([, bot]) => bot === botId)?.[0];
+        if (!unitId) return;
+        db.prepare("DELETE FROM org_coordinators WHERE unit_id = ?").run(unitId);
+        record(actor, "org.coordinator-changed", unitId, { name: snapshot.units.get(unitId)!.name, bot: null }, now);
+      });
+    },
+
     /** `botUnitId` is the group the bot is in, read from the bot registry. `null` as the bot takes the coordinator away. */
     setCoordinator(actor: string, unitId: string, botId: string | null, { botUnitId }: { botUnitId?: string | null } = {}, now: number = Date.now()): void {
       withTransaction(db, () => {

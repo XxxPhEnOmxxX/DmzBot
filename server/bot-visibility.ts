@@ -218,7 +218,7 @@ export interface DepartmentRule {
   /** Who sees the bot: its own sharing widened by its department's people. */
   audience(bot: VisibilityBot): BotVisibility;
   /** What the bot's department gives this address: none, chat, or edit for a Lead. */
-  level(bot: VisibilityBot, email: string | undefined): BotAccessLevel;
+  level(bot: VisibilityBot, email: string | undefined, person?: string): BotAccessLevel;
   /** Whether this address is on the department's list. */
   member(email: string | undefined, section: string | undefined): boolean;
   /** Whether the bot's department gives it to anyone but whoever looks after it. */
@@ -283,7 +283,7 @@ export class VisibleSet {
 
   /** What the bot's own sharing and its department give the person, whatever they manage. */
   private sharedLevel(bot: VisibilityBot, who: { person?: string; email?: string }): BotAccessLevel {
-    return higherLevel(memberLevel(bot, who), this.department?.level(bot, who.email) ?? "none");
+    return higherLevel(memberLevel(bot, who), this.department?.level(bot, who.email, who.person) ?? "none");
   }
 
   /** Security invariant: a subject's conversation is read by who uses the bot it was given to: seeing the bot, or

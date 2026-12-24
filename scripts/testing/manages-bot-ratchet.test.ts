@@ -10,6 +10,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ASKS = /\b(?:may|holds|has)\([^()\n]*"bots\.manage"\)/g;
 
 const OVER_EVERY_BOT: Record<string, string> = {
+  "server/routes/bot-unit.ts": "a bot in no group, or taken out of its group, is not the responsible's to move",
   "server/host/bot-manages.ts": "the per-bot rule itself",
   "server/host/bot-owner-gate.ts": "asks the responsibility right after; its second check keeps the owner's view of others' conversations",
   "server/host/bot-delete-refusal.ts": "after mayManageBot refused: the owner's way, or the plain refusal",

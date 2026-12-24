@@ -2,6 +2,7 @@
 // people and edit for whoever answers for it or for a group above.
 import { afterEach, describe, expect, it } from "vitest";
 
+import { personKeyOf } from "./person-key.ts";
 import { configureUnitAccess, unitPeople, type UnitAccessSource } from "./unit-access.ts";
 
 const unit = (parentId: string | null, defaultLevel: "view" | "chat" = "chat", archived = false) => ({ parentId, defaultLevel, archived });
@@ -12,9 +13,10 @@ const roles = new Map<string, Map<string, "member" | "responsible">>([
   ["desk", new Map([["deo", "member"], ["mia", "member"]])],
   ["gone", new Map([["gus", "member"]])],
 ]);
-const emails = new Map(["boss", "walker", "gina", "mia", "deo", "gus"].map((id) => [id, `${id}@acme.test`]));
-const source = (): UnitAccessSource => ({ read: () => ({ units, people: roles }), emails: () => emails });
-const given = (bot: Parameters<typeof unitPeople>[0]) => Object.fromEntries([...unitPeople(bot)].map(([email, level]) => [email.split("@")[0], level]));
+const active = new Set(["boss", "walker", "gina", "mia", "deo", "gus"]);
+const names = new Map([...active, "left"].map((id) => [personKeyOf(id), id]));
+const source = (): UnitAccessSource => ({ read: () => ({ units, people: roles }), active: () => active });
+const given = (bot: Parameters<typeof unitPeople>[0]) => Object.fromEntries([...unitPeople(bot)].map(([email, level]) => [names.get(email), level]));
 
 afterEach(() => configureUnitAccess(null));
 
@@ -39,7 +41,7 @@ describe("who a bot's group gives the bot to", () => {
 
   it("is read again once the structure or the people change", () => {
     let now = roles;
-    configureUnitAccess({ read: () => ({ units, people: now }), emails: () => emails });
+    configureUnitAccess({ read: () => ({ units, people: now }), active: () => active });
     expect(given({ unitId: "desk" })).toHaveProperty("deo");
     now = new Map([...roles, ["desk", new Map()]]);
     expect(given({ unitId: "desk" })).not.toHaveProperty("deo");

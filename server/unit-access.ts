@@ -4,6 +4,7 @@
 // Security invariant: nobody here comes from a permission. `bots.manage` alone reads no conversation (ADR 0011), and a
 // person's own DmzBot is in no group.
 import { higherLevel, type BotAccessLevel } from "../shared/bot-access.ts";
+import { personKeyOf } from "./person-key.ts";
 
 export type Grouped = { unitId?: string; unitSubgroups?: boolean; hidden?: boolean; defaultBot?: unknown };
 
@@ -13,37 +14,39 @@ export interface UnitAccessSource {
     units: ReadonlyMap<string, { parentId: string | null; defaultLevel: "view" | "chat"; archived: boolean }>;
     people: ReadonlyMap<string, ReadonlyMap<string, "member" | "responsible">>;
   };
-  /** Each active person's address. */
-  emails(): ReadonlyMap<string, string>;
+  /** The ids of the active people. */
+  active(): ReadonlySet<string>;
 }
 
 type Levels = Map<string, BotAccessLevel>;
 const NOBODY: Levels = new Map();
 
 let source: UnitAccessSource | null = null;
-let built: { structure: object; emails: ReadonlyMap<string, string>; byBot: Map<string, Levels> } | null = null;
+let built: { structure: object; active: ReadonlySet<string>; byBot: Map<string, Levels> } | null = null;
 
-/** Set once by the server; called again when a person changes, whose address is what a bot's sharing names. */
+/** Set once by the server; called again when a person changes. */
 export function configureUnitAccess(next: UnitAccessSource | null): void {
   source = next;
   built = null;
 }
 
+/** By person key, which is what a bot's sharing names on a server. */
 export function unitPeople(bot: Grouped): ReadonlyMap<string, BotAccessLevel> {
   const { unitId } = bot;
   if (!source || !unitId || bot.defaultBot || bot.hidden) return NOBODY;
   const structure = source.read(), { units, people } = structure;
   const unit = units.get(unitId);
   if (!unit || unit.archived) return NOBODY;
-  if (built?.structure !== structure) built = { structure, emails: source.emails(), byBot: new Map() };
+  if (built?.structure !== structure) built = { structure, active: source.active(), byBot: new Map() };
   const key = `${unitId}:${bot.unitSubgroups ? "sub" : ""}`;
   let levels = built.byBot.get(key);
   if (!levels) {
     levels = new Map();
     built.byBot.set(key, levels);
     const give = (personId: string, level: BotAccessLevel) => {
-      const email = built!.emails.get(personId)?.toLowerCase();
-      if (email) levels!.set(email, higherLevel(levels!.get(email) ?? "none", level));
+      if (!built!.active.has(personId)) return;
+      const key = personKeyOf(personId);
+      levels!.set(key, higherLevel(levels!.get(key) ?? "none", level));
     };
     const line = (from: string): string[] => {
       const out: string[] = [];

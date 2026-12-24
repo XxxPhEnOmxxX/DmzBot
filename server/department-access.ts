@@ -75,9 +75,10 @@ function peopleOf(bot: DepartmentBot): ReadonlyMap<string, BotAccessLevel> {
 }
 
 /** What the bot's department gives this address: "none", "chat", or "edit" for a Lead. */
-export function departmentLevel(bot: DepartmentBot, email: string | undefined): BotAccessLevel {
-  const who = address(email);
-  return (who && peopleOf(bot).get(who)) || "none";
+/** `person`: the key a group's people are known by, where a department's are known by address. */
+export function departmentLevel(bot: DepartmentBot, email: string | undefined, person?: string): BotAccessLevel {
+  const people = peopleOf(bot), who = address(email);
+  return higherLevel((who && people.get(who)) || "none", (person && people.get(person)) || "none");
 }
 
 /** Whether this address leads the department: an organization member marked Lead on its list. */

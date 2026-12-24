@@ -245,3 +245,15 @@ describe("version, snapshot and audit", () => {
     expect(verifyAudit(db).ok).toBe(true);
   });
 });
+
+describe("a bot that leaves its group", () => {
+  it("stops being anyone's coordinator, and leaves the version alone when it was not", () => {
+    const a = make("A");
+    org.setCoordinator("cli", a, "bot-1", { botUnitId: a });
+    org.releaseBot("cli", "bot-1");
+    expect(org.read().coordinators.size).toBe(0);
+    const before = version();
+    org.releaseBot("cli", "bot-1");
+    expect(version()).toBe(before);
+  });
+});
