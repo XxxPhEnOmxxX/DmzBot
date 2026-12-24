@@ -96,7 +96,8 @@ export function brokerRewrite(env: Record<string, string>, token: string, port: 
 export interface DeclaredCredential extends ProviderDeclaration {
   /** The grant in the broker URL. An engine that reads its address from a file writes brokerHeaderUrl(port, name). */
   name: string;
-  current(): Promise<string | null>;
+  /** The key saved for `sentTo`, the destination the grant sends to (provider-credential-store.ts `current`). */
+  current(sentTo: ProviderDeclaration): Promise<string | null>;
 }
 
 const internalTarget = (url: URL) => ({ host: url.hostname.replace(/^\[|\]$/g, ""), port: Number(url.port) || (url.protocol === "https:" ? 443 : 80) });
@@ -114,7 +115,8 @@ export function declaredRewrite(env: Record<string, string>, declared: readonly 
     taken.add(one.name);
     const upstream = usableUpstream(one.baseUrl, "");
     if (!upstream) throw new Error(`The address declared for ${one.keyEnv} is not one the broker can use.`);
-    grants[one.name] = { upstream, headers: {}, header: one.header.toLowerCase(), current: one.current, ...(one.internal ? { internal: internalTarget(new URL(upstream)) } : {}) };
+    const { name: _name, current, ...sentTo } = one;
+    grants[one.name] = { upstream, headers: {}, header: one.header.toLowerCase(), current: () => current(sentTo), ...(one.internal ? { internal: internalTarget(new URL(upstream)) } : {}) };
     out[one.keyEnv] = token;
     if (one.baseUrlEnv) out[one.baseUrlEnv] = brokerUrl(port, token, one.name);
   }

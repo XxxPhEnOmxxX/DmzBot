@@ -718,7 +718,7 @@ describe("BoxRunner.wrap: a declared provider", () => {
     });
     expect(wrapped.env.QWEN_KEY).toBe(wrapped.token);
     expect(wrapped.env.QWEN_URL).toBe(`http://127.0.0.1:18080/b/${wrapped.token}/declared`);
-    expect(granted.at(-1)).toEqual({ declared: { upstream: "https://model.example/v1", headers: {}, header: "authorization", current } });
+    expect(granted.at(-1)).toEqual({ declared: { upstream: "https://model.example/v1", headers: {}, header: "authorization", current: expect.any(Function) } });
     expect(JSON.stringify([wrapped.args, wrapped.env])).not.toContain("the-real-secret");
   });
 });

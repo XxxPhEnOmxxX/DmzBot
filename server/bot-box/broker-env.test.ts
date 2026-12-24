@@ -76,10 +76,18 @@ describe("the rewrite for declared providers", () => {
     const { env, grants } = declaredRewrite({ PATH: "/usr/bin", QWEN_KEY: "stale-real-value" }, [qwen, kimi], token, 18080);
     expect(env).toEqual({ PATH: "/usr/bin", QWEN_KEY: token, KIMI_MODEL_API_KEY: token, KIMI_MODEL_BASE_URL: `http://127.0.0.1:18080/b/${token}/declared-kimi` });
     expect(grants).toEqual({
-      declared: { upstream: "https://model.example/v1", headers: {}, header: "authorization", current },
-      "declared-kimi": { upstream: "http://models.local:8000", headers: {}, header: "x-api-key", current, internal: { host: "models.local", port: 8000 } },
+      declared: { upstream: "https://model.example/v1", headers: {}, header: "authorization", current: expect.any(Function) },
+      "declared-kimi": { upstream: "http://models.local:8000", headers: {}, header: "x-api-key", current: expect.any(Function), internal: { host: "models.local", port: 8000 } },
     });
     expect(JSON.stringify([env, grants])).not.toContain("the-real-secret");
+  });
+
+  it("asks for the key with the declaration the grant sends to, so a key saved for another destination is not given", async () => {
+    const asked: unknown[] = [];
+    const current: DeclaredCredential["current"] = async (declaration) => { asked.push(declaration); return "the-real-secret"; };
+    const { grants } = declaredRewrite({}, [{ ...kimi, current }], token, 1);
+    await grants["declared-kimi"]!.current!();
+    expect(asked).toEqual([{ keyEnv: "KIMI_MODEL_API_KEY", header: "X-Api-Key", baseUrlEnv: "KIMI_MODEL_BASE_URL", baseUrl: "http://models.local:8000", internal: true }]);
   });
 
   it("derives the internal port from the scheme when the address names none, and unbrackets an IPv6 host", () => {
