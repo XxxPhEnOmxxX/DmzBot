@@ -45,7 +45,7 @@ F1, F5 e F7 começam juntas. Fila para `server/index.ts`: F1, F2, F5, F7, F4, F6
 
 ### F3 — Mandato ao ligar
 
-- **Entrega:** passo único ao ligar, com os três modelos e o ajuste por classe; o campo “pode pedir a” aparece com a 2026-12-13-14 (fatia L6 dela); aviso do que o responsável não pode e do limite de comandos e navegador; pela conversa, proposta com o porquê e uma confirmação (PENDENTE Q706, Q775).
+- **Entrega:** passo único ao ligar, com os três modelos e o ajuste por classe; o campo “pode pedir a” aparece com a 2026-12-13-14 (fatia L8 dela); aviso do que o responsável não pode e do limite de comandos e navegador; pela conversa, proposta com o porquê e uma confirmação (PENDENTE Q706, Q775).
 - **Arquivos:** `src/components/automations/`, `src/components/TriggersPage.tsx`, `server/drivers/agents-catalog.ts` e as rotas de gravação de cada automação.
 - **Tela:** editor de rotina, webhook, evento e canal. **Ferramenta:** campo `mandate` em `trigger` e na ferramenta de canal; `trigger_info` o devolve.
 - **Sem pessoa:** turno sem pessoa não amplia.
