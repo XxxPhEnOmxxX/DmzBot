@@ -8,7 +8,7 @@ import { deviceHash, deviceToken, rememberDevice } from "./devices.ts";
 import { maskEmail } from "./mail.ts";
 import { mfaRequirement } from "./mfa-policy.ts";
 import { PasswordQueueFull, unmatchableHash, verifyPassword } from "./password.ts";
-import { findPerson, getPerson, normalizeEmail, setLanguage, type Person } from "./people.ts";
+import { findPerson, getPerson, normalizeEmail, type Person } from "./people.ts";
 import { createSession, type NewSession } from "./sessions.ts";
 import { checkThrottle, recordSuccess } from "./throttle.ts";
 
@@ -43,7 +43,7 @@ export function createSignIn(context: IdentityContext) {
     return { status: "done", session, deviceToken: token };
   };
 
-  async function password(email: string, input: { password: string; language?: string }, client: Client): Promise<SignInResult> {
+  async function password(email: string, input: { password: string }, client: Client): Promise<SignInResult> {
     // Asked only now, with the turn: tries in parallel must see the failures before them.
     const allowed = checkThrottle(db, { account: email, origin: client.origin }, now()).allowed;
     const person = findPerson(db, email);
@@ -64,24 +64,22 @@ export function createSignIn(context: IdentityContext) {
       failed("signin.refused", email, current, client)();
       return { status: "refused" };
     }
-    if (input.language) setLanguage(db, current.id, input.language);
-    const entering = { ...current, language: input.language ?? current.language };
     const token = deviceToken(client.deviceToken);
-    if (!mfaRequirement(db, entering).required) return open(entering, client, token, false);
-    const challenge = createChallenge(db, { personId: entering.id, purpose: "sign-in", deviceHash: deviceHash(token) }, now());
-    if (!await sendCode(entering, challenge.code, challenge.expiresAt)) {
+    if (!mfaRequirement(db, current).required) return open(current, client, token, false);
+    const challenge = createChallenge(db, { personId: current.id, purpose: "sign-in", deviceHash: deviceHash(token) }, now());
+    if (!await sendCode(current, challenge.code, challenge.expiresAt)) {
       withTransaction(db, () => {
         db.prepare("DELETE FROM challenges WHERE id = ?").run(challenge.id);
-        audit("code.failed", entering.id, client);
+        audit("code.failed", current.id, client);
       });
       return UNSENT;
     }
-    withTransaction(db, () => audit("code.sent", entering.id, client));
-    return { status: "code", challengeId: challenge.id, email: maskEmail(entering.email), deviceToken: token };
+    withTransaction(db, () => audit("code.sent", current.id, client));
+    return { status: "code", challengeId: challenge.id, email: maskEmail(current.email), deviceToken: token };
   }
 
   return {
-    async signIn(input: { email: string; password: string; language?: string }, client: Client): Promise<SignInResult> {
+    async signIn(input: { email: string; password: string }, client: Client): Promise<SignInResult> {
       const blocked = originThrottle(client);
       if (blocked) return blocked;
       const email = normalizeEmail(input.email) ?? input.email.trim().toLowerCase();

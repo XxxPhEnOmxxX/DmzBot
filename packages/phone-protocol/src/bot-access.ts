@@ -29,6 +29,9 @@ export interface BotAccessFields {
   /** Team Cloud only, on everyone's copy: besides the bot's department, individual people outside that department were
    * also added to the bot. */
   departmentPlusPeople?: true;
+  /** Server mode only: the person this copy was sent to manages the bot and does not read its conversations: they may
+   * configure it, not open a conversation with it. */
+  settingsOnly?: true;
 }
 
 export const levelRank = (level: BotAccessLevel | undefined): number => BOT_ACCESS_LEVELS.indexOf(level ?? "none");

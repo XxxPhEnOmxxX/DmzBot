@@ -119,7 +119,7 @@ export function createProfile(db: DatabaseSync, actor: string, input: ProfileInp
     const id = randomUUID();
     db.prepare("INSERT INTO profiles (id, kind, name, requires_code, created_at, updated_at) VALUES (?, 'custom', ?, ?, ?, ?)")
       .run(id, name, input.requiresCode || holdsAdministrative(permissions) ? 1 : 0, now, now);
-    const grant = db.prepare("INSERT INTO profile_permissions (profile_id, permission) VALUES (?, ?)");
+    const grant = db.prepare("INSERT OR IGNORE INTO profile_permissions (profile_id, permission) VALUES (?, ?)");
     for (const permission of permissions) grant.run(id, permission);
     appendAudit(db, { actor, event: "profile.created", target: id, ipPrefix, details: { name, permissions: permissions.length } }, now);
     return getProfile(db, id)!;

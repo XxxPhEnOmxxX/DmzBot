@@ -44,8 +44,8 @@ const COMMUNITY = "https://github.com/example/community-templates";
 const clean = (overrides: Partial<BotRecord> = {}) => bot({ soul: "Be brief.", ...overrides });
 
 function host(options: { submit?: (submission: unknown) => Promise<CommunityResult>; signedIn?: boolean; bots?: BotRecord[]; picture?: (bot: BotRecord) => string | undefined; brief?: string;
-  personNames?: Array<string | undefined>; suggestedCredit?: string; skills?: ExportablePackageSkill[]; effective?: (bot: BotRecord) => BotRecord } = {}) {
-  const dataDir = scratch(), botFolder = scratch();
+  personNames?: Array<string | undefined>; dirs?: { dataDir: string; botFolder: string }; suggestedCredit?: string; skills?: ExportablePackageSkill[]; effective?: (bot: BotRecord) => BotRecord } = {}) {
+  const dataDir = options.dirs?.dataDir ?? scratch(), botFolder = options.dirs?.botFolder ?? scratch();
   const patches: Array<{ messageId: string; card: TemplateCard }> = [];
   const bots = options.bots ?? [bot()];
   const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => options.signedIn === false ? null : { url: "https://admin.example.com/api/cloud/pages/token", token: "t" } });
@@ -65,8 +65,8 @@ function host(options: { submit?: (submission: unknown) => Promise<CommunityResu
 describe("making a template", () => {
   it("writes the bot's folder with no key, memory, chat or connection address, routines paused and apps by name", () => {
     const { share, botFolder } = host();
-    const made = share.export({ scope: "bot", bot: bot() }, [routine]);
-    expect(made.dir).toBe(join(botFolder, "bot-1", "templates", "helper"));
+    const made = share.export({ scope: "bot", bot: bot() }, [routine], { bot: bot(), threadId: "thread-1" });
+    expect(made.dir).toBe(join(botFolder, "bot-1", "templates", made.card.id, "helper"));
     expect(made.card).toMatchObject({ scope: "bot", name: "Helper", status: "draft", counts: { bots: 1, skills: 1, routines: 1, apps: 2 } });
     expect(made.card.redacted).toBeGreaterThan(0);
     const manifest = readFileSync(join(made.dir, "bot.md"), "utf8");
@@ -149,6 +149,104 @@ describe("making a template", () => {
     const card = await share.publish(made.card.id);
     expect(card.status).toBe("failed");
     expect(card.error).toMatch(/looks like a key or password/);
+  });
+});
+
+// 2026-12-24-38: a folder left in the bot's workspace would be read by a later turn asked by someone else.
+describe("where a template's folder is kept", () => {
+  const turn = { bot: bot(), threadId: "thread-1" };
+  const target = { scope: "bot" as const, bot: bot() };
+  const edit = (dir: string) => writeFileSync(join(dir, "skills", "triage", "SKILL.md"), `${skillText}\nEDITED-LINE\n`);
+  const skillsOf = (share: ReturnType<typeof host>["share"], id: string) => String(share.files(id).files["skills/triage/SKILL.md"]);
+
+  it("never puts the page's export in the bot's workspace", () => {
+    const { share, dataDir, botFolder } = host();
+    const made = share.export(target, [routine]);
+    expect(made.dir).toBe(join(dataDir, "share", made.card.id, "helper"));
+    expect(existsSync(join(botFolder, "bot-1", "templates"))).toBe(false);
+  });
+
+  it("moves it out of the workspace when the turn that made it ends, with the bot's edits", () => {
+    const { share, botFolder } = host();
+    const made = share.export(target, [routine], turn);
+    edit(made.dir);
+    share.turnEnded("another-thread");
+    expect(existsSync(made.dir)).toBe(true);
+    share.turnEnded("thread-1");
+    expect(existsSync(join(botFolder, "bot-1", "templates"))).toBe(false);
+    expect(skillsOf(share, made.card.id)).toContain("EDITED-LINE");
+    expect(share.get(made.card.id).details.routines).toHaveLength(1);
+  });
+
+  it("moves it on the next start when the server stopped during the turn", () => {
+    const first = host();
+    const made = first.share.export(target, [], turn);
+    edit(made.dir);
+    const next = host({ dirs: { dataDir: first.dataDir, botFolder: join(made.dir, "..", "..", "..", "..") } });
+    expect(existsSync(made.dir)).toBe(false);
+    expect(skillsOf(next.share, made.card.id)).toContain("EDITED-LINE");
+  });
+
+  it("follows no link the bot put where the folder or the templates folder was", () => {
+    for (const linked of ["folder", "parent", "templates"] as const) {
+      const { share, botFolder } = host();
+      const made = share.export(target, [], turn);
+      const elsewhere = scratch();
+      const below = { folder: [], parent: ["helper"], templates: [made.card.id, "helper"] }[linked];
+      const planted = join(elsewhere, ...below);
+      mkdirSync(planted, { recursive: true });
+      writeFileSync(join(planted, "bot.md"), readFileSync(join(made.dir, "bot.md")));
+      const at = { folder: made.dir, parent: join(made.dir, ".."), templates: join(botFolder, "bot-1", "templates") }[linked];
+      rmSync(at, { recursive: true, force: true });
+      symlinkSync(elsewhere, at, "junction");
+      share.turnEnded("thread-1");
+      expect(existsSync(at), linked).toBe(false);
+      expect(existsSync(join(planted, "bot.md")), linked).toBe(true);
+      expect(() => share.get(made.card.id), linked).toThrow("folder is gone");
+    }
+  });
+
+  it("leaves nothing behind when the export fails", () => {
+    const { share, dataDir, botFolder } = host();
+    writeFileSync(join(dataDir, "share"), "not a folder");
+    expect(() => share.export(target, [], turn)).toThrow();
+    expect(existsSync(join(botFolder, "bot-1", "templates"))).toBe(false);
+  });
+});
+
+// 2026-12-24-39.
+describe("whose template it is", () => {
+  const turnOf = (threadId: string) => ({ bot: bot(), threadId });
+  const routinesOf = (share: ReturnType<typeof host>["share"], id: string) => share.get(id).details.routines.map((each) => each.prompt);
+  const mine = (name: string) => ({ ...routine, id: name, name, prompt: `PROMPT-${name}` }) as Routine;
+
+  it("keeps two people's exports apart while both of their turns run", () => {
+    const { share } = host();
+    const target = { scope: "bot" as const, bot: bot() };
+    const one = share.export(target, [mine("ONE")], turnOf("thread-1"), "person-1");
+    const two = share.export(target, [mine("TWO")], turnOf("thread-2"), "person-2");
+    expect(two.card.id).not.toBe(one.card.id);
+    expect(two.dir).not.toBe(one.dir);
+    share.turnEnded("thread-1");
+    share.turnEnded("thread-2");
+    expect(routinesOf(share, one.card.id)).toEqual(["PROMPT-ONE"]);
+    expect(routinesOf(share, two.card.id)).toEqual(["PROMPT-TWO"]);
+  });
+
+  it("gives each person their own last template, of a bot and of a department, and nobody else's", () => {
+    const { share } = host();
+    for (const target of [{ scope: "bot" as const, bot: bot() }, { scope: "department" as const, section: "Ops", bots: [bot()] }]) {
+      const writer = turnOf("thread-1");
+      const one = share.export(target, [], writer, "person-1");
+      const two = share.export(target, [], writer, "person-2");
+      expect(share.latest("bot-1", target.scope, "person-1")?.id).toBe(one.card.id);
+      expect(share.latest("bot-1", target.scope, "person-2")?.id).toBe(two.card.id);
+      expect(share.latest("bot-1", target.scope, "person-3")).toBeUndefined();
+      expect(share.export(target, [], writer, "person-1").card.id).toBe(one.card.id);
+      // The page's Share of a department has no bot behind it.
+      const page = share.export(target, [], undefined, "person-1").card.id;
+      expect(share.export(target, [], undefined, "person-2").card.id).not.toBe(page);
+    }
   });
 });
 

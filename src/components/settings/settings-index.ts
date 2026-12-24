@@ -1,6 +1,6 @@
 import { isSettingsPage } from "./settings-pages.ts";
 import {
-  Archive, ArrowLeftRight, Bot, Coins, HardDrive, IdCard, LockKeyhole, Monitor, Network, Palette, ScrollText, Server, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, Users,
+  Archive, ArrowLeftRight, Bot, Building2, Coins, HardDrive, IdCard, LockKeyhole, Monitor, Network, Palette, ScrollText, Server, ShieldCheck, SlidersHorizontal, Sparkles, ToggleRight, Users,
   type LucideIcon,
 } from "lucide-react";
 import { CAPABILITY_PROFILES } from "../../../shared/capability-profiles.ts";
@@ -52,7 +52,7 @@ const notClient = (ctx: SettingsContext) => !ctx.client;
 const byPermission = (permission: Permission) => (ctx: SettingsContext) => !ctx.client && ctx.can(permission);
 /** A page Simple mode leaves out: its everyday rows show elsewhere in Simple (Overview, This app, Plan & billing). */
 const advancedOnly = (when: (ctx: SettingsContext) => boolean) => (ctx: SettingsContext) => ctx.advanced && when(ctx);
-/** Simple mode's eleven entries: the place (Overview, Devices, AI, Vault, Spending, Import & export, Storage on a Cloud,
+/** Simple mode's eleven entries: the place (Overview, Devices, AI, Vault, Spending, Import & export, Storage,
  * and Features), Your account (Plan & billing) and This app (Appearance). Advanced adds You and your bots, Desktops & browser,
  * Data and General. */
 export const ADVANCED_PAGES: readonly SettingsPageId[] = ["bots", "desktops", "data", "general"];
@@ -83,6 +83,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "people", owner: "place", labelKey: "settings.section.people", icon: Users,
     when: byPermission("people.manage"),
     synonyms: ["people", "members", "invite", "roles", "bot access", "sharing", "team"] },
+  { id: "groups", owner: "place", labelKey: "settings.page.groups", icon: Building2, when: notClient,
+    synonyms: ["groups", "group", "departments", "stores", "branches", "structure", "responsible", "members of a group"] },
   { id: "security", owner: "place", labelKey: "identity.security.page", icon: ShieldCheck,
     when: (ctx) => (ctx.can("security.manage") || ctx.can("agents.network")) && !ctx.client,
     synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy"] },

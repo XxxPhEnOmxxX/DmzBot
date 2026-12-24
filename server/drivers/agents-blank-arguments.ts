@@ -35,6 +35,7 @@ function withoutBlankModelChoice(selection: unknown): unknown {
  * unrecognized keys, and optional fields arrive as null. A non-blank one is kept, so a real mistake is still named; an
  * empty string field (a cleared description) is kept too. */
 function withoutBlankTeamSetupFields(input: Json): Json {
+  if (Array.isArray(input.org)) return { ...input, org: input.org.map((one) => (jsonRecord(one) ? withoutBlank(one, Object.keys(one), (value) => value === null || value === "") : one)) };
   if (!Array.isArray(input.operations)) return input;
   return {
     ...input,

@@ -55,7 +55,7 @@ describe.runIf(process.env.DMZ_TEST_DUCKDB_EXTENSIONS === "1")("data_load of a d
     seen.length = 0;
     const context = {
       database: await engine.forBot(type), sheet: new DataSheetStore({ botId: type, dir: join(root, "sheets", type) }), exportRoots: () => [],
-      files: dataFiles({ roots: [], attached: () => [] }), signal: new AbortController().signal, connection: "bot", by: "bot",
+      files: dataFiles({ roots: [], attached: () => [] }), network: { isBlocked: () => false }, signal: new AbortController().signal, connection: "bot", by: "bot",
     } as unknown as DataContext;
     const got = await runDataTool(context, "data_load", { source: `${type}://bob:${PASSWORD}@127.0.0.1:${ports[type]}/shop`, sheet: "orders" });
     const said = JSON.stringify(got);

@@ -179,8 +179,10 @@ server with the same name wins):
   person's approval. If the other bot stops for an approval, only its own owner
   can give it in their app, and the asking bot is told so.
 - Rooms, `answers`, `post`, `ownThread`, files and a `consult` with
-  `reply: "none"` don't reach another server; the call says why. Work started
-  from outside (a webhook or a guest) can't use a teammate on another server.
+  `reply: "none"` don't reach another server; the call says why. Work an
+  outside event started (a webhook, an app event or an entry channel) can't use
+  a teammate on another server, also after it was handed on to another bot here.
+  A scheduled routine can.
 
 On the other server it is an ordinary Bot API call: confined, at Ask and with no
 tools (see [What a call may do](#what-a-call-may-do)), unless its owner marks

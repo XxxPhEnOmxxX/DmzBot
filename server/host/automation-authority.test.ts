@@ -293,3 +293,49 @@ describe("an entry channel", () => {
     expect(told).toEqual([]);
   });
 });
+
+describe("the item behind a run", () => {
+  it("is named by its kind and id, whichever source holds it", () => {
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => new Set() } });
+    const none = { pause: () => {}, resume: () => {}, cancelQueued: () => {} };
+    authority.register({ ...none, kind: "routine", list: () => [{ id: "r1", name: "R", botId: "b", enabled: true }], runs: () => [{ id: "run1", routineId: "r1" }, { id: "run2", routineId: "hook1" }] });
+    authority.register({ ...none, kind: "webhook", list: () => [{ id: "hook1", name: "H", botId: "b", enabled: true }] });
+    expect(authority.subjectOfRun("run1")).toEqual({ kind: "routine", id: "r1" });
+    expect(authority.subjectOfRun("run2")).toEqual({ kind: "webhook", id: "hook1" });
+    expect(authority.subjectOfRun("gone")).toBeUndefined();
+  });
+});
+
+describe("what hears of an automation going away", () => {
+  it("is told when one is deleted or changes hands, not when it is edited", () => {
+    const { authority, routines, webhooks } = setup();
+    const gone: string[] = [];
+    authority.onRemoved((id) => gone.push(id));
+    const routine = routines.create(input, undefined, { person: DIEGO });
+    routines.update(routine.id, { name: "Night" } as never, undefined, { person: DIEGO });
+    expect(gone).toEqual([]);
+    const made = webhooks.create(hook, { person: DIEGO }).webhook;
+    routines.remove(routine.id);
+    webhooks.remove(made.id);
+    expect(gone).toEqual([routine.id, made.id]);
+    expect(authority.subjectOf("unknown")).toBeUndefined();
+  });
+
+  it("is told when the author changes", () => {
+    const { authority } = setup();
+    const gone: string[] = [];
+    authority.onRemoved((id) => gone.push(id));
+    const item = { id: "r9", name: "R", botId: "bot", createdBy: DIEGO, enabled: true };
+    authority.claim("routine", item, { createdBy: ANA });
+    authority.claim("routine", item, { createdBy: ANA });
+    expect(gone).toEqual(["r9"]);
+  });
+
+  it("names the subject of an item that is there", () => {
+    const { authority, routines, webhooks } = setup();
+    const routine = routines.create(input, undefined, { person: DIEGO });
+    const made = webhooks.create(hook, { person: DIEGO }).webhook;
+    expect(authority.subjectOf(routine.id)).toEqual({ kind: "routine", id: routine.id });
+    expect(authority.subjectOf(made.id)).toEqual({ kind: "webhook", id: made.id });
+  });
+});

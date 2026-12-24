@@ -49,6 +49,8 @@ export interface BurstHostDeps {
   threadBusy(botId: string, threadId: string): boolean;
   /** Records who opened a part's thread: the same person as the parent chat. */
   opened(threadId: string, parentThreadId: string): void;
+  /** A part's result goes back into the parent chat, with what the part read (turn-taint.ts). */
+  returned(threadId: string, parentThreadId: string): void;
   /** Whom this request came from, in the record's words, for what a turn may reach. */
   origin(burst: BurstRecord): WorkOrigin;
   /** The level a child opened from `fromThreadId` on `selection` starts at (spawn-level.ts). */
@@ -90,7 +92,7 @@ export function createBurstHost(deps: BurstHostDeps): BurstManager & { model(bot
       const bot = store.bot(burst.botId);
       if (!bot) return Promise.reject(new Error("The bot is no longer here."));
       return deps.startTurn(bot.id, text, { threadId: child.threadId, peerAsk: { botId: bot.id, name: bot.name }, origin: deps.origin(burst), allowRoomTurnElsewhere: true,
-        onSettled: (result) => { done(outcomeOf(result)); }, onDispatchError: (message) => { done({ ok: false, text: message }); } }).then(() => undefined);
+        onSettled: (result) => { deps.returned(child.threadId!, burst.threadId); done(outcomeOf(result)); }, onDispatchError: (message) => { done({ ok: false, text: message }); } }).then(() => undefined);
     },
     stopChild(burst, child) {
       if (child.threadId) deps.stop(burst.botId, child.threadId, "The person cancelled this burst.");

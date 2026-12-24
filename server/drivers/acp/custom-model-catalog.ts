@@ -227,7 +227,8 @@ export async function discoverAcpModels(
     });
   };
   try {
-    child = spawnCli(cli, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], ...(discovery.allowEnv?.length ? { box: { allowEnv: discovery.allowEnv } } : {}) }, "bot");
+    const box = { ...(discovery.allowEnv?.length ? { allowEnv: discovery.allowEnv } : {}), ...(discovery.authMeta?.(env) ? { keyByProtocol: true } : {}) };
+    child = spawnCli(cli, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], ...(Object.keys(box).length ? { box } : {}) }, "bot");
     child.on("error", () => fail("Could not start the ACP agent for model discovery."));
     child.on("close", () => fail("ACP agent closed during model discovery."));
     child.stdout.on("data", (chunk: Buffer) => {

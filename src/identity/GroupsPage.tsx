@@ -1,0 +1,188 @@
+// Settings → Groups in server mode: the tree everyone reads, and the group that opens in the same page. What a person may
+// change comes from the server's answer (`structure`, `manages`), which also refuses the rest.
+import { useCallback, useEffect, useState } from "react";
+import { ChevronLeft, Plus } from "lucide-react";
+
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DataList, type DataListRow } from "@/components/DataList";
+import { Select } from "@/components/Select";
+import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
+import { TextField } from "@/components/TextField";
+import { t } from "@/lib/i18n";
+import { archiveUnit, changeUnit, createUnit, loadOrg, orgErrorText, removePerson, setPerson, type UnitDraft } from "@/lib/org-api";
+import type { OrgRole, OrgUnitView, OrgView } from "../../shared/org";
+import type { Result } from "./identity-api";
+
+/** The `open` value for a group that does not exist yet. */
+const NEW = "new";
+const button = "ui-button ui-button-md rounded-full";
+
+/** Parents before their children, siblings by name. */
+function inTreeOrder(units: readonly OrgUnitView[], parentId: string | null = null): OrgUnitView[] {
+  return units.filter((unit) => unit.parentId === parentId).sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((unit) => [unit, ...inTreeOrder(units, unit.id)]);
+}
+
+const below = (units: readonly OrgUnitView[], id: string): Set<string> => new Set([id, ...inTreeOrder(units, id).map((unit) => unit.id)]);
+
+export function GroupsPage() {
+  const [seen, setSeen] = useState<OrgView | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setFailed(null);
+    const result = await loadOrg();
+    if (result.ok) setSeen(result.data); else setFailed(orgErrorText(result.refusal));
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const opened = seen?.units.find((unit) => unit.id === open);
+  if (seen && (opened || (open === NEW && seen.structure))) {
+    return <Group key={open} view={seen} unit={opened} onBack={() => setOpen(null)} onChanged={load} onGone={async () => { setOpen(null); await load(); }} />;
+  }
+
+  const nameOf = new Map(seen?.units.map((unit) => [unit.id, unit.name]));
+  const rows: DataListRow[] | undefined = seen ? inTreeOrder(seen.units).map((unit) => ({
+    id: unit.id,
+    title: unit.name,
+    meta: [
+      unit.label,
+      unit.parentId ? t("org.inside", { name: nameOf.get(unit.parentId) ?? "" }) : "",
+      unit.people ? t(unit.people.length === 1 ? "org.people.one" : "org.people.other", { count: unit.people.length }) : "",
+    ].filter(Boolean).join(" · "),
+    onOpen: () => setOpen(unit.id),
+  })) : undefined;
+  return (
+    <SettingsGroup block="groups" actions={seen?.structure && (
+      <button type="button" className={`${button} ui-button-primary`} onClick={() => setOpen(NEW)}>
+        <Plus size={16} aria-hidden="true" />{t("org.new")}
+      </button>)}>
+      <SettingsRows>
+        {!failed && <DataList flush label={t("settings.page.groups")} rows={rows} loading={!seen} empty={t("org.none")} />}
+        {failed && (
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <p role="alert" className="text-[13px] text-danger">{failed}</p>
+            <button type="button" className={button} onClick={() => void load()}>{t("common.tryAgain")}</button>
+          </div>
+        )}
+      </SettingsRows>
+    </SettingsGroup>
+  );
+}
+
+function Group({ view, unit, onBack, onChanged, onGone }: {
+  view: OrgView;
+  /** Undefined: a new group. */
+  unit: OrgUnitView | undefined;
+  onBack: () => void;
+  onChanged: () => Promise<void>;
+  onGone: () => Promise<void>;
+}) {
+  const saved: UnitDraft = { name: unit?.name ?? "", label: unit?.label ?? "", parentId: unit?.parentId ?? null, defaultLevel: unit?.defaultLevel ?? "chat" };
+  const [draft, setDraft] = useState(saved);
+  const [adding, setAdding] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const changed = (Object.keys(saved) as Array<keyof UnitDraft>).some((key) => saved[key] !== draft[key]);
+  const run = async (send: () => Promise<Result<unknown>>, after = onChanged) => {
+    setBusy(true);
+    setError(null);
+    const result = await send();
+    setBusy(false);
+    if (!result.ok) return setError(orgErrorText(result.refusal));
+    await after();
+  };
+  const away = unit ? below(view.units, unit.id) : new Set<string>();
+  const people = unit?.people;
+  const inside = new Set(people?.map((person) => person.id));
+  const free = view.candidates?.filter((person) => !inside.has(person.id)) ?? [];
+  const roles: Array<{ value: OrgRole; label: string }> = [{ value: "member", label: t("org.role.member") }, { value: "responsible", label: t("org.role.responsible") }];
+  const rows: DataListRow[] | undefined = people?.map((person) => ({
+    id: person.id,
+    title: person.name,
+    meta: [view.structure ? "" : t(`org.role.${person.role}`), person.active ? "" : t("org.personOff")].filter(Boolean).join(" · "),
+    actions: unit!.manages && <>
+      {view.structure && (
+        <Select size="sm" aria-label={t("org.roleOf", { name: person.name })} value={person.role} disabled={busy}
+          onChange={(event) => void run(() => setPerson(unit!.id, person.id, event.target.value as OrgRole))}>
+          {roles.map((role) => <option key={role.value} value={role.value}>{role.label}</option>)}
+        </Select>
+      )}
+      {(view.structure || person.role === "member") && (
+        <button type="button" className={button} disabled={busy} onClick={() => void run(() => removePerson(unit!.id, person.id))}>
+          {t("org.remove", { name: person.name })}
+        </button>
+      )}
+    </>,
+  }));
+
+  return <>
+    <div className="flex flex-col gap-2 px-4">
+      <button type="button" className="flex min-h-11 w-fit cursor-pointer items-center gap-1 text-[13px] text-ink-secondary hover:text-ink sm:min-h-7" onClick={onBack}>
+        <ChevronLeft size={14} aria-hidden="true" className="rtl:-scale-x-100" />{t("org.back")}
+      </button>
+      <h3 dir="auto" className="break-words text-[14px] font-semibold text-ink">{unit ? unit.name : t("org.new")}</h3>
+    </div>
+    {error && <p role="alert" className="px-4 text-[13px] text-danger">{error}</p>}
+
+    {view.structure && (
+      <SettingsGroup block="group">
+        <SettingsRows>
+          <form className="flex flex-col gap-3 px-4 py-3" onSubmit={(event) => {
+            event.preventDefault();
+            if (!draft.name.trim() || busy) return;
+            void run(() => (unit ? changeUnit(unit.id, draft) : createUnit(draft)), unit ? onChanged : onGone);
+          }}>
+            <TextField label={t("org.name")} value={draft.name} onChange={(name) => setDraft({ ...draft, name })} maxLength={80} required />
+            <TextField label={t("org.label")} help={t("org.labelHelp")} value={draft.label} onChange={(label) => setDraft({ ...draft, label })} maxLength={40} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[13px] text-ink">{t("org.parent")}</span>
+              <Select aria-label={t("org.parent")} value={draft.parentId ?? ""} onChange={(event) => setDraft({ ...draft, parentId: event.target.value || null })}>
+                <option value="">{t("org.top")}</option>
+                {inTreeOrder(view.units).filter((other) => !away.has(other.id)).map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
+              </Select>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[13px] text-ink">{t("org.defaultLevel")}</span>
+              <Segmented label={t("org.defaultLevel")} value={draft.defaultLevel} onChange={(defaultLevel) => setDraft({ ...draft, defaultLevel })}
+                options={[{ value: "view", label: t("org.level.view") }, { value: "chat", label: t("org.level.chat") }]} />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="submit" className={`${button} ui-button-primary`} disabled={busy || !draft.name.trim() || (unit !== undefined && !changed)}>
+                {unit ? t("common.save") : t("org.create")}
+              </button>
+              {unit && <button type="button" className={`${button} text-danger`} disabled={busy} onClick={() => setAsking(true)}>{t("org.archive")}</button>}
+            </div>
+          </form>
+        </SettingsRows>
+      </SettingsGroup>
+    )}
+
+    {unit && (
+      <SettingsGroup label={t("org.peopleTitle")} block="group-people"
+        footnote={unit.manages && unit.defaultLevel === "chat" ? t("org.chatWarning") : undefined}>
+        <SettingsRows>
+          {people
+            ? <DataList flush label={t("org.peopleTitle")} rows={rows} empty={t("org.nobody")} />
+            : <SettingsEmptyRow>{t("org.hidden")}</SettingsEmptyRow>}
+          {unit.manages && free.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+              <Select aria-label={t("org.addPerson")} value={adding} onChange={(event) => setAdding(event.target.value)}>
+                <option value="">{t("org.addPerson")}</option>
+                {free.map((person) => <option key={person.id} value={person.id}>{`${person.name} (${person.email})`}</option>)}
+              </Select>
+              <button type="button" className={button} disabled={busy || !adding}
+                onClick={() => void run(() => setPerson(unit.id, adding, "member"), async () => { setAdding(""); await onChanged(); })}>
+                {t("org.add")}
+              </button>
+            </div>
+          )}
+        </SettingsRows>
+      </SettingsGroup>
+    )}
+
+    <ConfirmDialog open={asking} title={t("org.archiveTitle", { name: unit?.name ?? "" })} body={t("org.archiveBody")} confirmLabel={t("org.archive")}
+      onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); void run(() => archiveUnit(unit!.id), onGone); }} />
+  </>;
+}

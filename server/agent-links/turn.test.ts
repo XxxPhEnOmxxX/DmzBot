@@ -1,0 +1,127 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { AgentLink } from "../../shared/agent-link.ts";
+import type { RosterMember } from "../peer-roster.ts";
+import { linkRecord } from "./fixtures.ts";
+import { createLinkTurns, type LinkTurnsDeps } from "./turn.ts";
+
+const ana: RosterMember = { id: "ana-bot", name: "DmzBot" };
+const bruno: RosterMember = { id: "bruno-bot", name: "Bruno's helper" };
+const link = (over: Partial<AgentLink> = {}) => linkRecord({ from: { kind: "person", id: "ana" }, to: { kind: "person", id: "bruno" }, requestedBy: "ana", grantedBy: "bruno", ...over });
+
+function world(over: Partial<LinkTurnsDeps> = {}) {
+  type Task = { threadId: string; openedBy?: { kind?: string; linkId?: string; botId: string; name: string }; closedBy?: unknown; title: string };
+  const tasks: Task[] = [];
+  const started: Array<[string, string]> = [];
+  const log = { record: vi.fn(), claimNotice: vi.fn(() => true) };
+  const respond = vi.fn(async () => "answered" as const);
+  const marks: Array<[string, unknown]> = [];
+  const decisions: unknown[] = [];
+  const deps: LinkTurnsDeps = {
+    tasks: () => tasks as never,
+    taskOf: (threadId) => tasks.find((task) => task.threadId === threadId) as never,
+    open: (botId, title, openedBy, opener) => {
+      const task = { threadId: `t${tasks.length + 1}`, title, openedBy: openedBy as never };
+      tasks.push(task);
+      started.push([botId, opener]);
+      return task as never;
+    },
+    keyOfPerson: (id) => `p_${id}`,
+    nameOfPerson: (id) => id[0]!.toUpperCase() + id.slice(1),
+    personalOwner: (botId) => (botId === "ana-bot" ? "ana" : botId === "bruno-bot" ? "bruno" : null),
+    confinedEngine: () => true,
+    line: (_threadId, key, params) => `${key}${params ? ` ${JSON.stringify(params)}` : ""}`,
+    respond,
+    release: vi.fn(),
+    decide: (row) => void decisions.push(row),
+    log,
+    markOutside: (threadId, source) => void marks.push([threadId, source]),
+    linkOf: () => link(),
+    now: () => 100,
+    ...over,
+  };
+  return { turns: createLinkTurns(deps), tasks, started, log, respond, marks, decisions };
+}
+
+const ask = { from: ana, target: bruno, fromThreadId: "mine", generation: "g1", mode: "consult" as const, room: false, files: 0 };
+
+describe("the conversation that answers a link", () => {
+  it("is the granting person's, one per link, named after who asks, and marked as outside content", () => {
+    const at = world();
+    const first = at.turns.open(link(), ask);
+    const second = at.turns.open(link(), { ...ask, generation: "g2" });
+    expect(second.threadId).toBe(first.threadId);
+    expect(at.started).toEqual([["bruno-bot", "p_bruno"]]);
+    expect(at.tasks[0]).toMatchObject({ title: 'server.links.title {"name":"Ana"}', openedBy: { kind: "link", linkId: "l1", botId: "ana-bot" } });
+    expect(at.turns.linkIdOf(first.threadId)).toBe("l1");
+    expect(at.turns.confines(first.threadId)).toBe(true);
+    expect(at.turns.confines("mine")).toBe(false);
+    expect(at.marks).toEqual([[first.threadId, { kind: "link", name: "Ana" }], [first.threadId, { kind: "link", name: "Ana" }]]);
+  });
+
+  it("opens a new one when the live one was closed", () => {
+    const at = world();
+    at.turns.open(link(), ask);
+    at.tasks[0]!.closedBy = {};
+    expect(at.turns.open(link(), { ...ask, generation: "g2" }).threadId).toBe("t2");
+  });
+
+  it.each([
+    ["a kind of request the link does not allow", { mode: "work" as const }, /server\.links\.notAllowed/],
+    ["a room", { room: true }, /server\.links\.notInRoom/],
+    ["files", { files: 1 }, /server\.links\.noFiles/],
+  ])("refuses %s", (_name, over, sentence) => {
+    expect(() => world().turns.open(link(), { ...ask, ...over })).toThrow(sentence);
+  });
+
+  it("refuses an engine that cannot be confined, and says so", () => {
+    expect(() => world({ confinedEngine: () => false }).turns.open(link(), ask)).toThrow(/server\.links\.engine/);
+  });
+
+  it("limits the rounds of one request: the link's, else four", () => {
+    const rounds = (maxRounds: number | null) => {
+      const at = world();
+      let sent = 0;
+      try { for (;;) { at.turns.open(link({ maxRounds }), ask); sent += 1; if (sent > 20) break; } } catch (error) { expect((error as Error).message).toMatch(/server\.links\.rounds/); }
+      return sent;
+    };
+    expect(rounds(2)).toBe(2);
+    expect(rounds(null)).toBe(4);
+  });
+});
+
+describe("a request inside it", () => {
+  const event = (over: object = {}) => ({ type: "request.opened", threadId: "t1", turnId: "turn", requestId: "r1", requestType: "permission", tool: "Bash", summary: "run it", providerInstanceId: "claude", ...over }) as never;
+  const bot = { id: "bruno-bot", name: "Bruno's helper", modelSelection: { instanceId: "claude" } };
+
+  it("is refused with a line, a decision and the automation log, never a card", async () => {
+    const at = world();
+    at.turns.open(link(), ask);
+    const said: unknown[] = [];
+    expect(at.turns.answers(event(), bot, (message) => said.push(message))).toBe(true);
+    await vi.waitFor(() => expect(at.respond).toHaveBeenCalledWith("claude", "t1", "r1", expect.objectContaining({ behavior: "deny" })));
+    expect(said).toEqual([expect.objectContaining({ role: "bot", kind: "activity" })]);
+    expect(at.decisions).toEqual([expect.objectContaining({ decision: "auto-denied", source: "link", botId: "bruno-bot", tool: "Bash" })]);
+    expect(at.log.record).toHaveBeenCalledWith(expect.objectContaining({ type: "gate-refused", subject: { kind: "link", id: "l1" }, responsible: "p_bruno", runId: "turn", reason: "outside-link" }));
+  });
+
+  it("answers a question with the refusal, and leaves other conversations alone", async () => {
+    const at = world();
+    at.turns.open(link(), ask);
+    at.turns.answers(event({ requestType: "question" }), bot, () => {});
+    await vi.waitFor(() => expect(at.respond).toHaveBeenCalledWith("claude", "t1", "r1", expect.objectContaining({ behavior: "answer" })));
+    expect(at.turns.answers(event({ threadId: "mine" }), bot, () => {})).toBe(false);
+  });
+});
+
+describe("what goes back", () => {
+  it("is only the final text, marked as outside content in the asking conversation", () => {
+    const at = world();
+    const thread = at.turns.open(link(), ask).threadId;
+    at.marks.length = 0;
+    expect(at.turns.handBack(thread, "mine", { ok: true, text: "Tuesday works.", evidence: ["secret"], question: "q?", cards: { question: "c", ids: [] } }, "Bruno's helper"))
+      .toEqual({ ok: true, text: "Tuesday works." });
+    expect(at.marks).toEqual([["mine", { kind: "link", name: "Bruno's helper" }]]);
+    expect(at.turns.handBack("mine", "mine", { ok: true, text: "x" }, "Bo")).toBeNull();
+  });
+});

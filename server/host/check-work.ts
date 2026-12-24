@@ -52,6 +52,8 @@ export interface CheckWorkDeps {
   /** The checks are over: a thread nothing ran in is removed, any other closed. */
   closeCheck(place: Place, ran: boolean): void;
   /** Starts a harness turn that is no person's message: usage caps and thread limits apply; it throws when refused. */
+  /** One conversation's text goes into the other: the work into the check, the report back (turn-taint.ts). */
+  handOver(fromThreadId: string, toThreadId: string): void;
   run(botId: string, threadId: string, text: string, kind: "check" | "fix", settled: (outcome: HostTurnResult) => void): Promise<unknown>;
   interrupt(botId: string, threadId: string): Promise<void> | void;
   /** The job is done: the notice and unread mark the first answer's end held back, once. `restarted`: the app restarted
@@ -185,10 +187,12 @@ export function createCheckWork(deps: CheckWorkDeps) {
     flow.running = { place, kind };
     const ran = flow.ran;
     if (kind === "check") flow.ran = true;
+    deps.handOver(flow.threadId, place.threadId);
     try {
       await deps.run(place.botId, place.threadId, text, kind, (outcome) => {
         if (flow.running?.place.threadId === place.threadId) flow.running = undefined;
         if (flow.ended) return finalize(flow);
+        deps.handOver(place.threadId, flow.threadId);
         then(outcome);
       });
     } catch (error) {

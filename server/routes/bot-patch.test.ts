@@ -135,6 +135,47 @@ describe("PATCH /api/bots/:id who sees the bot", () => {
 
 });
 
+describe("PATCH /api/bots/:id the bot's own network list (2026-12-14-28)", () => {
+  const person = (permissions: string[]) => ({ kind: "session", session: { id: "s1", userId: "u1" }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
+
+  it("is refused without bots.manage or agents.network, even to the bot's own editor", async () => {
+    const changed = vi.fn();
+    const { store, bot, patch } = fixture({ levelOf: () => "edit", networkListChanged: changed });
+    expect((await patch(bot.id, { networkAllow: ["api.example.com"] }, { auth: person(["bots.create", "bots.trust"]) })).status).toBe(403);
+    expect(store.bot(bot.id)).not.toHaveProperty("networkAllow");
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("is saved, shown on the wire, reported and taken away", async () => {
+    const changed = vi.fn();
+    const { store, bot, patch } = fixture({ networkListChanged: changed });
+    for (const permissions of [["agents.network"], ["bots.manage"]]) {
+      const auth = person(permissions);
+      expect(await patch(bot.id, { networkAllow: [" API.example.com ", "api.example.com"] }, { auth })).toMatchObject({ status: 200, body: { bot: { networkAllow: ["api.example.com"] } } });
+      expect(store.bot(bot.id)!.networkAllow).toEqual(["api.example.com"]);
+      expect(changed).toHaveBeenLastCalledWith(auth, expect.objectContaining({ id: bot.id }), [], ["api.example.com"]);
+      expect((await patch(bot.id, { networkAllow: [] }, { auth })).status).toBe(200);
+      expect(store.bot(bot.id)!.networkAllow).toBeUndefined();
+      expect(changed).toHaveBeenLastCalledWith(auth, expect.objectContaining({ id: bot.id }), ["api.example.com"], []);
+    }
+    expect((await patch(bot.id, { networkAllow: null }, { auth: person(["agents.network"]) })).status).toBe(200);
+  });
+
+  it("gives agents.network this field and no other", async () => {
+    const { store, bot, patch } = fixture({ levelOf: () => "chat" });
+    expect((await patch(bot.id, { networkAllow: ["api.example.com"], name: "Other" }, { auth: person(["agents.network"]) })).status).toBe(403);
+    expect(store.bot(bot.id)).toMatchObject({ name: "Scout" });
+    expect(store.bot(bot.id)).not.toHaveProperty("networkAllow");
+  });
+
+  it.each([["10.0.0.5"], ["localhost"], ["https://example.com/a"], [42], ["a".repeat(301)]])("refuses %j and saves nothing", async (entry) => {
+    const { store, bot, patch } = fixture({});
+    expect((await patch(bot.id, { networkAllow: ["ok.example.com", entry] }, { auth: person(["bots.manage"]) })).status).toBe(400);
+    expect((await patch(bot.id, { networkAllow: "ok.example.com" }, { auth: person(["bots.manage"]) })).status).toBe(400);
+    expect(store.bot(bot.id)).not.toHaveProperty("networkAllow");
+  });
+});
+
 describe("PATCH /api/bots/:id memory model", () => {
   it("saves a model from the bot's OpenRouter connection and restores Automatic on null", async () => {
     const memoryModel = { instanceId: "router", model: "vendor/memory" };

@@ -33,6 +33,7 @@ import type { ToolSchemaProfile } from "../tool-schema-profile.ts";
 import { allowsTool, canUseMcpServer, parseToolScope, type ToolScope } from "../../shared/tool-scope.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { CHAT_TOOL_LIMIT, type ToolBudget } from "../../shared/tool-budget.ts";
+import { EMAIL_SEND_TOOL } from "../email/send-tool.ts";
 
 export { chatToolNotices, joinLateChatTools, mergedServersNotice, refitChatTools, searchedServersNotice, toolLimitNotices, trimmedToolsNotice } from "./chat-mcp-notices.ts";
 
@@ -77,7 +78,8 @@ export interface ChatToolSession {
 type Server = { command: string; args: string[]; env: Record<string, string> };
 /** `required`: a server the turn must not run without (see `mustHave` in mountChatTools). */
 type RegisteredTool = { client: ChatMcpTransport; server: string; launch: string; builtInBrowser: boolean; agents: boolean; required: boolean; name: string; schema: ValidateFunction; searched: boolean;
-  /** The server marks the call as changing nothing (MCP `annotations.readOnlyHint`), so ending it early has no effect. */ readOnly?: boolean };
+  /** The server marks the call as changing nothing (MCP `annotations.readOnlyHint`), so ending it early has no effect. */ readOnly?: boolean;
+  /** DmzBot's own Email server: it holds its send for the person, so this gate does not ask too. */ builtInEmail?: boolean };
 function chatToolName(server: string, tool: string): string {
   return `${server}_${tool}`.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64) || "mcp_tool";
 }
@@ -775,7 +777,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       // Harness mounts are known by descriptor, never by a name a configured server could claim. A grant
       // hashes the descriptor (no credential kept); machine bridges mint a bearer per turn, so theirs last a turn.
       const launch = createHash("sha256").update(JSON.stringify(descriptor)).digest("hex");
-      const origin: ToolOrigin = { client, server: name, launch, builtInBrowser: descriptor === integrations?.browser, agents: descriptor === agentsServer,
+      const origin: ToolOrigin = { client, server: name, launch, builtInBrowser: descriptor === integrations?.browser, agents: descriptor === agentsServer, builtInEmail: descriptor === integrations?.email,
         required: index < builtIns && mustHave(descriptor), searched: searchable.has(name) };
       return { origin, tools };
     };
@@ -826,7 +828,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
   };
   const viewOf = (tool: RegisteredTool, args: Record<string, unknown>, title: string): ChatToolCallView => {
     const runs = target(tool, args);
-    if (runs === undefined || tool.agents) return { title, input: args, ask: false };
+    if (runs === undefined || tool.agents || (tool.builtInEmail && runs === EMAIL_SEND_TOOL)) return { title, input: args, ask: false };
     const grant = JSON.stringify([tool.server, tool.launch, runs]), permissionTool = `mcp__${tool.server}__${runs}`;
     if (!tool.searched || tool.name !== CALL_TOOL) return { title, permissionTool, input: args, ask: true, grant };
     return { title: chatToolName(tool.server, runs), permissionTool, input: object(args.arguments) ? args.arguments : {}, ask: true, grant };

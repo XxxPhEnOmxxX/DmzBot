@@ -1,3 +1,4 @@
+import { personKey } from "../person-key.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -118,6 +119,16 @@ describe("the list on a person's own server", () => {
   it("lists an owner-only page as only the owner's, not as anyone with the link", async () => {
     pages = [{ ...page(PAGE_ADA, "mira", "ada-chat", 400), visibility: "owner" }];
     expect((await apps().list(visibleFor(OWNER, false), OWNER)).find((app) => app.source === "page")?.access).toBe("owner");
+  });
+
+  it("gives an owner-only page's link to nobody but the person who published it", async () => {
+    const url = async (person: string | undefined) => {
+      pages = [{ ...page(PAGE_ADA, "mira", "ada-chat", 400), visibility: "owner", ...(person ? { person } : {}) }];
+      return (await apps().list(visibleFor(OWNER, false), OWNER)).find((app) => app.source === "page")?.url;
+    };
+    expect(await url(personKey((OWNER as RequestAuth & { kind: "session" }).session))).toBe(`https://${PAGE_ADA}.dmzbot-pages.example/`);
+    expect(await url("p_someoneelsesomeoneelse")).toBe("");
+    expect(await url(undefined)).toBe("");
   });
 
   it("lists a page whose bot is gone, without a name", async () => {

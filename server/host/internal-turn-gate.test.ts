@@ -117,3 +117,21 @@ describe("the bearer of the engine's hooks",  () => {
   });
 });
 
+
+describe("what a refused call leaves behind", () => {
+  it("reports the permission, why and the route, and nothing for a call that passes", async () => {
+    const refused: unknown[] = [];
+    const turns = createInternalTurnGate({
+      people: { permissionsOf: (key) => (key === ANA ? new Set(["rooms.create"]) : key === DIEGO ? new Set(PERMISSIONS) : null) },
+      bot: () => ({ reportsTo: DIEGO }), body: BODY_DEPS,
+      onRefused: (capability, permission, reason, route) => { refused.push({ actor: capability.actor, permission, reason, route }); },
+    });
+    await ask(turns, "POST pages/publish", { botId: "diegos", actor: ANA });
+    await ask(turns, "POST pages/publish", { botId: "diegos", actor: DIEGO });
+    await ask(turns, "POST pages/publish", { botId: "diegos" });
+    expect(refused).toEqual([
+      { actor: ANA, permission: "publish.create", reason: "actor-lacks", route: "POST /api/internal/pages/publish" },
+      { actor: undefined, permission: "publish.create", reason: "no-actor", route: "POST /api/internal/pages/publish" },
+    ]);
+  });
+});

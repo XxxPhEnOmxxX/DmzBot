@@ -8,13 +8,14 @@
 import { useEffect } from "react";
 import { api } from "./api";
 import type { Action, Bot } from "./store";
+import { canChat } from "@/lib/can-chat";
 
 /** The team on screen, whether this person is a Member (no admin scope), the conversations known to be theirs
  * and the address they signed in with: null anywhere but a team's Cloud. */
 export type TeamChats = { teamId: string; member: boolean; opened?: readonly string[]; person?: string; perPerson?: true };
 
 type TaskLike = { threadId: string; createdAt?: number; updatedAt?: number; private?: unknown; inbox?: unknown; routineRunId?: unknown; openedBy?: unknown; archivedAt?: unknown; closedBy?: unknown };
-type BotLike = { id: string; tasks?: TaskLike[]; yourAccess?: string };
+type BotLike = { id: string; tasks?: TaskLike[] } & Pick<Bot, "yourAccess" | "settingsOnly">;
 
 let current: TeamChats | null = null;
 const watchers = new Set<() => void>();
@@ -52,7 +53,7 @@ export function ownChatOf(bot: BotLike, team: TeamChats): string | null {
 const making = new Set<string>();
 /** On a team: opens the person's own conversation with `bot` through `open`, or makes it and opens it, once the session
  * has said which conversations are theirs: before that their own chat is not known from anyone's, and a second one would
- * be made. False anywhere else, and for a bot this person can only view and has no conversation of their own with, so the caller opens the bot
+ * be made. False anywhere else, and for a bot this person cannot chat with (canChat) and has no conversation of their own with, so the caller opens the bot
  * as it always has: its main chat. */
 export function openOwnTeamChat(dispatch: (action: Action) => void, bot: BotLike, open: (threadId: string) => void): boolean {
   const team = current;
@@ -68,7 +69,7 @@ export function openOwnTeamChat(dispatch: (action: Action) => void, bot: BotLike
   }
   const own = ownChatOf(bot, team);
   if (own) { open(own); return true; }
-  if (bot.yourAccess === "view") return false;
+  if (!canChat(bot)) return false;
   if (making.has(bot.id)) return true;
   making.add(bot.id);
   void api<{ bot?: Bot; task?: { threadId?: string } }>(`/api/bots/${bot.id}/tasks`, { method: "POST", body: "{}" })

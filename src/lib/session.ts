@@ -13,7 +13,7 @@ export interface EnvironmentDescriptor {
 export interface TeamSession { id: string; name: string; role: string }
 
 export type SessionState =
-  | { kind: "session"; id: string; label: string; email?: string; expiresAt: number; reactor?: string; speaker?: string; team?: TeamSession; teamSignIn?: string }
+  | { kind: "session"; id: string; label: string; language?: string; email?: string; expiresAt: number; reactor?: string; speaker?: string; team?: TeamSession; teamSignIn?: string }
   | { kind: "unauthenticated"; error: string; errorKey?: string }
   | { kind: "unreachable"; error: string };
 
@@ -51,6 +51,7 @@ export async function readSessionState(fetchImpl: typeof serverFetch = serverFet
       id: record.id,
       label: typeof record.label === "string" ? record.label : "",
       ...(typeof record.email === "string" ? { email: record.email } : {}),
+      ...(typeof record.language === "string" ? { language: record.language } : {}),
       expiresAt: typeof record.expiresAt === "number" ? record.expiresAt : 0,
       ...(typeof record.reactor === "string" ? { reactor: record.reactor } : {}),
       ...(typeof record.speaker === "string" ? { speaker: record.speaker } : {}),
