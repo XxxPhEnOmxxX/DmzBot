@@ -26,3 +26,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0020](0020-canal-de-entrada.md), aceita em 2026-12-22, emenda a `0011` e complementa a `0012`: eventos de qualquer sistema, por webhook ou sondagem, entram por um canal descrito como fluxo de dados, com conversa por assunto.
 - A [0022](0022-conteudo-de-fora.md), aceita em 2026-12-24, complementa a `0012`: trata o conteúdo de fora como dado: a ação de risco que ele possa provocar é decidida pelo servidor.
 - A [0023](0023-ligacoes-entre-agentes.md), aceita em 2026-12-24, define a ligação entre agentes e emenda a `0011` (audiência da conversa de uma ligação) e a `0012` (autoridade de quem atende).
+- A [0027](0027-quem-ve-cada-automacao.md), proposta em 2026-12-24, define quem vê o conteúdo de cada automação: completo, resumo ou nada.
