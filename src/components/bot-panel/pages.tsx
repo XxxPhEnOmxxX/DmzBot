@@ -80,8 +80,11 @@ export function AppsPage({ bot, derived }: PageContext) {
         {canUseConnectedApps && apps.apps.map((app) => (
           <div key={app.slug} data-simple-app={app.slug} className={rowCls}>
             <ServiceIcon key={`${app.card.logo}:${app.card.domain}`} card={app.card} className="size-7 shrink-0" />
-            <div className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{app.label}</div>
-            {withheld("app", app.slug) ? <span className="shrink-0 text-[12px] text-ink-secondary"><WithheldHint /></span> : <BotSwitch
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[14px] font-medium text-ink">{app.label}</div>
+              {withheld("app", app.slug) && <div className="text-[12px] text-ink-secondary"><WithheldHint /></div>}
+            </div>
+            {!withheld("app", app.slug) && <BotSwitch
               color={bot.color}
               checked={app.scope !== null}
               aria-label={t("botSettings.simple.appToggle", { name: bot.name, app: app.label })}
@@ -95,14 +98,16 @@ export function AppsPage({ bot, derived }: PageContext) {
       {(servers.length > 0 || mcpError) && (
         <Card label={t("connectors.tab.mcp")}>
           {mcpError && <NoteRow>{t("botAccess.mcpRefreshError")}</NoteRow>}
-          {servers.map((server) => (
+          {servers.map((server) => {
+            const kept = server.bot !== bot.id && withheld("mcp", server.name);
+            return (
             <div key={server.name} data-simple-mcp={server.name} className={rowCls}>
               <RowIcon icon={Server} />
               <RowText
                 title={<span className="block truncate">{server.name}</span>}
-                hint={!server.enabled ? t("botAccess.mcpDisabled") : server.offFor?.includes(bot.id) ? t("mcp.offFor", { bots: bot.name }) : undefined}
+                hint={kept ? <WithheldHint /> : !server.enabled ? t("botAccess.mcpDisabled") : server.offFor?.includes(bot.id) ? t("mcp.offFor", { bots: bot.name }) : undefined}
               />
-              {server.bot !== bot.id && withheld("mcp", server.name) ? <span className="shrink-0 text-[12px] text-ink-secondary"><WithheldHint /></span> : <BotSwitch
+              {!kept && <BotSwitch
                 color={bot.color}
                 checked={mounted.has(server.name)}
                 aria-label={t("botSettings.simple.appToggle", { name: bot.name, app: server.name })}
@@ -111,7 +116,8 @@ export function AppsPage({ bot, derived }: PageContext) {
                 className="disabled:cursor-not-allowed"
               />}
             </div>
-          ))}
+            );
+          })}
         </Card>
       )}
       <Card>
