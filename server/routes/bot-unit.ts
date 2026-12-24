@@ -1,4 +1,4 @@
-// PUT /api/bots/:id/unit (ADR 0014; 2026-12-13-11 F4): the group a bot is in. Putting a bot in a group gives that group's
+// GET and PUT /api/bots/:id/unit (ADR 0014; 2026-12-13-11 F4): the group a bot is in. Putting a bot in a group gives that group's
 // people the bot and its shared conversations, so it takes whoever manages the bot and both ends of the move: a bot in no
 // group, or one taken out of its group, is `bots.manage`'s alone.
 import { z } from "zod";
@@ -37,8 +37,14 @@ export const mayMoveBot = (who: { everyBot: boolean; managesBot: boolean; manage
 
 export function createBotUnitRoutes(deps: BotUnitDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }: RouteContext) => {
-    const id = method === "PUT" ? PATH.exec(path)?.[1] : undefined;
+    const id = method === "PUT" || method === "GET" ? PATH.exec(path)?.[1] : undefined;
     if (!id) return PASS;
+    if (method === "GET") {
+      const found = deps.bot(id);
+      if (!found) return json(res, 404, userError("serverError.bot.missing"));
+      if (!mayManageBot(auth, id)) return json(res, 403, permissionRefusal("bots.manage"));
+      return json(res, 200, { unitId: found.unitId ?? null, subgroups: found.unitSubgroups === true });
+    }
     const parsed = bodySchema.safeParse(await readBody(req));
     if (!parsed.success) return json(res, 400, { error: "expected { unitId: string | null, subgroups?: boolean }" });
     const bot = deps.bot(id);

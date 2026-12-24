@@ -277,7 +277,7 @@ export class VisibleSet {
   }
 
   /** The person answers for the bot's group, asked of the structure as it is now: it gives the settings, never a conversation. */
-  private responsibleFor(id: string): boolean {
+  responsibleFor(id: string): boolean {
     return this.viewer.kind === "member" && respondsForBot(this.viewer.person, id);
   }
 
@@ -596,7 +596,7 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
   if (typeof record.id !== "string") return bot;
   const yourAccess = visible.level(record.id);
   const { access: _access, ...rest } = record;
-  const audience = { ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
+  const audience = { ...(visible.responsibleFor(record.id) ? { yourManage: true as const } : {}), ...(visible.reads(record.id) ? {} : { settingsOnly: true as const }), ...(isRestricted(record.visibility) ? { onlyPeopleAdded: true as const } : {}), ...(visible.departmentShared(record.id) ? { departmentShared: true as const } : {}), ...(visible.departmentPlusPeople(record.id) ? { departmentPlusPeople: true as const } : {}) };
   return (yourAccess === "edit" ? { ...rest, access: accessOf(record), yourAccess, ...audience } : { ...rest, yourAccess, ...audience }) as T;
 }
 

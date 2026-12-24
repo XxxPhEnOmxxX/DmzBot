@@ -11,7 +11,7 @@ import { CALL_MODES, callModeHint, effectiveCallMode, setCallMode, useCallMode, 
 import { callCapabilityHelp } from "@/lib/call-capability";
 import { listensHere, missingListenKey, speechBridge } from "@/lib/speech";
 import { requestNotificationPermission } from "@/lib/notify";
-import { useCan } from "@/lib/use-permission";
+import { useManagesBot } from "@/lib/use-manages-bot";
 import { currentTaskBot, type Bot } from "@/state/store";
 import type { ApprovalMode } from "../../../shared/approval-mode";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
@@ -69,7 +69,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const storedCallMode = useCallMode();
   const slackUrl = useSlackManagementUrl(bot.id);
   const showsPersonAccess = useShowsPersonAccess();
-  const canManageBots = useCan("bots.manage");
+  const canManageBots = useManagesBot(bot);
   const actions = useBotActions(bot);
   const thread = useShownThread(bot);
   const openComputer = useOpenComputer(bot);
