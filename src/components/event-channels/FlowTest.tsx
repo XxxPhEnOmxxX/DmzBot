@@ -200,12 +200,12 @@ function InsideEvent({ index, one: { inside, values }, types, alone, takeOut, on
   return (
     <div role="group" aria-label={t("eventChannels.test.bodyAt", { number: index + 1 })} data-test-inside={index} className="space-y-2">
       <div className="flex items-center justify-between gap-2"><span className="text-ink-secondary">{t("eventChannels.test.bodyAt", { number: index + 1 })}</span>{takeOut}</div>
-      <label className="block space-y-1.5 text-ink-secondary"><span>{label}</span><Pick label={label} value={inside} options={types.map(({ type }) => ({ value: type, label: type }))} onChange={(next) => { if (next) onChange({ inside: next, values: {} }); }} /></label>
+      <label className="flex flex-col gap-1.5 text-ink-secondary"><span>{label}</span><Pick label={label} value={inside} options={types.map(({ type }) => ({ value: type, label: type }))} onChange={(next) => { if (next) onChange({ inside: next, values: {} }); }} /></label>
       {alone ? <p role="alert" className="text-danger">{t("eventChannels.test.inside.first")}</p> : <p className="text-ink-secondary">{t("eventChannels.test.inside.about")}</p>}
       {fields.map(({ at, kind, values: listed }) => {
         const common = { "data-inside-field": at, value: values[at] ?? "" }, choices = kind === "boolean" ? [["true", t("eventChannels.test.value.yes")], ["false", t("eventChannels.test.value.no")]] as const : listed.map((value) => [value, value] as const);
         const typed = { ...common, dir: "auto" as const, autoComplete: "off", spellCheck: false };
-        return <label key={at} className="block space-y-1.5 text-ink-secondary"><span className="break-words">{at}</span>
+        return <label key={at} className="flex flex-col gap-1.5 text-ink-secondary"><span className="break-words">{at}</span>
           {choices.length > 0 ? <Select size="sm" className="w-full" aria-label={at} {...common} onChange={(event) => put(at, event.target.value)}><option value="">{t("eventChannels.edit.choose")}</option>{choices.map(([value, word]) => <option key={value} value={value}>{word}</option>)}</Select>
             : kind === "text" ? <textarea rows={3} {...typed} onChange={(event) => put(at, event.target.value)} className={CHANNEL_AREA} />
               : <input type="text" {...typed} onChange={(event) => put(at, event.target.value)} className={CHANNEL_INPUT} />}</label>;

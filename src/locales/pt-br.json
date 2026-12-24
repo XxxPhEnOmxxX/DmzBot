@@ -752,7 +752,7 @@
   "eventChannels.ignored.about": "Nomes e tipos dos campos que chegaram, sem nenhum valor. Ficam por 24 horas.",
   "eventChannels.ignored.show": "Ver o que foi ignorado",
   "eventChannels.ignored.empty": "Nada nas últimas 24 horas.",
-  "eventChannels.ignored.logOff": "O histórico deste canal está desligado, e por isso o que ele ignora não é guardado.",
+  "eventChannels.ignored.logOff": "Este canal não guarda registro, e por isso o que ele ignora também não é guardado.",
   "eventChannels.ignored.type": "Tipo {type}",
   "eventChannels.ignored.typeHidden": "Tipo não mostrado, porque pode ser dado pessoal",
   "eventChannels.ignored.unexpected": "fora do formato esperado",
