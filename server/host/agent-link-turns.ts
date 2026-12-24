@@ -1,0 +1,51 @@
+// What the conversation that answers a link (server/agent-links/turn.ts) takes from this server.
+import { createLinkTurns, type LinkTurns, type LinkTurnsDeps } from "../agent-links/turn.ts";
+import { appendDecision } from "../decision-log.ts";
+import { serverLine } from "../server-lines.ts";
+import type { AgentLinkStore } from "../identity/agent-links.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
+import type { ProviderRegistry } from "../harness/registry.ts";
+import type { BotRecord, Store } from "../store.ts";
+import { linkFacts } from "./agent-link-facts.ts";
+
+export interface LinkTurnsHostDeps {
+  dataDir: string;
+  store: Pick<Store, "bot" | "botByThread" | "taskByThread" | "tasks" | "createTask">;
+  links: Pick<AgentLinkStore, "list">;
+  people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
+  registry: Pick<ProviderRegistry, "get">;
+  starters: { set(threadId: string, person: string): unknown };
+  language(threadId: string): Parameters<typeof serverLine>[0];
+  release(threadId: string): void;
+  log: LinkTurnsDeps["log"];
+  markOutside?: LinkTurnsDeps["markOutside"];
+}
+
+export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurns {
+  const facts = linkFacts({ people: deps.people, bot: (id) => deps.store.bot(id) });
+  return createLinkTurns({
+    tasks: (botId) => deps.store.tasks(botId),
+    taskOf: (threadId) => {
+      const owner: BotRecord | null | undefined = deps.store.botByThread(threadId);
+      return owner ? deps.store.taskByThread(owner.id, threadId) ?? undefined : undefined;
+    },
+    open: (botId, title, openedBy, opener) =>
+      deps.store.createTask(botId, title, false, undefined, openedBy, "ask", undefined, undefined,
+        (created) => deps.starters.set(created.threadId, opener)) ?? undefined,
+    linkOf: (id) => deps.links.list().find((link) => link.id === id) ?? null,
+    keyOfPerson: facts.keyOfPerson,
+    nameOfPerson: (id) => deps.people.everyone().find((person) => person.id === id)?.name ?? null,
+    personalOwner: facts.personalOwner,
+    confinedEngine: (botId) => {
+      const bot = deps.store.bot(botId);
+      return Boolean(bot && deps.registry.get(bot.modelSelection.instanceId)?.adapter.capabilities.guestTurns === "confined");
+    },
+    line: (threadId, key, params) => serverLine(deps.language(threadId), key, params),
+    respond: async (instanceId, threadId, requestId, decision) =>
+      await deps.registry.get(instanceId)?.adapter.respondToRequest(threadId, requestId, decision),
+    release: deps.release,
+    decide: (row) => appendDecision(deps.dataDir, row),
+    log: deps.log,
+    markOutside: deps.markOutside,
+  });
+}

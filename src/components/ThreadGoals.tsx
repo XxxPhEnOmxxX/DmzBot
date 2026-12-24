@@ -13,6 +13,7 @@ import { visibleMessages } from "@/state/snapshot-navigation";
 import { api, type Bot, type Message } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { GoalRunCard, PinnedGoalSummary, goalRunStatus, goalRunTurnCount } from "./GoalRunCard";
+import { canChat } from "@/lib/can-chat";
 
 type GoalMessage = Message & { kind: "goal.run" };
 type Thread = Pick<Bot, "threadId" | "messages" | "hasMore">;
@@ -156,7 +157,7 @@ export function ThreadGoals({ thread, botId, canSwitchVersion, inForkPanel }: {
     }
     if (!loaded?.messages.some((row) => row.id === message.id)) throw new Error(t("chat.goals.jumpFailed"));
     if (botId && "activeLeafId" in loaded && !visibleMessages(loaded).some((row) => row.id === message.id)) {
-      if (!canSwitchVersion || ("yourAccess" in loaded && loaded.yourAccess === "view")) return false;
+      if (!canSwitchVersion || ("yourAccess" in loaded && !canChat(loaded))) return false;
       const result = await api<{ activeLeafId: string }>(`/api/bots/${encodeURIComponent(botId)}/active-branch`, {
         method: "POST",
         body: JSON.stringify({ messageId: message.id, threadId }),

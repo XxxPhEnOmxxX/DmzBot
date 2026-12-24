@@ -50,6 +50,14 @@ describe("the identity events", () => {
     expect(host.textContent).toContain("Usage and limits");
   });
 
+  it("names what a group line changed, in words", async () => {
+    scriptFetch([PEOPLE, { match: /\/api\/identity\/audit\?/, body: { events: [line(1, { event: "org.unit-changed", target: "u1", details: { name: "South", previousName: "Sul", label: "Store", level: "view", parent: "u2", unit: "u1", role: "responsible" } })], nextBefore: null } }]);
+    await mount();
+    flushSync(() => buttonText(host, "Details")!.click());
+    const shown = [...host.querySelectorAll("dl dt, dl dd")].map((node) => node.textContent);
+    expect(shown).toEqual(["Name", "South", "Previous name", "Sul", "Label", "Store", "Level", "Can view", "Parent group id", "u2", "Group id", "u1", "Role", "Responsible"]);
+  });
+
   it("asks for the next page with the cursor only while there is one", async () => {
     const { sent } = scriptFetch([
       PEOPLE,

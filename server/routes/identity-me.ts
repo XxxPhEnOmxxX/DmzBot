@@ -1,7 +1,7 @@
 // A signed-in person's own account: who they are, their name, reauthentication, password, address, devices and script tokens. In
 // server mode these also answer /api/auth/session and /api/auth/logout for a browser session.
 import {
-  changeEmailRequestSchema, changeNameRequestSchema, changePasswordRequestSchema, codeRequestSchema, createTokenRequestSchema, reauthRequestSchema,
+  changeEmailRequestSchema, changeLanguageRequestSchema, changeNameRequestSchema, changePasswordRequestSchema, codeRequestSchema, createTokenRequestSchema, reauthRequestSchema,
 } from "../../shared/identity/types.ts";
 import type { Client } from "../identity/attempts.ts";
 import { clearedSessionCookie } from "../identity/http-guard.ts";
@@ -39,7 +39,7 @@ export function createMyIdentityRoutes(
       const me = person(personId)!;
       return json(res, 200, {
         kind: "session", id: sessionId, label: auth.session.label, expiresAt: auth.session.expiresAt, via: auth.via,
-        environmentId, email: me.email, person: { id: me.id, email: me.email, name: me.name, profile: account.me(personId, sessionId).person.profile },
+        environmentId, email: me.email, language: me.language, person: { id: me.id, email: me.email, name: me.name, profile: account.me(personId, sessionId).person.profile },
       });
     }
     if (route === "POST /api/auth/logout") {
@@ -54,6 +54,14 @@ export function createMyIdentityRoutes(
       const input = await parsed(req, res, changeNameRequestSchema);
       if (!input) return;
       account.rename(personId, input.name, client);
+      json(res, 200, account.me(personId, sessionId));
+      return changed("people");
+    }
+
+    if (route === "POST /api/identity/me/language") {
+      const input = await parsed(req, res, changeLanguageRequestSchema);
+      if (!input) return;
+      account.chooseLanguage(personId, input.language);
       json(res, 200, account.me(personId, sessionId));
       return changed("people");
     }

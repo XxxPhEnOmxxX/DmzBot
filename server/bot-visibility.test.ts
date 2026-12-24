@@ -436,6 +436,14 @@ describe("a Team Cloud's audiences", () => {
     expect(memberBot({ id: "pub", threadId: "t-pub", tasks: [{ threadId: "t-pub" }] }, admin)).not.toHaveProperty("onlyPeopleAdded");
   });
 
+  it("marks the copy of a bot its reader manages but does not read, and no other copy", () => {
+    const restricted = [{ ...open[0]!, visibility: { people: ["ada@x.test"] } }, ...open.slice(1)];
+    const copy = (viewer: Viewer, person: string) => memberBot(restricted[0]!, new VisibleSet(restricted, openGroups, viewer, undefined, { of: audienceOf, person })) as Record<string, unknown>;
+    expect(copy({ kind: "member", email: "ben@example.test", manages: true }, BEN_KEY)).toMatchObject({ yourAccess: "edit", settingsOnly: true });
+    expect(copy({ kind: "member", email: "ada@x.test", manages: true }, ADA_KEY)).not.toHaveProperty("settingsOnly");
+    expect(copy({ kind: "member", email: "ada@x.test" }, ADA_KEY)).not.toHaveProperty("settingsOnly");
+  });
+
   it("a main chat that is another person's is replaced by the viewer's own first one, and by none when they have none", () => {
     const mine = (threadId: string) => threadId.startsWith("t-ben") ? `member:${BEN_KEY}` as const : audienceOf(threadId);
     const withBens = [{ ...open[0]!, tasks: [...open[0]!.tasks!, ...["t-ben-1", "t-ben-2", "t-ben-run"].map((threadId) => ({ threadId }))] }, ...open.slice(1)];

@@ -103,6 +103,9 @@ export interface BoxRequest {
   conversationBot?: string;
   /** On a Team Cloud: what the conversation's audience gives the box of the bot's team things (BoxAudience). */
   audience?: BoxAudience;
+  /** Security: the driver will hand this process a key in a request of its protocol (ACP `authenticate`), which neither
+   * its environment nor its files show and the broker does not cover; server mode refuses the process. Never the value. */
+  keyByProtocol?: boolean;
   /** The driver kind of the engine this process runs, whose sign-in in the server's HOME it keeps (SignInMasks). */
   engine?: string;
 }
@@ -284,6 +287,8 @@ export function planBox(setup: BoxSetup, request: BoxRequest, signIns?: SignInMa
     rw(dataDir);
   }
   if (ownHome) rw(ownHome);
+  // Right after the home's own line: a later bind of a folder would hide the files bound inside it.
+  if (ownHome) for (const folder of signIns?.folders ?? []) if (under(folder, ownHome) && folder !== ownHome) mounts.push({ kind: "bind", source: folder, target: folder, optional: true });
   const dataHidden = !mutate.has("bind-data");
   /** A path is already readable and writable through an earlier line (and not hidden by the data folder's tmpfs). */
   const covered = (path: string) => (ownHome !== null && under(path, ownHome)) || (writable.some((root) => under(path, root)) && !(dataHidden && under(path, dataDir)));
@@ -402,9 +407,10 @@ export function planBox(setup: BoxSetup, request: BoxRequest, signIns?: SignInMa
   const notesFolder = request.audience?.memoryOff ? teamFolderOf(botId, cwd, dataDir) : null;
   if (notesFolder) mounts.push({ kind: "mask", target: join(notesFolder, "MEMORY.md") }, { kind: "tmpfs", target: join(notesFolder, "memory") });
 
-  // Security: last, so no line above puts another engine's or account's sign-in back. Only in the server's HOME.
-  if (!ownHome && signIns) {
-    const inHome = (path: string) => under(path, home) && !under(path, dataDir);
+  // Security: last, so no line above puts another engine's or account's sign-in back. In the box's HOME, the server's or
+  // an engine home, which lives in the data folder.
+  if (signIns) {
+    const inHome = (path: string) => (ownHome ? under(path, ownHome) : under(path, home) && !under(path, dataDir));
     for (const file of signIns.own) if (inHome(file)) mounts.push({ kind: "bind", source: file, target: file, optional: true });
     for (const file of signIns.masked) if (inHome(file)) mounts.push({ kind: "mask", target: file });
     for (const folder of signIns.hidden) if (inHome(folder)) mounts.push({ kind: "tmpfs", target: folder });

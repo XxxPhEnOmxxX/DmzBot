@@ -1,6 +1,6 @@
 # Plano — Dados na sala e download do export (2026-12-22-07)
 
-[Spec](../specs/2026-12-24-dados-da-sala.md). Só depois da aprovação do usuário. TDD em cada fatia; sem migração, dependência, serviço real ou subagente. Linhas citadas são de `5059b05d43`; a `main` anda, confira antes de editar.
+[Spec](../specs/2026-12-24-dados-da-sala.md). Aprovado pelo usuário em 2026-12-24. TDD em cada fatia; sem migração, dependência, serviço real ou subagente. Linhas citadas são de `5059b05d43`; a `main` anda, confira antes de editar.
 
 ## Fatias
 

@@ -1,4 +1,5 @@
-// Server mode: who operates a bot's browser is who may chat with it or edit it (decisions.md#controle-do-navegador), one
+// Server mode: who operates a bot's browser is who may chat with it or edit it (decisions.md#controle-do-navegador) and
+// reads its conversations, which managing bots alone does not give (2026-12-14-30), one
 // rule for both live views and for the network of a person driving one. The level is read at each use, never kept.
 import { atLeast } from "../../shared/bot-access.ts";
 import type { Viewer, VisibleSet } from "../bot-visibility.ts";
@@ -13,7 +14,10 @@ export interface BotOperateDeps {
 }
 
 export function createBotOperate(deps: BotOperateDeps) {
-  const operates = (viewer: Viewer, botId: string) => atLeast(deps.visibleTo(viewer).level(botId), "chat");
+  const operates = (viewer: Viewer, botId: string) => {
+    const visible = deps.visibleTo(viewer);
+    return atLeast(visible.level(botId), "chat") && visible.reads(botId);
+  };
   return {
     /** Whether this request's sender operates the bot now. */
     byAuth: (auth: RequestAuth, botId: string): boolean => operates(deps.viewerFor(auth), botId),

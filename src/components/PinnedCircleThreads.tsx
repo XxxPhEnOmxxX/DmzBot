@@ -18,6 +18,7 @@ import { sidebarSectionAttention } from "@/lib/sidebar-attention";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { BotListItem, BotThreadList, type BotRowProps } from "./Sidebar";
 import { useBotUnread } from "./unread-notice";
+import { canChat } from "@/lib/can-chat";
 
 function useVisibleMessages(bot: Bot): Message[] {
   const { messages, activeLeafId } = bot;
@@ -60,7 +61,7 @@ export function PinnedCircleThreadPanel(props: BotRowProps) {
   return (
     <div id={pinnedCircleThreadPanelId(bot.id)} data-sidebar-pinned-circle-thread-list={bot.id} className="mt-1">
       <BotThreadList {...props} activityLabel={liveActivityLabel(sidebarMessage(last))} query={threadListQuery(bot, query)} />
-      <div className="flex items-center gap-1 pl-6">
+      {canChat(bot) && <div className="flex items-center gap-1 pl-6">
         <button type="button" aria-label={t("task.newShort")} title={t("task.newShort")} onClick={() => dispatch({ type: "newTask", botId: bot.id })}
           className="inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-ink-secondary outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-accent/60">
           <Plus aria-hidden="true" size={13} />{t("task.newShort")}
@@ -69,7 +70,7 @@ export function PinnedCircleThreadPanel(props: BotRowProps) {
           className="inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-ink-secondary outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-accent/60">
           <FolderPlus aria-hidden="true" size={13} />{t("folder.new")}
         </button>
-      </div>
+      </div>}
       {creatingProject && <BotProjectDialog bot={bot} onClose={() => setCreatingProject(false)} />}
     </div>
   );

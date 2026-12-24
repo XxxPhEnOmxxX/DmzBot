@@ -23,6 +23,7 @@ import { inSecretFolder } from "../secret-folder.ts";
 import { stripCredentials, withoutCredentials } from "./credentials.ts";
 import { resolveLocalSource, type DataFiles, type LocalSource, type OpenedDataFile } from "./files.ts";
 import { tableIdentifierParts } from "./identifiers.ts";
+import { checkPlans, downloadFrom, type LoadNetwork } from "./load-address.ts";
 import { quoteIdentifier, quoteLiteral } from "./sql-text.ts";
 import { queryRelation, singleStatement, type Token } from "./sql-statements.ts";
 import type { DataSheetStore } from "./sheet.ts";
@@ -295,6 +296,7 @@ export interface DataContext {
   validateVegaLite: VegaLiteValidator;
   renderer: ChartRenderer;
   exportRoots: () => string[];
+  network?: LoadNetwork;
   signal: AbortSignal;
   connection: DataConnection;
   by: DataCard["by"];
@@ -319,7 +321,8 @@ export interface LoadPlan {
   source: string;
   stem: string;
   reader?: string;
-  /** A single local file's reader over another path: its staged copy. */
+  url?: string;
+  /** A single file's reader over another path: its staged copy. */
   readerAt?: (path: string) => string;
   /** A folder's reader over the files it found, for a folder that also holds files a load must skip. */
   readerOver?: (files: string[], column: string | boolean) => string;
@@ -404,7 +407,7 @@ export function planLoad(input: LoadInput, cwd?: string): LoadPlan[] {
     const gid = /[?#&]gid=(\d+)/.exec(source)?.[1] ?? (input.sheet && /^\d+$/.test(input.sheet) ? input.sheet : undefined);
     const exportUrl = `https://docs.google.com/spreadsheets/d/${gsheet[1]}/export?format=csv${gid ? `&gid=${gid}` : ""}`;
     warnings.push("Loaded through the sheet's public CSV export; the sheet must be shared with anyone who has the link.");
-    return [{ kind: "gsheet", source: stripCredentials(source), stem: input.name ?? "sheet", reader: `read_csv(${quoteLiteral(exportUrl)}${csvOptions(input.options)})`, extensions: ["httpfs"], warnings }];
+    return [{ kind: "gsheet", source: stripCredentials(source), stem: input.name ?? "sheet", url: exportUrl, reader: `read_csv(${quoteLiteral(exportUrl)}${csvOptions(input.options)})`, readerAt: (path: string) => `read_csv(${quoteLiteral(path)}${csvOptions(input.options)})`, extensions: ["httpfs"], warnings }];
   }
   const database = /^(postgres(ql)?|mysql):\/\//i.exec(source);
   if (kind === "postgres" || kind === "mysql" || (kind === "auto" && database)) {
@@ -418,7 +421,8 @@ export function planLoad(input: LoadInput, cwd?: string): LoadPlan[] {
     if (!reader || reader === "sqlite") throw fail("source_unsupported", `No reader for ${extensionOf(pathname) || "a URL without a file extension"}.`, { hint: "Pass kind: csv, tsv, json, parquet or xlsx." });
     const extensions: DataExtension[] = [/^(az|azure):\/\//i.test(source) ? "azure" : "httpfs"];
     if (reader === "xlsx") extensions.push("excel");
-    return [{ kind: "url", source: stripCredentials(source), stem: input.name ?? (stemOf(pathname) || "download"), reader: readerExpression(reader, source, input, false), extensions, warnings }];
+    const fetched = /^https?:/i.test(source) ? { url: source, readerAt: (path: string) => readerExpression(reader, path, input, false) } : {};
+    return [{ kind: "url", source: stripCredentials(source), stem: input.name ?? (stemOf(pathname) || "download"), reader: readerExpression(reader, source, input, false), ...fetched, extensions, warnings }];
   }
   const local = localPath(source, cwd);
   if ((GLOB_CHARS.test(local) || kind === "folder") && !existsSync(local)) {
@@ -466,7 +470,7 @@ export interface LoadOutput { tables: LoadedTable[]; warnings: string[]; elapsed
 
 export async function loadData(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
   try {
-    return await (readsDisk(input) ? loadLocal(ctx, input) : loadPlans(ctx, input, planLoad(input, ctx.cwd)));
+    return await (readsDisk(input) ? loadLocal(ctx, input) : loadPlans(ctx, input, await checkPlans(planLoad(input, ctx.cwd), input.source, ctx.network)));
   } catch (error) {
     throw new DataFailure(withoutCredentials(toDataError(error, undefined, ctx.signal), input.source));
   }
@@ -495,7 +499,8 @@ async function loadLocal(ctx: DataContext, input: LoadInput): Promise<LoadOutput
   }
 }
 
-function loadFrom(plan: LoadPlan, local: LocalSource | undefined, wal: OpenedDataFile | undefined): LoadFrom {
+function loadFrom(ctx: DataContext, plan: LoadPlan, local: LocalSource | undefined, wal: OpenedDataFile | undefined): LoadFrom {
+  if (plan.url) return downloadFrom(plan, plan.url, ctx.signal, ctx.network);
   if (local?.kind === "file") return { kind: "file", file: local.file, wal, extensions: plan.attach ? [plan.attach.type] : plan.extensions };
   if (local) return { kind: "folder", roots: local.roots, extensions: plan.extensions };
   return plan.attach ? { kind: "database", extensions: [plan.attach.type] } : { kind: "url", extensions: plan.extensions ?? [] };
@@ -597,7 +602,7 @@ async function loadPlans(ctx: DataContext, input: LoadInput, plans: LoadPlan[], 
     warnings.push(...plan.warnings);
     let staged: string | undefined;
     try {
-      await ctx.database.load(loadFrom(plan, local, wal), runOptions(ctx), async (loader) => {
+      await ctx.database.load(loadFrom(ctx, plan, local, wal), runOptions(ctx), async (loader) => {
         staged = loader.path;
         if (plan.attach) return loadDatabase(loader, plan, plan.attach);
         const { relation, withFilename } = await readersFor(loader, plan);

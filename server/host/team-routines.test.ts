@@ -31,6 +31,8 @@ function fixture(team = true) {
     tasks: () => tasks,
     openChat: (botId, title, person) => { opened.push([botId, title, person]); starters.set("new-chat", person); return "new-chat"; },
     threadRefusal: () => "On this Cloud you can only change conversations you started.",
+    roomThread: () => undefined,
+    readsThread: () => false,
   };
   return { host: createTeamRoutines(deps), writers, opened, tasks };
 }
@@ -115,7 +117,28 @@ describe("createTeamRoutines", () => {
   it("never falls back to the shared place when no private chat can be opened", () => {
     const starters = new Map<string, string>();
     const host = createTeamRoutines({ team: true, privateTo: (threadId) => starters.get(threadId) ?? null, task: () => undefined, routines: () => null, authors: null,
-      withWriter: (_writer, work) => work(), tasks: () => [], openChat: () => undefined, threadRefusal: () => null });
+      withWriter: (_writer, work) => work(), tasks: () => [], openChat: () => undefined, threadRefusal: () => null, roomThread: () => undefined, readsThread: () => false });
     expect(host.justMe(session(BOB), { botId: "scout", name: "Kumquat" })).toMatchObject({ resultsThreadId: RESULTS_JUST_ME });
+  });
+
+  it("knows a room's automations only in a conversation that reads the room", () => {
+    const rooms: Record<string, string> = { launch: "launch-chat" };
+    const views: Record<string, unknown> = { ana: { group: () => true, hides: () => false }, bob: { group: () => false, hides: () => true } };
+    const host = createTeamRoutines({
+      team: false, privateTo: (threadId) => (threadId === "ana-chat" ? "ana" : threadId === "bob-chat" ? "bob" : null),
+      task: () => undefined, routines: () => ({ listRoutines: () => [routine({ id: "goal", groupId: "launch", createdBy: "ana" })] }) as never,
+      authors: null, withWriter: (_writer, work) => work(), tasks: () => [], openChat: () => undefined, threadRefusal: () => null,
+      roomThread: (groupId) => rooms[groupId], readsThread: (from, other) => from === other, viewOf: (person) => views[person!] as never,
+    });
+    const goal = { botId: "scout", groupId: "launch", createdBy: "ana" }, hook = { groupId: "launch", createdBy: "boss" };
+    const where = ["ana-chat", "bob-chat", "launch-chat", "hall"];
+    // ana sees the room and bob does not; the room's own turn reads it, another room's does not.
+    expect(where.filter((threadId) => host.inTurn(goal as never, threadId))).toEqual(["ana-chat", "launch-chat"]);
+    expect(where.filter((threadId) => host.automationInTurn(hook, threadId))).toEqual(["ana-chat", "launch-chat"]);
+    const change = (threadId: string) => host.hiddenTrigger({ kind: "schedule", proposal: { routineId: "goal" } }, threadId);
+    expect([change("ana-chat"), change("bob-chat")]).toEqual([null, NO_SUCH_TRIGGER]);
+    // A deleted room is read by nobody; its author still reaches what they left there, to remove it.
+    delete rooms.launch;
+    expect(where.filter((threadId) => host.inTurn(goal as never, threadId))).toEqual(["ana-chat"]);
   });
 });

@@ -8,6 +8,8 @@ export const DATA_INTERNAL_MCP_PATH = "/api/internal/data/mcp";
 export interface DataRpcDeps extends Omit<DataContext, "connection" | "by"> {
   assertActive(): void;
   onShow?(card: DataCard): void;
+  /** Loaded files, sheets and databases are outside content: told of a call that may bring some back (turn-taint.ts). */
+  onRead?(): void;
 }
 
 export type DataToolsList = { tools: typeof DATA_TOOLS; instructions: string };
@@ -34,6 +36,7 @@ export async function dataRpc(
   let shown: DataCard | undefined;
   const result = await runDataTool({ ...context, connection: "bot", by: "bot" }, params.name as string, args as Record<string, unknown>, (card) => { shown = card; });
   assertActive();
+  if (params.name !== "data_export") deps.onRead?.();
   if (!result.isError && shown) {
     const current = deps.sheet.card(shown.id);
     // Cleanup may yield while another edit replaces this result: never receipt that edit as ours.

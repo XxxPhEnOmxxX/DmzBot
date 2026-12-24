@@ -75,6 +75,12 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("tokens.create", "/api/identity/me/tokens", ["POST"], "a script token is made by a person who may, and never by another token"),
 
   // ── People, profiles, security and audit ─────────────────────────────────────────────────────────────────────────────
+  // The groups: every active person reads them; who changes a group's people is the structure's own answer.
+  base(["GET"], "/api/org"),
+  need("org.manage", "/api/org/units", ["POST"]),
+  need("org.manage", "/api/org/units/:id", ["PATCH", "DELETE"]),
+  base(["PUT", "DELETE"], "/api/org/units/:id/people/:id"),
+
   need("people.manage", "/api/identity/people/*"),
   need("people.manage", "/api/identity/invites/*"),
   need(["people.manage", "profiles.manage"], "/api/identity/profiles/*", ["GET"]),
@@ -91,6 +97,12 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── Everything a signed-in person may do (what CLIENT_ALLOW opened to a member) ──────────────────────────────────────
   base(["GET"], "/api/announcements"),
   base(["GET"], "/api/app-triggers"),
+  // Who sees the automation reads its mandate; only its responsible writes it (server/routes/automation-mandate.ts).
+  base(["GET", "PUT"], "/api/automations/:id/mandate"),
+  // The follow-up (server/routes/automation-activity.ts): the yes or no is the responsible's alone.
+  base(["GET"], "/api/automations/activity"),
+  base(["GET"], "/api/automations/:id/activity"),
+  base(["POST"], "/api/automations/:id/pendings/:pendingId"),
   base(["POST"], "/api/attachments"),
   base(["DELETE"], "/api/attachments/:id"),
   base(["GET"], "/api/attachments/:id"),
@@ -324,9 +336,9 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("providers.manage", "/api/tts/voices/add"),
   need("connectors.manage", "/api/connectors/*"),
   need("connectors.manage", "/api/mcp/servers/*"),
-  need("connectors.manage", "/api/network-connectors/*"),
   need("connectors.manage", "/api/postiz/*"),
   need("agents.network", "/api/agent-addresses"),
+  need("agents.network", "/api/agent-network/*"),
   need("connections.own", "/api/email/*", ALL, "a person's own mailboxes"),
   need("connectors.manage", "/api/logins/*"),
   need("connectors.manage", "/api/remote-teammates/*"),
@@ -425,6 +437,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/auth/member-code", "the old code sign-in is local mode"),
   off("/api/auth/cli-login/*", "the pairing of a command line is local mode"),
   off("/api/cloud/*", "no route here: the server names the DmzBot service's own /api/cloud calls (pages token, community submissions)"),
+  off("/api/network-connectors/*", "the inherited network connectors have no effect in server mode; retiring or wiring them again is 2026-12-13-12"),
   off("/api/shared-computers/*", "local mode: computers lent to a place of the person's own, 2026-12-14-26"),
   off("/api/boat/*", "cloud desktops: signing in to the person's own Boat account (boat-sign-in-host.ts)"),
   off("/api/box/*", "cloud desktops: the included desktops' relay (boat-relay.ts)"),

@@ -36,3 +36,5 @@ Tabelas comuns entre os bots da sala (a 2026-12-22-09 foi descartada); mudar o `
 ## Confirmação
 
 Usuário, 2026-12-24: "Prossiga com as recomendações" (transmitida pelo orquestrador).
+
+- **2026-12-24, spec e plano aprovados.** **Citação:** “Aprovo as cinco”, do usuário, em resposta aos PRs #343 a #347, transmitida pelo Chefe.

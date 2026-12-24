@@ -1,0 +1,141 @@
+// @vitest-environment happy-dom
+// Settings → Groups in server mode: the tree everyone reads, and what a responsible and the structure's holder may change.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SettingsLook } from "@/components/SettingsPrimitives";
+import { setLocale } from "@/lib/i18n";
+import { buttonText, byLabel, scriptFetch, settle, typeInto, type Scripted } from "@/testing/identity-dom";
+import type { OrgView } from "../../shared/org";
+import { GroupsPage } from "./GroupsPage";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const PEOPLE = [{ id: "p1", name: "Gina", email: "gina@acme.test" }, { id: "p2", name: "Caio", email: "caio@acme.test" }];
+const view = (over: Partial<OrgView> = {}, unit: Partial<OrgView["units"][number]> = {}): OrgView => ({
+  version: 1, structure: false, candidates: PEOPLE,
+  units: [
+    { id: "u1", parentId: null, name: "Sul", label: "Store", defaultLevel: "chat", manages: true, people: [{ id: "p1", name: "Gina", role: "responsible", active: true }], ...unit },
+    { id: "u2", parentId: "u1", name: "Caixa", label: "", defaultLevel: "view", manages: false },
+  ],
+  ...over,
+});
+
+let host: HTMLDivElement;
+let root: Root;
+let sent: ReturnType<typeof scriptFetch>["sent"];
+
+const wait = async () => { await act(async () => { await settle(); }); };
+const serve = (seen: OrgView, extra: Scripted[] = []) => { ({ sent } = scriptFetch([...extra, { match: "/api/org", method: "GET", body: seen }])); };
+const mount = async () => {
+  await act(async () => { root.render(createElement(SettingsLook.Provider, { value: true }, createElement(GroupsPage))); });
+  await wait();
+};
+const click = async (target: HTMLElement | null) => { await act(async () => { target!.click(); }); await wait(); };
+const choose = async (label: string, value: string) => {
+  const select = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+  const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+  await act(async () => { set.call(select, value); select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await wait();
+};
+const rowOf = (name: string) => [...host.querySelectorAll("li")].find((li) => li.querySelector("[data-data-list-title]")?.textContent === name)!;
+const open = async (name: string) => click(rowOf(name).querySelector<HTMLButtonElement>("[data-data-list-open]"));
+const writes = () => sent.filter((call) => call.method !== "GET");
+
+beforeEach(() => { setLocale("en"); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
+
+describe("the list of groups", () => {
+  it("shows each group with its label, where it sits and how many people, and no New group without the structure", async () => {
+    serve(view());
+    await mount();
+    expect(rowOf("Sul").textContent).toContain("Store");
+    expect(rowOf("Sul").textContent).toContain("1 person");
+    expect(rowOf("Caixa").textContent).toContain("Inside Sul");
+    expect(rowOf("Caixa").textContent).not.toContain("person");
+    expect(buttonText(host, "New group")).toBeNull();
+  });
+
+  it("says there are none, and offers the first to who may create it", async () => {
+    serve(view({ structure: true, units: [] }));
+    await mount();
+    expect(host.textContent).toContain("No groups yet.");
+    expect(buttonText(host, "New group")).not.toBeNull();
+  });
+
+  it("says what failed and reads again", async () => {
+    serve(view(), [{ match: "/api/org", method: "GET", status: 500 }]);
+    await mount();
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(buttonText(host, "Try again")).not.toBeNull();
+  });
+});
+
+describe("a group a responsible manages", () => {
+  it("lets them add and take out members, warns that members can chat with its bots, and leaves the group itself alone", async () => {
+    serve(view(), [{ match: "/api/org/units/u1/people/p2", method: "PUT", body: { ok: true } }]);
+    await mount();
+    await open("Sul");
+    expect(host.querySelector('input[type="text"]')).toBeNull();
+    expect(buttonText(host, "Archive group")).toBeNull();
+    expect(host.textContent).toContain("People in this group can chat with its bots.");
+    expect(buttonText(host, "Remove Gina")).toBeNull();
+    await choose("Add a person", "p2");
+    await click(buttonText(host, "Add"));
+    expect(writes()).toEqual([{ method: "PUT", path: "/api/org/units/u1/people/p2", body: { role: "member" } }]);
+  });
+
+  it("shows nobody of a group that is not theirs", async () => {
+    serve(view());
+    await mount();
+    await open("Caixa");
+    expect(host.textContent).toContain("Only this group's members and responsibles see who is in it.");
+    expect(host.querySelector('select[aria-label="Add a person"]')).toBeNull();
+  });
+});
+
+describe("the holder of the structure", () => {
+  const mine = () => view({ structure: true }, { people: [{ id: "p1", name: "Gina", role: "responsible", active: true }, { id: "p2", name: "Caio", role: "member", active: false }] });
+
+  it("renames, names a responsible, removes and archives, asking before the last", async () => {
+    serve(mine(), [{ match: /\/api\/org\/units\/u1/, body: { ok: true } }]);
+    await mount();
+    await open("Sul");
+    expect(host.textContent).toContain("Turned off");
+    typeInto(byLabel(host, "Name"), "South");
+    await click(buttonText(host, "Save"));
+    await choose("Role of Caio", "responsible");
+    await click(buttonText(host, "Remove Gina"));
+    await click(buttonText(host, "Archive group"));
+    expect(writes()).toHaveLength(3);
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].at(-1)!;
+    await click(confirm);
+    expect(writes()).toEqual([
+      { method: "PATCH", path: "/api/org/units/u1", body: { name: "South", label: "Store", parentId: null, defaultLevel: "chat" } },
+      { method: "PUT", path: "/api/org/units/u1/people/p2", body: { role: "responsible" } },
+      { method: "DELETE", path: "/api/org/units/u1/people/p1", body: undefined },
+      { method: "DELETE", path: "/api/org/units/u1", body: undefined },
+    ]);
+  });
+
+  it("creates a group inside another", async () => {
+    serve(mine(), [{ match: "/api/org/units", method: "POST", body: { unit: { id: "u3" } } }]);
+    await mount();
+    await click(buttonText(host, "New group"));
+    typeInto(byLabel(host, "Name"), "Norte");
+    await choose("Inside", "u1");
+    await click(buttonText(host, "Create group"));
+    expect(writes()).toEqual([{ method: "POST", path: "/api/org/units", body: { name: "Norte", label: "", parentId: "u1", defaultLevel: "chat" } }]);
+  });
+
+  it("says why the server refused, in the person's language", async () => {
+    setLocale("pt-br");
+    serve(mine(), [{ match: "/api/org/units/u1", method: "DELETE", status: 409, body: { error: "not empty", code: "not-empty" } }]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Arquivar grupo"));
+    await click([...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].at(-1)!);
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain("ainda tem");
+  });
+});

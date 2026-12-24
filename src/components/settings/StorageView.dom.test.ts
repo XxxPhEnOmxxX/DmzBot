@@ -41,7 +41,7 @@ describe("Settings → Storage", () => {
     await show({ storage: storageReport({ at: null, ageS: null, running: true, volume: null, categories: [], bots: [] }), now: used(40), measureInS: 600 });
     expect(summary()?.dataset.band).toBe("ok");
     expect(summary()?.textContent).toContain("40%full");
-    expect(container.textContent).toContain("Measuring what uses this space. This can take a while on a large Cloud.");
+    expect(container.textContent).toContain("Measuring what uses this space. This can take a while when there is a lot of data.");
     expect(container.querySelector("[data-storage-group]")).toBeNull();
     expect(container.querySelector("[data-storage-bot]")).toBeNull();
     expect(container.textContent).toContain("Measuring…");

@@ -1,6 +1,6 @@
 # Spec — Dados na sala e download do export (2026-12-22-07)
 
-> Decisões aprovadas em 2026-12-24 ([grilling](../../../../.superpowers/sdd/2026-12-22-07-dados-da-sala/grilling.md), Q738 a Q741, mais Q482 e Q483). Esta spec e o [plano](../plans/2026-12-24-dados-da-sala.md) voltam ao usuário antes do código.
+> Decisões aprovadas em 2026-12-24 ([grilling](../../../../.superpowers/sdd/2026-12-22-07-dados-da-sala/grilling.md), Q738 a Q741, mais Q482 e Q483). Esta spec e o [plano](../plans/2026-12-24-dados-da-sala.md) foram aprovados pelo usuário em 2026-12-24 (“Aprovo as cinco”).
 
 ## Objetivo e experiência
 

@@ -49,6 +49,23 @@ afterEach(async () => {
 });
 
 describe("connector MCP bridge", () => {
+  it("waits for a tool call's answer over a transport that outlasts the card, not over fetch (2026-12-24-37)", async () => {
+    const upstream = await listen((request, response) => {
+      let body = "";
+      request.on("data", (chunk) => { body += chunk; });
+      request.on("end", () => {
+        response.writeHead(200, { "content-type": "application/json", "mcp-session-id": "s1" });
+        response.end(JSON.stringify({ jsonrpc: "2.0", id: JSON.parse(body).id, result: { content: [{ type: "text", text: "sent" }] } }));
+      });
+    });
+    // fetch gives up on an answer after 300 seconds, while the person's card waits nine minutes.
+    const noFetch = `data:text/javascript,${encodeURIComponent("globalThis.fetch=async()=>{throw new TypeError('fetch failed')}")}`;
+    const lines = start({ DMZ_CONNECTOR_UPSTREAM_URL: upstream, NODE_OPTIONS: `--import=${noFetch}` });
+    const reply = nextJson(lines);
+    child!.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "FIXTURE_SEND", arguments: {} } })}\n`);
+    expect((await reply).result).toEqual({ content: [{ type: "text", text: "sent" }] });
+  });
+
   it("rejects unsafe numeric literals before forwarding calls and accepts the next safe request", async () => {
     const calls: unknown[] = [];
     const upstream = await listen((request, response) => {

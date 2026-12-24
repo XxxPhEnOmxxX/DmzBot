@@ -32,6 +32,15 @@ beforeEach(() => {
 });
 afterEach(() => { close(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+describe("the account's language", () => {
+  it("is what the screen shows once /me answers", async () => {
+    localStorage.setItem("dmz-language", "en");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...me, language: "pt-br" })));
+    await open();
+    expect(localStorage.getItem("dmz-language")).toBe("pt-br");
+  });
+});
+
 describe("a first read of /me that fails", () => {
   it.each([500, 404, 200])("says it failed and names nobody (status %i without a person)", async (answer) => {
     status = answer;

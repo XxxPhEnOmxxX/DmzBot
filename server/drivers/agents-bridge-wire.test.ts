@@ -75,6 +75,7 @@ function profiles(): Record<string, Record<string, string>> {
   all["default+video"] = { ...all.default!, DMZ_VIDEO_GENERATION: "1" };
   all["default+tools-off"] = { ...all.default!, DMZ_TOOLS_OFF: "pages,meetings" };
   all["skills+teammates-off"] = { ...all.skills!, DMZ_TEAMMATE_SKILLS: "0" };
+  for (const name of ["default", "non-chief"]) all[`${name}+org`] = { ...all[name]!, DMZ_ORG: "1" };
   return all;
 }
 
@@ -123,6 +124,8 @@ const BUDGET_BASELINE: Record<string, number> = {
   "default+video": 18132,
   "default+tools-off": 16602,
   "skills+teammates-off": 21788,
+  "default+org": 18119,
+  "non-chief+org": 18039,
 };
 
 type RpcAnswer = { id: number; result?: { tools?: unknown[]; content?: Array<{ text: string }>; isError?: boolean }; error?: { code: number; message: string } };
@@ -279,7 +282,7 @@ describe("agents proxy tools/list golden with the tool bridge on", () => {
       expect(namedHidden(wire), name).toEqual(twinNames.filter((tool) => !listed.has(tool)));
     }
     // So a bot that is not a Chief is not told the Chief-only tools exist.
-    const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.DMZ_CHIEF_OF_STAFF === "0");
+    const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.DMZ_CHIEF_OF_STAFF === "0" && PROFILES[name]!.DMZ_ORG !== "1");
     expect(nonChief).toHaveLength(10);
     for (const name of nonChief) {
       for (const tool of CHIEF_ONLY_TOOLS) expect(wires[name], `${name}: ${tool}`).not.toContain(tool);

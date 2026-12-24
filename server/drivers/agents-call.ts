@@ -317,7 +317,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
         ? (b.status === "available" ? "" : b.statusText)
         : (b.busy ? "busy" : "");
       const team = typeof b.section === "string" ? `, department: ${peerName(b.section) || "General"}` : "";
-      return `- ${b.name}${role}${about} [id: ${b.id}, model: ${b.model}${team}${state ? `, ${state}` : ""}]`;
+      return `- ${b.name}${role}${about} [id: ${b.id}, model: ${b.model}${team}${state ? `, ${state}` : ""}${b.byLink ? ", by link" : ""}]`;
     });
     return {
       text: `Bots you can reach (every department; you can contact any of them):\n${lines.join("\n")}\n\nUse coordinate_bots for concrete work or, with consult: true, for advice, then end your turn. Busy teammates queue and results resume you automatically.${elsewhere}`,
@@ -458,8 +458,10 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
         ...(deleting ? { targetBotId: args.bot_id, reason: args.reason } : { plan: args }),
       }),
     });
-    const completed = completedProposalResult(result, deleting ? "the requested bot deletion" : "the requested team setup");
+    const groups = !deleting && args.org !== undefined;
+    const completed = completedProposalResult(result, deleting ? "the requested bot deletion" : groups ? "the requested group changes" : "the requested team setup");
     if (completed) return completed;
+    if (groups) return { text: `One confirmation card is visible: ${String(result.title)}. Nothing has been applied. The person confirms there; you are not resumed. Say what is waiting and end this turn.` };
     return { text: `One review card is visible: ${String(result.title)}. Nothing has been applied. End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this proposal.` };
   }
   if (name === "create_bot") {

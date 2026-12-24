@@ -12,7 +12,7 @@ import type { BotAvatarCrop, MascotFaceColor, MascotMaterial } from "./bot-avata
 import type { BotBodyId } from "./bot-body.ts";
 import type { ReplyStyle } from "./reply-style.ts";
 import type { CredentialTargetId, CUSTOM_SECRET_TARGET, SecretDelivery } from "./credential-request.ts"; import type { EmailOutgoingFields } from "./email.ts";
-import type { TeamSetupRequest } from "./team-setup.ts"; import type { DefaultBotFields, HelperIntroField } from "./default-bot.ts";
+import type { TeamSetupRequest } from "./team-setup.ts"; import type { OrgRequestCard } from "./org.ts"; import type { DefaultBotFields, HelperIntroField } from "./default-bot.ts";
 import type { SetupCardFields } from "./setup-card.ts"; import type { AccessRequestCardField, BotAccessFields } from "./bot-access.ts";
 import type { RoutineRequestCardData } from "./routine-request.ts"; import type { SavedStepsMark } from "./saved-steps.ts";
 import type { WebhookRequestCardData } from "./webhook-request.ts"; import type { WaitCardField, WaitLineField } from "./wait-request.ts"; import type { CheckBackLineField } from "./check-back.ts"; import type { HandoffStatusField } from "./handoff-status.ts"; import type { ComputerAskField } from "./computer-ask.ts";
@@ -396,6 +396,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   helperModel?: boolean;
   /** Which of the app-wide MCP servers this bot mounts, by name. */
   mcpServers?: string[];
+  /** Server mode: the bot's own internet destinations, which only narrow the server's policy. Absent: no list. */
+  networkAllow?: string[];
   /** Owner-selected original tool identities. An empty allowlist permits none. */
   toolScope?: ToolScope;
   /** Id of a named browser profile; absent = the bot's own private session. */
@@ -680,10 +682,13 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   /** A durable default-model proposal (propose_model). */
   modelRequest?: ModelRequestCardData;
   teamSetupRequest?: TeamSetupRequest;
+  orgRequest?: OrgRequestCard;
   /** A bot's MCP server change waiting on the person (Ask, Edits or Auto). */
   mcpRequest?: McpChangeRequest;
   /** A bot's change to an entry channel: waiting for a yes, or applied with an Undo. */
   channelRequest?: ChannelRequestCard;
+  /** A widening of an automation's mandate a bot proposed: only who asked answers it. */
+  mandateRequest?: { automation: string };
   /** A durable learned-skill proposal. */
   skillRequest?: SkillRequestCardData;
   /** A learned-skill set reviewed together, with a decision per item. */

@@ -1,6 +1,12 @@
 # Plano — Liberar endereços internos para a carga de dados (2026-12-23-06)
 
-[Spec](../specs/2026-12-24-enderecos-internos-na-carga.md). Só depois da aprovação do usuário. TDD; sem migração, serviço real ou subagente. Linhas e arquivos são de `5059b05d43`; confira na `main` antes de editar. Os testes usam servidores locais do próprio teste.
+[Spec](../specs/2026-12-24-enderecos-internos-na-carga.md). Aprovado pelo usuário em 2026-12-24. TDD; sem migração, serviço real ou subagente. Linhas e arquivos são de `5059b05d43`; confira na `main` antes de editar. Os testes usam servidores locais do próprio teste.
+
+## Estado da `main` em 2026-12-24 (`7db7025dc4`)
+
+- A correção está na `main`: `server/data/load-address.ts`. HTTP, HTTPS e Google Sheets já são baixados pelo servidor com o endereço fixado (`safeFetch`); de L0 restam Postgres, MySQL e o armazenamento de objetos.
+- **MySQL não é preso ao IP conferido:** o Chefe decidiu manter a verificação de identidade do TLS ([registro](../../../changes/registro/2026-12-23-06.md#fechamento-correção)). A spec promete conexão só a um IP gravado; antes de L2 aceitar MySQL interno, L0 leva esse limite ao usuário.
+- A 2026-12-13-14 (turno de ligação), a 2026-12-24-26 e o servidor do mandato e do acompanhamento (2026-12-14-28) já entraram: o caso do turno de ligação é testado em L2.
 
 ## Fatias
 

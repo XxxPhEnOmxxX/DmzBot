@@ -1,7 +1,9 @@
-// One statement at a time on one DuckDB connection, with its timeout, its cancellation and the failure a caller reads.
+// One statement at a time on one DuckDB connection, with its slot (slots.ts), its timeout, its cancellation and the
+// failure a caller reads.
 import type * as DuckDB from "@duckdb/node-api";
 
 import { DATA_LIMITS } from "../../shared/data-surface.ts";
+import { dataSlots, type DataSlots } from "./slots.ts";
 import { DataFailure, type DataExtension } from "./types.ts";
 
 export const EXTENSION_INSTALL_TIMEOUT_MS = 5 * 60_000;
@@ -63,19 +65,37 @@ function failureFrom(error: unknown, sql: string, interrupted: InterruptCause | 
 export class Lane {
   private queue: Promise<unknown> = Promise.resolve();
   private running: RunState | null = null;
+  /** The statement waiting for a slot, which an interrupt takes out of the line. */
+  private waiting: AbortController | null = null;
 
   readonly connection: DuckDB.DuckDBConnection;
-  constructor(connection: DuckDB.DuckDBConnection) { this.connection = connection; }
+  private readonly slots: DataSlots;
+  constructor(connection: DuckDB.DuckDBConnection, slots: DataSlots = dataSlots) { this.connection = connection; this.slots = slots; }
 
-  run<T>(sql: string, options: { timeoutMs?: number; signal?: AbortSignal }, work: (connection: DuckDB.DuckDBConnection) => Promise<T>): Promise<T> {
+  /** `unslotted` is for what takes no time and must not wait behind others: a close draining, an eviction asking. */
+  run<T>(sql: string, options: { timeoutMs?: number; signal?: AbortSignal; unslotted?: boolean }, work: (connection: DuckDB.DuckDBConnection) => Promise<T>): Promise<T> {
     const turn = this.queue.then(() => this.execute(sql, options, work));
     this.queue = turn.catch(() => undefined);
     return turn;
   }
 
-  private async execute<T>(sql: string, options: { timeoutMs?: number; signal?: AbortSignal }, work: (connection: DuckDB.DuckDBConnection) => Promise<T>): Promise<T> {
+  private async slot(sql: string, signal: AbortSignal | undefined): Promise<() => void> {
+    const waiting = this.waiting = new AbortController();
+    try {
+      const release = await this.slots.take(signal ? AbortSignal.any([signal, waiting.signal]) : waiting.signal);
+      if (!waiting.signal.aborted) return release;
+      release();
+      throw new DataFailure({ code: "cancelled", message: "Cancelled before it ran.", sql });
+    } finally {
+      this.waiting = null;
+    }
+  }
+
+  private async execute<T>(sql: string, options: { timeoutMs?: number; signal?: AbortSignal; unslotted?: boolean }, work: (connection: DuckDB.DuckDBConnection) => Promise<T>): Promise<T> {
     const timeoutMs = options.timeoutMs ?? DATA_LIMITS.sqlTimeoutMs;
     if (options.signal?.aborted) throw new DataFailure({ code: "cancelled", message: "Cancelled before it ran.", sql });
+    // Before the clock starts: the time a statement waits is not its own.
+    const release = options.unslotted ? undefined : await this.slot(sql, options.signal);
     const state: RunState = { interrupted: null, deadline: Date.now() + timeoutMs };
     this.running = state;
     const timer = setTimeout(() => this.stop(state, "timeout"), timeoutMs);
@@ -90,10 +110,12 @@ export class Lane {
       if (state.retry) clearInterval(state.retry);
       options.signal?.removeEventListener("abort", onAbort);
       this.running = null;
+      release?.();
     }
   }
 
   interrupt(): void {
+    this.waiting?.abort();
     if (this.running) this.stop(this.running, "cancelled");
   }
 
@@ -120,7 +142,7 @@ export const CLOSE_DRAIN_MS = 10_000;
 /** A statement DuckDB did not stop (seen on Windows) would otherwise hold a close, and shutdown, forever. */
 export async function drainLanes(lanes: Array<{ run<T>(sql: string, options: object, work: () => Promise<T>): Promise<T> }>, ms: number): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
-  const drained = Promise.all(lanes.map((lane) => lane.run("", {}, async () => undefined).catch(() => undefined))).then(() => true);
+  const drained = Promise.all(lanes.map((lane) => lane.run("", { unslotted: true }, async () => undefined).catch(() => undefined))).then(() => true);
   const expired = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), ms); timer.unref(); });
   try { return await Promise.race([drained, expired]); } finally { clearTimeout(timer); }
 }

@@ -161,6 +161,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     // A machine whose tests run as root (a VM, a container) passes its operator's explicit DMZ_BROWSER_SANDBOX=0 on, or
     // Chrome refuses to start; CI never sets it, so its Chrome keeps the sandbox.
     ...(parentEnv.DMZ_BROWSER_SANDBOX === "0" ? { DMZ_BROWSER_SANDBOX: "0" } : {}),
+    // A test that opens many bots' databases within a minute asks for small ones, so they fit the memory budget.
+    ...(parentEnv.DMZ_DUCKDB_MEMORY_LIMIT ? { DMZ_DUCKDB_MEMORY_LIMIT: parentEnv.DMZ_DUCKDB_MEMORY_LIMIT } : {}),
     DMZ_PORT: String(port),
     DMZ_WEBHOOK_PORT: String(port + 1),
     // A caller's FAKE_CLAUDE_MODE overrides this below to drive failure paths.

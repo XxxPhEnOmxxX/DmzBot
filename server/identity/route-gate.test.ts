@@ -240,3 +240,13 @@ describe("a line that asks for a second permission too (`also`)", () => {
     expect(status("PUT", "/api/team/my-connections/bots/x", MEMBER)).toBe("allow");
   });
 });
+
+describe("the agents' internet access (2026-12-14-28)", () => {
+  it.each([["GET", "/api/agent-network"], ["PUT", "/api/agent-network"], ["GET", "/api/agent-network/destinations"]])("asks agents.network: %s %s", (method, path) => {
+    expect(findRoute(method, path)?.rule).toBe("agents.network");
+  });
+
+  it.each([["GET", "/api/network-connectors"], ["POST", "/api/network-connectors"], ["POST", "/api/network-connectors/enrol"], ["GET", "/api/network-connectors/nc_abcdefghijkl/link"], ["DELETE", "/api/network-connectors/nc_abcdefghijkl"]])("keeps the inherited network connectors off: %s %s", (method, path) => {
+    expect(findRoute(method, path)?.rule).toBe("off");
+  });
+});

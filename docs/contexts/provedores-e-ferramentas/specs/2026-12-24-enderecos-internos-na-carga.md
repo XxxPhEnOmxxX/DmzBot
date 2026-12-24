@@ -1,10 +1,10 @@
 # Spec — Liberar endereços internos para a carga de dados (2026-12-23-06)
 
-> Decisões aprovadas em 2026-12-24 ([grilling](../../../../.superpowers/sdd/2026-12-23-06-enderecos-internos-na-carga/grilling.md), Q742 a Q747). Esta spec e o [plano](../plans/2026-12-24-enderecos-internos-na-carga.md) voltam ao usuário antes do código.
+> Decisões aprovadas em 2026-12-24 ([grilling](../../../../.superpowers/sdd/2026-12-23-06-enderecos-internos-na-carga/grilling.md), Q742 a Q747). Esta spec e o [plano](../plans/2026-12-24-enderecos-internos-na-carga.md) foram aprovados pelo usuário em 2026-12-24 (“Aprovo as cinco”).
 
-## Para o usuário confirmar
+## Confirmado pelo usuário (2026-12-24)
 
-> **Um agente que atende um pedido vindo de outro agente por ligação (2026-12-13-14) não alcança endereço interno.** A liberação vale para a instalação inteira, e quem pede pela ligação pode não ter direito a esses dados. É regra proposta por este documento, fora das Q742 a Q747.
+> **Um agente que atende um pedido vindo de outro agente por ligação (2026-12-13-14) não alcança endereço interno.** A liberação vale para a instalação inteira, e quem pede pela ligação pode não ter direito a esses dados. Regra proposta por este documento, fora das Q742 a Q747, e aprovada junto com a spec.
 
 ## Objetivo e experiência
 
@@ -43,7 +43,7 @@ Uma rotina carrega toda manhã os pedidos de um sistema interno já liberado, e 
 - **Quais bots.** Todos os que têm ferramentas de dados (Q744). A lista de rede do próprio bot, quando existe, também vale na carga e só restringe.
 - **Em toda carga.** A lista é lida na hora. A conexão vai só a um IP gravado; redirecionamento é conferido de novo.
 - **Carga pública (Q746).** Obedece ao modo "Só destinos permitidos" e à lista do bot, e aparece em "Destinos alcançados". Um endereço liberado em "Dados" dispensa estar na lista da política, como já acontece com o navegador.
-- **Regra proposta por este documento, para o usuário confirmar:** **um turno que atende um pedido vindo por ligação entre agentes (2026-12-13-14) não alcança endereço interno.** A lista é da instalação inteira, e quem pede pela ligação pode não ter direito a esses dados. A ligação não tem hoje como liberar uma fonte; se o usuário quiser, isso vira um item do que se libera na ligação, na mudança das ligações.
+- **Regra deste documento, aprovada pelo usuário:** **um turno que atende um pedido vindo por ligação entre agentes (2026-12-13-14) não alcança endereço interno.** A lista é da instalação inteira, e quem pede pela ligação pode não ter direito a esses dados. A ligação não tem hoje como liberar uma fonte; se o usuário quiser, isso vira um item do que se libera na ligação, na mudança das ligações.
 - **Script de rotina (Q747).** Além dos endereços públicos, alcança a origem exata de `DMZ_PUBLIC_URL` (tipo, nome e porta), e nada mais da própria máquina. Sem `DMZ_PUBLIC_URL`, nada muda. A lista "Dados" não vale para o script.
 
 ## Interfaces e UX

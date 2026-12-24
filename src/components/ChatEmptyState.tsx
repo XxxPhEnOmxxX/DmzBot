@@ -4,6 +4,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
 import { BotAvatar } from "./Avatar";
 import { RenameTitle } from "./RenameTitle";
+import { canChat } from "@/lib/can-chat";
 
 /** A chat with no messages yet: the bot, its name (renamable in Advanced) and what it is for. */
 export function EmptyChat({ bot }: { bot: Bot }) {
@@ -21,7 +22,7 @@ export function EmptyChat({ bot }: { bot: Bot }) {
         inputClassName="rounded bg-inset px-1.5 py-0.5 text-center text-[17px] font-semibold"
       />}
       <div className="max-w-[360px] text-[14px] text-ink-secondary">
-        {bot.description || (bot.yourAccess === "view" ? null : t("chat.emptyPrompt"))}
+        {bot.description || (canChat(bot) ? t("chat.emptyPrompt") : null)}
       </div>
     </div>
   );

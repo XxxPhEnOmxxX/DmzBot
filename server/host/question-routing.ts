@@ -31,6 +31,8 @@ export interface QuestionRoutingDeps {
   unattended(botId: string, threadId: string): boolean;
   /** Answers the live question request a turn waits on; true when the turn took the answer. */
   answerLive(threadId: string, requestId: string, text: string): Promise<boolean>;
+  /** The sender's words go into another conversation, and what it read goes with them (turn-taint.ts). */
+  handOver(fromThreadId: string, toThreadId: string): void;
   /** The open sign-in cards this work waits on were answered elsewhere: they settle, and the place goes back to its bot. */
   settleSignIns(node: HandoffView): void;
   /** The work runs in one person's private chat and its requester's chat is not that one: its questions stay theirs. */
@@ -117,10 +119,12 @@ export function createQuestionRouting(deps: QuestionRoutingDeps) {
     if (pick.card) {
       if (!(await deps.answerLive(pick.threadId, pick.card.card!.requestId!, `@${sender.name} answered: ${message}`))) return refused();
       const card = store.messagesFor(pick.threadId).find((row) => row.id === pick.card!.id)?.card;
+      deps.handOver(input.senderThreadId, pick.threadId);
       if (card) store.patchMessage(pick.threadId, pick.card.id, { card: { ...card, answered: "answer", answeredText: message, answeredBy: { kind: "bot", name: sender.name } } });
     } else {
       const node = pick.node!;
       if (!deps.answerNode(node.id, message, by)) return refused();
+      deps.handOver(input.senderThreadId, node.threadId);
       if (node.cards?.length) deps.settleSignIns(node);
       const asked = store.messagesFor(node.threadId).find((row) => row.card?.requestId?.startsWith(`needs-input-${node.id}-`) && !row.inbox
         && (!row.card.answered || (row.card.answeredBy?.kind === "bot" && row.card.answeredText === undefined)));
@@ -138,6 +142,7 @@ export function createQuestionRouting(deps: QuestionRoutingDeps) {
   async function handOn(input: { sender: BotRecord; senderThreadId: string; target: BotRecord; message: string }, running: HandoffView | undefined): Promise<PeerDeliveryReceipt | undefined> {
     const { sender, target, message } = input;
     if (!running || !(await deps.steer(running.threadId, composeAddition(running.id, sender.name, message, running.origin?.kind === "outside" ? AUTHORITY.info : AUTHORITY.behalf)))) return undefined;
+    deps.handOver(input.senderThreadId, running.threadId);
     store.appendMessage(running.threadId, { role: "user", kind: "text", text: escapeNotes(message), peerAsk: { botId: sender.id, name: sender.name }, aside: true, steered: true });
     const title = store.taskByThread(target.id, running.threadId)?.title;
     store.appendMessage(input.senderThreadId, sentRow({ sender, recipient: target, threadId: running.threadId, via: "direct", language: conversationLanguage(input.senderThreadId),
@@ -182,6 +187,7 @@ export function createQuestionRouting(deps: QuestionRoutingDeps) {
       return peerDeliveryReceipt({ botId: target.id, botName: target.name, outcome: "failed", threadId,
         detail: `${target.name}'s question "${question}" was answered or closed meanwhile; nothing was sent` });
     }
+    deps.handOver(input.senderThreadId, threadId);
     const settled = store.messagesFor(threadId).find((one) => one.id === row.id)?.card;
     if (settled) store.patchMessage(threadId, row.id, { card: { ...settled, answered: "answer", answeredText: message, answeredBy: { kind: "bot", name: sender.name } } });
     store.appendMessage(input.senderThreadId, { role: "bot", kind: "activity", from: { botId: sender.id, name: sender.name, color: sender.color },
