@@ -14,6 +14,7 @@ const AREAS = new Map<string, Permission>([
     "providers.anthropic.url", "providers.xai.url", "providers.groq.url", "providers.meta.url", "providers.openaiCompat.url", "providers.openaiCompat.model",
     ...["xaiApiKey", "opencodeGoApiKey", "ttsKey", "geminiTtsKey", "fishAudioKey", "openaiImageApiKey", "openaiApiKey", "anthropicApiKey", "openrouterApiKey", "mistralApiKey",
       "minimaxApiKey", "cerebrasApiKey", "groqApiKey", "greenferenceApiKey", "modelgoApiKey", "metaApiKey", "deepseekApiKey"].map((key) => `keys.${key}`)]),
+  ...of("agents.network", ["agents.network.mode", "agents.network.destinations", "agents.network.reached", "bots.network"]),
   ...of("connectors.manage", ["mcp.callTimeoutMinutes", "keys.composioApiKey"]),
 ]);
 
@@ -26,6 +27,10 @@ export const OWNER_SETTINGS: ReadonlySet<string> = new Set(["bots.order", "bots.
  * signed in (2026-12-18-07, item 11): the screen asks nothing more for the same change. The address is the account's and
  * is only read; it is listed so that the refusal says so, not that a permission is missing. */
 export const SELF_SETTINGS: ReadonlySet<string> = new Set(["profile.name", "profile.email", "profile.aboutMe", "profile.photo"]);
+
+/** The agents' internet access, asked like a key: by the person themself in their own private conversation, with
+ * `agents.network` and no `server.manage` (2026-12-14-28). */
+export const NETWORK_SETTINGS: ReadonlySet<string> = new Set(["agents.network.mode", "agents.network.destinations", "agents.network.reached", "bots.network"]);
 
 export const settingPermission = (id: string): Permission => AREAS.get(id) ?? "server.manage";
 

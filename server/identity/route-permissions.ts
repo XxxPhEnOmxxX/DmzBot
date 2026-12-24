@@ -151,6 +151,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET", "PUT", "DELETE"], "/api/bots/:id/memory/thread/:id"),
   base(["POST"], "/api/bots/:id/messages"),
   base(["POST"], "/api/bots/:id/messages/:id/edit"),
+  base(["GET"], "/api/bots/:id/network"),
   base(["PATCH"], "/api/bots/:id/profile"),
   base(["DELETE"], "/api/bots/:id/queue/:id"),
   base(["POST"], "/api/bots/:id/queue/:id/steer"),
