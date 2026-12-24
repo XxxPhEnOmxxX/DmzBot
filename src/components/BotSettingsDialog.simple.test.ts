@@ -26,6 +26,7 @@ const fixture = vi.hoisted(() => {
     own: 0,
     dispatch: (() => {}) as (...args: unknown[]) => void,
     holdPanel: vi.fn(),
+    withheld: [] as string[],
     api: (() => Promise.resolve({})) as (...args: unknown[]) => Promise<unknown>,
     storeState: {} as Record<string, unknown>,
     skills: {
@@ -68,6 +69,10 @@ vi.mock("@/lib/interface-mode", () => ({
 vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/mcp-servers")>()),
   useMcpServers: () => ({ ...fixture.mcp, refresh: () => Promise.resolve(fixture.mcp.servers ?? []) }),
+}));
+vi.mock("@/lib/resource-grants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/resource-grants")>()),
+  useBotResources: () => (kind: string, name: string) => fixture.withheld.includes(`${kind}:${name}`),
 }));
 // Always the server mode, with the permissions a test gives (none by default): the identity read stays out of the mocked useState.
 vi.mock("@/identity/use-identity", () => {
@@ -316,6 +321,7 @@ beforeEach(() => {
   };
   fixture.apps = { phase: "ready", apps: [], connectedSlugs: [] };
   fixture.mcp = { servers: [], error: false };
+  fixture.withheld = [];
   fixture.places = {
     cloud: [true, true, "Cloud desktop"], browser: [true, true, "Web pages only"],
   };
@@ -1181,6 +1187,13 @@ describe("the Bot settings page", () => {
     expect(rowValue(settingsPage(makeBot({ mcpServers: ["linear"] })), "apps")).toBe("Gmail, linear");
     fixture.apps = { phase: "ready", apps: [], connectedSlugs: [] };
     expect(rowValue(settingsPage(makeBot({ mcpServers: [] })), "apps")).toBe("None yet");
+  });
+
+  it("leaves out of the Apps row what is not released to the bot", () => {
+    fixture.apps = { phase: "ready", connectedSlugs: ["gmail", "slack"], apps: [app("gmail", "write"), app("slack", "write")] };
+    fixture.mcp.servers = [{ name: "crm", enabled: true }, { name: "linear", enabled: true }, { name: "mine", enabled: true, bot: "scout" }];
+    fixture.withheld = ["app:slack", "mcp:crm", "mcp:mine"];
+    expect(rowValue(settingsPage(makeBot()), "apps")).toBe("Gmail, linear, mine");
   });
 
   it("edits the bot's job in the Instructions pop-up: saved on blur, Enter leaves the field, Escape puts it back", () => {

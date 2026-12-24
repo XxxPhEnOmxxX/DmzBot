@@ -32,6 +32,7 @@ import { REPLY_STYLE_LABELS } from "../bot-settings/ReplyStyleField";
 import { PersonAccessSection, useShowsPersonAccess } from "../bot-settings/PersonAccessSection";
 import { useShowsBotVault, VaultSettings } from "../VaultSettings";
 import { useBotApps } from "../bot-settings/useBotApps";
+import { useBotResources } from "@/lib/resource-grants";
 import { useSlackManagementUrl } from "../bot-settings/useSlackManagement";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { useThreadApproval } from "../thread-approval";
@@ -65,6 +66,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const capabilities = browserCapabilities();
   const apps = useBotApps(bot);
   const { servers: allServers } = useMcpServers();
+  const withheld = useBotResources(bot.id);
   const approval = useThreadApproval(currentTaskBot(bot));
   const storedCallMode = useCallMode();
   const slackUrl = useSlackManagementUrl(bot.id);
@@ -129,8 +131,9 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const reasoningShown = Boolean(instance && offersReasoning(state, instance, selection, thread.threadId));
 
   const enabledApps = [
-    ...apps.apps.filter((app) => app.scope !== null).map((app) => app.label),
-    ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id).map((server) => server.name) : []),
+    ...apps.apps.filter((app) => app.scope !== null && !withheld("app", app.slug)).map((app) => app.label),
+    ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id)
+      .filter((server) => server.bot === bot.id || !withheld("mcp", server.name)).map((server) => server.name) : []),
   ];
   const off = capabilitiesOffCount(bot, profileOff, engine?.driverKind);
   const manages = !bot.defaultBot && canManageBots === true;
