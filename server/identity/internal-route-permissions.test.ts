@@ -21,7 +21,7 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
     "POST email/mcp", "POST data/mcp", "POST request-credential", "POST request-sign-in", "POST browser/mcp", "POST skill-burgers/run",
     "POST skill-burgers/resume", "POST mcp-http/agents", "POST mcp-http/browser",
     // Their body, or the conversation, asks for the rest.
-    "POST app-settings", "POST event-channel", "POST mcp-servers", "POST share", "POST skills/stage", "POST skill-burgers/edit", "POST skill-burgers/undo", "POST team-setup-requests", "POST profile-requests", "POST model-requests", "POST memory", "POST memory/log",
+    "POST app-settings", "POST event-channel", "POST mcp-servers", "POST share", "POST skills/stage", "POST skill-burgers/edit", "POST skill-burgers/undo", "POST team-setup-requests", "POST profile-requests", "POST model-requests", "POST memory", "POST memory/log", "POST bot-deletion-requests",
   ]],
   ["publish.create", ["POST pages/publish", "POST pages/unpublish", "POST apps/publish"]],
   ["bots.create", ["POST create-bot"]],
@@ -31,7 +31,7 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
     "POST cloud-computer/reset", "POST fill-login",
   ]],
   ["bots.manage", [
-    "POST team-memory", "POST bot-deletion-requests",
+    "POST team-memory",
   ]],
   [["routines.create", "webhooks.create"], ["POST trigger-requests"]],
 ];
@@ -51,7 +51,7 @@ describe("the permission of each internal route", () => {
 
   it("leaves to the body, or to the conversation, what else these routes take", () => {
     expect(INTERNAL_ROUTES.filter((line) => line.body).map((line) => line.path.replace("/api/internal/", "")).sort()).toEqual([
-      "app-settings", "event-channel", "mcp-servers", "memory", "memory/log", "model-requests", "profile-requests", "share", "skill-burgers/edit", "skill-burgers/undo", "skills/stage", "team-setup-requests", "trigger-requests",
+      "app-settings", "bot-deletion-requests", "event-channel", "mcp-servers", "memory", "memory/log", "model-requests", "profile-requests", "share", "skill-burgers/edit", "skill-burgers/undo", "skills/stage", "team-setup-requests", "trigger-requests",
     ]);
     expect(INTERNAL_ROUTES.filter((line) => "also" in line)).toEqual([]);
   });

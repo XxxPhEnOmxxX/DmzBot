@@ -147,9 +147,9 @@ describe("a Team Cloud member's own bot", () => {
 
   it("in server mode is deleted by whoever manages bots, as the route table says, and by nobody else", () => {
     const person = (permissions: string[], scopes: string[]) => ({ kind: "session", scopes, session: { email: RUI }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
-    expect(memberDeleteRefusal(person(["bots.manage"], ["client"]))).toBeNull();
-    expect(memberDeleteRefusal(person(["server.manage"], ["admin", "client"]))).not.toBeNull();
-    expect(memberDeleteRefusal(person(["bots.create"], ["client"]))).not.toBeNull();
+    expect(memberDeleteRefusal(person(["bots.manage"], ["client"]), "any")).toBeNull();
+    expect(memberDeleteRefusal(person(["server.manage"], ["admin", "client"]), "any")).not.toBeNull();
+    expect(memberDeleteRefusal(person(["bots.create"], ["client"]), "any")).not.toBeNull();
   });
 });
 

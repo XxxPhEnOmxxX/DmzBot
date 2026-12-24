@@ -29,3 +29,39 @@ Ordem: depois da 2026-12-14-28 (Q329, Q356). Entre as duas, as instâncias por a
 ## Confirmação
 
 2026-12-15: "Confirmo", ao resumo do entendimento (escopo por mecanismo e ADR nova; broker com credencial a cada requisição e renovação no servidor; conta por instância e entrada pessoal fora do servidor; modelo reserva; aviso de termos; Claude por `setup-token`; ChatGPT por experimento; Grok Build condicional; Qwen, Hermes e Kimi por chave; ACP declarado; modelo interno só pelo broker com Auditoria; falsos no CI e experimentos na VM; depois da 2026-12-14-28, com o plano fechando depois do experimento do ChatGPT).
+
+## Rodada de 2026-12-24
+
+Pedido do usuário: “Prossiga com as recomendações”, depois de ler a lista completa de perguntas. Relacionadas: 2026-12-14-28 (caixa, mandato, acompanhamento), 2026-12-13-11, 2026-12-13-13, 2026-12-13-14. Todas as perguntas abaixo ficaram na opção recomendada. Onde revêm uma resposta acima, vale esta rodada.
+
+### Fatos levantados
+
+Na `main` de 24/12 (07feadd749):
+
+- O broker cobre cinco variáveis de chave; com a caixa ligada, a recusa de credencial no nascimento do processo já vale (`server/bot-box/brokered-spawn.ts`). `serverModeRefusalOf` (`server/credential-declaration.ts`) só é chamada em teste, e a tela mostra toda IA como utilizável.
+- A caixa liga sozinha só na imagem do servidor (`server/bot-box/detect.ts`); pela fonte fica desligada, sem broker nem recusa.
+- Não existe tela nem campo de chave do Bedrock.
+- O bot já tem lista de reservas, e a instalação uma reserva geral (`server/automatic-recovery.ts`).
+- A ferramenta `app_settings` já cadastra IAs e pede chave sem que ela passe pelo modelo (`server/app-settings/registry.ts`).
+- Um login de outro motor esquecido no servidor recusa o bot; a correção é a 2026-12-24-30 (commit 5b2e9ad4a1), que ainda não está na `main`. O mesmo vale para o `git` pelo proxy da caixa (2026-12-24-28, 5aab310b95).
+
+### Decisões
+
+| Q | Decisão |
+| --- | --- |
+| Q709 | Caixa obrigatória, recusa de login por assinatura e tela de IA recusada vêm da 2026-12-14-28 para esta mudança. |
+| Q710 | Onde o isolamento não funciona, o servidor liga, não roda agente com programa próprio e avisa; desligar é só por escolha do operador. |
+| Q748 | Primeira entrega: Claude por token, plano ChatGPT, chave com endereço (Codex, ACP declarado, Qwen, Hermes, Kimi) e modelo interno. Grok Build e Bedrock ficam para depois (revê Q373 e Q378). |
+| Q749 | Motor novo entra por declaração de chave e endereço numa tela genérica; os conhecidos vêm preenchidos (revê Q364). |
+| Q750 | Sem modelo reserva por IA; vale a reserva de cada bot (revê Q366). |
+| Q751 | A tela de IA recusada vem para esta mudança; a ligação é feita no fim, junto. |
+| Q752 | Um login de outro motor esquecido no servidor não trava os bots. Corrigido na 2026-12-24-30, fora desta mudança e ainda fora da `main`. |
+| Sem número (D6 do levantamento) | Experimentos com conta real: Claude primeiro, depois ChatGPT; o plano é escrito antes (revê Q371). Cada um pede o sim na hora. |
+
+### Fora do escopo
+
+Grok Build e Bedrock por chave (mudança nova, a registrar); limites de gasto ou de tokens; modelo reserva por IA; credencial por grupo (2026-12-13-12); migração.
+
+### Confirmação
+
+2026-12-24, o usuário, depois de ler a lista completa de perguntas Q690 a Q794: “Prossiga com as recomendações”. A resposta foi transmitida a esta sessão pelo orquestrador (sessão “chefe”). Spec e plano desta mudança ainda esperam a aprovação dele.

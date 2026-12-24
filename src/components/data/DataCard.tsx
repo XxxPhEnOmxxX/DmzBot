@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { ChevronDown, Download, Loader2 } from "lucide-react";
 import { DATA_ROUTES, type DataCard as DataCardModel, type DataColumn, type DataExportFormat, type DataExportRequest, type DataReduction } from "../../../shared/data-surface";
-import { api, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { downloadFile } from "@/lib/download-file";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -45,8 +46,7 @@ export function useExportMenu(botId: string, threadId: string, target: Omit<Data
   const exportAs = async (format: DataExportFormat) => {
     setBusy(true);
     try {
-      const result = await api<{ path?: string }>(DATA_ROUTES.export(botId, threadId), { method: "POST", body: JSON.stringify({ ...target, format }) });
-      if (result?.path) say("status", t("data.card.exported", { path: result.path }));
+      say("status", t("data.card.exported", { name: await downloadFile(DATA_ROUTES.export(botId, threadId), { ...target, format }) }));
     } catch (cause) {
       say("alert", t("data.card.exportFailed", { reason: cause instanceof Error ? cause.message : String(cause) }));
     } finally {

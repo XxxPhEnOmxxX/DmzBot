@@ -1,0 +1,419 @@
+// A page's public link on this server (ADR 0026): a second, read-only door to a page that stays its person's.
+//
+// - Nothing is public until the page's own person, allowed to publish, confirms a request, with the organization's switch
+//   on. There is no other way in: a turn with nobody behind it has no person to confirm with.
+// - The link serves a frozen copy of the files, taken when the link was asked for, so what is confirmed is what was shown.
+//   A "live" link follows the page's later publishes while its approver keeps the permission.
+// - The address is 128 random bits. It is kept in public-links.json (server alone) and handed to the screen; it is never
+//   written to a log, an event or an error.
+// - The door (`serve`, /p/<address>/) is read-only and ahead of the sign-in gate: it reads no cookie, sets none, runs the
+//   page sandboxed and able to load only its own files, and answers one same "Not found." to everything else.
+//
+// Copies are bounded by a page's own limits (shared/published-page.ts: PAGE_MAX_BYTES, PAGE_MAX_FILES), plus the few KiB
+// a live page's reload check adds to index.html (live.ts).
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { dirname, extname, join } from "node:path";
+import { webOrigin } from "../../shared/app-frame/csp.ts";
+import { PAGE_FILE_TYPES, PAGE_ID, PAGE_MAX_BYTES, PAGE_MAX_FILES, PUBLIC_LINK_DAYS, PUBLIC_LINK_DEFAULT_DAYS, type PublicLinkState } from "../../shared/published-page.ts";
+import { writeFileAtomic } from "../atomic.ts";
+import { pageFilePath } from "../page-files.ts";
+import { requestOrigin } from "../request-auth.ts";
+import type { PageFile } from "./bundle.ts";
+import { PublishedPageFiles } from "./owner-files.ts";
+import type { PublishedPageRecord } from "./store.ts";
+
+const DAY_MS = 24 * 60 * 60_000;
+const LIVE_CHECK_BYTES = 4 * 1024;
+const TOKEN = /^[A-Za-z0-9_-]{22}$/;
+/** PublishedPageFiles takes a path as a URL spells it, percent-decoding it; a file's own name is encoded on the way in. */
+const asUrl = (name: string) => name.split("/").map(encodeURIComponent).join("/");
+
+export const PUBLIC_LINK_PREFIX = "/p/";
+
+/** What every answer of the door carries, found or not. Nothing names the server, and no cookie is read or set. */
+const DOOR_HEADERS = {
+  "cache-control": "no-store",
+  "referrer-policy": "no-referrer",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "x-robots-tag": "noindex, nofollow",
+} as const;
+
+/** The page's policy: its own files under `folder` and inline code, nothing else: no CDN, no API of this server, no form,
+ * no frame. The sandbox keeps it in an opaque origin, away from the app's cookies and storage. */
+function doorCsp(folder: string): string {
+  return [
+    "default-src 'none'",
+    `script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' ${folder}`,
+    `style-src 'unsafe-inline' ${folder}`,
+    `font-src data: ${folder}`,
+    `img-src data: blob: ${folder}`,
+    `media-src data: blob: ${folder}`,
+    `connect-src ${folder}`,
+    `worker-src blob: ${folder}`,
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "manifest-src 'none'",
+    "frame-ancestors 'none'",
+    "sandbox allow-scripts allow-downloads",
+  ].join("; ");
+}
+
+function refuseDoor(res: ServerResponse, status: 404 | 405): true {
+  res.writeHead(status, { ...DOOR_HEADERS, "content-type": "text/plain; charset=utf-8", "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+    ...(status === 405 ? { allow: "GET, HEAD" } : {}) });
+  res.end(status === 405 ? "Read only." : "Not found.");
+  return true;
+}
+
+export interface PublicLinkEvent {
+  action: "created" | "updated" | "rotated" | "expiry-changed" | "revoked" | "expired";
+  pageId: string;
+  botId: string;
+  /** Whose act it was; for what happens on its own, whoever approved the link. */
+  person: string;
+}
+
+/** The organization's side of the links. Absent means closed. */
+export interface PublicLinkRules {
+  enabled?(): boolean;
+  /** True while this person may publish pages (`publish.create`) and their account is active. */
+  mayPublish?(person: string): boolean;
+  events?(event: PublicLinkEvent): void;
+  now?(): number;
+}
+
+export type PublicLinkRefusal = "off" | "not-found" | "not-allowed" | "days" | "limit" | "nothing-pending";
+type Refused = { ok: false; reason: PublicLinkRefusal };
+
+interface Copy {
+  title: string;
+  live: boolean;
+  files: string[];
+}
+interface Pending extends Copy {
+  id: string;
+  days: number | null;
+}
+interface Approved extends Copy {
+  token: string;
+  expiresAt: number | null;
+  approvedBy: string;
+  visits: number;
+  lastVisitAt?: number;
+  /** Its expiry was already reported. */
+  expiryReported?: true;
+}
+interface Entry {
+  pageId: string;
+  botId: string;
+  person: string;
+  pending?: Pending;
+  link?: Approved;
+}
+
+/** A stored entry the server can serve from: its page id names a folder and its address has the right shape. */
+const usable = (entry: Entry | null): entry is Entry =>
+  typeof entry?.pageId === "string" && PAGE_ID.test(entry.pageId) && (entry.link === undefined || (TOKEN.test(entry.link.token) && Array.isArray(entry.link.files)));
+
+/** A link as the screen and the tool see it. `path` is the address: show it only to who may have it. */
+export interface PublicLinkView {
+  pageId: string;
+  botId: string;
+  person: string;
+  title: string;
+  state: PublicLinkState;
+  path?: string;
+  expiresAt?: number | null;
+  live?: boolean;
+  approvedBy?: string;
+  visits?: number;
+  lastVisitAt?: number;
+  pending?: { requestId: string; days: number | null; live: boolean; files: string[] };
+}
+
+export function createPublicLinks(deps: {
+  dataDir: string;
+  /** The page as this server records it, or null once it is gone. */
+  page(pageId: string): Pick<PublishedPageRecord, "botId" | "person" | "visibility" | "title"> | null;
+  /** The owner-only pages' files, which a link's copy is taken from. */
+  files: Pick<PublishedPageFiles, "list" | "read">;
+} & PublicLinkRules) {
+  const now = deps.now ?? Date.now;
+  const enabled = () => deps.enabled?.() === true;
+  const allowed = (person: string) => deps.mayPublish?.(person) === true;
+  const approvedCopies = new PublishedPageFiles(join(deps.dataDir, "public-pages"));
+  const pendingCopies = new PublishedPageFiles(join(deps.dataDir, "public-pages-pending"));
+  const file = join(deps.dataDir, "public-links.json");
+  let entries: Entry[] = [];
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as { version?: unknown; links?: unknown };
+    if (parsed.version === 1 && Array.isArray(parsed.links)) entries = (parsed.links as Array<Entry | null>).filter(usable);
+  } catch { /* none yet, or unreadable: no link answers */ }
+
+  const save = () => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileAtomic(file, JSON.stringify({ version: 1, links: entries }), { mode: 0o600 });
+  };
+  const entryOf = (pageId: string) => entries.find((each) => each.pageId === pageId);
+  const emit = (action: PublicLinkEvent["action"], entry: Entry, person: string) => {
+    try { deps.events?.({ action, pageId: entry.pageId, botId: entry.botId, person }); } catch (error) { console.error("pages: public link event failed", error); }
+  };
+  /** The page, only while it is still this person's owner-only page. */
+  const theirs = (pageId: string, person: string | undefined) => {
+    const page = deps.page(pageId);
+    return person && page?.visibility === "owner" && page.person === person ? page : null;
+  };
+  const expired = (link: Approved) => link.expiresAt !== null && link.expiresAt <= now();
+  const expiryFor = (days: number | null) => (days === null ? null : now() + days * DAY_MS);
+  const validDays = (days: number | null) => days === null || PUBLIC_LINK_DAYS.includes(days);
+  const newToken = () => randomBytes(16).toString("base64url");
+
+  /** The page's files now, or null when they are more than a page holds. */
+  const snapshot = (pageId: string): PageFile[] | null => {
+    const paths = deps.files.list(pageId);
+    if (!paths.length || paths.length > PAGE_MAX_FILES) return null;
+    const files: PageFile[] = [];
+    let bytes = 0;
+    for (const path of paths) {
+      const data = deps.files.read(pageId, asUrl(path));
+      if (!data) return null;
+      bytes += data.byteLength;
+      if (bytes > PAGE_MAX_BYTES + LIVE_CHECK_BYTES) return null;
+      files.push({ path, data });
+    }
+    return files;
+  };
+  const stored = (copies: PublishedPageFiles, pageId: string, paths: readonly string[]) =>
+    paths.map((path) => ({ path, data: copies.read(pageId, asUrl(path)) }));
+  const keep = (copies: PublishedPageFiles, pageId: string, files: readonly PageFile[]) =>
+    copies.save(pageId, files.map(({ path, data }) => ({ path: asUrl(path), data })));
+
+  const viewOf = (entry: Entry): PublicLinkView => {
+    const { link, pending } = entry;
+    const state: PublicLinkState = !link ? "pending" : expired(link) ? "expired" : !enabled() ? "off" : "public";
+    return {
+      pageId: entry.pageId, botId: entry.botId, person: entry.person, title: (link ?? pending)!.title, state,
+      ...(link ? { path: `/p/${link.token}/`, expiresAt: link.expiresAt, live: link.live, approvedBy: link.approvedBy, visits: link.visits,
+        ...(link.lastVisitAt ? { lastVisitAt: link.lastVisitAt } : {}) } : {}),
+      ...(pending ? { pending: { requestId: pending.id, days: pending.days, live: pending.live, files: pending.files } } : {}),
+    };
+  };
+
+  const drop = (entry: Entry, person: string) => {
+    entries = entries.filter((each) => each !== entry);
+    save();
+    approvedCopies.remove(entry.pageId);
+    pendingCopies.remove(entry.pageId);
+    if (entry.link) emit("revoked", entry, person);
+  };
+
+  const owned = (pageId: string, person: string | undefined): { ok: true; entry: Entry; link: Approved; person: string } | Refused => {
+    const entry = entryOf(pageId);
+    return entry?.link && person && theirs(pageId, person) && entry.person === person
+      ? { ok: true, entry, link: entry.link, person } : { ok: false, reason: "not-found" };
+  };
+
+  /** A live link whose approver may still publish takes the page's files as they are now. Its date stays. */
+  const follow = (pageId: string): void => {
+    const entry = entryOf(pageId), link = entry?.link;
+    if (!entry || !link?.live || expired(link) || !enabled()) return;
+    const page = theirs(pageId, entry.person);
+    if (!page) return;
+    if (!allowed(link.approvedBy)) {
+      // For good: following again takes a new confirmation.
+      link.live = false;
+      save();
+      return;
+    }
+    const files = snapshot(pageId);
+    if (!files) return;
+    const paths = files.map((each) => each.path);
+    const same = paths.join("\0") === link.files.join("\0") && stored(approvedCopies, pageId, paths).every((each, at) => each.data?.equals(files[at]!.data));
+    if (same) return;
+    keep(approvedCopies, pageId, files);
+    link.files = paths;
+    link.title = page.title;
+    save();
+    emit("updated", entry, link.approvedBy);
+  };
+
+  const links = {
+    /** Freezes the page's files and asks its person to confirm them. Publishes nothing. */
+    request(pageId: string, person: string | undefined, options: { days?: number | null; live?: boolean }): { ok: true; requestId: string; files: Array<{ path: string; bytes: number }> } | Refused {
+      if (!enabled()) return { ok: false, reason: "off" };
+      const page = theirs(pageId, person);
+      if (!page) return { ok: false, reason: "not-found" };
+      if (!allowed(person!)) return { ok: false, reason: "not-allowed" };
+      const days = options.days === undefined ? PUBLIC_LINK_DEFAULT_DAYS : options.days;
+      if (!validDays(days)) return { ok: false, reason: "days" };
+      const files = snapshot(pageId);
+      if (!files) return { ok: false, reason: "limit" };
+      keep(pendingCopies, pageId, files);
+      const requestId = randomBytes(9).toString("base64url");
+      const entry = entryOf(pageId) ?? { pageId, botId: page.botId, person: person! };
+      entry.pending = { id: requestId, days, live: options.live === true, title: page.title, files: files.map((each) => each.path) };
+      entries = [...entries.filter((each) => each.pageId !== pageId), entry];
+      save();
+      return { ok: true, requestId, files: files.map((each) => ({ path: each.path, bytes: each.data.byteLength })) };
+    },
+
+    /** The person's own confirmation of the request they were shown: the copy it froze goes up, at the link's address. */
+    approve(pageId: string, person: string | undefined, requestId: string): { ok: true; link: PublicLinkView } | Refused {
+      if (!enabled()) return { ok: false, reason: "off" };
+      const entry = entryOf(pageId);
+      if (!theirs(pageId, person) || !entry || entry.person !== person) return { ok: false, reason: "not-found" };
+      if (!allowed(person!)) return { ok: false, reason: "not-allowed" };
+      const pending = entry.pending;
+      if (!pending || pending.id !== requestId) return { ok: false, reason: "nothing-pending" };
+      const files = stored(pendingCopies, pageId, pending.files);
+      if (files.some((each) => !each.data)) return { ok: false, reason: "nothing-pending" };
+      keep(approvedCopies, pageId, files as PageFile[]);
+      const before = entry.link;
+      entry.link = { title: pending.title, live: pending.live, files: pending.files, token: before?.token ?? newToken(), expiresAt: expiryFor(pending.days),
+        approvedBy: person!, visits: before?.visits ?? 0, ...(before?.lastVisitAt ? { lastVisitAt: before.lastVisitAt } : {}) };
+      delete entry.pending;
+      save();
+      pendingCopies.remove(pageId);
+      emit(before ? "updated" : "created", entry, person!);
+      return { ok: true, link: viewOf(entry) };
+    },
+
+    /** The page was published again: a live link takes the new files. Never fails the publish that called it. */
+    refresh(pageId: string): void {
+      try {
+        follow(pageId);
+      } catch (error) {
+        console.error("pages: public link refresh failed", error);
+      }
+    },
+
+    /** The person changes how long it stays, counted from now. Lengthening takes the switch and the permission. */
+    setExpiry(pageId: string, person: string | undefined, days: number | null): { ok: true; link: PublicLinkView } | Refused {
+      const found = owned(pageId, person);
+      if (!found.ok) return found;
+      if (!validDays(days)) return { ok: false, reason: "days" };
+      const next = expiryFor(days);
+      const widens = found.link.expiresAt !== null && (next === null || next > found.link.expiresAt);
+      if (widens && !enabled()) return { ok: false, reason: "off" };
+      if (widens && !allowed(found.person)) return { ok: false, reason: "not-allowed" };
+      found.link.expiresAt = next;
+      delete found.link.expiryReported;
+      save();
+      emit("expiry-changed", found.entry, found.person);
+      return { ok: true, link: viewOf(found.entry) };
+    },
+
+    /** A new address for the same copy; the old one stops answering. */
+    rotate(pageId: string, person: string | undefined): { ok: true; link: PublicLinkView } | Refused {
+      const found = owned(pageId, person);
+      if (!found.ok) return found;
+      found.link.token = newToken();
+      save();
+      emit("rotated", found.entry, found.person);
+      return { ok: true, link: viewOf(found.entry) };
+    },
+
+    /** Takes the link and any request down. It only narrows: who may ask for it is the caller's to decide. */
+    revoke(pageId: string, by?: string): void {
+      const entry = entryOf(pageId);
+      if (entry) drop(entry, by ?? entry.person);
+    },
+
+    forgetBot(botId: string): void {
+      for (const entry of entries.filter((each) => each.botId === botId)) drop(entry, entry.person);
+    },
+
+    /** The copy a visitor's address opens, or null. Every kept address is compared, so the time taken tells nothing of which
+     * exist. `read` answers only the files that were confirmed, by their exact path. */
+    resolve(token: string): { pageId: string; title: string; read(path: string): Buffer | null } | null {
+      if (!TOKEN.test(token) || !enabled()) return null;
+      const asked = Buffer.from(token);
+      let found: Entry | undefined;
+      for (const entry of entries) {
+        if (entry.link && timingSafeEqual(Buffer.from(entry.link.token), asked)) found = entry;
+      }
+      const link = found?.link;
+      if (!found || !link || expired(link) || !theirs(found.pageId, found.person)) return null;
+      const { pageId } = found;
+      return {
+        pageId, title: link.title,
+        read: (path) => {
+          const name = pageFilePath(path);
+          return name !== null && link.files.includes(name) ? approvedCopies.read(pageId, asUrl(name)) : null;
+        },
+      };
+    },
+
+    visit(pageId: string): void {
+      const link = entryOf(pageId)?.link;
+      if (!link) return;
+      link.visits += 1;
+      link.lastVisitAt = now();
+      save();
+    },
+
+    status(pageId: string): PublicLinkView | null {
+      const entry = entryOf(pageId);
+      return entry ? viewOf(entry) : null;
+    },
+
+    list(): PublicLinkView[] {
+      return entries.map(viewOf);
+    },
+
+    /** Reports each link that has passed its date, once. */
+    sweepExpired(): number {
+      const passed = entries.filter((entry) => entry.link && expired(entry.link) && !entry.link.expiryReported);
+      if (!passed.length) return 0;
+      for (const entry of passed) entry.link!.expiryReported = true;
+      save();
+      for (const entry of passed) emit("expired", entry, entry.link!.approvedBy);
+      return passed.length;
+    },
+
+    /** The anonymous door, ahead of the sign-in gate. False for a request that is not under it. */
+    serve(req: IncomingMessage, res: ServerResponse, path: string, method: string): boolean {
+      if (path !== "/p" && !path.startsWith(PUBLIC_LINK_PREFIX)) return false;
+      if (method !== "GET" && method !== "HEAD") return refuseDoor(res, 405);
+      try {
+        const rest = path.slice(PUBLIC_LINK_PREFIX.length), slash = rest.indexOf("/");
+        const token = slash === -1 ? rest : rest.slice(0, slash);
+        const found = links.resolve(token);
+        if (!found) return refuseDoor(res, 404);
+        if (slash === -1) {
+          const at = req.url?.indexOf("?") ?? -1;
+          res.writeHead(308, { ...DOOR_HEADERS, location: `${token}/${at >= 0 ? req.url!.slice(at) : ""}` });
+          res.end();
+          return true;
+        }
+        const asked = rest.slice(slash + 1);
+        const file = asked === "" || asked.endsWith("/") ? `${asked}index.html` : asked;
+        const body = found.read(file);
+        if (!body) return refuseDoor(res, 404);
+        const origin = webOrigin(requestOrigin(req)) ?? "http://127.0.0.1";
+        res.writeHead(200, {
+          ...DOOR_HEADERS,
+          "content-type": PAGE_FILE_TYPES[extname(file).slice(1).toLowerCase()] ?? "application/octet-stream",
+          "content-length": String(body.byteLength),
+          "content-security-policy": doorCsp(`${origin}${PUBLIC_LINK_PREFIX}${token}/`),
+          // The sandboxed page is an opaque origin: it reads its own data across origins, with no credentials.
+          "access-control-allow-origin": "*",
+        });
+        res.end(method === "HEAD" ? undefined : body);
+        // Someone opening the page, not its own live check (a fetch).
+        if (method === "GET" && file === "index.html" && req.headers["sec-fetch-dest"] !== "empty") links.visit(found.pageId);
+        return true;
+      } catch (error) {
+        console.error("pages: public link request failed", error);
+        return res.headersSent ? true : refuseDoor(res, 404);
+      }
+    },
+  };
+  return links;
+}
+export type PublicLinks = ReturnType<typeof createPublicLinks>;
