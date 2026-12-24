@@ -99,6 +99,17 @@ describe("audit sentences about groups", () => {
   });
 });
 
+describe("a resource released to bots", () => {
+  it("names the resource and whom it is for, in both languages", () => {
+    const one = { details: { resource: "erp", scope: "bot", bot: "Billing" } }, all = { details: { resource: "erp", scope: "all" } };
+    expect(auditSentence(line("agents.resource-granted", one))).toBe("Ada Synthetic released erp to the bot Billing");
+    expect(auditSentence(line("agents.resource-granted", all))).toBe("Ada Synthetic released erp to all bots");
+    expect(auditSentence(line("agents.resource-revoked", one))).toBe("Ada Synthetic withdrew the release of erp to the bot Billing");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.resource-revoked", all))).toBe("Ada Synthetic retirou a liberação de erp para todos os bots");
+  });
+});
+
 describe("a refused action", () => {
   it("says who the bot worked for, in both languages", () => {
     expect(auditSentence(line("agents.denied"))).toBe("A bot working for Ada Synthetic was refused an action for lack of permission");
