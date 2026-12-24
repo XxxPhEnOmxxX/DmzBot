@@ -143,3 +143,17 @@ describe("source of a tool the engine ran", () => {
     expect(sourceOfToolStart({ itemType: "reasoning" })).toBeNull();
   });
 });
+
+describe("mcpMounted", () => {
+  it("marks a turn that mounts a server of the person's on an engine that doesn't say which one ran, and only there", () => {
+    const dir = mkdtempSync(join(tmpdir(), "turn-taint-mounted-"));
+    try {
+      const taint = createTurnTaint({ file: join(dir, "turn-taint.json") });
+      taint.mcpMounted("named", ["crm"], true);
+      taint.mcpMounted("none", [], false);
+      expect([taint.turnReadOutside("named"), taint.turnReadOutside("none")]).toEqual([false, false]);
+      taint.mcpMounted("unnamed", ["crm", "erp"], undefined);
+      expect(taint.readSources("unnamed")).toEqual([{ kind: "mcp", name: "crm" }, { kind: "mcp", name: "erp" }]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});

@@ -3,7 +3,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { nameFromEmail } from "../../shared/bot-owner.ts";
-import { effectivePermissions, type Permission } from "../../shared/identity/permissions.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
 import type { PersonState } from "../../shared/identity/types.ts";
 import { personKeyOf } from "../person-key.ts";
 import { getProfile } from "./profiles.ts";
@@ -24,7 +24,7 @@ export function createPeopleDirectory(db: DatabaseSync) {
   const activeRows = () => rows().filter((person) => person.state === "active");
   const heldBy = (person: { profileId: string | null } | undefined): ReadonlySet<Permission> | null => {
     const profile = person?.profileId ? getProfile(db, person.profileId) : null;
-    return profile && effectivePermissions(profile.permissions);
+    return profile && profile.permissions;
   };
   const manages = (person: { profileId: string | null }) => heldBy(person)?.has("bots.manage") === true;
   /** Anyone with an account, invited and disabled people too: `state` says which, and only "active" is here now. */

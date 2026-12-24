@@ -134,6 +134,8 @@ export interface RoutineRequestCardData {
   askedBy?: string;
   /** Server mode: the server itself set this up to finish a stopped turn. */
   continuation?: true;
+  /** The conversation had read outside content, so the change waits on this card (server/risk-gate.ts). */
+  heldOutside?: true;
   /** Written after a successful confirmation. */
   appliedAt?: number;
   resultId?: string;
@@ -141,9 +143,10 @@ export interface RoutineRequestCardData {
 }
 
 /** A routine card that waits on the person: a bot's new routine script, or new code for one, runs its tools with
- * nobody watching, so it applies only once they confirm it. Every other routine change applies on its own, and a
- * routine card nobody answered is from before that and has expired. */
-export function awaitsScriptApproval(request: Pick<RoutineRequestCardData, "operation"> | undefined): boolean {
+ * nobody watching, and a change held in a conversation that read outside content, apply only once they confirm it. Every
+ * other routine change applies on its own, and a routine card nobody answered is from before that and has expired. */
+export function awaitsScriptApproval(request: Pick<RoutineRequestCardData, "operation" | "heldOutside"> | undefined): boolean {
+  if (request?.heldOutside) return true;
   const operation = request?.operation;
   if (operation?.action === "create") return Boolean(operation.routine?.script);
   return operation?.action === "update" && Boolean(operation.changes?.script);

@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-import { effectivePermissions, TOKEN_PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
+import { TOKEN_PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
 import { openIdentityDb } from "../identity/db.ts";
 import { createPerson, findPerson, type Person } from "../identity/people.ts";
 import { createProfile, getProfile } from "../identity/profiles.ts";
@@ -46,7 +46,7 @@ function seedPerson(db: DatabaseSync, input: SeedPerson): SeededPerson {
   const session = createSession(db, { person, deviceId: null, verified: true });
   // As if the person had just proved themselves again, which the sensitive routes (and making a token) ask for.
   db.prepare("UPDATE sessions SET reauth_at = ? WHERE id = ?").run(Date.now(), session.id);
-  const held = effectivePermissions(getProfile(db, person.profileId ?? profileId)?.permissions ?? new Set());
+  const held = getProfile(db, person.profileId ?? profileId)?.permissions ?? new Set<Permission>();
   const made = createScriptTokens(identityContext(db, recordingMail(), Date.now)).create(
     session.id,
     { name: "Fixture", days: 30, permissions: TOKEN_PERMISSIONS.filter((permission) => held.has(permission)) },

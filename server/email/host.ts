@@ -169,6 +169,9 @@ export function createEmailHost(deps: EmailHostDeps) {
       }
       case "EMAIL_MOVE_MESSAGES": {
         assertActive();
+        const asked = await deps.sendHold.change({ botId: capability.botId, threadId: capability.threadId, tool: name, detail: `${from}\nMove messages ${(args.uids as number[]).join(", ")} of ${box} to ${String(args.to ?? args.role)}`, brief: `${(args.uids as number[]).length} messages` }, assertActive, gone);
+        if (!asked.ok) return { result: emailError(asked.text) };
+        assertActive();
         const moved = await run.moveMessages(mailbox, guard, { mailbox: box, uids: args.uids, ...(args.to ? { to: args.to } : {}), ...(args.role ? { role: args.role } : {}) });
         return {
           result: emailText({ account: from, mailbox: box, ...moved }),
@@ -177,6 +180,9 @@ export function createEmailHost(deps: EmailHostDeps) {
       }
       case "EMAIL_SAVE_DRAFT": {
         const attached = await files(args.attachments, openFile);
+        assertActive();
+        const asked = await deps.sendHold.change({ botId: capability.botId, threadId: capability.threadId, tool: name, detail: `${from}\nSave a draft\nTo: ${((args.to as string[] | undefined) ?? []).join(", ")}\nSubject: ${String(args.subject)}\n\n${String(args.text)}`, brief: "draft" }, assertActive, gone);
+        if (!asked.ok) return { result: emailError(asked.text) };
         assertActive();
         return { result: emailText({ account: from, ...await run.saveDraft(mailbox, guard, { subject: args.subject, text: args.text, ...pick(args, ["to", "cc", "bcc", "html", "inline_images", "mailbox"]), ...attached, ...(args.replace_uid ? { replaceUid: args.replace_uid } : {}) }) }) };
       }

@@ -41,6 +41,7 @@ function server(over: Partial<LinkToolDeps> = {}) {
     sees: (_person, botId) => botId !== "stock",
     say: (threadId, key, params) => void lines.push([threadId, key, params]),
     tell: (person, key, params) => void told.push([person, key, params]),
+    saySettings: (threadId, params) => void lines.push([threadId, "settings", params]),
     ...over,
   };
   const tool = createLinkTool(deps);
@@ -177,4 +178,34 @@ describe("the agent's link tool", () => {
     expect(tell).toHaveBeenCalledWith("adm", "invited", expect.anything());
     expect(tell).not.toHaveBeenCalledWith("bruno", expect.anything(), expect.anything());
   });
+
+  describe("the installation's settings", () => {
+    it("are read and changed by who administers, in conversation", () => {
+      const at = server();
+      expect(at.as("adm")({ action: "settings" }).text).toBe("Rounds per request: 4. Links between people's agents: owners.");
+      expect(at.as("adm")({ action: "settings", rounds: 9, policy: "admin" })).toEqual({ ok: true, text: "Rounds per request: 9. Links between people's agents: admin." });
+      expect([at.store.rounds(), at.store.policy()]).toEqual([9, "admin"]);
+      expect(at.lines).toEqual([["adm-chat", "settings", { rounds: 9, policy: "admin" }]]);
+    });
+
+    it("are refused to anyone else", () => {
+      const at = server();
+      expect(at.as("ana")({ action: "settings", policy: "nobody" })).toMatchObject({ ok: false, text: expect.stringMatching(/administers/) });
+      expect(at.as("ana")({ action: "settings" })).toMatchObject({ ok: false });
+      expect([at.store.rounds(), at.store.policy()]).toEqual([null, "owners"]);
+    });
+
+    it("are not changed after outside content, or with no person behind", () => {
+      const at = server();
+      expect(at.as("adm", { outside: true })({ action: "settings", rounds: 2 }).text).toMatch(/new conversation/);
+      expect(at.as("adm", { outside: true })({ action: "settings" })).toMatchObject({ ok: true });
+      expect(at.as("adm", { behind: false })({ action: "settings", rounds: 2 })).toMatchObject({ ok: false });
+      expect(at.store.rounds()).toBeNull();
+    });
+
+    it("keep the rounds within what one link may name", () => {
+      expect(server().as("adm")({ action: "settings", rounds: 101 })).toMatchObject({ ok: false });
+    });
+  });
 });
+

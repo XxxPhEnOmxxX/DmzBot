@@ -11,6 +11,7 @@ const needs = createBodyNeeds({
   mcpServers: () => ({ docs: { url: "https://docs.example/mcp" }, files: { command: "files-mcp" }, broken: "not a server" }),
   conversationOwner: (threadId) => (threadId === "anas" ? ANA : null),
   section: (botId) => (botId === "nova" ? "Sales" : undefined),
+  automationTurn: (turn) => turn.threadId === "run",
   ownBot: (turn) => (turn.threadId === "own" ? ANA : null),
   teamSkill: (_botId, name) => name === "shared-filing",
 });
@@ -33,6 +34,18 @@ describe("trigger-requests", () => {
   ])("%j asks for %s", (body, permission) => {
     expect(asked("trigger-requests", { fromBotId: "nova", fromThreadId: "hall", ...body })).toEqual([permission]);
   });
+});
+
+// In an automation's run nobody is there to say yes: until the mandate decides it, wiring a way in from outside by
+// tool there keeps taking bots.manage too.
+it("asks a run for bots.manage as well to make or change a way in from outside, and not to set a schedule", () => {
+  const run = { threadId: "run" };
+  for (const body of [{ action: "create", kind: "webhook", webhook: {} }, { action: "create", kind: "app", trigger: {} }, { action: "delete", triggerId: "hook-1" }]) {
+    expect(asked("trigger-requests", { fromBotId: "nova", fromThreadId: "run", ...body }, run)).toEqual(["webhooks.create", "bots.manage"]);
+  }
+  expect(asked("event-channel", { action: "turn_on" }, run)).toEqual(["webhooks.create", "bots.manage"]);
+  expect(asked("trigger-requests", { fromBotId: "nova", fromThreadId: "run", action: "create", kind: "schedule", routine: {} }, run)).toEqual(["routines.create"]);
+  expect(asked("event-channel", { action: "read" }, run)).toEqual([]);
 });
 
 it("leaves a trigger request it can't read to the route, which refuses it", () => {

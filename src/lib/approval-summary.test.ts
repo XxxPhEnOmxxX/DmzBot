@@ -120,3 +120,11 @@ describe("outboundSummary for code run on the app's side", () => {
     expect(outboundSummary(card)).toEqual({ headline: "Run code on Composio?", summary: "", opaque: true });
   });
 });
+
+describe("a held change", () => {
+  it("never reads as a send", () => {
+    const change = (app: string | null) => outboundSummary({ subtitle: "x", outboundRequest: { tool: "GMAIL_DELETE_MESSAGE", app, change: true, calls: [{ app, label: "Delete message" }] } })!.headline;
+    expect(change("Gmail")).toBe("Make this change in Gmail?");
+    expect(change(null)).toBe("Make this change?");
+  });
+});
