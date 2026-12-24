@@ -21,6 +21,8 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
     endSubject: db.prepare("UPDATE conversations SET ended = ? WHERE channel = ? AND subject = ? AND ended IS NULL"),
     endChannel: db.prepare("UPDATE conversations SET ended = ? WHERE channel = ? AND ended IS NULL"),
     endAll: db.prepare("UPDATE conversations SET ended = ? WHERE ended IS NULL"),
+    turn: db.prepare("UPDATE conversations SET slot = ? WHERE channel = ? AND subject = ? AND ended IS NULL"),
+    slot: db.prepare("SELECT slot FROM conversations WHERE thread = ? AND ended IS NULL"),
     ended: db.prepare("SELECT thread, bot FROM conversations WHERE ended IS NOT NULL AND settled = 0 ORDER BY rowid"),
     settle: db.prepare("UPDATE conversations SET settled = 1 WHERE thread = ?"),
     forget: db.prepare("DELETE FROM conversations WHERE thread = ?"),
@@ -58,6 +60,10 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
       settled(thread: string): void { rows.settle.run(thread); },
       forget(thread: string): void { rows.forgetQuestions.run(thread); rows.forget.run(thread); },
     },
+    /** A turn of the subject starts, for this destination. Its batch goes with the turn, and this stays with the conversation. */
+    turn(channel: string, subject: string, slot: string): void { rows.turn.run(slot, channel, subject); },
+    /** The destination of its last turn; null once it ended, and in one of one notice alone. */
+    slotOf: (thread: string): string | null => (rows.slot.get(thread) as { slot: string | null } | undefined)?.slot ?? null,
     endSubject(channel: string, subject: string): void { rows.endSubject.run(now(), channel, subject); },
     endChannel(channel: string): void { rows.endChannel.run(now(), channel); },
     endAll(): void { rows.endAll.run(now()); },

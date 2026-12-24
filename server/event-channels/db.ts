@@ -11,7 +11,8 @@ const SETTLE_EVERY = 4;
  * In subjects, `node` is the step it entered at, `ruled_slot` where the rules last sent an event from outside, and `owner_node` and `owner_slot`
  * the wake step and the destination an event from inside gave it to, for one bot as for a group: `bot` and `slot` say only
  * which bot of a group has it. In batches, `origin` is the strongest of its events ("outside", then "bot", then "server"),
- * and `passed` marks one that gave the subject to another destination. In questions, `state` is "open", "due" or "withdrawn";
+ * and `passed` marks one that gave the subject to another destination. In conversations, `slot` is the
+ * destination its last turn was for. In questions, `state` is "open", "due" or "withdrawn";
  * `emissions` counts those of each subject; `signal` in the trail is the origin of one, by its registry name. */
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -31,7 +32,7 @@ CREATE TABLE subjects (
 ) STRICT;
 CREATE INDEX subjects_last ON subjects(status, last_at);
 CREATE TABLE conversations (
-  thread TEXT PRIMARY KEY, bot TEXT NOT NULL, channel TEXT NOT NULL, subject TEXT, author TEXT NOT NULL, ended INTEGER, settled INTEGER NOT NULL DEFAULT 0
+  thread TEXT PRIMARY KEY, bot TEXT NOT NULL, channel TEXT NOT NULL, subject TEXT, slot TEXT, author TEXT NOT NULL, ended INTEGER, settled INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE UNIQUE INDEX conversations_open ON conversations(channel, subject) WHERE ended IS NULL;
 CREATE INDEX conversations_ended ON conversations(ended) WHERE settled = 0;
