@@ -15,6 +15,7 @@ vi.mock("@/state/store", () => ({
     return answer;
   },
 }));
+import { setLocale } from "@/lib/i18n";
 import { ChannelPanel } from "./ChannelPanel";
 import { ChannelsSection } from "./ChannelsSection";
 
@@ -112,6 +113,22 @@ it("says what is missing to turn it on, in words", async () => {
   expect(alert).toContain("main");
   expect(alert).toContain("mcp:orders");
   expect(alert).not.toContain("slot-empty");
+});
+
+it.each([
+  ["en", "Turn on", "Only watch", "Before it can be turned on:", "Before it can only watch:", "Create the channel's address.", "Choose a bot for “Wake a bot”."],
+  ["pt-br", "Ligar", "Só observar", "Antes de ligar:", "Antes de só observar:", "Crie o endereço do canal.", "Escolha um bot para “Acordar um bot”."],
+])("says in %s all that is missing at once, under what was asked for", async (locale, on, watch, beforeOn, beforeWatching, address, who) => {
+  setLocale(locale);
+  try {
+    server.answers = [conflict({ lacks: [{ code: "no-secret" }, { code: "slot-empty", slot: "bot", step: { label: "eventChannel.nodes.wake" } }] }), conflict({ lacks: [{ code: "no-secret" }] })];
+    await panel({ state: "draft", wasOn: false });
+    const alert = () => [...document.body.querySelector('[role="alert"]')!.querySelectorAll("p, li")].map((one) => one.textContent);
+    await click(on);
+    expect(alert()).toEqual([beforeOn, address, who]);
+    await click(watch);
+    expect(alert()).toEqual([beforeWatching, address]);
+  } finally { setLocale("en"); }
 });
 
 it("says, before the yes, which bots of a group are left out and why", async () => {

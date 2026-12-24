@@ -9,6 +9,7 @@ import { channelCatalog } from "../../../server/event-channels/catalog";
 import { validateFlow } from "../../../server/event-channels/format";
 import { FORM_CONTROLS, type FlowDocument } from "../../../shared/event-channel";
 import { type ChannelContent, type ChannelEdit, editChannel } from "../../../shared/event-channel-edits";
+import { setLocale } from "@/lib/i18n";
 import { NodePanel, type NodePanelProps } from "./NodePanel";
 
 const FLOWS = ["alarms", "contact-form", "poll-orders", "repository", "shared-inbox", "stock", "work-orders"];
@@ -316,6 +317,28 @@ describe("fields, rules and destinations", () => {
     expect(option("poll.as").querySelectorAll("select")).toHaveLength(1);
     await write(who(), "bot:caio");
     expect(content.slots).toEqual({ reader: { bots: ["caio"] } });
+  });
+
+  it.each([["contact-form", "call", "to", "sales"], ["poll-orders", "in", "poll.as", "reader"]])("offers no bot of one person in %s, and names one that is already there", async (flow, id, path, slot) => {
+    const mine = { id: "mine", name: "DmzBot", personal: true }, who = () => one<HTMLSelectElement>(option(path), path === "to" ? 'select[aria-label^="Who to wake"]' : "select"), values = () => [...who().options].map(({ value }) => value).filter(Boolean);
+    await open(flow, id, { bots: [...bots, mine], teams: [] });
+    expect(values()).toEqual(bots.map((bot) => `bot:${bot.id}`));
+    content = { ...content, slots: { [slot]: { bots: ["mine"] } } };
+    await act(async () => draw({ bots: [...bots, mine], teams: [] }));
+    expect(who().selectedOptions[0]!.textContent).toBe("DmzBot");
+    expect(option(path).textContent).not.toContain("There is no bot to choose yet");
+    const another = option(path).querySelector<HTMLSelectElement>('select[aria-label="Add another bot"]');
+    if (another) expect([...another.options].map(({ value }) => value)).not.toContain("mine");
+  });
+
+  it.each([["en", "There is no bot to choose yet. A bot that belongs to one person can't be used here."], ["pt-br", "Ainda não há bot para escolher. O bot de uma pessoa não pode ser usado aqui."]])("says in %s why there is nobody to choose", async (locale, words) => {
+    setLocale(locale);
+    try {
+      await open("poll-orders", "in", { bots: [{ id: "mine", name: "DmzBot", personal: true }], teams });
+      expect(option("poll.as").textContent).toContain(words);
+      await open("contact-form", "call", { bots: [], teams });
+      expect(option("to").textContent, "a department can be chosen").not.toContain(words);
+    } finally { setLocale("en"); }
   });
 
   it("shows several bots or a department already there, to be put right", async () => {

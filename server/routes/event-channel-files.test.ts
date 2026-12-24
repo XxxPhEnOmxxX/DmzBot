@@ -140,6 +140,14 @@ describe("a file into a channel", () => {
     expect(channels.list()).toEqual([]);
   });
 
+  it("cannot be turned on yet: it says all at once that it has no address and nobody to wake, each by its step", async () => {
+    const { as } = await world(), made = await as(maker)("POST", "/file", { file: JSON.stringify(flow), confirmed: true }), turn = (to: string) => as(maker)("POST", `/${made.body.channel.id}/state`, { to, revision: 1 });
+    const step = (value: string) => ({ label: "eventChannel.nodes.wake", value });
+    expect(await turn("on")).toMatchObject({ status: 409, body: { lacks: [{ code: "no-secret" }, { code: "slot-empty", slot: "first-sector", step: step("10") }, { code: "slot-empty", slot: "second-sector", step: step("20") }] } });
+    // Only watching wakes nobody.
+    expect((await turn("watching")).body).toEqual({ lacks: [{ code: "no-secret" }] });
+  });
+
   it("says what is wrong with it, and creates nothing", async () => {
     const { as, channels } = await world(), odd = structuredClone(flow);
     wakeOf(odd).type = "enrich";
@@ -172,7 +180,7 @@ describe("a file into a channel", () => {
     for (const confirmed of [undefined, true]) {
       const refused = await as(maker)("PUT", `/${id}/file`, { revision: 1, file: JSON.stringify(next), confirmed });
       expect(refused.status).toBe(409);
-      expect(refused.body).toMatchObject({ lacks: expect.arrayContaining([{ code: "slot-empty", slot: "third-sector" }]) });
+      expect(refused.body.lacks).toContainEqual({ code: "slot-empty", slot: "third-sector", step: { label: "eventChannel.nodes.wake", value: "30" } });
     }
     expect(channels.get(id)!.revision).toBe(1);
   });

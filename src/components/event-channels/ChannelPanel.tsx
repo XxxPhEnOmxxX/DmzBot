@@ -37,7 +37,8 @@ export function ChannelPanel({ channel, advanced, mayExport, botName, asked, onA
   const { busy, error, lacks, confirming, pressed, run, confirm, cancel } = useChannelChange(channel.id, onChanged);
   const { state, revision, source, canChange, day } = channel, status = channelStatus(channel), notes = channelNotes(channel), lastEvent = lastEventLine(channel);
   const withHistory = state !== "draft";
-  const turn = (to: ChannelTarget) => run({ method: "POST", path: "/state", asks: { to, revision }, ...(to === "on" || to === "watching" ? { confirmLabel: t(`eventChannels.confirm.${to}`) } : {}) });
+  const [target, setTarget] = useState<ChannelTarget>("on");
+  const turn = (to: ChannelTarget) => { setTarget(to); run({ method: "POST", path: "/state", asks: { to, revision }, ...(to === "on" || to === "watching" ? { confirmLabel: t(`eventChannels.confirm.${to}`) } : {}) }); };
   useEffect(() => { if (asked) { onAsked?.(); turn(asked); } }, [asked]);
   const [erased, setErased] = useState(0);
   const remove = (what: "channel" | "history") => run({ onAnswer: () => setErased((times) => times + 1), method: "DELETE", path: "", asks: { what, revision }, danger: true, confirmLabel: t(what === "channel" ? "eventChannels.confirm.delete" : "eventChannels.confirm.history") });
@@ -101,7 +102,7 @@ export function ChannelPanel({ channel, advanced, mayExport, botName, asked, onA
         <div role="alert" className="max-h-[40%] shrink-0 overflow-y-auto border-t border-hairline/40 px-5 py-3 text-[13px]">
           {error && <p className="text-danger">{error}</p>}
           {lacks.length > 0 && <>
-            <p className="font-medium text-ink">{t("eventChannels.lacks")}</p>
+            <p className="font-medium text-ink">{t(target === "watching" ? "eventChannels.lacks.watching" : "eventChannels.lacks")}</p>
             <ul className="mt-1 list-disc space-y-0.5 ps-4 text-ink">{reasons(lacks).map((text) => <li key={text} className="break-words">{text}</li>)}</ul>
           </>}
         </div>

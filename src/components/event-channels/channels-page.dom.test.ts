@@ -191,6 +191,13 @@ it("opens the flow of a channel in place of the page, with its bots and the depa
   expect(panels()).toEqual(["ch_1"]);
 });
 
+it("tells the editor which bot is one person's, which wakes for no channel, and still names it", async () => {
+  fixture.state.bots = [bot("ana", "Ana"), { ...bot("mine", "DmzBot"), defaultBot: { person: "p_ada" } }, { ...bot("place", "Desk"), defaultBot: {} }];
+  await show();
+  await click("New channel");
+  expect(JSON.parse(container.querySelector("[data-flow-editor]")!.getAttribute("data-bots")!).bots).toEqual([{ id: "ana", name: "Ana" }, { id: "mine", name: "DmzBot", personal: true }, { id: "place", name: "Desk" }]);
+});
+
 it("a channel created stays open to be edited, and its panel is there on the way back", async () => {
   fixture.channels = [];
   await show();
