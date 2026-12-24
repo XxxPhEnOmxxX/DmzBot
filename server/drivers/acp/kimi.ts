@@ -7,7 +7,8 @@ import { join } from "node:path";
 import type { ModelCatalog } from "../../contracts.ts";
 import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
 import { decodeInjectId, hostApiKey, LOCAL_HOSTS, localHost, mergeLocalInject } from "../local-inject.ts";
-import { createAcpDriver, type AcpSupport } from "./core.ts";
+import type { AcpSupport } from "./core.ts";
+import { declarableAcpDriver } from "./declared.ts";
 import { classifyKimiError, describeKimiAccountError, kimiSignInExpired } from "./kimi-expired.ts";
 import { watchKimiPromptTokens } from "./kimi-usage.ts";
 import { selectAdvertisedMode } from "./session-modes.ts";
@@ -634,4 +635,12 @@ const support: AcpSupport = {
   promptTokens: (env, sessionId) => watchKimiPromptTokens(kimiDataRoot(env), sessionId),
 };
 
-export const KimiAgentDriver = createAcpDriver(support);
+export const KimiAgentDriver = declarableAcpDriver(support, {
+  // Kimi takes the model from the environment, and `-m` or a selection in the session would override it.
+  support: { spawnArgs: () => ["acp"], selectModel: undefined },
+  turnEnv: (env, model, provider) => {
+    env.KIMI_MODEL_NAME = model;
+    env.KIMI_MODEL_PROVIDER_TYPE = provider.header === "x-api-key" ? "anthropic" : "openai";
+    env.KIMI_MODEL_DISPLAY_NAME = model;
+  },
+});

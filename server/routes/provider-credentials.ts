@@ -34,6 +34,7 @@ export interface ProviderCredentialHost {
 const declarationBody = z.object({
   keyEnv: z.string().trim().min(1).max(100), header: z.string().trim().min(1).max(100),
   baseUrlEnv: z.string().trim().min(1).max(100).optional(), baseUrl: z.string().trim().min(1).max(2000), internal: z.boolean().optional(),
+  models: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
 }).strict();
 /** Printable, with no space: what a header can carry, and no line break to add another. */
 const credentialBody = z.object({ secret: z.string().trim().regex(/^[\x21-\x7e]{1,8192}$/) }).strict();
