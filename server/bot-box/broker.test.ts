@@ -196,3 +196,102 @@ describe("the credential broker tells the egress gate which process a token is",
     expect(opened.identify(process_.token)).toBeNull();
   });
 });
+
+linuxBox("a declared grant asks for its credential at each request", () => {
+  let upstream: Server | undefined, broker: CredentialBroker | undefined, dir: string | undefined;
+  const seen: Array<{ url: string; headers: Record<string, string | string[] | undefined> }> = [];
+  afterEach(async () => {
+    await broker?.close();
+    if (upstream) await new Promise<void>((resolve) => upstream!.close(() => resolve()));
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    upstream = broker = dir = undefined;
+    seen.length = 0;
+    vi.restoreAllMocks();
+  });
+
+  async function start(current: () => Promise<string | null>, header = "authorization"): Promise<string> {
+    upstream = createServer((req, res) => {
+      seen.push({ url: req.url ?? "", headers: req.headers });
+      if (req.url?.startsWith("/v1/moved")) { res.writeHead(307, { location: "http://127.0.0.1:1/elsewhere" }).end(); return; }
+      res.end("ok");
+    });
+    await new Promise<void>((resolve) => upstream!.listen(0, "127.0.0.1", resolve));
+    dir = mkdtempSync(join(tmpdir(), "dmz-broker-"));
+    broker = await openCredentialBroker({ socketPath: join(dir, "b.sock") });
+    const port = (upstream.address() as { port: number }).port;
+    return broker.mintForProcess({ botId: "bot-a", grants: { declared: { upstream: `http://127.0.0.1:${port}/v1`, headers: {}, header, current } } }).token;
+  }
+
+  it("a renewed credential holds on the next request, and Bearer is added for authorization only", async () => {
+    let secret = "first-secret";
+    const token = await start(async () => secret);
+    await call(broker!.socketPath, "GET", `/b/${token}/declared/x`);
+    secret = "second-secret\n";
+    await call(broker!.socketPath, "GET", `/b/${token}/declared/x`);
+    expect(seen.map((one) => one.headers.authorization)).toEqual(["Bearer first-secret", "Bearer second-secret"]);
+  });
+
+  it("any other declared header gets the secret as it is, and the client's own value of it is dropped", async () => {
+    const token = await start(async () => REAL_KEY, "api-key");
+    await call(broker!.socketPath, "GET", `/b/${token}/declared/x`, { "api-key": "client-value", authorization: `Bearer ${token}` });
+    expect(seen[0]!.headers["api-key"]).toBe(REAL_KEY);
+    expect(seen[0]!.headers.authorization).toBeUndefined();
+  });
+
+  it("answers 401 credential_unavailable and sends nothing when there is no credential, then works again", async () => {
+    let secret: string | null = null;
+    const token = await start(async () => secret);
+    const refused = await call(broker!.socketPath, "GET", `/b/${token}/declared/x`);
+    expect([refused.status, refused.body]).toEqual([401, '{"error":"credential_unavailable"}']);
+    expect(seen).toHaveLength(0);
+    secret = REAL_KEY;
+    expect((await call(broker!.socketPath, "GET", `/b/${token}/declared/x`)).status).toBe(200);
+  });
+
+  it("never writes the secret to a log or an answer, whatever current() or the header does with it", async () => {
+    const lines: string[] = [];
+    for (const method of ["log", "warn", "error"] as const) vi.spyOn(console, method).mockImplementation((...args: unknown[]) => { lines.push(args.join(" ")); });
+    const thrown = await start(async () => { throw new Error(`renewal of ${REAL_KEY} failed`); });
+    const first = await call(broker!.socketPath, "GET", `/b/${thrown}/declared/x`);
+    expect(first.status).toBe(401);
+    const bad = broker!.mintForProcess({ grants: { declared: { upstream: "http://127.0.0.1:1", headers: {}, header: "x-api-key", current: async () => `${REAL_KEY}\u2019` } } }).token;
+    const second = await call(broker!.socketPath, "GET", `/b/${bad}/declared/x`);
+    expect(second.status).toBe(502);
+    for (const text of [first.body, second.body, ...lines]) expect(text).not.toContain(REAL_KEY);
+  });
+
+  it("refuses a redirect instead of relaying it", async () => {
+    const token = await start(async () => REAL_KEY);
+    const answer = await call(broker!.socketPath, "GET", `/b/${token}/declared/moved`);
+    expect([answer.status, answer.body]).toEqual([502, '{"error":"redirect_refused"}']);
+    expect(answer.headers.location).toBeUndefined();
+  });
+
+  it.each([
+    ["authorization", (token: string) => `Bearer ${token}`],
+    ["x-api-key", (token: string) => token],
+    ["x-goog-api-key", (token: string) => token],
+    ["x-custom-key", (token: string) => token],
+  ])("takes the token at /g/ from the %s header the engine sends, and never passes it on", async (name, value) => {
+    const token = await start(async () => REAL_KEY);
+    const answer = await call(broker!.socketPath, "GET", "/g/declared/x", { [name]: value(token) });
+    expect(answer.status).toBe(200);
+    expect(seen[0]!.headers.authorization).toBe(`Bearer ${REAL_KEY}`);
+    expect(JSON.stringify(seen[0]!.headers)).not.toContain(token);
+  });
+
+  it("answers 401 for a wrong token in that header at /g/ and reaches nothing", async () => {
+    await start(async () => REAL_KEY);
+    const wrong: Array<Record<string, string>> = [{ authorization: `Bearer ${BROKER_TOKEN_PREFIX}${"0".repeat(48)}` }, { "x-api-key": "nonsense" }, {}];
+    for (const headers of wrong) {
+      expect((await call(broker!.socketPath, "GET", "/g/declared/x", headers)).status).toBe(401);
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it("takes the token from a credential header only for a declared grant", async () => {
+    await start(async () => REAL_KEY);
+    const plain = broker!.mintForProcess({ grants: { openai: { upstream: "http://127.0.0.1:1", headers: {} } } }).token;
+    expect((await call(broker!.socketPath, "GET", "/g/openai/x", { authorization: `Bearer ${plain}` })).status).toBe(401);
+  });
+});
