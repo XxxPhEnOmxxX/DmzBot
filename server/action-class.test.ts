@@ -165,3 +165,13 @@ describe("every tool DmzBot serves has a class of its own", () => {
     expect(missing).toEqual([]);
   });
 });
+
+it("reads a plan about groups by what it does to people and access", () => {
+  const of = (...org: object[]) => classOf({ tool: "propose_team_setup", server: "agents", args: { reason: "r", org }, threadId: "t" });
+  expect(of({ op: "create_group", name: "Sul" })).toBe("write");
+  expect(of({ op: "create_group", name: "Sul" }, { op: "add_person", group: "Sul", person: "a@x.test" })).toBe("grant-access");
+  expect(of({ op: "remove_person", group: "Sul", person: "a@x.test" })).toBe("grant-access");
+  expect(of({ op: "change_group", group: "Sul", level: "chat" })).toBe("grant-access");
+  expect(of({ op: "archive_group", group: "Sul" })).toBe("delete");
+  expect(classOf({ tool: "propose_team_setup", server: "agents", args: { operations: [] }, threadId: "t" })).toBe("write");
+});

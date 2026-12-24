@@ -16,13 +16,13 @@ const input = (name: string, permissions: Permission[] = [], requiresCode = fals
 const give = (personId: string, profileId: string) => db.prepare("UPDATE people SET profile_id = ? WHERE id = ?").run(profileId, personId);
 
 describe("factory profiles", () => {
-  it("gives the Administrator all 19, the Member 5 of the 7 everyday ones, and the Owner everything without stored rows", () => {
-    expect(getProfile(db, "admin")!.permissions.size).toBe(19);
+  it("gives the Administrator all 20, the Member 5 of the 7 everyday ones and mandate.own, and the Owner everything without stored rows", () => {
+    expect(getProfile(db, "admin")!.permissions.size).toBe(20);
     const member = getProfile(db, "member")!;
-    expect([...member.permissions].sort()).toEqual(["bots.create", "connections.own", "rooms.create", "routines.create", "tokens.create"]);
+    expect([...member.permissions].sort()).toEqual(["bots.create", "connections.own", "mandate.own", "rooms.create", "routines.create", "tokens.create"]);
     expect(member.requiresCode).toBe(false);
     db.prepare("DELETE FROM profile_permissions WHERE profile_id = 'owner'").run();
-    expect(getProfile(db, "owner")!.permissions.size).toBe(19);
+    expect(getProfile(db, "owner")!.permissions.size).toBe(20);
     expect(getProfile(db, "owner")!.requiresCode).toBe(true);
     expect(getProfile(db, "admin")!.requiresCode).toBe(true);
   });
@@ -90,7 +90,7 @@ describe("changing", () => {
   it("keeps a permission this version does not know, hides it, and keeps it after a save", () => {
     const p = createProfile(db, "cli", input("Fut", ["rooms.create"]), 1000);
     db.prepare("INSERT INTO profile_permissions VALUES (?, 'future.thing')").run(p.id);
-    expect([...getProfile(db, p.id)!.permissions]).toEqual(["rooms.create"]);
+    expect([...getProfile(db, p.id)!.permissions].sort()).toEqual(["mandate.own", "rooms.create"]);
     changeProfile(db, "cli", p.id, { ...input("Fut", ["routines.create"]), updatedAt: 1000 }, 2000);
     expect(db.prepare("SELECT permission FROM profile_permissions WHERE profile_id = ? ORDER BY permission").all(p.id).map((r) => r.permission)).toEqual(["future.thing", "routines.create"]);
   });
@@ -124,7 +124,7 @@ describe("changing", () => {
 
   it("records what was added and removed, in the audit, in the same transaction", () => {
     const p = createProfile(db, "cli", input("Aud", ["rooms.create", "routines.create"]), 1000);
-    changeProfile(db, "cli", p.id, { ...input("Aud", ["routines.create", "tokens.create"]), updatedAt: 1000 }, 2000);
+    changeProfile(db, "cli", p.id, { ...input("Aud", ["routines.create", "tokens.create", "mandate.own"]), updatedAt: 1000 }, 2000);
     const line = db.prepare("SELECT event, details FROM audit WHERE event = 'profile.changed'").get()!;
     expect(JSON.parse(String(line.details))).toMatchObject({ added: "tokens.create", removed: "rooms.create" });
     deleteProfile(db, "cli", p.id, 3000);

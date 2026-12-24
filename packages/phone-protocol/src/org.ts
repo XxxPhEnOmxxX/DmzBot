@@ -1,0 +1,54 @@
+/** The groups of people and bots (ADR 0014), as the screen and a bot's card read them. */
+export type OrgRole = "member" | "responsible";
+export type OrgLevel = "view" | "chat";
+
+export interface OrgPerson {
+  id: string;
+  name: string;
+  role: OrgRole;
+  active: boolean;
+}
+
+export interface OrgUnitView {
+  id: string;
+  parentId: string | null;
+  name: string;
+  label: string;
+  defaultLevel: OrgLevel;
+  /** Whether the reader may change its people. */
+  manages: boolean;
+  /** Only for a group the reader is in or manages. */
+  people?: OrgPerson[];
+}
+
+export interface OrgView {
+  version: number;
+  /** Whether the reader may create, move and archive groups and name responsibles (`org.manage`). */
+  structure: boolean;
+  units: OrgUnitView[];
+  /** The people who can be put in a group; only for who manages one. */
+  candidates?: Array<{ id: string; name: string; email: string }>;
+}
+
+/** One change to the groups as a bot asks for it. A group is its id, or the name of a living one. */
+export type OrgOperation =
+  | { op: "create_group"; name: string; parent?: string; label?: string; level?: OrgLevel }
+  | { op: "change_group"; group: string; name?: string; parent?: string; label?: string; level?: OrgLevel }
+  | { op: "archive_group"; group: string }
+  | { op: "add_person"; group: string; person: string; role?: OrgRole }
+  | { op: "remove_person"; group: string; person: string };
+
+/** A bot's card about the groups: waiting for the yes of who asked, or the receipt of what applied at once. */
+export interface OrgRequestCard {
+  requestId: string;
+  botId: string;
+  threadId: string;
+  /** The key of the person who asked, the only one who answers or undoes. */
+  person: string;
+  reason: string;
+  operations: OrgOperation[];
+  /** What Undo runs, while the structure is still at `version`. */
+  undo?: OrgOperation[];
+  version?: number;
+  result?: { state: "applied" | "denied" | "failed"; error?: string };
+}

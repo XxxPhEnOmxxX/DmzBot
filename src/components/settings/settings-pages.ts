@@ -12,6 +12,7 @@ export const SETTINGS_PAGE_IDS = [
   "storage",
   "data",
   "people",
+  "groups",
   "security",
   "profiles",
   "audit",

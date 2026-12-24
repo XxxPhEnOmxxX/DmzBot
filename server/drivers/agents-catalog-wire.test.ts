@@ -74,6 +74,8 @@ function profiles(): Record<string, Profile> {
   all["default+tools-off"] = { env: { ...all.default!.env, DMZ_TOOLS_OFF: "pages,meetings" } };
   // A server whose teammateSkills is "off": a Chief keeps its tools but skill_manage loses the teammates action.
   all["skills+teammates-off"] = { env: { ...all.skills!.env, DMZ_TEAMMATE_SKILLS: "0" } };
+  // A person who manages groups: a Chief gains the field, anyone else's DmzBot gets the pair for groups alone.
+  for (const name of ["default", "non-chief"]) all[`${name}+org`] = { env: { ...all[name]!.env, DMZ_ORG: "1" } };
   return all;
 }
 
@@ -129,6 +131,8 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+teammates-off": 69036,
   "skills+shared+voice+x+team+images+hosting+video": 80658,
   "default+video": 66722,
+  "default+org": 65428,
+  "non-chief+org": 57449,
 };
 
 const RPC_PREFIX = '{"jsonrpc":"2.0","id":1,"result":';
@@ -221,6 +225,16 @@ describe("agents proxy tools/list golden", () => {
     }
   });
 
+  it("costs who manages groups at most 800 bytes on the pair, and everyone else none", () => {
+    const pair = (name: string) => (toolsOf(wires[name]!) as Tool[]).filter((tool) => ["list_team_setup", "propose_team_setup"].includes(tool.name));
+    const size = (name: string) => pair(name).reduce((sum, tool) => sum + bytes(JSON.stringify(tool)), 0);
+    console.log(`group tools: chief ${size("default")} -> ${size("default+org")} bytes; non-chief with groups ${size("non-chief+org")}`);
+    expect(size("default+org") - size("default")).toBeLessThanOrEqual(800);
+    expect(pair("non-chief")).toEqual([]);
+    expect(pair("non-chief+org").map((tool) => tool.name)).toEqual(["list_team_setup", "propose_team_setup"]);
+    expect(wires.default).not.toContain("add_person");
+  });
+
   it("every profile matches its pinned tool names, byte count and sha256", () => {
     expect(manifestOf(wires)).toEqual(readJson(manifestPath));
   });
@@ -233,6 +247,8 @@ describe("agents proxy tools/list golden", () => {
         if (profile.env.DMZ_CHIEF === "1" && DMZBOT_TOOLS.includes(tool.name)) continue;
         if (profile.env.DMZ_CHANNEL_EVENTS === "1" && tool.name === "channel_event") continue;
         if (profile.env.DMZ_TEAMMATE_SKILLS === "0" && tool.name === "skill_manage") continue;
+        if (profile.env.DMZ_ORG !== "1" && tool.name === "propose_team_setup") continue;
+        if (profile.env.DMZ_ORG === "1" && ["list_team_setup", "propose_team_setup"].includes(tool.name)) continue;
         expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(full.get(tool.name));
       }
     }
@@ -338,7 +354,7 @@ describe("agents proxy tools/list golden", () => {
 
   it("shows only a Chief of Staff the Chief-only tools, and for_bot_id on another bot's profile or model", () => {
     type SchemaTool = Tool & { description: string; inputSchema: { properties: Record<string, unknown> } };
-    const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.env.DMZ_CHIEF_OF_STAFF === "0");
+    const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.env.DMZ_CHIEF_OF_STAFF === "0" && PROFILES[name]!.env.DMZ_ORG !== "1");
     expect(nonChief).toHaveLength(10);
     for (const name of nonChief) {
       const chiefTools = toolsOf(wires[name.startsWith("non-chief") ? name.replace("non-chief", "default") : name.replace("+non-chief", "")]!) as SchemaTool[];

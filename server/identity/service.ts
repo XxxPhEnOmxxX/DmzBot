@@ -18,9 +18,9 @@ import type { SessionDirectory } from "./session-record.ts";
 import { createAccount } from "./account.ts";
 import { createAdministration } from "./administration.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
+import { agentLinkStore } from "./agent-links.ts";
 import { createManages } from "./manages.ts";
 import { createOrg } from "./org.ts";
-import { agentLinkStore } from "./agent-links.ts";
 import { openIdentityDb } from "./db.ts";
 import { createEmailChange } from "./email-change.ts";
 import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
@@ -123,6 +123,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     },
   });
 
+  const org = createOrg(db);
   const changed = (reason: string) => {
     sweep();
     notify(reason);
@@ -143,10 +144,11 @@ export function createServerIdentity(options: ServerIdentityOptions) {
 
     /** Who has an account here, for the other contexts. */
     people: createPeopleDirectory(db),
+    /** The groups and who manages them (ADR 0014). */
+    org,
+    manages: createManages(db, org.read),
     /** The links between agents (ADR 0023). */
     agentLinks: agentLinkStore(db),
-    /** Who manages a bot or a group (2026-12-13-11). */
-    manages: createManages(db, createOrg(db).read),
 
     /** A person's own name, as their own screen changes it (account.rename, audited as person.renamed), asked through a bot
      * by that person in their own private conversation (2026-12-18-07). */

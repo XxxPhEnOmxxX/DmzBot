@@ -75,6 +75,12 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("tokens.create", "/api/identity/me/tokens", ["POST"], "a script token is made by a person who may, and never by another token"),
 
   // ── People, profiles, security and audit ─────────────────────────────────────────────────────────────────────────────
+  // The groups: every active person reads them; who changes a group's people is the structure's own answer.
+  base(["GET"], "/api/org"),
+  need("org.manage", "/api/org/units", ["POST"]),
+  need("org.manage", "/api/org/units/:id", ["PATCH", "DELETE"]),
+  base(["PUT", "DELETE"], "/api/org/units/:id/people/:id"),
+
   need("people.manage", "/api/identity/people/*"),
   need("people.manage", "/api/identity/invites/*"),
   need(["people.manage", "profiles.manage"], "/api/identity/profiles/*", ["GET"]),

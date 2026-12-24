@@ -28,7 +28,10 @@ export const EVERYDAY_PERMISSIONS = [
   "publish.create",
 ] as const;
 
-export const PERMISSIONS = [...ADMINISTRATIVE_PERMISSIONS, ...EVERYDAY_PERMISSIONS] as const;
+/** Every profile holds it from the start; it neither asks for a code at sign-in nor goes on a script token. */
+export const OWN_AGENT_PERMISSIONS = ["mandate.own"] as const;
+
+export const PERMISSIONS = [...ADMINISTRATIVE_PERMISSIONS, ...EVERYDAY_PERMISSIONS, ...OWN_AGENT_PERMISSIONS] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 export const permissionSchema = z.enum(PERMISSIONS);
 
@@ -37,7 +40,7 @@ export const PERMISSION_GROUPS: readonly { id: PermissionGroupId; permissions: r
   { id: "people", permissions: ["people.manage", "profiles.manage", "security.manage", "audit.view", "org.manage"] },
   { id: "server", permissions: ["agents.network", "providers.manage", "connectors.manage", "usage.manage", "server.manage"] },
   { id: "bots", permissions: ["bots.manage", "bots.trust"] },
-  { id: "everyday", permissions: EVERYDAY_PERMISSIONS },
+  { id: "everyday", permissions: [...EVERYDAY_PERMISSIONS, ...OWN_AGENT_PERMISSIONS] },
 ];
 
 /** What a script token may carry: the everyday permissions, never the one that makes tokens. */
