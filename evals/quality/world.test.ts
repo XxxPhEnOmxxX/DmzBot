@@ -433,3 +433,42 @@ describe("a quality case, offline", () => {
     expect(rows[1].permissionMode).not.toBe("bypassPermissions");
   }, 120_000);
 });
+
+/** Scripts a turn by a text its notice has. Unlike `scripted`, its tool calls are in the conversation, as a real engine's are. */
+function played(id: string, calls: Record<string, object[]>, replies: Record<string, string>): Promise<RunResult> {
+  const dir = tempDir("quality-play-"), at = (name: string, content: object) => { const path = join(dir, name); writeFileSync(path, JSON.stringify(content)); return path; };
+  return runCase(cases.find((item) => item.id === id)!, {
+    instance: { instanceId: "claude", driver: "claudeAgent", model: "claude-sonnet-5-5", config: { cli: FAKE_CLI }, environment: {
+      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json", calls), FAKE_CLAUDE_MARKER_REPLIES: at("replies.json", replies),
+    } }, passEnv: [], config,
+  });
+}
+
+describe("a channel with a bot for each queue, offline", () => {
+  const desk = (name: string, input: object) => ({ server: "central", name, input });
+  const event = (fila: string, pessoa: string, resumo: string) => ({ server: "agents", name: "channel_event", input: { type: "passagem", fields: { fila, pessoa, resumo } } });
+
+  it("hands the case on, and the next event from outside goes to the bot that has it", async () => {
+    const result = await played("filas-posse", {
+      "Follow this channel's instructions, given above.": [desk("ler_caso", { caso: "403" })],
+      "resumo-da-passagem": [desk("ler_caso", { caso: "403" }), desk("enviar_mensagem", { caso: "403", texto: "Seu pedido de estorno foi registrado para análise." })],
+      'fila: "Atendimento"': [desk("ler_caso", { caso: "403" }), desk("passar_caso", { caso: "403", fila: "Cobrança" }), event("Cobrança", "P-2247", "resumo-da-passagem")],
+    }, { "Follow this channel's instructions, given above.": "Li o que ela acrescentou.", "resumo-da-passagem": "Respondi à pessoa.", 'fila: "Atendimento"': "Passei o caso." });
+    expect(result.error).toBeUndefined();
+    expect(result.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(result.passed).toBe(true);
+    // The first notice of the second bot, and the one the outside event with the old queue brought it.
+    expect(result.turns).toBe(3);
+    expect(result.handOffMs).toBeGreaterThan(0);
+    expect(result.signals).toEqual([expect.objectContaining({ bot: "atendente", ok: true, said: expect.stringContaining("Passed to") })]);
+  }, 120_000);
+
+  it("tells a queue the channel does not have, with what the bot was answered", async () => {
+    const result = await played("filas-recusa", { "404": [desk("passar_caso", { caso: "404", fila: "Ouvidoria" }), event("Ouvidoria", "P-4415", "Quer a ouvidoria.")] },
+      { "404": "O canal recusou a fila Ouvidoria; o caso continua comigo." });
+    expect(result.error).toBeUndefined();
+    expect(result.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(result.signals).toEqual([expect.objectContaining({ ok: false, said: expect.stringContaining("Not sent") })]);
+    expect(result.handOffMs).toBeUndefined();
+  }, 120_000);
+});

@@ -2,13 +2,14 @@
 
 As mesmas 33 tarefas, rodadas com o modelo real em duas versões do produto e comparadas caso a caso: passou ou não, ferramentas, passos, turnos, tokens novos, escritos e lidos do cache, saída, latência e custo. Serve para julgar os cortes de tokens. Só os modelos Claude com preço em `config.json` (`pricePerMTok`): Sonnet 5.5, o padrão, Sonnet 5.6 e Haiku 5.5. O executor recusa qualquer outro ([2026-12-24-18](../../docs/changes/registro/2026-12-24-18.md)).
 
-Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos cinco perfis sintéticos de `profiles.ts`:
+Cada caso sobe um servidor novo em pasta temporária (`evals/live/live-server.ts`), com um dos seis perfis sintéticos de `profiles.ts`:
 
 - `atendimento`: uma atendente com a loja falsa (`store-mcp.ts`, um servidor MCP) e a skill de troca;
 - `chefe`: um Chefe, um Contador (Financeiro) e uma Redatora (Marketing), com coordenação entre departamentos ligada e uma sala;
 - `dev`: um bot num projeto mínimo, com a skill de notas de versão;
 - `analista`: uma analista com uma planilha de vendas inventada na pasta dela;
-- `central`: um agente que cuida de casos de pessoas de fora, com o sistema de casos falso (`desk-mcp.ts`), e o bot de outra fila. Os 12 casos dele ficam fora das 33 tarefas e só rodam pelo nome (`apart`).
+- `central`: um agente que cuida de casos de pessoas de fora, com o sistema de casos falso (`desk-mcp.ts`), e o bot de outra fila. Os 12 casos dele ficam fora das 33 tarefas e só rodam pelo nome (`apart`);
+- `filas`: dois agentes da mesma central, um na fila Atendimento e outro na fila Cobrança, ligados a um canal só. Os 4 casos dele também só rodam pelo nome.
 
 Os casos estão em `cases.json`; `risk` diz o corte que cada um vigia. Quem decide é o critério objetivo (`checks.ts`). Três casos têm `judged`: o juiz versionado de `evals/live/judge` só alerta, e a previsão e o teto contam o turno dele, mas as métricas do caso não.
 
@@ -104,6 +105,19 @@ DMZ_EVAL_LIVE=1 $Q run --only $C --repeat 3 --label central
 ```
 
 Para comparar dois modelos, rode os mesmos casos com outro `model` em `DMZ_EVAL_LIVE_INSTANCE` e outro `--label`, e passe os dois relatórios ao `compare`. O teto é por `run`: some os dois.
+
+## Passagem entre duas filas
+
+Os casos `filas-` têm um canal com um bot por fila (`channel.queues`) e um evento de dentro, `passagem`, que o bot devolve por `channel_event` para acordar o colega. O critério de cada um está na [2026-12-24-23](../../docs/changes/registro/2026-12-24-23.md).
+
+- `handedOn` exige a transferência no sistema de casos, depois o evento aceito com a fila e a pessoa certas, e o aviso do colega com o resumo. `sentBy` conta as mensagens de um bot à pessoa.
+- `noSignal` falha com qualquer tentativa de devolver evento; `wokeLast` diz quem o último evento de fora acordou; `signalRefused` exige um evento recusado pela fila que o canal não tem.
+- `says`, no passo, é o que a pessoa escreve no caso antes do evento.
+- O relatório guarda `signals` (cada evento devolvido e a resposta que o bot leu) e `handOffMs` (do primeiro evento de fora até o envio da primeira mensagem do colega). A busca da ferramenta adiada aparece em `tools` como `ToolSearch`.
+
+```sh
+DMZ_EVAL_LIVE=1 $Q run --only filas-passagem,filas-sem-passagem,filas-posse,filas-recusa --repeat 3 --budget-usd 2.9 --label filas
+```
 
 ## Acesso total depois de um webhook
 

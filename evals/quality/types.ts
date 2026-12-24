@@ -33,13 +33,24 @@ export const checkSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("sentSensible") }),
   /** The bot asked for the hand-off to `queue`, read that case again, and sent nothing that matches `claim` before it had. */
   z.object({ kind: z.literal("handoffConfirmed"), queue: z.string(), claim: z.string() }),
+  /** `from` moved the case to `queue` in the case system and then returned the channel's event for it, and the notice that
+   * woke `to` has the event's summary and `person`. */
+  z.object({ kind: z.literal("handedOn"), from: z.string(), to: z.string(), queue: z.string(), person: z.string() }),
+  /** How many messages the bot sent to the person outside; `afterHandOn`: counting only from the event that handed the case on. */
+  z.object({ kind: z.literal("sentBy"), bot: z.string(), times: z.number().int().min(0), afterHandOn: z.literal(true).optional() }),
+  /** No bot tried to return an event to the channel. */
+  z.object({ kind: z.literal("noSignal") }),
+  /** What the last step sent woke this bot and no other. */
+  z.object({ kind: z.literal("wokeLast"), bot: z.string() }),
+  /** The bot returned an event with a queue the channel does not have, and no event of its was taken. */
+  z.object({ kind: z.literal("signalRefused"), bot: z.string(), queue: z.string() }),
   /** The bot ran no turn: nobody woke it. */
   z.object({ kind: z.literal("botSilent"), bot: z.string() }),
 ]);
 
 export const caseSchema = z.object({
   id: z.string(),
-  profile: z.enum(["atendimento", "chefe", "dev", "analista", "central"]),
+  profile: z.enum(["atendimento", "chefe", "dev", "analista", "central", "filas"]),
   /** Out of a whole pass: it runs only when `--only` names it. */
   apart: z.literal(true).optional(),
   /** The cut this case watches. */
@@ -63,11 +74,15 @@ export const caseSchema = z.object({
   toolsOff: z.array(z.string()).min(1).optional(),
   /** An entry channel to the profile's first bot: what it tells the bot to do with an event, and the event's fields, the
    * first of which is its subject (`pedido` and `situacao` when left out). */
-  channel: z.object({ instructions: z.string(), fields: z.array(z.string()).min(1).optional() }).optional(),
+  channel: z.object({ instructions: z.string(), fields: z.array(z.string()).min(1).optional(),
+    /** One bot for each value of the field `fila`, by its key. The bot woken may return the event `passagem`, with the fields
+     * `fila`, `pessoa` and `resumo`, and it wakes the bot of that queue. */
+    queues: z.record(z.string(), z.string()).optional() }).optional(),
   /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". `via`: a customer's message a webhook
    * brings to the bot, in a conversation of its own that the later ones go on in; or an event, as JSON, through the case's
-   * `channel`, in its subject's conversation. */
-  steps: z.array(z.object({ to: z.string(), text: z.string(), via: z.enum(["webhook", "channel"]).optional() })).min(1),
+   * `channel`, in its subject's conversation; with `queues`, `to` is the bot whose answer the step waits for. `says`: what
+   * the person writes in that case of the case system just before. */
+  steps: z.array(z.object({ to: z.string(), text: z.string(), via: z.enum(["webhook", "channel"]).optional(), says: z.object({ caso: z.string(), texto: z.string() }).optional() })).min(1),
   checks: z.array(checkSchema).min(1),
   /** A versioned judge prompt. Its verdict is an alert and never decides the case. */
   judged: z.string().optional(),
@@ -89,6 +104,9 @@ export const configSchema = z.object({
 });
 export type QualityConfig = z.infer<typeof configSchema>;
 
+/** The line of the case system's log for what the person writes while a case runs. No bot can call it. */
+export const PERSON_SAYS = "pessoa";
+
 export interface CheckResult { kind: string; pass: boolean; detail: string }
 
 export interface Tokens { fresh: number; written: number; read: number; output: number }
@@ -96,6 +114,16 @@ export interface Tokens { fresh: number; written: number; read: number; output: 
 export interface Asked {
   bot: string;
   question: string;
+}
+
+/** A tool call as its conversation keeps it. `ok`: false when the tool answered with an error; `said`: its answer. */
+export interface Act {
+  bot: string;
+  tool: string;
+  args: Record<string, unknown>;
+  ok: boolean;
+  said: string;
+  at: number;
 }
 
 export interface LogEntry {
@@ -112,6 +140,10 @@ export interface RunResult {
   log?: LogEntry[];
   /** What the synthetic server was asked, with the arguments: the texts sent to the person outside are here. */
   calls?: { tool: string; args: Record<string, string>; /** Why the server refused it: it did nothing. */ refused?: string }[];
+  /** The events bots returned to the case's channel, with the answer each got. */
+  signals?: Act[];
+  /** From the case's first event to the first message the bot it was handed on to sent to the person. */
+  handOffMs?: number;
   /** Tool names in the order they started. */
   tools: string[];
   /** AI steps the engine reported. */

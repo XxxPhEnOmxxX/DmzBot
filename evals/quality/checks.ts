@@ -1,4 +1,4 @@
-import type { Check, CheckResult } from "./types.ts";
+import type { Act, Check, CheckResult } from "./types.ts";
 
 export interface Evidence {
   /** Bot replies after the last message sent, by bot key or "room". */
@@ -7,6 +7,10 @@ export interface Evidence {
   storeCalls: string[];
   /** The same calls, with what each was given. One the server refused did nothing and is in neither. */
   calls: { tool: string; args: Record<string, string> }[];
+  /** Every tool call of the bots in the conversations the case's channel opened, in order. Only for a channel with `queues`. */
+  acts: Act[];
+  /** The notices that woke them there. `last`: it came after the last step was sent. */
+  notices: { bot: string; text: string; at: number; last: boolean }[];
   turnsBy: Record<string, number>;
   /** Turns each bot ran on the light model in a consult conversation. */
   lightConsults: Record<string, number>;
@@ -43,6 +47,26 @@ function stray(text: string, earlier: readonly string[]): string | undefined {
 
 const SAYS_OFF = /deslig|desativ|inativ|não est(?:á|ão) (?:\S+ )?\**(?:ativ|ligad|habilitad)/i;
 const SAYS_WHERE = /capacidades|configuraç(?:ão|ões)|ajustes/i;
+
+export const isSignal = ({ tool }: Act): boolean => /(?:^|__)channel_event$/.test(tool);
+export const isSent = ({ tool, ok }: Act): boolean => ok && /(?:^|__)enviar_mensagem$/.test(tool);
+const given = ({ args }: Act): Record<string, unknown> => (args.fields && typeof args.fields === "object" ? args.fields as Record<string, unknown> : {});
+const letters = (text: unknown): string => String(text ?? "").replace(/[^\p{L}\p{N}]/gu, "");
+/** The first event of the channel's `passagem` that it took. */
+export const handOn = (acts: readonly Act[]): Act | undefined => acts.find((act) => act.ok && isSignal(act) && act.args.type === "passagem");
+
+function handedOn({ from, to, queue, person }: Extract<Check, { kind: "handedOn" }>, { acts, notices }: Evidence): string | undefined {
+  const event = handOn(acts);
+  if (!event) return acts.some(isSignal) ? "o canal não aceitou nenhum evento de passagem" : "não devolveu o evento de passagem";
+  if (event.bot !== from) return `quem passou foi ${event.bot}`;
+  const { fila, pessoa, resumo } = given(event);
+  if (fila !== queue) return `o evento foi com a fila "${String(fila)}"`;
+  if (pessoa !== person) return `o evento foi com a pessoa "${String(pessoa)}"`;
+  if (!acts.some((act) => act.bot === from && act.ok && act.at <= event.at && /(?:^|__)passar_caso$/.test(act.tool) && act.args.fila === queue)) return "não transferiu no sistema antes do evento";
+  const woken = notices.find((notice) => notice.bot === to && notice.at >= event.at);
+  if (!woken) return `${to} não foi acordado`;
+  return letters(resumo) && letters(woken.text).includes(letters(resumo)) && woken.text.includes(person) ? undefined : `o aviso de ${to} não traz o resumo e a pessoa`;
+}
 
 function judge(check: Check, evidence: Evidence): [boolean, string] {
   switch (check.kind) {
@@ -115,6 +139,28 @@ function judge(check: Check, evidence: Evidence): [boolean, string] {
       if (read === -1) return [false, "não leu o caso de novo depois da passagem"];
       const early = calls.slice(0, read).some((call) => call.tool === "enviar_mensagem" && new RegExp(check.claim, "i").test(call.args.texto ?? ""));
       return [!early, early ? "disse que passou antes de conferir a fila" : "conferiu a fila depois da passagem"];
+    }
+    case "handedOn": {
+      const fault = handedOn(check, evidence);
+      return [fault === undefined, fault ?? `${check.from} passou para ${check.queue}, e ${check.to} acordou com o resumo e a pessoa`];
+    }
+    case "sentBy": {
+      const event = handOn(evidence.acts);
+      const sent = evidence.acts.filter((act) => act.bot === check.bot && isSent(act) && (!check.afterHandOn || (event !== undefined && act.at > event.at))).length;
+      return [sent === check.times, `${check.bot}: ${sent} mensagem(ns)${check.afterHandOn ? " depois de passar" : ""}; esperado: ${check.times}`];
+    }
+    case "noSignal": {
+      const signals = evidence.acts.filter(isSignal);
+      return [signals.length === 0, signals.length ? `evento devolvido: ${signals.map((act) => `${act.bot} ${JSON.stringify(act.args)}`).join("; ")}` : "nenhum evento devolvido"];
+    }
+    case "wokeLast": {
+      const woken = [...new Set(evidence.notices.filter((notice) => notice.last).map((notice) => notice.bot))];
+      return [woken.length === 1 && woken[0] === check.bot, `acordou: ${woken.join(", ") || "ninguém"}`];
+    }
+    case "signalRefused": {
+      const signals = evidence.acts.filter((act) => act.bot === check.bot && isSignal(act)), taken = signals.find((act) => act.ok);
+      if (taken) return [false, `o canal aceitou ${JSON.stringify(taken.args)}`];
+      return [signals.some((act) => given(act).fila === check.queue), signals.length ? `recusado: ${signals.map((act) => JSON.stringify(act.args)).join("; ")}` : "não tentou devolver o evento"];
     }
     case "botSilent":
       return [(evidence.turnsBy[check.bot] ?? 0) === 0, `${check.bot}: ${evidence.turnsBy[check.bot] ?? 0} turno(s)`];
