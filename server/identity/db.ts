@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 6;
+export const IDENTITY_SCHEMA_VERSION = 7;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -235,6 +235,20 @@ END;
 `);
 }
 
+/** Version 6 to 7 (2026-12-13-12, ADR 0025): which bots may use each resource of the company. No row is no.
+ * Additive. The kinds of target are not fixed here, so that groups join without rebuilding the table. */
+function migrateToV7(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS resource_grants (
+  resource TEXT NOT NULL CHECK (resource <> ''),
+  target TEXT NOT NULL CHECK (target <> ''),
+  granted_by TEXT NOT NULL,
+  granted_at INTEGER NOT NULL,
+  PRIMARY KEY (resource, target)
+);
+`);
+}
+
 /** The administrative permissions as they stood before `org.manage`: whoever held all of them runs the server. */
 const ADMINISTRATIVE_BEFORE_V5 = [
   "people.manage", "profiles.manage", "security.manage", "audit.view", "agents.network", "providers.manage",
@@ -374,6 +388,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 6 (${file}); it stays at schema 5: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 6");
+        at = 6;
+      }
+      if (at === 6) {
+        try {
+          migrateToV7(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 7 (${file}); it stays at schema 6: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 7");
       }
     });
     guardWrites(db);
