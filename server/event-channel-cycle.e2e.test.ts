@@ -1,0 +1,155 @@
+// The whole life of a subject in an entry channel, on a real server with a fake engine whose bots call the tool through
+// their own MCP server: a bot passes it on, the next one keeps it, a failure and a question nobody answers go back to the
+// flow, two bots passing it to each other stop at the limit, and no turn of a person's can return an event.
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+
+import type { FlowNode } from "../shared/event-channel.ts";
+import { CHANNELS_DB_FILE } from "./event-channels/store.ts";
+import { flowOf } from "./event-channels/testing/inside-world.ts";
+import { removeTempDir } from "./testing/cleanup.ts";
+import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+
+const folder = mkdtempSync(join(tmpdir(), "dmz-channel-cycle-e2e-")), at = (name: string) => join(folder, name);
+const pass = (team: string, summary: string) => [{ server: "agents", name: "channel_event", input: { type: "hand_over", fields: { team, summary } } }];
+const ask = (bot: string, message: string) => [{ server: "agents", name: "coordinate_bots", input: { bot_ids: [bot], message } }];
+/** What each turn does, by the first of these its newest message has. */
+const CALLS = {
+  'status: "doing"': [], "Veja o que falhou": [],
+  "loop-to-south": pass("north", "loop-to-north"), "loop-to-north": pass("south", "loop-to-south"), "needs-a-part": [],
+  "boxes-are-twelve": pass("south", "needs-a-part"), "chairs-are-four": pass("south", "from-a-person"), "from-a-person": [],
+  "count-the-boxes": [{ name: "Bash", input: { command: "count boxes" }, hold: true }], "count-the-chairs": [],
+  "ask-about-chairs": ask("Clerk", "count-the-chairs"), "pass-it-for-me": pass("south", "from-a-person"),
+  "mango-ask": ask("Counter", "count-the-boxes"), "mango-loop": pass("south", "loop-to-south"), mango: pass("south", "needs-a-part"),
+};
+const REPLIES = { "Veja o que falhou": "It failed there.\n\nNEEDS INPUT: Which street is it?", "count-the-boxes": "boxes-are-twelve", "count-the-chairs": "chairs-are-four" };
+const FAILING = "claude-sonnet-5-6";
+let server: IdentityServer, owner: string;
+const bots: Record<string, string> = {};
+
+const ok = async (method: string, path: string, body?: unknown) => {
+  const answer = (await server.answer(method, path, owner, {}, body)) as { status: number; body: any };
+  expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+  return answer.body;
+};
+const until = <T>(look: () => T | Promise<T>) => vi.waitFor(look, { timeout: 60_000, interval: 100 });
+const quiet = () => new Promise((resolve) => setTimeout(resolve, 3_000));
+const messages = async (threadId: string): Promise<any[]> => (await ok("GET", `/api/threads/${threadId}/messages?limit=200`)).messages;
+const asked = async (threadId: string): Promise<string[]> => (await messages(threadId)).filter(({ role, kind }) => role === "user" && kind === "text").map(({ text }) => text ?? "");
+const file = <T>(use: (db: DatabaseSync) => T): T => { const db = new DatabaseSync(join(dirname(server.dumpPath), CHANNELS_DB_FILE)); try { return use(db); } finally { db.close(); } };
+
+async function channel(name: string) {
+  const flow = flowOf((node) => { delete node("call").needs; node("gather").ms = 500; });
+  const edits = [{ channel: { name } }, ...flow.nodes.map((node: FlowNode) => ({ add: node })), ...flow.links.map((link) => ({ link })), ...Object.entries({ "north-team": "North", "south-team": "South", backup: "North" }).map(([slot, bot]) => ({ slot, to: { bots: [bots[bot]] } }))];
+  const { id } = (await ok("POST", "/api/event-channels", { edits })).channel as { id: string };
+  const { secret } = await ok("POST", `/api/event-channels/${id}/secret`, { revision: 1, confirmed: true }) as { secret: string };
+  await ok("POST", `/api/event-channels/${id}/state`, { to: "on", revision: 1, confirmed: true });
+  let minute = 0;
+  const post = async (order: string, more: object = {}) => {
+    const port = Number(/dmzbot server on http:\/\/127\.0\.0\.1:(\d+)/.exec(server.output())![1]) + 1, n = ++minute;
+    const body = { event: "OrderChanged", eventId: `${name}-${n}`, sentAt: "2026-12-23T12:00:00Z", order: { id: order, status: "new", assigneeId: null, region: "north", updatedAt: new Date(Date.UTC(2026, 11, 23, 12, n)).toISOString(), ...more } };
+    expect((await fetch(`http://127.0.0.1:${port}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
+  };
+  const threads = async (bot: string): Promise<{ threadId: string; busy?: boolean; closedBy?: unknown }[]> =>
+    (await ok("GET", "/api/bots")).bots.find((one: any) => one.id === bots[bot]).tasks.filter((task: any) => task.title.startsWith(name));
+  /** The only conversation this bot has in the channel, once it is idle after so many notices. */
+  const talk = (bot: string, notices = 1) => until(async () => {
+    const [one, ...rest] = await threads(bot);
+    expect(rest).toEqual([]);
+    expect(one?.busy ?? false).toBe(false);
+    expect(await asked(one!.threadId)).toHaveLength(notices);
+    return one!.threadId;
+  });
+  /** What came of each event from inside, in order. */
+  const inside = () => file((db) => (db.prepare("SELECT signal, effect, why, slot FROM trail WHERE channel = ? AND signal IS NOT NULL ORDER BY rowid").all(id) as object[]).map((row) => ({ ...row })));
+  return { id, post, threads, talk, inside };
+}
+
+beforeAll(async () => {
+  writeFileSync(at("calls.json"), JSON.stringify(CALLS));
+  writeFileSync(at("replies.json"), JSON.stringify(REPLIES));
+  server = await startIdentityServer({ FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_MODEL_PLAYS: at("plays.json"), FAKE_CLAUDE_RELEASE: at("release") });
+  owner = server.ownerCookie();
+  for (const name of ["North", "South", "Counter", "Clerk"]) bots[name] = (await ok("POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
+  await ok("PATCH", `/api/bots/${bots.South}`, { modelSelection: { instanceId: "claude", model: FAILING } });
+}, 120_000);
+afterAll(async () => { writeFileSync(at("release"), ""); await server?.stop(); if (existsSync(folder)) await removeTempDir(folder); });
+
+it("goes from one bot to the next with what it said, and stays there", async () => {
+  const one = await channel("Passed");
+  await one.post("mango-1");
+  const south = await one.talk("South"), [told] = await asked(south);
+  expect(told).toContain('note: "needs-a-part"');
+  expect(told).toContain('order (last known): "mango-1"');
+  expect((await one.threads("North"))[0]!.closedBy).toBeTruthy();
+  await one.post("mango-1", { status: "doing" });
+  expect((await asked(await one.talk("South", 2)))[1]).toContain('status: "doing"');
+  await one.talk("North");
+  expect(one.inside()).toEqual([expect.objectContaining({ signal: "bot", effect: "wake", slot: "south-team" })]);
+  expect(server.output()).not.toContain("needs-a-part");
+}, 180_000);
+
+it("goes back to the flow when the next bot fails, and closes when nobody answers what it is asked", async () => {
+  const one = await channel("Failed");
+  writeFileSync(at("plays.json"), JSON.stringify({ [FAILING]: "refused" }));
+  try {
+    await one.post("mango-2");
+    const cards = async (): Promise<any[]> => (await Promise.all((await one.threads("North")).map(async ({ threadId }) => (await messages(threadId)).filter(({ card }) => card?.questionRequest || card?.requestId).map((message) => ({ ...message, threadId }))))).flat();
+    const [card] = await until(async () => { const found = await cards(); expect(found.length).toBeGreaterThan(0); return found; });
+    expect(one.inside().map(({ signal }: any) => signal)).toEqual(["bot", "failed"]);
+    await quiet();
+    expect(await cards()).toHaveLength(1);
+    const told = ((await ok("GET", "/api/notifications")).notifications as { kind: string; threadId: string }[]).filter(({ threadId }) => threadId === card.threadId);
+    expect(told, JSON.stringify(told)).toHaveLength(1);
+    expect(file((db) => db.prepare("UPDATE questions SET due_at = 1 WHERE thread = ?").run(card.threadId).changes)).toBe(1);
+    // Any event has the clock look again.
+    await one.post("kiwi-closed", { status: "closed" });
+    await until(async () => { expect((await one.threads("North")).find(({ threadId }) => threadId === card.threadId)!.closedBy).toBeTruthy(); });
+    expect((await cards())[0].card).toMatchObject({ expired: true });
+    expect(one.inside().at(-1)).toMatchObject({ signal: "unanswered", effect: "state" });
+  } finally { rmSync(at("plays.json"), { force: true }); }
+}, 180_000);
+
+it("stops at the limit when two bots pass it to each other", async () => {
+  const one = await channel("Loop");
+  await one.post("mango-loop");
+  const held = { signal: "bot", effect: "held", why: "inside", slot: "south-team" };
+  await until(() => { expect(one.inside().at(-1)).toEqual(held); });
+  await quiet();
+  // Ten passes, and the eleventh, which waits.
+  expect(one.inside().map(({ effect }: any) => effect)).toEqual([...Array<string>(11).fill("wake"), "held"]);
+  const turns = async (bot: string) => (await Promise.all((await one.threads(bot)).map(({ threadId }) => asked(threadId)))).flat().length;
+  expect(await turns("North") + await turns("South")).toBe(11);
+  expect((await ok("GET", "/api/inbox")).rows.filter((row: any) => JSON.stringify(row).includes("Loop"))).toHaveLength(1);
+}, 180_000);
+
+it("takes an event only from the channel's own turn, also when a colleague's answer brings it back", async () => {
+  const one = await channel("Asked");
+  await one.post("mango-ask");
+  const north = await one.talk("North");
+  const say = (text: string) => ok("POST", `/api/bots/${bots.North}/messages`, { threadId: north, text });
+  const heard = (words: string) => until(async () => { expect(JSON.stringify(await messages(north))).toContain(words); expect((await one.threads("North"))[0]!.busy ?? false).toBe(false); });
+  await say("pass-it-for-me");
+  await heard("pass-it-for-me");
+  await say("ask-about-chairs");
+  await heard("chairs-are-four");
+  await quiet();
+  expect(one.inside()).toEqual([]);
+  expect(await one.threads("South")).toEqual([]);
+  writeFileSync(at("release"), "");
+  expect((await asked(await one.talk("South")))[0]).toContain('note: "needs-a-part"');
+  expect(one.inside()).toEqual([expect.objectContaining({ signal: "bot", effect: "wake", slot: "south-team" })]);
+}, 180_000);
+
+it("shows what it ignored by its shape alone, and forgets it when asked", async () => {
+  const one = await channel("Ignored"), shown = async () => ok("GET", `/api/event-channels/${one.id}/ignored`);
+  await one.post("papaya-1", { assigneeId: { id: "papaya-2" } });
+  const page = await until(async () => { const found = await shown(); expect(found.groups).toHaveLength(1); return found; });
+  expect(JSON.stringify(page)).not.toContain("papaya");
+  expect(await one.threads("North")).toEqual([]);
+  await ok("DELETE", `/api/event-channels/${one.id}/ignored`, { confirmed: true });
+  expect((await shown()).groups).toEqual([]);
+}, 60_000);

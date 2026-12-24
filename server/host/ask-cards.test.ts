@@ -254,6 +254,15 @@ describe("nothing stale waits on the person", () => {
     w.cards.ownQuestion("ledger", "chat", "t1");
     expect(w.rows("chat").map((row) => [row.kind, row.text])).toEqual([["text", "I have two drafts."], ["options", "Which one do you like?"]]);
     expect(w.rows("chat")[1]!.card).toMatchObject({ subtitle: "Which one do you like?", requestType: "question", options: [] });
+    expect(w.notified, "the end of the turn tells the person of it").toEqual([]);
+  });
+
+  it("the one of a run is told of by itself, once: its report has nothing to ask any more", () => {
+    const w = world();
+    w.store.appendMessage("chat", { role: "bot", kind: "text", text: "NEEDS INPUT: Which street is it?", turnId: "t1" });
+    w.cards.ownQuestion("ledger", "chat", "t1", true);
+    w.cards.ownQuestion("ledger", "chat", "t1", true);
+    expect(w.notified).toEqual([expect.objectContaining({ kind: "question", threadId: "chat", body: "Which street is it?" })]);
   });
 });
 
