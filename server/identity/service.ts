@@ -74,7 +74,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
   const publicUrl = env.DMZ_PUBLIC_URL!.trim();
   const db = openIdentityDb(dataDir);
   const serverName = () => loadConfig().computerName?.trim() || env.DMZ_SERVER_NAME?.trim() || hostname();
-  const context: IdentityContext = { db, publicUrl, serverName, mail: createMailQueue({ mailer: createMailer(env) }) };
+  const context: IdentityContext = { db, publicUrl, serverName, language: () => loadConfig().language, mail: createMailQueue({ mailer: createMailer(env) }) };
   const services = createServices(context, env);
 
   // Sessions whose streams or checks are worth watching, and who wants to hear that one ended.
