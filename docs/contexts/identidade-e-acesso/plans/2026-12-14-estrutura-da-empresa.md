@@ -1,224 +1,128 @@
-# Plano — Estrutura da empresa no modo servidor (2026-12-13-11)
+# Plano — Grupos de pessoas e de bots (2026-12-13-11)
 
-> Execução por um executor do canvas, uma tarefa por vez, na ordem abaixo. O orquestrador revisa cada commit e devolve as correções ao mesmo executor antes da tarefa seguinte, e o Code Review aprova o fechamento. Sem subagentes. Cada passo usa `- [ ]` para acompanhamento.
+> **Aprovado em 2026-12-24** junto com a [spec](../specs/2026-12-14-estrutura-da-empresa.md) (usuário: “Prossiga com as recomendações”). Substitui o plano de 14/12, que não se executava. **Exceção:** executar a F9, que apaga o código dos departamentos, pede o sim do usuário na hora.
 
-**Objetivo:** no modo servidor, a empresa ganha unidades em árvore que dão acesso aos bots, Lead com poder só no próprio ramo, sala por unidade, pontes entre Chiefs e o mapa da estrutura. O modo local fica como está.
+**Objetivo:** grupos em árvore que dão acesso aos bots, responsável com poder só no próprio ramo, alcance entre bots, e tudo configurável pela tela e pelo agente.
 
-**Arquitetura aprovada:** a [ADR 0014](../../../architecture/decisions/0014-modelo-da-organizacao.md), que emenda os itens 2.5 e 3.2 da [ADR 0011](../../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md) (o texto da 0011 é emendado na Tarefa 1), e a [spec](../specs/2026-12-14-estrutura-da-empresa.md). Fonte das decisões: o [grilling](../../../../.superpowers/sdd/2026-12-13-11-estrutura-da-empresa/grilling.md), Q140 a Q179.
-
-**Stack:** Node 24, TypeScript, SQLite nativo (`node:sqlite`), zod, React, Vitest e Oxlint. Nenhuma dependência nova.
-
-**Quando:** pela [ordem](../../../changes/decisions.md#ordem-depois-da-04), depois do merge da 2026-12-13-05, da 2026-12-14-02, da 2026-12-13-06 e da 2026-12-14-13. A Tarefa 0 confere isso.
+**Arquitetura:** [ADR 0014](../../../architecture/decisions/0014-modelo-da-organizacao.md) e [spec](../specs/2026-12-14-estrutura-da-empresa.md). **Stack:** a do projeto, sem dependência nova.
 
 ## Restrições globais
 
-- **Escopo:** só o da spec. Ficam fora a 12, a 14, a 10, menção a unidade, comportamento novo nos consumidores do departamento, exclusão de dados e importação de organograma.
-- **Modo local intacto:** sem `DMZ_MODE=server`, nenhum comportamento, arquivo, rota ou tela muda. A bateria de departamentos (`server/department-*.test.ts`, `shared/department-reach.test.ts`, `src/components/*Department*`, `TeamMapPage*`, `Sidebar.departments.test.ts`) passa sem mudar expectativa.
-- **TDD em toda tarefa de produto:** o teste vermelho é escrito e rodado antes da implementação, e o corpo do commit diz qual teste falhou antes.
-- **Depois de cada tarefa:** `pnpm lint`, `pnpm typecheck` e `pnpm vitest run <testes da tarefa>`, em lotes pequenos se a máquina apertar. Cada commit compila e passa. `pnpm test` inteiro não roda na máquina.
-- **`server/index.ts` não cresce** além da catraca de tamanho. A lógica nova vai para `server/identity/org*.ts`, `server/host/` e `server/routes/`, e o `index.ts` só liga as peças.
-- **Fronteira:** nenhum módulo fora de `server/identity/` abre o `identity.db`. A leitura da estrutura passa por `server/identity/org.ts`.
-- **Catracas:** toda linha nova ou mudada em `server/identity/route-permissions.ts` passa em `scripts/testing/route-permission-ratchet.test.ts` e em `server/identity/route-gate.test.ts`. O escopo `admin` passa em `scripts/testing/admin-scope-ratchet.test.ts`.
-- **Segredos e dados:** só pessoas sintéticas em `@acme.test`.
-- **Greps:** `git grep`, porque os worktrees em `.claude/worktrees/` têm cópias antigas.
-- **Commits:** locais, ao fim de cada tarefa, `tipo(contexto): resumo (2026-12-13-11)`, com autoria de Isaque Gonsalves <isaquegonsalves00@gmail.com> e **sem coautoria**. O executor não faz push nem mexe no PR antes da Tarefa 14.
-- **Dúvida fora do plano:** o executor para e descreve a dúvida ao orquestrador, com evidência. Não escolhe alternativa.
-
-## Detalhes que o plano fixa
-
-Cumprem a spec sem mudá-la. Se algum não se sustentar no código que a 05, a 14-02, a 06 e a 14-13 deixarem, a execução para e volta ao orquestrador.
-
-1. **Módulo da estrutura:** `server/identity/org.ts` exporta `createOrg(db, audit)` com:
-   - leitura: `snapshot()`, `unit(id)`, `ancestors(id)`, `descendants(id)`, `unitsOf(person)`, `leadsOf(unit)`, `isMember(person, unit)` e `version()`;
-   - escrita: `createUnit`, `updateUnit`, `moveUnit`, `archiveUnit`, `setMembers`, `setLeads`, `setChief`, `addBridge` e `removeBridge`.
-
-   O retrato fica em memória e é refeito na escrita. Cada escrita é uma transação (`withTransaction`) que incrementa `org_meta.version` e grava a Auditoria.
-2. **Função única:** `server/identity/manages.ts` exporta `managesBot(principal, bot)` e `managesUnit(principal, unitId)`. `bot` é `{ id, unitId?, defaultBot? }`, e a função não lê o store de bots.
-3. **Eventos:** `org` no fio (`packages/phone-protocol/src/wire.ts`), com `{ version, units, bridges }`. As unidades levam `{ id, parentId, name, kind, defaultLevel, archived, leads, chiefBotId, botCount }`, e os membros saem só em `GET /api/org/units/:id/members`, para quem gerencia a unidade ou é membro dela.
-4. **Reabrir streams:** o servidor fecha o stream da pessoa afetada com o evento `permissions-changed` antes de encerrar, e o cliente reconecta pelo caminho de reconexão que já existe.
-5. **Contexto da unidade:** no modo servidor, `section-contexts.json` guarda `units: { [unitId]: { context, defaults, memoryKey } }`. O formato do modo local não muda, e a versão do arquivo sobe com leitura N-1 garantida (`server/data-format.ts`).
-6. **Nomes da sala:** `defaultKind` ganha `unit` e `bridge`. A sala da unidade se chama pelo nome da unidade, e a sala da ponte por “<unidade A> ↔ <unidade B>”.
+- TDD: o teste falha antes. Por fatia: testes dos arquivos tocados e dos que os importam, `pnpm typecheck` e `pnpm lint` (fluxo provisório). Gate completo só com o sim do usuário.
+- `server/index.ts` não cresce (12.836 linhas): só ligação; regra nova em módulo próprio.
+- Código usa `unit`; a tela usa “Grupos”.
+- Provas em servidor isolado, motor falso, dados sintéticos.
+- Cada commit: `tipo(contexto): resumo (2026-12-13-11)`, sem coautoria.
 
 ## Tarefas
 
-### Tarefa 0: base
+Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`; **LOC** `src/locales/*`; **AG** catálogo e chamada de ferramentas (`server/drivers/agents-*`, goldens). “Sem pessoa” = rotina, webhook ou canal, sem ninguém na conversa.
 
-- [ ] Criar o worktree `.claude/worktrees/2026-12-13-11-estrutura-da-empresa` e a branch `dev/2026-12-13-11-estrutura-da-empresa` a partir da `main` atual. Conferir que a 05, a 14-02, a 06 e a 14-13 estão na `main`; se faltar alguma, parar.
-- [ ] Marcar a linha da 2026-12-13-11 como `em andamento` em `docs/changes/README.md`.
-- [ ] Refazer, na base atual, a lista da seção 2.1 do inventário (pontos que checam `bots.manage` sobre um bot) e a lista do que a 06 deixou nos departamentos, num quadro no ledger (`.superpowers/sdd/2026-12-13-11-estrutura-da-empresa/ledger.md`). Divergência com a spec: parar.
-- [ ] Commit `docs(changes): 13-11 em andamento e quadro da base (2026-12-13-11)`.
+| Fatia | Depende | Marcas |
+| --- | --- | --- |
+| F1 núcleo | 13-14 L1 (fica com a v4) | LOC |
+| F2 grupos e pessoas | F1 | IDX RP LOC AG |
+| F3 poder do responsável | F1 | IDX RP |
+| F4 bot no grupo e acesso | F2, F3 | IDX RP LOC AG |
+| F5 alcance, sala, coordenador | F4 e 13-14 L2 | IDX LOC AG |
+| F6a contexto, padrões, diretório | F4 | IDX LOC AG |
+| F6b o que seguia o departamento | F4 | IDX |
+| F6c canal de entrada | F4 | IDX LOC AG |
+| F7 atualização na hora | F2, F4 | IDX |
+| F8 mapa e barra lateral | F2 (contrato) | LOC |
+| F9 retirar departamentos (separável) | F5 a F8, 13-14 L10 e sim do usuário | IDX RP LOC AG |
+| F10 provas e documentos | todas | — |
 
-### Tarefa 1: ADRs e charters
+**Em paralelo:** 13-14 L1 → F1 sozinha → F2 e F3 (entregam IDX e RP uma por vez, F2 primeiro) → F4 sozinha → F6a, F6b, F6c, F7 e F8, enquanto a 13-14 faz L1 e L2 → F5 (juntar IDX, LOC e AG uma por vez) → F9 → F10. A 13-14 depende da F1, da F2 e da F4 (para usar o grupo como ponta), não da F5; só a L10 (grupo→grupo e sala dos responsáveis) depende da F5. A F5 espera a porta única de alcance da 13-14 (L2). F3, F4 e F6c tocam pontos que a 2026-12-14-28 e a 2026-12-13-13 também tocam: combinar a ordem antes.
 
-- [ ] ADR 0014 de `proposed` para `accepted`.
-- [ ] Emendar o texto dos itens 2.5 e 3.2 da ADR 0011, apontando para a 0014.
-- [ ] Marcar nos charters de Identidade e acesso, de Servidor e conversas e de Interface e desktop o que a mudança traz, com a ressalva “em execução” até a Tarefa 13.
-- [ ] Commit `docs(identidade): ADR 0014 aceita e emenda da ADR 0011 (2026-12-13-11)`.
+### F1 — Núcleo de identidade
 
-### Tarefa 2: migração v3 do `identity.db` e `org.manage`
+- **Arquivos:** `server/identity/{db,db.test,org,org.test,manages,manages.test,profiles}.ts`, `shared/identity/{permissions,audit-events}.ts`, `src/locales/*` (nome da permissão).
+- **Não cria:** tabela de ligação (é da 13-14).
+- **Produz:** tabelas na v5 do `identity.db` (a 13-14 L1 entra primeiro e fica com a v4), `org.manage`, `managesBot`, `managesUnit`, leitura com retrato em memória.
+- **Teste vermelho:** o banco da versão anterior, com dados, sobe e o admin mantém o escopo; ciclo, profundidade, limites e versão; responsável de cima, de grupo irmão e de grupo arquivado.
+- **Tela:** nenhuma. **Ferramenta:** nenhuma. **Sem pessoa:** não se aplica (nada é exposto).
 
-- **Arquivos:** `server/identity/db.ts`, `server/identity/db.test.ts`, `shared/identity/permissions.ts`, `shared/identity/permissions.test.ts`, `server/identity/profiles.ts`, os catálogos (`permission.org.manage.name/.help`, en e pt-br).
-- [ ] **Vermelho:**
-  - um banco v2 com o perfil admin migra para v3 com as cinco tabelas, a raiz criada e `org.manage` no admin;
-  - um perfil com todas as administrativas mantém o escopo `admin`, e um perfil sem todas não ganha `org.manage`;
-  - um banco v3 é recusado por um build v2 (prova do risco);
-  - `db.test.ts` deixa de usar 3 como “mais nova”.
-- [ ] Implementar a migração aditiva no padrão de `db.ts` (`BEGIN IMMEDIATE`, versão relida). Pôr `org.manage` em `ADMINISTRATIVE_PERMISSIONS` e no grupo `people`.
-- [ ] Commit `feat(identidade): identity.db v3 com unidades e org.manage (2026-12-13-11)`.
+### F2 — Grupos, pessoas e responsável
 
-### Tarefa 3: `org.ts`, limites e Auditoria
+- **Arquivos:** `shared/org.ts`, `server/routes/org.ts` e teste, `server/identity/route-permissions.ts`, `server/index.ts`, `server/chief-level.ts`, `server/routes/internal-chief-team.ts`, `server/team-setup-requests.ts`, `server/drivers/{agents-catalog,agents-call}.ts` e goldens, `src/components/settings/Groups*`, `src/locales/*`.
+- **Teste vermelho:** responsável põe membro no ramo e é recusado fora dele; grupo só de bots exige responsável (Q769); único responsável desativado passa a `org.manage` (Q772); pela ferramenta, a operação que a pessoa não pode é recusada; turno sem pessoa é recusado e registrado; golden com o teto de bytes.
+- **Tela:** página “Grupos” (criar, renomear, mover, arquivar, rótulo, nível padrão, responsáveis) e membros no painel.
+- **Ferramenta:** `propose_team_setup` ganha operações de grupo e de pessoa; `list_team_setup` devolve grupos e pessoas do ramo de quem pediu. Descrições e esquema: **até mais 800 bytes** nas duas (hoje 2.690). Confirmação ao dar acesso (Q773).
+- **Sem pessoa:** nunca abre cartão; recusa, registra e avisa o responsável. Quando a ADR 0021 existir, passa a consultar o mandato; pôr e tirar pessoas e bots é da classe “Dar acesso” (Q771).
 
-- **Arquivos:** `server/identity/org.ts`, `server/identity/org.test.ts`, `shared/identity/audit-events.ts`.
-- [ ] **Vermelho:**
-  - criar, renomear, mover e arquivar;
-  - ciclo, profundidade acima de 5, mais de 500 unidades, mais de 2.000 membros, arquivar unidade não vazia e Chief fora da unidade são recusados com o motivo;
-  - a versão cresce uma vez por escrita, inclusive com duas escritas concorrentes;
-  - cada escrita grava o evento de Auditoria da spec;
-  - pessoa desativada não conta como membro ativo.
-- [ ] Implementar `createOrg` com o retrato em memória.
-- [ ] Commit `feat(identidade): estrutura da empresa no identity.db (2026-12-13-11)`.
+### F3 — Poder do responsável
 
-### Tarefa 4: função única e portão
+- **Arquivos:** `server/host/{bot-owner-gate,member-bots,person-cards,run-owner,team-owners,bot-delete-refusal,person-briefs}.ts`, `server/routes/{bot-access,bot-messages,setup-request,tasks,team-owners,channels}.ts`, `server/skill-burger/routes.ts`, `server/identity/route-permissions.ts`, `server/index.ts`, `scripts/testing/manages-bot-ratchet.test.ts`. Primeiro passo: refazer a lista dos pontos `may(…, "bots.manage")` (28 linhas na `main` em b62961a020; nem todas sobre um bot).
+- **Teste vermelho:** o varredor falha com rota de bot que checa `bots.manage` direto; responsável edita bot do ramo, não o de fora, e não dá acesso individual nem troca dono (Q477).
+- **Tela:** os botões aparecem só a quem pode (sem tela nova). **Ferramenta:** as recusas valem também pelo agente. **Sem pessoa:** a autoridade do turno usa a mesma função.
 
-- **Arquivos:** `server/identity/manages.ts` e o teste, `server/identity/route-permissions.ts`, `server/identity/route-gate.test.ts`, e uma catraca nova `scripts/testing/manages-bot-ratchet.test.ts`.
-- [ ] **Vermelho:**
-  - `managesBot` para `bots.manage`, Lead da unidade, Lead de uma unidade acima, Lead de unidade irmã, unidade arquivada e DmzBot;
-  - as rotas de bot que o portão mandava a `bots.manage` passam a `base`;
-  - a catraca acusa `may("bots.manage")` sobre um bot fora de `server/identity/`, com a lista da Tarefa 0 como ponto de partida e o número de exceções só decrescendo.
-- [ ] Implementar e mudar as linhas do portão.
-- [ ] Commit `feat(identidade): gerencia este bot? e portão das rotas de bot (2026-12-13-11)`.
+### F4 — Bot no grupo e acesso de membro
 
-### Tarefa 5: os pontos de gestão sobre um bot
+- **Arquivos:** `server/{store,bot-visibility,admin-activity}.ts`, `server/host/visibility-host.ts`, `server/routes/{bots-create,bot-patch}.ts`, `packages/phone-protocol/src/wire.ts`, `server/drivers/*` e goldens, painel do grupo, diálogo de bot novo, `server/index.ts`, `route-permissions.ts`.
+- **Teste vermelho:** entrar e sair do grupo muda o acesso na hora, também com stream aberto; “vale para subgrupos” (Q700); bot em um grupo só (Q701).
+- **Tela:** grupo no bot novo e no painel; aviso de que membros passam a ler os atendimentos.
+- **Ferramenta:** mover bot, criar bot no grupo e marcar subgrupos, pela mesma dupla de ferramentas e `create_bot` (mesmo teto). Mover vale na hora com desfazer; marcar subgrupos pede confirmação (dá acesso).
+- **Sem pessoa:** mover bot é da classe “Dar acesso” do mandato; sem ela, recusado, registrado e avisado.
 
-- **Arquivos:** os pontos do quadro da Tarefa 0, entre eles:
-  - `server/host/visibility-host.ts`, `server/bot-visibility.ts`;
-  - `server/routes/bot-access.ts`, `server/routes/bot-patch.ts`, `server/routes/team-owners.ts`;
-  - `server/host/member-bots.ts`, `server/host/person-cards.ts`, `server/host/run-owner.ts`, `server/host/team-owners.ts`, `server/host/stream-authority.ts`;
-  - `server/routes/setup-request.ts`, `server/routes/tasks.ts`, `server/skill-burger/routes.ts`;
-  - a API do bot.
-- [ ] **Vermelho:** para cada ponto, um caso com Gina (Lead sem `bots.manage`) no próprio ramo aceito e em ramo alheio recusado. O `viewer` não tem mais `manages` global.
-- [ ] Implementar chamando `managesBot`. A catraca da Tarefa 4 chega a zero exceções.
-- [ ] Commit `feat(servidor): poder do Lead nos bots do próprio ramo (2026-12-13-11)`.
+### F5 — Alcance, sala do grupo e coordenador
 
-### Tarefa 6: unidade do bot, acesso de membro e troca de unidade
+Depois da 13-14 L1 e L2: a regra de grupo entra como fonte na porta única de alcance que a L2 entrega. Nenhuma tabela, tela, ferramenta ou sala de ligação aqui.
 
-- **Arquivos:** `server/store.ts` (`unitId`), `packages/phone-protocol/src/wire.ts`, `server/bot-visibility.ts`, `server/routes/bots-create.ts`, uma rota nova `PUT /api/bots/:id/unit` em `server/routes/`, e `server/admin-activity.ts`.
-- [ ] **Vermelho:**
-  - membro recebe o `default_level` da unidade, e vale o maior com o acesso individual;
-  - sem herança pela árvore;
-  - bot novo só em unidade que a pessoa gerencia;
-  - mover exige gerenciar a origem e o destino;
-  - ao sair da unidade, cai o acesso de membro e fica o individual;
-  - o DmzBot recusa unidade;
-  - a troca vai à Atividade (`bot.update` com `unitId`).
-- [ ] Implementar.
-- [ ] Commit `feat(servidor): unidade do bot e acesso de membro (2026-12-13-11)`.
 
-### Tarefa 7: rotas `/api/org/*`
+- **Arquivos:** `server/{peer-roster,default-groups,department-wall,chief-level,chief-of-staff}.ts`, `server/host/{chief-rooms,personal-reach}.ts`, `server/app-settings/*`, `shared/{bot-owner,department-reach}.ts`, `server/drivers/*`, tela de Grupos, `server/index.ts`, `src/locales/*`.
+- **Teste vermelho:** os três valores do ajuste (Q699); a regra “vê os dois bots” continua em todos; mesmo grupo e coordenadores respondem pela porta única.
+- **Tela:** coordenador no painel; ajuste de alcance nas Configurações. **Ferramenta:** coordenador em `propose_team_setup`; ajuste em `app_settings`.
+- **Sem pessoa:** bots se falam pelas mesmas regras; mudar o ajuste exige administrador presente.
 
-- **Arquivos:** `server/routes/org.ts` e o teste, `server/identity/route-permissions.ts`, e o contrato `OrgSnapshot` em `shared/` e no `phone-protocol`.
-- [ ] **Vermelho:** cada rota da spec com quem pode e quem não pode, e as respostas `403`, `404` e `409`. `GET /api/org` não lista membros nem bots além da contagem.
-- [ ] Implementar.
-- [ ] Commit `feat(identidade): rotas da estrutura da empresa (2026-12-13-11)`.
+### F6a — Contexto, padrões e diretório
 
-### Tarefa 8: evento `org` e invalidação na hora
+- **Arquivos:** `server/{section-context,department-defaults,system-prompt}.ts`, `server/routes/team-context.ts`, painel do grupo, `server/drivers/*`, `server/index.ts`, `src/locales/*`.
+- **Teste vermelho:** herança e corte em 24 KB; padrão não copia `mcpServers` nem `toolScope` (Q276); perfil como padrão (Q704); diretório resume os outros grupos sem mudar a chave do processo (como a 2026-12-21-11); o agente só grava contexto com confirmação da pessoa ou com mandato (Q788).
+- **Tela:** contexto e padrões no painel, com medidor do herdado. **Ferramenta:** padrões e contexto, pela mesma dupla de ferramentas; o contexto como proposta que a pessoa confirma (Q788). **Sem pessoa:** contexto só com a classe “Gravar e alterar” do mandato; sem ela, recusa, registro e aviso.
 
-- **Arquivos:** `server/host/visibility-host.ts`, o stream em `server/index.ts` (só a ligação), um módulo `server/host/permission-refresh.ts`, e `src/state/` (aplicar a versão e reler no salto).
-- [ ] **Vermelho:**
-  - a mudança de pertencimento, Lead, árvore, unidade de bot e perfil reabre o stream da pessoa afetada, e o próximo frame respeita as novas permissões;
-  - o evento repetido ou fora de ordem não regride o cliente;
-  - no modo servidor não se envia `departmentMeta`.
-- [ ] Implementar.
-- [ ] Commit `feat(servidor): estrutura com versão e permissões na hora (2026-12-13-11)`.
+### F6b — O que seguia o departamento
 
-### Tarefa 9: sala da unidade, alcance, Chief e ponte
+- **Arquivos:** `server/{team-memory-requests,department-skills,skill-library,team-computers,usage-attribution}.ts`, `server/host/bot-holds.ts`, `server/routes/{computers,bot-skills}.ts`, `server/index.ts`. Confirmar a lista no primeiro passo.
+- **Teste vermelho:** cada um passa a usar o id do grupo com o mesmo comportamento.
+- **Tela e ferramenta:** as de hoje, apontando para grupo. **Sem pessoa:** como hoje.
 
-- **Arquivos:**
-  - `server/default-groups.ts`, `server/bot-visibility.ts` (`group`), `server/peer-roster.ts`;
-  - `shared/bot-owner.ts` (`chiefScope`), `server/chief-level.ts`, `server/host/chief-rooms.ts`, `server/host/personal-reach.ts`;
-  - `server/department-wall.ts` (desligado no modo servidor).
-- [ ] **Vermelho:**
-  - a sala da unidade é lida só por membros e Leads atuais, e não há sala “Everyone”;
-  - bots da mesma unidade se alcançam só quando quem lê vê os dois;
-  - bots de unidades diferentes só pela ponte entre Chiefs;
-  - a sala da ponte é lida só pelos Leads das duas unidades;
-  - a ponte fica inativa sem Chief;
-  - o Chief supervisiona a unidade e as de baixo, e o Chief sem unidade segue o dono;
-  - o DmzBot do Lead tem poder de Chief só no ramo;
-  - as salas de departamento antigas viram salas comuns.
-- [ ] Implementar.
-- [ ] Commit `feat(servidor): sala da unidade, alcance e ponte entre Chiefs (2026-12-13-11)`.
+### F6c — Canal de entrada
 
-### Tarefa 10: contexto, padrões e o que seguia o departamento
+- **Arquivos:** `server/event-channels/{groups,channels}.ts`, `server/host/event-channel-{host,view}.ts`, `server/routes/{channels,event-channel-tool}.ts`, `shared/event-channel*.ts`, `server/index.ts`, `src/locales/*`.
+- **Teste vermelho:** vaga de grupo lê os bots na hora; canal de grupo liga (hoje é recusado) e é visto pelo responsável.
+- **Tela:** escolher grupo como vaga e como dono. **Ferramenta:** o mesmo pela ferramenta do canal. **Sem pessoa:** um canal não muda canal (regra da ADR 0020); o grupo lê a lista na hora.
 
-- **Arquivos:**
-  - `server/section-context.ts`, `server/department-defaults.ts`, `server/routes/team-context.ts`;
-  - os pontos de escrita de modelo, preset e pacote (`server/package-import.ts`, `server/headless/team-apply.ts`, `server/index.ts` só a ligação);
-  - os consumidores da chave: `server/team-memory.ts`, `server/department-skills.ts`, `server/host/bot-holds.ts`, `team-computers`, `server/usage-attribution.ts`, `teams`/`team-templates`.
-- [ ] **Vermelho:**
-  - o prompt lê o contexto da unidade e das de cima, cortado em 24 KB a partir das mais altas;
-  - os padrões são completados campo a campo;
-  - modelo, preset e pacote não gravam contexto de unidade;
-  - cada consumidor usa `unitId` como chave no modo servidor;
-  - a leitura N-1 do arquivo de contexto continua.
-- [ ] Implementar.
-- [ ] Commit `feat(servidor): contexto e padrões herdados pela unidade (2026-12-13-11)`.
+### F7 — Atualização na hora
 
-### Tarefa 11: telas
+- **Arquivos:** `server/host/stream-authority.ts`, `src/state/*`, `server/index.ts`.
+- **Teste vermelho:** evento com versão; salto faz reler; mudança de pessoa ou perfil reabre o stream.
+- **Tela:** atualiza sozinha. **Ferramenta:** nenhuma. **Sem pessoa:** a autoridade é lida a cada chamada.
 
-- **Arquivos:**
-  - página nova `src/components/settings/CompanyStructurePage.tsx` e a árvore;
-  - painel da unidade;
-  - `TeamMapPage`, `TeamCanvas`;
-  - `NewBotDialog` (escolha de unidade);
-  - `Sidebar` (sem departamentos no modo servidor);
-  - os diálogos de departamento escondidos no modo servidor;
-  - catálogos en e pt-br;
-  - a galeria `people-preview.html` com as telas novas.
-- [ ] **Vermelho (DOM):**
-  - criar, mover, arquivar e nível padrão;
-  - Leads só para `org.manage`, e membros, Chief e contexto para o Lead;
-  - o medidor do contexto herdado;
-  - o aviso de ponte inativa;
-  - estados vazio, carregando, erro e limite;
-  - teclado na árvore e foco que volta;
-  - bot novo com as unidades que a pessoa gerencia;
-  - no modo local, nada muda.
-- [ ] Implementar seguindo o `DESIGN.md`. `pnpm i18n:check`.
-- [ ] Commit `feat(interface): estrutura da empresa, painel da unidade e mapa (2026-12-13-11)`.
+### F8 — Mapa e barra lateral
 
-### Tarefa 12: e2e de privacidade e poder
+- **Arquivos:** `src/components/{TeamMapPage,TeamCanvas*,Sidebar*}`, `src/locales/*`.
+- **Teste vermelho:** árvore de grupos, só bots visíveis, teclado.
+- **Tela:** mapa e barra lateral. **Ferramenta:** nenhuma (só visualiza). **Sem pessoa:** não se aplica.
 
-- **Arquivo:** `server/identity/org.e2e.test.ts`, com Olívia, Gina, Ana, Beto, Caio e duas unidades com ponte, cobrindo todas as jornadas e os critérios de aceite da spec, inclusive o stream aberto durante a saída de Beto.
-- [ ] Rodar vermelho contra a Tarefa 11 sem a ligação final, se houver, e verde no fim. Rodar também a bateria de departamentos do modo local.
-- [ ] Incluir o e2e no escopo do CI (`scripts/ci-scope.test.ts`, `RENDERER_TESTS_ELSEWHERE` se preciso).
-- [ ] Commit `test(identidade): e2e da estrutura da empresa (2026-12-13-11)`.
+### F9 — Retirar os departamentos (separável)
 
-### Tarefa 13: conferência na tela e documentos
+A saída dos departamentos está decidida (Q705), mas **executar esta fatia pede o sim do usuário na hora**: ela apaga código.
 
-- [ ] Galeria e app real com servidor descartável em modo servidor (fixture `verify-dmz`), em Marinho e Marfim, a 1440 e 390 px, com teclado. Fotos e defeitos no ledger.
-- [ ] Charters sem a ressalva, `DESIGN.md` (árvore e painel), `docs/verification/identity.md` (roteiro da estrutura) e a nota da release sobre a v3.
-- [ ] Commit `docs(identidade): conferência e charters da estrutura da empresa (2026-12-13-11)`.
+- **Arquivos:** `server/department-*.ts`, `server/routes/sidebar-sections.ts`, `shared/{departments,department-*}.ts`, diálogos `Department*` e `InterDepartment*`, `src/locales/*`, `server/drivers/*`, `server/index.ts`, `route-permissions.ts`.
+- **Tela e ferramenta:** saem as de departamento (inclusive o `section` do `propose_team_setup`). **Sem pessoa:** nada muda.
+- **Condição:** a coordenação entre departamentos (`server/routes/sidebar-sections.ts`, `InterDepartmentDialog`, `crossDepartment` em `server/index.ts`) só sai depois da 13-14 L10 (que por sua vez depende da F5), quando a ligação grupo→grupo puder ser criada pela tela e pelo agente, com a sala dos responsáveis.
+- **Se o usuário disser não:** F1 a F8 seguem valendo, e o código de departamento fica, mas sem dar acesso, alcance nem contexto (F5 e F6 já trocaram a chave). Se a intenção for que os departamentos continuem **funcionando** lado a lado, F5 e F6 precisam ser replanejadas antes.
 
-### Tarefa 14: fechamento
+### F10 — Provas e documentos
 
-- [ ] Ledger e relatório (`.superpowers/sdd/2026-12-13-11-estrutura-da-empresa/report.md`). Linha `entregue`. `main` atual na branch.
-- [ ] Gate local: `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check` e os testes focados de todas as tarefas.
-- [ ] Code Review do diff contra a spec pelo agente de revisão, e correções até APROVADO.
-- [ ] Push, PR em rascunho, label `full-ci`, auto-fix, pronto, CI e merge pela ADR 0006.
+- **Arquivos:** `server/identity/org.e2e.test.ts`, charters, ADR 0014 (aceita) e 0011, `DESIGN.md`, registro, ledger e relatório.
+- **Prova:** os três exemplos da spec, o invariante de privacidade, um turno sem pessoa recusado; fixture isolada; telas em Midnight e Daylight, 1440 e 390 px.
 
 ## Efeitos e segurança
 
-- **Migração:** `identity.db` v2 para v3, só com tabelas novas, mais a linha de `org.manage` nos perfis da Q176. Aprovada no grilling (Q177). A volta do servidor depois de migrar exige o backup da pasta de dados, e a nota da release avisa.
-- **Arquivo de contexto:** a versão de `section-contexts.json` sobe com leitura N-1.
-- **Dependências e serviços:** nenhuma dependência nova, nenhum serviço real e nenhum plugin.
-- **Subagentes:** nenhum. Um executor do canvas, com revisão do orquestrador e do Code Review.
-- **Git:** branch e worktree próprios, commits locais por tarefa, e na Tarefa 14 push, PR, `full-ci`, pronto e merge pela ADR 0006. Nada de push forçado nem de push na `main`.
+Migração do `identity.db` para a v5 (aditiva); nenhum dado antigo convertido; nenhum serviço, dependência ou provedor real; exclusão só a da F9, de código, com aprovação explícita. Sem subagentes sem autorização.
 
 ## Verificação e entrega
 
-- **Testes focados de cada tarefa:** a bateria de departamentos do modo local, o e2e da Tarefa 12, as catracas de rotas, do escopo `admin` e de `managesBot`, `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check`.
-- **Conferência na tela:** a da Tarefa 13.
-- **Gate canônico:** o CI do PR com `full-ci`. Se o job `static` pedir, a verificação do Windows do guia de PR.
-- **Saída:** o teste funcional do usuário no ambiente funcional, que marca a mudança `verificada`.
-- **Desvios:** qualquer desvio da spec ou da ADR volta ao orquestrador antes de continuar.
+Testes focados por fatia, typecheck e lint; conferência na tela; diff revisado; PR por mudança; ledger, relatório e estado `entregue` antes do merge. A saída é o teste do usuário no ambiente funcional.
