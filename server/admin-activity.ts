@@ -77,6 +77,12 @@ export function asAdminActor<T>(dataDir: string, actor: AdminActor | undefined, 
   return adminActorScope.run(actor ? { actor, sharedAtStart: true, dataDir } : null, work);
 }
 
+/** The person the running request, or a bot's change for a person, is put down to. */
+export function scopedPerson(): string | undefined {
+  const actor = adminActorScope.getStore()?.actor;
+  return actor && "userId" in actor ? actor.userId : undefined;
+}
+
 /** Never throws; writing prunes too, and the server runs this on a timer for quiet days. */
 export function pruneAdminActivity(dataDir: string, days = boundRetentionDays(), now = new Date()): Promise<string[]> {
   return pruneMonthFiles(join(dataDir, DIR), days, now);

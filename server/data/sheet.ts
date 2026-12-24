@@ -35,6 +35,7 @@ export class DataSheetStore {
   private readonly dir: string;
   private readonly deps: SheetDeps;
   private stored: StoredSheet | null = null;
+  private retired = false;
 
   constructor(deps: SheetDeps) {
     this.deps = deps;
@@ -87,7 +88,13 @@ export class DataSheetStore {
     return this.stored;
   }
 
+  /** The layer is being deleted: a call still holding this store writes, tells and drops nothing more. */
+  retire(): void {
+    this.retired = true;
+  }
+
   private save(): void {
+    if (this.retired) return;
     const stored = this.load();
     stored.updatedAt = this.now();
     this.persist();
@@ -95,6 +102,7 @@ export class DataSheetStore {
   }
 
   private persist(): void {
+    if (this.retired) return;
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     writeFileAtomic(join(this.dir, SHEET_FILE), JSON.stringify(this.load(), null, 2), { mode: 0o600 });
   }
@@ -182,7 +190,7 @@ export class DataSheetStore {
   }
 
   private async dropResultOf(card: DataCard): Promise<void> {
-    if (!card.result || !this.deps.dropResult) return;
+    if (this.retired || !card.result || !this.deps.dropResult) return;
     try {
       await this.deps.dropResult(card.result);
     } catch (error) {
@@ -219,7 +227,13 @@ export class DataSheetRegistry {
     return store;
   }
 
-  /** A deleted bot's: its layers' files stay on disk, reached by no route, until they are cleared (2026-12-22-08). */
+  /** One layer about to be deleted (cleanup.ts). */
+  forget(layerId: string): void {
+    this.stores.get(layerId)?.retire();
+    this.stores.delete(layerId);
+  }
+
+  /** A deleted bot's: its layers' files stay on disk, reached by no route, until cleanup.ts takes them. */
   delete(botId: string): void {
     for (const [id, store] of this.stores) if (store.botId === botId) this.stores.delete(id);
     rmSync(join(this.deps.dir?.(botId) ?? botFolder(botId), SHEET_FILE), { force: true });
