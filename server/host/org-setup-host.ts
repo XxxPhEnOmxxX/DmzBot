@@ -40,6 +40,8 @@ export interface OrgCall {
   capability: { botId: string; threadId: string; generation: string; actor?: string };
   /** Throws once the turn that asks is over. */
   requireActive(): void;
+  /** The internal block's shared body reader. */
+  readBody(): Promise<unknown>;
   /** Whether the conversation is still this bot's. */
   owns(botId: string, threadId: string): boolean;
 }
@@ -100,7 +102,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         };
       };
       return createInternalOrgRoutes({
-        org: host, requests, turn, changed: () => {},
+        org: host, requests, turn, changed: () => {}, readBody: call.readBody,
         deny: () => deps.denials.deny(call.capability, "org.manage", "actor-lacks", "POST /api/internal/team-setup-requests"),
         decided: ({ botId, thread }, { requestId, detail, applied }) => appendDecision(deps.dataDir, {
           threadId: thread, requestId, botId, tool: "set_up_org", summary: detail, decision: applied ? "auto-approved" : "card-shown", source: applied ? "profile" : "no-grant",

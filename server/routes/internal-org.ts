@@ -24,6 +24,8 @@ export interface InternalOrgDeps {
   org: OrgHost;
   requests: OrgSetupRequests;
   turn(): OrgTurn;
+  /** The internal block's own reader, which the gate and the routes after this one share: the request is read once. */
+  readBody(): Promise<unknown>;
   /** Records the refusal and tells the responsible (server/host/agent-denials.ts). */
   deny(turn: OrgTurn): void;
   changed(): void;
@@ -43,15 +45,15 @@ export function orgCatalog(org: OrgHost, person: string) {
   }));
 }
 
-export function createInternalOrgRoutes({ org, requests, turn, deny, changed, decided }: InternalOrgDeps): RouteHandler {
-  return async ({ req, res, path, method, json, readBody }: RouteContext) => {
+export function createInternalOrgRoutes({ org, requests, turn, deny, changed, decided, readBody }: InternalOrgDeps): RouteHandler {
+  return async ({ res, path, method, json }: RouteContext) => {
     if (method === "GET" && path === "/api/internal/team-setup-catalog") {
       const now = turn();
       if (now.chief) return PASS;
       return now.actor && org.managesAny(now.actor) ? void json(res, 200, { groups: orgCatalog(org, now.actor) }) : void json(res, 403, { error: NOT_MANAGER });
     }
     if (method !== "POST" || path !== "/api/internal/team-setup-requests") return PASS;
-    const body = await readBody(req) as { plan?: unknown } | null;
+    const body = await readBody() as { plan?: unknown } | null;
     if (!isOrgPlan(body?.plan)) return PASS;
     const now = turn();
     if (!now.actor || now.unattended) {

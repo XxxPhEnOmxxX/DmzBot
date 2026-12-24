@@ -29,10 +29,10 @@ function fixture() {
   const person = (email: string, profile = "member") => { const id = activePerson(identity.db, email, profile).id; return { id, key: personKeyOf(id), email }; };
   const ask = (turn: Partial<OrgTurn> & { actor?: string }) => async (method: string, path: string, body?: unknown) => {
     const full: OrgTurn = { chief: false, unattended: false, owner: null, thread: "t1", botId: "b1", ...turn };
-    const handler = createInternalOrgRoutes({ org: host, requests: createOrgSetupRequests({ org: host, store }), turn: () => full, deny: () => deny(full.actor), changed, decided: logged });
+    const handler = createInternalOrgRoutes({ org: host, requests: createOrgSetupRequests({ org: host, store }), turn: () => full, deny: () => deny(full.actor), changed, decided: logged, readBody: async () => body });
     let answer: { status: number; body: any } | undefined;
     const out = await handler({ req: {} as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://localhost${path}`), path, method, auth: { kind: "turn" },
-      json: ((_res: ServerResponse, status: number, said: unknown) => { answer = { status, body: said }; }) as RouteContext["json"], readBody: (async () => body) as RouteContext["readBody"] });
+      json: ((_res: ServerResponse, status: number, said: unknown) => { answer = { status, body: said }; }) as RouteContext["json"], readBody: (async () => { throw new Error("the request is read once, by the internal block"); }) as RouteContext["readBody"] });
     return out === PASS ? PASS : answer!;
   };
   return { host, person, ask, deny, changed, messages };
