@@ -19,9 +19,9 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
     open: db.prepare("SELECT bot, count(*) AS count FROM subjects WHERE channel = ? AND status = 'open' AND bot IS NOT NULL GROUP BY bot"),
     close: db.prepare(`UPDATE subjects SET status = 'closed', bot = NULL, slot = NULL, last_at = ?1 WHERE ${IDLE.replaceAll("?", "?1")} RETURNING channel, ref AS subject`),
     prune: db.prepare("DELETE FROM subjects WHERE status = 'closed' AND last_at < ?"),
-    miss: db.prepare("INSERT INTO missed (channel, subject, count, first_at, node, slot) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (channel, subject) DO UPDATE SET count = count + excluded.count, first_at = min(first_at, excluded.first_at), node = excluded.node, slot = excluded.slot"),
+    miss: db.prepare("INSERT INTO missed (channel, subject, count, first_at, node, slot) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (channel, subject) DO UPDATE SET count = count + excluded.count, first_at = min(first_at, excluded.first_at), node = iif(excluded.slot = '', node, excluded.node), slot = iif(excluded.slot = '', slot, excluded.slot)"),
     unmiss: db.prepare("DELETE FROM missed WHERE channel = ? AND subject = ? RETURNING count, first_at AS since"),
-    missed: db.prepare("SELECT subject, count, first_at AS since, node, slot FROM missed WHERE channel = ? ORDER BY first_at, subject"),
+    missed: db.prepare("SELECT subject, count, first_at AS since, node, slot FROM missed WHERE channel = ? AND slot <> '' ORDER BY first_at, subject"),
     pruneMissed: db.prepare("DELETE FROM missed WHERE first_at < ?"),
   };
   const bound = (channel: string, ref: string) => `${channel}/${ref}`;
@@ -43,6 +43,9 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
     prune(before: number): void { rows.prune.run(before); rows.pruneMissed.run(before); },
     /** Counts notices a pause kept from a subject, with where the last would have gone; "" stands for events without one. */
     miss(channel: string, subject: string | null, count: number, at: number, to: { node: string; slot: string }): void { rows.miss.run(channel, subject ?? "", count, at, to.node, to.slot); },
+    /** Counts what a silence keeps from a subject, 0 as it starts. It has no slot: its next turn is told, and the author,
+     * whose flow asked for the silence, is not. */
+    silence(channel: string, subject: string, count: number, at: number): void { rows.miss.run(channel, subject, count, at, "", ""); },
     unmiss(channel: string, subject: string): { count: number; since: number } | null {
       const row = rows.unmiss.get(channel, subject) as { count: number; since: number } | undefined;
       return row ? { ...row } : null;

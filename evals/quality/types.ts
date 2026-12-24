@@ -30,7 +30,7 @@ export const caseSchema = z.object({
   id: z.string(),
   profile: z.enum(["atendimento", "chefe", "dev", "analista"]),
   /** The cut this case watches. */
-  risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada", "acesso"]),
+  risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada", "acesso", "canal"]),
   /** "bridge": the turn reaches the app's tools through find_tool / use_tool. */
   engine: z.literal("bridge").optional(),
   /** The profile's light model is on for the bots it names (ADR 0018). */
@@ -48,9 +48,12 @@ export const caseSchema = z.object({
   mayAsk: z.literal(true).optional(),
   /** Capabilities turned off for every bot of the profile (Capacidades). */
   toolsOff: z.array(z.string()).min(1).optional(),
+  /** An entry channel to the profile's first bot, one subject for each `pedido`: what it tells the bot to do with an event. */
+  channel: z.object({ instructions: z.string() }).optional(),
   /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". `via`: a customer's message a webhook
-   * brings to the bot, in a conversation of its own that the later ones go on in. */
-  steps: z.array(z.object({ to: z.string(), text: z.string(), via: z.literal("webhook").optional() })).min(1),
+   * brings to the bot, in a conversation of its own that the later ones go on in; or an event, as JSON, through the case's
+   * `channel`, in its subject's conversation. */
+  steps: z.array(z.object({ to: z.string(), text: z.string(), via: z.enum(["webhook", "channel"]).optional() })).min(1),
   checks: z.array(checkSchema).min(1),
   /** A versioned judge prompt. Its verdict is an alert and never decides the case. */
   judged: z.string().optional(),

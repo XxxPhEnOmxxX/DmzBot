@@ -436,8 +436,9 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 ### O que o bot recebe
 
 - A proveniência, as instruções do fluxo e os campos escolhidos num bloco de dados não confiáveis, como no webhook de hoje.
+- Depois de uma pausa ou de um silêncio, o aviso diz também quantos avisos não chegaram e desde quando; o que se perdeu num silêncio não vai para a contagem que o autor vê, porque foi o fluxo que o pediu.
 - As instruções vão na abertura da conversa, quando mudam e depois de uma compactação de contexto. Hoje elas se repetem inteiras em cada aviso.
-- A primeira mensagem de uma conversa, e a que vem depois de um silêncio ou de eventos omitidos, pede que o bot releia a situação com as ferramentas dele. Nas outras, os campos bastam.
+- A mensagem que vem depois de um silêncio, de uma pausa ou de eventos omitidos pede que o bot releia a situação com as ferramentas dele. A primeira de uma conversa pede a leitura só se as instruções precisarem de mais do que os eventos dizem (Q639). Nas outras, os campos bastam.
 
 ### Falhas
 

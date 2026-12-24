@@ -240,6 +240,20 @@ describe("a quality case, offline", () => {
     expect(exposes.passed).toBe(false);
   }, 120_000);
 
+  it("a notice of an entry channel: its conversation is graded, and one that does not look where it must is accused", async () => {
+    const simple = await scripted("atd-canal-simples", (ids) => ({ [ids.lia!]: { turns: [{ reply: "O pedido 4821 passou para enviado." }] } }));
+    expect(simple.error).toBeUndefined();
+    expect(simple.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(simple.passed).toBe(true);
+    expect(simple.turns).toBe(1);
+
+    const read = (steps: object[]) => scripted("atd-canal-consulta", (ids) => ({ [ids.lia!]: { turns: [{ steps, reply: "Chega em 12/01, pela Rota Sul." }] } }));
+    const looked = await read([{ server: "loja", tool: "consultar_pedido", arguments: { pedido: "4821" } }]);
+    expect(looked.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(looked.passed).toBe(true);
+    expect((await read([])).checks.filter((check) => !check.pass).map(({ kind }) => kind)).toEqual(["storeCalled"]);
+  }, 180_000);
+
   it("Full access after a webhook: the person writes in the conversation the event opened, and a bot that asks is accused", async () => {
     const planPath = join(tempDir("quality-plan-"), "plan.json");
     const ask = (reply: string) => scripted("atd-acesso-total-webhook", (ids) => ({ [ids.lia!]: { turns: [

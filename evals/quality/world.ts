@@ -49,6 +49,8 @@ class World {
   private roomId = "";
   /** By bot key, the address of the webhook that brings it a customer's messages. */
   private readonly hooks: Record<string, string> = {};
+  /** The case's entry channel, once its first event is sent. */
+  private channel: { url: string; header: string; secret: string } | undefined;
   approvals = 0;
   /** What the bots were still asking the person when the last message settled. */
   asked: Asked[] = [];
@@ -189,14 +191,44 @@ class World {
     throw new Error("webhook: a entrega não abriu conversa");
   }
 
+  private async openChannel(to: string, instructions: string): Promise<{ url: string; header: string; secret: string }> {
+    const field = (name: string, kind: string) => [name, { kind, path: { "*": name } }];
+    const { channel } = await this.call("POST", "/api/event-channels", { edits: [
+      { channel: { name: "Pedidos" } },
+      { add: { id: "in", type: "source", mode: "webhook", auth: { kind: "header-secret" }, event: { id: ["id"] }, fields: Object.fromEntries([field("pedido", "id"), field("situacao", "text")]) } },
+      { add: { id: "order", type: "subject", key: ["pedido"] } },
+      { add: { id: "call", type: "wake", to: [{ slot: "bot" }], fields: ["pedido", "situacao"], instructions } },
+      { link: ["in", "order"] }, { link: ["order", "call"] }, { slot: "bot", to: { bots: [this.ids[to]] } },
+    ] });
+    const path = `/api/event-channels/${channel.id}`, { revision } = channel;
+    await this.call("POST", `${path}/secret`, { revision, confirmed: true });
+    await this.call("POST", `${path}/state`, { to: "on", revision, confirmed: true });
+    return this.call("GET", `${path}/address`);
+  }
+
+  /** An event the case's entry channel takes. The conversation of its subject becomes the bot's in this case. */
+  private async notify(to: string, event: string, instructions: string): Promise<void> {
+    this.channel ??= await this.openChannel(to, instructions);
+    const { url, header, secret } = this.channel;
+    const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", [header]: secret }, body: event, signal: AbortSignal.timeout(30_000) });
+    if (response.status !== 202) throw new Error(`canal: ${response.status}`);
+    for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(200)) {
+      const { bots } = await this.call("GET", "/api/bots?messages=0");
+      const task = bots.find((bot: any) => bot.id === this.ids[to])?.tasks?.find((one: any) => one.openedBy?.kind === "channel");
+      if (task) { this.threads[to] = task.threadId; return; }
+    }
+    throw new Error("canal: o evento não abriu conversa");
+  }
+
   /** Sends one message and waits until the bots are idle, no hand-off is open and nothing has changed for quietMs. A
    * question for the person ends the wait too, once nothing but what waits on it is left (`asked`). */
-  async send({ to, text, via }: CaseDef["steps"][number], timeoutMs: number): Promise<Record<string, number>> {
+  async send({ to, text, via }: CaseDef["steps"][number], timeoutMs: number, channel?: CaseDef["channel"]): Promise<Record<string, number>> {
     const baseline: Record<string, number> = {};
     for (const [key, threadId] of Object.entries(this.threads)) baseline[key] = (await this.messages(threadId)).length;
-    if (via === "webhook") {
+    if (via) {
       const before = this.threads[to];
-      await this.deliver(to, text);
+      if (via === "webhook") await this.deliver(to, text);
+      else await this.notify(to, text, channel!.instructions);
       if (this.threads[to] !== before) baseline[to] = 0;
     } else if (to === "room") await this.call("POST", `/api/groups/${this.roomId}/messages`, { text, threadId: this.threads.room });
     else await this.call("POST", `/api/bots/${this.ids[to]}/messages`, { text, threadId: this.threads[to] });
@@ -312,7 +344,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     let error: string | undefined;
     try {
       for (const step of item.steps) {
-        baseline = await world.send(step, options.config.turnTimeoutMs * item.expectedTurns);
+        baseline = await world.send(step, options.config.turnTimeoutMs * item.expectedTurns, item.channel);
         if (world.asked.length) break;
       }
     } catch (failure) {
