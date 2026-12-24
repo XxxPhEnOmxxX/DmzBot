@@ -1,17 +1,18 @@
 // The exact internal addresses an administrator released in server mode (ADR 0012, 5.5 to 5.7): `apps` for the Postiz
-// the Apps card manages, `browser` for the bots' browsers. Both lists start empty. Nothing else opens a fixed block.
+// the Apps card manages, `browser` for the bots' browsers, `data` for the data a bot loads. Every list starts empty.
+// Nothing else opens a fixed block.
 // Kept light (no server imports): safe-fetch.ts, which the remote MCP proxy bundles, reads it.
 import { BlockList, isIP } from "node:net";
 import { z } from "zod";
 
 import { addressClass, ownAddresses } from "../shared/egress-addresses.mjs";
+import { ADDRESS_SCHEMES, ADDRESS_USES, SCHEME_PORTS, USE_RULES, type AddressScheme, type AddressUse } from "../shared/internal-addresses.ts";
 
-export const ADDRESS_USES = ["apps", "browser"] as const;
-export type AddressUse = (typeof ADDRESS_USES)[number];
+export { ADDRESS_USES, type AddressUse };
 
 export const internalAddressSchema = z.object({
   use: z.enum(ADDRESS_USES),
-  scheme: z.enum(["http", "https"]),
+  scheme: z.enum(ADDRESS_SCHEMES),
   host: z.string().min(1).max(253),
   port: z.number().int().min(1).max(65_535),
   /** What the host resolved to when saved; a connection may reach no other address. */
@@ -20,10 +21,12 @@ export const internalAddressSchema = z.object({
 export type InternalAddress = z.output<typeof internalAddressSchema>;
 
 /** Where a connection goes. `scheme` is left out where it isn't seen (the browser's SOCKS gate). */
-export interface AddressTarget { scheme?: "http" | "https"; host: string; port: number }
+export interface AddressTarget { scheme?: AddressScheme; host: string; port: number }
 
-/** Docker's TCP API, common databases and Caddy's admin API: never released, whatever their address. */
-export const NEVER_PORTS: ReadonlySet<number> = new Set([2375, 2376, 5432, 3306, 6379, 27017, 9200, 2019]);
+/** Docker's TCP API and Caddy's admin API: never released, whatever their address. */
+const NEVER_PORTS: ReadonlySet<number> = new Set([2375, 2376, 2019]);
+/** Common databases: released only on a list whose rule says so (USE_RULES). */
+const DATABASE_PORTS: ReadonlySet<number> = new Set([5432, 3306, 6379, 27017, 9200]);
 
 /** Fly's private network links this server to other customers' machines (addressClass calls it private). */
 const FLY_PRIVATE = new BlockList();
@@ -41,11 +44,11 @@ export function openable(address: string, own: BlockList = ownAddresses()): bool
   return OPENABLE.has(addressClass(bare, own)) && !(isIP(bare) === 6 && FLY_PRIVATE.check(bare, "ipv6"));
 }
 
-/** Why `address:port` is never released, or null. A public address needs no release and is not forbidden. */
-export function forbidden(address: string, port: number, ownPort: (port: number) => boolean, own: BlockList = ownAddresses()): Forbidden | null {
+/** Why `address:port` is never released on the `use` list, or null. A public address needs no release and is not forbidden. */
+export function forbidden(use: AddressUse, address: string, port: number, ownPort: (port: number) => boolean, own: BlockList = ownAddresses()): Forbidden | null {
   const bare = address.split("%", 1)[0]!;
   if ((addressClass(bare, own) !== "public" || isIP(bare) === 6 && FLY_PRIVATE.check(bare, "ipv6")) && !openable(bare, own)) return "never";
-  if (NEVER_PORTS.has(port)) return "port";
+  if (NEVER_PORTS.has(port) || DATABASE_PORTS.has(port) && !USE_RULES[use].databasePorts) return "port";
   if (ownPort(port)) return "dmz";
   return null;
 }
@@ -60,15 +63,18 @@ function normalHost(host: string): string | null {
   }
 }
 
-/** `http(s)://host[:port]` as an administrator writes it: one address, no range, wildcard, path or credential. */
-export function parseInternalAddress(text: string): { scheme: "http" | "https"; host: string; port: number } | null {
-  const trimmed = text.trim();
-  if (!/^https?:\/\/[^\s/?#@\\*%]+\/?$/i.test(trimmed)) return null;
+/** `scheme://host[:port]` as an administrator writes it: one address, no range, wildcard, path or credential. */
+export function parseInternalAddress(text: string): { scheme: AddressScheme; host: string; port: number } | null {
+  const match = /^(https?|postgres(?:ql)?|mysql):\/\/([^\s/?#@\\*%]+)\/?$/i.exec(text.trim());
+  if (!match) return null;
+  const written = match[1]!.toLowerCase();
+  const scheme = (written === "postgresql" ? "postgres" : written) as AddressScheme;
+  // Read as an http authority, so a database host is normalised like any other.
   let url: URL;
-  try { url = new URL(trimmed); } catch { return null; }
+  try { url = new URL(`http://${match[2]}`); } catch { return null; }
   const host = normalHost(url.hostname);
-  const scheme = url.protocol === "https:" ? "https" : "http";
-  const port = url.port ? Number(url.port) : scheme === "https" ? 443 : 80;
+  const given = /:(\d+)$/.exec(match[2]!);
+  const port = given ? Number(given[1]) : SCHEME_PORTS[scheme];
   return host && port > 0 ? { scheme, host, port } : null;
 }
 
@@ -87,11 +93,11 @@ export type AddressProblem = "invalid" | "unresolved" | Forbidden;
 /** An entry as it is saved: resolved now, every address allowed to be released. */
 export async function checkInternalAddress(use: AddressUse, text: string, deps: CheckDeps): Promise<{ ok: true; entry: InternalAddress } | { ok: false; reason: AddressProblem }> {
   const parsed = parseInternalAddress(text);
-  if (!parsed) return { ok: false, reason: "invalid" };
+  if (!parsed || !USE_RULES[use].schemes.includes(parsed.scheme)) return { ok: false, reason: "invalid" };
   const found = isIP(parsed.host) ? [{ address: parsed.host }] : await deps.resolve(parsed.host).catch(() => []);
   if (!found.length || found.length > 32) return { ok: false, reason: "unresolved" };
   for (const { address } of found) {
-    const why = forbidden(address, parsed.port, deps.ownPort, deps.own);
+    const why = forbidden(use, address, parsed.port, deps.ownPort, deps.own);
     if (why) return { ok: false, reason: why };
   }
   return { ok: true, entry: { use, ...parsed, addresses: found.map(({ address }) => address) } };
@@ -112,12 +118,13 @@ export function releases(
   const host = normalHost(target.host);
   if (!host || !addresses.length) return false;
   return entries.some((entry) => {
-    if (entry.use !== use || entry.port !== target.port || entry.host !== host || (target.scheme && entry.scheme !== target.scheme)) return false;
+    if (entry.use !== use || !USE_RULES[use].schemes.includes(entry.scheme)) return false;
+    if (entry.port !== target.port || entry.host !== host || (target.scheme && entry.scheme !== target.scheme)) return false;
     const saved = new BlockList();
     for (const address of entry.addresses) if (isIP(address)) saved.addAddress(address, family(address));
     return addresses.every((raw) => {
       const address = raw.split("%", 1)[0]!;
-      return isIP(address) !== 0 && saved.check(address, family(address)) && !forbidden(address, target.port, ownPort, own);
+      return isIP(address) !== 0 && saved.check(address, family(address)) && !forbidden(use, address, target.port, ownPort, own);
     });
   });
 }
