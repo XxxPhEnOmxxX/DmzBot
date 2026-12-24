@@ -54,7 +54,7 @@ it("asks for webhooks.create to change an entry channel, and for nothing more to
 describe("mcp-servers", () => {
   it("lists for anyone who chats, and changes for who manages connectors", () => {
     expect(asked("mcp-servers", { action: "list" })).toEqual([]);
-    for (const action of ["enable", "update", "sign_in", "remove"]) expect([action, asked("mcp-servers", { action, name: "docs" })]).toEqual([action, ["connectors.manage"]]);
+    for (const action of ["enable", "update", "sign_in", "remove", "test", "restart"]) expect([action, asked("mcp-servers", { action, name: "docs" })]).toEqual([action, ["connectors.manage"]]);
     expect(asked("mcp-servers", { action: "add", name: "new", url: "https://new.example/mcp" })).toEqual(["connectors.manage"]);
     expect(asked("mcp-servers", { action: "enable", name: "constructor" })).toEqual(["connectors.manage"]);
     for (const body of [{}, { action: "made-up" }, "list", ["list"], null]) expect([body, asked("mcp-servers", body)]).toEqual([body, ["connectors.manage"]]);

@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch, proxyHeaders } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { releaseMcpServers } from "./testing/mcp-release.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 const command = { command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP] };
@@ -61,7 +62,7 @@ async function withFixture(mode: string, run: (helpers: {
 }
 
 it("imports atomically and mounts the selected MCP servers in fresh direct and room sessions", async () => {
-  await withFixture("happy", async ({ api, control, dump, clearDump }) => {
+  await withFixture("happy", async ({ api, control, dump, clearDump, dataDir }) => {
     const secret = "fixture-only-mcp-secret";
     const imported = await api("POST", "/api/mcp/servers/import", { json: JSON.stringify({ mcpServers: {
       notes: { ...command, enabled: true, env: { TOKEN: secret } },
@@ -78,6 +79,7 @@ it("imports atomically and mounts the selected MCP servers in fresh direct and r
     expect((await api("POST", "/api/mcp/servers/import", { json: JSON.stringify({ newone: command, bad: { url: "ftp://invalid.example/mcp" } }) })).status).toBe(400);
     expect((await api("GET", "/api/mcp/servers")).body).toEqual(before);
     expect((await api("POST", "/api/mcp/servers/notes/test")).body).toMatchObject({ ok: true, tools: [{ name: "read_notes" }] });
+    releaseMcpServers(dataDir, ["notes", "constructor"]);
     const { bot } = await control(["new-bot", "--name", "MCP fixture"]) as { bot: Bot };
     const selected = async (mcpServers: string[] | null) => {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers })).status).toBe(200);
