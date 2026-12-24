@@ -34,6 +34,8 @@ import { capToolListResult, toolLimitFromEnv } from "./tool-count-limit.ts";
 import { readStdioLines } from "./stdio-lines.ts";
 import { textOnlyToolsFromEnv, withoutResultImages } from "./mcp-text-only.ts";
 import { APP_EXTENSION_KEY } from "../shared/app.ts";
+import { internalAddressSchema, setReleaseSource } from "./internal-addresses.ts";
+import { connectorFetch, connectorOn } from "./safe-fetch.ts";
 
 type Json = Record<string, unknown>;
 function isRecord(value: unknown): value is Json {
@@ -64,7 +66,7 @@ class Refusal extends Error {
   }
 }
 
-const SETTINGS = ["DMZ_REMOTE_MCP_SERVER", "DMZ_REMOTE_MCP_DIRECTORY", REMOTE_MCP_APPS_ENV];
+const SETTINGS = ["DMZ_REMOTE_MCP_SERVER", "DMZ_REMOTE_MCP_DIRECTORY", "DMZ_REMOTE_MCP_RELEASE", REMOTE_MCP_APPS_ENV];
 /** Codex hands every MCP child one shared environment, so a mount names its own record; settings leave this env once read. */
 function privateSettings(): Record<string, string | undefined> {
   if (process.argv.length === 2) {
@@ -89,6 +91,18 @@ const settings = privateSettings();
 let spec;
 try { spec = remoteMcpSpec(JSON.parse(settings.DMZ_REMOTE_MCP_SERVER ?? "")); } catch {}
 if (!spec) fail("invalid remote MCP configuration");
+
+/** Where turns aren't boxed this process reaches the server itself, and only reads the one release it was handed. */
+const release = (() => {
+  if (settings.DMZ_REMOTE_MCP_RELEASE === undefined) return null;
+  let value: unknown;
+  try { value = JSON.parse(settings.DMZ_REMOTE_MCP_RELEASE); } catch {}
+  const parsed = internalAddressSchema.safeParse(value);
+  if (!parsed.success || parsed.data.use !== "mcp") return fail("invalid MCP release configuration");
+  setReleaseSource({ entries: () => [parsed.data], ownPort: () => false });
+  const url = spec.url;
+  return connectorFetch(connectorOn("mcp", () => url));
+})();
 
 /** A selection that cannot be read must never widen to all tools. */
 function directorySettings(raw: string | undefined): { server: string; scope: ToolScope | undefined; always: boolean; record?: string } | undefined {
@@ -170,7 +184,7 @@ const closed = new AbortController();
 const viaProxy = plainHttpProxyFetch(process.env);
 const client = new RemoteMcpClient(spec, {
   maxBytes: MAX_REMOTE_MCP_BYTES,
-  ...(viaProxy ? { fetch: viaProxy } : {}),
+  ...(viaProxy ? { fetch: viaProxy } : release ? { fetch: release } : {}),
   onNotification: (message) => {
     if (directory && message.method === "notifications/tools/list_changed") {
       generation += 1;

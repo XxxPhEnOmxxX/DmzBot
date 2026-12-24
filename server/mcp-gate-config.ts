@@ -7,6 +7,7 @@ import { unbridgedServer } from "./drivers/agents-bridge.ts";
 import { GATE_APPS_ENV, REMOTE_MCP_APPS_ENV, type AppMount } from "./mcp-app-observer.ts";
 import { DEFAULT_RESULT_BUDGET, QUERY_TOOL_NAME } from "./mcp-trim.ts";
 import { REMOTE_MCP_CONFIG_ENV, remoteMcpSpec } from "./mcp-http.ts";
+import { mcpReleaseFor } from "./postiz/release.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { TOOL_SCHEMA_PROFILE_ENV, type ToolSchemaProfileId } from "./tool-schema-profile.ts";
 
@@ -152,8 +153,10 @@ export function mcpStdioServer(server: unknown, options: StdioServerOptions = {}
     const { always, record } = options.directory;
     directory = JSON.stringify({ name: options.directory.name, ...(scope.scope ? { toolScope: scope.scope } : {}), ...(always ? { always: true } : {}), ...(record ? { record } : {}) });
   }
+  const release = mcpReleaseFor(remote.url);
   const settings = {
     DMZ_REMOTE_MCP_SERVER: JSON.stringify(remote),
+    ...(release ? { DMZ_REMOTE_MCP_RELEASE: JSON.stringify(release) } : {}),
     ...(directory ? { DMZ_REMOTE_MCP_DIRECTORY: directory } : {}),
     ...(options.apps ? { [REMOTE_MCP_APPS_ENV]: JSON.stringify(options.apps) } : {}),
   };
