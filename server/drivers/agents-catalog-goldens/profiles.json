@@ -2217,8 +2217,8 @@
     ]
   },
   "default+org": {
-    "bytes": 65428,
-    "sha256": "6e4e8e4bfa9459ecc950db54e3fce47abdf8715c3fd52e928283f88bac9ee0bd",
+    "bytes": 65516,
+    "sha256": "fdd0a08662b32148cedccd1fcfb6aef67ed63aea0e4503fb6bed5134c0c0629f",
     "tools": [
       "tool_result_read",
       "list_room_targets",
@@ -2282,8 +2282,8 @@
     ]
   },
   "non-chief+org": {
-    "bytes": 57449,
-    "sha256": "989bce37498dcb0bcf09abc8bec82f5e659c9c4fa71f0a4cb6aa6de98856d8e5",
+    "bytes": 57537,
+    "sha256": "b46fc69fc51e601ba4a66d616baea372dd0d1cb7ee518bfdb8c5aaa370232a45",
     "tools": [
       "tool_result_read",
       "list_room_targets",
