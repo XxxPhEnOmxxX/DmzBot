@@ -13,9 +13,11 @@ import type { PersonalReach } from "./personal-reach.ts";
 export interface LinkFactsDeps {
   people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
   bot(botId: string): BotRecord | null | undefined;
+  /** Who manages a bot by the organisation's groups (server/identity/manages.ts). */
+  manages?: { managesBot(personKey: string, bot: { unitId?: string | null; personal: boolean }): boolean };
 }
 
-export function linkFacts({ people, bot }: LinkFactsDeps) {
+export function linkFacts({ people, bot, manages }: LinkFactsDeps) {
   const byId = (id: string) => people.everyone().find((person) => person.id === id);
   /** The id of who a bot names by key or by address. */
   const idOf = (ref: string): string | null => {
@@ -40,7 +42,9 @@ export function linkFacts({ people, bot }: LinkFactsDeps) {
       const one = bot(botId);
       if (!one || one.hidden || defaultBotPerson(one)) return false;
       const owner = botOwner(one);
-      return managesBots(id) || (owner !== null && idOf(owner) === id);
+      if (managesBots(id) || (owner !== null && idOf(owner) === id)) return true;
+      const person = byId(id);
+      return Boolean(person && manages?.managesBot(person.key, { unitId: (one as { unitId?: string | null }).unitId, personal: false }));
     },
     leadsGroup: (_person: string, _group: string) => false,
     groupHasCoordinator: (_group: string) => false,
