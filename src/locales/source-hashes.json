@@ -10860,7 +10860,8 @@
       "org.error.people": "3e08a6e4d13a4cd2348c8d99ed42ed588a4ebce59811a9eeb28eb64a728643c3",
       "org.error.not-empty": "0bdd71326ccaf9c014370847137a63f9c73a097782e4b8968c750476cc9f0db1",
       "org.error.outside": "9a60863c0e582d0708df7cf3c418ed8ad1a14b2982eeb3d44579336e4b96d407",
-      "org.error.responsible": "9e5cfab99d05e5c7bf4ade005022f96be47ed00fdf5211396c51d6356f399a63"
+      "org.error.responsible": "9e5cfab99d05e5c7bf4ade005022f96be47ed00fdf5211396c51d6356f399a63",
+      "serverError.card.othersTurn": "9ddec2ba8ae4ab9728ac2a14a7634403a2a722843fde7afae8300af409594c39"
     }
   }
 }
