@@ -9,7 +9,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 import { engineFate, engineLaunches, engineReady, engineUp } from "../testing/prestarted-engine.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-mail-prestart-"));
-const launchesFile = join(dir, "launches.jsonl"), probeLog = join(dir, "probes.log");
+const launchesFile = join(dir, "launches.jsonl"), readyFile = join(dir, "ready");
 const launches = () => engineLaunches(launchesFile);
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const closed = async () => { for (const end = Date.now() + 40_000; launches().some((launch) => alive(launch.pid)); ) { if (Date.now() > end) throw new Error("an engine stayed up"); await new Promise((resolve) => setTimeout(resolve, 250)); } };
@@ -39,7 +39,7 @@ beforeAll(async () => {
   server = await startIdentityServer({
     NODE_OPTIONS: `--import=${new URL("../testing/fake-mail-hooks.mjs", import.meta.url).href}`, DMZ_TEST_MAIL_LOG: join(dir, "mail.jsonl"),
     DMZ_TEST_BOT_BOX_KEY: "TestOnly_mail-prestart_0123456789abcdefAB", DMZ_TEST_PERSONAL_BOX: "1",
-    DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROBE_LOG: probeLog, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "800",
+    DMZ_SESSION_IDLE_MS: "8000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_READY: readyFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "800",
   });
   const owner = server.ownerCookie();
   ana = server.cookieFor(["connections.own"]);
@@ -67,7 +67,7 @@ describe("an engine started ahead with their own mailbox", () => {
     const fresh = await newThread(ana);
     await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(before + 1);
     const ahead = launches().at(-1)!, prestarted = ahead.pid;
-    await engineReady(probeLog, prestarted);
+    await engineReady(readyFile, prestarted, () => server.answer("GET", "/api/health"));
     const up = engineUp(prestarted);
     await say(ana, fresh, "ANA_2");
     const perf = (await server.answer("GET", "/api/diagnostics/performance", server.ownerCookie())).body as { text?: string } | string;

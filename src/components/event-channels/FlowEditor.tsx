@@ -32,8 +32,11 @@ export interface FlowEditorProps {
   teams: StepForm["teams"];
   /** Just created here: it is said, and the keyboard goes on from the name. */
   created?: boolean;
+  /** Opens with the test open, as it was when the channel was created. */
+  testing?: boolean;
   onClose: () => void;
-  onSaved: (channel: ChannelView) => void;
+  /** `testing`: whether the test was open, be it under a step's panel. */
+  onSaved: (channel: ChannelView, testing: boolean) => void;
 }
 
 /** A channel's flow, open to be changed: as a board or as a list, with one step's panel beside it. */
@@ -60,7 +63,7 @@ export function FlowEditor(props: FlowEditorProps) {
 const SIDE = "absolute inset-y-0 end-0 z-30 flex shadow-2xl [&[hidden]]:hidden lg:static lg:shadow-none";
 type Notice = { tone: "done" | "wrong"; text: string; list?: string[] };
 
-function Editor({ person, channel, bots, teams: offered, catalog, saved, created, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
+function Editor({ person, channel, bots, teams: offered, catalog, saved, created, testing: opensTesting = false, onClose, onSaved }: FlowEditorProps & { person: string; catalog: ChannelCatalog; saved: ChannelDetail | null }) {
   const draft = useFlowDraft(person, channel, saved), { content, problems, changes, saving, refused } = draft, readOnly = saved !== null && !saved.channel.canChange, onEdit = readOnly ? undefined : draft.edit;
   const [step, setStep] = useState<string | null>(null), [options, setOptions] = useState(false), [asked, setAsked] = useState<ChannelConfirmation | null>(null), [last, setNotice] = useState<Notice | null>(null), notice = last?.tone === "done" && changes > 0 ? null : last;
   const wide = useMediaQuery(STEP_AND_PANEL_FIT, true), [view, setView] = useState<"board" | "list">("board"), board = wide && view === "board", beside = useMediaQuery(PANEL_BESIDE_BOARD, true);
@@ -68,7 +71,7 @@ function Editor({ person, channel, bots, teams: offered, catalog, saved, created
   // The channel's own are named too, where this person is offered none.
   const teams = useMemo(() => [...new Map([...(saved?.channel.slots ?? []).flatMap(({ team, name }) => (team && name ? [{ key: team, name }] : [])), ...offered].map((one) => [one.key, one])).values()], [saved, offered]);
   const who = useMemo(() => slotNames(content.slots, nameOf, (key) => t("eventChannels.edit.department", { name: teams.find((one) => one.key === key)?.name ?? key })), [content.slots, bots, teams]);
-  const [testing, setTesting] = useState(false), [tested, setTested] = useState<ChannelTestedEvent | null>(null);
+  const [testing, setTesting] = useState(opensTesting), [tested, setTested] = useState<ChannelTestedEvent | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => { if (created) { setNotice({ tone: "done", text: t("eventChannels.edit.saved") }); nameInput.current?.focus({ preventScroll: true }); } }, [created]);
   const main = useRef<HTMLDivElement>(null), saveButton = useRef<HTMLButtonElement>(null), node = step === null ? undefined : nodeById(content.flow, step), untouched = channel === null && content.flow.name === NEW_CHANNEL.flow.name;
@@ -81,7 +84,7 @@ function Editor({ person, channel, bots, teams: offered, catalog, saved, created
     if (untouched) rename(t("eventChannels.edit.newName"));
     const outcome = await draft.save(confirmed);
     setAsked(outcome.is === "confirm" ? outcome.confirmation : null);
-    if (outcome.is === "saved") { setNotice({ tone: "done", text: t("eventChannels.edit.saved") }); onSaved(outcome.channel); }
+    if (outcome.is === "saved") { setNotice({ tone: "done", text: t("eventChannels.edit.saved") }); onSaved(outcome.channel, testing); }
     else if (outcome.is === "moved") setNotice({ tone: "wrong", text: t("eventChannels.edit.moved") });
     else if (outcome.is === "lacks") {
       setNotice({ tone: "wrong", text: t("eventChannels.edit.lacks"), list: [...new Set(outcome.lacks.map((lack) => lackText(lack, nameOf)))] });

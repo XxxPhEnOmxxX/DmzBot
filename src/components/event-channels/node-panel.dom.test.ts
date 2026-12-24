@@ -307,6 +307,29 @@ describe("fields, rules and destinations", () => {
     expect(content.slots).toEqual({});
   });
 
+  it("asks for the one bot whose access is used: no second one, and no department", async () => {
+    await open("poll-orders", "in");
+    const who = () => one<HTMLSelectElement>(option("poll.as"), "select"), offered = () => [...who().options].map(({ value }) => value).filter(Boolean);
+    expect(offered()).toEqual(bots.map(({ id }) => `bot:${id}`));
+    await write(who(), "bot:ana");
+    expect(content.slots).toEqual({ reader: { bots: ["ana"] } });
+    expect(option("poll.as").querySelectorAll("select")).toHaveLength(1);
+    await write(who(), "bot:caio");
+    expect(content.slots).toEqual({ reader: { bots: ["caio"] } });
+  });
+
+  it("shows several bots or a department already there, to be put right", async () => {
+    await open("poll-orders", "in");
+    content = { ...content, slots: { reader: { bots: ["ana", "caio"] } } };
+    await act(async () => draw());
+    expect(option("poll.as").querySelector("select")).toBeNull();
+    await click(named(option("poll.as"), "button", "Remove Ana"));
+    expect(content.slots).toEqual({ reader: { bots: ["caio"] } });
+    content = { ...content, slots: { reader: { team: "k-sales" } } };
+    await act(async () => draw());
+    expect(one<HTMLSelectElement>(option("poll.as"), "select").selectedOptions[0]!.textContent).toBe("Sales department");
+  });
+
   it("a new destination gets a slot of its own, with who fills it, in one gesture", async () => {
     await open("contact-form", "call");
     await write(one(container, '[data-destination="0"] select[aria-label="Who to wake: sales"]'), "bot:ana");

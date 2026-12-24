@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { engineLaunches, engineReady } from "./testing/prestarted-engine.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "capabilities-prestart-")), launchesFile = join(dir, "launches.jsonl"), probeLog = join(dir, "probes.log");
+const dir = mkdtempSync(join(tmpdir(), "capabilities-prestart-")), launchesFile = join(dir, "launches.jsonl"), readyFile = join(dir, "ready");
 const launches = () => engineLaunches(launchesFile);
 const pause = () => new Promise((resolve) => setTimeout(resolve, 3_000));
 let server: IdentityServer, owner: string;
@@ -20,7 +20,7 @@ const api = async (method: string, path: string, body: unknown = {}): Promise<an
 };
 
 beforeAll(async () => {
-  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "60000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_PROBE_LOG: probeLog, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "300" });
+  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "60000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_READY: readyFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "300" });
   owner = server.ownerCookie();
 }, 120_000);
 afterAll(async () => { await server?.stop(); rmSync(dir, { recursive: true, force: true }); });
@@ -41,7 +41,7 @@ it("starts a new conversation ahead only from a launch with the same capabilitie
     const before = launches().length;
     await newThread();
     await expect.poll(() => launches().length, { timeout: 15_000, message: why }).toBeGreaterThan(before);
-    await engineReady(probeLog, launches().at(-1)!.pid);
+    await engineReady(readyFile, launches().at(-1)!.pid, () => api("GET", "/api/health"));
     expect(launches(), why).toHaveLength(before + 1);
   };
 
