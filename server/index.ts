@@ -2443,7 +2443,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
     { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (agentsMounted ? TEAM_MEMORY_PROMPT : "") },
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(bot.id, memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(bot.id, memoryOpts) },
-    { id: "skills", label: "Skills index", text: privateWorkspace && (can.opensFiles || agentsMounted) ? skillsHost.skillsIndex(bot, undefined, instance, undefined, undefined, can.opensFiles) : "" }, ...bundledSkillParts({ agents: agentsMounted, toolScope: bot.toolScope, skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [], off: can.off, texts: [], botNames: [], includeRoot: false }),
+    { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(privateWorkspace), agentsMounted, (opensFiles) => skillsHost.skillsIndex(bot, undefined, instance ?? undefined, undefined, undefined, opensFiles)) }, ...bundledSkillParts({ agents: agentsMounted, toolScope: bot.toolScope, skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [], off: can.off, texts: [], botNames: [], includeRoot: false }),
   ])), agentsMounted ? { env: agentsToolBridgeEnv(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) } : undefined, { replyStyle: bot.replyStyle, rules: cfg.everyBotRules, pagesOff: !can.allows("publish_page") });
   const totalBytes = built.sections.reduce((n, s) => n + s.bytes, 0);
   return {
@@ -6509,9 +6509,9 @@ async function beginTurn(
       const sessionConfig = sessionConfigFor(bot, instance.driverKind, model, effort);
       const plannedConfig = sessionConfig(bot.soul);
       const skillAuthoring = skillAuthoringEnabled(cfg) && agentsMounted;
-      const skillCommandText = supportsWorkspaceFiles(instance.driverKind)
-        ? skillsHost.expandSkillCommand(bot, threadId, providerText, instance, personLine ? activeMessages.filter((line) => skipTranscript.has(line.id)) : [], (personLine && !userMessage.relayed && !startedOutside(threadId)) || ["schedule", "manual", "startup"].includes(opts?.automationSource ?? ""), botApiThread(threadId), !filesOff(capabilitiesOff(conversationCapabilities.forTurn(bot, threadId, { reset: fresh || contextReset || rewound })), instance.driverKind))
-        : providerText;
+      const readsSkillFiles = supportsWorkspaceFiles(instance.driverKind)
+        && !filesOff(capabilitiesOff(conversationCapabilities.forTurn(bot, threadId, { reset: fresh || contextReset || rewound })), instance.driverKind);
+      const skillCommandText = skillsHost.expandSkillCommand(bot, threadId, providerText, instance, personLine ? activeMessages.filter((line) => skipTranscript.has(line.id)) : [], (personLine && !userMessage.relayed && !startedOutside(threadId)) || ["schedule", "manual", "startup"].includes(opts?.automationSource ?? ""), botApiThread(threadId), readsSkillFiles);
       const setupText = agentsMounted ? expandBurstTurnText(expandSetupTurnText(skillCommandText)) : skillCommandText;
       const userTurnText = (opts?.app?.context ?? "") + appMentionPrompt(opts?.apps) + (opts?.cardContinuation ? "" : routineRunNote(threadId, opts?.automationSource)) + labelledLine(personLine && !opts?.excludeMessageIds ? userMessage : {}, withReactionNotes(promptWithReply(
         skillAuthoring ? expandLearnTurnText(setupText) : setupText,
@@ -6876,8 +6876,8 @@ async function beginTurn(
         { id: "recent", label: "Recent work", text: recentWorkPrompt(recentWork(recentWorkSources(bot), bot, { userName: cfg.profile?.name?.trim() || "User", currentThreadId: threadId, ...recentWorkFilter(threadId) })) },
         { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) + threadNotesPrompt(threadNotesHome(bot.id, threadId) ?? bot.id, threadId, { ...memoryOpts, enabled: memoryOpts.enabled !== false && threadNotesHome(bot.id, threadId) !== null, scoped: threadScoped(bot.id, threadId), consult: isConsultThread(store.taskByThread(bot.id, threadId)) }) + teamHost.sharedNotesPrompt(bot.id, threadId) + memoryFolderNotice({ writable: memoryPolicy.folder(bot.id, threadId), boxOn: botBox.enabled(), ...memoryOpts }) },
         // liveBot predates awaited setup work; an assignment PUT in that window must still reach this prompt.
-        { id: "skills", label: "Skills index", text: privateWorkspace && (can.opensFiles || integrations.agents) ? skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null, undefined, can.opensFiles)
-          : "" },
+        { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(privateWorkspace), Boolean(integrations.agents),
+          (opensFiles) => skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null, undefined, opensFiles)) },
         ...bundledSkillParts({ agents: Boolean(integrations.agents), toolScope, skills, capabilities: skillAuthoring ? ["skillAuthoring"] : [], off: can.off, texts: [providerText], botNames: store.bots.map((candidate) => candidate.name), includeRoot: worksInWorkspace && can.opensFiles }),
         { id: "playbooks", label: "Playbooks", text: packagePlaybooks },
         { id: "webhook", label: "Webhook provenance", text: provenancePrompt(opts?.automationSource, routines?.runForThread(threadId)?.triggerSource, botApiThread(threadId)) },
@@ -8479,8 +8479,8 @@ async function runClaimedGroupMemberTurn(
     { id: "section-context", label: "Section context", text: sectionContextSystemPrompt(bot.section) },
     { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(bot.section) + (integrations.agents ? TEAM_MEMORY_PROMPT : "") },
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), roomMemoryOpts) }, { id: "memory", label: "Memory", text: roomMemory ? `\n${roomMemory.trim()}` : "" },
-    { id: "skills", label: "Skills index", text: workspace && (can.opensFiles || integrations.agents) ? skillsHost.skillsIndex(bot, threadId, instance, cwd ?? null, undefined, can.opensFiles)
-      : "" },
+    { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(workspace), Boolean(integrations.agents),
+      (opensFiles) => skillsHost.skillsIndex(bot, threadId, instance, cwd ?? null, undefined, opensFiles)) },
     ...bundledSkillParts({ agents: Boolean(integrations.agents), toolScope: toolScopeForTurn(readyBot.id), skills, capabilities: skillAuthoring ? ["skillAuthoring"] : [], off: can.off, texts: [roomContext, latestUser?.text ?? ""], botNames: store.bots.map((candidate) => candidate.name), includeRoot: Boolean(workspace) && can.opensFiles }),
     { id: "playbooks", label: "Playbooks", text: installedPlaybookInstructions(text, bot.playbooks) },
   ]), integrations.agents, { rules: cfg.everyBotRules, pagesOff: !can.allows("publish_page") });
