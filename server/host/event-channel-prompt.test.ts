@@ -40,10 +40,19 @@ describe("what a notice says", () => {
     expect(Buffer.byteLength(again)).toBeLessThan(700);
   });
 
-  it("asks to look again at the first, after a pause and after events left out, and not otherwise", () => {
+  it("leaves it to the instructions whether the first asks for more than the events tell", () => {
+    const first = channelNotice(base), next = channelNotice({ ...base, heard: { rules: true, before: true } });
+    const line = "If your instructions need more than the events tell, read it with your tools first.";
+    expect(first.split(line)).toHaveLength(2);
+    expect(first).not.toContain("Read where this stands now");
+    expect(next).not.toContain(line);
+    expect(channelNotice({ ...base, omitted: 3 }), "what is missing is always read").not.toContain(line);
+  });
+
+  it("asks to look again after a pause and after events left out, and not otherwise", () => {
     const asks = (more: Partial<ChannelNotice>) => channelNotice({ ...base, heard: { rules: true, before: true }, ...more }).includes("Read where this stands now");
     expect(asks({})).toBe(false);
-    expect(asks({ heard: { rules: true, before: false } })).toBe(true);
+    expect(asks({ heard: { rules: true, before: false } })).toBe(false);
     expect(asks({ omitted: 3 })).toBe(true);
     expect(asks({ missed: { count: 2, since: 0 } })).toBe(true);
     expect(channelNotice({ ...base, omitted: 3, missed: { count: 2, since: 0 } })).toMatch(/3 older[\s\S]*2 [\s\S]*1970-01-01T00:00:00/);
