@@ -1602,6 +1602,7 @@
   "approval.held.outbound": "This sends something on your behalf, so it asks you first.",
   "approval.held.undeliveredFull": "Full access couldn't deliver this approval.",
   "approval.held.undelivered": "Approve for me couldn't answer this one.",
+  "approval.held.permission": "Asks you first because the profile behind this request, or the bot owner's, doesn't allow acting without approval.",
   "settings.title": "Settings",
   "settings.searchAria": "Search settings",
   "settings.close": "Close settings",
