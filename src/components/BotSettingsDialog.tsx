@@ -22,6 +22,7 @@ import { HistorySection } from "./bot-settings/HistorySection";
 import { UsageSection } from "./bot-settings/UsageSection";
 import { useShowsBotVault, VaultSettings } from "./VaultSettings";
 import { PersonAccessSection, useShowsPersonAccess } from "./bot-settings/PersonAccessSection";
+import { BotNetworkAllow, useBotNetwork } from "./bot-settings/BotNetworkAllow";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { BotPanel } from "./bot-panel/PanelShell";
@@ -47,7 +48,7 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const simpleView = !advanced;
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
   const slackUrl = useSlackManagementUrl(bot.id);
-  const showsPersonAccess = useShowsPersonAccess();
+  const showsPersonAccess = useShowsPersonAccess(), network = useBotNetwork(bot.id);
   const showsVault = useShowsBotVault();
   const sections = BOT_SECTIONS
     .filter((entry) => entry.id !== "slack" || slackUrl !== null)
@@ -143,7 +144,7 @@ export function BotSettingsDialog({ bot, overlay = false }: {
       case "routines":
         return <RoutinesSection bot={bot} routines={derived.botRoutines} runs={state.routineRuns} />;
       case "access":
-        return <AccessSection bot={bot} derived={derived} />;
+        return <><AccessSection bot={bot} derived={derived} />{network && <div className="mt-4"><BotNetworkAllow bot={bot} network={network} /></div>}</>;
       case "vault":
         return <VaultSettings key={bot.id} botId={bot.id} />;
       case "model":

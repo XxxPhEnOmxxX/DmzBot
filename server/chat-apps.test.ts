@@ -401,10 +401,10 @@ describe("publish_page in the chat", () => {
     expect(doc).toMatchObject({ room: true, can: { message: false, modelContext: false, serverTools: false, openLinks: true } });
   });
 
-  it("leaves a limit card and a page with no index.html to the plain link card", async () => {
+  it("leaves an unpublished card and a page with no index.html to the plain link card", async () => {
     const { store, docs, rows } = setup();
     const { bundle } = await folder();
-    expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: { state: "limit", title: "Dash", message: "Used up." }, bundle: await bundle() })).toBeNull();
+    expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: { state: "unpublished", title: "Dash" }, bundle: await bundle() })).toBeNull();
     expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: LIVE, bundle: { source: "/x", files: [{ path: "a.csv", data: Buffer.from("a") }], bytes: 1, skipped: [] } })).toBeNull();
     expect(rows(THREAD)).toEqual([]);
   });

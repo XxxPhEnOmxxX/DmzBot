@@ -128,6 +128,13 @@ export function createTurnTaint({ file }: { file: string }) {
     freshStart,
     forget,
     readSources,
+    /** Writes on a send or change card waiting for a yes which kinds of outside content its conversation read. */
+    noteCard<M extends { card?: object }>(threadId: string, message: M): M {
+      const card = message.card as ({ requestId?: string; requestType?: string } & Record<string, unknown>) | undefined;
+      if (!card?.requestId || card.requestType === "question" || !Object.keys(card).some((key) => /(?:Request|Batch|heldAction)$/.test(key))) return message;
+      const kinds = [...new Set(readSources(threadId).map((source) => source.kind))];
+      return kinds.length ? { ...message, card: { ...card, outsideSources: kinds } } : message;
+    },
     /** The question a gate and a link's acceptance ask: did this conversation read outside content? */
     turnReadOutside: (threadId: string): boolean => readSources(threadId).length > 0,
   };
