@@ -8,6 +8,7 @@ import type { PagesAccess } from "./access.ts";
 import { createPagesClient } from "./client.ts";
 import { PublishedPageFiles } from "./owner-files.ts";
 import { createOwnerPageLinks } from "./owner-links.ts";
+import { createPublicLinks, type PublicLinkRules } from "./public-links.ts";
 import { createPagePublisher } from "./publisher.ts";
 import { PagesStore } from "./store.ts";
 
@@ -29,6 +30,8 @@ export function createPublishedPages(options: {
   liveRoots?(botId: string, threadId: string): readonly string[] | null;
   paused?(): boolean;
   fetch?: typeof fetch;
+  /** The organization's switch and who may publish; public links are off without them. */
+  publicLinks?: PublicLinkRules;
   apps?: {
     chat: Pick<ChatApps, "publishablePage" | "showPublishedPage">;
     store: Pick<Store, "botByThread" | "groupByThread" | "messagesFor" | "patchMessage">;
@@ -46,9 +49,10 @@ export function createPublishedPages(options: {
     if (pageRow(threadId, messageId)) apps!.store.patchMessage(threadId, messageId, { publishedPage: card });
     else options.patch(threadId, messageId, text, card);
   };
-  const publisher = createPagePublisher({ client, store, files, patch, liveRoots: options.liveRoots, paused: options.paused, pageOrigin: options.pageOrigin });
+  const publicLinks = createPublicLinks({ dataDir: options.dataDir, page: (pageId) => store.get(pageId), files, ...options.publicLinks });
+  const publisher = createPagePublisher({ client, store, files, patch, liveRoots: options.liveRoots, paused: options.paused, pageOrigin: options.pageOrigin, links: publicLinks });
   // Live pages whose folders changed are published again; each at most once a minute (the publisher's own limit).
-  const liveTimer = setInterval(() => { void publisher.refreshLive(); }, LIVE_EVERY_MS);
+  const liveTimer = setInterval(() => { publicLinks.sweepExpired(); void publisher.refreshLive(); }, LIVE_EVERY_MS);
   liveTimer.unref?.();
   const appPages = apps ? {
     botOf: (threadId: string) => (apps.store.groupByThread(threadId) ? null : apps.store.botByThread(threadId) ?? null),
@@ -61,7 +65,7 @@ export function createPublishedPages(options: {
       (pageRow(threadId, messageId) && apps.store.patchMessage(threadId, messageId, { publishedPage }) ? messageId : null),
   } : undefined;
   return {
-    store, files, publisher, internal: createPagesInternalRoutes(publisher),
+    store, files, publisher, publicLinks, internal: createPagesInternalRoutes(publisher),
     routes: createPublishedPageRoutes(publisher, appPages, {
       servePage: links.servePage, openUrl: links.openUrl, ownerOnly: (pageId) => store.get(pageId)?.visibility === "owner", publishedBy: (pageId) => store.get(pageId)?.person, ...(options.sessionLive ? { sessionLive: options.sessionLive } : {}) }),
     serveFile: (req: IncomingMessage, res: ServerResponse, path: string, method: string) => links.serve(req, res, path, method),

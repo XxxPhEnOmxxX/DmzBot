@@ -60,6 +60,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/agent-denials.e2e.test.ts",
   "server/identity/agent-network.e2e.test.ts",
   "server/identity/org.e2e.test.ts",
+  "server/identity/org-power.e2e.test.ts",
   "server/identity/own-language.e2e.test.ts",
   "server/identity/approval-floor.e2e.test.ts",
   "server/identity/floor-joiner.e2e.test.ts",

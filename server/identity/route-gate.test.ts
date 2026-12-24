@@ -250,3 +250,15 @@ describe("the agents' internet access (2026-12-14-28)", () => {
     expect(findRoute(method, path)?.rule).toBe("off");
   });
 });
+
+describe("an unlisted route of one bot", () => {
+  const member = (manages?: (botId: string) => boolean) => ({ kind: "person", permissions: new Set<never>(), credential: "browser", ...(manages ? { manages } : {}) }) as const;
+
+  it("passes whoever answers for that bot and nobody else", () => {
+    const of = (botId: string) => botId === "mine";
+    expect(judgeRoute("GET", "/api/bots/mine/something-new", member(of))).toMatchObject({ allow: true });
+    for (const caller of [member(of), member()]) expect(judgeRoute("GET", "/api/bots/other/something-new", caller)).toMatchObject({ allow: false, status: 403 });
+    for (const path of ["/api/bots/mine/access", "/api/bots/mine/reports-to"]) expect(judgeRoute("PUT", path, member(of))).toMatchObject({ allow: false, status: 403 });
+    expect(judgeRoute("POST", "/api/bot-presets/x", member(of))).toMatchObject({ allow: false, status: 403 });
+  });
+});
