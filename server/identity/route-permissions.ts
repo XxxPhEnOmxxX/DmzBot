@@ -271,6 +271,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/event-channels"),
   base(["GET"], "/api/event-channels/:id"),
   base(["GET"], "/api/event-channels/:id/trail"),
+  base(["GET", "DELETE"], "/api/event-channels/:id/ignored"),
   base(["GET"], "/api/webhooks"),
   base(["GET"], "/api/workspace/banner"),
   base(["GET"], "/api/x/status"),
