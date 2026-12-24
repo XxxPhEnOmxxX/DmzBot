@@ -8832,7 +8832,7 @@
   "server.eventChannels.failed": "Turnos que falharam: {count}. O último foi de {bot}; a conversa mostra o motivo.",
   "server.eventChannels.stalled": "{bot} espera uma resposta ou aprovação há mais de 5 minutos. Os próximos avisos desse assunto também esperam.",
   "server.eventChannels.stalledTool": "{bot} parou para pedir aprovação antes de usar {tool} e espera há mais de 5 minutos. Os próximos avisos desse assunto também esperam.",
-  "server.eventChannels.unanswered": "Ninguém respondeu a tempo uma pergunta de {bot}, e ela foi retirada. Nenhuma regra do canal deu continuidade ao assunto.",
+  "server.eventChannels.unanswered": "Ninguém respondeu a tempo uma pergunta de {bot}, e ela foi retirada. O assunto está parado por enquanto; o registro do canal mostra o motivo.",
   "server.routines.cron.monthlyDay": "Todo mês no dia {day} às {time}",
   "server.routines.cron.yearly": "Todo ano em {day} de {month} às {time}",
   "server.routines.cron.weekdays": "De segunda a sexta às {time}",
