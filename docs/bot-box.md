@@ -32,6 +32,8 @@ a driver passed.
   resolves names itself and connects only to public addresses: this machine, the local network, link-local, the cloud
   metadata service and Fly's private network are refused by address, so neither a name nor a redirect gets around it.
   It is the engines' twin of the browser's SOCKS gate (`server/browser/egress/`), with the same address policy.
+  In server mode the proxy address carries the process's token, and the box also sets
+  `GIT_HTTP_PROXY_AUTHMETHOD=basic`: git alone would wait for a `407` before sending it, and the gate answers `403`.
 - **Harness** (`server/bot-box/harness-gate.ts`): the server's own port inside the box reaches only `/api/internal/`
   routes, which every helper calls with a per-turn capability bearer. Every other route is answered `403` by the gate
   itself, so the server is never asked.

@@ -207,6 +207,8 @@ export class BoxRunner {
     if (this.options.serverMode && plan.net === "isolated" && brokered.token) {
       const proxy = `http://dmz:${brokered.token}@127.0.0.1:${this.options.egressPort ?? BOX_EGRESS_PORT}`;
       for (const name of BOX_PROXY_ENV) brokered.env[name] = proxy;
+      // git sends the credential only after a 407; the gate answers 403 to a request with none, so git sends it at once.
+      brokered.env.GIT_HTTP_PROXY_AUTHMETHOD = "basic";
     }
     try {
       if (this.options.serverMode) {
