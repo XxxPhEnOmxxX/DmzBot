@@ -25,3 +25,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0018](0018-modelo-leve-por-instancia.md), aceita em 2026-12-21, complementa a `0017` (§6): modelo leve por instância, usado só na consulta e no aviso que um bot recebe de outro, numa conversa própria, quando o bot o liga.
 - A [0020](0020-canal-de-entrada.md), aceita em 2026-12-22, emenda a `0011` e complementa a `0012`: eventos de qualquer sistema, por webhook ou sondagem, entram por um canal descrito como fluxo de dados, com conversa por assunto.
 - A [0021](0021-mandato-das-automacoes.md), aceita em 2026-12-24, emenda a `0012` (item 1.6, no agente pessoal) e define o mandato das automações: o que roda sozinho é autorizado antes, por classe de ação, e se acompanha fora das conversas.
+- A [0023](0023-ligacoes-entre-agentes.md), aceita em 2026-12-24, define a ligação entre agentes e emenda a `0011` (audiência da conversa de uma ligação) e a `0012` (autoridade de quem atende).

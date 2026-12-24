@@ -1,5 +1,7 @@
 # ADR 0012 — Autoridade e rede dos agentes no modo servidor: interseção no turno, nenhum loopback confiável, caixa e broker obrigatórios
 
+> **Emendada pela [ADR 0023](0023-ligacoes-entre-agentes.md)** (2026-12-24, mudança 2026-12-13-14): o item 1 ganha, por ligação entre agentes, o modo em que quem atende age com o que o dono do destino liberou, nunca além do que ele pode. Vale quando a mudança for entregue.
+
 > **Emendada pelo passo 6 da 2026-12-14-26** (2026-12-18, [decisão](../../changes/decisions.md#sem-desktop-e-celular)): no Windows e no macOS não há cliente desktop: a pessoa usa a interface web de um servidor que roda em Linux com a caixa. O texto original fica onde é história.
 
 > **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): o item 3.2 (“o app local continua funcionando em todos eles”). O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
