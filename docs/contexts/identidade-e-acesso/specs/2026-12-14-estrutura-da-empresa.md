@@ -42,7 +42,7 @@
 
 ### Dados
 
-`identity.db` sobe de v3 para **v4**, só com tabelas novas: grupos (`id`, pai, nome, rótulo, nível padrão, arquivado), pessoas do grupo (pessoa, papel), coordenadores e a versão da estrutura. A migração dá `org.manage` ao perfil de administrador e a todo perfil com todas as permissões administrativas. Só `server/identity/` abre o banco; `server/identity/org.ts` lê por um retrato em memória, refeito a cada escrita.
+`identity.db` sobe para a **próxima versão do esquema** (hoje v3; a 2026-12-13-14 também o sobe, e quem entrar primeiro fica com a v4), só com tabelas novas: grupos (`id`, pai, nome, rótulo, nível padrão, arquivado), pessoas do grupo (pessoa, papel), coordenadores e a versão da estrutura. A migração dá `org.manage` ao perfil de administrador e a todo perfil com todas as permissões administrativas. Só `server/identity/` abre o banco; `server/identity/org.ts` lê por um retrato em memória, refeito a cada escrita.
 
 O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e somados). Sem conversão de departamentos.
 
@@ -100,7 +100,7 @@ Cada escrita soma à versão da estrutura, na mesma transação, e publica um ev
 
 ## Segurança e operação
 
-Invariantes, cada um com teste: nenhum grupo, responsável ou `org.manage` lê conversa privada ou memória pessoal; nada aqui abre exceção à regra de “vê os dois bots”; nenhum agente grava contexto de grupo sem confirmação da pessoa ou mandato; nenhuma rota de bot checa `bots.manage` fora da função única; nenhum turno sem pessoa abre cartão. Mudanças vão à Auditoria (`org.*`), a troca de grupo de um bot à Atividade, sem conteúdo nem e-mail novo. A v4 impede voltar o servidor sem cópia da pasta de dados.
+Invariantes, cada um com teste: nenhum grupo, responsável ou `org.manage` lê conversa privada ou memória pessoal; nada aqui abre exceção à regra de “vê os dois bots”; nenhum agente grava contexto de grupo sem confirmação da pessoa ou mandato; nenhuma rota de bot checa `bots.manage` fora da função única; nenhum turno sem pessoa abre cartão. Mudanças vão à Auditoria (`org.*`), a troca de grupo de um bot à Atividade, sem conteúdo nem e-mail novo. A nova versão do esquema impede voltar o servidor sem cópia da pasta de dados.
 
 ## Verificação e mudança
 

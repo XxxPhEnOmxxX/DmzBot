@@ -132,7 +132,7 @@ Na `main` em b62961a020, só leitura, sem teste:
 | Q146 (acesso nunca desce) | opção por bot (Q700) |
 | Q147 (líder libera acesso individual e troca dono) | só o administrador (Q477, decidida) |
 | Q151, Q152 (só ponte entre bots chefes) | ajuste da instalação (Q699); a ligação entre grupos passa à 2026-12-13-14 (ADR 0023) |
-| Q161, Q177 (migração v3) | v4 |
+| Q161, Q177 (migração v3) | a próxima versão do esquema; quem entrar primeiro, esta ou a 13-14, fica com a v4 |
 | Q141, Q165 (departamentos) | saem (Q705); o que os seguia passa ao grupo |
 
 As demais (Q142 a Q145, Q148 a Q150, Q153 a Q160, Q162 a Q176, Q178, Q179) valem com “grupo” no lugar de “unidade” e “responsável” no lugar de “Lead”.

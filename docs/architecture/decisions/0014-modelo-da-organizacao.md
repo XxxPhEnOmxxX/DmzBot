@@ -85,9 +85,9 @@ O grupo tem id estável, que pode ser alvo de uma conexão, e o alcance tem uma 
 - **Riscos:**
   - pôr uma pessoa num grupo passa a abrir a ela as conversas de evento dos bots do grupo (ADR 0020, item 7); a tela avisa;
   - uma rota que esqueça a função única dá ou nega poder errado; o teste que varre as rotas mitiga;
-  - a migração v4 impede voltar o servidor sem cópia da pasta de dados.
+  - a migração do `identity.db` impede voltar o servidor sem cópia da pasta de dados.
 - **Segurança:** nenhum grupo, responsável ou `org.manage` lê conversa privada; esta ADR não abre exceção à regra dos mesmos leitores; nenhum agente grava contexto de grupo por conta própria (confirmação da pessoa ou mandato, **PENDENTE Q788**).
-- **Contratos e dados:** `identity.db` sobe de v3 para v4, só com tabelas novas; o registro do bot ganha `unitId`; o fio ganha o evento da estrutura; o catálogo ganha `org.manage`; o canal de entrada passa a aceitar grupo como vaga e como dono.
+- **Contratos e dados:** `identity.db` sobe para a próxima versão do esquema (hoje v3; entre esta mudança e a 2026-12-13-14, quem entrar primeiro fica com a v4), só com tabelas novas; o registro do bot ganha `unitId`; o fio ganha o evento da estrutura; o catálogo ganha `org.manage`; o canal de entrada passa a aceitar grupo como vaga e como dono.
 
 ## Migração e verificação
 
