@@ -1,14 +1,21 @@
 // Every error is `{ error: DataError }`.
+// `export` answers the file itself: it is written in a temporary folder that goes with the response, and no server path
+// reaches the browser.
 // Security: a person reaches a bot's data only through a conversation of that bot they can see, named in `?thread=`; its
 // layer (layer.ts) is what answers, and nothing is opened before that check.
+import { createReadStream } from "node:fs";
+import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { basename, join, sep } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 
-import { DATA_LIMITS, type DataError, type DataErrorCode } from "../../shared/data-surface.ts";
+import { DATA_LIMITS, type DataError, type DataErrorCode, type DataExportFormat } from "../../shared/data-surface.ts";
 import { PASS, type RouteContext, type RouteHandler } from "../routes/table.ts";
 import type { DataLayer } from "./layer.ts";
 import type { DataSheetRegistry } from "./sheet.ts";
-import { cancelCardRun, exportData, renderCard, resultRelation, showCard, toDataError, type DataContext } from "./tools.ts";
+import { cancelCardRun, exportData, renderCard, resultRelation, showCard, toDataError, type DataContext, type ExportInput } from "./tools.ts";
 import { DataFailure, type ChartCompiler, type ChartRenderer, type DataEngine, type VegaLiteValidator } from "./types.ts";
 
 export interface DataRouteDeps {
@@ -20,7 +27,6 @@ export interface DataRouteDeps {
   compileChart: ChartCompiler;
   validateVegaLite: VegaLiteValidator;
   renderer: ChartRenderer;
-  exportRoots(botId: string, threadId: string): string[];
 }
 
 const ROUTE = /^\/api\/bots\/([\w-]+)\/data(?:\/(.+))?$/;
@@ -32,6 +38,13 @@ function tableNameFrom(segment: string): string | null {
 }
 const identifier = z.string().min(1).max(300);
 const cardId = z.string().regex(CARD_ID);
+const EXPORT_TYPES: Record<DataExportFormat, string> = {
+  csv: "text/csv; charset=utf-8",
+  parquet: "application/vnd.apache.parquet",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  png: "image/png",
+  svg: "image/svg+xml; charset=utf-8",
+};
 const chartSpec = z.object({
   type: z.enum(["bar", "line", "area", "scatter", "histogram", "pie", "heatmap"]),
   x: z.string().max(200),
@@ -102,6 +115,31 @@ export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
     return parsed.data;
   }
 
+  async function download(ctx: RouteContext, context: DataContext, input: ExportInput, signal: AbortSignal): Promise<void> {
+    const folder = await mkdtemp(join(tmpdir(), "dmz-data-export-"));
+    // The export resolves links, so an error may name the folder either way.
+    const paths = [await realpath(folder), folder];
+    const hide = (text: string) => paths.reduce((out, path) => out.replaceAll(`${path}${sep}`, "").replaceAll(path, ""), text);
+    try {
+      const { path } = await exportData({ ...context, exportRoots: () => [folder] }, input);
+      const { size } = await stat(path);
+      // exportData names the file with tableNameFrom, so the header only ever carries [a-z0-9_] and the extension.
+      ctx.res.writeHead(200, { "content-type": EXPORT_TYPES[input.format], "content-length": size, "content-disposition": `attachment; filename="${basename(path)}"` });
+      await pipeline(createReadStream(path), ctx.res);
+    } catch (error) {
+      // A download cut short has no one left to answer.
+      if (ctx.res.headersSent || ctx.res.destroyed) return;
+      if (error instanceof DataFailure || signal.aborted) {
+        const shown = toDataError(error, undefined, signal);
+        return replyError(ctx, { ...shown, message: hide(shown.message), ...(shown.hint ? { hint: hide(shown.hint) } : {}) });
+      }
+      console.error("data export failed:", error);
+      return replyError(ctx, { code: "sql_error", message: "The export could not be written." });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
   return async (ctx) => {
     const match = ROUTE.exec(ctx.path);
     if (!match) return PASS;
@@ -123,7 +161,8 @@ export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
     const sheet = deps.sheets.for(bot.id, layer);
     const context: DataContext = {
       database, sheet, compileChart: deps.compileChart, validateVegaLite: deps.validateVegaLite, renderer: deps.renderer,
-      exportRoots: () => deps.exportRoots(bot.id, threadId), signal: abort.signal, connection: "panel", by: "person",
+      // Only an export writes a file, and download() gives it its own folder.
+      exportRoots: () => [], signal: abort.signal, connection: "panel", by: "person",
     };
     try {
       if (rest === "" && method === "GET") {
@@ -208,7 +247,7 @@ export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
       if (rest === "export" && method === "POST") {
         const input = await body(ctx, exportBody);
         if (!input) return;
-        return ctx.json(res, 200, await exportData(context, { id: input.cardId, table: input.table, format: input.format }));
+        return await download(ctx, context, { id: input.cardId, table: input.table, format: input.format }, abort.signal);
       }
       return replyError(ctx, { code: "invalid_input", message: `No ${method} ${ctx.path} route.` });
     } catch (error) {

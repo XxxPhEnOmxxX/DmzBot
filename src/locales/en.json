@@ -6615,7 +6615,7 @@
   "data.card.reduction.m4": "downsampled",
   "data.card.reduction.sample": "sampled",
   "data.card.reduction.none": "as they are",
-  "data.card.exported": "Saved to {path}",
+  "data.card.exported": "Downloaded {name}",
   "data.card.exportFailed": "Export failed: {reason}",
   "data.card.copied": "Copied",
   "data.card.copyFailed": "Could not copy",
