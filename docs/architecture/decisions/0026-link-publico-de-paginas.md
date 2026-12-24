@@ -2,7 +2,8 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
+| Aprovação | 2026-12-24, usuário: “Aprovo as cinco”, sobre os PRs #343 a #347 (transmitida pelo Chefe) |
 | Data | 2026-12-24 |
 | Escopo | plataforma (Integrações e serviços auxiliares, Identidade e acesso, Provedores e ferramentas) |
 | Mudança | [2026-12-21-03](../../changes/registro/2026-12-21-03.md) |

@@ -1,6 +1,6 @@
 # Plano — link público de páginas (2026-12-21-03)
 
-Estado: **proposto**, à espera da aprovação do usuário. [Spec](../specs/2026-12-24-link-publico-de-paginas.md) · [ADR 0026](../../../architecture/decisions/0026-link-publico-de-paginas.md).
+Estado: **aprovado** pelo usuário em 2026-12-24 (“Aprovo as cinco”). [Spec](../specs/2026-12-24-link-publico-de-paginas.md) · [ADR 0026](../../../architecture/decisions/0026-link-publico-de-paginas.md).
 
 Stack do projeto; sem dependência nova, sem migração, sem serviço real. `server/index.ts` não cresce (troca de linhas); regra nova em módulo próprio. Parte da `main` já com a 2026-12-24-27.
 
@@ -15,12 +15,12 @@ Marcas: **[idx]** `server/index.ts`; **[rp]** `server/identity/route-permissions
 | F3 autorização, revogação e Auditoria | F1 | idx rp loc |
 | F4 tela | F3 | loc |
 | F5 ferramenta do agente | F3 | — |
-| F6 automação e mandato | F3; 2026-12-14-28 (F2, F3, F4); 2026-12-13-13 (F0, F7) | loc |
+| F6 automação e mandato | F3, F5; 2026-12-14-28 (F3 ponta 2: tela e ferramenta; F4); 2026-12-13-13 (F7) | loc |
 | F7 fechamento | todas | — |
 
 F1 sozinha. Depois F2 e F3, com uma fila para `server/index.ts`. F4 e F5 em paralelo. `src/locales`: um dono por vez. Um dono só para `server/pages/` (F1, F2) e para `agents-catalog.ts` (F5 e, na 14-28, F3 e F4).
 
-**Outras mudanças:** 2026-12-13-11 (grupos) não é dependência: as permissões são lidas por `may`. 2026-12-13-13 F0 (`server/action-class.ts`) deve classificar a publicação pública como "Enviar e pagar". 2026-12-13-14: pedido por ligação não publica (teste na F3). 2026-12-14-28 ([spec](../../provedores-e-ferramentas/specs/2026-12-24-autoridade-dos-agentes-e-mandato.md), [plano](../../provedores-e-ferramentas/plans/2026-12-24-autoridade-dos-agentes-e-mandato.md)): a F2 dela deixa o ponto de extensão para `publicPages` e `askPage` (ADR 0026, item 5); o Chefe avisa quem a executar.
+**Outras mudanças:** 2026-12-13-11 (grupos) não é dependência: as permissões são lidas por `may`. 2026-12-13-13 F0 (`server/action-class.ts`) deve classificar a publicação pública como "Enviar e pagar". 2026-12-13-14: pedido por ligação não publica (teste na F3). 2026-12-14-28 ([spec](../../provedores-e-ferramentas/specs/2026-12-24-autoridade-dos-agentes-e-mandato.md), [plano](../../provedores-e-ferramentas/plans/2026-12-24-autoridade-dos-agentes-e-mandato.md)): o ponto de extensão já está na `main`: `askPage(turn, page)` em `server/host/mandate.ts`, que recusa, e o lugar do campo `publicPages` em `shared/mandate.ts`. `page` é a pasta ou o arquivo de origem; o bot vem do `turn`.
 
 Cada fatia começa pelo teste vermelho, que roda por `vt run` nos arquivos tocados e nos que os importam, com `tc` e `pnpm lint`.
 
@@ -56,14 +56,14 @@ Cada fatia começa pelo teste vermelho, que roda por `vt run` nos arquivos tocad
 
 ### F5 — Ferramenta do agente
 
-- **Arquivos:** `server/drivers/agents-pages-tools.ts`, `agents-catalog.ts` e o perfil sob demanda, goldens em `server/drivers/agents-catalog-goldens/`, `server/identity/internal-route-permissions.ts`, `server/routes/public-links.ts` (parte interna).
+- **Arquivos:** `server/drivers/agents-pages-tools.ts`, `agents-catalog.ts` e o perfil sob demanda, goldens em `server/drivers/agents-catalog-goldens/`, `server/identity/internal-route-permissions.ts`, `server/routes/public-links.ts` (parte interna), `server/action-class.ts` (publicar com link público e o que amplia o link contam como "Enviar e pagar"; hoje `publish_page` é "Gravar e alterar").
 - **Produz:** `publish_page` publica e atualiza, com `visibility: "public"` e validade (devolve "aguardando confirmação"); `unpublish_page` despublica; `page_links` (listar, tirar, trocar, validade, chave); o que amplia vira cartão. O texto que hoje manda usar hospedagem própria muda.
 - **Teste vermelho:** quem pede define o alcance; bytes das definições medidos antes e depois.
 - **Sem pessoa:** sem F6, a ferramenta recusa com o motivo.
 
 ### F6 — Automação e mandato [loc]
 
-- **Arquivos:** `shared/mandate.ts`, `server/host/mandate.ts` (campo de páginas e `askPage`, sobre o que a 14-28 entregar), `server/routes/public-links.ts`, `server/pages/public-links.ts`, `src/components/automations/`, `server/drivers/agents-catalog.ts` (campo `mandate` existente), `src/locales`.
+- **Arquivos:** `shared/mandate.ts` (`publicPages`), `server/host/mandate.ts` (implementar `askPage`), `mandate-store.ts`, `mandate-surface.ts`, `mandate-tool.ts` (ampliar pela conversa segue a regra que já existe ali), `server/routes/automation-mandate.ts`, `server/host/automation-log.ts`, `server/routes/public-links.ts`, `server/pages/public-links.ts`, `src/components/automations/`, `server/drivers/agents-catalog.ts` (campo `mandate` existente), `src/locales`.
 - **Produz:** permissão por bot e origem, com validade; eventos `mandate-refused`, `mandate-waiting` e `data-egress` (`record`).
 - **Teste vermelho:** publica e atualiza só a página autorizada; classe sozinha recusa; espera sobrevive a reinício e congela os arquivos pedidos; repasse não amplia; perder `publish.create` para de atualizar; assumir pede mandato novo.
 - **Tela:** no editor da automação e na tela de Automações. **Ferramenta:** `trigger` e `trigger_info`.

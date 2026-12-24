@@ -1,8 +1,8 @@
 # Spec — link público de páginas (2026-12-21-03)
 
-Mudança [2026-12-21-03](../../../changes/registro/2026-12-21-03.md). Decisões: [grilling](../../../../.superpowers/sdd/2026-12-21-03-link-publico/grilling.md) e [ADR 0026](../../../architecture/decisions/0026-link-publico-de-paginas.md) (proposta; complementa a [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md)). **Aguarda a aprovação do usuário.**
+Mudança [2026-12-21-03](../../../changes/registro/2026-12-21-03.md). Decisões: [grilling](../../../../.superpowers/sdd/2026-12-21-03-link-publico/grilling.md) e [ADR 0026](../../../architecture/decisions/0026-link-publico-de-paginas.md) (aceita; complementa a [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md)). **Aprovada** pelo usuário em 2026-12-24 (“Aprovo as cinco”).
 
-> **Para o usuário decidir ao aprovar: três detalhes que não estavam nas perguntas.** Foram escritos pelo caminho que parece natural; diga se quiser outro.
+> **Três detalhes que não estavam nas perguntas**, aprovados com a spec em 2026-12-24.
 >
 > 1. **Desligar a chave tira todos os links do ar na hora**, sem apagar; religar devolve os que não venceram.
 > 2. **Se quem autorizou perde a permissão ou é desativado**, o link fica no ar, na última versão, e **para de atualizar**.
