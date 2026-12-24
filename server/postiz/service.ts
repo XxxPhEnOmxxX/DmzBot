@@ -9,7 +9,7 @@ import { keyRejected, noteKeyAccepted, noteKeyRejected } from "../key-rejections
 import { withMcpSignIn, type McpOAuthManager } from "../mcp-oauth.ts";
 import { probeMcpServer, type McpProbeResult } from "../mcp-probe.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
-import { mcpConnector } from "./release.ts";
+import { connectorOn, mcpConnector } from "./release.ts";
 import { postizAddress, postizCloud, postizEntryMethod, postizKeyUrl, postizSignInUrl, savedPostizAddress } from "./connection.ts";
 
 export type PostizProblem = "address" | "unreachable" | "key_rejected" | "not_postiz" | "taken" | "busy" | "managed_policy";
@@ -124,7 +124,7 @@ export function createPostiz(deps: PostizDeps) {
     const target = server(postizKeyUrl(address.address), true);
     const refusal = deps.mcpPolicyRefusal(POSTIZ_SERVER, target);
     if (refusal) return { ok: false, status: 403, code: "managed_policy", error: refusal };
-    const result = await probe({ ...target, headers: { Authorization: `Bearer ${key.trim()}` } }, KEY_CHECK_MS, signal, { connector: () => target.url });
+    const result = await probe({ ...target, headers: { Authorization: `Bearer ${key.trim()}` } }, KEY_CHECK_MS, signal, { connector: connectorOn("apps", () => target.url) });
     if (result.ok) return { ok: true, tools: result.total ?? result.tools.length };
     return { ok: false, ...keyCheckRefusal(result, address.address) };
   };
