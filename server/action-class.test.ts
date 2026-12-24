@@ -109,8 +109,12 @@ describe("classOf on DmzBot's own tools", () => {
     for (const tool of ["delete_trigger", "mcp__agents__delete_trigger", "mcp_agents_delete_trigger"]) expect(of(tool)).toBe("delete");
   });
 
-  it("treats a post as a send: only the gate knows whether it is the turn's own room", () => {
-    for (const tool of ["post_to_room", "post_to_thread", "message_person"]) expect(of(tool)).toBe("send-pay");
+  it("treats a room post as a send: only the gate knows whether it is the turn's own room", () => {
+    for (const tool of ["post_to_room", "message_person"]) expect(of(tool)).toBe("send-pay");
+  });
+
+  it("is free for a post into a conversation, which reaches only the turn's own audience", () => {
+    expect(of("post_to_thread")).toBeNull();
   });
 
   it("classifies mail", () => {

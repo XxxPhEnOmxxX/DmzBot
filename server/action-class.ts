@@ -3,8 +3,8 @@
 // that is a write.
 //
 // Contract for the gates:
-// - post_to_room and post_to_thread are always "send-pay": the class cannot tell the turn's own room from another, or a
-//   conversation of the same person from someone else's. The gate lets those through.
+// - post_to_room is always "send-pay": the class cannot tell the turn's own room from another. The gate lets its own
+//   through.
 // - A batch of connected-app calls gets its strongest class. A gate that asks about each one expands it with
 //   connectorCallsIn and calls once per item.
 // - Handing work to another agent is null here: the request goes through askPeer (ADR 0021), not through a class.
@@ -52,9 +52,11 @@ const AGENTS: Record<string, Rule> = {
     // A channel has no step that sends anything out: the event only wakes a bot or changes the subject.
     "channel_event"),
   // Work between bots: what each of them then does is gated where it happens.
-  ...every(null, "coordinate_bots", "start_thread", "burst", "run_workflow", "retry_thread"),
+  ...every(null, "coordinate_bots", "start_thread", "burst", "run_workflow", "retry_thread",
+    // It reaches only a conversation with the same audience as the turn's (server/index.ts, startedHere).
+    "post_to_thread"),
 
-  ...every("send-pay", "message_person", "post_to_room", "post_to_thread"),
+  ...every("send-pay", "message_person", "post_to_room"),
   ...every("write", "memory_log", "propose_profile", "propose_model", "propose_team_setup", "create_bot", "fill_login", "publish_page"),
   // A shell command: the gates treat it as native; listed so it is never free.
   vm_exec: "write",
