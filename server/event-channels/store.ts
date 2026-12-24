@@ -5,9 +5,9 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { RoutineScriptJson } from "../../shared/routines.ts";
-import type { ChannelTrailPage, ChannelView } from "../../shared/event-channel-view.ts";
+import type { ChannelIgnoredGroup, ChannelTrailPage, ChannelView } from "../../shared/event-channel-view.ts";
 import { assigning, type ChannelGroups, type Joined } from "./assign.ts";
-import { batchRows, type BatchEvent, type MissedCount, type ReadyBatch } from "./batches.ts";
+import { batchRows, type BatchEvent, type MissedCount, type ReadyBatch, type RunState } from "./batches.ts";
 import { type Channel, channelRows, type ChannelState, type NewRevision, refuse, type SecretKind } from "./channels.ts";
 import { conversationRows, type SubjectConversations } from "./conversations.ts";
 import { openChannelsDb } from "./db.ts";
@@ -19,6 +19,7 @@ import { pollBasis, type Polled } from "./poll-diff.ts";
 import { pollRows } from "./poll-rows.ts";
 import type { PollFailure } from "./poll-failed.ts";
 import { type CursorAs, startCursor } from "./poll-since.ts";
+import { ignoredRows } from "./ignored.ts";
 import { type FullWhy, receiptRows } from "./receipts.ts";
 import { type ChannelRequest, requestRows } from "./request-rows.ts";
 import type { HeaderReader } from "./registry/contract.ts";
@@ -30,6 +31,8 @@ import { DEFAULT_DISTRIBUTE, DEFAULT_MAX_WAITING, DEFAULT_PER_MINUTE, DEFAULT_TE
 import { findEntry } from "./registry/schema.ts";
 import { joinSamples, MAX_SAMPLE_EVENTS, type Sample, sampleOf } from "./sample.ts";
 import { createSeal, readSeal, type Seal } from "./seal.ts";
+import { type OpenQuestion, questionRows, type SubjectQuestions } from "./questions.ts";
+import type { Emitted, Signal } from "./signal-contract.ts";
 import { takenType } from "./source-fields.ts";
 import { type SubjectRules, subjectRows } from "./subjects.ts";
 import { type TrailLine, trailRows } from "./trail.ts";
@@ -96,6 +99,10 @@ export interface Authorship {
   taken(channel: Channel, previous: string): void;
 }
 
+/** A run that ended with its batch. `emitted`: what the event its failure made did; null when it made none, and then its
+ * author has to hear of a failure. */
+export interface RunEnd { run: string; channel: string; slot: string; emitted: Emitted | null }
+
 export interface EventChannels {
   /** The key was missing, damaged or another one when this opened: every channel that was on is paused. */
   readonly keyLost: boolean;
@@ -131,10 +138,11 @@ export interface EventChannels {
    * batch. Null when the run has no batch. */
   start(run: string): { batch: ReadyBatch; events: BatchEvent[]; omitted: number; missed: MissedCount | null } | null;
   /** The run ended for good: nothing of its batch is left in the file. */
-  /** False when that run held no batch, as once it was settled. */
-  finished(run: string): boolean;
-  /** At the start: settles the batches a stop left tied to a run. */
-  recover(state: (run: string) => "live" | "ended" | "gone"): void;
+  /** `failed`: the event of its failure, if the flow takes one, goes in with its end or not at all. Null when that run held
+   * no batch, as once it was settled. */
+  finished(run: string, failed?: boolean): RunEnd | null;
+  /** At the start: settles the batches a stop left tied to a run. Answers with those that failed, as `finished` does. */
+  recover(state: (run: string) => RunState): RunEnd[];
   /** Wakes once each subject a pause kept a notice from that is still open and in conversation with the bot of its
    * destination (`botOf`, by slot; in a group, the one that has the subject), through the same limits as any notice.
    * `left`: how many it wakes nobody for. */
@@ -154,6 +162,16 @@ export interface EventChannels {
   /** How many events `samples` is made of, and when the first came; null without any. */
   sampled(id: string): { since: number; events: number } | null;
   forgetSamples(id: string): void;
+  /** What the events it ignored while on or watching look like, by reason and type. Never a value. */
+  ignored(id: string): ChannelIgnoredGroup[];
+  forgetIgnored(id: string): void;
+  /** The one way in for an event from inside: what it is checked against, what it does and what counts it are one
+   * transaction, as for any other event. */
+  emit(signal: Signal): Emitted;
+  /** The questions that wait for a person, each with the time it is withdrawn at. */
+  readonly questions: SubjectQuestions;
+  /** The end of one `take` gave: its event goes in and it leaves in one transaction. Null when it was no longer there. */
+  expire(question: Pick<OpenQuestion, "thread" | "id">): Emitted | null;
   /** A secret the channel's calls send, sealed with the origin it is for: a call to any other never gets it. */
   setCallSecret(id: string, name: string, origin: string, value: string): void;
   callSecret(id: string, name: string, origin: string): string | null;
@@ -193,10 +211,14 @@ const optionOf = (flow: FlowDocument, node: string, option: string): unknown => 
 
 function rulesOf(flow: FlowDocument, node: string): SubjectRules {
   const hours = (optionOf(flow, node, "idleHours") ?? DEFAULT_IDLE_HOURS) as number | "never";
-  return { idleMs: hours === "never" ? null : hours * HOUR, apart: optionOf(flow, node, "conversation") === "per-event" };
+  return { node, idleMs: hours === "never" ? null : hours * HOUR, apart: optionOf(flow, node, "conversation") === "per-event" };
 }
 
-export function openEventChannels(dataDir: string, { now = Date.now, authorship }: { now?: () => number; authorship?: Authorship } = {}): EventChannels {
+/** Whether some bot of this destination could answer at all, busy or not. Asked when an event comes for a subject that was
+ * given to it: when none can, the subject is nobody's again and goes where the flow says. */
+export type SlotAnswers = (channel: Channel, slot: string) => boolean;
+
+export function openEventChannels(dataDir: string, { now = Date.now, authorship }: { now?: () => number; authorship?: Authorship; answers?: SlotAnswers } = {}): EventChannels {
   const file = openChannelsDb(dataDir), { db, transaction, unhurried } = file;
   let seal: Seal | null = readSeal(dataDir);
   const check = { get: db.prepare("SELECT value FROM meta WHERE key = 'check'"), set: db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('check', ?)") };
@@ -205,7 +227,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
   else if (seal?.ref("check") !== expected) seal = null;
 
   const sealed = (): Seal => seal ?? refuse(409, "The key of the event channels is gone. Give each channel a new secret, or put the key's file back and restart.");
-  const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db), polls = pollRows(db), asked = requestRows(db), conversations = conversationRows(db, now), members = memberRows(db);
+  const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db), polls = pollRows(db), asked = requestRows(db), questions = questionRows(db), conversations = conversationRows(db, now), members = memberRows(db), ignored = ignoredRows(db);
   if (!seal) db.prepare("UPDATE channels SET state = 'paused', paused_reason = ? WHERE state IN ('on', 'watching')").run(KEY_LOST);
   let unqueued = seal ? batches.unqueued() : [];
 
@@ -289,6 +311,13 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
     const added = batches.add({ channel: channel.id, subject: ref, node: effect.node, slot: effect.slot }, effect.waitMs, { type: event.type, at: event.at, fields }, at);
     if (added.cancelled !== null) cancelled.push(added.cancelled);
     return answer("wake", null, { slot: effect.slot, bytes: added.bytes });
+  }
+
+  /** Takes along the batch of a run that ended, and a question its failure left open. */
+  function ended(run: string, failed: boolean): RunEnd | null {
+    if (failed) questions.withdrawRun(run);
+    const batch = batches.endRun(run);
+    return batch && { run, ...batch, emitted: null };
   }
 
   /** Tells, once for each subject, that a slot has nobody free for too long: with it, of all that wait there. */
@@ -425,11 +454,12 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
     nextDue: () => (unqueued.length ? now() : batches.next()),
     queued(batch, run) { if (!batches.queued(batch, run)) refuse(409, "This batch is not waiting for a run."); },
     start: (run) => transaction(() => batches.start(run, ({ channel, subject }) => (subject === null ? null : subjects.unmiss(channel, subject)))),
-    finished(run) { const held = batches.endRun(run); if (held) file.erased(); return held; },
+    finished(run, failed = false) { const end = transaction(() => ended(run, failed)); if (end) file.erased(); return end; },
     recover(state) {
-      transaction(() => { batches.recover(state); });
+      const failed = transaction(() => batches.recover(state).flatMap((run) => ended(run, true) ?? []));
       unqueued = seal ? batches.unqueued() : [];
       file.erased();
+      return failed;
     },
     wakeMissed: (id, botOf, groups) => transaction(() => {
       const channel = channels.need(id), at = now(), group = groups && assign(groups);
@@ -438,7 +468,9 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
         const goes = (optionOf(channel.flow, node, "to") as { slot: string }[] | undefined)?.some((to) => to.slot === slot);
         const talks = subject === null ? null : conversations.door.current(id, subject);
         const bot = group?.team(channel, slot) ? group.holder(channel, slot, subject) : botOf(slot);
-        if (!goes || !talks || talks.bot !== bot || subjects.read(id, subject!, at)?.status !== "open") left++;
+        // One given to this destination right before the pause has not talked to it yet.
+        const given = subject !== null && subjects.owner(id, subject)?.slot === slot;
+        if (!goes || (!given && (!talks || talks.bot !== bot)) || subjects.read(id, subject!, at)?.status !== "open") left++;
         else if (batches.open({ channel: id, subject: subject!, node, slot }, at)) woken++;
       }
       return { woken, left };
@@ -540,6 +572,11 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
       return kept.length ? { since: Math.min(...kept.map(({ at }) => at)), events: kept.reduce((sum, { sample }) => sum + (JSON.parse(sample) as Sample).events, 0) } : null;
     },
     forgetSamples: (id) => { rows.dropSamples.run(id); },
+    ignored: (id) => ignored.of(id, now()),
+    forgetIgnored: (id) => { ignored.forget(id); },
+    emit: () => refuse(409, "This channel takes no events from inside yet."),
+    questions: questions.door,
+    expire: () => refuse(409, "This channel takes no events from inside yet."),
     trail: (id, limit = 100) => trail.last(id, limit),
     trailPage: trail.page,
     day: (id) => trail.since(id, now() - 24 * HOUR),
@@ -549,7 +586,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
     takeRequest: (id) => asked.take(id, now()),
     sweep: () => transaction(() => {
       const at = now(), closed = subjects.closeIdle(at);
-      for (const { channel, subject } of closed) conversations.endSubject(channel, subject);
+      for (const { channel, subject } of closed) { conversations.endSubject(channel, subject); questions.withdraw(channel, subject); }
       rows.oldSamples.run(at - SAMPLE_KEEP_MS);
       subjects.prune(at - KEEP_MS);
       trail.prune(at - KEEP_MS);
@@ -565,7 +602,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship 
         conversations.endChannel(id);
         if (what === "channel") channels.remove(id);
         // The notices already sent still count for the limits.
-        else for (const table of ["batches", "subjects", "missed", "receipts", "trail", "samples", "members"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(id);
+        else for (const table of ["batches", "subjects", "missed", "receipts", "trail", "samples", "members", "questions", "ignored"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(id);
         if (what === "history") polls.forget(id);
         return runs;
       });

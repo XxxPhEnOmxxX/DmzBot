@@ -12,7 +12,7 @@ Details of a type: guide with its name as topic.`;
 
 /** A duration is written as milliseconds: how a page asks for it is not the bot's concern. */
 const typeOf = (control: string): string => (control === "duration" ? "number" : control);
-const formOf = ({ form }: CatalogEntry): string => form.map(({ name, control, choices, list, optional }) => `${name}${optional ? "?" : ""}: ${choices ? choices.join("|") : list ? `one of ${list}` : typeOf(control)}`).join(", ");
+const formOf = ({ form }: CatalogEntry): string => form.map(({ name, control, choices, list, optional }) => `${name}${optional ? "?" : ""}: ${choices ? choices.join("|") : list ? `${control === "named-entries" ? "by name, " : ""}one of ${list}` : typeOf(control)}`).join(", ");
 
 /** From the catalog alone, so a new type is told of without a change here. No topic, or an unknown one: a line for each. */
 export function channelGuide(topic?: string): string {

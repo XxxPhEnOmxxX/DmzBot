@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import type { ChangeUse, NodeEntry, NodeProblem, Options, RuleCheck } from "../contract.ts";
-import { readValue } from "../reading.ts";
+import type { ChangeUse, EventView, NodeEntry, NodeProblem, Options, RuleCheck } from "../contract.ts";
+import { readValue, TYPE_PLACE } from "../reading.ts";
 import { fieldName, findEntry, oneOf } from "../schema.ts";
 
 type Rule = Options & { field: string; is: string };
@@ -28,6 +28,12 @@ function weakened(before: readonly Case[], after: readonly Case[], use: ChangeUs
   });
 }
 
+const constantsOf = (rule: Rule, view: EventView) => (findEntry(view.lists, "operators", rule.is)!.constants?.(rule) ?? [])
+  .flatMap((one) => { const read = readValue(view.lists, view.field(rule.field), one); return read.is === "value" ? [read.value] : []; });
+/** It holds for the event's own type by its name, and not for being none of some others. */
+const namesOwn = ({ when }: Case, view: EventView): boolean => view.own !== undefined
+  && when.some((rule) => view.field(rule.field).path["*"] === TYPE_PLACE && constantsOf(rule, view).includes(view.own!));
+
 export const decide: NodeEntry = {
   name: "decide", since: "0.2.0", icon: "signpost",
   options: (lists) => ({
@@ -46,19 +52,19 @@ export const decide: NodeEntry = {
   },
   reads: (node) => casesOf(node).flatMap(({ port, when }) => when.map(({ field }) => ({ name: field, for: "rule" as const, port }))),
   run(node, view) {
-    const checks: RuleCheck[] = [];
-    for (const { port, when } of casesOf(node)) {
+    const checks: RuleCheck[] = [], cases = casesOf(node), own = cases.filter((one) => namesOwn(one, view));
+    for (const { port, when } of own.length ? own : cases) {
       let fits = true;
       for (const rule of when) {
         const operator = findEntry(view.lists, "operators", rule.is)!, reading = view.reading(rule.field);
         if ((reading.is === "missing" || reading.is === "mismatch") && !operator.takesMissing) return { move: "unexpected", field: rule.field, checks };
         const readable = reading.is === "value" || reading.is === "null" || reading.is === "missing";
-        const constants = (operator.constants?.(rule) ?? []).flatMap((one) => { const read = readValue(view.lists, view.field(rule.field), one); return read.is === "value" ? [read.value] : []; });
+        const constants = constantsOf(rule, view);
         fits = readable && operator.test({ field: rule.field, value: reading.is === "value" ? reading.value : reading.is === "null" ? null : undefined, constants, options: rule, memory: view.memory(operator.name) });
         checks.push({ port, field: rule.field, is: rule.is, held: fits });
         if (!fits) break;
       }
-      if (fits) return { move: "go", port, checks };
+      if (fits) return { move: "go", port, ...(own.length ? { names: true } : {}), checks };
     }
     return { move: "no-case", checks };
   },

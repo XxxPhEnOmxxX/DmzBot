@@ -5,8 +5,8 @@ import type { ChannelNews } from "./event-channel-wake.ts";
 
 const HOUR_MS = 3_600_000;
 /** One limit is told once in each of these, with all it held since. */
-const HELD_EVERY = { "per-minute": HOUR_MS, "per-day": 24 * HOUR_MS, "per-subject": 24 * HOUR_MS } as const;
-const HELD_LINE = { "per-minute": "server.eventChannels.heldMinute", "per-day": "server.eventChannels.heldDay", "per-subject": "server.eventChannels.heldSubject" } as const;
+const HELD_EVERY = { "per-minute": HOUR_MS, "per-day": 24 * HOUR_MS, "per-subject": 24 * HOUR_MS, inside: 24 * HOUR_MS } as const;
+const HELD_LINE = { "per-minute": "server.eventChannels.heldMinute", "per-day": "server.eventChannels.heldDay", "per-subject": "server.eventChannels.heldSubject", inside: "server.eventChannels.heldInside" } as const;
 
 interface Told { text: string; /** The bot it is about; the app itself without one. */ bot?: string }
 
@@ -63,6 +63,10 @@ export function createChannelNews({ channel, botName, isActive, language, delive
     failed({ channel: id, bot }, tongue) {
       const name = botName(bot), count = name === null ? null : spaced(id, "failed", 24 * HOUR_MS);
       return count === null ? null : { text: serverLine(tongue, "server.eventChannels.failed", { bot: name!, count }), bot };
+    },
+    unanswered({ bot }, tongue) {
+      const name = botName(bot);
+      return name === null ? null : { text: serverLine(tongue, "server.eventChannels.unanswered", { bot: name }), bot };
     },
     stalled({ bot, tool }, tongue) {
       const name = botName(bot);

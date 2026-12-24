@@ -23,6 +23,9 @@ import { isNull } from "./operators/null.ts";
 import { pages } from "./pages.ts";
 import { pollCalls } from "./poll-calls.ts";
 import { read } from "./read.ts";
+import { bot } from "./signals/bot.ts";
+import { failed } from "./signals/failed.ts";
+import { unanswered } from "./signals/unanswered.ts";
 import { poll } from "./sources/poll.ts";
 import { webhook } from "./sources/webhook.ts";
 import { verify } from "./verify.ts";
@@ -33,4 +36,5 @@ export const channelLists: ChannelLists = {
   operators: [equals, notEquals, isIn, notIn, filled, isNull, absent, changed, above, below],
   sources: [webhook, poll],
   auth, verify, body, read, kinds, distribute, calls: pollCalls, pages,
+  signals: [bot, failed, unanswered],
 };

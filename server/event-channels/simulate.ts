@@ -1,4 +1,5 @@
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { ChannelTestInput } from "../../shared/event-channel-view.ts";
 import { decide, type Effect, type Step, type SubjectState } from "./engine.ts";
 import { type NoticeField, noticeFields } from "./notice-fields.ts";
 import type { ChannelLists } from "./registry/contract.ts";
@@ -52,9 +53,11 @@ function through(flow: FlowDocument, sources: readonly (Source | null)[], { now,
 }
 
 /** Requests as an address would get them. */
-export function simulate(flow: FlowDocument, requests: readonly { body: string; headers?: Record<string, string> }[], { now, lists = channelLists }: { now: number; lists?: ChannelLists }): Tested[] {
+export function simulate(flow: FlowDocument, requests: readonly ChannelTestInput[], { now, lists = channelLists }: { now: number; lists?: ChannelLists }): Tested[] {
   const { parse } = findEntry(lists, "body", (graphOf(flow, lists).start.node.body as string | undefined) ?? "json")!;
-  return through(flow, requests.map(({ body, headers = {} }) => {
+  return through(flow, requests.map((one) => {
+    if ("inside" in one) return null;
+    const { body, headers = {} } = one;
     const parsed = parse(body), named = new Map(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
     return parsed && { body: parsed.value, header: (name) => named.get(name.toLowerCase()) };
   }), { now, lists });

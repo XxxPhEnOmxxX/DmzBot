@@ -5,6 +5,7 @@ import type { ChannelLack, ChannelPause } from "../../shared/event-channel-view.
 import type { AutomationPause } from "../../shared/routines.ts";
 import type { ReadyBatch } from "../event-channels/batches.ts";
 import type { PollFailure } from "../event-channels/poll-failed.ts";
+import { botSignals } from "../event-channels/signals.ts";
 import type { FullWhy } from "../event-channels/receipts.ts";
 import type { Applied, Channel, ChannelGroups, EventChannels } from "../event-channels/store.ts";
 import type { EventRunInput } from "../routine-events.ts";
@@ -28,9 +29,10 @@ const LEFT_BEHIND = "A later event ended this notice before it started";
 
 /** What the author of a channel is to hear. `missed`: what a pause kept back, once the channel is on again. `waiting`:
  * subjects no bot of their group is free for; `crowded`: notices lost because too many already wait; `joined`: bots that
- * came into a team, and get its subjects from now on. `poll-late`: `rounds` of its own went by while it waited for its turn. `taken`: someone
+ * came into a team, and get its subjects from now on. `poll-late`: `rounds` of its own went by while it waited for its turn. `unanswered`: a
+ * question was withdrawn and no rule took it. `taken`: someone
  * else answers for it now, and its former author hears; `not-ready`: it stays paused for what it lacks. */
-export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number } | { type: "waiting"; count: number } | { type: "crowded"; count: number } | { type: "joined"; slot: string; bots: string[] } | { type: "stalled"; bot: string; thread: string; /** What it stopped to ask to use, when that is known. */ tool?: string } | { type: "failed"; bot: string }
+export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; count: number } | { type: "missed"; woken: number; left: number } | { type: "waiting"; count: number } | { type: "crowded"; count: number } | { type: "joined"; slot: string; bots: string[] } | { type: "stalled"; bot: string; thread: string; /** What it stopped to ask to use, when that is known. */ tool?: string } | { type: "failed"; bot: string } | { type: "unanswered"; bot: string; thread: string }
   | { type: "poll-failing"; why: PollFailure; paused: boolean } | { type: "poll-late"; rounds: number } | { type: "taken"; previous: string } | { type: "not-ready" });
 
 export interface EventChannelWakeDeps {
@@ -208,7 +210,8 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       const told = channels.start(run.id) ?? (tied(run.batchRef, run.id) ? channels.start(run.id) : null);
       const instructions = told && channel.flow.nodes.find(({ id }) => id === told.batch.node)?.instructions as string | undefined;
       if (!told || !instructions || (!told.events.length && !told.missed)) return null;
-      return channelNotice({ name: channel.flow.name, instructions, heard: heardNotice(conversation(run.threadId), instructions, run.retried !== undefined), ...told });
+      const signals = botSignals(channel.flow);
+      return channelNotice({ name: channel.flow.name, instructions, signals, heard: heardNotice(conversation(run.threadId), instructions, run.retried !== undefined, signals), ...told });
     },
     /** Every change of a run: at its end for good, nothing an event brought stays in the channels' file. */
     runChanged(run: Pick<RoutineRun, "id" | "webhookId" | "botId" | "batchRef" | "status" | "threadId" | "asked">): void {

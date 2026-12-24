@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 export interface SubjectConversation { thread: string; bot: string }
+export interface LiveConversation extends SubjectConversation { channel: string; subject: string }
 
 /** The conversations channels opened, by thread. One stays here after its subject, and its channel, are gone, until the
  * conversation itself is deleted: its asks are still its author's. `ended` is written with what ended it; `settled` once
@@ -11,6 +12,8 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
     apart: db.prepare("SELECT apart FROM subjects WHERE channel = ? AND ref = ?"),
     add: db.prepare("INSERT INTO conversations (thread, bot, channel, subject, author) SELECT ?, ?, id, ?, author FROM channels WHERE id = ? ON CONFLICT (thread) DO NOTHING"),
     of: db.prepare("SELECT thread, bot FROM conversations WHERE channel = ? ORDER BY rowid"),
+    live: db.prepare("SELECT thread, bot, channel, subject FROM conversations WHERE ended IS NULL AND subject IS NOT NULL ORDER BY rowid"),
+    about: db.prepare("SELECT channel, subject FROM conversations WHERE thread = ? AND ended IS NULL"),
     single: db.prepare("SELECT 1 FROM conversations WHERE thread = ? AND subject IS NULL"),
     author: db.prepare("SELECT coalesce(channels.author, conversations.author) AS author FROM conversations LEFT JOIN channels ON channels.id = conversations.channel WHERE thread = ?"),
     end: db.prepare("UPDATE conversations SET ended = ? WHERE thread = ? AND ended IS NULL"),
@@ -35,6 +38,13 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
       /** `subject` null: the conversation of one notice alone. */
       opened({ thread, bot, channel, subject }: SubjectConversation & { channel: string; subject: string | null }): void { rows.add.run(thread, bot, subject, channel); },
       of: (channel: string): SubjectConversation[] => plain(rows.of.all(channel)),
+      /** What an open conversation is about; `subject` null: one notice alone. Null: ended, or no channel opened it. */
+      about(thread: string): { channel: string; subject: string | null } | null {
+        const row = rows.about.get(thread) as { channel: string; subject: string | null } | undefined;
+        return row ? { ...row } : null;
+      },
+      /** Every open conversation of a subject, of all channels. */
+      live: (): LiveConversation[] => (rows.live.all() as unknown as LiveConversation[]).map((row) => ({ ...row })),
       /** Whether this conversation is of one notice alone. */
       single: (thread: string): boolean => rows.single.get(thread) !== undefined,
       author: (thread: string): string | null => (rows.author.get(thread) as { author: string } | undefined)?.author ?? null,

@@ -80,6 +80,13 @@ export function overtakenQuestions(path: readonly PathRow[], room: boolean): Set
   return passed;
 }
 
+/** Every question this conversation still waits on, and nothing else it waits on. It reads the branch, not a list of what
+ * waits, which leaves out the old ones and all but the newest. */
+export function openQuestions(path: readonly PathRow[], room = false): PersonWait[] {
+  const passed = overtakenQuestions(path, room);
+  return path.flatMap((row) => { const wait = personWait(row); return wait?.kind === "question" && !passed.has(wait.messageId) ? [wait] : []; });
+}
+
 /** The newest wait still open once no turn is running, so the conversation rests on the person. */
 export function restingOnPerson(path: readonly PathRow[], room = false): PersonWait | undefined {
   const passed = overtakenQuestions(path, room);

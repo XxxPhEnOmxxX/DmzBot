@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 const REPEAT_MS = 7 * 86_400_000, MINUTE = 60_000, DAY = 86_400_000;
 
-export type FullWhy = "per-minute" | "per-day" | "per-subject";
+export type FullWhy = "per-minute" | "per-day" | "per-subject" | "inside";
 
 /** The events a channel already took, and the notices it let go. */
 export function receiptRows(db: DatabaseSync) {

@@ -62,6 +62,11 @@ export function askToolName(bot: Pick<BotRecord, "modelSelection" | "toolScope">
   return tool.kind === "mcp" ? `mcp__${tool.server}__${tool.name}` : tool.name;
 }
 
+/** Whether a turn that ends on a NEEDS INPUT line asks in its own conversation: a chat's does, and so does one an entry
+ * channel woke, when that channel withdraws what nobody answers (`withdraws`). Any other run asks where it reports. */
+export const asksInChat = (run: { batchRef?: string; webhookId?: string } | null | undefined, withdraws: (channel: string) => boolean): boolean =>
+  !run || (run.batchRef !== undefined && run.webhookId !== undefined && withdraws(run.webhookId));
+
 /** A question one line of words answers: one question, picked once. */
 export function answerableInWords(card: OptionCardData | undefined): card is OptionCardData & { requestId: string } {
   if (liveCardKind(card) !== "question" || card!.fixedOptions) return false;

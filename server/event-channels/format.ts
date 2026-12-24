@@ -8,6 +8,7 @@ import type { ChannelLists, NamedField, NodeEntry, Options, Stage } from "./regi
 import { formOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { entryIssues, findEntry, isRecord, issuesOf, watchLists } from "./registry/schema.ts";
+import { botSignals, MAX_SIGNAL_NOTICE_BYTES, signalNotice } from "./signals.ts";
 
 export const FLOW_MAX_NODES = 30;
 const MAX_DEPTH = 20;
@@ -129,6 +130,12 @@ function graphProblems(flow: FlowDocument, lists: ChannelLists): FlowProblem[] {
     for (const problem of entry.check?.(node, { lists, fields, types, stages, kept }) ?? []) problems.push({ ...problem, node: node.id });
     const after = (links.start ? ["body" as const] : [...stages]).map((stage) => links.gives(stage)).filter((stage) => stage !== null);
     given.set(step, { stages: new Set(after), kept: new Set([...kept, ...links.keeps?.(node) ?? []]) });
+  }
+  const inside = start.entry.links.start!.inside?.(start.node);
+  if (inside && !order.some(({ entry }) => entry.subjectKey)) problems.push({ code: "needs-subject", node: start.node.id, option: inside, message: "An event from inside is about a subject: put a subject node in the flow." });
+  if (inside && !problems.length) {
+    const bytes = Buffer.byteLength(signalNotice(botSignals(flow, lists)));
+    if (bytes > MAX_SIGNAL_NOTICE_BYTES) problems.push({ code: "signals-too-long", node: start.node.id, option: inside, message: `The bot is told these events in ${bytes} bytes, and ${MAX_SIGNAL_NOTICE_BYTES} is the most: take fewer types, fields or values.` });
   }
   return problems;
 }

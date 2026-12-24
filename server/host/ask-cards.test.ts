@@ -6,7 +6,7 @@ import { privateHandBack } from "./acting-person.ts";
 import type { Notification } from "../notify.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message } from "../store.ts";
-import { askToolName, CARD_SETTLE_MS, createAskCards, type AskCardsDeps } from "./ask-cards.ts";
+import { asksInChat, askToolName, CARD_SETTLE_MS, createAskCards, type AskCardsDeps } from "./ask-cards.ts";
 
 const AUTH = { kind: "session", session: { id: "s", email: "cleo@acme.test" } } as unknown as RequestAuth;
 const QUESTION = "What wording should the new footer text use?";
@@ -784,6 +784,11 @@ describe("the chip in the conversation that handed the work on", () => {
     desk.cards.showWaitingOnCardChip("work", { kind: "question", messageId: "c2", label: "Which?" }, asker);
     expect(desk.rows("inbox")).toEqual([]);
   });
+});
+
+it("asks in the conversation itself in a chat and in a turn of a channel that withdraws its questions, never in another run", () => {
+  const withdraws = (channel: string) => channel === "c";
+  expect([asksInChat(null, withdraws), asksInChat({ batchRef: "b", webhookId: "c" }, withdraws), asksInChat({ batchRef: "b", webhookId: "other" }, withdraws), asksInChat({ webhookId: "c" }, withdraws)]).toEqual([true, true, false, false]);
 });
 
 describe("askToolName", () => {

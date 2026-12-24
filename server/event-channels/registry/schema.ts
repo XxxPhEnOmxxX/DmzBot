@@ -77,6 +77,9 @@ export const headerName = z.string().regex(/^[A-Za-z0-9-]{1,80}$/, "A header's n
 /** Names joined by dots, never an expression. */
 export const valuePath = z.string().max(300).regex(/^(?:@header\.[A-Za-z0-9-]+|@body|(?:@body\.)?[^\s.@[\](){}*?]+(?:\.[^\s.@[\](){}*?]+)*)$/, "Names joined by dots, such as order.id.");
 
+/** Where a field is: in the event, or its type itself, whichever side it came from. */
+export const fieldPath = z.union([z.literal("@type"), valuePath]);
+
 const KEEP_IT = "A flow never holds one: keep it in the channel and name it in \"secret\", which sends it in a header. A system that takes it only in the address needs a connected app instead.";
 
 const secretNames = (value: unknown): string[] => (typeof value === "object" && value !== null

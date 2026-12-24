@@ -294,6 +294,22 @@ describe("a batch", () => {
     expect(one.box.store.due().ready).toMatchObject([{ id: ids[2] }]);
   });
 
+  it("ends with its run once, and a start finds the runs that failed before their end was written", () => {
+    const one = world();
+    for (const id of [1, 2, 3]) one.send(order({ id }));
+    one.clock.now += 5_000;
+    one.box.store.due().ready.forEach(({ id }, at) => { one.box.store.queued(id, `run${at + 1}`); });
+    for (const run of ["run1", "run2", "run3"]) one.box.store.start(run);
+    const end = (run: string) => ({ run, channel: one.box.id, slot: "north-team", emitted: null });
+    const asked = { thread: "t", channel: one.box.id, subject: "s", slot: "north-team", bot: "a", dueAt: 1 };
+    for (const [id, run] of [["q1", "run1"], ["q3", "run3"]] as const) one.box.store.questions.open({ ...asked, id, run });
+    expect([one.box.store.finished("run1", true), one.box.store.finished("run1", true)]).toEqual([end("run1"), null]);
+    one.restart();
+    expect(one.box.store.recover((run) => (run === "run2" ? "failed" : "ended"))).toEqual([end("run2")]);
+    expect(one.box.store.questions.withdrawn().map(({ id }) => id)).toEqual(["q1"]);
+    expect([one.box.store.start("run2"), one.box.store.start("run3")]).toEqual([null, null]);
+  });
+
   it("goes as many times a day for one subject as the flow says, by the strictest of the subjects that lead to the bot", () => {
     const { send, box, run, clock } = world("work-orders", (node) => { node("order").perDay = 2; });
     for (let at = 0; at < 2; at++) { send(note(`n${at}`)); expect(run()).toHaveLength(1); }
@@ -437,6 +453,35 @@ describe("a channel turned on again", () => {
     expect(box.store.wakeMissed(box.id, botOf)).toEqual({ woken: 0, left: 3 });
     expect(run(0)).toMatchObject([{ subject: known, slot: "north-team", events: [], missed: { count: 2 } }]);
     expect(box.store.wakeMissed(box.id, botOf)).toEqual({ woken: 0, left: 3 });
+  });
+
+  it("wakes whom a subject was given to right before the pause, though it has no conversation with them yet", () => {
+    const one = world(), { box, send, dir } = one;
+    talked(one, 1);
+    send(order({ id: 1, region: "south" }));
+    const raw = new DatabaseSync(join(dir, CHANNELS_DB_FILE));
+    raw.exec("UPDATE subjects SET owner_node = 'call', owner_slot = 'south-team'");
+    raw.close();
+    box.store.setState(box.id, "paused");
+    box.store.setState(box.id, "on");
+    expect(box.store.wakeMissed(box.id, (slot) => (slot === "south-team" ? "b" : "a"))).toEqual({ woken: 1, left: 0 });
+    expect(one.run()).toMatchObject([{ slot: "south-team" }]);
+  });
+
+  it("withdraws the questions of a subject that closed for being idle, and forgets them with the log", () => {
+    const one = world(undefined, (node) => { node("order").idleHours = 1; }), { box, send, clock, dir } = one;
+    send(order({ id: 1 }));
+    const [batch] = one.run();
+    box.store.finished(batch!.id);
+    const raw = new DatabaseSync(join(dir, CHANNELS_DB_FILE), { readOnly: true }), { ref } = raw.prepare("SELECT ref FROM subjects").get() as { ref: string };
+    raw.close();
+    box.store.questions.open({ thread: "t", id: "q", channel: box.id, subject: ref, slot: "north-team", bot: "a", run: null, dueAt: clock.now + 2 * 3_600_000 });
+    clock.now += 90 * 60_000;
+    expect(box.store.sweep().closed).toEqual([]);
+    box.store.setState(box.id, "paused");
+    expect([box.store.sweep().closed.length, box.store.questions.withdrawn().map(({ id }) => id)]).toEqual([1, ["q"]]);
+    box.store.delete(box.id, "history");
+    expect(box.store.questions.of("t")).toEqual([]);
   });
 
   it("wakes nobody through a destination the flow no longer has", () => {
@@ -663,7 +708,7 @@ describe("a file an earlier version wrote", () => {
     const one = world(), raw = new DatabaseSync(join(one.dir, CHANNELS_DB_FILE), { readOnly: true });
     const shape = (raw.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name").all() as { sql: string }[]).map(({ sql }) => sql.replace(/\s+/g, " ")).join("\n"), { user_version } = raw.prepare("PRAGMA user_version").get() as { user_version: number };
     raw.close();
-    expect([user_version, createHash("sha256").update(shape).digest("hex").slice(0, 16)]).toEqual([2, "7daaa2dd9e0dad09"]);
+    expect([user_version, createHash("sha256").update(shape).digest("hex").slice(0, 16)]).toEqual([3, "52d30696c53cb5c3"]);
   });
 });
 
@@ -821,7 +866,7 @@ describe("what a person's screen reads of a channel", () => {
     expect([first, second, last].map(({ lines, more }) => [lines.length, more])).toEqual([[2, true], [2, true], [1, false]]);
     const ids = [first, second, last].flatMap(({ lines }) => lines.map(({ id }) => id));
     expect(ids).toEqual([...ids].sort((left, right) => right - left));
-    expect(Object.keys(first.lines[0]!).sort()).toEqual(["at", "count", "effect", "id", "why"]);
+    expect(Object.keys(first.lines[0]!).sort()).toEqual(["at", "count", "effect", "id", "signal", "why"]);
   });
 
   it("is the last 24 hours in numbers, and nothing older", () => {

@@ -17,7 +17,7 @@ const CONTROLS: Record<FormControl, { control: ComponentType<ControlProps>; grou
   text: { control: TextControl }, "long-text": { control: LongTextControl }, number: { control: NumberControl }, texts: { control: TextsControl }, json: { control: JsonControl }, path: { control: TextControl },
   choice: { control: ChoiceControl }, entry: { control: EntryControl }, field: { control: FieldControl },
   hours: { control: HoursControl, group: true }, duration: { control: DurationControl, group: true }, switch: { control: SwitchControl, group: true }, paths: { control: PathsControl, group: true },
-  slot: { control: SlotControl, group: true }, entries: { control: EntriesControl, group: true }, fields: { control: FieldsControl, group: true }, "named-fields": { control: NamedFieldsControl, group: true },
+  slot: { control: SlotControl, group: true }, entries: { control: EntriesControl, group: true }, fields: { control: FieldsControl, group: true }, "named-fields": { control: NamedFieldsControl, group: true }, "named-entries": { control: JsonControl },
   cases: { control: CasesControl, group: true }, destinations: { control: DestinationsControl, group: true },
 };
 

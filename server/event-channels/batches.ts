@@ -22,6 +22,7 @@ export interface MissedCount { count: number; since: number }
 /** waiting: for its time; held: for room under a limit; unassigned: for a bot of its
  * group to be free; ready: let go, with no run yet; queued: has a run; started: its
  * turn has read it. */
+export type RunState = "live" | "ended" | "failed" | "gone";
 type Status = "waiting" | "held" | "unassigned" | "ready" | "queued" | "started";
 type Row = Omit<ReadyBatch, "bot"> & { bot: string | null; unassigned_at: number | null; told: number; status: Status; due_at: number; first_at: number; omitted: number; run: string | null; missed: number | null; missed_since: number | null };
 
@@ -61,7 +62,7 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     withRun: db.prepare("SELECT id, status, run FROM batches WHERE run IS NOT NULL"),
     begin: db.prepare("UPDATE batches SET status = 'started', missed = ?, missed_since = ? WHERE id = ?"),
     again: db.prepare("UPDATE batches SET status = 'ready', run = NULL, round = round + 1 WHERE id = ?"),
-    endRun: db.prepare("DELETE FROM batches WHERE run = ?"),
+    endRun: db.prepare("DELETE FROM batches WHERE run = ? RETURNING channel, slot"),
     drop: db.prepare("DELETE FROM batches WHERE id = ?"),
     addEvent: db.prepare("INSERT INTO batch_events (batch, bytes, sealed) VALUES (?, ?, ?)"),
     sizes: db.prepare("SELECT id, bytes FROM batch_events WHERE batch = ? ORDER BY id DESC"),
@@ -138,15 +139,21 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
       const { id, channel, subject, node, slot, round } = row;
       return { batch: { id, channel, subject, node, slot, round }, events, omitted: row.omitted, missed };
     },
-    endRun: (run: string) => rows.endRun.run(run).changes > 0,
+    endRun(run: string): { channel: string; slot: string } | null {
+      const row = rows.endRun.get(run) as { channel: string; slot: string } | undefined;
+      return row ? { ...row } : null;
+    },
     /** Settles what a stop left tied to a run: one that ended, or was read and is gone, takes its batch along; one lost
-     * before its turn read it lets the batch go again. */
-    recover(state: (run: string) => "live" | "ended" | "gone"): void {
+     * before its turn read it lets the batch go again. Those that failed are answered with, for `endRun`. */
+    recover(state: (run: string) => RunState): string[] {
+      const failed: string[] = [];
       for (const { id, status, run } of rows.withRun.all() as { id: string; status: Status; run: string }[]) {
         const now = state(run);
         if (now === "gone" && status === "queued") rows.again.run(id);
+        else if (now === "failed") failed.push(run);
         else if (now !== "live") rows.drop.run(id);
       }
+      return failed;
     },
     remove: (id: string) => { rows.drop.run(id); },
     counts: () => rows.counts.all() as { channel: string; events: number }[],

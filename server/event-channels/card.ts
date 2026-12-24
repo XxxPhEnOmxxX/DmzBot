@@ -32,7 +32,7 @@ const PREFIX = "eventChannel.card";
 /** Every phrase there is, for the catalogs to be checked against. */
 export const CARD_KEYS: readonly string[] = [
   ...["on", "watch", "collect", "change", "delete.channel", "delete.history"].map((name) => `${PREFIX}.title.${name}`),
-  ...["wakes", "wakesBy", "later", "tells", "limits", "limitsSubject", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
+  ...["wakes", "wakesBy", "later", "tells", "limits", "limitsSubject", "limitsInside", "inside", "insideQuestion", "group", "readers", "readersAll", "watches", "collects", "address", "asksSystem", "takesTurns"].map((name) => `${PREFIX}.${name}`),
   ...channelLists.calls.filter(({ card }) => card).map(({ name }) => `${PREFIX}.calls.${name}`),
   ...APPROVAL_CASES.map((name) => `${PREFIX}.case.${name}`), ...["destination.slot", "destination.way", "loosen.way"].map((name) => `${PREFIX}.case.${name}`), ...["changed", "changed.name", "changed.only"].map((name) => `${PREFIX}.case.${name}`), `${PREFIX}.case.perDay`, `${PREFIX}.case.log`, `${PREFIX}.case.delete.history`,
 ];

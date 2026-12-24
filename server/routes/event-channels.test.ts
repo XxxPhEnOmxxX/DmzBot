@@ -477,7 +477,7 @@ describe("running a channel", () => {
     const page = (await as(maker)("GET", `/${id}/trail`)).body, rest = (await as(maker)("GET", `/${id}/trail?before=${page.lines.at(-1).id}`)).body;
     expect([page.lines.length, page.more, rest.lines.length, rest.more]).toEqual([50, true, 10, false]);
     expect(new Set([...page.lines, ...rest.lines].map(({ id: line }: { id: number }) => line)).size).toBe(60);
-    expect(Object.keys(page.lines[0]).sort()).toEqual(["at", "count", "effect", "id", "why"]);
+    expect(Object.keys(page.lines[0]).sort()).toEqual(["at", "count", "effect", "id", "signal", "why"]);
     expect((await as(maker)("GET", `/${id}/trail?before=x`)).status).toBe(400);
     expect((await as(maker)("GET", `/${id}`)).body.channel).toMatchObject({ day: { wouldWake: 60, woke: 0, held: 0, heldWhy: null }, last: { effect: "would-wake" } });
   });

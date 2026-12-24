@@ -7,9 +7,10 @@ import { channelCatalog } from "./catalog.ts";
 import { approvalCases, type ChannelRevision } from "./diff.ts";
 import { decide, type SubjectState } from "./engine.ts";
 import { validateFlow } from "./format.ts";
-import type { ChannelLists, NodeEntry, OperatorEntry } from "./registry/contract.ts";
+import type { ChannelLists, NodeEntry, OperatorEntry, SignalEntry } from "./registry/contract.ts";
 import { channelLists } from "./registry/index.ts";
 import { fieldName } from "./registry/schema.ts";
+import { serverSignal } from "./signals.ts";
 import { simulate } from "./simulate.ts";
 import { accepted, offered } from "./testing/next-steps.ts";
 
@@ -31,7 +32,12 @@ const gate: NodeEntry = {
   reads: (node) => [{ name: node.field as string, for: "rule", port: "with" }],
   run: (node, view) => ({ move: "go", port: view.reading(node.field as string).is === "value" ? "with" : "without" }),
 };
-const grown: ChannelLists = { ...channelLists, nodes: [...channelLists.nodes, gate], operators: [...channelLists.operators, seen] };
+/** An event the server would make once a bot was changed. */
+const swapped: SignalEntry = {
+  name: "swapped", since: "0.2.0", by: "server", options: () => ({ quiet: z.boolean().optional() }), form: [{ name: "quiet", control: "switch", optional: true }], approval: { quiet: "free" },
+  guide: { line: "Another bot took over.", detail: "Only for the test that grows the registries." }, examples: { valid: {}, invalid: { quiet: 1 } },
+};
+const grown: ChannelLists = { ...channelLists, nodes: [...channelLists.nodes, gate], operators: [...channelLists.operators, seen], signals: [...channelLists.signals, swapped] };
 
 const flow = (edit?: (node: (id: string) => FlowNode & Record<string, any>) => void): FlowDocument => {
   const one = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
@@ -64,6 +70,14 @@ describe("a type registered only here", () => {
     const one = flow();
     one.links = one.links.map(([from, to]) => (from === "gate.with" ? ["gate.maybe", to] : [from, to]));
     expect(validateFlow(one, grown)).toMatchObject({ ok: false, problems: expect.arrayContaining([expect.objectContaining({ code: "unknown-link", node: "gate", name: "maybe" })]) as unknown });
+  });
+
+  it("gives a flow an origin of events from inside, found by its name alone", () => {
+    const one = flow((node) => { node("in").internal = { other_bot: { kind: "swapped", quiet: true } }; });
+    expect(validateFlow(one, grown)).toMatchObject({ ok: true });
+    expect(validateFlow({ ...one, nodes: one.nodes.map((node) => (node.id === "in" ? { ...node, internal: { a: { kind: "swapped" }, b: { kind: "swapped" } } } : node)) }, grown)).toMatchObject({ ok: false, problems: [{ code: "signal-repeated", name: "b" }] });
+    expect(serverSignal(one, "swapped", grown)).toEqual({ type: "other_bot", options: { kind: "swapped", quiet: true } });
+    expect(channelCatalog(grown).lists.signals.at(-1)).toMatchObject({ name: "swapped", label: "eventChannel.signals.swapped" });
   });
 
   it("needs a subject when it remembers one", () => {
