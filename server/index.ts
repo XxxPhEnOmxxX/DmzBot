@@ -280,7 +280,7 @@ import { createWebhookRoomPost } from "./host/webhook-room-deps.ts";
 import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
-import { createLiveApprovalMode } from "./host/live-approval.ts";
+import { createLiveApprovalMode } from "./host/live-approval.ts"; import { createApprovalFloor } from "./host/approval-floor.ts";
 import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, OUTSIDE_EVENT, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { lineNote, PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { roomPeoplePart } from "./host/room-people.ts"; import { createLineLabels } from "./host/line-labels.ts";
 import { decideRoomPost, emptyRoomPostBudget, type RoomPostAttempt, type RoomPostBudget } from "./room-post-budget.ts";
 import { messagePages, pageMessage, pageSize } from "./host/message-pages.ts"; import { SUGGESTION_MAX_AGE_MS, suggestedSelection } from "./host/suggested-selection.ts"; import { otherProviderSelection } from "./checker-model.ts"; import { checkWorkFile, createCheckWork } from "./host/check-work.ts";
@@ -1211,7 +1211,7 @@ const activeInternalGenerationByThread = new Map<string, string>();
 const personBotLevel = (person: string, botId: string) => visibleTo({ kind: "member", email: identity.people.byKey(person)?.email, person, ...(identity.people.canManageBots(person) ? { manages: true as const } : {}) }).level(botId); const automationAuthority = createAutomationAuthority({ people: identity.people, level: personBotLevel, homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null), watch: [identity.onPermissionsChanged, identity.onPersonChanged], report: createAutomationReport({ people: identity.people, audit: identity.recordAudit, deliver: (to, delivery) => teamMessages.inbox.deliver(to, delivery), language: (person) => personLanguages.forLine(person), homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null) }) }); const turnActors = createTurnActors({
   lines: (threadId) => store.messagesFor(threadId), handedFor: (workId) => actingPeople.askerOfWork(workId), routineAuthor: (id) => automationAuthority.item(id)?.createdBy, routineOfWork: (workId) => { const origin = coordinator.node(workId)?.origin; return origin?.kind === "outside" ? origin.routine : undefined; },
   root: (workId) => { const node = coordinator.node(workId); return node && coordinator.node(node.rootId); }, runAuthor: (runId) => automationAuthority.authorOfRun(runId),
-});
+}); const approvalFloor = createApprovalFloor({ generationOf: (threadId) => activeInternalGenerationByThread.get(threadId), askersOf: turnActors.askersOf, permissionsOf: (key) => identity.people.permissionsOf(key), ownerOf: (id) => { const bot = store.bot(id); return bot ? botOwner(bot) : null; } });
 const turnCallSignals = createTurnCallSignals(internalCapabilityIsActive);
 const roomMemory = createRoomMemory({ roomOf: (threadId) => store.groupByThread(threadId), audienceOf: (threadId) => teamHost.audienceOf(threadId), layer: (botId, threadId) => teamHost.layer(botId, threadId), byAutomation: turnActors.byAutomation, reads: (key, groupId) => { const person = identity.people.byKey(key); return person?.state === "active" && visibleTo({ kind: "member", email: person.email, person: key }).group(groupId); }, manages: (turn) => internalTurnGate.holds(turn)("bots.manage") }); const memoryPolicy = createMemoryWritePolicy({ personal: (threadId) => { const person = teamHost.ownerOf(threadId); return person !== null && identity.people.isActive(person); }, closed: teamHost.isSubject, manages: roomMemory.manages }), beginMemoryPolicy = (botId: string, threadId: string, generation: string) => { const actor = turnActors.turnActorOf(threadId, generation); memoryPolicy.begin({ botId, threadId, generation, ...(actor ? { actor } : {}) }); }; const internalTurnGate = createInternalTurnGate({ people: identity.people, bot: (id) => store.bot(id), readsRoom: roomMemory.reads, body: { ownRoom: roomMemory.ownRoom, triggerKind: (id) => triggerKind(id), settingNeeds: (body, turn) => appSettings.needs(body, turn as InternalCapability), mcpServers: () => cfg.mcpServers, conversationOwner: (threadId) => teamHost.ownerOf(threadId), ownBot: (turn) => serverTurn.ownBot(turn as InternalCapability) ?? null, teamSkill: (botId, name) => skillsHost.editable(botId, name) } });
 const triggerKind = (id: string) => (routines!.routineHeld(id) ? "schedule" : appTriggers.isApp(id) ? "app" : "webhook");
@@ -2522,7 +2522,7 @@ async function botOverview(bot: BotRecord, shown: { routine(routine: Routine): b
 /** Defense in depth against hand-edited records. Delegation uses the receiving bot's grant, never the sender's, except a Chief's (delegatedLevel). */
 const approvalModeForTurn = (bot: BotRecord, peerInitiated = false, threadId = bot.threadId): ApprovalMode => {
   // Judged by the conversation the turn runs in, never whichever of the bot's conversations is active.
-  if (botApiThread(threadId) || proactive.fence.confines(threadId)) return "ask";
+  if (botApiThread(threadId) || proactive.fence.confines(threadId) || approvalFloor.holds(bot.id, threadId)) return "ask";
   const mode = approvalModeForOrigin(approvalModeFor(bot), { peerInitiated });
   if (!supportsApprovalMode(bot.modelSelection, mode)) {
     return "ask";
@@ -2551,7 +2551,7 @@ function routineAppliesDirectly(botId: string, threadId: string, targetBotId: st
 }
 
 const delegatedLevel = createDelegatedLevel({ store, node: id => coordinator.node(id), sourceLevel: sourceApprovalMode, turnLevel: approvalModeForTurn,
-  driverKind: bot => registry.cliTarget(bot.modelSelection.instanceId)?.driverKind, bridged: (from, target) => personalReach.bridgeOnly(from, target) });
+  driverKind: bot => registry.cliTarget(bot.modelSelection.instanceId)?.driverKind, bridged: (from, target) => personalReach.bridgeOnly(from, target), held: (botId, threadId) => approvalFloor.holds(botId, threadId) });
 const liveApprovalMode = createLiveApprovalMode({ store, turnLevel: approvalModeForTurn });
 
 function roomTurnApprovalMode(bot: BotRecord, threadId: string, orchestration?: GroupTurnOrchestration): ApprovalMode {
@@ -3941,7 +3941,7 @@ function notify(notification: Notification | null, how?: { routine?: boolean; su
   const routed = notification && teamMessages.route(notification, how); if (routed) broadcast({ kind: "notify", notification: logNotification(routed) });
 }
 
-const roomTurnLevels = createRoomTurnLevels();
+const roomTurnLevels = createRoomTurnLevels(approvalFloor.holds);
 
 type RoutedBy = NonNullable<Message["routedBy"]>;
 const routedRoomReplies = new Map<string, { botId: string; routedBy: RoutedBy }>();
@@ -5263,14 +5263,14 @@ bus.subscribe((event: RuntimeEvent) => {
       const asker = bot ?? (speaker ? store.bot(speaker.botId) : undefined); if (asker && proactive.fence.answers(event, asker, pushMessage)) break;
       const unattended = permission && asker && event.requestId ? isUnattended(asker.id, event.threadId) : false;
       // No command the owner saved answers for a guest-driven turn.
-      const guestDriven = botApiThread(event.threadId);
+      const guestDriven = botApiThread(event.threadId), held = !!asker && approvalFloor.holds(asker.id, event.threadId);
       const ownApprovalMode = (who: BotRecord) => liveApprovalMode(who, event.threadId, isInternalTurn(event.threadId));
       const effectiveApprovalMode = !asker || guestDriven ? "ask" : group && speaker?.botId === asker.id ? roomTurnLevels.forRequest(event.threadId, asker.id, () => ownApprovalMode(asker))
           : ownApprovalMode(asker);
       const notAsked = !permission && asker && event.requestId ? questionRouting.notAsked({ botId: asker.id, threadId: event.threadId, level: effectiveApprovalMode, question: event.summary }) : undefined;
       if (notAsked !== undefined && asker && event.requestId) { void answerRequest(event.threadId, event.providerInstanceId ?? asker.modelSelection.instanceId, event.requestId, "answer", notAsked); pushMessage({ role: "bot", kind: "activity", tool: { name: serverLine(threadLanguage(event.threadId), "server.questions.notAsked", { question: event.summary.slice(0, 160) }), ok: true } }); break; }
       // Shell descriptors are distinct from computer/MCP permissions: a local desktop must not disable an exact shell grant.
-      const command = permission && asker && event.requestId && !event.requiresExplicitApproval && event.command && !guestDriven
+      const command = permission && asker && event.requestId && !event.requiresExplicitApproval && event.command && !guestDriven && !held
         ? commandAllowlistCandidate({ ...event.command, providerInstanceId: event.providerInstanceId ?? asker.modelSelection.instanceId })
         : null;
       // Bound to provider and server config, so a switch or edit invalidates the grant; a built-in bridge is named, never its turn token, and a local-computer ask is never remembered.
@@ -5279,7 +5279,7 @@ bus.subscribe((event: RuntimeEvent) => {
       const providerTool = permission && asker && event.requestId && !event.requiresExplicitApproval && !guestDriven && event.approvalScope !== "local-computer"
         ? providerRequestTool(event.tool, event.summary, { ...toolGrants.named(), ...engineMcp })
         : null;
-      const grant = asker ? toolGrants.ask({ botId: asker.id, threadId: event.threadId, generation: activeInternalGenerationByThread.get(event.threadId), instanceId: providerInstanceId, tool: providerTool, name: event.tool, summary: event.summary, provider: event.provider, configured: engineMcp, lists: [asker.alwaysAllow, store.bot(asker.id)?.alwaysAllow] }) : { key: null, allowed: false };
+      const grant = asker ? toolGrants.ask({ botId: asker.id, threadId: event.threadId, generation: activeInternalGenerationByThread.get(event.threadId), instanceId: providerInstanceId, tool: providerTool, name: event.tool, summary: event.summary, provider: event.provider, configured: engineMcp, lists: [asker.alwaysAllow, store.bot(asker.id)?.alwaysAllow], botGrantsOff: held }) : { key: null, allowed: false };
       const toolAllowKey = grant.key;
       const verdict = permission && asker && event.requestId
         ? heldAtSafetyFloor(event, autoVerdict(effectiveApprovalMode, event.tool, {
@@ -5354,7 +5354,7 @@ bus.subscribe((event: RuntimeEvent) => {
         });
         break;
       }
-      const heldContext = { source: verdict?.source, permission };
+      const heldContext = { source: verdict?.source, permission, floored: held };
       const message = pushMessage({
         role: "bot",
         kind: "options",
@@ -8180,7 +8180,7 @@ async function runClaimedGroupMemberTurn(
   if (!readyGroup || !stillOwnsThread || !readyGroup.memberIds.includes(readyBot.id)) return false;
   const setupChanged =
     registry.get(readyBot.modelSelection.instanceId) !== ownInstance || registry.get(turnSelection.instanceId) !== instance ||
-    roomTurnApprovalMode(readyBot, threadId, orchestration) !== preparedApprovalMode ||
+    roomTurnApprovalMode(readyBot, threadId, orchestration) !== approvalFloor.cap(readyBot.id, threadId, preparedApprovalMode) ||
     readyBot.modelSelection.instanceId !== preparedSelection.instanceId ||
     readyBot.modelSelection.model !== preparedSelection.model ||
     readyBot.modelSelection.effort !== preparedSelection.effort ||
@@ -8279,7 +8279,7 @@ async function runClaimedGroupMemberTurn(
     coordinator.beginTurn({
       id: internalGeneration, address: { groupId: readyGroup.id, threadId, botId: bot.id },
       brief: roomTurnBrief(threadId, bot, hop > 0 && !orchestration ? hop : 0, latestUser),
-      level: preparedApprovalMode, ...(opener ? { opener } : {}), origin: operation?.calendarCallId ? { kind: "outside", routine: operation.calendarCallId } : requestWorkOrigin({ line: latestUser }),
+      level: approvalFloor.cap(bot.id, threadId, preparedApprovalMode), ...(opener ? { opener } : {}), origin: operation?.calendarCallId ? { kind: "outside", routine: operation.calendarCallId } : requestWorkOrigin({ line: latestUser }),
       ...(orchestration?.goalRunId ? { goalRunId: orchestration.goalRunId } : {}),
     });
   }

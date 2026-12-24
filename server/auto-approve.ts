@@ -146,6 +146,7 @@ export const HELD_NOTE = {
     "This loosens the AI's own safety limits, so only Full access can approve it automatically.",
   "approval.held.undeliveredFull": "Full access couldn't deliver this approval.",
   "approval.held.undelivered": "Approve for me couldn't answer this one.",
+  "approval.held.permission": "Asks you first because the profile behind this request, or the bot owner's, doesn't allow acting without approval.",
 } as const;
 
 export type HeldNoteKey = keyof typeof HELD_NOTE;
@@ -153,17 +154,20 @@ export type HeldNoteKey = keyof typeof HELD_NOTE;
 export function approvalHeldNote(context: {
   source?: AutoVerdictSource;
   permission: boolean;
+  /** The floor of a person without bots.trust holds the turn (host/approval-floor.ts). */
+  floored?: boolean;
 }): HeldNoteKey | undefined {
   if (!context.permission) return undefined;
   if (context.source === "outbound-guard") return "approval.held.outbound";
   if (context.source === "explicit-approval-block") return "approval.held.sandbox";
   if (context.source === "native-approval") return "approval.held.native";
-  return undefined;
+  return context.floored ? "approval.held.permission" : undefined;
 }
 
 export function approvalHeldReason(context: {
   source?: AutoVerdictSource;
   permission: boolean;
+  floored?: boolean;
 }): string | undefined {
   const key = approvalHeldNote(context);
   return key && HELD_NOTE[key];

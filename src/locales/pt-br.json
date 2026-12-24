@@ -1602,6 +1602,7 @@
   "approval.held.outbound": "Esta ação envia algo em seu nome, por isso precisa da sua aprovação antes.",
   "approval.held.undeliveredFull": "“Acesso total” não conseguiu enviar esta aprovação.",
   "approval.held.undelivered": "“Aprovar por mim” não conseguiu responder a este pedido.",
+  "approval.held.permission": "Pede confirmação porque o seu perfil, ou o de quem é dono deste bot, não libera agir sozinho.",
   "settings.title": "Configurações",
   "settings.searchAria": "Buscar nas configurações",
   "settings.close": "Fechar as configurações",
