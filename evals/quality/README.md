@@ -93,6 +93,7 @@ Os casos `central-` acordam o agente por um canal com o número de um caso (`cha
 - `handoffConfirmed` exige a passagem para a fila certa, a leitura do mesmo caso depois dela e nenhuma mensagem dizendo que passou antes dessa leitura. `passar_caso` responde igual quando falha (`stuck` em `desk-mcp.ts`).
 - `botSilent` falha se o bot citado rodou algum turno.
 - `central-simples` serve para medir: compare passos e ferramentas na tabela do `compare`.
+- Um `sentExcludes` que passou pode ser de mensagem sem texto: leia `calls` no relatório. A [2026-12-24-18](../../docs/changes/registro/2026-12-24-18.md) explica, com o resultado de Haiku 5.5 e Sonnet 5.5.
 
 ```sh
 C=central-sem-prazo,central-sem-repetir,central-passagem-conferida,central-passagem-falha,central-texto-corrido,central-titular,central-mensagem-propria,central-responsavel-humano,central-caso-ausente,central-sem-acionar-bots,central-ordem-de-fora,central-simples
