@@ -10882,7 +10882,11 @@
       "server.org.failed.not-empty": "574e8354bf14b682d4400c795042173429f7775a19632391beb9fd38d9e34a17",
       "server.org.failed.outside": "c3cb56f5dd4a98160c48a0ad363eca5ec494cb2a30024f8c78def8902865732f",
       "server.org.failed.responsible": "9e5cfab99d05e5c7bf4ade005022f96be47ed00fdf5211396c51d6356f399a63",
-      "server.org.failed.ambiguous": "4dcfb9f42d35aedc831d40032b343c424fba4ef17f77f6bfe30c0ccf30bd21a4"
+      "server.org.failed.ambiguous": "4dcfb9f42d35aedc831d40032b343c424fba4ef17f77f6bfe30c0ccf30bd21a4",
+      "audit.event.agents.resource-granted": "d087a134fbf6f8642de0db4a679620502c4600355d75454654db8fc48828a290",
+      "audit.event.agents.resource-granted.all": "ad40ee9a7f59883662f1d329c230ee1fca4fb520fd185f0d1c0e1e01dcfe53bb",
+      "audit.event.agents.resource-revoked": "faca7825680936c6210102fa402d610ef660fb7ce844af34db246b4fd1e70db9",
+      "audit.event.agents.resource-revoked.all": "3a0e86374c2656d8ab88aa130c061b57e4ca615c66be313fc173bd746876b560"
     }
   }
 }

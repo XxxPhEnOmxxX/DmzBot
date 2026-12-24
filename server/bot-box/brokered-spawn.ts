@@ -6,7 +6,7 @@
 import { statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { isCredentialEnvName } from "../credential-declaration.ts";
+import { CREDENTIAL_VAULT_FOLDER, isCredentialEnvName } from "../credential-declaration.ts";
 import { ENGINE_FOLDERS } from "../engine-homes/layout.ts";
 import { under, visibleInBox, type BoxPlan } from "./plan.ts";
 import { CLAUDE_SETTINGS_FILES, serverModeSignIns } from "./sign-in-masks.ts";
@@ -121,15 +121,17 @@ export function assertProcessPlanIsBrokered(spawn: { plan: BoxPlan; env: Record<
   for (const path of candidates.folders) {
     if (fs.isDirectory(path) && shown(spawn.plan, path)) throw new CredentialRefusedError("sign-in-file", relative(home, path));
   }
-  for (const name of [...PROTECTED_SERVER_FILES, ...PROTECTED_SERVER_FOLDERS]) {
+  const vault = join(dataDir, CREDENTIAL_VAULT_FOLDER);
+  for (const name of [...PROTECTED_SERVER_FILES, ...PROTECTED_SERVER_FOLDERS, CREDENTIAL_VAULT_FOLDER]) {
     if (shown(spawn.plan, join(dataDir, name))) throw new CredentialRefusedError("server-file", name);
   }
   // A copy mounted on its own: a dated backup, a journal, a file in a backups folder.
   for (const mount of spawn.plan.mounts) {
     if ((mount.kind !== "bind" && mount.kind !== "ro") || !under(resolve(mount.source), dataDir)) continue;
     const entry = relative(dataDir, resolve(mount.source)).split(sep)[0]!;
-    if ((PROTECTED_ENTRY.test(entry) || (PROTECTED_SERVER_FOLDERS as readonly string[]).includes(entry)) && visibleInBox(spawn.plan, mount.target) !== "none") {
-      throw new CredentialRefusedError("server-file", entry);
+    const inVault = under(resolve(mount.source), vault);
+    if ((inVault || PROTECTED_ENTRY.test(entry) || (PROTECTED_SERVER_FOLDERS as readonly string[]).includes(entry)) && visibleInBox(spawn.plan, mount.target) !== "none") {
+      throw new CredentialRefusedError("server-file", inVault ? CREDENTIAL_VAULT_FOLDER : entry);
     }
   }
 }
