@@ -103,9 +103,15 @@ it("carries a room's mark into the room its bot posts in", async () => {
   try {
     const room = async (name: string) => (await f.api("/api/groups", { name, memberIds: [f.clive.id, f.reviewer.id], setup: { bulletin: "", defaultResponder: { kind: "mentions" } } })).group as { id: string; threadId: string };
     const source = await room("Intake"), target = await room("Standup");
-    writeFileSync(join(f.session.info.dataDir, "room-plan.json"), JSON.stringify({ [f.clive.id]: { steps: [{ tool: "post_to_room", arguments: { group_id: target.id, message: "Numbers are in" } }], reply: "Posted" } }));
+    const post = { tool: "post_to_room", arguments: { group_id: target.id, message: "Numbers are in" } };
+    writeFileSync(join(f.session.info.dataDir, "room-plan.json"), JSON.stringify({ [f.clive.id]: { turns: [{ steps: [{ ...post, expectError: true }], reply: "Waiting" }, { steps: [post], reply: "Posted" }] } }));
     await f.api(`/api/groups/${source.id}/messages`, { text: `@Clive pass it on\n<attached-file path="${(await f.upload()).path}" name="figures.txt" />` });
     expect(f.marks()[source.threadId]).toEqual(["attachment"]);
+    // Posting in another room is sending: it waits on the person, then goes through once.
+    const card = async () => ((await f.api(`/api/threads/${source.threadId}/messages`, undefined, "GET")).messages as Array<any>).find((message) => message.card?.heldAction)?.card;
+    await expect.poll(card, { timeout: 30_000 }).toMatchObject({ title: "Send on your behalf?" });
+    expect(f.marks()[target.threadId]).toBeUndefined();
+    await f.api(`/api/threads/${source.threadId}/respond`, { requestId: (await card()).requestId, behavior: "allow" });
     await expect.poll(() => f.marks()[target.threadId], { timeout: 30_000 }).toEqual(["attachment"]);
   } finally { await f.session.close(); }
 }, 90_000);

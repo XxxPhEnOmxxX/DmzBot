@@ -53,6 +53,7 @@ import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
 import type { Store } from "../store.ts";
 import type { BusyFlag, ConfigStatus } from "./config.ts";
+import { forgetProviderCredentials, providerCredentialRoute, withProviderCredentials, type ProviderCredentialDeps } from "./provider-credentials.ts";
 import { ownSignInRoute, withOwnStatus, type OwnSignInRouteDeps } from "./own-sign-in.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { lightModelRefusals } from "../host/light-model-refusals.ts";
@@ -81,6 +82,8 @@ export interface InstanceRouteDeps {
   checkInstance?(instance: ProviderInstance): Promise<EngineCheck>;
   /** Whether an added server lists its models (server/openai-compat-endpoints.ts); replaced in tests. */
   endpointModelsReadable?(config: { url: string; key: string; catalog?: unknown }): Promise<boolean>;
+  /** The providers' declarations and keys (provider-credentials.ts); without it those routes are not there. */
+  providerCredentials?: ProviderCredentialDeps;
   /** On a Team Cloud: a Claude subscription sign-in is each person's own (own-sign-in.ts). */
   ownSignIns?: OwnSignInRouteDeps;
   /** The bots' sandbox is required here and did not start, so no engine can start a bot (bot-box/box.ts); replaced in tests. */
@@ -129,7 +132,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     botForThread, activeGroupTurnForBot,
   } = deps;
   const detectModels = deps.endpointModelsReadable ?? endpointModelsReadable;
-  const describeInstances = async () => withLightModel(withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
+  const describeConfigured = async () => withLightModel(withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
+  const describeInstances = async () => (deps.providerCredentials ? withProviderCredentials(await describeConfigured(), persistableInstanceConfigs(cfg), deps.providerCredentials.store) : describeConfigured());
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
   const usesFor = (auth: RequestAuth) => providerUses({ store, cfg, running: busyProviderSelections }, deps.visibleFor(auth));
   const busyProviderSelections = () => busySelections({ store, threadBusy, botForThread, activeGroupTurnForBot }).map(({ selection }) => selection);
@@ -182,6 +186,12 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     if (method === "GET" && path === "/api/health/engines") return json(res, 200, await countEngines(describeInstances, deps.boxRefusing));
     const companyMutation = /^\/api\/instances\/(company\.[\w.-]+)(?:\/|$)/.exec(path);
     if (companyMutation && method !== "GET") return json(res, 403, { error: "Company accounts are read-only here. Manage this connection in desktop Settings." });
+
+    const provided = await providerCredentialRoute(ctx, deps.providerCredentials, {
+      cfg, busy: providerConfigBusy, persist: persistProviderInstance, changed: () => broadcast({ kind: "config", ...configStatus() }),
+      inUse: (instanceId) => busyProviderSelections().some((selection) => selection.instanceId === instanceId),
+    });
+    if (provided !== PASS) return provided;
 
     const instanceIconPatch = /^\/api\/instances\/([\w.-]+)\/icon$/.exec(path);
     if (method === "PATCH" && instanceIconPatch) {
@@ -674,6 +684,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
             }
           }
         }
+        forgetProviderCredentials(deps.providerCredentials, auth, instanceId, instances[instanceId]);
         delete instances[instanceId];
         await persistProviderInstance(instanceId, instances);
         // An added Antigravity account's Google sign-in lives in DmzBot's data folder too: removing the account deletes it.

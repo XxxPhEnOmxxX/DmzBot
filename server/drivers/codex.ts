@@ -1515,6 +1515,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         composioMcp: true,
         agentsMcp: true,
       customMcp: true,
+      namesMcpCalls: true,
         browserMcp: true,
         dataMcp: true, emailMcp: true,
         images: true,

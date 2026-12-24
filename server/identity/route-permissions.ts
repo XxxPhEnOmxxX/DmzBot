@@ -420,6 +420,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   ownerToo(["PATCH", "DELETE"], "projects/:id"),
   ownerToo(["DELETE"], "saved-steps/:id"),
   ownerToo(["DELETE"], "prepared-tasks/:id"),
+  // Both ends of the move are judged by the route (routes/bot-unit.ts).
+  { ...need("bots.manage", "/api/bots/:id/unit", ["PUT"]), managerToo: true },
   { ...need("bots.manage", "/api/bots/:id/*"), managerToo: true },
   need("bots.manage", "/api/bots/*"),
   need("bots.manage", "/api/bot-presets/*"),
