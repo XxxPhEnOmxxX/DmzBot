@@ -34,6 +34,9 @@ export interface CloudTeamHostDeps {
   memoryWrites?(botId: string, threadId: string): boolean;
   /** Whether this bot's memory is on, as of now; without it, always. Off, its turns neither see nor are told of any (2026-12-23-13). */
   memoryOn?(botId: string): boolean;
+  /** A conversation that is its person's to read and whose turns still work with nothing of theirs (one that answers a
+   * link between agents): the bot's common memory, no About you, no sign-in of theirs. */
+  commonOnly?(threadId: string): boolean;
 }
 
 /** "You" for a person signed in to a team: their own name, picture and About you, and the address of their verified claim. */
@@ -56,9 +59,12 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     const person = audienceMember(audience);
     return person && person !== nobody && person !== BOT_MANAGERS_KEY ? person : null;
   };
+  /** The person whose things a turn here may use. */
+  const worksFor = (threadId: string): string | null => (deps.commonOnly?.(threadId) ? null : ownPerson(audienceOf(threadId)));
+  const layerName = (botId: string, threadId: string): string => (deps.commonOnly?.(threadId) ? botId : layerId(botId, audienceOf(threadId)));
   deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null, commonSignIns: true });
   deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [], memory: (botId, threadId) => {
-    const own = layerId(botId, audienceOf(threadId));
+    const own = layerName(botId, threadId);
     return own === botId ? null : { source: workspaceDir(own), write: deps.memoryWrites?.(botId, threadId) ?? false };
   }, memoryOff: (botId) => {
     if (deps.memoryOn?.(botId) !== false) return false;
@@ -66,11 +72,11 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     return true;
   } }));
   // A bot's git uses the GitHub sign-in of the member whose own conversation it is, and nobody's elsewhere.
-  provideGitAudience((threadId) => ownPerson(audienceOf(threadId)));
+  provideGitAudience(worksFor);
   /** The layer a turn in this conversation writes into: the bot's own folder for the shared conversations, a sibling
    * folder for a room's or a member's. The folder exists before the turn starts, so the box can bind it. */
   const layer = (botId: string, threadId: string): string => {
-    const id = layerId(botId, audienceOf(threadId));
+    const id = layerName(botId, threadId);
     if (id !== botId) ensureWorkspace(id, deps.language?.());
     return id;
   };
@@ -138,7 +144,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     },
     /** "About the user" for a turn: only a member's own, with their name, in their own conversations. */
     profileFor(threadId: string): { aboutMe: string; person?: string } | undefined {
-      const person = ownPerson(audienceOf(threadId));
+      const person = worksFor(threadId);
       if (!person) return undefined;
       const name = personName(person);
       return { aboutMe: people.read(person), ...(name ? { person: name } : {}) };
@@ -187,7 +193,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     },
     /** A turn's captured facts are the member's own when the conversation is theirs. */
     ownTurn(threadId: string): boolean {
-      return ownPerson(audienceOf(threadId)) !== null;
+      return worksFor(threadId) !== null;
     },
     people,
     baseBotId,
