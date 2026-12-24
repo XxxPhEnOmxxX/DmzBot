@@ -1,5 +1,6 @@
 import type { RoutineScriptJson } from "../../shared/routines.ts";
-import { FIXED_BLOCK_CODE, type SafeFetch, safeFetch } from "../safe-fetch.ts";
+import { released } from "../internal-addresses.ts";
+import { FIXED_BLOCK_CODE, type Release, type SafeFetch, safeFetch } from "../safe-fetch.ts";
 import type { PollContent } from "./poll-call.ts";
 import { PollFailed } from "./poll-failed.ts";
 import { type NextPage, pagesOf } from "./poll-pages.ts";
@@ -38,6 +39,12 @@ export interface PollRunnerOptions {
   timeoutMs?: number;
   now?(): number;
 }
+
+/** Security: the addresses released for polling, asked at every hop with what the name resolved to. */
+const releasedForPolling: Release = (url, addresses) => {
+  const scheme = url.protocol === "https:" ? "https" : "http";
+  return released("poll", { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map(({ address }) => address));
+};
 
 export const CURSOR = "@cursor";
 const PAGE = "@page";
@@ -96,7 +103,7 @@ export function createPollRunner({ calls: others = {}, fetch = safeFetch, plainS
       const url = new URL(given ?? first), args = filled(call.args ?? {}, { [CURSOR]: cursor, [PAGE]: page }) as Record<string, unknown>;
       // The address of a next page already says what the first call asked for.
       if (!post && given === undefined) for (const [name, value] of Object.entries(args)) url.searchParams.set(name, inQuery(value));
-      const response = await fetch(url, { method: post ? "POST" : "GET", headers, signal, ...(post ? { body: JSON.stringify(args) } : {}) });
+      const response = await fetch(url, { method: post ? "POST" : "GET", headers, signal, release: releasedForPolling, ...(post ? { body: JSON.stringify(args) } : {}) });
       if (!response.ok) { await response.body?.cancel(); throw refusalOf(response, now()); }
       const text = await textOf(response, room);
       try { return { body: JSON.parse(text) as unknown, header: (name) => response.headers.get(name) ?? undefined }; } catch { throw new PollFailed("not-json"); }
