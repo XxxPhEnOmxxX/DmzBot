@@ -90,6 +90,15 @@ describe("audit sentences", () => {
   });
 });
 
+describe("audit sentences about groups", () => {
+  it("names the group the line recorded", () => {
+    setLocale("pt-br");
+    const group = { details: { name: "Financeiro" } };
+    expect(auditSentence(line("org.unit-created", { actorName: "Ana Souza", targetName: null, ...group }))).toBe("Ana Souza criou o grupo Financeiro");
+    expect(auditSentence(line("org.person-removed", { actorName: "Ana Souza", targetName: "Beto Lima", ...group }))).toBe("Ana Souza tirou Beto Lima do grupo Financeiro");
+  });
+});
+
 describe("a refused action", () => {
   it("says who the bot worked for, in both languages", () => {
     expect(auditSentence(line("agents.denied"))).toBe("A bot working for Ada Synthetic was refused an action for lack of permission");

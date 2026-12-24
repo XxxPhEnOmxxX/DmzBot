@@ -17,11 +17,11 @@ import {
 const catalog = (file: string) => JSON.parse(readFileSync(new URL(`../../src/locales/${file}`, import.meta.url), "utf8")) as Record<string, string>;
 
 describe("permission catalog", () => {
-  it("has 18 unique identifiers, 11 administrative and 7 everyday", () => {
-    expect(ADMINISTRATIVE_PERMISSIONS).toHaveLength(11);
+  it("has 19 unique identifiers, 12 administrative and 7 everyday", () => {
+    expect(ADMINISTRATIVE_PERMISSIONS).toHaveLength(12);
     expect(EVERYDAY_PERMISSIONS).toHaveLength(7);
-    expect(PERMISSIONS).toHaveLength(18);
-    expect(new Set(PERMISSIONS).size).toBe(18);
+    expect(PERMISSIONS).toHaveLength(19);
+    expect(new Set(PERMISSIONS).size).toBe(19);
     expect(permissionSchema.safeParse("content.share").success, "only who manages bots gives access to one").toBe(false);
     expect(permissionSchema.safeParse("people.manage").success).toBe(true);
     expect(permissionSchema.safeParse("nope").success).toBe(false);
@@ -47,12 +47,12 @@ describe("permission catalog", () => {
 
   it("takes away what waits for per-person data when bots.manage is missing, and leaves a member their own connections and bots", () => {
     const held = new Set<Permission>(PERMISSIONS);
-    expect(effectivePermissions(held).size).toBe(18);
+    expect(effectivePermissions(held).size).toBe(19);
     held.delete("bots.manage");
     const effective = effectivePermissions(held);
     expect(effective.has("webhooks.create")).toBe(false);
     for (const p of ["connections.own", "bots.create", "rooms.create"] as const) expect(effective.has(p)).toBe(true);
-    expect(effective.size).toBe(16);
+    expect(effective.size).toBe(17);
   });
 
   it("names and explains every permission and group in both catalogs", () => {

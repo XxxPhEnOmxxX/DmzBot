@@ -36,6 +36,6 @@ export function auditSentence(event: AuditEvent): string {
   const { from, to, bot, host, count } = event.details;
   return t(`audit.event.${event.event}${own ? ".self" : oneBot ? ".bot" : ""}` as LocaleKey, {
     actor: actorText(event), target: targetText(event), from: String(from ?? ""), to: String(to ?? ""),
-    bot: String(bot ?? ""), host: String(host ?? ""), count: String(count ?? ""),
+    bot: String(bot ?? ""), host: String(host ?? ""), count: String(count ?? ""), group: String(event.details.name ?? ""),
   });
 }

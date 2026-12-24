@@ -10758,7 +10758,16 @@
       "server.automations.refusedNotice": "634a0a4017034ca1cdef926ee321451767b6d4758027b22ad52b6f2b6899c17b",
       "audit.event.agents.network-changed": "4676c5aec66aeca688532ddfa02e34cc9e25cdaa586fdff26dffb84593c3f739",
       "audit.event.agents.network-changed.bot": "a13ab6ee1975637a928d95caf4897e75a72a61ab6d6888eedbdbba1ac03082ef",
-      "audit.event.agents.network-denied": "d98b07643f131355d5cd87b9ff3c6f2947513b4485b48a99dcb907f5df7db70a"
+      "audit.event.agents.network-denied": "d98b07643f131355d5cd87b9ff3c6f2947513b4485b48a99dcb907f5df7db70a",
+      "audit.event.org.unit-created": "4c42a8d0c2cf4aa7e0bd65993abd935a96a68252a33f2e26339297a7c8938c19",
+      "audit.event.org.unit-changed": "332a53f59f271979913525a6b5d3d747e657e8794c4eba27cffc24deddc09da3",
+      "audit.event.org.unit-archived": "e98fd1d65a73815eefa4cba19553d9c0e0bfae22ba5dcc603a4de1f226fa076a",
+      "audit.event.org.person-set": "e35715f73e5df91e36acbe2bb2ba18faaf17b752a8fe70f881d640943a0094f8",
+      "audit.event.org.person-removed": "470b060a64c13e64b467207d30de25e724d5b766b89d4622733c5163ee5ae71b",
+      "audit.event.org.coordinator-changed": "c3948863ac5cf533abc2a3bc1585dd69ce9878b485a0f637e933b95efb027218",
+      "identity.audit.group.org": "39bbb719fa2b9d2251039cbf2cd072e1120a414278263e2f11d99af0236c4262",
+      "permission.org.manage.name": "faabea83be9e46b55a48a91328c70faab58b846dd635c98e2c107c6628bd6627",
+      "permission.org.manage.help": "baaec2a01a65da91f09241b0189c695ada886ce279433d494636ff3b23e56500"
     }
   }
 }
