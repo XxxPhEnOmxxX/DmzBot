@@ -9,6 +9,8 @@ import { channelCatalog } from "../../../server/event-channels/catalog";
 import { validateFlow } from "../../../server/event-channels/format";
 import { FORM_CONTROLS, type FlowDocument } from "../../../shared/event-channel";
 import { type ChannelContent, type ChannelEdit, editChannel } from "../../../shared/event-channel-edits";
+import { channelLists } from "../../../server/event-channels/registry/index";
+import { BY_BOT } from "@/lib/flow-options";
 import { setLocale } from "@/lib/i18n";
 import { NodePanel, type NodePanelProps } from "./NodePanel";
 
@@ -59,7 +61,7 @@ describe("the panel of a step", () => {
   });
 
   it("names no type of step in its code", () => {
-    for (const file of ["NodePanel.tsx", "OptionForm.tsx", "controls/typed.tsx", "controls/picks.tsx", "controls/slots.tsx", "controls/fields.tsx", "controls/cases.tsx"]) {
+    for (const file of ["NodePanel.tsx", "OptionForm.tsx", "controls/typed.tsx", "controls/picks.tsx", "controls/slots.tsx", "controls/fields.tsx", "controls/entries.tsx", "controls/cases.tsx"]) {
       const code = readFileSync(join(import.meta.dirname, file), "utf8");
       for (const { name } of catalog.lists.nodes) expect(code, `${file} ${name}`).not.toMatch(new RegExp(`["'\`]${name}["'\`]`));
     }
@@ -68,7 +70,7 @@ describe("the panel of a step", () => {
   it("gives every control a name a screen reader says", async () => {
     for (const control of FORM_CONTROLS) {
       const grown = structuredClone(catalog);
-      grown.lists.nodes.push({ ...grown.lists.nodes[0]!, name: "gate", form: [{ name: "x", control, label: "Something", ...(control === "choice" ? { choices: ["a"] } : {}), ...(["entry", "entries"].includes(control) ? { list: "read" as const } : {}) }] });
+      grown.lists.nodes.push({ ...grown.lists.nodes[0]!, name: "gate", form: [{ name: "x", control, label: "Something", ...(control === "choice" ? { choices: ["a"] } : {}), ...(["entry", "entries", "named-entries"].includes(control) ? { list: "read" as const } : {}) }] });
       await open({ ...load("contact-form"), nodes: [...load("contact-form").nodes, { id: "gate", type: "gate" }] }, "gate", { catalog: grown });
       for (const field of option("x").querySelectorAll("input, select, textarea, button")) expect(field.getAttribute("aria-label") || field.closest("label")?.textContent || field.textContent, `${control} ${field.outerHTML}`).toBeTruthy();
       expect(option("x").querySelector("input, select, textarea, button"), control).toBeTruthy();
@@ -371,5 +373,131 @@ describe("fields, rules and destinations", () => {
     await act(async () => draw());
     expect(container.textContent).toContain("A bot you don't see");
     expect(container.textContent).not.toContain("hidden-one");
+  });
+});
+
+describe("events from inside", () => {
+  const fields = () => now().fields as Record<string, { path: Record<string, string>; values?: string[] }>;
+  const event = (type: string) => one(container, `[data-entry="${type}"]`);
+  const add = async (type: string) => { await write(one(option("internal"), 'input[aria-label="New event name"]'), type); await click(named(option("internal"), "button", "Add")); };
+  const from = (type: string, kind: string) => write(one(event(type), 'select[aria-label="Where it comes from"]'), kind);
+  const problems = () => { const checked = validateFlow(content.flow); return checked.ok ? [] : checked.problems; };
+
+  it("adds one a bot returns, with the fields it gives, that the server takes", async () => {
+    await open("work-orders", "in");
+    await add("hand_over");
+    expect(now().internal).toEqual({ hand_over: { kind: "bot" } });
+    expect(gestures).toHaveLength(1);
+    await click(named(event("hand_over"), "input", "region"));
+    await click(named(event("hand_over"), "input", "note"));
+    expect(fields().region!.path).toMatchObject({ "*": "order.region", hand_over: "region" });
+    expect(fields().note!.path).toMatchObject({ hand_over: "note" });
+    expect(problems()).toEqual([]);
+    await click(named(event("hand_over"), "input", "region"));
+    expect(fields().region!.path).not.toHaveProperty("hand_over");
+  });
+
+  it("asks how long a question waits, without a value of its own, and offers no fields for what the server makes", async () => {
+    await open("work-orders", "in");
+    await add("no_answer");
+    await click(named(event("no_answer"), "input", "region"));
+    gestures = [];
+    await from("no_answer", "unanswered");
+    expect(gestures, "one gesture to undo").toHaveLength(1);
+    expect(now().internal).toEqual({ no_answer: { kind: "unanswered" } });
+    expect(fields().region!.path).not.toHaveProperty("no_answer");
+    expect(event("no_answer").querySelector("input[type=checkbox]")).toBeNull();
+    const minutes = one<HTMLInputElement>(container, '[data-option="internal.no_answer.afterMinutes"] input');
+    expect(minutes.value).toBe("");
+    expect(problems()).not.toEqual([]);
+    await write(minutes, "120");
+    expect(now().internal).toEqual({ no_answer: { kind: "unanswered", afterMinutes: 120 } });
+    expect(problems()).toEqual([]);
+  });
+
+  it("refuses a name that is taken, inside or outside, or that a bot could not write", async () => {
+    await open("work-orders", "in");
+    await add("hand_over");
+    const name = one<HTMLInputElement>(option("internal"), 'input[aria-label="New event name"]');
+    await write(name, "hand_over");
+    expect(option("internal").textContent).toContain("There is already an event with this name.");
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    await write(name, "Hand over");
+    expect(option("internal").textContent).toContain("Start with a lower-case letter.");
+    gestures = [];
+    await act(async () => void name.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(gestures).toEqual([]);
+    const flow = load("work-orders");
+    (flow.nodes[0]!.event as { types: string[] }).types.push("moved");
+    await open(flow, "in");
+    await write(one(option("internal"), 'input[aria-label="New event name"]'), "moved");
+    expect(option("internal").textContent).toContain("There is already an event with this name.");
+  });
+
+  it("takes one out with its places, in one gesture, and the option goes with the last", async () => {
+    await open("work-orders", "in");
+    await add("hand_over");
+    await click(named(event("hand_over"), "input", "region"));
+    gestures = [];
+    await click(named(event("hand_over"), "button", "Remove event"));
+    expect(gestures).toHaveLength(1);
+    expect(now()).not.toHaveProperty("internal");
+    expect(fields().region!.path).not.toHaveProperty("hand_over");
+    expect(problems()).toEqual([]);
+  });
+
+  it("says which one is wrong, by its options or by its name", async () => {
+    await open("work-orders", "in");
+    await add("hand_over"); await add("failed");
+    const wrong = (type: string) => one(event(type), "button").textContent;
+    await act(async () => draw({ problems: [{ code: "type-taken", node: "in", option: "internal", name: "hand_over", message: "x" }] }));
+    expect([wrong("hand_over"), wrong("failed")]).toEqual(["hand_overCheck this", "failedReturned by the bot"]);
+    await act(async () => draw({ problems: [{ code: "shape", node: "in", option: "internal.failed.afterMinutes", message: "x" }] }));
+    expect([wrong("hand_over"), wrong("failed")]).toEqual(["hand_overReturned by the bot", "failedCheck this"]);
+  });
+
+  it("creates the field the rules tell events apart by, and keeps its list as events come and go", async () => {
+    await open("work-orders", "in");
+    const create = "Create the field with the event type";
+    expect(option("internal").textContent).not.toContain(create);
+    await add("failed"); await from("failed", "failed");
+    await click(named(option("internal"), "button", create));
+    expect(fields().eventType).toEqual({ kind: "choice", values: ["OrderChanged", "NoteAdded", "failed"], path: { "*": "@type" } });
+    expect(option("internal").textContent).not.toContain(create);
+    expect(problems()).toEqual([]);
+    gestures = [];
+    await add("hand_over");
+    expect(gestures).toHaveLength(1);
+    expect(fields().eventType!.values).toEqual(["OrderChanged", "NoteAdded", "failed", "hand_over"]);
+    expect(event("hand_over").textContent, "nobody gives the type").not.toContain("eventType");
+    expect(problems()).toEqual([]);
+    await click(one(event("failed"), "button"));
+    await click(named(event("failed"), "button", "Remove event"));
+    expect(fields().eventType!.values).toEqual(["OrderChanged", "NoteAdded", "hand_over"]);
+    expect(problems()).toEqual([]);
+  });
+
+  it("creates that field also where the types from outside are not named", async () => {
+    await open("contact-form", "in");
+    await add("failed"); await from("failed", "failed");
+    await click(named(option("internal"), "button", "Create the field with the event type"));
+    expect(fields().eventType).toEqual({ kind: "choice", values: ["failed"], path: { "*": "@type" }, optional: true });
+    expect(problems().filter(({ code }) => code !== "needs-subject")).toEqual([]);
+  });
+
+  it("says so while a rule still names an event that is gone", async () => {
+    await open("work-orders", "in");
+    await add("failed"); await from("failed", "failed");
+    await click(named(option("internal"), "button", "Create the field with the event type"));
+    const rules = content.flow.nodes.find(({ id }) => id === "rules")!;
+    content = editChannel(content, [{ set: "rules", options: { cases: [{ port: "broke", when: [{ field: "eventType", is: "in", value: ["failed", "OrderChanged"] }] }, ...rules.cases as object[]] } }]).content;
+    await act(async () => draw());
+    expect(option("internal").querySelector("[role=status]")).toBeNull();
+    await click(named(event("failed"), "button", "Remove event"));
+    expect(one(option("internal"), "[role=status]").textContent).toBe("A rule still uses failed, which is not an event of this channel any more. Change that rule.");
+  });
+
+  it("only the entries the bot makes give fields", () => {
+    expect(channelLists.signals.filter(({ by }) => by === "bot").map(({ name }) => name)).toEqual([BY_BOT]);
   });
 });

@@ -10716,7 +10716,13 @@
       "server.eventChannels.heldInside": "cc6b9a9b696802c185b1dde86d06ebca3ccfcd3b76413722cbc51f8cbd0f304a",
       "server.eventChannels.unanswered": "5f071f9019fdd62fbf7838d37e81460199df80f7697bce57e84b2a0048ff3f40",
       "eventChannels.board.problem.signals-too-long": "ba56f7ca18f0646821f01cb2a83cc3ef479260b9c3a51ac05c7e5ab2d637c2f4",
-      "eventChannels.ignored.logOff": "21a063578452c3d4bc66e7bd5a6c759a7edaa2756ae64d2ceae099f149bde2f0"
+      "eventChannels.ignored.logOff": "21a063578452c3d4bc66e7bd5a6c759a7edaa2756ae64d2ceae099f149bde2f0",
+      "eventChannels.why.nobody": "b151e51544296d930a8552cd16fa250dca0dfab36f9d39a63265381836b8dd3b",
+      "eventChannels.why.no-subject": "f3cf69bb0e09f5e18ac685e7cb3f0c5b2db69ea975110ed220b1b860e335628b",
+      "eventChannels.why.not-declared": "f648295e1d8715d389ceacc6fbd1472af3c2af0306876a7f69f6ec73ceae29cc",
+      "eventChannels.edit.inside.typeAbout": "584b5cb0294887ecda0b1122e0aa8c233b3f2b0001e7aec6a918421029fa8a36",
+      "eventChannels.edit.inside.typeField": "13bdbcef90519fcea63b07862fa2ff98383f4c133f917d64da6f517338d6e474",
+      "eventChannels.edit.inside.typeGone": "2afa658297961ab9f04a048142d0a80a13aff318140049787275a7816e17e744"
     }
   }
 }

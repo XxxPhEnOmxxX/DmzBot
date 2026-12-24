@@ -7,6 +7,7 @@ import { problemText } from "@/lib/flow-words";
 import { t, tFromServer } from "@/lib/i18n";
 import type { ControlProps, StepForm } from "./controls/control";
 import { CasesControl } from "./controls/cases";
+import { NamedEntriesControl } from "./controls/entries";
 import { NamedFieldsControl, PathsControl } from "./controls/fields";
 import { ChoiceControl, EntriesControl, EntryControl, FieldControl, FieldsControl, pickedEntry, SwitchControl } from "./controls/picks";
 import { DestinationsControl, SlotControl } from "./controls/slots";
@@ -17,7 +18,7 @@ const CONTROLS: Record<FormControl, { control: ComponentType<ControlProps>; grou
   text: { control: TextControl }, "long-text": { control: LongTextControl }, number: { control: NumberControl }, texts: { control: TextsControl }, json: { control: JsonControl }, path: { control: TextControl },
   choice: { control: ChoiceControl }, entry: { control: EntryControl }, field: { control: FieldControl },
   hours: { control: HoursControl, group: true }, duration: { control: DurationControl, group: true }, switch: { control: SwitchControl, group: true }, paths: { control: PathsControl, group: true },
-  slot: { control: SlotControl, group: true }, entries: { control: EntriesControl, group: true }, fields: { control: FieldsControl, group: true }, "named-fields": { control: NamedFieldsControl, group: true }, "named-entries": { control: JsonControl },
+  slot: { control: SlotControl, group: true }, entries: { control: EntriesControl, group: true }, fields: { control: FieldsControl, group: true }, "named-fields": { control: NamedFieldsControl, group: true }, "named-entries": { control: NamedEntriesControl, group: true },
   cases: { control: CasesControl, group: true }, destinations: { control: DestinationsControl, group: true },
 };
 
