@@ -478,7 +478,7 @@ export class WebhookManager {
     const clean = cleanInput(parseTriggerInput(input));
     if (this.options.botState(clean.botId) === "missing") fail(400, "That bot no longer exists");
     if (clean.groupId) this.assertRoomMember(clean.botId, clean.groupId);
-    const now = this.now();
+    this.options.authority?.mayWire("webhook", [clean.botId], by); const now = this.now();
     const secret = newSecret();
     const trigger: StoredWebhookTrigger = {
       id: randomUUID(),

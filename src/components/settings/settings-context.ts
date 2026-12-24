@@ -4,7 +4,7 @@ import { appVersion } from "@/lib/app-links";
 import { savedStepsHere, skillsLibraryEnabled } from "@/lib/feature-flags";
 export { useSettingsPlace, type PlaceKind, type SettingsPlace } from "./settings-place";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { effectivePermissions, type Permission } from "../../../shared/identity/permissions";
+import type { Permission } from "../../../shared/identity/permissions";
 import { useIdentity } from "@/identity/use-identity";
 import { useStorageReport } from "@/lib/use-storage-report";
 import { useStoreSelector } from "@/state/store-select";
@@ -28,8 +28,7 @@ export function useSettingsContext(): SettingsContext {
   // Pages and rows go by permission: until /me answers, `can` refuses every one.
   const permissions = state.status === "server" ? state.me.permissions : null;
   const can = useMemo(() => {
-    const held = permissions ? effectivePermissions(new Set(permissions)) : null;
-    return (permission: Permission) => held ? held.has(permission) : false;
+    return (permission: Permission) => permissions?.includes(permission) ?? false;
   }, [permissions]);
   const storage = useStorageReport({ enabled: can("server.manage") }).status === "ready";
   return useMemo(() => ({ desktop, here, home, cloud, client, organization, environments, installations, skills, advanced, storage, savedSteps, can }),

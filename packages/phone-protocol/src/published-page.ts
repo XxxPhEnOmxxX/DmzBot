@@ -30,6 +30,34 @@ export type PublicLinkState = "pending" | "public" | "expired" | "off";
 /** The validities a public link may be given, in days; a link may also have none (null). */
 export const PUBLIC_LINK_DAYS: readonly number[] = [7, 30, 90];
 export const PUBLIC_LINK_DEFAULT_DAYS = 30;
+/** The organization's validity rules: the days offered, the one marked, and the longest a link may be given (null: none,
+ * which also allows a link with no date). */
+export interface PublicLinkValidity {
+  days: number[];
+  defaultDays: number | null;
+  maxDays: number | null;
+}
+/** A link as its person or an administrator sees it. `path` is the address: it goes only to who may have it. */
+export interface PublicLinkView {
+  pageId: string;
+  botId: string;
+  person: string;
+  title: string;
+  state: PublicLinkState;
+  path?: string;
+  expiresAt?: number | null;
+  live?: boolean;
+  approvedBy?: string;
+  visits?: number;
+  lastVisitAt?: number;
+  pending?: { requestId: string; days: number | null; live: boolean; files: string[] };
+}
+/** GET /api/server/public-links: the switch, the rules and every link, with names to show. */
+export interface PublicLinksAdmin {
+  enabled: boolean;
+  validity: PublicLinkValidity;
+  links: Array<Omit<PublicLinkView, "pending" | "person"> & { botName: string; approvedByName: string }>;
+}
 
 /** The DmzBot pages Worker's page ids: one DNS label of lowercase letters and digits. */
 export const PAGE_ID = /^[a-z0-9]{20,63}$/;

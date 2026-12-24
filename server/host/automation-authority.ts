@@ -41,6 +41,7 @@ export const savedPause = (value: unknown): AutomationPause | undefined =>
   value === "no-author" || value === "author-inactive" || value === "author-lacks-permission" || value === "author-lacks-access" ? value : undefined;
 export const PAUSED_FOR_AUTHORITY = "This is paused until someone with the permission takes it over on screen.";
 export const AUTHOR_ONLY = "Only its author, or someone who may take it over, can do this: it takes the permission and edit access to the bot, and another person's private routine is never taken over.";
+const WIRING_TAKES_EDIT = "Waking a bot from outside takes edit access to that bot.";
 export const refusal = (message: string): Error => Object.assign(new Error(message), { status: 403 });
 
 export interface AutomationAuthorityDeps {
@@ -76,6 +77,10 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
   const mayTake = (kind: AutomationKind, id: string, botIds: readonly string[], person: string) => {
     const home = homeOf?.(kind, id) ?? null;
     return holds(person, kind) && (home === null || home === person) && botIds.every((botId) => level?.(person, botId) === "edit");
+  };
+  /** A webhook or an app event is a way in from outside: whoever wires one to a bot takes edit on it, as a channel does. */
+  const mayWire = (kind: AutomationKind, botIds: readonly string[], by: Editor | undefined): void => {
+    if ((kind === "webhook" || kind === "app") && by?.person && level && !botIds.every((botId) => level(by.person, botId) === "edit")) throw refusal(WIRING_TAKES_EDIT);
   };
   type Change = AutomationEvent["items"][number];
   const about = (kind: AutomationKind, item: AutomationItem, reason?: AutomationPause): Change =>
@@ -128,6 +133,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
      * throws, and nothing may change, when this editor may not. `botIds` are the bots before and after. */
     editing(kind: AutomationKind, item: AutomationItem, change: { botIds: readonly string[]; changed: boolean; enabled?: boolean }, by: Editor | undefined):
       { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean; continuation?: undefined } {
+      mayWire(kind, change.botIds.filter((botId) => botId !== item.botId), by);
       const off = item.pausedReason || blocked(kind, item);
       if (!by) {
         // The server's own rewrite has no person behind it, so what it leaves behind has no author.
@@ -177,6 +183,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       tell(paused);
       return blocked(kind, item);
     },
+    mayWire,
     /** The authority fields a new item starts with. A bot's turn makes one only for a person who may. */
     born(kind: AutomationKind, by: Editor | undefined): { createdBy?: string; enabled?: false; pausedReason?: AutomationPause; continuation?: true } {
       if (by?.viaBot && !holds(by.person, kind)) throw refusal(`Whoever asked for this needs the ${AREA[kind]} permission.`);

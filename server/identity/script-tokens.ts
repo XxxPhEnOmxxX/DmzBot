@@ -1,7 +1,7 @@
 // A person's tokens for scripts: `dmzt_…`, shown once, kept as a hash, client scope only, 30 to 90 days (Q12, Q60).
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-import { effectivePermissions, holdsAll, TOKEN_PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
+import { holdsAll, TOKEN_PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
 import type { CreateTokenRequest, ScriptTokenInfo } from "../../shared/identity/types.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
@@ -28,7 +28,7 @@ export function createScriptTokens(context: IdentityContext) {
       const allowed = requireSensitive(db, sessionId, "token.create", now());
       if (allowed.status !== "ok") return allowed;
       const person = getPerson(db, allowed.personId)!;
-      const held = effectivePermissions(person.profileId ? getProfile(db, person.profileId)?.permissions ?? new Set() : new Set());
+      const held = (person.profileId ? getProfile(db, person.profileId)?.permissions : undefined) ?? new Set<Permission>();
       if (!holdsAll(held, input.permissions ?? [])) return { status: "grant" };
       const token = `dmzt_${randomBytes(32).toString("base64url")}`;
       const at = now();

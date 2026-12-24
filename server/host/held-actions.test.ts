@@ -1,0 +1,112 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { INTERNAL_ROUTES } from "../identity/internal-route-permissions.ts";
+import { createHeldActions, HELD_ROUTES } from "./held-actions.ts";
+
+type Row = { id: string; card?: Record<string, any> };
+
+function setup({ holds = true } = {}) {
+  const rows: Row[] = [];
+  const told: Array<{ threadId: string; messageId: string; text: string }> = [];
+  let actor: string | null = "ana";
+  const held = createHeldActions({
+    store: {
+      appendMessage: (_threadId, message) => { const row = { ...message, id: `m${rows.length + 1}` } as Row; rows.push(row); return row as never; },
+      messagesFor: () => rows as never,
+      patchMessage: (_threadId, id, patch) => { Object.assign(rows.find((row) => row.id === id)!, patch); return null as never; },
+    },
+    holds: () => holds,
+    actorOf: () => actor,
+    triggerKind: () => "schedule",
+    roomOf: (threadId) => (threadId === "t" ? "room-own" : undefined),
+    bot: () => ({ name: "Clive", color: "blue" }),
+    answered: (threadId, messageId, text) => { told.push({ threadId, messageId, text }); return true; },
+  });
+  const turn = { botId: "b", threadId: "t", generation: "g" };
+  const call = (body: unknown = { botId: "x", text: "Numbers are in" }, path = "/api/internal/people/message") => held.check(turn, path, body);
+  const card = () => rows.at(-1)!.card!;
+  return { held, call, card, rows, told, asActor: (next: string | null) => { actor = next; } };
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe("held actions", () => {
+  it("refuses a lasting call of a held conversation at once, with one card that shows what it would do", () => {
+    const f = setup();
+    expect(f.call()).toMatch(/needs the person's yes/);
+    expect(f.card()).toMatchObject({ title: "Send on your behalf?", options: ["Allow", "Deny"], heldCode: "approval.held.outsideContent" });
+    expect(f.card().subtitle).toContain("Numbers are in");
+    expect(f.call()).toMatch(/needs the person's yes/);
+    expect(f.rows).toHaveLength(1);
+  });
+
+  it("lets the very same call through once after the yes, and tells the bot", () => {
+    const f = setup();
+    f.call();
+    expect(f.held.resolve("t", f.card().requestId, "allow")).toMatchObject({ ok: true, outcome: "allowed-once" });
+    expect(f.told).toEqual([{ threadId: "t", messageId: "m1", text: expect.stringContaining("exactly the same arguments") }]);
+    expect(f.card()).toMatchObject({ answered: "allow", heldAction: { result: "allowed", resumed: true } });
+    expect(f.call({ botId: "x", text: "Something else" })).toMatch(/needs the person's yes/);
+    expect(f.call({ text: "Numbers are in", botId: "x" })).toBeNull();
+    expect(f.call()).toMatch(/needs the person's yes/);
+  });
+
+  it("does not let another person's turn use the yes", () => {
+    const f = setup();
+    f.call();
+    f.held.resolve("t", f.card().requestId, "allow");
+    f.asActor("bruno");
+    expect(f.call()).toMatch(/needs the person's yes/);
+  });
+
+  it("runs nothing after a no, nor after nine minutes", () => {
+    vi.useFakeTimers();
+    const f = setup();
+    f.call();
+    expect(f.held.resolve("t", f.card().requestId, "deny")).toMatchObject({ outcome: "rejected" });
+    expect(f.call()).toMatch(/needs the person's yes/);
+    const second = f.card().requestId;
+    vi.advanceTimersByTime(9 * 60_000);
+    expect(f.card()).toMatchObject({ expired: true, options: [] });
+    expect(f.told.at(-1)!.text).toMatch(/in time/);
+    expect(f.held.resolve("t", second, "allow")).toMatchObject({ outcome: "unavailable" });
+    expect(f.call()).toMatch(/needs the person's yes/);
+  });
+
+  it("closes a card it no longer remembers instead of running it", () => {
+    const f = setup();
+    f.rows.push({ id: "old", card: { requestId: "gone", options: ["Allow", "Deny"], heldAction: { tool: "memory_log" } } });
+    expect(f.held.resolve("t", "gone", "allow")).toMatchObject({ outcome: "unavailable" });
+    expect(f.rows[0]!.card).toMatchObject({ answered: "unavailable", dismissed: true });
+    expect(f.held.resolve("t", "not-mine", "allow")).toBeNull();
+  });
+
+  it("asks nothing of reading, organising, routes with a card of their own or a conversation that isn't held", () => {
+    const f = setup();
+    for (const [path, body] of [
+      ["/api/internal/coordinate-bots", {}],
+      ["/api/internal/profile-requests", {}],
+      ["/api/internal/app-settings", { action: "get" }],
+      ["/api/internal/share", { action: "export" }],
+      ["/api/internal/post-to-room", { group_id: "room-own" }],
+      ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "create", kind: "schedule", routine: { name: "n", instructions: "i", schedule: { type: "daily", time: "09:00" } } }],
+    ] as const) expect(f.held.check({ botId: "b", threadId: "t", generation: "g" }, path, body), path).toBeNull();
+    expect(setup({ holds: false }).call()).toBeNull();
+  });
+
+  it("holds webhook and app triggers, other rooms, and anything it can't classify on a held route", () => {
+    const f = setup();
+    for (const [path, body] of [
+      ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "create", kind: "webhook", webhook: { name: "n", instructions: "i" } }],
+      ["/api/internal/post-to-room", { group_id: "room-other" }],
+      ["/api/internal/app-settings", { action: "set" }],
+      ["/api/internal/memory/log", { text: "note" }],
+      ["/api/internal/manage-room", {}],
+    ] as const) expect(f.held.check({ botId: "b", threadId: "t", generation: "g" }, path, body), path).toMatch(/needs the person's yes/);
+  });
+
+  it("names every internal route a turn can POST to", () => {
+    const posted = INTERNAL_ROUTES.filter((route) => route.methods.includes("POST")).map((route) => route.path);
+    expect(posted.filter((path) => !(path in HELD_ROUTES))).toEqual([]);
+  });
+});
