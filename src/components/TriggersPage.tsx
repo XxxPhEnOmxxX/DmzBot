@@ -35,7 +35,7 @@ import { Switch } from "./SettingsPrimitives";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "./ToolPageShell";
 import { UndoToast, useUndoToast } from "./UndoToast";
 import { WebhookEditor } from "./WebhookTrigger";
-import { schedulableBots, useCloudTeamPeople } from "@/state/team-people";
+import { schedulableBots, useCloudTeamPeople, wirableBots } from "@/state/team-people";
 
 /** The bot filter earns its place only on a long list shared by several bots; the search box only on a long list. */
 const FILTER_FROM = 9;
@@ -247,9 +247,9 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       )}
       {editing?.kind === "schedule" && (editRoutine || !editing.id) && <RoutineEditor routine={editRoutine} bots={schedulableBots(editorBots, team, editRoutine?.botId)} initialBotId={editing.botId} plain onClose={() => setEditing(null)} />}
       {editing?.kind === "webhook" && (editWebhook || !editing.id) && (
-        <WebhookEditor webhook={editWebhook} bots={editorBots} initialBotId={editing.botId} onClose={() => setEditing(null)} onCredential={(credential, id) => { saveWebhookCredential(webhookCredentialStore(), id, credential); setOpenId(id); }} />
+        <WebhookEditor webhook={editWebhook} bots={wirableBots(editorBots, editWebhook?.botId)} initialBotId={editing.botId} onClose={() => setEditing(null)} onCredential={(credential, id) => { saveWebhookCredential(webhookCredentialStore(), id, credential); setOpenId(id); }} />
       )}
-      {editing?.kind === "app" && (editApp || !editing.id) && <AppEventEditor trigger={editApp} bots={editorBots} initialBotId={editing.botId} onClose={() => setEditing(null)} onSaved={(trigger) => setOpenId(trigger.id)} />}
+      {editing?.kind === "app" && (editApp || !editing.id) && <AppEventEditor trigger={editApp} bots={wirableBots(editorBots, editApp?.botId)} initialBotId={editing.botId} onClose={() => setEditing(null)} onSaved={(trigger) => setOpenId(trigger.id)} />}
       <UndoToast toast={setAll.toast} onDone={setAll.hideToast} />
     </ToolPage>
   );

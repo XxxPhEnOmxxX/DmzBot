@@ -133,7 +133,12 @@ describe("changing an automation that is someone else's", () => {
     const routines = new RoutineManager({ file: join(folder, `tr-${n}.json`), authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} });
     const webhooks = new WebhookManager({ file: join(folder, `tw-${n}.json`), authority, botState: () => "ready", enqueue: () => ({ id: "run" }) });
     const mine = () => routines.create({ ...input, enabled: true }, undefined, { person: DIEGO });
-    const made = () => webhooks.create(hook, { person: DIEGO }).webhook;
+    // Diego could edit the bot when they made it; wiring a way in to it takes that.
+    const made = () => {
+      const had = editors.has(DIEGO);
+      editors.add(DIEGO);
+      try { return webhooks.create(hook, { person: DIEGO }).webhook; } finally { if (!had) editors.delete(DIEGO); }
+    };
     return { held, editors, homes, authority, routines, webhooks, mine, made };
   }
   const ana = { person: ANA }, anaBot = { person: ANA, viaBot: true as const };
@@ -337,5 +342,49 @@ describe("what hears of an automation going away", () => {
     const made = webhooks.create(hook, { person: DIEGO }).webhook;
     expect(authority.subjectOf(routine.id)).toEqual({ kind: "routine", id: routine.id });
     expect(authority.subjectOf(made.id)).toEqual({ kind: "webhook", id: made.id });
+  });
+});
+
+// A webhook or an app event is a way in from outside: wiring one to a bot takes edit on that bot, as a channel does.
+describe("wiring a way in from outside to a bot", () => {
+  function world() {
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => new Set(["routines.create", "webhooks.create"] as const) },
+      level: (_person, botId) => (botId.startsWith("mine") ? "edit" : "chat") });
+    const n = ++files;
+    const webhooks = new WebhookManager({ file: join(folder, `in-${n}.json`), authority, botState: () => "ready", enqueue: () => ({ id: "run" }) });
+    let remote = 0;
+    const apps = new AppTriggerManager({
+      file: join(folder, `in-a-${n}.json`), authority, service: () => ({ available: true }), botState: () => "ready",
+      connectedApps: async () => ({ slack: { connected: true, accounts: [{ id: "account", status: "ACTIVE" }] } }),
+      broker: { triggerTypes: async () => ({}), triggerType: async () => { remote++; return { slug: "SLACK_X", toolkit: "slack", name: "Message", description: "", config: {}, payload: {} }; },
+        create: async () => ({ triggerId: "remote" }), setEnabled: async () => {}, remove: async () => {}, testEvent: async () => {},
+        inventory: async () => ({ triggers: [], unbound: [], limits: { plan: "desktop", eventsPerDay: 1 }, usage: { eventsToday: 0 } }), poll: async () => ({ events: [], cursor: 0 }) },
+      runs: { enqueue: () => ({ id: "run" }), merge: () => null, receipt: () => null, pending: () => 0, cancelQueued: () => {} },
+    });
+    const app = (botId: string, by: { person: string; viaBot?: true }) => apps.create({ botId, name: "Watch", prompt: "Read.", app: "slack", event: "SLACK_X" }, by);
+    return { webhooks, apps, app, asked: () => remote };
+  }
+  const person = { person: DIEGO }, bot = { person: DIEGO, viaBot: true as const };
+
+  it("takes edit on the bot, on screen and by a bot's turn", async () => {
+    const { webhooks, apps, app, asked } = world();
+    for (const by of [person, bot]) {
+      expect(() => webhooks.create({ ...hook, botId: "theirs" }, by)).toThrow(/edit/);
+      await expect(app("theirs", by)).rejects.toThrow(/edit/);
+    }
+    expect(webhooks.list()).toEqual([]);
+    expect(apps.snapshot().triggers).toEqual([]);
+    expect(asked(), "refused before the apps service is asked anything").toBe(0);
+    expect(webhooks.create({ ...hook, botId: "mine" }, person).webhook.createdBy).toBe(DIEGO);
+    await expect(app("mine", person)).resolves.toMatchObject({ createdBy: DIEGO });
+  });
+
+  it("takes edit on the new bot when an automation is pointed somewhere else, its own author included", () => {
+    const { webhooks } = world();
+    const made = webhooks.create({ ...hook, botId: "mine" }, person).webhook;
+    expect(() => webhooks.update(made.id, { botId: "theirs" }, person)).toThrow(/edit/);
+    expect(webhooks.list()[0]!.botId).toBe("mine");
+    expect(webhooks.update(made.id, { botId: "mine-too" }, person)!.botId).toBe("mine-too");
+    expect(webhooks.update(made.id, { name: "Renamed" }, person)!.name).toBe("Renamed");
   });
 });

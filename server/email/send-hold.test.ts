@@ -25,7 +25,7 @@ afterEach(async () => {
 
 type Card = { title: string; subtitle: string; requestId: string; answered?: string; dismissed?: boolean };
 
-async function fixture({ outbound, fullAccess = true, holdMs = 5_000 }: { outbound?: OutboundPolicy; fullAccess?: boolean; holdMs?: number } = {}) {
+async function fixture({ outbound, fullAccess = true, holdMs = 5_000, holds = false }: { outbound?: OutboundPolicy; fullAccess?: boolean; holdMs?: number; holds?: boolean } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-hold-")); dirs.push(dataDir);
   const bot = { id: "b1", name: "Ada", color: "blue" as const, outbound, notifications: true };
   const messages: Array<{ id: string; card?: Card }> = [];
@@ -46,12 +46,14 @@ async function fixture({ outbound, fullAccess = true, holdMs = 5_000 }: { outbou
   const sent: Array<Record<string, any>> = [];
   const host = createEmailHost({
     service, dataDir, bot: () => bot, inRoom: () => false, appendMessage: () => {},
-    sendHold: createEmailSendHold({ hold: () => hold, bot: () => bot, fullAccess: () => fullAccess }),
+    sendHold: createEmailSendHold({ hold: () => hold, bot: () => bot, fullAccess: () => fullAccess, holds: () => holds }),
     run: { sendMessage: (async (_account: unknown, _guard: unknown, input: Record<string, any>) => { sent.push(input); return { messageId: "<1@x>", accepted: input.to, rejected: [], filed: true }; }) as never },
   });
   const file = { name: "price-list.txt", mime: "text/plain", content: Buffer.from("first version") };
   const send = (args: Record<string, unknown>, threadId = "t1") =>
     host.handle({ method: "tools/call", params: { name: "EMAIL_SEND_MESSAGE", arguments: args } }, { botId: "b1", threadId }, () => {}, undefined, async () => ({ ...file })) as Promise<EmailToolResult>;
+  const call = (name: string, args: Record<string, unknown>) =>
+    host.handle({ method: "tools/call", params: { name, arguments: args } }, { botId: "b1", threadId: "t1" }, () => {}) as Promise<EmailToolResult>;
   const card = async () => {
     for (let tries = 0; tries < 400; tries++) {
       const found = messages.find((message) => message.card)?.card;
@@ -61,12 +63,34 @@ async function fixture({ outbound, fullAccess = true, holdMs = 5_000 }: { outbou
     throw new Error("no card");
   };
   const answer = (requestId: string, behavior: "allow" | "deny") => outboundRequests.resolve({ threadId: "t1", requestId, behavior });
-  return { send, card, answer, sent, messages, notified, dataDir, file };
+  return { send, call, card, answer, sent, messages, notified, dataDir, file };
 }
 
 const MAIL = () => ({ to: ["carla@shop.example"], cc: ["dan@shop.example"], bcc: ["eve@shop.example"], subject: "March prices", text: `Dear Carla,\n${"a line of the letter. ".repeat(60)}LAST-WORDS`, html: "<p>Dear <b>Carla</b></p>", attachments: ["price-list.txt"] });
 
 describe("sending from a connected mailbox on the person's behalf", () => {
+  it("asks before sending, saving a draft or moving mail in a conversation that holds lasting changes", async () => {
+    const mail = await fixture({ holds: true });
+    const sending = mail.send(MAIL());
+    const card = await mail.card();
+    expect(card).toMatchObject({ title: "Send on your behalf?" });
+    mail.answer(card.requestId, "deny");
+    await expect(sending).resolves.toMatchObject({ isError: true });
+    expect(mail.sent).toEqual([]);
+    for (const [name, args, shown] of [
+      ["EMAIL_SAVE_DRAFT", { subject: "March prices", text: "Dear Carla" }, "Dear Carla"],
+      ["EMAIL_MOVE_MESSAGES", { uids: [7], role: "trash" }, "7"],
+    ] as const) {
+      mail.messages.length = 0;
+      const call = mail.call(name, args);
+      const asked = await mail.card();
+      expect(asked.title).toBe("Make this change?");
+      expect(asked.subtitle).toContain(shown);
+      mail.answer(asked.requestId, "deny");
+      await expect(call).resolves.toMatchObject({ isError: true });
+    }
+  });
+
   it("shows the whole message on the card and sends nothing until it is allowed", async () => {
     const { send, card, answer, sent } = await fixture({ outbound: { policy: "ask" } });
     const args = MAIL();
@@ -157,7 +181,7 @@ describe("the check right before a send goes out", () => {
     const bot = { id: "b1", name: "Ada", color: "blue" as const, outbound: { policy: "allow" } as OutboundPolicy, notifications: true };
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-hold-")); dirs.push(dataDir);
     const hold = createOutboundHold({ store: {} as OutboundHoldDeps["store"], dataDir, outboundRequests: new OutboundRequestService(), holdMs: 10, connectorThread: () => ({}), activeGroupTurnForBot: () => null, notify: () => {} });
-    const held = await createEmailSendHold({ hold: () => hold, bot: () => bot, fullAccess: () => false })({ botId: "b1", threadId: "t1", from: "me@shop.example", input: { to: ["a@b.example"], subject: "s", text: "t" } }, () => {});
+    const held = await createEmailSendHold({ hold: () => hold, bot: () => bot, fullAccess: () => false, holds: () => false })({ botId: "b1", threadId: "t1", from: "me@shop.example", input: { to: ["a@b.example"], subject: "s", text: "t" } }, () => {});
     expect(held.ok).toBe(true);
     bot.outbound = { policy: "ask" };
     expect(() => held.ok && held.dispatch()).toThrow(expect.objectContaining({ code: "refused", message: expect.stringContaining("outbound policy changed") }));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mayRename, offersChief, schedulableBots } from "./team-people";
+import { mayRename, offersChief, schedulableBots, wirableBots } from "./team-people";
 
 const OLIVE = { email: "olive@acme.test", name: "Olive", role: "owner", you: true as const };
 const bots = [
@@ -22,6 +22,14 @@ describe("schedulableBots", () => {
 
   it("off a team lists every bot shown", () => {
     expect(schedulableBots(bots, null).map((bot) => bot.id)).toEqual(["scout", "payroll", "olives-dmzbot", "bobs-dmzbot"]);
+  });
+});
+
+describe("wirableBots", () => {
+  const mine = [{ id: "open" }, { id: "edits", yourAccess: "edit" }, { id: "chats", yourAccess: "chat" }, { id: "views", yourAccess: "view" }];
+  it("offers a webhook or an app event only the bots the person edits, and keeps the one being changed", () => {
+    expect(wirableBots(mine).map((bot) => bot.id)).toEqual(["open", "edits"]);
+    expect(wirableBots(mine, "chats").map((bot) => bot.id)).toEqual(["open", "edits", "chats"]);
   });
 });
 

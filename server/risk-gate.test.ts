@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+
+import { appCallsToHold, createRiskGate } from "./risk-gate.ts";
+
+const gate = (over: Partial<Parameters<typeof createRiskGate>[0]> = {}) => createRiskGate({
+  readOutside: () => true,
+  generationOf: () => "g1",
+  unattended: () => false,
+  ...over,
+});
+
+describe("createRiskGate", () => {
+  it("holds an action of a marked conversation whose turn has a person", () => {
+    expect(gate().holds("bot", "t")).toBe(true);
+  });
+
+  it("changes nothing in a conversation that read nothing from outside", () => {
+    expect(gate({ readOutside: () => false }).holds("bot", "t")).toBe(false);
+  });
+
+  it("leaves a turn nobody watches to the mandate, which never opens a card", () => {
+    const asked: unknown[] = [];
+    expect(gate({ unattended: (turn) => { asked.push(turn); return true; } }).holds("bot", "t")).toBe(false);
+    expect(asked).toEqual([{ botId: "bot", threadId: "t", generation: "g1" }]);
+  });
+
+  it("holds when it cannot tell whether the conversation is marked or watched", () => {
+    const fail = () => { throw new Error("no"); };
+    expect(gate({ readOutside: fail }).holds("bot", "t")).toBe(true);
+    expect(gate({ unattended: fail }).holds("bot", "t")).toBe(true);
+  });
+
+  it("holds outside a running turn: nothing says it is unattended", () => {
+    expect(gate({ generationOf: () => undefined, unattended: () => true }).holds("bot", "t")).toBe(true);
+  });
+});
+
+describe("appCallsToHold", () => {
+  const send = { slug: "GMAIL_SEND_EMAIL", arguments: {} }, remove = { slug: "GMAIL_DELETE_MESSAGE", arguments: {} }, read = { slug: "GMAIL_FETCH_EMAILS", arguments: {} };
+
+  it("holds every lasting call, and keeps the bot's sending rule only when all of them are sends", () => {
+    expect(appCallsToHold([send, read], "t")).toEqual({ calls: [send], held: "send" });
+    expect(appCallsToHold([send, remove, read], "t")).toEqual({ calls: [send, remove], held: "change" });
+    expect(appCallsToHold([read], "t")).toBeNull();
+  });
+
+  it("holds code nobody can read as a change", () => {
+    const code = { slug: "COMPOSIO_PROXY_EXECUTE", arguments: {} };
+    expect(appCallsToHold([code], "t")).toEqual({ calls: [code], held: "change" });
+  });
+});

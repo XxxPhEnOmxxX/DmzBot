@@ -1,7 +1,7 @@
 // Wires app-event automations into the server: the manager, the routes the app and the bot tools use, and the chat
 // receipts. No event service is connected, so they are unavailable. index.ts builds it once and hands it what it needs.
 import { automationForViewer, type VisibleSet } from "./bot-visibility.ts";
-import { editorOf, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import { AUTHOR_ONLY, editorOf, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
 
 import { botMayWatchApp, type AppEventCatalog } from "../shared/app-triggers.ts";
@@ -122,7 +122,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
       }
       if (path === "/api/app-triggers/events" && method === "GET") {
         const bot = deps.store.bot(url.searchParams.get("botId") ?? "");
-        if (!bot) return json(res, 404, { error: "no such bot" });
+        if (!bot || !deps.visible(auth).bot(bot.id)) return json(res, 404, { error: "no such bot" });
         return json(res, 200, await catalog(bot));
       }
       if (path === "/api/app-triggers/sync" && method === "POST") {
@@ -132,7 +132,8 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
       if (path === "/api/app-triggers" && method === "POST") {
         const body = (await readBody(req)) as Record<string, unknown>;
         const bot = deps.store.bot(typeof body.botId === "string" ? body.botId : "");
-        if (!bot) return json(res, 404, { error: "no such bot" });
+        if (!bot || !deps.visible(auth).bot(bot.id)) return json(res, 404, { error: "no such bot" });
+        deps.authority?.mayWire("app", [bot.id], editorOf(auth));
         const app = typeof body.app === "string" ? body.app.trim().toLowerCase() : "";
         if (!botMayWatchApp(bot, app)) return json(res, 403, { error: `${bot.name} has not been given access to ${appLabel(app)}. Allow it in the bot's Access settings first.` });
         const trigger = await manager.create({
@@ -210,6 +211,9 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);
     if (shown.kind !== "webhook") return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: "Only an automation another app sends to (a webhook) has an address." } });
     const owner = deps.store.bot(ownerId);
+    // Nor is the address of one this turn's person only sees in summary.
+    const hook = deps.webhooks.list().find((one) => one.id === shown.id);
+    if (hook && "contentHidden" in context.seen.automation(hook)) return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: AUTHOR_ONLY } });
     const address = owner ? addressFor({ from: context.from, owner, outsideDriven: context.outsideDriven(), by: context.by }, deps.webhooks, shown.id, deps.webhookBase()) : {};
     return json(res, 200, { ...listing, trigger: { ...shown, ...address } });
   };

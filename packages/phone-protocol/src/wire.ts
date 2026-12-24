@@ -396,8 +396,6 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   helperModel?: boolean;
   /** Which of the app-wide MCP servers this bot mounts, by name. */
   mcpServers?: string[];
-  /** Server mode: the bot's own internet destinations, which only narrow the server's policy. Absent: no list. */
-  networkAllow?: string[];
   /** Owner-selected original tool identities. An empty allowlist permits none. */
   toolScope?: ToolScope;
   /** Id of a named browser profile; absent = the bot's own private session. */
@@ -626,9 +624,11 @@ export { inMainList, isSnoozed, nextOpenThread, orderedThreadList } from "./thre
 export interface OptionCardData extends WaitCardField, ComputerAskField, AccessRequestCardField, AppSettingCardField {
   /** The harness asks the owner to let this line of theirs use the lent computer (server/host/lending-lifts.ts). */ lendingLift?: { requestMessageId: string; memoryToken?: string; outside?: true; botOpened?: true; allowedAt?: number; checkBack?: { id: string; ownerLine: string } };
   /** calls: one per outbound call the card covers, in subtitle order. */
-  outboundRequest?: { tool: string; app: string | null; calls?: Array<{ app: string | null; label: string }> };
+  outboundRequest?: { tool: string; app: string | null; /** Held for writing, deleting or giving access, not for sending. */ change?: true; calls?: Array<{ app: string | null; label: string }> };
   /** `revision`: the entry as it applied without a person, so Undo can tell it changed since (or as a waiting card shows it). `forget`: a removal. */
   teamMemoryRequest?: { section: string; entryId: string; kind: string; revision?: string; forget?: true };
+  /** heldAction: a lasting call refused until the yes (server/host/held-actions.ts). outsideSources: kinds read (server/turn-taint.ts). */
+  heldAction?: { tool: string; result?: "allowed" | "denied" | "expired"; resumed?: true }; outsideSources?: string[];
   title: string;
   subtitle: string;
   /** Fixed `chat.notice.*` words for `subtitle`; the English fallback stays stored in `subtitle`. */

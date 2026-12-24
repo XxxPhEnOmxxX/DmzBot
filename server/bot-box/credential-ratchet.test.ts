@@ -14,9 +14,11 @@ import { CREDENTIAL_VAULT_FOLDER } from "../credential-declaration.ts";
 import { PROVIDER_CREDENTIAL_ENV, WORKSPACE_CREDENTIAL_ENV } from "../credential-env.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { ENGINE_FOLDERS } from "../engine-homes/layout.ts";
+import { createProviderCredentialStore } from "../provider-credential-store.ts";
 import { WEBHOOK_KEY_FILE } from "../webhooks.ts";
 import { BOX_BROKER_PORT, BOX_EGRESS_PORT, BoxRunner, type WrappedSpawn } from "./box.ts";
 import { BROKERED_PROVIDERS, UNBROKERED_KEY_ENV } from "./broker-env.ts";
+import type { BrokerGrant } from "./broker.ts";
 import { CredentialRefusedError, PROTECTED_SERVER_FILES, assertProcessPlanIsBrokered } from "./brokered-spawn.ts";
 import { spawnAllowEnv } from "./env.ts";
 import { planBox, under, visibleInBox, type BoxMutation, type BoxPlan, type BoxRequest } from "./plan.ts";
@@ -314,8 +316,21 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
     if ("wrapped" in passed) expect(leaks(passed.wrapped, fixture.files)).toEqual([]);
   });
 
-  // F1 (BoxRequest.declared) is on another branch: the Chefe turns this on when the two are merged.
-  it.todo("a declared engine gets dmz_t0_ in its keyEnv and the broker in its baseUrlEnv from BoxRunner, never the key `current()` gives (waits for F1's BoxRequest.declared)");
+  it.each([true, false])("a declared engine gets dmz_t0_ in its keyEnv and the broker in its baseUrlEnv from BoxRunner, never the vault's key (server mode %s)", async (serverMode) => {
+    const fixture = server(`declared-runner-${serverMode}`, ["customAcp"]), key = secret(`vault key ${serverMode}`);
+    const declaration = { keyEnv: "ACME_API_KEY", header: "x-api-key", baseUrlEnv: "ACME_BASE_URL", baseUrl: "https://models.acme.example/v1" };
+    const store = createProviderCredentialStore(fixture.dataDir);
+    store.set("acme", key, declaration);
+    const granted: Array<Record<string, BrokerGrant>> = [];
+    const broker = { port: BOX_BROKER_PORT, mintForProcess: (input: { grants: Record<string, BrokerGrant> }) => { granted.push(input.grants); return { token: `dmz_t0_${hex()}` }; }, revoke: () => {} };
+    const runner = new BoxRunner({ bwrap: "/usr/bin/bwrap", bridge, setup: fixture.setup(), denyEnv: new Set(WORKSPACE_CREDENTIAL_ENV), broker, serverMode });
+    const wrapped = runner.wrap(fixture.request({ engine: "customAcp", declared: [{ ...declaration, name: "declared", current: (sentTo) => store.current("acme", sentTo) }] }));
+    expect(wrapped.env.ACME_API_KEY).toBe(wrapped.token);
+    expect(wrapped.env.ACME_BASE_URL).toBe(`http://127.0.0.1:${BOX_BROKER_PORT}/b/${wrapped.token}/declared`);
+    expect(JSON.stringify([wrapped.args, wrapped.env])).not.toContain(key);
+    if (serverMode) expect(leaks(wrapped, fixture.files)).toEqual([]);
+    await expect(granted.at(-1)!.declared!.current!()).resolves.toBe(key);
+  });
 
   it.each([WEBHOOK_KEY_FILE, "event-channels-key", "event-channels.db", "event-channels.db-wal"])("refuses a plan that mounts %s, at its own place or elsewhere", (name) => {
     const fixture = server(`protected-${name}`), file = join(fixture.dataDir, name);

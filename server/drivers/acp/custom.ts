@@ -11,6 +11,7 @@
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 import { hermesSteerAnswer } from "./hermes.ts";
 import { resolveCustomAcpModels } from "./custom-model-catalog.ts";
+import { declaredSupport, keepDeclaration } from "./declared.ts";
 
 const CONFIGURE_HINT =
   'a custom ACP engine needs its command — add "config": { "cli": "<your-agent> acp" } to this instance in config.json, or use Set CLI… under Settings → AI → Providers';
@@ -49,15 +50,15 @@ export const CustomAcpDriver: typeof base = {
       decoded.versionCommand = versionCommand;
     }
     if (steer === true) decoded.steer = true;
-    return decoded;
+    return keepDeclaration(decoded, support.driverKind, raw);
   },
   async create(input) {
     if (!input.config.cli.trim()) throw new Error(CONFIGURE_HINT);
     // What the person reads names their agent ("My Agent"), never "Custom (ACP)".
     const name = input.displayName?.trim();
     const steer = input.config.steer === true;
-    return (name || steer
-      ? createAcpDriver({ ...support, ...(name ? { displayName: name } : {}), ...(steer ? { steer: STEER } : {}) })
-      : base).create(input);
+    const named = name || steer ? { ...support, ...(name ? { displayName: name } : {}), ...(steer ? { steer: STEER } : {}) } : support;
+    const declared = declaredSupport(named, input);
+    return (declared === support ? base : createAcpDriver(declared)).create(input);
   },
 };
