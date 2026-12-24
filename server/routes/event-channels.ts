@@ -15,6 +15,7 @@ import { callSecretOf, mcpToolOf, pollCallOf, type PollMcpTool, sharingWith } fr
 import { DEFAULT_SECRET_HEADER } from "../event-channels/registry/auth.ts";
 import { needsCard } from "../event-channels/requests.ts";
 import type { RequestedChange } from "../event-channels/request-rows.ts";
+import { withSteps } from "../event-channels/slot-steps.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import { exportFlow, fileName, importedContent, otherFlow, readFlowFile, textsOf, valuesOf } from "../event-channels/transfer.ts";
 import { editorOf } from "../host/automation-authority.ts";
@@ -93,7 +94,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
   /** Whoever says yes says it to this revision. */
   function approved(channel: Channel, asks: RequestedChange, yes: boolean | undefined, without: ChannelLack[] = []): void {
     const lines = needsCard(channel, asks);
-    if (lines.length && yes !== true) throw conflict({ confirm: card(channel, asks, lines, without), ...(without.length ? { leftOut: without } : {}) });
+    if (lines.length && yes !== true) throw conflict({ confirm: card(channel, asks, lines, without), ...(without.length ? { leftOut: withSteps(channel.flow, without) } : {}) });
   }
 
   function turn(channel: Channel, to: ChannelTarget, person: string, yes: boolean | undefined): void {
@@ -104,7 +105,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
       return;
     }
     const lacks = ready(channel, person, to);
-    if (lacks.length) throw conflict({ lacks });
+    if (lacks.length) throw conflict({ lacks: withSteps(channel.flow, lacks) });
     approved(channel, { turnOn: to === "on" ? "on" : "watch" }, yes, to === "on" ? leftOut(channel, person) : []);
     void wake.applied(channels.setState(channel.id, to, undefined, to === "on" ? person : undefined));
     if (to === "on") wake.turnedOn(channel.id);
@@ -116,7 +117,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
    * from then on. It comes before the yes, which could not help. */
   function holds(channel: Channel, after: ChannelContent, person: string): void {
     const lacks = channel.state === "on" || channel.state === "watching" ? ready({ id: channel.id, ...after }, person, channel.state) : [];
-    if (lacks.length) throw conflict({ lacks });
+    if (lacks.length) throw conflict({ lacks: withSteps(after.flow, lacks) });
   }
 
   /** The one way a change of content is written: over the revision `channel` was read at. The yes is the caller's to ask. */

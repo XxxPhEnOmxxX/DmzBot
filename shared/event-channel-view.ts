@@ -44,7 +44,10 @@ export type ReadinessCode =
   /** `slot-group`: the slot its system is asked as takes one bot alone. */
   | "slot-empty" | "slot-group" | "bot-off" | "bot-personal" | "author-lacks-access"
   | "need-missing" | "need-asks" | "author-lacks-trust";
-export interface ChannelLack { code: ReadinessCode; slot?: string; bot?: string; need?: string }
+/** A step as the screen names it: the name a person gave it, else its type's. `value`: which of its destinations. */
+export interface ChannelStepName { label: string; name?: string; value?: string }
+/** `step`: the one the slot is of, for a person; a bot goes by the slot. */
+export interface ChannelLack { code: ReadinessCode; slot?: string; step?: ChannelStepName; bot?: string; need?: string }
 
 export interface ChannelTrailLine { id: number; at: number; effect: ChannelEffect; why: string | null; count: number }
 

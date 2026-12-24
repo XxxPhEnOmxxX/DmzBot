@@ -58,9 +58,13 @@ function optionsOf(flow: FlowDocument): { node: string; option: string; control:
   return [...graphOf(flow, channelLists).nodes.values()].flatMap(({ node, entry }) => within(entry, node, node.id, ""));
 }
 
+/** Every slot a step names, in order; `value`: the one of its field that picks the slot. */
+export const slotsNamed = (flow: FlowDocument): { node: string; slot: string; value?: unknown }[] => optionsOf(flow).flatMap(({ node, control, value }) =>
+  (control === "slot" && typeof value === "string" ? [{ node, slot: value }] : control === "destinations" ? (value as { slot: string; value?: unknown }[]).map((one) => ({ node, slot: one.slot, value: one.value })) : []));
+
 /** The channel with this flow in it. The slots the flow no longer names go, with who was in them. */
 export function importedContent(before: ChannelContent | null, flow: FlowDocument): ChannelContent {
-  const named = new Set(optionsOf(flow).flatMap(({ control, value }) => (control === "slot" ? [value] : control === "destinations" ? (value as { slot: string }[]).map(({ slot }) => slot) : [])));
+  const named = new Set(slotsNamed(flow).map(({ slot }) => slot));
   return { flow, slots: Object.fromEntries(Object.entries(before?.slots ?? {}).filter(([slot]) => named.has(slot))), log: before?.log ?? true };
 }
 
