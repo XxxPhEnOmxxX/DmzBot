@@ -13,6 +13,7 @@ export interface PreparedReadOnlyCall {
   call: ChatToolCall;
   args: Record<string, unknown>;
   title: string;
+  permissionTool?: string;
   inputPreview?: string;
 }
 
@@ -89,7 +90,7 @@ export async function dispatchToolBatch(
     const full = ctx.isFullAccess();
     if (ctx.isFloored(shown, shownPreview)) return null;
     if (!full && shown.ask) return null;
-    return { call, args, title: shown.title, ...(shownPreview ? { inputPreview: shownPreview } : {}) };
+    return { call, args, title: shown.title, ...(shown.permissionTool ? { permissionTool: shown.permissionTool } : {}), ...(shownPreview ? { inputPreview: shownPreview } : {}) };
   });
 
   for (const group of groups) {

@@ -984,6 +984,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
                 itemId: item.id,
                 title,
                 ...(item.type === "commandExecution" ? { toolName: "shell" } : {}),
+                ...(item.type === "mcpToolCall" && typeof item.server === "string" ? { mcpServer: item.server } : {}),
                 summary: item.type === "commandExecution" ? commandSummary({ command: item.command }) : undefined,
                 input: toolDetailPreview(item.type === "commandExecution" ? { command: item.command, cwd: item.cwd } : item.type === "mcpToolCall" ? (runs ? item.arguments?.arguments ?? {} : item.arguments) : item.type === "fileChange" ? item.changes : item.query),
               });

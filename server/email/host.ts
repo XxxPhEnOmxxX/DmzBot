@@ -55,6 +55,8 @@ export interface EmailHostDeps {
   bot(id: string): EmailBot | undefined | null;
   inRoom(threadId: string): boolean;
   appendMessage(threadId: string, message: Record<string, unknown>): void;
+  /** Mail is outside content: told of every read the conversation gets an answer to (turn-taint.ts). */
+  markRead?(threadId: string): void;
   /** An organisation's policy can keep this app off. */
   appAllowed?(): boolean;
   /** Security: every send from a mailbox passes it (send-hold.ts); the engines' own question about a send counts on it. */
@@ -267,6 +269,7 @@ export function createEmailHost(deps: EmailHostDeps) {
       const summary = name === "EMAIL_SEND_MESSAGE" && !result.isError
         ? serverLine(conversationLanguage(capability.threadId), "server.email.sent", { address: mailbox.address, count: (args.to as string[]).length })
         : outcome.activity;
+      if (isEmailRead(name) && !result.isError) deps.markRead?.(capability.threadId);
       if (summary) {
         deps.appendMessage(capability.threadId, {
           role: "bot", kind: "activity", tool: { name: `mcp__${EMAIL_MCP_SERVER}__${name}`, ok: true, summary },
