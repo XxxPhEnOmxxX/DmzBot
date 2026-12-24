@@ -597,8 +597,7 @@ export class WebhookManager {
     this.rate.delete(trigger.endpointId);
     this.options.cancelQueued?.(trigger.id, "The webhook was deleted before this delivery started");
     this.save();
-    this.options.authority?.removed(id);
-    this.options.emit?.({ kind: "webhook.deleted", webhookId: id });
+    this.options.authority?.removed(id); this.options.emit?.({ kind: "webhook.deleted", webhookId: id });
     return true;
   }
 
@@ -657,8 +656,7 @@ export class WebhookManager {
       this.options.cancelQueued?.(trigger.id, "The assigned bot was deleted");
     }
     this.save();
-    for (const trigger of gone) this.options.authority?.removed(trigger.id);
-    for (const trigger of gone) this.options.emit?.({ kind: "webhook.deleted", webhookId: trigger.id });
+    for (const trigger of gone) { this.options.authority?.removed(trigger.id); this.options.emit?.({ kind: "webhook.deleted", webhookId: trigger.id }); }
   }
 
   authorize(endpointId: string, secret: string): boolean {
