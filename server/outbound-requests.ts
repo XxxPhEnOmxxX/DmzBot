@@ -44,6 +44,11 @@ export class OutboundRequestService {
     entry.settle(answer);
   }
 
+  /** Ends a wait nobody will collect, as its time running out does. */
+  expire(requestId: string): void {
+    this.settle(requestId, "timeout");
+  }
+
   resolve(input: { threadId: string; requestId: string; behavior: "allow" | "deny" | "answer" }): OutboundResolution {
     const entry = this.held.get(input.requestId);
     if (!entry || entry.threadId !== input.threadId) return { claimed: false };

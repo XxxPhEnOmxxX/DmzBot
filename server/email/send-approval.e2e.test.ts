@@ -1,5 +1,6 @@
 // Sending on your behalf from a connected mailbox (2026-12-24-29): on the real server, with identity cookies, a faked bot
 // box and a mail server stood in inside the server process, so no mail leaves it.
+import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -88,6 +89,21 @@ describe("a send from a connected mailbox", () => {
     expect(sent()).toEqual([]);
     expect((await server.answer("POST", `/api/threads/${bot.threadId}/respond`, ana, {}, { requestId: again, behavior: "allow" })).status).toBe(200);
     await expect.poll(() => done?.isError, { timeout: 30_000 }).toBe(false);
+    expect(sent()).toHaveLength(1);
+
+    // The request goes away with the card still up (the bridge restarted, the engine ended the turn): a late Allow sends nothing.
+    const caller = new AbortController();
+    const abandoned = fetch(`${mounted.email!.env.DMZ_HARNESS_URL}/api/internal/email/mcp`, {
+      method: "POST", signal: caller.signal, headers: { "content-type": "application/json", authorization: `Bearer ${mounted.email!.env[harnessMcpTokenEnv("email")]}` },
+      body: JSON.stringify({ method: "tools/call", params: { name: "EMAIL_SEND_MESSAGE", arguments: { to: ["carla@shop.example"], subject: "Gone", text: "Hi" } } }),
+    }).catch((error: Error) => error.name);
+    let third: string | undefined;
+    await expect.poll(async () => (third = (await cards(bot.threadId)).find((card) => card.title === "Send on your behalf?" && ![held, again].includes(card.requestId))?.requestId), { timeout: 30_000 }).toBeDefined();
+    caller.abort();
+    expect(await abandoned).toBe("AbortError");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await server.answer("POST", `/api/threads/${bot.threadId}/respond`, ana, {}, { requestId: third, behavior: "allow" });
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
     expect(sent()).toHaveLength(1);
   }, 120_000);
 });

@@ -8,7 +8,7 @@ import { EMAIL_SEND_TOOL } from "./send-tool.ts";
 export interface EmailSendRequest { botId: string; threadId: string; from: string; input: SendInput }
 
 /** Answers once the send may go. `dispatch` is called right before it goes out and throws if it no longer may. */
-export type EmailSendHold = (send: EmailSendRequest, assertActive: () => void) => Promise<{ ok: true; dispatch(): void } | { ok: false; text: string }>;
+export type EmailSendHold = (send: EmailSendRequest, assertActive: () => void, gone?: AbortSignal) => Promise<{ ok: true; dispatch(): void } | { ok: false; text: string }>;
 
 export interface EmailSendHoldDeps {
   hold(): OutboundHold;
@@ -37,14 +37,14 @@ function cardText(from: string, input: SendInput): string {
 }
 
 export function createEmailSendHold(deps: EmailSendHoldDeps): EmailSendHold {
-  return async ({ botId, threadId, from, input }, assertActive) => {
+  return async ({ botId, threadId, from, input }, assertActive, gone) => {
     const bot = deps.bot(botId);
     if (!bot) return { ok: false, text: "DmzBot did not send this: this bot no longer exists." };
     const recipients = input.to.length + (input.cc?.length ?? 0) + (input.bcc?.length ?? 0);
     const fullAccess = deps.fullAccess(botId, threadId);
     const send = { threadId, tool: EMAIL_SEND_TOOL, opaque: false };
     const answer = await deps.hold().hold({
-      ...send, bot, fullAccess,
+      ...send, bot, fullAccess, gone,
       calls: [{ slug: EMAIL_SEND_TOOL, shown: { detail: cardText(from, input), brief: `${recipients} recipient${recipients === 1 ? "" : "s"}` } }],
       active: () => { try { assertActive(); return true; } catch { return false; } },
     });
@@ -54,7 +54,7 @@ export function createEmailSendHold(deps: EmailSendHoldDeps): EmailSendHold {
       dispatch() {
         const fresh = deps.bot(botId);
         if (!fresh) throw new EmailError("refused", "DmzBot did not send this: this bot no longer exists.");
-        try { deps.hold().beforeDispatch({ ...send, bot: fresh, fullAccess: fullAccess && deps.fullAccess(botId, threadId), approved: answer.approved }); }
+        try { deps.hold().beforeDispatch({ ...send, bot: fresh, fullAccess: fullAccess && deps.fullAccess(botId, threadId), approved: answer.approved, gone }); }
         catch (error) { throw new EmailError("refused", (error as Error).message); }
       },
     };

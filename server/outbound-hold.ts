@@ -29,6 +29,8 @@ export interface OutboundHoldDeps {
 
 export type OutboundHoldAnswer = { ok: true; approved: boolean } | { ok: false; text: string };
 
+const CALLER_GONE = "DmzBot did not send this: the call stopped waiting for its answer.";
+
 /** The rule a send goes out under without the card, or null when it waits on the card. At Full access a bot with no
  * sending rule of its own sends without asking; a stored rule is kept exactly as set. */
 export function sendsWithoutAsking(rule: OutboundPolicy | undefined, fullAccess: boolean, opaque: boolean): "full-access" | "allow" | null {
@@ -39,9 +41,11 @@ export function sendsWithoutAsking(rule: OutboundPolicy | undefined, fullAccess:
 
 export interface OutboundHold {
   /** A send goes out without asking (Full access with no rule of its own, or "allow") or waits on the "Send on your behalf?" card. `fullAccess`: the turn runs at Full access. */
-  hold(input: { bot: OutboundHoldBot; threadId: string; tool: string; calls: CardCall[]; opaque: boolean; fullAccess: boolean; active: () => boolean }): Promise<OutboundHoldAnswer>;
+  hold(input: { bot: OutboundHoldBot; threadId: string; tool: string; calls: CardCall[]; opaque: boolean; fullAccess: boolean; active: () => boolean;
+    /** Aborts when whoever asked stops waiting for the answer (server/caller-gone.ts). */
+    gone?: AbortSignal }): Promise<OutboundHoldAnswer>;
   /** At dispatch time, against the bot as it is now: a send that needs no card is recorded; otherwise the hold must have been approved. Throws the refusal text. */
-  beforeDispatch(input: { bot: OutboundHoldBot; threadId: string; tool: string; opaque: boolean; fullAccess: boolean; approved: boolean }): void;
+  beforeDispatch(input: { bot: OutboundHoldBot; threadId: string; tool: string; opaque: boolean; fullAccess: boolean; approved: boolean; gone?: AbortSignal }): void;
 }
 
 export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
@@ -50,8 +54,9 @@ export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
   const { holdMs } = deps;
 
   return {
-    async hold({ bot: currentSender, threadId, tool: outboundTool, calls: outboundCalls, opaque, fullAccess, active }) {
+    async hold({ bot: currentSender, threadId, tool: outboundTool, calls: outboundCalls, opaque, fullAccess, active, gone }) {
       const refuseOutbound = (text: string): OutboundHoldAnswer => ({ ok: false, text });
+      if (gone?.aborted) return refuseOutbound(CALLER_GONE);
       if (!sendsWithoutAsking(currentSender.outbound, fullAccess, opaque)) {
         // No one reads a script run's thread: a card there would wait on nobody.
         if (isScriptThread(threadId)) return refuseOutbound(SCRIPT_CANNOT_ASK);
@@ -83,7 +88,10 @@ export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
           store.setTaskActivity(currentSender.id, threadId, "waiting-on-you");
         }
         notify(buildNotification("approval", currentSender, threadId, brief, { avatarUrl: currentSender.avatarUrl }));
+        const leave = () => outboundRequests.expire(held.requestId);
+        gone?.addEventListener("abort", leave, { once: true });
         const answer = await held.answer;
+        gone?.removeEventListener("abort", leave);
         outboundRequests.forget(held.requestId);
         if (active()) {
           if (owner?.group) {
@@ -109,7 +117,8 @@ export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
       }
       return { ok: true, approved: false };
     },
-    beforeDispatch({ bot: fresh, threadId, tool: outboundTool, opaque, fullAccess, approved }) {
+    beforeDispatch({ bot: fresh, threadId, tool: outboundTool, opaque, fullAccess, approved, gone }) {
+      if (gone?.aborted) throw new Error(CALLER_GONE);
       const rule = sendsWithoutAsking(fresh.outbound, fullAccess, opaque);
       if (rule) {
         appendDecision(DATA_DIR, { threadId, botId: fresh.id, botName: fresh.name, tool: outboundTool, decision: "auto-approved", source: "outbound", rule });

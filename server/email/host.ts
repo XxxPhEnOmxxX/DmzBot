@@ -139,7 +139,7 @@ export function createEmailHost(deps: EmailHostDeps) {
     return { files };
   }
 
-  async function call(name: EmailToolName, args: Record<string, any>, service: EmailService, mailbox: EmailAccount, capability: { botId: string; threadId: string }, assertActive: () => void, openFile?: EmailFileReader): Promise<{ result: EmailToolResult; activity?: string }> {
+  async function call(name: EmailToolName, args: Record<string, any>, service: EmailService, mailbox: EmailAccount, capability: { botId: string; threadId: string }, assertActive: () => void, openFile?: EmailFileReader, gone?: AbortSignal): Promise<{ result: EmailToolResult; activity?: string }> {
     const { guard } = service;
     const box = typeof args.mailbox === "string" && args.mailbox ? args.mailbox : "INBOX";
     const limit = Math.min(args.limit ?? 20, LIST_MAX);
@@ -162,7 +162,7 @@ export function createEmailHost(deps: EmailHostDeps) {
         // Copied before the card: what goes out is what it showed.
         const input = { ...structuredClone({ to: args.to, subject: args.subject, text: args.text, ...pick(args, ["cc", "bcc", "html", "inline_images"]), ...threading }), ...attached } as SendInput;
         assertActive();
-        const held = await deps.sendHold({ botId: capability.botId, threadId: capability.threadId, from, input }, assertActive);
+        const held = await deps.sendHold({ botId: capability.botId, threadId: capability.threadId, from, input }, assertActive, gone);
         if (!held.ok) return { result: emailError(held.text) };
         assertActive();
         held.dispatch();
@@ -211,7 +211,7 @@ export function createEmailHost(deps: EmailHostDeps) {
     /** The JSON-RPC entry the harness proxy reaches: tools/list (what this bot may run) and tools/call (validate, verdict, run). */
     /** `readOnly`: only the reading tools, and what any other answers. */
     /** `openFile`: reads the bot's own files for `attachments`; without it no file can be attached. */
-    async handle(body: unknown, capability: { botId: string; threadId: string; generation?: string }, assertActive: () => void, readOnly?: string, openFile?: EmailFileReader): Promise<{ tools: EmailTool[]; instructions: string } | EmailToolResult> {
+    async handle(body: unknown, capability: { botId: string; threadId: string; generation?: string }, assertActive: () => void, readOnly?: string, openFile?: EmailFileReader, gone?: AbortSignal): Promise<{ tools: EmailTool[]; instructions: string } | EmailToolResult> {
       const request = (body ?? {}) as { method?: unknown; params?: unknown };
       // Re-read the live bot on every call, so a permission change wins over a request authenticated under the old one.
       const verdict = (name: string): Verdict => {
@@ -246,7 +246,7 @@ export function createEmailHost(deps: EmailHostDeps) {
       if (cantSend) return emailError(EMAIL_CANT_SEND_TEXT(mailbox.address, cantSend));
       let outcome: { result: EmailToolResult; activity?: string };
       try {
-        outcome = await call(name, args, service, mailbox, capability, active, openFile);
+        outcome = await call(name, args, service, mailbox, capability, active, openFile, gone);
       } catch (error) {
         if (error instanceof SendingError) {
           if (!LASTING_SENDING_FAULTS.has(error.fault)) return emailError(EMAIL_NOT_SENT_TEXT(error.message));

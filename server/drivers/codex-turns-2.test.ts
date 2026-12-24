@@ -482,6 +482,8 @@ describe("CodexDriver turns (fake app-server)", () => {
     await fx.recorder.until((event) => event.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(seen.argv.join(" ")).toContain("mcp_servers.dmzbot_connectors.command");
+    // A send waits on the person's card for nine minutes; Codex gives a tool 60 seconds unless told (2026-12-24-37).
+    expect(seen.argv.join(" ")).toContain("mcp_servers.dmzbot_connectors.tool_timeout_sec=610");
     expect(seen.argv.join(" ")).toContain("DMZ_CONNECTOR_TOKEN");
     expect(seen.argv.join(" ")).not.toContain("per-turn-connector-token");
     expect(seen.env.DMZ_CONNECTOR_TOKEN).toBe("per-turn-connector-token");

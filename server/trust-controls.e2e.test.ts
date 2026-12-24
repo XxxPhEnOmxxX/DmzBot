@@ -294,6 +294,26 @@ it("honors Ask every time at Full access before the first send for any prompt la
   expect((await repeated).body.result.isError).toBe(true);
 });
 
+it("sends nothing when the caller gave up before the person allowed the send", async () => {
+  const b = outboundPolicyBot;
+  const token = await mint(b.id, b.threadId);
+  const before = relayed.length;
+  const caller = new AbortController();
+  // What the bridge's socket does when its own wait runs out: the request goes away while the card is still up.
+  const abandoned = fetch(fixture.info.url + "/api/internal/connectors/mcp", {
+    method: "POST", signal: caller.signal, headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "GMAIL_SEND_EMAIL", arguments: { to: "gone@fixture.test" } } }),
+  }).catch((error: Error) => error.name);
+  const card = await pending(b.threadId);
+  caller.abort();
+  expect(await abandoned).toBe("AbortError");
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const allowed = await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  expect({ sent: relayed.length - before, open: (await cards(b.threadId)).some((row) => row.card?.requestId === card.card.requestId && !row.card.answered), answer: allowed.status })
+    .toEqual({ sent: 0, open: false, answer: expect.any(Number) });
+});
+
 it("honors Send without asking for explicit draft-and-send requests without classifying their wording", async () => {
   const b = outboundPolicyBot;
   expect((await api("PATCH", `/api/bots/${b.id}`, { outbound: { policy: "allow" } })).status).toBe(200);
