@@ -10936,6 +10936,8 @@
       "chat.notice.part.linkPolicyAdmin": "15f000cf86c16d4e2bb7fcdfa81d45e159351aea57a52817f2bb7b8c48473f83",
       "chat.notice.part.linkPolicyNobody": "dfc277e765d7f21fd4c671969c9079f7cd9f39c1de8d4307cd79d53c303ca4c3",
       "audit.event.agents.link-rounds": "586caafbcbebc192388660b8d8ab0cceb6438c3697d06a1b906af0023bcfad3c",
+      "serverError.provider.codexHeader": "db982c868a40a89e57f7291db009f7d9f99eb68dad99b715ce07ea4188bab80f",
+      "serverError.provider.codexOwnAddress": "18c510a9941508b0c461cfd0d2b77ec7b655d0a1ad1d819a8f4a57f57c5c6da3",
       "serverError.provider.kimiNames": "5465f1f7210061a275fd9c03b653547f3f142d0c59b91b07e085f775ff0e3184"
     }
   }

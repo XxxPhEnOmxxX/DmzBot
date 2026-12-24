@@ -8434,6 +8434,8 @@
   "serverError.sideQuestion.ended": "Esta conversa à parte terminou. Feche-a e faça a pergunta novamente.",
   "serverError.sideQuestion.full": "Esta conversa à parte está cheia. Converta-a em bifurcação para continuar.",
   "serverError.spend.limitReached": "O limite mensal de gastos de {limit} foi atingido. Quem tem Consumo e limites pode aumentá-lo em Configurações → Gastos.",
+  "serverError.provider.codexHeader": "O Codex envia a chave como token Bearer: declare o cabeçalho authorization.",
+  "serverError.provider.codexOwnAddress": "Este Codex já tem endereço próprio: edite-o nas configurações do endereço, em vez de declarar um provedor.",
   "serverError.provider.kimiNames": "O Kimi lê a chave em KIMI_MODEL_API_KEY e o endereço em KIMI_MODEL_BASE_URL: declare esses dois nomes.",
   "serverError.usageCaps.invalid": "Os limites não foram salvos: envie o que eles interrompem (o trabalho automático ou tudo), o servidor e os bots, cada limite um número de dólares ou de tokens.",
   "serverError.usageCaps.noSuchBot": "Não há nenhum bot {bot}.",

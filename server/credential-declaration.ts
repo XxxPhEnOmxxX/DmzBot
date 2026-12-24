@@ -59,7 +59,7 @@ interface DriverDeclaration {
   /** The provider keys this engine's CLI is proven to send through the broker (a base URL it honours). */
   brokered?: readonly string[];
   /** Admits a provider declaration; `addressInFile` when the engine reads the address from a file, not a variable. */
-  declarable?: { addressInFile?: true; needsModels?: true; names?: { keyEnv: string; baseUrlEnv: string; refusal: "serverError.provider.kimiNames" } };
+  declarable?: { addressInFile?: true; needsModels?: true; names?: { keyEnv: string; baseUrlEnv: string; refusal: "serverError.provider.kimiNames" }; bearerOnly?: true };
   /** Whether a subscription of this instance may be one the server holds (Claude's token, the ChatGPT plan). */
   holdable?(config: Config): boolean;
   /** The worst class the driver admits: what an instance gets when its environment is unknown. */
@@ -123,13 +123,15 @@ export const CREDENTIAL_DECLARATIONS: Readonly<Record<string, DriverDeclaration>
         : "subscription-login"),
   },
   // Refused unless declared or held by the server: its own sign-in (which may also keep a key), the ChatGPT plan by the
-  // token bridge or a device code, and the direct endpoint, the organization's models and another provider in
-  // config.toml (Q182), whose keys the broker covers only through a declaration.
+  // token bridge or a device code, and another provider in config.toml (Q182), whose key the broker covers only through
+  // a declaration. The direct endpoint and the organization's models go through the broker.
   codex: {
-    declarable: { addressInFile: true },
+    declarable: { addressInFile: true, needsModels: true, bearerOnly: true },
+    // The keys of the direct endpoint and of the organization's models (codex-declared.ts).
+    brokered: ["DMZBOT_CODEX_API_KEY", "DMZBOT_COMPANY_API_KEY"],
     holdable: (config) => config.authMode === "chatgpt-plan",
     worst: "subscription-login",
-    base: (config) => (config.endpoint !== undefined || config.managed !== undefined) && config.authMode === undefined ? "unbrokered-key" : "subscription-login",
+    base: (config) => (config.endpoint !== undefined || config.managed !== undefined) && config.authMode === undefined ? "brokered-key" : "subscription-login",
   },
   grokAgent: always("subscription-login"),
   grokBuild: always("unbrokered-key"),
@@ -192,10 +194,11 @@ const isAddress = (value: unknown) => {
 };
 
 /** Why a declaration would be saved and never work on this engine, as the line that says so, or null. */
-export function declarationProblem(driver: string, value: unknown): "serverError.provider.kimiNames" | null {
+export function declarationProblem(driver: string, value: unknown): "serverError.provider.kimiNames" | "serverError.provider.codexHeader" | null {
   const declarable = Object.hasOwn(CREDENTIAL_DECLARATIONS, driver) ? CREDENTIAL_DECLARATIONS[driver]!.declarable : undefined;
   if (!declarable) return null;
-  const { keyEnv, baseUrlEnv } = asConfig(value);
+  const { keyEnv, header, baseUrlEnv } = asConfig(value);
+  if (declarable.bearerOnly && header !== "authorization") return "serverError.provider.codexHeader";
   const { names } = declarable;
   return names && (keyEnv !== names.keyEnv || baseUrlEnv !== names.baseUrlEnv) ? names.refusal : null;
 }
@@ -216,11 +219,17 @@ export function usableDeclaration(driver: string, value: unknown): ProviderDecla
   return value as ProviderDeclaration;
 }
 
+/** A Codex with an endpoint or the organization's models already says where its key goes: it takes no declaration. */
+export function hasOwnAddress(instance: { driver: string; config?: unknown }): boolean {
+  const config = asConfig(instance.config);
+  return instance.driver === "codex" && (config.endpoint !== undefined || config.managed !== undefined);
+}
+
 /** For an instance that takes a declaration, the usable one it has (or none yet); null when it takes none. */
 export function declaredProvider(instance: { driver: string; config?: unknown } | undefined): { declaration: ProviderDeclaration | undefined } | null {
   if (!instance || !Object.hasOwn(CREDENTIAL_DECLARATIONS, instance.driver) || !CREDENTIAL_DECLARATIONS[instance.driver]!.declarable) return null;
   const config = asConfig(instance.config);
-  if (config.authMode !== undefined) return null;
+  if (config.authMode !== undefined || hasOwnAddress(instance)) return null;
   return { declaration: usableDeclaration(instance.driver, config.declaration) ?? undefined };
 }
 

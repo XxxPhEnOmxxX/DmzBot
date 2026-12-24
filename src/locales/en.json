@@ -8807,6 +8807,8 @@
   "serverError.sideQuestion.ended": "This side conversation has ended. Close it and ask again.",
   "serverError.sideQuestion.full": "This side conversation is full. Turn it into a fork to keep going.",
   "serverError.spend.limitReached": "this installation has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending",
+  "serverError.provider.codexHeader": "Codex sends the key as a Bearer token: declare the authorization header.",
+  "serverError.provider.codexOwnAddress": "This Codex already has its own address: edit it in the endpoint's settings instead of declaring a provider.",
   "serverError.provider.kimiNames": "Kimi reads the key from KIMI_MODEL_API_KEY and the address from KIMI_MODEL_BASE_URL: declare those two names.",
   "serverError.usageCaps.invalid": "Send stops (unattended or everything), server and bots, each cap a number of dollars or tokens.",
   "serverError.usageCaps.noSuchBot": "No such bot: {bot}",

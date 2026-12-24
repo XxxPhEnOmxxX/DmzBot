@@ -7,7 +7,7 @@ import { addressClass } from "../../shared/egress-addresses.mjs";
 import type { ProviderCredentialStatus, ProviderDeclaration } from "../../shared/provider-credential.ts";
 import { BOX_BROKER_PORT, BOX_EGRESS_PORT } from "../bot-box/box.ts";
 import { persistableInstanceConfigs, type AppConfig } from "../config.ts";
-import { declarationProblem, declaredProvider, usableDeclaration } from "../credential-declaration.ts";
+import { declarationProblem, declaredProvider, hasOwnAddress, usableDeclaration } from "../credential-declaration.ts";
 import { userError } from "../user-errors.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import type { AuditEntry } from "../identity/audit.ts";
@@ -102,7 +102,7 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
   const entry = Object.hasOwn(instances, instanceId) ? instances[instanceId] : undefined;
   if (!entry) return json(res, 404, { error: "unknown instance" });
   const declared = declaredProvider(entry);
-  if (!declared) return json(res, 400, { error: "This engine does not take a declared provider." });
+  if (!declared) return json(res, 400, hasOwnAddress(entry) ? userError("serverError.provider.codexOwnAddress") : { error: "This engine does not take a declared provider." });
 
   if (what === "credential") {
     if (method === "DELETE") {

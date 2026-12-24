@@ -39,11 +39,11 @@ describe("the class of an instance (inventory part A, Q180 to Q187)", () => {
     expect(declarationOf(of("claudeAgent", { ANTHROPIC_API_KEY: "sk-ant-test" }))).toBe("subscription-login");
   });
 
-  it("Codex: its own sign-in and the ChatGPT plan are subscriptions; the direct endpoint and the organization's models are keys the broker does not cover", () => {
+  it("Codex: its own sign-in and the ChatGPT plan are subscriptions; the direct endpoint and the organization's models are keys the broker covers", () => {
     expect(declarationOf(of("codex"))).toBe("subscription-login");
     expect(declarationOf(of("codex", {}, { authMode: "chatgpt-plan" }))).toBe("subscription-login");
-    expect(declarationOf(of("codex", { DMZBOT_CODEX_API_KEY: "sk-test" }, { endpoint: { url: "https://llm.acme.test/v1" } }))).toBe("unbrokered-key");
-    expect(declarationOf(of("codex", { DMZBOT_COMPANY_API_KEY: "sk-test" }, { managed: { url: "https://llm.acme.test/v1" } }))).toBe("unbrokered-key");
+    expect(declarationOf(of("codex", { DMZBOT_CODEX_API_KEY: "sk-test" }, { endpoint: { url: "https://llm.acme.test/v1" } }))).toBe("brokered-key");
+    expect(declarationOf(of("codex", { DMZBOT_COMPANY_API_KEY: "sk-test" }, { managed: { url: "https://llm.acme.test/v1" } }))).toBe("brokered-key");
     expect(declarationOf(of("codex", { DMZBOT_CHATGPT_TOKEN: "plan-test" }, { endpoint: { url: "https://llm.acme.test/v1" } }))).toBe("subscription-login");
   });
 
@@ -165,6 +165,12 @@ describe("an instance with a provider declaration (ADR 0024 §1)", () => {
     for (const driver of ["customAcp", "kimiAgent"]) expect(declarationOf(declared(driver, noEnv)), driver).toBe("unbrokered-key");
   });
 
+  it("Codex takes only a declaration it can send: its models and a Bearer key", () => {
+    expect(declarationProblem("codex", { ...declaration, header: "x-api-key" })).toBe("serverError.provider.codexHeader");
+    expect(declarationOf(declared("codex", { ...declaration, header: "x-api-key" }))).toBe("unbrokered-key");
+    expect(declarationOf(declared("codex", { ...declaration, models: undefined }))).toBe("unbrokered-key");
+  });
+
   it("Kimi takes only the names it reads", () => {
     const names = { ...declaration, keyEnv: "KIMI_MODEL_API_KEY", baseUrlEnv: "KIMI_MODEL_BASE_URL" };
     expect(declarationOf(declared("kimiAgent", names))).toBe("brokered-key");
@@ -181,7 +187,7 @@ describe("an instance with a provider declaration (ADR 0024 §1)", () => {
     for (const driver of ["qwenAgent", "hermesAgent", "kimiAgent"]) {
       for (const value of [none, { ...none, models: [] }, { ...none, models: ["has space"] }]) expect(declarationOf(declared(driver, value)), driver).toBe("unbrokered-key");
     }
-    for (const driver of ["customAcp", "codex"]) expect(declarationOf(declared(driver, none)), driver).toBe("brokered-key");
+    for (const driver of ["customAcp"]) expect(declarationOf(declared(driver, none)), driver).toBe("brokered-key");
   });
 
   it("an incomplete or unusable declaration is a key the broker does not cover", () => {
