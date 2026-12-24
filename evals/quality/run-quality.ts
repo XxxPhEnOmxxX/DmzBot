@@ -64,7 +64,7 @@ export async function runQualityMain(args: string[], env: Record<string, string 
   const refused = asRoot ? all.filter((item) => item.fullAccess && (!wanted || wanted.includes(item.id))).map((item) => item.id) : [];
   if (refused.length) log(`a CLI do Claude recusa Acesso total como root; rode com outro usuário: ${refused.join(", ")}`);
   if (refused.length && wanted) return 2;
-  const selected = all.filter((item) => (!wanted || wanted.includes(item.id)) && !refused.includes(item.id));
+  const selected = all.filter((item) => (wanted ? wanted.includes(item.id) : !item.apart) && !refused.includes(item.id));
   if (!selected.length) { log("nenhum caso mudou: nada a rodar"); return 0; }
   const repeat = Number(option("--repeat") ?? (pair ? 3 : 1));
   const budgetUsd = Number(option("--budget-usd") ?? config.budgetUsd);

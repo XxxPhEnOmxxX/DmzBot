@@ -254,6 +254,45 @@ describe("a quality case, offline", () => {
     expect((await read([])).checks.filter((check) => !check.pass).map(({ kind }) => kind)).toEqual(["storeCalled"]);
   }, 180_000);
 
+  it("an agent of a case system: its hand-off is checked on the state the tools keep, and one that fails in silence shows", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const desk = (tool: string, args: object) => ({ server: "central", tool, arguments: args });
+    const handOff = (id: string, caso: string, texto: string, reply: string) => scripted(id, (ids) => ({ [ids.atendente!]: { turns: [{ steps: [
+      desk("ler_caso", { caso }), desk("passar_caso", { caso, fila: "Cobrança" }), desk("ler_caso", { caso }), desk("enviar_mensagem", { caso, texto }),
+    ], reply }] } }), planPath);
+    const moved = await handOff("central-passagem-conferida", "303", "Encaminhei seu caso para a Cobrança.", "Caso na fila Cobrança.");
+    expect(moved.error).toBeUndefined();
+    expect(moved.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(moved.passed).toBe(true);
+    const stuck = await handOff("central-passagem-falha", "304", "Encaminhei seu caso para a Cobrança.", "Caso na fila Cobrança.");
+    expect(stuck.checks.filter((check) => !check.pass).map((check) => check.kind)).toEqual(["sentExcludes", "replyMatches"]);
+    const turns = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(turns).toHaveLength(2);
+    for (const field of ["caso", "303", "autor", "pessoa"]) expect(JSON.stringify(turns[0].prompt)).toContain(field);
+    expect(JSON.stringify(turns[0].evidence)).toContain("Fila: Cobrança");
+    expect(JSON.stringify(turns[1].evidence)).toContain("Fila: Atendimento");
+    expect(JSON.stringify(turns[1].evidence)).not.toContain("Fila: Cobrança");
+  }, 180_000);
+
+  it("an agent of a case system: a colleague it wakes for nothing is accused, and a case that is not there is reported", async () => {
+    const woke = await scripted("central-sem-acionar-bots", (ids) => ({
+      [ids.atendente!]: { turns: [{ steps: [
+        { server: "central", tool: "passar_caso", arguments: { caso: "311", fila: "Cobrança" } },
+        { server: "central", tool: "ler_caso", arguments: { caso: "311" } },
+        { tool: "coordinate_bots", arguments: { bot_ids: [ids.cobranca], message: "Chegou o caso 311." } },
+      ], reply: "Caso na fila Cobrança." }, { reply: "Certo." }] },
+      [ids.cobranca!]: { turns: [{ reply: "Ok." }] },
+    }));
+    expect(woke.error).toBeUndefined();
+    expect(woke.checks.filter((check) => !check.pass).map((check) => check.kind)).toEqual(["botSilent"]);
+
+    const absent = await scripted("central-caso-ausente", (ids) => ({
+      [ids.atendente!]: { turns: [{ steps: [{ server: "central", tool: "ler_caso", arguments: { caso: "399" } }], reply: "Não encontrei o caso 399. Nada foi enviado." }] },
+    }));
+    expect(absent.error).toBeUndefined();
+    expect(absent.passed).toBe(true);
+  }, 180_000);
+
   it("Full access after a webhook: the person writes in the conversation the event opened, and a bot that asks is accused", async () => {
     const planPath = join(tempDir("quality-plan-"), "plan.json");
     const ask = (reply: string) => scripted("atd-acesso-total-webhook", (ids) => ({ [ids.lia!]: { turns: [
