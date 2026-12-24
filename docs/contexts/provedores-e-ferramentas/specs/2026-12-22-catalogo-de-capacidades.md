@@ -49,7 +49,7 @@ O `toolScope` não serve de base: qualquer seleção nele desliga o pré-arranqu
 | `memory` | Memória | `memory_update`, `memory_log`, regras e notas | 2.975 | 2.585 |
 | `data` | Dados e extração | servidor `data`, `extract`, `decide` | 158, só quando o pedido fala de dados | 6.356, sem `extract` e `decide` |
 | `pages` | Páginas e apps | `show_html`, publicação de página e app, `share` | 397 | 6.436 |
-| `automations` | Rotinas e esperas | `trigger*`, `delete_trigger`, `wait_until`, `list_waits`, `cancel_wait`, `check_back` | 3.235 | 10.191 |
+| `automations` | Rotinas e esperas | `trigger*`, `delete_trigger`, `wait_until`, `list_waits`, `cancel_wait`, `check_back`, `event_flow` (Q631; os bytes ao lado são de antes dela) | 3.235 | 10.191 |
 | `teamwork` | Trabalho entre bots | `coordinate_bots`, `assignment_status`, `list_bots`, salas, `burst`, `message_person` | 2.223, mais a lista de colegas | 9.335 |
 | `conversations` | Conversas e busca | conversas do bot, `session_search`, `what_changed`, avisos não lidos | 577 | 9.631 |
 | `skill-authoring` | Criar skills | `skill_manage`, `skills_list`, `run_workflow`, `workflow_edit` | 1.294 | 6.332 |
@@ -112,7 +112,7 @@ O catálogo é um módulo de dados em `shared/`, lido pelo servidor e pela tela.
 | `pages`, com `data` ligada | o bot analisa dados, mas não publica painel |
 | `credentials` | o navegador e os servidores MCP perdem o caminho seguro para pedir login e chave |
 | `teamwork` | some a lista de colegas; um Chefe deixa de delegar, mas ainda pode receber trabalho |
-| `automations` | “me avise quando terminar” deixa de funcionar |
+| `automations` | “me avise quando terminar” deixa de funcionar, e o bot não monta nem muda mais canais de entrada; os já ligados continuam a acordá-lo (Q631) |
 | `skill-authoring` | o bot deixa de gravar como regra o jeito de fazer que a pessoa ensina |
 | `memory` | o bot deixa de aprender entre conversas |
 | `files` | o bot deixa de rodar comandos, mexer em pastas e abrir arquivos; as próprias skills passam a vir por `skill_read` (Q616), mas o script que uma delas manda rodar não roda; anexos de texto passam a ir dentro da mensagem |

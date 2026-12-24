@@ -75,6 +75,20 @@ describe("the Capabilities card", () => {
     expect(row("automations")!.textContent).toContain("Asked for 3 times while off");
   });
 
+  it.each([
+    ["en", "set up entry channels", "can no longer set up or change entry channels. Channels already on still wake it."],
+    ["pt-br", "montar canais de entrada", "não monta nem muda mais canais de entrada. Os canais já ligados continuam a acordá-lo."],
+  ] as const)("says in %s that routines bring the entry channels a bot sets up, and what stays without them", async (locale, hint, lost) => {
+    setLocale(locale);
+    fixture.answer = answer([line("automations")]);
+    await render();
+    expect(row("automations")!.textContent).toContain(hint);
+    expect(row("automations")!.querySelector("[data-capability-warning]")).toBeNull();
+    fixture.answer = answer([line("automations", { on: false })]);
+    await render({ toolsOff: ["automations"] });
+    expect(row("automations")!.querySelector("[data-capability-warning]")!.textContent).toContain(lost);
+  });
+
   it("holds Memory's switch while the bot works, since the server refuses it then", async () => {
     fixture.answer = answer([line("memory"), line("pages")]);
     await render({ busy: true });
