@@ -157,5 +157,15 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
       });
       return { ok: true };
     },
+
+    setRounds(actor: string | null, rounds: number): { ok: true } | { ok: false; reason: LinkRefusal } {
+      if (actor === null) return no("no-person");
+      if (!facts.isAdmin(actor)) return no("not-yours");
+      store.transaction(() => {
+        store.setRounds(rounds);
+        store.audit({ actor, event: "agents.link-rounds", details: { rounds } }, clock());
+      });
+      return { ok: true };
+    },
   };
 }

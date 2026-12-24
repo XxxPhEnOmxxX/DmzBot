@@ -6,7 +6,7 @@ import type { AppEventAttempt, AppTrigger } from "@/lib/app-triggers";
 const GMAIL_MESSAGE = "GMAIL_NEW_GMAIL_MESSAGE";
 
 function channel(config: Record<string, unknown>): string | undefined {
-  const value = Object.entries(config).find(([key, raw]) => /channel/i.test(key) && typeof raw === "string" && raw.trim())?.[1] as string | undefined;
+  const value = Object.entries(config ?? {}).find(([key, raw]) => /channel/i.test(key) && typeof raw === "string" && raw.trim())?.[1] as string | undefined;
   if (!value) return undefined;
   return value.startsWith("#") || /^[CGD][A-Z0-9]{6,}$/.test(value) ? value : `#${value}`;
 }
