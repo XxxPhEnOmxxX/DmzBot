@@ -6355,6 +6355,7 @@
   "botAccess.capabilities.applies": "Changes apply to new conversations. One already open can still use, and spend on, what you turn off until it starts over or sits idle for an hour.",
   "botAccess.capabilities.refused": "Asked for {count} times while off",
   "botAccess.capabilities.refused.one": "Asked for once while off",
+  "botAccess.capabilities.loading": "Loading what this bot can use…",
   "botAccess.capabilities.loadError": "Couldn't load how much each one is used. Try again.",
   "botAccess.capabilities.block.work": "Work",
   "botAccess.capabilities.block.create": "Creation",

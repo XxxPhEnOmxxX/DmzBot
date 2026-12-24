@@ -44,7 +44,7 @@ export function CapabilitiesCard({ bot, patch, bare = false }: { bot: Bot; /** I
   const dispatch = useStoreDispatch();
   const ownKey = useStoreSelector((s) => s.config?.treg?.configured === true), planKey = useStoreSelector((s) => s.config?.xResearch?.included === true);
   const manages = useCan("bots.manage");
-  const { answer, load } = useBotCapabilities(bot.id);
+  const { answer, waiting, load } = useBotCapabilities(bot.id);
   const read = typeof answer === "object" ? answer : null;
   const profiles = useCapabilityProfiles(manages === true), tied = bot.capabilityProfile;
   // What the profile turns off: null until someone who knows its list has said it, since an admin may have adjusted it.
@@ -88,12 +88,13 @@ export function CapabilitiesCard({ bot, patch, bare = false }: { bot: Bot; /** I
     : t(kept(id) ? "botAccess.profile.kept" : "botAccess.profile.turnedOff");
 
   return (
-    <div className="rounded-xl bg-card p-4" data-testid="access-capabilities" aria-busy={answer === "loading"}>
+    <div className="rounded-xl bg-card p-4" data-testid="access-capabilities" aria-busy={waiting && !read}>
       {!bare && <div className="text-[15px] font-medium text-ink">{t("botAccess.capabilities.title")}</div>}
       <p className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.capabilities.description")}</p>
       <p className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.capabilities.applies")}</p>
       <CapabilityProfile bot={bot} profiles={profiles} patch={patch} />
-      {answer === "failed" && (
+      {waiting && !read && <p role="status" className="mt-3 text-[13px] text-ink-secondary">{t("botAccess.capabilities.loading")}</p>}
+      {answer === "failed" && !waiting && (
         <p role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-danger">
           {t("botAccess.capabilities.loadError")}
           <button type="button" className="ui-button ui-button-sm" onClick={load}>{t("common.tryAgain")}</button>

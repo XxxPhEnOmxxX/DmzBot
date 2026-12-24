@@ -10674,7 +10674,8 @@
       "eventChannel.card.case.changed.only": "ae65e1dfcc6ba8f727fe54d756fa042defd0efad4ed4c8915f978a6203ba558c",
       "eventChannels.edit.nobody": "aca294641f54e13988d811c4e7c5a8e86113c74323721ca43988e69ceff5e247",
       "eventChannel.card.case.destination.way": "5a290dc68ed3470932e0b6865a10a6c59f9b8023c1dd9505e098274c8716d4e8",
-      "eventChannel.card.case.loosen.way": "f85edf94a78ea3d180f88edbb7757684385f8b41f8ecbaefe4e7fc00b9c1673a"
+      "eventChannel.card.case.loosen.way": "f85edf94a78ea3d180f88edbb7757684385f8b41f8ecbaefe4e7fc00b9c1673a",
+      "botAccess.capabilities.loading": "06460d1985613d1350f2c66db7131fd6d03bd3fd4f446ea9a4f06e3ca4a8b4cd"
     }
   }
 }
