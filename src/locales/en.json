@@ -681,7 +681,7 @@
   "eventChannels.lack.bot-off": "Turn on {bot}, in “{slot}”.",
   "eventChannels.lack.bot-personal": "{bot} belongs to one person. Choose a bot of the Organization for “{slot}”.",
   "eventChannels.lack.author-lacks-access": "You need access to {bot}.",
-  "eventChannels.lack.need-missing": "{bot} needs the tool {need}.",
+  "eventChannels.lack.need-missing": "{bot} doesn't have {need} available. Check the MCP server: exact name, turned on, given to this bot and allowed by its tool selection, no start error or pending sign-in, and not a connection each person makes.",
   "eventChannels.lack.need-asks": "{bot} still asks before using {need}.",
   "eventChannels.lack.author-lacks-trust": "You need permission to let {bot} use {need} without asking.",
   "eventChannels.lack.other": "Something in “{slot}” isn't ready.",
