@@ -477,7 +477,7 @@ export function PluginsPanel() {
       return (slug: string) => found.get(slug) ?? found.set(slug, find(slug)).get(slug)!;
     };
     // What a bot's own lists allow counts only once the app is released to it.
-    const released = (slug: string) => (bot: Bot) => !appGrants.grants || releasedTo(appGrants.grants, appResourceOf(slug), bot.id);
+    const released = (slug: string) => (bot: Bot) => releasedTo(appGrants.grants, appResourceOf(slug), bot.id);
     return { usedBy: cached((slug) => botsUsingService(bots, instances, slug).filter(released(slug))), limited: cached((slug) => botsWithLimitedServiceTools(bots, instances, slug).filter(released(slug))) };
   }, [bots, instances, appGrants.grants]);
   const tileActions = useTileActions({
@@ -827,7 +827,7 @@ export function PluginsPanel() {
         usedBy={standing.connected || standing.included ? botLists.usedBy(card.slug) : NO_BOTS}
         limited={serviceStatus?.connected || standing.included ? botLists.limited(card.slug) : NO_BOTS}
         canChangeBots={appGrants.canChange}
-        releaseLine={appGrants.grants ? releaseSummary(appGrants.grants[appResourceOf(card.slug)], bots) : undefined}
+        releaseLine={!appGrants.canChange ? null : appGrants.grants ? releaseSummary(appGrants.grants[appResourceOf(card.slug)], bots) : t("common.checking")}
         whom={aliasSlug === card.slug && whomFor(card.slug) ? { team: teamName!, choice: whom } : null}
         actions={tileActions}
       />

@@ -24,7 +24,10 @@ vi.mock("@/state/store", () => ({
       const cards = ["apollo", ...fixture.extraCards].map((slug) => ({ slug, label: slug[0]!.toUpperCase() + slug.slice(1), blurb: "leads", logo: null, domain: null }));
       return { cards, source: "api", configured: true, mode: "self-hosted" };
     }
-    if (path === "/api/resource-grants") return { grants: fixture.grants };
+    if (path === "/api/resource-grants") {
+      if (!fixture.grants) throw new Error("unread");
+      return { grants: fixture.grants };
+    }
     if (path.startsWith("/api/resource-grants/")) {
       const choice = JSON.parse(String(init!.body)) as { scope: string; bots?: string[] };
       fixture.puts.push([path, choice]);
@@ -296,6 +299,21 @@ describe("changing who uses a connected app", () => {
     fixture.grants = { "app:apollo": { all: false, bots: ["ada"] } };
     await open();
     expect(Array.from(tile().querySelectorAll("[data-used-by-avatar]")).map((one) => one.getAttribute("data-used-by-avatar"))).toEqual(["ada"]);
+  });
+
+  it("claims no bot uses it while the releases are unread, nor to who can't read them", async () => {
+    fixture.state.bots = [bot("scout", { connectorScopes: { apps: { apollo: "write" } } })];
+    fixture.services = connected;
+    fixture.grants = undefined as never;
+    await open();
+    expect(tile().querySelector("[data-used-by-avatar]")).toBeNull();
+    expect(tile().textContent).not.toContain("Scout");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    fixture.admin = false;
+    await open();
+    expect(tile().querySelector("[data-used-by-avatar]")).toBeNull();
+    expect(tile().querySelector("[data-app-bots]")).toBeNull();
   });
 
   it("finds a bot by name in a long list", async () => {
