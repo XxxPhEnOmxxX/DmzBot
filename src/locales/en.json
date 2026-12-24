@@ -9182,6 +9182,8 @@
   "server.links.engine": "{name} can't answer through a link with the AI it uses now, so nothing was sent.",
   "server.links.rounds": "This request already reached the link's limit of rounds with {name}, so nothing was sent.",
   "server.links.readOnly": "This conversation answers a link and is only for reading.",
+  "server.org.orphanNotice": "The group {name} is left with no active person responsible. Name one, or manage it yourself.",
+  "server.org.orphanTitle": "A group has no one responsible",
   "server.automations.refusedNotice": "{name}: {count} action(s) refused for lack of permission. The details are on the Audit page.",
   "server.eventChannels.title": "Entry channel: {name}",
   "server.eventChannels.card.on": "Turn on the channel “{name}”",

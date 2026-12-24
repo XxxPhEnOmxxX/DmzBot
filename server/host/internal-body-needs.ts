@@ -8,6 +8,7 @@ import { isRemoteMcpServer, parseStoredMcpServer } from "../mcp-registry.ts";
 import { memberBotPatchViolation } from "../request-auth.ts";
 import { listSkills } from "../skills.ts";
 import { readTeamSetupPlan } from "../team-setup-requests.ts";
+import { isOrgPlan } from "../org-setup-requests.ts";
 import { parseTriggerRequest } from "../trigger-tools.ts";
 
 /** A permission, or the right to edit that bot: owning it or `bots.manage` (turn-authority.ts). Every one is asked for. */
@@ -103,6 +104,8 @@ export function createBodyNeeds(deps: BodyNeedsDeps) {
     "profile-requests": editing,
     "model-requests": editing,
     "team-setup-requests": (body, turn) => {
+      // A plan about groups asks no permission of its own: the structure answers who may (internal-org.ts).
+      if (isOrgPlan(body.plan)) return [];
       const plan = readTeamSetupPlan(body.plan);
       if (!plan) return ["bots.create"];
       return [...(plan.newTeams.length ? ["bots.manage" as const] : []), ...plan.operations.flatMap((operation): BodyNeed[] => {

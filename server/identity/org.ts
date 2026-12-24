@@ -35,7 +35,7 @@ export interface OrgSnapshot {
   coordinators: ReadonlyMap<string, string>;
 }
 
-export type OrgRefusal = "denied" | "missing" | "person" | "name" | "cycle" | "depth" | "units" | "people" | "not-empty" | "outside";
+export type OrgRefusal = "denied" | "missing" | "person" | "name" | "cycle" | "depth" | "units" | "people" | "not-empty" | "outside" | "responsible";
 
 const REFUSALS: Record<OrgRefusal, string> = {
   denied: "you do not manage this",
@@ -48,6 +48,7 @@ const REFUSALS: Record<OrgRefusal, string> = {
   people: `the group already has ${ORG_LIMITS.people} people`,
   "not-empty": "the group still has groups or bots in it",
   outside: "the bot is not in the group",
+  responsible: "a group with bots and no members needs a responsible",
 };
 
 export class OrgError extends Error {
@@ -134,6 +135,9 @@ export function createOrg(db: DatabaseSync) {
 
   return {
     read,
+
+    /** Several writes that land together or not at all. */
+    transaction: <T>(work: () => T): T => withTransaction(db, work),
 
     createUnit(actor: string, input: UnitInput, now: number = Date.now()): Unit {
       return withTransaction(db, () => {

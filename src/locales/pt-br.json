@@ -8833,6 +8833,8 @@
   "server.links.engine": "{name} não consegue atender por uma ligação com a IA que usa hoje, então nada foi enviado.",
   "server.links.rounds": "Este pedido já chegou ao limite de voltas da ligação com {name}, então nada foi enviado.",
   "server.links.readOnly": "Esta conversa atende uma ligação e é só para leitura.",
+  "server.org.orphanNotice": "O grupo {name} ficou sem pessoa responsável ativa. Nomeie uma, ou gerencie você.",
+  "server.org.orphanTitle": "Um grupo ficou sem responsável",
   "server.automations.refusedNotice": "{name}: {count} ação(ões) recusada(s) por falta de permissão. Os detalhes estão na Auditoria.",
   "server.eventChannels.title": "Canal de entrada: {name}",
   "server.eventChannels.card.on": "Ligar o canal “{name}”",
