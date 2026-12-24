@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { ChannelConfirmation } from "../../shared/event-channel-view.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { CHANNELS_DB_FILE } from "../event-channels/store.ts";
 import { json, readBody } from "../harness/http.ts";
@@ -351,6 +352,7 @@ describe("running a channel", () => {
     channels.newSecret(id, "secret");
     const asked = await as(boss)("POST", `/${id}/state`, { revision: 1, to: "on" });
     expect(asked).toMatchObject({ status: 409, body: { confirm: {}, leftOut: [{ code: "bot-off", slot: "north-team", bot: "c" }] } });
+    expect((asked.body as { confirm: ChannelConfirmation }).confirm.says.filter(({ key }) => key.endsWith(".later"))).toHaveLength(1);
   });
 
   it("turns on, where bots are woken, in the name of who said yes; and goes back to on without another", async () => {

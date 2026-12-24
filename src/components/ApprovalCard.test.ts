@@ -981,10 +981,10 @@ describe("a bot's change to an entry channel", () => {
     expect(actions).not.toContain("Always allow");
   });
 
-  it("says which bots of a group are left out, once each, after what needs the yes", () => {
+  it("says which bots of a group are left out, once each, on the first line", () => {
     const off = { key: "eventChannels.lack.bot-off", values: { slot: "team", bot: "Lima", need: "" } }, asked = message({ fixedOptions: true }, { action: "on", confirm: { ...confirm, leftOut: [off, off] } }), [pending] = pendingApprovals([asked]);
     for (const shown of [markup(createElement(PendingApprovalPanel, { pending: pending!, count: 1, index: 0, botName: "Kiwi" })), markup(createElement(ApprovalCard, { bot, message: asked, threadId: "thread-1" }))]) {
-      expect(shown).toContain("The channel starts to receive from a real system.\nLeft out for now:\nTurn on Lima, in “team”.\nWakes: Kiwi.");
+      expect(shown).toContain(">Left out for now: Turn on Lima, in “team”.\nThe channel starts to receive from a real system.\nWakes: Kiwi.");
     }
   });
 

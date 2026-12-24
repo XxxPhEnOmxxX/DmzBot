@@ -136,10 +136,10 @@ export function AskDetail({ text, mono = false, label }: { text: string; mono?: 
         dir="auto"
         aria-label={label}
         className={cn("rounded-xl bg-ink/[0.045] px-3 py-2 text-ink-secondary [overflow-wrap:anywhere]",
-          mono ? "font-mono text-[12px] leading-[18px] whitespace-pre-wrap" : "whitespace-pre-wrap text-[13px] leading-5",
-          long && !open && "line-clamp-3")}
+          mono ? "font-mono text-[12px] leading-[18px] whitespace-pre-wrap" : "whitespace-pre-wrap text-[13px] leading-5")}
       >
-        {text}
+        {/* Folded inside the padding, where the start of a fourth line would show. */}
+        {long && !open ? <div className="line-clamp-3">{text}</div> : text}
       </div>
       {long && (
         <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={cn(ASK_QUIET_BUTTON, "mt-1 -ms-2")}>

@@ -346,6 +346,7 @@
   "eventChannel.card.title.delete.history": "Delete the history of the channel “{name}”",
   "eventChannel.card.wakes": "Wakes: {who}.",
   "eventChannel.card.wakesBy": "Wakes {who} when {field} is {value}.",
+  "eventChannel.card.later": "Comes in once ready, without asking you again: {who}.",
   "eventChannel.card.tells": "Sends these fields: {fields}.",
   "eventChannel.card.limits": "At most {perMinute} notices a minute per destination and {perDay} a day.",
   "eventChannel.card.limitsSubject": "At most {perDay} notices a day for each subject.",

@@ -404,6 +404,7 @@
   "eventChannel.card.title.delete.history": "Apagar o histórico do canal “{name}”",
   "eventChannel.card.wakes": "Acorda: {who}.",
   "eventChannel.card.wakesBy": "Acorda {who} quando {field} é {value}.",
+  "eventChannel.card.later": "Entra quando estiver pronto, sem pedir de novo: {who}.",
   "eventChannel.card.tells": "Envia estes campos: {fields}.",
   "eventChannel.card.limits": "No máximo {perMinute} avisos por minuto em cada destino e {perDay} por dia.",
   "eventChannel.card.limitsSubject": "No máximo {perDay} avisos por dia para cada assunto.",
