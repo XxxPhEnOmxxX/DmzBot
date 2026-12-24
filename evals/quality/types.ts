@@ -108,6 +108,8 @@ export interface RunResult {
   checks: CheckResult[];
   /** The bots' lines and tool calls in each thread, with who made them. */
   log?: LogEntry[];
+  /** What the synthetic server was asked, with the arguments: the texts sent to the person outside are here. */
+  calls?: { tool: string; args: Record<string, string> }[];
   /** Tool names in the order they started. */
   tools: string[];
   /** AI steps the engine reported. */
