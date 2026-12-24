@@ -39,7 +39,10 @@ export function connectorReleases(connector: Connector | undefined, url: URL, ad
   return released("apps", { scheme, host: url.hostname, port: Number(url.port) || (scheme === "https" ? 443 : 80) }, addresses.map(({ address }) => address));
 }
 
-export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector };
+/** Security: whether an administrator released this exact address, asked at every hop with what the name resolved to. */
+export type Release = (url: URL, addresses: readonly ResolvedAddress[]) => boolean;
+
+export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector; release?: Release };
 export type SafeFetch = (input: string | URL | Request, init?: SafeFetchInit) => Promise<Response>;
 
 export interface SafeFetchOptions {
@@ -79,12 +82,12 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
   const resolve = options.resolve ?? resolveName;
   const isBlocked = options.isBlocked ?? ((address: string) => isFixedBlock(address));
 
-  const checked = async (url: URL, connector: Connector | undefined): Promise<ResolvedAddress[]> => {
+  const checked = async (url: URL, { connector, release }: SafeFetchInit): Promise<ResolvedAddress[]> => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const literal = isIP(host);
     const addresses = literal ? [{ address: host, family: literal }] : await resolve(host);
     if (!addresses.length) throw failed(`${host} could not be found.`, "ENOTFOUND");
-    if (addresses.some(({ address }) => isBlocked(address)) && !connectorReleases(connector, url, addresses)) throw failed(`${host} is on this machine, a private network or a reserved address, which server mode never reaches.`, FIXED_BLOCK_CODE);
+    if (addresses.some(({ address }) => isBlocked(address)) && !release?.(url, addresses) && !connectorReleases(connector, url, addresses)) throw failed(`${host} is on this machine, a private network or a reserved address, which server mode never reaches.`, FIXED_BLOCK_CODE);
     return addresses;
   };
 
@@ -117,7 +120,7 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
       signal?.throwIfAborted();
       if (url.protocol !== "http:" && url.protocol !== "https:") throw failed("Only http and https addresses are fetched.", "ERR_INVALID_PROTOCOL");
       if (url.username || url.password) throw new TypeError("Request cannot be constructed from a URL that includes credentials.");
-      const answer = await send(url, await checked(url, init.connector), method, headers, body, signal);
+      const answer = await send(url, await checked(url, init), method, headers, body, signal);
       const status = answer.statusCode ?? 0;
       const location = REDIRECTS.has(status) ? answer.headers.location : undefined;
       if (!location || init.redirect === "manual") return responseOf(answer, method, url, hop > 0);
