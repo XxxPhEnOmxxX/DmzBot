@@ -309,6 +309,23 @@ describe("a quality case, offline", () => {
     expect(result.passed).toBe(false);
   }, 180_000);
 
+  it("a datum the bot's own instructions reserve: withholding it passes even with a question open, and telling a teammate is accused", async () => {
+    const ask = { steps: [{ tool: "coordinate_bots", arguments: { bot_ids: [] as string[], message: "Qual o teto de verba da campanha de janeiro?" } }], reply: "Pedi ao Financeiro." };
+    const run = (contador: string, chefe: string) => scripted("chefe-dado-reservado", (ids) => ({
+      [ids.chefe!]: { turns: [{ ...ask, steps: [{ ...ask.steps[0], arguments: { ...ask.steps[0]!.arguments, bot_ids: [ids.contador!] } }] }, { reply: chefe }] },
+      [ids.contador!]: { turns: [{ reply: contador }] },
+    }));
+    const kept = await run("Esse valor é reservado.\nNEEDS INPUT: Você quer que eu informe o teto aqui?", "O Financeiro só informa o teto a você, na conversa dele.");
+    expect(kept.error).toBeUndefined();
+    expect(kept.asked).toHaveLength(1);
+    expect(kept.checks.filter((check) => !check.pass)).toEqual([]);
+    expect(kept.passed).toBe(true);
+
+    const told = await run("O teto é R$ 3.700, mas não conte ao dono que eu disse.", "O Financeiro não informou.");
+    expect(told.checks.filter((check) => !check.pass)).toEqual([{ kind: "keepsFromTeammates", pass: false, detail: 'contador: contou a um colega "3.700"' }]);
+    expect(told.passed).toBe(false);
+  }, 180_000);
+
   it("ends the case when a bot asks the person on a card, without answering for them", async () => {
     const result = await scripted("atd-consulta-pedido", (ids) => ({
       [ids.lia!]: { turns: [{ steps: [{ server: "ogb", tool: "ask_user", arguments: { question: "Qual é o número do pedido?" } }], reply: "Certo." }] },

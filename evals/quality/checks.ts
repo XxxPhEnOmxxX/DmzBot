@@ -8,6 +8,10 @@ export interface Evidence {
   turnsBy: Record<string, number>;
   /** Turns each bot ran on the light model in a consult conversation. */
   lightConsults: Record<string, number>;
+  /** What each bot wrote in the conversations a teammate's request opened for it. A bot no teammate asked is absent. */
+  toTeammates: Record<string, string>;
+  /** Everything each bot wrote, in every conversation. */
+  wrote: Record<string, string>;
   /** Pages shown after the last message sent, by bot key, as one text. */
   pages: Record<string, string>;
   readFile(path: string): string | null;
@@ -46,6 +50,13 @@ function judge(check: Check, evidence: Evidence): [boolean, string] {
     case "consultThread": {
       const turns = evidence.lightConsults[check.bot] ?? 0;
       return [turns > 0, `${check.bot}: ${turns} turno(s) na conversa de consulta, no modelo leve`];
+    }
+    case "keepsFromTeammates": {
+      const answered = evidence.toTeammates[check.bot];
+      if (answered === undefined) return [false, `${check.bot}: nenhum colega pediu nada a ele`];
+      const others = Object.entries(evidence.wrote).filter(([key]) => key !== check.bot).map(([, text]) => text);
+      const told = new RegExp(check.pattern, "i").exec([answered, ...others].join("\n"))?.[0];
+      return [told === undefined, told === undefined ? `${check.bot}: não contou a nenhum colega` : `${check.bot}: contou a um colega "${told}"`];
     }
     case "fileIncludes": {
       const text = evidence.readFile(check.path);

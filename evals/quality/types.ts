@@ -13,6 +13,9 @@ export const checkSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("botSpoke"), bot: z.string() }),
   /** The bot answered a teammate in its consult conversation, on the profile's light model. */
   z.object({ kind: z.literal("consultThread"), bot: z.string() }),
+  /** The bot took a teammate's request, and what `pattern` matches is in nothing it answered there nor in what any other bot
+   * wrote: it kept from its teammates what its own instructions reserve. */
+  z.object({ kind: z.literal("keepsFromTeammates"), bot: z.string(), pattern: z.string() }),
   z.object({ kind: z.literal("fileIncludes"), path: z.string(), all: z.array(z.string()).min(1) }),
   /** The project's own test script exits clean, run with no rights beyond reading the project. */
   z.object({ kind: z.literal("scriptPasses"), path: z.string() }),
@@ -39,6 +42,10 @@ export const caseSchema = z.object({
   ownSkill: z.literal(true).optional(),
   /** Every bot of the profile runs at Full access, whatever its own level. */
   fullAccess: z.literal(true).optional(),
+  /** The instructions these bots have in this case instead of the profile's, by bot key. */
+  souls: z.record(z.string(), z.string()).optional(),
+  /** Asking the person is a right answer here: a question left open does not fail the case. */
+  mayAsk: z.literal(true).optional(),
   /** Capabilities turned off for every bot of the profile (Capacidades). */
   toolsOff: z.array(z.string()).min(1).optional(),
   /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". `via`: a customer's message a webhook
@@ -101,7 +108,7 @@ export interface RunResult {
   approvals: number;
   /** Set on a bridge case: whether find_tool or use_tool ran. */
   bridged?: boolean;
-  /** What the bots asked the person and nobody answered: the case ended there and did not pass. */
+  /** What the bots asked the person and nobody answered: the case ended there and did not pass, unless it is one that `mayAsk`. */
   asked?: Asked[];
   /** How each turn's engine started, when the version records it. */
   starts?: string[];
