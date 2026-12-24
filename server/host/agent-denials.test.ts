@@ -158,3 +158,24 @@ describe("a refusal by the mandate", () => {
     expect(told).toEqual([]);
   });
 });
+
+describe("a refusal by a gate, like an internal address a load may not reach", () => {
+  it("is a line of unattended work with its reason, and one notice per run", () => {
+    const { denials, audits, told, runs, log } = setup();
+    runs.set("g1", routine);
+    denials.gate(turn(), "data_load", "internal-address");
+    denials.gate(turn(), "data_load", "internal-address");
+    denials.flush(turn());
+    expect(log.events()).toEqual([{ at: 7, type: "gate-refused", subject: { kind: "routine", id: "r1" }, responsible: ANA, runId: "run1", threadId: "t1", tool: "data_load", reason: "internal-address", needsAttention: true, count: 2 }]);
+    expect(told).toEqual([{ person: ANA, botId: "b1", count: 1, subject: { kind: "routine", id: "r1" } }]);
+    expect(audits).toEqual([]);
+  });
+
+  it("records nothing for a turn a person asked for, nor for work of no known run", () => {
+    const { denials, told, runs, log } = setup();
+    denials.gate(turn(), "data_load", "internal-address");
+    runs.set("g2", {});
+    denials.gate(turn("g2"), "data_load", "internal-address");
+    expect([log.events(), told]).toEqual([[], []]);
+  });
+});

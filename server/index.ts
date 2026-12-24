@@ -11011,7 +11011,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           database, sheet: dataSheets.for(internalSender.id, dataLayer), cwd: folders.cwd, files: dataFiles({ ...turnFile(internalCapability, internalSender.id, ""), roots: folders.load }),
           compileChart, validateVegaLite, renderer: chartRenderer,
           exportRoots: () => [folders.exportTo],
-          signal: abort.signal, assertActive: requireActiveInternalCapability, onRead: () => turnTaint.markRead(internalCapability.threadId, { kind: "data" }),
+          signal: abort.signal, assertActive: requireActiveInternalCapability, onRead: () => turnTaint.markRead(internalCapability.threadId, { kind: "data" }), network: { internal: !botApiThread(internalCapability.threadId), refused: () => agentDenials.gate(internalCapability, "data_load", "internal-address") },
           onShow: (card) => {
             store.appendMessage(internalCapability.threadId, {
               role: "bot", kind: "activity", tool: { name: "data_show", ok: true },
