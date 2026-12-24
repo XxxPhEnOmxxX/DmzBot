@@ -27,9 +27,10 @@ async function put(auth: RequestAuth, botId: string, body: unknown) {
   const route = createBotUnitRoutes({
     bot: (id) => bots[id],
     patch: (id, patch) => Object.assign(bots[id]!, patch),
-    living: (id) => ["south", "south-desk", "north"].includes(id),
+    living: (id) => ["south", "south-desk", "north", "empty"].includes(id),
+    answered: (id) => id !== "empty",
     managesUnit: (who, unit) => who === key("gina") && hers(unit),
-    releaseBot: (_who, id) => released.push(id),
+    moved: (_who, bot) => released.push(bot.id),
     record: (_auth, row) => rows.push(row),
     changed: () => changes++,
   });
@@ -63,6 +64,11 @@ describe("putting a bot in a group", () => {
     expect(await put(gina, "desk", { unitId: "south", subgroups: true })).toMatchObject({ status: 200 });
     expect(await put(gina, "desk", { unitId: "south", subgroups: true })).toMatchObject({ status: 200 });
     expect([released, changes, rows.length]).toEqual([[], 1, 1]);
+  });
+
+  it("refuses a group nobody answers for (Q769)", async () => {
+    expect(await put(admin, "free", { unitId: "empty" })).toMatchObject({ status: 409 });
+    expect(changes).toBe(0);
   });
 
   it("refuses a person's own DmzBot, an unknown bot or group and a bad body", async () => {

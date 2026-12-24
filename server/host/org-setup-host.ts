@@ -12,7 +12,7 @@ import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { createBotUnitRoutes } from "../routes/bot-unit.ts";
+import { createBotUnitRoutes, mayMoveBot } from "../routes/bot-unit.ts";
 import { createInternalOrgRoutes, orgCatalog, type OrgTurn } from "../routes/internal-org.ts";
 import { createOrgRoutes } from "../routes/org.ts";
 import { PASS, type RouteContext } from "../routes/pass.ts";
@@ -21,7 +21,7 @@ import type { BotRecord, Store } from "../store.ts";
 import { configureUnitAccess } from "../unit-access.ts";
 import type { AutomationLog } from "./automation-log.ts";
 import type { AgentDenials } from "./agent-denials.ts";
-import { readBotResponsibilityWith } from "../bot-responsibility.ts";
+import { readBotResponsibilityWith, respondsForBot } from "../bot-responsibility.ts";
 import { askerOf } from "./event-channel-view.ts";
 import { createOrgHost } from "./org-host.ts";
 
@@ -55,11 +55,15 @@ export interface OrgCall {
 }
 
 export function createOrgSetupHost(deps: OrgSetupHostDeps) {
+  /** Where a plan being run would put bots (org-setup-requests.ts), for whoever counts a group's bots meanwhile. */
+  const staged = new Map<string, string | null>();
+  const place = (botId: string, at: { unitId: string | null; subgroups: boolean }) =>
+    deps.store().patchBot(botId, { unitId: at.unitId ?? undefined, unitSubgroups: at.subgroups || undefined });
   const host = createOrgHost({
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,
-    botsIn: (unitId) => deps.store().bots.filter((bot) => bot.unitId === unitId).length,
+    botsIn: (unitId) => deps.store().bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unitId).length,
     log: deps.log,
     tell: (person, { name }) => {
       const language = deps.language(person);
@@ -72,6 +76,17 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   });
   const requests = createOrgSetupRequests({
     org: host,
+    bots: {
+      all: () => deps.store().bots,
+      may: (person, botId, from, to) => {
+        const everyBot = deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
+        const managesUnit = (unit: string) => deps.identity.manages.managesUnit(person, unit);
+        return mayMoveBot({ everyBot, managesBot: everyBot || respondsForBot(person, botId), managesUnit }, from, to);
+      },
+      stage: (botId, unitId) => void staged.set(botId, unitId),
+      unstage: () => staged.clear(),
+      place: (_person, botId, at) => void place(botId, at),
+    },
     language: deps.language,
     store: {
       messagesFor: (threadId) => deps.store().messagesFor(threadId),
@@ -114,12 +129,10 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const unitRoutes = createBotUnitRoutes({
     bot: (id) => deps.store().bot(id),
     patch: (id, patch) => deps.store().patchBot(id, patch),
+    answered: (unitId) => (deps.identity.org.read().people.get(unitId)?.size ?? 0) > 0,
     living: (unitId) => host.units().some((unit) => unit.id === unitId),
     managesUnit: (person, unitId) => deps.identity.manages.managesUnit(person, unitId),
-    releaseBot: (person, botId) => {
-      const found = deps.identity.people.byKey(person);
-      if (found) deps.identity.org.releaseBot(found.id, botId);
-    },
+    moved: (person, bot, to) => host.moveBot(person, bot, to),
     record: (auth, row) => {
       if (auth.kind !== "session") return;
       const label = deps.identity.people.byKey(personKey(auth.session))?.name ?? "";
@@ -149,7 +162,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         };
       };
       return createInternalOrgRoutes({
-        org: host, requests, turn, changed, readBody: call.readBody,
+        org: host, requests, turn, changed, bots: () => deps.store().bots, readBody: call.readBody,
         deny: () => deps.denials.deny(call.capability, "org.manage", "actor-lacks", "POST /api/internal/team-setup-requests"),
         decided: ({ botId, thread }, { requestId, detail, applied }) => appendDecision(deps.dataDir, {
           threadId: thread, requestId, botId, tool: "set_up_org", summary: detail, decision: applied ? "auto-approved" : "card-shown", source: applied ? "profile" : "no-grant",
@@ -158,7 +171,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     },
     /** The `groups` of a Chief's catalog, when its person manages any. */
     catalog(actor: string | undefined) {
-      return actor && deps.identity.people.isActive(actor) && host.managesAny(actor) ? orgCatalog(host, actor) : undefined;
+      return actor && deps.identity.people.isActive(actor) && host.managesAny(actor) ? orgCatalog(host, actor, deps.store().bots) : undefined;
     },
     answer: (args: { threadId: string; requestId: string; behavior: string; auth: RequestAuth }) => {
       const answered = requests.respond({ ...args, person: askerOf(args.auth) });

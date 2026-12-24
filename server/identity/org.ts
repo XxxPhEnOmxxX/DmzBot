@@ -35,7 +35,7 @@ export interface OrgSnapshot {
   coordinators: ReadonlyMap<string, string>;
 }
 
-export type OrgRefusal = "denied" | "missing" | "person" | "name" | "cycle" | "depth" | "units" | "people" | "not-empty" | "outside" | "responsible";
+export type OrgRefusal = "denied" | "missing" | "person" | "name" | "cycle" | "depth" | "units" | "people" | "not-empty" | "outside" | "responsible" | "bot";
 
 const REFUSALS: Record<OrgRefusal, string> = {
   denied: "you do not manage this",
@@ -49,6 +49,7 @@ const REFUSALS: Record<OrgRefusal, string> = {
   "not-empty": "the group still has groups or bots in it",
   outside: "the bot is not in the group",
   responsible: "a group with bots and no members needs a responsible",
+  bot: "there is no such bot",
 };
 
 export class OrgError extends Error {
@@ -230,14 +231,12 @@ export function createOrg(db: DatabaseSync) {
       });
     },
 
-    /** The bot leaves its group: it stops coordinating it. No authority is asked here, the move's was (routes/bot-unit.ts). */
-    releaseBot(actor: string, botId: string, now: number = Date.now()): void {
+    /** The bot changed group (the registry is the caller's): it coordinates none of the ones it left, and the change is
+     * audited. No authority is asked here, the move's was (routes/bot-unit.ts). */
+    moveBot(actor: string, bot: { id: string; name: string }, to: string | null, now: number = Date.now()): void {
       withTransaction(db, () => {
-        const snapshot = read();
-        const unitId = [...snapshot.coordinators].find(([, bot]) => bot === botId)?.[0];
-        if (!unitId) return;
-        db.prepare("DELETE FROM org_coordinators WHERE unit_id = ?").run(unitId);
-        record(actor, "org.coordinator-changed", unitId, { name: snapshot.units.get(unitId)!.name, bot: null }, now);
+        db.prepare("DELETE FROM org_coordinators WHERE bot_id = ? AND unit_id IS NOT ?").run(bot.id, to);
+        record(actor, "org.bot-moved", bot.id, { bot: bot.name }, now);
       });
     },
 

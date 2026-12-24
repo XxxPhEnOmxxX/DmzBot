@@ -11,6 +11,7 @@ const ASKS = /\b(?:may|holds|has)\([^()\n]*"bots\.manage"\)/g;
 
 const OVER_EVERY_BOT: Record<string, string> = {
   "server/routes/bot-unit.ts": "a bot in no group, or taken out of its group, is not the responsible's to move",
+  "server/host/org-setup-host.ts": "a plan moving a bot: the permission over every bot, or else the responsibility for both ends (mayMoveBot)",
   "server/host/bot-manages.ts": "the per-bot rule itself",
   "server/host/bot-owner-gate.ts": "asks the responsibility right after; its second check keeps the owner's view of others' conversations",
   "server/host/bot-delete-refusal.ts": "after mayManageBot refused: the owner's way, or the plain refusal",

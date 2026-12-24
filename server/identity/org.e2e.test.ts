@@ -97,6 +97,25 @@ describe("groups on the server", () => {
     expect((await units(owner))[0]!.people).toHaveLength(2);
   }, 120_000);
 
+  it("puts a bot in a group on the person's yes, which gives it to the group's people, and takes it out at once", async () => {
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Balcão" })).body.bot as { id: string }).id;
+    const seen = async () => ((await server.answer("GET", "/api/bots", caio)).body.bots as { id: string }[]).some((one) => one.id === bot);
+    const dmzBot = await dmzBotOf(owner);
+    const turn = await say(owner, dmzBot, "give the south the counter bot");
+    const asked = await propose(turn, dmzBot, { op: "move_bot", bot: "Balcão", group: "Sul" });
+    expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
+    expect(await seen()).toBe(false);
+    await settle(turn);
+    const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
+    expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
+    expect(await seen()).toBe(true);
+    const second = await say(owner, dmzBot, "take the counter bot back");
+    const removed = await propose(second, dmzBot, { op: "move_bot", bot, group: "none" });
+    expect(removed, JSON.stringify(removed.body)).toMatchObject({ status: 201, body: { state: "applied" } });
+    expect(await seen()).toBe(false);
+    await settle(second);
+  }, 120_000);
+
   it("refuses a routine's run without a card, records it and tells its author", async () => {
     const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string }).id;
     const made = await server.answer("POST", "/api/routines", owner, {}, { name: "GROUPS", prompt: "GROUPS now", botId: bot, enabled: true, schedule: LATER() });

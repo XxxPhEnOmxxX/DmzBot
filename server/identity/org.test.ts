@@ -246,14 +246,14 @@ describe("version, snapshot and audit", () => {
   });
 });
 
-describe("a bot that leaves its group", () => {
-  it("stops being anyone's coordinator, and leaves the version alone when it was not", () => {
-    const a = make("A");
+describe("a bot that changes group", () => {
+  it("stops coordinating the group it leaves, moves the version and is audited", () => {
+    const a = make("A"), b = make("B");
     org.setCoordinator("cli", a, "bot-1", { botUnitId: a });
-    org.releaseBot("cli", "bot-1");
-    expect(org.read().coordinators.size).toBe(0);
     const before = version();
-    org.releaseBot("cli", "bot-1");
-    expect(version()).toBe(before);
+    org.moveBot("cli", { id: "bot-1", name: "Caixa" }, b);
+    expect([org.read().coordinators.size, version() > before]).toEqual([0, true]);
+    expect(readAudit(db, {}).events.map((line) => [line.event, line.details.bot])).toContainEqual(["org.bot-moved", "Caixa"]);
+    expect(verifyAudit(db)).toMatchObject({ ok: true });
   });
 });

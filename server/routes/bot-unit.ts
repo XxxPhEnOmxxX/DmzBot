@@ -22,12 +22,18 @@ export interface BotUnitDeps {
   /** Whether the group exists and is not archived. */
   living(unitId: string): boolean;
   managesUnit(person: string, unitId: string): boolean;
-  /** The bot stops coordinating the group it leaves. */
-  releaseBot(person: string, botId: string): void;
+  /** Whether the group has someone who answers for its bots (Q769). */
+  answered(unitId: string): boolean;
+  /** The structure learns that the bot changed group (identity/org.ts). */
+  moved(person: string, bot: { id: string; name: string }, to: string | null): void;
   record(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
   /** Who reads what changed: views are forgotten and members' streams start again. */
   changed(): void;
 }
+
+/** Whoever moves a bot manages it and both ends of the move; a bot in no group, or one taken out, is `bots.manage`'s. */
+export const mayMoveBot = (who: { everyBot: boolean; managesBot: boolean; managesUnit(unitId: string): boolean }, from: string | null, to: string | null): boolean =>
+  who.everyBot || (who.managesBot && from !== null && to !== null && who.managesUnit(from) && who.managesUnit(to));
 
 export function createBotUnitRoutes(deps: BotUnitDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }: RouteContext) => {
@@ -42,14 +48,15 @@ export function createBotUnitRoutes(deps: BotUnitDeps): RouteHandler {
     const { unitId } = parsed.data, from = bot.unitId ?? null;
     if (unitId !== null && !deps.living(unitId)) return json(res, 404, { error: "there is no such group" });
     const person = personKey(auth.session);
-    const holds = (unit: string | null) => unit !== null && deps.managesUnit(person, unit);
-    if (!may(auth, "bots.manage") && !(mayManageBot(auth, id) && holds(from) && holds(unitId))) return json(res, 403, permissionRefusal("bots.manage"));
+    const who = { everyBot: may(auth, "bots.manage"), managesBot: mayManageBot(auth, id), managesUnit: (unit: string) => deps.managesUnit(person, unit) };
+    if (!mayMoveBot(who, from, unitId)) return json(res, 403, permissionRefusal("bots.manage"));
     const subgroups = unitId !== null && (parsed.data.subgroups ?? (unitId === from && bot.unitSubgroups === true));
     const answer = { unitId, subgroups };
     if (unitId === from && subgroups === (bot.unitSubgroups === true)) return json(res, 200, answer);
+    if (unitId !== null && unitId !== from && !deps.answered(unitId)) return json(res, 409, { error: "a group with bots and no members needs a responsible" });
     const before = { unitId: from, subgroups: bot.unitSubgroups === true };
     deps.patch(id, { unitId: unitId ?? undefined, unitSubgroups: subgroups || undefined });
-    if (from !== null && from !== unitId) deps.releaseBot(person, id);
+    if (from !== unitId) deps.moved(person, { id, name: bot.name }, unitId);
     deps.record(auth, { category: "visibility", action: "unit.update", target: { kind: "bot", id, name: bot.name }, before, after: answer });
     deps.changed();
     return json(res, 200, answer);
