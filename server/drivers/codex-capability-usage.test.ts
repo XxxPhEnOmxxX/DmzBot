@@ -32,4 +32,6 @@ it("counts a bridged call as the tool it ran, a refused one apart, and another s
   expect(Object.keys(toolUsageOf("bot-codex").tools).sort()).toEqual(["agents:list_triggers", "agents:memory_update", "agents:show_widget", "agents:use_tool", "crm:use_tool"]);
   expect(last30("bot-codex")).toMatchObject({ calls: { automations: 1, memory: 1, "mcp:crm": 1 }, refused: { cards: 1 } });
   expect(last30("bot-codex").calls).not.toHaveProperty("cards");
+  // Each step says which server ran it, so what a person's own server brought back is known to be outside content.
+  expect(fx.recorder.events.flatMap((event) => (event.type === "item.started" && event.mcpServer ? [event.mcpServer] : []))).toEqual(["agents", "agents", "agents", "agents", "crm"]);
 });
