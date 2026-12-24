@@ -5,12 +5,14 @@
 import { createWriteStream } from "node:fs";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { basename } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 
 import { createSafeFetch, FIXED_BLOCK_CODE, isFixedBlock, type ResolvedAddress, type SafeFetchOptions } from "../safe-fetch.ts";
-import { DataFailure } from "./types.ts";
+import { DATA_LIMITS } from "../../shared/data-surface.ts";
+import { DataFailure, type DataExtension, type LoadFrom } from "./types.ts";
 
 /** For tests: how a name resolves and which addresses are closed. */
 export type LoadNetwork = SafeFetchOptions;
@@ -44,7 +46,7 @@ const DATABASE_URL = new RegExp(`^(postgres|postgresql|mysql)://(?:${PART}(?::${
 /** The connection string DuckDB gets. Postgres takes the checked address beside the name, which TLS still verifies.
  * MySQL has no such field, and putting the address in the name's place would break TLS identity checks, so its name is
  * resolved again when it connects: a name that changes its answer in between is not caught. */
-export async function checkedDatabase(type: "postgres" | "mysql", connection: string, network?: LoadNetwork): Promise<string> {
+async function checkedDatabase(type: "postgres" | "mysql", connection: string, network?: LoadNetwork): Promise<string> {
   const read = DATABASE_URL.exec(connection);
   if (!read || (read[1] === "mysql") !== (type === "mysql")) {
     const port = type === "mysql" ? 3306 : 5432;
@@ -60,7 +62,7 @@ export async function checkedDatabase(type: "postgres" | "mysql", connection: st
 const AZURE_HOSTS = /\.(blob|dfs)\.core\.(windows\.net|chinacloudapi\.cn|usgovcloudapi\.net)$/iu;
 
 /** Refuses a remote file's address before anything is opened. */
-export async function checkRemoteFile(source: string, network?: LoadNetwork): Promise<void> {
+async function checkRemoteFile(source: string, network?: LoadNetwork): Promise<void> {
   if (/^https?:\/\//iu.test(source)) {
     if (!URL.canParse(source)) throw refusal(", and that address could not be read.");
     await publicAddresses(new URL(source).hostname, network);
@@ -73,7 +75,7 @@ export async function checkRemoteFile(source: string, network?: LoadNetwork): Pr
 }
 
 /** Saves the file an http or https address answers with. */
-export async function downloadTo(source: string, path: string, signal: AbortSignal, network?: LoadNetwork): Promise<void> {
+async function downloadTo(source: string, path: string, signal: AbortSignal, network?: LoadNetwork): Promise<void> {
   const url = new URL(source);
   const headers = new Headers({ "accept-encoding": "identity" });
   if (url.username || url.password) {
@@ -91,4 +93,21 @@ export async function downloadTo(source: string, path: string, signal: AbortSign
     throw new DataFailure({ code: "source_not_found", message: `${source} answered HTTP ${answer.status}.` });
   }
   await pipeline(Readable.fromWeb(answer.body as ReadableStream), createWriteStream(path, { mode: 0o600 }), { signal });
+}
+
+/** A remote load's plans, every address checked before anything is opened; a database's connection is the checked one. */
+export async function checkPlans<Plan extends { url?: string; attach?: { type: "postgres" | "mysql" | "sqlite"; connection: string } }>(plans: Plan[], source: string, network?: LoadNetwork): Promise<Plan[]> {
+  for (const { attach, url } of plans) {
+    if (attach) attach.connection = await checkedDatabase(attach.type as "postgres" | "mysql", attach.connection, network);
+    else await checkRemoteFile(url ?? source, network);
+  }
+  return plans;
+}
+
+/** How an http or https plan loads: the server downloads the file into the stage, and DuckDB reads it there. */
+export function downloadFrom(plan: { kind: string; extensions?: DataExtension[] }, url: string, signal: AbortSignal, network?: LoadNetwork): LoadFrom {
+  const suffix = plan.kind === "gsheet" ? ".csv" : /(?:\.[A-Za-z0-9]{1,10}){0,2}$/.exec(basename(new URL(url).pathname))![0];
+  // The download keeps the time a remote read had inside DuckDB's own statement.
+  const save = (path: string) => downloadTo(url, path, AbortSignal.any([signal, AbortSignal.timeout(DATA_LIMITS.sqlTimeoutMs)]), network);
+  return { kind: "download", suffix, save, extensions: plan.extensions?.filter((extension) => extension === "excel") };
 }

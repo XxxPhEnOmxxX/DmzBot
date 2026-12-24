@@ -23,7 +23,7 @@ import { inSecretFolder } from "../secret-folder.ts";
 import { stripCredentials, withoutCredentials } from "./credentials.ts";
 import { resolveLocalSource, type DataFiles, type LocalSource, type OpenedDataFile } from "./files.ts";
 import { tableIdentifierParts } from "./identifiers.ts";
-import { checkedDatabase, checkRemoteFile, downloadTo, type LoadNetwork } from "./load-address.ts";
+import { checkPlans, downloadFrom, type LoadNetwork } from "./load-address.ts";
 import { quoteIdentifier, quoteLiteral } from "./sql-text.ts";
 import { queryRelation, singleStatement, type Token } from "./sql-statements.ts";
 import type { DataSheetStore } from "./sheet.ts";
@@ -296,7 +296,6 @@ export interface DataContext {
   validateVegaLite: VegaLiteValidator;
   renderer: ChartRenderer;
   exportRoots: () => string[];
-  /** For tests: how data_load resolves and judges an address. */
   network?: LoadNetwork;
   signal: AbortSignal;
   connection: DataConnection;
@@ -322,7 +321,6 @@ export interface LoadPlan {
   source: string;
   stem: string;
   reader?: string;
-  /** An http or https file, which the server downloads for DuckDB to read. */
   url?: string;
   /** A single file's reader over another path: its staged copy. */
   readerAt?: (path: string) => string;
@@ -472,19 +470,10 @@ export interface LoadOutput { tables: LoadedTable[]; warnings: string[]; elapsed
 
 export async function loadData(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
   try {
-    return await (readsDisk(input) ? loadLocal(ctx, input) : loadRemote(ctx, input));
+    return await (readsDisk(input) ? loadLocal(ctx, input) : loadPlans(ctx, input, await checkPlans(planLoad(input, ctx.cwd), input.source, ctx.network)));
   } catch (error) {
     throw new DataFailure(withoutCredentials(toDataError(error, undefined, ctx.signal), input.source));
   }
-}
-
-async function loadRemote(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
-  const plans = planLoad(input, ctx.cwd);
-  for (const plan of plans) {
-    if (plan.attach) plan.attach.connection = await checkedDatabase(plan.attach.type as "postgres" | "mysql", plan.attach.connection, ctx.network);
-    else await checkRemoteFile(plan.url ?? input.source, ctx.network);
-  }
-  return loadPlans(ctx, input, plans);
 }
 
 async function loadLocal(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
@@ -511,14 +500,7 @@ async function loadLocal(ctx: DataContext, input: LoadInput): Promise<LoadOutput
 }
 
 function loadFrom(ctx: DataContext, plan: LoadPlan, local: LocalSource | undefined, wal: OpenedDataFile | undefined): LoadFrom {
-  const { url } = plan;
-  if (url) {
-    const suffix = /(?:\.[A-Za-z0-9]{1,10}){0,2}$/.exec(basename(new URL(url).pathname))![0];
-    // The download keeps the time a remote read had inside DuckDB's own statement.
-    const signal = () => AbortSignal.any([ctx.signal, AbortSignal.timeout(DATA_LIMITS.sqlTimeoutMs)]);
-    const extensions = plan.extensions?.filter((extension) => extension === "excel");
-    return { kind: "download", suffix: plan.kind === "gsheet" ? ".csv" : suffix, save: (path) => downloadTo(url, path, signal(), ctx.network), extensions };
-  }
+  if (plan.url) return downloadFrom(plan, plan.url, ctx.signal, ctx.network);
   if (local?.kind === "file") return { kind: "file", file: local.file, wal, extensions: plan.attach ? [plan.attach.type] : plan.extensions };
   if (local) return { kind: "folder", roots: local.roots, extensions: plan.extensions };
   return plan.attach ? { kind: "database", extensions: [plan.attach.type] } : { kind: "url", extensions: plan.extensions ?? [] };
