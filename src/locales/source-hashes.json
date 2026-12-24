@@ -10768,7 +10768,8 @@
       "identity.audit.group.org": "39bbb719fa2b9d2251039cbf2cd072e1120a414278263e2f11d99af0236c4262",
       "permission.org.manage.name": "faabea83be9e46b55a48a91328c70faab58b846dd635c98e2c107c6628bd6627",
       "permission.org.manage.help": "baaec2a01a65da91f09241b0189c695ada886ce279433d494636ff3b23e56500",
-      "botAccess.settingsOnly": "be56e37918b3fdcb26d0701508a2eb34038e4c64f06be3f4903edbe4d8922c8e"
+      "botAccess.settingsOnly": "be56e37918b3fdcb26d0701508a2eb34038e4c64f06be3f4903edbe4d8922c8e",
+      "approval.held.permission": "015f6b08d50ed9de6f8ae15ded3a48b28ccd519e3f25126245447acca07e94c1"
     }
   }
 }

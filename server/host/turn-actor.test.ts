@@ -219,3 +219,28 @@ describe("a room turn", () => {
     for (const generation of ["g1", "g2", "g3"]) expect(turns.turnActorOf("room", generation)).toBeNull();
   });
 });
+
+describe("whose own request a turn is", () => {
+  it("is the person who asked, however many hand-offs later", () => {
+    const turns = world({ nodes: { child: { id: "child", rootId: "root", root: "t" } } });
+    turns.registerTurnActor("t", "root", { kind: "person", person: ANA });
+    turns.directTurn("work", "g2", undefined, { workId: "child" });
+    expect(turns.askersOf("t", "root")).toEqual([ANA]);
+    expect(turns.askersOf("work", "g2")).toEqual([ANA]);
+  });
+
+  it("is nobody's for an automation's turn, a turn nobody asked for and a turn never recorded", () => {
+    const turns = world();
+    turns.registerTurnActor("t", "g1", { kind: "author", person: DIEGO });
+    turns.registerTurnActor("t", "g2", { kind: "handoff", from: { kind: "author", person: DIEGO } });
+    turns.registerTurnActor("t", "g3", { kind: "none" });
+    for (const generation of ["g1", "g2", "g3", "g4"]) expect(turns.askersOf("t", generation), generation).toEqual([]);
+  });
+
+  it("is everyone whose own lines were joined into it, though it then acts for nobody", () => {
+    const turns = world({ threads: { t: [said("a", ANA), said("b", DIEGO), said("c"), said("d", ANA)] } });
+    turns.directTurn("t", "g1", request("g1", { messageId: "a" }), { joined: ["b", "c", "d"] });
+    expect(turns.turnActorOf("t", "g1")).toBeNull();
+    expect(turns.askersOf("t", "g1")).toEqual([ANA, DIEGO]);
+  });
+});
