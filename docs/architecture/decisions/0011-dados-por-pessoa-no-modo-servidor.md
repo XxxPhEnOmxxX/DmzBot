@@ -1,5 +1,7 @@
 # ADR 0011 — Dados por pessoa no modo servidor: chave estável, audiência e acesso aos bots
 
+> **Emendada pela [ADR 0023](0023-ligacoes-entre-agentes.md)** (2026-12-24, mudança 2026-12-13-14): o item 2 ganha a audiência da conversa de uma ligação e a sala dos responsáveis de uma ligação entre grupos. Vale quando a mudança for entregue.
+
 > **Emendada pela [ADR 0020](0020-canal-de-entrada.md)** (2026-12-22, mudança 2026-12-22-15): os itens 2.1 e 2.5 ganham a audiência “quem usa o bot”, só para as conversas do canal de entrada. Vale a partir da entrega que a implementa, a fatia F5a. O texto original não muda.
 
 > **Emendada pela [ADR 0014](0014-modelo-da-organizacao.md)** (2026-12-24, mudança 2026-12-13-11): os itens 2.5 e 3.2 ganham o grupo (sala do grupo e poder do responsável). Vale a partir das entregas que a implementam. O texto original não muda.
