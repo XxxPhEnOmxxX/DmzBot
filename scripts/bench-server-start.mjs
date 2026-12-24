@@ -10,7 +10,7 @@
 //   on the PATH takes N ms to answer (a slow disk or a cold engine).
 // --against: a second checkout started in turn with the first (A, B, A, B, ...), each with its own compile cache; the
 //   result then holds both and the median of the paired differences, which a busy machine disturbs least.
-// The server runs as a plain local one.
+// The server gets a made-up public address, which it refuses to start without; the requests come from this machine.
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -69,7 +69,7 @@ function once({ appRoot, entry, cache }) {
     ];
     const env = {
       PATH: dirname(process.execPath), HOME: data, TMPDIR: join(data, "tmp"), LANG: "en_US.UTF-8", DMZ_DATA_DIR: data, DMZ_PORT: String(port),
-      DMZ_WEBHOOK_PORT: String(port + 1), DMZ_TEST_SEALED_PATH: "1", DMZ_DISABLE_ANNOUNCEMENTS: "1", DMZ_STATIC_DIR: join(appRoot, "dist"),
+      DMZ_WEBHOOK_PORT: String(port + 1), DMZ_PUBLIC_URL: "https://dmz.example.test", DMZ_TEST_SEALED_PATH: "1", DMZ_DISABLE_ANNOUNCEMENTS: "1", DMZ_STATIC_DIR: join(appRoot, "dist"),
       DMZ_BENCH_EGRESS_LOG: join(dirname(data), "egress-server-start.log"), DMZ_BENCH_CPU_OUT: cpuFile,
       ...(values["stall-ms"] ? { DMZ_BENCH_EGRESS_STALL_MS: values["stall-ms"] } : {}),
       ...(values["slow-engines"] ? { PATH: `${slowEngines()}:${dirname(process.execPath)}` } : {}),
