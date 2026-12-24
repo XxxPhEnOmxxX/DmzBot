@@ -7,6 +7,7 @@ import { EVERYDAY_PERMISSIONS, type Permission } from "../../shared/identity/per
 import { internalRuleOf } from "../identity/internal-route-permissions.ts";
 import { createTurnAuthority, type TurnRefusal } from "../identity/turn-authority.ts";
 import { createBodyNeeds, type BodyNeedsDeps, type BodyTurn } from "./internal-body-needs.ts";
+import { respondsForBot } from "../bot-responsibility.ts";
 import { userError } from "../user-errors.ts";
 
 export interface InternalTurnGateDeps {
@@ -31,6 +32,7 @@ export function createInternalTurnGate({ people, bot, body, readsRoom, onRefused
     permissionsOf: (key) => people.permissionsOf(key),
     ownerOf: (id) => { const found = bot(id); return found ? botOwner(found) : null; },
     useOnly: new Set(EVERYDAY_PERMISSIONS),
+    respondsFor: respondsForBot,
   });
   const needsOf = createBodyNeeds({ ...body, section: (id) => bot(id)?.section });
   return {
@@ -54,6 +56,7 @@ export function createInternalTurnGate({ people, bot, body, readsRoom, onRefused
         let answer;
         if (typeof need === "string") answer = turns.mayTurn(capability, need);
         else if ("edits" in need) answer = turns.mayEdit(capability, need.edits);
+        else if ("manages" in need) answer = turns.mayManage(capability, need.manages);
         else {
           answer = turns.mayTurn(capability, "bots.manage");
           if (!answer.ok && capability.actor && readsRoom?.(capability.actor, need.room) && turns.mayJoinIn(capability)) continue;
