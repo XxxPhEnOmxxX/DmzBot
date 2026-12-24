@@ -596,7 +596,7 @@ O canal só liga se tudo vale (Q520); senão, diz o que falta:
 
 Mudar um canal ligado, ou que só observa, repete essa conferência sobre o que ficaria gravado.
 
-Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem acesso total (e o autor, `bots.trust`) ou se alguma ferramenta dela está em “sempre permitir”. `needs` não diz qual ferramenta: outra da mesma conexão ainda pode parar o turno para perguntar, e então vale o aviso de 5 minutos. A que cada pessoa conecta com a própria conta conta como ausente: não há pessoa por trás do turno do canal.
+Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem acesso total (e o autor, `bots.trust`) ou se alguma ferramenta dela está em “sempre permitir”. `needs` não diz qual ferramenta: outra da mesma conexão ainda pode parar o turno para perguntar, e então vale o aviso de 5 minutos. A que cada pessoa conecta com a própria conta conta como ausente: não há pessoa por trás do turno do canal. A que a seleção de ferramentas do bot deixa de fora também (2026-12-24-25). Já a que guarda a chave num gerenciador de senhas ligado, ainda não lida ou esquecida depois de um tempo, conta como presente: o turno lê a chave antes de usar, e a conferência nunca a lê (2026-12-24-25).
 
 **Só observar** exige menos: o que a fonte pede e quem pede ativo e com `webhooks.create`. Dos bots, só o da vaga `as` é conferido, porque é como ele que a sondagem consulta; os outros não, porque ninguém é acordado. O que o canal registra continua lido só por quem vê esses bots.
 

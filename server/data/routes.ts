@@ -75,13 +75,14 @@ export function dataErrorStatus(code: DataErrorCode): number {
     case "invalid_input": return 400;
     case "card_not_found": case "table_not_found": case "source_not_found": return 404;
     case "write_refused": case "cancelled": return 409;
-    case "engine_unavailable": case "timeout": return 503;
+    case "engine_unavailable": case "engine_busy": case "timeout": return 503;
     default: return 422;
   }
 }
 
 export function createDataRoutes(deps: DataRouteDeps): RouteHandler {
-  const replyError = (ctx: RouteContext, error: DataError) => ctx.json(ctx.res, dataErrorStatus(error.code), { error });
+  /** A busy server's refusal carries its sentence's key: the person reads it in their language. */
+  const replyError = (ctx: RouteContext, error: DataError) => ctx.json(ctx.res, dataErrorStatus(error.code), { error, ...(error.code === "engine_busy" ? { errorKey: "serverError.data.busy" } : {}) });
   const invalid = (message: string): DataError => ({ code: "invalid_input", message });
 
   /** Undefined means a 400 was already sent. */

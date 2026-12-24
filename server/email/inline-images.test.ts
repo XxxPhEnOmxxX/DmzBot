@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:http";
 import { harnessMcpRequest, MAX_INPUT_BYTES } from "../harness-mcp-request.ts";
 import { MAX_SEND_JSON_BYTES, MAX_INLINE_BYTES } from "./client.ts";
 import { randomBytes } from "node:crypto";
@@ -14,6 +15,7 @@ import { simpleParser } from "mailparser";
 import { inlineAttachments, openGuard, sendMessage } from "./client.ts";
 import type { EmailAccount } from "./store.ts";
 import { emailToolCallProblem } from "./tools.ts";
+import { openSendHold } from "../testing/email-send-hold.ts";
 
 const fake = vi.hoisted(() => ({ raw: Buffer.alloc(0) as Buffer, filed: Buffer.alloc(0) as Buffer, envelope: {} as any, fail: false, smtpCalls: 0, imapCalls: 0, readCalls: 0 }));
 vi.mock("nodemailer", () => ({ createTransport: () => { fake.smtpCalls++; return ({ sendMail: async ({ raw, envelope }: any) => { fake.raw = raw; fake.envelope = envelope; return { accepted: envelope.to }; }, close() {} }); } }));
@@ -79,7 +81,7 @@ async function withHost(run: (call: (args: Record<string, unknown>) => Promise<E
   try {
     const service = createEmailService({ dataDir, guard: openGuard, discover: { fetchText: async () => null, mx: async () => [], srv: async () => [], cname: async () => [], reverse: async () => [] }, test: { mailbox: (async () => ({ messages: 1 })) as never, sending: (async () => {}) as never } });
     await service.connect({ address: "me@shop.example", password: "fake-password" });
-    const host = createEmailHost({ service, dataDir, bot: () => ({ id: "b1", name: "Test" }), inRoom: () => false, appendMessage() {}, run: { readMessage: (async () => { fake.readCalls++; return { messageId: replyMessageId }; }) as never } });
+    const host = createEmailHost({ sendHold: openSendHold, service, dataDir, bot: () => ({ id: "b1", name: "Test" }), inRoom: () => false, appendMessage() {}, run: { readMessage: (async () => { fake.readCalls++; return { messageId: replyMessageId }; }) as never } });
     await run((args) => host.handle({ method: "tools/call", params: { name: "EMAIL_SEND_MESSAGE", arguments: args } }, { botId: "b1", threadId: "t1" }, () => {}) as Promise<EmailToolResult>);
   } finally { rmSync(dataDir, { recursive: true, force: true }); }
 }
@@ -148,14 +150,19 @@ it("passes the maximum declared aggregate through harnessMcpRequest and rejects 
   expect(Buffer.byteLength(JSON.stringify(frame(args)))).toBeLessThan(MAX_INPUT_BYTES);
   let received = 0;
   await withHost(async (call) => {
-    vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
-      received++;
-      const body = JSON.parse(init.body as string);
-      expect(Buffer.byteLength(init.body as string)).toBeLessThan(MAX_INPUT_BYTES);
-      return new Response(JSON.stringify({ result: await call(body.params.arguments) }));
+    const harness = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        received++;
+        const raw = Buffer.concat(chunks);
+        expect(raw.length).toBeLessThan(MAX_INPUT_BYTES);
+        void call(JSON.parse(raw.toString("utf8")).params.arguments).then((result) => res.end(JSON.stringify({ result })));
+      });
     });
+    await new Promise<void>((resolve) => harness.listen(0, "127.0.0.1", resolve));
     try {
-      const connection = { url: "http://127.0.0.1:12345", token: "fake", kind: "email" as const };
+      const connection = { url: `http://127.0.0.1:${(harness.address() as { port: number }).port}`, token: "fake", kind: "email" as const };
       const valid = await harnessMcpRequest(frame(args), connection) as { result: EmailToolResult };
       expect(valid.result.isError, JSON.stringify(valid.result)).toBeUndefined();
       expect(fake.smtpCalls).toBe(1); expect(fake.imapCalls).toBe(1);
@@ -176,6 +183,6 @@ it("passes the maximum declared aggregate through harnessMcpRequest and rejects 
       expect(fake.readCalls).toBe(0);
       expect(received).toBe(2);
       expect(fake.smtpCalls).toBe(0); expect(fake.imapCalls).toBe(0);
-    } finally { vi.unstubAllGlobals(); }
+    } finally { harness.closeAllConnections(); harness.close(); }
   }, replyMessageId);
 });

@@ -26,8 +26,8 @@ const PRICING_V2 = PRICING.replace("rounded-2xl border p-5", "rounded-2xl border
 
 afterEach(async () => { await fixture?.close(); });
 
-/** The page's whole life, in server mode. The card's publish with no visibility asks for a public link, which this server
- * refuses (server/pages/client.ts). */
+/** The page's whole life, in server mode. A card's publish that asks for a public link is refused: this server offers
+ * none (server/routes/published-pages.ts). */
 async function pageJourney() {
   fixture = await launchVerificationServer({ ...process.env },
   undefined, undefined, undefined, { scripted: true }, []);
@@ -89,8 +89,8 @@ async function pageJourney() {
   expect(earlier.body).toMatchObject({ rev: 0 });
   expect(earlier.body.srcdoc).not.toContain("data-plan={plan.name}");
 
-  const published = await api(`/api/threads/${threadId}/messages/${appId}/app/publish`, { method: "POST", body: JSON.stringify({ rev: 1 }) });
-  expect(published.status).toBe(503);
+  const published = await api(`/api/threads/${threadId}/messages/${appId}/app/publish`, { method: "POST", body: JSON.stringify({ rev: 1, visibility: "public" }) });
+  expect(published.status).toBe(400);
   expect(JSON.stringify(published.body)).toContain("Public links aren't offered by this server yet. Pages are published for you alone.");
   expect((await transcript()).filter((message) => message.publishedPage)).toEqual([]);
 }

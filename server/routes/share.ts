@@ -279,11 +279,11 @@ function within(root: string, path: string): boolean {
 const addedWords = (added: ReturnType<typeof addTemplate>) =>
   `Added ${added.bots.map((bot) => bot.name).join(", ")}${added.section ? ` in a new department, ${added.section}` : ""}. Routines arrived paused${added.appsToConnect ? `, and ${added.appsToConnect} apps need the person's own accounts` : ""}.`;
 
-const PRIVATE_DETAILS = "Before anyone publishes it, read the files and take out anything personal: people's names, emails, phone numbers, client names, private links or facts only this person should know. Keep the instructions general. Edit the files in that folder directly; Publish re-reads them.";
+const PRIVATE_DETAILS = "Before this turn ends, read the files and take out anything personal: people's names, emails, phone numbers, client names, private links or facts only this person should know. Keep the instructions general. Edit the files in that folder directly: when the turn ends the app keeps your edits for Publish and removes the folder. To change it later, export again.";
 
 /** The `share` tool. Import needs the link or path in the person's own message this turn, so text the bot read
  * elsewhere (a web page, an email) can't make it add bots. */
-export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots(): readonly BotRecord[]; routines(): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
+export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routines"> & { bots(): readonly BotRecord[]; routines(person: string | undefined): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
   const { host } = deps;
   const toolReaders = (ctx: ShareToolContext): ImportReaders => ({
     localFolders: true, fetchTemplate: deps.fetchTemplate,
@@ -303,7 +303,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots
     try {
       if (body.action === "export") {
         const target = department ? { scope: "department" as const, section, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
-        const made = host.export(target, deps.routines(), ctx.bot);
+        const made = host.export(target, deps.routines(ctx.actor), { bot: ctx.bot, threadId: ctx.threadId });
         shown(ctx, made.card);
         const counts = made.card.counts;
         return reply(200, [

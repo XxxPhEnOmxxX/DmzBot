@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HARNESS_PROXY_TIMEOUT_MS } from "./harness-budget.ts";
 import { harnessMcpRequest } from "./harness-mcp-proxy.ts";
+import { OUTBOUND_HOLD_MS } from "./outbound-hold.ts";
 import { definitionBytes } from "./tool-list-budget.ts";
 
 let server: Server;
@@ -81,6 +82,21 @@ describe("harness MCP capability proxy", () => {
     const refused = await harnessMcpRequest(frame("tools/call", { name: "EMAIL_SEND_MESSAGE", arguments: {} }), connection("email")) as any;
     expect(refused.result.isError).toBe(true);
     expect(refused.result.content[0].text).toContain("look in the Sent folder");
+  });
+
+  // A send waits on the person's card, past both the ordinary wait and what fetch itself waits for an answer (300 s).
+  it("waits out the card on an Email send, and only on a send", async () => {
+    status = 200;
+    payload = { result: { content: [{ type: "text", text: "sent" }] } };
+    const waits = vi.spyOn(AbortSignal, "timeout");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("fetch gives up on a long wait"); }));
+    try {
+      await expect(harnessMcpRequest(frame("tools/call", { name: "EMAIL_SEND_MESSAGE", arguments: {} }), connection("email"))).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "sent" }] } });
+      expect(waits.mock.calls.at(-1)![0]).toBeGreaterThan(OUTBOUND_HOLD_MS + 30_000);
+      expect(requests.at(-1)).toMatchObject({ path: "/api/internal/email/mcp", auth: "Bearer scoped-capability" });
+      await harnessMcpRequest(frame("tools/call", { name: "EMAIL_READ_MESSAGE", arguments: {} }), connection("email"));
+      expect(waits.mock.calls.at(-1)![0]).toBe(HARNESS_PROXY_TIMEOUT_MS);
+    } finally { vi.unstubAllGlobals(); waits.mockRestore(); }
   });
 
   it("sends the cloud computer's calls to its own harness route", async () => {

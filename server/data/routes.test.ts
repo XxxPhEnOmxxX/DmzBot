@@ -135,6 +135,14 @@ describe("the Data routes", () => {
     expect(database.calls).toEqual([]);
   });
 
+  it("answers 503 engine_busy with the sentence's key, for the client to translate", async () => {
+    const busy = new DataFailure({ code: "engine_busy", message: "The data is busy right now. Try again in a moment.", retryable: true });
+    const { call } = await serve({ engine: { unavailable: () => null, forBot: async () => Object.assign(new FakeDataDatabase("bot-1"), { listTables: async () => { throw busy; } }) } });
+    const reply = await call("GET", "/api/bots/bot-1/data");
+    expect(reply.status).toBe(503);
+    expect(reply.body).toEqual({ error: busy.error, errorKey: "serverError.data.busy" });
+  });
+
   it("turns the person's SQL into a card on the panel's connection, then edits, pages and deletes it", async () => {
     const { call, database, sheets, frames } = await serve();
     database.next = { columns: [{ name: "id", type: "INTEGER" }], rows: [[1], [2]], rowCount: 2 };

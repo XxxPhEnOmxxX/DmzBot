@@ -42,7 +42,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await fx.instance.adapter.sendTurn({ threadId: "t-email", text: "hi", cwd: fx.scratch, integrations: { email: stdio("email") } }).then(({ turnId }) => fx.recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId));
     const allowedOf = () => { const argv = (JSON.parse(readFileSync(dump, "utf8")) as { argv: string[] }).argv; return argv[argv.indexOf("--allowedTools") + 1]!.split(","); };
     expect(allowedOf(), "reading mail needs no card").toEqual(expect.arrayContaining(["mcp__email__EMAIL_LIST_MESSAGES", "mcp__email__EMAIL_SEARCH_MESSAGES", "mcp__email__EMAIL_READ_MESSAGE", "mcp__email__EMAIL_LIST_MAILBOXES"]));
-    expect(allowedOf().filter((name) => name.includes("SEND") || name === "mcp__email"), "a send asks as any tool of a person's own server does").toEqual([]);
+    expect(allowedOf().filter((name) => name.includes("MOVE") || name === "mcp__email"), "a move asks as any tool of a person's own server does").toEqual([]);
 
     const browsing = await mounted("t-tool-search", true);
     expect(browsing.toolSearch).toBe("true");
@@ -925,5 +925,25 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(seen.mcpConfig.mcpServers.dweb.args[0]).toMatch(/[\\/]drivers[\\/]dweb-proxy\.(?:ts|js)$/);
     expect(seen.mcpConfig.mcpServers.dweb.env.DWEB_URL).toBe("http://127.0.0.1:49737");
     expect(seen.argv[seen.argv.indexOf("--allowedTools") + 1]).toContain("mcp__dweb");
+  });
+
+  // The server holds a send from a connected mailbox (server/email/send-hold.ts), so the engine does not ask too.
+  it("pre-allows the send of the built-in Email server, and of no server a person added under that name", async () => {
+    await fx.create();
+    const dump = join(fx.scratch, "email-allow.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    const server = { command: process.execPath, args: ["/fake/mail.js"], env: {} };
+    const allowedFor = async (threadId: string, integrations: Record<string, unknown>) => {
+      await fx.instance.adapter.sendTurn({ threadId, text: "hi", integrations: integrations as never });
+      await fx.recorder.until((e) => e.type === "turn.completed" && e.threadId === threadId);
+      const argv = (JSON.parse(readFileSync(dump, "utf8")) as { argv: string[] }).argv;
+      return argv[argv.indexOf("--allowedTools") + 1]!.split(",");
+    };
+    const builtIn = await allowedFor("t-email", { email: server });
+    expect(builtIn).toContain("mcp__email__EMAIL_SEND_MESSAGE");
+    expect(builtIn).not.toContain("mcp__email__EMAIL_MOVE_MESSAGES");
+    expect(builtIn).not.toContain("mcp__email");
+    const own = await allowedFor("t-own-email", { custom: { email: server } });
+    expect(own).not.toContain("mcp__email__EMAIL_SEND_MESSAGE");
   });
 });
