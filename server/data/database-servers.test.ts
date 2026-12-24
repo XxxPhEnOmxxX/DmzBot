@@ -32,7 +32,7 @@ describe.runIf(process.env.DMZ_TEST_DUCKDB_EXTENSIONS === "1" && SERVERS.every((
   afterAll(async () => { await engine.closeAll(); rmSync(root, { recursive: true, force: true }); });
 
   const load = (args: Record<string, unknown>) => runDataTool({
-    database, sheet, exportRoots: () => [], files: dataFiles({ roots: [], attached: () => [] }), signal: new AbortController().signal, connection: "bot", by: "bot",
+    database, sheet, exportRoots: () => [], files: dataFiles({ roots: [], attached: () => [] }), network: { isBlocked: () => false }, signal: new AbortController().signal, connection: "bot", by: "bot",
   } as unknown as DataContext, "data_load", { source: url, ...args });
   const rowsOf = async (sql: string) => (await database.run(sql, { connection: "bot" })).rows;
   const tableNames = async () => (await database.listTables()).map((table) => table.name).sort();
