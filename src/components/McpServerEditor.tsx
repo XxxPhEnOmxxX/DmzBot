@@ -9,6 +9,9 @@ import { readMcpPaste, type McpPasteError } from "@/lib/mcp-paste";
 
 import { McpResultBudgetField, withResultBudget, type McpMessage } from "./McpResultBudgetField";
 import { McpSecretRows } from "./McpSecretRows";
+import { ReleaseChoiceFields } from "./release/ReleaseChoice";
+import type { ReleaseChoice } from "@/lib/resource-grants";
+import { useStoreSelector } from "@/state/store-select";
 import { Select } from "./Select";
 import { draftBody, draftFor, draftFromPaste, emptyDraft, isRemoteMcpListing, soleKey, type McpDraft, type McpServerListing } from "./mcp-draft";
 
@@ -19,6 +22,8 @@ export interface McpServerSubmission {
   ownKey?: string;
   /** On a Team Cloud, "Only for me" was offered and turned off: the admin chose the whole team. */
   forTeam?: true;
+  /** Adding: who may use it, chosen with it (ADR 0025). */
+  release?: ReleaseChoice;
 }
 
 const FIELD = "mt-1.5 w-full rounded-lg border border-hairline/60 bg-raised px-3 py-2.5 text-[13px] text-ink outline-none focus:border-accent";
@@ -47,6 +52,8 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
   const keysOnly = fixKeys && server !== undefined && isRemoteMcpListing(server);
   const [details, setDetails] = useState(!adding && !keysOnly);
   const [onlyMe, setOnlyMe] = useState(true);
+  const [release, setRelease] = useState<ReleaseChoice>({ scope: "none" });
+  const bots = (useStoreSelector((state) => state.bots) ?? []).filter((bot) => !bot.hidden);
   const [error, setError] = useState<McpMessage | null>(null);
   const draft = drafts.length === 1 ? drafts[0]! : null;
   const setDraft = (update: (current: McpDraft) => McpDraft) => setDrafts((current) => current.length === 1 ? [update(current[0]!)] : current);
@@ -70,7 +77,7 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
       const prepared = withResultBudget(each.resultBudget, () => draftBody(each, server));
       if (!prepared.ok) { setError(prepared.error); return; }
       const ownKey = canKeepOwn && onlyMe ? soleKey(each) : null;
-      items.push({ name: each.name.trim(), body: prepared.body, ...(ownKey ? { ownKey } : canKeepOwn && !onlyMe ? { forTeam: true as const } : {}) });
+      items.push({ name: each.name.trim(), body: prepared.body, ...(adding ? { release } : {}), ...(ownKey ? { ownKey } : canKeepOwn && !onlyMe ? { forTeam: true as const } : {}) });
     }
     setError(null);
     onSubmit(items);
@@ -238,6 +245,11 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
               <input type="checkbox" checked={onlyMe} onChange={(event) => setOnlyMe(event.target.checked)} /> {t("mcp.team.onlyMe")}
             </label>
           )}
+        </div>
+      )}
+      {adding && drafts.length > 0 && (
+        <div data-mcp-release className="mt-4 rounded-lg bg-raised/50 px-3 py-2.5">
+          <ReleaseChoiceFields value={release} onChange={setRelease} bots={bots} disabled={busy} />
         </div>
       )}
       {error && <p role="alert" className="mt-3 text-[12px] text-danger">{t(error.key, error.params)}</p>}

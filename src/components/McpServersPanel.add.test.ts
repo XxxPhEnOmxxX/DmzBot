@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
+import { resetGrants } from "@/lib/resource-grants";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,6 +16,7 @@ const fixture = vi.hoisted(() => ({
   sharedHeaders: {} as Record<string, Record<string, string>>,
   personalMcp: [] as string[],
   personalKeys: {} as Record<string, string>,
+  grants: {} as Record<string, { all: boolean; bots: string[] }>,
   test: { ok: true, tools: [{ name: "a" }, { name: "b" }], total: 12 } as Record<string, unknown>,
 }));
 vi.mock("@/state/store", () => ({
@@ -58,10 +60,18 @@ beforeEach(async () => {
   fixture.sharedHeaders = {};
   fixture.personalMcp = [];
   fixture.personalKeys = {};
+  fixture.grants = {};
+  resetGrants();
   fixture.test = { ok: true, tools: [{ name: "a" }, { name: "b" }], total: 12 };
   fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (method === "GET" && path === "/api/resource-grants") return { grants: fixture.grants };
+    if (method === "PUT" && path.startsWith("/api/resource-grants/")) {
+      const state = { all: body.scope === "all", bots: body.bots ?? [] };
+      fixture.grants[path.slice("/api/resource-grants/".length).replace("/", ":")] = state;
+      return state;
+    }
     if (method === "GET" && path === "/api/mcp/servers") return { servers: fixture.servers };
     if (method === "GET" && path === "/api/team/my-connections") return { mcp: fixture.personalMcp.map((name) => ({ name })) };
     if (method === "POST" && path === "/api/mcp/servers") {
@@ -110,7 +120,7 @@ describe("Adding an MCP server from one paste box", () => {
     expect(host.textContent).toContain("Ready to add my-mcp (mcp.example.com).");
     expect(host.textContent).toContain("Paste the real value of CF_ID here: the command used a variable from your terminal.");
     expect(host.textContent).toContain("Paste the real value of CF_SECRET here: the command used a variable from your terminal.");
-    expect([...host.querySelectorAll("[data-mcp-editor] input")].map((input) => [input.getAttribute("aria-label"), input.getAttribute("type")]))
+    expect([...host.querySelectorAll("[data-mcp-editor] input:not([type=radio])")].map((input) => [input.getAttribute("aria-label"), input.getAttribute("type")]))
       .toEqual([["CF-Access-Client-Id", "password"], ["CF-Access-Client-Secret", "password"]]);
 
     await click("Add");
@@ -192,7 +202,7 @@ describe("Adding an MCP server from one paste box", () => {
     await click("Add");
     expect(host.textContent).toContain("The server didn't let it in (HTTP 401). It probably needs a key: add it with Fix the keys.");
     await click("Fix the keys");
-    expect([...host.querySelectorAll("[data-mcp-editor] input")].map((input) => input.getAttribute("aria-label"))).toEqual(["Header name", "Value"]);
+    expect([...host.querySelectorAll("[data-mcp-editor] input:not([type=radio])")].map((input) => input.getAttribute("aria-label"))).toEqual(["Header name", "Value"]);
     await click("Cancel");
 
     fixture.test = { ok: false, error: "The server did not return a valid MCP tools list." };
@@ -231,6 +241,33 @@ describe("Adding an MCP server from one paste box", () => {
       type: "http", url: "https://mcp.example.com/route", headers: { "CF-Access-Client-Id": true, "CF-Access-Client-Secret": "rotated-secret" }, enabled: false,
     });
     expect(calls("PATCH", "/api/mcp/servers/gate")).toEqual([{ url: "/api/mcp/servers/gate", body: { enabled: true } }]);
+  });
+});
+
+describe("who can use a new server", () => {
+  const add = async (choice?: string) => {
+    await click("Add server");
+    await type("textarea[aria-label='Server link or setup command']", "https://mcp.acme.example/mcp");
+    const radios = [...host.querySelectorAll("[data-mcp-editor] label")];
+    expect(radios.map((label) => label.textContent)).toEqual(expect.arrayContaining(["All bots", "These bots", "Nobody yet"]));
+    expect(radios.find((label) => label.textContent === "Nobody yet")!.querySelector<HTMLInputElement>("input")!.checked).toBe(true);
+    if (choice) await act(async () => radios.find((label) => label.textContent === choice)!.querySelector("input")!.click());
+    await click("Add");
+  };
+
+  it("asks, and adds it for nobody unless told otherwise", async () => {
+    await add();
+    expect(calls("POST", "/api/mcp/servers")).toHaveLength(1);
+    expect(calls("PUT")).toEqual([]);
+    expect(host.textContent).toContain("Used by nobody yet");
+  });
+
+  it("releases it as chosen, before testing it", async () => {
+    await add("All bots");
+    const order = fixture.api.mock.calls.map(([url, init]) => `${(init as RequestInit | undefined)?.method ?? "GET"} ${url as string}`);
+    expect(calls("PUT", "/api/resource-grants/mcp/acme")).toEqual([{ url: "/api/resource-grants/mcp/acme", body: { scope: "all" } }]);
+    expect(order.indexOf("PUT /api/resource-grants/mcp/acme")).toBeLessThan(order.findIndex((call) => call.endsWith("/test")));
+    expect(host.textContent).toContain("Used by all bots");
   });
 });
 

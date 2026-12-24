@@ -27,6 +27,9 @@ import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 import { McpAppsSwitch } from "./McpAppsSwitch";
+import { ReleaseControl } from "./release/ReleaseControl";
+import { saveRelease } from "@/lib/resource-grants";
+import { mcpResource } from "../../shared/resource-grants";
 import { Switch } from "./SettingsPrimitives";
 import { ClaudeCodeSwitches } from "./ClaudeCodeSwitches";
 import { HostedMcpIcon } from "./HostedMcpIcon";
@@ -263,6 +266,8 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
           })).servers);
         }
         added.push(item.name);
+        // Before the test, so that a server released now is tried as the bots will get it.
+        if (item.release && item.release.scope !== "none") await saveRelease(mcpResource(item.name), item.release);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -607,6 +612,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
         </button>
       </div>}
       {failed && <p role="alert" className="mt-1.5 text-[12px] text-danger">{typeof failed === "string" ? failed : t(failed.key, failed.params)}</p>}
+      {server && connected && !server.bot && <ReleaseControl resource={mcpResource(server.name)} name={app.label} />}
       {server && renderSignIn(server)}
       <details className="mt-1 text-[12px] text-ink-secondary">
         <summary className="cursor-pointer">{t("hostedMcp.access")}</summary>
@@ -642,6 +648,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
       </div>
       <div className="ps-[52px]">
         {failure && <p role="alert" className="mt-1.5 text-[12px] text-danger">{failure}</p>}
+        {!server.bot && mcpServerConnected(server) && <ReleaseControl resource={mcpResource(server.name)} name={server.name} />}
         {renderSignIn(server)}
       </div>
     </div>;
@@ -814,6 +821,9 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
                       <Switch checked={eachPerson} disabled={busy !== null || signingIn !== null} aria-label={t("mcp.each.aria", { name: server.name })} onClick={() => void chooseEachPerson(server)} className="disabled:opacity-40" />
                     </div>
                   )}
+                  {server.bot
+                    ? <p data-release-own className="mt-1.5 text-[12px] leading-5 text-ink-secondary">{t("release.only", { name: botName(server.bot) })}</p>
+                    : <ReleaseControl resource={mcpResource(server.name)} name={hosted ? hosted.label : server.name} />}
                   <McpAppsSwitch<McpServerListing> server={server} disabled={busy !== null || signingIn !== null} onSaved={(next) => { loadGeneration.current += 1; listed(next); }} />{renderSignIn(server)}
                   {connecting === server.name && !server.enabled && !result && (
                     <div role="status" data-mcp-testing className="mt-3 flex items-center gap-2 rounded-lg bg-raised px-3 py-2 text-[12px] text-ink-secondary">

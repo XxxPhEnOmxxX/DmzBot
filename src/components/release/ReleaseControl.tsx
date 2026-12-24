@@ -17,7 +17,7 @@ export function releaseSummary(state: ReleaseState | undefined, bots: ReadonlyAr
 
 export function ReleaseControl({ resource, name }: { resource: ResourceKey; name: string }) {
   const { grants, error: unread, refresh } = useResourceGrants();
-  const everyBot = useStoreSelector((state) => state.bots);
+  const everyBot = useStoreSelector((state) => state.bots) ?? [];
   const bots = everyBot.filter((bot) => !bot.hidden);
   const [draft, setDraft] = useState<ReleaseChoice | null>(null);
   const [saving, setSaving] = useState(false);
