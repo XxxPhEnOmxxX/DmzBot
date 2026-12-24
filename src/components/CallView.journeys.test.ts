@@ -34,7 +34,6 @@ const ada: Bot = {
   modelSelection: { instanceId: "claude", model: "m" },
 };
 const noKey = { configured: false, voice: "marin", readTypedReplies: true, idleMinutes: 5 };
-const CLOUD = { cloudHome: true, tts: { configured: true, ready: true, voice: "preset" }, live: noKey } as AppState["config"];
 const SERVER = { tts: { configured: true, ready: true, voice: "preset" }, live: noKey } as AppState["config"];
 const OWN_VOICE = { tts: { configured: true, ready: true, voice: "voice-1" }, live: noKey } as AppState["config"];
 const KEY_NEEDED = "Live calls use your own OpenAI key. Add it in Settings → AI → Other services.";
@@ -137,9 +136,9 @@ afterEach(() => {
 });
 
 describe("calling a bot from a browser", () => {
-  it("in a browser on the person's Cloud, the first visit's call button is a Live call that points to API keys, then calls once a key is saved", async () => {
+  it("in a browser, the first visit's call button is a Live call that points to API keys, then calls once a key is saved", async () => {
     expect(callMode()).toBeNull();
-    chat(CLOUD);
+    chat(SERVER);
     await firstLiveCall();
     expect(requests.filter((request) => request.method !== "GET").map(({ path, method }) => `${method} ${path}`))
       .toEqual(["POST /api/live/session", "POST /api/live/session"]);

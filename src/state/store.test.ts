@@ -2419,11 +2419,9 @@ describe("live config frames", () => {
     expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("team");
   });
 
-  it("keeps a DMZ Cloud home's flag through live config refreshes, and adds none elsewhere", () => {
-    expect(configStatusFromFrame({ ...baseFrame, cloudHome: true }).cloudHome).toBe(true);
+  it("keeps the awake limit and the paused bots through live config refreshes", () => {
     expect(configStatusFromFrame({ ...baseFrame, awakeLimit: 3, pausedBots: ["scout"] })).toMatchObject({ awakeLimit: 3, pausedBots: ["scout"] });
     expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("pausedBots");
-    expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("cloudHome");
   });
 
   it("preserves budgets and billing through configStatusFromFrame", () => {

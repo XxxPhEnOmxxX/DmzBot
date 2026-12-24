@@ -19,12 +19,12 @@ const IDENTITY_PAGE: Partial<Record<SettingsPage["id"], string>> = { overview: "
 // The pages of who runs the server: a person who holds none of these permissions does not have them.
 const RUNS_THE_SERVER: ReadonlySet<string> = new Set(["people.manage", "profiles.manage", "security.manage", "agents.network", "audit.view"]);
 const can: SettingsContext["can"] = (permission) => !RUNS_THE_SERVER.has(permission);
-const SEEN: Partial<SettingsContext> = { can, cloud: true };
+const SEEN: Partial<SettingsContext> = { can };
 const KINDS: ReadonlyArray<{ only: string; ctx: Partial<SettingsContext> }> = [
   { only: "a self-hosted server's Settings, for admins", ctx: {} },
   { only: "a place with the skills library on", ctx: { skills: true } },
   { only: "a server that manages installations", ctx: { installations: true } },
-  { only: "a DmzBot Cloud's Settings, for its owner or admins", ctx: { cloud: true, storage: true } },
+  { only: "a DmzBot Cloud's Settings, for its owner or admins", ctx: { storage: true } },
 ];
 
 function onlyOn(shows: (ctx: SettingsContext) => boolean): string | undefined {

@@ -158,7 +158,6 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
   const chips = answered || shown < ALL || !said ? [] : introChips({
     aiReady: ai === "own",
     ownBots: state.bots.filter((candidate) => !candidate.hidden && !candidate.defaultBot).length,
-    onCloud: state.config?.cloudHome === true,
     remote: false,
     appsConnected: Boolean(look.apps?.length),
     importFound: look.importFound,

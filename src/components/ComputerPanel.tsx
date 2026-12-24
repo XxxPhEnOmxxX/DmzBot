@@ -19,7 +19,7 @@ import { CloudScreenPreview } from "./CloudScreenPreview"; import { ResetCloudCo
 import { isActiveTurnRefusal, isRemoteScreenshotContention } from "@/lib/remote-desktop";
 import { CloudBackendPicker } from "./CloudBackendPicker";
 import { SimpleVpsChoices } from "./SimpleVpsChoices";
-import { worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected } from "./WorksOnGrid";
+import { worksOnChoices, WorksOnGrid, worksOnSelected } from "./WorksOnGrid";
 import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { routineRunLabel, routineRunTone } from "@/lib/routine-display";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel";
@@ -112,7 +112,7 @@ export function ComputerPanel({
     `/api/bots/${profileBot.id}/${suffix}?threadId=${encodeURIComponent(profileBot.threadId)}`,
   [profileBot.id, profileBot.threadId]);
   const canManageCloud = profileBot.computer === "cloud" && livePlace === "cloud";
-  const placeSeat = usePlaceSeat(state.config);
+  const placeSeat = usePlaceSeat();
   const [phase, setPhase] = useState<Phase>("checking");
   const [persistedComputerSelection, setPersistedComputerSelection] = useState<{
     botId: string;
@@ -1247,7 +1247,7 @@ export function ComputerPanel({
           <div className="mt-4 rounded-xl bg-card p-4">
             <div className="text-[15px] font-medium text-ink">{t("computer.worksOn")}</div>
             <p className="mt-1 text-[12px] leading-5 text-ink-secondary">
-              {t(worksOnHintKey(state.config))}
+              {t("computer.worksOnHint")}
             </p>
           <WorksOnGrid options={placeOptions} onSelect={selectPlace} />
           {livePin && (

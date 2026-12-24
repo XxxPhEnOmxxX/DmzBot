@@ -20,7 +20,7 @@ export type PlaceAvailability = Record<PickablePlace, boolean>;
 
 export function usePlaceViews(bot: Bot): Record<PickablePlace, { view: PlaceView; reachable: boolean }> {
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances }), sameFields);
-  const seat = usePlaceSeat(state.config);
+  const seat = usePlaceSeat();
   const entry = (place: PickablePlace) => {
     const view = placeViewFor(placeFacts({ bot, place, seat, config: state.config, instances: state.instances }));
     return { view, reachable: !placeBlocked(view) };

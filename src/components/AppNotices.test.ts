@@ -154,11 +154,8 @@ describe("the Simple mode popup after the update", () => {
     expect(prompts()).toEqual([{ action: "shown", mode: "simple" }]);
   });
 
-  it("asks on the Cloud's own page and on a hosted page alike", async () => {
-    viewer = { hosted: false, canSave: true, cloudHome: true }; f.state.config.cloudHome = true;
-    f.state.config.onboarding.hintsSeen = [...withTourFinished(undefined), "cloud-setup-hidden"];
-    expect(await launch()).toContain(TITLE);
-    viewer = { hosted: true, canSave: true }; f.state.config.cloudHome = false;
+  it("asks on a hosted page too", async () => {
+    viewer = { hosted: true, canSave: true };
     expect(await launch()).toContain(TITLE);
   });
 

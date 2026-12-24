@@ -41,7 +41,7 @@ const CONFIG = {
   profile: { name: "Maya Shah", email: "maya@example.com" }, features: { savedSteps: false },
   onboarding: { completedAt: "2026-01-01", version: 1, reelSeen: true, hintsSeen: [] },
   browserProfiles: [],
-  signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true }, cloudHome: state === "hosted",
+  signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true },
 };
 const ANSWERS: Record<string, unknown> = {
   "/api/instances": { instances: [] }, "/api/config": CONFIG,

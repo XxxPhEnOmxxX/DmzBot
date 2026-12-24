@@ -17,7 +17,6 @@ const first = (query: string, ctx?: SettingsContext) => find(query, ctx)[0]?.ent
 
 const PEOPLE = {
   "an owner": fullContext(),
-  "a Cloud's owner": fullContext({ cloud: true }),
 };
 
 describe("the pages", () => {
@@ -29,7 +28,7 @@ describe("the pages", () => {
     expect(ids(ctx).filter((id) => PLACE_PAGES.includes(id))).toEqual(PLACE_PAGES);
   });
 
-  it.each(["an owner", "a Cloud's owner"] as const)(
+  it.each(["an owner"] as const)(
     "shows Simple's fifteen entries to who holds everything, for %s", (who) => {
       expect(ids({ ...PEOPLE[who], advanced: false })).toEqual(["overview", "devices", "ai", "vault", "usage", "transfer", "people", "security", "profiles", "audit", "features", "account", "app", "appearance", "privacy"]);
     });
@@ -62,7 +61,7 @@ describe("the pages", () => {
   });
 
   it.each(["color", "colour", "tint", "sidebar color", "cloud color"])("never offers a Sidebar color row for %s: the web has no control for it", (query) => {
-    expect(find(query, PEOPLE["a Cloud's owner"]).map((hit) => hit.entry.id)).not.toContain("sidebar-color");
+    expect(find(query, PEOPLE["an owner"]).map((hit) => hit.entry.id)).not.toContain("sidebar-color");
   });
 
   it("finds every Advanced-only row from Simple, marked Advanced; Simple's own homes win for moved rows", () => {
@@ -130,7 +129,6 @@ describe("old links", () => {
     expect(where("skills")).toEqual({ page: "bots" });
     expect(resolveSettingsTarget("skills", fullContext({ skills: true }))).toEqual({ page: "bots", anchor: "skills" });
     expect(where("updates")).toEqual({ page: "overview" });
-    expect(resolveSettingsTarget("updates", PEOPLE["a Cloud's owner"])).toEqual({ page: "overview" });
     expect(where("usage")).toEqual({ page: "usage" });
   });
 
@@ -212,7 +210,7 @@ describe("search", () => {
   });
 
   it("lists no row under another place: a search result is a row of this page", () => {
-    const hits = find("language", PEOPLE["a Cloud's owner"]);
+    const hits = find("language", PEOPLE["an owner"]);
     expect(hits.length).toBeGreaterThan(0);
     for (const hit of hits) expect(hit).not.toHaveProperty("elsewhere");
   });

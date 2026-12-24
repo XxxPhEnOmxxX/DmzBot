@@ -137,12 +137,6 @@ export function announcementPlatform(userAgent: string | undefined): Announcemen
   return null;
 }
 
-/** The desktop app's own page, a DmzBot Cloud's page, or any other server's. */
-export function announcementSurface(local: boolean, cloudHome: boolean): AnnouncementSurface {
-  return local ? "desktop" : cloudHome ? "cloud" : "server";
-}
-
-/** On a Cloud's page, that Cloud's plan; elsewhere unknown. */
 export function announcementPlan(surface: AnnouncementSurface): AnnouncementPlan | undefined {
   return surface !== "cloud" ? undefined : "cloud";
 }

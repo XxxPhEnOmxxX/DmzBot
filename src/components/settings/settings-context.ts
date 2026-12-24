@@ -14,7 +14,6 @@ import type { SettingsContext } from "./settings-index";
 export function useSettingsContext(): SettingsContext {
   const config = useStoreSelector((state) => state.config);
   const advanced = useAdvancedMode();
-  const cloud = config?.cloudHome === true;
   const installations = workspacesAvailable(config);
   const skills = skillsLibraryEnabled(config), savedSteps = savedStepsHere(config);
   const state = useIdentity();
@@ -25,8 +24,8 @@ export function useSettingsContext(): SettingsContext {
     return (permission: Permission) => held ? held.has(permission) : false;
   }, [permissions]);
   const storage = useStorageReport({ enabled: can("server.manage") }).status === "ready";
-  return useMemo(() => ({ cloud, installations, skills, advanced, storage, savedSteps, can }),
-    [cloud, installations, skills, advanced, storage, savedSteps, can]);
+  return useMemo(() => ({ installations, skills, advanced, storage, savedSteps, can }),
+    [installations, skills, advanced, storage, savedSteps, can]);
 }
 
 export interface OtherPlace {

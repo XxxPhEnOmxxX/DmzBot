@@ -51,7 +51,7 @@ const DOCUMENTED = [
   "teams", "routines", "routines_enabled", "routines_cloud", "routines_room_goal", "routines_once", "routines_daily",
   "routines_interval", "routines_cron", "webhooks", "engines", "engine_count", "custom_endpoints", "trial_credit", "apps",
   "apps_connected", "connectors_mode", "local_vm_mode", "vps_configured", "voice", "voice_included", "decider", "decider_included",
-  "live_calls", "phones_paired", "cloud_home",
+  "live_calls", "phones_paired", 
   "onboarded", "first_turn", "platform",
 ];
 
@@ -178,7 +178,7 @@ describe("the daily usage snapshot", () => {
       apps: ["gmail", "other"], apps_connected: 4, connectors_mode: "self_hosted", local_vm_mode: "per_bot", vps_configured: true,
       voice: "fish", voice_included: false, decider: "jev", decider_included: false, live_calls: true,
       phones_paired: 2,
-      cloud_home: false, onboarded: true, first_turn: true,
+      onboarded: true, first_turn: true,
       platform: "desktop",
     });
     expect(Object.keys(sent!).sort()).toEqual([...DOCUMENTED].sort());

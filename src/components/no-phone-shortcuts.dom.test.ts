@@ -88,7 +88,7 @@ describe.each(CASES)("with the identity $name", ({ state, manage }) => {
 });
 
 describe("the setup facts", () => {
-  const facts = { aiReady: false, ownBots: 0, onCloud: false, remote: false };
+  const facts = { aiReady: false, ownBots: 0, remote: false };
 
   it("never name the phone, with no `server` fact to say where", () => {
     expect(setupSteps(facts)).toEqual(["ai", "bots", "apps"]);

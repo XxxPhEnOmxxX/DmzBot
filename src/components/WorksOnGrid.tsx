@@ -1,6 +1,6 @@
 import { Check, Cloud, Globe, Power, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { Bot, ConfigStatus } from "@/state/store";
+import type { Bot } from "@/state/store";
 import type { PlaceView } from "../../shared/place-view";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -18,10 +18,6 @@ const WORKS_ON_CHOICES = [
 
 export function worksOnChoices(): ReadonlyArray<readonly [WorksOnMode, LocaleKey, LocaleKey, LucideIcon]> {
   return WORKS_ON_CHOICES;
-}
-
-export function worksOnHintKey(config: Pick<ConfigStatus, "cloudHome"> | null | undefined): LocaleKey {
-  return config?.cloudHome ? "computer.worksOnHintCloudHome" : "computer.worksOnHint";
 }
 
 export function worksOnSelected(mode: WorksOnMode, computer: Bot["computer"]): boolean {

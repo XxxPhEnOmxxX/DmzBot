@@ -14,7 +14,6 @@ export type SettingsOwner = "place" | "account" | "app";
 /** What this page can show, read once per render from the bridge, the server's config and the session. */
 export interface SettingsContext {
   /** a DmzBot Cloud's page, personal or a team's */
-  cloud: boolean;
   /** Whether the person may use what `permission` opens, by their profile; false until /api/identity/me has answered. */
   can: (permission: Permission) => boolean;
   installations: boolean;
@@ -171,7 +170,7 @@ export function resolveSettingsTarget(requested: AppSettingsSection, ctx: Settin
 
 /** A context with every page showing (Advanced mode), for tests and previews to narrow down. */
 export const fullContext = (over: Partial<SettingsContext> = {}): SettingsContext => ({
-  cloud: false, installations: false, skills: false, advanced: true, savedSteps: true,
+  installations: false, skills: false, advanced: true, savedSteps: true,
   can: () => true, ...over,
 });
 

@@ -21,8 +21,8 @@ const missing = grokBuild({ state: "unavailable", reason: "Grok Build's engine f
 let host: HTMLDivElement;
 let root: Root;
 const dispatch = vi.fn();
-function render(engine: InstanceInfo, cloudHome = false): string {
-  const store = { state: { config: cloudHome ? { cloudHome: true } : {} }, dispatch, refreshInstances: vi.fn(), refreshModels: vi.fn() } as unknown as ReturnType<typeof useStore>;
+function render(engine: InstanceInfo): string {
+  const store = { state: { config: {} }, dispatch, refreshInstances: vi.fn(), refreshModels: vi.fn() } as unknown as ReturnType<typeof useStore>;
   flushSync(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(EngineSetup, { instance: engine }) })));
   return host.innerHTML;
 }
@@ -41,11 +41,8 @@ afterEach(() => {
 });
 
 describe("Grok Build signed out: the in-app link", () => {
-  it.each([
-    ["a server's page in a browser", false],
-    ["My Cloud", true],
-  ] as const)("signs in with the SDK's own link on %s, with no terminal command", (_where, cloudHome) => {
-    const html = render(signedOut, cloudHome);
+  it("signs in with the SDK's own link on a server's page in a browser, with no terminal command", () => {
+    const html = render(signedOut);
     expect(html).toContain('data-device-sign-in="grokBuild"');
     expect(html).toContain("Sign in with your Grok Build account");
     expect(html).toContain("Sign in to Grok Build");

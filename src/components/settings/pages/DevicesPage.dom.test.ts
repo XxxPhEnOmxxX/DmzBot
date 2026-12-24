@@ -30,7 +30,7 @@ beforeEach(() => {
   forgetSharedSession();
   requests = [];
   botRows = [];
-  config = { profile: { email: "ada@example.com" }, managedPolicy: null };
+  config = { profile: { email: "ada@example.com" } };
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
     const path = new URL(input, "http://127.0.0.1").pathname;
     requests.push(`${init?.method ?? "GET"} ${path}`);

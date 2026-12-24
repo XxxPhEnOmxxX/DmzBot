@@ -202,7 +202,6 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `decider_included` | true/false | The decision model comes with a Cloud plan |
 | `live_calls` | true/false | Live calls are set up |
 | `phones_paired` | count | Left out: only the retired desktop app could count its paired phones, and a browser page cannot |
-| `cloud_home` | true/false | This server is a DmzBot Cloud |
 | `onboarded` | true/false | The first-run tour was finished |
 | `first_turn` | true/false | A bot has answered at least once |
 | `platform` | `browser` | A browser |

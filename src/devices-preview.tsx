@@ -1,6 +1,6 @@
 // Dev-only gallery of Settings → Devices, served at /devices-preview.html; not in the packaged app. It mounts the real
 // Settings window and answers every /api request itself, so nothing reaches a server.
-// ?place=server|cloud&devices=full|none|ten&bots=full|none|unknown|forbidden&select=<device id>
+// ?devices=full|none|ten&bots=full|none|unknown|forbidden&select=<device id>
 //  &skin=midnight|daylight&advanced=1&page=<Settings page id>
 //  &vps=default (a default SSH server too; page=ai&advanced=1 shows the Self-hosted VPS panel under AI's computers)
 //  &map=0|1 (the picture above the list off or on, whatever SHOW_DEVICE_MAP says)
@@ -16,7 +16,6 @@ import { initialState, StoreContext } from "@/state/store";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
-const place = params.get("place") === "cloud" ? "cloud" : "server";
 const shown = params.get("devices") ?? "full";
 const full = shown === "full" || shown === "ten";
 const ten = shown === "ten";
@@ -49,8 +48,7 @@ const config = {
   profile: { name: "Ada", email: "ada@example.com" }, membership: { authority: "local", pairingCodes: false },
   vps: { configured: full, sshAlias: params.get("vps") === "default" ? "studio-gpu" : "", memoryGb: 8, cpus: 4,
     servers: full ? [{ name: "GPU box", sshAlias: "gpu" }, ...(ten ? [{ name: "Render farm", sshAlias: "farm" }] : [])] : [] },
-  ...(place === "cloud" ? { cloudHome: true } : {}),
-  ...(params.get("team") === "1" ? { cloudHome: true, team: { id: "t1", name: "Acme" } } : {}),
+  ...(params.get("team") === "1" ? { team: { id: "t1", name: "Acme" } } : {}),
 };
 const OFFICE = [
   { id: "nc_head-office01", name: "Head office", sites: ["snipeit.corp:443", "helpdesk.corp:443"], enrolled: true, online: true, reaches: ["snipeit.corp:443", "helpdesk.corp:443"] },

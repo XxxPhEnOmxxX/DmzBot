@@ -12,7 +12,7 @@ import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/l
 import { placeBlocked, placeFacts, placeHasIssue, placeViewFor, usePlaceSeat, type PlaceSeat } from "@/lib/place-view";
 import { isOwnThreadFolder } from "../../../shared/thread-folder";
 import { CloudBackendPicker } from "../CloudBackendPicker";
-import { worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
+import { worksOnChoices, WorksOnGrid, worksOnSelected, type WorksOnMode } from "../WorksOnGrid";
 import { shownPlace } from "@/lib/place";
 import { Switch } from "../SettingsPrimitives";
 import { ProposalStatus } from "./ProposalStatus";
@@ -496,14 +496,13 @@ function RecordStepsRow({ on, browserOn, myChrome, onChange }: { on: boolean; br
   );
 }
 
-export function cloudPreferenceShown(bot: Pick<Bot, "computer">, config: { cloudHome?: boolean } | null | undefined): boolean {
-  return (!bot.computer || bot.computer === "cloud") && !config?.cloudHome;
+export function cloudPreferenceShown(bot: Pick<Bot, "computer">): boolean {
+  return !bot.computer || bot.computer === "cloud";
 }
 
 export function CloudPreference({ bot, patch }: { bot: Bot; patch: ReturnType<typeof useBotSettingsDerived>["patch"] }) {
-  const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const { draft } = useBotEditor();
-  if (!cloudPreferenceShown(bot, state.config)) return null;
+  if (!cloudPreferenceShown(bot)) return null;
   return (
     <>
       {!bot.computer && !draft && (
@@ -555,7 +554,7 @@ function DraftWorksOn({ bot, patch, seat }: { bot: Bot; patch: ReturnType<typeof
   const choose = (mode: WorksOnMode) => patch(mode === "browser" ? { computer: mode, browser: true } : { computer: mode });
   return <>
     <div className="text-[15px] font-medium text-ink">{t("computer.worksOn")}</div>
-    <p className="mt-1 text-[12px] leading-5 text-ink-secondary">{t(worksOnHintKey(state.config))}</p>
+    <p className="mt-1 text-[12px] leading-5 text-ink-secondary">{t("computer.worksOnHint")}</p>
     <WorksOnGrid options={options} onSelect={choose} />
   </>;
 }
@@ -589,7 +588,7 @@ export function AccessSection({
     browserEnabled,
   } = derived;
   const browserInstallable = state.config?.browserEngine?.installable === true;
-  const placeSeat = usePlaceSeat(state.config);
+  const placeSeat = usePlaceSeat();
   const worksOn = placeViewFor(placeFacts({
     bot, place: bot.computer ?? "auto", seat: placeSeat, config: state.config, instances: state.instances,
   }));

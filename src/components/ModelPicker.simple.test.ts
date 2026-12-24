@@ -16,7 +16,6 @@ const fixture = vi.hoisted(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
   return {
     advanced: false,
-    cloudHome: false,
     canManageProviders: true as boolean | null,
     values: [] as unknown[],
     index: 0,
@@ -50,7 +49,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({
     state: {
       instances: fixture.instances, bots: fixture.bots, modelVariantSessions: {},
-      config: { cloudHome: fixture.cloudHome, ...fixture.config }, departmentMeta: fixture.departmentMeta,
+      config: { ...fixture.config }, departmentMeta: fixture.departmentMeta,
     },
     dispatch: fixture.dispatch,
     refreshInstances: fixture.refreshInstances,
@@ -163,7 +162,6 @@ const click = (node: Node | undefined) => (node!.props.onClick as (event: { deta
 beforeEach(() => {
   forgetFavoriteModelsForTest();
   fixture.advanced = false;
-  fixture.cloudHome = false;
   fixture.canManageProviders = true;
   fixture.values = [];
   fixture.index = 0;
@@ -550,9 +548,8 @@ describe("the model picker in Simple mode", () => {
     }));
   });
 
-  it.each([[false, true], [true, true], [true, false], [true, null], [false, false], [false, null]] as const)(
-    "keeps everyone's model and effort changes in a thread to that thread (Cloud: %s, owner status: %s)", (cloudHome, canManageProviders) => {
-    fixture.cloudHome = cloudHome;
+  it.each([true, false, null] as const)(
+    "keeps everyone's model and effort changes in a thread to that thread (owner status: %s)", (canManageProviders) => {
     fixture.canManageProviders = canManageProviders;
     const opened = open(bot());
     pane(opened)!.props.onPick(instance("claude"), "claude-sonnet-5-5");
@@ -568,7 +565,6 @@ describe("the model picker in Simple mode", () => {
   });
 
   it.each([false, null, true])("keeps a named-variant pick in the thread whoever picks it (owner status: %s)", (canManageProviders) => {
-    fixture.cloudHome = true;
     fixture.canManageProviders = canManageProviders;
     const variants = [{ id: "default", label: "Default" }, { id: "high", label: "High" }];
     fixture.instances = [{ ...claude(true, [{ id: "claude-opus-5-5", label: "Opus 5.5", variants }]), capabilities: { modelVariants: true } }];
@@ -665,7 +661,6 @@ describe("the model picker in Simple mode", () => {
   });
 
   it.each([true, false, null] as const)("keeps the bot panel's picker, given the open thread, to that thread (owner: %s)", (canManageProviders) => {
-    fixture.cloudHome = true;
     fixture.canManageProviders = canManageProviders;
     const simple = pane(open(bot(), { contained: true, thread: true }))!;
     expect(simple.props.thinking).toBeNull();

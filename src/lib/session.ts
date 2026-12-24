@@ -6,7 +6,7 @@ export interface EnvironmentDescriptor {
   label: string;
   platform: string;
   version: string;
-  capabilities: { selfUpdate: "desktop-managed" | "operator"; emailSignIn?: boolean; sharedComputers?: true; cloudHome?: true; cloudTeam?: true; identity?: boolean };
+  capabilities: { selfUpdate: "desktop-managed" | "operator"; emailSignIn?: boolean; sharedComputers?: true; cloudTeam?: true; identity?: boolean };
 }
 
 /** A Team Cloud's session: the team and this person's role in it (owner, admin or member). */

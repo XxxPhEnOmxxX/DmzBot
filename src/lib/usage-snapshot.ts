@@ -126,7 +126,6 @@ export function buildUsageSnapshot(input: UsageInput): EventProps {
     decider_included: config.decider?.included === true,
     live_calls: config.live?.configured === true,
     phones_paired: count(input.companionDevices),
-    cloud_home: config.cloudHome === true,
     onboarded: Boolean(config.onboarding?.completedAt),
     first_turn: Boolean(config.onboarding?.firstTurnAt),
     platform: input.platform,

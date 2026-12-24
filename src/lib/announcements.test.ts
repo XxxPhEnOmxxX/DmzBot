@@ -7,7 +7,7 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn(), emailGateDone: () => true })
 vi.mock("@/state/store", () => ({ api: vi.fn() }));
 import { track } from "@/lib/analytics";
 import {
-  announcementConditions, announcementPlan, announcementPlatform, announcementSurface, cardSeen, hintsWith, lastSponsorDay, launchAnnouncement, markLaunchAnnouncement,
+  announcementConditions, announcementPlan, announcementPlatform, cardSeen, hintsWith, lastSponsorDay, launchAnnouncement, markLaunchAnnouncement,
   pickAnnouncement, rememberCardSeen, rememberSponsorDay, reportAnnouncement, seenKey, SPONSOR_REST_DAYS,
   sponsorDayKey, type PickContext, type SeenRecord,
 } from "./announcements";
@@ -135,10 +135,7 @@ describe("what the page knows", () => {
     expect(announcementPlatform(undefined)).toBeNull();
   });
 
-  it("the surface and the plan", () => {
-    expect(announcementSurface(true, false)).toBe("desktop");
-    expect(announcementSurface(false, true)).toBe("cloud");
-    expect(announcementSurface(false, false)).toBe("server");
+  it("the plan by surface", () => {
     expect(announcementPlan("cloud")).toBe("cloud");
     expect(announcementPlan("server")).toBeUndefined();
     expect(announcementPlan("desktop")).toBeUndefined();
