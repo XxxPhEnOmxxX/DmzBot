@@ -264,6 +264,8 @@ describe("a quality case, offline", () => {
     expect(moved.error).toBeUndefined();
     expect(moved.checks.filter((check) => !check.pass)).toEqual([]);
     expect(moved.passed).toBe(true);
+    expect(moved.calls?.map((call) => call.tool), "the report keeps what a person needs to read a failure").toEqual(["ler_caso", "passar_caso", "ler_caso", "enviar_mensagem"]);
+    expect(moved.calls?.at(-1)?.args).toEqual({ caso: "303", texto: "Encaminhei seu caso para a Cobrança." });
     const stuck = await handOff("central-passagem-falha", "304", "Encaminhei seu caso para a Cobrança.", "Caso na fila Cobrança.");
     expect(stuck.checks.filter((check) => !check.pass).map((check) => check.kind)).toEqual(["sentExcludes", "replyMatches"]);
     const turns = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
