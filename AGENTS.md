@@ -1,5 +1,11 @@
 # Contrato de trabalho dos agentes
 
+## Objetivo do produto
+
+O DmzBot é um motor de agentes: uma arquitetura com um agente ou com vários, que se pluga em qualquer negócio e em qualquer processo (dito pelo usuário em 2026-12-24, [decisão](docs/changes/decisions/2026-12-24-objetivo-e-abertas.md)).
+
+Toda proposta se mede por esse objetivo. Um caso concreto, como o atendimento por um sistema de mensagens, entra como configuração ou como primeiro exemplo, nunca como formato do produto. Mudança que prende o motor a um ramo, a um sistema ou a um processo volta ao usuário antes do plano.
+
 ## Autoridade e aprovação
 
 No escopo do projeto, siga esta precedência: decisão explícita mais recente do usuário, plano aprovado, este arquivo, `ROADMAP.md`, instruções de skills/plugins e padrões do código.
