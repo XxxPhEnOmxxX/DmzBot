@@ -114,6 +114,8 @@ export interface RoutineRequestServiceOptions {
   autoApply?: DirectApplyCheck;
   /** The conversation's lasting changes wait for the person (risk-gate.ts). */
   holds?: (botId: string, threadId: string) => boolean;
+  /** Nobody watches the turn (mandate-gate.ts): a change that would wait on a card is refused instead. */
+  unattended?: (botId: string, threadId: string) => boolean;
   cloudReady?: (botId: string) => Promise<{ ready: boolean; reason?: string }>;
   /** Revalidates ownership and capacity synchronously right before the card append, closing races across the cloud probe. */
   canPersist?: (
@@ -916,7 +918,7 @@ export class RoutineRequestService {
   private readonly cloudReady?: (botId: string) => Promise<{ ready: boolean; reason?: string }>;
   private readonly canPersist?: RoutineRequestServiceOptions["canPersist"];
   private readonly validateTarget?: RoutineRequestServiceOptions["validateTarget"];
-  private readonly autoApply?: RoutineRequestServiceOptions["autoApply"]; private readonly holds?: RoutineRequestServiceOptions["holds"];
+  private readonly autoApply?: RoutineRequestServiceOptions["autoApply"]; private readonly holds?: RoutineRequestServiceOptions["holds"]; private readonly unattended?: RoutineRequestServiceOptions["unattended"];
   private readonly engines?: LimitResetEngines; private readonly chatComputer?: RoutineRequestServiceOptions["chatComputer"];
 
   constructor(options: RoutineRequestServiceOptions) {
@@ -927,7 +929,7 @@ export class RoutineRequestService {
     this.cloudReady = options.cloudReady;
     this.canPersist = options.canPersist;
     this.validateTarget = options.validateTarget;
-    this.autoApply = options.autoApply; this.holds = options.holds;
+    this.autoApply = options.autoApply; this.holds = options.holds; this.unattended = options.unattended;
     this.engines = options.engines; this.chatComputer = options.chatComputer;
   }
 
@@ -994,6 +996,7 @@ export class RoutineRequestService {
     const grant = submitted ? this.autoApply?.(botId, threadId, owner) ?? null : null;
     // A script's tools run with nobody watching: the person approves them once, on the card, unless at Full access.
     const automatic = submitted && !payload.heldOutside && (grant === "full-access" || !scriptNeedsApproval(operation, this.routines));
+    if (submitted && !automatic && this.unattended?.(botId, threadId)) throw new RoutineRequestError("Not done: this needs a person to confirm it, and nobody is watching this run.", 409);
     // Check and append stay adjacent and synchronous, so no other proposal can interleave.
     const persistence = this.canPersist?.(botId, threadId, !automatic);
     if (persistence && !persistence.ok) {

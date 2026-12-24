@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "../server-line-packs.ts";
 import { flushDecisionLog, readDecisions } from "../decision-log.ts";
@@ -185,5 +185,29 @@ describe("the check right before a send goes out", () => {
     expect(held.ok).toBe(true);
     bot.outbound = { policy: "ask" };
     expect(() => held.ok && held.dispatch()).toThrow(expect.objectContaining({ code: "refused", message: expect.stringContaining("outbound policy changed") }));
+  });
+});
+
+describe("a turn nobody watches", () => {
+  const request = { botId: "b", threadId: "t", from: "a@x.test", input: { to: ["c@x.test"], subject: "s", text: "t" } };
+  const door = (verdicts: Array<{ ok: true } | { ok: false; text: string }>) => {
+    const hold = vi.fn();
+    const sendHold = createEmailSendHold({ hold, bot: () => ({ id: "b", name: "B" }) as never, fullAccess: () => true, holds: () => false, mandate: () => verdicts.shift()! });
+    return { hold, sendHold };
+  };
+
+  it("sends what the mandate allows with no card, and asks it again right before it goes", async () => {
+    const f = door([{ ok: true }, { ok: false, text: "Taken away." }]);
+    const answer = await f.sendHold(request, () => {});
+    expect(answer.ok).toBe(true);
+    expect(() => (answer as { dispatch(): void }).dispatch()).toThrow("Taken away.");
+    expect(f.hold).not.toHaveBeenCalled();
+  });
+
+  it("refuses a send and a change the mandate doesn't allow, with no card", async () => {
+    const f = door([{ ok: false, text: "No." }, { ok: false, text: "No." }]);
+    expect(await f.sendHold(request, () => {})).toEqual({ ok: false, text: "No." });
+    expect(await f.sendHold.change({ botId: "b", threadId: "t", tool: "EMAIL_SAVE_DRAFT", detail: "d", brief: "b" }, () => {})).toEqual({ ok: false, text: "No." });
+    expect(f.hold).not.toHaveBeenCalled();
   });
 });
