@@ -112,8 +112,8 @@ export function createPagePublisher(deps: {
     return run;
   };
 
-  const markUnpublished = (pageId: string, usage: PageUsage | null): PublishedPageCard | null => {
-    deps.links?.revoke(pageId);
+  const markUnpublished = (pageId: string, usage: PageUsage | null, by?: string): PublishedPageCard | null => {
+    deps.links?.revoke(pageId, by);
     const record = store.forget(pageId);
     if (!record) return null;
     const card: PublishedPageCard = { state: "unpublished", title: record.title, pageId, url: record.url,
@@ -287,21 +287,21 @@ export function createPagePublisher(deps: {
     return { status: 200, text: lines.filter(Boolean).join("\n"), card };
   }
 
-  async function unpublishNow(pageId: string, call: PagesCall | undefined, scope?: PageScope): Promise<PageOutcome> {
+  async function unpublishNow(pageId: string, call: PagesCall | undefined, scope?: PageScope, by = scope?.person): Promise<PageOutcome> {
     const record = store.get(pageId);
     if (scope && (record ? !reaches(record, scope) : deps.files.has(pageId))) return NOT_THEIRS;
     if (record?.visibility === "owner" || (!record && deps.files.has(pageId))) {
       const halted = stopped(call);
       if (halted) return halted;
       deps.files.remove(pageId);
-      const card = markUnpublished(pageId, null)
+      const card = markUnpublished(pageId, null, by)
         ?? { state: "unpublished" as const, title: pageId, pageId, visibility: "owner" as const };
       return { status: 200, text: `Unpublished${record ? ` “${record.title}”` : ""}. Its link no longer opens.`, card };
     }
     const title = record?.title;
     const result = await client.unpublish(pageId, call);
     if (!result.ok && result.reason !== "gone") return { status: failureStatus[result.reason], text: result.message };
-    const card = markUnpublished(pageId, result.ok ? result.usage : null)
+    const card = markUnpublished(pageId, result.ok ? result.usage : null, by)
       ?? { state: "unpublished" as const, title: title ?? pageId, pageId, ...(result.ok && result.usage ? { usage: result.usage } : {}) };
     return { status: 200, text: result.ok ? `Unpublished${title ? ` “${title}”` : ""}. Its link no longer opens.` : "That page was already taken down.", card };
   }
@@ -357,10 +357,12 @@ export function createPagePublisher(deps: {
 
     /** Takes a page down, by its id or the file or folder it came from (with the bot's folders). `scope` is whoever asks;
      * absent, the caller has decided for itself who may (the Published apps page). */
-    async unpublish(input: { pageId?: string; path?: string; botId?: string; roots?: readonly string[]; scope?: PageScope; call?: PagesCall }): Promise<PageOutcome> {
+    async unpublish(input: { pageId?: string; path?: string; botId?: string; roots?: readonly string[]; scope?: PageScope; call?: PagesCall;
+      /** Who clicked, when the caller decided for itself who may. */
+      by?: string }): Promise<PageOutcome> {
       const pageId = input.pageId;
       if (pageId !== undefined && !PAGE_ID.test(pageId)) return { status: 400, text: "page_id must be the id of a page you published, from its link." };
-      const takeDown = (id: string) => serially(pageKey(id), () => unpublishNow(id, input.call, input.scope));
+      const takeDown = (id: string) => serially(pageKey(id), () => unpublishNow(id, input.call, input.scope, input.by ?? input.scope?.person));
       if (!pageId && input.path && input.botId && input.roots) {
         const botId = input.botId;
         const notFound: PageOutcome = { status: 404, text: `No page was published from ${input.path}. Pass the page_id from its link instead.` };
