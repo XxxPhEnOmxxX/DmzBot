@@ -10793,7 +10793,16 @@
       "server.automations.waitingTitle": "1bb3801eed2035e6a1a3796ac7aa6a5659accae6d79f3e8a13b1c7b21129d577",
       "server.automations.waitingNotice": "031aafcf889d1cbb063723c5fd4b63b55da844ea02901b52a8f3426d7d397e94",
       "permission.mandate.own.name": "afd8df21e9033f0594d796f613f7b2f88451903b207ea7fa63b32e9746c5b680",
-      "permission.mandate.own.help": "61e62ef885eebed0e4a8fc8a3d0316f65b7be42d94f0b4465c7dab2d760b1d50"
+      "permission.mandate.own.help": "61e62ef885eebed0e4a8fc8a3d0316f65b7be42d94f0b4465c7dab2d760b1d50",
+      "server.automations.mandate.title": "a52c8706ecd96725f45c333d97af18c4796cdf61224b43cb1ecc90b71d13eb71",
+      "server.automations.mandate.allows": "0a796597cc7de76585d1137fe6632ce5d818fe9525512182f4e3febe6599bb07",
+      "server.automations.mandate.send": "c505ef5c6ce3509ed05650b0a5071fc1410f4005304a0be2d469d2fa23364f8a",
+      "server.automations.mandate.write": "a22f16a2cacf20e6c7aaff3dfa3a087681fd45662e6c5a6f3a86d0180bb111d1",
+      "server.automations.mandate.delete": "6197595503f01ee2a34e403fe08d2e1d9d0c14cf1cdfc2b74739895dc9a15a04",
+      "server.automations.mandate.grant": "e8a2e90f820ccfd8c3f9be76c73fa2a971e5ce8e7d4506becde5cf13c4d1aa67",
+      "server.automations.mandate.native": "2e69e0b0ed438389810cf094b2793a69726a97063f21699217333acbbb140b57",
+      "server.automations.mandate.nothing": "0822ff0d18922e1fc2def60c954cc92fe983f1f473b7680a403b7a1201cb3f95",
+      "server.automations.mandate.wait": "9ca894ffee5318e1a03c756b0c18bd66a69c8ba9d677ceb2f95a05d2a3ff181a"
     }
   }
 }
