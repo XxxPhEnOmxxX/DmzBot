@@ -1,0 +1,65 @@
+# Spec — Ligações entre agentes (2026-12-13-14)
+
+> **Para o usuário ler e aprovar.** O que está **PENDENTE Q<n>** mostra a opção recomendada e ainda não foi decidido. Fontes: [grilling](../../../../.superpowers/sdd/2026-12-13-14-ligacoes-entre-agentes/grilling.md) e [ADR 0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md) (`proposed`).
+
+## Objetivo e experiência
+
+**Problema.** Hoje um agente só pede algo a outro quando as mesmas pessoas leem os dois. O meu agente não fala com o do meu colega, e um time de agentes em segundo plano só se ajuda se tiver os mesmos leitores.
+
+**Resultado.** Uma **ligação** diz quem pode pedir a quem, para quê, usando o quê e até quando. Ela é combinada antes, conversando com o agente ou na tela, e qualquer lado a desfaz.
+
+### Três histórias
+
+**a) Meu agente pede algo ao agente de um colega.**
+Ana diz ao agente dela: “liga com o agente do Bruno para marcar horários”. O agente dele avisa Bruno, que responde na própria conversa: “aceito, só a agenda, por um mês”. Depois Ana pede: “vê um horário com o Bruno na quinta”.
+- *Quem autorizou e quando:* Bruno, no dia do convite (Q779, Q780).
+- *O que cada um lê:* Ana lê só a resposta. Bruno lê o pedido e a resposta que o agente dele deu, numa conversa da ligação que só ele vê (Q782).
+- *Onde volta:* na conversa em que Ana pediu.
+- *Acompanhamento:* em “Ligações do meu agente”, os dois veem a ligação, o último uso e recusas; só Bruno vê o conteúdo, na conversa dele.
+
+**b) Meu agente pede algo a um agente de segundo plano de um grupo.**
+O grupo Financeiro tem o agente “Cobranças”, que roda sozinho. A responsável, Gina, liga “os agentes das pessoas de Vendas” a ele, para perguntar e para emitir segunda via. Ana pede ao agente dela a segunda via de um cliente.
+- *Quem autorizou:* Gina, quando criou a ligação (Q783).
+- *O que cada um lê:* Ana lê a resposta e o arquivo. Gina vê que houve o pedido, de quem, e o resultado; a conversa privada de Ana, nunca.
+- *Onde volta:* na conversa de Ana.
+- *Acompanhamento:* na tela de Automações, na linha do “Cobranças”: pedido, ação feita ou recusada. Se o agente precisar de algo que a ligação não libera, recusa, e Gina é avisada.
+
+**c) Dois agentes operacionais se pedem trabalho sem ninguém olhando.**
+Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a reserva de itens. Antes de ligar, a responsável de Compras pôs no mandato “pode pedir a: Estoque”, e o responsável do Estoque criou a ligação para reservar.
+- *Quem autorizou:* os dois responsáveis, na configuração.
+- *O que cada um lê:* cada responsável vê as execuções do próprio agente; Compras recebe o resultado.
+- *Onde volta:* na execução de Compras, que continua.
+- *Acompanhamento:* nas duas linhas de Automações. Sem ligação ou fora do mandato: não acontece, fica registrado e o responsável é avisado. Ninguém espera um cartão.
+
+## Escopo
+
+**Incluído:** ligações entre agentes pessoais, de grupo, de segundo plano e de fora; convite, aceite, limite, pausa e desfazer pela conversa; as mesmas ações em tela; ajuste da instalação sobre ligações entre pessoas; aviso, registro e acompanhamento; a coordenação entre grupos como um tipo de ligação.
+
+**Fora:** protocolo novo para agentes de outros produtos; achar agentes fora da instalação; repasse em cadeia; limites de gasto ou de tokens; aplicativo de desktop ou celular.
+
+**Depende de:** grupos (2026-12-13-11), recusa e mandato (2026-12-14-28), portas de ação (2026-12-13-13).
+
+## Design
+
+- **Quem concede** é o dono de quem atende: a pessoa, para os agentes dela; quem gerencia o bot, para os de grupo e organização. Quem já pode conversar com um bot de grupo não precisa de ligação, como hoje.
+- **Quem pede** pode ser o agente de uma pessoa, um bot, os agentes das pessoas de um grupo ou um agente de fora. Uma direção; “um pelo outro” cria duas.
+- **O que se libera** (Q780, Q781): por padrão, o agente atende só com o que quem pede já pode e com o conhecimento comum do bot. O dono pode liberar mais: agenda ou outro app dele, memória, arquivos e classes de ação (enviar e pagar, gravar e alterar, apagar), nunca além do que ele próprio pode.
+- **Ajuste da instalação** (Q779): “só os donos combinam”, “precisa do admin” ou “ninguém”.
+- **Validade** (Q785): opcional. Idas e voltas por pedido têm limite.
+- **Desfazer:** vale na hora, inclusive para pedido em andamento, que não devolve resposta. O outro lado é avisado, sem motivo.
+- **Ligação pausa** quando quem concedeu é desativado, perde o bot ou perde o que liberou.
+- **De fora** (Q784): o admin cadastra; quem gerencia escolhe quais bots enxergam cada um.
+
+## Interfaces e UX
+
+- **Ferramenta do agente** `agent_link` (ver, convidar, aceitar, recusar, limitar, pausar, desfazer), carregada só quando usada. `list_bots` mostra quais colegas vêm por ligação.
+- **Telas:** no bot, “Quem pode pedir a este agente”; para a pessoa, “Ligações do meu agente”; para o admin, o ajuste da instalação. `en` e `pt-br`, teclado completo, 1440 e 390 px.
+- Recusa em palavras do dia a dia, sem revelar o que há do outro lado.
+
+## Segurança e operação
+
+Cada item com teste: só o dono aceita, e só na própria conversa privada; turno sem pessoa não cria nem amplia ligação; ligação não abre conversa de ninguém; não há repasse; nada é executado fora do liberado; desfazer corta o que está em andamento. Auditoria registra criar, aceitar, mudar, desfazer e recusar, sem conteúdo. Risco aceito com o “sem botões”: quem entende o “aceito” é o modelo; por isso o que se libera por padrão é o mínimo e a linha do aceite tem Desfazer.
+
+## Verificação e mudança
+
+e2e em servidor isolado com motor falso nas três histórias, mais as recusas; teste de que o alcance passa por uma função só; golden do catálogo. Atualiza os `context.md` de Servidor e conversas, Identidade e acesso, Provedores e ferramentas e Interface e desktop, e aceita a ADR 0023. Sem migração.
