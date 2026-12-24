@@ -22,6 +22,10 @@ De fábrica, só **Dono** e **Administrador** podem deixar um bot agir sem confi
 | **(b) Como está** | Escolhe **esperar aprovação**: toda manhã o envio fica pendente e ela mesma aprova na tela de Automações; sem resposta no prazo, não sai | Rotina inútil quando ela está fora; aprovar sem ler |
 | **(c) Dar `bots.trust` ao perfil Membro** | Marca qualquer classe e libera comandos e navegador, no agente dela e em qualquer bot que ela possa editar | Muito mais que o e-mail: comandos no servidor, computador dos bots, programas em conexões e acesso total em bot compartilhado, para todos os Membros |
 
+**O que a opção (a) deixa de fora:** mesmo autorizada, a rotina da Ana não roda comando, não mexe em arquivo pelo motor nem usa o navegador sozinha; isso continua pedindo `bots.trust`.
+
+A opção (a) cria uma permissão nova, proposta como `mandate.own` (“autorizar o próprio agente a agir sozinho”): todo perfil a tem de fábrica, e o administrador pode tirar.
+
 Nas três, **Só ler e responder** está sempre disponível, e conversando com o bot nada muda em relação ao item 6 abaixo. Webhook, evento de app e canal de entrada já pedem hoje quem gerencia bots; o Membro não os cria.
 
 ## O que muda para quem usa
