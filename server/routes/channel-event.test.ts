@@ -79,7 +79,7 @@ const text = async (effect: SignalEffect) => { const { status, text: said } = aw
 describe("the route", () => {
   it("sends what the bot said about the subject of its run, which it never names", async () => {
     const { sent } = await call({ is: "woke", slot: "south-team" });
-    expect(sent).toEqual([{ by: "bot", channel: "ch_1", subject: "s-1", id: `call:run-1:${ID}`, type: "hand_over", fields: { region: "south" } }]);
+    expect(sent).toEqual([{ by: "bot", channel: "ch_1", subject: "s-1", thread: "t-1", run: "run-1", id: `call:run-1:${ID}`, type: "hand_over", fields: { region: "south" } }]);
     expect((await call({ is: "ignored", why: "no-case" }, { id: ID, type: "finished" })).sent[0]!.fields).toEqual({});
   });
 
@@ -145,6 +145,9 @@ describe("what the bot reads", () => {
     expect(unknown).toMatch(/"made_up".*- hand_over:.*- finished: no fields/s);
     expect(unknown, "the server alone makes it").not.toContain("broke");
     expect(await refused("closed")).toMatch(/closed/);
+    const passed = await refused("not-yours");
+    expect(passed).toMatch(/no longer yours.*End your turn/s);
+    expect(passed, "nothing it could send would be taken").not.toContain("hand_over");
     expect(await refused("channel-off")).toMatch(/paused or off/);
     for (const why of SIGNAL_REFUSALS) expect((await refused(why)).length, why).toBeGreaterThan(20);
   });

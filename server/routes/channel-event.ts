@@ -75,6 +75,7 @@ function refusal(why: SignalRefusal, field: string | undefined, type: string, ty
     case "channel-off": return `Not sent: the channel is paused or off, so it takes no events now. ${END}`;
     case "no-subject": return `Not sent: the channel no longer follows this subject. ${END}`;
     case "closed": return `Not sent: this subject is already closed. ${END}`;
+    case "not-yours": return `Not sent: this subject is no longer yours. It was passed on, or a rule of the channel took it to another bot. ${END}`;
     case "not-declared": return `Not sent: this channel takes no event ${named(type)} from you. ${takes}`;
     case "unknown-field": return `Not sent: ${named(type)} does not take ${at}. ${takes}`;
     case "missing-field": return `Not sent: ${named(type)} needs ${at}. ${takes}`;
@@ -105,7 +106,7 @@ export function createChannelEvent({ channels, emit }: { channels: { get(id: str
     const { id, type, fields = {} } = parsed.data;
     try {
       // Security: the prefix keeps a bot from using up the id of an event the server makes.
-      const { effect } = emit({ by: "bot", channel: run.channel, subject: run.subject, id: `call:${run.id}:${id}`, type, fields });
+      const { effect } = emit({ by: "bot", channel: run.channel, subject: run.subject, thread: turn.thread, run: run.id, id: `call:${run.id}:${id}`, type, fields });
       if (effect.is !== "refused") return json(res, 200, { text: said(effect) });
       const flow = channels.get(run.channel)?.flow;
       return json(res, 409, { error: refusal(effect.why, effect.field, type, flow ? botSignals(flow) : []) });
