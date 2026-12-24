@@ -29,9 +29,9 @@ async function api(path: string, body?: unknown, method = body === undefined ? "
 const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
 const script = (botId: string, turn: Record<string, unknown> = { reply: "Done." }) => { plan[botId] = turn; writeFileSync(planPath, JSON.stringify(plan)); };
 
-async function newBot(name: string, approvalMode: "full" | "auto") {
+async function newBot(name: string, approvalMode: "full" | "auto", computer?: "off") {
   const bot = (await cli("new-bot", "--name", name)).bot;
-  await api(`/api/bots/${bot.id}`, { computer: "off", approvalMode }, "PATCH");
+  await api(`/api/bots/${bot.id}`, { ...(computer ? { computer } : {}), approvalMode }, "PATCH");
   script(bot.id);
   return bot;
 }
@@ -66,8 +66,8 @@ async function webhook(botId: string) {
   };
 }
 
-it("keeps one engine and one stable prompt at Full access while a webhook and a person take turns", async () => {
-  const bot = await newBot("Front desk", "full"), deliver = await webhook(bot.id);
+it.each([["the computer setting as it comes", undefined], ["no computer", "off"]] as const)("keeps one engine and one stable prompt at Full access while a webhook and a person take turns, with %s", async (_name, computer) => {
+  const bot = await newBot("Front desk", "full", computer), deliver = await webhook(bot.id);
   const event = await deliver(), person = await write(bot.id, event.threadId), later = await deliver(), again = await write(bot.id, event.threadId);
   const engine = ({ threadId, pid, mode, stable }: typeof event) => ({ threadId, pid, mode, stable });
   for (const row of [person, later, again]) expect(engine(row)).toEqual(engine(event));
@@ -76,6 +76,15 @@ it("keeps one engine and one stable prompt at Full access while a webhook and a 
   expect(later.system, "taken back in so many words").toMatch(WITHDRAWN);
   expect(again.system.lastIndexOf(FULL_ACCESS)).toBeGreaterThan(again.system.search(WITHDRAWN));
 }, 180_000);
+
+it("still refuses to pick a computer on the webhook's turn, though the tool is listed there", async () => {
+  const bot = await newBot("Night desk", "auto"), deliver = await webhook(bot.id);
+  script(bot.id, { steps: [{ tool: "select_computer", arguments: { surface: "browser" }, expectError: true }], reply: "Carried on." });
+  const event = await deliver();
+  const { messages } = await cli("messages", "--bot", bot.id, "--task", event.threadId);
+  expect(messages.map((message: any) => message.text)).toContain("Carried on.");
+  expect(readFileSync(`${planPath}.evidence.jsonl`, "utf8")).toContain("This turn was started by a webhook, so carry on with the computer already in use.");
+}, 120_000);
 
 it("leaves the text in the system prompt where only people write, and out of a bot in Auto", async () => {
   const full = await newBot("Own desk", "full"), first = await write(full.id, full.activeTaskId), second = await write(full.id, full.activeTaskId);
