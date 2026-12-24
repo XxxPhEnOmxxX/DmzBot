@@ -1,4 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer, request, type IncomingHttpHeaders } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -324,5 +326,157 @@ describe("a public link", () => {
     } finally {
       logged.mockRestore();
     }
+  });
+});
+
+describe("the public door", () => {
+  const PROXY = { host: "dmz.example.test", "x-forwarded-proto": "https" };
+
+  /** A server that answers as index.ts hands requests over; `run` asks it for a path written exactly as given. */
+  async function door<T>(f: Awaited<ReturnType<typeof setup>>, run: (ask: (path: string, options?: { method?: string; headers?: Record<string, string> }) => Promise<{ status: number; headers: IncomingHttpHeaders; body: string }>) => Promise<T>) {
+    const server = createServer((req, res) => {
+      const path = new URL(req.url ?? "/", "http://localhost").pathname;
+      if (!f.pages.serveFile(req, res, path, req.method ?? "GET")) res.writeHead(299).end();
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    try {
+      return await run((path, options = {}) => new Promise((resolve, reject) => {
+        const req = request({ host: "127.0.0.1", port, path, method: options.method ?? "GET", headers: { ...PROXY, ...options.headers } }, (res) => {
+          let body = "";
+          res.on("data", (chunk) => (body += chunk));
+          res.on("end", () => resolve({ status: res.statusCode!, headers: res.headers, body }));
+        });
+        req.on("error", reject);
+        req.end();
+      }));
+    } finally {
+      await new Promise((done) => server.close(done));
+    }
+  }
+  const stripped = ({ status, headers, body }: { status: number; headers: IncomingHttpHeaders; body: string }) => {
+    const { date: _date, connection: _connection, "keep-alive": _keep, ...rest } = headers;
+    return { status, headers: rest, body };
+  };
+
+  it("reads the confirmed files without any session, as a sandboxed page that loads only itself", async () => {
+    const f = await setup();
+    const token = f.approve();
+    await door(f, async (ask) => {
+      const page = await ask(`/p/${token}/`);
+      expect(page).toMatchObject({ status: 200, body: "<p>v1</p>" });
+      const own = `https://dmz.example.test/p/${token}/`;
+      const csp = String(page.headers["content-security-policy"]);
+      const directives = Object.fromEntries(csp.split("; ").map((each) => [each.split(" ")[0]!, each.split(" ").slice(1)]));
+      expect(directives).toEqual({
+        "default-src": ["'none'"],
+        "script-src": ["'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'", own],
+        "style-src": ["'unsafe-inline'", own],
+        "font-src": ["data:", own],
+        "img-src": ["data:", "blob:", own],
+        "media-src": ["data:", "blob:", own],
+        "connect-src": [own],
+        "worker-src": ["blob:", own],
+        "frame-src": ["'none'"],
+        "object-src": ["'none'"],
+        "base-uri": ["'none'"],
+        "form-action": ["'none'"],
+        "manifest-src": ["'none'"],
+        "frame-ancestors": ["'none'"],
+        sandbox: ["allow-scripts", "allow-downloads"],
+      });
+      expect(page.headers).toMatchObject({ "content-type": "text/html; charset=utf-8", "x-frame-options": "DENY", "x-robots-tag": "noindex, nofollow",
+        "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store", "access-control-allow-origin": "*" });
+      for (const name of ["set-cookie", "etag", "server", "access-control-allow-credentials", "x-powered-by"]) expect(page.headers, name).not.toHaveProperty(name);
+      const data = await ask(`/p/${token}/data/a.csv?x=1`);
+      expect(data).toMatchObject({ status: 200, body: "a\n1\n", headers: { "content-type": "text/csv; charset=utf-8" } });
+      expect(await ask(`/p/${token}/`, { method: "HEAD" })).toMatchObject({ status: 200, body: "", headers: { "content-length": "9" } });
+      expect(await ask(`/p/${token}?q=1`)).toMatchObject({ status: 308, headers: { location: `${token}/?q=1`, "cache-control": "no-store" } });
+    });
+  });
+
+  it("answers the same to a visitor with a session cookie as to one without, and neither reads nor sets cookies", async () => {
+    const f = await setup();
+    const token = f.approve();
+    await door(f, async (ask) => {
+      for (const path of [`/p/${token}/`, `/p/${"A".repeat(22)}/`]) {
+        const plain = stripped(await ask(path));
+        const signed = stripped(await ask(path, { headers: { cookie: "__Host-dmz_session=dmzs_real; dmz_owner_page=abc", authorization: "Bearer dmzt_x" } }));
+        expect(signed).toEqual(plain);
+        expect(plain.headers).not.toHaveProperty("set-cookie");
+      }
+    });
+  });
+
+  it("says the same \"not found\" for a wrong, expired, revoked, switched-off or missing file, with nothing about the server", async () => {
+    const f = await setup();
+    const token = f.approve(7);
+    await door(f, async (ask) => {
+      const wrong = stripped(await ask(`/p/${"A".repeat(22)}/`));
+      expect(wrong).toMatchObject({ status: 404, body: "Not found." });
+      expect(wrong.headers).toMatchObject({ "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" });
+      for (const path of ["/p", "/p/", "/p/x", `/p/${"A".repeat(22)}`, `/p/${token}/missing.css`, `/p/${token}/data`]) expect(stripped(await ask(path)), path).toEqual(wrong);
+      f.state.on = false;
+      expect(stripped(await ask(`/p/${token}/`))).toEqual(wrong);
+      expect(stripped(await ask(`/p/${token}`))).toEqual(wrong);
+      f.state.on = true;
+      f.state.now += 8 * DAY;
+      expect(stripped(await ask(`/p/${token}/`))).toEqual(wrong);
+      f.state.now -= 8 * DAY;
+      f.links.revoke(f.pageId);
+      expect(stripped(await ask(`/p/${token}/`))).toEqual(wrong);
+    });
+  });
+
+  it("reads only, whatever the address", async () => {
+    const f = await setup();
+    const token = f.approve();
+    await door(f, async (ask) => {
+      for (const method of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"]) {
+        const good = stripped(await ask(`/p/${token}/`, { method }));
+        expect(good, method).toMatchObject({ status: 405, headers: { allow: "GET, HEAD" } });
+        expect(stripped(await ask(`/p/${"A".repeat(22)}/`, { method }))).toEqual(good);
+      }
+    });
+  });
+
+  it("refuses a hostile path", async () => {
+    const f = await setup();
+    const token = f.approve();
+    await door(f, async (ask) => {
+      for (const rest of ["..%2f..%2fpublic-links.json", "%2e%2e%2fpublic-links.json", "data%2Fa.csv", "data%5Ca.csv", "%5c..%5cpublic-links.json", "%00", "data//a.csv", "%", "%ff", "../../api/health"]) {
+        const answered = await ask(`/p/${token}/${rest}`);
+        expect([404, 299], `${rest} -> ${answered.status}`).toContain(answered.status);
+        expect(answered.body).not.toContain("token");
+      }
+      // The URL parser folds "..": it lands outside the link, never on another of the server's files through it.
+      expect((await ask(`/p/${token}/%2e%2e/%2e%2e/public-links.json`)).status).toBe(299);
+      expect((await ask(`/p/${token}/../x`)).status).toBe(404);
+    });
+  });
+
+  it("leaves every other route alone", async () => {
+    const f = await setup();
+    f.approve();
+    await door(f, async (ask) => {
+      for (const path of ["/", "/api/health", "/page", "/privacy"]) {
+        const answered = await ask(path);
+        expect(answered.status, path).toBe(299);
+        expect(answered.headers).not.toHaveProperty("access-control-allow-origin");
+      }
+    });
+  });
+
+  it("counts a visit for the page being opened, not for its files or its own live checks", async () => {
+    const f = await setup();
+    const token = f.approve();
+    await door(f, async (ask) => {
+      await ask(`/p/${token}/`, { headers: { "sec-fetch-dest": "document" } });
+      await ask(`/p/${token}/index.html`);
+      await ask(`/p/${token}/`, { headers: { "sec-fetch-dest": "empty" } });
+      await ask(`/p/${token}/`, { method: "HEAD" });
+      await ask(`/p/${token}/data/a.csv`);
+    });
+    expect(f.links.status(f.pageId)).toMatchObject({ visits: 2 });
   });
 });
