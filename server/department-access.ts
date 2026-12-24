@@ -12,9 +12,10 @@ import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import type { DepartmentPerson } from "../shared/departments.ts";
 import type { BotVisibility } from "../shared/wire.ts";
 import { storedVisibility } from "./bot-visibility.ts";
+import { unitPeople, type Grouped } from "./unit-access.ts";
 import { may, type RequestAuth } from "./request-auth.ts";
 
-export interface DepartmentBot { visibility?: unknown; section?: string; hidden?: boolean; defaultBot?: unknown }
+export interface DepartmentBot extends Grouped { visibility?: unknown; section?: string }
 
 export interface DepartmentAccessSource {
   /** Whether an address is an organization member (host/team-owners.ts CloudRoster). */
@@ -61,11 +62,22 @@ function roster(): Roster {
 
 const covered = (bot: DepartmentBot): string => (bot.hidden || bot.defaultBot ? "" : sectionOf(bot.section));
 
+/** Everyone the bot's department and its group (unit-access.ts) give it to, at the higher of the two. */
+function peopleOf(bot: DepartmentBot): ReadonlyMap<string, BotAccessLevel> {
+  const section = covered(bot);
+  const department: ReadonlyMap<string, BotAccessLevel> | undefined = section ? roster().get(section) : undefined;
+  const unit = unitPeople(bot);
+  if (!unit.size) return department ?? new Map();
+  if (!department) return unit;
+  const out = new Map(department);
+  for (const [email, level] of unit) out.set(email, higherLevel(out.get(email) ?? "none", level));
+  return out;
+}
+
 /** What the bot's department gives this address: "none", "chat", or "edit" for a Lead. */
 export function departmentLevel(bot: DepartmentBot, email: string | undefined): BotAccessLevel {
-  const section = covered(bot);
   const who = address(email);
-  return (section && who && roster().get(section)?.get(who)) || "none";
+  return (who && peopleOf(bot).get(who)) || "none";
 }
 
 /** Whether this address leads the department: an organization member marked Lead on its list. */
@@ -92,33 +104,30 @@ export function mayOpenDepartmentGroup(auth: RequestAuth, section: string): bool
 
 /** Whether the bot's department gives it to anyone but whoever looks after it: its shared chats then have readers. */
 export function departmentShares(bot: DepartmentBot & OwnedBot): boolean {
-  const section = covered(bot);
-  const people = section ? roster().get(section) : undefined;
-  if (!people?.size) return false;
+  const people = peopleOf(bot);
+  if (!people.size) return false;
   const owner = botOwner(bot);
   return [...people.keys()].some((email) => email !== owner);
 }
 
-/** Whether the bot also has individually added readers outside its department (excluding whoever looks after it). */
+/** Whether the bot also has individually added readers outside its department and group (excluding whoever looks after it). */
 export function departmentHasExtraPeople(bot: DepartmentBot & OwnedBot): boolean {
   const stored = storedVisibility(bot.visibility);
   if (stored === "everyone" || stored === "admins") return false;
-  const section = covered(bot);
-  const people = section ? roster().get(section) : undefined;
+  const people = peopleOf(bot);
   const owner = botOwner(bot);
   return stored.people.some((entry) => {
     const email = address(entry);
-    return Boolean(email && email !== owner && !people?.has(email));
+    return Boolean(email && email !== owner && !people.has(email));
   });
 }
 
-/** Who sees the bot: its own sharing, and for a bot not open to everyone its department's people as well. */
+/** Who sees the bot: its own sharing, and for a bot not open to everyone its department's and group's people as well. */
 export function audienceOf(bot: DepartmentBot): BotVisibility {
   const stored = storedVisibility(bot.visibility);
   if (stored === "everyone") return stored;
-  const section = covered(bot);
-  const people = section ? roster().get(section) : undefined;
-  if (!people?.size) return stored;
+  const people = peopleOf(bot);
+  if (!people.size) return stored;
   const own = stored === "admins" ? [] : stored.people;
   return { people: [...new Set([...own, ...people.keys()])] };
 }
