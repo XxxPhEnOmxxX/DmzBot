@@ -142,3 +142,88 @@ describe("serverModeRefusalOf", () => {
     expect(asked).toEqual([]);
   });
 });
+
+const declaration = { keyEnv: "ACME_API_KEY", header: "authorization", baseUrlEnv: "ACME_BASE_URL", baseUrl: "https://llm.acme.test/v1" };
+
+describe("an instance with a provider declaration (ADR 0024 §1)", () => {
+  const declared = (driver: string, value: unknown = declaration, environment: Record<string, string> = {}, config: Record<string, unknown> = {}) =>
+    of(driver, environment, { ...config, declaration: value });
+
+  it("a complete declaration is a key the broker covers, on every engine that admits one", () => {
+    for (const driver of ["customAcp", "qwenAgent", "hermesAgent", "kimiAgent", "codex"]) {
+      expect(declarationOf(declared(driver)), driver).toBe("brokered-key");
+      expect(serverModeRefusalOf(declared(driver)), driver).toBeNull();
+    }
+    // The key the server put in the environment is the one the broker takes over.
+    expect(declarationOf(declared("customAcp", declaration, { ACME_API_KEY: "key-test" }))).toBe("brokered-key");
+    expect(declarationOf(declared("kimiAgent", { ...declaration, keyEnv: "KIMI_MODEL_API_KEY", baseUrlEnv: "KIMI_MODEL_BASE_URL" }, { KIMI_MODEL_API_KEY: "key-test" }))).toBe("brokered-key");
+  });
+
+  it("an engine that reads the address from a file needs no base URL variable; any other does", () => {
+    const { baseUrlEnv: _, ...noEnv } = declaration;
+    for (const driver of ["qwenAgent", "hermesAgent", "codex"]) expect(declarationOf(declared(driver, noEnv)), driver).toBe("brokered-key");
+    for (const driver of ["customAcp", "kimiAgent"]) expect(declarationOf(declared(driver, noEnv)), driver).toBe("unbrokered-key");
+  });
+
+  it("an incomplete or unusable declaration is a key the broker does not cover", () => {
+    const bad: Array<[string, unknown]> = [
+      ["no keyEnv", { ...declaration, keyEnv: undefined }],
+      ["a keyEnv that is no credential's name", { ...declaration, keyEnv: "ACME_HOST" }],
+      ["a keyEnv that is a subscription's", { ...declaration, keyEnv: "CLAUDE_CODE_OAUTH_TOKEN" }],
+      ["a keyEnv that switches the engine to an uncovered sign-in", { ...declaration, keyEnv: "AWS_ACCESS_KEY_ID" }],
+      ["no header", { ...declaration, header: "" }],
+      ["a header that is no header name", { ...declaration, header: "x api\r\nkey" }],
+      ["no baseUrl", { ...declaration, baseUrl: undefined }],
+      ["a baseUrl that is no address", { ...declaration, baseUrl: "llm.acme.test" }],
+      ["a baseUrl with a password", { ...declaration, baseUrl: "https://a:b@llm.acme.test" }],
+      ["a baseUrl of another scheme", { ...declaration, baseUrl: "file:///etc/passwd" }],
+      ["a baseUrlEnv that is a credential's name", { ...declaration, baseUrlEnv: "OTHER_API_KEY" }],
+      ["a baseUrlEnv that is the keyEnv", { ...declaration, baseUrlEnv: "ACME_API_KEY" }],
+      ["an internal that is no boolean", { ...declaration, internal: "yes" }],
+      ["no object", "https://llm.acme.test"],
+    ];
+    for (const [what, value] of bad) expect(serverModeRefusalOf(declared("customAcp", value)), what).toBe("unbrokered-key");
+  });
+
+  it("another key in the environment, a subscription and a sign-in file still refuse it", () => {
+    expect(declarationOf(declared("customAcp", declaration, { OTHER_API_KEY: "key-test" }))).toBe("unbrokered-key");
+    expect(declarationOf(declared("codex", declaration, { DMZBOT_CHATGPT_TOKEN: "plan-test" }))).toBe("subscription-login");
+    expect(declarationOf(declared("codex", declaration, {}, { authMode: "chatgpt-plan" }))).toBe("subscription-login");
+    expect(serverModeRefusalOf(declared("customAcp"), { loginFilePresent: () => true })).toBe("subscription-login");
+  });
+
+  it("an engine that admits none ignores it", () => {
+    expect(declarationOf(declared("droidAgent"))).toBe("subscription-login");
+    expect(declarationOf(declared("grokBuild"))).toBe("unbrokered-key");
+  });
+});
+
+describe("a subscription the server holds (ADR 0017, F8 and F9)", () => {
+  const held = { serverSubscription: () => true };
+  const plan = of("codex", {}, { authMode: "chatgpt-plan" });
+
+  it("is accepted for Claude and the ChatGPT plan, only when the server says it holds the credential", () => {
+    for (const instance of [of("claudeAgent"), plan]) {
+      expect(declarationOf(instance, held), instance.driver).toBe("brokered-subscription");
+      expect(serverModeRefusalOf(instance, held), instance.driver).toBeNull();
+      expect(serverModeRefusalOf(instance), instance.driver).toBe("subscription-login");
+      expect(serverModeRefusalOf(instance, { serverSubscription: () => false }), instance.driver).toBe("subscription-login");
+    }
+  });
+
+  it("is not Codex's own sign-in, nor any other engine's", () => {
+    for (const instance of [of("codex"), of("grokAgent"), of("kimiAgent"), of("geminiAgent")]) expect(serverModeRefusalOf(instance, held), instance.driver).toBe("subscription-login");
+  });
+
+  it("a raw token or key beside it still refuses it, and so does a sign-in file in HOME", () => {
+    expect(serverModeRefusalOf(of("claudeAgent", { CLAUDE_CODE_OAUTH_TOKEN: "oauth-test" }), held)).toBe("subscription-login");
+    expect(serverModeRefusalOf(of("claudeAgent", { XAI_API_KEY: "key-test" }), held)).toBe("unbrokered-key");
+    expect(serverModeRefusalOf(of("claudeAgent", { CLAUDE_CODE_OAUTH_TOKEN: token }), held)).toBeNull();
+    expect(serverModeRefusalOf(of("claudeAgent"), { ...held, loginFilePresent: () => true })).toBe("subscription-login");
+  });
+
+  it("changes nothing about a key the broker covers, or one it does not", () => {
+    expect(declarationOf(of("claudeAgent", { ANTHROPIC_API_KEY: "sk-ant-test" }, { requireApiKey: true }), held)).toBe("brokered-key");
+    expect(declarationOf(of("claudeAgent", {}, { bedrock: true }), held)).toBe("unbrokered-key");
+  });
+});

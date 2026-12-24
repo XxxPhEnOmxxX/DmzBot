@@ -10,11 +10,13 @@ import { BROKERED_PROVIDERS, UNBROKERED_KEY_ENV } from "./bot-box/broker-env.ts"
  * - `none`: nothing to sign in with (OpenCode's free models, Ollama without a key);
  * - `server-held-key`: a provider by API whose key the server sends in its own requests, never to a bot process (Q186);
  * - `brokered-key`: a key the broker covers, which the bot process gets only as a broker token;
+ * - `brokered-subscription`: a subscription whose credential the server holds and renews; the bot process gets only a
+ *   broker token (ADR 0017);
  * - `unbrokered-key`: a key the broker does not cover (no base URL, sent by the ACP `authenticate`, kept in the engine's
  *   own files, or not proven to go through the broker);
  * - `subscription-login`: a sign-in kept in a login file or token (Claude, Codex and the ChatGPT plan, and others).
  */
-export type CredentialDeclaration = "none" | "server-held-key" | "brokered-key" | "unbrokered-key" | "subscription-login";
+export type CredentialDeclaration = "none" | "server-held-key" | "brokered-key" | "brokered-subscription" | "unbrokered-key" | "subscription-login";
 
 export type ServerModeRefusal = "unbrokered-key" | "subscription-login" | "undeclared";
 
@@ -48,9 +50,11 @@ export interface ServerModeRefusalContext {
   /** Whether a sign-in file of this driver's engine is in the server's HOME, where a box would show it. Not asked
    * without it. */
   loginFilePresent?(driver: string): boolean;
+  /** Whether the server holds this instance's subscription credential itself. Without it, a subscription is refused. */
+  serverSubscription?(instance: CredentialInstance): boolean;
 }
 
-const RANK: Record<CredentialDeclaration, number> = { none: 0, "server-held-key": 1, "brokered-key": 2, "unbrokered-key": 3, "subscription-login": 4 };
+const RANK: Record<CredentialDeclaration, number> = { none: 0, "server-held-key": 1, "brokered-key": 2, "brokered-subscription": 3, "unbrokered-key": 4, "subscription-login": 5 };
 
 function worst(...classes: CredentialDeclaration[]): CredentialDeclaration {
   return classes.reduce((a, b) => (RANK[b] > RANK[a] ? b : a), "none");
@@ -64,6 +68,10 @@ interface DriverDeclaration {
   inServer?: true;
   /** The provider keys this engine's CLI is proven to send through the broker (a base URL it honours). */
   brokered?: readonly string[];
+  /** Admits a provider declaration; `addressInFile` when the engine reads the address from a file, not a variable. */
+  declarable?: { addressInFile?: true };
+  /** Whether a subscription of this instance may be one the server holds (Claude's token, the ChatGPT plan). */
+  holdable?(config: Config): boolean;
   /** The worst class the driver admits: what an instance gets when its environment is unknown. */
   worst: CredentialDeclaration;
   /** The class by the instance's settings and keys, before the environment's keys are weighed. */
@@ -116,6 +124,7 @@ const manyKeys: DriverDeclaration = { worst: "subscription-login", base: () => "
 /** One line per driver in server/drivers/builtIn.ts, by its driverKind. */
 export const CREDENTIAL_DECLARATIONS: Readonly<Record<string, DriverDeclaration>> = {
   claudeAgent: {
+    holdable: () => true,
     brokered: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
     worst: "subscription-login",
     // Bedrock is refused (Q180); a key, an endpoint and the organization's models go through the broker.
@@ -123,10 +132,12 @@ export const CREDENTIAL_DECLARATIONS: Readonly<Record<string, DriverDeclaration>
       : config.requireApiKey === true || config.managed === true || Array.isArray(config.endpointModels) ? "brokered-key"
         : "subscription-login"),
   },
-  // Every Codex mode is refused: its own sign-in (which may also keep a key), the ChatGPT plan by the token bridge or a
-  // device code, and the direct endpoint, the organization's models and another provider in config.toml (Q182), whose
-  // keys the broker does not cover.
+  // Refused unless declared or held by the server: its own sign-in (which may also keep a key), the ChatGPT plan by the
+  // token bridge or a device code, and the direct endpoint, the organization's models and another provider in
+  // config.toml (Q182), whose keys the broker covers only through a declaration.
   codex: {
+    declarable: { addressInFile: true },
+    holdable: (config) => config.authMode === "chatgpt-plan",
     worst: "subscription-login",
     base: (config) => (config.endpoint !== undefined || config.managed !== undefined) && config.authMode === undefined ? "unbrokered-key" : "subscription-login",
   },
@@ -138,11 +149,11 @@ export const CREDENTIAL_DECLARATIONS: Readonly<Record<string, DriverDeclaration>
     // GOOGLE_API_KEY is the Vertex method (Q183), weighed with the environment's keys.
     base: (_config, env) => (has(env, "GEMINI_API_KEY") || has(env, "GOOGLE_API_KEY") ? "none" : "subscription-login"),
   },
-  kimiAgent: always("subscription-login"),
+  kimiAgent: { ...always("subscription-login"), declarable: {} },
   droidAgent: keyOrLogin("FACTORY_API_KEY"),
   opencodeGo: manyKeys,
-  qwenAgent: always("unbrokered-key"),
-  hermesAgent: always("unbrokered-key"),
+  qwenAgent: { ...always("unbrokered-key"), declarable: { addressInFile: true } },
+  hermesAgent: { ...always("unbrokered-key"), declarable: { addressInFile: true } },
   clineAgent: keyOrLogin("CLINE_API_KEY"),
   copilotAgent: keyOrLogin("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"),
   commandCodeAgent: keyOrLogin("COMMAND_CODE_API_KEY"),
@@ -154,7 +165,7 @@ export const CREDENTIAL_DECLARATIONS: Readonly<Record<string, DriverDeclaration>
   devinAgent: keyOrLogin("WINDSURF_API_KEY"),
   ompAgent: manyKeys,
   mistralVibeAgent: keyOrLogin("MISTRAL_API_KEY"),
-  customAcp: always("unbrokered-key"),
+  customAcp: { ...always("unbrokered-key"), declarable: {} },
   piAgent: manyKeys,
   "openai-compat": {
     inServer: true,
@@ -177,18 +188,49 @@ export const CREDENTIAL_DECLARATIONS: Readonly<Record<string, DriverDeclaration>
 
 const asConfig = (config: unknown): Config => (config && typeof config === "object" && !Array.isArray(config) ? config as Config : {});
 
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const HEADER_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+const isAddress = (value: unknown) => {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password;
+  } catch { return false; }
+};
+
+/** The declaration when it is one the broker can serve, or null. */
+function usableDeclaration(value: unknown, addressInFile: boolean): ProviderDeclaration | null {
+  const { keyEnv, header, baseUrlEnv, baseUrl, internal } = asConfig(value);
+  // Security: the key's variable must be one the spawn refusal knows as a credential, and no switch to another sign-in.
+  if (typeof keyEnv !== "string" || !ENV_NAME.test(keyEnv) || !isCredentialEnvName(keyEnv)
+    || SUBSCRIPTION_ENV.has(keyEnv.toUpperCase()) || UNCOVERED_SWITCH_ENV.has(keyEnv.toUpperCase())) return null;
+  if (typeof header !== "string" || !HEADER_NAME.test(header) || !isAddress(baseUrl)) return null;
+  if (baseUrlEnv === undefined ? !addressInFile : typeof baseUrlEnv !== "string" || !ENV_NAME.test(baseUrlEnv) || isCredentialEnvName(baseUrlEnv)) return null;
+  if (internal !== undefined && typeof internal !== "boolean") return null;
+  return value as ProviderDeclaration;
+}
+
 /** The instance's class, or null when its driver declares none. */
-export function declarationOf(instance: CredentialInstance): CredentialDeclaration | null {
+export function declarationOf(instance: CredentialInstance, ctx: ServerModeRefusalContext = {}): CredentialDeclaration | null {
   const declared = Object.hasOwn(CREDENTIAL_DECLARATIONS, instance.driver) ? CREDENTIAL_DECLARATIONS[instance.driver]! : null;
   if (!declared) return null;
   if (!instance.environment) return declared.worst;
-  const env = instance.environment, base = declared.base(asConfig(instance.config), env);
-  return declared.inServer ? base : worst(base, environmentClass(env, declared.brokered ?? []));
+  const env = instance.environment, config = asConfig(instance.config);
+  let base = declared.base(config, env), brokered = declared.brokered ?? [];
+  // A Codex instance in a sign-in mode of its own takes no declaration.
+  if (declared.declarable && config.declaration !== undefined && config.authMode === undefined) {
+    const usable = usableDeclaration(config.declaration, declared.declarable.addressInFile === true);
+    base = usable ? "brokered-key" : "unbrokered-key";
+    if (usable) brokered = [...brokered, usable.keyEnv];
+  }
+  if (base === "subscription-login" && declared.holdable?.(config) && ctx.serverSubscription?.(instance)) base = "brokered-subscription";
+  return declared.inServer ? base : worst(base, environmentClass(env, brokered));
 }
 
 /** Why server mode refuses to use the instance, or null when it may. The caller asks only in server mode. */
 export function serverModeRefusalOf(instance: CredentialInstance, ctx: ServerModeRefusalContext = {}): ServerModeRefusal | null {
-  const declaration = declarationOf(instance);
+  const declaration = declarationOf(instance, ctx);
   if (declaration === null) return "undeclared";
   if (declaration === "unbrokered-key" || declaration === "subscription-login") return declaration;
   // An engine's sign-in file in HOME would be readable in its box beside the key: the instance is refused for it.

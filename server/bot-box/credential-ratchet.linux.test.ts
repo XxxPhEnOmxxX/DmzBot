@@ -2,11 +2,12 @@
 // Windows refuses at a file path, so this runs where the box does (the CI's Linux job; macOS too). The portable half of
 // the ratchet is credential-ratchet.test.ts.
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { CREDENTIAL_VAULT_FOLDER } from "../credential-declaration.ts";
 import { BotBox } from "./box.ts";
 import { CredentialRefusedError } from "./brokered-spawn.ts";
 
@@ -27,6 +28,14 @@ describe.skipIf(process.platform === "win32")("BotBox refuses a process that wou
     return box;
   };
   const minted = randomBytes(24).toString("hex");
+
+  it("server mode: a box that would show the provider credentials is refused", async () => {
+    const box = new BotBox(), dataDir = temp();
+    boxes.push(box);
+    await box.start({ dataDir, home: temp(), port: 8799, denyEnv: new Set(), env: { DMZ_BOT_BOX: "required" }, log: () => {}, detect });
+    mkdirSync(join(dataDir, CREDENTIAL_VAULT_FOLDER), { recursive: true });
+    expect(() => box.wrap({ command: "engine", args: [], cwd: join(dataDir, "providers"), env: {} })).toThrow(CredentialRefusedError);
+  });
 
   it("server mode: the phone's token, a raw key and a bearer the turn did not mint are refused, and the minted one passes", async () => {
     const box = await started({ DMZ_BOT_BOX: "required" });
