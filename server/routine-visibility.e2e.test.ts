@@ -158,13 +158,11 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
   it("list and API: another person who talks to the bot sees only the goal of the room they are in", async () => {
     expect(await lists(other)).toEqual(listed(["GOALOPEN"], [], [], 403));
   });
-  // LEAK? Whoever only manages bots reads name, instructions and schedule of:
-  // - ROOMBORN: asked for inside a room this manager cannot see;
-  // - SCREENPRIVATE: its results go to the author's private chat (team-routines.ts and bot-visibility.ts keep this on
-  //   purpose, "still theirs to pause").
-  // SCREEN, HOOK and APP belong to no conversation: seeing them to pause or take over is the recorded rule (2026-12-17-46).
-  // The routine born in a private chat and the closed room's goal and webhook are rightly kept out.
-  const MANAGER_LISTS = listed(["SCREEN", "SCREENPRIVATE", "ROOMBORN"], ["HOOK"], ["APP"], ["SCREEN", "SCREENPRIVATE", "ROOMBORN", "HOOK"]);
+  // LEAK? Whoever only manages bots reads name, instructions and schedule of SCREENPRIVATE, SCREEN, HOOK and APP: seeing
+  // them to pause or take over is the rule, and ADR 0027 leaves only the summary of them (13-10 F2).
+  // ROOMBORN was asked for inside a room this manager does not read: it does not exist for them (Q761). The routine born
+  // in a private chat and the closed room's goal and webhook are kept out too.
+  const MANAGER_LISTS = listed(["SCREEN", "SCREENPRIVATE"], ["HOOK"], ["APP"], ["SCREEN", "SCREENPRIVATE", "HOOK"]);
   it("list and API: who only manages bots", async () => {
     expect(await lists(manager)).toEqual(MANAGER_LISTS);
   });
@@ -202,7 +200,8 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
   it("model context: another person's conversation", async () => {
     expect(await model(other)).toEqual(sees([], ["GOALOPEN"]));
   }, 60_000);
-  // LEAK? Same as the lists: ROOMBORN and SCREENPRIVATE reach whoever manages bots, here through the model.
+  // LEAK? Same as the lists: SCREENPRIVATE reaches whoever manages bots, here through the model. ROOMBORN is theirs to see:
+  // this manager is in the room.
   it("model context: the conversation of a manager who has the bot", async () => {
     expect(await model(managerWriter)).toEqual(sees([], ["SCREEN", "SCREENPRIVATE", "ROOMBORN", "GOALOPEN", "GOALCLOSED", "HOOK", "HOOKCLOSED", "APP"]));
   }, 60_000);
@@ -276,13 +275,13 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
   };
   it("export: the page leaves out what its asker cannot see, and the share tool needs bots.manage", async () => {
     const page = await manager.api("POST", "/api/share/export", { botId });
-    expect(page.body.counts.routines).toBe(3);
+    expect(page.body.counts.routines).toBe(2);
     expect((await other.api("POST", "/api/share/export", { botId })).status).toBe(403);
     expect(await exportedByTool(other)).toContain("needs the permission bots.manage");
   }, 60_000);
   // 2026-12-24-34. The second manager wrote none of them: only the screen's reach them, as on the page.
   it("export: the bot's share tool carries what the page would, for whoever asks", async () => {
-    expect(await exportedByTool(webhookWriter)).toEqual(["SCREEN", "SCREENPRIVATE", "ROOMBORN"]);
+    expect(await exportedByTool(webhookWriter)).toEqual(["SCREEN", "SCREENPRIVATE"]);
   }, 60_000);
   it("export: whoever asks still takes the routine of their own private conversation", async () => {
     await botTurn(managerWriter, [create("NAME-MINE-END", { ...interval, instructions: "PROMPT-MINE-END" })]);
