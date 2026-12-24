@@ -931,3 +931,11 @@ describe("list_bots", () => {
     expect((await list({ bots: [] })).text).toBe("No other bots you can reach yet.");
   });
 });
+
+describe("list_bots and a link", () => {
+  it("says which teammate comes through a link", async () => {
+    const bot = { id: "b", name: "Bo", model: "m", statusText: "available", status: "available" };
+    const list = await callTool("list_bots", {}, context({ client: { api: async () => ({ bots: [bot, { ...bot, id: "c", byLink: true }] }), apiResponse: async () => ({ ok: true, status: 200, body: {} }) } }));
+    expect(list.text).toContain("- Bo [id: b, model: m]\n- Bo [id: c, model: m, by link]");
+  });
+});

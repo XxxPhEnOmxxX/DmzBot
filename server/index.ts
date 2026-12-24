@@ -284,7 +284,7 @@ import { createLiveApprovalMode } from "./host/live-approval.ts";
 import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, OUTSIDE_EVENT, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { lineNote, PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { roomPeoplePart } from "./host/room-people.ts"; import { createLineLabels } from "./host/line-labels.ts";
 import { decideRoomPost, emptyRoomPostBudget, type RoomPostAttempt, type RoomPostBudget } from "./room-post-budget.ts";
 import { messagePages, pageMessage, pageSize } from "./host/message-pages.ts"; import { SUGGESTION_MAX_AGE_MS, suggestedSelection } from "./host/suggested-selection.ts"; import { otherProviderSelection } from "./checker-model.ts"; import { checkWorkFile, createCheckWork } from "./host/check-work.ts";
-import { coordinateResultMessage, createAsksActingPerson, createTeammatePrompts } from "./host/teammate-prompts.ts"; import { createPersonalReach } from "./host/personal-reach.ts"; import { createDmzBotOwnChat } from "./host/dmzbot-own-chat.ts"; import { moveMemoryLayer } from "./memory-move.ts";
+import { coordinateResultMessage, createAsksActingPerson, createTeammatePrompts } from "./host/teammate-prompts.ts"; import { createPersonalReach } from "./host/personal-reach.ts"; import { createLinkReach } from "./host/agent-link-facts.ts"; import { createDmzBotOwnChat } from "./host/dmzbot-own-chat.ts"; import { moveMemoryLayer } from "./memory-move.ts";
 import { createQueuedReason } from "./host/queued-reason.ts"; import { roomReasonFor } from "./host/room-queued-reason.ts";
 import { ReplayBuffer, type ReplayFrame } from "./host/sse-replay.ts";
 import {
@@ -2796,7 +2796,7 @@ const channelTaskBlocked = (group: GroupRecord) =>
 
 // Load coordination state before registering store listeners or recovering routines: recovery can emit room changes synchronously.
 const groupQueues = threadMaps.track(new Map<string, Promise<void>>());
-const departmentWallHost = startDepartmentWall({ bots: () => store.bots, coordination: readDepartmentCoordination, save: writeDepartmentCoordination, departments: () => store.sections, teamCloud: false }); const personalReach = createPersonalReach({ privateTo: (threadId) => teamHost.privateTo(threadId), personKey: (who) => (isPersonKey(who) ? who : personKey({ id: "", email: who })), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId), actingFor: (threadId, generation) => actingPeople.requester(threadId, generation), routineBehind: (threadId, generation) => actingPeople.ownRoutineBehind(threadId, generation), ownRun: (run) => ownRoutine(run), originOf: (node) => (node.id ? actingPeople.handedOrigin(node.origin ?? OUTSIDE, node.id) : node.origin), level: (bot, who) => visibleTo(isPersonKey(who) ? { kind: "member", email: identity.people.byKey(who)?.email, person: who } : { kind: "member", email: who }).level(bot.id), crossDepartment: (from, target) => canCoordinateAcrossDepartments(from, target, readDepartmentCoordination()) && departmentWallHost.allowsByDepartment(from, target) }); const { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread } = createRoomAccess({ store, privateTo: (threadId) => teamHost.privateTo(threadId), personalReach: () => personalReach });
+const departmentWallHost = startDepartmentWall({ bots: () => store.bots, coordination: readDepartmentCoordination, save: writeDepartmentCoordination, departments: () => store.sections, teamCloud: false }); const personalReach = createLinkReach(createPersonalReach({ privateTo: (threadId) => teamHost.privateTo(threadId), personKey: (who) => (isPersonKey(who) ? who : personKey({ id: "", email: who })), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId), actingFor: (threadId, generation) => actingPeople.requester(threadId, generation), routineBehind: (threadId, generation) => actingPeople.ownRoutineBehind(threadId, generation), ownRun: (run) => ownRoutine(run), originOf: (node) => (node.id ? actingPeople.handedOrigin(node.origin ?? OUTSIDE, node.id) : node.origin), level: (bot, who) => visibleTo(isPersonKey(who) ? { kind: "member", email: identity.people.byKey(who)?.email, person: who } : { kind: "member", email: who }).level(bot.id), crossDepartment: (from, target) => canCoordinateAcrossDepartments(from, target, readDepartmentCoordination()) && departmentWallHost.allowsByDepartment(from, target) }), { people: identity.people, store: identity.agentLinks, bot: (id) => store.bot(id), privateTo: (threadId) => teamHost.privateTo(threadId), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId) }); const { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread } = createRoomAccess({ store, privateTo: (threadId) => teamHost.privateTo(threadId), personalReach: () => personalReach });
 const roomJobs = createRoomJobs({ store, coordinator: { active: () => coordinator.active() }, cfg, laneRoomThread,
   operations: groupId => groupTurnOperations.get(groupId) ?? [], speakerOf: threadId => groupSpeakers.get(threadId)?.botId });
 
@@ -11037,7 +11037,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               model: b.modelSelection.model,
               busy: !!b.busy,
               status,
-              statusText: peerStatusWords(status),
+              statusText: peerStatusWords(status), ...(personalReach.byLink(sender, b, internalCapability.threadId) ? { byLink: true } : {}),
               title: b.title || undefined,
               description: b.description || undefined,
             };
@@ -11495,7 +11495,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (groupId && !destination) return refuse(404, "No such room; use list_room_targets.");
         const botIds: string[] = [];
         for (const raw of call.botIds) {
-          const resolved = resolveTeammate(store.bots, internalSender, raw, undefined, { reaches: (bot) => personalReach.listed(internalSender, bot, address.threadId), hides: (bot) => personalReach.hides(internalSender, bot), refusal: (bot) => personalReach.refusal(internalSender, bot, address.threadId) });
+          const resolved = resolveTeammate(store.bots, internalSender, raw, undefined, { reaches: (bot) => personalReach.listed(internalSender, bot, address.threadId), hides: (bot) => personalReach.hides(internalSender, bot, address.threadId), refusal: (bot) => personalReach.refusal(internalSender, bot, address.threadId) });
           if ("error" in resolved) return refuse(403, resolved.error);
           botIds.push(resolved.id);
         }
