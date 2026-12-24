@@ -13,7 +13,7 @@ import { CAPABILITY_IDS, type CapabilityId } from "../../shared/capabilities.ts"
 import { loadLiveInstance } from "../live/run-live.ts";
 import { liveInstanceSchema, type LiveInstance } from "../live/types.ts";
 import { compareReports, renderComparison } from "./compare.ts";
-import { caseUsd, forecast, loadQualityConfig } from "./forecast.ts";
+import { caseUsd, DEFAULT_MODEL, forecast, loadQualityConfig, modelAllowed } from "./forecast.ts";
 import { aggregate, askedLine } from "./report.ts";
 import { caseSchema, type CaseDef, type QualityReport, type RunResult } from "./types.ts";
 import { runCase } from "./world.ts";
@@ -74,23 +74,31 @@ export async function runQualityMain(args: string[], env: Record<string, string 
   const strange = off.filter((id) => !(CAPABILITY_IDS as readonly string[]).includes(id));
   if (strange.length) { log(`capacidades desconhecidas: ${strange.join(", ")}`); return 2; }
 
-  const estimate = forecast(selected, repeat, config);
+  const live = env.DMZ_EVAL_LIVE === "1";
+  let instance: LiveInstance | undefined, bridge: LiveInstance | undefined;
+  if (live || env.DMZ_EVAL_LIVE_INSTANCE?.trim() || env.DMZ_EVAL_LIVE_CONFIG?.trim()) {
+    try {
+      instance = loadLiveInstance(env);
+      const override = env.DMZ_EVAL_QUALITY_BRIDGE_INSTANCE?.trim();
+      bridge = override ? liveInstanceSchema.parse(JSON.parse(override)) : instance;
+    } catch (error) {
+      log(error instanceof Error ? error.message : String(error));
+      return 2;
+    }
+    if (![instance, bridge].every((item) => item.driver === "claudeAgent" && modelAllowed(item.model, config))) {
+      log(`a referência de qualidade roda só com o motor do Claude e um destes modelos: ${Object.keys(config.pricePerMTok).join(", ")}`);
+      return 2;
+    }
+  }
+  const model = instance?.model ?? DEFAULT_MODEL;
+
+  const estimate = forecast(selected, repeat, config, model);
   log(`previsão: ${estimate.cases} rodada(s) de caso, ~${estimate.turns} turno(s), ~US$ ${estimate.usd.toFixed(2)} (teto US$ ${budgetUsd.toFixed(2)})`);
-  if (env.DMZ_EVAL_LIVE !== "1") {
+  if (!live || !instance || !bridge) {
     log("nada foi rodado: cada caso usa um modelo real; rode com DMZ_EVAL_LIVE=1 só com autorização");
     return 0;
   }
 
-  let instance: LiveInstance, bridge: LiveInstance;
-  try {
-    instance = loadLiveInstance(env);
-    const override = env.DMZ_EVAL_QUALITY_BRIDGE_INSTANCE?.trim();
-    bridge = override ? liveInstanceSchema.parse(JSON.parse(override)) : instance;
-  } catch (error) {
-    log(error instanceof Error ? error.message : String(error));
-    return 2;
-  }
-  if (![instance, bridge].every((item) => item.model.includes("sonnet"))) { log("a referência de qualidade roda só com Claude Sonnet"); return 2; }
   const passEnv = (env.DMZ_EVAL_LIVE_PASS_ENV ?? "").split(/[:,]/).map((name) => name.trim()).filter(Boolean);
 
   const serverRoot = option("--server-root");
@@ -105,8 +113,9 @@ export async function runQualityMain(args: string[], env: Record<string, string 
 
   for (const item of selected) {
     const runs: RunResult[] = [];
+    const usd = caseUsd(item, config, item.engine === "bridge" ? bridge.model : model);
     for (let at = 0; at < repeat; at += 1) {
-      if (report.spentUsd + caseUsd(item, config) > budgetUsd) break;
+      if (report.spentUsd + usd > budgetUsd) break;
       let result: RunResult;
       try {
         result = await (deps.runCase ?? runCase)(item, {
@@ -123,7 +132,7 @@ export async function runQualityMain(args: string[], env: Record<string, string 
       }
       runs.push(result);
       // A run that booked no price still spent: it counts as forecast.
-      report.spentUsd += (result.costUsd ?? caseUsd(item, config)) + (result.judgeCostUsd ?? 0);
+      report.spentUsd += (result.costUsd ?? usd) + (result.judgeCostUsd ?? 0);
       log(`${result.passed ? "passou" : "FALHOU"} ${item.id}: ${result.turns} turno(s), US$ ${(result.costUsd ?? 0).toFixed(3)}${result.error ? `, ${result.error}` : ""}`);
       for (const one of result.asked ?? []) log(`    ${askedLine(one)}`);
       for (const check of result.checks) if (!check.pass) log(`    ${check.kind}: ${check.detail}`);

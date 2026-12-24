@@ -419,6 +419,37 @@ describe("gate and budget", () => {
     expect(lines.join("\n")).toContain("DMZ_EVAL_LIVE=1");
   });
 
+  it("takes only the Claude models on its list, before spending", async () => {
+    const runCase = vi.fn(async () => run({ costUsd: 0 }));
+    const go = (model: string, driver = "claudeAgent", more = {}) => runQualityMain(["run", "--only", "central-simples", "--out", tempDir("quality-out-"), "--label", "m"],
+      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: JSON.stringify({ instanceId: "claude", driver, model }), ...more }, { runCase, log: () => {} });
+    for (const model of ["claude-opus-5-6", "claude-haiku-4-5", "not-a-sonnet", "gpt-5", "constructor"]) expect(await go(model), model).toBe(2);
+    expect(await go("claude-haiku-5-5", "codex")).toBe(2);
+    expect(await go("claude-haiku-5-5", "claudeAgent", { DMZ_EVAL_QUALITY_BRIDGE_INSTANCE: JSON.stringify({ instanceId: "x", driver: "claudeAgent", model: "gpt-5" }) })).toBe(2);
+    expect(runCase).not.toHaveBeenCalled();
+    for (const model of ["claude-sonnet-5-5", "claude-sonnet-5-6", "claude-haiku-5-5"]) expect(await go(model), model).toBe(0);
+    expect(runCase).toHaveBeenCalledTimes(3);
+  });
+
+  it("forecasts and holds the ceiling at the price of the model that runs", async () => {
+    const spent = async (model: string) => {
+      const out = tempDir("quality-out-");
+      const lines: string[] = [];
+      await runQualityMain(["run", "--only", "central-simples", "--repeat", "3", "--budget-usd", "0.2", "--out", out, "--label", "p"],
+        { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: JSON.stringify({ instanceId: "claude", driver: "claudeAgent", model }) },
+        { runCase: async () => run({ costUsd: null }), log: (line) => lines.push(line) });
+      const saved = JSON.parse(readFileSync(join(out, "p.json"), "utf8")) as QualityReport;
+      return { forecast: lines[0], spentUsd: saved.spentUsd, notRun: saved.notRun };
+    };
+    const sonnet = await spent("claude-sonnet-5-5"), haiku = await spent("claude-haiku-5-5");
+    expect(sonnet.forecast).toContain("~US$ 0.29");
+    expect(sonnet.notRun).toEqual(["central-simples"]);
+    expect(sonnet.spentUsd).toBeCloseTo(0.192, 6);
+    expect(haiku.forecast).toContain("~US$ 0.01");
+    expect(haiku.notRun).toEqual([]);
+    expect(haiku.spentUsd).toBeCloseTo(0.015, 6);
+  });
+
   it("stops at the ceiling, reports what did not run and keeps what did", async () => {
     const out = tempDir("quality-out-");
     const runCase = vi.fn(async () => run({ costUsd: 0.4, passed: true }));

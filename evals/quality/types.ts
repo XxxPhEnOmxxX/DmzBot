@@ -79,8 +79,9 @@ export const configSchema = z.object({
   turnTimeoutMs: z.number().int().min(1_000),
   /** How long nothing may change, with every bot idle, before a step counts as over. */
   quietMs: z.number().int().min(100),
-  /** The forecast's model: USD per million tokens, and what one turn is taken to write, read and answer. */
-  pricePerMTok: z.object({ written: z.number(), read: z.number(), output: z.number() }),
+  /** The only models a case may run on, with their USD per million tokens. */
+  pricePerMTok: z.record(z.string(), z.object({ written: z.number(), read: z.number(), output: z.number() })),
+  /** What one turn is taken to write, read and answer, for the forecast. */
   turnTokens: z.object({ written: z.number(), read: z.number(), output: z.number() }),
   judgeUsd: z.number(),
 });
@@ -107,6 +108,8 @@ export interface RunResult {
   checks: CheckResult[];
   /** The bots' lines and tool calls in each thread, with who made them. */
   log?: LogEntry[];
+  /** What the synthetic server was asked, with the arguments: the texts sent to the person outside are here. */
+  calls?: { tool: string; args: Record<string, string> }[];
   /** Tool names in the order they started. */
   tools: string[];
   /** AI steps the engine reported. */

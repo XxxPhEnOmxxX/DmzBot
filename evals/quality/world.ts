@@ -394,6 +394,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
       passed: error === undefined && (!asked.length || item.mayAsk === true) && checks.every((check) => check.pass),
       checks,
       log,
+      ...(calls.length ? { calls } : {}),
       tools,
       ...rowMetrics(rows),
       latencyMs,
