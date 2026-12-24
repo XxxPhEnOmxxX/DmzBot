@@ -47,7 +47,7 @@ const query = (filter: AuditFilter, before: number | null) => new URLSearchParam
 }).toString();
 
 const isPermission = (value: string): value is (typeof PERMISSIONS)[number] => (PERMISSIONS as readonly string[]).includes(value);
-const LABELS = ["added", "removed", "requiresCode", "profile", "state", "mfaException", "name", "permissions", "verified", "address", "previous", "list", "bot", "botName", "permission", "route", "count"];
+const LABELS = ["added", "removed", "requiresCode", "profile", "state", "mfaException", "name", "permissions", "verified", "address", "previous", "list", "bot", "botName", "permission", "route", "count", "class", "tool", "automation", "kind", "classes", "native", "outside"];
 
 function detailValue(key: string, value: string | number | boolean): string {
   if (typeof value === "boolean") return value ? t("audit.value.yes") : t("audit.value.no");

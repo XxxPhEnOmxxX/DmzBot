@@ -450,6 +450,7 @@ export class AppTriggerManager {
         this.nextReconcileAt = this.now();
       }
     });
+    this.options.authority?.removed(id);
     this.options.emit?.({ kind: "app-trigger.deleted", triggerId: id });
     return true;
   }

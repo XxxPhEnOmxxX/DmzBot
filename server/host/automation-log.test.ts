@@ -67,3 +67,14 @@ describe("the log of unattended work", () => {
     expect(saved).not.toContain("token=1");
   });
 });
+
+describe("a mandate event", () => {
+  it("joins by class, so two classes of one tool stay apart", () => {
+    const log = createAutomationLog({ file: file() });
+    const event = { at: 1, type: "mandate-refused" as const, subject: { kind: "routine" as const, id: "r" }, runId: "run", tool: "t", needsAttention: true };
+    log.record({ ...event, cls: "write" });
+    log.record({ ...event, cls: "write" });
+    log.record({ ...event, cls: "native" });
+    expect(log.events()).toMatchObject([{ cls: "write", count: 2 }, { cls: "native", count: 1 }]);
+  });
+});

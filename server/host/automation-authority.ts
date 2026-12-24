@@ -58,6 +58,8 @@ export interface AutomationAuthorityDeps {
 
 export function createAutomationAuthority({ people, level, homeOf, report, watch }: AutomationAuthorityDeps) {
   const sources: AutomationSource[] = [];
+  const removed: Array<(id: string) => void> = [];
+  const tellRemoved = (id: string) => { for (const listener of removed) listener(id); };
   const holds = (person: string, kind: AutomationKind) => people.permissionsOf(person)?.has(AREA[kind]) === true;
   /** Why the item may not run now; undefined when it may. */
   const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[]; botGroups?: AutomationItem["botGroups"]; continuation?: true }): AutomationPause | undefined => {
@@ -159,6 +161,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       if (!item.pausedReason) delete item.pausedReason;
       if (!item.continuation) delete item.continuation;
       if (item.createdBy === before) return;
+      // A takeover, or an author lost: what the former one authorised goes with them.
+      if (before) tellRemoved(item.id);
       const change = { ...about(kind, item, item.pausedReason), ...(before ? { previous: before } : {}) };
       if (item.createdBy) report?.({ type: "taken", by: item.createdBy, items: [change] });
       else report?.({ type: "paused", items: [change] });
@@ -178,6 +182,14 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       if (by?.viaBot && !holds(by.person, kind)) throw refusal(`Whoever asked for this needs the ${AREA[kind]} permission.`);
       const createdBy = savedAuthor(by?.person);
       return { ...(createdBy ? { createdBy } : { enabled: false as const, pausedReason: "no-author" as const }), ...(by?.continuation ? { continuation: true as const } : {}) };
+    },
+    /** Heard when an automation is deleted or changes hands (the mandate, ADR 0021). */
+    onRemoved(listener: (id: string) => void): void { removed.push(listener); },
+    removed: tellRemoved,
+    /** What kind of thing this automation is. */
+    subjectOf(id: string): { kind: AutomationKind; id: string } | undefined {
+      const source = sources.find((one) => one.list().some((item) => item.id === id));
+      return source && { kind: source.kind, id };
     },
     /** The routine, webhook or app trigger with this id, as it is now. */
     item(id: string): AutomationItem | undefined {

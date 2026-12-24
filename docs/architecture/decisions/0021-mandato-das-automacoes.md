@@ -67,6 +67,8 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 9. Reativar ou assumir uma automação pausada pode ser pedido pela conversa, pela própria pessoa, com a confirmação dela num cartão. Hoje é só pela tela (`server/host/automation-authority.ts`, `PAUSED_FOR_AUTHORITY`).
 10. **Duas regras de confirmação, lado a lado. (Q775)** **Ampliar um mandato** pela conversa pede confirmação num cartão (item 3.5). **Aceitar ou ampliar uma ligação** entre agentes é pela própria conversa, sem cartão nem botão (decisão do usuário de 2026-12-13 para a 2026-12-13-14): o servidor só aceita em turno da própria pessoa que concede, em conversa privada dela, sem conteúdo de fora no turno, e a linha diz o que foi liberado e que basta pedir ao agente para desfazer, sem botão (ADR 0023, item 2.3). A segunda é exceção à primeira.
 
+**Nota de implementação (2026-12-24, fatia F2): onde o mandato mora.** O servidor guarda o mandato de cada automação num arquivo próprio (`mandates.json`), pelo id dela, e não dentro da rotina, do webhook, do gatilho ou do canal. Ele só vale enquanto quem o deu continua sendo o responsável, é apagado quando a automação é apagada ou troca de responsável, e não vai em exportação nem importação. A coluna “Onde o mandato mora” do item 7 diz a quem o mandato pertence; o que se guarda é isto.
+
 ### 4. Fora do mandato
 
 1. **Padrão: recusar.** A ação não acontece, a ferramenta devolve o motivo ao modelo, o turno segue com o que dá, a recusa entra no registro da execução e na Auditoria (sem o conteúdo), e o responsável recebe um aviso na caixa de entrada, um por execução, não um por tentativa..
@@ -97,7 +99,7 @@ Falta dizer, antes de ligar, o que aquele trabalho pode fazer sozinho, e onde se
 | Canal de entrada | o autor do canal | no canal, um para todos os destinos | as cinco aprovações de configuração da ADR 0020 continuam e não são o mandato; ampliar o mandato se soma a elas |
 | Agente externo | a pessoa registrada junto com ele | no registro do agente | pode iniciar trabalho em nome dela; sem ela, pausa como rotina e canal. |
 
-1. Trabalho repassado entre bots carrega o mandato da origem e nunca cresce (ADR 0012, item 1.4; a exceção do modo de ligação está no item 7.7). O mandato fica salvo junto do trabalho; se, depois de um reinício, não der para saber qual era, vale o vazio.
+1. Trabalho repassado entre bots carrega o mandato da origem e nunca cresce (ADR 0012, item 1.4; a exceção do modo de ligação está no item 7.7). O trabalho repassado carrega a identidade da automação de origem, e vale o mandato dela como está agora (reduzir vale na ação seguinte; só o responsável amplia, com confirmação); se a origem não for conhecida, vale o vazio.
 2. Espera e retorno marcados por um turno de automação levam o mandato dela. Os marcados por uma pessoa ficam como hoje.
 3. **Rede de agentes: campo `mayAsk` ("pode pedir a").** O mandato da origem lista os agentes (bot, grupo ou agente de fora) a quem a automação pode pedir **por ligação**; colegas alcançados pela regra base seguem como hoje. Vazio por padrão, inclusive no modelo "Só ler e responder". Sem pessoa, o pedido exige os dois: estar em `mayAsk` e haver a ligação. A ligação é da 2026-12-13-14 (ADR 0023); esta ADR não a desenha.
 4. A Bot API continua cercada como hoje; não ganha mandato.
