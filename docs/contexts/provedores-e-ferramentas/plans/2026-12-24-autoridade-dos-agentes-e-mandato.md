@@ -36,7 +36,7 @@ F1, F5 e F7 começam juntas. Fila para `server/index.ts`: F1, F2, F5, F7, F4, F6
 
 ### F2 — Mandato: dado e decisão
 
-- **Entrega:** o contrato da ADR 0021: `unattended`, `ask`, `settled`, `record`, com a classificação importada de `server/action-class.ts` (13-13; não é desta mudança); mandato gravado na automação e levado no repasse; pendências que sobrevivem ao reinício; chave de comandos e navegador; `read-and-draft` como mandato pronto; campo `mayAsk` reservado, sem uso, para a 2026-12-13-14; exceção do agente pessoal como regra do servidor, com a permissão nova que um perfil pode perder (PENDENTE Q713, Q715, Q771, Q774, Q776, Q787).
+- **Entrega:** o contrato da ADR 0021: `unattended`, `ask`, `settled`, `record`, com a classificação importada de `server/action-class.ts` (13-13; não é desta mudança); mandato gravado na automação e levado no repasse; pendências que sobrevivem ao reinício; chave de comandos e navegador; `read-and-draft` como mandato pronto; campo `mayAsk` e `askPeer`, e a fonte do que uma ligação libera, que a 2026-12-13-14 liga; exceção do agente pessoal como regra do servidor, com a permissão nova que um perfil pode perder (PENDENTE Q713, Q715, Q771, Q774, Q776, Q787).
 - **Arquivos:** `shared/mandate.ts`, `server/host/mandate.ts`, `server/host/automation-log.ts` (novos), `server/routine-input.ts`, `server/routine-load.ts`, `server/webhooks.ts`, `server/app-events.ts`, `server/event-channels/`, `server/host/automation-authority.ts`, `server/host/turn-actor.ts`; com a Q787 (a), `shared/identity/permissions.ts`, `server/identity/db.ts` (aditivo) e os catálogos com o nome da permissão **[loc]**.
 - **Tela / ferramenta:** as da F3 e F4; a permissão nova aparece em Perfis e na ferramenta que já os muda.
 - **Sem pessoa:** é o caso principal; erro ou mandato desconhecido é recusa.
@@ -45,7 +45,7 @@ F1, F5 e F7 começam juntas. Fila para `server/index.ts`: F1, F2, F5, F7, F4, F6
 
 ### F3 — Mandato ao ligar
 
-- **Entrega:** passo único ao ligar, com os três modelos e o ajuste por classe; aviso do que o responsável não pode e do limite de comandos e navegador; pela conversa, proposta com o porquê e uma confirmação (PENDENTE Q706, Q775).
+- **Entrega:** passo único ao ligar, com os três modelos e o ajuste por classe; o campo “pode pedir a” aparece com a 2026-12-13-14 (fatia L6 dela); aviso do que o responsável não pode e do limite de comandos e navegador; pela conversa, proposta com o porquê e uma confirmação (PENDENTE Q706, Q775).
 - **Arquivos:** `src/components/automations/`, `src/components/TriggersPage.tsx`, `server/drivers/agents-catalog.ts` e as rotas de gravação de cada automação.
 - **Tela:** editor de rotina, webhook, evento e canal. **Ferramenta:** campo `mandate` em `trigger` e na ferramenta de canal; `trigger_info` o devolve.
 - **Sem pessoa:** turno sem pessoa não amplia.

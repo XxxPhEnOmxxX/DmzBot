@@ -34,7 +34,8 @@ Nas três, **Só ler e responder** está sempre disponível, e conversando com o
 6. **Pessoa sem `bots.trust` conversando** com um bot em acesso total passa a confirmar as ações.
 7. **Agente de fora** (PENDENTE Q707): tem responsável e mandato; sem responsável, não trabalha.
 8. **Automação pausada** (PENDENTE Q777): dá para reativar e assumir pela tela ou pedindo ao agente, com confirmação. Quem assume dá um mandato novo.
-9. **Internet dos agentes:** tela e ferramenta para “Livre” ou “Só destinos permitidos”, a lista de cada bot (PENDENTE Q711) e os destinos alcançados.
+9. **Rede de agentes** (2026-12-13-14): o mandato diz a quem a automação **pode pedir** por ligação, e quem atende um pedido por ligação nunca abre cartão. Atenção, PENDENTE Q775: ampliar um mandato pede confirmação em cartão; aceitar uma ligação é pela conversa, sem cartão, como você decidiu em 13/12.
+10. **Internet dos agentes:** tela e ferramenta para “Livre” ou “Só destinos permitidos”, a lista de cada bot (PENDENTE Q711) e os destinos alcançados.
 
 ## Dois exemplos de ponta a ponta
 
