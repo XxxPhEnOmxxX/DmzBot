@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { FlowProblem } from "../../shared/event-channel";
 import { type ChannelContent, type ChannelEdit, editChannel, type EditRefusal, NEW_CHANNEL } from "../../shared/event-channel-edits";
-import type { ChannelConfirmation, ChannelDetail, ChannelDraftCheck, ChannelDraftQuery, ChannelDraftTest, ChannelLack, ChannelQueried, ChannelTested, ChannelView } from "../../shared/event-channel-view";
+import type { ChannelConfirmation, ChannelDetail, ChannelDraftCheck, ChannelDraftQuery, ChannelDraftTest, ChannelLack, ChannelQueried, ChannelTested, ChannelTestInput, ChannelView } from "../../shared/event-channel-view";
 import { type DraftSteps, hearSignOut, readDraft, saveDraft } from "@/lib/flow-draft-store";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
@@ -22,8 +22,8 @@ export type SaveOutcome =
   | { is: "problems"; problems: readonly FlowProblem[] }
   | { is: "failed"; error: string };
 
-/** What a system would send. It goes to the server's test and is kept nowhere. */
-export interface TestRequest { body: string; headers?: Record<string, string> }
+/** What a system would send, or an event from inside. It goes to the server's test and is kept nowhere. */
+export type TestRequest = ChannelTestInput;
 /** What came of trying events. The server's test saves nothing, calls nobody and wakes no bot. */
 export type TestOutcome =
   | { is: "tested"; tested: ChannelTested[] }

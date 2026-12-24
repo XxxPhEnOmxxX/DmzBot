@@ -38,7 +38,7 @@ function valueText(catalog: ChannelCatalog, field: CatalogField, value: unknown,
       return typeof name === "string" && field.list ? word(catalog.lists[field.list].find((one) => one.name === name)?.label, name) : "";
     }
     case "duration": return typeof value === "number" ? durationText(value) : "";
-    case "named-fields": return record(value) ? Object.keys(value).join(", ") : "";
+    case "named-fields": case "named-entries": return record(value) ? Object.keys(value).join(", ") : "";
     case "destinations": return Array.isArray(value) ? value.filter(record).map(({ value: when, slot }) => (when === undefined ? inSlot(slot) : `${list(when)} → ${inSlot(slot)}`)).join(", ") : "";
     case "long-text": case "cases": case "json": case "paths": case "switch": return "";
     default: return list(value);

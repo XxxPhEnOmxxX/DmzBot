@@ -85,3 +85,14 @@ export function typesGone(flow: FlowDocument, fields: Options): string[] {
   if (types.size) walk(flow.nodes);
   return [...gone];
 }
+
+export interface AskedField { /** The name the bot gives it by. */ at: string; kind: string; values: string[] }
+/** The types of event the flow takes from inside, each with what whoever makes it has to give. */
+export function insideTypes(flow: FlowDocument): { type: string; fields: AskedField[] }[] {
+  return flow.nodes.flatMap(({ internal, fields }) => (isRecord(internal) ? Object.entries(internal) : []).map(([type, options]) => ({
+    type, fields: isRecord(options) && options.kind === BY_BOT && isRecord(fields) ? Object.values(fields).flatMap((field) => {
+      const at = isRecord(field) && isRecord(field.path) && Object.hasOwn(field.path, type) ? field.path[type] : undefined;
+      return typeof at === "string" && at && at !== TYPE_PLACE ? [{ at, kind: String((field as Options).kind), values: listed(field as Options).map(String) }] : [];
+    }) : [],
+  })));
+}

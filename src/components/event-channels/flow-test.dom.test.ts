@@ -217,3 +217,72 @@ describe("asking the system", () => {
     expect(localStorage).toHaveLength(0);
   });
 });
+
+describe("an event from inside", () => {
+  const withInside = async () => {
+    content = { flow: read("work-orders"), slots: {}, log: true };
+    const source = content.flow.nodes[0]!, fields = source.fields as Record<string, { path: Record<string, string> }>;
+    source.internal = { hand_over: { kind: "bot" }, failed: { kind: "failed" } };
+    fields.region!.path.hand_over = "team"; fields.status!.path.hand_over = "status"; fields.note!.path.hand_over = "note";
+    (fields as Record<string, unknown>).urgent = { kind: "boolean", path: { hand_over: "urgent" }, optional: true };
+    test.mockResolvedValue({ is: "tested", tested: [] });
+    await show();
+  };
+  const pick = (selector: string, value: string) => act(async () => {
+    const select = find(selector) as HTMLSelectElement;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const write = (selector: string, value: string) => act(async () => {
+    const input = find(selector) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  it("is offered only where the source takes one", async () => {
+    expect(button(/^Add an event from inside$/)).toBeUndefined();
+    await withInside();
+    expect(button(/^Add an event from inside$/)).toBeTruthy();
+  });
+
+  it("goes after the event it is about, with the fields as the bot names them and none left empty", async () => {
+    await withInside();
+    await type("[data-test-body='0']", order());
+    await click(/^Add an event from inside$/);
+    expect(find("[data-test-inside='1']").textContent).toContain("about the same subject");
+    await write("[data-inside-field='team']", "south");
+    await pick("[data-inside-field='status']", "doing");
+    await pick("[data-inside-field='urgent']", "false");
+    await click(/^Test$/);
+    expect(test.mock.lastCall![0]).toEqual([{ body: order() }, { inside: "hand_over", fields: { team: "south", status: "doing", urgent: false } }]);
+    for (const field of container.querySelectorAll("[data-inside-field]")) expect(field.getAttribute("aria-label") || field.closest("label")?.textContent).toBeTruthy();
+    expect(find("[data-inside-field='note']").getAttribute("maxlength"), "too long is for the server to say").toBeNull();
+  });
+
+  it("asks for no field of one the server makes, and drops those of another type", async () => {
+    await withInside();
+    await type("[data-test-body='0']", order());
+    await click(/^Add an event from inside$/);
+    await write("[data-inside-field='team']", "south");
+    await pick("[data-test-inside='1'] select", "failed");
+    expect(container.querySelector("[data-inside-field]")).toBeNull();
+    await click(/^Test$/);
+    expect(test.mock.lastCall![0][1]).toEqual({ inside: "failed" });
+  });
+
+  it("is not tried with nothing from outside before it", async () => {
+    await withInside();
+    await click(/^Add an event from inside$/);
+    await click(/^Remove event 1$/);
+    expect(find("[role=alert]").textContent).toBe("Put an event from outside before it, so there is a subject.");
+    await act(async () => void find("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(test).not.toHaveBeenCalled();
+  });
+
+  it.each([["ignored", { why: "no-subject" }, "there is no subject before it"], ["unexpected", { what: "team" }, "Not in the expected format: team"]] as const)("says why it was refused: %s", async (is, more, words) => {
+    await withInside();
+    test.mockResolvedValue({ is: "tested", tested: [{ read: true, omitted: 0, events: [{ type: "hand_over", fields: [], steps: [], effect: { is, ...more } as never, subject: null, notice: null }] }] });
+    await run(order());
+    expect(result()).toContain(words);
+  });
+});
