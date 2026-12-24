@@ -6,12 +6,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 
+const manages = vi.hoisted(() => ({ now: false }));
 vi.mock("@/lib/interface-mode", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => false }));
 vi.mock("@/state/store-select", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store-select")>(), useStoreDispatch: () => () => {},
   useStoreSelector: (read: (state: unknown) => unknown) => read({ config: { toolGroups: ["pages"], treg: { configured: true } } }),
 }));
-vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => false }));
+vi.mock("@/lib/use-permission", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/use-permission")>(), useCan: () => manages.now }));
 const { CapabilitiesCard } = await import("./CapabilitiesCard");
 const { CAPABILITIES_WAIT_MS } = await import("./bot-capabilities");
 
@@ -22,14 +23,14 @@ let deadlines: { ms: number; end(): void }[];
 let fetched: ReturnType<typeof vi.fn>;
 /** As a browser's fetch: pending until its signal aborts it. */
 const never = (_path: string, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
-const render = async (id = "nib") => { await act(async () => root.render(createElement(CapabilitiesCard, { key: id, bot: { id, name: "Nib" } as Bot, patch: () => {} }))); };
+const render = async (id = "nib", bot: Partial<Bot> = {}) => { await act(async () => root.render(createElement(CapabilitiesCard, { key: id, bot: { id, name: "Nib", ...bot } as Bot, patch: () => {} }))); };
 const alert = () => host.querySelector('[role="alert"]'), status = () => host.querySelector('[role="status"]');
 const expire = async () => { await act(async () => deadlines.at(-1)!.end()); };
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   setLocale("en");
-  deadlines = [];
+  deadlines = []; manages.now = false;
   vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
     const controller = new AbortController();
     deadlines.push({ ms, end: () => controller.abort(new DOMException("timed out", "TimeoutError")) });
@@ -75,4 +76,13 @@ it.each([["cut short", "{\"capabilities\":[{"], ["another page's", "<!doctype ht
   fetched.mockImplementation(async () => new Response(body));
   await render();
   expect(alert()!.textContent).toContain("Couldn't load");
+});
+
+it("gives the profiles the same deadline, and says when they could not be read", async () => {
+  manages.now = true;
+  await render("nib", { capabilityProfile: "support" });
+  expect(fetched.mock.calls.map(([path]) => path)).toEqual(["/api/bots/nib/capabilities", "/api/capability-profiles"]);
+  expect(deadlines.map((one) => one.ms)).toEqual([CAPABILITIES_WAIT_MS, CAPABILITIES_WAIT_MS]);
+  await act(async () => deadlines.forEach((one) => one.end()));
+  expect(host.querySelector("[data-capability-profile]")!.textContent).toContain("Couldn't load the profiles");
 });
