@@ -939,6 +939,8 @@
   "server.teammateSkills.done": "Skills changed on your team ({count})",
   "server.teammateSkills.on": "@{bot}: turn on \"{name}\"",
   "server.teammateSkills.off": "@{bot}: turn off \"{name}\"",
+  "server.outsideContent.change.title": "Make this change?",
+  "server.outsideContent.send.title": "Send on your behalf?",
   "server.allBotsSkill.create.title": "Put skill \"{name}\" on all your bots?",
   "server.allBotsSkill.create.done": "Skill \"{name}\" is on all your bots",
   "server.allBotsSkill.update.title": "Update skill \"{name}\" on all your bots?",

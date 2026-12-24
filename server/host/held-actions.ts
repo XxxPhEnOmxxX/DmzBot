@@ -9,6 +9,7 @@ import type { OptionCardData } from "../../shared/wire.ts";
 import { classOf } from "../action-class.ts";
 import { HELD_NOTE } from "../auto-approve.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { Store } from "../store.ts";
 import { parseTriggerRequest } from "../trigger-tools.ts";
 
@@ -134,7 +135,7 @@ export function createHeldActions(deps: HeldActionsDeps) {
       if (until !== undefined && Date.now() < until) return null;
       if ([...open.values()].some((one) => one.key === key)) return REFUSAL;
       const requestId = randomUUID(), bot = deps.bot(turn.botId);
-      const title = cls === "send-pay" ? "Send on your behalf?" : "Make this change?";
+      const title = serverLine(conversationLanguage(turn.threadId), cls === "send-pay" ? "server.outsideContent.send.title" : "server.outsideContent.change.title");
       deps.store.appendMessage(turn.threadId, {
         role: "bot", kind: "options",
         ...(bot && deps.roomOf(turn.threadId) ? { from: { botId: turn.botId, name: bot.name, color: bot.color } } : {}),

@@ -993,6 +993,8 @@
   "server.teammateSkills.done": "Habilidades da sua equipe alteradas ({count})",
   "server.teammateSkills.on": "@{bot}: ligar “{name}”",
   "server.teammateSkills.off": "@{bot}: desligar “{name}”",
+  "server.outsideContent.change.title": "Fazer esta alteração?",
+  "server.outsideContent.send.title": "Enviar em seu nome?",
   "server.allBotsSkill.create.title": "Colocar a habilidade “{name}” em todos os seus bots?",
   "server.allBotsSkill.create.done": "A habilidade “{name}” está em todos os seus bots",
   "server.allBotsSkill.update.title": "Atualizar a habilidade “{name}” em todos os seus bots?",
