@@ -110,6 +110,7 @@ export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "l
   skillRequest?: SkillRequestCardData;
   outboundRequest?: { tool: string; app: string | null; /** Held for writing, deleting or giving access, not for sending. */ change?: true; calls?: Array<{ app: string | null; label: string }> };
   teamMemoryRequest?: { section: string; entryId: string; kind: string; revision?: string; forget?: true };
+  heldAction?: { tool: string; result?: "allowed" | "denied" | "expired"; resumed?: true };
   profileRequest?: ProfileRequestCardData;
   modelRequest?: ModelRequestCardData;
   teamSetupRequest?: import("../../shared/team-setup").TeamSetupRequest;

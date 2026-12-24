@@ -1,0 +1,167 @@
+// The lasting calls of a bot's own tools that have no card of their own, in a conversation that holds them
+// (risk-gate.ts): the route refuses at once, posts a card, and the person's yes lets that same call through once. Nothing
+// waits inside a call, so no engine's time limit matters.
+// Security invariants: a yes is for one route and body, one conversation, one bot and whoever the turn acts for, once, for
+// nine minutes; a card nobody here remembers runs nothing.
+import { createHash, randomUUID } from "node:crypto";
+
+import type { OptionCardData } from "../../shared/wire.ts";
+import { classOf } from "../action-class.ts";
+import { HELD_NOTE } from "../auto-approve.ts";
+import { redactSecretsInText } from "../redact.ts";
+import type { Store } from "../store.ts";
+import { parseTriggerRequest } from "../trigger-tools.ts";
+
+const WAIT_MS = 9 * 60_000;
+const SHOWN_MAX = 4_000;
+
+export interface HeldTurn { botId: string; threadId: string; generation: string }
+
+export interface HeldActionsDeps {
+  store: Pick<Store, "appendMessage" | "messagesFor" | "patchMessage">;
+  holds(botId: string, threadId: string): boolean;
+  /** Whoever the turn acts for (host/turn-actor.ts). */
+  actorOf(threadId: string, generation: string): string | null;
+  triggerKind(id: string): "schedule" | "app" | "webhook";
+  /** The room this conversation belongs to: posting there is answering. */
+  roomOf(threadId: string): string | undefined;
+  bot(id: string): { name: string; color: string } | null | undefined;
+  /** Hands the answer to the turn parked on the card; false when none is parked yet. */
+  answered(threadId: string, messageId: string, text: string): boolean;
+  posted?(turn: HeldTurn, title: string): void;
+}
+
+type Body = Record<string, unknown>;
+/** What a route would do, as the tool classOf knows; null when this call of it asks nothing. */
+type Describe = (body: Body, turn: HeldTurn, deps: HeldActionsDeps) => { tool: string; args: Body } | null;
+
+const as = (tool: string, more: Body = {}): Describe => (body) => ({ tool, args: { ...body, ...more } });
+/** Reading, organising, answering, or native (commands, files, clicks: not classified). */
+const PASS = "pass";
+/** The route has a card of its own, or refuses by itself. */
+const OWN = "own";
+
+/** Every internal route a turn can POST to. A new one is named here, or held-actions.test.ts fails. */
+type Rule = Describe | "pass" | "own";
+const RULES: ReadonlyArray<readonly [string, Rule]> = [
+  ...["hook", "tool-result", "tool-timing", "options-card", "attach-file", "voice-note", "speech/generate", "images/generate",
+    "images/edit", "videos/generate", "helpers/decide", "helpers/extract", "what-changed", "waits", "waits/cancel", "check-backs",
+    "notifications/read", "thread-title", "x/search", "x/user-posts", "x/post", "x/profile", "research/search", "research/endpoint",
+    "research/call", "threads", "threads/:id/close", "main-thread", "folders", "folders/move", "coordinate-bots", "retry-thread",
+    "post-to-thread", "bursts", "channel-event", "connectors/request", "connectors/find", "data/mcp", "request-credential",
+    "request-sign-in", "browser/mcp", "computer/mcp", "computer/select", "computer/journal", "vm-exec", "skill-burgers/run",
+    "skill-burgers/resume", "mcp-http/:kind"].map((path): [string, Rule] => [path, PASS]),
+  ...["connectors/mcp", "email/mcp", "team-memory", "bot-deletion-requests", "team-setup-requests", "profile-requests", "model-requests",
+    "skills/stage", "agent-links"].map((path): [string, Rule] => [path, OWN]),
+  ["people/message", as("message_person")],
+  ["post-to-room", (body, turn, deps) => (body.group_id === deps.roomOf(turn.threadId) ? null : { tool: "post_to_room", args: body })],
+  ["create-bot", as("create_bot")],
+  ["create-room", as("manage_room", { action: "create" })],
+  ["manage-room", as("manage_room")],
+  ["pages/publish", as("publish_page")],
+  ["pages/unpublish", as("unpublish_page")],
+  ["apps/publish", as("publish_app")],
+  ["share", as("share")],
+  ["mcp-servers", as("mcp_server")],
+  ["app-settings", as("app_settings")],
+  ["event-channel", as("event_flow")],
+  ["skill-burgers/edit", as("workflow_edit", { action: "set_when" })],
+  ["skill-burgers/undo", as("workflow_edit", { action: "undo" })],
+  ["memory", as("memory_update")],
+  ["memory/log", as("memory_log")],
+  ["fill-login", as("fill_login")],
+  ["cloud-computer/reset", as("reset_cloud_computer")],
+  // A routine change has its own card; a webhook's or an app's applies on its own.
+  ["trigger-requests", (body, _turn, deps) => {
+    const request = parseTriggerRequest(body, deps.triggerKind);
+    if (request.ok && request.kind === "schedule") return null;
+    const action = request.ok ? request.operation.action : "create";
+    return { tool: action === "delete" ? "delete_trigger" : "trigger", args: { ...body, action } };
+  }],
+];
+export const HELD_ROUTES: Readonly<Record<string, Rule>> = Object.fromEntries(RULES.map(([path, rule]) => [`/api/internal/${path}`, rule]));
+
+const stable = (value: unknown): string => JSON.stringify(value, (_key, one: unknown) =>
+  one && typeof one === "object" && !Array.isArray(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))) : one);
+
+const ANSWERS = {
+  allowed: (tool: string) => `The person allowed what was waiting on their card (${tool}). Call it again now with exactly the same arguments; it goes through once.`,
+  denied: (tool: string) => `The person said no to what was waiting on their card (${tool}). Do not try it again; go on without it.`,
+  expired: (tool: string) => `Nobody answered the card for ${tool} in time, so it was not done.`,
+};
+const REFUSAL = "Not done yet: this conversation read content from outside, so this needs the person's yes. A card was posted for them. You will be told their answer; only then call this again with exactly the same arguments.";
+
+export function createHeldActions(deps: HeldActionsDeps) {
+  // ponytail: kept in memory, so a restart closes the open cards on their answer; the bot asks again.
+  const open = new Map<string, { key: string; threadId: string; clock: ReturnType<typeof setTimeout> }>();
+  const grants = new Map<string, number>();
+
+  const find = (threadId: string, requestId: string) => deps.store.messagesFor(threadId).find((one) => one.card?.requestId === requestId && one.card.heldAction);
+
+  /** Hands a settled card's answer to the parked turn, once. */
+  function resume(threadId: string, messageId: string): boolean {
+    const card = deps.store.messagesFor(threadId).find((one) => one.id === messageId)?.card;
+    const held = card?.heldAction;
+    if (!card || !held?.result || held.resumed || !deps.answered(threadId, messageId, ANSWERS[held.result](held.tool))) return false;
+    deps.store.patchMessage(threadId, messageId, { card: { ...card, heldAction: { ...held, resumed: true } } });
+    return true;
+  }
+
+  function settle(threadId: string, requestId: string, result: keyof typeof ANSWERS, patch: Partial<OptionCardData>): void {
+    const pending = open.get(requestId);
+    if (pending) clearTimeout(pending.clock);
+    open.delete(requestId);
+    const message = find(threadId, requestId);
+    if (!message?.card) return;
+    deps.store.patchMessage(threadId, message.id, { card: { ...message.card, ...patch, heldAction: { ...message.card.heldAction!, result } } });
+    resume(threadId, message.id);
+  }
+
+  return {
+    resume,
+    /** Null lets the call through; else the sentence it is refused with. */
+    check(turn: HeldTurn, path: string, body: unknown): string | null {
+      const rule = HELD_ROUTES[path];
+      if (typeof rule !== "function" || !deps.holds(turn.botId, turn.threadId)) return null;
+      const call = body && typeof body === "object" && !Array.isArray(body) ? body as Body : {};
+      const what = rule(call, turn, deps);
+      if (!what) return null;
+      const cls = classOf({ tool: what.tool, server: "agents", args: what.args, threadId: turn.threadId });
+      if (cls === null) return null;
+      const key = [turn.threadId, turn.botId, deps.actorOf(turn.threadId, turn.generation) ?? "", createHash("sha256").update(`${path}\n${stable(call)}`).digest("hex")].join("\n");
+      const until = grants.get(key);
+      grants.delete(key);
+      if (until !== undefined && Date.now() < until) return null;
+      if ([...open.values()].some((one) => one.key === key)) return REFUSAL;
+      const requestId = randomUUID(), bot = deps.bot(turn.botId);
+      const title = cls === "send-pay" ? "Send on your behalf?" : "Make this change?";
+      deps.store.appendMessage(turn.threadId, {
+        role: "bot", kind: "options",
+        ...(bot && deps.roomOf(turn.threadId) ? { from: { botId: turn.botId, name: bot.name, color: bot.color } } : {}),
+        card: {
+          title, subtitle: redactSecretsInText(`${what.tool}\n${JSON.stringify(call, null, 2)}`).slice(0, SHOWN_MAX), options: ["Allow", "Deny"], requestId, tool: what.tool,
+          held: HELD_NOTE["approval.held.outsideContent"], heldCode: "approval.held.outsideContent", heldAction: { tool: what.tool },
+        },
+      });
+      const clock = setTimeout(() => settle(turn.threadId, requestId, "expired", { expired: true, options: [] }), WAIT_MS);
+      clock.unref?.();
+      open.set(requestId, { key, threadId: turn.threadId, clock });
+      deps.posted?.(turn, title);
+      return REFUSAL;
+    },
+    /** The person's answer; null when the card is not one of these. */
+    resolve(threadId: string, requestId: string, behavior: string): { ok: true; outcome: "allowed-once" | "rejected" | "unavailable" } | null {
+      const message = find(threadId, requestId);
+      if (!message?.card) return null;
+      const pending = open.get(requestId);
+      if (!pending || pending.threadId !== threadId) {
+        if (!message.card.answered && !message.card.expired) deps.store.patchMessage(threadId, message.id, { card: { ...message.card, answered: "unavailable", dismissed: true } });
+        return { ok: true, outcome: "unavailable" };
+      }
+      const allowed = behavior === "allow";
+      if (allowed) grants.set(pending.key, Date.now() + WAIT_MS);
+      settle(threadId, requestId, allowed ? "allowed" : "denied", { answered: allowed ? "allow" : "deny" });
+      return { ok: true, outcome: allowed ? "allowed-once" : "rejected" };
+    },
+  };
+}

@@ -597,7 +597,7 @@ import { createReactionRoutes } from "./routes/reactions.ts";
 import { createReactions, createRoomReactionNotes, withReactionNotes, type Reactor } from "./reactions.ts";
 import { createPersonReplies } from "./person-replies.ts";
 import { personKey } from "./person-key.ts";
-import { appCallsToHold, createRiskGate } from "./risk-gate.ts"; import { createOutsideLineage, outsideBorn, outsideEvent } from "./host/outside-lineage.ts"; import { createTurnTaint } from "./turn-taint.ts"; import { retryRefusal } from "./host/retry-refusal.ts";
+import { appCallsToHold, createRiskGate } from "./risk-gate.ts"; import { createHeldActions } from "./host/held-actions.ts"; import { createOutsideLineage, outsideBorn, outsideEvent } from "./host/outside-lineage.ts"; import { createTurnTaint } from "./turn-taint.ts"; import { retryRefusal } from "./host/retry-refusal.ts";
 import { createTeamOwners, type AskViewer } from "./host/team-owners.ts"; import { createTeamMessages } from "./host/team-messages.ts"; import { isPeopleOnlyGroupSend } from "./team-mentions.ts"; import { relayedTurn } from "./host/relayed-turn.ts"; import { createPersonCalendar } from "./host/person-calendar.ts";
 import { createSettingNudges } from "./host/setting-nudges.ts"; import { createPerfHost } from "./perf/perf-host.ts"; import { afterLaunchSettles, launchListening, whenListening } from "./perf/launch-probe.ts"; import { footprintOwners } from "./host/bot-footprint-owners.ts"; import { engineOwners } from "./engine-owners.ts"; import { startBotMemoryCapHost } from "./host/bot-memory-cap-host.ts"; import { botMemoryCapReport } from "./bot-memory-cap.ts"; import { createPerfDiagnosticsRoutes } from "./routes/perf-diagnostics.ts"; import { createCachesRoutes } from "./routes/caches.ts"; import { botEnginesLive, createCacheSweepHost, withCacheCounters } from "./cache-sweep/host.ts"; import { createShareAnswer } from "./host/share-answer.ts";
 import { createCardRequester, linePersonKey } from "./host/thread-person.ts"; import { selfThreadRefusal } from "./host/self-threads.ts"; import { createOwnRoutine } from "./host/own-routine.ts"; import { createActingPeople, HANDED_PEOPLE_FILE, HandedPeople, type HandedRun, keptPrivate, privateHandBack, withPerson } from "./host/acting-person.ts"; import { createTurnActors } from "./host/turn-actor.ts"; import { botEditor, cardEditor, createAutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { createAutomationReport } from "./host/automation-notices.ts"; import { createAgentNetworkHost } from "./host/agent-network.ts"; import { createAutomationPerson, createRunAudience } from "./host/automation-person.ts"; import { createTurnCallSignals } from "./host/turn-call-signals.ts";
@@ -1498,7 +1498,7 @@ function reconcileParkedNode(node: HandoffView): boolean {
   for (const id of node.cards) {
     const message = messages.find((item) => item.id === id);
     if (!message) continue;
-    if (message.card?.requestId && (message.card.skillRequest || message.card.skillBatch) && skillBatchHost.resumeRequest(node.threadId, message.card.requestId)) return true;
+    if (message.card?.heldAction?.result && heldActions.resume(node.threadId, message.id)) return true; if (message.card?.requestId && (message.card.skillRequest || message.card.skillBatch) && skillBatchHost.resumeRequest(node.threadId, message.card.requestId)) return true;
     const request = message.card?.teamSetupRequest;
     if (request?.result) {
       if (!coordinator.answerNode(node.id, teamSetupDecisionText(request))) return false;
@@ -2285,7 +2285,7 @@ const store = openStoreOrStop(DATA_DIR, () => new Store(
 )); // A value a bot filled or typed in a browser it shares stays masked for the bots that read that browser too:
 setHeldSecretMates((botId) => browserMatesOf(store.bots, baseBotId(botId))); const sharedVm = createSharedVmControl({ control: computerControl, store, botForThread, turnBots: directTurnBots,
   teamTurns: teamComputerTurns, teamComputer: (bot) => inheritedTeamComputer(bot)?.id, });
-const outsideLineage = createOutsideLineage({ activeRun: activeRoutineRunForThread, requestOrigin: (threadId) => directRequestOwners.get(threadId)?.origin }); const turnTaint = createTurnTaint({ file: join(DATA_DIR, "turn-taint.json") }); const riskGate = createRiskGate({ readOutside: (threadId) => turnTaint.turnReadOutside(threadId), generationOf: (threadId) => activeInternalGenerationByThread.get(threadId), unattended: (turn) => mandates.unattended(turn) !== null }); bus.subscribe((event: RuntimeEvent) => turnTaint.observe(event)); store.onChange((change) => turnTaint.storeChanged(change)); // ADR 0022: which conversations read outside content
+const outsideLineage = createOutsideLineage({ activeRun: activeRoutineRunForThread, requestOrigin: (threadId) => directRequestOwners.get(threadId)?.origin }); const turnTaint = createTurnTaint({ file: join(DATA_DIR, "turn-taint.json") }); const riskGate = createRiskGate({ readOutside: (threadId) => turnTaint.turnReadOutside(threadId), generationOf: (threadId) => activeInternalGenerationByThread.get(threadId), unattended: (turn) => mandates.unattended(turn) !== null }); const heldActions = createHeldActions({ store: { appendMessage: (threadId, message) => store.appendMessage(threadId, message), messagesFor: (threadId) => store.messagesFor(threadId), patchMessage: (threadId, id, patch) => store.patchMessage(threadId, id, patch) }, holds: riskGate.holds, actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), triggerKind: (id) => triggerKind(id), roomOf: (threadId) => store.groupByThread(threadId)?.id, bot: (id) => store.bot(id), answered: (threadId, messageId, text) => answerCardNode(threadId, messageId, text), posted: (turn, title) => { const bot = store.bot(turn.botId); if (bot) notify(buildNotification("approval", bot, turn.threadId, title, { avatarUrl: bot.avatarUrl })); } }); bus.subscribe((event: RuntimeEvent) => turnTaint.observe(event)); store.onChange((change) => turnTaint.storeChanged(change)); // ADR 0022: which conversations read outside content
 const { eventTurn } = outsideLineage; const botApiManager = new BotApiManager(), /** One person's server (own-home.ts: no members, at most one admin and by address), read live; a personal Cloud is its owner's. */ botApiAsOwnerAvailable = () => (oneOwner({ managed: false, shared: sharedMembership(), admins: signInAllowList().admins })); /** A conversation answering a link (server/agent-links/turn.ts) is fenced, and a Bot API one unless its key acts as the owner now (bot-api-host.ts). */ function botApiThread(id: string): boolean { const owner = store.botByThread(id), task = owner && store.taskByThread(owner.id, id); return Boolean(owner && (task?.openedBy?.kind === "link" || (task?.botApi && !(task.botApiAsOwner && botApiManager.actsAsOwner(owner.id) && botApiAsOwnerAvailable())))); }
 const { messagePage, messagePageBefore, messageWindow } = messagePages(store); const setupRecovery = createSetupRecovery(store); restoreChatGptPlanSignIn({ cfg, rename: (ids) => store.renameInstances(ids), save: (patch) => saveConfig(patch), log: (line) => console.log(line) });
 const replyVoiceNotes = createReplyVoiceNotes({ store, config: () => cfg, voiceReady: tts.voiceReady, speak: tts.speak, save: saveAudio, remove: deleteAttachment, redact: redactSecretsInText, language: threadLanguage });
@@ -7607,7 +7607,7 @@ const teamMemoryRequests = createTeamMemoryRequests({ teamMemory, store, section
 const outboundRequests = new OutboundRequestService();
 const outboundHold = createOutboundHold({ store, dataDir: DATA_DIR, outboundRequests, holdMs: OUTBOUND_HOLD_MS, connectorThread, activeGroupTurnForBot, notify });
 
-const { resolveAndSendTrust } = createTrustAnswers({ store, dataDir: DATA_DIR, teamMemoryRequests, outboundRequests });
+const { resolveAndSendTrust } = createTrustAnswers({ store, dataDir: DATA_DIR, teamMemoryRequests, outboundRequests, heldActions });
 
 const profileRequests = new ProfileRequestService({
   store,
@@ -10829,7 +10829,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (refused) throw Object.assign(new Error(refused.error), { status: refused.status });
         return body;
       };
-      const lacking = await internalTurnGate.refusal(internalCapability, method, path, readInternalBody); if (lacking) return json(res, 403, lacking);
+      const lacking = await internalTurnGate.refusal(internalCapability, method, path, readInternalBody); if (lacking) return json(res, 403, lacking); const waiting = method === "POST" ? heldActions.check(internalCapability, path, await readInternalBody()) : null; if (waiting) return json(res, 409, { error: waiting });
       const requireActiveInternalCapability = () => {
         if (!internalCapabilityIsActive(internalCapability)) {
           throw Object.assign(new Error(TURN_ENDED_REFUSAL), { status: 401 });

@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
@@ -15,11 +15,18 @@ async function setup() {
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const bot = (await cli("new-bot", "--name", "Clive")).bot;
   await api(`/api/bots/${bot.id}`, { approvalMode: "full" }, "PATCH");
-  const run = async (steps: unknown[], text: string, ends = "settled") => {
-    writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({ [bot.id]: { steps, reply: "Done" } }));
+  const planPath = join(session.info.dataDir, "room-plan.json");
+  const send = async (text: string, ends = "settled") => {
     await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", text);
     expect((await cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status).toBe(ends);
   };
+  const run = async (steps: unknown[], text: string, ends = "settled") => {
+    writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps, reply: "Done" } }));
+    await send(text, ends);
+  };
+  const messages = async () => (await api(`/api/threads/${bot.activeTaskId}/messages`, undefined, "GET")).messages as Array<any>;
+  const replies = async () => (await messages()).filter((message) => message.role === "bot" && message.kind === "text").map((message) => message.text as string);
+  const memory = async () => JSON.stringify(readdirSync(session.info.dataDir, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".md") && path.includes(bot.id)).map((path) => readFileSync(join(session.info.dataDir, path), "utf8")));
   /** The change cards of the conversation, and whether each still waits on the person. */
   const cards = async () => ((await api(`/api/threads/${bot.activeTaskId}/messages`, undefined, "GET")).messages as Array<any>)
     .filter((message) => message.card?.routineRequest || message.card?.skillRequest || message.card?.profileRequest)
@@ -32,7 +39,7 @@ async function setup() {
       expect({ card: message.card.title, ...(answer.body as object) }).toMatchObject({ ok: true, outcome: "allowed-once" });
     }
   };
-  return { session, run, cards, allowAll };
+  return { session, run, send, cards, allowAll, replies, memory, planPath, botId: bot.id as string };
 }
 
 it("applies a routine and a learned skill at Full access while the conversation read nothing from outside", async () => {
@@ -50,5 +57,17 @@ it("leaves them on a card for the person once the conversation read outside cont
     expect(await f.cards()).toEqual([{ kind: "routine", waiting: true }, { kind: "skill", waiting: true }, { kind: "profile", waiting: true }]);
     await f.allowAll();
     expect((await f.cards()).map((card) => card.waiting)).toEqual([false, false, false]);
+  } finally { await f.session.close(); }
+}, 90_000);
+
+it("refuses a tool with no card of its own until the yes, then lets that same call through once", async () => {
+  const f = await setup();
+  try {
+    const note = { tool: "memory_log", arguments: { text: "The sheet has one row." } };
+    writeFileSync(f.planPath, JSON.stringify({ [f.botId]: { turns: [{ steps: [READ_DATA, { ...note, expectError: true }], reply: "Waiting" }, { steps: [note], reply: "Saved" }] } }));
+    await f.send("Read the sheet and note it", "needs-user");
+    await f.allowAll();
+    await expect.poll(async () => (await f.replies()).includes("Saved"), { timeout: 30_000 }).toBe(true);
+    expect((await f.memory()).includes("The sheet has one row.")).toBe(true);
   } finally { await f.session.close(); }
 }, 90_000);
