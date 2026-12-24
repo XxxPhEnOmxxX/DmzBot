@@ -35,7 +35,10 @@ export interface MandateToolDeps {
 }
 
 const NOTHING: Mandate = { classes: [], native: "refused", outside: "refuse" };
-const CLASS_LINES = { "send-pay": "send", write: "write", delete: "delete", "grant-access": "grant" } as const;
+const CLASS_LINES = {
+  "send-pay": "server.automations.mandate.send", write: "server.automations.mandate.write",
+  delete: "server.automations.mandate.delete", "grant-access": "server.automations.mandate.grant",
+} as const satisfies Record<string, ServerLineKey>;
 const refused = (message: string): Error => Object.assign(new Error(message), { status: 403 });
 
 interface Asked { person: string; automation: string; mandate: Mandate; had: Mandate; threadId: string }
@@ -45,10 +48,11 @@ export function createMandateTool(deps: MandateToolDeps) {
   const open = new Map<string, Asked>();
 
   function words(threadId: string, name: string, mandate: Mandate): { title: string; subtitle: string } {
-    const line = (key: string, params?: Record<string, string | number>) => serverLine(deps.language(threadId), `server.automations.mandate.${key}` as ServerLineKey, params);
-    const may = [...mandate.classes.map((cls) => line(CLASS_LINES[cls])), ...(mandate.native === "free" ? [line("native")] : [])];
-    const wait = mandate.outside === "wait" ? `. ${line("wait", { hours: Math.ceil((mandate.waitMinutes ?? 24 * 60) / 60) })}` : "";
-    return { title: line("title", { name }), subtitle: `${line("allows", { name, what: may.join(", ") || line("nothing") })}${wait}` };
+    const line = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(deps.language(threadId), key, params);
+    const may = [...mandate.classes.map((cls) => line(CLASS_LINES[cls])), ...(mandate.native === "free" ? [line("server.automations.mandate.native")] : [])];
+    const wait = mandate.outside === "wait" ? `. ${line("server.automations.mandate.wait", { hours: Math.ceil((mandate.waitMinutes ?? 24 * 60) / 60) })}` : "";
+    const what = may.join(", ") || line("server.automations.mandate.nothing");
+    return { title: line("server.automations.mandate.title", { name }), subtitle: `${line("server.automations.mandate.allows", { name, what })}${wait}` };
   }
 
   /** The card of `requestId` can no longer be answered. */
