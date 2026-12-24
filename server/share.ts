@@ -81,6 +81,8 @@ const recordSchema = z.object({
   scope: z.enum(["bot", "department"]),
   botId: z.string().optional(),
   section: z.string().optional(),
+  /** Who exported it; none where no person is behind it. Each person has their own. */
+  owner: z.string().optional(),
   dir: z.string(),
   slug: z.string(),
   status: z.enum(["draft", "publishing", "published", "failed", "gone"]),
@@ -233,6 +235,12 @@ export function writeFolder(dir: string, files: Record<string, string | Uint8Arr
   }
 }
 
+/** Removes a template's folder from a bot's folder, and the folders that held only it. */
+function removeFromBot(dir: string): void {
+  rmSync(dir, { recursive: true, force: true });
+  for (const parent of [join(dir, ".."), join(dir, "..", "..")]) if (existsSync(parent) && !readdirSync(parent).length) rmdirSync(parent);
+}
+
 function isLink(path: string): boolean {
   try {
     return lstatSync(path).isSymbolicLink();
@@ -330,7 +338,8 @@ export function createShareHost(deps: ShareHostDeps) {
     if (!inside(templates, record.dir)) return;
     const target = join(privateRoot, record.id, record.slug);
     try {
-      if (isLink(templates)) rmSync(templates, { force: true });
+      const linked = [templates, join(record.dir, "..")].find(isLink);
+      if (linked) rmSync(linked, { force: true });
       else {
         try {
           rmSync(target, { recursive: true, force: true });
@@ -338,8 +347,7 @@ export function createShareHost(deps: ShareHostDeps) {
         } catch {
           // What can't be read or copied is not kept: the card then says the folder is gone.
         }
-        rmSync(record.dir, { recursive: true, force: true });
-        if (existsSync(templates) && !readdirSync(templates).length) rmdirSync(templates);
+        removeFromBot(record.dir);
       }
       record.dir = target;
       save();
@@ -482,26 +490,26 @@ export function createShareHost(deps: ShareHostDeps) {
     /** Makes (or makes again) the template of a bot or a department. With `turn`, the folder is written in the folder of
      * the bot that asked (the bot itself, or the Chief that shares its department) until that turn ends; the page's Share
      * writes the server's own. */
-    export(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }): { card: TemplateCard; dir: string; document: PackageDocument } {
+    export(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string): { card: TemplateCard; dir: string; document: PackageDocument } {
       const writer = turn?.bot;
       const botId = target.scope === "bot" ? target.bot.id : writer?.id;
       const section = target.scope === "department" ? target.section : undefined;
-      const existing = [...records.values()].find((record) => record.status !== "gone" && record.scope === target.scope &&
+      const existing = [...records.values()].find((record) => record.status !== "gone" && record.scope === target.scope && record.owner === owner &&
         (target.scope === "bot" ? record.botId === botId : record.section === section && record.botId === botId));
       const built = build(target, routines, namesFor(existing?.author ?? deps.suggestedCredit?.()));
       const id = existing?.id ?? randomBytes(8).toString("hex");
       const slug = built.document.package.id;
-      const dir = writer ? join(deps.botFolder(writer.id), "templates", slug) : join(privateRoot, id, slug);
+      const dir = writer ? join(deps.botFolder(writer.id), "templates", id, slug) : join(privateRoot, id, slug);
       if (existing && existing.dir !== dir && ownFolder(existing)) rmSync(existing.dir, { recursive: true, force: true });
       if (writer) {
         const templates = join(deps.botFolder(writer.id), "templates");
-        if (isLink(templates)) rmSync(templates, { force: true });
+        for (const path of [templates, join(templates, id)]) if (isLink(path)) rmSync(path, { force: true });
       }
       rmSync(dir, { recursive: true, force: true });
       try {
         writeFolder(dir, writeShareFolder(built.document, target.scope));
         const record: TemplateRecord = existing ?? {
-          id, scope: target.scope, ...(botId ? { botId } : {}), ...(section !== undefined ? { section } : {}), dir, slug, status: "draft",
+          id, scope: target.scope, ...(botId ? { botId } : {}), ...(owner ? { owner } : {}), ...(section !== undefined ? { section } : {}), dir, slug, status: "draft",
           redacted: 0, skipped: [], avatars: [], cards: [], updatedAt: Date.now(),
         };
         records.set(id, record);
@@ -513,7 +521,8 @@ export function createShareHost(deps: ShareHostDeps) {
         else held.delete(id);
         return { card, dir, document: built.document };
       } catch (error) {
-        rmSync(dir, { recursive: true, force: true });
+        if (writer) removeFromBot(dir);
+        else rmSync(dir, { recursive: true, force: true });
         if (!existing) records.delete(id);
         throw error;
       }
@@ -539,9 +548,9 @@ export function createShareHost(deps: ShareHostDeps) {
       return records.get(id);
     },
 
-    /** The template this bot made last, of itself or (for a Chief) of its department. */
-    latest(botId: string, scope: TemplateScope): Readonly<TemplateRecord> | undefined {
-      return [...records.values()].filter((record) => record.botId === botId && record.scope === scope && record.status !== "gone")
+    /** The template this person had this bot make last, of itself or (for a Chief) of its department. */
+    latest(botId: string, scope: TemplateScope, owner?: string): Readonly<TemplateRecord> | undefined {
+      return [...records.values()].filter((record) => record.botId === botId && record.scope === scope && record.owner === owner && record.status !== "gone")
         .sort((a, b) => b.updatedAt - a.updatedAt)[0];
     },
 
