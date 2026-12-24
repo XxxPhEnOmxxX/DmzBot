@@ -19,6 +19,8 @@ import { createAccount } from "./account.ts";
 import { createAdministration } from "./administration.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
 import { agentLinkStore } from "./agent-links.ts";
+import { createManages } from "./manages.ts";
+import { createOrg } from "./org.ts";
 import { openIdentityDb } from "./db.ts";
 import { createEmailChange } from "./email-change.ts";
 import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
@@ -121,6 +123,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     },
   });
 
+  const org = createOrg(db);
   const changed = (reason: string) => {
     sweep();
     notify(reason);
@@ -141,6 +144,9 @@ export function createServerIdentity(options: ServerIdentityOptions) {
 
     /** Who has an account here, for the other contexts. */
     people: createPeopleDirectory(db),
+    /** The groups and who manages them (ADR 0014). */
+    org,
+    manages: createManages(db, org.read),
     /** The links between agents (ADR 0023). */
     agentLinks: agentLinkStore(db),
 

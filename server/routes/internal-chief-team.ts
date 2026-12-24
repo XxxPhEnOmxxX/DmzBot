@@ -23,6 +23,8 @@ export function createInternalChiefTeamRoutes(deps: {
   bots(): readonly BotRecord[];
   instances(): Promise<readonly CatalogInstance[]>;
   library?: typeof libraryTeamRoles;
+  /** The groups the person behind the turn manages; absent when none. */
+  groups?(): unknown;
 }): RouteHandler {
   const chief = () => {
     const bot = deps.bot();
@@ -45,7 +47,9 @@ export function createInternalChiefTeamRoutes(deps: {
     deps.requireActive();
     const current = chief();
     if (!current) return json(res, 403, { error: NOT_CHIEF });
+    const groups = deps.groups?.();
     return json(res, 200, {
+      ...(groups ? { groups } : {}),
       teams: deps.teams().filter((name) => hasTeamAuthority(current, name)),
       bots: deps.bots().filter((bot) => !bot.hidden && hasTeamAuthority(current, bot.section) && (bot.id === current.id || peerAllowed(current, bot) || canManageSetup(current, bot)))
         .map((bot) => setupChangeCovered(current, bot)

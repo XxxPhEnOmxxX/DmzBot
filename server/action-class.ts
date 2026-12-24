@@ -115,13 +115,27 @@ export function declaredActions(server: string, tool: string): string[] | null |
 
 const field = (args: unknown, name: string): unknown => (args && typeof args === "object" ? (args as Record<string, unknown>)[name] : undefined);
 
+/** `propose_team_setup` on the groups (Q771): putting a person in or out, or raising what a group gives, is access. */
+function groupsClass(operations: unknown[]): ActionClass {
+  const found = operations.map((one): ActionClass => {
+    const op = field(one, "op");
+    if (op === "archive_group") return "delete";
+    return op === "add_person" || op === "remove_person" || field(one, "level") === "chat" ? "grant-access" : "write";
+  });
+  return STRENGTH.find((one) => found.includes(one)) ?? "write";
+}
+
 function ownClass(rule: Rule, tool: string, args: unknown): Answer {
+  const groups = tool === "propose_team_setup" ? field(args, "org") : undefined;
+  if (Array.isArray(groups)) return groupsClass(groups);
   if (tool === "EMAIL_MOVE_MESSAGES" && field(args, "role") === "trash") return "delete";
   if (rule === null || typeof rule !== "object") return rule;
   const action = field(args, "action");
   return typeof action === "string" && Object.hasOwn(rule.byAction, action) ? rule.byAction[action]! : "write";
 }
 
+/** Strongest first: what a batch gets. */
+const STRENGTH: readonly ActionClass[] = ["delete", "grant-access", "send-pay", "write"];
 const DELETE_WORDS = new Set(["DELETE", "REMOVE", "DESTROY", "PURGE", "TRASH", "ERASE", "DROP", "WIPE", "UNPUBLISH"]);
 const ACCESS_WORDS = new Set(["MEMBER", "MEMBERS", "PERMISSION", "PERMISSIONS", "ROLE", "ROLES", "ACCESS", "COLLABORATOR", "COLLABORATORS"]);
 const ACCESS_VERBS = new Set(["ADD", "REMOVE", "SET", "UPDATE", "CREATE", "DELETE"]);
@@ -138,8 +152,6 @@ function namedClass(name: string, declared: ClassOfCall["declared"]): Answer {
   if (isOutboundTool(name)) return "send-pay";
   return has(DELETE_WORDS) ? "delete" : "write";
 }
-
-const STRENGTH: readonly ActionClass[] = ["delete", "grant-access", "send-pay", "write"];
 
 function connectedAppsClass(tool: string, args: unknown, declared: ClassOfCall["declared"]): Answer {
   const found = connectorCallsIn(tool, args).map(({ slug }) =>
