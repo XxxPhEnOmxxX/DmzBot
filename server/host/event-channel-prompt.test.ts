@@ -49,6 +49,13 @@ describe("what a notice says", () => {
     expect(channelNotice({ ...base, omitted: 3, missed: { count: 2, since: 0 } })).toMatch(/3 older[\s\S]*2 [\s\S]*1970-01-01T00:00:00/);
   });
 
+  it("tells of a silence that kept nothing, and asks to look again", () => {
+    const text = channelNotice({ ...base, heard: { rules: true, before: true }, missed: { count: 0, since: 0 } });
+    expect(text).toContain("This was silenced at 1970-01-01T00:00:00.000Z and opened again since.");
+    expect(text).toContain("Read where this stands now");
+    expect(text).not.toContain("0 notice");
+  });
+
   it("has no data block when a pause is all there is to tell", () => {
     expect(channelNotice({ ...base, events: [], missed: { count: 1, since: 0 } })).not.toContain("UNTRUSTED");
   });

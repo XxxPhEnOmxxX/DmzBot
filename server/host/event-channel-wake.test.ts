@@ -16,6 +16,11 @@ import { type ChannelNews, createEventChannelWake } from "./event-channel-wake.t
 
 const HOUR = 3_600_000, WORD = "palavra-sintetica-73";
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+/** The same, and a note that gives the subject back: only `open` ends a silence. */
+const givenBack = structuredClone(flow);
+(givenBack.nodes.find(({ id }) => id === "rules") as unknown as { cases: unknown[] }).cases.unshift({ port: "back", when: [{ field: "note", is: "equals", value: "voltar" }] });
+givenBack.nodes.push({ id: "again", type: "state", set: "open" } as never);
+givenBack.links.push(["rules.back", "again"]);
 const cleanups: Array<() => void> = [];
 beforeEach(() => { vi.useFakeTimers({ now: Date.UTC(2026, 11, 22, 12), toFake: ["Date", "setTimeout", "clearTimeout"] }); });
 afterEach(() => { for (const clean of cleanups.splice(0).reverse()) clean(); vi.useRealTimers(); });
@@ -25,7 +30,7 @@ const order = (more: object = {}) => ({ event: "OrderChanged", eventId: `w${++ti
 const note = (text = WORD) => ({ event: "NoteAdded", eventId: `w${++tick}`, sentAt: "2026-12-22T12:00:00Z", note: { text, createdAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north" } } });
 
 /** The channel's file, its queue and its clock as the server has them; only the engine and the conversations are fake. */
-function world({ started = true } = {}) {
+function world({ started = true, of = flow } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-wake-"));
   const bots = ["a", "b"].map((id) => ({ id, name: id.toUpperCase(), tasks: [] as TaskRecord[] }));
   const talk = new Map<string, HeardMessage[]>(), turns: { bot: string; thread: string; prompt: string }[] = [], news: ChannelNews[] = [];
@@ -62,7 +67,7 @@ function world({ started = true } = {}) {
   };
   const box = open();
   cleanups.push(() => { box.stop(); rmSync(dir, { recursive: true, force: true }); });
-  at.channel = box.channels.create({ flow, slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" }).id;
+  at.channel = box.channels.create({ flow: of, slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" }).id;
   box.channels.newSecret(at.channel, "secret");
   box.channels.setState(at.channel, "on");
   if (started) box.wake.start();
@@ -227,6 +232,46 @@ describe("a queue that takes no more", () => {
     one.end("b-1");
     await one.pass();
     expect([one.left(), one.bots[0]!.tasks, one.box.routines.listRuns().map(({ status }) => status).sort()]).toEqual([0, [], ["cancelled", "completed"]]);
+  });
+});
+
+describe("a subject a person took and gave back", () => {
+  const talked = async () => {
+    const one = world({ of: givenBack });
+    one.send(order());
+    await one.pass();
+    one.end("a-1");
+    return one;
+  };
+
+  it("tells the bot what did not reach it, and asks it to look again, once", async () => {
+    const one = await talked();
+    one.send(order({ assigneeId: "9" }));
+    one.send(note("o cliente pagou"));
+    one.send(note("trocou o endereço"));
+    one.send(note("voltar"));
+    await one.pass();
+    expect(one.turns).toHaveLength(1);
+    one.send(note("e agora?"));
+    await one.pass();
+    expect(one.turns).toHaveLength(2);
+    expect(one.turns[1]).toMatchObject({ thread: "a-1", prompt: expect.stringContaining("Read where this stands now") });
+    expect(one.turns[1]!.prompt).toContain("2 notices about this did not reach you");
+    expect(one.turns[1]!.prompt).not.toMatch(/pagou|endereço/);
+    one.end("a-1");
+    one.send(note("obrigado"));
+    await one.pass();
+    expect(one.turns[2]!.prompt).not.toMatch(/Read where this stands now|did not reach you/);
+  });
+
+  it("is asked to look again though nothing came meanwhile", async () => {
+    const one = await talked();
+    one.send(order({ assigneeId: "9" }));
+    one.send(note("voltar"));
+    one.send(note("e agora?"));
+    await one.pass();
+    expect(one.turns[1]!.prompt).toContain("Read where this stands now");
+    expect(one.turns[1]!.prompt).toMatch(/silenced at 2026-12-22T/);
   });
 });
 

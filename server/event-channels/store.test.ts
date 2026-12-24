@@ -343,6 +343,13 @@ describe("a batch", () => {
   });
 });
 
+/** A note that opens the subject again: only `open` ends a silence. */
+const givesBack: Edit = (node, flow) => {
+  node("rules").cases.unshift({ port: "back", when: [{ field: "note", is: "equals", value: "voltar" }] });
+  flow.nodes.push({ id: "again", type: "state", set: "open" });
+  flow.links.push(["rules.back", "again"]);
+};
+
 describe("what a pause kept from a subject", () => {
   it("is counted with the time of the first, without a value, and told to its next turn once", () => {
     const { box, send, clock, run, bytes } = world(), since = clock.now;
@@ -371,6 +378,21 @@ describe("what a pause kept from a subject", () => {
     clock.now += 8 * DAY;
     expect(box.store.sweep().closed).toHaveLength(2);
     expect(box.store.missed(box.id)).toHaveLength(2);
+  });
+
+  it("counts what a silence kept for the next turn alone: the author is told of pauses only", () => {
+    const { box, send, clock, run } = world("work-orders", givesBack), since = clock.now;
+    send(note("esperando"));
+    send(order({ assigneeId: "9" }));
+    clock.now += HOUR;
+    send(note("oi"));
+    expect(box.store.missed(box.id)).toEqual([]);
+    send(note("voltar"));
+    send(order());
+    expect(run()).toMatchObject([{ missed: { count: 2, since } }]);
+    box.store.setState(box.id, "paused");
+    send(order({ id: 8 }));
+    expect(box.store.missed(box.id)).toMatchObject([{ count: 1 }]);
   });
 
   it("takes in the batch that was waiting, with its queued run", () => {
