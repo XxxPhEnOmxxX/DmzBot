@@ -1,0 +1,134 @@
+// The groups on the real server in server mode (ADR 0014; 2026-12-13-11 F2): the screen's routes and the person's DmzBot,
+// with the person's authority, and a routine that may change nothing.
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { removeTempDir } from "../testing/cleanup.ts";
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+
+const folder = mkdtempSync(join(tmpdir(), "dmz-org-e2e-"));
+const dump = join(folder, "spawn.json");
+/** Lets the fake engine end its turn; an interrupt would also dismiss the open cards. */
+const release = join(folder, "release");
+const LATER = () => ({ type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 });
+let server: IdentityServer;
+let owner: string, gina: string, caio: string;
+
+type Turn = { threadId: string; token: string; env: Record<string, string> };
+type Card = { card?: { requestId: string; orgRequest?: unknown; autoApplied?: boolean; subtitle?: string } };
+type Unit = { id: string; name: string; manages: boolean; people?: { name: string; role: string }[] };
+
+const me = async (cookie: string) => (await server.answer("GET", "/api/identity/me", cookie)).body.person as { id: string; email: string };
+const units = async (cookie: string) => (await server.answer("GET", "/api/org", cookie)).body.units as Unit[];
+const messages = async (cookie: string, threadId: string) => (await server.answer("GET", `/api/threads/${threadId}/messages`, cookie)).body.messages as Card[];
+
+async function launched(marker: string): Promise<Turn> {
+  let raw = "";
+  await vi.waitFor(() => {
+    raw = existsSync(dump) ? readFileSync(dump, "utf8") : "";
+    expect(raw).toContain(marker);
+    expect(raw).toContain("DMZ_COMMS_TOKEN");
+  }, { timeout: 30_000, interval: 100 });
+  const seen = JSON.parse(raw) as { cwd: string; mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } };
+  const env = seen.mcpConfig.mcpServers.agents.env;
+  return { threadId: seen.cwd.split("/").pop()!, token: env.DMZ_COMMS_TOKEN!, env };
+}
+const call = (turn: Turn, method: string, path: string, body?: unknown) => server.answer(method, `/api/internal/${path}`, undefined, { authorization: `Bearer ${turn.token}` }, body);
+const propose = (turn: Turn, botId: string, ...org: unknown[]) => call(turn, "POST", "team-setup-requests", { fromBotId: botId, fromThreadId: turn.threadId, plan: { reason: "Asked", org } });
+async function settle(turn: Turn) {
+  writeFileSync(release, "");
+  await vi.waitFor(async () => expect((await call(turn, "GET", "agents")).status).toBe(401), { timeout: 30_000, interval: 100 });
+  rmSync(release);
+}
+const say = async (cookie: string, botId: string, text: string) => {
+  const threadId = ((await server.answer("POST", `/api/bots/${botId}/tasks`, cookie, {}, { title: text })).body.task as { threadId: string }).threadId;
+  rmSync(dump, { force: true });
+  expect((await server.answer("POST", `/api/bots/${botId}/messages`, cookie, {}, { text, threadId })).status).toBeLessThan(300);
+  return launched(text);
+};
+const dmzBotOf = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.bots as { id: string; defaultBot?: unknown }[]).find((bot) => bot.defaultBot)!.id;
+
+beforeAll(async () => {
+  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release });
+  owner = server.ownerCookie();
+  gina = server.cookieFor([]);
+  caio = server.cookieFor([]);
+}, 120_000);
+afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
+
+describe("groups on the server", () => {
+  let south: string;
+
+  it("takes the tree and a responsible from the structure's holder, and gives a member nothing but reading", async () => {
+    const made = await server.answer("POST", "/api/org/units", owner, {}, { name: "Sul" });
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    south = (made.body.unit as { id: string }).id;
+    expect((await server.answer("PUT", `/api/org/units/${south}/people/${(await me(gina)).id}`, owner, {}, { role: "responsible" })).status).toBe(200);
+    expect((await server.answer("POST", "/api/org/units", gina, {}, { name: "X" })).status).toBe(403);
+    expect((await units(caio)).map((unit) => [unit.name, unit.manages, unit.people])).toEqual([["Sul", false, undefined]]);
+  }, 60_000);
+
+  it("shows the responsible's DmzBot the group tools, adds with the person's yes and undoes a removal", async () => {
+    const dmzBot = await dmzBotOf(gina);
+    const turn = await say(gina, dmzBot, "who is in my groups");
+    expect(turn.env).toMatchObject({ DMZ_ORG: "1", DMZ_CHIEF_OF_STAFF: "0" });
+    const listed = await call(turn, "GET", "team-setup-catalog");
+    expect(listed.body).toMatchObject({ groups: [{ id: south, name: "Sul" }] });
+    expect((await propose(turn, dmzBot, { op: "create_group", name: "Y" })).status).toBe(403);
+    const asked = await propose(turn, dmzBot, { op: "add_person", group: "Sul", person: (await me(caio)).email });
+    expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
+    expect((await units(owner))[0]!.people!.map((one) => one.role)).toEqual(["responsible"]);
+    await settle(turn);
+    const card = (await messages(gina, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
+    expect(card.subtitle).toContain((await me(caio)).email);
+    const yes = await server.answer("POST", `/api/threads/${turn.threadId}/respond`, gina, {}, { requestId: card.requestId, behavior: "allow" });
+    expect(yes, JSON.stringify(yes.body)).toMatchObject({ status: 200, body: { outcome: "allowed-once" } });
+    expect((await units(owner))[0]!.people!.map((one) => one.role)).toEqual(["responsible", "member"]);
+
+    const second = await say(gina, dmzBot, "take him out");
+    const removed = await propose(second, dmzBot, { op: "remove_person", group: "Sul", person: (await me(caio)).email });
+    expect(removed, JSON.stringify(removed.body)).toMatchObject({ status: 201, body: { state: "applied" } });
+    expect((await units(owner))[0]!.people).toHaveLength(1);
+    await settle(second);
+    const receipt = (await messages(gina, second.threadId)).findLast((message) => message.card?.orgRequest)!.card!;
+    expect((await server.answer("POST", `/api/threads/${second.threadId}/undo`, gina, {}, { requestId: receipt.requestId })).status).toBe(200);
+    expect((await units(owner))[0]!.people).toHaveLength(2);
+  }, 120_000);
+
+  it("puts a bot in a group on the person's yes, which gives it to the group's people, and takes it out at once", async () => {
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Balcão" })).body.bot as { id: string }).id;
+    const seen = async () => ((await server.answer("GET", "/api/bots", caio)).body.bots as { id: string }[]).some((one) => one.id === bot);
+    const dmzBot = await dmzBotOf(owner);
+    const turn = await say(owner, dmzBot, "give the south the counter bot");
+    const asked = await propose(turn, dmzBot, { op: "move_bot", bot: "Balcão", group: "Sul" });
+    expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
+    expect(await seen()).toBe(false);
+    await settle(turn);
+    const card = (await messages(owner, turn.threadId)).find((message) => message.card?.orgRequest)!.card!;
+    expect((await server.answer("POST", `/api/threads/${turn.threadId}/respond`, owner, {}, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
+    expect(await seen()).toBe(true);
+    const second = await say(owner, dmzBot, "take the counter bot back");
+    const removed = await propose(second, dmzBot, { op: "move_bot", bot, group: "none" });
+    expect(removed, JSON.stringify(removed.body)).toMatchObject({ status: 201, body: { state: "applied" } });
+    expect(await seen()).toBe(false);
+    await settle(second);
+  }, 120_000);
+
+  it("refuses a routine's run without a card, records it and tells its author", async () => {
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string }).id;
+    const made = await server.answer("POST", "/api/routines", owner, {}, { name: "GROUPS", prompt: "GROUPS now", botId: bot, enabled: true, schedule: LATER() });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    rmSync(dump, { force: true });
+    expect((await server.answer("POST", `/api/routines/${(made.body.routine as { id: string }).id}/run`, owner)).status).toBe(201);
+    const turn = await launched("GROUPS now");
+    const answer = await propose(turn, bot, { op: "create_group", name: "Rotina" });
+    expect(answer, JSON.stringify(answer.body)).toMatchObject({ status: 403 });
+    await settle(turn);
+    expect((await units(owner)).map((unit) => unit.name)).toEqual(["Sul"]);
+    expect((await messages(owner, turn.threadId)).some((message) => message.card?.orgRequest)).toBe(false);
+    const log = JSON.parse(readFileSync(join(dirname(server.dumpPath), "automation-log.json"), "utf8")) as { events: { type: string }[] };
+    expect(log.events.map((event) => event.type)).toContain("mandate-refused");
+  }, 120_000);
+});

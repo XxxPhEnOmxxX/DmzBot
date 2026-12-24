@@ -6,7 +6,7 @@
 import { statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { isCredentialEnvName } from "../credential-declaration.ts";
+import { CREDENTIAL_VAULT_FOLDER, isCredentialEnvName } from "../credential-declaration.ts";
 import { ENGINE_FOLDERS } from "../engine-homes/layout.ts";
 import { under, visibleInBox, type BoxPlan } from "./plan.ts";
 import { CLAUDE_SETTINGS_FILES, serverModeSignIns } from "./sign-in-masks.ts";
@@ -32,9 +32,9 @@ const BROKER_TOKEN = /^dmz_t0_[0-9a-f]{48}$/;
 
 export const isTurnBearerName = (name: string) => TURN_BEARER_ENV.includes(name) || name.startsWith(TURN_BEARER_PREFIX);
 
-export type CredentialRefusalReason = "environment" | "sign-in-file" | "server-file";
+export type CredentialRefusalReason = "environment" | "sign-in-file" | "server-file" | "protocol-key";
 
-const WHAT: Record<CredentialRefusalReason, string> = {
+const WHAT: Record<Exclude<CredentialRefusalReason, "protocol-key">, string> = {
   environment: "its environment would hold a credential that is not the credential broker's",
   "sign-in-file": "its box would show an engine's sign-in file",
   "server-file": "its box would show one of the server's own files",
@@ -47,7 +47,10 @@ export class CredentialRefusedError extends Error {
   readonly reason: CredentialRefusalReason;
   readonly subject: string;
   constructor(reason: CredentialRefusalReason, subject: string) {
-    super(`In server mode a bot gets no credential but the broker's, and this bot's process was not started: ${WHAT[reason]} (${subject}).`);
+    super(reason === "protocol-key"
+      // The person reads this one in the conversation: what to expect, with no variable or path.
+      ? "This provider does not work on this isolated server until the server protects its key, so it was not started. Use another provider."
+      : `In server mode a bot gets no credential but the broker's, and this bot's process was not started: ${WHAT[reason]} (${subject}).`);
     this.reason = reason;
     this.subject = subject;
   }
@@ -81,9 +84,11 @@ function shown(plan: BoxPlan, path: string): boolean {
  * Claude's settings (a key in their env block or apiKeyHelper); and the sign-in folders server mode masks whole. */
 function signInCandidates(home: string, env: Record<string, string>): { files: string[]; folders: string[] } {
   const paths = new Set<string>();
+  // An engine home (the spawn's HOME) keeps copies of the sign-ins beside the server's own.
+  const homes = [home, ...(env.HOME && isAbsolute(env.HOME) ? [resolve(env.HOME)] : [])];
   for (const folder of ENGINE_FOLDERS) {
     const named = folder.env ? env[folder.env] : undefined;
-    for (const base of [join(home, folder.home), ...(named && isAbsolute(named) ? [resolve(named)] : [])]) {
+    for (const base of [...homes.map((at) => join(at, folder.home)), ...(named && isAbsolute(named) ? [resolve(named)] : [])]) {
       for (const name of folder.shared) paths.add(join(base, name));
     }
   }
@@ -96,7 +101,8 @@ function signInCandidates(home: string, env: Record<string, string>): { files: s
 
 /** Throws CredentialRefusedError when the process would hold a credential. Only in server mode, where every bot process
  * passes here (BoxRunner.wrap). */
-export function assertProcessPlanIsBrokered(spawn: { plan: BoxPlan; env: Record<string, string> }, ctx: BrokeredSpawnContext, fs: BrokeredSpawnFiles = files): void {
+export function assertProcessPlanIsBrokered(spawn: { plan: BoxPlan; env: Record<string, string>; keyByProtocol?: boolean }, ctx: BrokeredSpawnContext, fs: BrokeredSpawnFiles = files): void {
+  if (spawn.keyByProtocol) throw new CredentialRefusedError("protocol-key", "authenticate");
   for (const [name, value] of Object.entries(spawn.env)) {
     if (!value) continue;
     if (REFUSED_SERVER_MODE_ENV.includes(name.toUpperCase())) throw new CredentialRefusedError("environment", name);
@@ -115,15 +121,17 @@ export function assertProcessPlanIsBrokered(spawn: { plan: BoxPlan; env: Record<
   for (const path of candidates.folders) {
     if (fs.isDirectory(path) && shown(spawn.plan, path)) throw new CredentialRefusedError("sign-in-file", relative(home, path));
   }
-  for (const name of [...PROTECTED_SERVER_FILES, ...PROTECTED_SERVER_FOLDERS]) {
+  const vault = join(dataDir, CREDENTIAL_VAULT_FOLDER);
+  for (const name of [...PROTECTED_SERVER_FILES, ...PROTECTED_SERVER_FOLDERS, CREDENTIAL_VAULT_FOLDER]) {
     if (shown(spawn.plan, join(dataDir, name))) throw new CredentialRefusedError("server-file", name);
   }
   // A copy mounted on its own: a dated backup, a journal, a file in a backups folder.
   for (const mount of spawn.plan.mounts) {
     if ((mount.kind !== "bind" && mount.kind !== "ro") || !under(resolve(mount.source), dataDir)) continue;
     const entry = relative(dataDir, resolve(mount.source)).split(sep)[0]!;
-    if ((PROTECTED_ENTRY.test(entry) || (PROTECTED_SERVER_FOLDERS as readonly string[]).includes(entry)) && visibleInBox(spawn.plan, mount.target) !== "none") {
-      throw new CredentialRefusedError("server-file", entry);
+    const inVault = under(resolve(mount.source), vault);
+    if ((inVault || PROTECTED_ENTRY.test(entry) || (PROTECTED_SERVER_FOLDERS as readonly string[]).includes(entry)) && visibleInBox(spawn.plan, mount.target) !== "none") {
+      throw new CredentialRefusedError("server-file", inVault ? CREDENTIAL_VAULT_FOLDER : entry);
     }
   }
 }

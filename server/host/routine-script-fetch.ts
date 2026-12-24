@@ -1,8 +1,9 @@
-// A routine script's fetch, made from the server's process. Security invariant: it reaches public addresses only. Every
+// A routine script's fetch, made from the server's process. Security invariant: it reaches public addresses only, and
+// this server at the exact origin people use for it (DMZ_PUBLIC_URL), as any visitor: it adds no credential. Every
 // name is resolved here, each address checked, and the connection pinned to the checked address, so neither a name
 // that resolves to this computer, its network or a cloud's metadata service, nor a redirect to one, nor a DNS rebind
-// between check and connect, reaches them. A script that needs this computer or its network runs a command as the bot
-// (tools.shell) instead.
+// between check and connect, reaches them. tools.shell is no way around it: the bot's box is under the same fixed
+// blocks (../bot-box/egress-gate.ts).
 import type { LookupAddress } from "node:dns";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { request as httpRequest, type IncomingMessage } from "node:http";
@@ -10,8 +11,9 @@ import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 
 import { isPublicDomainAddress } from "../custom-domain.ts";
+import { openable } from "../internal-addresses.ts";
 import type { ScriptTools } from "../routine-script.ts";
-import { CROSS_ORIGIN_HEADERS } from "../safe-fetch.ts";
+import { CROSS_ORIGIN_HEADERS, isFixedBlock } from "../safe-fetch.ts";
 
 const MAX_REDIRECTS = 5;
 export const FETCH_BYTES = 1024 * 1024;
@@ -20,6 +22,8 @@ type FetchInput = Parameters<ScriptTools["fetch"]>[0];
 type FetchAnswer = Awaited<ReturnType<ScriptTools["fetch"]>>;
 
 export interface PublicFetchOptions {
+  /** DMZ_PUBLIC_URL: the one origin that may be on this computer or its network. */
+  publicUrl?: string;
   /** For tests: how a name resolves. */
   lookup?: (hostname: string) => Promise<LookupAddress[]>;
   /** For tests: which addresses count as public. */
@@ -27,12 +31,19 @@ export interface PublicFetchOptions {
   maxBytes?: number;
 }
 
-const refusal = (host: string) => `fetch reaches public addresses only, and ${host} is on this computer, its network or a cloud's own service. Run a command with tools.shell to reach it as the bot.`;
+const refusal = (host: string) => `fetch reaches public addresses only, and ${host} is on this computer, its network or a cloud's own service. Neither fetch nor tools.shell reaches it.`;
+
+// Security invariant: both rules must pass. isFixedBlock knows this computer's own addresses, public ones included;
+// isPublicDomainAddress closes reserved and documentation ranges that isFixedBlock lets through.
+const isPublic = (address: string): boolean => isPublicDomainAddress(address) && !isFixedBlock(address);
 
 /** The one address the request connects to: the name's first address, once every address it has is public. */
 async function checkedAddress(url: URL, options: PublicFetchOptions): Promise<LookupAddress> {
   const host = url.hostname.replace(/^\[|\]$/gu, "");
-  const allowed = options.allowed ?? isPublicDomainAddress;
+  const publicly = options.allowed ?? isPublic;
+  // Security: the whole origin (scheme, name and port), judged again at every redirect.
+  const own = URL.parse(options.publicUrl?.trim() ?? "")?.origin === url.origin;
+  const allowed = own ? (address: string) => publicly(address) || openable(address) : publicly;
   const family = isIP(host);
   const addresses = family ? [{ address: host, family }] : await (options.lookup ?? ((name) => dnsLookup(name, { all: true, verbatim: true })))(host);
   if (!addresses.length) throw new Error(`fetch could not find ${host}.`);

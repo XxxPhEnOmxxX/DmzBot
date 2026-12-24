@@ -1,0 +1,81 @@
+// The groups over the internal team setup routes, for the person a bot's turn acts for (ADR 0014, item 4.2). The plan
+// about groups is its own: `propose_team_setup` with `org`; the bot plans of a Chief pass through. Security: with nobody in
+// the conversation nothing is applied and no card is shown (ADR 0014, item 4.3; Q771).
+import { isOrgPlan, OrgSetupError, type OrgSetupRequests } from "../org-setup-requests.ts";
+import type { OrgHost } from "../host/org-host.ts";
+import { OrgError } from "../identity/org.ts";
+import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
+
+export interface OrgTurn {
+  botId: string;
+  thread: string;
+  /** Who asked for the turn. */
+  actor?: string;
+  /** The bot's owner, whose authority the turn does not go beyond. */
+  owner: string | null;
+  /** Started by a routine, webhook or channel: no person reads or answers. */
+  unattended: boolean;
+  /** A Chief's catalog carries the groups itself (internal-chief-team.ts). */
+  chief: boolean;
+  from?: { botId: string; name: string; color: string };
+}
+
+export interface InternalOrgDeps {
+  org: OrgHost;
+  requests: OrgSetupRequests;
+  turn(): OrgTurn;
+  /** The internal block's own reader, which the gate and the routes after this one share: the request is read once. */
+  readBody(): Promise<unknown>;
+  /** Records the refusal and tells the responsible (server/host/agent-denials.ts). */
+  deny(turn: OrgTurn): void;
+  changed(): void;
+  bots(): Parameters<typeof orgCatalog>[2];
+  decided(turn: OrgTurn, result: { requestId: string; detail: string; applied: boolean }): void;
+}
+
+export const NO_PERSON = "Changing groups needs a person in this conversation: nobody can confirm it, and no automation mandate allows it yet. Nothing changed.";
+const NOT_MANAGER = "The person you act for manages no group.";
+
+/** The groups a bot's person manages, with their people. `structure` sees every group's name, to create and move. */
+export function orgCatalog(org: OrgHost, person: string, bots: readonly { id: string; name: string; unitId?: string }[] = []) {
+  const view = org.view(person);
+  const address = new Map(org.people().map((one) => [one.id, one.email]));
+  return view.units.filter((unit) => unit.manages || view.structure).map((unit) => {
+    const inside = unit.manages ? bots.filter((bot) => bot.unitId === unit.id).map(({ id, name }) => ({ id, name })) : [];
+    return {
+      id: unit.id, name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel,
+      ...(unit.manages && unit.people ? { people: unit.people.map(({ id, name, role }) => ({ id, name, email: address.get(id) ?? "", role })) } : {}),
+      ...(inside.length ? { bots: inside } : {}),
+    };
+  });
+}
+
+export function createInternalOrgRoutes({ org, requests, turn, deny, changed, decided, readBody, bots }: InternalOrgDeps): RouteHandler {
+  return async ({ res, path, method, json }: RouteContext) => {
+    if (method === "GET" && path === "/api/internal/team-setup-catalog") {
+      const now = turn();
+      if (now.chief) return PASS;
+      return now.actor && org.managesAny(now.actor) ? void json(res, 200, { groups: orgCatalog(org, now.actor, bots()) }) : void json(res, 403, { error: NOT_MANAGER });
+    }
+    if (method !== "POST" || path !== "/api/internal/team-setup-requests") return PASS;
+    const body = await readBody() as { plan?: unknown } | null;
+    if (!isOrgPlan(body?.plan)) return PASS;
+    const now = turn();
+    if (!now.actor || now.unattended) {
+      // Where the automation mandate comes in (ADR 0021, class "Dar acesso", Q771): an unattended turn whose mandate
+      // carries the class applies here instead of being refused (2026-12-14-28, F2).
+      deny(now);
+      return void json(res, 403, { error: NO_PERSON });
+    }
+    try {
+      const proposed = requests.submit({ botId: now.botId, threadId: now.thread, person: now.actor, owner: now.owner, plan: body!.plan, ...(now.from ? { from: now.from } : {}) });
+      decided(now, proposed);
+      if (proposed.applied) changed();
+      return void json(res, 201, proposed);
+    } catch (error) {
+      if (!(error instanceof OrgError || error instanceof OrgSetupError)) throw error;
+      const status = error instanceof OrgError ? (error.code === "denied" ? 403 : 409) : error.status;
+      return void json(res, status, { error: error.message });
+    }
+  };
+}

@@ -13,9 +13,10 @@ import { conversationLanguage, serverLine } from "../server-lines.ts";
 import { boxUploadsDir } from "../bot-box/plan.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "../proxy-paths.ts";
-import { EmailError, LASTING_SENDING_FAULTS, LIST_MAX, listMailboxes, MAX_FILE_ATTACHMENT_BYTES, listMessages, moveMessages, readMessage, saveDraft, searchMessages, sendMessage, SendingError, type FileAttachment } from "./client.ts";
+import { EmailError, LASTING_SENDING_FAULTS, LIST_MAX, listMailboxes, MAX_FILE_ATTACHMENT_BYTES, listMessages, moveMessages, readMessage, saveDraft, searchMessages, sendMessage, SendingError, type FileAttachment, type SendInput } from "./client.ts";
 import { EMAIL_CANT_SEND_PROMPT, EMAIL_CANT_SEND_TEXT, EMAIL_INSTRUCTIONS, EMAIL_NOT_CONNECTED_TEXT, EMAIL_NOT_SENT_TEXT, EMAIL_NOT_YOURS_TEXT, EMAIL_PROMPT, EMAIL_TO_CONNECT_PROMPT } from "./instructions.ts";
 import { sendingProblem, type EmailService } from "./service.ts";
+import type { EmailSendHold } from "./send-hold.ts";
 import type { EmailAccount } from "./store.ts";
 import { EMAIL_TOOLS, emailError, emailText, emailToolCallProblem, isEmailRead, isEmailToolName, type EmailTool, type EmailToolResult } from "./tools.ts";
 import { serverTurnedOff } from "../drivers/agents-tool-groups.ts";
@@ -54,6 +55,10 @@ export interface EmailHostDeps {
   bot(id: string): EmailBot | undefined | null;
   inRoom(threadId: string): boolean;
   appendMessage(threadId: string, message: Record<string, unknown>): void;
+  /** Mail is outside content: told of every read the conversation gets an answer to (turn-taint.ts). */
+  markRead?(threadId: string): void;
+  /** Security: every send from a mailbox passes it (send-hold.ts); the engines' own question about a send counts on it. */
+  sendHold: EmailSendHold;
   /** Calls back on what the store changes. */
   onChange?(listener: (change: { type: string; threadId?: string; botId?: string }) => void): unknown;
   /** Test seams. */
@@ -133,7 +138,7 @@ export function createEmailHost(deps: EmailHostDeps) {
     return { files };
   }
 
-  async function call(name: EmailToolName, args: Record<string, any>, service: EmailService, mailbox: EmailAccount, capability: { botId: string; threadId: string }, assertActive: () => void, openFile?: EmailFileReader): Promise<{ result: EmailToolResult; activity?: string }> {
+  async function call(name: EmailToolName, args: Record<string, any>, service: EmailService, mailbox: EmailAccount, capability: { botId: string; threadId: string }, assertActive: () => void, openFile?: EmailFileReader, gone?: AbortSignal): Promise<{ result: EmailToolResult; activity?: string }> {
     const { guard } = service;
     const box = typeof args.mailbox === "string" && args.mailbox ? args.mailbox : "INBOX";
     const limit = Math.min(args.limit ?? 20, LIST_MAX);
@@ -153,8 +158,14 @@ export function createEmailHost(deps: EmailHostDeps) {
           threading = { ...(original.messageId ? { inReplyTo: original.messageId } : {}), ...(references.length ? { references: references.join(" ") } : {}) };
         }
         const attached = await files(args.attachments, openFile);
+        // Copied before the card: what goes out is what it showed.
+        const input = { ...structuredClone({ to: args.to, subject: args.subject, text: args.text, ...pick(args, ["cc", "bcc", "html", "inline_images"]), ...threading }), ...attached } as SendInput;
         assertActive();
-        return { result: emailText({ account: from, ...await run.sendMessage(mailbox, guard, { to: args.to, subject: args.subject, text: args.text, ...pick(args, ["cc", "bcc", "html", "inline_images"]), ...attached, ...threading }, assertActive) }) };
+        const held = await deps.sendHold({ botId: capability.botId, threadId: capability.threadId, from, input }, assertActive, gone);
+        if (!held.ok) return { result: emailError(held.text) };
+        assertActive();
+        held.dispatch();
+        return { result: emailText({ account: from, ...await run.sendMessage(mailbox, guard, input, assertActive) }) };
       }
       case "EMAIL_MOVE_MESSAGES": {
         assertActive();
@@ -199,7 +210,7 @@ export function createEmailHost(deps: EmailHostDeps) {
     /** The JSON-RPC entry the harness proxy reaches: tools/list (what this bot may run) and tools/call (validate, verdict, run). */
     /** `readOnly`: only the reading tools, and what any other answers. */
     /** `openFile`: reads the bot's own files for `attachments`; without it no file can be attached. */
-    async handle(body: unknown, capability: { botId: string; threadId: string; generation?: string }, assertActive: () => void, readOnly?: string, openFile?: EmailFileReader): Promise<{ tools: EmailTool[]; instructions: string } | EmailToolResult> {
+    async handle(body: unknown, capability: { botId: string; threadId: string; generation?: string }, assertActive: () => void, readOnly?: string, openFile?: EmailFileReader, gone?: AbortSignal): Promise<{ tools: EmailTool[]; instructions: string } | EmailToolResult> {
       const request = (body ?? {}) as { method?: unknown; params?: unknown };
       // Re-read the live bot on every call, so a permission change wins over a request authenticated under the old one.
       const verdict = (name: string): Verdict => {
@@ -234,7 +245,7 @@ export function createEmailHost(deps: EmailHostDeps) {
       if (cantSend) return emailError(EMAIL_CANT_SEND_TEXT(mailbox.address, cantSend));
       let outcome: { result: EmailToolResult; activity?: string };
       try {
-        outcome = await call(name, args, service, mailbox, capability, active, openFile);
+        outcome = await call(name, args, service, mailbox, capability, active, openFile, gone);
       } catch (error) {
         if (error instanceof SendingError) {
           if (!LASTING_SENDING_FAULTS.has(error.fault)) return emailError(EMAIL_NOT_SENT_TEXT(error.message));
@@ -255,6 +266,7 @@ export function createEmailHost(deps: EmailHostDeps) {
       const summary = name === "EMAIL_SEND_MESSAGE" && !result.isError
         ? serverLine(conversationLanguage(capability.threadId), "server.email.sent", { address: mailbox.address, count: (args.to as string[]).length })
         : outcome.activity;
+      if (isEmailRead(name) && !result.isError) deps.markRead?.(capability.threadId);
       if (summary) {
         deps.appendMessage(capability.threadId, {
           role: "bot", kind: "activity", tool: { name: `mcp__${EMAIL_MCP_SERVER}__${name}`, ok: true, summary },

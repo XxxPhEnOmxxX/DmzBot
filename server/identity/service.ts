@@ -18,6 +18,10 @@ import type { SessionDirectory } from "./session-record.ts";
 import { createAccount } from "./account.ts";
 import { createAdministration } from "./administration.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
+import { agentLinkStore } from "./agent-links.ts";
+import { createResourceGrants } from "./resource-grants.ts";
+import { createManages } from "./manages.ts";
+import { createOrg } from "./org.ts";
 import { openIdentityDb } from "./db.ts";
 import { createEmailChange } from "./email-change.ts";
 import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
@@ -74,7 +78,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
   const publicUrl = env.DMZ_PUBLIC_URL!.trim();
   const db = openIdentityDb(dataDir);
   const serverName = () => loadConfig().computerName?.trim() || env.DMZ_SERVER_NAME?.trim() || hostname();
-  const context: IdentityContext = { db, publicUrl, serverName, mail: createMailQueue({ mailer: createMailer(env) }) };
+  const context: IdentityContext = { db, publicUrl, serverName, language: () => loadConfig().language, mail: createMailQueue({ mailer: createMailer(env) }) };
   const services = createServices(context, env);
 
   // Sessions whose streams or checks are worth watching, and who wants to hear that one ended.
@@ -120,6 +124,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     },
   });
 
+  const org = createOrg(db);
   const changed = (reason: string) => {
     sweep();
     notify(reason);
@@ -140,6 +145,13 @@ export function createServerIdentity(options: ServerIdentityOptions) {
 
     /** Who has an account here, for the other contexts. */
     people: createPeopleDirectory(db),
+    /** The groups and who manages them (ADR 0014). */
+    org,
+    manages: createManages(db, org.read),
+    /** The links between agents (ADR 0023). */
+    agentLinks: agentLinkStore(db),
+    /** Which bots may use each resource of the company (ADR 0025). One instance: its subscribers hear only of its writes. */
+    resourceGrants: createResourceGrants(db),
 
     /** A person's own name, as their own screen changes it (account.rename, audited as person.renamed), asked through a bot
      * by that person in their own private conversation (2026-12-18-07). */

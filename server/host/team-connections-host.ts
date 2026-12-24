@@ -545,8 +545,8 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     },
 
     /** The bot's servers with no conversation in view (the setup preview, approval keys, chat apps): the team's only. */
-    engineMcp(bot: McpBot): Record<string, McpServerSpec> {
-      return withoutPendingSignIn(without(deps.botMcp(bot), personMcp()), deps.mcpOAuth);
+    engineMcp(bot: McpBot, from = deps.botMcp(bot)): Record<string, McpServerSpec> {
+      return withoutPendingSignIn(without(from, personMcp()), deps.mcpOAuth);
     },
 
     /** What the bot is told: in a turn that acts for a member, what is theirs and how to connect what isn't; in one that

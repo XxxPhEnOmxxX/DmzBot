@@ -23,6 +23,8 @@ import { toolsListResultForSessionShare } from "./tool-list-share.ts";
 import { noteToolsListed } from "./mcp-start-clock.ts";
 import { LIST_CACHE_ENV, createListFront, listWaitFromEnv, secretValues, type ListingNote } from "./mcp-list-front.ts";
 import { readStdioLines } from "./stdio-lines.ts";
+import { postAndWait } from "./long-post.ts";
+import { CONNECTOR_PROXY_TIMEOUT_MS } from "./harness-budget.ts";
 
 type Json = Record<string, unknown>;
 
@@ -39,7 +41,7 @@ const APP_TOOLS = parseAppToolsEnv(process.env[APP_TOOLS_ENV]);
 const APP_TOOL_NAMES = process.env[APP_TOOL_NAMES_ENV] === "dotted" ? "dotted" : "plain";
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 const INITIALIZE_RELAY_TIMEOUT_MS = 1_000;
-const RELAY_TIMEOUT_MS = 10 * 60_000;
+const RELAY_TIMEOUT_MS = CONNECTOR_PROXY_TIMEOUT_MS;
 const TOOLS_LIST_RETRY_MS = 500;
 // Both listing attempts together: Antigravity's CLI drops a stdio server whose tool list is not back ~5 s after it starts.
 const TOOLS_LIST_BUDGET_MS = 3_000;
@@ -130,17 +132,18 @@ function parseUpstream(text: string, id: unknown): Json | null {
 
 async function relay(message: Json, timeoutMs = RELAY_TIMEOUT_MS): Promise<Json | null> {
   if (!UPSTREAM) throw new Error("connected apps are unavailable");
-  const response = await fetch(UPSTREAM, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      ...upstreamHeaders,
-      ...(upstreamSessionId ? { "mcp-session-id": upstreamSessionId } : {}),
-    },
-    body: JSON.stringify(message),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+    ...upstreamHeaders,
+    ...(upstreamSessionId ? { "mcp-session-id": upstreamSessionId } : {}),
+  };
+  const body = JSON.stringify(message);
+  const signal = AbortSignal.timeout(timeoutMs);
+  // A call may wait on the person's card, longer than fetch waits for an answer.
+  const response = message.method === "tools/call"
+    ? await postAndWait(new URL(UPSTREAM), headers, body, signal)
+    : await fetch(UPSTREAM, { method: "POST", headers, body, signal });
   try {
     const nextSession = response.headers.get("mcp-session-id");
     if (nextSession) upstreamSessionId = nextSession;

@@ -32,7 +32,7 @@ export const inviteDomain = (db: IdentityContext["db"]): string | null =>
 export const asciiDomain = (domain: string): string => domainToASCII(domain.trim().toLowerCase());
 
 export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEnv) {
-  const { db, now, publicUrl, serverName, send, originThrottle, audit, failed } = createAttempts(context);
+  const { db, now, publicUrl, serverName, language, send, originThrottle, audit, failed } = createAttempts(context);
 
   const smtp = (): Pick<SmtpResponse, "configured" | "source" | "settings"> => describeSmtp(env, loadConfig().smtp);
 
@@ -140,7 +140,7 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
         audit("smtp.changed", person.id, client, person.id);
       }
       const challenge = createChallenge(db, { personId: person.id, purpose: "setup", deviceHash: deviceHash(input.token) }, now());
-      const message = renderMail("code", person.language, { name: person.name, serverName: serverName(), code: challenge.code });
+      const message = renderMail("code", person.language || language?.(), { name: person.name, serverName: serverName(), code: challenge.code });
       const sent = await context.mail.send({ kind: "code", to: person.email, ...message, expiresAt: challenge.expiresAt });
       if (!sent.ok) return { status: "mail", detail: sent.error };
       withTransaction(db, () => audit("code.sent", person.id, client, person.id));

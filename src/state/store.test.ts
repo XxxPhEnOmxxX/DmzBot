@@ -173,6 +173,12 @@ describe("independent bot threads", () => {
     expect(open.bots[0]?.onlyPeopleAdded).toBeUndefined();
   });
 
+  it("a frame without settingsOnly clears it: whoever managed the bot can now read it", () => {
+    const managed = reducer(start(), { type: "botPatched", bot: { ...bot, settingsOnly: true } });
+    expect(managed.bots[0]?.settingsOnly).toBe(true);
+    expect(reducer(managed, { type: "botPatched", bot: { ...bot } }).bots[0]?.settingsOnly).toBeUndefined();
+  });
+
   it("a frame without newThreadModel clears it, so a blank chat is back on the bot's model", () => {
     const picked = reducer(start(), { type: "botPatched", bot: { ...bot, newThreadModel: { instanceId: "claude", model: "opus" } } });
     expect(picked.bots[0]?.newThreadModel).toEqual({ instanceId: "claude", model: "opus" });

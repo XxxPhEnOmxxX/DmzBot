@@ -517,6 +517,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             ? { jsonrpc: "2.0", id: msg.id, result: question.cancelled }
             : { jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "method not found" } });
       };
+      // Whether authenticating a process started with `env` hands it a key (BoxRequest.keyByProtocol).
+      const keyByProtocol = (env: Record<string, string | undefined>) => !support.skipsAuthenticate?.(instanceId) && Boolean(support.authMeta?.(env, instanceId));
       const sharedHost = (hostKey: string | null, threadId: string, cwd: string): AcpHost | null => {
         if (hostKey === null) return null;
         for (const host of hosts) if (host.key === hostKey && host.accepts(SHARED_SESSIONS_MAX, SHARED_SESSIONS_LIFETIME, threadId, cwd)) return host;
@@ -526,7 +528,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         hostKey: string | null): AcpHost => {
         const running = sharedHost(hostKey, threadId, cwd);
         if (running) return running;
-        const child = spawnCli(launch.command, argv, { cwd, env, stdio: ["pipe", "pipe", "pipe"], box: { allowEnv: spawnAllowEnv(input.environment, env, support.credentialEnv), botThreads: hostKey !== null, ro: launch.ro, rw: launch.rw, engine: DRIVER_KIND } }, "bot");
+        const child = spawnCli(launch.command, argv, { cwd, env, stdio: ["pipe", "pipe", "pipe"], box: { allowEnv: spawnAllowEnv(input.environment, env, support.credentialEnv), botThreads: hostKey !== null, ro: launch.ro, rw: launch.rw, engine: DRIVER_KIND, keyByProtocol: keyByProtocol(env) } }, "bot");
         const host = new AcpHost(child, hostKey, { source: SOURCE, logMessage: nativeLogMessage, unrouted: refuse, promptCompletion: support.promptCompletion });
         hosts.add(host); signIn.watch(host); if (support.stderrFailure) watchStderrFailure(host, support.stderrFailure);
         child.once("close", () => hosts.delete(host));
@@ -1413,7 +1415,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const spawnEnv = launch.env ?? env;
           return await runAcpOneShot({
             displayName: support.displayName,
-            spawn: (...args) => { const child = spawnCli(...args); support.processStarted?.(child, instanceId); return child; }, kill: killCliTree, box: { allowEnv: spawnAllowEnv(input.environment, spawnEnv, support.credentialEnv), ro: launch.ro, rw: launch.rw, engine: DRIVER_KIND },
+            spawn: (...args) => { const child = spawnCli(...args); support.processStarted?.(child, instanceId); return child; }, kill: killCliTree, box: { allowEnv: spawnAllowEnv(input.environment, spawnEnv, support.credentialEnv), ro: launch.ro, rw: launch.rw, engine: DRIVER_KIND, keyByProtocol: keyByProtocol(spawnEnv) },
             command: launch.command,
             argv: [...(launch.args ?? []), ...support.spawnArgs(turnConfig, turn)],
             env: spawnEnv,

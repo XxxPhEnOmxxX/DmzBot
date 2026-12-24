@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Permission } from "../../shared/identity/permissions.ts";
+import { readBotResponsibilityWith } from "../bot-responsibility.ts";
 import { createActingPeople, HandedPeople, type ActingLine } from "./acting-person.ts";
 import { createInternalTurnGate } from "./internal-turn-gate.ts";
 import { createServerTurn } from "./server-turn.ts";
@@ -107,5 +108,15 @@ describe("a turn in which a person asks for themselves", () => {
     ["a turn nobody asked for", { actor: null }],
   ])("is not %s", (_name, options) => {
     expect(fixture(options).server.asker(turn)).toBeNull();
+  });
+});
+
+describe("the responsible of the running bot's group", () => {
+  it("asks as its owner would, and only in their own conversation", () => {
+    readBotResponsibilityWith((id) => (id === "nova" ? { unitId: "u1" } : undefined), (person, unit) => person === ANA && unit === "u1");
+    expect(fixture({ owner: BRUNO }).server.ownBot(turn)).toBe(ANA);
+    for (const options of [{ owner: BRUNO, room: true, privateTo: null }, { owner: BRUNO, request: { automation: "schedule" } }, { owner: BRUNO, active: false }]) expect(fixture(options).server.ownBot(turn)).toBeNull();
+    readBotResponsibilityWith(() => undefined, () => false);
+    expect(fixture({ owner: BRUNO }).server.ownBot(turn)).toBeNull();
   });
 });

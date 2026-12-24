@@ -366,6 +366,7 @@ describe("MCP servers each person connects", () => {
     adaConnected(admin.host, admin.dataDir);
     expect((await admin.host.turnMcp(BOT, "ada-chat", "g")).mail, "Ben writing in Ada's chat").toBeUndefined();
     expect(host.engineMcp(BOT).mail, "with no conversation in view: the team's only").toBeUndefined();
+    expect(Object.keys(host.engineMcp(BOT, { mail: { type: "http", url: "https://mail.example/mcp", headers: {} }, more: { command: "more", args: [], env: {} } })), "of the servers it is handed, too").toEqual(["more"]);
   });
 
   it("pins a member's key to the server's address: re-pointed, it is not sent", async () => {

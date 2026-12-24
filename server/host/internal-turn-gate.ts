@@ -5,8 +5,9 @@
 import { botOwner, type OwnedBot } from "../../shared/bot-owner.ts";
 import { EVERYDAY_PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
 import { internalRuleOf } from "../identity/internal-route-permissions.ts";
-import { createTurnAuthority } from "../identity/turn-authority.ts";
+import { createTurnAuthority, type TurnRefusal } from "../identity/turn-authority.ts";
 import { createBodyNeeds, type BodyNeedsDeps, type BodyTurn } from "./internal-body-needs.ts";
+import { respondsForBot } from "../bot-responsibility.ts";
 import { userError } from "../user-errors.ts";
 
 export interface InternalTurnGateDeps {
@@ -17,6 +18,8 @@ export interface InternalTurnGateDeps {
   body: Omit<BodyNeedsDeps, "section">;
   /** Whether this person reads the room now. */
   readsRoom?(person: string, groupId: string): boolean;
+  /** Each call refused for want of a permission (agent-denials.ts). */
+  onRefused?(capability: BodyTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void;
 }
 
 /** The body of a 403 for a permission the turn does not have. The app names the permission by its id. */
@@ -24,11 +27,12 @@ export function agentPermissionRefusal(permission: Permission) {
   return { ...userError("serverError.agents.permission", { permission }), code: "agent_permission" as const, permission };
 }
 
-export function createInternalTurnGate({ people, bot, body, readsRoom }: InternalTurnGateDeps) {
+export function createInternalTurnGate({ people, bot, body, readsRoom, onRefused }: InternalTurnGateDeps) {
   const turns = createTurnAuthority({
     permissionsOf: (key) => people.permissionsOf(key),
     ownerOf: (id) => { const found = bot(id); return found ? botOwner(found) : null; },
     useOnly: new Set(EVERYDAY_PERMISSIONS),
+    respondsFor: respondsForBot,
   });
   const needsOf = createBodyNeeds({ ...body, section: (id) => bot(id)?.section });
   return {
@@ -39,8 +43,12 @@ export function createInternalTurnGate({ people, bot, body, readsRoom }: Interna
       const undeclared = { error: `no route: ${method} ${path}`, code: "route_undeclared" as const };
       // The gate (route-gate.ts) has already refused these; said again, so no caller of this passes one by.
       if (!line || line.turn === "off") return undeclared;
+      const refused = ({ permission, reason }: TurnRefusal) => {
+        onRefused?.(capability, permission, reason, `${method} ${line.path}`);
+        return agentPermissionRefusal(permission);
+      };
       const least = turns.mayTurn(capability, line.turn);
-      if (!least.ok) return agentPermissionRefusal(least.permission);
+      if (!least.ok) return refused(least);
       if (!line.body) return null;
       const needs = needsOf(line.path, await readBody(), capability);
       if (!needs) return undeclared;
@@ -48,11 +56,12 @@ export function createInternalTurnGate({ people, bot, body, readsRoom }: Interna
         let answer;
         if (typeof need === "string") answer = turns.mayTurn(capability, need);
         else if ("edits" in need) answer = turns.mayEdit(capability, need.edits);
+        else if ("manages" in need) answer = turns.mayManage(capability, need.manages);
         else {
           answer = turns.mayTurn(capability, "bots.manage");
           if (!answer.ok && capability.actor && readsRoom?.(capability.actor, need.room) && turns.mayJoinIn(capability)) continue;
         }
-        if (!answer.ok) return agentPermissionRefusal(answer.permission);
+        if (!answer.ok) return refused(answer);
       }
       return null;
     },

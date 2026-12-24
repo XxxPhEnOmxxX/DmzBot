@@ -662,6 +662,7 @@ export class RoutineManager {
     });
     for (const run of [...stopped!.cancelled, ...changedRuns]) this.emitRun(run);
     interruptRunTurns(stopped!.waited, this.options);
+    this.options.authority?.removed(id);
     this.options.emit?.({ kind: "routine.deleted", routineId: id });
     return true;
   }

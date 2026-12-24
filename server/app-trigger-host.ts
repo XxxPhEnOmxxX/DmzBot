@@ -11,9 +11,11 @@ import { appEventCatalog, appLabel } from "./app-event-catalog.ts";
 import { noEventService, type AppTriggerBroker } from "./app-trigger-broker.ts";
 import { AppTriggerRequestService, type AppTriggerRequestStore } from "./app-trigger-requests.ts";
 import { AppTriggerError, AppTriggerManager, type AppTriggerPatch } from "./app-triggers.ts";
+import type { AppTrigger } from "../shared/app-triggers.ts";
+import type { WebhookTrigger } from "../shared/webhooks.ts";
 import type { RosterMember } from "./peer-roster.ts";
 import type { RequestAuth } from "./request-auth.ts";
-import type { Routine, RoutineManager } from "./routines.ts";
+import type { Routine, RoutineManager, RoutineRun } from "./routines.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./routes/table.ts";
 import { listTriggers, triggerTarget } from "./trigger-tools.ts";
 import { addressFor } from "./webhook-address.ts";
@@ -56,6 +58,12 @@ export interface InternalTriggerContext {
   /** Whether this turn may know of the routine: on a Team Cloud one that lives in someone's private chat only in theirs. */
   routineShown?: (routine: Routine) => boolean;
   automationKnown: (item: { createdBy?: string; groupId?: string }) => boolean;
+  /** Server mode: which runs this turn may be told of, and each item without what is its author's alone. */
+  seen: {
+    routine<T extends Routine>(routine: T): T;
+    automation<T extends WebhookTrigger | AppTrigger>(item: T): T;
+    run(run: RoutineRun): boolean;
+  };
   /** Server mode: whoever asked for this turn. */
   by?: Editor;
 }
@@ -194,8 +202,9 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     if ("error" in target) return json(res, target.status, { error: target.error });
     const ownerId = target.forBot?.botId ?? context.from.id;
     const listing = listTriggers({
-      botId: ownerId, triggerId: url.searchParams.get("triggerId") ?? undefined, routines: deps.routines().listRoutines().filter((routine) => context.routineShown?.(routine) ?? true),
-      webhooks: deps.webhooks.list().filter(context.automationKnown), appTriggers: manager.list().filter(context.automationKnown), runs: deps.routines().listRuns(), timeZone: deps.timeZone(), now: Date.now(),
+      botId: ownerId, triggerId: url.searchParams.get("triggerId") ?? undefined, routines: deps.routines().listRoutines().filter((routine) => context.routineShown?.(routine) ?? true).map((routine) => context.seen.routine(routine)),
+      webhooks: deps.webhooks.list().filter(context.automationKnown).map((webhook) => context.seen.automation(webhook)), appTriggers: manager.list().filter(context.automationKnown).map((trigger) => context.seen.automation(trigger)),
+      runs: deps.routines().listRuns().filter((run) => context.seen.run(run)), timeZone: deps.timeZone(), now: Date.now(),
     });
     const shown = listing.trigger;
     if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);

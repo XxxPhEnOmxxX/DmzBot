@@ -49,6 +49,10 @@ describe("each rule against each caller", () => {
     expect(status("GET", "/api/identity/people", OWNER)).toBe("allow");
     expect(status("PUT", "/api/instances/x/icon", person(["connectors.manage"]))).toBe(403);
     expect(status("PUT", "/api/instances/x/icon", person(["providers.manage"]))).toBe("allow");
+    for (const [method, path] of [["PUT", "/api/instances/x/declaration"], ["DELETE", "/api/instances/x/declaration"], ["PUT", "/api/instances/x/credential"], ["DELETE", "/api/instances/x/credential"]] as const) {
+      expect(status(method, path, person(["connectors.manage"])), `${method} ${path}`).toBe(403);
+      expect(status(method, path, person(["providers.manage"])), `${method} ${path}`).toBe("allow");
+    }
   });
 
   it("takes any one of a list, and holds the others to the stricter permission", () => {
@@ -238,5 +242,27 @@ describe("a line that asks for a second permission too (`also`)", () => {
     expect(status("GET", "/api/github/sign-in", person(["bots.manage"]))).toBe(403);
     expect(status("GET", "/api/team/my-connections", MEMBER)).toBe("allow");
     expect(status("PUT", "/api/team/my-connections/bots/x", MEMBER)).toBe("allow");
+  });
+});
+
+describe("the agents' internet access (2026-12-14-28)", () => {
+  it.each([["GET", "/api/agent-network"], ["PUT", "/api/agent-network"], ["GET", "/api/agent-network/destinations"]])("asks agents.network: %s %s", (method, path) => {
+    expect(findRoute(method, path)?.rule).toBe("agents.network");
+  });
+
+  it.each([["GET", "/api/network-connectors"], ["POST", "/api/network-connectors"], ["POST", "/api/network-connectors/enrol"], ["GET", "/api/network-connectors/nc_abcdefghijkl/link"], ["DELETE", "/api/network-connectors/nc_abcdefghijkl"]])("keeps the inherited network connectors off: %s %s", (method, path) => {
+    expect(findRoute(method, path)?.rule).toBe("off");
+  });
+});
+
+describe("an unlisted route of one bot", () => {
+  const member = (manages?: (botId: string) => boolean) => ({ kind: "person", permissions: new Set<never>(), credential: "browser", ...(manages ? { manages } : {}) }) as const;
+
+  it("passes whoever answers for that bot and nobody else", () => {
+    const of = (botId: string) => botId === "mine";
+    expect(judgeRoute("GET", "/api/bots/mine/something-new", member(of))).toMatchObject({ allow: true });
+    for (const caller of [member(of), member()]) expect(judgeRoute("GET", "/api/bots/other/something-new", caller)).toMatchObject({ allow: false, status: 403 });
+    for (const path of ["/api/bots/mine/access", "/api/bots/mine/reports-to"]) expect(judgeRoute("PUT", path, member(of))).toMatchObject({ allow: false, status: 403 });
+    expect(judgeRoute("POST", "/api/bot-presets/x", member(of))).toMatchObject({ allow: false, status: 403 });
   });
 });

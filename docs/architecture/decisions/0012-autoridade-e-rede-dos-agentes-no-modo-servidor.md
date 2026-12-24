@@ -1,5 +1,7 @@
 # ADR 0012 — Autoridade e rede dos agentes no modo servidor: interseção no turno, nenhum loopback confiável, caixa e broker obrigatórios
 
+> **Emendada pela [ADR 0024](0024-provedores-por-declaracao-e-caixa-obrigatoria.md)** (2026-12-24, Q710), itens 3.1 e 3.2: a caixa é obrigatória por padrão, o servidor liga mesmo onde ela falha e não roda agente com programa próprio. Vale quando a 2026-12-14-27 for entregue.
+
 > **Emendada pela [ADR 0023](0023-ligacoes-entre-agentes.md)** (2026-12-24, mudança 2026-12-13-14): o item 1 ganha, por ligação entre agentes, o modo em que quem atende age com o que o dono do destino liberou, nunca além do que ele pode. Vale quando a mudança for entregue.
 
 > **Emendada pelo passo 6 da 2026-12-14-26** (2026-12-18, [decisão](../../changes/decisions.md#sem-desktop-e-celular)): no Windows e no macOS não há cliente desktop: a pessoa usa a interface web de um servidor que roda em Linux com a caixa. O texto original fica onde é história.
@@ -7,6 +9,8 @@
 > **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): o item 3.2 (“o app local continua funcionando em todos eles”). O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
 
 > **Emendada em 2026-12-18** (mudanças 2026-12-17-44, 2026-12-17-49 e 2026-12-17-54): o item 5.1 ganha duas exceções por endereço exato e a prévia do bot na própria caixa (itens 5.5 a 5.8). Origem: [endereços internos liberados](../../changes/decisions.md#enderecos-internos-liberados) e [prévia do bot](../../changes/decisions.md#previa-do-bot).
+
+> **Emendada pela [ADR 0021](0021-mandato-das-automacoes.md)** (2026-12-24, Q787): o item 1.6 ganha uma exceção para o que roda sozinho no agente pessoal da própria pessoa, que autoriza por mandato o que ela mesma pode fazer. Vale quando a 2026-12-14-28 for entregue.
 
 | Campo | Valor |
 | --- | --- |

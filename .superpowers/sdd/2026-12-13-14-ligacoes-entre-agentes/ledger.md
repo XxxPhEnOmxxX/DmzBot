@@ -1,0 +1,29 @@
+# Ledger — 2026-12-13-14
+
+## L1 — Tabela e regras (2026-12-24)
+
+- `identity.db` v4, `agent_links` (commit próprio, base da v5 dos grupos).
+- `shared/agent-link.ts`, `server/identity/agent-links.ts`, `server/agent-links/{policy,links}.ts`, eventos `agents.link-*` na Auditoria.
+- Teste vermelho antes: `db.test.ts` com `no such table: agent_links`; os três arquivos novos com módulo ausente.
+- Fora da L1: nenhuma rota, ferramenta, tela ou mudança de alcance; a ligação calculada do DmzBot é da L2; validar que a ponta existe é de quem chamar (L4 e L5b); o limite de rodadas é aplicado na L3; "quem entra" num grupo como ponta é casado na L9 e L10.
+
+## L2 — Porta única (2026-12-24)
+
+- `server/agent-links/reach.ts`, `server/host/agent-link-facts.ts`; `list_bots` marca “by link”.
+- Teste vermelho antes: os dois arquivos novos com módulo ausente.
+- Pendente para a L3: a conversa de quem atende e o envio; `servingLink` (não repasse) no turno atendido.
+- `isAdmin` das regras é quem tem `bots.manage` (o diretório de pessoas não expõe o papel).
+
+## L3 — Atender o pedido (2026-12-24)
+
+- `server/agent-links/turn.ts`, `server/host/agent-link-turns.ts`; cerca da API do bot reusada por `botApiThread`; camada comum por `commonOnly` em `cloud-team-host.ts`; `openedBy.kind "link"` + `linkId`.
+- Teste vermelho antes: `turn.test.ts` com módulo ausente e 7 casos de `reach.test.ts`; e2e `agent-links.e2e.test.ts` com motor falso, sem mudar o motor falso.
+- Costura para a 13-13 F1: `markOutside?(threadId, { kind: "link", name })` em `createLinkTurnsHost`, ainda sem quem ligar; chamada no texto que chega e no que volta.
+- Fora da L3: arquivos (L6), pedido sem pessoa (L4 e L7), grupo como ponta (L9 e L10).
+
+## L4 — Ferramenta, convite e aceite (2026-12-24)
+
+- `server/agent-links/tool.ts`, `server/host/agent-link-tool.ts`, `server/drivers/agents-link-tool.ts`; rota interna `POST /api/internal/agent-links` (declarada em `internal-route-permissions.ts`); `agent_link` em `action-class.ts` e na capacidade de equipe.
+- Depende da 13-13 F1 (branch `dev/2026-12-13-13-f1-marca`, mesclada aqui): `markOutside` e `readOutside` ligados.
+- `manages` exposto pelo serviço de identidade; bots ainda não têm grupo, então hoje quem gerencia um bot é quem tem `bots.manage` ou o dono.
+- Teste vermelho antes: `tool.test.ts` com módulo ausente e depois `FOREIGN KEY`; e2e com 403 `route_undeclared`.

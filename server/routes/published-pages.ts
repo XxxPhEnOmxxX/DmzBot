@@ -11,6 +11,7 @@ import type { json as sendJson } from "../harness/http.ts";
 import type { PageBundle } from "../pages/bundle.ts";
 import type { OwnerPageViewer } from "../pages/owner-links.ts";
 import type { PagePublisher } from "../pages/publisher.ts";
+import { personKey } from "../person-key.ts";
 import { may } from "../request-auth.ts";
 import { refusalBody, userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -22,6 +23,8 @@ export interface PagesInternalContext {
   json: typeof sendJson;
   botId: string;
   threadId: string;
+  /** Who asked for this turn (ADR 0012), from the capability; absent when nobody did. */
+  actor?: string;
   /** index.ts's readInternalBody: re-checks the capability after the read. */
   readBody: () => Promise<unknown>;
   /** Throws once the turn that owns the capability has ended (Stop, or the turn settled). */
@@ -39,7 +42,10 @@ const PUBLISH = "/api/internal/pages/publish", UNPUBLISH = "/api/internal/pages/
 const UNPUBLISH_ROUTE = /^\/api\/published-pages\/([a-z0-9]{20,63})\/unpublish$/;
 const OWNER_PAGE_ROUTE = /^\/api\/published-pages\/([a-z0-9]{20,63})(\/.*)?$/;
 const APP_PUBLISH_ROUTE = /^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/app\/publish$/;
+// "public" parses so it can be refused in words: this server offers no public link yet.
 const visibility = z.enum(["public", "owner"]).optional();
+const NO_PUBLIC_LINK = "Public links aren't offered by this server yet. Pages are published for you alone.";
+const NOBODY_ASKED = "Nobody is behind this turn, so there is no one to publish a page for.";
 const appPublishBody = z.object({ rev: z.number().int().min(0).max(1_000_000).optional(), visibility }).strict();
 const pageId = z.string().max(63).optional();
 const publishBody = z.object({ path: z.string().max(4096), title: z.string().max(1000), page_id: pageId, live: z.boolean().optional(), visibility });
@@ -49,22 +55,25 @@ export function createPagesInternalRoutes(publisher: PagePublisher) {
   return async (ctx: PagesInternalContext): Promise<typeof PASS | void> => {
     if (ctx.method !== "POST" || (ctx.path !== PUBLISH && ctx.path !== UNPUBLISH)) return PASS;
     const raw = await ctx.readBody();
+    const person = ctx.actor;
+    if (!person) return void ctx.json(ctx.res, 403, { error: NOBODY_ASKED });
     const { roots } = await ctx.folders();
     ctx.requireActive();
     const call = { assertActive: ctx.requireActive, signal: ctx.signal };
     let outcome;
     if (ctx.path === PUBLISH) {
       const body = publishBody.safeParse(raw ?? {});
-      if (!body.success) return void ctx.json(ctx.res, 400, { error: "publish_page takes path, title and optionally page_id (text), live (true or false) and visibility (public or owner)." });
+      if (!body.success) return void ctx.json(ctx.res, 400, { error: "publish_page takes path, title and optionally page_id (text), live (true or false) and visibility (owner)." });
+      if (body.data.visibility === "public") return void ctx.json(ctx.res, 400, { error: NO_PUBLIC_LINK });
       outcome = await publisher.publish({ botId: ctx.botId, threadId: ctx.threadId, path: body.data.path, title: body.data.title,
         ...(body.data.page_id ? { pageId: body.data.page_id } : {}), ...(body.data.live !== undefined ? { live: body.data.live } : {}),
-        ...(body.data.visibility ? { visibility: body.data.visibility } : {}),
+        visibility: "owner", person,
         roots, post: ctx.post, call });
     } else {
       const body = unpublishBody.safeParse(raw ?? {});
       if (!body.success) return void ctx.json(ctx.res, 400, { error: "unpublish_page takes page_id, or the path the page was published from." });
       outcome = await publisher.unpublish({ ...(body.data.page_id ? { pageId: body.data.page_id } : {}),
-        ...(body.data.path ? { path: body.data.path } : {}), botId: ctx.botId, roots, call });
+        ...(body.data.path ? { path: body.data.path } : {}), botId: ctx.botId, roots, scope: { botId: ctx.botId, person }, call });
     }
     ctx.json(ctx.res, outcome.status, outcome.status === 200 ? { ok: true, text: outcome.text } : { error: outcome.text });
   };
@@ -90,6 +99,8 @@ export interface OwnerPages {
   openUrl(pageId: string, viewer: OwnerPageViewer): string;
   /** True for a page this server keeps for the owner alone (`owner-pages.json`); never for a public page. */
   ownerOnly(pageId: string): boolean;
+  /** Who published it, and the only one it answers to. */
+  publishedBy(pageId: string): string | undefined;
   /** True while the session that opened the page is still signed in; absent trusts the token's own lifetime. */
   sessionLive?(sessionId: string): boolean;
 }
@@ -102,14 +113,15 @@ export function createPublishedPageRoutes(publisher: PagePublisher, apps?: AppPa
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     const match = UNPUBLISH_ROUTE.exec(path);
     if (match && method === "POST") {
-      const outcome = await publisher.unpublish({ pageId: match[1] });
+      if (auth.kind !== "session") return void json(res, 404, { error: "Not found." });
+      const outcome = await publisher.unpublish({ pageId: match[1], scope: { person: personKey(auth.session) } });
       return void json(res, outcome.status, outcome.status === 200 ? { ok: true, card: outcome.card } : { error: outcome.text });
     }
     const page = ownerPages ? OWNER_PAGE_ROUTE.exec(path) : null;
     const open = page && method === "POST" && page[2] === "/open";
     if (ownerPages && page && (open || method === "GET" || method === "HEAD") && ownerPages.ownerOnly(page[1]!)) {
-      // Security: a member, a guest and a service-trust bot shell read this as a page that does not exist.
-      if (auth.kind !== "session" || !may(auth, "publish.create")) return void json(res, 404, { error: "Not found." });
+      // Security: everyone but the person who published it reads this as a page that does not exist.
+      if (auth.kind !== "session" || !may(auth, "publish.create") || ownerPages.publishedBy(page[1]!) !== personKey(auth.session)) return void json(res, 404, { error: "Not found." });
       // A grant lasts only while the session that asked for it is signed in.
       const viewer: OwnerPageViewer = { key: `session:${auth.session.id}`, allowed: () => ownerPages.sessionLive?.(auth.session.id) ?? true };
       if (open) return void json(res, 200, { url: ownerPages.openUrl(page[1]!, viewer) });
@@ -121,13 +133,15 @@ export function createPublishedPageRoutes(publisher: PagePublisher, apps?: AppPa
     const bot = apps.botOf(threadId);
     if (!bot) return void json(res, 404, userError("serverError.page.roomOrClosed"));
     const body = appPublishBody.safeParse(await readBody(req, 4_096) ?? {});
-    if (!body.success) return void json(res, 400, { error: "Publish takes an optional rev, the version to publish, and visibility, public or owner." });
+    if (!body.success) return void json(res, 400, { error: "Publish takes an optional rev, the version to publish, and visibility (owner)." });
+    if (body.data.visibility === "public") return void json(res, 400, { error: NO_PUBLIC_LINK });
+    if (auth.kind !== "session") return void json(res, 404, { error: "Not found." });
     const built = apps.page(threadId, messageId, body.data.rev);
     if (!built.ok) return void json(res, built.status, refusalBody(built));
     const pageId = apps.published(threadId, messageId);
     const outcome = await publisher.publishFiles({
       botId: bot.id, threadId, source: built.folder ?? appPageSource(threadId, messageId), title: built.title, files: built.files,
-      ...(pageId ? { pageId } : {}), ...(body.data.visibility ? { visibility: body.data.visibility } : {}),
+      ...(pageId ? { pageId } : {}), visibility: "owner", person: personKey(auth.session),
       post: (_text, card) => (card.state === "live" ? apps.show(threadId, messageId, card) : null),
     });
     json(res, outcome.status, outcome.status === 200 ? { ok: true, card: outcome.card } : { error: outcome.text, ...(outcome.card ? { card: outcome.card } : {}) });

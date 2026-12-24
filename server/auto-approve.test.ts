@@ -233,3 +233,12 @@ describe("an MCP tool's bare name", () => {
     expect(autoVerdict("full", "mcp__my_agent__ask_user").approve).toBeNull();
   });
 });
+
+describe("the note of a card asked because the person may not let a bot act alone", () => {
+  it("says so, unless the request has a reason of its own", () => {
+    expect(approvalHeldNote({ source: "no-grant", permission: true, floored: true })).toBe("approval.held.permission");
+    expect(approvalHeldNote({ source: "native-approval", permission: true, floored: true })).toBe("approval.held.native");
+    expect(approvalHeldNote({ source: "no-grant", permission: false, floored: true })).toBeUndefined();
+    expect(approvalHeldNote({ source: "no-grant", permission: true })).toBeUndefined();
+  });
+});

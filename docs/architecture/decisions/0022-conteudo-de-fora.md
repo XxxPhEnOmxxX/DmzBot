@@ -6,7 +6,7 @@
 | Data | 2026-12-24 |
 | Escopo | plataforma (Provedores e ferramentas, Integrações e serviços auxiliares, Servidor e conversas) |
 | Mudança | [2026-12-13-13](../../changes/registro/2026-12-13-13.md) |
-| Complementa | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (autoridade do turno), sem alterá-la; consulta a ADR 0021 (mandato das automações, da 2026-12-14-28, também proposta) |
+| Complementa | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (autoridade do turno), sem alterá-la; consulta a ADR 0021 (mandato das automações, da 2026-12-14-28, aceita) |
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-13-13-conteudo-de-fora/grilling.md) · [spec](../../contexts/provedores-e-ferramentas/specs/2026-12-24-conteudo-de-fora.md) |
 
 ## Contexto e problema

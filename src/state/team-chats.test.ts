@@ -84,12 +84,12 @@ it("a Member's existing conversation opens with no request; a refusal shows as a
 it("opens the main chat of a bot this person can only view, without trying to start a conversation of their own", async () => {
   setTeamChats({ ...MEMBER, opened: [] });
   const dispatch = vi.fn();
-  const viewOnly = { ...scout([]), yourAccess: "view" };
+  const viewOnly = { ...scout([]), yourAccess: "view" as const };
   expect(openOwnTeamChat(dispatch, viewOnly, () => {})).toBe(false);
   await settle();
   expect(server.calls).toEqual([]);
   const opened = vi.fn();
-  expect(openOwnTeamChat(dispatch, { ...scout([{ threadId: "bob-own", private: true, createdAt: 5 }]), yourAccess: "view" }, opened)).toBe(true);
+  expect(openOwnTeamChat(dispatch, { ...scout([{ threadId: "bob-own", private: true, createdAt: 5 }]), yourAccess: "view" as const }, opened)).toBe(true);
   expect(opened).toHaveBeenCalledWith("bob-own");
 });
 
@@ -106,4 +106,14 @@ it("makes nothing before the session has said which conversations are theirs: th
   setTeamChats({ teamId: "team-acme", member: false, opened: ["ben-chat", "later"] });
   expect(dispatch, "once").toHaveBeenCalledTimes(1);
   expect(server.calls).toEqual([]);
+});
+
+it("whoever manages a bot without reading its conversations clicks it and only opens it: no conversation is asked for and no refusal shows", async () => {
+  setTeamChats({ ...MEMBER, opened: [] });
+  const dispatch = vi.fn();
+  server.fail = new Error("no such conversation");
+  openBot(dispatch, { id: "scout", tasks: [], yourAccess: "edit", settingsOnly: true } as never, false);
+  await settle();
+  expect(server.calls).toEqual([]);
+  expect(dispatch.mock.calls.map(([action]) => action)).toEqual([{ type: "select", id: "scout" }]);
 });

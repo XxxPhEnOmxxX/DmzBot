@@ -53,7 +53,7 @@ export function openBot(
   });
 }
 
-type BotDestination = Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks"> & { yourAccess?: string };
+type BotDestination = Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks"> & Pick<Bot, "yourAccess" | "settingsOnly">;
 type BotRow = BotDestination & Partial<Pick<Bot, "activity" | "busy" | "messages" | "activeLeafId" | "hasMore" | "switchingTo">>;
 
 function openBotDestination(

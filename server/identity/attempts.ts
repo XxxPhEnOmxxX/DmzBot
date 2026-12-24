@@ -16,6 +16,8 @@ export interface IdentityContext {
   db: DatabaseSync;
   mail: MailQueue;
   serverName: () => string;
+  /** The language set on this server, for the mail of an account on automatic. */
+  language?: () => string | undefined;
   /** DMZ_PUBLIC_URL, which the mailed links open. */
   publicUrl: string;
   now?: () => number;
@@ -59,19 +61,19 @@ export async function inTurn<T>(account: string, work: () => Promise<T>): Promis
 }
 
 export function createAttempts(context: IdentityContext) {
-  const { db, serverName, publicUrl } = context;
+  const { db, serverName, publicUrl, language } = context;
   const now = context.now ?? Date.now;
 
   /** Not awaited: the answer must take as long whether a message goes out or not. `to` is for an address the account
    * does not have (yet, or any more). */
   const send = (kind: MailKind, person: Person, values: Omit<MailValues, "name" | "serverName">, expiresAt?: number, to = person.email) => {
-    const message = renderMail(kind, person.language, { name: person.name, serverName: serverName(), ...values });
+    const message = renderMail(kind, person.language || language?.(), { name: person.name, serverName: serverName(), ...values });
     void context.mail.send({ kind, to, ...message, ...(expiresAt ? { expiresAt } : {}) });
   };
 
   /** Waited for, as the person is looking at the screen. False when it could not be sent. */
   const sendCode = (person: Person, code: string, expiresAt: number): Promise<boolean> => {
-    const message = renderMail("code", person.language, { name: person.name, serverName: serverName(), code });
+    const message = renderMail("code", person.language || language?.(), { name: person.name, serverName: serverName(), code });
     return context.mail.sendAwaited({ kind: "code", to: person.email, ...message, expiresAt }, context.codeWaitMs ?? CODE_WAIT_MS);
   };
 
@@ -96,5 +98,5 @@ export function createAttempts(context: IdentityContext) {
       return () => send("locked", person, { link: linkUrl(publicUrl, "unlock", link.token) }, link.expiresAt);
     });
 
-  return { db, now, publicUrl, serverName, send, sendCode, originThrottle, audit, failed };
+  return { db, now, publicUrl, serverName, language, send, sendCode, originThrottle, audit, failed };
 }

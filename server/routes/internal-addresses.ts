@@ -1,5 +1,6 @@
 // The exact internal addresses released in server mode (ADR 0012, 5.5), for whoever holds agents.network:
 //   GET    /api/agent-addresses                              → { entries: [{ use, address, addresses }] }
+// `use` is one of the lists in shared/internal-addresses.ts.
 //   POST   /api/agent-addresses   { use, address }           → added, resolved now
 //   PUT    /api/agent-addresses   { use, previous, address } → changed; the same address is checked again
 //   DELETE /api/agent-addresses   { use, address }           → removed

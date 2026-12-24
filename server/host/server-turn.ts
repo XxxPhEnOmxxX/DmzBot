@@ -4,6 +4,7 @@
 //
 // Stricter than what the internal route asks (internal-turn-gate.ts): a bot's handed-on work and, once routines record
 // their author, a routine carry a person's permissions, and neither is that person asking here.
+import { respondsForBot } from "../bot-responsibility.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { DecisionActor } from "../decision-log.ts";
 import type { ActingLine } from "./acting-person.ts";
@@ -57,11 +58,11 @@ export function createServerTurn(deps: ServerTurnDeps) {
     return askedHere(turn, actor) ? null : "server-request";
   };
 
-  /** The person, when they own the bot that runs and asked for this themselves in their own private conversation; else
+  /** The person, when they own the bot that runs, or answer for its group, and asked for this themselves in their own private conversation; else
    * null (2026-12-17-32). A colleague, a room, a routine and a webhook are each null. */
   const ownBot = (turn: Turn): string | null => {
     const actor = reader(turn);
-    return actor && deps.ownerOf(turn.botId) === actor && deps.active(actor) && askedHere(turn, actor) ? actor : null;
+    return actor && (deps.ownerOf(turn.botId) === actor || respondsForBot(actor, turn.botId)) && deps.active(actor) && askedHere(turn, actor) ? actor : null;
   };
 
   /** The person, when they asked for this themselves in their own private conversation, owning the bot or not; else null

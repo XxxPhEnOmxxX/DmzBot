@@ -1,0 +1,130 @@
+// "This conversation read outside content" (ADR 0022): kept by the server, per conversation (a bot's or a room's), for as
+// long as what was read is still in its context. A summary, a resume and a restart keep it, a hand-off carries it, and
+// only Start fresh clears it.
+// Security invariant: no tool argument writes or clears it, and a mark that cannot be read counts as marked.
+import { readFileSync } from "node:fs";
+import { z } from "zod";
+
+import { RESERVED_MCP_NAMES } from "../shared/mcp-name.ts";
+import { ASK_SERVER } from "./drivers/claude-asks.ts";
+import { writeFileAtomic } from "./atomic.ts";
+import { eventOrigin, type WorkOrigin } from "./peer-provenance.ts";
+
+/** `link`: text that arrived through a link between agents (ADR 0023). `unknown`: the mark could not be read. */
+const KINDS = ["connector", "mcp", "email", "browser", "data", "web-search", "attachment", "event", "link", "unknown"] as const;
+const sourceSchema = z.object({ kind: z.enum(KINDS), name: z.string().optional() });
+export type OutsideSource = z.infer<typeof sourceSchema>;
+
+const fileSchema = z.object({
+  v: z.literal(1),
+  threads: z.record(z.string(), z.array(sourceSchema)),
+  /** Set once the file was found unreadable: every conversation counts as marked but those started fresh since. */
+  unreadable: z.object({ fresh: z.array(z.string()) }).optional(),
+});
+
+/** A short name (an app, a server, a host): never a whole address or any content. */
+const NAME_MAX = 64;
+/** Past this a conversation is marked enough: more names would only grow the file. */
+const SOURCES_MAX = 32;
+/** How a file that came with a person's message is written into its text (src/lib/composer-attachments.ts). */
+const FILE_TAG = /<attached-(?:file|image)[\t ]+path="/;
+const WEB_TOOLS = new Set(["WebSearch", "WebFetch", "web_search"]);
+const ownServer = (name: string): boolean => RESERVED_MCP_NAMES.has(name) || name === ASK_SERVER;
+
+/** The outside source a tool the engine started reads from, where the engine says enough to tell. DmzBot's own servers
+ * are marked where they run, so they are not guessed at here. */
+export function sourceOfToolStart(event: { itemType: string; title?: string; mcpServer?: string }): OutsideSource | null {
+  if (event.itemType !== "tool") return null;
+  const server = event.mcpServer ?? /^mcp__(.+?)__/.exec(event.title ?? "")?.[1];
+  if (server !== undefined) return ownServer(server) ? null : { kind: "mcp", name: server };
+  return WEB_TOOLS.has(event.title ?? "") ? { kind: "web-search" } : null;
+}
+
+/** The parts of a store change read here (store.ts StoreChange). */
+export interface StoreNews {
+  type: string;
+  threadId?: string;
+  message?: { role: string; kind: string; text?: string; attachments?: ReadonlyArray<{ kind: string }>; compaction?: { fresh?: boolean }; threadPost?: { fromThreadId: string } };
+}
+
+const same = (a: OutsideSource, b: OutsideSource): boolean => a.kind === b.kind && a.name === b.name;
+
+export function createTurnTaint({ file }: { file: string }) {
+  const threads = new Map<string, OutsideSource[]>();
+  let fresh: Set<string> | undefined;
+  try {
+    const saved = fileSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+    for (const [threadId, sources] of Object.entries(saved.threads)) threads.set(threadId, sources);
+    if (saved.unreadable) fresh = new Set(saved.unreadable.fresh);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") fresh = new Set();
+  }
+
+  const save = (): void => writeFileAtomic(file, JSON.stringify({ v: 1, threads: Object.fromEntries(threads), ...(fresh ? { unreadable: { fresh: [...fresh] } } : {}) }), { mode: 0o600 });
+  const readSources = (threadId: string): readonly OutsideSource[] => {
+    const sources = threads.get(threadId) ?? [];
+    return fresh && !fresh.has(threadId) ? [...sources, { kind: "unknown" }] : sources;
+  };
+
+  /** Adds what the conversation does not have yet, and writes only then: most calls read a source it already has. */
+  const add = (threadId: string, sources: readonly OutsideSource[]): void => {
+    const kept = threads.get(threadId) ?? [];
+    const next = [...kept];
+    for (const source of sources) {
+      const name = source.name?.split("\n")[0]!.trim().slice(0, NAME_MAX);
+      const clean: OutsideSource = name ? { kind: source.kind, name } : { kind: source.kind };
+      if (next.length < SOURCES_MAX && !next.some((one) => same(one, clean))) next.push(clean);
+    }
+    if (next.length === kept.length) return;
+    threads.set(threadId, next);
+    save();
+  };
+
+  const freshStart = (threadId: string): void => {
+    const had = threads.delete(threadId);
+    const cleared = fresh !== undefined && !fresh.has(threadId);
+    if (cleared) fresh!.add(threadId);
+    if (had || cleared) save();
+  };
+
+  /** The text goes where the work goes: `to` now holds whatever `from` read. */
+  const inherit = (from: string, to: string): void => {
+    if (from !== to) add(to, readSources(from));
+  };
+  /** The conversation was deleted. */
+  const forget = (threadId: string): void => {
+    if (threads.delete(threadId)) save();
+  };
+
+  return {
+    inherit,
+    markRead: (threadId: string, source: OutsideSource): void => add(threadId, [source]),
+    /** An outside event's run is itself outside content: a webhook, an app event, a channel, an outside agent. */
+    turnStarted(threadId: string, origin: WorkOrigin | undefined): void {
+      if (eventOrigin(origin)) add(threadId, [{ kind: "event" }]);
+    },
+    /** What the conversation store records: files that came in, a note posted from another conversation, Start fresh and
+     * a conversation deleted. Subscribed to the store, so every door that writes there is covered. */
+    storeChanged(change: StoreNews): void {
+      if (change.type === "thread.deleted") return forget(change.threadId!);
+      if (change.type !== "message" || !change.message) return;
+      const { threadId, message } = change as { threadId: string; message: NonNullable<StoreNews["message"]> };
+      if (message.kind === "compaction" && message.compaction?.fresh) return freshStart(threadId);
+      if (message.threadPost) inherit(message.threadPost.fromThreadId, threadId);
+      // A voice note is the person speaking.
+      if (message.role === "user" && (FILE_TAG.test(message.text ?? "") || message.attachments?.some((file) => file.kind !== "audio"))) add(threadId, [{ kind: "attachment" }]);
+    },
+    observe(event: { type: string; threadId: string; itemType?: string; title?: string; mcpServer?: string }): void {
+      if (event.type !== "item.started") return;
+      const source = sourceOfToolStart({ itemType: event.itemType ?? "", title: event.title, mcpServer: event.mcpServer });
+      if (source) add(event.threadId, [source]);
+    },
+    freshStart,
+    forget,
+    readSources,
+    /** The question a gate and a link's acceptance ask: did this conversation read outside content? */
+    turnReadOutside: (threadId: string): boolean => readSources(threadId).length > 0,
+  };
+}
+
+export type TurnTaint = ReturnType<typeof createTurnTaint>;

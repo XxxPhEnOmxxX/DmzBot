@@ -18,7 +18,7 @@ import { forgetIdentity } from "./use-identity";
 let host: HTMLDivElement;
 let root: Root;
 const me = (role: "owner" | "admin" | "member", mfa: MeResponse["mfa"] = { required: false, reason: null }): MeResponse => ({
-  person: { id: "p1", email: "ada@example.test", name: "Ada", profile: { id: role, kind: role, name: "" } }, permissions: [], serverName: "Acme", mfa, passwordChangedAt: 1, mustChangePassword: false,
+  person: { id: "p1", email: "ada@example.test", name: "Ada", profile: { id: role, kind: role, name: "" } }, permissions: [], language: "", serverName: "Acme", mfa, passwordChangedAt: 1, mustChangePassword: false,
   session: { expiresAt: 2, maxExpiresAt: 3, reauthUntil: null }, sensitiveBlockedUntil: null,
 });
 const mount = async (node: ReactNode) => { flushSync(() => root.render(createElement(SettingsLook.Provider, { value: true }, node))); await settle(); };

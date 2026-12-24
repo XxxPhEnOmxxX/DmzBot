@@ -12,6 +12,8 @@ export interface PublishedPageRecord {
   botId: string;
   source: string;
   cards: Array<{ threadId: string; messageId: string }>;
+  /** Who published it: the only one who reaches an owner-only page. Absent on an older record, which nobody reaches. */
+  person?: string;
   createdAt: number;
   updatedAt: number;
   /** Absent means public. An owner-only page is kept in `owner-pages.json` and served by this server behind the owner's
@@ -57,9 +59,9 @@ export class PublishedPagesStore {
     return this.records.find((record) => record.pageId === pageId) ?? null;
   }
 
-  /** The bot's own page from this file or folder, so publishing it again keeps its link. */
-  fromSource(botId: string, source: string): PublishedPageRecord | null {
-    return this.records.find((record) => record.botId === botId && record.source === source) ?? null;
+  /** This person's page of this bot from this file or folder, so publishing it again keeps its link. */
+  fromSource(botId: string, source: string, person?: string): PublishedPageRecord | null {
+    return this.records.find((record) => record.botId === botId && record.source === source && record.person === person) ?? null;
   }
 
   list(): readonly PublishedPageRecord[] {
@@ -71,10 +73,12 @@ export class PublishedPagesStore {
    * visibility switch leaves behind in the record this one replaces, so they stay registered with the new record too. */
   published(input: { pageId: string; url: string; title: string; botId: string; source: string; card: { threadId: string; messageId: string } | null;
     earlierCards?: PublishedPageRecord["cards"];
-    live?: boolean; signature?: string | null; uncertain?: boolean; visibility?: PublishedPageVisibility }, now = Date.now()): PublishedPageRecord {
+    live?: boolean; signature?: string | null; uncertain?: boolean; visibility?: PublishedPageVisibility; person?: string }, now = Date.now()): PublishedPageRecord {
     const existing = this.get(input.pageId);
     const cards = [...(existing?.cards ?? []), ...(input.earlierCards ?? []), ...(input.card ? [input.card] : [])].slice(-MAX_CARDS);
+    const person = existing?.person ?? input.person;
     const record: PublishedPageRecord = { pageId: input.pageId, url: input.url, title: input.title, botId: input.botId, source: input.source, cards,
+      ...(person ? { person } : {}),
       createdAt: existing?.createdAt ?? now, updatedAt: now,
       ...(input.visibility === "owner" ? { visibility: "owner" as const } : {}),
       ...(input.live ? { live: true as const, ...(input.signature ? { signature: input.signature } : {}) } : {}), ...(input.uncertain ? { uncertain: true } : {}) };
@@ -108,8 +112,8 @@ export class PagesStore {
     return this.publicPages.get(pageId) ?? this.ownerPages.get(pageId);
   }
 
-  fromSource(botId: string, source: string): PublishedPageRecord | null {
-    return this.publicPages.fromSource(botId, source) ?? this.ownerPages.fromSource(botId, source);
+  fromSource(botId: string, source: string, person?: string): PublishedPageRecord | null {
+    return this.publicPages.fromSource(botId, source, person) ?? this.ownerPages.fromSource(botId, source, person);
   }
 
   list(): readonly PublishedPageRecord[] {

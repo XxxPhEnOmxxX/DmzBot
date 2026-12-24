@@ -32,6 +32,11 @@ function targetText(event: AuditEvent): string {
 export function auditSentence(event: AuditEvent): string {
   if (!KNOWN.has(event.event)) return event.event;
   const own = event.event === "sessions.ended" && event.target === event.actor;
-  const { from, to } = event.details;
-  return t(`audit.event.${event.event}${own ? ".self" : ""}` as LocaleKey, { actor: actorText(event), target: targetText(event), from: String(from ?? ""), to: String(to ?? "") });
+  const oneBot = event.event === "agents.network-changed" && event.details.scope === "bot";
+  const allBots = event.event.startsWith("agents.resource-") && event.details.scope === "all";
+  const { from, to, bot, host, count, resource } = event.details;
+  return t(`audit.event.${event.event}${own ? ".self" : oneBot ? ".bot" : allBots ? ".all" : ""}` as LocaleKey, {
+    actor: actorText(event), target: targetText(event), from: String(from ?? ""), to: String(to ?? ""),
+    bot: String(bot ?? ""), host: String(host ?? ""), count: String(count ?? ""), group: String(event.details.name ?? ""), resource: String(resource ?? ""),
+  });
 }

@@ -33,6 +33,14 @@ describe("audit sentences", () => {
     }
   });
 
+  it("names the bot and the destination of the agents' network lines", () => {
+    setLocale("en");
+    expect(auditSentence(line("agents.network-changed", { details: { scope: "server" } }))).toBe("Ada Synthetic changed the agents' internet access");
+    expect(auditSentence(line("agents.network-changed", { details: { scope: "bot", bot: "Scout" } }))).toBe("Ada Synthetic changed the internet list of the bot Scout");
+    expect(auditSentence(line("agents.network-denied", { details: { bot: "Scout", host: "api.example.com", count: 3 } })))
+      .toBe("The bot Scout was refused api.example.com (3 times), asked by Ada Synthetic");
+  });
+
   it("names who did it and on whom", () => {
     setLocale("en");
     expect(auditSentence(line("invite.sent"))).toBe("Ada Synthetic invited Bo Synthetic");
@@ -79,5 +87,33 @@ describe("audit sentences", () => {
 
   it("shows the code of an event this version does not know", () => {
     expect(auditSentence(line("thing.from.the.future"))).toBe("thing.from.the.future");
+  });
+});
+
+describe("audit sentences about groups", () => {
+  it("names the group the line recorded", () => {
+    setLocale("pt-br");
+    const group = { details: { name: "Financeiro" } };
+    expect(auditSentence(line("org.unit-created", { actorName: "Ana Souza", targetName: null, ...group }))).toBe("Ana Souza criou o grupo Financeiro");
+    expect(auditSentence(line("org.person-removed", { actorName: "Ana Souza", targetName: "Beto Lima", ...group }))).toBe("Ana Souza tirou Beto Lima do grupo Financeiro");
+  });
+});
+
+describe("a resource released to bots", () => {
+  it("names the resource and whom it is for, in both languages", () => {
+    const one = { details: { resource: "erp", scope: "bot", bot: "Billing" } }, all = { details: { resource: "erp", scope: "all" } };
+    expect(auditSentence(line("agents.resource-granted", one))).toBe("Ada Synthetic released erp to the bot Billing");
+    expect(auditSentence(line("agents.resource-granted", all))).toBe("Ada Synthetic released erp to all bots");
+    expect(auditSentence(line("agents.resource-revoked", one))).toBe("Ada Synthetic withdrew the release of erp to the bot Billing");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.resource-revoked", all))).toBe("Ada Synthetic retirou a liberação de erp para todos os bots");
+  });
+});
+
+describe("a refused action", () => {
+  it("says who the bot worked for, in both languages", () => {
+    expect(auditSentence(line("agents.denied"))).toBe("A bot working for Ada Synthetic was refused an action for lack of permission");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.denied"))).toBe("Um bot que trabalhava para Ada Synthetic teve uma ação recusada por falta de permissão");
   });
 });

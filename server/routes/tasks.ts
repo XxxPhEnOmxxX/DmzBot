@@ -1,4 +1,5 @@
 import { mayMoveCustom } from "../identity/trust-fields.ts";
+import { mayManageBot } from "../host/bot-manages.ts";
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { threadLinkUrl } from "../../shared/thread-link.ts";
 import type { TaskResponse, WireBot, WireTask } from "../../shared/wire.ts";
@@ -74,6 +75,8 @@ export interface TaskRouteDeps {
   threadRead?(auth: RequestAuth, threadId: string): void;
   /** The model, and level where it is not the bot's, of a thread a person opens on `bot` (host/own-threads.ts). */
   newThreadStart(bot: BotRecord): { modelSelection?: ModelSelection; approvalMode?: NewThreadLevel };
+  /** A fork carries the history, and with it what that history read (turn-taint.ts). */
+  forked(fromThreadId: string, toThreadId: string): void;
 }
 
 /** `deleteTasks`: the same deletion for the server's own use (a person leaving a Team Cloud, host/team-member-left.ts). */
@@ -83,7 +86,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
     directTurnGenerationByThread, actorKey,
     supportsApprovalMode, threadBusy, broadcast, notificationListed, publicBot, wireBot, wireTask, pageSize, messagePage, checkedModelSelection,
     checkedTaskModelSwitch, threadTitleGate, generateThreadTitle, settleDirectFollowup, clearTurnDigestState,
-    revokeInternalCapabilitiesForThread, stagedSkillCleanupsForThread, rejectDeletedThreadSkillStages, sideConversations,
+    revokeInternalCapabilitiesForThread, stagedSkillCleanupsForThread, rejectDeletedThreadSkillStages, sideConversations, forked,
   } = deps;
   const customMoved = (auth: RequestAuth, botId: string, before: ApprovalMode, after: ApprovalMode) => {
     if (before !== after && (before === "custom" || after === "custom")) deps.approvalChanged?.(auth, botId, before, after);
@@ -169,6 +172,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       const anchorId = side?.anchorId ?? fork.messageId;
       const task = store.forkTask(bot.id, m[2], anchorId, fork.branchLeafId, (created) => { if (auth.kind === "session") threadStarters.set(created.threadId, actorKey(auth)); });
       if (!task) return json(res, 404, anchorId === undefined ? FORK_NO_TEXT : { error: "no such completed message in this conversation" });
+      forked(m[2]!, task.threadId);
       if (side) {
         // A side conversation becomes the fork's newest turns; a fork left half-written is removed, so a retry starts clean.
         try {
@@ -288,8 +292,8 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (!current) return json(res, 404, { error: "no such task" });
       const allowed = new Set(["title", "projectId", "modelSelection", "updateBotDefault", "resetApprovalToAsk", "approvalMode", "autoApprove", "requireAvailableModel", "pinnedMessageId", "archivedAt", "pinned", "snoozedUntil", "surface", "refreshPermissions", "link"]);
       if (Object.keys(body).some((key) => !allowed.has(key))) return json(res, 400, { error: "unsupported thread setting" });
-      const ownsBotModel = may(auth, "bots.manage");
-      if (body.updateBotDefault === true && !may(auth, "bots.manage")) {
+      const ownsBotModel = mayManageBot(auth, m[1]);
+      if (body.updateBotDefault === true && !ownsBotModel) {
         return json(res, 403, userError("serverError.model.defaultAdmin"));
       }
       for (const key of ["requireAvailableModel", "updateBotDefault", "resetApprovalToAsk"] as const) {

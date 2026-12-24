@@ -47,7 +47,9 @@ export type DataErrorCode =
   | "output_too_large"
   | "timeout"
   | "cancelled"
-  | "engine_unavailable";
+  | "engine_unavailable"
+  /** Every database the server's memory budget allows is in use; asking again shortly works. */
+  | "engine_busy";
 
 /** The structured failure every tool and route returns. `line` is DuckDB's
  * own 1-based line in `sql`; `message` is DuckDB's text, never reworded. */

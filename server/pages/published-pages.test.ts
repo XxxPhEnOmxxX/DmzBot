@@ -11,6 +11,7 @@ import { PagesStore, PublishedPagesStore } from "./store.ts";
 import { createPublishedPages } from "./service.ts";
 import { createPagesInternalRoutes, createPublishedPageRoutes, type AppPages } from "../routes/published-pages.ts";
 import { PASS } from "../routes/table.ts";
+import { personKey } from "../person-key.ts";
 
 const SITE = { "index.html": "<!doctype html><h1>Bake sale</h1>", "style.css": "h1{color:red}" };
 let dir: string;
@@ -52,7 +53,7 @@ function setup(options: { quota?: number; liveRoots?: (botId: string, threadId: 
     call?: { assertActive?: () => void; signal?: AbortSignal } }) => pages.publisher.publish({
     botId: input.botId ?? "bot-1", threadId: input.threadId ?? "thread-1", path: input.path, title: input.title ?? "Bake sale",
     ...(input.pageId ? { pageId: input.pageId } : {}), ...(input.live !== undefined ? { live: input.live } : {}),
-    ...(input.visibility ? { visibility: input.visibility } : {}), ...(input.call ? { call: input.call } : {}), roots: [work], post: post(input.threadId ?? "thread-1") });
+    visibility: input.visibility ?? "public", ...(input.call ? { call: input.call } : {}), roots: [work], post: post(input.threadId ?? "thread-1") });
   return { service, pages, work, data, cards, publish };
 }
 const ownerUrl = (pageId: string) => `https://cloud.example.test/api/published-pages/${pageId}/`;
@@ -446,14 +447,18 @@ describe("a page tool call whose turn ends", () => {
       };
     }
     const sent: { status?: number } = {};
-    const call = (path: string, body: unknown) => handler({ method: "POST", path, res: {} as never, botId: "bot-1", threadId: "thread-1",
+    const call = (path: string, body: unknown) => handler({ method: "POST", path, res: {} as never, botId: "bot-1", threadId: "thread-1", actor: "p_anaanaanaanaanaanaanaa",
       json: ((_res: unknown, status: number) => { sent.status = status; }) as never,
       readBody: async () => body,
       folders: async () => { if (options.stopDuringFolders) turn.active = false; return { roots: [f.work] }; },
       requireActive: () => { if (!turn.active) throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 }); },
       signal: options.signal ?? new AbortController().signal,
       post: () => "m1" });
-    return { call, sent };
+    // A public link goes to the pages service, which the tool's route never asks for: the publisher is called as it would be.
+    const publishPublic = () => f.pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: join(f.work, "site"), title: "Bake sale",
+      visibility: "public", roots: [f.work], post: () => "m1", call: { signal: options.signal ?? new AbortController().signal,
+        assertActive: () => { if (!turn.active) throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 }); } } });
+    return { call, sent, publishPublic };
   }
 
   it("publishes nothing when Stop ends the turn while its folders are resolved", async () => {
@@ -471,8 +476,8 @@ describe("a page tool call whose turn ends", () => {
     const f = setup();
     signIn();
     writeSite(join(f.work, "site"));
-    const { call } = tool(f, { stopAfterToken: true });
-    await expect(call("/api/internal/pages/publish", { path: "site", title: "Bake sale" })).rejects.toMatchObject({ status: 401 });
+    const { publishPublic } = tool(f, { stopAfterToken: true });
+    await expect(publishPublic()).rejects.toMatchObject({ status: 401 });
     expect(f.service.minted).toHaveLength(1);
     expect(f.service.pages.size).toBe(0);
     expect(f.pages.store.list()).toEqual([]);
@@ -495,8 +500,8 @@ describe("a page tool call whose turn ends", () => {
     writeSite(join(f.work, "site"));
     const gone = new AbortController();
     gone.abort();
-    const { call } = tool(f, { signal: gone.signal });
-    await call("/api/internal/pages/publish", { path: "site", title: "Bake sale" }).catch(() => undefined);
+    const { publishPublic } = tool(f, { signal: gone.signal });
+    await publishPublic().catch(() => undefined);
     expect(f.service.minted).toEqual([]);
     expect(f.service.pages.size).toBe(0);
   });
@@ -515,9 +520,8 @@ describe("a page tool call whose turn ends", () => {
       setTimeout(() => gone.abort());
       return new Response(body, { status: response.status, headers: response.headers });
     };
-    const { call, sent } = tool(f, { signal: gone.signal });
-    await call("/api/internal/pages/publish", { path: "site", title: "Bake sale" });
-    expect(sent.status).toBe(503);
+    const { publishPublic } = tool(f, { signal: gone.signal });
+    expect(await publishPublic()).toMatchObject({ status: 503 });
     const [pageId] = [...f.service.pages.keys()];
     expect(new PublishedPagesStore(join(f.data, "published-pages.json")).get(pageId!)).toMatchObject({ uncertain: true, cards: [{ threadId: "thread-1", messageId: "m1" }] });
     expect(await f.pages.publisher.unpublish({ path: "site", botId: "bot-1", roots: [f.work] })).toMatchObject({ status: 200 });
@@ -739,7 +743,7 @@ describe("sharing a chat page from its card", () => {
     const call = async (method: string, path: string, body?: unknown) => {
       let answer: { status: number; body: any } | null = null;
       const out = await handler({
-        req: {} as never, res: {} as never, url: new URL(`http://x${path}`), path, method, auth: {} as never,
+        req: {} as never, res: {} as never, url: new URL(`http://x${path}`), path, method, auth: { kind: "session", session: { id: "s1" } } as never,
         json: ((_res: unknown, status: number, value: unknown) => { answer = { status, body: value }; }) as never,
         readBody: (async () => body) as never,
       });
@@ -750,40 +754,39 @@ describe("sharing a chat page from its card", () => {
 
   it("publishes the page's files, gives its own card the link, and keeps that link on the next share", async () => {
     const f = setup();
-    signIn();
     const { call, shown } = route(f);
     const path = "/api/threads/thread-1/messages/m7/app/publish";
     const first = await call("POST", path, { rev: 2 }) as { status: number; body: any };
-    expect(first).toMatchObject({ status: 200, body: { ok: true, card: { state: "live", title: "Pricing" } } });
-    const [pageId] = [...f.service.pages.keys()];
-    expect(f.service.pages.get(pageId!)!.files.get("index.html")).toBe("<!DOCTYPE html><h1>Pricing</h1>");
+    expect(first).toMatchObject({ status: 200, body: { ok: true, card: { state: "live", title: "Pricing", visibility: "owner" } } });
+    const { pageId } = first.body.card;
+    expect(f.pages.files.read(pageId, "index.html")?.toString()).toBe("<!DOCTYPE html><h1>Pricing</h1>");
     expect(shown).toEqual([{ threadId: "thread-1", messageId: "m7", card: first.body.card }]);
     expect(f.cards).toEqual([]);
     expect(await call("POST", path, {})).toMatchObject({ status: 200, body: { card: { pageId } } });
-    expect(f.service.pages.size).toBe(1);
-    expect(f.service.minted.map((each) => each.action)).toEqual(["create", "update"]);
+    expect(f.pages.store.list()).toHaveLength(1);
+    expect(f.service.minted).toEqual([]);
   });
 
   it("publishes a folder page's files beside index.html under the folder's own link", async () => {
     const f = setup();
-    signIn();
     writeSite(join(f.work, "dash"), { "index.html": "<h1>Dash</h1>", "data.csv": "a\n1" });
-    await f.publish({ path: "dash", title: "Dash" });
-    const [pageId] = [...f.service.pages.keys()];
+    await f.pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: "dash", title: "Dash", visibility: "owner",
+      person: personKey({ id: "s1" }), roots: [f.work], post: () => "m1" });
+    const pageId = f.pages.store.list()[0]!.pageId;
     const { call } = route(f, () => ({ ok: true, title: "Dash", rev: 0, folder: join(realpathSync.native(f.work), "dash"),
       files: [{ path: "index.html", data: Buffer.from("<h1>Dash, again</h1>") }, { path: "data.csv", data: Buffer.from("a\n2") }] }));
     expect(await call("POST", "/api/threads/thread-1/messages/m9/app/publish", {})).toMatchObject({ status: 200, body: { card: { pageId } } });
-    expect(Object.fromEntries(f.service.pages.get(pageId!)!.files)).toEqual({ "index.html": "<h1>Dash, again</h1>", "data.csv": "a\n2" });
+    expect(f.pages.files.read(pageId, "index.html")?.toString()).toBe("<h1>Dash, again</h1>");
+    expect(f.pages.files.read(pageId, "data.csv")?.toString()).toBe("a\n2");
   });
 
-  it("refuses a room, a bad body and a page that can't be built, and shows no card for the plan's limit", async () => {
-    const f = setup({ quota: 0 });
-    signIn();
+  it("refuses a room, a bad body, a public link and a page that can't be built", async () => {
+    const f = setup();
     const { call, shown } = route(f);
-    expect(await call("POST", "/api/threads/thread-1/messages/m7/app/publish", {})).toMatchObject({ status: 402, body: { card: { state: "limit", upgrade: true } } });
-    expect(shown).toEqual([]);
     expect(await call("POST", "/api/threads/room-1/messages/m7/app/publish", {})).toMatchObject({ status: 404 });
     expect(await call("POST", "/api/threads/thread-1/messages/m7/app/publish", { rev: "2" })).toMatchObject({ status: 400 });
+    expect(await call("POST", "/api/threads/thread-1/messages/m7/app/publish", { visibility: "public" })).toMatchObject({ status: 400, body: { error: expect.stringContaining("Public links") } });
+    expect(shown).toEqual([]);
     const broken = route(f, () => ({ ok: false, status: 422, error: "jsx: line 2: Unexpected token." }));
     expect(await broken.call("POST", "/api/threads/thread-1/messages/m7/app/publish", {})).toEqual({ status: 422, body: { error: "jsx: line 2: Unexpected token." } });
     expect(await call("GET", "/api/threads/thread-1/messages/m7/app/publish")).toBe(PASS);
@@ -794,7 +797,7 @@ describe("sharing a chat page from its card", () => {
 
 describe("a live published page", () => {
   const publishLive = (f: ReturnType<typeof setup>, live?: boolean) => f.pages.publisher.publish({
-    botId: "bot-1", threadId: "thread-1", path: "site", title: "Bake sale", roots: [f.work], post: () => "m1", ...(live !== undefined ? { live } : {}) });
+    botId: "bot-1", threadId: "thread-1", path: "site", title: "Bake sale", visibility: "public", roots: [f.work], post: () => "m1", ...(live !== undefined ? { live } : {}) });
 
   it("carries a version and a reload check in its index.html, and is remembered as live", async () => {
     const f = setup();
@@ -816,7 +819,7 @@ describe("a live published page", () => {
     const site = writeSite(join(f.work, "site"));
     await publishLive(f, true);
     writeSite(join(f.work, "still"), { "index.html": "<p>Still</p>" });
-    await f.pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: "still", title: "Still", roots: [f.work], post: () => "m2" });
+    await f.pages.publisher.publish({ botId: "bot-1", threadId: "thread-1", path: "still", title: "Still", visibility: "public", roots: [f.work], post: () => "m2" });
     const [page] = [...f.service.pages.keys()];
     const version = () => /content="([^"]+)"/u.exec(f.service.pages.get(page!)!.files.get("index.html")!)?.[1];
     const first = version();
@@ -882,5 +885,62 @@ describe("a live published page", () => {
     expect(await f.pages.publisher.refreshLive(start + 130_000)).toBe(0);
     expect(await f.pages.publisher.refreshLive(start + 662_000)).toBe(1);
     expect(f.service.minted.map((call) => call.action)).toEqual(["create", "update"]);
+  });
+});
+
+describe("who reaches an owner-only page", () => {
+  const ANA = "p_anaanaanaanaanaanaanaa", BIA = "p_biabiabiabiabiabiabiab";
+  const site = (f: ReturnType<typeof setup>, name: string) => writeSite(join(f.work, name), { "index.html": `<h1>${name}</h1>` });
+  const publishAs = (f: ReturnType<typeof setup>, input: { path: string; person?: string; botId?: string; pageId?: string }) => f.pages.publisher.publish({
+    botId: input.botId ?? "bot-1", threadId: "thread-1", path: input.path, title: "Report", visibility: "owner", roots: [f.work], post: () => "m1",
+    ...(input.person ? { person: input.person } : {}), ...(input.pageId ? { pageId: input.pageId } : {}) });
+
+  it("refuses another bot, and another person, who name its page id", async () => {
+    const f = setup();
+    site(f, "mine");
+    site(f, "theirs");
+    const pageId = (await publishAs(f, { path: "mine", person: ANA })).card!.pageId!;
+    for (const other of [{ botId: "bot-2", person: ANA }, { botId: "bot-1", person: BIA }]) {
+      const over = await publishAs(f, { path: "theirs", pageId, ...other });
+      const down = await f.pages.publisher.unpublish({ pageId, scope: other });
+      expect({ over: over.status, down: down.status }).toEqual({ over: 404, down: 404 });
+    }
+    expect(f.pages.files.read(pageId, "index.html")?.toString()).toContain("mine");
+    expect(f.pages.store.get(pageId)?.person).toBe(ANA);
+    expect((await f.pages.publisher.unpublish({ pageId, scope: { botId: "bot-1", person: ANA } })).status).toBe(200);
+  });
+
+  it("gives each person their own page for the same folder", async () => {
+    const f = setup();
+    site(f, "report");
+    const ana = (await publishAs(f, { path: "report", person: ANA })).card!.pageId;
+    const bia = (await publishAs(f, { path: "report", person: BIA })).card!.pageId;
+    expect(bia).not.toBe(ana);
+    expect((await publishAs(f, { path: "report", person: ANA })).card!.pageId).toBe(ana);
+    const gone = await f.pages.publisher.unpublish({ path: join(f.work, "report"), botId: "bot-1", roots: [f.work], scope: { botId: "bot-1", person: BIA } });
+    expect(gone.status).toBe(200);
+    expect(f.pages.store.get(ana!)).not.toBeNull();
+    expect(f.pages.store.get(bia!)).toBeNull();
+  });
+
+  it("leaves a page with no recorded person out of reach, and publishing again gives the person a new one", async () => {
+    const f = setup();
+    site(f, "report");
+    const old = (await publishAs(f, { path: "report" })).card!.pageId!;
+    expect((await f.pages.publisher.unpublish({ pageId: old, scope: { person: ANA } })).status).toBe(404);
+    const again = (await publishAs(f, { path: "report", person: ANA })).card!.pageId;
+    expect(again).not.toBe(old);
+  });
+
+  it("gives the person sharing a chat page their own link when the card holds someone else's", async () => {
+    const f = setup();
+    const files = [{ path: "index.html", data: Buffer.from("<h1>App</h1>") }];
+    const share = (person: string, pageId?: string) => f.pages.publisher.publishFiles({ botId: "bot-1", threadId: "thread-1", source: "app:thread-1/m1",
+      title: "App", files, visibility: "owner", person, post: () => "m1", ...(pageId ? { pageId } : {}) });
+    const ana = (await share(ANA)).card!.pageId!;
+    const bia = await share(BIA, ana);
+    expect(bia.status).toBe(200);
+    expect(bia.card!.pageId).not.toBe(ana);
+    expect(f.pages.store.get(ana)?.person).toBe(ANA);
   });
 });

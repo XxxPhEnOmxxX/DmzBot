@@ -281,14 +281,20 @@ describe("storage sampler", () => {
     expect(readSavedProgress("{", roots, START)).toBeNull();
   });
 
-  it("walks only when given a storage sampler, which the server never gives: the desktop app and a self-hosted server measure nothing", () => {
+  it("measures the data folder only, never the service user's HOME around it, and the server gives it the sampler", async () => {
     const store = { onChange: () => () => {}, botByThread: () => null };
     const bus = { subscribe: () => () => {} };
-    const { home } = volume();
-    expect(createPerfHost({ dataDir: home, timer: false, bus, store }).storage()).toBeNull();
-    expect(createPerfHost({ dataDir: home, timer: false, bus, store, storage: { home, knownBot: () => true } }).storage()).toMatchObject({ v: 1, at: null });
+    const { data } = volume();
+    expect(createPerfHost({ dataDir: data, timer: false, bus, store }).storage()).toBeNull();
+    const host = createPerfHost({ dataDir: data, timer: false, bus, store, now: () => START, storage: { knownBot: (id) => id === "bot-known" } });
+    expect(host.measureStorage()).toMatchObject({ started: true });
+    for (let index = 0; index < 2_000 && host.storage()?.at === null; index++) await new Promise((resolve) => setTimeout(resolve, 10));
+    const report = host.storage()!;
+    // The volume() fixture's five files in the data folder; the two beside it in HOME are not counted.
+    expect(report.categories.reduce((sum, row) => sum + row.files, 0)).toBe(5);
+    host.stop();
     const index = readFileSync(join(import.meta.dirname, "..", "index.ts"), "utf8");
-    expect(index).not.toMatch(/storage: \{ home:/);
+    expect(index).toMatch(/storage: \{ knownBot:/);
   });
 
   it("walks a data folder that is HOME itself once", async () => {

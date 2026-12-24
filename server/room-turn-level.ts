@@ -3,7 +3,8 @@ import type { ApprovalMode } from "../shared/approval-mode.ts";
 
 export type RoomTurnLevels = ReturnType<typeof createRoomTurnLevels>;
 
-export function createRoomTurnLevels() {
+/** `held`: the floor of a person without bots.trust, read on every request (host/approval-floor.ts). */
+export function createRoomTurnLevels(held: (botId: string, threadId: string) => boolean = () => false) {
   const levels = new Map<string, { level: ApprovalMode }>();
   const key = (threadId: string, botId: string) => `${threadId}\u0000${botId}`;
   return {
@@ -16,7 +17,7 @@ export function createRoomTurnLevels() {
       };
     },
     forRequest(threadId: string, botId: string, own: () => ApprovalMode): ApprovalMode {
-      return levels.get(key(threadId, botId))?.level ?? own();
+      return held(botId, threadId) ? "ask" : levels.get(key(threadId, botId))?.level ?? own();
     },
   };
 }

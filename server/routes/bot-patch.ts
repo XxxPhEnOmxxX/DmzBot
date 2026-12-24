@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { mayManageBot } from "../host/bot-manages.ts";
+import { reachesPastTheBot } from "../bot-responsibility.ts";
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { normalizeConnectorScopes } from "../../shared/connector-scopes.ts";
 import { isBotLiveVoice } from "../../shared/live-call.ts";
@@ -14,6 +16,7 @@ import { dropRemovedGrants, MAX_ALWAYS_ALLOW } from "../always-allow.ts";
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import { checkBrowserProfileChange, settleBrowserChange } from "../bot-browser-profile.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
+import { readDestinationList, MAX_DESTINATIONS } from "../agent-network/destination-list.ts";
 import { closeConsultThreads } from "../host/consult-thread.ts";
 import { parseBotProfilePatch } from "../bot-profile.ts";
 import { accessFromVisibility, visibilityFromAccess } from "../../shared/bot-access.ts";
@@ -64,6 +67,8 @@ export interface BotPatchRouteDeps {
   /** Stops the bot's running work when it leaves Custom for Ask, as the desktop's channel does. */
   stopForDowngrade?(botId: string): Promise<void>;
   activeVpsThreads: { has(botId: string): boolean };
+  /** A person changed the bot's own network list (server/host/agent-network.ts). */
+  networkListChanged?(auth: RequestAuth, bot: BotRecord, before: readonly string[], after: readonly string[]): void;
   /** Full access comes only from the workspace policy. */
   broadcast(payload: Record<string, unknown>): void;
   wireBot(bot: BotRecord): WireBot;
@@ -116,7 +121,15 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (!body || typeof body !== "object" || Array.isArray(body)) {
         return json(res, 400, { error: "body must be a JSON object" });
       }
-      if (!may(auth, "bots.manage")) {
+      // The bot's own network list (spec 2026-12-13-05) is bots.manage's or agents.network's, which gets this field alone.
+      const asksNetworkList = Object.hasOwn(body, "networkAllow");
+      // The group's responsible manages the bot, short of what reaches past it (bot-responsibility.ts).
+      const manages = may(auth, "bots.manage") || (mayManageBot(auth, m[1]) && !reachesPastTheBot(body));
+      if (asksNetworkList && !manages && !may(auth, "agents.network")) {
+        return json(res, 403, { ...permissionRefusal("agents.network") });
+      }
+      const networkListOnly = asksNetworkList && may(auth, "agents.network") && Object.keys(body).length === 1;
+      if (!networkListOnly && !manages) {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = deps.levelOf(auth, m[1]);
         const field = memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team", Boolean(session?.identityPerson) && botOwner(store.bot(m[1]) ?? {}) === personKey(session!));
@@ -142,6 +155,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.pinned !== undefined && typeof body.pinned !== "boolean") {
         return json(res, 400, { error: "pinned must be true or false" });
       }
+      // [] and null both take the list away: an empty list is no list.
+      const networkList = asksNetworkList ? readDestinationList(body.networkAllow ?? [], MAX_DESTINATIONS) : null;
+      if (asksNetworkList && !networkList) return json(res, 400, { error: "networkAllow must be a list of destinations, or null" });
+      if (networkList && "invalid" in networkList) return json(res, 400, { ...userError("serverError.agents.invalidDestination", { destination: networkList.invalid }) });
       const existingBot = store.bot(m[1]); const defaultBotRefused = defaultBotPatchRefusal(existingBot, body);
       if (defaultBotRefused) return json(res, 400, { error: defaultBotRefused });
       if (existingBot && typeof body.unread === "boolean" && deps.shownThread && deps.personMarkThread?.(auth, deps.shownThread(auth, existingBot), body.unread)) {
@@ -713,6 +730,9 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         return json(res, 409, { error: "Stop the bot and release browser control before changing its profile." });
       }
       const beforeVpsAlias = freshBrowserBot ? vpsSshAliasForBot(cfg, freshBrowserBot) : null;
+      // Read right before the save, after every await above, so the line says what this change replaced.
+      const networkBefore = store.bot(m[1])?.networkAllow ?? [];
+      if (networkList) patch.networkAllow = networkList.list.length ? networkList.list : undefined;
       // Fires once the alias commits, so a later profile save that throws cannot strand the old tunnel and idle timer.
       let vpsSwitchNotified = false;
       const notifyVpsSwitch = (next: BotRecord | null | undefined) => {
@@ -735,6 +755,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         bot = Object.keys(patch).length ? store.patchBot(m[1], patch, { pinThreads: defaultModelOnly }) : store.bot(m[1]) ?? null;
       }
       if (!bot) return json(res, 404, { error: "no such bot" });
+      if (networkList) deps.networkListChanged?.(auth, bot, networkBefore, networkList.list);
       if (typeof body.unread === "boolean") {
         // A mark skips a routine run or an archived conversation for the open main one (task-record.ts).
         const target = unreadTargetTask(bot, store.activeTask(bot.id), body.unread);

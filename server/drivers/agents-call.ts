@@ -30,7 +30,7 @@ import { callHostingTool, HOSTING_TOOL_NAMES } from "./agents-hosting-tools.ts";
 import { callDmzBotTool, DMZBOT_TOOL_NAMES } from "./agents-dmzbot-tools.ts";
 import { callPageTool, PAGE_TOOL_NAMES } from "./agents-pages-tools.ts";
 import { callShareTool, SHARE_TOOL_NAMES } from "./agents-share-tool.ts";
-import { callPersonTool, PERSON_TOOL_NAMES } from "./agents-person-tools.ts";
+import { callPersonTool, PERSON_TOOL_NAMES } from "./agents-person-tools.ts"; import { callLinkTool, LINK_TOOL_NAMES } from "./agents-link-tool.ts";
 
 export interface ToolCallContext {
   botId: string;
@@ -212,7 +212,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (DMZBOT_TOOL_NAMES.has(name)) return callDmzBotTool(name, args, context);
   if (PAGE_TOOL_NAMES.has(name)) return callPageTool(name, args, context);
   if (SHARE_TOOL_NAMES.has(name)) return callShareTool(args, context);
-  if (PERSON_TOOL_NAMES.has(name)) return callPersonTool(name, args, context);
+  if (PERSON_TOOL_NAMES.has(name)) return callPersonTool(name, args, context); if (LINK_TOOL_NAMES.has(name)) return callLinkTool(args, context);
   if (TRIGGER_TOOL_NAMES.has(name)) return callTriggerTool(name, args, context);
   if (WAIT_TOOL_NAMES.has(name)) return callWaitTool(name, args, context); if (CHECK_BACK_TOOL_NAMES.has(name)) return callCheckBackTool(args, context); if (name === EVENT_CHANNEL_TOOL) return callEventChannelTool(args, context); if (name === CHANNEL_EVENT_TOOL) return callChannelEventTool(args, context);
   if (name === USAGE_LIMITS_TOOL) return callUsageLimitsTool(context, args);
@@ -317,7 +317,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
         ? (b.status === "available" ? "" : b.statusText)
         : (b.busy ? "busy" : "");
       const team = typeof b.section === "string" ? `, department: ${peerName(b.section) || "General"}` : "";
-      return `- ${b.name}${role}${about} [id: ${b.id}, model: ${b.model}${team}${state ? `, ${state}` : ""}]`;
+      return `- ${b.name}${role}${about} [id: ${b.id}, model: ${b.model}${team}${state ? `, ${state}` : ""}${b.byLink ? ", by link" : ""}]`;
     });
     return {
       text: `Bots you can reach (every department; you can contact any of them):\n${lines.join("\n")}\n\nUse coordinate_bots for concrete work or, with consult: true, for advice, then end your turn. Busy teammates queue and results resume you automatically.${elsewhere}`,
@@ -458,8 +458,10 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
         ...(deleting ? { targetBotId: args.bot_id, reason: args.reason } : { plan: args }),
       }),
     });
-    const completed = completedProposalResult(result, deleting ? "the requested bot deletion" : "the requested team setup");
+    const groups = !deleting && args.org !== undefined;
+    const completed = completedProposalResult(result, deleting ? "the requested bot deletion" : groups ? "the requested group changes" : "the requested team setup");
     if (completed) return completed;
+    if (groups) return { text: `One confirmation card is visible: ${String(result.title)}. Nothing has been applied. The person confirms there; you are not resumed. Say what is waiting and end this turn.` };
     return { text: `One review card is visible: ${String(result.title)}. Nothing has been applied. End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this proposal.` };
   }
   if (name === "create_bot") {

@@ -1,0 +1,161 @@
+// The operations on the links between agents: ask, accept, approve, change, pause, resume and undo. Each takes the person
+// present in the turn (null when there is none, and then nothing is written), applies the rules and records it.
+import { randomUUID } from "node:crypto";
+
+import { linkEndSchema, linkTermsSchema, type AgentLink, type LinkEnd, type LinkPolicy, type LinkTerms, type LinkTermsInput } from "../../shared/agent-link.ts";
+import type { AuditEventName } from "../../shared/identity/audit-events.ts";
+import type { AgentLinkStore } from "../identity/agent-links.ts";
+import { controls, grants, isGoverned, linkStatus, onlyNarrows, ownerOf, sameDirection, type LinkFacts } from "./policy.ts";
+
+export type LinkRefusal =
+  | "no-person" | "invalid" | "unknown" | "not-yours" | "not-held" | "inactive" | "policy"
+  | "exists" | "not-pending" | "not-paused" | "ended";
+export type LinkResult = { ok: true; link: AgentLink } | { ok: false; reason: LinkRefusal };
+
+const no = (reason: LinkRefusal) => ({ ok: false as const, reason });
+
+export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?: () => number; newId?: () => string }) {
+  const { store, facts } = deps;
+  const clock = deps.now ?? Date.now;
+
+  const record = (actor: string, event: AuditEventName, link: AgentLink, now: number) =>
+    store.audit({ actor, event, target: link.id, details: { fromKind: link.from.kind, fromId: link.from.id, toKind: link.to.kind, toId: link.to.id } }, now);
+
+  const needsAdmin = (link: Pick<AgentLink, "from" | "to">) => store.policy() === "admin" && isGoverned(facts, link.from, link.to);
+  const forbidden = (link: Pick<AgentLink, "from" | "to">) => store.policy() === "nobody" && isGoverned(facts, link.from, link.to);
+  const stateOf = (link: AgentLink): AgentLink["state"] => (link.grantedBy !== null && !(needsAdmin(link) && link.adminBy === null) ? "active" : "pending");
+
+  const termsFrom = (input: LinkTermsInput, now: number): LinkTerms | null => {
+    const parsed = linkTermsSchema.safeParse(input);
+    if (!parsed.success) return null;
+    return parsed.data.expiresAt !== null && parsed.data.expiresAt <= now ? null : parsed.data;
+  };
+  const termsOf = ({ can, mode, released, maxRounds, expiresAt }: AgentLink): LinkTerms => ({ can, mode, released, maxRounds, expiresAt });
+
+  /** Runs `act` on a living link, inside the write transaction. */
+  const onLink = (actor: string | null, id: string, act: (link: AgentLink, person: string, now: number) => LinkResult): LinkResult => {
+    if (actor === null) return no("no-person");
+    return store.transaction(() => {
+      const link = store.get(id);
+      if (!link) return no("unknown");
+      if (link.state === "ended") return no("ended");
+      return act(link, actor, clock());
+    });
+  };
+
+  const write = (link: AgentLink, actor: string, event: AuditEventName, now: number): LinkResult => {
+    const saved = { ...link, updatedAt: now };
+    store.save(saved);
+    record(actor, event, saved, now);
+    return { ok: true, link: saved };
+  };
+
+  return {
+    request(actor: string | null, input: { from: LinkEnd; to: LinkEnd; pairId?: string } & LinkTermsInput): LinkResult {
+      if (actor === null) return no("no-person");
+      const { from: asking, to: answering, pairId = null, ...rest } = input;
+      const from = linkEndSchema.safeParse(asking);
+      const to = linkEndSchema.safeParse(answering);
+      const now = clock();
+      const terms = termsFrom(rest, now);
+      if (!from.success || !to.success || !terms) return no("invalid");
+      const ends = { from: from.data, to: to.data };
+      if (sameDirection({ ...ends, to: ends.from } as AgentLink, ends.from, ends.to)) return no("invalid");
+      return store.transaction(() => {
+        const granting = grants(facts, actor, ends.from, ends.to);
+        if (!granting && !controls(facts, actor, ends.from)) return no("not-yours");
+        const owners = [ownerOf(facts, ends.from), ownerOf(facts, ends.to)];
+        if (owners.some((owner) => owner !== null && !facts.personActive(owner))) return no("inactive");
+        if (forbidden(ends)) return no("policy");
+        if (granting && !facts.holds(actor, terms.released)) return no("not-held");
+        for (const old of store.list(ends.from)) {
+          if (old.state === "ended" || !sameDirection(old, ends.from, ends.to)) continue;
+          if (linkStatus(old, facts, store.policy(), now).status !== "expired") return no("exists");
+          const gone: AgentLink = { ...old, state: "ended", endedAt: now, updatedAt: now };
+          store.save(gone);
+          record("system", "agents.link-ended", gone, now);
+        }
+        const link: AgentLink = {
+          id: deps.newId?.() ?? randomUUID(), pairId, ...ends, ...terms, state: "pending", requestedBy: actor,
+          grantedBy: granting ? actor : null, grantedAt: granting ? now : null, adminBy: null, adminAt: null,
+          fromPausedBy: null, toPausedBy: null, endedBy: null, endedAt: null, createdAt: now, updatedAt: now,
+        };
+        link.state = stateOf(link);
+        store.insert(link);
+        record(actor, "agents.link-created", link, now);
+        return { ok: true, link };
+      });
+    },
+
+    /** The owner of who answers says yes, and may set other terms than were asked. */
+    accept: (actor: string | null, id: string, over: Partial<LinkTermsInput> = {}): LinkResult => onLink(actor, id, (link, person, now) => {
+      if (!grants(facts, person, link.from, link.to)) return no("not-yours");
+      if (link.grantedBy !== null) return no("not-pending");
+      if (forbidden(link)) return no("policy");
+      const terms = termsFrom({ ...termsOf(link), ...over }, now);
+      if (!terms) return no("invalid");
+      if (!facts.holds(person, terms.released)) return no("not-held");
+      const next: AgentLink = { ...link, ...terms, grantedBy: person, grantedAt: now };
+      return write({ ...next, state: stateOf(next) }, person, "agents.link-accepted", now);
+    }),
+
+    /** The admin's yes, where the installation asks for it besides the owner's. */
+    approve: (actor: string | null, id: string): LinkResult => onLink(actor, id, (link, person, now) => {
+      if (!facts.isAdmin(person)) return no("not-yours");
+      if (!needsAdmin(link) || link.adminBy !== null) return no("not-pending");
+      const next: AgentLink = { ...link, adminBy: person, adminAt: now };
+      return write({ ...next, state: stateOf(next) }, person, "agents.link-approved", now);
+    }),
+
+    /** Narrowing is either side's, at once. Anything else is the granting side's, and the admin looks again. */
+    change: (actor: string | null, id: string, over: Partial<LinkTermsInput>): LinkResult => onLink(actor, id, (link, person, now) => {
+      const granting = grants(facts, person, link.from, link.to);
+      if (!granting && !controls(facts, person, link.from)) return no("not-yours");
+      const terms = termsFrom({ ...termsOf(link), ...over }, now);
+      if (!terms) return no("invalid");
+      let next: AgentLink = { ...link, ...terms };
+      if (!onlyNarrows(link, next)) {
+        if (!granting) return no("not-yours");
+        if (forbidden(link)) return no("policy");
+        if (!facts.holds(person, terms.released)) return no("not-held");
+        if (link.grantedBy !== null) next = { ...next, grantedBy: person, grantedAt: now, adminBy: null, adminAt: null };
+        next.state = stateOf(next);
+      }
+      return write(next, person, "agents.link-changed", now);
+    }),
+
+    pause: (actor: string | null, id: string): LinkResult => onLink(actor, id, (link, person, now) => {
+      const asking = controls(facts, person, link.from);
+      const answering = controls(facts, person, link.to);
+      if (!asking && !answering) return no("not-yours");
+      return write({ ...link, ...(asking ? { fromPausedBy: person } : {}), ...(answering ? { toPausedBy: person } : {}) }, person, "agents.link-paused", now);
+    }),
+
+    /** Each side takes back only its own pause. */
+    resume: (actor: string | null, id: string): LinkResult => onLink(actor, id, (link, person, now) => {
+      const asking = controls(facts, person, link.from);
+      const answering = controls(facts, person, link.to);
+      if (!asking && !answering) return no("not-yours");
+      if (!(asking && link.fromPausedBy !== null) && !(answering && link.toPausedBy !== null)) return no("not-paused");
+      return write({ ...link, ...(asking ? { fromPausedBy: null } : {}), ...(answering ? { toPausedBy: null } : {}) }, person, "agents.link-resumed", now);
+    }),
+
+    /** Either side undoes it. Before the grant, the invited side's is a refusal. */
+    end: (actor: string | null, id: string): LinkResult => onLink(actor, id, (link, person, now) => {
+      const asking = controls(facts, person, link.from);
+      if (!asking && !controls(facts, person, link.to)) return no("not-yours");
+      const refusal = !asking && link.grantedBy === null;
+      return write({ ...link, state: "ended", endedBy: person, endedAt: now }, person, refusal ? "agents.link-refused" : "agents.link-ended", now);
+    }),
+
+    setPolicy(actor: string | null, policy: LinkPolicy): { ok: true } | { ok: false; reason: LinkRefusal } {
+      if (actor === null) return no("no-person");
+      if (!facts.isAdmin(actor)) return no("not-yours");
+      store.transaction(() => {
+        store.setPolicy(policy);
+        store.audit({ actor, event: "agents.link-policy", details: { policy } }, clock());
+      });
+      return { ok: true };
+    },
+  };
+}

@@ -74,6 +74,23 @@ export function setLanguageChoice(language: string): void {
   notify();
 }
 
+/** The account's language decides what a signed-in person sees; this browser's copy only draws it before the server
+ * answers. Empty is automatic: no choice here, so the server's language, else the browser's. */
+export function followAccountLanguage(language: string): void {
+  if (language) {
+    if (language !== languageChoice()) setLanguageChoice(language);
+    return;
+  }
+  if (languageChoice() === null) return;
+  sessionChoice = undefined;
+  try {
+    storage()?.removeItem(LANGUAGE_KEY);
+  } catch {
+    sessionChoice = null;
+  }
+  notify();
+}
+
 export function useLanguageChoice(): string | null {
   return useSyncExternalStore(subscribe, languageChoice, () => null);
 }

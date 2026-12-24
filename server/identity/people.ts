@@ -80,7 +80,7 @@ export function createPerson(
     if (!getProfile(db, input.profileId)) throw new PeopleError("missing");
     const id = randomUUID();
     db.prepare("INSERT INTO people (id, email, name, role, state, language, profile_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, email, input.name ?? "", input.profileId === "owner" ? "owner" : "member", input.state, input.language ?? "en", input.profileId, now, now);
+      .run(id, email, input.name ?? "", input.profileId === "owner" ? "owner" : "member", input.state, input.language ?? "", input.profileId, now, now);
     appendAudit(db, { actor, event: "person.created", target: id, details: { profile: input.profileId, state: input.state } }, now);
     return getPerson(db, id)!;
   });
@@ -160,7 +160,7 @@ export function changePerson(
   }
 }
 
-/** The language of the person's app, recorded so their e-mails are written in it. */
+/** The account's language: their screen follows it and their e-mails are written in it; empty is automatic. */
 export function setLanguage(db: DatabaseSync, id: string, language: string): void {
   db.prepare("UPDATE people SET language = ? WHERE id = ?").run(language, id);
 }

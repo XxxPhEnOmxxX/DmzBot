@@ -1,0 +1,160 @@
+// What happens when a bot's turn is refused for want of a permission (ADR 0021, item 4): the conversation is told,
+// the Audit page gets one line without content, and unattended work is logged and its responsible told once per run.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+
+import type { AuditEntry } from "../identity/audit.ts";
+import { removeTempDir } from "../testing/cleanup.ts";
+import { createAgentDenials, type AgentDenialsDeps, type UnattendedRun } from "./agent-denials.ts";
+import { createAutomationLog } from "./automation-log.ts";
+
+const ANA = `p_${"a".repeat(22)}`;
+const folder = mkdtempSync(join(tmpdir(), "dmz-denials-"));
+afterAll(async () => { await removeTempDir(folder); });
+let files = 0;
+
+function setup(over: Partial<AgentDenialsDeps> = {}) {
+  const audits: AuditEntry[] = [], notices: unknown[] = [], told: unknown[] = [];
+  const runs = new Map<string, UnattendedRun>();
+  const log = createAutomationLog({ file: join(folder, `log-${++files}.json`) });
+  const denials = createAgentDenials({
+    botName: () => "Scout",
+    personId: (key) => (key === ANA ? "person-ana" : undefined),
+    audit: (entry) => { audits.push(entry); },
+    notice: (threadId, botId, permission) => { notices.push({ threadId, botId, permission }); },
+    unattended: (turn) => runs.get(turn.generation) ?? null,
+    tell: (person, news) => { told.push({ person, ...news }); },
+    log, now: () => 7,
+    ...over,
+  });
+  return { denials, audits, notices, told, runs, log };
+}
+const turn = (generation = "g1", actor: string | undefined = ANA) => ({ botId: "b1", threadId: "t1", generation, ...(actor ? { actor } : {}) });
+const routine: UnattendedRun = { subject: { kind: "routine", id: "r1" }, runId: "run1" };
+
+describe("a refusal for want of a permission", () => {
+  it("is one audit line per permission and route, counted, written when the turn ends", () => {
+    const { denials, audits } = setup();
+    for (let n = 0; n < 3; n++) denials.deny(turn(), "publish.create", "actor-lacks", "POST pages/publish");
+    denials.deny(turn(), "bots.manage", "owner-lacks", "POST bots");
+    expect(audits).toEqual([]);
+    denials.flush(turn());
+    expect(audits).toEqual([
+      { actor: "person-ana", event: "agents.denied", details: { bot: "b1", botName: "Scout", permission: "publish.create", route: "POST pages/publish", count: 3 } },
+      { actor: "person-ana", event: "agents.denied", details: { bot: "b1", botName: "Scout", permission: "bots.manage", route: "POST bots", count: 1 } },
+    ]);
+    denials.flush(turn());
+    expect(audits).toHaveLength(2);
+  });
+
+  it("tells the conversation once per permission in a turn", () => {
+    const { denials, notices } = setup();
+    denials.deny(turn(), "publish.create", "actor-lacks", "POST pages/publish");
+    denials.deny(turn(), "publish.create", "actor-lacks", "POST pages/update");
+    denials.deny(turn(), "bots.manage", "actor-lacks", "POST bots");
+    expect(notices).toEqual([
+      { threadId: "t1", botId: "b1", permission: "publish.create" },
+      { threadId: "t1", botId: "b1", permission: "bots.manage" },
+    ]);
+  });
+
+  it("writes nothing for a turn without one", () => {
+    const { denials, audits } = setup();
+    denials.flush(turn());
+    denials.flushAll();
+    expect(audits).toEqual([]);
+  });
+
+  it("writes what is pending when the server stops", () => {
+    const { denials, audits } = setup();
+    denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish");
+    denials.deny(turn("g2"), "publish.create", "actor-lacks", "POST pages/publish");
+    denials.flushAll();
+    expect(audits).toHaveLength(2);
+  });
+
+  it("logs nothing and tells nobody's inbox for a person's turn", () => {
+    const { denials, told, log } = setup();
+    denials.deny(turn(), "publish.create", "actor-lacks", "POST pages/publish");
+    denials.flushAll();
+    expect(log.events()).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it("names the system when nobody asked for the turn", () => {
+    const { denials, audits, told, runs } = setup();
+    runs.set("g1", routine);
+    denials.deny(turn("g1", ""), "publish.create", "no-actor", "POST pages/publish");
+    denials.flushAll();
+    expect(audits[0]!.actor).toBe("system");
+    expect(told).toEqual([]);
+  });
+
+  it("logs unattended work and tells its responsible once per run, with the count", () => {
+    const { denials, told, runs, log } = setup();
+    runs.set("g1", routine);
+    runs.set("g2", routine);
+    runs.set("g3", { ...routine, runId: "run2" });
+    denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish");
+    denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish");
+    denials.flush(turn("g1"));
+    denials.deny(turn("g2"), "publish.create", "owner-lacks", "POST pages/publish");
+    denials.flush(turn("g2"));
+    expect(told).toEqual([{ person: ANA, botId: "b1", count: 2, subject: routine.subject }]);
+    denials.deny(turn("g3"), "publish.create", "owner-inactive", "POST pages/publish");
+    denials.flush(turn("g3"));
+    expect(told).toHaveLength(2);
+    expect(log.events()).toMatchObject([
+      { type: "mandate-refused", subject: routine.subject, responsible: ANA, runId: "run1", threadId: "t1", tool: "POST pages/publish", reason: "responsible-lacks", count: 2, needsAttention: true },
+      { runId: "run1", reason: "owner-lacks", count: 1 },
+      { runId: "run2", reason: "owner-inactive", count: 1 },
+    ]);
+  });
+
+  it("tells the responsible of handed-on work, once per turn, without a log line", () => {
+    const { denials, told, runs, log } = setup();
+    runs.set("g1", {});
+    denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish");
+    denials.flush(turn("g1"));
+    expect(told).toEqual([{ person: ANA, botId: "b1", count: 1 }]);
+    expect(log.events()).toEqual([]);
+  });
+
+  it("keeps the refusal standing when nothing can be written", () => {
+    const boom = () => { throw new Error("disk"); };
+    const { denials, runs } = setup({ audit: boom, notice: boom, tell: boom });
+    runs.set("g1", routine);
+    expect(() => { denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish"); denials.flush(turn("g1")); }).not.toThrow();
+  });
+});
+
+describe("a refusal by the mandate", () => {
+  const about = { responsible: ANA, subject: routine.subject!, runId: "run1" };
+
+  it("is one audit line per class and tool, counted when the turn ends, and one notice per run", () => {
+    const { denials, audits, told } = setup();
+    denials.refused(turn(), about, "send-pay", "send_mail");
+    denials.refused(turn(), about, "send-pay", "send_mail");
+    denials.refused(turn(), about, "native", "bash");
+    expect(audits).toEqual([]);
+    denials.flush(turn());
+    denials.refused(turn("g2"), about, "delete", "drop");
+    denials.flush(turn("g2"));
+    expect(audits).toMatchObject([
+      { actor: "person-ana", event: "agents.mandate-refused", details: { bot: "b1", botName: "Scout", class: "send-pay", tool: "send_mail", count: 2 } },
+      { event: "agents.mandate-refused", details: { class: "native", tool: "bash", count: 1 } },
+      { event: "agents.mandate-refused", details: { class: "delete" } },
+    ]);
+    expect(told).toEqual([{ person: ANA, botId: "b1", count: 3, subject: { kind: "routine", id: "r1" } }]);
+  });
+
+  it("is audited as the system's and told to nobody when no responsible is known", () => {
+    const { denials, audits, told } = setup();
+    denials.refused(turn("g3", undefined), {}, "write", "save");
+    denials.flushAll();
+    expect(audits).toMatchObject([{ actor: "system", event: "agents.mandate-refused" }]);
+    expect(told).toEqual([]);
+  });
+});

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 3;
+export const IDENTITY_SCHEMA_VERSION = 7;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -182,6 +182,121 @@ CREATE TABLE operator_credentials (
 `);
 }
 
+/** Version 3 to 4 (2026-12-13-14, ADR 0023): the links between agents, a kind and an id at each end. Additive. */
+function migrateToV4(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE agent_links (
+  id TEXT PRIMARY KEY,
+  pair_id TEXT,
+  from_kind TEXT NOT NULL CHECK (from_kind IN ('bot', 'person', 'group', 'external')),
+  from_id TEXT NOT NULL,
+  from_scope TEXT CHECK (from_scope IN ('people', 'bots-coordinator', 'bots-all')),
+  to_kind TEXT NOT NULL CHECK (to_kind IN ('bot', 'person', 'group', 'external')),
+  to_id TEXT NOT NULL,
+  to_scope TEXT CHECK (to_scope IN ('people', 'bots-coordinator', 'bots-all')),
+  can TEXT NOT NULL CHECK (can <> ''),
+  mode TEXT NOT NULL DEFAULT 'requester' CHECK (mode IN ('requester', 'granted')),
+  released TEXT NOT NULL DEFAULT '{}',
+  max_rounds INTEGER CHECK (max_rounds > 0),
+  expires_at INTEGER,
+  state TEXT NOT NULL CHECK (state IN ('pending', 'active', 'ended')),
+  requested_by TEXT NOT NULL REFERENCES people (id),
+  granted_by TEXT REFERENCES people (id),
+  granted_at INTEGER,
+  admin_by TEXT REFERENCES people (id),
+  admin_at INTEGER,
+  from_paused_by TEXT REFERENCES people (id),
+  to_paused_by TEXT REFERENCES people (id),
+  ended_by TEXT REFERENCES people (id),
+  ended_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((from_kind = 'group') = (from_scope IS NOT NULL)),
+  CHECK ((to_kind = 'group') = (to_scope IS NOT NULL)),
+  CHECK (NOT (from_kind = to_kind AND from_id = to_id AND from_scope IS to_scope)),
+  CHECK (mode = 'granted' OR released = '{}'),
+  CHECK (state <> 'active' OR (granted_by IS NOT NULL AND granted_at IS NOT NULL)),
+  CHECK ((state = 'ended') = (ended_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX agent_links_live ON agent_links (from_kind, from_id, ifnull(from_scope, ''), to_kind, to_id, ifnull(to_scope, '')) WHERE state <> 'ended';
+CREATE INDEX agent_links_from ON agent_links (from_kind, from_id);
+CREATE INDEX agent_links_to ON agent_links (to_kind, to_id);
+`);
+}
+
+/** Version 5 to 6 (2026-12-14-28, ADR 0021): `mandate.own`, held by every profile from the start and by every new one,
+ * until someone takes it off. Additive. */
+function migrateToV6(db: DatabaseSync): void {
+  db.exec(`
+INSERT OR IGNORE INTO profile_permissions (profile_id, permission) SELECT id, 'mandate.own' FROM profiles;
+CREATE TRIGGER IF NOT EXISTS profiles_own_agent AFTER INSERT ON profiles BEGIN
+  INSERT OR IGNORE INTO profile_permissions (profile_id, permission) VALUES (NEW.id, 'mandate.own');
+END;
+`);
+}
+
+/** Version 6 to 7 (2026-12-13-12, ADR 0025): which bots may use each resource of the company. No row is no.
+ * Additive. The kinds of target are not fixed here, so that groups join without rebuilding the table. */
+function migrateToV7(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS resource_grants (
+  resource TEXT NOT NULL CHECK (resource <> ''),
+  target TEXT NOT NULL CHECK (target <> ''),
+  granted_by TEXT NOT NULL,
+  granted_at INTEGER NOT NULL,
+  PRIMARY KEY (resource, target)
+);
+`);
+}
+
+/** The administrative permissions as they stood before `org.manage`: whoever held all of them runs the server. */
+const ADMINISTRATIVE_BEFORE_V5 = [
+  "people.manage", "profiles.manage", "security.manage", "audit.view", "agents.network", "providers.manage",
+  "connectors.manage", "usage.manage", "server.manage", "bots.manage", "bots.trust",
+];
+
+/** Version 4 to 5 (2026-12-13-11, ADR 0014): the groups, their people and coordinators, and `org.manage`. Additive.
+ * A group is a `unit` in code: `group` is already the room. */
+function migrateToV5(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE org_units (
+  id TEXT PRIMARY KEY,
+  parent_id TEXT REFERENCES org_units (id),
+  name TEXT NOT NULL CHECK (name <> ''),
+  label TEXT NOT NULL DEFAULT '',
+  default_level TEXT NOT NULL DEFAULT 'chat' CHECK (default_level IN ('view', 'chat')),
+  archived_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (parent_id IS NULL OR parent_id <> id)
+);
+CREATE INDEX org_units_parent ON org_units (parent_id);
+CREATE UNIQUE INDEX org_units_name ON org_units (ifnull(parent_id, ''), lower(name)) WHERE archived_at IS NULL;
+CREATE TABLE org_unit_people (
+  unit_id TEXT NOT NULL REFERENCES org_units (id),
+  person_id TEXT NOT NULL REFERENCES people (id),
+  role TEXT NOT NULL CHECK (role IN ('member', 'responsible')),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (unit_id, person_id)
+);
+CREATE INDEX org_unit_people_person ON org_unit_people (person_id);
+CREATE TABLE org_coordinators (
+  unit_id TEXT PRIMARY KEY REFERENCES org_units (id),
+  bot_id TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE org_version (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  version INTEGER NOT NULL
+);
+INSERT INTO org_version (id, version) VALUES (1, 0);
+`);
+  db.exec("INSERT OR IGNORE INTO profile_permissions (profile_id, permission) SELECT id, 'org.manage' FROM profiles WHERE id = 'admin'");
+  db.prepare(`INSERT OR IGNORE INTO profile_permissions (profile_id, permission)
+    SELECT profile_id, 'org.manage' FROM profile_permissions WHERE permission IN (${ADMINISTRATIVE_BEFORE_V5.map(() => "?").join(", ")})
+    GROUP BY profile_id HAVING count(*) = ?`).run(...ADMINISTRATIVE_BEFORE_V5, ADMINISTRATIVE_BEFORE_V5.length);
+}
+
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 /** Has every changing statement of `db` ask whether the request at hand may write. */
@@ -246,6 +361,42 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 3 (${file}); it stays at schema 2: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 3");
+        at = 3;
+      }
+      if (at === 3) {
+        try {
+          migrateToV4(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 4 (${file}); it stays at schema 3: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 4");
+        at = 4;
+      }
+      if (at === 4) {
+        try {
+          migrateToV5(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 5 (${file}); it stays at schema 4: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 5");
+        at = 5;
+      }
+      if (at === 5) {
+        try {
+          migrateToV6(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 6 (${file}); it stays at schema 5: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 6");
+        at = 6;
+      }
+      if (at === 6) {
+        try {
+          migrateToV7(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 7 (${file}); it stays at schema 6: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 7");
       }
     });
     guardWrites(db);
