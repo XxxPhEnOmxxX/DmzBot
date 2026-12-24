@@ -52,6 +52,20 @@ export function withProviderCredentials(described: unknown, configs: InstanceCon
   });
 }
 
+/** An address as the Audit keeps it: its query and fragment may carry a secret. */
+const audited = (baseUrl: string) => {
+  const url = new URL(baseUrl);
+  return `${url.origin}${url.pathname}`;
+};
+
+/** An instance that is removed takes its key with it, and its internal address' release is recorded as withdrawn. */
+export function forgetProviderCredentials(deps: ProviderCredentialDeps | undefined, auth: RequestAuth, instanceId: string, entry: InstanceConfigMap[string]): void {
+  if (!deps) return;
+  deps.store.remove(instanceId);
+  const declaration = declaredProvider(entry)?.declaration;
+  if (declaration?.internal) deps.record({ actor: actorOf(auth) ?? "system", event: "agents.internal-endpoint-removed", details: { resource: instanceId, address: audited(declaration.baseUrl) } });
+}
+
 /** Whether an internal address may be declared: never cloud metadata, link-local or a reserved address, and on this
  * machine never the server's port or the box's own. */
 async function internalRefusal(baseUrl: string, deps: ProviderCredentialDeps): Promise<string | null> {
@@ -128,7 +142,7 @@ export async function providerCredentialRoute(ctx: RouteContext, deps: ProviderC
     const removed = (!next || !before || destinationOf(before) !== destinationOf(next)) && deps.store.remove(instanceId);
     await host.persist(instanceId, { ...current, [instanceId]: { ...target, config: config as never } });
     record(next ? "agents.provider-declared" : "agents.provider-removed");
-    const internalBefore = before?.internal ? before.baseUrl : null, internalNow = next?.internal ? next.baseUrl : null;
+    const internalBefore = before?.internal ? audited(before.baseUrl) : null, internalNow = next?.internal ? audited(next.baseUrl) : null;
     if (internalBefore && internalBefore !== internalNow) record("agents.internal-endpoint-removed", { address: internalBefore });
     if (internalNow && internalNow !== internalBefore) record("agents.internal-endpoint-declared", { address: internalNow });
     host.changed();

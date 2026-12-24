@@ -38,6 +38,7 @@ async function serve(auth: RequestAuth = ownerTestSession()) {
     acme: { driver: "customAcp", config: { cli: "acme-agent" } },
     qwen: { driver: "qwenAgent", config: {} },
     droid: { driver: "droidAgent", config: {} },
+    coder: { driver: "codex", config: { endpoint: { url: "https://llm.acme.test/v1", models: ["m"] } } },
   } } as unknown as AppConfig;
   const deps = {
     store: { bots: [], tasks: () => [] },
@@ -191,6 +192,24 @@ describe("an internal address", () => {
     expect((await declare("acme", { internal: true, baseUrl })).status).toBe(400);
     expect(cfg.instances!.acme!.config).toEqual({ cli: "acme-agent" });
     expect(audit).toEqual([]);
+  });
+
+  it("reaches the Audit without the query of its address, which may carry a secret", async () => {
+    const { declare, call, audit } = await serve();
+    await declare("acme", { internal: true, baseUrl: `http://model.internal:8000/v1?key=${SECRET}#${SECRET}` });
+    await call("DELETE", "/api/instances/acme/declaration");
+    expect(audit.filter((entry) => entry.event.startsWith("agents.internal-endpoint-")).map((entry) => entry.details?.address)).toEqual(["http://model.internal:8000/v1", "http://model.internal:8000/v1"]);
+    expect(JSON.stringify(audit)).not.toContain(SECRET);
+  });
+
+  it("goes with its instance: the key and the release are both gone, and the Audit says so", async () => {
+    const { declare, save, call, credentials, audit } = await serve();
+    const internal = { keyEnv: "DMZBOT_CODEX_API_KEY", baseUrlEnv: undefined, internal: true, baseUrl: "http://model.internal:8000/v1" };
+    expect((await declare("coder", internal)).status).toBe(200);
+    await save("coder");
+    expect((await call("DELETE", "/api/instances/coder")).status).toBe(200);
+    expect(await credentials.current("coder", { ...declaration, ...internal })).toBeNull();
+    expect(events(audit).at(-1)).toBe("agents.internal-endpoint-removed");
   });
 
   it("may be a model on this machine, on a port of its own", async () => {

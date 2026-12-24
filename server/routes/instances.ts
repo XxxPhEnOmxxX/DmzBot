@@ -53,7 +53,7 @@ import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
 import type { Store } from "../store.ts";
 import type { BusyFlag, ConfigStatus } from "./config.ts";
-import { providerCredentialRoute, withProviderCredentials, type ProviderCredentialDeps } from "./provider-credentials.ts";
+import { forgetProviderCredentials, providerCredentialRoute, withProviderCredentials, type ProviderCredentialDeps } from "./provider-credentials.ts";
 import { ownSignInRoute, withOwnStatus, type OwnSignInRouteDeps } from "./own-sign-in.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { lightModelRefusals } from "../host/light-model-refusals.ts";
@@ -684,7 +684,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
             }
           }
         }
-        deps.providerCredentials?.store.remove(instanceId);
+        forgetProviderCredentials(deps.providerCredentials, auth, instanceId, instances[instanceId]);
         delete instances[instanceId];
         await persistProviderInstance(instanceId, instances);
         // An added Antigravity account's Google sign-in lives in DmzBot's data folder too: removing the account deletes it.
