@@ -37,7 +37,7 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 
 **Fora:** protocolo novo para agentes de outros produtos; achar agentes fora da instalação; repasse em cadeia; limites de gasto ou de tokens; aplicativo de desktop ou celular.
 
-**Depende de:** grupos (2026-12-13-11), recusa e mandato (2026-12-14-28), portas de ação (2026-12-13-13).
+**Entrega em duas etapas.** Primeiro, sem esperar os grupos: agente pessoal com agente pessoal, agente pessoal com um bot específico e agentes de fora, respondendo com o conhecimento comum do bot (recusa da 2026-12-14-28; marca de conteúdo de fora da 2026-12-13-13 para o aceite). Depois: liberar apps e ações (portas da 2026-12-13-13), automações sem pessoa (mandato da 2026-12-14-28) e grupo como ponta (2026-12-13-11). A história (a) com a agenda e a (b) com o grupo ficam completas na segunda etapa.
 
 ## Design
 
@@ -45,6 +45,7 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 - **Quem pede** pode ser o agente de uma pessoa, um bot, os agentes das pessoas de um grupo ou um agente de fora. Uma direção; “um pelo outro” cria duas.
 - **O que se libera** (Q780, Q781): por padrão, o agente atende só com o que quem pede já pode e com o conhecimento comum do bot. O dono pode liberar mais: agenda ou outro app dele, memória, arquivos e classes de ação (enviar e pagar, gravar e alterar, apagar), nunca além do que ele próprio pode.
 - **Ajuste da instalação** (Q779): “só os donos combinam”, “precisa do admin” ou “ninguém”.
+- **Ligação e grupos:** o ajuste entre grupos “nunca” vale só para o alcance padrão; uma ligação explícita passa, e quem desliga ligações é o ajuste da instalação acima (**PENDENTE Q699**, dentro da decisão dos grupos).
 - **Validade** (Q785): opcional. Idas e voltas por pedido têm limite.
 - **Desfazer:** vale na hora, inclusive para pedido em andamento, que não devolve resposta. O outro lado é avisado, sem motivo.
 - **Ligação pausa** quando quem concedeu é desativado, perde o bot ou perde o que liberou.

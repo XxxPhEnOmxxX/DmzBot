@@ -20,18 +20,19 @@ Um agente só pede algo a quem tem os mesmos leitores (`server/peer-roster.ts`),
 ### 1. A ligação
 
 1. **Ligação** é a permissão, dada antes, para um agente aceitar pedidos de outro: `de`, `para`, o que pode (perguntar, pedir trabalho, avisar), o que o destino pode usar (fontes e classes de ação), arquivos, rodadas, validade, quem pediu, quem concedeu e estado (pendente, ativa, pausada, desfeita).
-2. As pontas são um bot, os agentes de uma pessoa, um grupo (ADR 0014) ou um agente de fora. **PENDENTE Q778:** é o único objeto; a ligação entre grupos da ADR 0014, item 3.5, é uma ligação grupo→grupo, nos dois sentidos, com a sala dos responsáveis.
+2. As pontas são um bot, os agentes de uma pessoa, um grupo (ADR 0014) ou um agente de fora. **PENDENTE Q778:** é o único objeto; a ligação entre grupos (ADR 0014) é uma ligação grupo→grupo desta ADR, nos dois sentidos, com a sala dos responsáveis. A tabela de ligações, genérica nas duas pontas, mora no `identity.db`.
 3. Tem um sentido; mão dupla são duas ligações criadas juntas.
-4. Uma **função única** de alcance responde: a regra base (ADR 0014, item 3, com os mesmos leitores) ou uma ligação ativa. O caminho do DmzBot da pessoa vira uma ligação calculada a partir do acesso “conversar”, sem cadastro.
+4. Uma **função única** de alcance responde: a regra base (ADR 0014, item 3, com os mesmos leitores) ou uma ligação ativa. Os caminhos à parte de hoje viram ligações: o do DmzBot da pessoa, calculada a partir do acesso “conversar”, sem cadastro; o da coordenação entre departamentos, do mesmo modo até os departamentos saírem. A regra de grupo (ADR 0014) se soma dentro da mesma função.
 5. Ligação não dá acesso a conversa, a memória pessoal nem a configuração, e não se repassa: quem atende não usa a ligação de quem pediu para alcançar um terceiro.
 
 ### 2. Quem concede e quem aceita
 
 1. Quem concede é o dono do destino: a própria pessoa, para os agentes dela; quem gerencia o bot, para bot de grupo ou de organização (**PENDENTE Q783**).
 2. Entre agentes de pessoas diferentes, um ajuste da instalação decide: só os donos, também o admin, ou ninguém (**PENDENTE Q779**).
-3. Convite e aceite acontecem na conversa com o agente, sem botões (decisão de 2026-12-13). O servidor só aceita o ato quando o turno é da própria pessoa que concede, numa conversa privada dela, sem conteúdo de fora no turno; mostra o que foi liberado, com Desfazer.
-4. Criar, aceitar ou ampliar ligação é da classe **Dar acesso** (ADR 0021). Nenhum turno sem pessoa cria, aceita ou amplia. Reduzir, pausar e desfazer valem na hora, para os dois lados.
-5. A ligação pausa quando quem a concedeu fica desativado, perde o bot ou perde o que ela libera, e volta quando volta a poder, como as rotinas (ADR 0012, item 6).
+3. O ajuste entre grupos da ADR 0014 (“livre”, “coordenadores e ligações”, “nunca”) vale só para o alcance padrão: a ligação explícita passa, e quem desliga ligações é o ajuste do item 2.2. **PENDENTE Q699**, dentro da decisão da 2026-12-13-11.
+4. Convite e aceite acontecem na conversa com o agente, sem botões (decisão de 2026-12-13). O servidor só aceita o ato quando o turno é da própria pessoa que concede, numa conversa privada dela, sem conteúdo de fora no turno; mostra o que foi liberado, com Desfazer.
+5. Criar, aceitar ou ampliar ligação é da classe **Dar acesso** (ADR 0021). Nenhum turno sem pessoa cria, aceita ou amplia. Reduzir, pausar e desfazer valem na hora, para os dois lados.
+6. A ligação pausa quando quem a concedeu fica desativado, perde o bot ou perde o que ela libera, e volta quando volta a poder, como as rotinas (ADR 0012, item 6).
 
 ### 3. Autoridade de quem atende (emenda ao item 1 da ADR 0012)
 

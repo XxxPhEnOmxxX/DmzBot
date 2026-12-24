@@ -41,6 +41,8 @@ Lidos no código em `b62961a020`; nenhum teste rodado.
 | Q785 | **PENDENTE.** A ligação expira e limita idas e voltas? Recomendado: validade opcional (sem prazo por padrão) e limite de rodadas por pedido; sem limite de gasto. |
 | Q786 | **PENDENTE.** A 2026-12-13-14 passa a “Ligações entre agentes” e absorve a 2026-12-17-40? Recomendado: sim. |
 
+**PENDENTE Q699** (grupos, 2026-12-13-11): o “nunca” entre grupos vale para ligações? Recomendado: não; vale só para o alcance padrão, a ligação explícita passa e quem desliga ligações é o ajuste da Q779.
+
 ## Fora do escopo
 
 Protocolo novo de agente a agente; descoberta de agentes fora da instalação; limites de gasto ou tokens; app de desktop ou celular; repasse em cadeia por uma ligação (B usar a ligação com A para chegar a C).
