@@ -31,6 +31,9 @@ export function isFixedBlock(address: string, own: BlockList = ownAddresses()): 
  * addresses that may open it (server/postiz/release.ts). */
 export type Connector = (() => string | null) & { readonly use: "apps" | "mcp" };
 
+/** A connector on `use`, at the address `address` answers. */
+export const connectorOn = (use: Connector["use"], address: () => string | null): Connector => Object.assign(address, { use });
+
 /** Security: whether the connector's list opens the fixed blocks for this request: only at the scheme, host and port it
  * is configured at, so a redirect anywhere else stays closed. */
 export function connectorReleases(connector: Connector | undefined, url: URL, addresses: readonly ResolvedAddress[]): boolean {

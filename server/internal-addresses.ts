@@ -144,6 +144,13 @@ export function setReleaseSource(next: ReleaseSource | null): void {
   source = next;
 }
 
+/** The saved entry of the server's `use` list at exactly this scheme, host and port, or null. Which addresses it
+ * opens is still `releases`'s to say, at each connection. */
+export function savedEntry(use: AddressUse, target: AddressTarget): InternalAddress | null {
+  const host = normalHost(target.host);
+  return source?.entries().find((entry) => entry.use === use && entry.host === host && entry.port === target.port && entry.scheme === target.scheme) ?? null;
+}
+
 /** Whether the server's `use` list releases this connection now. */
 export function released(use: AddressUse, target: AddressTarget, addresses: readonly string[]): boolean {
   return source !== null && releases(source.entries(), use, target, addresses, (port) => source!.ownPort(port));

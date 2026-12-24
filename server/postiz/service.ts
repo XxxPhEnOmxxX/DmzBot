@@ -9,7 +9,8 @@ import { keyRejected, noteKeyAccepted, noteKeyRejected } from "../key-rejections
 import { withMcpSignIn, type McpOAuthManager } from "../mcp-oauth.ts";
 import { probeMcpServer, type McpProbeResult } from "../mcp-probe.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
-import { connectorOn, mcpConnector } from "./release.ts";
+import { connectorOn } from "../safe-fetch.ts";
+import { mcpConnector } from "./release.ts";
 import { postizAddress, postizCloud, postizEntryMethod, postizKeyUrl, postizSignInUrl, savedPostizAddress } from "./connection.ts";
 
 export type PostizProblem = "address" | "unreachable" | "key_rejected" | "not_postiz" | "taken" | "busy" | "managed_policy";

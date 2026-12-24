@@ -6,7 +6,8 @@
 import { POSTIZ_SERVER } from "../../shared/postiz.ts";
 import type { AppConfig } from "../config.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
-import type { Connector } from "../safe-fetch.ts";
+import { savedEntry, type InternalAddress } from "../internal-addresses.ts";
+import { type Connector, connectorOn } from "../safe-fetch.ts";
 import { postizEntryMethod } from "./connection.ts";
 
 type Config = Pick<AppConfig, "mcpServers" | "postiz">;
@@ -30,9 +31,6 @@ function managedUrl(): string | null {
   return server && postizEntryMethod(server, source!().postiz) !== null ? server.url : null;
 }
 
-/** A connector on `use`, at the address `address` answers. */
-export const connectorOn = (use: Connector["use"], address: () => string | null): Connector => Object.assign(address, { use });
-
 /** Security: the mark for requests to the MCP server `name`, with whoever's login or key; none for a server the company
  * didn't configure by URL. */
 export function mcpConnector(name: string): Connector | undefined {
@@ -40,4 +38,17 @@ export function mcpConnector(name: string): Connector | undefined {
   if (name === POSTIZ_SERVER && (!entryOf(name) || managedUrl() !== null)) return connectorOn("apps", managedUrl);
   if (!entryOf(name)) return undefined;
   return connectorOn("mcp", () => (name === POSTIZ_SERVER && managedUrl() !== null ? null : entryOf(name)?.url ?? null));
+}
+
+/** The one `mcp` entry that releases a company server's address: what a process that doesn't read the server's lists is
+ * handed for it (the remote MCP proxy, where turns aren't boxed). Null for any other address. */
+export function mcpReleaseFor(url: string): InternalAddress | null {
+  const target = new URL(url);
+  const company = Object.keys(source?.().mcpServers ?? {}).some((name) => {
+    const address = mcpConnector(name);
+    const configured = address?.use === "mcp" ? address() : null;
+    return configured !== null && URL.canParse(configured) && new URL(configured).origin === target.origin;
+  });
+  const scheme = target.protocol === "https:" ? "https" : "http";
+  return company ? savedEntry("mcp", { scheme, host: target.hostname, port: Number(target.port) || (scheme === "https" ? 443 : 80) }) : null;
 }
