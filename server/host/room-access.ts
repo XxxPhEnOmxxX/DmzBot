@@ -7,6 +7,10 @@ export interface RoomAccessDeps {
   store: Store;
   /** The person a conversation is private to on a Team Cloud; null elsewhere. */
   privateTo?(threadId: string): string | null;
+  /** Whose own request a turn is (turn-actor.ts): empty for an automation's. */
+  askersOf?(threadId: string, generation: string): readonly string[];
+  /** Whether that person reads that room. */
+  reads?(person: string, groupId: string): boolean;
   /** A person's own DmzBot reaching the bots they may chat with (personal-reach.ts). */
   personalReach?(): Pick<PersonalReach, "carries" | "refusal"> & {
     byLink?(from: BotRecord, target: BotRecord, threadId: string): boolean;
@@ -17,19 +21,23 @@ export interface RoomAccessDeps {
 /** Security: what is said in a Team Cloud member's private chat never reaches a room. */
 export const PRIVATE_CHAT_ROOM_WRITE = "This is a private chat, and nothing said here goes into a room, where others would read it. Hand the work to the bot directly (leave group_id out), or tell the person what you wanted to post so they can post it themselves.";
 
+/** Security: said to the model without the room's name or anything in it. */
+export const ROOM_UNREAD_BY_ASKER = "The person who asked for this turn can't read that room, so nothing was posted there.";
+
 /** The one copy of "may this bot speak into this room". Every caller — the bot's post_to_room tool, a
  *  webhook's room delivery — maps these problems to its own audience's wording; none adds a rule. */
 export type RoomTalksVerdict =
   | { ok: true }
   | { ok: false; problem: "dm" }
   | { ok: false; problem: "not-member" }
+  | { ok: false; problem: "unread" }
   | { ok: false; problem: "private" }
   | { ok: false; problem: "setup" };
 
 const NOT_A_MEMBER = "The addressed agent isn't a member of this room; work sent to it again goes to it directly, in a thread of its own";
 const LEFT_THE_ROOM = "The addressed agent is no longer a member of this room, so its room job stopped; work sent to it again goes to it directly, in a thread of its own";
 
-export function createRoomAccess({ store, privateTo = () => null, personalReach }: RoomAccessDeps) {
+export function createRoomAccess({ store, privateTo = () => null, askersOf = () => [], reads = () => false, personalReach }: RoomAccessDeps) {
   // Security: the department rule limits a bot's own hand-offs, except to a fellow member of a room people put them both in.
   // The team's own rules from its admin portal hold in a room too.
   function reachProblem(from: BotRecord, bot: BotRecord, parent: Pick<HandoffView, "threadId">, node: Pick<HandoffView, "threadId"> & Partial<Pick<HandoffView, "id" | "origin" | "groupId">>): string | undefined {
@@ -96,10 +104,12 @@ export function createRoomAccess({ store, privateTo = () => null, personalReach 
     return opener?.kind === "work" && opener.roomLane && opener.threadId && store.groupByThread(opener.threadId) ? opener.threadId : undefined;
   }
 
-  /** `fromThreadId`: the conversation a bot speaks from; a webhook speaks from none. */
-  function roomTalks(bot: { id: string }, group: GroupRecord, fromThreadId?: string): RoomTalksVerdict {
+  /** `fromThreadId` and `generation`: the conversation and turn a bot speaks from; a webhook speaks from none.
+   * Security: a turn a person asked for speaks only into a room every such person reads. */
+  function roomTalks(bot: { id: string }, group: GroupRecord, fromThreadId?: string, generation?: string): RoomTalksVerdict {
     if (group.dm) return { ok: false, problem: "dm" };
     if (!group.memberIds.includes(bot.id)) return { ok: false, problem: "not-member" };
+    if (fromThreadId !== undefined && generation !== undefined && !askersOf(fromThreadId, generation).every((person) => reads(person, group.id))) return { ok: false, problem: "unread" };
     if (fromThreadId !== undefined && privateTo(fromThreadId)) return { ok: false, problem: "private" };
     if (roomSetupPending(group)) return { ok: false, problem: "setup" };
     return { ok: true };

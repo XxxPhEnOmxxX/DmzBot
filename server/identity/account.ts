@@ -1,5 +1,4 @@
 // What a signed-in person reads about their own account, and the devices they are signed in on.
-import { effectivePermissions } from "../../shared/identity/permissions.ts";
 import type { DeviceInfo, MeResponse } from "../../shared/identity/types.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
 import { appendAudit } from "./audit.ts";
@@ -27,7 +26,7 @@ export function createAccount(context: IdentityContext) {
       return {
         person: { id: person.id, email: person.email, name: person.name, profile: { id: profile?.id ?? "", kind: profile?.kind ?? "member", name: profile?.name ?? "" } },
         language: person.language,
-        permissions: [...effectivePermissions(profile?.permissions ?? new Set())],
+        permissions: [...(profile?.permissions ?? [])],
         serverName: serverName(),
         mfa: mfaRequirement(db, person),
         passwordChangedAt: changed === undefined ? null : Number(changed),

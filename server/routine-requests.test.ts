@@ -1,3 +1,4 @@
+import { awaitsScriptApproval } from "../shared/routine-request.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,6 +69,7 @@ function harness(
     opensCard: boolean,
   ) => { ok: true } | { ok: false; status: number; error: string },
   autoApply?: DirectApplyCheck,
+  holds?: (botId: string, threadId: string) => boolean,
 ) {
   const clock = { now: start };
   const dir = mkdtempSync(join(tmpdir(), "dmz-routine-request-"));
@@ -89,6 +91,7 @@ function harness(
     cloudReady,
     canPersist,
     autoApply,
+    holds,
   });
   return { clock, routines, service, store };
 }
@@ -116,6 +119,20 @@ function cardFingerprint(card: RoutineRequestOptionCard, messageId: string): str
 }
 
 describe("RoutineRequestService", () => {
+  it("waits for the person's card on a change in a conversation that holds lasting changes", async () => {
+    const { routines, service, store } = harness(undefined, undefined, undefined, () => "full-access", (_botId, threadId) => threadId === "thread-a");
+    const held = await service.submit({ botId: "bot-a", threadId: "thread-a", proposal: createProposal() });
+    expect(held.state).toBe("pending");
+    expect(routines.listRoutines()).toEqual([]);
+    expect(store.messagesFor("thread-a")[0]!.card!.options.length).toBeGreaterThan(0);
+    const card = store.messagesFor("thread-a")[0]!.card as RoutineRequestOptionCard;
+    // The server and the app both treat a routine card nobody may confirm as expired.
+    expect(awaitsScriptApproval(card.routineRequest)).toBe(true);
+    expect(service.resolve({ botId: "bot-a", threadId: "thread-a", requestId: card.requestId!, behavior: "allow" })).toMatchObject({ claimed: true, state: "applied" });
+    expect(routines.listRoutines()).toHaveLength(1);
+    expect((await service.submit({ botId: "bot-a", threadId: "thread-b", proposal: createProposal({ name: "Other brief", instructions: "Something else." }) })).state).toBe("applied");
+  });
+
   it("refuses instruction replacement after redaction without saving a card or changing other fields", async () => {
     const { routines, service, store } = harness();
     const prompt = "Review the queue.\n".repeat(180) + "Use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789.";

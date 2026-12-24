@@ -3,7 +3,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-import { effectivePermissions, type Permission } from "../../shared/identity/permissions.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
 import type { SessionEndCode, SessionEndReason } from "../../shared/session-end.ts";
 import type { IdentityGate } from "../request-auth.ts";
 import type { SessionRecord } from "./session-record.ts";
@@ -32,7 +32,7 @@ export interface Principal {
 
 function principalOf(db: DatabaseSync, personId: string, profileId: string | null, credential: Principal["credential"], carried?: readonly Permission[]): Principal {
   const profile = profileId ? getProfile(db, profileId) : null;
-  const held = effectivePermissions(profile?.permissions ?? new Set());
+  const held = profile?.permissions ?? new Set<Permission>();
   const permissions = carried ? new Set(carried.filter((permission) => held.has(permission))) : held;
   return { personId, profile: { id: profile?.id ?? "", kind: profile?.kind ?? "member" }, permissions, credential };
 }

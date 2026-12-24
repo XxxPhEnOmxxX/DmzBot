@@ -44,10 +44,10 @@ describe("Your account", () => {
     expect(choices().map((control) => control.getAttribute("aria-checked"))).toEqual(["false", "false"]);
   });
 
-  it("leaves out what does not count without managing everyone's bots", async () => {
+  it("offers for a token what the profile holds, webhooks without managing everyone's bots included", async () => {
     scriptFetch(ROUTES);
     await mount(createElement(IdentityAccount, { me: me(["connections.own", "webhooks.create", "rooms.create", "tokens.create"]), advanced: true }));
-    expect(names()).toEqual(["Create rooms", "Connect personal apps"]);
+    expect(names()).toEqual(["Create rooms", "Connect personal apps", "Create webhooks and bot API"]);
   });
 
   it("creates a token with what was turned on", async () => {
