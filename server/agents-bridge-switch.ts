@@ -311,6 +311,14 @@ export function agentsToolBridgeRefusal(
   }
 }
 
+/** How a turn of `bot` on `engine` is sent the agents tools: most as names Claude Code loads when needed, most as names
+ * behind the bridge, or each one whole. */
+export function agentsToolsLoading(...turn: Parameters<typeof agentsToolBridgeRefusal>): "claude" | "bridge" | "whole" {
+  const [, , engine, env = process.env, host] = turn;
+  if (agentsToolBridgeRefusal(...turn) === null) return "bridge";
+  try { return claudeDefersAgentsTools(engine, env, host) ? "claude" : "whole"; } catch { return "whole"; }
+}
+
 /** A thrown value's `name` or `code` if it is a short safe word, else "unknown"; with `absent`, a missing value is null. */
 function logWord(read: () => unknown, absent = false): string | null {
   try {

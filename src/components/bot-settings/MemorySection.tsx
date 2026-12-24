@@ -110,7 +110,7 @@ export function LendingReviewNotice({ changed, stale, busy, onReviewed }: { chan
   );
 }
 
-export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; active?: boolean; onToggle: (enabled: boolean) => void }) {
+export function MemorySection({ bot, active = true }: { bot: Bot; active?: boolean }) {
   // A fine-grained choice: Advanced only. Every bot learns into About me unless this bot's switch says otherwise.
   const advanced = useAdvancedMode();
   const [overview, setOverview] = useState<MemoryOverview | null>(null);
@@ -297,14 +297,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     <div className="flex flex-col gap-4">
       <div className="rounded-xl bg-card p-4">
         <div className="text-[15px] font-medium text-ink">{t("memory.title")}</div>
-        <label className="mt-3 flex items-center gap-2 text-[13px] text-ink">
-          <input type="checkbox" checked={bot.memoryEnabled !== false} disabled={bot.busy} onChange={(event) => onToggle(event.target.checked)} />
-          {t("memory.enable")}
-        </label>
-        <p className="mt-1 text-[13px] text-ink-secondary">
-          {t("memory.enableHelp")}
-          {bot.busy ? ` ${t("memory.busyHelp")}` : ""}
-        </p>
+        {bot.memoryEnabled === false && <p className="mt-1 text-[13px] text-ink-secondary">{t("botPanel.library.memoryOff", { name: bot.name })}</p>}
         <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
           {t("memory.notesHelp")}
         </p>

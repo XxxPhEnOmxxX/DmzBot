@@ -41,12 +41,14 @@ const api = async (method: string, path: string, body?: unknown) => {
   const j = await r.json() as any; if (!r.ok) throw new Error(`${path} ${r.status} ${JSON.stringify(j)}`); return j;
 };
 const B = (s: string) => Buffer.byteLength(s);
-const SUPPORT = ["automations", "skill-authoring", "setup", "credentials", "images", "voice", "pages", "data"], ANALYST = SUPPORT.slice(0, 6), CHIEF = ["skill-authoring", "credentials", "images", "voice", "pages", "data"];
 const DENY = ["mcp:agents:show_widget", "mcp:agents:update_widget", "mcp:agents:session_search", "mcp:agents:session_read", "mcp:agents:request_credential"];
 const ONLY = process.env.ONLY?.split(",");
 const ALL: Array<[string, boolean, object]> = textOnly
   ? [["all on", false, {}], ["chief, all on", true, {}], ["empty toolScope", false, { toolScope: {} }], ["toolScope denies 5", false, { toolScope: { deny: DENY } }], ["no memory", false, { memoryEnabled: false }]]
-  : [["default", false, {}], ["support", false, { toolsOff: SUPPORT }], ["analyst", false, { toolsOff: ANALYST }], ["chief, default", true, {}], ["chief", true, { toolsOff: CHIEF }], ["no memory", false, { memoryEnabled: false }]];
+  : [["default", false, {}], ["support", false, { capabilityProfile: "support" }], ["analyst", false, { capabilityProfile: "analyst" }], ["chief, default", true, {}], ["chief", true, { capabilityProfile: "chief" }], ["no memory", false, { memoryEnabled: false }],
+    ...["files", "web", "subagents"].map((id): [string, boolean, object] => [`no ${id}`, false, { toolsOff: [id] }]),
+    ["support without files and subagents", false, { capabilityProfile: "support", toolsOff: ["files", "subagents"] }],
+    ["support, no natives", false, { capabilityProfile: "support", toolsOff: ["files", "web", "subagents"] }]];
 const claudeBody = async (d: any): Promise<any> => {
   const home = join(f.info.dataDir, `cli-${Math.random().toString(36).slice(2)}`); mkdirSync(home, { recursive: true });
   const file = join(home, "sys.txt"); writeFileSync(file, d.systemPromptFile);
@@ -68,7 +70,7 @@ try {
   for (const [k, n] of [["plain", "Lia"], ["chief", "Nora"], ["other", "Otto"]]) bots[k!] = (await runControlDmz(["new-bot", "--name", n!], { env })).bot;
   await api("PATCH", `/api/bots/${bots.chief.id}`, { chiefOfStaff: true });
   const chat = async (bot: any) => { const t = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "bench" })) as any; return t; };
-  const reset = { toolsOff: [], memoryEnabled: true, toolScope: null };
+  const reset = { toolsOff: [], capabilityProfile: null, memoryEnabled: true, toolScope: null };
   if (!process.env.SKIP_CLAUDE) for (const [label, chief, patch] of CASES) {
     const bot = chief ? bots.chief : bots.plain;
     await api("PATCH", `/api/bots/${bot.id}`, { ...reset, ...patch });

@@ -28,6 +28,8 @@ Fica fora: conversa, thread, turno, persistência e a ordem dos consumidores do 
 - **Capabilities:** o que um driver monta (MCP de agentes, browser, computer, imagem nativa, fila); não se fala de uma ferramenta que o driver não monta.
 - **Skill:** pasta com `SKILL.md`. **Skill Burger:** skill executável por workflow (`server/skill-burger/`). As skills embutidas no app (`skills/`) e as da pasta `skills/` do diretório de dados entram no prompt como índice (uma linha por skill) e o bot carrega o corpo com `skill_read` (a embutida que exige uma capacidade do turno é listada à parte, na metade volátil do prompt, e o índice estável não muda com a permissão do turno); onde ele não tem essa ferramenta, o corpo ainda entra por palavra-gatilho (2026-12-21-08).
 - **Escopo de ferramentas e modo de aprovação:** seleção de ferramentas (`shared/tool-scope.ts`) e nível de aprovação reafirmado a cada turno.
+- **Capacidade:** item do catálogo (`shared/capabilities.ts`) que liga ou desliga junto a ferramenta, o texto do prompt que a ensina e as skills embutidas que dependem dela. O catálogo só recorta o que o bot já pode, nunca concede; o recorte vale em conversa nova.
+- **Perfil de capacidades:** lista pronta do que um papel não usa (`shared/capability-profiles.ts`), ligada ao bot pelo id. Ajustar o perfil vale para todos os bots dele; o que um bot mantém apesar do perfil é exceção (`toolsOn`). A tela só oferece os medidos com modelo real (`measured`).
 - **Passos salvos:** tarefa de computer-use gravada e repetida sem IA (`server/saved-steps/`).
 
 Invariantes:
@@ -51,6 +53,7 @@ Possuídos, no diretório de dados:
 - Homes de engine (`server/engine-homes/layout.ts`) e engines instalados pelo app (`server/engine-roots.ts`).
 - Manifesto de modelos (`server/model-manifest/manifest.ts`), uso de ferramentas (`server/tool-usage.ts`) e catálogo de apps MCP (`server/mcp-app-catalog.ts`). O build não tem fonte para o manifesto (`MODEL_MANIFEST_URL = null`): o servidor não baixa listas novas e usa só a cópia empacotada.
 - Motor de navegador `agent-browser` fixado por plataforma em `server/browser-engine-release.ts`, todas as plataformas na release oficial da vercel-labs, inclusive o Windows.
+- Ajustes dos perfis de capacidades em `capability-profiles.json`, só os alterados (`server/capability-profiles.ts`), e o uso diário por capacidade em `capability-usage.json`.
 - OAuth de MCP em arquivo próprio (`server/mcp-oauth-store.ts`).
 - Skills por bot e para todos os bots, com revisões (`server/skills.ts`, `server/skill-storage.ts`), e o estado de execuções de workflow e de passos salvos.
 

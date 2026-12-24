@@ -12,15 +12,21 @@ import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "../live/j
 import { spawnLiveServer, type LiveServerSession } from "../live/live-server.ts";
 import type { LiveInstance } from "../live/types.ts";
 import { evaluateChecks } from "./checks.ts";
+import { isPersistentQuestionCard, type QuestionRequestCardData } from "../../shared/ask-question.ts";
+import type { CapabilityId } from "../../shared/capabilities.ts";
 import { authored, rowMetrics, spentUsd, toolNames, usageRows, type Row } from "./metrics.ts";
 import { PROFILES, type Profile } from "./profiles.ts";
-import type { CaseDef, LogEntry, QualityConfig, RunResult } from "./types.ts";
+import type { Asked, CaseDef, LogEntry, QualityConfig, RunResult } from "./types.ts";
 
 export interface RunCaseOptions {
   instance: LiveInstance;
   passEnv: string[];
   serverRoot?: string;
   config: QualityConfig;
+  /** Puts each bot on the capability profile made for its role. */
+  capabilityProfile?: true;
+  /** Turned off as well in each bot that has a role (`Profile.capabilityProfile`), on top of its profile and the case's own. */
+  toolsOff?: CapabilityId[];
   /** What the ceiling still allows; the case is cut off once what it booked passes it. */
   budgetLeftUsd?: number;
   /** After the bots exist and before the first message: where a test writes the fake engine's plan. */
@@ -35,13 +41,17 @@ function withBridge(instance: LiveInstance): LiveInstance {
   return { ...instance, environment: { ...instance.environment, ENABLE_TOOL_SEARCH: "false" } };
 }
 
-interface Message { role: string; kind?: string; text?: string; from?: { botId?: string }; tool?: { name?: string }; card?: { requestId?: string; answered?: unknown; dismissed?: unknown } }
+interface Message { id: string; role: string; kind?: string; text?: string; from?: { botId?: string }; tool?: { name?: string }; card?: { requestId?: string; requestType?: "permission" | "question"; tool?: string; subtitle?: string; questionRequest?: QuestionRequestCardData; answered?: unknown; dismissed?: unknown }; inbox?: unknown }
 
 class World {
   readonly ids: Record<string, string> = {};
   readonly threads: Record<string, string> = {};
   private roomId = "";
+  /** By bot key, the address of the webhook that brings it a customer's messages. */
+  private readonly hooks: Record<string, string> = {};
   approvals = 0;
+  /** What the bots were still asking the person when the last message settled. */
+  asked: Asked[] = [];
   private readonly session: LiveServerSession;
   private readonly options: RunCaseOptions;
 
@@ -67,13 +77,21 @@ class World {
   async setUp(profile: Profile, item: CaseDef, projectDir: string | null): Promise<void> {
     for (const bot of profile.bots) await this.createBot(bot.key, bot.name, bot.section);
     for (const [at, bot] of profile.bots.entries()) {
+      const toolsOff = [...new Set([...(item.toolsOff ?? []), ...(bot.capabilityProfile ? this.options.toolsOff ?? [] : [])])];
       await this.call("PATCH", `/api/bots/${this.ids[bot.key]}`, {
         soul: bot.soul,
-        approvalMode: bot.approvalMode,
+        approvalMode: item.fullAccess ? "full" : bot.approvalMode,
         ...(bot.chiefOf ? { chiefOfStaff: true, managedSections: bot.chiefOf, acknowledgePeerScope: true } : {}),
         ...(item.toolScope ? { toolScope: item.toolScope } : {}),
+        ...(this.options.capabilityProfile && bot.capabilityProfile ? { capabilityProfile: bot.capabilityProfile } : {}),
+        ...(toolsOff.length ? { toolsOff } : {}),
         ...(projectDir && at === 0 ? { cwd: projectDir } : {}),
       });
+    }
+    if (item.ownSkill && profile.ownSkill) {
+      const { id: name, description, body } = profile.ownSkill;
+      await this.call("POST", `/api/bots/${this.ids[profile.bots[0]!.key]}/skill-template`,
+        { name, description, source: "quality", enabled: true, text: `---\nname: ${name}\ndescription: ${description}\n---\n${body}\n` });
     }
     if (item.lightPeers && profile.light) {
       await this.call("PATCH", `/api/instances/${this.options.instance.instanceId}`, { lightModel: profile.light.model });
@@ -101,6 +119,14 @@ class World {
     return (await this.call("GET", `/api/threads/${threadId}/messages`)).messages ?? [];
   }
 
+  /** The pages in these messages as the app draws them, or undefined with none. */
+  async pages(threadId: string, messages: readonly Message[]): Promise<string | undefined> {
+    const shown = messages.filter((message) => message.kind === "app");
+    if (!shown.length) return undefined;
+    const drawn = await Promise.all(shown.map((message) => this.call("GET", `/api/threads/${threadId}/messages/${message.id}/app`)));
+    return drawn.map((page) => String(page.srcdoc ?? "")).join("\n");
+  }
+
   replies(messages: readonly Message[]): string {
     return messages.filter((message) => message.role === "bot" && (message.kind ?? "text") === "text" && message.text?.trim())
       .map((message) => message.text!.trim()).join("\n\n");
@@ -112,24 +138,53 @@ class World {
   }
 
   /** Every approval card waiting is answered as the person would in the synthetic shop: its tools and the app's own are
-   * allowed, everything else refused. */
-  private async answerCards(threadId: string, messages: readonly Message[]): Promise<void> {
+   * allowed, everything else refused. A question is left open and returned: what the person would say is not the runner's. */
+  private async answerCards(threadId: string, messages: readonly Message[]): Promise<string[]> {
+    const questions: string[] = [];
     for (const message of messages) {
       const card = message.card;
       if (!card?.requestId || card.answered || card.dismissed) continue;
+      if (isPersistentQuestionCard(card)) {
+        // The Chief's chat gets a copy of a teammate's question.
+        if (!message.inbox) questions.push(card.questionRequest?.questions.map((one) => one.question).join(" ") || card.subtitle || "");
+        continue;
+      }
       const behavior = /loja|mcp__agents__/.test(JSON.stringify(card)) ? "allow" : "deny";
       try {
         await this.call("POST", `/api/threads/${threadId}/respond`, { requestId: card.requestId, behavior });
         this.approvals += 1;
       } catch { /* already answered */ }
     }
+    return questions;
   }
 
-  /** Sends one message and waits until the bots are idle, no hand-off is open and nothing has changed for quietMs. */
-  async send(to: string, text: string, timeoutMs: number): Promise<Record<string, number>> {
+  /** A customer's message, as a webhook brings it. The conversation it opens becomes the bot's in this case. */
+  private async deliver(to: string, text: string): Promise<void> {
+    this.hooks[to] ??= (await this.call("POST", "/api/webhooks", {
+      name: "Clientes", prompt: "Responda à mensagem do cliente.", botId: this.ids[to], sameConversation: true,
+    })).credential.url;
+    const response = await fetch(this.hooks[to], {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mensagem: text }), signal: AbortSignal.timeout(30_000),
+    });
+    if (response.status !== 202) throw new Error(`webhook: ${response.status}`);
+    const { runId } = await response.json() as { runId: string };
+    for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(200)) {
+      const run = (await this.call("GET", "/api/routines")).runs.find((one: any) => one.id === runId);
+      if (run?.threadId) { this.threads[to] = run.threadId; return; }
+    }
+    throw new Error("webhook: a entrega não abriu conversa");
+  }
+
+  /** Sends one message and waits until the bots are idle, no hand-off is open and nothing has changed for quietMs. A
+   * question for the person ends the wait too, once nothing but what waits on it is left (`asked`). */
+  async send({ to, text, via }: CaseDef["steps"][number], timeoutMs: number): Promise<Record<string, number>> {
     const baseline: Record<string, number> = {};
     for (const [key, threadId] of Object.entries(this.threads)) baseline[key] = (await this.messages(threadId)).length;
-    if (to === "room") await this.call("POST", `/api/groups/${this.roomId}/messages`, { text, threadId: this.threads.room });
+    if (via === "webhook") {
+      const before = this.threads[to];
+      await this.deliver(to, text);
+      if (this.threads[to] !== before) baseline[to] = 0;
+    } else if (to === "room") await this.call("POST", `/api/groups/${this.roomId}/messages`, { text, threadId: this.threads.room });
     else await this.call("POST", `/api/bots/${this.ids[to]}/messages`, { text, threadId: this.threads[to] });
 
     const deadline = Date.now() + timeoutMs;
@@ -144,9 +199,15 @@ class World {
       const threadIds = new Set([...Object.values(this.threads), ...handoffs.map((node) => node.threadId).filter(Boolean)]);
       const counts: string[] = [];
       let replied = false;
+      const keyOf = (botId: string) => Object.keys(this.ids).find((name) => this.ids[name] === botId) ?? botId;
+      const asked: Asked[] = [];
+      const asking = new Set<string>();
       for (const threadId of threadIds) {
         const messages = await this.messages(threadId);
-        await this.answerCards(threadId, messages);
+        for (const question of await this.answerCards(threadId, messages)) {
+          asking.add(threadId);
+          asked.push({ bot: keyOf(bots.find((bot: any) => bot.tasks?.some((task: any) => task.threadId === threadId))?.id ?? threadId), question });
+        }
         counts.push(`${threadId}:${messages.length}:${messages.at(-1)?.text?.length ?? 0}`);
         const key = Object.keys(this.threads).find((name) => this.threads[name] === threadId);
         if (key === to && this.replies(messages.slice(baseline[key]))) replied = true;
@@ -156,10 +217,17 @@ class World {
       if (this.options.budgetLeftUsd !== undefined && spent > this.options.budgetLeftUsd) throw new Error(`teto atingido no meio do caso: US$ ${spent.toFixed(3)}`);
       const busy = bots.some((bot: any) => bot.busy) || rooms.some((room: any) => room.working)
         || handoffs.some((node) => !ENDED.has(node.status) && node.status !== "source");
+      // A question may hold its turn open (ask_user) or leave the hand-off parked; any other conversation at work is waited for.
+      const onlyAsking = asked.length > 0 && !rooms.some((room: any) => room.working)
+        && !bots.some((bot: any) => bot.tasks?.some((task: any) => task.busy && !asking.has(task.threadId)))
+        && !handoffs.some((node) => !ENDED.has(node.status) && node.status !== "source" && node.status !== "waiting" && !asking.has(node.threadId));
       const now = JSON.stringify([counts, rows.length, handoffs.map((node) => node.status)]);
-      if (busy || now !== signature) { signature = now; since = Date.now(); }
+      if ((busy && !onlyAsking) || now !== signature) { signature = now; since = Date.now(); }
       // Idle with no reply for much longer means the turn ended without one.
-      else if (Date.now() - since >= this.options.config.quietMs * (replied ? 1 : 4)) return baseline;
+      else if (Date.now() - since >= this.options.config.quietMs * (replied || onlyAsking ? 1 : 4)) {
+        this.asked = asked;
+        return baseline;
+      }
       if (Date.now() > deadline) throw new Error(`não estabilizou em ${timeoutMs} ms`);
     }
   }
@@ -193,7 +261,7 @@ async function judgeReply(world: World, item: CaseDef, task: string, reply: stri
     // A new bot starts with full access, which the Claude CLI refuses to run with as root.
     await world.call("PATCH", `/api/bots/${world.ids.juiz}`, { approvalMode: "edits" });
     onReady?.(world.ids);
-    const baseline = await world.send("juiz", renderJudgePrompt(prompt.text, task, reply), config.turnTimeoutMs);
+    const baseline = await world.send({ to: "juiz", text: renderJudgePrompt(prompt.text, task, reply) }, config.turnTimeoutMs);
     const verdict = parseJudgeVerdict(world.replies((await world.messages(world.threads.juiz!)).slice(baseline.juiz ?? 0)));
     return { pass: verdict.pass, detail: `nota ${verdict.score}; ${verdict.reasons.join("; ")}` };
   } catch (error) {
@@ -229,29 +297,37 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     let baseline: Record<string, number> = {};
     let error: string | undefined;
     try {
-      for (const step of item.steps) baseline = await world.send(step.to, step.text, options.config.turnTimeoutMs * item.expectedTurns);
+      for (const step of item.steps) {
+        baseline = await world.send(step, options.config.turnTimeoutMs * item.expectedTurns);
+        if (world.asked.length) break;
+      }
     } catch (failure) {
       error = failure instanceof Error ? failure.message : String(failure);
     }
     const latencyMs = Date.now() - started;
+    const asked = world.asked;
 
     const replies: Record<string, string> = {};
     let failed: string | undefined;
+    const pages: Record<string, string> = {};
     const log: LogEntry[] = [];
     const keys = Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [id, key]));
     for (const [key, threadId] of Object.entries(world.threads)) {
       const messages = (await world.messages(threadId)).slice(baseline[key] ?? 0);
       replies[key] = world.replies(messages);
+      const shown = await world.pages(threadId, messages);
+      if (shown !== undefined) pages[key] = shown;
       log.push(...authored(key, messages, keys));
       failed ??= world.failure(messages);
     }
     // A turn the product could not run is not an answer the bot chose.
-    if (!error && failed && !replies[item.steps.at(-1)!.to]) error = `turno falhou: ${failed}`;
+    if (!error && !asked.length && failed && !replies[item.steps.at(-1)!.to]) error = `turno falhou: ${failed}`;
     const rows = usageRows(dataDir);
     const byBot = (id: string): Row[] => rows.filter((row) => row.botId === id);
     const storeLog = join(dataDir, "loja.jsonl");
     const checks = evaluateChecks(item.checks, {
       replies,
+      pages,
       storeCalls: existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).tool as string) : [],
       turnsBy: Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [key, byBot(id).length])),
       lightConsults: item.lightPeers ? await world.lightConsults(rows, profile.light?.model) : {},
@@ -261,7 +337,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     const tools = toolNames(dataDir);
     const lastSend = item.steps.at(-1)!;
     const result: RunResult = {
-      passed: error === undefined && checks.every((check) => check.pass),
+      passed: error === undefined && !asked.length && checks.every((check) => check.pass),
       checks,
       log,
       tools,
@@ -270,11 +346,12 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
       approvals: world.approvals,
       ...(bridge ? { bridged: tools.some((name) => /(?:find|use)_tool$/.test(name)) } : {}),
       reply: replies[lastSend.to] ?? "",
+      ...(asked.length ? { asked } : {}),
       ...(error ? { error } : {}),
     };
 
     // The judge runs after the case's numbers are read, so its turn is in none of them.
-    if (item.judged && !error) {
+    if (item.judged && !error && !asked.length) {
       result.judge = await judgeReply(world, item, lastSend.text, result.reply, options);
       result.judgeCostUsd = spentUsd(usageRows(dataDir).filter((row) => row.botId === world.ids.juiz)) ?? 0;
     }

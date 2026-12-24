@@ -451,15 +451,36 @@ describe("PATCH /api/bots/:id toolsOff", () => {
     expect(store.bot(bot.id)?.toolsOff).toEqual(["data", "pages", "automations"]);
     const refused = await patch(bot.id, { toolsOff: ["browser"] });
     expect(refused.status).toBe(400);
-    expect(refused.body.error).toBe("toolsOff must be a list of data, pages, automations, teamwork, conversations, skill-authoring, setup, credentials, cards, images, voice, email, research");
-    for (const toolsOff of ["pages", ["meetings"], ["memory"], ["mcp:crm"], ["files"]]) expect((await patch(bot.id, { toolsOff })).status, String(toolsOff)).toBe(400);
-    expect((await patch(bot.id, { toolsOff: ["pages", "web"] })).body.error).toBe("web can't be turned off yet: Claude's own tools don't follow this list");
+    expect(refused.body.error).toBe("toolsOff must be a list of data, pages, automations, teamwork, conversations, skill-authoring, setup, credentials, cards, images, voice, email, research, files, web, subagents");
+    for (const toolsOff of ["pages", ["meetings"], ["memory"], ["mcp:crm"]]) expect((await patch(bot.id, { toolsOff })).status, String(toolsOff)).toBe(400);
+    expect((await patch(bot.id, { toolsOff: ["pages", "memory"] })).body.error).toContain("toolsOff must be a list of data, pages");
     expect(store.bot(bot.id)?.toolsOff).toEqual(["data", "pages", "automations"]);
     expect((await patch(bot.id, { toolsOff: [] })).status).toBe(200);
     expect(store.bot(bot.id)?.toolsOff).toBeUndefined();
     await patch(bot.id, { toolsOff: ["data"] });
     expect((await patch(bot.id, { toolsOff: null })).status).toBe(200);
     expect(store.bot(bot.id)?.toolsOff).toBeUndefined();
+  });
+});
+
+describe("PATCH /api/bots/:id capabilityProfile and toolsOn", () => {
+  it("ties a bot to a ready-made profile and lets it go, with the exceptions it had", async () => {
+    const { store, bot, patch } = fixture();
+    expect((await patch(bot.id, { capabilityProfile: "analyst", toolsOn: ["voice", "data", "voice"] })).status).toBe(200);
+    expect(store.bot(bot.id)).toMatchObject({ capabilityProfile: "analyst", toolsOn: ["data", "voice"] });
+    expect(new Store(() => sonnet).bot(bot.id)).toMatchObject({ capabilityProfile: "analyst", toolsOn: ["data", "voice"] });
+    expect((await patch(bot.id, { capabilityProfile: "chief" })).status).toBe(200);
+    expect(store.bot(bot.id)?.toolsOn, "another profile keeps the exceptions").toEqual(["data", "voice"]);
+    expect((await patch(bot.id, { capabilityProfile: null })).status).toBe(200);
+    expect(store.bot(bot.id)?.capabilityProfile).toBeUndefined();
+    expect(store.bot(bot.id)?.toolsOn).toBeUndefined();
+  });
+
+  it("refuses a profile or an exception there is not", async () => {
+    const { store, bot, patch } = fixture();
+    for (const body of [{ capabilityProfile: "mine" }, { capabilityProfile: 1 }, { toolsOn: "voice" }, { toolsOn: ["browser"] }, { toolsOn: ["memory"] }, { toolsOn: ["mcp:crm"] }]) expect((await patch(bot.id, body)).status, JSON.stringify(body)).toBe(400);
+    expect(store.bot(bot.id)?.capabilityProfile).toBeUndefined();
+    expect(store.bot(bot.id)?.toolsOn).toBeUndefined();
   });
 });
 

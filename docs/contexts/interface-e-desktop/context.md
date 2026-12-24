@@ -26,6 +26,8 @@ Fica fora: o estado canônico de conversas, threads e turnos ([Servidor e conver
 - **Room feed e room panel:** feed e painel de uma sala (`src/components/room-feed/`, `src/components/room-panel/`).
 - **Inbox:** itens que pedem atenção (`src/components/inbox/`, `src/state/inbox.ts`).
 - **Bot panel e bot settings:** painel e configuração de um bot (`src/components/bot-panel/`, `src/components/bot-settings/`).
+- **Cartão Capacidades:** as chaves do que o bot faz, com o uso de 30 dias e o que se perde ao desligar, no lugar dos grupos de ferramentas (`src/components/bot-settings/CapabilitiesCard.tsx`). Nos modos Simples e Avançado; o peso em tokens, só no Avançado.
+- **Perfis de capacidades:** escolha e ajuste no cartão do bot e, para vários bots, em Configurações > Você e seus bots (`src/components/settings/CapabilityProfilesSettings.tsx`), só para `bots.manage`. A tela só oferece perfil medido; um não medido em uso mostra só a saída ([spec](../provedores-e-ferramentas/specs/2026-12-22-catalogo-de-capacidades.md)).
 - **Transcript:** a conversa renderizada (`src/lib/transcript-*`).
 - **Dados por pessoa:** a interface está sempre no modo servidor, em que os dados são separados por pessoa (2026-12-14-26, passos 4b e 7); `src/state/per-person.ts` já saiu e restam só as simulações de `usePerPerson` em alguns testes de tela. As superfícies de pessoa não perguntam a `config.team`, que fica para o que é do Cloud. Nelas:
   - a lista de conversas de um bot traz só as da pessoa, sem o seletor “Só eu” / “Equipe” e sem conversa compartilhada;

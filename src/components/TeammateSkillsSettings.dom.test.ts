@@ -35,6 +35,7 @@ vi.mock("./RoomTurnTimeoutSettings", () => ({ RoomTurnTimeoutSettings: none }));
 vi.mock("./McpCallTimeoutSettings", () => ({ McpCallTimeoutSettings: none }));
 vi.mock("./ThreadConcurrencySettings", () => ({ ThreadConcurrencySettings: none }));
 vi.mock("./CacheKeepWarmSettings", () => ({ CacheKeepWarmSettings: none }));
+vi.mock("./settings/CapabilityProfilesSettings", () => ({ CapabilityProfilesSettings: none }));
 vi.mock("./SkillsSection", () => ({ SkillsSection: none }));
 vi.mock("./AppSettingsRows", async (original) => ({ ...(await original<object>()), NewBotEffortRow: none, ExperimentalFeaturesRow: none }));
 const { BotsPage } = await import("./settings/pages/BotsPage");

@@ -30,6 +30,8 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 export interface TeamRouteDeps {
   store: Store;
+  /** A bot with what its capability profile turns off too. */
+  effective?(bot: BotRecord): BotRecord;
   /** The exporting person's name, as a package's author: the server's profile's, or on a Team Cloud the person's own. */
   authorName(auth: RequestAuth): string | undefined;
   routines(): RoutineManager | null;
@@ -69,7 +71,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : profileName ? `${profileName}'s Team` : "My DmzBot Team";
       if (exportable.length === 0) return json(res, 400, { error: "Create a bot before exporting your team" });
       try {
-        return json(res, 200, createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth)));
+        return json(res, 200, createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective));
       } catch (error) {
         return json(res, 400, { error: error instanceof Error ? error.message : "Team could not be exported" });
       }

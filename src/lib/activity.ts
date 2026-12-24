@@ -1,6 +1,7 @@
 import { t, tFromServer } from "./i18n";
 import { namesLocale } from "./clock-time";
 import { en, type LocaleKey } from "@/locales";
+import { isCapabilityProfileId } from "../../shared/capability-profiles";
 
 export const ACTIVITY_WHATS = ["all", "approvals", "decisions", "config", "people", "session", "webhook", "bot-api", "mcp", "engine", "bot", "budget", "visibility"] as const;
 export type ActivityWhat = typeof ACTIVITY_WHATS[number];
@@ -69,7 +70,9 @@ export function describeEntry(entry: ActivityEntry): string {
   }
   const actionKey = `activity.action.${entry.action}`;
   const action = known(actionKey) ? t(actionKey) : entry.action;
-  const target = entry.target?.name ?? entry.target?.id;
+  // A profile is recorded by its English name; the app has its own for the ones it knows.
+  const target = entry.target?.kind === "capability-profile" && isCapabilityProfileId(entry.target.id)
+    ? t(`botAccess.profile.${entry.target.id}`) : entry.target?.name ?? entry.target?.id;
   return target ? `${action}: ${target}` : action;
 }
 

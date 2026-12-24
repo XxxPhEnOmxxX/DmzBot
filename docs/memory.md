@@ -7,7 +7,7 @@ Memory** shows the same files with a gauge of how much of them actually loads,
 an editor that never overwrites something the bot wrote while you were typing,
 and a journal of every change with one-click undo.
 
-The **Let this bot use memory** switch is on by default. Turn it off while the
+The **Memory** switch, under **Capabilities** in the bot's settings, is on by default. Turn it off while the
 bot is idle to stop loading `MEMORY.md` into new turns, stop automatic recall
 and upkeep, hide native memory tools, exclude memory files from `session_search`,
 and stop automatic daily turn logs. Existing files remain for review. A bot

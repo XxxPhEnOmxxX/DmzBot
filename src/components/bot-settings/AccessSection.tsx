@@ -16,7 +16,8 @@ import { placeManagedBy, worksOnChoices, WorksOnGrid, worksOnHintKey, worksOnSel
 import { shownPlace } from "@/lib/place";
 import { Switch } from "../SettingsPrimitives";
 import { ProposalStatus } from "./ProposalStatus";
-import { ToolGroupsCard } from "./ToolGroupsCard";
+import { usageLine, useBotCapabilities } from "./bot-capabilities";
+import { CapabilitiesCard } from "./CapabilitiesCard";
 import { ToolSelectionCard } from "./ToolSelectionCard";
 import { BotApiCard } from "./BotApiCard";
 import { ToolBudgetLine } from "./ToolBudgetLine";
@@ -30,7 +31,6 @@ import {
   type ConnectorVerb,
 } from "@/lib/connector-grants";
 import { inputCls } from "./field";
-import { openKeySettings } from "../keys/key-focus";
 import type { ConnectorScope, ConnectorScopes } from "../../../shared/connector-scopes";
 import type { ConnectorAccount } from "@/lib/connector-status";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
@@ -105,8 +105,9 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
  * bot.
  */
 export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpServers: string[] | null }) => void }) {
-  const dispatch = useStoreDispatch();
+  const dispatch = useStoreDispatch(), { draft } = useBotEditor();
   const { servers: all, error, refresh } = useMcpServers();
+  const { answer: use } = useBotCapabilities(draft ? null : bot.id);
   const servers = all ? mcpServersOfBot(all, bot.id) : null;
   const mounted = new Set((servers ? mcpServersForBot(servers, bot.mcpServers, bot.id) : []).map((server) => server.name));
   const usesAll = bot.mcpServers == null;
@@ -148,6 +149,7 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
                 <div className="truncate font-mono text-[13px] text-ink">{server.name}</div>
                 {!server.enabled && <div className="text-[12px] text-ink-secondary">{t("botAccess.mcpDisabled")}</div>}
                 {server.enabled && server.offFor?.includes(bot.id) && <div className="text-[12px] text-ink-secondary">{t("mcp.offFor", { bots: bot.name })}</div>}
+                {typeof use === "object" && <div className="text-[12px] tabular-nums text-ink-tertiary">{usageLine(use.mcpCalls[server.name] ?? 0, use.since)}</div>}
               </div>
               <Switch
                 checked={mounted.has(server.name)}
@@ -451,40 +453,6 @@ function ConnectorToolsGrants({
   );
 }
 
-/** Research through treg (the X tools and the general research tools): on for every bot whenever this server holds a
- * treg key or a Cloud plan's research credential, and switchable off per bot. */
-function ResearchCard({ bot, patch }: { bot: Bot; patch: (patch: { xResearch: boolean }) => void }) {
-  const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
-  const ownKey = state.config?.treg?.configured === true, included = state.config?.xResearch?.included === true;
-  const available = ownKey || included;
-  // It spends the company's paid key, so on a server only whoever manages bots changes it (2026-12-17-32).
-  const admin = useCan("bots.manage");
-  const on = bot.xResearch !== false;
-  const line = !available ? t("research.addKey")
-    : !on ? t("research.off") : t(ownKey ? "research.ownOn" : "research.planOn");
-  return (
-    <div className="flex items-center justify-between gap-4 rounded-xl bg-card p-4" data-testid="access-x-research">
-      <div>
-        <div className="text-[15px] font-medium text-ink">{t("research.title")}</div>
-        <div className="mt-0.5 text-[13px] text-ink-secondary">{line}</div>
-        {available && admin === false && <div className="mt-0.5 text-[12px] text-ink-secondary">{t("research.adminsOnly")}</div>}
-        {!available && (
-          <button type="button" className="ui-button mt-2" onClick={() => dispatch(openKeySettings("treg"))}>
-            {t("research.openKeys")}
-          </button>
-        )}
-      </div>
-      <Switch
-        checked={available && on}
-        aria-label={t("research.switch")}
-        disabled={!available || admin !== true}
-        onClick={() => patch({ xResearch: !on })}
-        className="disabled:cursor-not-allowed"
-      />
-    </div>
-  );
-}
-
 /** On a Team Cloud: whether this bot may add and change the team's shared files, from any chat (an admin's to set). */
 function TeamFilesCard({ bot, patch }: { bot: Bot; patch: (patch: { teamFilesEdit: boolean }) => void }) {
   const admin = useCan("bots.manage");
@@ -593,7 +561,7 @@ function DraftWorksOn({ bot, patch, seat }: { bot: Bot; patch: ReturnType<typeof
   </>;
 }
 
-export type AccessPart = "worksOn" | "folder" | "apps" | "xResearch" | "teamFiles" | "mcp" | "tools" | "browser" | "webhooks" | "always";
+export type AccessPart = "worksOn" | "folder" | "apps" | "teamFiles" | "mcp" | "tools" | "browser" | "webhooks" | "always";
 
 export function AccessSection({
   bot,
@@ -713,8 +681,8 @@ export function AccessSection({
       </div>}
 
       {shows("mcp") && <McpServersCard bot={bot} patch={patch} />}
-      {!draft && shows("tools") && <ToolGroupsCard bot={bot} patch={patch} />}
-      {!hideToolSelection && shows("tools") && <ToolSelectionCard key={bot.id} bot={bot} engineKind={derived.engine?.driverKind} />}
+      {!draft && shows("tools") && <CapabilitiesCard key={`capabilities:${bot.id}`} bot={bot} patch={patch} />}
+      {!hideToolSelection && shows("tools") && <ToolSelectionCard key={`selection:${bot.id}`} bot={bot} engineKind={derived.engine?.driverKind} />}
 
       {shows("browser") && <div className="rounded-xl bg-card p-4">
         <div className="flex items-center justify-between gap-4">
@@ -758,8 +726,6 @@ export function AccessSection({
           />
         )}
       </div>}
-
-      {!draft && shows("xResearch") && <ResearchCard bot={bot} patch={patch} />}
 
       {!draft && shows("teamFiles") && state.config?.team && <TeamFilesCard bot={bot} patch={patch} />}
 

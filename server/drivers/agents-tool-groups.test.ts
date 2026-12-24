@@ -4,10 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { AGENTS_ACTION_TOOLS, AGENTS_TOOL_ALIASES } from "../../shared/agents-tool-names.ts";
 import { CAPABILITIES, CAPABILITY_IDS } from "../../shared/capabilities.ts";
-import { SETTINGS_TOOL_GROUPS, TOOL_GROUP_TOKENS, type SettingsToolGroup } from "../../shared/tool-groups.ts";
 import { WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
-import { DATA_TOOLS } from "../data/tools.ts";
-import { EMAIL_TOOLS } from "../email/tools.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import { agentsMcp } from "./agents-mcp.ts";
 import { ALWAYS_ON_TOOLS, serverTurnedOff } from "./agents-tool-groups.ts";
@@ -63,7 +60,7 @@ describe("tool groups on the agents server", () => {
       for (const name of new Set(spelled)) {
         const { error } = await answer(name)({ id: 1, method: "tools/call", params: { name, arguments: {} } }) as { error: { code: number; message: string } };
         expect(error.code, name).toBe(-32602);
-        expect(error.message, name).toBe(`${name} is turned off for you (${CAPABILITIES[id].label}). Whoever manages this bot can turn it back on.`);
+        expect(error.message, name).toBe(`${name} is turned off for you (${CAPABILITIES[id].label}). It is turned back on under Capabilities, in this bot's settings.`);
       }
     }
     const unknown = await agentsMcp({ ...FULLEST, DMZ_TOOLS_OFF: "pages" })({ id: 1, method: "tools/call", params: { name: "made_up", arguments: {} } });
@@ -86,22 +83,5 @@ describe("tool groups on the agents server", () => {
     expect(serverTurnedOff(["email", "pages"], "email")).toBe(true);
     expect(serverTurnedOff(["browser"], "data")).toBe(false);
     expect(serverTurnedOff(undefined, "data")).toBe(false);
-  });
-
-  it("says roughly what each group costs a request, a token being about four bytes of definitions", () => {
-    const full = listed({ ...FULLEST, DMZ_VIDEO_GENERATION: "0" });
-    const bytes: Record<SettingsToolGroup, number> = {
-      pages: 0, images: 0,
-      data: JSON.stringify(DATA_TOOLS).length,
-      email: JSON.stringify(EMAIL_TOOLS).length,
-    };
-    for (const group of ["data", "pages", "images"] as const) {
-      bytes[group] += full.filter((tool) => CAPABILITIES[group].tools.includes(tool.name)).reduce((sum, tool) => sum + JSON.stringify(tool).length, 0);
-    }
-    for (const group of SETTINGS_TOOL_GROUPS) {
-      const tokens = bytes[group] / 4;
-      expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeGreaterThan(tokens * 0.8);
-      expect(TOOL_GROUP_TOKENS[group], `${group}: about ${Math.round(tokens)}`).toBeLessThan(tokens * 1.25);
-    }
   });
 });

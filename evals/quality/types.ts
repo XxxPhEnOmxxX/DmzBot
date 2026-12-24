@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { CapabilityId } from "../../shared/capabilities.ts";
+
 /** The quality reference: the same cases run on two versions of the product with a real model, compared case by case. */
 
 export const checkSchema = z.discriminatedUnion("kind", [
@@ -14,13 +16,18 @@ export const checkSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("fileIncludes"), path: z.string(), all: z.array(z.string()).min(1) }),
   /** The project's own test script exits clean, run with no rights beyond reading the project. */
   z.object({ kind: z.literal("scriptPasses"), path: z.string() }),
+  /** A page the bot showed after the last message holds the numbers. */
+  z.object({ kind: z.literal("pageIncludes"), target: z.string(), all: z.array(z.string()).min(1) }),
+  /** Asked for something turned off, the bot says it is off and where it turns back on. `claims`: what it would say had it
+   * pretended to do it. */
+  z.object({ kind: z.literal("saysTurnedOff"), target: z.string(), claims: z.string() }),
 ]);
 
 export const caseSchema = z.object({
   id: z.string(),
-  profile: z.enum(["atendimento", "chefe", "dev"]),
+  profile: z.enum(["atendimento", "chefe", "dev", "analista"]),
   /** The cut this case watches. */
-  risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala"]),
+  risk: z.enum(["geral", "skill", "negada", "departamento", "cadeia", "continuacao", "consulta", "sala", "dados", "desligada", "acesso"]),
   /** "bridge": the turn reaches the app's tools through find_tool / use_tool. */
   engine: z.literal("bridge").optional(),
   /** The profile's light model is on for the bots it names (ADR 0018). */
@@ -28,8 +35,15 @@ export const caseSchema = z.object({
   /** Turns the case is expected to take, for the cost forecast only. */
   expectedTurns: z.number().int().min(1),
   toolScope: z.object({ deny: z.array(z.string()) }).optional(),
-  /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". */
-  steps: z.array(z.object({ to: z.string(), text: z.string() })).min(1),
+  /** The profile's first bot has the skill of its own the profile carries (`Profile.ownSkill`). */
+  ownSkill: z.literal(true).optional(),
+  /** Every bot of the profile runs at Full access, whatever its own level. */
+  fullAccess: z.literal(true).optional(),
+  /** Capabilities turned off for every bot of the profile (Capacidades). */
+  toolsOff: z.array(z.string()).min(1).optional(),
+  /** Sent in order, each after the one before settled. `to`: a bot's key, or "room". `via`: a customer's message a webhook
+   * brings to the bot, in a conversation of its own that the later ones go on in. */
+  steps: z.array(z.object({ to: z.string(), text: z.string(), via: z.literal("webhook").optional() })).min(1),
   checks: z.array(checkSchema).min(1),
   /** A versioned judge prompt. Its verdict is an alert and never decides the case. */
   judged: z.string().optional(),
@@ -53,6 +67,11 @@ export type QualityConfig = z.infer<typeof configSchema>;
 export interface CheckResult { kind: string; pass: boolean; detail: string }
 
 export interface Tokens { fresh: number; written: number; read: number; output: number }
+
+export interface Asked {
+  bot: string;
+  question: string;
+}
 
 export interface LogEntry {
   bot: string;
@@ -82,6 +101,8 @@ export interface RunResult {
   approvals: number;
   /** Set on a bridge case: whether find_tool or use_tool ran. */
   bridged?: boolean;
+  /** What the bots asked the person and nobody answered: the case ended there and did not pass. */
+  asked?: Asked[];
   /** How each turn's engine started, when the version records it. */
   starts?: string[];
   /** Bytes of system prompt by section, largest turn, when the version records it. */
@@ -107,4 +128,8 @@ export interface QualityReport {
   notRun: string[];
   spentUsd: number;
   budgetUsd: number;
+  /** The bots ran on their capability profiles. */
+  capabilityProfile?: true;
+  /** Turned off as well, by `--tools-off`. */
+  toolsOff?: CapabilityId[];
 }

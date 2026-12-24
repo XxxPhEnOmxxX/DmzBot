@@ -106,13 +106,22 @@ export function skillCalls(text: string, typed: string, ownStart = false): strin
   return [...new Set([...(leading && offersSkillCommand(leading) ? [leading] : []), ...skillMentions(typed)])];
 }
 
+function inlineLead(names: readonly string[], bodies: ReadonlyMap<string, string | null>): string {
+  const missing = names.filter((name) => !bodies.get(name));
+  return `The user ran ${names.map((name) => `/${name}`).join(", ")}. You open no files here, so each skill's steps are below: follow them for this turn, ` +
+    "and say so if a step needs a command or another file." +
+    (missing.length ? ` The steps of ${missing.map((name) => `/${name}`).join(", ")} could not be read: say so.` : "") +
+    names.filter((name) => bodies.get(name)).map((name) => `\n\n<skill name=${JSON.stringify(name)}>\n${bodies.get(name)!.trim()}\n</skill>\n\n`).join("");
+}
+
 /** What the engine reads for a message that ran skills with `/name`: which SKILL.md to read and follow, then the
- * request. `files` maps each skill the bot has to its SKILL.md; any other `/word` stays plain text. */
-export function skillCommandTurnText(text: string, files: ReadonlyMap<string, string>, typed = "", ownStart = false): string {
+ * request. `files` maps each skill the bot has to its SKILL.md; any other `/word` stays plain text. `bodies`, for a bot
+ * that opens no files, has each SKILL.md's text, or null for one that could not be read. */
+export function skillCommandTurnText(text: string, files: ReadonlyMap<string, string>, typed = "", ownStart = false, bodies?: ReadonlyMap<string, string | null>): string {
   const names = skillCalls(text, typed, ownStart).filter((name) => files.has(name));
   if (!names.length) return text;
   const read = (name: string) => JSON.stringify(files.get(name));
-  const lead = names.length === 1
+  const lead = bodies ? inlineLead(names, bodies) : names.length === 1
     ? `The user ran your ${names[0]} skill with /${names[0]}. Read ${read(names[0]!)} with your file tools and follow it for this turn.`
     : `The user ran ${names.length} of your skills with ${names.map((name) => `/${name}`).join(", ")}. Read ` +
       `${names.map((name) => `${read(name)} for /${name}`).join(", ")} with your file tools and follow each for this turn.`;
