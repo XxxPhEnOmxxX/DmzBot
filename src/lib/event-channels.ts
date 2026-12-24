@@ -1,6 +1,7 @@
 // Entry channels as a person reads them, for the list and the panel to say the same.
 import type { ChannelEffect, ChannelLack, ChannelText, ChannelView } from "../../shared/event-channel-view";
 import { lastWhen, type AutomationStatus } from "@/lib/automations";
+import { rulesText } from "@/lib/flow-words";
 import { activeLocale, t } from "@/lib/i18n";
 import { localizedRelativeTime } from "@/lib/relative-time";
 import { en, type LocaleKey } from "@/locales";
@@ -59,8 +60,9 @@ export function lackText({ code, slot = "", step, bot, need = "" }: ChannelLack,
 }
 
 /** A phrase the server chose by key. One this screen does not know yet is left out rather than shown as a key. */
-export function serverText({ key, values, labels }: ChannelText): string | null {
+export function serverText({ key, values, labels, rules }: ChannelText): string | null {
   if (!known(key)) return null;
   const words = Object.entries(labels ?? {}).map(([name, label]) => [name, known(label) ? t(label) : ""]);
-  return t(key, { ...values, ...Object.fromEntries(words) });
+  const ways = Object.entries(rules ?? {}).map(([name, all]) => [name, rulesText(all.map((rule) => ({ ...rule, is: known(rule.is) ? t(rule.is) : "" })))]);
+  return t(key, { ...values, ...Object.fromEntries([...words, ...ways]) });
 }
