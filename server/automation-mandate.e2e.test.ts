@@ -42,6 +42,13 @@ describe("an automation's mandate on a server", () => {
     expect((await server.answer("PUT", path(), bruno, {}, mandate)).status).toBe(404);
   });
 
+  it("shows the follow-up to who sees it, and answers no wait that does not exist", async () => {
+    expect((await server.answer("GET", `/api/automations/${id}/activity`, ana)).body).toEqual({ events: [], pendings: [] });
+    expect((await server.answer("GET", "/api/automations/activity", ana)).body).toEqual({ automations: {} });
+    expect((await server.answer("GET", `/api/automations/${id}/activity`, bruno)).status).toBe(404);
+    expect((await server.answer("POST", `/api/automations/${id}/pendings/nope`, ana, {}, { allow: true })).status).toBe(404);
+  });
+
   it("refuses commands and files to a person without bots.trust", async () => {
     const answer = await server.answer("PUT", path(), ana, {}, { ...mandate, classes: [], native: "free" });
     expect(answer.status, JSON.stringify(answer.body)).toBe(403);

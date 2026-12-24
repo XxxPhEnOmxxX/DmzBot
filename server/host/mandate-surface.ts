@@ -3,15 +3,18 @@
 import { webhookVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { createAutomationActivityRoutes } from "../routes/automation-activity.ts";
 import { createAutomationMandateRoutes } from "../routes/automation-mandate.ts";
 import { conversationLanguage } from "../server-lines.ts";
 import type { Store } from "../store.ts";
 import { type AutomationAuthority, editorOf } from "./automation-authority.ts";
+import type { AutomationLog } from "./automation-log.ts";
 import type { MandateHost } from "./mandate.ts";
 import { createMandateTool } from "./mandate-tool.ts";
 
 export interface MandateSurfaceDeps {
   mandates: MandateHost;
+  log: Pick<AutomationLog, "events">;
   authority: Pick<AutomationAuthority, "item">;
   turns: { ownLineOf(threadId: string, generation: string): string | null; askersOf(threadId: string, generation: string): readonly string[] };
   store: Pick<Store, "messagesFor" | "appendMessage" | "patchMessage" | "groupByThread">;
@@ -46,7 +49,10 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
   const item = (id: string) => deps.authority.item(id);
   return {
     sees,
-    routes: createAutomationMandateRoutes({ item, sees, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),
+    routes: [
+      createAutomationMandateRoutes({ item, sees, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),
+      createAutomationActivityRoutes({ item, sees, personOf, events: deps.log.events, mandates: deps.mandates }),
+    ],
     tool: createMandateTool({
       mandates: deps.mandates, item, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf, privateTo: deps.privateTo,
       inRoom: (threadId) => Boolean(deps.store.groupByThread(threadId)), readOutside: deps.readOutside, language: conversationLanguage, personOf, store: deps.store,
