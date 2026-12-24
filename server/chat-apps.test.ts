@@ -232,7 +232,7 @@ describe("a folder page", () => {
       mkdirSync(dir, { recursive: true });
       for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
     }
-    return { mine, theirs, of: async () => ({ roots: [mine], vmWorkspace: null }) };
+    return { mine, theirs, of: async () => ({ roots: [mine] }) };
   }
   const FILES = { origin: "http://127.0.0.1:5174", folder: () => "/api/page-files/tok/" };
 
@@ -362,7 +362,7 @@ describe("publish_page in the chat", () => {
   it("gives the link to the card that already shows the folder, as its next version, instead of posting a second card", async () => {
     const { store, docs, row, rows } = setup();
     const { base, bundle } = await folder();
-    await createAppCard({ store, docs, bot: SCOUT, threadId: THREAD, input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [base], vmWorkspace: null }) });
+    await createAppCard({ store, docs, bot: SCOUT, threadId: THREAD, input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [base] }) });
     writeFileSync(join(base, "dash", "data.csv"), "a\n2");
     expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: LIVE, bundle: await bundle() })).toBe("m1");
     expect(rows(THREAD)).toHaveLength(1);
@@ -377,7 +377,7 @@ describe("publish_page in the chat", () => {
     const { store, docs, row } = setup();
     const { base, bundle } = await folder();
     writeFileSync(join(base, "dash", "clip.webm"), "webm");
-    await createAppCard({ store, docs, bot: SCOUT, threadId: THREAD, input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [base], vmWorkspace: null }) });
+    await createAppCard({ store, docs, bot: SCOUT, threadId: THREAD, input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [base] }) });
     writeFileSync(join(base, "dash", "index.html"), "<h1>Dash, edited</h1>");
     const published = await bundle();
     expect(published.skipped).toEqual([{ path: "clip.webm", why: "video" }]);
@@ -391,7 +391,7 @@ describe("publish_page in the chat", () => {
     const { store, docs, row, rows } = setup(["room-1"]);
     const { base, bundle } = await folder();
     const other = { id: "bot-other", name: "Other", color: "red" as const };
-    await createAppCard({ store, docs, bot: other, threadId: "room-1", input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [base], vmWorkspace: null }) });
+    await createAppCard({ store, docs, bot: other, threadId: "room-1", input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [base] }) });
     expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: "room-1", card: LIVE, bundle: await bundle() })).toBe("m2");
     expect(row("m2", "room-1")).toMatchObject({ kind: "app", publishedPage: LIVE, from: { botId: SCOUT.id, name: "Scout", color: "blue" }, app: { rev: 0 } });
     expect(row("m1", "room-1")).not.toHaveProperty("publishedPage");
@@ -722,7 +722,7 @@ describe("a live folder page", () => {
     const live = vi.fn((): Array<{ threadId: string; messageId: string }> => []);
     const apps = createChatApps({ store: fake.store, dataDir: mkdtempSync(join(tmpdir(), "dmz-chat-apps-")), sweeps: false, liveRows: live, ...(maxBytes ? { maxBytes } : {}), ...(paused ? { paused } : {}), ...(liveRoots ? { liveRoots } : {}) });
     opened.push(apps);
-    const folders = async () => ({ roots: [base], vmWorkspace: null });
+    const folders = async () => ({ roots: [base] });
     const show = (input: Record<string, unknown>) => apps.createAppCard({ bot: SCOUT, threadId: THREAD, input: { tool: "show_html", title: "Dash", ...input }, folders });
     const row = (id: string) => fake.rows(THREAD).find((message) => message.id === id)!;
     return { apps, base, dash, live, show, row, rows: () => fake.rows(THREAD), patch: fake.store.patchMessage };
@@ -953,7 +953,7 @@ describe("a live folder page", () => {
         bot: SCOUT,
         threadId: THREAD,
         input: { tool: "show_html", title: "Dash", path: "dash", live: true },
-        folders: async () => ({ roots: [base], vmWorkspace: null }),
+        folders: async () => ({ roots: [base] }),
       });
       expect(shown).toMatchObject({ ok: true });
       expect(setIntervalSpy).toHaveBeenCalledTimes(2);

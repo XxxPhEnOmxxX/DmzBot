@@ -449,7 +449,7 @@ describe("a page tool call whose turn ends", () => {
     const call = (path: string, body: unknown) => handler({ method: "POST", path, res: {} as never, botId: "bot-1", threadId: "thread-1",
       json: ((_res: unknown, status: number) => { sent.status = status; }) as never,
       readBody: async () => body,
-      folders: async () => { if (options.stopDuringFolders) turn.active = false; return { roots: [f.work], vmWorkspace: null }; },
+      folders: async () => { if (options.stopDuringFolders) turn.active = false; return { roots: [f.work] }; },
       requireActive: () => { if (!turn.active) throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 }); },
       signal: options.signal ?? new AbortController().signal,
       post: () => "m1" });

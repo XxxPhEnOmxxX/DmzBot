@@ -23,7 +23,7 @@ function setup(options: { personTurn?: boolean; ready?: boolean; audio?: Audio }
     turn: "turn-1",
     made: new Map(),
     threadId: "thread",
-    folders: async () => ({ roots: [folder], vmWorkspace: null }),
+    folders: async () => ({ roots: [folder] }),
     signal: new AbortController().signal,
     now: () => new Date(2026, 11, 1, 19, 30, 5),
     ffprobe: "dmz-no-such-ffprobe",
@@ -122,7 +122,7 @@ describe("the generate_speech route", () => {
       const out = await routes.internal({
         method: "POST", path, res: new ServerResponse(new IncomingMessage(new Socket())),
         json: (_res: ServerResponse, status: number, body: unknown) => { answer = { status, body }; },
-        readBody: async () => ({ text: "Hello.", save_as: "hello.wav" }), folders: async () => ({ roots: [folder], vmWorkspace: null }),
+        readBody: async () => ({ text: "Hello.", save_as: "hello.wav" }), folders: async () => ({ roots: [folder] }),
         threadId: "thread", requireActive: () => {}, personTurn: true, bot: () => bot,
       });
       return out === PASS ? PASS : answer!;
