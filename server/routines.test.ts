@@ -4246,6 +4246,39 @@ describe("an app-event run its automation refuses as it starts", () => {
   });
 });
 
+describe("how a run that did not end well says who ended it", () => {
+  const queued = (h: ReturnType<typeof harness>) => h.manager.enqueueWebhook({ webhookId: "c", webhookName: "Orders", batchRef: "b1", subjectRef: "s1", botId: "maus-1", runOn: "computer", deliveryId: "d1", receivedAt: Date.now() }).id;
+
+  it("is the server when it let the run go before its turn: a cap, or a paused bot", async () => {
+    for (const why of ["cap", "paused"] as const) {
+      const h = harness();
+      if (why === "cap") h.options.capText = () => "Not started: the cap is reached";
+      else { h.options.pausedText = () => "The bot is paused"; h.options.held = () => true; }
+      const id = queued(h);
+      await h.manager.tick();
+      expect(h.manager.runById(id), why).toMatchObject({ status: "cancelled", endedBy: "server" });
+    }
+  });
+
+  it("is nobody it names when someone else cancels it", async () => {
+    const h = harness(), id = queued(h);
+    await h.manager.cancelRun(id, "A later event ended it");
+    expect(h.manager.runById(id)!.endedBy).toBeUndefined();
+  });
+
+  it("is an interruption when its turn was stopped, and not when it failed", async () => {
+    for (const [stopReason, endedBy] of [["interrupted", "interrupted"], ["cancelled", "interrupted"], ["refusal", undefined]] as const) {
+      const h = harness();
+      h.options.joinConversation = () => "t-channel"; h.options.batchPrompt = () => "A notice";
+      const id = queued(h);
+      await h.manager.tick();
+      h.manager.handleRuntimeEvent({ eventId: "e", provider: "fake", threadId: "t-channel", createdAt: "", type: "turn.completed", ok: false, stopReason });
+      const run = h.manager.runById(id)!;
+      expect([run.status, run.endedBy], stopReason).toEqual(["failed", endedBy]);
+    }
+  });
+});
+
 describe("a reached usage cap", () => {
   const start = Date.parse("2026-09-13T08:00:00Z"), HOUR = 3_600_000, DAY = 24 * HOUR;
   const line = (count: number) => ({ text: count === 1 ? "Skipped: the cap is reached" : `Skipped ${count} runs: the cap is reached`, codes: {} });
