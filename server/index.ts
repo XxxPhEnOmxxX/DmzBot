@@ -274,7 +274,7 @@ import { readyToRun, selectDefaultModelSelection, withInstanceConfig, withNewBot
 import { threadModelFallback, type ThreadEngine } from "./thread-model.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer-engine-removal.ts";
 import { peerDeliveryReceipt, refusalsOnlyInstructions, type PeerDeliveryReceipt } from "./peer-delivery.ts";
-import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE } from "./host/room-access.ts";
+import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE, ROOM_UNREAD_BY_ASKER } from "./host/room-access.ts";
 import { outsideRoomNote, refusedRow, sentRow, teammateResultRow, WAIT_CARD_CLOSED_REASON } from "./host/handoff-sent.ts"; import { startArchivedWaits } from "./host/archived-waits.ts"; import { createHandoffFiles, handoffFilesSchema, inboxRead, turnsRunInOwnFolder } from "./host/handoff-files.ts"; import { conversationAttachments } from "./conversation-attachments.ts";
 import { createWebhookRoomPost } from "./host/webhook-room-deps.ts";
 import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
@@ -2796,7 +2796,7 @@ const channelTaskBlocked = (group: GroupRecord) =>
 
 // Load coordination state before registering store listeners or recovering routines: recovery can emit room changes synchronously.
 const groupQueues = threadMaps.track(new Map<string, Promise<void>>());
-const departmentWallHost = startDepartmentWall({ bots: () => store.bots, coordination: readDepartmentCoordination, save: writeDepartmentCoordination, departments: () => store.sections, teamCloud: false }); const linkTurns = createLinkTurnsHost({ dataDir: DATA_DIR, store, links: identity.agentLinks, people: identity.people, registry, starters: threadStarters, language: (threadId) => threadLanguage(threadId), release: (threadId) => watchdog.setWaitingOnHuman(threadId, false), log: { record: (event) => agentDenials.log.record(event) } }); const personalReach = createLinkReach(createPersonalReach({ privateTo: (threadId) => teamHost.privateTo(threadId), personKey: (who) => (isPersonKey(who) ? who : personKey({ id: "", email: who })), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId), actingFor: (threadId, generation) => actingPeople.requester(threadId, generation), routineBehind: (threadId, generation) => actingPeople.ownRoutineBehind(threadId, generation), ownRun: (run) => ownRoutine(run), originOf: (node) => (node.id ? actingPeople.handedOrigin(node.origin ?? OUTSIDE, node.id) : node.origin), level: (bot, who) => visibleTo(isPersonKey(who) ? { kind: "member", email: identity.people.byKey(who)?.email, person: who } : { kind: "member", email: who }).level(bot.id), crossDepartment: (from, target) => canCoordinateAcrossDepartments(from, target, readDepartmentCoordination()) && departmentWallHost.allowsByDepartment(from, target) }), { people: identity.people, store: identity.agentLinks, bot: (id) => store.bot(id), privateTo: (threadId) => teamHost.privateTo(threadId), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId), linkIdOf: linkTurns.linkIdOf }); const { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread } = createRoomAccess({ store, privateTo: (threadId) => teamHost.privateTo(threadId), personalReach: () => personalReach });
+const departmentWallHost = startDepartmentWall({ bots: () => store.bots, coordination: readDepartmentCoordination, save: writeDepartmentCoordination, departments: () => store.sections, teamCloud: false }); const linkTurns = createLinkTurnsHost({ dataDir: DATA_DIR, store, links: identity.agentLinks, people: identity.people, registry, starters: threadStarters, language: (threadId) => threadLanguage(threadId), release: (threadId) => watchdog.setWaitingOnHuman(threadId, false), log: { record: (event) => agentDenials.log.record(event) } }); const personalReach = createLinkReach(createPersonalReach({ privateTo: (threadId) => teamHost.privateTo(threadId), personKey: (who) => (isPersonKey(who) ? who : personKey({ id: "", email: who })), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId), actingFor: (threadId, generation) => actingPeople.requester(threadId, generation), routineBehind: (threadId, generation) => actingPeople.ownRoutineBehind(threadId, generation), ownRun: (run) => ownRoutine(run), originOf: (node) => (node.id ? actingPeople.handedOrigin(node.origin ?? OUTSIDE, node.id) : node.origin), level: (bot, who) => visibleTo(isPersonKey(who) ? { kind: "member", email: identity.people.byKey(who)?.email, person: who } : { kind: "member", email: who }).level(bot.id), crossDepartment: (from, target) => canCoordinateAcrossDepartments(from, target, readDepartmentCoordination()) && departmentWallHost.allowsByDepartment(from, target) }), { people: identity.people, store: identity.agentLinks, bot: (id) => store.bot(id), privateTo: (threadId) => teamHost.privateTo(threadId), personBehind: (botId, threadId) => teammatePrompts.personBehind(botId, threadId), linkIdOf: linkTurns.linkIdOf }); const { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread } = createRoomAccess({ store, privateTo: (threadId) => teamHost.privateTo(threadId), askersOf: turnActors.askersOf, reads: roomMemory.reads, personalReach: () => personalReach });
 const roomJobs = createRoomJobs({ store, coordinator: { active: () => coordinator.active() }, cfg, laneRoomThread,
   operations: groupId => groupTurnOperations.get(groupId) ?? [], speakerOf: threadId => groupSpeakers.get(threadId)?.botId });
 
@@ -9424,15 +9424,15 @@ function lastHumanRoomMessageAt(group: GroupRecord): number | undefined {
 /** Membership comes from the record, never a tool argument. */
 function roomPostEligibility(
   bot: BotRecord,
-  group: GroupRecord, fromThreadId: string,
+  group: GroupRecord, fromThreadId: string, generation: string,
 ): { ok: true } | { ok: false; status: number; error: string } {
-  const verdict = roomTalks(bot, group, fromThreadId);
+  const verdict = roomTalks(bot, group, fromThreadId, generation);
   if (verdict.ok) return verdict;
   if (verdict.problem === "dm") {
     return { ok: false, status: 400, error: "that is a one-to-one bot channel, not a room — use coordinate_bots to reach a single bot" };
   }
   if (verdict.problem === "not-member") return { ok: false, status: 403, error: "you are not a member of that room" };
-  if (verdict.problem === "private") return { ok: false, status: 403, error: PRIVATE_CHAT_ROOM_WRITE };
+  if (verdict.problem === "unread") return { ok: false, status: 403, error: ROOM_UNREAD_BY_ASKER }; if (verdict.problem === "private") return { ok: false, status: 403, error: PRIVATE_CHAT_ROOM_WRITE };
   // A bot must never settle whether a room's unfinished setup still counts as pending.
   return { ok: false, status: 409, error: "that room is still being set up — it cannot receive messages yet" };
 }
@@ -11112,9 +11112,9 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const unpostable: Array<{ name: string; reason: string }> = [];
         for (const group of store.groups) {
           if (group.dm || !group.memberIds.includes(from.id)) continue;
-          const eligibility = roomPostEligibility(from, group, fromThreadId);
+          const eligibility = roomPostEligibility(from, group, fromThreadId, internalCapability.generation);
           if (!eligibility.ok) {
-            unpostable.push({ name: group.name, reason: eligibility.error });
+            if (eligibility.error !== ROOM_UNREAD_BY_ASKER) unpostable.push({ name: group.name, reason: eligibility.error });
             continue;
           }
           rooms.push({
@@ -11768,7 +11768,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (room.id === owner.group?.id) {
           automationReports.keepReply(fromRun); return json(res, 409, { error: "you are already speaking in that room — say it in your reply instead" });
         }
-        const eligibility = roomPostEligibility(from, room, fromThreadId);
+        const eligibility = roomPostEligibility(from, room, fromThreadId, internalCapability.generation);
         if (!eligibility.ok) return json(res, eligibility.status, { error: eligibility.error });
         const sameName = roomPostRefusal(body.mentionIds, message, room, (id) => store.bot(id)); if (sameName) return json(res, sameName.status, { error: sameName.error });
         // The budget is read BEFORE any approval card and CHARGED only on the path that actually appends.
