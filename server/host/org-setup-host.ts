@@ -65,6 +65,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   });
   const requests = createOrgSetupRequests({
     org: host,
+    language: deps.language,
     store: {
       messagesFor: (threadId) => deps.store().messagesFor(threadId),
       appendMessage: (threadId, message) => deps.store().appendMessage(threadId, message),

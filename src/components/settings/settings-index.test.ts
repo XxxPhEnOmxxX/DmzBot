@@ -11,7 +11,7 @@ import { SETTINGS_PAGE_IDS } from "./settings-pages";
 beforeEach(() => setLocale("en"));
 
 const ids = (ctx: SettingsContext) => visiblePages(ctx).map((page) => page.id);
-const PLACE_PAGES = ["overview", "devices", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "people", "security", "profiles", "audit"];
+const PLACE_PAGES = ["overview", "devices", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "people", "groups", "security", "profiles", "audit"];
 const find = (query: string, ctx: SettingsContext = fullContext()) => searchSettings(query, ctx, (entry) => t(entry.labelKey), (page) => t(page.labelKey));
 const first = (query: string, ctx?: SettingsContext) => find(query, ctx)[0]?.entry;
 
@@ -32,8 +32,8 @@ describe("the pages", () => {
   });
 
   it.each(["an owner", "This computer, with My Cloud", "My Cloud's page in the desktop window", "My Cloud in a browser (owner)"] as const)(
-    "shows Simple's fifteen entries to who holds everything, for %s", (who) => {
-      expect(ids({ ...PEOPLE[who], advanced: false })).toEqual(["overview", "devices", "ai", "vault", "usage", "transfer", "people", "security", "profiles", "audit", "features", "account", "app", "appearance", "privacy"]);
+    "shows Simple's sixteen entries to who holds everything, for %s", (who) => {
+      expect(ids({ ...PEOPLE[who], advanced: false })).toEqual(["overview", "devices", "ai", "vault", "usage", "transfer", "people", "groups", "security", "profiles", "audit", "features", "account", "app", "appearance", "privacy"]);
     });
 
   it("is shorter in Simple: the four Advanced pages come back in Advanced, in place", () => {
