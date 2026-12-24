@@ -205,7 +205,7 @@ import {
   parseStoredMcpServer,
 } from "./mcp-registry.ts";
 import { attachCustomMcp } from "./mcp-result-budget.ts"; import { mcpToolProblem } from "./mcp-failure.ts"; import { dropBotToolUsage, noteToolStep } from "./tool-usage.ts"; import * as capabilityUsage from "./capability-usage.ts"; import { createConversationCapabilities, forkOrigin } from "./host/conversation-capabilities.ts";
-import { MCP_OAUTH_CALLBACK_PATH, McpOAuthManager } from "./mcp-oauth.ts"; import { createMcpSkills, isMcpSkillSource } from "./mcp-skills.ts";
+import { MCP_OAUTH_CALLBACK_PATH, McpOAuthManager } from "./mcp-oauth.ts"; import { createMcpSkills } from "./mcp-skills.ts";
 import {
   GROUP_GOAL_WAIT_MAX_MS,
   groupGoalCompletionTurnId,
@@ -597,7 +597,7 @@ import { createReactionRoutes } from "./routes/reactions.ts";
 import { createReactions, createRoomReactionNotes, withReactionNotes, type Reactor } from "./reactions.ts";
 import { createPersonReplies } from "./person-replies.ts";
 import { personKey } from "./person-key.ts";
-import { createOutsideLineage, outsideBorn, outsideEvent } from "./host/outside-lineage.ts"; import { createTurnTaint } from "./turn-taint.ts"; import { retryRefusal } from "./host/retry-refusal.ts";
+import { appCallsToHold, createRiskGate } from "./risk-gate.ts"; import { createHeldActions } from "./host/held-actions.ts"; import { createOutsideLineage, outsideBorn, outsideEvent } from "./host/outside-lineage.ts"; import { createTurnTaint } from "./turn-taint.ts"; import { retryRefusal } from "./host/retry-refusal.ts";
 import { createTeamOwners, type AskViewer } from "./host/team-owners.ts"; import { createTeamMessages } from "./host/team-messages.ts"; import { isPeopleOnlyGroupSend } from "./team-mentions.ts"; import { relayedTurn } from "./host/relayed-turn.ts"; import { createPersonCalendar } from "./host/person-calendar.ts";
 import { createSettingNudges } from "./host/setting-nudges.ts"; import { createPerfHost } from "./perf/perf-host.ts"; import { afterLaunchSettles, launchListening, whenListening } from "./perf/launch-probe.ts"; import { footprintOwners } from "./host/bot-footprint-owners.ts"; import { engineOwners } from "./engine-owners.ts"; import { startBotMemoryCapHost } from "./host/bot-memory-cap-host.ts"; import { botMemoryCapReport } from "./bot-memory-cap.ts"; import { createPerfDiagnosticsRoutes } from "./routes/perf-diagnostics.ts"; import { createCachesRoutes } from "./routes/caches.ts"; import { botEnginesLive, createCacheSweepHost, withCacheCounters } from "./cache-sweep/host.ts"; import { createShareAnswer } from "./host/share-answer.ts";
 import { createCardRequester, linePersonKey } from "./host/thread-person.ts"; import { selfThreadRefusal } from "./host/self-threads.ts"; import { createOwnRoutine } from "./host/own-routine.ts"; import { createActingPeople, HANDED_PEOPLE_FILE, HandedPeople, type HandedRun, keptPrivate, privateHandBack, withPerson } from "./host/acting-person.ts"; import { createTurnActors } from "./host/turn-actor.ts"; import { botEditor, cardEditor, createAutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { createAutomationReport } from "./host/automation-notices.ts"; import { createAgentNetworkHost } from "./host/agent-network.ts"; import { createAutomationPerson, createRunAudience } from "./host/automation-person.ts"; import { createTurnCallSignals } from "./host/turn-call-signals.ts";
@@ -1498,7 +1498,7 @@ function reconcileParkedNode(node: HandoffView): boolean {
   for (const id of node.cards) {
     const message = messages.find((item) => item.id === id);
     if (!message) continue;
-    if (message.card?.requestId && (message.card.skillRequest || message.card.skillBatch) && skillBatchHost.resumeRequest(node.threadId, message.card.requestId)) return true;
+    if (message.card?.heldAction?.result && heldActions.resume(node.threadId, message.id)) return true; if (message.card?.requestId && (message.card.skillRequest || message.card.skillBatch) && skillBatchHost.resumeRequest(node.threadId, message.card.requestId)) return true;
     const request = message.card?.teamSetupRequest;
     if (request?.result) {
       if (!coordinator.answerNode(node.id, teamSetupDecisionText(request))) return false;
@@ -2285,7 +2285,7 @@ const store = openStoreOrStop(DATA_DIR, () => new Store(
 )); // A value a bot filled or typed in a browser it shares stays masked for the bots that read that browser too:
 setHeldSecretMates((botId) => browserMatesOf(store.bots, baseBotId(botId))); const sharedVm = createSharedVmControl({ control: computerControl, store, botForThread, turnBots: directTurnBots,
   teamTurns: teamComputerTurns, teamComputer: (bot) => inheritedTeamComputer(bot)?.id, });
-const outsideLineage = createOutsideLineage({ activeRun: activeRoutineRunForThread, requestOrigin: (threadId) => directRequestOwners.get(threadId)?.origin }); const turnTaint = createTurnTaint({ file: join(DATA_DIR, "turn-taint.json") }); bus.subscribe((event: RuntimeEvent) => turnTaint.observe(event)); store.onChange((change) => turnTaint.storeChanged(change)); // ADR 0022: which conversations read outside content
+const outsideLineage = createOutsideLineage({ activeRun: activeRoutineRunForThread, requestOrigin: (threadId) => directRequestOwners.get(threadId)?.origin }); const turnTaint = createTurnTaint({ file: join(DATA_DIR, "turn-taint.json") }); const riskGate = createRiskGate({ readOutside: (threadId) => turnTaint.turnReadOutside(threadId), generationOf: (threadId) => activeInternalGenerationByThread.get(threadId), unattended: (turn) => mandates.unattended(turn) !== null }); const heldActions = createHeldActions({ store: { appendMessage: (threadId, message) => store.appendMessage(threadId, message), messagesFor: (threadId) => store.messagesFor(threadId), patchMessage: (threadId, id, patch) => store.patchMessage(threadId, id, patch) }, holds: riskGate.holds, actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), triggerKind: (id) => triggerKind(id), roomOf: (threadId) => store.groupByThread(threadId)?.id, bot: (id) => store.bot(id), answered: (threadId, messageId, text) => answerCardNode(threadId, messageId, text), posted: (turn, title) => { const bot = store.bot(turn.botId); if (bot) notify(buildNotification("approval", bot, turn.threadId, title, { avatarUrl: bot.avatarUrl })); } }); bus.subscribe((event: RuntimeEvent) => turnTaint.observe(event)); store.onChange((change) => turnTaint.storeChanged(change)); // ADR 0022: which conversations read outside content
 const { eventTurn } = outsideLineage; const botApiManager = new BotApiManager(), /** One person's server (own-home.ts: no members, at most one admin and by address), read live; a personal Cloud is its owner's. */ botApiAsOwnerAvailable = () => (oneOwner({ managed: false, shared: sharedMembership(), admins: signInAllowList().admins })); /** A conversation answering a link (server/agent-links/turn.ts) is fenced, and a Bot API one unless its key acts as the owner now (bot-api-host.ts). */ function botApiThread(id: string): boolean { const owner = store.botByThread(id), task = owner && store.taskByThread(owner.id, id); return Boolean(owner && (task?.openedBy?.kind === "link" || (task?.botApi && !(task.botApiAsOwner && botApiManager.actsAsOwner(owner.id) && botApiAsOwnerAvailable())))); }
 const { messagePage, messagePageBefore, messageWindow } = messagePages(store); const setupRecovery = createSetupRecovery(store); restoreChatGptPlanSignIn({ cfg, rename: (ids) => store.renameInstances(ids), save: (patch) => saveConfig(patch), log: (line) => console.log(line) });
 const replyVoiceNotes = createReplyVoiceNotes({ store, config: () => cfg, voiceReady: tts.voiceReady, speak: tts.speak, save: saveAudio, remove: deleteAttachment, redact: redactSecretsInText, language: threadLanguage });
@@ -2301,7 +2301,7 @@ const refusedHandoffs = createRefusedHandoffs({ bots: () => store.bots, hides: (
 const skillsHost = createSkillsLibraryHost({ store, cfg, appendSkillRequestCard, engineConfig: (instanceId) => providerConfigs()[instanceId], instanceOf: (instanceId) => { const instance = registry.get(instanceId); return instance ? { instanceId, driverKind: instance.driverKind } : undefined; } });
 const { listBotSkills, readBotSkillFile } = skillsHost;
 const skillBatchHost = createSkillBatchHost({ store, dataDir: DATA_DIR, editable: (botId, name) => skillsHost.editable(botId, name), read: (bot, name) => readBotSkillFile(bot, name), noteSkillChange: (botId, threadId) => skillReview.noteSkillChange(botId, threadId), answerCardNode });
-const emailHost = createEmailHost({ service: emailService, people: personEmail && { of: personEmail.of, person: teamConnections.turnPerson, available: () => teamConnections.rules?.available() === true }, dataDir: DATA_DIR, bot: (id) => store.bot(id), inRoom: (threadId) => Boolean(store.groupByThread(threadId)), appendMessage: (threadId, message) => { store.appendMessage(threadId, message as Parameters<typeof store.appendMessage>[1]); }, appAllowed: () => managedPolicy.appAllowed("email"), markRead: (threadId) => turnTaint.markRead(threadId, { kind: "email" }), sendHold: createEmailSendHold({ hold: () => outboundHold, bot: (id) => store.bot(id), fullAccess: (botId, threadId) => roomTurnLevels.forRequest(threadId, botId, () => sourceApprovalMode(botId, threadId)) === "full" }), onChange: (listener) => store.onChange(listener as never) });
+const emailHost = createEmailHost({ service: emailService, people: personEmail && { of: personEmail.of, person: teamConnections.turnPerson, available: () => teamConnections.rules?.available() === true }, dataDir: DATA_DIR, bot: (id) => store.bot(id), inRoom: (threadId) => Boolean(store.groupByThread(threadId)), appendMessage: (threadId, message) => { store.appendMessage(threadId, message as Parameters<typeof store.appendMessage>[1]); }, appAllowed: () => managedPolicy.appAllowed("email"), markRead: (threadId) => turnTaint.markRead(threadId, { kind: "email" }), sendHold: createEmailSendHold({ holds: riskGate.holds, hold: () => outboundHold, bot: (id) => store.bot(id), fullAccess: (botId, threadId) => roomTurnLevels.forRequest(threadId, botId, () => sourceApprovalMode(botId, threadId)) === "full" }), onChange: (listener) => store.onChange(listener as never) });
 const routineAuthors = createCloudRoutineAuthors(join(DATA_DIR, "owner-routines.json"));
 engineMemory.useCap({ most: () => undefined, waitsOnOthers: (threadId) => coordinator.outstandingFor(threadId).length > 0, laneOwned: (threadId) => burst.laneOwned(threadId) }); const botHolds = createBotHolds({ dataDir: DATA_DIR, bots: () => store.bots, line: (language, key, params) => serverLine(language, key, params), changed: () => { broadcast({ kind: "config", ...configStatus() }); } });
 const teamComputers = new TeamComputers(join(DATA_DIR, "team-computers.json"), ENVIRONMENT_ID);
@@ -2542,7 +2542,7 @@ function fullAccessForSource(botId: string, threadId: string): boolean {
 }
 
 function appliesDirectly(botId: string, threadId: string): DirectApply | null {
-  return appliesNow({ fullAccess: fullAccessForSource(botId, threadId), ownerMustConfirm: !connectorThread(botId, threadId) });
+  return appliesNow({ fullAccess: fullAccessForSource(botId, threadId), ownerMustConfirm: !connectorThread(botId, threadId) || riskGate.holds(botId, threadId) });
 }
 
 /** Routine requests keep their rule (direct-apply.ts) until Triggers v2 replaces the routine tools. */
@@ -6576,7 +6576,7 @@ async function beginTurn(
       if (instance.adapter.capabilities.customMcp === true && !proactive.fence.confines(threadId) && !botApiThread(threadId)) {
         const custom = await mcpServersHost.prepare(bot).then(() => teamConnections.turnMcp(bot, threadId, dispatchClaimId)); setup.lap("mcp");
         attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio), blocked: (slug) => managedPolicy.appsConnectRefusal([slug]) }));
-        if (Object.keys(custom).length) Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: dispatchClaimId }));
+        turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls); if (Object.keys(custom).length) Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: dispatchClaimId }));
       }
       if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) throw new DirectTurnSetupCancelled("turn stopped while its tools were prepared"); const worksInWorkspace = supportsWorkspaceFiles(instance.driverKind);
       if (worksInWorkspace) {
@@ -7460,7 +7460,7 @@ async function cloudRoutineReadiness(botId: string, threadId?: string): Promise<
 const routineRequests = new RoutineRequestService({
   store,
   routines, engines: { name: engineName, resetAt: (engine) => limitClock.resetAt(engine), botEngine: (botId) => store.bot(botId)?.modelSelection.instanceId },
-  autoApply: routineAppliesDirectly,
+  autoApply: routineAppliesDirectly, holds: riskGate.holds,
   cloudReady: cloudRoutineReadiness,
   canPersist: proposalPersistence, chatComputer: (botId, threadId) => { const bot = store.bot(botId); return chatComputer(store.taskByThread(botId, threadId), Boolean(bot && inheritedTeamComputer(bot))); },
   // The card can sit open indefinitely, so the target is re-authorized at confirm, not just at proposal.
@@ -7607,7 +7607,7 @@ const teamMemoryRequests = createTeamMemoryRequests({ teamMemory, store, section
 const outboundRequests = new OutboundRequestService();
 const outboundHold = createOutboundHold({ store, dataDir: DATA_DIR, outboundRequests, holdMs: OUTBOUND_HOLD_MS, connectorThread, activeGroupTurnForBot, notify });
 
-const { resolveAndSendTrust } = createTrustAnswers({ store, dataDir: DATA_DIR, teamMemoryRequests, outboundRequests });
+const { resolveAndSendTrust } = createTrustAnswers({ store, dataDir: DATA_DIR, teamMemoryRequests, outboundRequests, heldActions });
 
 const profileRequests = new ProfileRequestService({
   store,
@@ -8165,7 +8165,7 @@ async function runClaimedGroupMemberTurn(
     return true;
   }
   if (instance.adapter.capabilities.customMcp === true) {
-    const custom = { ...await mcpServersHost.prepare(bot).then(async () => { const mcp = await teamConnections.turnMcp(bot, threadId, internalGeneration);  return mcp; }) }; attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio), blocked: (slug) => managedPolicy.appsConnectRefusal([slug]) })); Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: internalGeneration }));
+    const custom = { ...await mcpServersHost.prepare(bot).then(async () => { const mcp = await teamConnections.turnMcp(bot, threadId, internalGeneration);  return mcp; }) }; attachCustomMcp(integrations, custom, cfg, { botId: bot.id, threadId }, teamConnections.mcpServerApps(bot, { servers: custom, bridged: Boolean(integrations.composio), blocked: (slug) => managedPolicy.appsConnectRefusal([slug]) })); Object.assign(integrations, chatAppsMcp.turnMounts(custom, bot.toolScope, { bot, threadId, generation: internalGeneration })); turnTaint.mcpMounted(threadId, Object.keys(custom), instance.adapter.capabilities.namesMcpCalls);
   }
   // An interrupt during connected-app setup must still stop the queued room operation before it starts a process.
   if (isCancelled?.()) return false;
@@ -10828,7 +10828,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (refused) throw Object.assign(new Error(refused.error), { status: refused.status });
         return body;
       };
-      const lacking = await internalTurnGate.refusal(internalCapability, method, path, readInternalBody); if (lacking) return json(res, 403, lacking);
+      const lacking = await internalTurnGate.refusal(internalCapability, method, path, readInternalBody); if (lacking) return json(res, 403, lacking); const waiting = method === "POST" ? heldActions.check(internalCapability, path, await readInternalBody()) : null; if (waiting) return json(res, 409, { error: waiting });
       const requireActiveInternalCapability = () => {
         if (!internalCapabilityIsActive(internalCapability)) {
           throw Object.assign(new Error(TURN_ENDED_REFUSAL), { status: 401 });
@@ -11404,10 +11404,10 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!connectorThread(from.id, fromThreadId)) {
           return json(res, 403, { error: "source conversation does not belong to sender" });
         }
-        if (received.action === "teammates") { const staged = teammateSkills.stage(from, fromThreadId, received, appliesDirectly(from.id, fromThreadId)); return json(res, staged.status, staged.body); } const everywhere = await allBotsSkills.stage(from, fromThreadId, received, () => appliesDirectly(from.id, fromThreadId), (asked) => importedSkillRequest(asked, fetch, callSignal, () => skillImportToken(gitActor(fromThreadId))), () => internalCapabilityIsActive(internalCapability) && skillAuthoringEnabled(cfg), actingPeople.requester(fromThreadId, internalCapability.generation)); if (everywhere) return json(res, everywhere.status, everywhere.body); if (isSkillSwitchAction(received.action)) { const staged = skillSwitch.stage(from, fromThreadId, received.action, received, appliesDirectly(from.id, fromThreadId)); return json(res, staged.status, staged.body); }
+        if (received.action === "teammates") { const staged = teammateSkills.stage(from, fromThreadId, received, appliesDirectly(from.id, fromThreadId)); return json(res, staged.status, staged.body); } const everywhere = await allBotsSkills.stage(from, fromThreadId, received, () => received.action === "import" ? null : appliesDirectly(from.id, fromThreadId), (asked) => importedSkillRequest(asked, fetch, callSignal, () => skillImportToken(gitActor(fromThreadId))), () => internalCapabilityIsActive(internalCapability) && skillAuthoringEnabled(cfg), actingPeople.requester(fromThreadId, internalCapability.generation)); if (everywhere) return json(res, everywhere.status, everywhere.body); if (isSkillSwitchAction(received.action)) { const staged = skillSwitch.stage(from, fromThreadId, received.action, received, appliesDirectly(from.id, fromThreadId)); return json(res, staged.status, staged.body); }
         if (received.action === "rename") { const renamed = skillsHost.harnessRename(from, fromThreadId, typeof received.skill_name === "string" ? received.skill_name.trim() : "", typeof received.new_name === "string" ? received.new_name.trim() : "", received.base_revision, appliesDirectly(from.id, fromThreadId)); return json(res, renamed[0], renamed[1]); }
         const body = await importedSkillRequest(received, fetch, callSignal, () => skillImportToken(gitActor(fromThreadId)), (source) => mcpSkills.fetch(from, source, callSignal, { threadId: fromThreadId, generation: internalCapability.generation })); if ("importError" in body) return json(res, 422, { error: body.importError }); if (!internalCapabilityIsActive(internalCapability)) return json(res, 401, { error: TURN_ENDED_REFUSAL }); if (!skillAuthoringEnabled(cfg)) return json(res, 403, { error: "skill authoring is not enabled in Settings" });
-        const level = appliesDirectly(from.id, fromThreadId), direct = skillImportApplies(level, received.action === "import" || (received.action === "batch" && Array.isArray(received.skills) && received.skills.some((item: { action?: unknown }) => item?.action === "import")), received.action === "import" && isMcpSkillSource(String(received.source ?? "").trim()));
+        const level = appliesDirectly(from.id, fromThreadId), direct = skillImportApplies(level, received.action === "import" || (received.action === "batch" && Array.isArray(received.skills) && received.skills.some((item: { action?: unknown }) => item?.action === "import")), riskGate.holds(from.id, fromThreadId));
         if (received.action === "batch") {
           if (!direct) {
             const persistence = skillProposalPersistence(from.id, fromThreadId);
@@ -12212,7 +12212,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           ? (rpc.params as { name?: unknown; arguments?: unknown })
           : null;
         const outboundCalls = rpc?.method === "tools/call" && typeof rpcParams?.name === "string" ? outboundCallsIn(rpcParams.name, rpcParams.arguments) : [];
-        const outboundTool = outboundCalls.length ? outboundCalls[0].slug : null;
+        const sends = outboundCalls.length ? outboundCalls[0].slug : null;
         const refuseOutbound = (text: string) => {
           res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
           return res.end(JSON.stringify({ jsonrpc: "2.0", id: rpc?.id ?? null, result: { content: [{ type: "text", text }], isError: true } }));
@@ -12221,7 +12221,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const connectorCalls = rpc?.method === "tools/call" && typeof rpcParams?.name === "string"
           ? connectorCallsIn(rpcParams.name, rpcParams.arguments)
           : [];
-        const accountRefusal = proactive.accountRefusal(internalCapability.threadId, connectorCalls); if (accountRefusal) return refuseOutbound(accountRefusal); // a checked run reads its checks' accounts only
+        const lasting = riskGate.holds(internalCapability.botId, internalCapability.threadId) ? appCallsToHold(connectorCalls, internalCapability.threadId) : null; const outboundTool = lasting ? lasting.calls[0].slug : sends; const accountRefusal = proactive.accountRefusal(internalCapability.threadId, connectorCalls); if (accountRefusal) return refuseOutbound(accountRefusal); // a checked run reads its checks' accounts only
         if (proactive.fence.refusesConnectorCall(currentSender, internalCapability.threadId, body)) return refuseOutbound(READ_AND_DRAFT_REFUSAL);
         const scopeRefusal = managedPolicy.appsCallRefusal(connectorCalls, serviceSlugs) ?? await teamConnections.callRefusal(internalCapability, connectorCalls); if (scopeRefusal) return refuseOutbound(scopeRefusal);
         // A room turn can run at a Chief's delegated level, which only the room handoff carries.
@@ -12244,7 +12244,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const fullAccess = outboundTool !== null && sendsFreely();
         const held: OutboundHoldAnswer = outboundTool
           ? await outboundHold.hold({
-            bot: currentSender, threadId: internalCapability.threadId, tool: outboundTool, calls: files.cardCalls(outboundCalls), opaque, fullAccess, gone,
+            bot: currentSender, threadId: internalCapability.threadId, tool: outboundTool, calls: files.cardCalls(lasting?.calls ?? outboundCalls), held: lasting?.held, opaque, fullAccess, gone,
             active: () => internalCapabilityIsActive(internalCapability),
           })
           : { ok: true, approved: false };
@@ -12281,7 +12281,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               try {
                 outboundHold.beforeDispatch({
                   bot: fresh, threadId: internalCapability.threadId, tool: outboundTool, opaque,
-                  fullAccess: fullAccess && sendsFreely(), approved: outboundApproved, gone,
+                  fullAccess: fullAccess && sendsFreely(), approved: outboundApproved, gone, held: lasting?.held,
                 });
               } catch (error) {
                 refuseDispatch(error instanceof Error ? error.message : String(error));
