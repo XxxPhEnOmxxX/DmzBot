@@ -1,6 +1,6 @@
 // The person's side of webhook automations. Deliveries land on a separate webhook-only loopback listener, so a relay never
 // exposes the rest of the control surface. Only the list is a client route; the rest, the address included, needs admin.
-import { editorOf } from "../host/automation-authority.ts";
+import { AUTHOR_ONLY, editorOf } from "../host/automation-authority.ts";
 import { randomUUID } from "node:crypto";
 
 import { automationForViewer, webhookVisible, type VisibleSet } from "../bot-visibility.ts";
@@ -40,6 +40,11 @@ export function createWebhookRoutes({ webhooks, ingress, visible }: WebhookRoute
     const id = match[1]!;
     const known = webhooks.list().find((webhook) => webhook.id === id);
     if (known && !webhookVisible(known, visible(auth))) return json(res, 404, { error: "no such webhook" });
+    // The address and its secret are content: whoever only sees the summary takes the webhook over first.
+    if (known && (match[2] === "rotate" || match[2] === "address")) {
+      const seen = visible(auth);
+      if (!known.groupId && seen.automationLevel(known) !== "full") return json(res, 403, { error: AUTHOR_ONLY });
+    }
     if (match[2] === "test" && method === "POST") {
       const result = webhooks.test(id, await readBody(req), editorOf(auth));
       return result ? json(res, 202, result) : json(res, 404, { error: "no such webhook" });
