@@ -381,7 +381,7 @@ describe("Apps pop-up", () => {
     button.props.onClick!();
     await vi.waitFor(() => expect(page.location.replace).toHaveBeenCalledWith("https://auth.example.test/again"));
     expect(vi.mocked(api).mock.calls).toEqual([
-      ["/api/connectors/gmail/accounts/ca_old", { method: "DELETE" }],
+      ["/api/connectors/gmail/accounts/ca_old?replacing=1", { method: "DELETE" }],
       ["/api/connectors/gmail/authorize", { method: "POST", body: JSON.stringify({ alias: "work" }) }],
     ]);
   });

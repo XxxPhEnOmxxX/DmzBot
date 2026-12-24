@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { X, Search } from "lucide-react";
+import { X } from "lucide-react";
 
 import { appSwitchPatch, botAppScope } from "@/lib/bot-app-access";
+import { appResourceOf, saveRelease, useResourceGrants, type ReleaseChoice } from "@/lib/resource-grants";
 import type { ConnectorStatus } from "@/lib/connector-status";
 import { t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
 import { type Action, type Bot, type InstanceInfo } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { EMAIL_SLUG } from "../../shared/email";
-import { BotAvatar } from "./Avatar";
+import { ReleaseChoiceFields } from "./release/ReleaseChoice";
 import { UndoToast } from "./bot-access/ShareBotButton";
-import { BotSwitch } from "./bot-panel/rows";
 
 let connectingFromBot: string | null = null;
 let notice: { slug: string; text: string } | null = null;
@@ -27,7 +27,7 @@ function subscribe(watch: () => void) {
   };
 }
 
-/** The Apps pop-up, opened from inside a bot: an app connected there goes to that bot even if its apps were off. */
+/** The Apps pop-up, opened from inside a bot: that bot is checked already when the app just connected asks who uses it. */
 export function connectAppFromBot(dispatch: (action: Action) => void, botId: string) {
   connectingFromBot = botId;
   tell();
@@ -80,20 +80,25 @@ function connectedAppSlugs(status: Record<string, ConnectorStatus>, emailConnect
   return emailConnected && !slugs.includes(EMAIL_SLUG) ? [...slugs, EMAIL_SLUG] : slugs;
 }
 
-/** Security: only an owner or admin's connection gives an app to bots, and only they can change which bots use it. A bot
- * whose apps are off stays off, unless the connection was started from that bot. */
+/** Security: an app of the company reaches a bot only once released to it, and only who manages connections releases
+ * (ADR 0025). Connecting one asks who may use it, starting at nobody. A person's own connection is theirs: it goes to
+ * the bots as before, with nothing to release. */
 export function useAppGrants({ status, emailConnected, inventoryReady }: { status: Record<string, ConnectorStatus>; emailConnected: boolean | null; inventoryReady: boolean }) {
   const dispatch = useStoreDispatch();
   const everyBot = useStoreSelector((state) => state.bots);
   const instances = useStoreSelector((state) => state.instances);
   const allowed = useStoreSelector((state) => state.config?.managedPolicy?.apps);
   const admin = useCan("connectors.manage");
+  const { grants } = useResourceGrants(admin === true);
   const [startingBot, setStartingBot] = useState(takeConnectingBot);
   const handedBot = useSyncExternalStore(subscribe, () => connectingFromBot, () => null);
   const [changing, setChanging] = useState<string | null>(null);
+  /** The question a first connection opened: its app, and the bot it was started from. A ref: it only rides along with
+   * `changing`. */
+  const asked = useRef<{ slug: string; app: string; fromBot: string | null } | null>(null);
   const requested = useSyncExternalStore(subscribe, () => changeRequested, () => null);
   const bots = botsForApps(everyBot, instances);
-  const canChange = admin === true && inventoryReady && bots.length > 0;
+  const canChange = admin === true && inventoryReady;
 
   useEffect(() => {
     if (!handedBot) return;
@@ -104,6 +109,7 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
   useEffect(() => {
     if (!requested) return;
     changeRequested = null;
+    asked.current = null;
     setChanging(requested);
     tell();
   }, [requested]);
@@ -112,16 +118,23 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
     const patch = appSwitchPatch(bot, connectedAppSlugs(status, emailConnected), slug, on);
     if (Object.keys(patch).length > 0) dispatch({ type: "updateBot", botId: bot.id, patch });
   };
+  const say = (slug: string, app: string, using: number) => showAppGrantNotice({ slug, text: t(using ? "apps.botsCanUse" : "apps.noBotsUse", { app }) });
   const latest = useRef({ admin, bots, allowed, startingBot, write });
   latest.current = { admin, bots, allowed, startingBot, write };
 
-  const appConnected = useCallback((slug: string, app: string) => {
+  const appConnected = useCallback((slug: string, app: string, personal = false) => {
     const now = latest.current;
     const fromBot = now.startingBot;
     now.startingBot = null;
     setStartingBot(null);
-    if (now.admin !== true || !now.bots.length) return;
+    if (now.admin !== true) return;
     if (now.allowed && !now.allowed.allowAll && !now.allowed.allowlist.includes(slug)) return;
+    if (!personal) {
+      asked.current = { slug, app, fromBot };
+      setChanging(slug);
+      return;
+    }
+    if (!now.bots.length) return;
     let using = 0;
     for (const bot of now.bots) {
       if (botAppScope(bot, slug) !== null) using += 1;
@@ -130,35 +143,54 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
         using += 1;
       }
     }
-    showAppGrantNotice({ slug, text: t(using ? "apps.botsCanUse" : "apps.noBotsUse", { app }) });
+    say(slug, app, using);
   }, []);
-  const dismiss = useCallback(() => setChanging(null), []);
+  const dismiss = useCallback(() => {
+    setChanging(null);
+    asked.current = null;
+  }, []);
 
-  const done = (on: ReadonlySet<string>) => {
-    if (changing) {
-      for (const bot of bots) if (on.has(bot.id) !== (botAppScope(bot, changing) !== null)) write(bot, changing, on.has(bot.id));
+  /** Releases as chosen, then turns the app on in the bots that just got it and have it off in their own lists. */
+  const done = async (choice: ReleaseChoice) => {
+    if (!changing) return;
+    await saveRelease(appResourceOf(changing), choice);
+    const question = asked.current?.slug === changing ? asked.current : null;
+    const fromBot = question?.fromBot ?? null;
+    const released = choice.scope === "all" ? bots : choice.scope === "bots" ? bots.filter((bot) => choice.bots.includes(bot.id)) : [];
+    let using = 0;
+    for (const bot of released) {
+      if (botAppScope(bot, changing) !== null) using += 1;
+      else if (choice.scope === "bots" || bot.composio !== false || bot.id === fromBot) {
+        write(bot, changing, true);
+        using += 1;
+      }
     }
+    if (question) say(changing, question.app, using);
+    asked.current = null;
     setChanging(null);
   };
 
-  return { canChange, appConnected, change: setChanging, dismiss, done, changing: canChange ? changing : null, bots };
+  return {
+    canChange, appConnected, change: setChanging, dismiss, done, changing: canChange ? changing : null, bots, grants,
+    seed: asked.current && asked.current.slug === changing && asked.current.fromBot ? [asked.current.fromBot] : [],
+  };
 }
 
-export function AppGrantPrompt({ app, slug, bots, onDone, onDismiss }: {
+export function AppGrantPrompt({ app, slug, bots, initial, seed, onDone, onDismiss }: {
   app: string;
   slug: string;
   bots: Bot[];
-  onDone: (on: ReadonlySet<string>) => void;
+  /** Null while the releases are being read. */
+  initial: ReleaseChoice | null;
+  seed: string[];
+  onDone: (choice: ReleaseChoice) => Promise<void>;
   onDismiss: () => void;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
-  const [query, setQuery] = useState("");
-  const [on, setOn] = useState<ReadonlySet<string>>(() => new Set(
-    bots.filter((bot) => botAppScope(bot, slug) !== null).map((bot) => bot.id),
-  ));
-  const needle = query.trim().toLowerCase();
-  const shown = needle ? bots.filter((bot) => bot.name.toLowerCase().includes(needle)) : bots;
-  const allShownOn = shown.length > 0 && shown.every((bot) => on.has(bot.id));
+  const [draft, setDraft] = useState<ReleaseChoice | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const value = draft ?? initial;
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -190,24 +222,22 @@ export function AppGrantPrompt({ app, slug, bots, onDone, onDismiss }: {
     };
   }, [onDismiss]);
 
-  const toggle = (botId: string) => setOn((current) => {
-    const next = new Set(current);
-    if (!next.delete(botId)) next.add(botId);
-    return next;
-  });
-  const toggleAll = () => setOn((current) => {
-    const next = new Set(current);
-    for (const bot of shown) {
-      if (allShownOn) next.delete(bot.id);
-      else next.add(bot.id);
+  const save = async () => {
+    if (!value) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onDone(value);
+    } catch (cause) {
+      setError(t("release.saveError", { reason: cause instanceof Error ? cause.message : String(cause) }));
+      setSaving(false);
     }
-    return next;
-  });
+  };
 
   return (
     <div
       data-app-grant-prompt={slug}
-      className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 p-6"
+      className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 p-4 sm:p-6"
       onMouseDown={(event) => event.target === event.currentTarget && onDismiss()}
     >
       <div
@@ -224,43 +254,16 @@ export function AppGrantPrompt({ app, slug, bots, onDone, onDismiss }: {
             <X size={16} />
           </button>
         </div>
-        <div className="mt-3 flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-hairline/40 bg-inset px-2.5 py-1.5 focus-within:border-focus">
-            <Search size={13} aria-hidden className="shrink-0 text-ink-secondary" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t("apps.searchBots")}
-              aria-label={t("apps.searchBots")}
-              autoComplete="off"
-              spellCheck={false}
-              className="w-full bg-transparent text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none [&::-webkit-search-cancel-button]:hidden"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={toggleAll}
-            disabled={shown.length === 0}
-            className="shrink-0 text-[12px] font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {t(allShownOn ? "apps.deselectAllBots" : "apps.selectAllBots")}
-          </button>
-        </div>
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
-          {shown.map((bot) => (
-            <div key={bot.id} className="flex min-h-11 items-center gap-2.5">
-              <BotAvatar bot={bot} size={24} animated={false} />
-              <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{bot.name}</span>
-              <BotSwitch color={bot.color} checked={on.has(bot.id)} aria-label={t("botSettings.simple.appToggle", { name: bot.name, app })} onClick={() => toggle(bot.id)} />
-            </div>
-          ))}
-          {shown.length === 0 && <p role="status" className="py-6 text-center text-[13px] text-ink-secondary">{t("apps.noBotsMatch")}</p>}
+          {value
+            ? <ReleaseChoiceFields value={value} onChange={setDraft} bots={bots} seed={seed} disabled={saving} />
+            : <p role="status" className="text-[13px] text-ink-secondary">{t("common.checking")}</p>}
+          <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("release.turnsOn")}</p>
+          {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
         </div>
-        <div className="mt-4 flex justify-end">
-          <button type="button" onClick={() => onDone(on)} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:brightness-110">
-            {t("common.done")}
-          </button>
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" onClick={onDismiss} disabled={saving} className="ui-button ui-button-sm ui-button-ghost">{t("release.cancel")}</button>
+          <button type="button" onClick={() => void save()} disabled={saving || !value} className="ui-button ui-button-sm ui-button-primary">{t("release.save")}</button>
         </div>
       </div>
     </div>

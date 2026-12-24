@@ -13,6 +13,9 @@ const fixture = vi.hoisted(() => ({
   after: undefined as unknown,
   email: null as boolean | null,
   extraCards: [] as string[],
+  grants: {} as Record<string, { all: boolean; bots: string[] }>,
+  puts: [] as Array<[string, unknown]>,
+  deletes: [] as string[],
 }));
 
 vi.mock("@/state/store", () => ({
@@ -21,9 +24,17 @@ vi.mock("@/state/store", () => ({
       const cards = ["apollo", ...fixture.extraCards].map((slug) => ({ slug, label: slug[0]!.toUpperCase() + slug.slice(1), blurb: "leads", logo: null, domain: null }));
       return { cards, source: "api", configured: true, mode: "self-hosted" };
     }
+    if (path === "/api/resource-grants") return { grants: fixture.grants };
+    if (path.startsWith("/api/resource-grants/")) {
+      const choice = JSON.parse(String(init!.body)) as { scope: string; bots?: string[] };
+      fixture.puts.push([path, choice]);
+      const state = { all: choice.scope === "all", bots: choice.bots ?? [] };
+      fixture.grants[`app:${path.split("/").at(-1)!}`] = state;
+      return state;
+    }
     if (path.endsWith("/authorize")) return { url: "https://auth.example.com/connect" };
     if (path.startsWith("/api/connectors?services=")) return { services: { [path.slice("/api/connectors?services=".length)]: fixture.after } };
-    if (init?.method === "DELETE") return {};
+    if (init?.method === "DELETE") { fixture.deletes.push(path); return {}; }
     throw new Error(`unexpected ${path}`);
   }),
   useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }),
@@ -54,6 +65,7 @@ vi.mock("./EmailCard", () => ({
 }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null }));
 
+import { resetGrants } from "@/lib/resource-grants";
 import { AppGrantNotice, connectAppFromBot, showAppGrantNotice } from "./AppGrantPrompt";
 const { PluginsPanel } = await import("./PluginsPanel");
 
@@ -74,7 +86,7 @@ const toast = () => document.body.querySelector<HTMLElement>("[data-access-toast
 const tile = (slug = "apollo") => host.querySelector<HTMLElement>(`[data-app-tile="${slug}"]`)!;
 const button = (scope: ParentNode, label: string) => Array.from(scope.querySelectorAll("button")).find((candidate) => candidate.textContent === label || candidate.getAttribute("aria-label") === label)!;
 const prompt = () => host.querySelector<HTMLElement>("[data-app-grant-prompt]");
-const switchOf = (name: string) => prompt()!.querySelector<HTMLElement>(`[aria-label="${name} can use Apollo"]`)!;
+const option = (label: string) => Array.from(prompt()!.querySelectorAll("label")).find((one) => one.textContent === label)?.querySelector("input") as HTMLInputElement;
 const click = (element: HTMLElement) => act(async () => { element.click(); });
 const type = async (input: HTMLInputElement, value: string) => {
   await act(async () => {
@@ -110,6 +122,10 @@ beforeEach(() => {
   fixture.email = null;
   fixture.extraCards = [];
   showAppGrantNotice(null);
+  fixture.grants = {};
+  fixture.puts = [];
+  fixture.deletes = [];
+  resetGrants();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -117,160 +133,136 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe("after connecting an app", () => {
-  it("is already on for untouched bots, so it writes nothing and says so without asking", async () => {
+/** Answers the question about who may use the app. */
+const release = async (choice: "All bots" | "These bots" | "Nobody yet", ...names: string[]) => {
+  await click(option(choice));
+  for (const name of names) await click(option(name));
+  await click(button(prompt()!, "Save"));
+  await flush();
+};
+const sent = () => fixture.puts.map(([, choice]) => choice);
+const connected = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] } };
+
+describe("after connecting an app of the company", () => {
+  it("asks who may use it, starting at nobody, and writes nothing until answered", async () => {
     fixture.state.bots = [bot("scout"), bot("ada")];
     await open();
     await connectApollo();
-    expect(prompt()).toBeNull();
+    expect(prompt()?.textContent).toContain("Which bots can use Apollo?");
+    expect(option("Nobody yet").checked).toBe(true);
+    expect(prompt()!.textContent).toContain("Releasing it also turns the app on in the chosen bots.");
+    expect(sent()).toEqual([]);
     expect(writes()).toEqual([]);
-    expect(toast()?.textContent).toBe("Your bots can now use Apollo.Change");
+    expect(toast()).toBeNull();
   });
 
-  it("adds it to a bot with its own app list or tool list, by the same write as the bot's switch", async () => {
+  it("releases it to all bots and turns it on where the bot keeps its own list, leaving bots whose apps are off", async () => {
     fixture.state.bots = [
       bot("scout", { connectorScopes: { apps: { slack: "read" } } }),
       bot("ada", { connectorTools: { slack: { tools: "*" } } }),
+      bot("off", { composio: false }),
       bot("free"),
     ];
     await open();
     await connectApollo();
+    await release("All bots");
+    expect(fixture.puts).toEqual([["/api/resource-grants/app/apollo", { scope: "all" }]]);
     expect(writes()).toEqual([
       { type: "updateBot", botId: "scout", patch: { connectorScopes: { apps: { slack: "read", apollo: "write" } } } },
       { type: "updateBot", botId: "ada", patch: { connectorTools: { slack: { tools: "*" }, apollo: { tools: "*" } } } },
     ]);
-    expect(toast()?.textContent).toContain("Your bots can now use Apollo.");
+    expect(prompt()).toBeNull();
+    expect(toast()?.textContent).toBe("Your bots can now use Apollo.Change");
+    expect(tile().textContent).toContain("Used by all bots");
   });
 
-  it("leaves a bot whose apps are off alone, except the bot it was started from", async () => {
-    fixture.state.bots = [bot("scout", { composio: false }), bot("ada", { composio: false }), bot("free")];
-    connectAppFromBot(fixture.dispatch, "ada");
-    fixture.dispatch.mockClear();
+  it("releases it to these bots and turns it on in them, even where apps were off", async () => {
+    fixture.state.bots = [bot("scout", { composio: false }), bot("ada", { composio: false })];
     await open();
     await connectApollo();
+    await release("These bots", "Ada");
+    expect(sent()).toEqual([{ scope: "bots", bots: ["ada"] }]);
     expect(writes()).toEqual([{ type: "updateBot", botId: "ada", patch: { composio: true, connectorScopes: { apps: { apollo: "write" } } } }]);
-    expect(toast()?.textContent).toContain("Your bots can now use Apollo.");
+    expect(tile().textContent).toContain("Used by Ada");
   });
 
-  it("takes the bot it was started from while the Apps pop-up is already open, and only for that one connection", async () => {
-    fixture.state.bots = [bot("scout", { composio: false }), bot("ada", { composio: false })];
-    await open();
-    connectAppFromBot(fixture.dispatch, "ada");
-    await flush();
-    fixture.dispatch.mockClear();
-    await connectApollo();
-    expect(writes()).toEqual([{ type: "updateBot", botId: "ada", patch: { composio: true, connectorScopes: { apps: { apollo: "write" } } } }]);
-
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    fixture.dispatch.mockClear();
-    fixture.state.bots = [bot("scout", { composio: false }), bot("ada", { composio: false })];
-    await open();
-    await connectApollo();
-    expect(writes()).toEqual([]);
-  });
-
-  it("gives only the next connection to the bot it was started from, not a later one in the same pop-up", async () => {
-    fixture.extraCards = ["bolt"];
+  it("starts the bot it was connected from as checked, under these bots", async () => {
     fixture.state.bots = [bot("scout", { composio: false }), bot("ada", { composio: false })];
     connectAppFromBot(fixture.dispatch, "ada");
     await open();
     fixture.dispatch.mockClear();
     await connectApollo();
+    expect(option("Nobody yet").checked).toBe(true);
+    await release("These bots");
+    expect(sent()).toEqual([{ scope: "bots", bots: ["ada"] }]);
     expect(writes().map((write) => write.botId)).toEqual(["ada"]);
-
-    fixture.dispatch.mockClear();
-    await connectApp("bolt");
-    expect(writes()).toEqual([]);
   });
 
-  it("says plainly when every bot's apps are off, and Change opens the switches", async () => {
-    fixture.state.bots = [bot("scout", { composio: false }), bot("ada", { composio: false })];
+  it("releases it to nobody: no bot is written, and Change asks again", async () => {
+    fixture.state.bots = [bot("scout")];
     await open();
     await connectApollo();
+    await release("Nobody yet");
+    expect(sent()).toEqual([{ scope: "none" }]);
     expect(writes()).toEqual([]);
     expect(toast()?.textContent).toBe("No bot uses Apollo yet.Change");
     await click(toast()!.querySelector("button")!);
     await flush();
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: true, surface: "apps" });
-    expect(toast()).toBeNull();
-    expect(prompt()?.textContent).toContain("Which bots can use Apollo?");
-    expect(switchOf("Scout").getAttribute("aria-checked")).toBe("false");
-    await click(switchOf("Scout"));
-    await click(button(prompt()!, "Done"));
-    expect(writes()).toEqual([{ type: "updateBot", botId: "scout", patch: { composio: true, connectorScopes: { apps: { apollo: "write" } } } }]);
+    expect(prompt()).not.toBeNull();
   });
 
-  it("skips hidden bots and bots whose model can't use apps, and says nothing when no bot is left", async () => {
-    fixture.state.bots = [
-      bot("ghost", { hidden: true, connectorScopes: { apps: {} } }),
-      bot("grok", { connectorScopes: { apps: {} }, modelSelection: { instanceId: "grok", model: "m" } as Bot["modelSelection"] }),
-    ];
-    await open();
-    await connectApollo();
-    expect(writes()).toEqual([]);
-    expect(toast()).toBeNull();
-  });
-
-  it("writes nothing for an app the organization's rules refuse", async () => {
-    fixture.state.config = { managedPolicy: { organizationName: "Acme", apps: { allowAll: false, allowlist: ["slack"] } } };
+  it.each(["Close", "Cancel", "Escape", "the backdrop"])("releases nothing when dismissed by %s", async (how) => {
     fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } })];
     await open();
-    expect((tile().querySelector("button") as HTMLButtonElement).disabled).toBe(true);
+    await connectApollo();
+    await click(option("All bots"));
+    if (how === "Close" || how === "Cancel") await click(button(prompt()!, how));
+    else if (how === "Escape") await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    else await act(async () => { prompt()!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    expect(prompt()).toBeNull();
+    expect(sent()).toEqual([]);
+    expect(writes()).toEqual([]);
+    expect(fixture.dispatch).not.toHaveBeenCalledWith({ type: "togglePlugins", open: false });
+    expect(tile().textContent).toContain("Used by nobody yet");
+  });
+
+  it("asks nothing for an app the organization's rules refuse", async () => {
+    fixture.state.config = { managedPolicy: { organizationName: "Acme", apps: { allowAll: false, allowlist: ["slack"] } } };
+    await open();
     const { useAppGrants } = await import("./AppGrantPrompt");
     let grants!: ReturnType<typeof useAppGrants>;
     const Probe = () => { grants = useAppGrants({ status: {}, emailConnected: null, inventoryReady: true }); return null; };
-    await act(async () => root.render(createElement(Fragment, null, createElement(Probe), createElement(AppGrantNotice))));
+    await act(async () => root.render(createElement(Probe)));
     await act(async () => grants.appConnected("apollo", "Apollo"));
-    expect(writes()).toEqual([]);
-    expect(toast()).toBeNull();
+    expect(grants.changing).toBeNull();
     await act(async () => grants.appConnected("slack", "Slack"));
-    expect(writes()).toEqual([{ type: "updateBot", botId: "scout", patch: { connectorScopes: { apps: { slack: "write" } } } }]);
+    expect(grants.changing).toBe("slack");
   });
 
-  it("keeps the notice when the Apps pop-up closes at the same moment, and it goes away on its own", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+  it.each([
+    ["the connection failed", { connected: false, accounts: [{ id: "ca_new", status: "FAILED" }] }],
+  ])("asks nothing when %s", async (_what, after) => {
     fixture.state.bots = [bot("scout")];
-    const mounted = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
-    await act(async () => root.render(createElement(Fragment, null, createElement(PluginsPanel), createElement(AppGrantNotice))));
-    await mounted();
-    await click(tile().querySelector("button")!);
-    await type(tile().querySelector("form input") as HTMLInputElement, "work");
-    await act(async () => { tile().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-    await mounted();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-      root.render(createElement(Fragment, null, createElement(AppGrantNotice)));
-    });
-    await mounted();
-    expect(host.querySelector("[data-app-tile]")).toBeNull();
-    expect(toast()?.textContent).toContain("Your bots can now use Apollo.");
-    await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
-    expect(toast()).toBeNull();
-  });
-
-  it("does nothing when the connection failed or was left unfinished", async () => {
-    fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } }), bot("ada")];
     await open();
-    fixture.after = { connected: false, accounts: [{ id: "ca_new", status: "FAILED" }] };
+    fixture.after = after;
     await connectApollo();
-    expect(writes()).toEqual([]);
-    expect(toast()).toBeNull();
+    expect(prompt()).toBeNull();
+    expect(sent()).toEqual([]);
   });
 
-  it("writes nothing and says nothing on a reconnect", async () => {
-    fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } }), bot("ada")];
+  it("asks nothing on a reconnect, and says the account is being signed in again", async () => {
+    fixture.state.bots = [bot("scout")];
     fixture.services = { apollo: { connected: false, accounts: [{ id: "ca_old", status: "EXPIRED", alias: "work" }] } };
     await open();
     await click(button(tile(), "Reconnect"));
     await flush();
     await settlePoll();
-    expect(writes()).toEqual([]);
-    expect(toast()).toBeNull();
+    expect(prompt()).toBeNull();
+    expect(fixture.deletes).toEqual(["/api/connectors/apollo/accounts/ca_old?replacing=1"]);
   });
 
-  it("writes nothing and says nothing when a second account of a connected app is added", async () => {
-    fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } }), bot("ada")];
+  it("asks nothing when a second account of a connected app is added", async () => {
+    fixture.state.bots = [bot("scout")];
     fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] } };
     fixture.after = { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }, { id: "ca_new", status: "ACTIVE" }] };
     await open();
@@ -279,145 +271,70 @@ describe("after connecting an app", () => {
     await act(async () => { tile().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
     await flush();
     await settlePoll();
-    expect(writes()).toEqual([]);
-    expect(toast()).toBeNull();
-  });
-});
-
-describe("changing which bots use an app", () => {
-  it("filters the list by name and deselects only the matches", async () => {
-    fixture.state.bots = ["scout", "ada", "bob"].map((id) => bot(id, { connectorScopes: { apps: { apollo: "write" } } }));
-    fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] } };
-    await open();
-    await click(button(tile(), "Which bots can use Apollo?"));
-    await type(prompt()!.querySelector<HTMLInputElement>('input[type="search"]')!, "ad");
-    expect(switchOf("Ada")).not.toBeNull();
-    expect(prompt()!.querySelector('[aria-label="Scout can use Apollo"]')).toBeNull();
-    await click(button(prompt()!, "Deselect all"));
-    await click(button(prompt()!, "Done"));
-    expect(writes()).toEqual([{ type: "updateBot", botId: "ada", patch: { connectorScopes: { apps: {} } } }]);
-  });
-
-  it("selects only the bots matching the search", async () => {
-    fixture.state.bots = ["scout", "ada", "bob"].map((id) => bot(id, { connectorScopes: { apps: {} } }));
-    fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] } };
-    await open();
-    await click(button(tile(), "Which bots can use Apollo?"));
-    await type(prompt()!.querySelector<HTMLInputElement>('input[type="search"]')!, "ad");
-    await click(button(prompt()!, "Select all"));
-    await click(button(prompt()!, "Done"));
-    expect(writes()).toEqual([{ type: "updateBot", botId: "ada", patch: { connectorScopes: { apps: { apollo: "write" } } } }]);
-  });
-
-  it("says when no bot matches the search", async () => {
-    fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } })];
-    fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] } };
-    await open();
-    await click(button(tile(), "Which bots can use Apollo?"));
-    await type(prompt()!.querySelector<HTMLInputElement>('input[type="search"]')!, "zzz");
-    expect(prompt()!.textContent).toContain("No bots match.");
-    expect(button(prompt()!, "Select all").hasAttribute("disabled")).toBe(true);
-  });
-
-  it.each(["Close", "Escape", "the backdrop"])("changes nothing when dismissed by %s", async (how) => {
-    fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } }), bot("ada", { connectorScopes: { apps: {} } })];
-    fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] } };
-    await open();
-    await click(button(tile(), "Which bots can use Apollo?"));
-    await click(switchOf("Scout"));
-    if (how === "Close") await click(button(prompt()!, "Close"));
-    else if (how === "Escape") await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    else await act(async () => { prompt()!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
     expect(prompt()).toBeNull();
-    expect(writes()).toEqual([]);
-    expect(fixture.dispatch).not.toHaveBeenCalledWith({ type: "togglePlugins", open: false });
   });
 });
 
-describe("the bots using a connected app", () => {
-  it("reflects each bot's scopes and changes them there, with the bot's own switch patch", async () => {
-    fixture.state.bots = [bot("scout", { connectorScopes: { apps: { apollo: "write", slack: "write" } } }), bot("ada", { connectorScopes: { apps: { slack: "write" } } }), bot("off", { composio: false })];
-    fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] }, slack: { connected: true, accounts: [{ id: "ca_s", status: "ACTIVE" }] } };
+describe("changing who uses a connected app", () => {
+  it("opens with the saved choice, and withdrawing it writes to no bot", async () => {
+    fixture.state.bots = [bot("scout"), bot("ada")];
+    fixture.services = connected;
+    fixture.grants = { "app:apollo": { all: false, bots: ["scout"] } };
     await open();
     expect(tile().textContent).toContain("Used by Scout");
-    expect(tile().textContent).not.toContain("Ada");
     await click(button(tile(), "Which bots can use Apollo?"));
-    expect(switchOf("Scout").getAttribute("aria-checked")).toBe("true");
-    await click(switchOf("Scout"));
-    await click(switchOf("Ada"));
-    await click(button(prompt()!, "Done"));
-    expect(writes()).toEqual([
-      { type: "updateBot", botId: "scout", patch: { connectorScopes: { apps: { slack: "write" } } } },
-      { type: "updateBot", botId: "ada", patch: { connectorScopes: { apps: { slack: "write", apollo: "write" } } } },
-    ]);
+    expect(option("These bots").checked).toBe(true);
+    expect(option("Scout").checked).toBe(true);
+    await release("Nobody yet");
+    expect(sent()).toEqual([{ scope: "none" }]);
+    expect(writes()).toEqual([]);
   });
 
-  it("says none yet, and turning off an unscoped bot keeps its other apps, email included", async () => {
-    fixture.email = true;
-    fixture.state.bots = [bot("off", { composio: false }), bot("all")];
-    fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] }, slack: { connected: true, accounts: [{ id: "ca_s", status: "ACTIVE" }] } };
+  it("shows only the released bots on the tile, whatever their own lists say", async () => {
+    fixture.state.bots = [bot("scout"), bot("ada")];
+    fixture.services = connected;
+    fixture.grants = { "app:apollo": { all: false, bots: ["ada"] } };
     await open();
-    expect(tile().textContent).toContain("Used by All");
+    expect(Array.from(tile().querySelectorAll("[data-used-by-avatar]")).map((one) => one.getAttribute("data-used-by-avatar"))).toEqual(["ada"]);
+  });
+
+  it("finds a bot by name in a long list", async () => {
+    fixture.state.bots = ["scout", "ada", "bob", "cid", "dee", "eve", "fay", "gus", "hal"].map((id) => bot(id));
+    fixture.services = connected;
+    await open();
     await click(button(tile(), "Which bots can use Apollo?"));
-    await click(switchOf("All"));
-    await click(button(prompt()!, "Done"));
-    expect(writes()).toEqual([{ type: "updateBot", botId: "all", patch: { connectorScopes: { apps: { slack: "write", email: "write" } } } }]);
-    fixture.state.bots = [bot("off", { composio: false })];
-    fixture.dispatch.mockClear();
-    await act(async () => root.render(createElement(PluginsPanel)));
-    await flush();
-    expect(tile().textContent).toContain("No bots yet");
+    await click(option("These bots"));
+    await type(prompt()!.querySelector<HTMLInputElement>('input[type="search"]')!, "ad");
+    expect(option("Ada")).toBeDefined();
+    expect(option("Scout")).toBeUndefined();
+    await type(prompt()!.querySelector<HTMLInputElement>('input[type="search"]')!, "zzz");
+    expect(prompt()!.textContent).toContain("No bots match.");
   });
 
   it("offers no change while the inventory can't be trusted", async () => {
     const { preloadConnectedApps } = await import("@/lib/connected-apps");
     vi.mocked(preloadConnectedApps).mockImplementationOnce(async () => ({ services: fixture.services as never, authoritative: false }));
+    fixture.services = connected;
+    await open();
+    expect(button(tile(), "Which bots can use Apollo?")).toBeUndefined();
+  });
+
+  it("is not offered to who doesn't manage connections", async () => {
+    fixture.admin = false;
     fixture.state.bots = [bot("scout")];
-    fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] } };
+    fixture.services = connected;
     await open();
-    expect(tile().textContent).toContain("Used by Scout");
-    expect(button(tile(), "Which bots can use Apollo?")).toBeUndefined();
-  });
-});
-
-describe("on a Team Cloud", () => {
-  beforeEach(() => { fixture.state.config = { team: { name: "Acme" } }; });
-
-  it("a member can see which bots use an app but not change it, and is never asked", async () => {
-    fixture.admin = false;
-    fixture.state.bots = [bot("scout", { composio: false, yourAccess: "edit" }), bot("ada", { composio: false, yourAccess: "chat" })];
-    fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] } };
-    await open();
-    expect(tile().textContent).toContain("No bots yet");
     expect(button(tile(), "Which bots can use Apollo?")).toBeUndefined();
     expect(prompt()).toBeNull();
-  });
-
-  it("writes nothing and says nothing for a member's own connection, even with one bot", async () => {
-    fixture.admin = false;
-    fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } })];
-    await open();
-    await connectApollo();
-    expect(prompt()).toBeNull();
-    expect(writes()).toEqual([]);
-    expect(toast()).toBeNull();
-  });
-
-  it("gives an admin's team app to the team's bots without asking, never to a person's own helper", async () => {
-    fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } }), bot("maus", { connectorScopes: { apps: {} }, defaultBot: { person: "ada@acme.test" } } as Partial<Bot>)];
-    await open();
-    await connectApollo();
-    expect(prompt()).toBeNull();
-    expect(writes()).toEqual([{ type: "updateBot", botId: "scout", patch: { connectorScopes: { apps: { apollo: "write" } } } }]);
-    expect(toast()?.textContent).toContain("Your bots can now use Apollo.");
   });
 
   it("leaves each person's own helper out of the choice", async () => {
     fixture.state.bots = [bot("scout"), bot("maus", { defaultBot: { person: "ada@acme.test" } } as Partial<Bot>)];
-    fixture.services = { apollo: { connected: true, accounts: [{ id: "ca_old", status: "ACTIVE" }] } };
+    fixture.services = connected;
     await open();
     await click(button(tile(), "Which bots can use Apollo?"));
-    expect(switchOf("Maus")).toBeNull();
-    expect(switchOf("Scout")).not.toBeNull();
+    await click(option("These bots"));
+    expect(option("Maus")).toBeUndefined();
+    expect(option("Scout")).toBeDefined();
   });
 });

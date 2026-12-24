@@ -6193,8 +6193,6 @@
   "apps.usedByChange": "Change",
   "apps.whichBots": "Which bots can use {app}?",
   "apps.searchBots": "Search bots",
-  "apps.selectAllBots": "Select all",
-  "apps.deselectAllBots": "Deselect all",
   "apps.noBotsMatch": "No bots match.",
   "apps.botsCanUse": "Your bots can now use {app}.",
   "apps.noBotsUse": "No bot uses {app} yet.",
