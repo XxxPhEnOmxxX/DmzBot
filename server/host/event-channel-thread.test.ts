@@ -66,6 +66,22 @@ describe("the conversation of a subject", () => {
     expect(bots[0]!.tasks[0]).toMatchObject({ openedBy: { kind: "channel", botId: "a", name: "Ada" } });
   });
 
+  it("numbers the titles that would be the same: subjects that open in one minute with one bot", () => {
+    const { threads, wake, bots, clock } = world((flow) => { flow.name = "n".repeat(80); });
+    for (const id of [1, 2, 3]) threads.open(wake({ id }), "a");
+    const [first, second, third] = bots[0]!.tasks.map((task) => task.title);
+    expect(first).toMatch(/ \d{2}:\d{2}$/);
+    expect([second, third]).toEqual([`${first} · 2`, `${first} · 3`]);
+    expect(third!.length, "a longer title is cut").toBeLessThanOrEqual(80);
+    // One deleted in between leaves no two alike.
+    bots[0]!.tasks.splice(1, 1);
+    threads.open(wake({ id: 4 }), "a");
+    expect(new Set(bots[0]!.tasks.map((task) => task.title)).size).toBe(3);
+    clock.now += 60_000;
+    threads.open(wake({ id: 5 }), "a");
+    expect(bots[0]!.tasks.at(-1)!.title).toMatch(/ \d{2}:\d{2}$/);
+  });
+
   it("is titled by the channel and the hour, never by the subject", () => {
     const { threads, wake, bots, channels, channel } = world();
     threads.open(wake({ id: 987654 }), "a");
