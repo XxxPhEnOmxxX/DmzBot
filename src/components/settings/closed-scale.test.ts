@@ -85,7 +85,7 @@ const DEBT: Record<string, number> = {
   "src/components/BrowserProfilesManager.tsx": 7,
   "src/components/EnginesSettings.tsx": 14,
   "src/components/HostedDesktopsSection.tsx": 5,
-  "src/components/NewBotDialog.tsx": 8,
+  "src/components/NewBotDialog.tsx": 6,
   "src/components/PlanUsage.tsx": 3,
   "src/components/ProfileSettings.tsx": 2,
   "src/components/Select.tsx": 9,

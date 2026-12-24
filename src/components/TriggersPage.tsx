@@ -35,7 +35,7 @@ import { Switch } from "./SettingsPrimitives";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "./ToolPageShell";
 import { UndoToast, useUndoToast } from "./UndoToast";
 import { WebhookEditor } from "./WebhookTrigger";
-import { schedulableBots, useCloudTeamPeople } from "@/state/team-people";
+import { schedulableBots } from "@/state/team-people";
 
 /** The bot filter earns its place only on a long list shared by several bots; the search box only on a long list. */
 const FILTER_FROM = 9;
@@ -62,7 +62,6 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const visibleBots = bots.filter((bot) => !bot.hidden);
   // An editor reads each bot's threads, so while one is open the page follows every change to the bots.
   const editorBots = useStoreSelector((s) => editing ? s.bots : NO_BOTS).filter((bot) => !bot.hidden);
-  const team = useCloudTeamPeople();
   const botName = (botId: string) => bots.find((bot) => bot.id === botId)?.name ?? t("routines.unavailableBot");
   // A bot of the channel this person does not see is there all the same: "unavailable" would be wrong.
   const channelBotName = (id: string) => bots.find((bot) => bot.id === id)?.name ?? t("eventChannels.edit.otherBot");
@@ -245,7 +244,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       {newText !== null && (
         <NewAutomation initialText={newText} preferredBotId={activeDepartment !== "all" ? departmentBots[0]?.id : undefined} onClose={() => setNewText(null)} onSetUpYourself={(kind, botId) => { setNewText(null); setEditing({ kind, botId }); }} />
       )}
-      {editing?.kind === "schedule" && (editRoutine || !editing.id) && <RoutineEditor routine={editRoutine} bots={schedulableBots(editorBots, team, editRoutine?.botId)} initialBotId={editing.botId} plain onClose={() => setEditing(null)} />}
+      {editing?.kind === "schedule" && (editRoutine || !editing.id) && <RoutineEditor routine={editRoutine} bots={schedulableBots(editorBots, null, editRoutine?.botId)} initialBotId={editing.botId} plain onClose={() => setEditing(null)} />}
       {editing?.kind === "webhook" && (editWebhook || !editing.id) && (
         <WebhookEditor webhook={editWebhook} bots={editorBots} initialBotId={editing.botId} onClose={() => setEditing(null)} onCredential={(credential, id) => { saveWebhookCredential(webhookCredentialStore(), id, credential); setOpenId(id); }} />
       )}

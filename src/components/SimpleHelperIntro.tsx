@@ -7,7 +7,6 @@ import { activeLocale, t } from "@/lib/i18n";
 import { detectSetupWithin, localSetupImport, setupImportApi } from "@/lib/setup-import";
 import { api, type Bot, type InstanceInfo, type Message } from "@/state/store";
 import { sameFields, useStoreSelector } from "@/state/store-select";
-import { useCloudTeamPeople, type TeamPeople } from "@/state/team-people";
 import { freeFallback } from "../../shared/ai-ranking";
 import { greetingName } from "../../shared/greeting-name";
 import { followupText, type HelperFollowupFacts } from "../../shared/helper-followup";
@@ -40,11 +39,6 @@ export function introLines(input: { name: string; chief: boolean; person?: strin
 /** The follow-up in the viewer's language. */
 export function followupLine(facts: HelperFollowupFacts): string {
   return followupText(facts, (key, params) => t(key, params), (items) => new Intl.ListFormat(activeLocale(), { style: "long", type: "conjunction" }).format(items));
-}
-
-/** Who a User reads connects the AI, once the team's people are known; nothing for someone who can connect one themselves. */
-export function whoConnectsAi(team: Pick<TeamPeople, "people" | "admin"> | null): string | undefined {
-  return team && !team.admin ? team.people.find((person) => person.role === "owner")?.name ?? "" : undefined;
 }
 
 function thinksWith(bot: Bot | undefined, instances: readonly InstanceInfo[]): HelperFollowupFacts["ai"] {
@@ -125,7 +119,6 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
   const lines = introLines({ name: bot?.name ?? "DmzBot", chief: Boolean(bot?.chiefOfStaff), person, team });
   const look = useLookAround(!answered);
   const ai = thinksWith(bot, state.instances);
-  const connects = whoConnectsAi(useCloudTeamPeople());
 
   // A first run's intro plays once: it asks for the follow-up, which then stays in the conversation. One the person could
   // already see when the first run landed keeps its lines rather than vanishing to arrive again.
@@ -157,13 +150,12 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
     ? { ai, apps: look.apps ?? [], bots: state.bots.filter((candidate) => !candidate.hidden && !candidate.defaultBot).length, routines: 0 }
     : null;
   const said = followup?.helperFollowup ?? posted ?? local;
-  const facts = said && connects !== undefined ? { connects, ...said } : said;
-  const { shown, staged } = useArrival((first || due) && !seen.current, ai !== "none", facts !== null);
+  const { shown, staged } = useArrival((first || due) && !seen.current, ai !== "none", said !== null);
   const notifications = useNotificationStatus().status;
   if (hidden) return null;
 
-  const bubbles = [...lines.slice(0, Math.min(shown, 3)), ...(shown >= 5 && facts ? [followupLine(facts)] : [])];
-  const chips = answered || shown < ALL || !facts ? [] : introChips({
+  const bubbles = [...lines.slice(0, Math.min(shown, 3)), ...(shown >= 5 && said ? [followupLine(said)] : [])];
+  const chips = answered || shown < ALL || !said ? [] : introChips({
     aiReady: ai === "own",
     ownBots: state.bots.filter((candidate) => !candidate.hidden && !candidate.defaultBot).length,
     onCloud: state.config?.cloudHome === true,
