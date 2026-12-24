@@ -1,0 +1,38 @@
+// A group's responsible sees and edits that bot's settings, and reads nothing more for it (2026-12-13-11 F3).
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { memberBot, VisibleSet, type Viewer } from "./bot-visibility.ts";
+import { readBotResponsibilityWith } from "./bot-responsibility.ts";
+
+const bots = [
+  { id: "branch", section: "", threadId: "t-branch", visibility: ["someone@example.test"], unitId: "u1" },
+  { id: "outside", section: "", threadId: "t-outside", visibility: ["someone@example.test"] },
+];
+const GINA: Viewer = { kind: "member", email: "gina@example.test", person: "p_gina" };
+const set = () => new VisibleSet(bots, [], GINA, (threadId) => ({ bot: threadId.slice(2) }), { person: "p_gina", of: () => undefined });
+
+beforeEach(() => readBotResponsibilityWith((id) => bots.find((bot) => bot.id === id), (person, unit) => person === "p_gina" && unit === "u1"));
+afterEach(() => readBotResponsibilityWith(() => undefined, () => false));
+
+describe("a bot of the responsible's group", () => {
+  it("is seen and edited, with none of its conversations", () => {
+    const visible = set();
+    expect([visible.bot("branch"), visible.level("branch")]).toEqual([true, "edit"]);
+    expect([visible.reads("branch"), visible.thread("t-branch")]).toEqual([false, false]);
+    expect([visible.bot("outside"), visible.level("outside")]).toEqual([false, "none"]);
+  });
+
+  it("stays a member's copy: no audience list and no server alias", () => {
+    const copy = memberBot({ id: "branch", visibility: ["someone@example.test"], vpsAlias: "box", threadId: "t-branch" }, set());
+    expect(copy).toMatchObject({ yourAccess: "edit" });
+    expect(copy).not.toHaveProperty("visibility");
+    expect(copy).not.toHaveProperty("vpsAlias");
+  });
+
+  it("follows the structure at once, with the same view", () => {
+    const visible = set();
+    expect(visible.level("branch")).toBe("edit");
+    readBotResponsibilityWith((id) => bots.find((bot) => bot.id === id), () => false);
+    expect([visible.bot("branch"), visible.level("branch")]).toEqual([false, "none"]);
+  });
+});
