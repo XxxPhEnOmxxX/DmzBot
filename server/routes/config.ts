@@ -128,7 +128,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
     checkedModelSelection, policyModelRefusal, browserSessionSpec, configStatus,
     configForAccess, resyncOpenCodeProviderKeys, revokeEngineCapabilities, reloadProviders, broadcast, drainQueuedSends, ownProfile, ownHints, postiz,
   } = deps;
-  return async ({ req, res, url, path, method, auth, json, readBody }) => {
+  return async ({ req, res, path, method, auth, json, readBody }) => {
     // API keys are never echoed back: booleans only.
     if (method === "GET" && path === "/api/config") {
       deps.opened?.();
