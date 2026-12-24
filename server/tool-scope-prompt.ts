@@ -68,7 +68,7 @@ export function toolScopePrompt(scope: ToolScope | undefined, off: readonly Capa
   const say = (text: string) => whole(text).split(/(?<=[.!?;])(?=\s)/).filter((sentence) => !namesDenied(sentence)).join("");
 
   const partText = ({ id, text }: PromptPart): string => {
-    if (!opensFiles && (FILE_PARTS.has(id) || (id === "skills" && !allows("skill_read")))) return "";
+    if (!opensFiles && FILE_PARTS.has(id)) return "";
     if (SERVER_PARTS[id] && !uses(SERVER_PARTS[id])) return "";
     if (TEAM_PARTS.has(id) && !allows("coordinate_bots")) return "";
     if (id === "coordination") {
@@ -95,6 +95,10 @@ export function toolScopePrompt(scope: ToolScope | undefined, off: readonly Capa
     allows,
     uses,
     say,
+    /** The bot's own skills index: by path where its AI has a work `folder` to read them in, by name where it can only load
+     * them with skill_read, and nothing where it can do neither. */
+    skillsIndex: (folder: boolean, agents: boolean, index: (opensFiles: boolean) => string): string =>
+      folder && opensFiles ? index(true) : agents && allows("skill_read") ? index(false) : "",
     parts: (parts: PromptPart[]): PromptPart[] => untouched ? parts : parts.map((part) => ({ ...part, text: partText(part) })),
     /** "When to use tools", cueing only what is left. */
     cues: (env: NodeJS.ProcessEnv) => toolCues(availableTools(catalogProfileFromEnv(env)).filter((tool) => allows(tool.name))),
