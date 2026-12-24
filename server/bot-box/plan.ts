@@ -103,6 +103,9 @@ export interface BoxRequest {
   conversationBot?: string;
   /** On a Team Cloud: what the conversation's audience gives the box of the bot's team things (BoxAudience). */
   audience?: BoxAudience;
+  /** Security: the driver will hand this process a key in a request of its protocol (ACP `authenticate`), which neither
+   * its environment nor its files show and the broker does not cover; server mode refuses the process. Never the value. */
+  keyByProtocol?: boolean;
   /** The driver kind of the engine this process runs, whose sign-in in the server's HOME it keeps (SignInMasks). */
   engine?: string;
 }

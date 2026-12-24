@@ -32,9 +32,9 @@ const BROKER_TOKEN = /^dmz_t0_[0-9a-f]{48}$/;
 
 export const isTurnBearerName = (name: string) => TURN_BEARER_ENV.includes(name) || name.startsWith(TURN_BEARER_PREFIX);
 
-export type CredentialRefusalReason = "environment" | "sign-in-file" | "server-file";
+export type CredentialRefusalReason = "environment" | "sign-in-file" | "server-file" | "protocol-key";
 
-const WHAT: Record<CredentialRefusalReason, string> = {
+const WHAT: Record<Exclude<CredentialRefusalReason, "protocol-key">, string> = {
   environment: "its environment would hold a credential that is not the credential broker's",
   "sign-in-file": "its box would show an engine's sign-in file",
   "server-file": "its box would show one of the server's own files",
@@ -47,7 +47,10 @@ export class CredentialRefusedError extends Error {
   readonly reason: CredentialRefusalReason;
   readonly subject: string;
   constructor(reason: CredentialRefusalReason, subject: string) {
-    super(`In server mode a bot gets no credential but the broker's, and this bot's process was not started: ${WHAT[reason]} (${subject}).`);
+    super(reason === "protocol-key"
+      // The person reads this one in the conversation: what to expect, with no variable or path.
+      ? "This provider does not work on this isolated server until the server protects its key, so it was not started. Use another provider."
+      : `In server mode a bot gets no credential but the broker's, and this bot's process was not started: ${WHAT[reason]} (${subject}).`);
     this.reason = reason;
     this.subject = subject;
   }
@@ -98,7 +101,8 @@ function signInCandidates(home: string, env: Record<string, string>): { files: s
 
 /** Throws CredentialRefusedError when the process would hold a credential. Only in server mode, where every bot process
  * passes here (BoxRunner.wrap). */
-export function assertProcessPlanIsBrokered(spawn: { plan: BoxPlan; env: Record<string, string> }, ctx: BrokeredSpawnContext, fs: BrokeredSpawnFiles = files): void {
+export function assertProcessPlanIsBrokered(spawn: { plan: BoxPlan; env: Record<string, string>; keyByProtocol?: boolean }, ctx: BrokeredSpawnContext, fs: BrokeredSpawnFiles = files): void {
+  if (spawn.keyByProtocol) throw new CredentialRefusedError("protocol-key", "authenticate");
   for (const [name, value] of Object.entries(spawn.env)) {
     if (!value) continue;
     if (REFUSED_SERVER_MODE_ENV.includes(name.toUpperCase())) throw new CredentialRefusedError("environment", name);

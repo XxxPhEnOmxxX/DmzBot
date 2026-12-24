@@ -211,7 +211,7 @@ export class BoxRunner {
     }
     try {
       if (this.options.serverMode) {
-        assertProcessPlanIsBrokered({ plan, env: brokered.env }, {
+        assertProcessPlanIsBrokered({ plan, env: brokered.env, keyByProtocol: request.keyByProtocol }, {
           home: this.options.setup.home, dataDir: this.options.setup.dataDir, configuredEnv: request.configured ? request.allowEnv ?? [] : [],
           ...(this.mintedBearer ? { mintedBearer: this.mintedBearer } : {}),
         });
