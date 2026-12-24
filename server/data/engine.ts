@@ -845,7 +845,7 @@ class Engine implements DataEngine {
   private readonly installedListeners = new Set<() => void>();
   private readonly confirmInstalledMs: number;
   private readonly filesFound: (directory: string | null) => boolean;
-  private readonly budget: MemoryBudget;
+  private made: MemoryBudget | undefined;
   readonly env: NodeJS.ProcessEnv;
   readonly dataDir: string;
   readonly idleMs: number;
@@ -858,13 +858,15 @@ class Engine implements DataEngine {
     this.confirmInstalledMs = options.confirmInstalledMs ?? CONFIRM_INSTALLED_MS;
     this.filesFound = options.filesFound ?? bindingFilesFound;
     this.folder = options.botFolder ?? defaultBotFolder;
-    this.budget = options.budget ?? new MemoryBudget(budgetBytes(this.env, boxMemory().bytes));
+    this.made = options.budget;
     if (options.binding) this.loaded = { binding: options.binding };
   }
 
   /** A limit given in no unit this server reads takes the whole budget: never count less than an instance may take. */
   claim(settings: Record<string, string>, owner?: Evictable, signal?: AbortSignal): Promise<Claim> {
-    return this.budget.claim(memoryLimitBytes(settings.memory_limit!) ?? this.budget.bytes, owner, signal);
+    // Sized at the first database, not at import: a server that opens none never asks what the machine has.
+    const budget = this.made ??= new MemoryBudget(budgetBytes(this.env, boxMemory().bytes));
+    return budget.claim(memoryLimitBytes(settings.memory_limit!) ?? budget.bytes, owner, signal);
   }
 
   private load(): { binding: Binding } | { reason: string } {
