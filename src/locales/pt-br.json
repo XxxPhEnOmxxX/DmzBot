@@ -418,7 +418,7 @@
   "eventChannel.card.limits": "No máximo {perMinute} avisos por minuto em cada destino e {perDay} por dia.",
   "eventChannel.card.limitsSubject": "No máximo {perDay} avisos por dia para cada assunto.",
   "eventChannel.card.limitsInside": "No máximo {perDay} eventos de dentro por dia para cada assunto.",
-  "eventChannel.card.inside": "O bot pode devolver eventos a este canal: {types}. As regras decidem o que cada um faz.",
+  "eventChannel.card.inside": "O bot pode devolver eventos a este canal: {types}. As regras decidem o que cada um faz, e eles podem acordar: {who}.",
   "eventChannel.card.insideQuestion": "Uma pergunta que ninguém responde em {minutes} minutos é retirada.",
   "eventChannel.card.group": "Cada assunto fica com um bot. Se todos estiverem ocupados, até {maxWaiting} assuntos novos esperam, e você recebe um aviso depois de {minutes} minutos.",
   "eventChannel.card.readers": "Lido por quem usa {who}.",

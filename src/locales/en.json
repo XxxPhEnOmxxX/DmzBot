@@ -360,7 +360,7 @@
   "eventChannel.card.limits": "At most {perMinute} notices a minute per destination and {perDay} a day.",
   "eventChannel.card.limitsSubject": "At most {perDay} notices a day for each subject.",
   "eventChannel.card.limitsInside": "At most {perDay} events from inside per day for each subject.",
-  "eventChannel.card.inside": "The bot can return events to this channel: {types}. The rules decide what each one does.",
+  "eventChannel.card.inside": "The bot can return events to this channel: {types}. The rules decide what each one does, and they can wake: {who}.",
   "eventChannel.card.insideQuestion": "A question nobody answers in {minutes} minutes is withdrawn.",
   "eventChannel.card.group": "Each subject stays with one bot. While all are busy, up to {maxWaiting} new subjects wait, and you are told after {minutes} minutes.",
   "eventChannel.card.readers": "Read by whoever uses {who}.",
