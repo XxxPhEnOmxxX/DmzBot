@@ -8,7 +8,8 @@ import { qualifiedModelLabel } from "../../contracts.ts";
 import { harnessHome } from "../../env-path.ts";
 import { parseQwenLogLine } from "./quiet-status.ts";
 import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
-import { createAcpDriver, type AcpSupport } from "./core.ts";
+import type { AcpSupport } from "./core.ts";
+import { declarableAcpDriver, type DeclaredProvider } from "./declared.ts";
 
 const EMPTY: ModelCatalog = { default: "", options: [] };
 
@@ -241,4 +242,24 @@ const support: AcpSupport = {
   statusLog: { path: qwenDebugLogPath, parse: parseQwenLogLine },
 };
 
-export const QwenAgentDriver = createAcpDriver(support);
+/** A declared provider's rows in Qwen's settings, the broker's address and the key's variable, never a key; returns
+ * Qwen's own selector for `model`. */
+function writeQwenDeclared(model: string, env: Record<string, string | undefined>, provider: DeclaredProvider): string {
+  const dir = harnessHome("qwen", env);
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, "settings.json");
+  let settings: Record<string, unknown> = {};
+  try {
+    const read: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (isRecord(read)) settings = read;
+  } catch {}
+  const providers = isRecord(settings.modelProviders) ? { ...settings.modelProviders } : {};
+  const others = (Array.isArray(providers.openai) ? providers.openai : []).filter((row) => !isRecord(row) || row.baseUrl !== provider.url);
+  providers.openai = [...others, ...provider.models.map((id) => ({ id, name: id, baseUrl: provider.url, envKey: provider.keyEnv }))];
+  writeFileSync(path, `${JSON.stringify({ ...settings, modelProviders: providers }, null, 2)}\n`, { mode: 0o600 });
+  const route = readQwenRoutes(env).find((row) => row.protocol === "openai" && row.model === model && row.baseUrl === provider.url);
+  if (!route) throw new Error("Qwen could not configure the declared provider. Check Qwen's settings file.");
+  return route.id;
+}
+
+export const QwenAgentDriver = declarableAcpDriver(support, { turnModel: writeQwenDeclared });
