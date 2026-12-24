@@ -9,7 +9,7 @@ const SETTLE_EVERY = 4;
 
 /** `ref`, `subject`, `basis`, `summary` and `compared` are keyed references (seal.ts), and every blob is sealed.
  * In subjects, `node` is the step it entered at, `ruled_slot` where the rules last sent an event from outside, and `owner_node` and `owner_slot`
- * the wake step and the destination an event from inside gave it to, for one bot as for a group: `bot` and `slot` say only
+ * the wake step and the destination an event from inside gave it to, with `owner_ruled` what `ruled_slot` was then, for one bot as for a group: `bot` and `slot` say only
  * which bot of a group has it. In batches, `origin` is the strongest of its events ("outside", then "bot", then "server"),
  * and `passed` marks one that gave the subject to another destination. In conversations, `slot` is the
  * destination its last turn was for. In questions, `state` is "open", "due" or "withdrawn";
@@ -28,7 +28,7 @@ CREATE TABLE revisions (
 CREATE TABLE subjects (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, status TEXT NOT NULL, sealed BLOB NOT NULL,
   idle_ms INTEGER, apart INTEGER NOT NULL, last_at INTEGER NOT NULL, bot TEXT, slot TEXT,
-  node TEXT NOT NULL, ruled_slot TEXT, owner_node TEXT, owner_slot TEXT, PRIMARY KEY (channel, ref)
+  node TEXT NOT NULL, ruled_slot TEXT, owner_node TEXT, owner_slot TEXT, owner_ruled TEXT, PRIMARY KEY (channel, ref)
 ) STRICT;
 CREATE INDEX subjects_last ON subjects(status, last_at);
 CREATE TABLE conversations (

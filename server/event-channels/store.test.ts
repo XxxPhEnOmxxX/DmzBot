@@ -710,7 +710,7 @@ describe("a file an earlier version wrote", () => {
     const one = world(), raw = new DatabaseSync(join(one.dir, CHANNELS_DB_FILE), { readOnly: true });
     const shape = (raw.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name").all() as { sql: string }[]).map(({ sql }) => sql.replace(/\s+/g, " ")).join("\n"), { user_version } = raw.prepare("PRAGMA user_version").get() as { user_version: number };
     raw.close();
-    expect([user_version, createHash("sha256").update(shape).digest("hex").slice(0, 16)]).toEqual([3, "ed5cd07ff7138b7c"]);
+    expect([user_version, createHash("sha256").update(shape).digest("hex").slice(0, 16)]).toEqual([3, "25930e9f94202186"]);
   });
 });
 
