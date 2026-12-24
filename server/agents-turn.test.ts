@@ -67,6 +67,16 @@ describe("one conversation's agents tools", () => {
     expect(botDrivenConversation(undefined)).toBe(false);
   });
 
+  it("lists channel_event on every turn of a conversation whose channel takes events from its bot, and in no other", async () => {
+    const turns = await everyTurn({ ...CHAT, botDriven: true, channelEvents: true });
+    for (const { kind, env, wire } of turns) {
+      expect(env.DMZ_CHANNEL_EVENTS, kind).toBe("1");
+      expect(wire, kind).toBe(turns[0]!.wire);
+    }
+    expect(turns[0]!.wire).toContain('"name":"channel_event"');
+    for (const conversation of [CHAT, ROOM, { ...CHAT, channelEvents: false }]) expect((await everyTurn(conversation))[0]!.wire).not.toContain('"name":"channel_event"');
+  });
+
   it("keeps the same list in a conversation its trigger reuses, whoever starts the turn", () => {
     const reused = { sameConversation: true as const }, own = {};
     expect(listsNoComputerPick({ routineRunId: "r1" }, true, reused), "the event's turn").toBe(false);

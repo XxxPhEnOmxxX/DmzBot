@@ -67,7 +67,10 @@ const envOf = (server: AcpMcpServer) => ("env" in server ? Object.fromEntries(se
 
 describe("a native Antigravity CLI session's own tools", () => {
   const cases: Array<[string, Record<string, string>, string[]]> = [];
-  for (const [who, env] of [["non-Chief", NON_CHIEF], ["Chief", CHIEF], ["fullest Chief", FULLEST]] as const) {
+  /** An entry channel's conversation, which returns events to it and picks no computer. */
+  const channel = { DMZ_COMPUTER_SELECTION: "0", DMZ_CHANNEL_EVENTS: "1" };
+  for (const [who, env] of [["non-Chief", NON_CHIEF], ["Chief", CHIEF], ["fullest Chief", FULLEST],
+    ["non-Chief in a channel", { ...NON_CHIEF, ...channel }], ["Chief in a channel", { ...CHIEF, ...channel }], ["fullest Chief in a channel", { ...FULLEST, ...channel }]] as const) {
     cases.push([`${who}: agents`, env, []], [`${who}: agents + browser`, env, ["browser"]], [`${who}: agents + browser + data`, env, ["browser", "data"]],
       [`${who}: agents + browser + data + cloud computer`, env, ["browser", "data", "computer"]]);
   }

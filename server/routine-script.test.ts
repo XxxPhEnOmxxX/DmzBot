@@ -42,6 +42,7 @@ describe("scanScript", () => {
     ["await step.shell('ls')", /never asks the AI/],
     ["await tools.mcp('linear', 'list_issues', {})", /not a tool a routine script has/],
     ["await tools.app('dmzbot', 'trigger', {})", /cannot create, change, pause or delete routines/],
+    ["await tools.app('dmzbot', 'channel_event', {})", /cannot return an event to an entry channel/],
     ["await tools.app('mine', 'DELETE_TRIGGER', {})", /cannot create, change, pause or delete routines/],
     ["return (", /does not parse/],
     ["   ", /empty/],

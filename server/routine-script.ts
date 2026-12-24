@@ -33,6 +33,7 @@ export { BROWSER_FUNCTIONS, type BrowserStep, type ScriptTools } from "./routine
 const FAMILIES = new Set(["app", "shell", "browser"]);
 const ROUTINE_TOOLS = new Set(["trigger", "trigger_info", "delete_trigger", "schedule_routine", "manage_routine", "event_flow"]);
 const NO_ROUTINES = "A routine script cannot create, change, pause or delete routines.";
+const NO_CHANNEL = "A routine script cannot return an event to an entry channel: only a turn the channel started can.";
 const NAMED = "Call tools by name, as tools.app(...), tools.shell(...) or tools.browser.open(...), so the ones it uses can be listed for approval.";
 
 /** A script as a person or a bot gives it, before it is checked (routine-input.ts). */
@@ -105,6 +106,7 @@ function toolUse(node: Node, parent: Node | null, root: Node, uses: Set<string>)
   const first = call ? literal(call.arguments[0]) : undefined;
   const tool = call ? literal(call.arguments[1]) : undefined;
   if (tool && ROUTINE_TOOLS.has(tool.toLowerCase())) return NO_ROUTINES;
+  if (tool?.toLowerCase() === "channel_event") return NO_CHANNEL;
   if (first && tool && !toolRunsInApp(tool, first)) return `tools.app("${first}", "${tool}") names a tool of another app: the tool's own app is the one the person approves.`;
   uses.add(`${family}:${first ? first.toLowerCase() : "*"}`);
   return undefined;
