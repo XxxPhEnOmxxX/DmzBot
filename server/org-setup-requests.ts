@@ -12,6 +12,8 @@ import { OrgError, ORG_LIMITS } from "./identity/org.ts";
 import type { Message, Store } from "./store.ts";
 
 const MAX_OPERATIONS = 40;
+/** `parent` for the top of the tree: a blank string means "not given" to strict engines. */
+const TOP = "top";
 const group = z.string().trim().min(1).max(ORG_LIMITS.name * 4);
 const fields = { name: z.string().max(ORG_LIMITS.name * 4), parent: z.string().max(ORG_LIMITS.name * 4), label: z.string().max(ORG_LIMITS.label * 4), level: z.enum(["view", "chat"]) };
 const operationSchema = z.discriminatedUnion("op", [
@@ -74,7 +76,7 @@ export function createOrgSetupRequests({ org, store }: OrgSetupRequestsDeps) {
       if (found.length > 1) throw new OrgSetupError(`more than one group is called ${reference}; use its id from list_team_setup`, 409);
       throw new OrgError("missing");
     };
-    const parentId = (reference: string | undefined) => (reference ? find(reference).id : null);
+    const parentId = (reference: string | undefined) => (reference === undefined || reference === TOP ? null : find(reference).id);
     const personOf = (reference: string) => org.people().find((one) => one.id === reference || one.email.toLowerCase() === reference.toLowerCase());
     const known = (reference: string) => personOf(reference) ?? (() => { throw new OrgError("person"); })();
     const roleIn = (unitId: string, personId: string): OrgRole | undefined => org.view(person).units.find((unit) => unit.id === unitId)?.people?.find((one) => one.id === personId)?.role;
@@ -102,7 +104,7 @@ export function createOrgSetupRequests({ org, store }: OrgSetupRequestsDeps) {
           ].filter(Boolean);
           lines.push(`Group "${unit.name}": ${changes.join(", ") || "unchanged"}.`);
           confirm ||= unit.defaultLevel === "view" && after.defaultLevel === "chat";
-          undo.unshift({ op: "change_group", group: unit.id, name: unit.name, parent: unit.parentId ?? "", label: unit.label, level: unit.defaultLevel });
+          undo.unshift({ op: "change_group", group: unit.id, name: unit.name, parent: unit.parentId ?? TOP, label: unit.label, level: unit.defaultLevel });
         } else if (operation.op === "archive_group") {
           org.archiveUnit(person, unit.id);
           lines.push(`Archive group "${unit.name}". It cannot be brought back.`);
