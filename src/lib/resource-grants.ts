@@ -66,6 +66,33 @@ export async function saveRelease(resource: ResourceKey, choice: ReleaseChoice):
   return answer.takesEffect ? { takesEffect: answer.takesEffect } : {};
 }
 
+/** One bot's answer, readable by whoever can see the bot: names and whether each is released to it. */
+export interface BotResources {
+  mcp: Array<{ name: string; released: boolean }>;
+  apps: Array<{ slug: string; released: boolean }>;
+}
+const ofBot = new Map<string, BotResources>();
+
+async function loadBotResources(botId: string): Promise<void> {
+  const answer = await api(`/api/bots/${botId}/resources`).catch(() => null) as Partial<BotResources> | null;
+  if (!answer?.mcp || !answer.apps) return;
+  ofBot.set(botId, { mcp: answer.mcp, apps: answer.apps });
+  set({ ...cached });
+}
+
+/** Whether a resource is known to be withheld from the bot. While unread it says no: the server is what enforces,
+ * and what it does not list (a person's own app, Email) is not the company's to release. */
+export function useBotResources(botId: string | null): (kind: "mcp" | "app", name: string) => boolean {
+  const grants = useSyncExternalStore(subscribe, snapshotGrants, snapshotGrants).grants;
+  const answer = useSyncExternalStore(subscribe, () => (botId ? ofBot.get(botId) : undefined), () => undefined);
+  useEffect(() => {
+    if (botId) void loadBotResources(botId);
+  }, [botId, grants]);
+  return (kind, name) => (kind === "mcp"
+    ? answer?.mcp.find((entry) => entry.name === name)
+    : answer?.apps.find((entry) => appResourceOf(entry.slug) === appResourceOf(name)))?.released === false;
+}
+
 /** `enabled` false reads nothing: the server refuses who does not manage connections. */
 export function useResourceGrants(enabled = true): { grants: Grants | null; error: boolean; refresh(): Promise<void> } {
   const current = useSyncExternalStore(subscribe, snapshotGrants, snapshotGrants);
@@ -79,5 +106,6 @@ export function useResourceGrants(enabled = true): { grants: Grants | null; erro
 export function resetGrants(): void {
   generation += 1;
   inflight = null;
+  ofBot.clear();
   set({ grants: null, error: false });
 }
