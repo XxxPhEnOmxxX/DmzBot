@@ -17,9 +17,9 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 
 ### F0 — Classificação de ações
 
-- Arquivos: `server/action-class.ts` (novo, com teste), sobre `packages/phone-protocol/src/outbound.ts`.
-- Produz: `classOf({ tool, server, args, threadId, override? }) → "send-pay" | "write" | "delete" | "grant-access" | null` (null é leitura). Consumidores: F3, F4 e `server/host/mandate.ts` (14-28).
-- Teste vermelho: leitura declarada ou pelo verbo é null; envio e exclusão reconhecidos; o não reconhecido é `write`; classe salva pela pessoa vence a declaração.
+- Arquivos: `shared/action-class.ts` (tipo `ActionClass`), `server/action-class.ts` (novo, com teste), sobre `packages/phone-protocol/src/outbound.ts`.
+- Produz: `classOf({ tool, server?, args, threadId, override?: ActionClass | "read" }) → ActionClass | null` (null é leitura). `override` é a reclassificação da automação ou, sem ela, a classe salva no MCP. Consumidores: F3, F4, F7 e o mandato (14-28).
+- Teste vermelho: leitura declarada ou pelo verbo é null; envio e exclusão reconhecidos; o não reconhecido é `write`; precedência automação, classe salva no MCP, declaração.
 - Sem pessoa: igual. Configura algo: não (a F4 traz tela e ferramenta).
 
 ### F1 — Registro da leitura de fora [I]
@@ -47,7 +47,7 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 - Antes: provar por onde cada chamada de MCP próprio passa em cada motor. Hoje o intermediário só entra em alguns casos (`server/drivers/turn-mcp.ts`, `server/mcp-gate-config.ts`); se não houver ponto comum, parar e voltar ao Chefe.
 - Arquivos: `server/outbound-hold.ts`, `server/routes/share.ts`, `server/routes/app-hosting.ts`, `server/host/app-publisher.ts`, `server/mcp-gate.ts`, `server/mcp-remote-proxy.ts`, `server/drivers/turn-mcp.ts`, `server/routes/internal-mcp.ts`, `server/drivers/agents-catalog.ts`, `server/host/mcp-requests.ts`, `src/components/McpServerEditor.tsx`, `src/locales`.
 - Tela e ferramenta: lista de ferramentas com a classe no editor do servidor; ação de classificar em `mcp_server`, com cartão.
-- Teste vermelho: regra "perguntar sempre" no acesso total segura MCP próprio e publicações; padrão sem classificar (leitura passa, resto conta); classificação só vale com confirmação da pessoa; servidor novo funciona sem classificar.
+- Teste vermelho: regra "perguntar sempre" no acesso total segura MCP próprio e publicações; padrão sem classificar (leitura passa, resto conta); rebaixar para leitura pede cartão também no acesso total (Q775) e automação não muda classe; servidor novo funciona sem classificar.
 - Sem pessoa: vale a classe salva; a decisão vai à F7.
 
 ### F5 — Skill importada espera a pessoa [I, troca de linha]
@@ -58,17 +58,17 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 
 ### F6 — Eventos de leitura, recusa e saída
 
-- Depende, na 14-28, da `record` de `server/host/automation-log.ts`, do `type` `data-egress` na lista e de um modo de obter `subject`, responsável e execução do turno.
+- Depende, na 14-28, de `record` (`server/host/automation-log.ts`) e de `unattended`, que dá `subject`, responsável e execução. A porta chama `record` sempre; quem junta repetições é o registro.
 - Arquivos: `server/turn-taint.ts`, `server/risk-gate.ts`, `server/browser/dispatch.ts`, `server/data/tools.ts`, `server/decision-log.ts` (turno com pessoa).
 - Produz os três eventos da spec; consumidor: tela de Automações. Repetição na mesma execução é contada por quem grava; falha ao gravar nunca solta a ação.
 - Teste vermelho: cada evento grava os campos e nenhum texto lido, endereço completo ou segredo; turno com pessoa não grava `WorkEvent`.
 - Sem pessoa: é o objetivo dela. Configura algo: não.
 
-### F7 — A porta consulta o mandato quando não há pessoa [I]
+### F7 — Portas sem pessoa: mandato e comandos, arquivos e navegador [I]
 
-- Depende de `ask` e `settled` de `server/host/mandate.ts` (14-28, ADR 0021, "Contrato para as portas"). A porta manda `botId`, `threadId`, `generation`, classe (ou `native`), ferramenta, servidor e nome curto do alvo.
-- Arquivos: `server/risk-gate.ts`, `server/outbound-hold.ts`, `server/direct-apply.ts`, `server/routines.ts`, `server/webhooks.ts`, `server/event-channels/`, nível do turno em `server/index.ts` (chave "Comandos, arquivos e navegador").
-- Teste vermelho: cada resposta (pessoa, permitir, recusar, esperar); erro do módulo recusa; `esperar` pergunta de novo antes do envio; comandos recusados não rodam; skill importada não se aplica; repasse de automação conta como automação; nenhum cartão aberto fora de `esperar`.
+- Depende de `unattended`, `ask` e `settled` de `server/host/mandate.ts` (14-28, ADR 0021, "Contrato para as portas").
+- Arquivos: `server/risk-gate.ts`, `server/outbound-hold.ts`, `server/direct-apply.ts`, `server/routines.ts`, `server/webhooks.ts`, `server/event-channels/`, `server/browser/dispatch.ts`, nível do turno em `server/index.ts`.
+- Teste vermelho: com pessoa, permitir, recusar e esperar; erro do módulo recusa; depois da espera, repete `ask` com `pendingId`; comandos, arquivos e navegador recusados não rodam; skill importada não se aplica; repasse de automação e pedido por ligação não contam como pessoa; nenhum cartão aberto fora de `esperar`.
 - Tela e ferramenta do mandato: da 2026-12-14-28.
 
 ## Efeitos e segurança

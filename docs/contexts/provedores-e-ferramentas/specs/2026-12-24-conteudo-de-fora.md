@@ -47,7 +47,7 @@ As classes são as do mandato (ADR 0021), as mesmas para turno com e sem pessoa.
 
 Ler, procurar, organizar e responder na própria conversa não pedem classe. **O que não se reconhece como leitura conta como Gravar e alterar.** Comando de terminal, arquivo e clique no navegador não se classificam.
 
-**Dono da classificação: a 2026-12-13-13**, num módulo só (`server/action-class.ts`, função `classOf`), que as portas e o mandato consultam. O rascunho da ADR 0021 põe `classOf` em `server/host/mandate.ts`; a proposta é o mandato importá-lo daqui (a confirmar com a 2026-12-14-28). A reclassificação por automação que a ADR 0021 permite é guardada por ela e passada a `classOf`; rebaixar para leitura amplia o mandato e pede a mesma confirmação.
+**Dono da classificação: a 2026-12-13-13**, num módulo só (`server/action-class.ts`, função `classOf`; o tipo `ActionClass` em `shared/action-class.ts`), que as portas e o mandato consultam. A classe de uma ferramenta vem, nesta ordem: da reclassificação feita na automação; da classe salva no servidor MCP; da declaração e do nome. Rebaixar para leitura amplia o que o bot faz sem perguntar e pede confirmação (Q775).
 
 ### 5. Turno com pessoa (PENDENTE Q714, Q716)
 
@@ -57,14 +57,15 @@ Regra do bot "enviar sem perguntar", escolhida por uma pessoa, continua valendo 
 
 ### 6. Turno sem pessoa (PENDENTE Q713, Q719, Q774)
 
-Automação (rotina, gatilho, webhook, canal, agente de fora e o que elas repassam) não depende de marca: antes de executar, a porta chama o módulo do mandato (`ask`, contrato da ADR 0021) com bot, conversa, turno, classe, ferramenta, servidor e nome curto do alvo. Respostas:
+Automação (rotina, gatilho, webhook, canal, agente de fora e o que elas repassam) não depende de marca. A porta segue o contrato da ADR 0021:
 
-- há uma pessoa pedindo: valem as regras dos itens 4 e 5;
-- permitir: faz;
-- recusar, com motivo: não faz e devolve a mensagem ao modelo; o turno segue com o que dá;
-- esperar (só a automação que escolheu): aguarda a resposta e pergunta de novo imediatamente antes de um envio.
+1. pergunta ao mandato se o turno está sem pessoa (`unattended`). Com pessoa, valem os itens 4 e 5. **Um pedido que chega por ligação entre agentes não conta como pessoa presente para quem atende;**
+2. classifica a ação; leitura segue;
+3. pergunta `ask`, antes de executar: permitir faz; recusar não faz e devolve a mensagem ao modelo, e o turno segue com o que dá; esperar (só a automação que escolheu) aguarda a resposta. Se entre a resposta e o envio real passar tempo, repete `ask` com o número do pedido pendente.
 
-Erro do módulo vale como recusa. A porta não grava recusa, pendência nem aviso: o mandato faz. Comandos, arquivos e navegador seguem a chave da automação: livres (vale o nível do bot) ou recusados (o turno roda em "perguntar" e o servidor recusa o pedido).
+Erro do módulo vale como recusa. A porta não grava recusa por mandato, pendência nem aviso: o mandato faz.
+
+**Comandos, arquivos e navegador** também são porta desta mudança: seguem a chave da automação, livres (vale o nível do bot) ou recusados (o turno roda em "perguntar" e o servidor recusa o pedido).
 
 Definir, guardar e mostrar o mandato é da 2026-12-14-28.
 
@@ -79,7 +80,7 @@ Cadastrar um servidor MCP continua bastando para ele funcionar. Ninguém precisa
 - **Padrão sem classificar:** é leitura o que o servidor declara como só leitura (e não destrutivo) ou o que tem verbo de leitura no nome; todo o resto conta como "pode mudar algo". Isso não bloqueia nada: só pesa nas três situações acima (regra "perguntar sempre", conversa marcada, automação).
 - **Classificar conversando:** a pessoa pede "quais ferramentas deste servidor contam como envio?"; o agente lista, propõe e a pessoa confirma num cartão. O cartão de confirmação de uma ferramenta também oferece "é só leitura". A ferramenta existente `mcp_server` ganha essa ação; não há ferramenta nova.
 - **Tela:** a edição do servidor lista as ferramentas com a classe de cada uma.
-- **Ressalvas:** a declaração "só leitura" vem do próprio servidor, que pode mentir; o nome também é dele. Quem não confia no servidor marca as ferramentas. O agente só propõe: a descrição de uma ferramenta é texto de fora, e só a confirmação da pessoa muda a classe.
+- **Ressalvas:** a declaração "só leitura" vem do próprio servidor, que pode mentir; o nome também é dele. Quem não confia no servidor marca as ferramentas. O agente só propõe: a descrição de uma ferramenta é texto de fora. **Rebaixar uma ferramenta para leitura pede confirmação da pessoa num cartão, também no acesso total** (a mesma da ampliação de mandato, PENDENTE Q775); na tela, quem rebaixa é a própria pessoa. Subir a classe vale na hora. Turno de automação não muda classe.
 
 ### 9. Skill importada (PENDENTE Q720)
 
@@ -102,15 +103,13 @@ Abrir um endereço ou baixar dele não pede cartão. Fica registrado (seção Ev
 
 ## Eventos emitidos para o acompanhamento
 
-A tela é a de Automações, da 2026-12-14-28 (PENDENTE Q768). Em turno de automação, esta mudança grava no formato `WorkEvent` da ADR 0021 (`record`, em `server/host/automation-log.ts`), sem conteúdo de conversa, texto lido, endereço completo nem segredo:
+A tela é a de Automações, da 2026-12-14-28 (PENDENTE Q768). Em turno de automação, esta mudança grava no formato `WorkEvent` da ADR 0021 (`record`, em `server/host/automation-log.ts`), com a automação, o responsável e a execução que `unattended` devolve, sem conteúdo de conversa, texto lido, endereço completo nem segredo. A porta grava a cada ocorrência; o registro junta as repetidas:
 
 | Evento | `type` | Campos além de quando, automação, responsável, execução e conversa | Precisa de mim |
 | --- | --- | --- | --- |
 | Leitura de fora | `outside-content-read` | `source` (tipo e nome curto: app, servidor ou host) | não |
 | Recusa própria da porta (o que o mandato permitiria, como importar skill) | `gate-refused` | `cls`, `tool`, `reason` | sim |
-| Saída de dados | `data-egress` (**a acrescentar na lista da ADR 0021**) | `source` (host e porta), `tool` | não |
-
-**Falta no contrato:** o evento pede a automação (`subject`), o responsável e a execução, que a porta não recebe de `ask`. Proposta: o mandato oferece esses três a partir de bot, conversa e turno (a confirmar com a 2026-12-14-28).
+| Saída de dados | `data-egress` | `source` (host e porta), `tool` | não |
 
 As recusas por mandato são gravadas pelo próprio mandato. Turno com pessoa não tem automação: fica só no registro de decisões e na Auditoria. O destino do shell do bot já é registrado pela rede da caixa (`server/agent-network/destinations-log.ts`: host, porta, bot e quem pediu, por 90 dias).
 
