@@ -5,6 +5,7 @@ import { api, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ProviderUseReason, useProviderUse } from "./ProviderUse";
 import { KEY_FIELD } from "./keys/KeyRow";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
@@ -104,9 +105,7 @@ function EndpointRow({ instance, onEdit }: { instance: InstanceInfo; onEdit: () 
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const usedBy = useStoreSelector((s) => s.bots.filter((bot) => bot.modelSelection.instanceId === instance.instanceId
-    || bot.fallback?.some((candidate) => candidate.instanceId === instance.instanceId)
-    || bot.tasks?.some((task) => task.modelSelection?.instanceId === instance.instanceId)).length);
+  const { reason, reasonId, refused } = useProviderUse(instance.instanceId);
   const endpoint = instance.claudeEndpoint ?? instance.codexEndpoint;
   const remove = async () => {
     setConfirming(false);
@@ -116,7 +115,7 @@ function EndpointRow({ instance, onEdit }: { instance: InstanceInfo; onEdit: () 
       const result = await api(`/api/instances/${encodeURIComponent(instance.instanceId)}`, { method: "DELETE" });
       if (Array.isArray(result.instances)) dispatch({ type: "instances", instances: result.instances });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (!refused(cause)) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setRemoving(false);
     }
@@ -131,13 +130,14 @@ function EndpointRow({ instance, onEdit }: { instance: InstanceInfo; onEdit: () 
         <button type="button" onClick={onEdit} disabled={removing} className="shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50">
           {t("claudeEndpoints.edit")}
         </button>
-        <button type="button" disabled={removing || usedBy > 0} onClick={() => setConfirming(true)}
-          title={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : t("accounts.remove")}
+        <button type="button" disabled={removing || reason !== null} aria-describedby={reason ? reasonId : undefined} onClick={() => setConfirming(true)}
+          title={t("accounts.remove")}
           aria-label={t("claudeEndpoints.remove", { name: instance.displayName })}
           className="flex size-8 shrink-0 items-center justify-center rounded-lg text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50">
           {removing ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
         </button>
       </div>
+      <ProviderUseReason id={reasonId} reason={reason} className="mt-1" />
       {error && <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>}
       <ConfirmDialog open={confirming} title={t("accounts.removeTitle", { name: instance.displayName })}
         body={t("claudeEndpoints.removeBody")} confirmLabel={t("accounts.remove")} tone="neutral" pending={removing}

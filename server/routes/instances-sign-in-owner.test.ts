@@ -42,7 +42,7 @@ async function serve() {
     store: { bots: [], tasks: () => [] }, cfg: { instances: { a: { driver: "fake" } } } as unknown as AppConfig, registry,
     sessions: { isLive: (id: string) => live.has(id) }, providerAuthSessions: new ProviderAuthSessions(),
     providerConfigBusy: { get: () => false, set: () => {} }, providerInstancesChanging: new Set<string>(),
-    describeInstances: async () => [], threadBusy: () => false, botForThread: () => null, activeGroupTurnForBot: () => null,
+    describeInstances: async () => [], threadBusy: () => false, botForThread: () => null, activeGroupTurnForBot: () => null, visibleFor: () => ({ bot: () => true, thread: () => true }),
   } as unknown as InstanceRouteDeps;
   const routes = [createInstanceRoutes(deps)];
   const server = createServer(async (req, res) => {

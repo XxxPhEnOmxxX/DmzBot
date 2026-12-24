@@ -46,7 +46,9 @@ import { checkEngine, type EngineCheck } from "../engine-check.ts";
 import { botBox } from "../bot-box/box.ts";
 import { completeFromBody, type ProviderAuthSessions } from "../provider-auth-sessions.ts";
 import { providerIconPatchSchema, withInstanceIcon } from "../provider-icon.ts";
-import { isLoopbackHost, isProxied, may } from "../request-auth.ts";
+import { isLoopbackHost, isProxied, may, type RequestAuth } from "../request-auth.ts";
+import type { VisibleSet } from "../bot-visibility.ts";
+import { providerUseRefusal, providerUses } from "../host/provider-use.ts";
 import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
 import type { Store } from "../store.ts";
@@ -73,6 +75,8 @@ export interface InstanceRouteDeps {
   threadBusy(botId: string, threadId: string): boolean;
   botForThread(botId: string, threadId: string): Pick<{ modelSelection: ModelSelection }, "modelSelection"> | null;
   activeGroupTurnForBot(botId: string): { threadId: string } | null;
+  /** Which bots and conversations this person may be told of by name. */
+  visibleFor(auth: RequestAuth): Pick<VisibleSet, "bot" | "thread">;
   /** The server's tested-AI record (server/tested-ai.ts): a check there also settles the new-bot default. */
   checkInstance?(instance: ProviderInstance): Promise<EngineCheck>;
   /** Whether an added server lists its models (server/openai-compat-endpoints.ts); replaced in tests. */
@@ -127,24 +131,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   const detectModels = deps.endpointModelsReadable ?? endpointModelsReadable;
   const describeInstances = async () => withLightModel(withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
-  const providerInUse = (instanceId: string): boolean => cfg.defaultModelSelection?.instanceId === instanceId || store.bots.some((bot) =>
-    bot.modelSelection.instanceId === instanceId || bot.fallback?.some(candidate => candidate.instanceId === instanceId) || store.tasks(bot.id).some((task) => task.modelSelection?.instanceId === instanceId)) ||
-    busyProviderSelections().some((selection) => selection.instanceId === instanceId);
-  /** Why providerInUse refuses. A conversation keeps its own model after its bot's changes: name those, since Settings
-   * counts only the bots. */
-  const inUseRefusal = (instanceId: string, action: "removing" | "hiding"): string => {
-    const threads = store.bots.flatMap((bot) => store.tasks(bot.id)
-      .filter((task) => task.modelSelection?.instanceId === instanceId).map((task) => `"${task.title}" (${bot.name})`));
-    const byBots = cfg.defaultModelSelection?.instanceId === instanceId || store.bots.some((bot) =>
-      bot.modelSelection.instanceId === instanceId || bot.fallback?.some((candidate) => candidate.instanceId === instanceId));
-    if (byBots || !threads.length) {
-      return action === "removing"
-        ? "Choose another account for the bots and default model using this account before removing it."
-        : "Choose another model for the bots and default model using this provider before hiding it.";
-    }
-    const more = threads.length > 5 ? ` and ${threads.length - 5} more` : "";
-    return `These conversations are set to this ${action === "removing" ? "account" : "provider"}: ${threads.slice(0, 5).join(", ")}${more}. Pick another model in them first, then try ${action} it again.`;
-  };
+  const usesFor = (auth: RequestAuth) => providerUses({ store, cfg, running: busyProviderSelections }, deps.visibleFor(auth));
   const busyProviderSelections = () => busySelections({ store, threadBusy, botForThread, activeGroupTurnForBot }).map(({ selection }) => selection);
   /** After the app installed its own copy of an engine whose CLI found a copy that does not start: point the engine at the
    * app's copy, as Set CLI would. Not while provider settings are changing or a bot is using the engine. */
@@ -174,6 +161,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       const hidden = Object.entries(persistableInstanceConfigs(cfg)).filter(([, entry]) => entry.hidden === true);
       return json(res, 200, { instances: hidden.map(([instanceId, entry]) => ({ instanceId, driverKind: entry.driver, displayName: entry.displayName ?? BUILT_IN_DRIVERS.find((driver) => driver.driverKind === entry.driver)?.metadata.displayName ?? instanceId })) });
     }
+    if (method === "GET" && path === "/api/instances/in-use") return json(res, 200, { inUse: Object.fromEntries(usesFor(auth)) });
     if (method === "GET" && path === "/api/instances") {
       // A member reads what picking a model and steering a turn need; a rescan and a fresh read stay the admin's.
       if (auth.kind === "session" && !may(auth, "providers.manage")) return json(res, 200, { instances: memberInstances(await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns)), claudeSignIn: CLAUDE_SIGN_IN });
@@ -568,9 +556,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         if ((body.configDir !== undefined && entry.driver !== "claudeAgent") || (body.displayName !== undefined && !["claudeAgent", "codex", "antigravityAgent"].includes(entry.driver))) {
           return json(res, 400, { error: "Account settings are available for Claude, ChatGPT and Google Gemini (Antigravity) accounts only." });
         }
-        if (body.hidden === true && providerInUse(instanceId)) {
-          return json(res, 409, { error: inUseRefusal(instanceId, "hiding") });
-        }
+        const use = body.hidden === true ? usesFor(auth).get(instanceId) : undefined;
+        if (use) return json(res, 409, providerUseRefusal(use));
         if (body.hidden !== undefined) {
           if (body.hidden) entry.hidden = true;
           else delete entry.hidden;
@@ -674,9 +661,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         if (!addedChatgpt && !addedAntigravity && !isCodexEndpoint(instances[instanceId]) && !isAddedEndpoint(instanceId, instances[instanceId]) && (instances[instanceId].driver !== "claudeAgent" || instanceId === "claude")) {
           return json(res, 400, { error: "Only added accounts and custom endpoints can be removed here." });
         }
-        if (providerInUse(instanceId)) {
-          return json(res, 409, { error: inUseRefusal(instanceId, "removing") });
-        }
+        const use = usesFor(auth).get(instanceId);
+        if (use) return json(res, 409, providerUseRefusal(use));
         // DmzBot keeps a ChatGPT account's sign-in in its own data folder: removing the account clears it. An added
         // Antigravity account's sign-in, on either runtime, is in its profile, which is removed below.
         const live = addedChatgpt ? registry.get(instanceId) : undefined;
