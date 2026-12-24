@@ -2,12 +2,14 @@
 // revisions and each entry's own classification. A model has no say, and an option nobody classified asks.
 import { isDeepStrictEqual } from "node:util";
 
-import { type ApprovalCase, type ApprovalLine, waysOut } from "../../shared/event-channel.ts";
+import { type ApprovalCase, type ApprovalLine, type FlowDocument, waysOut } from "../../shared/event-channel.ts";
 import type { ChannelContent, SlotFilling } from "../../shared/event-channel-edits.ts";
 import type { ApprovalHit, ChangeUse, ChannelEntry, ChannelLists, Options } from "./registry/contract.ts";
 import { type FlowGraph, formOf, graphOf, type GraphNode, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
+import { DEFAULT_INSIDE_PER_SUBJECT } from "./registry/nodes/subject.ts";
 import { findEntry, isRecord } from "./registry/schema.ts";
+import { botSignals } from "./signals.ts";
 import { loosenedLimits } from "./subject-limit.ts";
 
 export const DEFAULT_PER_DAY = 500;
@@ -19,6 +21,13 @@ export interface ChannelRevision extends ChannelContent {
 
 export type ChannelChange = { to: ChannelRevision } | { delete: "channel" | "history" };
 
+const insideOf = (node: Options): number => (node.internalPerDay as number | undefined) ?? DEFAULT_INSIDE_PER_SUBJECT;
+/** How many events from inside a subject took at that step, or, for a step that was not there, at the strictest one. */
+export function insideLimit(flow: FlowDocument, id: string): number | null {
+  const steps = flow.nodes.filter(({ type }) => type === "subject"), same = steps.find((one) => one.id === id);
+  return same ? insideOf(same) : steps.length ? Math.min(...steps.map(insideOf)) : null;
+}
+
 /** The nodes that lead to one of these, themselves included. */
 function leadingTo(graph: FlowGraph, ends: (one: GraphNode) => boolean): Set<string> {
   const found = new Set([...graph.nodes].filter(([, one]) => ends(one)).map(([id]) => id));
@@ -29,7 +38,7 @@ function leadingTo(graph: FlowGraph, ends: (one: GraphNode) => boolean): Set<str
   return found;
 }
 
-function wakesFrom(graph: FlowGraph, id: string): Set<string> {
+export function wakesFrom(graph: FlowGraph, id: string): Set<string> {
   const seen = new Set([id]);
   for (const at of seen) for (const { from, to } of graph.edges) if (from === at) seen.add(to);
   return new Set([...seen].filter((one) => graph.nodes.get(one)?.entry.links.wakes));
@@ -52,6 +61,7 @@ function useIn({ before, after, guards, silences, lists }: Compared, id: string)
   const use: ChangeUse = {
     lists, guards: guards.has(id), silences: silences.has(id), guardedPorts: guardedPorts(id),
     types: before.types ? before.types.filter((type) => !after.types || after.types.includes(type)) : [null],
+    inside: before.inside.filter((type) => after.inside.includes(type)),
     readingOf: (name) => [...new Set(reads(before).filter((read) => read.name === name).flatMap((read): ApprovalCase[] => {
       if (read.for === "destination") return ["destination"];
       if (read.for === "notice") return [];
@@ -100,6 +110,19 @@ function limitLines(before: ChannelRevision, after: ChannelRevision): ApprovalLi
   return lines.filter((line, at) => lines.findIndex((one) => isDeepStrictEqual(one, line)) === at);
 }
 
+/** Judged here and not by the step alone: one that takes the place of another brings no higher limit than was approved. */
+function insideLines(before: ChannelRevision, after: ChannelRevision): ApprovalLine[] {
+  return after.flow.nodes.filter((node) => node.type === "subject" && insideOf(node) > (insideLimit(before.flow, node.id) ?? DEFAULT_INSIDE_PER_SUBJECT))
+    .map(({ id }) => ({ case: "loosen", node: id, option: "internalPerDay" }));
+}
+
+/** The text a bot may now send, with a new type, to who is woken: someone else's words, whoever writes them. */
+function textLines({ before, after, lists }: Compared, flow: FlowDocument, said: readonly ApprovalLine[]): ApprovalLine[] {
+  const noticed = new Set([...after.nodes.values()].flatMap(({ node, entry }) => (entry.reads?.(node) ?? []).filter((read) => read.for === "notice").map(({ name }) => name)));
+  const texts = new Set(botSignals(flow, lists).filter(({ type }) => !before.inside.includes(type)).flatMap(({ fields }) => fields.flatMap(({ field, max }) => (max !== undefined && noticed.has(field) ? [field] : []))));
+  return [...texts].filter((name) => !said.some((line) => line.case === "personal" && line.name === name)).map((field) => ({ case: "personal", node: after.start.node.id, option: "fields", name: field }));
+}
+
 const filling = (one: SlotFilling | undefined): unknown => (one && "bots" in one ? { bots: [...one.bots].sort() } : one);
 
 export function approvalCases(before: ChannelRevision, change: ChannelChange, lists: ChannelLists = channelLists): ApprovalLine[] {
@@ -118,8 +141,11 @@ export function approvalCases(before: ChannelRevision, change: ChannelChange, li
     guards: leadingTo(old, ({ node, entry }) => Boolean(entry.links.protects?.(node))),
     silences: leadingTo(old, ({ node, entry }) => entry.links.protects?.(node) === "silenced"),
   };
+  const own = [...now.nodes.values()].flatMap((one) => nodeLines(compared, one)).filter(({ option }) => option !== "internalPerDay");
   return [
-    ...[...now.nodes.values()].flatMap((one) => nodeLines(compared, one)),
+    ...own,
+    ...textLines(compared, after.flow, own),
+    ...insideLines(before, after),
     ...linkLines(compared),
     ...limitLines(before, after),
     ...Object.keys(after.slots).filter((slot) => !isDeepStrictEqual(filling(before.slots[slot]), filling(after.slots[slot]))).map((slot): ApprovalLine => ({ case: "destination", name: slot })),

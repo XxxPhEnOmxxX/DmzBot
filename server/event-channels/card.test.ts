@@ -158,6 +158,54 @@ describe("the card of a channel", () => {
     ]);
   });
 
+  describe("with events from inside", () => {
+    type Node = FlowDocument["nodes"][number] & Record<string, any>;
+    const teams = { "north-team": { bots: ["ana-bot"] }, "south-team": { bots: ["ana-bot", "bia-bot"] } } as ChannelRevision["slots"];
+    const inside = (edit: (node: (id: string) => Node) => void = () => {}) => {
+      const flow = load("work-orders"), node = (id: string) => flow.nodes.find((one) => one.id === id) as Node;
+      Object.assign(node("in"), { internal: { hand_over: { kind: "bot" }, finished: { kind: "bot" }, broke: { kind: "failed" }, quiet: { kind: "unanswered", afterMinutes: 60 } } });
+      node("in").fields.region.path.hand_over = "region";
+      node("in").fields.note.path.hand_over = "summary";
+      edit(node);
+      return { flow, slots: teams, log: true };
+    };
+    const turnedOn = (of: typeof channel, lines = approvalCases({ ...of, connected: false }, { to: { ...of, connected: true } })) => channelCard({ asks: { turnOn: "on" }, lines }, of, names);
+    const ofInside = ({ says }: ChannelCard) => says.filter(({ key }) => /[iI]nside/.test(key));
+    const RETURNS = { key: "eventChannel.card.inside", values: { types: "hand_over, finished", who: "ana-bot, bia-bot" } }, WITHDRAWN = { key: "eventChannel.card.insideQuestion", values: { minutes: 60 } };
+
+    it("says what the bot may return and whom that wakes, when a question is withdrawn, and the limit", () => {
+      const card = turnedOn(inside());
+      expect(ofInside(card)).toEqual([RETURNS, WITHDRAWN, { key: "eventChannel.card.limitsInside", values: { perDay: 10 } }]);
+      expect(card.asks).toContainEqual({ key: "eventChannel.card.case.personal", values: { name: "note" } });
+      expect(ofInside(turnedOn(inside((node) => { node("order").internalPerDay = 3; }))).at(-1)!.values).toEqual({ perDay: 3 });
+    });
+
+    it("says only what there is", () => {
+      expect(ofInside(turnedOn({ ...channel, flow: load("work-orders"), slots: teams }))).toEqual([]);
+      const failed = inside((node) => { node("in").internal = { broke: { kind: "failed" } }; delete node("in").fields.region.path.hand_over; delete node("in").fields.note.path.hand_over; });
+      expect(ofInside(turnedOn(failed)).map(({ key }) => key)).toEqual(["eventChannel.card.limitsInside"]);
+    });
+
+    it("says it of the channel as it will be, when it changes", () => {
+      const change = (before: typeof channel, after: typeof channel) => channelCard({ asks: { change: after }, lines: approvalCases({ ...before, connected: true }, { to: { ...after, connected: true } }) }, before, names);
+      const plain = { ...channel, flow: load("work-orders"), slots: teams }, option = "eventChannel.nodes.source.option.internal", node = "eventChannel.nodes.source";
+      const added = change(plain, inside());
+      expect(added.says).toEqual([RETURNS, WITHDRAWN]);
+      for (const name of ["hand_over", "finished", "quiet"]) expect(added.asks).toContainEqual({ key: "eventChannel.card.case.changed.name", values: { name }, labels: { node, option } });
+      expect(added.asks).toContainEqual({ key: "eventChannel.card.case.personal", values: { name: "note" } });
+      expect(change(inside(), plain).says).toEqual([]);
+      const sooner = change(inside(), inside((one) => { one("in").internal.quiet.afterMinutes = 30; }));
+      expect([sooner.says[1], sooner.asks]).toEqual([{ ...WITHDRAWN, values: { minutes: 30 } }, [{ key: "eventChannel.card.case.changed.name", values: { name: "quiet" }, labels: { node, option } }]]);
+    });
+
+    it("says from what to what the limit goes, also when the flow left it out", () => {
+      const line = [{ case: "loosen" as const, node: "order", option: "internalPerDay" }], more = inside((node) => { node("order").internalPerDay = 20; });
+      expect(approvalTexts(line, inside(), more, names)[0]).toMatchObject({ key: "eventChannel.card.case.changed", values: { before: 10, after: 20 } });
+      const other = { ...more, flow: { ...more.flow, nodes: more.flow.nodes.map((one) => (one.id === "order" ? { ...one, id: "order-2", internalPerDay: undefined } : one)) } };
+      expect(approvalTexts([{ ...line[0]!, node: "order-2" }], inside((node) => { node("order").internalPerDay = 5; }), other, names)[0]).toMatchObject({ values: { before: 5, after: 10 } });
+    });
+  });
+
   it("says what it can of a step that is gone", () => {
     expect(approvalTexts([{ case: "loosen", node: "gone" }], channel, channel, names)[0]!.key).toBe("eventChannel.card.case.loosen");
   });

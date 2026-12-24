@@ -166,3 +166,54 @@ describe("a change to a connected channel", () => {
     expect(change("work-orders", (node) => { node("gather").ms = 1; }, lists)).toEqual([{ case: "loosen", node: "gather", option: "ms" }]);
   });
 });
+
+describe("events from inside, on a connected channel", () => {
+  type Node = FlowNode & Record<string, any>;
+  /** Work orders whose bot may hand the order over. */
+  const inside = (edit: (node: (id: string) => Node, flow: FlowDocument) => void = () => {}) => {
+    const flow = load("work-orders"), node = (id: string) => flow.nodes.find((one) => one.id === id) as Node;
+    node("in").internal = { hand_over: { kind: "bot" } };
+    node("in").fields.region.path.hand_over = "region";
+    edit(node, flow);
+    expect(validateFlow(flow)).toMatchObject({ ok: true });
+    return flow;
+  };
+  const lines = (before: FlowDocument, after: FlowDocument) => approvalCases(revision(before), { to: revision(after) });
+  const asksFor = (which: string, name: string): ApprovalLine => ({ case: which, node: "in", option: "fields", name }) as ApprovalLine;
+
+  it("ask for a text the bot may now send to who is woken, with the type that brings it or later", () => {
+    const text = inside((node) => { node("in").fields.note.path.hand_over = "summary"; });
+    expect(lines(inside(), text)).toEqual([asksFor("loosen", "note"), asksFor("personal", "note")]);
+    expect(lines(load("work-orders"), text)).toEqual([{ case: "loosen", node: "in", option: "internal", name: "hand_over" }, asksFor("personal", "note")]);
+    expect(lines(text, text)).toEqual([]);
+  });
+
+  it("say once a text that is new to the notice too", () => {
+    const quiet = load("work-orders");
+    (quiet.nodes.find(({ id }) => id === "call") as Node).fields = ["order"];
+    const all = lines(quiet, inside((node) => { node("in").fields.note.path.hand_over = "summary"; }));
+    expect(all.filter((line) => line.case === "personal")).toEqual([{ case: "personal", node: "call", option: "fields", name: "note" }]);
+  });
+
+  it("do not say a text no notice has", () => {
+    const quiet = (edit?: (node: (id: string) => Node) => void) => inside((node) => { node("call").fields = ["order"]; edit?.(node); });
+    expect(lines(quiet(), quiet((node) => { node("in").fields.note.path.hand_over = "summary"; }))).toEqual([asksFor("loosen", "note")]);
+  });
+
+  it("ask before a bot may pick the destination", () => {
+    const without = inside((node) => { delete node("in").fields.region.path.hand_over; });
+    expect(lines(without, inside())).toEqual([asksFor("loosen", "region")]);
+  });
+
+  it("ask for a higher limit also when another step takes the place of the one that had it", () => {
+    const limited = (perDay: number | undefined, id = "order") => inside((node, flow) => {
+      if (perDay !== undefined) node("order").internalPerDay = perDay;
+      node("order").id = id;
+      flow.links = flow.links.map(([from, to]) => [from === "order" ? id : from, to === "order" ? id : to]);
+    });
+    const higher = (after: FlowDocument, before: FlowDocument) => lines(before, after).filter(({ option }) => option === "internalPerDay");
+    expect(higher(limited(undefined, "order-2"), limited(5))).toEqual([{ case: "loosen", node: "order-2", option: "internalPerDay" }]);
+    expect(higher(limited(20, "order-2"), limited(50))).toEqual([]);
+    expect(higher(limited(11), limited(undefined))).toEqual([{ case: "loosen", node: "order", option: "internalPerDay" }]);
+  });
+});

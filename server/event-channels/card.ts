@@ -4,10 +4,11 @@ import { APPROVAL_CASES, type ApprovalLine, entryLabelKey, optionLabelKey, wayLa
 import type { ChannelPhrase } from "../../shared/channel-request.ts";
 import type { ChannelLack, ChannelStepName } from "../../shared/event-channel-view.ts";
 import type { Channel } from "./channels.ts";
-import { type ChannelRevision, DEFAULT_PER_DAY } from "./diff.ts";
+import { type ChannelRevision, DEFAULT_PER_DAY, insideLimit, wakesFrom } from "./diff.ts";
 import { type GraphNode, graphOf, optionAt } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
 import { DEFAULT_PER_SUBJECT } from "./registry/nodes/subject.ts";
+import { botSignals, declaredSignals, serverSignal } from "./signals.ts";
 import { slotSteps, stepNameOf } from "./slot-steps.ts";
 import { loosenedLimits } from "./subject-limit.ts";
 import { DEFAULT_MAX_WAITING, DEFAULT_PER_MINUTE, DEFAULT_TELL_AFTER_MINUTES } from "./registry/nodes/wake.ts";
@@ -55,6 +56,16 @@ function wayOut(hole: string, way: string, ...steps: (GraphNode | undefined)[]):
   return null;
 }
 
+/** What events from inside do: which ones a bot may return and whom those may wake, and when a question is withdrawn. */
+function insideSays({ flow, slots }: Content, names: CardNames): CardText[] {
+  const types = botSignals(flow).map(({ type }) => type), quiet = serverSignal(flow, "unanswered"), graph = graphOf(flow, channelLists);
+  const steps = new Set([...graph.nodes.values()].filter(({ node }) => node.type === "subject").flatMap(({ node }) => [...wakesFrom(graph, node.id)]));
+  const reached = [...steps].flatMap((id) => (graph.nodes.get(id)!.node.to as { slot: string }[]).flatMap(({ slot }) => slots[slot] ?? []));
+  const bots = [...new Set(reached.flatMap((one) => ("bots" in one ? one.bots : [])))], teams = [...new Set(reached.flatMap((one) => ("team" in one ? [one.team] : [])))];
+  const who = [...(bots.length ? [names.who({ bots })] : []), ...teams.map((team) => names.who({ team }))].join(", ") || names.who(undefined);
+  return [...(types.length ? [text("inside", { types: types.join(", "), who })] : []), ...(quiet ? [text("insideQuestion", { minutes: quiet.options.afterMinutes as number })] : [])];
+}
+
 /** One phrase for each thing that needs a yes: the same on the card and on the page. */
 export function approvalTexts(lines: readonly ApprovalLine[], before: Content, after: Content, names: CardNames): CardText[] {
   const was = graphOf(before.flow, channelLists).nodes, is = graphOf(after.flow, channelLists).nodes;
@@ -75,7 +86,8 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
       return { ...text(`case.${which}${way ? ".way" : ""}`, step.values, way?.labels ? { ...step.labels, ...way.labels } : step.labels), ...(way?.rules ? { rules: way.rules } : {}) };
     }
     const limit = option === "perDay" ? loosenedLimits(before.flow, after.flow).find(({ after: { by } }) => by === node) : undefined;
-    const one = limit ? limit.before.perDay : old && optionAt(old.node, option), other = limit ? limit.after.perDay : optionAt(now.node, option);
+    const inside = option === "internalPerDay";
+    const one = limit ? limit.before.perDay : inside ? insideLimit(before.flow, now.node.id) : old && optionAt(old.node, option), other = limit ? limit.after.perDay : inside ? insideLimit(after.flow, now.node.id) : optionAt(now.node, option);
     const labels = { ...step.labels, option: optionLabelKey("nodes", now.node.type, option) };
     const ways = now.entry.links.ways;
     if (name && ways && "each" in ways && ways.each === option) {
@@ -94,7 +106,7 @@ export function approvalTexts(lines: readonly ApprovalLine[], before: Content, a
 export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "lines">, channel: Pick<Channel, "flow" | "slots" | "log">, names: CardNames, { sharing, leftOut = [] }: { sharing?(kind: string): number; leftOut?: readonly ChannelLack[] } = {}): ChannelCard {
   const name = channel.flow.name;
   if ("delete" in asks) return { title: text(`title.delete.${asks.delete}`, { name }), says: [], asks: approvalTexts(lines, channel, channel, names) };
-  if ("change" in asks) return { title: text("title.change", { name }), says: [], asks: approvalTexts(lines, channel, asks.change, names) };
+  if ("change" in asks) return { title: text("title.change", { name }), says: insideSays(asks.change, names), asks: approvalTexts(lines, channel, asks.change, names) };
   const { start, nodes } = graphOf(channel.flow, channelLists), minutes = optionAt(start.node, "poll.everyMinutes");
   const says: CardText[] = [typeof minutes === "number" ? text("asksSystem", { minutes }) : text("address")];
   const call = optionAt(start.node, "poll.call") as { kind: string } | undefined, shown = call && findEntry(channelLists, "calls", call.kind)?.card?.(call);
@@ -103,9 +115,9 @@ export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "line
   if (line && sharing) says.push(text("takesTurns", { count: sharing(call.kind) }));
   if (asks.turnOn === "collect") return { title: text("title.collect", { name }), says: [...says, text("collects")], asks: [] };
   if (asks.turnOn === "watch") says.push(text("watches"));
-  const limits: CardText[] = [];
+  const limits: CardText[] = [], inside = declaredSignals(start.node).length > 0;
   for (const { node, entry } of nodes.values()) {
-    if (node.type === "subject") limits.push(text("limitsSubject", { perDay: (node.perDay as number | undefined) ?? DEFAULT_PER_SUBJECT }));
+    if (node.type === "subject") limits.push(text("limitsSubject", { perDay: (node.perDay as number | undefined) ?? DEFAULT_PER_SUBJECT }), ...(inside ? [text("limitsInside", { perDay: insideLimit(channel.flow, node.id)! })] : []));
     if (!entry.links.wakes) continue;
     for (const { slot, value } of node.to as { slot: string; value?: string | number }[]) {
       const filling = channel.slots[slot], who = names.who(filling), out = [...new Set(leftOut.flatMap((one) => (one.slot === slot && one.bot ? [one.bot] : [])))];
@@ -116,5 +128,5 @@ export function channelCard({ asks, lines }: Pick<ChannelRequest, "asks" | "line
     const shared = (node.to as { slot: string }[]).some(({ slot }) => { const filling = channel.slots[slot]; return filling && ("team" in filling || filling.bots.length > 1); });
     if (shared) says.push(text("group", { maxWaiting: (node.maxWaiting as number | undefined) ?? DEFAULT_MAX_WAITING, minutes: (node.tellAfterMinutes as number | undefined) ?? DEFAULT_TELL_AFTER_MINUTES }));
   }
-  return { title: text(`title.${asks.turnOn}`, { name }), says: [...says, ...limits], asks: approvalTexts(lines, channel, channel, names) };
+  return { title: text(`title.${asks.turnOn}`, { name }), says: [...says, ...insideSays(channel, names), ...limits], asks: approvalTexts(lines, channel, channel, names) };
 }
