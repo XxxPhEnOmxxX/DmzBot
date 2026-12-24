@@ -24,6 +24,12 @@ describe("a refusal the server names by key", () => {
     expect((refused as ApiError).body?.error).toBe("this bot is working in channel Launch");
   });
 
+  it("words what still holds an account in the person's language", () => {
+    setLocale("pt-br");
+    expect(serverErrorText({ error: "This account is still in use.", inUse: { bots: [], unseenBots: 3, conversations: [], unseenConversations: 0, newBotDefault: false, running: false } }, "fallback"))
+      .toBe("Esta conta ainda está em uso. Bots: 3 que você não vê. Troque o modelo em cada um primeiro.");
+  });
+
   it("names a missing permission as the profiles screen does, and leaves anything else in that place as sent", () => {
     const missing = (permission: string) => serverErrorText({ errorKey: "serverError.identity.permission", errorParams: { permission } }, "fallback");
     expect(missing("usage.manage")).toBe("forbidden: your profile does not include Usage and limits");

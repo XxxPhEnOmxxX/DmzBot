@@ -10,7 +10,7 @@ import { BUILT_IN_INSTANCE_DRIVERS } from "@/lib/built-in-instances";
 
 const server = vi.hoisted(() => ({
   all: [] as InstanceInfo[], hidden: new Set<string>(), calls: [] as Array<{ method: string; path: string; body?: unknown }>, refuseUnhide: false, refreshes: 0,
-  holdHidden: null as Promise<void> | null,
+  holdHidden: null as Promise<void> | null, inUse: {} as Record<string, unknown>,
 }));
 const fixture = vi.hoisted(() => ({ state: { instances: [] as InstanceInfo[], bots: [] as Bot[], config: {} as Record<string, unknown> } }));
 vi.mock("@/state/store", async (original) => {
@@ -26,6 +26,7 @@ vi.mock("@/state/store", async (original) => {
     api: async (path: string, init?: { method?: string; body?: string }) => {
       const method = init?.method ?? "GET";
       server.calls.push({ method, path, ...(init?.body ? { body: JSON.parse(init.body) } : {}) });
+      if (path === "/api/instances/in-use") return { inUse: server.inUse };
       if (path === "/api/instances/hidden") {
         await server.holdHidden;
         return { instances: server.all.filter((instance) => server.hidden.has(instance.instanceId)).map(({ instanceId, driverKind, displayName }) => ({ instanceId, driverKind, displayName })) };
@@ -70,6 +71,7 @@ beforeEach(() => {
   server.refuseUnhide = false;
   server.refreshes = 0;
   server.holdHidden = null;
+  server.inUse = {};
   fixture.state = { instances: [...server.all], bots: [], config: {} };
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -316,19 +318,27 @@ describe("Settings → AI → ChatGPT: the built-in account rows can be hidden",
     expect(container.querySelector('[data-account="chatgpt-work"]')?.textContent).toContain("Remove");
   });
 
+  it("writes out on an added account's row why it can't be removed", async () => {
+    server.inUse = { "chatgpt-work": { bots: [{ name: "Kiwi" }], unseenBots: 0, conversations: [], unseenConversations: 0, newBotDefault: false, running: false } };
+    await openCard();
+    const row = container.querySelector('[data-account="chatgpt-work"]')!;
+    expect([...row.querySelectorAll("button")].find((item) => item.textContent === "Remove")!.disabled).toBe(true);
+    expect(row.textContent).toContain("Bots: Kiwi.");
+  });
+
   it("won't hide an account a bot still uses", async () => {
-    fixture.state = { ...fixture.state, bots: [{ modelSelection: { instanceId: "chatgpt" } } as Bot] };
+    server.inUse = { chatgpt: { bots: [{ name: "Kiwi" }], unseenBots: 0, conversations: [], unseenConversations: 0, newBotDefault: false, running: false } };
     await openCard();
     const hide = (await menuItems("chatgpt")).find((item) => item.textContent === "Hide");
     expect(hide?.disabled).toBe(true);
-    expect(container.textContent).toContain(t("accounts.inUse", { count: "1" }));
+    expect(container.textContent).toContain("Bots: Kiwi.");
   });
 
   it("won't hide an account a bot only keeps as a backup AI", async () => {
-    fixture.state = { ...fixture.state, bots: [{ modelSelection: { instanceId: "codex" }, fallback: [{ instanceId: "chatgpt", model: "gpt-5" }] } as Bot] };
+    server.inUse = { chatgpt: { bots: [{ name: "Kiwi", backup: true }], unseenBots: 0, conversations: [], unseenConversations: 0, newBotDefault: false, running: false } };
     await openCard();
     const hide = (await menuItems("chatgpt")).find((item) => item.textContent === "Hide");
     expect(hide?.disabled).toBe(true);
-    expect(container.textContent).toContain(t("accounts.inUse", { count: "1" }));
+    expect(container.textContent).toContain("Bots: Kiwi (backup model).");
   });
 });
