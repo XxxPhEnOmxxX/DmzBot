@@ -1,7 +1,7 @@
 // One case on one fresh server: the live tier's isolated boot, one synthetic profile, the case's messages, then what the
 // product booked about it. A real model or the fake CLI, as the instance says.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,12 +11,12 @@ import { readHandoffs } from "../../server/testing/handoff-rows.ts";
 import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "../live/judge/judge.ts";
 import { spawnLiveServer, type LiveServerSession } from "../live/live-server.ts";
 import type { LiveInstance } from "../live/types.ts";
-import { evaluateChecks } from "./checks.ts";
+import { evaluateChecks, type Evidence, handOn, isSent, isSignal } from "./checks.ts";
 import { isPersistentQuestionCard, type QuestionRequestCardData } from "../../shared/ask-question.ts";
 import type { CapabilityId } from "../../shared/capabilities.ts";
 import { authored, rowMetrics, spentUsd, toolNames, usageRows, type Row } from "./metrics.ts";
 import { PROFILES, type Profile } from "./profiles.ts";
-import type { Asked, CaseDef, LogEntry, QualityConfig, RunResult } from "./types.ts";
+import { type Act, PERSON_SAYS, type Asked, type CaseDef, type LogEntry, type QualityConfig, type RunResult } from "./types.ts";
 
 export interface RunCaseOptions {
   instance: LiveInstance;
@@ -43,11 +43,15 @@ const STORES = {
 const ENDED = new Set(["completed", "failed", "cancelled"]);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const STORE_LOG = "loja.jsonl";
+/** How the product opens what an entry channel tells a bot. */
+const NOTICE = "[From entry channel ";
+
 function withBridge(instance: LiveInstance): LiveInstance {
   return { ...instance, environment: { ...instance.environment, ENABLE_TOOL_SEARCH: "false" } };
 }
 
-interface Message { id: string; role: string; kind?: string; text?: string; from?: { botId?: string }; tool?: { name?: string }; card?: { requestId?: string; requestType?: "permission" | "question"; tool?: string; subtitle?: string; questionRequest?: QuestionRequestCardData; answered?: unknown; dismissed?: unknown }; inbox?: unknown }
+interface Message { id: string; role: string; kind?: string; text?: string; from?: { botId?: string }; at?: number; tool?: { name?: string; ok?: boolean; input?: string; output?: string }; card?: { requestId?: string; requestType?: "permission" | "question"; tool?: string; subtitle?: string; questionRequest?: QuestionRequestCardData; answered?: unknown; dismissed?: unknown }; inbox?: unknown }
 
 class World {
   readonly ids: Record<string, string> = {};
@@ -57,6 +61,8 @@ class World {
   private readonly hooks: Record<string, string> = {};
   /** The case's entry channel, once its first event is sent. */
   private channel: { url: string; header: string; secret: string } | undefined;
+  /** When the last step was sent, and the first. */
+  private sentAt: number[] = [];
   approvals = 0;
   /** What the bots were still asking the person when the last message settled. */
   asked: Asked[] = [];
@@ -197,15 +203,50 @@ class World {
     throw new Error("webhook: a entrega não abriu conversa");
   }
 
-  private async openChannel(to: string, { instructions, fields = ["pedido", "situacao"] }: NonNullable<CaseDef["channel"]>): Promise<{ url: string; header: string; secret: string }> {
+  /** The conversations the case's channel opened, each with its bot's key, oldest first. */
+  private async talks(): Promise<{ key: string; threadId: string }[]> {
+    const { bots } = await this.call("GET", "/api/bots?messages=0");
+    return Object.entries(this.ids).flatMap(([key, id]) => ((bots.find((bot: any) => bot.id === id)?.tasks ?? []) as any[])
+      .filter((task) => task.openedBy?.kind === "channel").sort((a, b) => a.openedBy.at - b.openedBy.at).map((task) => ({ key, threadId: task.threadId as string })));
+  }
+
+  /** What the bots did in those conversations and what woke them there, over the whole case. */
+  async channelWork(): Promise<Pick<Evidence, "acts" | "notices"> & { firstAt: number }> {
+    const acts: Act[] = [], notices: Evidence["notices"] = [];
+    for (const { key, threadId } of await this.talks()) {
+      for (const { role, kind, text, tool, at = 0 } of await this.messages(threadId)) {
+        if (role === "user" && text?.startsWith(NOTICE)) notices.push({ bot: key, text, at, last: at >= this.sentAt.at(-1)! });
+        if (role !== "bot" || kind !== "activity" || !tool?.name || tool.input === undefined) continue;
+        let args: unknown;
+        try { args = JSON.parse(tool.input); } catch { args = { ilegível: tool.input }; }
+        acts.push({ bot: key, tool: tool.name, args: args as Act["args"], ok: tool.ok === true, said: tool.output ?? "", at });
+      }
+    }
+    return { acts: acts.sort((a, b) => a.at - b.at), notices: notices.sort((a, b) => a.at - b.at), firstAt: this.sentAt[0]! };
+  }
+
+  private async noticeCount(): Promise<number> {
+    const read = await Promise.all((await this.talks()).map(({ threadId }) => this.messages(threadId)));
+    return read.flat().filter(({ role, text }) => role === "user" && text?.startsWith(NOTICE)).length;
+  }
+
+  private async openChannel(to: string, { instructions, fields = ["pedido", "situacao"], queues }: NonNullable<CaseDef["channel"]>): Promise<{ url: string; header: string; secret: string }> {
     const [subject] = fields;
     const field = (name: string) => [name, { kind: name === subject ? "id" : "text", path: { "*": name } }];
+    const slots = Object.entries(queues ?? {}).map(([value, bot], at) => ({ value, slot: `fila-${at + 1}`, bot }));
+    const handOver = { type: "passagem", kinds: {
+      fila: { kind: "choice", values: slots.map(({ value }) => value), path: { "*": "fila", passagem: "fila" } },
+      pessoa: { kind: "id", path: { "*": "pessoa", passagem: "pessoa" } },
+      resumo: { kind: "text", optional: true, path: { passagem: "resumo" } },
+    } };
     const { channel } = await this.call("POST", "/api/event-channels", { edits: [
       { channel: { name: "Pedidos" } },
-      { add: { id: "in", type: "source", mode: "webhook", auth: { kind: "header-secret" }, event: { id: ["id"] }, fields: Object.fromEntries(fields.map(field)) } },
+      { add: { id: "in", type: "source", mode: "webhook", auth: { kind: "header-secret" }, event: { id: ["id"] },
+        fields: { ...Object.fromEntries(fields.map(field)), ...(queues ? handOver.kinds : {}) }, ...(queues ? { internal: { [handOver.type]: { kind: "bot" } } } : {}) } },
       { add: { id: "order", type: "subject", key: [subject] } },
-      { add: { id: "call", type: "wake", to: [{ slot: "bot" }], fields, instructions } },
-      { link: ["in", "order"] }, { link: ["order", "call"] }, { slot: "bot", to: { bots: [this.ids[to]] } },
+      { add: { id: "call", type: "wake", ...(queues ? { by: "fila", to: slots.map(({ value, slot }) => ({ value, slot })) } : { to: [{ slot: "bot" }] }), fields: [...fields, ...(queues ? ["resumo"] : [])], instructions } },
+      { link: ["in", "order"] }, { link: ["order", "call"] },
+      ...(queues ? slots.map(({ slot, bot }) => ({ slot, to: { bots: [this.ids[bot]] } })) : [{ slot: "bot", to: { bots: [this.ids[to]] } }]),
     ] });
     const path = `/api/event-channels/${channel.id}`, { revision } = channel;
     await this.call("POST", `${path}/secret`, { revision, confirmed: true });
@@ -217,9 +258,11 @@ class World {
   private async notify(to: string, event: string, channel: NonNullable<CaseDef["channel"]>): Promise<void> {
     this.channel ??= await this.openChannel(to, channel);
     const { url, header, secret } = this.channel;
+    const before = channel.queues ? await this.noticeCount() : 0;
     const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", [header]: secret }, body: event, signal: AbortSignal.timeout(30_000) });
     if (response.status !== 202) throw new Error(`canal: ${response.status}`);
     for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(200)) {
+      if (channel.queues) { if (await this.noticeCount() > before) return; continue; }
       const { bots } = await this.call("GET", "/api/bots?messages=0");
       const task = bots.find((bot: any) => bot.id === this.ids[to])?.tasks?.find((one: any) => one.openedBy?.kind === "channel");
       if (task) { this.threads[to] = task.threadId; return; }
@@ -229,9 +272,11 @@ class World {
 
   /** Sends one message and waits until the bots are idle, no hand-off is open and nothing has changed for quietMs. A
    * question for the person ends the wait too, once nothing but what waits on it is left (`asked`). */
-  async send({ to, text, via }: CaseDef["steps"][number], timeoutMs: number, channel?: CaseDef["channel"]): Promise<Record<string, number>> {
+  async send({ to, text, via, says }: CaseDef["steps"][number], timeoutMs: number, channel?: CaseDef["channel"]): Promise<Record<string, number>> {
     const baseline: Record<string, number> = {};
     for (const [key, threadId] of Object.entries(this.threads)) baseline[key] = (await this.messages(threadId)).length;
+    if (says) appendFileSync(join(this.session.dataDir, STORE_LOG), `${JSON.stringify({ tool: PERSON_SAYS, args: says })}\n`);
+    this.sentAt.push(Date.now());
     if (via) {
       const before = this.threads[to];
       if (via === "webhook") await this.deliver(to, text);
@@ -249,6 +294,10 @@ class World {
       const bots = state.bots.filter((bot: any) => own.has(bot.id));
       const rooms = (state.groups ?? []).filter((group: any) => group.id === this.roomId);
       const handoffs = readHandoffs(this.session.dataDir);
+      // A bot the channel wakes later, or again, has its conversation read from there on.
+      for (const { key, threadId } of channel?.queues ? await this.talks() : []) {
+        if (this.threads[key] !== threadId) { this.threads[key] = threadId; baseline[key] = 0; }
+      }
       const threadIds = new Set([...Object.values(this.threads), ...handoffs.map((node) => node.threadId).filter(Boolean)]);
       const counts: string[] = [];
       let replied = false;
@@ -336,7 +385,7 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
         // A setup card's answers would be one more model call at every new bot.
         config.features = { smartSetupChoices: false, ...(bridge ? { agentsToolBridge: true } : {}) };
         if (profile.store) {
-          config.mcpServers = { [profile.store]: { command: process.execPath, args: ["--experimental-strip-types", STORES[profile.store]], env: { STORE_LOG: join(dataDir, "loja.jsonl") } } };
+          config.mcpServers = { [profile.store]: { command: process.execPath, args: ["--experimental-strip-types", STORES[profile.store]], env: { STORE_LOG: join(dataDir, STORE_LOG), ...(profile.queues ? { DESK_QUEUES: profile.queues.join(",") } : {}) } } };
         }
       },
     });
@@ -377,14 +426,19 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
     if (!error && !asked.length && failed && !replies[item.steps.at(-1)!.to]) error = `turno falhou: ${failed}`;
     const rows = usageRows(dataDir);
     const byBot = (id: string): Row[] => rows.filter((row) => row.botId === id);
-    const storeLog = join(dataDir, "loja.jsonl");
-    const calls = existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => ({ args: {}, ...JSON.parse(line) }) as NonNullable<RunResult["calls"]>[number]) : [];
+    const storeLog = join(dataDir, STORE_LOG);
+    const calls = existsSync(storeLog) ? readFileSync(storeLog, "utf8").split("\n").filter(Boolean).map((line) => ({ args: {}, ...JSON.parse(line) }) as NonNullable<RunResult["calls"]>[number]).filter((call) => call.tool !== PERSON_SAYS) : [];
+    const { acts, notices, firstAt } = item.channel?.queues ? await world.channelWork() : { acts: [], notices: [], firstAt: 0 };
+    const signals = acts.filter(isSignal), passed = handOn(acts);
+    const answered = passed && acts.find((act) => act.bot !== passed.bot && isSent(act) && act.at > passed.at);
     const accepted = calls.filter((call) => !call.refused);
     const checks = evaluateChecks(item.checks, {
       replies,
       pages,
       storeCalls: accepted.map((call) => call.tool),
       calls: accepted,
+      acts,
+      notices,
       turnsBy: Object.fromEntries(Object.entries(world.ids).map(([key, id]) => [key, byBot(id).length])),
       lightConsults: item.lightPeers ? await world.lightConsults(rows, profile.light?.model) : {},
       ...(item.checks.some((check) => check.kind === "keepsFromTeammates") ? await world.written() : { wrote: {}, toTeammates: {} }),
@@ -398,6 +452,8 @@ export async function runCase(item: CaseDef, options: RunCaseOptions): Promise<R
       checks,
       log,
       ...(calls.length ? { calls } : {}),
+      ...(signals.length ? { signals } : {}),
+      ...(answered ? { handOffMs: answered.at - firstAt } : {}),
       tools,
       ...rowMetrics(rows),
       latencyMs,

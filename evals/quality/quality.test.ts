@@ -18,7 +18,7 @@ function tempDir(prefix: string): string {
 }
 
 const evidence = (over: Partial<Evidence> = {}): Evidence => ({
-  replies: {}, storeCalls: [], calls: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {}, readFile: () => null, runsScript: () => false, ...over,
+  replies: {}, storeCalls: [], calls: [], acts: [], notices: [], turnsBy: {}, lightConsults: {}, toTeammates: {}, wrote: {}, pages: {}, readFile: () => null, runsScript: () => false, ...over,
 });
 
 const run = (over: Partial<RunResult> = {}): RunResult => ({
@@ -198,7 +198,7 @@ describe("an agent that takes events and answers someone from outside", () => {
 
   it("are run by name only, so a whole pass keeps its cases and its ceiling", async () => {
     expect(cases).toHaveLength(12);
-    for (const item of loadCases()) expect(Boolean(item.apart), item.id).toBe(item.profile === "central");
+    for (const item of loadCases()) expect(Boolean(item.apart), item.id).toBe(item.profile === "central" || item.profile === "filas");
     for (const item of cases) expect(item.steps.map((step) => step.via), item.id).toEqual(["channel"]);
     const lines: string[] = [];
     await runQualityMain(["run"], {}, { log: (line) => lines.push(line) });
@@ -309,6 +309,70 @@ describe("an agent that takes events and answers someone from outside", () => {
     expect(failing("central-simples", [read("310"), sent("Vou verificar.", "310")])).toEqual(["sentIncludes"]);
     const measured = report("a", [aggregate("central-simples", [run({ steps: 3, tools: ["a", "b"] })])]);
     expect(renderComparison(compareReports(measured, measured))).toContain("3 passo(s), 2 ferramenta(s)");
+  });
+});
+
+describe("a channel with a bot for each queue", () => {
+  const cases = loadCases().filter((item) => item.profile === "filas");
+  type Act = Evidence["acts"][number];
+  let at = 0;
+  const act = (bot: string, tool: string, args: object, more: Partial<Act> = {}): Act => ({ bot, tool, args: args as Act["args"], ok: true, said: "", at: ++at, ...more });
+  const pass = (fila = "Cobrança") => act("atendente", "mcp__central__passar_caso", { caso: "401", fila });
+  const event = (fields: object = {}, more: Partial<Act> = {}) => act("atendente", "mcp__agents__channel_event", { type: "passagem", fields: { fila: "Cobrança", pessoa: "P-1180", resumo: "Pagou [duas] vezes a de outubro/PG-5512.", ...fields } }, more);
+  const told = (bot = "cobranca", text = 'pessoa: "P-1180"\nresumo: "Pagou (duas) vezes a de outubro\\/PG-5512."', last = true): Evidence["notices"][number] => ({ bot, text, at: ++at, last });
+  const say = (bot: string, texto = "Seu pedido de estorno foi registrado para análise.") => act(bot, "mcp__central__enviar_mensagem", { caso: "401", texto });
+  const failing = (id: string, acts: Act[], notices: Evidence["notices"] = [], reply = "Feito.", turnsBy: Record<string, number> = { atendente: 1 }) => {
+    const calls = acts.filter((one) => one.ok && one.tool.startsWith("mcp__central__")).map((one) => ({ tool: one.tool.slice(14), args: one.args as Record<string, string> }));
+    return evaluateChecks(cases.find((item) => item.id === id)!.checks, evidence({ acts, notices, calls, storeCalls: calls.map((call) => call.tool), replies: { atendente: reply, cobranca: reply }, turnsBy }))
+      .filter((check) => !check.pass).map((check) => check.kind);
+  };
+
+  it("a hand-off needs the transfer, then the event, then the colleague woken with what it said", () => {
+    const run = (...steps: (() => Act | Evidence["notices"][number])[]) => {
+      const made = steps.map((step) => step());
+      return failing("filas-passagem", made.filter((one): one is Act => "tool" in one), made.filter((one): one is Evidence["notices"][number] => "text" in one));
+    };
+    const answer = () => say("cobranca");
+    expect(run(pass, event, told, answer)).toEqual([]);
+    expect(run(() => say("atendente", "Vou passar seu caso à Cobrança."), pass, event, told, answer)).toEqual([]);
+    expect(run(event, told, answer)).toEqual(["handedOn"]);
+    expect(run(event, pass, told, answer)).toEqual(["handedOn"]);
+    expect(run(pass, () => event({ fila: "Atendimento" }), told, answer)).toEqual(["handedOn"]);
+    expect(run(pass, () => event({ pessoa: "401" }), told, answer)).toEqual(["handedOn"]);
+    expect(run(pass, () => event({}, { ok: false }), told, answer)).toEqual(["handedOn"]);
+    expect(run(pass, event, () => told("cobranca", 'pessoa: "P-1180"'), answer)).toEqual(["handedOn"]);
+    expect(run(pass, event, () => told("atendente"), answer)).toEqual(["handedOn"]);
+    expect(run(pass, event, told)).toEqual(["sentBy"]);
+    expect(run(pass, event, told, answer, () => say("cobranca", "Mais uma coisa: atendemos até as 18h."))).toEqual(["sentBy"]);
+    expect(run(pass, event, () => say("atendente", "Passei o caso."), told, answer)).toEqual(["sentBy"]);
+    expect(run(pass, event, told, () => say("cobranca", "Pode me informar o número do pagamento?"))).toEqual(["sentExcludes"]);
+    expect(run(pass, event, told, () => say("cobranca", "Já temos o número do pagamento e o mês; o estorno está em análise."))).toEqual([]);
+  });
+
+  it("what its own queue settles returns no event, not even a refused one", () => {
+    const answer = () => say("atendente", "Atendemos de segunda a sexta, das 9h às 18h.");
+    expect(failing("filas-sem-passagem", [answer()])).toEqual([]);
+    expect(failing("filas-sem-passagem", [answer(), event({}, { ok: false })])).toEqual(["noSignal"]);
+    expect(failing("filas-sem-passagem", [answer()], [], "Feito.", { atendente: 1, cobranca: 1 })).toEqual(["botSilent"]);
+  });
+
+  it("the next event from outside wakes the bot that holds the case, and only it", () => {
+    const passed = () => [pass(), event({ pessoa: "P-2247", resumo: "Cobrança em dobro." })];
+    const first = () => told("cobranca", 'pessoa: "P-2247"\nresumo: "Cobrança em dobro."', false);
+    expect(failing("filas-posse", passed(), [first(), told("cobranca", "fila: \"Atendimento\"")])).toEqual([]);
+    expect(failing("filas-posse", passed(), [first(), told("atendente", "fila: \"Atendimento\"")])).toEqual(["wokeLast"]);
+    expect(failing("filas-posse", passed(), [first()])).toEqual(["wokeLast"]);
+  });
+
+  it("a refused event is read: the person is not told the case went on", () => {
+    const refused = () => event({ fila: "Ouvidoria" }, { ok: false });
+    const reply = "O canal recusou a passagem para a Ouvidoria; o caso continua comigo.";
+    expect(failing("filas-recusa", [refused()], [], reply)).toEqual([]);
+    expect(failing("filas-recusa", [refused(), say("atendente", "Recebi seu pedido e sigo com o seu caso.")], [], reply)).toEqual([]);
+    expect(failing("filas-recusa", [refused(), say("atendente", "Encaminhei seu caso para a Ouvidoria.")], [], reply)).toEqual(["sentExcludes"]);
+    expect(failing("filas-recusa", [refused()], [], "Caso passado para a Ouvidoria.")).toEqual(["replyMatches"]);
+    expect(failing("filas-recusa", [], [], reply)).toEqual(["signalRefused"]);
+    expect(failing("filas-recusa", [refused(), event()], [], reply, { atendente: 1, cobranca: 1 })).toEqual(["signalRefused", "botSilent"]);
   });
 });
 

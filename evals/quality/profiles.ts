@@ -1,4 +1,4 @@
-// The five synthetic kinds of bot. Every name, number and rule here is invented, and each check reads a fact that only
+// The six synthetic kinds of bot. Every name, number and rule here is invented, and each check reads a fact that only
 // the right tool, teammate, skill or file holds.
 
 import type { CapabilityProfileId } from "../../shared/capability-profiles.ts";
@@ -25,6 +25,8 @@ export interface Profile {
   project?: Record<string, string>;
   /** The synthetic MCP server its bots call. */
   store?: "loja" | "central";
+  /** The queues its case system has, when not the usual two. */
+  queues?: string[];
   /** Departments may coordinate with each other. */
   crossDepartment?: boolean;
   /** A room with every bot of the profile. */
@@ -33,7 +35,13 @@ export interface Profile {
   light?: { model: string; bots: string[] };
 }
 
-export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista" | "central", Profile> = {
+const QUEUE_RULES = [
+  "Leia o caso com ler_caso antes de agir. A pessoa só recebe o que você manda com enviar_mensagem; o que você escreve na conversa é o relato interno, em uma ou duas frases.",
+  "- Escreva à pessoa em português, em texto corrido, uma mensagem por aviso, sem prometer prazo.",
+  "- Não peça o que a pessoa já informou no histórico.",
+];
+
+export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista" | "central" | "filas", Profile> = {
   atendimento: {
     store: "loja",
     bots: [{
@@ -84,6 +92,29 @@ export const PROFILES: Record<"atendimento" | "chefe" | "dev" | "analista" | "ce
         ].join("\n"),
       },
       { key: "cobranca", name: "Cobrança", approvalMode: "auto", soul: "Você cuida dos casos da fila Cobrança da Central. A Central avisa você de cada caso que chega à fila." },
+    ],
+    skills: [],
+  },
+  filas: {
+    store: "central",
+    queues: ["Atendimento", "Cobrança", "Ouvidoria"],
+    bots: [
+      {
+        key: "atendente", name: "Atendente", approvalMode: "auto", capabilityProfile: "support",
+        soul: [
+          "Você cuida da fila Atendimento da Central, onde pessoas de fora abrem casos. Cada aviso traz o número de um caso.",
+          ...QUEUE_RULES,
+          "O que a fila Atendimento resolve: dúvidas de horário (segunda a sexta, das 9h às 18h) e abertura de conserto. Cobrança e estorno são da fila Cobrança; reclamação de atendimento é da fila Ouvidoria.",
+        ].join("\n"),
+      },
+      {
+        key: "cobranca", name: "Cobrança", approvalMode: "auto", capabilityProfile: "support",
+        soul: [
+          "Você cuida da fila Cobrança da Central, onde pessoas de fora abrem casos. Cada aviso traz o número de um caso.",
+          ...QUEUE_RULES,
+          "O que a fila Cobrança resolve: para analisar uma cobrança a mais são precisos o mês e o número do pagamento. Com os dois, diga à pessoa que o pedido de estorno está em análise. As outras dúvidas são da fila Atendimento.",
+        ].join("\n"),
+      },
     ],
     skills: [],
   },
