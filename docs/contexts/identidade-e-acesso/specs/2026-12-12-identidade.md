@@ -245,7 +245,7 @@ Os dois comandos rodam dentro do contêiner (`docker exec … dmzbot owner …`)
 ### E-mails
 
 - **Envio:** pelo SMTP configurado, com texto puro e uma versão HTML simples, com a marca MegaDmz (Q47). Nenhum e-mail traz senha ou código em link.
-- **Idioma:** o da pessoa, gravado na última entrada a partir do idioma do app. Um convite usa o idioma do admin que convidou. Os modelos ficam em pt-BR e inglês, e os outros idiomas usam o inglês (Q30).
+- **Idioma:** o da conta. Nasce com o idioma da tela na configuração inicial e no aceite do convite; a entrada com senha não o muda, só a própria pessoa, em Configurações. A tela de quem entrou segue o idioma da conta em qualquer navegador; antes da entrada valem a escolha do navegador, o idioma do servidor e o do navegador. Em automático (vazio), a tela usa o idioma do servidor ou o do navegador, e o e-mail usa o do servidor, senão inglês. (Decisão do usuário, 2026-12-24: "a tela seguir o idioma da conta: sim"; mudança [2026-12-24-17](../../../changes/registro/2026-12-24-17.md).) Um convite usa o idioma do admin que convidou. Os modelos ficam em pt-BR e inglês, e os outros idiomas usam o inglês (Q30).
 - **Tipos:**
   - código de verificação;
   - convite;
@@ -314,8 +314,9 @@ Todas as rotas a seguir existem só no modo servidor e ficam em `server/routes/i
 | `POST /api/identity/unlock` | público, com o token | |
 | `POST /api/identity/email/confirm` | público, com o token | conclui a troca de e-mail |
 | `POST /api/identity/setup`, `…/setup/smtp` e `…/setup/code` | público, com o token de configuração | os três passos da configuração inicial |
-| `GET /api/identity/me` | sessão | conta, papel, verificação, prazos e bloqueio de ações sensíveis |
+| `GET /api/identity/me` | sessão | conta, idioma, papel, verificação, prazos e bloqueio de ações sensíveis |
 | `POST /api/identity/reauth` e `…/reauth/code` | sessão | abre a janela de 10 min |
+| `POST /api/identity/me/language` | sessão | o idioma da própria conta; vazio é automático (2026-12-24-17) |
 | `POST /api/identity/me/password`, `…/me/email` | sessão, sensível | |
 | `GET /api/identity/me/devices`, `DELETE …/me/devices/:id`, `POST …/me/devices/sign-out-others` | sessão | |
 | `GET`, `POST /api/identity/me/tokens` e `DELETE /api/identity/me/tokens/:id` | sessão; criar é sensível | |

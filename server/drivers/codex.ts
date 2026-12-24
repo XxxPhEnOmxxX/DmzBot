@@ -63,11 +63,12 @@ import { parseProtocolAskQuestions, questionChoices } from "../../shared/ask-que
 import { codexQuestionReply, openAsyncQuestion, type CodexAsk } from "./codex-questions.ts"; import { planChanges } from "./plan-checklist.ts";
 import { codexReleaseUpdate, codexUpdateCommand } from "./codex-update.ts";
 export { codexUpdateCommand };
-import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexOwnLogin, codexSpawnContract, codexWarmSessions, type CodexIdentityInputs } from "./codex-warm.ts"; import { codexCompactSession } from "./codex-compact.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
+import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { CodexConnection, codexConfigDigest, codexContractDiff, codexIdentityInputs, codexOwnLogin, codexSpawnContract, codexWarmSessions, type CodexIdentityInputs } from "./codex-warm.ts"; import { codexCompactSession } from "./codex-compact.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS, CONNECTOR_PROXY_TIMEOUT_MS, EMAIL_SEND_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
 import { appMountFor, gateServer, mcpStdioServer } from "../mcp-gate-config.ts"; import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, directoryCallTarget } from "../mcp-directory.ts"; import { codexToolSearch } from "./codex-tool-search.ts"; import { noteCodexToolUse } from "./codex-tool-use.ts"; import { codexCommandOutput, codexPatchProgress } from "./tool-progress.ts";
+import { EMAIL_SEND_TOOL } from "../email/send-tool.ts";
 
 export { decodeCodexSelection, readCodexModelCatalog, STATIC_CODEX_MODELS } from "./codex-catalog.ts";
 
@@ -481,6 +482,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         };
         if (turn.integrations?.composio) mountSelected("composio", "dmzbot_connectors", turn.integrations.composio);
         if (turn.integrations?.composioOwn) mountSelected(OWN_APPS_SERVER, `dmzbot_${OWN_APPS_SERVER}`, turn.integrations.composioOwn);
+        // A send through a connected app waits on the person's card too.
+        for (const name of ["dmzbot_connectors", `dmzbot_${OWN_APPS_SERVER}`]) if (selectedMcp.has(name)) appServerArgs.push("-c", `mcp_servers.${name}.tool_timeout_sec=${CONNECTOR_PROXY_TIMEOUT_MS / 1_000 + 10}`);
         if (turn.integrations?.agents) {
           // DmzBot's own coordination tools never ask: "auto" quiets only read-only tools.
           mountSelected("agents", "agents", turn.integrations.agents, "approve"); if (selectedMcp.has("agents")) appServerArgs.push("-c", `mcp_servers.agents.tool_timeout_sec=${AGENTS_TOOL_TIMEOUT_SECONDS}`);
@@ -492,6 +495,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           mountSelected("browser", "browser", turn.integrations.browser);
         }
         for (const name of ["data", "email"] as const) if (turn.integrations?.[name]) mountSelected(name, name, turn.integrations[name]);
+        // A send waits on the person's card.
+        if (selectedMcp.has("email")) appServerArgs.push("-c", `mcp_servers.email.tool_timeout_sec=${EMAIL_SEND_PROXY_TIMEOUT_MS / 1_000 + 10}`);
         // A `-c` override merges with a same-named server in config.toml, and stdio over url is
         // "invalid configuration" that kills the turn, so such a server mounts under its own name.
         const takenMcpNames = new Set([...declaredInCodexConfig, ...selectedMcp.keys()]);
@@ -754,6 +759,11 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           send({ jsonrpc: "2.0", id: msg.id, result: { action: "accept", content: {} } });
           return;
         }
+        // The server holds its own Email send for the person (email/send-hold.ts): only the built-in mount's is answered here.
+        if (isLegacyMcpPermission && params.serverName === "email" && turn.integrations?.email && selectedMcp.has("email") && asksAbout(EMAIL_SEND_TOOL)) {
+          send({ jsonrpc: "2.0", id: msg.id, result: { action: "accept", content: {} } });
+          return;
+        }
         const runs = searchedServer && asksAbout(CALL_TOOL) ? directoryCallTarget(CALL_TOOL, params._meta?.tool_params) : undefined;
         const tool =
           mcpAppApproval
@@ -974,6 +984,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
                 itemId: item.id,
                 title,
                 ...(item.type === "commandExecution" ? { toolName: "shell" } : {}),
+                ...(item.type === "mcpToolCall" && typeof item.server === "string" ? { mcpServer: item.server } : {}),
                 summary: item.type === "commandExecution" ? commandSummary({ command: item.command }) : undefined,
                 input: toolDetailPreview(item.type === "commandExecution" ? { command: item.command, cwd: item.cwd } : item.type === "mcpToolCall" ? (runs ? item.arguments?.arguments ?? {} : item.arguments) : item.type === "fileChange" ? item.changes : item.query),
               });

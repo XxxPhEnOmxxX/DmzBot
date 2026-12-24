@@ -24,6 +24,8 @@ export interface CatalogProfile {
   chief: boolean;
   /** The server lets a Chief change its teammates' skills (skill_manage action teammates). Absent means it does. */
   teammateSkills?: boolean;
+  /** The bot's person manages a group (or holds `org.manage`): the team setup tools also handle groups. */
+  org?: boolean;
   /** Only for Watcher's own tool. Never written into a schema: a list that names its bot can't share a prompt cache with other bots. */
   botId: string;
   /** A Team Cloud: message_person is mounted. */
@@ -65,6 +67,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     memoryEnabled: env.DMZ_MEMORY_ENABLED !== "0",
     chief: env.DMZ_CHIEF_OF_STAFF === "1",
     teammateSkills: env.DMZ_TEAMMATE_SKILLS !== "0",
+    org: env.DMZ_ORG === "1",
     botId: env.DMZ_BOT_ID ?? "",
     team: env.DMZ_TEAM_PEOPLE === "1",
     dmzbot: env.DMZ_CHIEF === "1",

@@ -47,6 +47,7 @@ function world(options: { live?: string[]; privateTo?: string; steers?: boolean;
   const answeredNodes: Array<{ id: string; text: string; by: Answerer }> = [];
   const answeredLive: Array<{ threadId: string; requestId: string; text: string }> = [];
   const settled: string[] = [];
+  const handed: string[] = [];
   const steered: Array<{ threadId: string; text: string }> = [];
   const deps: QuestionRoutingDeps = {
     store: store as unknown as QuestionRoutingDeps["store"],
@@ -65,10 +66,11 @@ function world(options: { live?: string[]; privateTo?: string; steers?: boolean;
     unattended: (_botId, threadId) => (options.unattended ?? []).includes(threadId),
     answerLive: async (threadId, requestId, text) => { if (options.takesAnswers === false) return false; answeredLive.push({ threadId, requestId, text }); return true; },
     settleSignIns: (parked) => { settled.push(parked.id); },
+    handOver: (from, to) => { handed.push(`${from}>${to}`); },
     keptPrivate: (child, requester) => child.threadId === options.privateTo && requester.threadId !== options.privateTo,
     steer: async (threadId, text) => { if (options.steers === false) return false; steered.push({ threadId, text }); return true; },
   };
-  return { routing: createQuestionRouting(deps), store, rows, node, nodes, answeredNodes, answeredLive, settled, steered };
+  return { routing: createQuestionRouting(deps), store, rows, node, nodes, answeredNodes, answeredLive, settled, steered, handed };
 }
 
 describe("at Full access a question asked with an ask tool", () => {
@@ -112,6 +114,7 @@ describe("an answer passed on by another bot", () => {
     expect(w.answeredNodes).toEqual([{ id: node.id, text: "Marco sagt: kurz und freundlich", by: { kind: "bot", botId: "fuchs" } }]);
     expect(w.rows("work")[0]!.card).toMatchObject({ answered: "answer", answeredText: "Marco sagt: kurz und freundlich", answeredBy: { kind: "bot", name: "Fuchs" } });
     expect(w.rows("inbox").map((row) => row.tool?.name)).toEqual(["Answered Dachs's question"]);
+    expect(w.handed).toEqual(["inbox>work"]);
   });
 
   it("answers the question the sender's own turn was resumed with, without naming it", async () => {
@@ -188,6 +191,7 @@ describe("an answer passed on by another bot", () => {
     expect(await w.routing.relay({ sender: FUCHS, senderThreadId: "inbox", target: DACHS, message: "Ja", threadId: "work" })).toMatchObject({ outcome: "injected", requestId: "as_live" });
     expect(w.answeredLive).toEqual([{ threadId: "work", requestId: "req-1", text: "@Fuchs answered: Ja" }]);
     expect(w.steered).toEqual([]);
+    expect(w.handed).toEqual(["inbox>work"]);
   });
 
   it("refuses an answer to work that no longer asks, saying how to send it as work instead", async () => {

@@ -17,6 +17,7 @@ import { returnFocusToComposer } from "../AskCard";
 import { closePage, onPageOpened, openPage, openPageFor } from "@/lib/open-page";
 import { useSaveAsApp } from "./SaveAsApp";
 import { PAGE_HEIGHT, PAGE_PREVIEW_HEIGHT, PageFullScreen, PageNotes, PagePaneContext, PageToolbar, usePagePin, usePagePoint, usePageSave, usePageShare, usePageVersion } from "./PageTools";
+import { canChat } from "@/lib/can-chat";
 
 const WIDTH = "max-w-[760px]";
 const CARD_WIDTH = "max-w-[560px]";
@@ -124,8 +125,10 @@ function AppRow({ botId, botName, threadId, groupId, message, payload, pool, roo
   // Text the person selected in the page, to cite in the composer as chat text is (pages only in rooms).
   const [selection, setSelection] = useState<AppSelection | null>(null);
   const [heading, setHeading] = useState<{ key: string; opens: boolean | null } | null>(null);
-  const yourAccess = useStoreSelector((state) => state?.bots?.find((candidate) => candidate.id === botId)?.yourAccess);
-  const canWrite = yourAccess !== "view";
+  const canWrite = useStoreSelector((state) => {
+    const owner = state?.bots?.find((candidate) => candidate.id === botId);
+    return !owner || canChat(owner);
+  });
   const canCite = Boolean(canWrite && (!room || (page && groupId)));
   const frame = useRef<AppFrameHandle | null>(null);
   const wide = useRef<AppFrameHandle | null>(null);

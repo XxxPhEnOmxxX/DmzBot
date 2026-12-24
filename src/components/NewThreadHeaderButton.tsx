@@ -1,16 +1,21 @@
 import { Plus } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { useStoreDispatch } from "@/state/store-select";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useBotHasThreads, useThreadTabsShown } from "./HeaderThreadTabs";
+import { canChat } from "@/lib/can-chat";
 
 export function NewThreadHeaderButton({ botId }: { botId: string }) {
   const dispatch = useStoreDispatch();
   const tabs = useThreadTabsShown();
   const simplePill = !useAdvancedMode();
   const pillHasIt = useBotHasThreads(botId) && simplePill;
-  if (pillHasIt) return null;
+  const mayChat = useStoreSelector((state) => {
+    const bot = state.bots.find((candidate) => candidate.id === botId);
+    return !bot || canChat(bot);
+  });
+  if (pillHasIt || !mayChat) return null;
   return (
     <button
       type="button"

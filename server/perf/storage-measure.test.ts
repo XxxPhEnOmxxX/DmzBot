@@ -103,7 +103,7 @@ describe("the storage routes", () => {
   });
 });
 
-describe("on a Cloud home's perf host", () => {
+describe("on the perf host", () => {
   it("Measure again runs a pass now, and the report keeps a deleted bot's leftovers apart from the bots it lists", async () => {
     const home = mkdtempSync(join(tmpdir(), "storage-measure-"));
     dirs.push(home);
@@ -112,7 +112,7 @@ describe("on a Cloud home's perf host", () => {
     write(join(data, "workspaces", "bot-known", "notes.md"), 8_000);
     write(join(data, "workspaces", "bot-gone", "old.txt"), 3_000);
     const host = createPerfHost({ dataDir: data, timer: false, bus: { subscribe: () => () => {} }, store: { onChange: () => () => {}, botByThread: () => null },
-      now: () => START, storage: { home, knownBot: (id) => id === "bot-known" } });
+      now: () => START, storage: { knownBot: (id) => id === "bot-known" } });
     expect(host.storage()).toMatchObject({ at: null, running: false });
     expect(host.storageMeasureInS()).toBe(0);
     expect(host.measureStorage()).toMatchObject({ started: true });

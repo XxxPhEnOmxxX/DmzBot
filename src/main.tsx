@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { readSessionState, type SessionState } from "./lib/session";
 import { bootstrapBrand, productName } from "./lib/brand";
-import { loadPageLanguage } from "./lib/language-preference";
+import { followAccountLanguage, loadPageLanguage } from "./lib/language-preference";
 import { applySkinChoice, readSkinChoice } from "./lib/skins";
 import { applyChatWidth, readChatWidth } from "./lib/chat-width";
 import { applyChatTextSize, readChatTextSize } from "./lib/chat-text-size";
@@ -52,6 +52,10 @@ async function chooseRoot(): Promise<React.ReactNode> {
     return chooseIdentityRoot({ serverName: await serverName(), pathname: location.pathname === "/pair" ? "/" : location.pathname, session });
   }
   forgetEndedSession();
+  if (session.kind === "session" && session.language !== undefined) {
+    followAccountLanguage(session.language);
+    await loadPageLanguage();
+  }
   if (location.pathname === "/desktop-viewer") {
     const { DesktopViewer } = await import("./components/DesktopViewer");
     return <DesktopViewer />;

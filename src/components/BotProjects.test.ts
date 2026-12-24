@@ -65,7 +65,7 @@ describe("folder controls", () => {
       bot: { ...bot, tasks: [{ ...bot.tasks![0]!, projectId }] },
       compact: true,
       onCreated,
-    });
+    })!;
 
     button.props.onClick();
 

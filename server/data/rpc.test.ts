@@ -82,6 +82,17 @@ describe("dataRpc", () => {
     await expect(dataRpc(null, deps)).rejects.toMatchObject({ status: 400 });
   });
 
+  it("tells of a call that brings data back, not of listing or exporting", async () => {
+    const { deps } = harness();
+    let reads = 0;
+    deps.onRead = () => { reads++; };
+    await dataRpc({ method: "tools/list", params: {} }, deps);
+    await dataRpc({ method: "tools/call", params: { name: "data_export", arguments: { target: "nothing", format: "csv" } } }, deps);
+    expect(reads).toBe(0);
+    await dataRpc({ method: "tools/call", params: { name: "data_sql", arguments: { sql: "SELECT 1 AS one" } } }, deps);
+    expect(reads).toBe(1);
+  });
+
   it("publishes a receipt only for a successfully displayed result", async () => {
     const { deps } = harness();
     const published: string[] = [];

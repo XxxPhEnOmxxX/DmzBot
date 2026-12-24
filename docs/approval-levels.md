@@ -91,6 +91,33 @@ Custom is different: it can only be entered or left by a signed-in person who
 may trust bots (`bots.trust`), never from a bot's own turn, because it holds
 restrictions you wrote yourself.
 
+### A person who may not let a bot act alone
+
+A turn asked for by a person without `bots.trust` runs at **Ask for approval**,
+whatever level the bot or the conversation is on, Full access and Custom
+included (ADR 0012, item 1.6). By default the Member profile is one of those.
+The person answers their own card, which says why it asks.
+
+- **Whose turn it is.** The person who sent the message, however many hand-offs
+  later. Lines from several people joined into one turn are held if any of them
+  lacks the permission. When a person owns the bot, the owner must hold it too;
+  a bot nobody owns looks only at who asked. The permission is read on every
+  action.
+- **Remembered answers.** The bot's saved commands and tools neither count nor
+  are offered. A person's "always allow" for a server they connect themselves
+  still counts.
+- **Automations** (routines, webhooks, app events, channels) are not held by
+  this: what they may do on their own is their author's to authorize (ADR 0021).
+- **Threads opened from a held conversation** are saved at Ask, and stay at Ask
+  even if someone with the permission uses them later.
+
+- **Someone else's turn.** While a turn that acts without asking runs, a person
+  without the permission answers none of that conversation's cards or questions,
+  whether to allow, deny or reply, unless the turn is their own. The refusal says
+  who can. In a shared conversation their messages already wait their turn.
+
+The rule is `server/host/approval-floor.ts`.
+
 ### Changing the level while the bot works
 
 You don't have to stop a bot to change its level. From the moment you pick

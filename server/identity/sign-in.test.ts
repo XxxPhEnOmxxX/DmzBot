@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { hashPassword } from "./password.ts";
-import { changePerson } from "./people.ts";
+import { changePerson, getPerson, setLanguage } from "./people.ts";
 import { createIdentityGate } from "./sessions.ts";
 import { createSignIn, type Client } from "./sign-in.ts";
 import { activePerson, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
@@ -34,6 +34,25 @@ const person = (email: string) => String(db.prepare("SELECT id FROM people WHERE
 const failures = () => Number(db.prepare("SELECT coalesce(max(failures), 0) AS n FROM throttles WHERE key LIKE 'account:%'").get()!.n);
 
 describe("signing in with a password", () => {
+  it("leaves the account's language alone, whatever the browser shows", async () => {
+    setLanguage(db, person("member@example.test"), "pt-br");
+    await service.signIn({ email: "member@example.test", password: PASSWORD, language: "en" } as never, client());
+    expect(getPerson(db, person("member@example.test"))!.language).toBe("pt-br");
+  }, 60_000);
+
+  it("writes an automatic account's code in the server's language, else in English", async () => {
+    const subjects: string[] = [];
+    for (const language of ["pt-br", undefined]) {
+      const sent = recordingMail();
+      const signIn = createSignIn({ db, mail: sent, serverName: () => "Test server", publicUrl: "https://dmz.example.test", now: clock.now, language: () => language });
+      await signIn.signIn({ email: "owner@example.test", password: PASSWORD }, client());
+      subjects.push(sent.sent.find((one) => one.kind === "code")!.text);
+    }
+    expect(subjects[0]).toContain("código");
+    expect(subjects[1]).toContain("code");
+    expect(subjects[1]).not.toContain("código");
+  }, 60_000);
+
   it("answers an unknown address, a wrong password, a disabled and a locked account alike, in like time", async () => {
     changePerson(db, "cli", person("member@example.test"), { state: "disabled" }, clock.now());
     for (let i = 0; i < 10; i += 1) {

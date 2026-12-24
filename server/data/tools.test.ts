@@ -48,6 +48,8 @@ function context(overrides: Partial<DataContext> = {}) {
   const ctx: DataContext = {
     database,
     sheet,
+    // Hosts like `db` stand for a public server.
+    network: { resolve: async () => [{ address: "93.184.216.34", family: 4 }] },
     compileChart: (spec, columns, from) => ({
       sql: `SELECT ${spec.x}, count(*) AS n FROM ${from} GROUP BY ALL`,
       vegaLite: { mark: spec.type, encoding: { x: { field: spec.x }, y: { field: "n" } }, columns: columns.map((column) => column.name) },
@@ -273,7 +275,7 @@ describe("data_load", () => {
     await loadData(ctx, { source: "https://example.com/book.xlsx" });
     await loadData(ctx, { source: "postgres://db/shop", sheet: "orders" });
     expect(database.loads).toEqual([
-      { kind: "url", extensions: ["httpfs"] }, { kind: "url", extensions: ["httpfs", "excel"] }, { kind: "database", extensions: ["postgres"] },
+      { kind: "download", suffix: ".csv", save: expect.any(Function), extensions: [] }, { kind: "download", suffix: ".xlsx", save: expect.any(Function), extensions: ["excel"] }, { kind: "database", extensions: ["postgres"] },
     ]);
   });
 
@@ -311,7 +313,7 @@ describe("data_load", () => {
     const out = await loadData(ctx, { source: "postgres://bob:hunter2@db/shop" });
     const sqls = database.calls.filter((call) => call.method === "run").map((call) => call.sql!);
     expect(sqls.shift()).toBe("CREATE TEMPORARY SECRET __default_postgres (TYPE postgres)");
-    expect(sqls[0]).toMatch(/^ATTACH 'postgres:\/\/bob:hunter2@db\/shop' AS "dmz_src_\w+" \(TYPE postgres, READ_ONLY\)$/);
+    expect(sqls[0]).toMatch(/^ATTACH 'postgres:\/\/bob:hunter2@db\/shop\?hostaddr=93\.184\.216\.34' AS "dmz_src_\w+" \(TYPE postgres, READ_ONLY\)$/);
     expect(sqls[1]).toContain("duckdb_tables()");
     expect(sqls[2]).toMatch(/^CREATE OR REPLACE TABLE "orders" AS SELECT \* FROM "dmz_src_\w+"\."public"\."orders"$/);
     expect(sqls[3]).toMatch(/^CREATE OR REPLACE TABLE "people" AS/);
@@ -335,8 +337,8 @@ describe("a data_load that fails", () => {
   const encoded = encodeURIComponent(SYNTHETIC);
   it.each([
     ["a database", `postgres://bob:${encoded}@db/shop`, "postgres://bob@db/shop"],
-    ["a database, not encoded", `mysql://bob:${SYNTHETIC}@db/shop`, "mysql://bob@db/shop"],
-    ["a database by its parameters", `host=db user=bob password='${SYNTHETIC.replace("'", "-")}' dbname=shop`, "host=db user=bob password=*** dbname=shop"],
+    ["a database, not encoded, which is refused", `mysql://bob:${SYNTHETIC}@db/shop`, "write the connection as mysql://"],
+    ["a database by its parameters, which is refused", `host=db user=bob password='${SYNTHETIC.replace("'", "-")}' dbname=shop`, "write the connection as postgres://"],
     ["a link with a token", `https://example.com/a.csv?token=${encoded}&page=1`, "https://example.com/a.csv?token=***&page=1"],
     ["a link with a password", `https://bob:${encoded}@example.com/a.csv`, "https://bob@example.com/a.csv"],
     ["an address no reader takes", `other://bob:${encoded}@example.com/a`, "bob"],

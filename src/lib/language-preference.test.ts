@@ -71,6 +71,17 @@ describe("app language preference", () => {
     expect(preference.languageChoice()).toBe("de");
   });
 
+  it("shows the account's language, and the server's or the browser's when the account is automatic", async () => {
+    const preference = await import("./language-preference");
+    preference.setLanguageChoice("de");
+    preference.followAccountLanguage("pt-br");
+    expect(preference.languageChoice()).toBe("pt-br");
+    preference.followAccountLanguage("");
+    expect(preference.languageChoice()).toBeNull();
+    expect(local.getItem(preference.LANGUAGE_KEY)).toBeNull();
+    expect(preference.effectiveLanguage(preference.languageChoice(), "fr")).toBe("fr");
+  });
+
   it("starts the sign-in pages in the saved language, not the browser's", async () => {
     local.setItem("dmz-language", "pt-br");
     const preference = await import("./language-preference");

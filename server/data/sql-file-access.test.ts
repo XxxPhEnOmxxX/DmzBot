@@ -260,8 +260,10 @@ describe("the loader runs only SQL this server composed", () => {
     await same({ source: join(work, "plain.xlsx"), sheet: text }, { source: join(work, "plain.xlsx"), sheet: "S" });
     await same({ source: join(work, "plain.csv"), options: { delimiter: text.slice(0, 4) } }, { source: join(work, "plain.csv"), options: { delimiter: "," } });
     await same({ source: `https://example.com/${text}`, kind: "csv" }, { source: "https://example.com/a", kind: "csv" });
-    await same({ source: `postgres://db/${text}`, sheet: text }, { source: "postgres://db/a", sheet: "t" });
-    await same({ source: `postgres://db/${text}` }, { source: "postgres://db/a" });
+    // A database address takes no space or delimiter written as it is; quotes still go in raw.
+    const db = `postgres://93.184.216.34/${encodeURIComponent(text)}`;
+    await same({ source: db, sheet: text }, { source: "postgres://93.184.216.34/a", sheet: "t" });
+    await same({ source: db }, { source: "postgres://93.184.216.34/a" });
   });
 
   it("takes no table name that is not a plain identifier", async () => {

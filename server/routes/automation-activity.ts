@@ -1,0 +1,63 @@
+// The follow-up of unattended work (ADR 0021, 6): what was refused, waits or was answered, per automation, and the yes or
+// no to what waits.
+// Security invariants: who can't see the automation gets the answer of one that does not exist; the conversation and what
+// is acted on are its responsible's alone; only they answer, once (host/mandate.ts).
+import type { AutomationItem } from "../host/automation-authority.ts";
+import type { WorkLine } from "../host/automation-log.ts";
+import type { MandateHost } from "../host/mandate.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
+
+export interface AutomationActivityRouteDeps {
+  item(id: string): AutomationItem | undefined;
+  /** Whether this person's Automations list shows it. */
+  sees(auth: RequestAuth, id: string): boolean;
+  personOf(auth: RequestAuth): string | undefined;
+  events(): readonly WorkLine[];
+  mandates: Pick<MandateHost, "pendings" | "answer">;
+}
+
+export function createAutomationActivityRoutes(deps: AutomationActivityRouteDeps): RouteHandler {
+  const waiting = () => deps.mandates.pendings().filter((one) => one.state === "waiting");
+  /** The automation, when this person may know of it. */
+  const shown = (auth: RequestAuth, id: string): AutomationItem | undefined => {
+    const item = deps.item(id);
+    return item && (item.createdBy === deps.personOf(auth) || deps.sees(auth, id)) ? item : undefined;
+  };
+
+  return async ({ req, res, path, method, auth, json, readBody }: RouteContext) => {
+    if (path === "/api/automations/activity" && method === "GET") {
+      const person = deps.personOf(auth), automations: Record<string, { waiting: number; mine: number }> = {};
+      for (const one of waiting()) {
+        if (!shown(auth, one.subject.id)) continue;
+        const counts = automations[one.subject.id] ??= { waiting: 0, mine: 0 };
+        counts.waiting++;
+        if (person && one.responsible === person) counts.mine++;
+      }
+      return json(res, 200, { automations });
+    }
+    const match = path.match(/^\/api\/automations\/([\w-]+)\/(?:activity|pendings\/([\w-]+))$/);
+    if (!match || method !== (match[2] ? "POST" : "GET")) return PASS;
+    const id = match[1]!, item = shown(auth, id), person = deps.personOf(auth);
+    if (!item) return json(res, 404, { error: "no such automation" });
+    const own = Boolean(person) && item.createdBy === person;
+
+    if (match[2]) {
+      const pending = deps.mandates.pendings().find((one) => one.id === match[2] && one.subject.id === id);
+      if (!pending) return json(res, 404, { error: "no such wait" });
+      if (!person || pending.responsible !== person) return json(res, 403, { error: "Only the person responsible for this automation answers this." });
+      const { allow } = (await readBody(req) ?? {}) as { allow?: unknown };
+      if (typeof allow !== "boolean") return json(res, 400, { error: "Answer with allow: true or false." });
+      return deps.mandates.answer(pending.id, allow, person) ? json(res, 200, { ok: true }) : json(res, 409, { error: "This was already answered, or waited too long." });
+    }
+
+    return json(res, 200, {
+      events: deps.events().filter((one) => one.subject.id === id).sort((a, b) => b.at - a.at).slice(0, 100)
+        .map(({ threadId, ...event }) => (own && threadId ? { ...event, threadId } : event)),
+      pendings: waiting().filter((one) => one.subject.id === id).map((one) => ({
+        id: one.id, cls: one.cls, tool: one.tool, ...(own && one.target ? { target: one.target } : {}), reason: one.reason, at: one.at, expiresAt: one.expiresAt,
+        mine: Boolean(person) && one.responsible === person,
+      })),
+    });
+  };
+}

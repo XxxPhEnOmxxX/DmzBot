@@ -1,9 +1,10 @@
 // Dev-only: the identity screens (sign-in, links, set-up, Settings pages) with the real components and made-up answers, served
 // at /identity-preview.html; not in the packaged app. Every request is answered here, nothing leaves the page.
 // ?view=sign-in|code|forgot|reset|invite|invalid|unlock|confirm|setup|setup-smtp|account|account-advanced|security|security-env|reauth
-//  |people|person|profiles|profile|profile-new|audit
+//  |people|person|profiles|profile|profile-new|audit|groups|group|group-new|group-card
 //  &skin=midnight|daylight&lang=pt-br&long=1 (a 60-character email, a name in Arabic, names of 40 characters)
 //  &state=loading|empty|error (people, profiles, audit) · saving|saved|conflict|readonly|dirty|noaccess (profiles)
+//   · member (groups: a person who manages none) · loading|empty|error (groups)
 //   · notokens (account-advanced) &many=1 (50 profiles) &who=p4 (the person opened by view=person)
 import { createElement, StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,6 +12,9 @@ import { SettingsLook } from "./components/SettingsPrimitives";
 import { AuditSettingsPage } from "./components/settings/pages/AuditSettingsPage";
 import { SecurityPage } from "./components/settings/pages/SecurityPage";
 import { IdentityAccount } from "./identity/IdentityAccount";
+import { GroupsPage } from "./identity/GroupsPage";
+import { ApprovalCard } from "./components/ApprovalCard";
+import { StoreProvider } from "./state/store";
 import { IdentityEntry } from "./identity/identity-root";
 import { IdentityPeople } from "./identity/IdentityPeople";
 import { ProfilesPage } from "./identity/ProfilesPage";
@@ -94,6 +98,18 @@ const ACTIVITY = { total: 2, retentionDays: 180, entries: [
   { type: "admin", at: new Date(AT - DAY).toISOString(), who: "Roberto Meireles", what: "bots", action: "bot.update", target: { kind: "bot", name: "Atendimento" } },
 ] };
 
+const member = state === "member";
+const inGroup = (id: string, named: string, role: string, active = true) => ({ id, name: named, role, active });
+const unit = (id: string, parentId: string | null, named: string, label: string, over: Record<string, unknown> = {}) =>
+  ({ id, parentId, name: named, label, defaultLevel: "chat", manages: !member, ...over });
+const ORG = { version: 3, structure: !member, ...(member ? {} : { candidates: PEOPLE.filter((each) => each.name).map(({ id, name: named, email: address }) => ({ id, name: named, email: address })) }),
+  units: state === "empty" ? [] : [
+    unit("u1", null, long ? longProfile : "Região Sul", "Região", { people: [inGroup("p2", "Carla Lima", "responsible")] }),
+    unit("u2", "u1", "Loja Centro", "Loja", { people: [inGroup("p4", "Diego Prado", "responsible"), inGroup("p7", long ? name : "Helena Vaz", "member"), inGroup("p10", "Paulo Teixeira", "member", false)] }),
+    unit("u3", "u1", "Loja Norte", "Loja", member ? {} : { people: [], defaultLevel: "view" }),
+    unit("u4", null, "Financeiro", "Departamento", member ? {} : { people: [] }),
+  ] };
+
 let reauthNeeded = view === "reauth";
 const ANSWERS: Array<[RegExp, string, unknown]> = [
   [/\/me\/devices$/, "GET", { devices: [
@@ -101,6 +117,7 @@ const ANSWERS: Array<[RegExp, string, unknown]> = [
     { id: "d2", label: "Safari on iPhone with a rather long device label to wrap", platform: "iOS", ipPrefix: null, lastSeenAt: AT - 3 * 86_400_000, current: false } ] }],
   [/\/me\/tokens$/, "GET", { tokens: [{ id: "t1", name: "Nightly export", prefix: "dmzt_ab12", createdAt: AT, expiresAt: AT + 30 * 86_400_000, lastUsedAt: null }] }],
   [/\/api\/identity\/me$/, "GET", ME],
+  [/\/api\/org$/, "GET", ORG],
   [/\/api\/identity\/people$/, "GET", { people: state === "empty" ? [] : PEOPLE }],
   [/\/api\/identity\/audit\/people/, "GET", { people: PEOPLE.filter((each) => each.name).map(({ id, name: named }) => ({ id, name: named })) }],
   [/\/api\/identity\/audit/, "GET", { nextBefore: state === "empty" ? null : 1, events: state === "empty" ? [] : EVENTS }],
@@ -116,7 +133,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   if (url.endsWith("/me/password") && reauthNeeded) { reauthNeeded = false; return json(401, { error: "confirm", errorKey: "serverError.identity.reauthRequired", code: "reauth_required" }); }
   if (url === "/api/identity/reauth") return json(200, { status: "done", reauthUntil: AT });
-  const listed = method === "GET" && /\/api\/identity\/(people|profiles|audit)(\?|$)/.test(url);
+  const listed = method === "GET" && /\/api\/(org|identity\/(people|profiles|audit))(\?|$)/.test(url);
   if (listed && state === "loading") return new Promise<Response>(() => {});
   if (listed && state === "error") return json(500, { error: "unavailable" });
   if (url.endsWith("/api/identity/profiles") && method === "GET") return json(200, { profiles: state === "empty" ? [] : PROFILES });
@@ -161,6 +178,15 @@ const VIEWS: Record<string, () => ReactNode> = {
   audit: () => settings(<AuditSettingsPage />),
   security: () => settings(createElement(SecurityPage)),
   "security-env": () => settings(createElement(SecurityPage)),
+  groups: () => settings(<GroupsPage />),
+  group: () => settings(<GroupsPage />),
+  "group-new": () => settings(<GroupsPage />),
+  "group-card": () => page(<div className="mx-auto flex max-w-[680px] flex-col gap-4 p-4"><StoreProvider>{[false, true].map((done) => (
+    <ApprovalCard key={String(done)} bot={{ name: "DmzBot" }} threadId="t1" message={{ id: String(done), role: "bot", kind: "options", at: AT, card: {
+      title: done ? "Grupos alterados" : "Mudar os grupos?", subtitle: 'Motivo: pedido\nColocar Helena Vaz (helena.vaz@example.test) em "Loja Centro" como membro.', requestId: String(done), tool: "set_up_org", options: done ? [] : ["Confirm", "Cancel"],
+      ...(done ? { answered: "allow", autoApplied: true } : {}),
+      orgRequest: { requestId: String(done), botId: "b", threadId: "t1", person: "p", reason: "pedido", operations: [], ...(done ? { undo: [], version: 1 } : {}) } } }} />
+  ))}</StoreProvider></div>),
   reauth: () => settings(<><IdentityAccount me={ME as never} advanced={false} /><ReauthDemo /></>),
 };
 
@@ -180,6 +206,8 @@ async function click(find: () => HTMLElement | null | undefined) {
 const row = (title: string) => () => [...document.querySelectorAll("li")].find((each) => each.querySelector("[data-data-list-title]")?.textContent === title)?.querySelector<HTMLElement>("[data-data-list-open]");
 const button = (label: string) => () => [...document.querySelectorAll<HTMLElement>("button")].find((each) => each.textContent === label);
 if (view === "person") await click(row(PEOPLE.find((each) => each.id === (params.get("who") ?? "p4"))!.name));
+if (view === "group") await click(row(params.get("who") ?? "Loja Centro"));
+if (view === "group-new") await click(button(t("org.new")));
 if (view === "profile-new") await click(button(t("identity.profiles.new")));
 if (view === "profile") {
   await click(row("Financeiro"));

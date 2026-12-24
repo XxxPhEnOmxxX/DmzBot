@@ -47,16 +47,19 @@ const query = (filter: AuditFilter, before: number | null) => new URLSearchParam
 }).toString();
 
 const isPermission = (value: string): value is (typeof PERMISSIONS)[number] => (PERMISSIONS as readonly string[]).includes(value);
-const LABELS = ["added", "removed", "requiresCode", "profile", "state", "mfaException", "name", "permissions", "verified", "address", "previous", "list"];
+const LABELS = ["added", "removed", "requiresCode", "profile", "state", "mfaException", "name", "permissions", "verified", "address", "previous", "list", "bot", "botName", "permission", "route", "count", "class", "tool", "automation", "kind", "classes", "native", "outside", "previousName", "label", "level", "parent", "unit", "role"];
 
 function detailValue(key: string, value: string | number | boolean): string {
   if (typeof value === "boolean") return value ? t("audit.value.yes") : t("audit.value.no");
+  if (key === "permission" && isPermission(String(value))) return t(`permission.${value}.name` as LocaleKey);
   if (key === "added" || key === "removed") {
     return String(value).split(",").map((id) => (isPermission(id) ? t(`permission.${id}.name` as LocaleKey) : id)).join(", ");
   }
   if (key === "profile" && (value === "owner" || value === "admin" || value === "member")) return t(`identity.role.${value}` as LocaleKey);
   if (key === "state" && (value === "active" || value === "invited" || value === "disabled")) return t(`identity.people.${value}` as LocaleKey);
   if (key === "list" && (value === "apps" || value === "browser")) return t(`settings.addresses.${value}`);
+  if (key === "level" && (value === "view" || value === "chat")) return t(`org.level.${value}`);
+  if (key === "role" && (value === "member" || value === "responsible")) return t(`org.role.${value}`);
   return String(value);
 }
 

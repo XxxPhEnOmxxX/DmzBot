@@ -16,7 +16,7 @@ import { describeSmtp, saveSmtp } from "./smtp-config.ts";
 import { checkThrottle } from "./throttle.ts";
 
 export function createAdministration(context: IdentityContext, env: NodeJS.ProcessEnv) {
-  const { db, now, serverName, send, audit } = createAttempts(context);
+  const { db, now, serverName, language, send, audit } = createAttempts(context);
 
   const info = (id: string, viewer: string): PersonInfo => {
     const row = db.prepare(`SELECT id, email, name, profile_id AS profileId, state, mfa_exception AS mfaException, must_change_password AS mustChange, last_sign_in_at AS lastSignInAt
@@ -170,7 +170,7 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
     /** Mails the administrator, and says what the mail server answered. */
     async testSmtp(adminId: string): Promise<{ status: "done" } | { status: "mail"; detail: string }> {
       const admin = getPerson(db, adminId)!;
-      const message = renderMail("smtp-changed", admin.language, { name: admin.name, serverName: serverName(), other: admin.email });
+      const message = renderMail("smtp-changed", admin.language || language?.(), { name: admin.name, serverName: serverName(), other: admin.email });
       const sent = await context.mail.send({ kind: "smtp-changed", to: admin.email, ...message });
       return sent.ok ? { status: "done" } : { status: "mail", detail: sent.error };
     },
