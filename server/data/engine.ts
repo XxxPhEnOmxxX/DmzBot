@@ -12,6 +12,7 @@ import { botFolder as defaultBotFolder } from "../bot-folder.ts";
 import { boxCpus } from "../box-cpus.ts";
 import { boxMemory, isSmallBox } from "../box-memory.ts";
 import { DATA_DIR } from "../config.ts";
+import { budgetBytes, MemoryBudget, memoryLimitBytes, type Claim, type Evictable } from "./budget.ts";
 import { tableIdentifierParts } from "./identifiers.ts";
 import { CLOSE_DRAIN_MS, drainLanes, EXTENSION_INSTALL_TIMEOUT_MS, Lane, loadExtensions, missingTableName, refusedFile } from "./lane.ts";
 import { preparePageQuery } from "./page-query.ts";
@@ -47,6 +48,7 @@ const HISTOGRAM_BINS = 20;
 const SAMPLE_SCAN_ROWS = 1_000;
 const STATS_CACHE_MAX = 64;
 const PAGE_LIMIT_MAX = 10 * DATA_LIMITS.pageSize;
+const TEMPORARY_COUNT_SQL = "SELECT (SELECT count(*) FROM duckdb_tables() WHERE temporary) + (SELECT count(*) FROM duckdb_views() WHERE temporary AND NOT internal) + (SELECT count(*) FROM duckdb_sequences() WHERE temporary)";
 const RESULT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const PLAIN_IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
@@ -60,6 +62,8 @@ export interface DataEngineOptions {
   confirmInstalledMs?: number;
   /** Tests: the look for the binding's files. */
   filesFound?: (directory: string | null) => boolean;
+  /** Tests: the memory the open instances share. */
+  budget?: MemoryBudget;
 }
 
 /** Null means the server's own node_modules. */
@@ -99,13 +103,15 @@ export function bindingFilesFound(directory: string | null): boolean {
 /** DuckDB's defaults assume it owns the machine (80 % of RAM, every core), and a native OOM takes the server down. A
  * container's limits count, not its host's: each thread also counts against the container's pids limit. Each bot that
  * uses data has an instance of its own, so on a small box each gets SMALL_BOX_DUCKDB_MIB and two threads (about 96 MiB a
- * thread) and spills to its temp folder past that. */
+ * thread) and spills to its temp folder past that. No instance takes more than a quarter of what all of them share
+ * (budget.ts), so at least four fit; SMALL_BOX_DUCKDB_MIB is the least one is given. */
 export const SMALL_BOX_DUCKDB_MIB = 192;
 export function instanceSettings(folder: string, dataDir: string, duckdbVersion: string, env: NodeJS.ProcessEnv = process.env,
   box: { cpus: number; memoryBytes: number } = { cpus: boxCpus(), memoryBytes: boxMemory().bytes }): Record<string, string> {
   const small = isSmallBox(box.memoryBytes);
   const quarterOfRam = Math.floor(box.memoryBytes / 4);
-  const memoryMiB = small ? SMALL_BOX_DUCKDB_MIB : Math.max(256, Math.floor(Math.min(2 * 1024 ** 3, quarterOfRam) / 1024 ** 2));
+  const ownMiB = small ? SMALL_BOX_DUCKDB_MIB : Math.max(256, Math.floor(Math.min(2 * 1024 ** 3, quarterOfRam) / 1024 ** 2));
+  const memoryMiB = Math.max(SMALL_BOX_DUCKDB_MIB, Math.min(ownMiB, Math.floor(budgetBytes(env, box.memoryBytes) / 4 / 1024 ** 2)));
   return {
     memory_limit: env.DMZ_DUCKDB_MEMORY_LIMIT || `${memoryMiB}MiB`,
     temp_directory: join(folder, DATA_TMP_DIR),
@@ -169,6 +175,7 @@ interface Open {
   lanes: Record<DataConnection, Lane>;
   reserved: Set<string>;
   stage: string;
+  claim: Claim;
 }
 
 interface CatalogEntry {
@@ -192,13 +199,14 @@ function formatEpoch(seconds: number, dateOnly: boolean): string {
   return dateOnly ? iso.slice(0, 10) : iso.slice(0, 16).replace("T", " ");
 }
 
-class BotDb implements BotDatabase {
+class BotDb implements BotDatabase, Evictable {
   private state: Promise<Open> | null = null;
   private closing: Promise<DataShut> | null = null;
   /** The instance a close could not let go of: still open on the file, so the next statement uses it, never a second one. */
   private kept: Promise<Open> | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
   private inFlight = 0;
+  private usedAt = 0;
   private readonly statsCache = new Map<string, DataColumnStats>();
   private statsRevision = 0;
   private loads: Promise<unknown> = Promise.resolve();
@@ -232,7 +240,8 @@ class BotDb implements BotDatabase {
     if (!this.stageSwept) await rm(join(folder, DATA_TMP_DIR, DATA_STAGE_DIR), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     this.stageSwept = true;
     const stage = stageRoot(join(folder, DATA_TMP_DIR));
-    const instance = await binding.DuckDBInstance.create(join(folder, DATA_DB_FILE), settings);
+    const claim = await this.engine.claim(settings, this);
+    const instance = await binding.DuckDBInstance.create(join(folder, DATA_DB_FILE), settings).catch((error: unknown) => { claim.release(); throw error; });
     let bot: DuckDB.DuckDBConnection | undefined;
     let panel: DuckDB.DuckDBConnection | undefined;
     let page: DuckDB.DuckDBConnection | undefined;
@@ -245,17 +254,38 @@ class BotDb implements BotDatabase {
       await bot.run(`CREATE SCHEMA IF NOT EXISTS ${DATA_RESULTS_SCHEMA}`);
       const keywords = await bot.runAndReadAll("SELECT keyword_name FROM duckdb_keywords() WHERE keyword_category = 'reserved'");
       const reserved = new Set(keywords.getRowsJson().map((row) => String(row[0]).toLowerCase()));
-      return { binding, instance, lanes: { bot: new Lane(bot), panel: new Lane(panel), page: new Lane(page) }, reserved, stage };
+      return { binding, instance, lanes: { bot: new Lane(bot), panel: new Lane(panel), page: new Lane(page) }, reserved, stage, claim };
     } catch (error) {
       bot?.closeSync();
       panel?.closeSync();
       page?.closeSync();
       instance.closeSync();
+      claim.release();
       throw error;
     }
   }
 
+  idleSince(): number | null {
+    return this.state && !this.kept && this.inFlight === 0 ? this.usedAt : null;
+  }
+
+  /** Temporary objects belong to one connection, so every one is asked, on its own lane and past `statement`, which
+   * would count it as a use. */
+  async holdsTemporary(): Promise<boolean> {
+    if (!this.state) return true;
+    const { lanes } = await this.state;
+    for (const lane of Object.values(lanes)) {
+      if (await lane.run(TEMPORARY_COUNT_SQL, {}, async (conn) => Number((await conn.runAndReadAll(TEMPORARY_COUNT_SQL)).getRows()[0]![0])) > 0) return true;
+    }
+    return false;
+  }
+
+  evict(): Promise<unknown> {
+    return this.shut();
+  }
+
   private touch(): void {
+    this.usedAt = Date.now();
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
@@ -367,7 +397,8 @@ class BotDb implements BotDatabase {
     options.signal?.throwIfAborted();
     const binding = this.engine.binding();
     const settings = { ...instanceSettings(stage, this.engine.dataDir, binding.version(), this.engine.env), preserve_insertion_order: "true" };
-    const instance = await binding.DuckDBInstance.create(":memory:", settings);
+    const claim = await this.engine.claim(settings, undefined, options.signal);
+    const instance = await binding.DuckDBInstance.create(":memory:", settings).catch((error: unknown) => { claim.release(); throw error; });
     let connection: DuckDB.DuckDBConnection | undefined;
     let lane: Lane | undefined;
     try {
@@ -383,7 +414,7 @@ class BotDb implements BotDatabase {
       return await work((sql, maxRows) => running.run(sql, options, (conn) => this.readRows(binding, conn, sql, maxRows).then(({ statementType: _type, ...result }) => result)));
     } finally {
       // Closing under a statement DuckDB did not stop is undefined: those handles stay with the process.
-      if (!lane || await drainLanes([lane], CLOSE_DRAIN_MS)) { connection?.closeSync(); instance.closeSync(); }
+      if (!lane || await drainLanes([lane], CLOSE_DRAIN_MS)) { connection?.closeSync(); instance.closeSync(); claim.release(); }
       else console.warn(`data: a loader for ${this.botId} still had a statement running after ${CLOSE_DRAIN_MS} ms; its handles are left to the process`);
     }
   }
@@ -791,6 +822,7 @@ FROM ${from} AS dmz_source, dmz_range WHERE ${finite} GROUP BY 1 ORDER BY bin`;
       for (const lane of Object.values(open.lanes)) lane.connection.closeSync();
       // The last close writes the WAL into the file and removes it: the file then holds every table on its own.
       open.instance.closeSync();
+      open.claim.release();
     } catch (error) {
       const detail = (error instanceof Error ? error.message : String(error)).split("\n")[0]!.slice(0, 200);
       console.warn(`data: ${this.botId}'s database did not close: ${detail}`);
@@ -813,6 +845,7 @@ class Engine implements DataEngine {
   private readonly installedListeners = new Set<() => void>();
   private readonly confirmInstalledMs: number;
   private readonly filesFound: (directory: string | null) => boolean;
+  private readonly budget: MemoryBudget;
   readonly env: NodeJS.ProcessEnv;
   readonly dataDir: string;
   readonly idleMs: number;
@@ -825,7 +858,13 @@ class Engine implements DataEngine {
     this.confirmInstalledMs = options.confirmInstalledMs ?? CONFIRM_INSTALLED_MS;
     this.filesFound = options.filesFound ?? bindingFilesFound;
     this.folder = options.botFolder ?? defaultBotFolder;
+    this.budget = options.budget ?? new MemoryBudget(budgetBytes(this.env, boxMemory().bytes));
     if (options.binding) this.loaded = { binding: options.binding };
+  }
+
+  /** A limit given in no unit this server reads takes the whole budget: never count less than an instance may take. */
+  claim(settings: Record<string, string>, owner?: Evictable, signal?: AbortSignal): Promise<Claim> {
+    return this.budget.claim(memoryLimitBytes(settings.memory_limit!) ?? this.budget.bytes, owner, signal);
   }
 
   private load(): { binding: Binding } | { reason: string } {
