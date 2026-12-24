@@ -620,6 +620,52 @@
       "use_tool"
     ]
   },
+  "default+channel": {
+    "bytes": 16997,
+    "sha256": "6362446376adb8383bd3b2bdfb5a86cea57a56c7eae9e6f2891ea4df936447d0",
+    "tools": [
+      "tool_result_read",
+      "list_room_targets",
+      "coordinate_bots",
+      "list_bots",
+      "list_rooms",
+      "attach_file",
+      "publish_page",
+      "post_to_room",
+      "post_to_thread",
+      "request_credential",
+      "request_sign_in",
+      "fill_login",
+      "message_person",
+      "share",
+      "memory_update",
+      "find_tool",
+      "use_tool"
+    ]
+  },
+  "non-chief+channel": {
+    "bytes": 16880,
+    "sha256": "b7e2d3773c4455b45d4cc4f5cb450a196fe65836509ed66d8e4d2b1720ca891f",
+    "tools": [
+      "tool_result_read",
+      "list_room_targets",
+      "coordinate_bots",
+      "list_bots",
+      "list_rooms",
+      "attach_file",
+      "publish_page",
+      "post_to_room",
+      "post_to_thread",
+      "request_credential",
+      "request_sign_in",
+      "fill_login",
+      "message_person",
+      "share",
+      "memory_update",
+      "find_tool",
+      "use_tool"
+    ]
+  },
   "default+images": {
     "bytes": 18147,
     "sha256": "eb16c6ec8ca228c3895fbe9356713d765282722ba06a97b3187bc0ee32dd60d5",

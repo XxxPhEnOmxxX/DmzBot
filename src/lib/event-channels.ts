@@ -1,5 +1,6 @@
 // Entry channels as a person reads them, for the list and the panel to say the same.
-import type { ChannelEffect, ChannelLack, ChannelText, ChannelView } from "../../shared/event-channel-view";
+import { entryLabelKey } from "../../shared/event-channel";
+import type { ChannelEffect, ChannelIgnoredWhy, ChannelLack, ChannelText, ChannelTrailLine, ChannelView } from "../../shared/event-channel-view";
 import { lastWhen, type AutomationStatus } from "@/lib/automations";
 import { rulesText } from "@/lib/flow-words";
 import { activeLocale, t } from "@/lib/i18n";
@@ -32,6 +33,14 @@ export function whyText(why: string | null, effect?: ChannelEffect): string | nu
   const key = `eventChannels.${effect === "poll-failed" ? "pollWhy" : "why"}.${why}`;
   return known(key) ? t(key) : null;
 }
+
+/** A line of the log. One from inside says who made it, unless this page does not know that origin yet. */
+export function trailText({ effect, why, signal }: Pick<ChannelTrailLine, "effect" | "why" | "signal">): string {
+  const came = [effectText(effect), whyText(why, effect)].filter(Boolean).join(": "), origin = signal ? entryLabelKey("signals", signal) : "";
+  return known(origin) ? t("eventChannels.log.from", { origin: t(origin), effect: came }) : came;
+}
+
+export const ignoredText = (why: ChannelIgnoredWhy): string => t(why === "unexpected" ? "eventChannels.ignored.unexpected" : `eventChannels.why.${why}`);
 
 /** null when there is nothing to add: the log is not theirs to see, never set up to receive, or its sample already says what arrived. */
 export function lastEventLine({ last, log, state, collecting, sample, canRead }: ChannelView, now = Date.now()): string | null {

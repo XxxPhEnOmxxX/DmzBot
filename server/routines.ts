@@ -150,6 +150,8 @@ export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetr
   finishedAt?: number;
   output?: string;
   attention?: string;
+  /** Of one that did not end well: the server let it go before its turn (a usage cap, a paused bot), or its turn was stopped. Absent: anything else, a turn the server itself had to end included. */
+  endedBy?: "server" | "interrupted";
   error?: string; partial?: boolean; /** It could not use the computer the person lends because its routine isn't confirmed as theirs: said on every run, never spacing it out. */ lendingRefused?: true;
   cost?: number | null;
   denials?: string[];
@@ -744,6 +746,8 @@ export class RoutineManager {
   activeWebhookRunCount(webhookId: string): number { return this.events.activeCount(webhookId); }
   cancelQueuedWebhook(webhookId: string, message: string): void { this.events.cancelQueued(webhookId, message); }
 
+  private letGo(run: RoutineRun, why: string): void { run.endedBy = "server"; void this.cancelRun(run.id, why); }
+
   async cancelRun(id: string, reason?: string): Promise<RoutineRun | null> {
     const run = this.runs.find((r) => r.id === id);
     if (!run || !["queued", "running", "waiting"].includes(run.status)) return null;
@@ -1034,7 +1038,7 @@ export class RoutineManager {
         if (state === "missing") { this.failRun(run, this.missingTargetMessage(run.target)); continue; }
         const paused = run.target === "room-goal" ? null : this.options.pausedText?.(run.botId, run);
         if (!this.ledger.ready(run)) continue; if (this.ledger.startedElsewhere(occurrenceRow(run))) { const line = codedLine("error", "routines.server.duplicate"); Object.assign(run, line.codes); void this.cancelRun(run.id, line.text); continue; }
-        if (paused) { if (triggerSource !== "manual" && this.options.held?.(run.botId)) void this.cancelRun(run.id, paused); else this.failRun(run, paused); continue; } const startedBy = run.byPerson ? "manual" : triggerSource, capped = this.options.capText?.(run.botId, startedBy); if (capped) { if (startedBy === "manual") this.failRun(run, capped); else void this.cancelRun(run.id, capped); continue; } const gated = triggerSource === "manual" ? false : this.gate.hold(run); if (gated === true) { if (this.options.preparing && run.attention !== this.options.preparing) { run.attention = this.options.preparing; this.emitRun(run); } continue; } if (gated) { const again = wakeRetry(run, gated, definition, this.now()); if (again === true) { this.save(); this.emitRun(run); } else this.failRun(run, again); continue; }
+        if (paused) { if (triggerSource !== "manual" && this.options.held?.(run.botId)) this.letGo(run, paused); else this.failRun(run, paused); continue; } const startedBy = run.byPerson ? "manual" : triggerSource, capped = this.options.capText?.(run.botId, startedBy); if (capped) { if (startedBy === "manual") this.failRun(run, capped); else this.letGo(run, capped); continue; } const gated = triggerSource === "manual" ? false : this.gate.hold(run); if (gated === true) { if (this.options.preparing && run.attention !== this.options.preparing) { run.attention = this.options.preparing; this.emitRun(run); } continue; } if (gated) { const again = wakeRetry(run, gated, definition, this.now()); if (again === true) { this.save(); this.emitRun(run); } else this.failRun(run, again); continue; }
         const startedAt = this.now();
         const suffix = ` · ${new Date(startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
         const title = `${run.routineName.slice(0, 80 - suffix.length).trimEnd()}${suffix}`;
@@ -1217,7 +1221,7 @@ export class RoutineManager {
       const facts = { ...this.failureFacts.get(run.id), stopReason: event.stopReason };
       // A reply delivered beside a refusal (a safety-floor block, or the person's no on a card) completes the run, partly done with the step kept in its error line; any other failure still fails it.
       const delivered = !event.ok && event.stopReason === "tool_error" && facts.partial === true && facts.refusedAfterReply === true && this.hasAnswered(run);
-      if (!event.ok && !delivered) { this.settleFailure(run, routineFailure(run.error, event.stopReason), facts); return cloneRun(run); }
+      if (!event.ok && !delivered) { if (event.stopReason === "interrupted" || event.stopReason === "cancelled") run.endedBy = "interrupted"; this.settleFailure(run, routineFailure(run.error, event.stopReason), facts); return cloneRun(run); }
       this.failureFacts.delete(run.id);
       const waitsOnTeammates = this.options.hasPendingDelegations?.(event.threadId) === true, handoffRefused = waitsOnTeammates ? null : this.options.refusedHandoff?.(event.threadId);
       if (handoffRefused) { const said = typeof handoffRefused === "string" ? { text: handoffRefused } : handoffRefused; this.failRun(Object.assign(run, { partial: (said.partial !== false && this.hasAnswered(run)) || undefined }, said.lendingRefused ? { lendingRefused: true as const } : {}), said.text); queueMicrotask(() => this.tickInBackground()); return cloneRun(run); }

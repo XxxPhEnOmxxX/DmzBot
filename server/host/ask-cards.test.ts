@@ -6,7 +6,7 @@ import { privateHandBack } from "./acting-person.ts";
 import type { Notification } from "../notify.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message } from "../store.ts";
-import { askToolName, CARD_SETTLE_MS, createAskCards, type AskCardsDeps } from "./ask-cards.ts";
+import { asksInChat, askToolName, CARD_SETTLE_MS, createAskCards, type AskCardsDeps } from "./ask-cards.ts";
 
 const AUTH = { kind: "session", session: { id: "s", email: "cleo@acme.test" } } as unknown as RequestAuth;
 const QUESTION = "What wording should the new footer text use?";
@@ -254,6 +254,22 @@ describe("nothing stale waits on the person", () => {
     w.cards.ownQuestion("ledger", "chat", "t1");
     expect(w.rows("chat").map((row) => [row.kind, row.text])).toEqual([["text", "I have two drafts."], ["options", "Which one do you like?"]]);
     expect(w.rows("chat")[1]!.card).toMatchObject({ subtitle: "Which one do you like?", requestType: "question", options: [] });
+    expect(w.notified, "the end of the turn tells the person of it").toEqual([]);
+  });
+
+  it.each(["Two streets.\nNEEDS INPUT: Which one?", "NEEDS INPUT: Which one?"])("keeps the request its turn answered on the card: %j", (text) => {
+    const w = world();
+    w.store.appendMessage("chat", { role: "bot", kind: "text", text, turnId: "t1", requestMessageId: "m-1" });
+    w.cards.ownQuestion("ledger", "chat", "t1");
+    expect(w.rows("chat").find((row) => row.card)).toMatchObject({ requestMessageId: "m-1" });
+  });
+
+  it("the one of a run is told of by itself, once: its report has nothing to ask any more", () => {
+    const w = world();
+    w.store.appendMessage("chat", { role: "bot", kind: "text", text: "NEEDS INPUT: Which street is it?", turnId: "t1" });
+    w.cards.ownQuestion("ledger", "chat", "t1", true);
+    w.cards.ownQuestion("ledger", "chat", "t1", true);
+    expect(w.notified).toEqual([expect.objectContaining({ kind: "question", threadId: "chat", body: "Which street is it?" })]);
   });
 });
 
@@ -784,6 +800,11 @@ describe("the chip in the conversation that handed the work on", () => {
     desk.cards.showWaitingOnCardChip("work", { kind: "question", messageId: "c2", label: "Which?" }, asker);
     expect(desk.rows("inbox")).toEqual([]);
   });
+});
+
+it("asks in the conversation itself in a chat and in a turn of a channel that withdraws its questions, never in another run", () => {
+  const withdraws = (channel: string) => channel === "c";
+  expect([asksInChat(null, withdraws), asksInChat({ batchRef: "b", webhookId: "c" }, withdraws), asksInChat({ batchRef: "b", webhookId: "other" }, withdraws), asksInChat({ webhookId: "c" }, withdraws)]).toEqual([true, true, false, false]);
 });
 
 describe("askToolName", () => {

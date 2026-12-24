@@ -147,3 +147,9 @@ it("tells the author that a channel stays paused for what it lacks", () => {
   one.tell({ channel: "1", type: "not-ready" });
   expect(one.inbox).toMatchObject([{ to: "p_author" }]);
 });
+
+it("tells the author each time a question was withdrawn that no rule took on, from the bot that asked", () => {
+  const one = world();
+  for (const bot of ["a", "a", "gone"]) one.tell({ channel: "1", type: "unanswered", bot, thread: "t" });
+  expect(one.inbox.map(({ to, from, text }) => [to, from.botId, text.includes("Ana")])).toEqual([["p_author", "a", true], ["p_author", "a", true]]);
+});

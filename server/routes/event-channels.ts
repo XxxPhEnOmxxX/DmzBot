@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { ApprovalLine } from "../../shared/event-channel.ts";
 import type { ChannelContent } from "../../shared/event-channel-edits.ts";
-import type { ChannelAddress, ChannelConflict, ChannelDetail, ChannelDraftCheck, ChannelDraftQuery, ChannelDraftTest, ChannelFileConflict, ChannelLack, ChannelList, ChannelQueried, ChannelTarget } from "../../shared/event-channel-view.ts";
+import type { ChannelAddress, ChannelConflict, ChannelDetail, ChannelDraftCheck, ChannelDraftQuery, ChannelDraftTest, ChannelFileConflict, ChannelIgnoredPage, ChannelLack, ChannelList, ChannelQueried, ChannelTarget } from "../../shared/event-channel-view.ts";
 import { type CardNames, channelCard } from "../event-channels/card.ts";
 import { channelCatalog } from "../event-channels/catalog.ts";
 import type { Channel } from "../event-channels/channels.ts";
@@ -43,14 +43,18 @@ export interface EventChannelRouteDeps {
 }
 
 const BASE = "/api/event-channels";
-const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|query|state|secret|call-secret|address|samples|trail|file))?$/;
+const ONE = /^\/api\/event-channels\/(ch_[\w-]+)(?:\/(check|test|query|state|secret|call-secret|address|samples|trail|ignored|file))?$/;
 const TRAIL_PAGE = 50;
 const MAX_TESTED = 20;
 const GONE = userError("serverError.eventChannel.gone");
 const FORBIDDEN = userError("serverError.eventChannel.forbidden");
 
 const edits = z.array(z.unknown()), revision = z.number().int(), confirmed = z.boolean().optional();
-const requests = z.array(z.strictObject({ body: z.string(), headers: z.record(z.string(), z.string()).optional() })).min(1).max(MAX_TESTED);
+/** One from outside, as an address would get it, or one from inside. */
+const requests = z.array(z.union([
+  z.strictObject({ body: z.string(), headers: z.record(z.string(), z.string()).optional() }),
+  z.strictObject({ inside: z.string(), fields: z.record(z.string(), z.unknown()).optional() }),
+])).min(1).max(MAX_TESTED);
 const shapes = {
   create: z.strictObject({ edits }),
   checkNew: z.strictObject({ edits }),
@@ -195,6 +199,12 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
       const before = url.searchParams.get("before");
       if (before !== null && !/^\d{1,15}$/.test(before)) throw new Answer(400, { error: "`before` is the id of a line." });
       return json(res, 200, channels.trailPage(id, before === null ? null : Number(before), TRAIL_PAGE));
+    }
+    if (part === "ignored" && (method === "GET" || method === "DELETE")) {
+      if (!views.readsLog(auth, channel)) throw new Answer(403, userError("serverError.eventChannel.logHidden"));
+      if (method === "DELETE") channels.forgetIgnored(id);
+      const page: ChannelIgnoredPage = { groups: channels.ignored(id) };
+      return json(res, 200, page);
     }
     if (method === "GET" && part === "file") {
       const file = exportFlow(channel.flow, held(channel));

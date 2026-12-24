@@ -38,6 +38,8 @@ export interface CatalogProfile {
   localVm?: boolean;
   /** A room's thread: the wait tools are not mounted, since a room holds no wait. */
   room?: boolean;
+  /** A conversation of an entry channel that takes events from its bot: channel_event is mounted. Absent means off. */
+  channelEvents?: boolean;
   imageGeneration?: boolean;
   /** A video provider's key is saved: generate_video is mounted. Absent means off. */
   videoGeneration?: boolean;
@@ -69,6 +71,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     computerSelection: env.DMZ_COMPUTER_SELECTION === "1",
     localVm: env.DMZ_LOCAL_VM !== "0",
     room: env.DMZ_ROOM === "1",
+    channelEvents: env.DMZ_CHANNEL_EVENTS === "1",
     imageGeneration: env.DMZ_IMAGE_GENERATION === "1",
     videoGeneration: env.DMZ_VIDEO_GENERATION === "1",
     meetings: env.DMZ_MEETINGS === "1",

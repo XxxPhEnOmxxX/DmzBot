@@ -16,6 +16,8 @@ vi.mock("@/state/store", () => ({
   },
 }));
 import { setLocale } from "@/lib/i18n";
+import { MAX_SAMPLE_EVENTS } from "../../../server/event-channels/sample";
+import { FULL_GROUP } from "./ChannelIgnored";
 import { ChannelPanel } from "./ChannelPanel";
 import { ChannelsSection } from "./ChannelsSection";
 
@@ -347,4 +349,67 @@ it("asks for the secret of a channel that sends one, only from who may change it
   expect(page()).toContain("https://api.example.com");
   await panel({ source, canChange: false });
   expect(container.querySelector('input[type="password"]')).toBeNull();
+});
+
+it("the log says which events came from inside, and from where", async () => {
+  const at = Date.now(), line = { at, effect: "sent", why: null, count: 1 };
+  server.answers = [{ lines: [{ ...line, id: 9, signal: "bot" }, { ...line, id: 8, signal: "unanswered", effect: "held", why: "inside" }, { ...line, id: 7, signal: "later" }, { ...line, id: 6, signal: null }], more: false }];
+  await panel({}, true);
+  await click("Show log");
+  expect([...container.querySelectorAll("section li span:last-child")].map((one) => one.textContent)).toEqual([
+    "Returned by the bot: woke a bot", "Question with no answer: held back: limit of events from inside", "woke a bot", "woke a bot"]);
+});
+
+const seen = (path: string) => ({ path, types: ["text"], present: 2, of: 3 });
+const group = (over: object = {}) => ({ why: "other-type", type: "order.updated", hidden: false, since: Date.now(), events: 3, fields: [seen("order.id")], hiddenNames: 0, leftOut: 0, ...over });
+const kept = () => container.querySelector("[data-channel-ignored]")!;
+
+it("shows what was ignored, by why and type, with names and kinds alone", async () => {
+  server.answers = [{ groups: [group(), group({ type: null, hidden: true, events: 1, fields: [], hiddenNames: 2 }), group({ why: "unexpected", type: null, events: 50 })] }];
+  await panel();
+  expect(server.calls, "read only when asked").toEqual([]);
+  await click("See what was ignored");
+  expect(server.calls).toEqual([{ method: "GET", path: "/api/event-channels/ch_1/ignored", body: undefined }]);
+  const [one, two, three] = [...kept().querySelectorAll("[data-ignored]")].map((item) => item.textContent!);
+  expect(one).toContain("another type of event"); expect(one).toContain("Type order.updated"); expect(one).toMatch(/3 events since today/); expect(one).toContain("order.id"); expect(one).toContain("in 2 of 3");
+  expect(two).toContain("Type not shown"); expect(two).toContain("1 event since"); expect(two).toContain("2 field names look like");
+  expect(three).toContain("not in the expected format"); expect(three).toContain("The limit of 50 was reached.");
+  expect(one).not.toContain("The limit of");
+});
+
+it("deletes what was kept of the ignored ones, and keeps the keyboard there", async () => {
+  server.answers = [{ groups: [group()] }, { groups: [] }];
+  await panel({ canChange: false });
+  await click("See what was ignored");
+  await press("Delete what was kept");
+  expect(server.calls[1]).toEqual({ method: "DELETE", path: "/api/event-channels/ch_1/ignored", body: undefined });
+  expect(kept().textContent).toContain("Nothing in the last 24 hours.");
+  expect(button("Delete what was kept")).toBeUndefined();
+  expect(kept().contains(document.activeElement)).toBe(true);
+});
+
+it("says when what was ignored could not be read or deleted, and lets it be tried again", async () => {
+  server.answers = [new Error("The server did not answer."), { groups: [group()] }, new Error("Not now.")];
+  await panel();
+  await click("See what was ignored");
+  expect(kept().querySelector("[role=alert]")?.textContent).toBe("The server did not answer.");
+  await click("See what was ignored");
+  expect(kept().querySelector("[role=alert]")).toBeNull();
+  await click("Delete what was kept");
+  expect(kept().querySelector("[role=alert]")?.textContent).toBe("Not now.");
+  expect(kept().textContent).toContain("order.updated");
+});
+
+it("says that nothing ignored is kept with the log off, and has no such section for a draft or for who may not read it", async () => {
+  await panel({ log: false });
+  expect(kept().textContent).toContain("This channel's log is off");
+  expect(button("See what was ignored")).toBeUndefined();
+  await panel({ state: "draft", wasOn: false });
+  expect(kept()).toBeNull();
+  await panel({ canRead: false });
+  expect(kept()).toBeNull();
+});
+
+it("knows the size of a full group from the server's own limit", () => {
+  expect(FULL_GROUP).toBe(MAX_SAMPLE_EVENTS);
 });

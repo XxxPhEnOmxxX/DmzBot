@@ -1,5 +1,5 @@
 // Dev-only: the entry channels with made-up data at /event-channels-preview.html.
-// ?open=<id> &skin=midnight|daylight &lang=pt-br &advanced=1 &state=failed|confirm|lacks
+// ?open=<id> &skin=midnight|daylight &lang=pt-br &advanced=1 &state=failed|confirm|lacks|empty
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -23,6 +23,7 @@ const channels: ChannelView[] = [
   { ...base, ...quiet, id: "watching", name: "Alertas do monitoramento", state: "watching", wasOn: false, slots: [{ slot: "north", bots: ["ana"] }, { slot: "south", team: "t", name: "Suporte" }], last: { at: now - 3 * HOUR, effect: "would-wake", why: null } },
   { ...base, ...quiet, id: "collecting", name: "Formulários do site", state: "draft", wasOn: false, collecting: true, sample: { since: now - 2 * HOUR, events: 7 } },
   { ...base, ...quiet, id: "draft", name: "Contratos", state: "draft", wasOn: false, slots: [{ slot: "main" }] },
+  { ...base, ...quiet, id: "unlogged", name: "Visitas", log: false, day: null },
   { ...base, ...quiet, id: "paused", name: "Entregas", state: "paused" },
   { ...base, ...quiet, id: "failing", name: "Estoque da matriz e das filiais, com reposição automática por fornecedor", state: "paused", pausedReason: "poll-failing", source: { mode: "poll", everyMinutes: 10, askedAt: now } },
   { ...base, ...quiet, id: "request", name: "Cobranças", requests: [{ id: "cr_1", at: now, bot: "ana", thread: "t" }] },
@@ -31,13 +32,20 @@ const confirm = { title: { key: "eventChannel.card.title.on", values: { name: "A
   says: [{ key: "eventChannel.card.address" }, { key: "eventChannel.card.wakes", values: { who: "Ana" } }, { key: "eventChannel.card.readersAll", values: { who: "Ana" } }, { key: "eventChannel.card.tells", values: { fields: "número, situação, cliente" } }, { key: "eventChannel.card.limits", values: { perMinute: 20, perDay: 500 } }],
   asks: [{ key: "eventChannel.card.case.connect" }, { key: "eventChannel.card.case.personal", values: { name: "cliente" } }] };
 const lacks = [{ code: "slot-empty", slot: "main" }, { code: "need-missing", slot: "north", bot: "ana", need: "mcp:orders" }];
+const field = (path: string, present: number, of: number, types = ["text"]) => ({ path, types, present, of });
+const ignored = [
+  { why: "other-type", type: "order.shipment.updated", hidden: false, since: now - 5 * HOUR, events: 50, fields: [field("order.id", 50, 50, ["number"]), field("order.status", 48, 50, ["text", "null"]), { ...field("sku", 90, 120), in: ["order.lines"] }], hiddenNames: 1, leftOut: 0 },
+  { why: "other-type", type: null, hidden: true, since: now - 3 * HOUR, events: 4, fields: [field("id", 4, 4)], hiddenNames: 0, leftOut: 0 },
+  { why: "unexpected", type: "order.updated", hidden: false, since: now - HOUR, events: 1, fields: [field("order.id", 1, 1)], hiddenNames: 0, leftOut: 0 },
+];
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = String(input instanceof Request ? input.url : input);
   if (!url.includes("/api/event-channels/")) return url.includes("/api/") ? json({}) : realFetch(input, init);
   if (url.includes("/address") || url.includes("/secret")) return json({ url: "https://dmz.example/hooks/ch_exemplo", header: "x-secret", secret: "exemplo-de-segredo" });
-  if (url.includes("/trail")) return json({ lines: [{ id: 3, at: now - 12 * 60_000, effect: "sent", why: null, count: 1 }, { id: 2, at: now - HOUR, effect: "ignored", why: "no-case", count: 3 }, { id: 1, at: now - 26 * HOUR, effect: "held", why: "per-day", count: 1 }], more: true });
+  if (url.includes("/ignored")) return json({ groups: init?.method === "DELETE" || scenario === "empty" ? [] : ignored });
+  if (url.includes("/trail")) return json({ lines: [{ id: 5, at: now - 9 * 60_000, effect: "held", why: "inside", count: 1, signal: "bot" }, { id: 4, at: now - 10 * 60_000, effect: "sent", why: null, count: 1, signal: "unanswered" }, { id: 3, at: now - 12 * 60_000, effect: "sent", why: null, count: 1 }, { id: 2, at: now - HOUR, effect: "ignored", why: "no-case", count: 3 }, { id: 1, at: now - 26 * HOUR, effect: "held", why: "per-day", count: 1 }], more: true });
   if (url.includes("/state") && scenario === "confirm") return json({ confirm }, 409);
   if (url.includes("/state") && scenario === "lacks") return json({ lacks }, 409);
   return json({});

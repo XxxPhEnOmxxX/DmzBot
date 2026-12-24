@@ -139,9 +139,9 @@ Todo nó aceita `name`, opcional, com até 60 letras (Q590): é como a pessoa ch
 
 | Nó | Faz | Campos |
 | --- | --- | --- |
-| `source` | recebe ou busca; diz onde está cada dado | `mode`, `auth`, `body` e `verify`, ou `poll`; `event`; `fields` |
+| `source` | recebe ou busca; diz onde está cada dado | `mode`, `auth`, `body` e `verify`, ou `poll`; `event`; `fields`; `internal`, os [eventos de dentro](#eventos-de-dentro) |
 | `split` | separa uma lista do corpo em eventos | `items`; valem os 100 primeiros, e o registro diz quantos ficaram de fora e por quê |
-| `subject` | acha o assunto, um por caminho; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours`, `perDay` |
+| `subject` | acha o assunto, um por caminho; guarda campos para comparar | `key`, `order`, `keep`, `conversation`, `idleHours`, `perDay`, `internalPerDay` |
 | `decide` | casos em ordem; vale o primeiro que casa | `cases` |
 | `state` | muda o estado do assunto | `set`: `noted`, `silenced`, `open`, `closed` |
 | `wait` | junta eventos do assunto; depois dele só vem `wake` | `ms`, de 0 a 600.000 |
@@ -186,6 +186,26 @@ Os operadores são uma lista fechada: `equals`, `not-equals`, `in`, `not-in`, `f
 - **O valor comparado é uma constante do fluxo**, nunca outro campo nem “agora”. Dois campos que deviam ser iguais e não são não viram formato inesperado. Como cada nome tem um só caminho por tipo, a chave e o destino saem sempre do mesmo lugar.
 - **A regra olha o valor, não a passagem pelo limite.** Se o sistema manda um evento a cada leitura baixa, cada um acorda, até o teto. Para avisar uma vez, a regra usa um campo de situação com `changed`.
 
+### Eventos de dentro
+
+Além do que chega do sistema, a fonte pode declarar até 10 tipos que nascem no DmzBot, sempre sobre um assunto que já existe (mudança [2026-12-24-15](../../../changes/registro/2026-12-24-15.md)):
+
+| Origem | Quem produz | Leva |
+| --- | --- | --- |
+| `bot` | o bot acordado, pela ferramenta `channel_event` | os campos cujo caminho cita o tipo, com no máximo um texto, de até 500 caracteres |
+| `failed` | o servidor, quando o turno do assunto falha de vez | os últimos valores conhecidos do assunto |
+| `unanswered` | o servidor, quando uma pergunta do bot passa do prazo, de 5 minutos a 7 dias; a pergunta é retirada | os mesmos |
+
+- **Caminho:** o evento entra no nó `subject` que criou o assunto e segue pelo mesmo motor. Nunca abre nem reabre assunto. Um pedido externo com o nome de um tipo de dentro conta como tipo não declarado.
+- **`@type`:** um campo `choice` com `path: { "*": "@type" }` recebe o nome do tipo, de fora ou de dentro, para as regras. Um evento do servidor só acorda ou muda estado por uma saída do `decide` cuja regra cita o tipo dele.
+- **Passagem:** quando um evento de dentro, do bot ou do servidor, acorda outro destino, o assunto fica com esse destino, mesmo que o próximo evento de fora aponte para o antigo. Outra passagem, um evento de fora que aponta para um terceiro destino, o encerramento, o destino que saiu do fluxo ou ninguém ali poder responder a desfazem.
+- **Valores guardados:** enquanto o assunto está aberto, o canal guarda cifrado o último valor de cada campo que não é pessoal nem texto. O aviso de um evento de dentro completa com eles os campos que faltam, marcados como “last known”. Uma chave de assunto pessoal não é guardada.
+- **Teto:** `internalPerDay`, 10 por assunto em 24 horas se nada for dito, de 1 a 100, soma as três origens. Cheio, o aviso é segurado e o autor é avisado; uma regra que encerra ou silencia vale mesmo assim. Um evento de fora nunca espera por ele.
+- **Sem regra que trate,** a falha e a pergunta vencida avisam o autor.
+- **Quando o bot pode devolver:** no turno que o canal abriu e, em conversa por assunto, na resposta de uma pessoa a um cartão que esse turno deixou aberto. Uma mensagem escrita na conversa não basta.
+
+Limites: a pergunta que um colega faz em outra conversa, enquanto o bot do canal espera por ele, não tem prazo; e, se o servidor reinicia durante essa espera, o turno retomado não pode devolver evento.
+
 ### Assunto opcional
 
 Um formulário ou um relatório avulso não continua nada (Q545).
@@ -209,6 +229,7 @@ Uma função só, usada pela tela, pela ferramenta do bot e pela importação. E
 - ligação entre tipos que não se ligam; caminho que não termina em `state`, `wake` ou porta livre;
 - `state`, `wait` ou `changed` sem `subject` antes;
 - nome de campo desconhecido, tipo fora de `types`, ou chave do assunto sem caminho para algum tipo aceito;
+- tipo de dentro sem `subject`, com o nome de um tipo de fora, repetido em `failed` ou `unanswered`, ou cujo trecho no aviso passe de 2.000 bytes;
 - tipo, operador, modo ou opção desconhecidos, ou chave a mais;
 - documento acima de 64 KB ou de 20 níveis, instruções acima de 20.000 caracteres ou algo com forma de segredo;
 - `perMinute` fora de 1 a 120, `perDay` fora de 1 a 10.000, `tellAfterMinutes` fora de 1 a 1.440, `maxWaiting` fora de 1 a 1.000.
@@ -230,6 +251,7 @@ Cada tipo é uma entrada num registro, em `server/event-channels/registry/`. O m
 | nós | os sete |
 | operadores | os dez |
 | modos de fonte | `webhook`, `poll` |
+| origens de evento de dentro | `bot`, `failed`, `unanswered` |
 | listas pequenas | autenticação, verificação do endereço, formato do corpo, leitura, tipo do valor, distribuição, chamada da sondagem e páginas da sondagem |
 
 Nó, operador e modo de fonte têm um arquivo por entrada. Cada lista pequena tem um arquivo só. Toda entrada declara:
@@ -359,7 +381,7 @@ Um grupo funciona como fila (Q536 a Q539). O documento continua nomeando vagas; 
 - **Fixação (Q538):** o assunto fica com o bot até encerrar. O bot que sai do grupo termina os abertos e não recebe novos. Se ele é pausado, apagado ou perde o acesso do autor, o próximo aviso vai a outro, em conversa nova, que relê a situação com as ferramentas dele.
 - **Leitura:** cada conversa segue o bot que a recebeu, então quem usa só um bot da equipe vê só os assuntos dele.
 - **Ao ligar:** pelo menos um bot do grupo tem de cumprir `needs`; a tela lista os que ficam de fora e por quê.
-- **Troca de grupo:** só por regra do fluxo, quando o valor de `by` muda. Se o valor novo leva ao mesmo grupo, o bot continua. Transferir por ação do bot fica fora: ele transfere no sistema externo, e o evento de volta move o assunto.
+- **Troca de grupo:** só por regra do fluxo, quando o valor de `by` muda. Se o valor novo leva ao mesmo grupo, o bot continua. O bot também pode passar o assunto, por um [evento de dentro](#eventos-de-dentro): ele manda um valor, e a regra escolhe entre os destinos do canal.
 - **Custo:** um assunto novo já abre conversa fria, de cerca de 36 KB, com um ou vários bots. O que se perde de cache entre conversas do mesmo bot não foi medido; a F5b mede os bytes.
 
 ### Quem lê
@@ -442,6 +464,7 @@ A espera e o tempo parado dependem do sistema, então não há padrão de conver
 
 ### Falhas
 
+- Num canal que declara `failed` ou `unanswered`, a falha definitiva e a pergunta vencida entram no fluxo como [eventos de dentro](#eventos-de-dentro), e o autor só é avisado se nenhuma regra as tratar. O que segue vale para o resto.
 - A fila já refaz o que falha ao começar (`server/routine-recovery.ts`). Falha definitiva avisa o autor, no máximo uma vez por canal a cada 24 horas, com quantas houve, e o assunto continua aberto.
 - Turno que termina bem não gera aviso de “concluído” ao autor (Q609): ele ouve de falha, limite atingido e turno parado. Se a resposta termina com uma pergunta à pessoa (`NEEDS INPUT`), ela chega como antes, por decisão do orquestrador. Rotina e evento externo comum não mudam.
 - Turno parado em pergunta ou aprovação por 5 minutos avisa o autor, uma vez por espera, e diz qual ferramenta pediu, só pelo nome; o lote seguinte espera.
@@ -590,6 +613,7 @@ Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem ace
   - **Só lê.** Ferramenta de app ou de MCP que não seja de leitura é sempre recusada. Comando, navegador ou `fetch` que não seja GET ou HEAD, que leve corpo ou que peça outro método por cabeçalho, dentro de um script, e chamada `http` que não seja GET só rodam se a chamada inteira, a vaga e o bot dela forem iguais aos salvos num canal que já foi ligado ou só observou. O servidor compara, e barra o script também enquanto ele roda.
   - **Quem pode:** quem pode mudar o canal e editar todos os bots do rascunho.
   - **Ritmo:** uma por vez em cada canal, com 10 segundos entre uma e outra. Usa a mesma fila das rodadas: se um script está rodando, a pessoa é avisada para tentar depois.
+- **O que foi ignorado:** ligado ou observando, o canal guarda por 24 horas só o formato dos eventos de fora que não trata, por motivo e tipo, nunca um valor. São até 50 eventos por grupo e 20 grupos. Quem lê o histórico do canal vê e apaga essa lista (`GET` e `DELETE` em `/ignored`); o bot a lê por `sample`. Com o histórico desligado, nada é guardado.
 - **Só observar:** o canal decide, lembra do assunto e registra “acordaria” sem acordar, sem lote e sem marca de aviso perdido. Passar de ligado a só observar trata o lote em espera como na pausa. É assim que ele roda ao lado da ponte.
 
 ### Ferramenta do bot
@@ -630,18 +654,20 @@ Uma conexão de `needs` conta como permitida se o bot aprova sozinho, se tem ace
 
 Banco novo, `event-channels.db`, no diretório de dados, com `node:sqlite`, que o projeto já usa. Não há migração de banco existente nem dependência nova.
 
-O arquivo guarda o número do esquema, hoje 2. Se ele foi escrito por um esquema anterior, o servidor o recomeça vazio na partida e diz no log quantos canais se perderam: não há instalação em produção para migrar. Toda mudança nas tabelas, ou no que um valor cifrado guarda, pede um número novo.
+O arquivo guarda o número do esquema, hoje 3. Se ele foi escrito por um esquema anterior, o servidor o recomeça vazio na partida e diz no log quantos canais se perderam: não há instalação em produção para migrar. Toda mudança nas tabelas, ou no que um valor cifrado guarda, pede um número novo.
 
 | Tabela | Guarda |
 | --- | --- |
 | canais | instalação, revisão ativa, segredo selado |
 | revisões | o documento, quem mudou, quando e por qual cartão; as 50 últimas |
-| assuntos | HMAC da chave, estado, campos de `keep` e ordem cifrados |
+| assuntos | HMAC da chave, estado, dono, campos de `keep`, últimos valores e ordem cifrados |
 | conversas | id da conversa, bot, canal, HMAC do assunto, autor e fim; a linha fica até a conversa ser apagada |
 | perdidos na pausa | HMAC do assunto, contagem e hora do primeiro |
 | lotes | campos em espera, cifrados, e a execução ligada a eles |
 | recebidos | HMAC do tipo e do id, por sete dias |
 | amostras | nomes, tipos e presença de campos, por 24 horas, num canal nunca ligado |
+| ignorados | nomes, tipos e presença de campos do que o canal não trata, por 24 horas |
+| perguntas | id da pergunta, conversa, bot, assunto e prazo; sem o texto |
 | liberados | destino e hora de cada aviso, por 24 horas, para os tetos |
 | pedidos | o que um bot pediu e ninguém respondeu, por 7 dias |
 | registro | hora, tipo de efeito, motivo, nó, HMAC do assunto, destino, bytes |

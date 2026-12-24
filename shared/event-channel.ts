@@ -33,13 +33,14 @@ export interface FlowDocument {
   links: FlowLink[];
 }
 
-export const CHANNEL_LISTS = ["nodes", "operators", "sources", "auth", "verify", "body", "read", "kinds", "distribute", "calls", "pages"] as const;
+export const CHANNEL_LISTS = ["nodes", "operators", "sources", "auth", "verify", "body", "read", "kinds", "distribute", "calls", "pages", "signals"] as const;
 export type ChannelListName = (typeof CHANNEL_LISTS)[number];
 
 export const FLOW_PROBLEMS = [
   "shape", "too-big", "format", "unknown-entry", "unknown-option", "secret", "kept-secret",
   "duplicate-id", "too-many-nodes", "source-count", "unknown-link", "port-taken", "cycle", "loose-node", "dead-end", "cannot-link", "needs-subject",
   "unknown-field", "unknown-event-type", "key-not-in-type", "field-not-allowed", "not-kept", "bad-value", "destinations",
+  "type-taken", "signal-repeated", "signals-too-long",
 ] as const;
 export type FlowProblemCode = (typeof FLOW_PROBLEMS)[number];
 
@@ -82,10 +83,11 @@ export const FLOW_ICONS = ["antenna", "list-tree", "message-square", "signpost",
 export type FlowIcon = (typeof FLOW_ICONS)[number];
 
 /** The controls a page has; "hours" is a number of hours or "never", and "duration" a
- * number of milliseconds a person writes in seconds or minutes. An entry that needs another one needs page code too. */
+ * number of milliseconds a person writes in seconds or minutes. "named-entries" is an object: a name the person gives, and
+ * the entry picked for it with its options, `kind` among them. An entry that needs another one needs page code too. */
 export const FORM_CONTROLS = [
   "text", "long-text", "number", "hours", "duration", "switch", "choice", "texts", "json",
-  "path", "paths", "slot", "entry", "entries", "field", "fields", "named-fields", "cases", "destinations",
+  "path", "paths", "slot", "entry", "entries", "field", "fields", "named-fields", "named-entries", "cases", "destinations",
 ] as const;
 export type FormControl = (typeof FORM_CONTROLS)[number];
 
@@ -95,7 +97,7 @@ export interface FormField {
   control: FormControl;
   /** For "choice": the values allowed. */
   choices?: readonly string[];
-  /** For "entry" and "entries": the list they are picked from. */
+  /** For "entry", "entries" and "named-entries": the list they are picked from. */
   list?: ChannelListName;
   /** For "entry", how the flow writes the pick: its name alone, or its name with the entry's own options beside it in the
    * step. Left out, an object that has the name in `kind` and the options with it. */

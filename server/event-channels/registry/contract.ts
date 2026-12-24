@@ -37,6 +37,8 @@ export interface ChangeUse {
   lists: ChannelLists;
   /** The event types both revisions take; null stands for a source that tells none apart. */
   types: readonly (string | null)[];
+  /** Those from inside both revisions take. */
+  inside: readonly string[];
   /** The entry is on the way to silencing or closing a subject. */
   guards: boolean;
   /** It is on the way to silencing one. */
@@ -67,6 +69,9 @@ export interface EventView {
   reading(name: string): FieldReading;
   field(name: string): NamedField;
   memory(entry: string): { before: unknown; after: unknown };
+  /** The type of an event the server made, until a way out that names it was taken. Common rules would do again the work
+   * that failed, so where a node has ways that name it, only those count, and it wakes nobody without one. */
+  own?: string;
 }
 
 /** A rule as it was checked, for the test mode. */
@@ -74,7 +79,7 @@ export interface RuleCheck { port: string; field: string; is: string; held: bool
 
 /** What a node does with an event. Silence, repeats, limits and the log are the core's, never a move. */
 export type Move =
-  | { move: "go"; port?: string }
+  | { move: "go"; port?: string; /** That way out names `own`. */ names?: true }
   | { move: "no-case" }
   | { move: "follow"; key: readonly FlowScalar[]; order: FlowScalar | null; keep: readonly string[] }
   | { move: "pause"; ms: number }
@@ -112,7 +117,7 @@ export interface NodeEntry extends ChannelEntry {
   icon: FlowIcon;
   links: {
     /** The one node a flow starts at, with the fields it names. */
-    start?: { fields(node: FlowNode): Record<string, NamedField>; types(node: FlowNode): readonly string[] | null };
+    start?: { fields(node: FlowNode): Record<string, NamedField>; types(node: FlowNode): readonly string[] | null; /** The option that lets events in from inside, once it does. */ inside?(node: FlowNode): string | null };
     takes: readonly Stage[];
     /** What the next node is handed; null when the flow ends here. */
     gives(stage: Stage): Stage | null;
@@ -220,6 +225,17 @@ export interface PagesEntry extends ChannelEntry {
   next(page: AnswerPage, options: Options, reading: { items: string; count: number }): { url: unknown } | { page: unknown };
 }
 
+/** An event a flow may take from inside DmzBot, which enters at its subject. What makes it calls the one door there is for
+ * them (signal-contract.ts) with the name of the entry. */
+export interface SignalEntry extends ChannelEntry {
+  /** Who makes it. "bot": the one woken, with the fields it gives, and a flow may name many. "server": DmzBot itself, once in
+   * a flow, with the last value the subject keeps of each field. */
+  by: "bot" | "server";
+  /** A channel that already works needs a person's yes to start taking it: it lets a bot do more, or takes something from a
+   * person. */
+  confirms?: true;
+}
+
 export interface ChannelLists {
   nodes: readonly NodeEntry[];
   operators: readonly OperatorEntry[];
@@ -232,4 +248,5 @@ export interface ChannelLists {
   distribute: readonly ChannelEntry[];
   calls: readonly CallEntry[];
   pages: readonly PagesEntry[];
+  signals: readonly SignalEntry[];
 }

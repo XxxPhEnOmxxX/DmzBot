@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { ChannelTrailLine } from "../../../shared/event-channel-view";
 import { capital, lastWhen } from "@/lib/automations";
-import { effectText, whyText } from "@/lib/event-channels";
+import { trailText } from "@/lib/event-channels";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 
@@ -30,7 +30,7 @@ export function ChannelTrail({ channelId }: { channelId: string }) {
           {lines.map((line) => (
             <li key={line.id} className="flex items-baseline gap-2">
               <span className="shrink-0 tabular-nums text-ink-secondary">{capital(lastWhen(line.at))}</span>
-              <span className="min-w-0 text-ink">{[effectText(line.effect), whyText(line.why, line.effect)].filter(Boolean).join(": ")}{line.count > 1 && ` × ${line.count}`}</span>
+              <span className="min-w-0 text-ink">{trailText(line)}{line.count > 1 && ` × ${line.count}`}</span>
             </li>
           ))}
         </ul>

@@ -8,6 +8,8 @@ export interface TrailLine {
   why: string | null;
   node: string | null;
   slot: string | null;
+  /** The origin of an event from inside, by its name in the registry; null: from outside. */
+  signal: string | null;
   /** A keyed reference, never the key itself. */
   subject: string | null;
   bytes: number;
@@ -16,15 +18,15 @@ export interface TrailLine {
 
 /** What a channel did, without a single value of an event. */
 export function trailRows(db: DatabaseSync) {
-  const add = db.prepare("INSERT INTO trail (channel, at, effect, why, node, slot, subject, bytes, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-  const last = db.prepare("SELECT at, effect, why, node, slot, subject, bytes, count FROM trail WHERE channel = ? ORDER BY id DESC LIMIT ?");
-  const page = db.prepare("SELECT id, at, effect, why, count FROM trail WHERE channel = ? AND id < ? ORDER BY id DESC LIMIT ?");
+  const add = db.prepare("INSERT INTO trail (channel, at, effect, why, signal, node, slot, subject, bytes, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const last = db.prepare("SELECT at, effect, why, signal, node, slot, subject, bytes, count FROM trail WHERE channel = ? ORDER BY id DESC LIMIT ?");
+  const page = db.prepare("SELECT id, at, effect, why, signal, count FROM trail WHERE channel = ? AND id < ? ORDER BY id DESC LIMIT ?");
   const totals = db.prepare("SELECT effect, SUM(count) AS count FROM trail WHERE channel = ? AND at > ? GROUP BY effect");
   const held = db.prepare("SELECT why FROM trail WHERE channel = ? AND at > ? AND effect = 'held' ORDER BY id DESC LIMIT 1");
   const prune = db.prepare("DELETE FROM trail WHERE at < ?");
   return {
     add(channel: { id: string; log: boolean }, line: Pick<TrailLine, "at" | "effect"> & Partial<TrailLine>): void {
-      if (channel.log) add.run(channel.id, line.at, line.effect, line.why ?? null, line.node ?? null, line.slot ?? null, line.subject ?? null, line.bytes ?? 0, line.count ?? 1);
+      if (channel.log) add.run(channel.id, line.at, line.effect, line.why ?? null, line.signal ?? null, line.node ?? null, line.slot ?? null, line.subject ?? null, line.bytes ?? 0, line.count ?? 1);
     },
     last: (channel: string, limit: number) => (last.all(channel, limit) as unknown as TrailLine[]).map((line) => ({ ...line })),
     /** Newest first, from before the line `before`; null: from the newest. What a person's screen gets. */

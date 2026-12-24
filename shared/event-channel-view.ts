@@ -28,7 +28,7 @@ export interface ChannelView {
   slots: { slot: string; bots?: string[]; team?: string; name?: string }[];
   last: { at: number; effect: ChannelEffect; why: string | null } | null;
   /** The last 24 hours; null while the channel keeps no record. */
-  day: { woke: number; wouldWake: number; ignored: number; held: number; heldWhy: "per-minute" | "per-day" | "per-subject" | null } | null;
+  day: { woke: number; wouldWake: number; ignored: number; held: number; heldWhy: "per-minute" | "per-day" | "per-subject" | "inside" | null } | null;
   /** Since the server started. */
   refused: { count: number; lastAt: number } | null;
   sample: { since: number; events: number } | null;
@@ -50,7 +50,7 @@ export interface ChannelStepName { label: string; name?: string; value?: string 
 /** `step`: the one the slot is of, for a person; a bot goes by the slot. */
 export interface ChannelLack { code: ReadinessCode; slot?: string; step?: ChannelStepName; bot?: string; need?: string }
 
-export interface ChannelTrailLine { id: number; at: number; effect: ChannelEffect; why: string | null; count: number }
+export interface ChannelTrailLine { id: number; at: number; effect: ChannelEffect; why: string | null; count: number; /** The origin of one from inside, by its name in the "signals" list; absent or null: from outside. */ signal?: string | null }
 
 export type ChannelTarget = "on" | "watching" | "paused";
 /** Why a change did not happen: it needs a yes, something is missing, or the channel is at another revision. */
@@ -80,11 +80,20 @@ export interface ChannelDepartment { key: string; name: string }
 /** `departments`: those this person may put in a channel. */
 export interface ChannelList { channels: ChannelView[]; ingress: { available: boolean }; departments: ChannelDepartment[] }
 export interface ChannelDetail { channel: ChannelView; flow: FlowDocument; slots: Record<string, SlotFilling>; log: boolean; fileValues: ChannelFileValues[] }
+/** Why an event was ignored, where what it looks like helps to put the flow right. */
+export type ChannelIgnoredWhy = "other-type" | "no-items" | "no-case" | "no-link" | "no-destination" | "unexpected";
+/** What some ignored events look like. `hidden`: their type may be someone's data, so it is not said. */
+export interface ChannelIgnoredGroup { why: ChannelIgnoredWhy; type: string | null; hidden: boolean; since: number; events: number; fields: ChannelSeenField[]; hiddenNames: number; leftOut: number }
+/** GET /api/event-channels/:id/ignored, for whoever reads the log; DELETE of the same address forgets them. */
+export interface ChannelIgnoredPage { groups: ChannelIgnoredGroup[] }
+
 export interface ChannelTrailPage { lines: ChannelTrailLine[]; more: boolean }
 
 /** A change tried and not saved. `confirm` only without problems. */
 export interface ChannelDraftCheck { problems: FlowProblem[]; confirm: ChannelConfirmation | null }
 
+/** One event of a test. `inside`: a type the source takes from inside, about the subject the event before it was about. */
+export type ChannelTestInput = { body: string; headers?: Record<string, string> } | { inside: string; fields?: Record<string, unknown> };
 export type ChannelTestedReading = { is: "value"; value: string | number | boolean } | { is: "null" | "missing" | "mismatch" | "not-in-type" };
 export interface ChannelTestedEvent {
   type: string | null;
@@ -96,7 +105,7 @@ export interface ChannelTestedEvent {
     | { is: "ignored"; why: string; node?: string }
     | { is: "unexpected"; what: string; node?: string };
   subject: { key: string; before: "open" | "silenced" | "closed" | null; after: "open" | "silenced" | "closed"; fresh: boolean } | null;
-  notice: { slot: string; waitMs: number; fields: ({ name: string; value: string | number | boolean | null } | { name: string; omitted: "missing" | "unexpected-kind" | "looks-personal" })[]; bytes: number } | null;
+  notice: { slot: string; waitMs: number; fields: ({ name: string; value: string | number | boolean | null; /** The last value the subject had, which the event did not bring. */ kept?: true } | { name: string; omitted: "missing" | "unexpected-kind" | "looks-personal" })[]; bytes: number } | null;
 }
 export type ChannelTested = { read: true; events: ChannelTestedEvent[]; omitted: number } | { read: false };
 /** `tested` is null with problems. */

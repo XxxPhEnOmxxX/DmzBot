@@ -4,13 +4,17 @@ import { Check, Minus, Plus, X } from "lucide-react";
 import type { ChannelCatalog, FlowDocument, FlowProblem } from "../../../shared/event-channel";
 import type { ChannelContent } from "../../../shared/event-channel-edits";
 import type { ChannelSeen, ChannelTestedEvent } from "../../../shared/event-channel-view";
+import { Select } from "@/components/Select";
 import { cn } from "@/lib/cn";
 import { whyText } from "@/lib/event-channels";
+import { type AskedField, insideTypes } from "@/lib/flow-options";
 import { nodeById } from "@/lib/flow-links";
 import { durationText, problemText, stepName, wayText } from "@/lib/flow-words";
 import { t } from "@/lib/i18n";
 import type { FlowDraft, QueryOutcome, TestOutcome, TestRequest } from "@/state/flow-draft";
-import { CHANNEL_AREA } from "./field";
+import { Pick } from "./controls/picks";
+import { CHANNEL_AREA, CHANNEL_INPUT } from "./field";
+import { SeenFields, SeenLeftOut } from "./SeenFields";
 import { SlotNames } from "./slot-names";
 
 interface FlowTestProps {
@@ -21,6 +25,9 @@ interface FlowTestProps {
   onOpen: (step: string) => void;
 }
 interface Pasted { key: number; body: string; headers: string }
+/** An event from inside, with what was filled in by the name the bot gives each field. */
+interface Inside { key: number; inside: string; values: Readonly<Record<string, string>> }
+type Tried = Pasted | Inside;
 
 /** As many as the server takes in one test. */
 const MOST = 20;
@@ -57,10 +64,12 @@ function waysTried(checks: NonNullable<ChannelTestedEvent["steps"][number]["chec
 
 /** Events a person pastes, tried on the flow as it is on screen. They live in this component alone. */
 export function FlowTest({ catalog, draft: { content, test, query }, onTested, onOpen }: FlowTestProps) {
-  const [events, setEvents] = useState<Pasted[]>([{ key: 0, body: "", headers: "" }]), [running, setRunning] = useState<"test" | "query" | null>(null), [at, setAt] = useState(0);
+  const [events, setEvents] = useState<Tried[]>([{ key: 0, body: "", headers: "" }]), [running, setRunning] = useState<"test" | "query" | null>(null), [at, setAt] = useState(0);
   const [came, setCame] = useState<{ outcome: TestOutcome | QueryOutcome; of: ChannelContent } | null>(null);
   const [wait, setWait] = useState<"busy" | "too-soon" | null>(null);
-  const who = useContext(SlotNames), id = useId(), next = useRef(1), fields = useRef<HTMLDivElement>(null), headers = readsHeaders(content.flow), asks = content.flow.nodes.some(({ poll }) => poll !== undefined);
+  const who = useContext(SlotNames), id = useId(), next = useRef(1), fields = useRef<HTMLDivElement>(null), headers = readsHeaders(content.flow), asks = content.flow.nodes.some(({ poll }) => poll !== undefined), inside = insideTypes(content.flow);
+  /** Those before the first one from outside, which are about nothing. */
+  const outside = events.findIndex((one) => !("inside" in one)), orphans = outside < 0 ? events.length : outside;
   // A result is of the flow it was tried on.
   const outcome = came && (came.of === content || came.outcome.is === "moved") ? came.outcome : null;
   const queried = outcome?.is === "queried" ? outcome.queried : null;
@@ -72,8 +81,8 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
   useEffect(() => { tell.current(shown); }, [shown]);
   useEffect(() => () => tell.current(null), []);
 
-  const change = (key: number, more: Partial<Pasted>) => setEvents((all) => all.map((one) => (one.key === key ? { ...one, ...more } : one)));
-  const focusOn = (index: number) => requestAnimationFrame(() => fields.current?.querySelector<HTMLElement>(`[data-test-body="${index}"]`)?.focus());
+  const change = (key: number, more: Partial<Pasted> | Partial<Inside>) => setEvents((all) => all.map((one) => (one.key === key ? { ...one, ...more } as Tried : one)));
+  const focusOn = (index: number) => requestAnimationFrame(() => fields.current?.querySelector<HTMLElement>(`[data-test-body="${index}"], [data-test-inside="${index}"] select`)?.focus());
   async function show(kind: "test" | "query", ask: () => Promise<TestOutcome | QueryOutcome>) {
     if (running) return;
     setRunning(kind);
@@ -86,7 +95,12 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
   }
   function run(event: FormEvent) {
     event.preventDefault();
-    const sent = events.map(({ body, headers: text }): TestRequest => { const named = headers ? headersOf(text) : {}; return { body, ...(Object.keys(named).length ? { headers: named } : {}) }; });
+    if (orphans) { focusOn(0); return; }
+    const sent = events.map((one): TestRequest => {
+      if ("inside" in one) return { inside: one.inside, ...given(inside.find(({ type }) => type === one.inside)?.fields ?? [], one.values) };
+      const { body, headers: text } = one;
+      const named = headers ? headersOf(text) : {}; return { body, ...(Object.keys(named).length ? { headers: named } : {}) };
+    });
     void show("test", () => test(sent));
   }
   const step = (node: string, whole = false) => {
@@ -98,13 +112,16 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
 
   const form = (
     <form onSubmit={run} className="space-y-3">
-      <div ref={fields} className="space-y-3">{events.map(({ key, body, headers: text }, index) => {
-        const number = index + 1, many = events.length > 1;
+      <div ref={fields} className="space-y-3">{events.map((one, index) => {
+        const { key } = one, number = index + 1, many = events.length > 1;
+        const takeOut = many && <button type="button" aria-label={t("eventChannels.test.remove", { number })} onClick={() => { setEvents(events.filter((other) => other.key !== key)); focusOn(Math.max(0, index - 1)); }} className="ui-icon-button ui-button-ghost"><X size={14} aria-hidden="true" /></button>;
+        if ("inside" in one) return <InsideEvent key={key} {...{ index, one, takeOut }} types={inside} alone={index < orphans} onChange={(more) => change(key, more)} />;
+        const { body, headers: text } = one;
         return (
           <div key={key} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor={`${id}-body-${key}`} className="text-ink-secondary">{many ? t("eventChannels.test.bodyAt", { number }) : t("eventChannels.test.body")}</label>
-              {many && <button type="button" aria-label={t("eventChannels.test.remove", { number })} onClick={() => { setEvents(events.filter((one) => one.key !== key)); focusOn(Math.max(0, index - 1)); }} className="ui-icon-button ui-button-ghost"><X size={14} aria-hidden="true" /></button>}
+              {takeOut}
             </div>
             <textarea id={`${id}-body-${key}`} data-test-body={index} rows={6} dir="ltr" required autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={body} onChange={(event) => change(key, { body: event.target.value })} className={cn(CHANNEL_AREA, "font-mono text-[12px] leading-[18px]")} />
             {headers && <>
@@ -117,6 +134,7 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
       <div className="flex flex-wrap gap-2">
         <button type="submit" aria-disabled={running !== null} className={cn("ui-button ui-button-md", !asks && "ui-button-primary")}>{t(running === "test" ? "eventChannels.test.running" : "eventChannels.test.run")}</button>
         {events.length < MOST && <button type="button" onClick={() => { setEvents([...events, { key: next.current++, body: "", headers: "" }]); focusOn(events.length); }} className="ui-button ui-button-md ui-button-ghost"><Plus size={14} aria-hidden="true" />{t("eventChannels.test.add")}</button>}
+        {inside.length > 0 && events.length < MOST && <button type="button" onClick={() => { setEvents([...events, { key: next.current++, inside: inside[0]!.type, values: {} }]); focusOn(events.length); }} className="ui-button ui-button-md ui-button-ghost"><Plus size={14} aria-hidden="true" />{t("eventChannels.test.inside.add")}</button>}
       </div>
     </form>
   );
@@ -168,22 +186,41 @@ export function FlowTest({ catalog, draft: { content, test, query }, onTested, o
   );
 }
 
+/** What was filled in, as the bot would send it. An empty one is not sent. */
+function given(fields: readonly AskedField[], values: Inside["values"]): { fields?: Record<string, unknown> } {
+  const filled = fields.flatMap(({ at, kind }) => (values[at]?.trim() ? [[at, kind === "boolean" ? values[at] === "true" : values[at]] as const] : []));
+  return filled.length ? { fields: Object.fromEntries(filled) } : {};
+}
+
+interface InsideEventProps { index: number; one: Inside; types: ReturnType<typeof insideTypes>; /** Nothing from outside comes before it. */ alone: boolean; takeOut: ReactNode; onChange: (more: Partial<Inside>) => void }
+/** An event a bot or DmzBot itself would make, about the subject of the one before it. */
+function InsideEvent({ index, one: { inside, values }, types, alone, takeOut, onChange }: InsideEventProps) {
+  const label = t("eventChannels.test.inside.type"), fields = types.find(({ type }) => type === inside)?.fields ?? [];
+  const put = (at: string, value = "") => onChange({ values: { ...values, [at]: value } });
+  return (
+    <div role="group" aria-label={t("eventChannels.test.bodyAt", { number: index + 1 })} data-test-inside={index} className="space-y-2">
+      <div className="flex items-center justify-between gap-2"><span className="text-ink-secondary">{t("eventChannels.test.bodyAt", { number: index + 1 })}</span>{takeOut}</div>
+      <label className="flex flex-col gap-1.5 text-ink-secondary"><span>{label}</span><Pick label={label} value={inside} options={types.map(({ type }) => ({ value: type, label: type }))} onChange={(next) => { if (next) onChange({ inside: next, values: {} }); }} /></label>
+      {alone ? <p role="alert" className="text-danger">{t("eventChannels.test.inside.first")}</p> : <p className="text-ink-secondary">{t("eventChannels.test.inside.about")}</p>}
+      {fields.map(({ at, kind, values: listed }) => {
+        const common = { "data-inside-field": at, value: values[at] ?? "" }, choices = kind === "boolean" ? [["true", t("eventChannels.test.value.yes")], ["false", t("eventChannels.test.value.no")]] as const : listed.map((value) => [value, value] as const);
+        const typed = { ...common, dir: "auto" as const, autoComplete: "off", spellCheck: false };
+        return <label key={at} className="flex flex-col gap-1.5 text-ink-secondary"><span className="break-words">{at}</span>
+          {choices.length > 0 ? <Select size="sm" className="w-full" aria-label={at} {...common} onChange={(event) => put(at, event.target.value)}><option value="">{t("eventChannels.edit.choose")}</option>{choices.map(([value, word]) => <option key={value} value={value}>{word}</option>)}</Select>
+            : kind === "text" ? <textarea rows={3} {...typed} onChange={(event) => put(at, event.target.value)} className={CHANNEL_AREA} />
+              : <input type="text" {...typed} onChange={(event) => put(at, event.target.value)} className={CHANNEL_INPUT} />}</label>;
+      })}
+    </div>
+  );
+}
+
 /** What a system's answer has: names and kinds, for finding where a value is. */
 function Seen({ seen: { of, count, fields, hiddenNames, leftOut } }: { seen: ChannelSeen }) {
   return (
     <div data-query-seen={of} className="space-y-1">
       <p role="status" className="font-medium text-ink">{of === "answer" ? t("eventChannels.query.answer") : t(count === 1 ? "eventChannels.query.items.one" : "eventChannels.query.items.other", { count })}</p>
-      {fields.length > 0 && <details open={of === "answer"}>
-        <summary className="cursor-pointer rounded text-ink-secondary focus-visible:outline-2 focus-visible:outline-focus">{t("eventChannels.query.fields")}</summary>
-        <ul className="mt-1 divide-y divide-hairline/30">{fields.map(({ path, in: lists = [], types, present, of: whole }) => (
-          <li key={JSON.stringify([lists, path])} data-seen-field={path} className="py-1">
-            <span dir="ltr" className="block break-words font-mono text-[12px] text-ink">{[...lists.map((list) => `${list}[]`), path].join(".")}</span>
-            <span className="text-ink-secondary">{types.map((type) => t(`eventChannels.query.type.${type}`)).join(", ")}{present < whole && ` · ${t("eventChannels.query.present", { present, of: whole })}`}</span>
-          </li>
-        ))}</ul>
-      </details>}
-      {hiddenNames > 0 && <p className="text-ink-secondary">{t(hiddenNames === 1 ? "eventChannels.query.hidden.one" : "eventChannels.query.hidden.other", { count: hiddenNames })}</p>}
-      {leftOut > 0 && <p className="text-ink-secondary">{t(leftOut === 1 ? "eventChannels.query.leftOut.one" : "eventChannels.query.leftOut.other", { count: leftOut })}</p>}
+      <SeenFields fields={fields} open={of === "answer"} />
+      <SeenLeftOut {...{ hiddenNames, leftOut }} />
     </div>
   );
 }

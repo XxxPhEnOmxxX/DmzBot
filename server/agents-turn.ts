@@ -17,6 +17,9 @@ export interface AgentsConversation {
   teamComputer: boolean;
   /** Only bots or automation drive it (`listsNoComputerPick`): no turn in it is a person's own message to pick a computer for. */
   botDriven?: boolean;
+  /** An entry channel opened it, and takes events from its bot (`listsChannelEvent`): whoever starts the turn, the tool is
+   * listed, and a turn that is not the channel's is refused when it calls it. */
+  channelEvents?: boolean;
   /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
    * the plan's included app hosting reaches this server; `teammateSkills`: the server's setting, "off" leaving the
    * Chief's teammates action out. */
@@ -47,7 +50,7 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
     DMZ_SKILL_BURGER: flag(host.skillBurger !== false),
     DMZ_MEMORY_ENABLED: flag(bot.memoryEnabled !== false),
     DMZ_SHARED_COMPUTERS_ENABLED: flag(host.sharedComputers),
-    DMZ_TEAM_PEOPLE: flag(host.team), DMZ_ROOM: flag(conversation.room),
+    DMZ_TEAM_PEOPLE: flag(host.team), DMZ_ROOM: flag(conversation.room), DMZ_CHANNEL_EVENTS: flag(conversation.channelEvents === true),
     DMZ_VOICE_NOTES: flag(host.voiceNotes),
     DMZ_SPEECH: flag(host.speech === true),
     DMZ_X_RESEARCH: flag(host.x && bot.xResearch !== false),

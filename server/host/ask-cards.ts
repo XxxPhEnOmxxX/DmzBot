@@ -62,6 +62,11 @@ export function askToolName(bot: Pick<BotRecord, "modelSelection" | "toolScope">
   return tool.kind === "mcp" ? `mcp__${tool.server}__${tool.name}` : tool.name;
 }
 
+/** Whether a turn that ends on a NEEDS INPUT line asks in its own conversation: a chat's does, and so does one an entry
+ * channel woke, when that channel withdraws what nobody answers (`withdraws`). Any other run asks where it reports. */
+export const asksInChat = (run: { batchRef?: string; webhookId?: string } | null | undefined, withdraws: (channel: string) => boolean): boolean =>
+  !run || (run.batchRef !== undefined && run.webhookId !== undefined && withdraws(run.webhookId));
+
 /** A question one line of words answers: one question, picked once. */
 export function answerableInWords(card: OptionCardData | undefined): card is OptionCardData & { requestId: string } {
   if (liveCardKind(card) !== "question" || card!.fixedOptions) return false;
@@ -201,7 +206,9 @@ export function createAskCards(deps: AskCardsDeps) {
       return true;
     }
     if (asking) store.patchMessage(node.threadId, asking.id, { text: before });
-    store.appendMessage(node.threadId, { role: "bot", kind: "options", text: asked.question, card: full, ...from });
+    // The card stands for the reply it was cut from, so it names the request that reply answered.
+    const requestMessageId = node.parentId ? undefined : asking?.requestMessageId;
+    store.appendMessage(node.threadId, { role: "bot", kind: "options", text: asked.question, card: full, ...from, ...(requestMessageId ? { requestMessageId } : {}) });
     return true;
   }
 
@@ -382,13 +389,15 @@ export function createAskCards(deps: AskCardsDeps) {
   }
 
   /** A bot's own reply in its own chat ended on a NEEDS INPUT line: the line becomes a question card the person taps or
-   * answers in words, as their next message there. */
-  function ownQuestion(botId: string, threadId: string, turnId: string): void {
+   * answers in words, as their next message there. `ofRun`: an entry channel's run asks. Its report no longer has the line
+   * that would tell the person, so the card is told of here. */
+  function ownQuestion(botId: string, threadId: string, turnId: string, ofRun = false): void {
     if (deps.runningIn(threadId).some((node) => node.parentId && !node.groupId && node.botId === botId)) return;
     const reply = store.activePath(threadId).findLast((message) => message.role === "bot" && message.kind === "text" && message.turnId === turnId);
     const question = reply ? needsInputQuestion(reply.text ?? "") : undefined;
     if (!reply || question === undefined) return;
-    questionCard({ id: `${botId}-${turnId}`, threadId, botId, executions: 1, createdAt: reply.at, startedAt: reply.at } as HandoffView, question);
+    const bot = store.bot(botId), asked = questionCard({ id: `${botId}-${turnId}`, threadId, botId, executions: 1, createdAt: reply.at, startedAt: reply.at } as HandoffView, question);
+    if (asked && ofRun && bot) notify(buildNotification("question", bot, threadId, withDefault(question).question, { avatarUrl: bot.avatarUrl }));
   }
 
   return { park, remind, decided, closed, askedAgain, answerParked, answeredInWords, typed, ownQuestion, showWaitingOnPersonChip, settleWaitingOnPersonChips, showWaitingOnCardChip, settleWaitingOnCardChip, reopenWaitingOnCardChip };

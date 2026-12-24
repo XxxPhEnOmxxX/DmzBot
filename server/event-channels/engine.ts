@@ -1,9 +1,12 @@
 // What a flow does with a request, and the way there. Pure: the test mode and a live channel run the same code. It names
 // no type; silence, late events and the state of a subject are the core's, so no flow can leave them out.
 import type { FlowDocument, FlowScalar } from "../../shared/event-channel.ts";
-import type { ChannelLists, EventView, RuleCheck } from "./registry/contract.ts";
+import { looksPersonal } from "./notice-fields.ts";
+import type { ChannelLists, EventView, NamedField, RuleCheck } from "./registry/contract.ts";
 import { type FlowGraph, graphOf, type GraphNode } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
+import { TYPE_PLACE } from "./registry/reading.ts";
+import { findEntry } from "./registry/schema.ts";
 import { type Delivery, type FieldReading, readEvent } from "./source-fields.ts";
 
 export const MAX_ITEMS = 100;
@@ -16,6 +19,9 @@ export interface SubjectState {
   order: FlowScalar | null;
   /** By entry name. */
   memory: Record<string, unknown>;
+  /** The last value events brought of each field that may be kept (`keeps`), null when it came empty. For the events
+   * from inside alone: a flow that takes none keeps none, and they are gone once it closes. */
+  last?: Record<string, FlowScalar | null>;
 }
 
 export type Effect =
@@ -26,9 +32,12 @@ export type Effect =
 
 export interface Step { node: string; type: string; port?: string; checks?: readonly RuleCheck[] }
 
+interface ReadEvent { type: string | null; id: string; at: string | null; fields: Record<string, FieldReading>; absent?: readonly string[] }
 export interface Outcome {
   /** Null when the event itself could not be read or is of a type not taken. */
-  event: { type: string | null; id: string; at: string | null; fields: Record<string, FieldReading> } | null;
+  event: ReadEvent | null;
+  /** The type of one not taken. */
+  foreign?: string;
   /** What to store of the subject; null when nothing of it changes. `fresh`: a new one opens, in a new conversation. */
   subject: { node: string; key: string; before: SubjectState | null; after: SubjectState; fresh: boolean } | null;
   effect: Effect;
@@ -43,6 +52,11 @@ export interface Known {
 
 /** `omitted`: the items past MAX_ITEMS, which did nothing. Whoever applies this must log how many and why. */
 export interface Decision { outcomes: Outcome[]; omitted: number }
+
+/** One that already entered: `server`, made by DmzBot itself. */
+export interface InsideEvent extends ReadEvent { type: string; server: boolean }
+/** The subject such an event is about, which is open or silenced, and the node it entered at. */
+export interface About { node: string; key: string; state: SubjectState }
 
 type Followed = { node: string; key: string; before: SubjectState | null; order: FlowScalar | null; memory: Record<string, unknown> };
 
@@ -60,6 +74,20 @@ function remember(graph: FlowGraph, before: SubjectState | null, event: { fields
   return memory;
 }
 
+/** Whether a subject may keep the last value of this field: never someone's words or personal data. */
+export const keeps = (field: NamedField, lists: ChannelLists): boolean =>
+  !field.personal && field.path["*"] !== TYPE_PLACE && findEntry(lists, "kinds", field.kind)?.keepable === true;
+
+function lastValues(graph: FlowGraph, lists: ChannelLists, before: SubjectState | null, { fields, absent }: ReadEvent): NonNullable<SubjectState["last"]> {
+  return Object.fromEntries(Object.entries(graph.fields).flatMap(([name, field]): [string, FlowScalar | null][] => {
+    const reading = fields[name]!, old = before?.status === "closed" ? undefined : before?.last;
+    if (!keeps(field, lists)) return [];
+    if (reading.is === "value") return looksPersonal(reading.value) ? [] : [[name, reading.value]];
+    if (reading.is === "null" && !absent?.includes(name)) return [[name, null]];
+    return old && Object.hasOwn(old, name) ? [[name, old[name]!]] : [];
+  }));
+}
+
 function statusAfter(effect: Effect, before: SubjectState | null): SubjectState["status"] {
   if (effect.is === "wake") return "open";
   if (effect.is === "state" && effect.set !== "noted") return effect.set;
@@ -68,21 +96,28 @@ function statusAfter(effect: Effect, before: SubjectState | null): SubjectState[
 
 function follow(graph: FlowGraph, lists: ChannelLists, delivery: Delivery, known: Known, from: GraphNode | undefined, way: readonly Step[]): Outcome {
   const steps = [...way], read = readEvent(graph.start.node, delivery, lists);
-  if (read.is === "other-type") return { event: null, subject: null, effect: { is: "ignored", why: "other-type" }, steps };
+  if (read.is === "other-type") return { event: null, foreign: read.type, subject: null, effect: { is: "ignored", why: "other-type" }, steps };
   if (read.is === "unexpected") return { event: null, subject: null, effect: { is: "unexpected", what: read.what }, steps };
   const { is: _event, ...event } = read;
-  let subject: Followed | null = null, waitMs = 0;
+  return walk(graph, lists, event, known, from, steps, null);
+}
+
+/** `inside`: the subject an event from inside is about, with its type while only a way that names it counts. */
+function walk(graph: FlowGraph, lists: ChannelLists, event: ReadEvent, known: Known, from: GraphNode | undefined, steps: Step[], inside: { about: Followed; own?: string } | null): Outcome {
+  let subject: Followed | null = inside?.about ?? null, waitMs = 0;
   const view: EventView = {
     lists, now: known.now, reading: (name) => event.fields[name]!, field: (name) => graph.fields[name]!,
     memory: (entry) => ({ before: subject?.before?.memory[entry], after: subject?.memory[entry] }),
+    ...(inside?.own === undefined ? {} : { own: inside.own }),
   };
-  const walk = (): Effect => {
-    let last = graph.start.node.id;
+  const go = (): Effect => {
+    let last = steps.at(-1)!.node;
     for (let at = from; at; ) {
       const { node, entry } = at, { checks, ...move } = entry.run!(node, view);
       const port = move.move === "go" && move.port !== undefined ? { port: move.port } : {};
       steps.push({ node: node.id, type: node.type, ...port, ...(checks ? { checks } : {}) });
       last = node.id;
+      if (view.own !== undefined && move.move !== "go" && move.move !== "pause") return { is: "ignored", why: "no-case", node: node.id };
       switch (move.move) {
         case "no-case": return { is: "ignored", why: "no-case", node: node.id };
         case "no-destination": return { is: "ignored", why: "no-destination", node: node.id };
@@ -98,16 +133,24 @@ function follow(graph: FlowGraph, lists: ChannelLists, delivery: Delivery, known
           break;
         }
         case "pause": waitMs += move.ms; break;
-        case "go": break;
+        case "go": if (move.names) delete view.own; break;
       }
       at = graph.next(node.id, port.port);
     }
     return { is: "ignored", why: "no-link", node: last };
   };
-  const effect = walk(), followed = subject as Followed | null;
+  const effect = go(), followed = subject as Followed | null;
   if (!followed || effect.is === "unexpected") return { event, subject: null, effect, steps };
-  const { node, key, before, order, memory } = followed, after: SubjectState = { status: statusAfter(effect, before), order, memory };
-  return { event, subject: { node, key, before, after, fresh: !before || (before.status === "closed" && after.status !== "closed") }, effect, steps };
+  const { node, key, before, order, memory } = followed, status = statusAfter(effect, before);
+  const after: SubjectState = { status, order, memory, ...(status === "closed" || !graph.start.entry.links.start!.inside?.(graph.start.node) ? {} : { last: lastValues(graph, lists, before, event) }) };
+  return { event, subject: { node, key, before, after, fresh: !before || (before.status === "closed" && status !== "closed") }, effect, steps };
+}
+
+/** An event from inside enters right after the node its subject entered at, which the flow still has. */
+export function decideInside(flow: FlowDocument, { server, ...event }: InsideEvent, { node, key, state }: About, now: number, lists: ChannelLists = channelLists): Outcome {
+  const graph = graphOf(flow, lists), steps: Step[] = [{ node, type: graph.nodes.get(node)!.node.type }];
+  const about: Followed = { node, key, before: state, order: state.order, memory: state.memory };
+  return walk(graph, lists, event, { now, subject: () => null }, graph.next(node), steps, { about, ...(server ? { own: event.type } : {}) });
 }
 
 export function decide(flow: FlowDocument, delivery: Delivery, known: Known, lists: ChannelLists = channelLists): Decision {

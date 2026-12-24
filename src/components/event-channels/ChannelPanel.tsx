@@ -11,6 +11,7 @@ import { CallSecret } from "./CallSecret";
 import { ChannelAddress } from "./ChannelAddress";
 import { ChannelConfirm } from "./ChannelConfirm";
 import { ChannelExport } from "./ChannelExport";
+import { ChannelIgnored } from "./ChannelIgnored";
 import { ChannelImport } from "./ChannelImport";
 import { ChannelTrail } from "./ChannelTrail";
 import { useChannelChange } from "./use-channel-change";
@@ -95,6 +96,7 @@ export function ChannelPanel({ channel, advanced, mayExport, botName, asked, onA
         ))}</ul>}
 
         {advanced && day && <p className="text-[13px] tabular-nums text-ink-secondary">{t("eventChannels.day", { woke: day.woke, wouldWake: day.wouldWake, ignored: day.ignored, held: day.held })}</p>}
+        {withHistory && channel.canRead && <ChannelIgnored key={`${channel.id} ignored ${erased}`} channelId={channel.id} log={channel.log} />}
         {advanced && channel.log && channel.canRead && <ChannelTrail key={`${channel.id} log ${erased}`} channelId={channel.id} />}
       </div>
 

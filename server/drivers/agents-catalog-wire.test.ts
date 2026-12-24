@@ -61,6 +61,8 @@ function profiles(): Record<string, Profile> {
   // A chat that can never pick its computer: its Works on is Off, or it works on its team's computer. A room is one too.
   all["default+no-computer-pick"] = { env: { ...all.default!.env, DMZ_COMPUTER_SELECTION: "0" } };
   for (const name of ["default", "non-chief"]) all[`${name}+room`] = { env: { ...all[name]!.env, DMZ_COMPUTER_SELECTION: "0", DMZ_ROOM: "1" } };
+  // A conversation of an entry channel that takes events from its bot: no computer pick, and channel_event.
+  for (const name of ["default", "non-chief"]) all[`${name}+channel`] = { env: { ...all[name]!.env, DMZ_COMPUTER_SELECTION: "0", DMZ_CHANNEL_EVENTS: "1" } };
   all["default+images"] = { env: { ...all.default!.env, DMZ_IMAGE_GENERATION: "1" } };
   // The plan's included app hosting reaches only a Cloud home the Admin wired for it; the fullest profile carries it.
   all["skills+shared+voice+x+team+images+hosting"] = { env: { ...all["skills+shared+voice+x+team+images"]!.env, DMZ_APP_HOSTING: "1" } };
@@ -113,6 +115,8 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+x": 74491,
   "skills+shared+voice+x+team": 74491,
   "default+no-computer-pick": 63660,
+  "default+channel": 63949,
+  "non-chief+channel": 55415,
   "default+room": 59053,
   "non-chief+room": 50519,
   "skills+shared+voice+x+team+images": 76809,
@@ -227,6 +231,7 @@ describe("agents proxy tools/list golden", () => {
       for (const tool of toolsOf(wires[name]!)) {
         if (profile.env.DMZ_CHIEF_OF_STAFF === "0" && (CHIEF_TARGET_TOOLS.includes(tool.name) || tool.name === "skill_manage")) continue;
         if (profile.env.DMZ_CHIEF === "1" && DMZBOT_TOOLS.includes(tool.name)) continue;
+        if (profile.env.DMZ_CHANNEL_EVENTS === "1" && tool.name === "channel_event") continue;
         if (profile.env.DMZ_TEAMMATE_SKILLS === "0" && tool.name === "skill_manage") continue;
         expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(full.get(tool.name));
       }
@@ -334,7 +339,7 @@ describe("agents proxy tools/list golden", () => {
   it("shows only a Chief of Staff the Chief-only tools, and for_bot_id on another bot's profile or model", () => {
     type SchemaTool = Tool & { description: string; inputSchema: { properties: Record<string, unknown> } };
     const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.env.DMZ_CHIEF_OF_STAFF === "0");
-    expect(nonChief).toHaveLength(9);
+    expect(nonChief).toHaveLength(10);
     for (const name of nonChief) {
       const chiefTools = toolsOf(wires[name.startsWith("non-chief") ? name.replace("non-chief", "default") : name.replace("+non-chief", "")]!) as SchemaTool[];
       const tools = new Map((toolsOf(wires[name]!) as SchemaTool[]).map((tool) => [tool.name, tool]));
@@ -385,10 +390,12 @@ describe("agents proxy tools/list golden", () => {
     const names = (name: string) => toolsOf(wires[name]!).map((tool) => tool.name);
     expect(names("default+no-computer-pick")).toEqual(names("default").filter((tool) => tool !== "select_computer"));
     for (const name of ["default", "non-chief"]) {
+      expect(names(`${name}+channel`).filter((tool) => tool !== "channel_event"), name).toEqual(names(name).filter((tool) => tool !== "select_computer"));
       expect(names(`${name}+room`), name).toEqual(names(name).filter((tool) => !["select_computer", "wait_until", "list_waits", "cancel_wait", "check_back", "burst", "rename_thread", "set_main_thread", "chat_folders"].includes(tool)));
     }
     for (const [name, profile] of Object.entries(PROFILES)) {
       expect(names(name).includes("select_computer"), name).toBe(profile.env.DMZ_COMPUTER_SELECTION === "1");
+      expect(names(name).includes("channel_event"), name).toBe(profile.env.DMZ_CHANNEL_EVENTS === "1");
       expect(names(name).includes("show_widget"), name).toBe(true);
       expect(names(name).includes("show_html"), name).toBe(profile.env.DMZ_TOOLS_OFF === undefined);
       expect(names(name).includes("wait_until"), name).toBe(profile.env.DMZ_ROOM !== "1");

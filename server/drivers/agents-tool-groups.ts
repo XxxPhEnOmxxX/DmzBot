@@ -3,10 +3,10 @@
 import { CAPABILITIES, CAPABILITY_IDS, type CapabilityId } from "../../shared/capabilities.ts";
 import { isToolGroup } from "../../shared/tool-groups.ts";
 
-/** What no capability leaves out: reading a cut result or a skill, handing over a file, and the bot's computer, which
- * has a switch of its own. */
+/** What no capability leaves out: reading a cut result or a skill, handing over a file, the bot's computer, which has a
+ * switch of its own, and answering the entry channel that woke it, which the channel's own flow decides. */
 export const ALWAYS_ON_TOOLS: ReadonlySet<string> = new Set([
-  "tool_result_read", "skill_read", "attach_file", "select_computer", "vm_exec", "reset_cloud_computer",
+  "tool_result_read", "skill_read", "attach_file", "select_computer", "vm_exec", "reset_cloud_computer", "channel_event",
 ]);
 
 /** Every tool the agents server can list. */

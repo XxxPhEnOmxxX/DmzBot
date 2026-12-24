@@ -87,6 +87,7 @@ describe("describeTool", () => {
     ["delete_trigger", "Delete trigger", "activity.tool.team.deleteTrigger"],
     ["wait_until", "Wait until", "activity.tool.team.waitUntil"],
     ["event_flow", "Event channel", "activity.tool.team.eventChannel"],
+    ["channel_event", "Event channel", "activity.tool.team.eventChannel"],
     ["list_waits", "List waits", "activity.tool.team.listWaits"],
     ["cancel_wait", "Cancel wait", "activity.tool.team.cancelWait"],
   ])("names %s with its own activity key and unchanged English", (tool, label, labelKey) => {

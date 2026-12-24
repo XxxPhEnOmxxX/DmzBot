@@ -7,12 +7,12 @@ import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 
-type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "authority" | "conversation" | "need" | "members" | "departments" | "botState" | "tell" | "busy" | "deleteTasks" | "tools" | "mcp" | "parked">;
+type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "authority" | "conversation" | "need" | "members" | "departments" | "botState" | "tell" | "busy" | "spent" | "waits" | "stopTurn" | "deleteTasks" | "tools" | "mcp" | "parked">;
 type FakeRun = EventRunInput & { id: string; status: RoutineRun["status"] };
 
 export function fakeChannelHost(botIds: readonly string[]) {
   const tasks = new Map(botIds.map((id) => [id, [] as TaskRecord[]])), listeners: ((change: { type: string; threadId?: string }) => void)[] = [];
-  const seen = { runs: [] as FakeRun[], news: [] as unknown[], need: "allowed" as NeedState, busy: new Set<string>(), asked: [] as { id: string; botId: string }[], items: (): unknown => [], tool: "allowed" as NeedState, taken: [] as unknown[] };
+  const seen = { runs: [] as FakeRun[], news: [] as unknown[], need: "allowed" as NeedState, busy: new Set<string>(), asked: [] as { id: string; botId: string }[], spent: new Set<string>(), items: (): unknown => [], tool: "allowed" as NeedState, taken: [] as unknown[] };
   const no = () => Promise.reject(new Error("not lent"));
   const store = {
     bot: (id: string) => (tasks.has(id) ? { id, name: id } : null),
@@ -24,7 +24,7 @@ export function fakeChannelHost(botIds: readonly string[]) {
       tasks.get(id)!.push(task);
       return task;
     },
-    messagesFor: () => [], appendMessage: () => ({ id: "m1" }), patchMessage: () => undefined,
+    messagesFor: () => [], activePath: () => [], appendMessage: () => ({ id: "m1" }), patchMessage: () => undefined,
     onChange(listener: typeof listeners[number]) { listeners.push(listener); return () => { listeners.splice(listeners.indexOf(listener), 1); }; },
   };
   const deps = {
@@ -41,7 +41,7 @@ export function fakeChannelHost(botIds: readonly string[]) {
       ask: async (id: string, botId: string) => { seen.asked.push({ id, botId }); return { data: seen.items() }; },
     },
     check: () => undefined, authority: { editing: () => ({}), claim: () => {} }, conversation: () => ({ messages: [], said: () => false }), need: () => seen.need, tell: (news: unknown) => { seen.news.push(news); },
-    parked: () => false,
+    parked: () => false, spent: (id: string) => seen.spent.has(id), waits: () => false, stopTurn: async () => undefined,
     departments: () => new Map(), members: (filling: SlotFilling) => ("bots" in filling ? filling.bots : []), botState: () => "ready",
     busy: (_bot: string, thread: string) => seen.busy.has(thread),
     deleteTasks(id: string, threads: readonly string[]) {

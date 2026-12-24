@@ -20,6 +20,7 @@ const FIRST_DELIVERY: Record<ChannelListName, string[]> = {
   distribute: ["least-busy", "round-robin"],
   calls: ["mcp", "app", "http", "script"],
   pages: ["link", "url", "token", "number"],
+  signals: ["bot", "failed", "unanswered"],
 };
 
 const version = (text: string) => text.split(".").map(Number).reduce((sum, part) => sum * 10_000 + part, 0);
@@ -45,7 +46,7 @@ describe("the registries of an event channel", () => {
       const options = leaves(entry.options(channelLists)).map(({ name, optional }) => `${name}${optional ? "?" : ""}`).sort();
       const controls = entry.form.map((field: FormField) => `${field.name}${field.optional ? "?" : ""}`).sort();
       const unknown = entry.form.filter((field) => !FORM_CONTROLS.includes(field.control)
-        || (field.control === "choice") !== Boolean(field.choices) || ["entry", "entries"].includes(field.control) !== Boolean(field.list));
+        || (field.control === "choice") !== Boolean(field.choices) || ["entry", "entries", "named-entries"].includes(field.control) !== Boolean(field.list));
       return JSON.stringify(options) === JSON.stringify(controls) && !unknown.length ? [] : [`${id}: ${options} / ${controls}`];
     });
     expect(wrong).toEqual([]);

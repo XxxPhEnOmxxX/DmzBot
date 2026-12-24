@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { openPersonWait, personWait, restingOnPerson, staysInView } from "./person-wait.ts";
+import { openPersonWait, openQuestions, personWait, restingOnPerson, staysInView } from "./person-wait.ts";
 import type { WireMessage } from "./wire.ts";
 
 const row = (fields: Partial<WireMessage>): WireMessage => ({ id: "m", role: "bot", kind: "text", at: 5, ...fields }) as WireMessage;
@@ -101,5 +101,12 @@ describe("a question the person wrote past", () => {
   it("in a room, waits until the person replies to the question itself", () => {
     expect(restingOnPerson([question, wrote()], true)?.messageId).toBe("question");
     expect(restingOnPerson([question, wrote({ replyToId: "question" })], true)).toBeUndefined();
+  });
+
+  it("is not among the open questions, which are all the others, whatever else waits and however old", () => {
+    const another = { ...question, id: "another" };
+    expect(openQuestions([question, wrote(), another, password, secret()]).map(({ messageId }) => messageId)).toEqual(["another"]);
+    expect(openQuestions([question, another, password]).map(({ messageId }) => messageId)).toEqual(["question", "another"]);
+    expect(openQuestions([{ ...options({ tool: "Bash" }), id: "approval" }, password])).toEqual([]);
   });
 });

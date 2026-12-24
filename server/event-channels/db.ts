@@ -4,10 +4,16 @@ import { DatabaseSync } from "node:sqlite";
 
 export const CHANNELS_DB_FILE = "event-channels.db";
 /** A new number for every change of the tables below, or of what a sealed value holds: a file of another is started over. */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const SETTLE_EVERY = 4;
 
-/** `ref`, `subject`, `basis`, `summary` and `compared` are keyed references (seal.ts), and every blob is sealed. */
+/** `ref`, `subject`, `basis`, `summary` and `compared` are keyed references (seal.ts), and every blob is sealed.
+ * In subjects, `node` is the step it entered at, `ruled_slot` where the rules last sent an event from outside, and `owner_node` and `owner_slot`
+ * the wake step and the destination an event from inside gave it to, with `owner_ruled` what `ruled_slot` was then, for one bot as for a group: `bot` and `slot` say only
+ * which bot of a group has it. In batches, `origin` is the strongest of its events ("outside", then "bot", then "server"),
+ * and `passed` marks one that gave the subject to another destination. In conversations, `slot` is the
+ * destination its last turn was for. In questions, `state` is "open", "due" or "withdrawn";
+ * `emissions` counts those of each subject; `signal` in the trail is the origin of one, by its registry name. */
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE channels (
@@ -21,11 +27,12 @@ CREATE TABLE revisions (
 ) STRICT;
 CREATE TABLE subjects (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, ref TEXT NOT NULL, status TEXT NOT NULL, sealed BLOB NOT NULL,
-  idle_ms INTEGER, apart INTEGER NOT NULL, last_at INTEGER NOT NULL, bot TEXT, slot TEXT, PRIMARY KEY (channel, ref)
+  idle_ms INTEGER, apart INTEGER NOT NULL, last_at INTEGER NOT NULL, bot TEXT, slot TEXT,
+  node TEXT NOT NULL, ruled_slot TEXT, owner_node TEXT, owner_slot TEXT, owner_ruled TEXT, PRIMARY KEY (channel, ref)
 ) STRICT;
 CREATE INDEX subjects_last ON subjects(status, last_at);
 CREATE TABLE conversations (
-  thread TEXT PRIMARY KEY, bot TEXT NOT NULL, channel TEXT NOT NULL, subject TEXT, author TEXT NOT NULL, ended INTEGER, settled INTEGER NOT NULL DEFAULT 0
+  thread TEXT PRIMARY KEY, bot TEXT NOT NULL, channel TEXT NOT NULL, subject TEXT, slot TEXT, author TEXT NOT NULL, ended INTEGER, settled INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE UNIQUE INDEX conversations_open ON conversations(channel, subject) WHERE ended IS NULL;
 CREATE INDEX conversations_ended ON conversations(ended) WHERE settled = 0;
@@ -36,7 +43,8 @@ CREATE TABLE missed (
 CREATE TABLE batches (
   id TEXT PRIMARY KEY, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT, node TEXT NOT NULL, slot TEXT NOT NULL,
   status TEXT NOT NULL, due_at INTEGER NOT NULL, first_at INTEGER NOT NULL, omitted INTEGER NOT NULL DEFAULT 0, run TEXT,
-  round INTEGER NOT NULL DEFAULT 0, missed INTEGER, missed_since INTEGER, bot TEXT, unassigned_at INTEGER, told INTEGER NOT NULL DEFAULT 0
+  round INTEGER NOT NULL DEFAULT 0, missed INTEGER, missed_since INTEGER, bot TEXT, unassigned_at INTEGER, told INTEGER NOT NULL DEFAULT 0,
+  origin TEXT NOT NULL DEFAULT 'outside', passed INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE TABLE members (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, slot TEXT NOT NULL, bot TEXT NOT NULL, last_at INTEGER, PRIMARY KEY (channel, slot, bot)
@@ -54,6 +62,17 @@ CREATE TABLE receipts (
 CREATE INDEX receipts_at ON receipts(at);
 CREATE TABLE releases (channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, slot TEXT NOT NULL, subject TEXT, at INTEGER NOT NULL) STRICT;
 CREATE INDEX releases_at ON releases(channel, at);
+CREATE TABLE emissions (channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE INDEX emissions_at ON emissions(channel, subject, at);
+CREATE TABLE questions (
+  thread TEXT NOT NULL, id TEXT NOT NULL, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, subject TEXT NOT NULL, slot TEXT NOT NULL,
+  bot TEXT NOT NULL, run TEXT, due_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'open', PRIMARY KEY (thread, id)
+) STRICT;
+CREATE INDEX questions_subject ON questions(channel, subject);
+CREATE TABLE ignored (
+  channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, why TEXT NOT NULL, type TEXT NOT NULL, hidden INTEGER NOT NULL, sample TEXT NOT NULL,
+  at INTEGER NOT NULL, PRIMARY KEY (channel, why, type, hidden)
+) STRICT;
 CREATE TABLE samples (
   channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, type TEXT NOT NULL, sample TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (channel, type)
 ) STRICT;
@@ -74,7 +93,7 @@ CREATE TABLE requests (
 CREATE INDEX requests_channel ON requests(channel);
 CREATE TABLE trail (
   id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, at INTEGER NOT NULL, effect TEXT NOT NULL,
-  why TEXT, node TEXT, slot TEXT, subject TEXT, bytes INTEGER NOT NULL, count INTEGER NOT NULL
+  why TEXT, signal TEXT, node TEXT, slot TEXT, subject TEXT, bytes INTEGER NOT NULL, count INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX trail_channel ON trail(channel, id);
 CREATE INDEX trail_at ON trail(at);

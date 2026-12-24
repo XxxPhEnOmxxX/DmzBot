@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { ChannelConfirmation } from "../../shared/event-channel-view.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
+import { ignoredRows } from "../event-channels/ignored.ts";
 import { CHANNELS_DB_FILE } from "../event-channels/store.ts";
 import { json, readBody } from "../harness/http.ts";
 import { createEventChannelHost } from "../host/event-channel-host.ts";
@@ -98,7 +99,7 @@ describe("who sees and changes a channel", () => {
   });
 
   const calls = (id: string): [string, string, unknown?][] => [
-    ["GET", `/${id}`], ["GET", `/${id}/trail`], ["GET", `/${id}/address`], ["PUT", `/${id}`, { revision: 1, edits: [rename("x")] }], ["PUT", `/${id}`, "{not json"], ["PUT", `/${id}`, { nonsense: 1 }],
+    ["GET", `/${id}`], ["GET", `/${id}/trail`], ["GET", `/${id}/ignored`], ["DELETE", `/${id}/ignored`], ["GET", `/${id}/address`], ["PUT", `/${id}`, { revision: 1, edits: [rename("x")] }], ["PUT", `/${id}`, "{not json"], ["PUT", `/${id}`, { nonsense: 1 }],
     ["POST", `/${id}/check`, { revision: 1, edits: [rename("x")] }], ["POST", `/${id}/check`, { flow: {} }], ["POST", `/${id}/test`, { revision: 1, edits: [], requests: [{ body: event() }] }], ["POST", `/${id}/test`, {}],
     ["POST", `/${id}/state`, { to: "paused", revision: 1 }], ["POST", `/${id}/state`, { to: "nowhere" }], ["POST", `/${id}/secret`, { revision: 1 }], ["PUT", `/${id}/call-secret`, { revision: 1, name: "orders-key", value: "v" }],
     ["DELETE", `/${id}/samples`], ["DELETE", `/${id}?what=channel&revision=1&confirmed=true`], ["DELETE", `/${id}?what=nothing`],
@@ -151,6 +152,7 @@ describe("who sees and changes a channel", () => {
 
   it("asks the server's own table for what opens each route", () => {
     expect([routeRule("GET", "/api/event-channels"), routeRule("GET", "/api/event-channels/ch_1"), routeRule("GET", "/api/event-channels/ch_1/trail"), routeRule("GET", "/api/event-channels/catalog")]).toEqual(["base", "base", "base", "base"]);
+    expect([routeRule("GET", "/api/event-channels/ch_1/ignored"), routeRule("DELETE", "/api/event-channels/ch_1/ignored")]).toEqual(["base", "base"]);
     for (const [method, path] of [["GET", "/ch_1/address"], ["POST", ""], ["POST", "/check"], ["POST", "/test"], ["PUT", "/ch_1"], ["DELETE", "/ch_1"], ["DELETE", "/ch_1/samples"], ["POST", "/ch_1/check"], ["POST", "/ch_1/test"], ["POST", "/ch_1/state"], ["POST", "/ch_1/secret"], ["PUT", "/ch_1/call-secret"]] as const) {
       expect(routeRule(method, `/api/event-channels${path}`), `${method} ${path}`).toBe("webhooks.create");
     }
@@ -477,7 +479,7 @@ describe("running a channel", () => {
     const page = (await as(maker)("GET", `/${id}/trail`)).body, rest = (await as(maker)("GET", `/${id}/trail?before=${page.lines.at(-1).id}`)).body;
     expect([page.lines.length, page.more, rest.lines.length, rest.more]).toEqual([50, true, 10, false]);
     expect(new Set([...page.lines, ...rest.lines].map(({ id: line }: { id: number }) => line)).size).toBe(60);
-    expect(Object.keys(page.lines[0]).sort()).toEqual(["at", "count", "effect", "id", "why"]);
+    expect(Object.keys(page.lines[0]).sort()).toEqual(["at", "count", "effect", "id", "signal", "why"]);
     expect((await as(maker)("GET", `/${id}/trail?before=x`)).status).toBe(400);
     expect((await as(maker)("GET", `/${id}`)).body.channel).toMatchObject({ day: { wouldWake: 60, woke: 0, held: 0, heldWhy: null }, last: { effect: "would-wake" } });
   });
@@ -545,6 +547,71 @@ it("neither the address nor what was collected is for whoever only sees the chan
   expect([(await as(reader)("GET", `/${id}/address`)).status, (await as(reader)("DELETE", `/${id}/samples`)).status]).toEqual([403, 403]);
   const offered = await Promise.all([boss, maker, reader].map(async (who) => (await as(who)("GET")).body.departments));
   expect(offered).toEqual([[{ key: "d1", name: "Sales" }], [], []]);
+});
+
+describe("what a channel ignored", () => {
+  /** As the intake leaves it. */
+  function ignore({ dir, id }: { dir: string; id: string }, type: string): void {
+    const db = new DatabaseSync(join(dir, CHANNELS_DB_FILE));
+    try { ignoredRows(db).note(id, { why: "other-type", type, body: { order: { customer: "valor-de-fora" } } }, Date.now()); } finally { db.close(); }
+  }
+
+  it("is for whoever reads its log, who may delete it without changing the channel", async () => {
+    const one = await world(), { as, id } = one;
+    expect((await as(reader)("GET", `/${id}/ignored`)).body).toEqual({ groups: [] });
+    ignore(one, "order.updated");
+    const got = await as(reader)("GET", `/${id}/ignored`);
+    expect(got).toMatchObject({ status: 200, body: { groups: [{ why: "other-type", type: "order.updated", hidden: false, events: 1, since: expect.any(Number), fields: [{ path: "order" }, { path: "order.customer", types: ["text"] }] }] } });
+    expect(got.text).not.toContain("valor-de-fora");
+    expect(await as(reader)("DELETE", `/${id}/ignored`)).toMatchObject({ status: 200, body: { groups: [] } });
+    expect((await as(maker)("GET", `/${id}/ignored`)).body).toEqual({ groups: [] });
+  });
+
+  it("is neither shown to nor deleted by who does not read its log, its author included", async () => {
+    const one = await world({ slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["c"] } }, author: maker }), { as, id } = one;
+    ignore(one, "order.updated");
+    for (const method of ["GET", "DELETE"]) expect(await as(maker)(method, `/${id}/ignored`)).toMatchObject({ status: 403, body: { errorKey: "serverError.eventChannel.logHidden" } });
+    expect((await as(boss)("GET", `/${id}/ignored`)).body.groups).toHaveLength(1);
+  });
+
+  it("is kept from what the channel's system really sent, while it is on or watching and keeps a log", async () => {
+    const { as, id, channels, host } = await world();
+    channels.newSecret(id, "secret");
+    const send = () => host.intake.take(id, { body: { ...JSON.parse(event()), event: "order.updated" }, header: () => undefined, headers: [] });
+    const types = async () => ((await as(maker)("GET", `/${id}/ignored`)).body.groups as { type: string }[]).map(({ type }) => type);
+    channels.setState(id, "watching"); send();
+    expect(await types()).toEqual(["order.updated"]);
+    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1&confirmed=true`)).status).toBe(200);
+    expect(await types()).toEqual([]);
+    expect((await as(maker)("PUT", `/${id}`, { revision: 1, edits: [{ channel: { log: false } }], confirmed: true })).status).toBe(200);
+    send();
+    expect(await types()).toEqual([]);
+  });
+});
+
+describe("a test with an event from inside", () => {
+  const source = flow.nodes.find(({ id }) => id === "in")!, fields = source.fields as Record<string, { path: object }>;
+  const what = { kind: "choice", values: ["OrderChanged", "NoteAdded", "hand_over"], path: { "*": "@type" } }, cases = flow.nodes.find(({ id }) => id === "rules")!.cases as object[];
+  const edits = [
+    { set: "in", options: { internal: { hand_over: { kind: "bot" } }, fields: { ...fields, what, region: { ...fields.region, path: { ...fields.region!.path, hand_over: "region" } } } } },
+    { set: "rules", options: { cases: [...cases, { port: "passed", when: [{ field: "what", is: "equals", value: "hand_over" }] }] } }, { link: ["rules.passed", "call"] },
+  ];
+
+  it("is taken of a saved channel and of one not made yet, and writes nothing", async () => {
+    const { as, id, rows } = await world(), before = rows(), requests = [{ body: event() }, { inside: "hand_over", fields: { region: "south" } }, { inside: "hand_over" }];
+    const whole = [{ channel: { name: "New" } }, ...flow.nodes.map((add) => ({ add })), ...flow.links.map((link) => ({ link })), ...edits];
+    for (const got of [await as(maker)("POST", `/${id}/test`, { revision: 1, edits, requests }), await as(maker)("POST", "/test", { edits: whole, requests })]) {
+      expect(got).toMatchObject({ status: 200, body: { problems: [] } });
+      expect(got.body.tested).toHaveLength(3);
+      expect(got.body.tested[1]).toMatchObject({ read: true, events: [{ type: "hand_over", effect: { is: "wake", slot: "south-team" } }] });
+    }
+    expect(rows()).toEqual(before);
+  });
+
+  it("is one or the other, never a mix", async () => {
+    const { as, id } = await world();
+    for (const one of [{ inside: "hand_over", body: "{}" }, { inside: 3 }, { inside: "hand_over", fields: [] }, { fields: {} }]) expect((await as(maker)("POST", `/${id}/test`, { revision: 1, edits, requests: [one] })).status).toBe(400);
+  });
 });
 
 describe("asking the system once, to see what it answers", () => {

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { ChannelIgnoredGroup } from "../../shared/event-channel-view.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { flushDecisionLog } from "../decision-log.ts";
@@ -77,6 +78,34 @@ describe("a bot setting up a channel", () => {
     expect(one.lines).toMatchObject([{ card: { autoApplied: true, answered: "allow", channelRequest: { action: "create" } } }]);
     expect((await one.call({ action: "guide" })).text).toContain("A channel is a flow");
     expect((await one.call({ action: "guide", topic: "wait" })).text).toContain("nodes wait");
+  });
+
+  it("tries an event from inside after one from outside, and still takes a body that only looks like one", async () => {
+    const one = world(), source = flow.nodes.find(({ id }) => id === "in")!, fields = source.fields as Record<string, { path: object }>;
+    const id = await one.make({ set: "in", options: { internal: { hand_over: { kind: "bot" } }, fields: { ...fields, region: { ...fields.region, path: { ...fields.region!.path, hand_over: "region" } } } } });
+    const event = { event: "OrderChanged", eventId: "e1", sentAt: "2026-12-23T12:00:00Z", order: { id: "7", status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-23T12:00:00Z" } };
+    const tested = async (...events: unknown[]) => { const { status, text } = await one.call({ action: "test", channel_id: id, events }); expect(status).toBe(200); return JSON.parse(text.slice(text.indexOf("\n"))) as { read: boolean; events?: { type: string | null }[] }[]; };
+    expect((await tested(event, { inside: "hand_over", fields: { region: "south" } }))[1]).toMatchObject({ read: true, events: [{ type: "hand_over" }] });
+    for (const body of ['{"inside":"hand_over"}', { inside: "hand_over", more: 1 }, { inside: 1 }]) expect((await tested(event, body))[1]!.events?.[0]?.type ?? null).toBeNull();
+    expect(one.lent.seen.runs).toEqual([]);
+  });
+
+  it("sees what a working channel ignored, in a person's turn, and is told when nothing is kept", async () => {
+    const one = world(), id = await one.on(), sample = (turn?: Parameters<typeof one.call>[1]) => one.call({ action: "sample", channel_id: id }, turn);
+    expect((await sample()).text).toMatch(/ignored nothing/i);
+    const group = (type: string | null, more: Partial<ChannelIgnoredGroup> = {}): ChannelIgnoredGroup => ({ why: "other-type", type, hidden: false, since: Date.UTC(2026, 11, 24), events: 3, fields: [{ path: "order.id", types: ["text", "null"], present: 2, of: 3 }, { path: "id", in: ["items"], types: ["number"], present: 4, of: 4 }], hiddenNames: 0, leftOut: 0, ...more });
+    const ignored = vi.spyOn(one.host.channels, "ignored").mockReturnValue([group("order.updated"), group(null, { hidden: true, hiddenNames: 2 }), group(null, { why: "unexpected" })]);
+    const { text } = await sample();
+    expect(text).toContain("- other-type, type order.updated: 3 events since 2026-12-24T00:00:00.000Z. Fields: order.id text|null 2/3, items[].id number 4/4");
+    expect(text).toMatch(/type not shown[^\n]*2 names hidden/);
+    expect(text).toContain("- unexpected: 3 events");
+    ignored.mockReturnValue(Array.from({ length: 20 }, (_, at) => group(`type-${at}`, { fields: Array.from({ length: 300 }, (_, name) => ({ path: `field-${name}`, types: ["text"], present: 1, of: 1 })) })));
+    expect(Buffer.byteLength((await sample()).text)).toBeLessThan(16_000);
+    expect((await sample()).text).toContain("280 more");
+    expect((await sample({ outside: true })).status).toBe(403);
+    expect((await one.call({ action: "change", channel_id: id, revision: 1, edits: [{ channel: { log: false } }] })).status).toBe(200);
+    await one.say("allow");
+    expect((await sample()).text).toMatch(/log is off/);
   });
 
   it("says all that is wrong with an edit, and writes none of it", async () => {

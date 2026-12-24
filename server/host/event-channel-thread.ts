@@ -6,7 +6,7 @@ import type { EventChannels } from "../event-channels/store.ts";
 import type { Store } from "../store.ts";
 
 export interface EventChannelThreadsDeps {
-  channels: Pick<EventChannels, "get" | "conversations">;
+  channels: Pick<EventChannels, "get" | "conversations" | "questions">;
   store: Pick<Store, "bot" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy">;
   now?(): number;
 }
@@ -18,6 +18,7 @@ const NAME_MAX = 54;
 
 export function createEventChannelThreads({ channels, store, now = Date.now }: EventChannelThreadsDeps) {
   const { conversations } = channels;
+  const listeners: ((thread: string) => void)[] = [];
 
   /** Closes the conversations that ended. For after events, a sweep or a delete, and at the start. */
   function settle(): void {
@@ -25,6 +26,7 @@ export function createEventChannelThreads({ channels, store, now = Date.now }: E
       const owner = store.bot(bot), task = store.taskByThread(bot, thread);
       if (owner && task && !task.closedBy) store.setTaskClosedBy(bot, thread, { botId: owner.id, name: owner.name, at: now() });
       conversations.settled(thread);
+      for (const tell of listeners) tell(thread);
     }
   }
 
@@ -62,13 +64,15 @@ export function createEventChannelThreads({ channels, store, now = Date.now }: E
       settle();
       return thread;
     },
-    /** A conversation of one notice alone ends with its turn; a subject's goes on. */
+    /** A conversation of one notice alone ends with its turn, or with the last question that turn left; a subject's goes on. */
     turnEnded(threadId: string): void {
-      if (!conversations.single(threadId)) return;
+      if (!conversations.single(threadId) || channels.questions.of(threadId).length) return;
       conversations.end(threadId);
       settle();
     },
     settle,
+    /** Told of each conversation once it ended and was closed. */
+    whenEnded(listener: (thread: string) => void): void { listeners.push(listener); },
     /** The person key of whom this conversation's asks are for; null when no channel opened it. */
     authorOf: (threadId: string): string | null => conversations.author(threadId),
     deleted: (threadId: string): void => conversations.forget(threadId),

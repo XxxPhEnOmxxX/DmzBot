@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import { flowOf, south } from "../event-channels/testing/inside-world.ts";
 import { fakeChannelHost } from "../testing/event-channel-host.ts";
 import { createAutomationAuthority } from "./automation-authority.ts";
 import { channelParties, createEventChannelHost, type EventChannelHostDeps } from "./event-channel-host.ts";
@@ -50,6 +51,45 @@ describe("the entry channels of a server", () => {
     expect(host.authorOf(thread)).toBe("p_author");
     lent.deps.deleteTasks("a", [thread]);
     expect(host.authorOf(thread)).toBeNull();
+  });
+
+  /** Work orders in north, whose bot gave one to south in its turn. */
+  async function passed() {
+    const one = world(), { host, lent } = one, { id } = host.channels.create({ flow: flowOf((node) => { delete node("call").needs; }), slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] }, backup: { bots: ["a"] } }, log: true, by: "p_author" });
+    host.channels.newSecret(id, "secret");
+    host.channels.setState(id, "on");
+    host.start();
+    let minute = 0;
+    const send = (order: object) => host.intake.take(id, { header: () => undefined, headers: [], body: { event: "OrderChanged", eventId: `p${++minute}`, sentAt: "2026-12-23T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north", updatedAt: new Date(Date.UTC(2026, 11, 23, 12, minute)).toISOString(), ...order } } });
+    const last = async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+      const run = lent.seen.runs.at(-1)!, turn = { id: run.id, botId: run.botId, webhookId: id, batchRef: run.batchRef!, subjectRef: run.subjectRef! };
+      const thread = host.wake.threadOf(turn)!;
+      host.wake.prompt({ ...turn, threadId: thread });
+      return { ...turn, thread };
+    };
+    send({});
+    const from = await last();
+    const { effect } = host.wake.emit({ by: "bot", channel: id, subject: from.subjectRef, thread: from.thread, run: from.id, id: "call:1", type: "hand_over", fields: south });
+    expect(effect).toEqual({ is: "woke", slot: "south-team" });
+    expect((await last()).botId).toBe("b");
+    return { ...one, send, last, from };
+  }
+
+  it("keep a subject with the bot it was passed to, until a usage limit stops that bot", async () => {
+    const { lent, send, last } = await passed();
+    send({ status: "doing" });
+    expect((await last()).botId).toBe("b");
+    lent.seen.spent.add("b");
+    send({ status: "new" });
+    expect((await last()).botId).toBe("a");
+  });
+
+  it("list the tool that returns an event in the conversations of a channel that takes one, and in no other", async () => {
+    const { host, from } = await passed();
+    expect([host.listsEvent(from.thread), host.listsEvent("a-person's")]).toEqual([true, false]);
+    host.close();
+    expect(host.listsEvent(from.thread)).toBe(false);
   });
 
   it("wake nobody once closed", async () => {

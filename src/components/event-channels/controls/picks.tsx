@@ -19,7 +19,7 @@ export function Pick({ value, options, optional, onChange, label, describedBy }:
 }
 
 /** One checkbox for each, in the order they were picked in. A pick that is no longer offered can still be taken out. */
-function Checks({ picked, options, onChange, empty }: { picked: readonly string[]; options: readonly { value: string; label: string }[]; onChange: (value: string[] | undefined) => void; empty: string }) {
+export function Checks({ picked, options, onChange, empty }: { picked: readonly string[]; options: readonly { value: string; label: string }[]; onChange: (value: string[] | undefined) => void; empty: string }) {
   const all = [...options, ...picked.filter((one) => !options.some(({ value }) => value === one)).map((value) => ({ value, label: value }))];
   const turn = (value: string, on: boolean) => { const next = on ? [...picked, value] : picked.filter((one) => one !== value); onChange(next.length ? next : undefined); };
   if (!all.length) return <p className="text-[13px] text-ink-secondary">{empty}</p>;

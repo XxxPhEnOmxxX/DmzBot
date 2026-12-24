@@ -100,8 +100,10 @@ export function readPoll(flow: FlowDocument, answer: unknown, last: string | num
 
 /** Changes whenever what was kept of the last reading can no longer be compared with a new one. */
 export function pollBasis(flow: FlowDocument): string {
-  const source = graphOf(flow, channelLists).start.node, { everyMinutes: _pace, ...poll } = source.poll as PollOptions, by = keyFields(flow, poll as PollOptions);
+  const { start: { node: source }, inside } = graphOf(flow, channelLists), { everyMinutes: _pace, ...poll } = source.poll as PollOptions, by = keyFields(flow, poll as PollOptions);
   const event = source.event as { type?: string; types?: string[]; id: unknown }, fields = source.fields as Record<string, NamedField>;
+  // What a bot gives a field is in no item.
+  const outside = ({ path, ...field }: NamedField) => ({ ...field, path: Object.fromEntries(Object.entries(path).filter(([type]) => !inside.includes(type))) });
   const used = [...new Set([...by ?? [], ...(poll as PollOptions).compare])];
-  return JSON.stringify([poll, by ?? event.id, event.type, event.types, used.map((name) => [name, fields[name]])]);
+  return JSON.stringify([poll, by ?? event.id, event.type, event.types, used.map((name) => [name, fields[name] && outside(fields[name])])]);
 }

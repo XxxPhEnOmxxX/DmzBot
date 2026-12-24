@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import type { FlowProblem } from "../../shared/event-channel.ts";
+import type { ChannelIgnoredGroup, ChannelTestInput } from "../../shared/event-channel-view.ts";
 import type { Channel } from "../event-channels/channels.ts";
 import { testDraft } from "../event-channels/draft.ts";
 import { channelGuide } from "../event-channels/guide.ts";
@@ -55,6 +56,23 @@ const OUTSIDE = "An event from another system started this turn, so it can't cha
 
 const problemsOf = (problems: readonly FlowProblem[]): string => problems.map(({ node, option, message }) => `- ${[node, option].filter(Boolean).join(".") || "channel"}: ${message}`).join("\n");
 const bodyOf = (event: unknown): string => (typeof event === "string" ? event : JSON.stringify(event));
+
+/** One from inside is `{inside, fields}` and nothing else. A body from outside that looks like it is sent as text. */
+function testOf(event: unknown): ChannelTestInput {
+  const { inside, fields, ...rest } = (typeof event === "object" && event ? event : {}) as Record<string, unknown>;
+  const isInside = typeof inside === "string" && !Object.keys(rest).length && (fields === undefined || (typeof fields === "object" && fields !== null && !Array.isArray(fields)));
+  return isInside ? { inside, ...(fields ? { fields: fields as Record<string, unknown> } : {}) } : { body: bodyOf(event) };
+}
+
+/** Fields told in all, shared by the groups: past this a bot pays for more than it needs to put a flow right. */
+const TOLD_FIELDS = 400;
+function ignoredText(groups: readonly ChannelIgnoredGroup[]): string {
+  const each = Math.floor(TOLD_FIELDS / groups.length);
+  return groups.map(({ why, type, hidden, since, events, fields, hiddenNames, leftOut }) => {
+    const told = fields.slice(0, each).map((field) => `${[...field.in ?? [], ""].join("[].")}${field.path} ${field.types.join("|")} ${field.present}/${field.of}`), more = fields.length - told.length + leftOut;
+    return `- ${why}${hidden ? ", type not shown, as it may be someone's data" : type === null ? "" : `, type ${type}`}: ${events} events since ${new Date(since).toISOString()}. Fields: ${[...told, ...(more ? [`${more} more`] : [])].join(", ") || "none"}${hiddenNames ? `. ${hiddenNames} names hidden` : ""}`;
+  }).join("\n");
+}
 
 /** The names of what these edits touch, for the receipt. */
 function touched(edits: readonly unknown[]): string {
@@ -121,7 +139,7 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
       if (!turn.person || !turn.active()) throw new Refused(403, "This turn is over or works for nobody, so it can't change a channel.");
       if ((channel && !views.mayChange(who, channel)) || !views.mayPut(who, edits) || (!channel && !views.mayCreate(who))) throw new Refused(403, FORBIDDEN);
     };
-    const examples = () => { if (!events.length) throw new Refused(400, `action=${action} needs events: one or more example bodies.`); return events.map((event) => ({ body: bodyOf(event) })); };
+    const examples = () => { if (!events.length) throw new Refused(400, `action=${action} needs events: one or more example bodies.`); return events; };
 
     switch (action) {
       case "guide": return channelGuide(sent.topic);
@@ -137,14 +155,20 @@ export function createEventChannelTool({ channels, requests, views, cards, depar
         return hide(JSON.stringify({ ...view, waitingForAnswer: waiting.length, slots: named(channel.slots), flow: channel.flow }), channel);
       }
       case "sample": {
-        if (events.length) return JSON.stringify(examples().map(({ body }) => { try { return sampleOf(JSON.parse(body)); } catch { throw new Refused(400, "An example in events is not JSON."); } }).reduce((one: Sample, other) => joinSamples(one, other)));
+        if (events.length) return JSON.stringify(examples().map((event) => { try { return sampleOf(JSON.parse(bodyOf(event))); } catch { throw new Refused(400, "An example in events is not JSON."); } }).reduce((one: Sample, other) => joinSamples(one, other)));
         const channel = needed();
         if (!views.readsLog(who, channel)) throw new Refused(403, FORBIDDEN);
         const kept = channels.samples(channel.id);
+        if (channel.state !== "draft") {
+          if (turn.outside) throw new Refused(403, "An event from another system started this turn, so it can't see what the channel ignored. A person has to ask for it in their own conversation.");
+          const ignored = channels.ignored(channel.id);
+          const said = !channel.log ? "The channel's log is off, so what it ignores is not kept." : ignored.length ? `What it ignored in the last 24 hours, by reason: names and kinds, never a value, with how many had each.\n${ignoredText(ignored)}` : "It ignored nothing in the last 24 hours that would help to put the flow right.";
+          return [said, ...(kept.length ? [`What came before it was turned on:\n${JSON.stringify(kept)}`] : [])].join("\n");
+        }
         return kept.length ? JSON.stringify(kept) : "Nothing arrived yet. The person copies the address from the channel's page into the system; then ask again.";
       }
       case "test": {
-        const channel = seen(), { problems, tested } = testDraft(channel, edits, examples(), { now: Date.now() });
+        const channel = seen(), { problems, tested } = testDraft(channel, edits, examples().map(testOf), { now: Date.now() });
         if (problems.length) throw new Refused(400, `The flow has problems:\n${problemsOf(problems)}`);
         return `Nothing was saved and nobody was woken.\n${JSON.stringify(tested)}`;
       }

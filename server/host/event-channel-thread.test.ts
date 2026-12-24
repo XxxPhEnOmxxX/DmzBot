@@ -57,6 +57,15 @@ function world(edit?: (flow: FlowDocument) => void) {
 }
 
 describe("the conversation of a subject", () => {
+  it("says what it is about while it is open", () => {
+    const one = world(), batch = one.wake(), thread = one.threads.open(batch, "a");
+    const about = { channel: one.channel, subject: batch.subject };
+    expect(one.channels.conversations.about(thread)).toEqual(about);
+    expect(one.channels.conversations.live()).toEqual([{ thread, bot: "a", ...about }]);
+    one.channels.conversations.end(thread);
+    expect([one.channels.conversations.about(thread), one.channels.conversations.about("other"), one.channels.conversations.live()]).toEqual([null, null, []]);
+  });
+
   it("is one for each subject, and the next notice goes to the same", () => {
     const { threads, wake, done, bots } = world();
     const first = wake(), thread = threads.open(first, "a");
