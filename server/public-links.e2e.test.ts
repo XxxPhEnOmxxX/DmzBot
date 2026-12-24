@@ -6,11 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { personKeyOf } from "./person-key.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { seedIdentity } from "./testing/server-fixture.ts";
 
 const APP = "<!doctype html><title>the app</title>";
 const TOKEN = "AbCdEfGhIjKlMnOpQrStUv";
-const PAGE = "a".repeat(32), PERSON = "p_anaanaanaanaanaanaanaa";
 
 describe("a public link on a server", () => {
   let server: IdentityServer;
@@ -61,18 +62,153 @@ describe("a public link on a server", () => {
       expect((await ask(path)).headers, path).not.toHaveProperty("access-control-allow-origin");
     }
   });
+});
 
-  // ATIVAR NA F3: o servidor ainda não tem a chave da organização, então nenhum link responde. Com a chave em
-  // server/config.ts, ligue-a aqui (no lugar do comentário) e troque it.skip por it.
-  it.skip("reads the approved copy without a session", async () => {
-    await server.restart((data) => {
-      // The switch for public links goes on here (F3).
-      mkdirSync(join(data, "public-pages", PAGE), { recursive: true });
-      writeFileSync(join(data, "public-pages", PAGE, "index.html"), "<p>approved</p>");
-      writeFileSync(join(data, "owner-pages.json"), JSON.stringify({ version: 1, pages: [{ pageId: PAGE, url: "x", title: "T", botId: "bot-1", source: "s", cards: [], person: PERSON, visibility: "owner", createdAt: 1, updatedAt: 1 }] }));
-      writeFileSync(join(data, "public-links.json"), JSON.stringify({ version: 1, links: [{ pageId: PAGE, botId: "bot-1", person: PERSON,
-        link: { title: "T", live: false, files: ["index.html"], token: TOKEN, expiresAt: null, approvedBy: PERSON, visits: 0 } }] }));
+describe("a person's public link on a server", () => {
+  let server: IdentityServer;
+  let port = 0, dataDir = "";
+  let admin = "", ana = "", other = "", member = "";
+  let adminKey = "", anaKey = "", botId = "", doomed = "";
+  const threads: Record<string, string> = {};
+  const PAGE = "a".repeat(32), PAGE_2 = "b".repeat(32), PAGE_3 = "c".repeat(32);
+  const addresses: string[] = [];
+
+  const read = (path: string) => new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, path, headers: { host: "dmz.example.test", "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https" } }, (res) => {
+      let body = "";
+      res.on("data", (chunk) => (body += chunk));
+      res.on("end", () => resolve({ status: res.statusCode!, body }));
     });
-    expect(await ask(`/p/${TOKEN}/`)).toMatchObject({ status: 200, body: "<p>approved</p>" });
-  }, 180_000);
+    req.on("error", reject);
+    req.end();
+  });
+  const ask = (method: string, path: string, cookie?: string, body?: unknown) => server.answer(method, path, cookie, {}, body ?? {});
+  const link = (page: string, rest = "") => `/api/public-links/${page}${rest}`;
+  /** Asks for a link and confirms it, returning the address. */
+  const publish = async (page: string, body: unknown = {}) => {
+    const asked = await ask("POST", link(page), ana, body);
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    const confirmed = await ask("POST", link(page, "/confirm"), ana, { requestId: asked.body.requestId });
+    expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
+    const path = (confirmed.body.link as { path: string }).path;
+    addresses.push(path.split("/")[2]!);
+    return path;
+  };
+  const audit = () => server.database((db) => db.prepare("SELECT actor, event, target, details FROM audit WHERE event LIKE 'publiclink.%' ORDER BY seq").all() as Array<{ actor: string; event: string; target: string | null; details: string }>);
+  const idOf = (email: string) => server.database((db) => String((db.prepare("SELECT id FROM people WHERE email = ?").get(email) as { id: string }).id));
+
+  beforeAll(async () => {
+    server = await startIdentityServer();
+    port = Number([...server.output().matchAll(/dmzbot server on http:\/\/127\.0\.0\.1:(\d+)/g)].at(-1)![1]);
+    admin = server.ownerCookie();
+    ana = server.cookieFor(["publish.create", "bots.create"]);
+    other = server.cookieFor(["publish.create"]);
+    member = server.cookieFor([]);
+    anaKey = personKeyOf(idOf("person1@example.test"));
+    adminKey = personKeyOf(idOf("owner@example.test"));
+    const made = async (name: string) => {
+      const bot = await ask("POST", "/api/bots", admin, { name });
+      expect(bot.status, JSON.stringify(bot.body)).toBeLessThan(300);
+      const created = (bot.body.bot ?? bot.body) as { id: string; threadId: string };
+      threads[created.id] = created.threadId;
+      return created.id;
+    };
+    botId = await made("Reports");
+    doomed = await made("Doomed");
+    await server.restart((data) => {
+      dataDir = data;
+      const pages = [[PAGE, botId], [PAGE_2, doomed], [PAGE_3, botId]].map(([pageId, bot]) => {
+        mkdirSync(join(data, "owner-pages", pageId!), { recursive: true });
+        writeFileSync(join(data, "owner-pages", pageId!, "index.html"), `<p>approved ${pageId![0]}</p>`);
+        return { pageId, url: "x", title: `Status ${pageId![0]}`, botId: bot, source: `s-${pageId![0]}`, cards: [{ threadId: threads[bot!], messageId: "m1" }], person: anaKey, visibility: "owner", createdAt: 1, updatedAt: 1 };
+      });
+      writeFileSync(join(data, "owner-pages.json"), JSON.stringify({ version: 1, pages }));
+    });
+  }, 240_000);
+  afterAll(async () => { await server?.stop(); });
+
+  it("is off until someone who manages the server turns it on", async () => {
+    expect((await ask("POST", link(PAGE), ana)).status).toBe(409);
+    expect((await ask("GET", "/api/server/public-links", ana)).status).toBe(403);
+    expect((await ask("PUT", "/api/server/public-links/settings", ana, { enabled: true })).status).toBe(403);
+    const on = await ask("PUT", "/api/server/public-links/settings", admin, { enabled: true });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    expect(on.body).toMatchObject({ enabled: true, validity: { days: [7, 30, 90], defaultDays: 30, maxDays: null }, links: [] });
+  });
+
+  it("goes up only when its person confirms in their own browser, and is then read with no session", async () => {
+    const asked = await ask("POST", link(PAGE), ana);
+    expect(asked).toMatchObject({ status: 200, body: { files: [{ path: "index.html" }] } });
+    const confirm = { requestId: asked.body.requestId };
+    const [seeded] = seedIdentity({ dataDir, people: [{ permissions: ["publish.create"], email: "person1@example.test" }] });
+    for (const [cookie, status] of [[other, 404], [admin, 404], [member, 403], [undefined, 401]] as const) {
+      expect((await ask("POST", link(PAGE, "/confirm"), cookie, confirm)).status).toBe(status);
+      expect((await ask("GET", link(PAGE), cookie)).status).toBe(status);
+    }
+    const byToken = await server.answer("POST", link(PAGE, "/confirm"), undefined, { authorization: `Bearer ${seeded!.token}` }, confirm);
+    expect(byToken.status, JSON.stringify(byToken.body)).toBe(403);
+    expect(audit().filter((line) => line.event !== "publiclink.switched-on")).toEqual([]);
+    const path = await publish(PAGE);
+    expect(await read(path)).toEqual({ status: 200, body: "<p>approved a</p>" });
+    expect((await ask("GET", link(PAGE), ana)).body.link).toMatchObject({ state: "public", path, visits: 1 });
+  });
+
+  it("lists every link, with its address, only to who manages the server, who can only take it down", async () => {
+    const listed = await ask("GET", "/api/server/public-links", admin);
+    expect(listed.body.links).toEqual([expect.objectContaining({ pageId: PAGE, title: "Status a", botName: "Reports", state: "public", visits: 1,
+      path: `/p/${addresses[0]}/` })]);
+    expect((await ask("POST", link(PAGE, "/rotate"), admin)).status).toBe(404);
+    expect((await ask("DELETE", `/api/server/public-links/${PAGE}`, ana)).status).toBe(403);
+    expect((await ask("DELETE", `/api/server/public-links/${PAGE}`, admin)).status).toBe(200);
+    expect((await read(`/p/${addresses[0]}/`)).status).toBe(404);
+  });
+
+  it("holds new links to the organization's days and ceiling, and leaves approved ones alone", async () => {
+    const path = await publish(PAGE, { days: 90 });
+    expect((await ask("PUT", "/api/server/public-links/settings", admin, { maxDays: 7 })).status).toBe(400);
+    const set = await ask("PUT", "/api/server/public-links/settings", admin, { days: [1, 7], defaultDays: 7, maxDays: 7 });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+    expect((await ask("POST", link(PAGE_3), ana, { days: 30 })).status).toBe(400);
+    expect((await read(path)).status).toBe(200);
+    expect((await ask("GET", link(PAGE), ana)).body.validity).toEqual({ days: [1, 7], defaultDays: 7, maxDays: 7 });
+    await server.restart();
+    expect((await ask("GET", "/api/server/public-links", admin)).body).toMatchObject({ enabled: true, validity: { days: [1, 7], defaultDays: 7, maxDays: 7 } });
+    expect((await read(path)).status).toBe(200);
+  });
+
+  it("records who took a page down from the published apps, not the page's person", async () => {
+    const path = await publish(PAGE_3);
+    const removed = await ask("POST", "/api/published-apps/delete", admin, { id: `page-${PAGE_3}` });
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+    expect((await read(path)).status).toBe(404);
+    expect(audit().at(-1)).toMatchObject({ event: "publiclink.revoked", actor: idOf("owner@example.test") });
+    expect(adminKey).not.toBe(anaKey);
+  });
+
+  it("dies with its bot", async () => {
+    const path = await publish(PAGE_2);
+    const deleted = await ask("DELETE", `/api/bots/${doomed}`, admin);
+    expect(deleted.status, JSON.stringify(deleted.body)).toBeLessThan(300);
+    expect((await read(path)).status).toBe(404);
+    expect(audit().at(-1)).toMatchObject({ event: "publiclink.revoked", actor: "system" });
+  });
+
+  it("stays up when its person is disabled, until its date or until it is taken down", async () => {
+    const path = `/p/${addresses[1]}/`;
+    server.database((db) => db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(idOf("person1@example.test")));
+    expect((await read(path)).status).toBe(200);
+    expect((await ask("POST", link(PAGE, "/rotate"), ana)).status).toBe(401);
+    expect((await ask("DELETE", `/api/server/public-links/${PAGE}`, admin)).status).toBe(200);
+    expect((await read(path)).status).toBe(404);
+  });
+
+  it("writes who did what in the audit, never an address or a page's content, and logs none", () => {
+    const lines = audit();
+    expect(lines.map((line) => line.event)).toEqual(expect.arrayContaining(["publiclink.switched-on", "publiclink.created", "publiclink.revoked", "publiclink.validity-changed"]));
+    expect(JSON.parse(lines.find((line) => line.event === "publiclink.created")!.details)).toMatchObject({ bot: "Reports", page: "Status a" });
+    const seen = JSON.stringify(lines) + server.output();
+    expect(addresses.length).toBeGreaterThan(2);
+    for (const token of addresses) expect(seen).not.toContain(token);
+    expect(JSON.stringify(lines)).not.toContain("approved a");
+  });
 });

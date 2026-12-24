@@ -11,7 +11,8 @@ import { noticeTool } from "../chat-notices.ts";
 import { peerName, type RosterMember } from "../peer-roster.ts";
 import type { Message, TaskRecord } from "../store.ts";
 
-/** How many times one request may go through a link that names no limit, as for a teammate on another server. */
+/** How many times one request may go through a link that names no limit, where the installation set none either; as for
+ * a teammate on another server. */
 export const LINK_ROUNDS = 4;
 
 type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;
@@ -30,6 +31,8 @@ export interface LinkTurnsDeps {
   /** A new conversation of `botId` private to `opener`, at Ask. */
   open(botId: string, title: string, openedBy: OpenedBy, opener: string): TaskRecord | undefined;
   linkOf(linkId: string): AgentLink | null;
+  /** The installation's own number of rounds, when an admin set one. */
+  defaultRounds?(): number | null;
   keyOfPerson(personId: string): string | null;
   nameOfPerson(personId: string): string | null;
   personalOwner(botId: string): string | null;
@@ -84,7 +87,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (send.files > 0) throw refuse("server.links.noFiles");
       if (!deps.confinedEngine(send.target.id)) throw refuse("server.links.engine");
       const request = `${link.id}\n${send.generation}`, done = rounds.get(request) ?? 0;
-      if (done >= (link.maxRounds ?? LINK_ROUNDS)) throw refuse("server.links.rounds");
+      if (done >= (link.maxRounds ?? deps.defaultRounds?.() ?? LINK_ROUNDS)) throw refuse("server.links.rounds");
       const opener = link.grantedBy && deps.keyOfPerson(link.grantedBy);
       if (!opener) throw refuse("server.links.notAllowed");
       const name = askedBy(send.from);
