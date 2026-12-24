@@ -136,6 +136,8 @@ export interface TraceList {
   to: string;
   totals: TraceTotals;
   roots: TraceRootSummary[];
+  /** Finished turns of the period left out because the viewer may not see their conversation, or it was deleted. */
+  hidden: number;
   /** Offset of the next page, absent on the last. */
   next?: number;
 }

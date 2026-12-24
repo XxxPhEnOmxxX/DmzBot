@@ -3999,6 +3999,8 @@
   "usage.page.runs": "Execuções",
   "usage.page.runsHint": "Cada mensagem ou execução de rotina, com todos os bots que ela chamou. Abra uma para ver o rastreamento.",
   "usage.page.runsEmpty": "Nenhuma execução neste período ainda.",
+  "usage.page.hidden.one": "{count} sessão não aparece na lista: é de uma conversa que você não pode ver ou que foi apagada.",
+  "usage.page.hidden.other": "{count} sessões não aparecem na lista: são de conversas que você não pode ver ou que foram apagadas.",
   "usage.page.more": "Mostrar mais",
   "usage.page.untimedNote": "Execuções anteriores a esta atualização mostram os totais sem linha do tempo. Só as novas execuções são cronometradas.",
   "usage.page.turns": "Sessões: {count}",

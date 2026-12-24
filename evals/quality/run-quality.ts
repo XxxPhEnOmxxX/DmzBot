@@ -1,6 +1,6 @@
 // The quality reference's runner. See README.md beside this file.
 //   node --experimental-strip-types evals/quality/run-quality.ts run [--only a,b | --only-changed a.json,b.json] [--repeat n]
-//     [--budget-usd x] [--server-root checkout] [--capability-profile] [--tools-off a,b] [--label name] [--out folder]
+//     [--budget-usd x] [--server-root checkout] [--capability-profile] [--tools-off a,b] [--extra-rules file.md] [--label name] [--out folder]
 //   node --experimental-strip-types evals/quality/run-quality.ts compare before.json after.json [--out comparison.md]
 // Without DMZ_EVAL_LIVE=1, `run` prints the cost forecast and calls no model.
 import { execFileSync } from "node:child_process";
@@ -74,6 +74,11 @@ export async function runQualityMain(args: string[], env: Record<string, string 
   const strange = off.filter((id) => !(CAPABILITY_IDS as readonly string[]).includes(id));
   if (strange.length) { log(`capacidades desconhecidas: ${strange.join(", ")}`); return 2; }
 
+  const rulesPath = option("--extra-rules");
+  let rules = "";
+  try { rules = rulesPath ? readFileSync(rulesPath, "utf8").trim() : ""; } catch { /* reported below */ }
+  if (args.includes("--extra-rules") && !rules) { log(`--extra-rules: arquivo vazio ou ilegível: ${rulesPath ?? ""}`); return 2; }
+
   const live = env.DMZ_EVAL_LIVE === "1";
   let instance: LiveInstance | undefined, bridge: LiveInstance | undefined;
   if (live || env.DMZ_EVAL_LIVE_INSTANCE?.trim() || env.DMZ_EVAL_LIVE_CONFIG?.trim()) {
@@ -104,11 +109,12 @@ export async function runQualityMain(args: string[], env: Record<string, string 
   const serverRoot = option("--server-root");
   const capabilityProfile = args.includes("--capability-profile") ? { capabilityProfile: true as const } : {};
   const toolsOff = off.length ? { toolsOff: off as CapabilityId[] } : {};
+  const extraRules = rules ? { extraRules: rules } : {};
   const label = option("--label") ?? versionOf(serverRoot ? resolve(serverRoot) : join(HERE, "..", ".."));
   const out = option("--out") ?? join(HERE, "..", "reports", "runs", "quality");
   mkdirSync(out, { recursive: true });
   const file = join(out, `${label}.json`);
-  const report: QualityReport = { label, generatedAt: new Date().toISOString(), model: instance.model, cases: [], notRun: [], spentUsd: 0, budgetUsd, ...capabilityProfile, ...toolsOff };
+  const report: QualityReport = { label, generatedAt: new Date().toISOString(), model: instance.model, cases: [], notRun: [], spentUsd: 0, budgetUsd, ...capabilityProfile, ...toolsOff, ...extraRules };
   const save = () => writeFileSync(file, JSON.stringify(report, null, 2) + "\n");
 
   for (const item of selected) {
@@ -121,7 +127,7 @@ export async function runQualityMain(args: string[], env: Record<string, string 
         result = await (deps.runCase ?? runCase)(item, {
           instance: item.engine === "bridge" ? bridge : instance, passEnv, config,
           budgetLeftUsd: budgetUsd - report.spentUsd,
-          ...capabilityProfile, ...toolsOff,
+          ...capabilityProfile, ...toolsOff, ...extraRules,
           ...(serverRoot ? { serverRoot: resolve(serverRoot) } : {}),
         });
       } catch (error) {

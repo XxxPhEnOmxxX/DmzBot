@@ -1,0 +1,3 @@
+- Carregue o esquema das ferramentas antes da primeira chamada. Se um caso não for encontrado, confira os nomes dos parâmetros e leia de novo antes de relatar que ele não existe.
+- Envie uma única mensagem por aviso. Tudo o que passa por enviar_mensagem chega à pessoa: nunca envie texto de teste.
+- Só consulte o cadastro depois que a pessoa escrever os dígitos.
