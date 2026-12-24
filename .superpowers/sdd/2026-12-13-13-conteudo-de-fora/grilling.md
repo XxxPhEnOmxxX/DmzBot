@@ -4,7 +4,7 @@
 
 **Mudanças relacionadas:** 2026-12-14-28 (mandato das automações e lugar de acompanhamento), 2026-12-13-05 (autoridade do turno, ADR 0012), 2026-12-22-15 (canal de entrada), 2026-12-13-14 (ligações entre agentes, ADR 0023), 2026-12-24-29 (envio de e-mail).
 
-**Recomendações:** nenhuma aceita nem recusada ainda. O usuário não respondeu; as linhas abaixo são propostas.
+**Recomendações:** todas aceitas em 2026-12-24, sem divergência.
 
 ## Fatos levantados
 
@@ -20,23 +20,23 @@ Lidos no código da `main` em `b62961a020`; nada foi executado.
 
 ## Decisões
 
-Situação de todas: **PENDENTE**. A coluna mostra a opção recomendada.
+Todas na opção recomendada.
 
-| Q | Decisão (recomendada) |
+| Q | Decisão |
 | --- | --- |
-| Q713 | PENDENTE. Automação sem pessoa segue o mandato que o autor deu ao ligá-la, por classe de ação; fora dele o bot recusa, registra e avisa o responsável; esperar aprovação é opção por automação. (O mandato é da ADR 0021.) |
-| Q714 | PENDENTE. Com pessoa na conversa, depois de o bot ler conteúdo de fora, as ações de risco (Q715) passam a pedir confirmação. |
-| Q715 | PENDENTE. Ação de risco é: enviar e pagar; gravar e alterar (inclui registro num sistema ligado); apagar; dar acesso (Q771, da 14-28). |
-| Q716 | PENDENTE. Com pessoa, a mudança permanente vira proposta em cartão e só vale com o sim. Sem pessoa, segue o mandato. |
-| Q717 | PENDENTE. Saída de dados (abrir endereço, baixar de um endereço) não é travada; fica registrada, e quem quiser usa a política de rede "só destinos permitidos". |
-| Q718 | PENDENTE. Marcar como dado de fora o que as ferramentas trazem, onde o servidor é o intermediário. |
-| Q719 | PENDENTE. Pedido sem resposta só existe para automação que escolheu esperar: a ação não acontece, o bot segue com o que dá e o responsável é avisado. |
-| Q720 | PENDENTE. Skill importada de GitHub ou de endereço sempre espera cartão, como a de servidor MCP. |
-| Q768 | PENDENTE. Lugar de acompanhamento das automações. É da 2026-12-14-28; esta mudança só emite os eventos dela. |
-| Q770 | PENDENTE. Servidor MCP próprio: sem ninguém classificar, vale o que o servidor declara como só leitura e o verbo de leitura no nome; o resto conta como "pode mudar algo". A pessoa corrige na tela, no cartão ou pedindo ao agente. |
-| Q774 | PENDENTE (da 14-28). Numa automação, comandos, arquivos e navegador são uma chave escolhida ao ligar: livres ou recusados. |
-| Q789 | PENDENTE. A marca "leu conteúdo de fora" vale para a conversa inteira até ela começar um contexto novo. |
-| Q790 | PENDENTE. A regra "enviar sem perguntar" que a pessoa escolheu para o bot continua valendo mesmo em conversa marcada; só o padrão do acesso total, que ninguém escolheu, passa a perguntar. Risco: um texto de fora pode induzir esse bot a enviar, sem cartão, o que ele consegue ler (dados da empresa ou de clientes) para quem o texto indicar, e envio feito não se desfaz. |
+| Q713 | Automação sem pessoa segue o mandato que o autor deu ao ligá-la, por classe de ação; fora dele o bot recusa, registra e avisa o responsável; esperar aprovação é opção por automação. (O mandato é da ADR 0021.) |
+| Q714 | Com pessoa na conversa, depois de o bot ler conteúdo de fora, as ações de risco (Q715) passam a pedir confirmação. |
+| Q715 | Ação de risco é: enviar e pagar; gravar e alterar (inclui registro num sistema ligado); apagar; dar acesso (Q771, da 14-28). |
+| Q716 | Com pessoa, a mudança permanente vira proposta em cartão e só vale com o sim. Sem pessoa, segue o mandato. |
+| Q717 | Saída de dados (abrir endereço, baixar de um endereço) não é travada; fica registrada, e quem quiser usa a política de rede "só destinos permitidos". |
+| Q718 | Marcar como dado de fora o que as ferramentas trazem, onde o servidor é o intermediário. |
+| Q719 | Pedido sem resposta só existe para automação que escolheu esperar: a ação não acontece, o bot segue com o que dá e o responsável é avisado. |
+| Q720 | Skill importada de GitHub ou de endereço sempre espera cartão, como a de servidor MCP. |
+| Q768 | Lugar de acompanhamento das automações. É da 2026-12-14-28; esta mudança só emite os eventos dela. |
+| Q770 | Servidor MCP próprio: sem ninguém classificar, vale o que o servidor declara como só leitura e o verbo de leitura no nome; o resto conta como "pode mudar algo". A pessoa corrige na tela, no cartão ou pedindo ao agente. |
+| Q774 | Numa automação, comandos, arquivos e navegador são uma chave escolhida ao ligar: livres ou recusados. |
+| Q789 | A marca "leu conteúdo de fora" vale para a conversa inteira até ela começar um contexto novo. |
+| Q790 | A regra "enviar sem perguntar" que a pessoa escolheu para o bot continua valendo mesmo em conversa marcada; só o padrão do acesso total, que ninguém escolheu, passa a perguntar. Risco: um texto de fora pode induzir esse bot a enviar, sem cartão, o que ele consegue ler (dados da empresa ou de clientes) para quem o texto indicar, e envio feito não se desfaz. |
 
 ## Fora do escopo
 
@@ -48,4 +48,4 @@ Situação de todas: **PENDENTE**. A coluna mostra a opção recomendada.
 
 ## Confirmação
 
-Pendente. Sem a confirmação do usuário, este registro não autoriza código.
+Usuário, 2026-12-24, depois de ler a lista completa das perguntas: "Prossiga com as recomendações" (repassada pela sessão que coordena as mudanças). Confirma Q713 a Q720, Q768, Q770, Q774, Q789 e Q790.

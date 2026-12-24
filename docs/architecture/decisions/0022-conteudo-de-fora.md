@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-24 |
 | Escopo | plataforma (Provedores e ferramentas, Integrações e serviços auxiliares, Servidor e conversas) |
 | Mudança | [2026-12-13-13](../../changes/registro/2026-12-13-13.md) |
@@ -19,14 +19,14 @@ Vale para qualquer modelo e motor; texto de prompt é só complemento.
 
 1. **Dado, nunca autorização.** O que vem de fora não aprova nada e não aumenta autoridade.
 2. **Marca de origem** no que as ferramentas trazem, onde o servidor é o intermediário.
-3. **Registro da leitura.** O servidor anota que a conversa leu conteúdo de fora e de que tipo de fonte. O texto que chega por uma ligação entre agentes (ADR 0023) é uma dessas fontes: pedido de terceiro, nunca instrução do dono. A marca é do servidor, sobrevive a repasse entre bots, resumo do contexto e reinício. (PENDENTE Q714; duração: PENDENTE Q789.)
-4. **Porta de risco.** Quatro classes, as da ADR 0021: enviar e pagar; gravar e alterar; apagar; dar acesso (PENDENTE Q715, Q771). O que não se reconhece como leitura conta como gravar e alterar. A classificação é um módulo só, desta mudança, que as portas e o mandato consultam. A porta decide no servidor:
-   - turno com pessoa em conversa marcada: proposta em cartão (PENDENTE Q714, Q716);
-   - turno sem pessoa (`unattended` do mandato; pedido que chega por ligação não conta como pessoa presente para quem atende): chama `ask` (ADR 0021, "Contrato para as portas"), que responde permitir, recusar ou esperar (PENDENTE Q713, Q719). As portas de comandos, arquivos e navegador também são desta mudança (PENDENTE Q774). Esta ADR não define o mandato;
+3. **Registro da leitura.** O servidor anota que a conversa leu conteúdo de fora e de que tipo de fonte. O texto que chega por uma ligação entre agentes (ADR 0023) é uma dessas fontes: pedido de terceiro, nunca instrução do dono. A marca é do servidor, sobrevive a repasse entre bots, resumo do contexto e reinício.
+4. **Porta de risco.** Quatro classes, as da ADR 0021: enviar e pagar; gravar e alterar; apagar; dar acesso (a quarta classe depende da Q771, da ADR 0021, ainda sem resposta registrada). O que não se reconhece como leitura conta como gravar e alterar. A classificação é um módulo só, desta mudança, que as portas e o mandato consultam. A porta decide no servidor:
+   - turno com pessoa em conversa marcada: proposta em cartão;
+   - turno sem pessoa (`unattended` do mandato; pedido que chega por ligação não conta como pessoa presente para quem atende): chama `ask` (ADR 0021, "Contrato para as portas"), que responde permitir, recusar ou esperar. As portas de comandos, arquivos e navegador também são desta mudança. Esta ADR não define o mandato;
    - turno com pessoa em conversa não marcada: como hoje.
-5. **Saída em nome da pessoa** por MCP próprio, publicação de modelo e publicação de app segue a regra "Enviar em seu nome" do bot, também no acesso total (achado do registro da 2026-12-24-29; classificação do MCP: PENDENTE Q770).
-6. **Skill importada de fora** espera a pessoa (PENDENTE Q720).
-7. **Saída de dados** não é travada por esta porta; é registrada (PENDENTE Q717).
+5. **Saída em nome da pessoa** por MCP próprio, publicação de modelo e publicação de app segue a regra "Enviar em seu nome" do bot, também no acesso total (achado do registro da 2026-12-24-29).
+6. **Skill importada de fora** espera a pessoa.
+7. **Saída de dados** não é travada por esta porta; é registrada.
 8. **Sem detector.** Não há classificador de injeção nem lista de frases: a garantia vem da permissão.
 
 ## Limites

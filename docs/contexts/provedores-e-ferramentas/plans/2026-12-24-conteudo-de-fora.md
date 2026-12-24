@@ -1,6 +1,6 @@
 # Plano — conteúdo de fora não dá ordem (2026-12-13-13)
 
-Estado: **para aprovação do usuário**, depois da [spec](../specs/2026-12-24-conteudo-de-fora.md). Nenhum código antes disso. Arquitetura: [ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md). Stack do projeto; `server/index.ts` não cresce (troca de linhas); regra nova em módulo próprio; sem dependência nova, sem migração, sem serviço real.
+Estado: **aprovado** pelo usuário em 2026-12-24 ("Prossiga com as recomendações"), com a [spec](../specs/2026-12-24-conteudo-de-fora.md). A F0 é a primeira fatia. Arquitetura: [ADR 0022](../../../architecture/decisions/0022-conteudo-de-fora.md). Stack do projeto; `server/index.ts` não cresce (troca de linhas); regra nova em módulo próprio; sem dependência nova, sem migração, sem serviço real.
 
 ## Ordem e paralelo
 
