@@ -39,6 +39,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("chat", "threads", "threads/:id/close", "main-thread", "folders", "folders/move"),
   // Work and messages between bots, rooms and people (Q193).
   ...post("chat", "coordinate-bots", "retry-thread", "post-to-thread", "post-to-room", "people/message", "bursts"),
+  // An event returned to the entry channel that woke it, about its own subject: only that channel's own turn gets past it.
+  ...post("chat", "channel-event"),
   // Apps already connected, and asking a person for one, for a secret or for a sign-in (Q197, Q198).
   ...post("chat", "connectors/mcp", "connectors/request", "connectors/find", "email/mcp", "data/mcp", "request-credential", "request-sign-in"),
   // The bot's browser runs in the bot box, under the fixed network blocks (Q199).
