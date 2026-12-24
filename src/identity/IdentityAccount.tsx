@@ -11,7 +11,7 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api } from "@/state/store";
-import { effectivePermissions, TOKEN_PERMISSIONS, type Permission } from "../../shared/identity/permissions";
+import { TOKEN_PERMISSIONS, type Permission } from "../../shared/identity/permissions";
 import type { CreateTokenResponse, DeviceInfo, MeResponse, ScriptTokenInfo } from "../../shared/identity/types";
 import { identityDelete, identityGet, identityPost, type Result } from "./identity-api";
 import { Panel } from "./Panel";
@@ -199,8 +199,7 @@ function TokenPermissions({ offered, chosen, onToggle }: { offered: Permission[]
 }
 
 function Tokens({ me, ask }: { me: MeResponse; ask: ReturnType<typeof useReauth>["ask"] }) {
-  const held = effectivePermissions(new Set(me.permissions));
-  const offered = TOKEN_PERMISSIONS.filter((permission) => held.has(permission));
+  const offered = TOKEN_PERMISSIONS.filter((permission) => me.permissions.includes(permission));
   const [chosen, setChosen] = useState<ReadonlySet<Permission>>(new Set());
   const toggle = (permission: Permission) => setChosen((current) => {
     const next = new Set(current);
@@ -239,7 +238,7 @@ function Tokens({ me, ask }: { me: MeResponse; ask: ReturnType<typeof useReauth>
   return (
     <SettingsGroup label={t("identity.tokens.title")} block="script-tokens" description={t("identity.tokens.help")}>
       <Panel>
-      {held.has("tokens.create") && <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3" noValidate>
+      {me.permissions.includes("tokens.create") && <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3" noValidate>
         <TextField label={t("identity.tokens.name")} value={name} onChange={setName} maxLength={60} />
         <div className="flex flex-col gap-1">
           <label htmlFor="identity-token-days" className="text-[12px] font-medium text-ink-secondary">{t("identity.tokens.lasts")}</label>

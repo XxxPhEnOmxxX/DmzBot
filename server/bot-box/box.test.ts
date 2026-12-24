@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { request as httpRequest } from "node:http";
 import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -699,5 +700,48 @@ describe("BoxRunner.wrap: the process's token in the proxy address", () => {
     for (const name of PROXY_NAMES) expect(wrapped.env[name]).toBe(`http://127.0.0.1:${BOX_EGRESS_PORT}`);
     expect(wrapped.token).toBeNull();
     expect(runner.wrap({ command: "/usr/bin/sh", args: [], env: { PATH: "/usr/bin" } }).env.GIT_HTTP_PROXY_AUTHMETHOD).toBeUndefined();
+  });
+});
+
+describe("BoxRunner.wrap: a declared provider", () => {
+  const setup = { dataDir: "/data/.dmzbot", home: "/data", codeRoots: [], engineRoots: [], bridges: [{ name: "broker", port: 18080, socket: "/data/.dmzbot/box/broker.sock" }] };
+  const current = async () => "the-real-secret";
+
+  it.each([true, false])("gives the process the token and the broker's address, and the grant without the secret (server mode %s)", (serverMode) => {
+    const granted: Array<Record<string, unknown>> = [];
+    let minted = 0;
+    const broker = { port: 18080, mintForProcess: (input: { grants: Record<string, unknown> }) => { granted.push(input.grants); return { token: `dmz_t0_${String(++minted % 10).repeat(48)}` }; }, revoke: () => {} };
+    const runner = new BoxRunner({ bwrap: "/usr/bin/bwrap", bridge, setup, denyEnv: new Set(), broker, serverMode });
+    const wrapped = runner.wrap({
+      command: "/usr/bin/qwen", args: [], env: { PATH: "/usr/bin" },
+      declared: [{ name: "declared", keyEnv: "QWEN_KEY", header: "authorization", baseUrlEnv: "QWEN_URL", baseUrl: "https://model.example/v1", current }],
+    });
+    expect(wrapped.env.QWEN_KEY).toBe(wrapped.token);
+    expect(wrapped.env.QWEN_URL).toBe(`http://127.0.0.1:18080/b/${wrapped.token}/declared`);
+    expect(granted.at(-1)).toEqual({ declared: { upstream: "https://model.example/v1", headers: {}, header: "authorization", current: expect.any(Function) } });
+    expect(JSON.stringify([wrapped.args, wrapped.env])).not.toContain("the-real-secret");
+  });
+});
+
+describe("BotBox: the broker knows the server's own port", () => {
+  it.skipIf(process.platform === "win32")("never opens it, though an address declared internal names it", async () => {
+    const box = new BotBox();
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-box-")), home = mkdtempSync(join(tmpdir(), "dmz-home-"));
+    try {
+      await box.start({ dataDir, home, port: 8799, denyEnv: new Set(), env: {}, log: () => {}, detect: () => ({ box: "bwrap", reason: null, tools: { bwrap: "/usr/bin/bwrap", socat: null } }) });
+      for (const port of [8799, 18080]) {
+        const minted = box.broker()!.mintForThread({ threadId: "t1", grants: { declared: { upstream: `http://127.0.0.1:${port}/v1`, headers: {}, header: "x-api-key", current: async () => "k", internal: { host: "127.0.0.1", port } } } });
+        const status = await new Promise<number>((done, fail) => {
+          const req = httpRequest({ socketPath: box.brokerSocket()!, path: `/b/${minted.token}/declared` }, (res) => { res.resume(); done(res.statusCode ?? 0); });
+          req.on("error", fail);
+          req.end();
+        });
+        expect(status).toBe(403);
+      }
+    } finally {
+      await box.stop();
+      rmSync(dataDir, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
