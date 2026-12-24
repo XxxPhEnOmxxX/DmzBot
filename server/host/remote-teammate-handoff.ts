@@ -33,6 +33,7 @@ const REPLY_CHARS = 20_000;
 const KEEP_MS = 30 * 24 * 60 * 60_000;
 /** The work thread of a hand-off with `thread: "new"` starts with this, after the teammate's address: it never goes on in an earlier conversation. */
 const NEW_THREAD = "new:";
+const OUTSIDE_EVENT_STAYS_HERE = "This work was started by an outside event (a webhook, an app event or an entry channel), not by a person, so it can't go to a teammate on another server and nothing was sent. Use the bots on this server, or say what you would have sent.";
 /** Rework sent to one teammate on another server under one request. Each round is a turn there on its owner's key and
  * nothing there sees the loop, so a worker here and a checker there that never agree stop after this many. */
 export const REMOTE_REWORK_MAX = 4;
@@ -67,6 +68,8 @@ export interface RemoteHandoffDeps {
   /** This server's own bots: a name or id one of them answers to never goes to another server. */
   localBots(): ReadonlyArray<{ id: string; name: string }>;
   botName(id: string): string | undefined;
+  /** Security invariant: an outside event drives this conversation's turn (host/outside-lineage.ts), so its work stays on this server. */
+  eventTurn(threadId: string): boolean;
   /** Where a sent hand-off's thread on the other server is kept (mode 600). */
   file: string;
   send?: typeof sendToRemote;
@@ -118,6 +121,7 @@ export function createRemoteHandoff(deps: RemoteHandoffDeps) {
 
   function unsupported(call: CoordinateBotsCall, context: RemoteHandoffContext): string | null {
     return context.problem ? context.problem
+      : deps.eventTurn(context.address.threadId) ? OUTSIDE_EVENT_STAYS_HERE
       : call.groupId || context.address.groupId ? "Teammates on other servers are in no room here: hand it to them from your own conversation"
         : call.answers || call.post || call.ownThread ? "That does not reach another server: send the bot plain work or a question instead"
           : call.consult && call.reply === "none" ? "consult asks a question whose answer comes back to you; leave reply out" : null;
