@@ -31,9 +31,9 @@ export function channelRunOf({ botId, threadId, generation, roomHandoffId, exter
   return found.batchRef === undefined || found.webhookId === undefined || found.subjectRef === undefined ? null : { id: found.id, channel: found.webhookId, subject: found.subjectRef };
 }
 
-/** Whether a conversation lists the tool: a fact of its channel, the same on every turn there. */
-export function listsChannelEvent(channels: { get(id: string): Pick<NonNullable<ReturnType<EventChannels["get"]>>, "flow"> | null; conversations: Pick<EventChannels["conversations"], "about"> }, threadId: string): boolean {
-  const about = channels.conversations.about(threadId), channel = about && channels.get(about.channel);
+/** Whether a conversation lists the tool: a fact of its channel, the same on every turn there, also once its subject ended. */
+export function listsChannelEvent(channels: { get(id: string): Pick<NonNullable<ReturnType<EventChannels["get"]>>, "flow"> | null; conversations: Pick<EventChannels["conversations"], "channelOf"> }, threadId: string): boolean {
+  const opener = channels.conversations.channelOf(threadId), channel = opener === null ? null : channels.get(opener);
   return channel ? botSignals(channel.flow).length > 0 : false;
 }
 

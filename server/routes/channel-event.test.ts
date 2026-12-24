@@ -56,13 +56,13 @@ describe("whose turn it is", () => {
 });
 
 describe("where the tool is listed", () => {
-  const lists = (of: FlowDocument, about: { channel: string } | null = { channel: "ch_1" }) => listsChannelEvent({ get: (id: string) => (id === "ch_1" ? { flow: of } : null), conversations: { about: () => about } } as never, "t-1");
-  it("in a conversation of a channel whose bot may return something, and nowhere else", () => {
+  const lists = (of: FlowDocument, opener: string | null = "ch_1") => listsChannelEvent({ get: (id: string) => (id === "ch_1" ? { flow: of } : null), conversations: { channelOf: () => opener, about: () => null } } as never, "t-1");
+  it("in a conversation of a channel whose bot may return something, also once it ended, and nowhere else", () => {
     expect(lists(flow)).toBe(true);
     expect(lists(plain)).toBe(false);
     expect(lists(serverOnly), "only the server makes them").toBe(false);
     expect(lists(flow, null)).toBe(false);
-    expect(lists(flow, { channel: "ch_gone" })).toBe(false);
+    expect(lists(flow, "ch_gone")).toBe(false);
   });
 });
 
