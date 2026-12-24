@@ -10769,7 +10769,20 @@
       "permission.org.manage.name": "faabea83be9e46b55a48a91328c70faab58b846dd635c98e2c107c6628bd6627",
       "permission.org.manage.help": "baaec2a01a65da91f09241b0189c695ada886ce279433d494636ff3b23e56500",
       "botAccess.settingsOnly": "be56e37918b3fdcb26d0701508a2eb34038e4c64f06be3f4903edbe4d8922c8e",
-      "approval.held.permission": "015f6b08d50ed9de6f8ae15ded3a48b28ccd519e3f25126245447acca07e94c1"
+      "approval.held.permission": "015f6b08d50ed9de6f8ae15ded3a48b28ccd519e3f25126245447acca07e94c1",
+      "audit.event.agents.mandate-refused": "2b35612ca155afdd32004bf3ca82990bee109cd6f3646f48301c229a67a1e9f7",
+      "audit.event.agents.mandate-changed": "6df1ca76d5b349eb36e6f40df04b7d286130a2ef31e134fcb577ee5e02a2a84b",
+      "audit.detail.class": "56cef3d07bd211514fa45433e6d8cc6f9e14f4907b61d7e8fcb93764e365fb2a",
+      "audit.detail.tool": "2e53bdcd0740867b597599e733c04a994f55fb17c89a61595183a001742e5705",
+      "audit.detail.automation": "267d4f9ea741564255c1ea9c785240d89a7f9544da27abacbdf4844a497f22a9",
+      "audit.detail.kind": "f5387f9bb6ed70315a77fdcb9335facc27a9bf241f35955bd2755c55e0c016c7",
+      "audit.detail.classes": "1526ea5a2a140fd54e46103a110e3cf5310150643431cd2972d3662608b243d3",
+      "audit.detail.native": "54331019dfe531fbd18d7c9facbf1327fe408f8ef8363ea707d6ecbc2f04a993",
+      "audit.detail.outside": "ed1bd39a3f0b43f25733c070b52e76bc38037630e60ceaeb1cbaa000bc6e4d0f",
+      "server.automations.waitingTitle": "1bb3801eed2035e6a1a3796ac7aa6a5659accae6d79f3e8a13b1c7b21129d577",
+      "server.automations.waitingNotice": "031aafcf889d1cbb063723c5fd4b63b55da844ea02901b52a8f3426d7d397e94",
+      "permission.mandate.own.name": "afd8df21e9033f0594d796f613f7b2f88451903b207ea7fa63b32e9746c5b680",
+      "permission.mandate.own.help": "61e62ef885eebed0e4a8fc8a3d0316f65b7be42d94f0b4465c7dab2d760b1d50"
     }
   }
 }

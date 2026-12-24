@@ -66,7 +66,7 @@ describe("the people of this server, for the other contexts", () => {
     const directory = createPeopleDirectory(db);
     const publishers = createProfile(db, "cli", { name: "Publishers", permissions: ["publish.create", "webhooks.create"], requiresCode: false });
     const bia = add("bia@acme.test", publishers.id), key = personKeyOf(bia.id);
-    expect([...directory.permissionsOf(key)!], "webhooks.create waits for bots.manage").toEqual(["publish.create"]);
+    expect([...directory.permissionsOf(key)!].sort(), "webhooks.create waits for bots.manage").toEqual(["mandate.own", "publish.create"]);
     expect(directory.permissionsOf(personKeyOf(owner.id))?.has("server.manage")).toBe(true);
     db.prepare("DELETE FROM profile_permissions WHERE profile_id = ?").run(publishers.id);
     expect(directory.permissionsOf(key)?.size).toBe(0);

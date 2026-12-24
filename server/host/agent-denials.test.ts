@@ -129,3 +129,32 @@ describe("a refusal for want of a permission", () => {
     expect(() => { denials.deny(turn("g1"), "publish.create", "actor-lacks", "POST pages/publish"); denials.flush(turn("g1")); }).not.toThrow();
   });
 });
+
+describe("a refusal by the mandate", () => {
+  const about = { responsible: ANA, subject: routine.subject!, runId: "run1" };
+
+  it("is one audit line per class and tool, counted when the turn ends, and one notice per run", () => {
+    const { denials, audits, told } = setup();
+    denials.refused(turn(), about, "send-pay", "send_mail");
+    denials.refused(turn(), about, "send-pay", "send_mail");
+    denials.refused(turn(), about, "native", "bash");
+    expect(audits).toEqual([]);
+    denials.flush(turn());
+    denials.refused(turn("g2"), about, "delete", "drop");
+    denials.flush(turn("g2"));
+    expect(audits).toMatchObject([
+      { actor: "person-ana", event: "agents.mandate-refused", details: { bot: "b1", botName: "Scout", class: "send-pay", tool: "send_mail", count: 2 } },
+      { event: "agents.mandate-refused", details: { class: "native", tool: "bash", count: 1 } },
+      { event: "agents.mandate-refused", details: { class: "delete" } },
+    ]);
+    expect(told).toEqual([{ person: ANA, botId: "b1", count: 3, subject: { kind: "routine", id: "r1" } }]);
+  });
+
+  it("is audited as the system's and told to nobody when no responsible is known", () => {
+    const { denials, audits, told } = setup();
+    denials.refused(turn("g3", undefined), {}, "write", "save");
+    denials.flushAll();
+    expect(audits).toMatchObject([{ actor: "system", event: "agents.mandate-refused" }]);
+    expect(told).toEqual([]);
+  });
+});

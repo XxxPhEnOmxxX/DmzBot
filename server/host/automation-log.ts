@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 
+import { MANDATE_CLASSES } from "../../shared/mandate.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 const eventSchema = z.object({
@@ -13,6 +14,8 @@ const eventSchema = z.object({
   responsible: z.string().optional(),
   runId: z.string().optional(),
   threadId: z.string().optional(),
+  /** What a mandate event was about; "native" is a command, a file or a click. */
+  cls: z.enum([...MANDATE_CLASSES, "native"]).optional(),
   tool: z.string().optional(),
   source: z.string().optional(),
   /** A code the screen translates. */
@@ -25,7 +28,7 @@ export type WorkLine = WorkEvent & { count: number };
 const fileSchema = z.object({ v: z.literal(1), events: z.array(eventSchema.extend({ count: z.number() })), told: z.array(z.string()) });
 const KEPT = 5_000;
 
-const sameAs = (event: WorkEvent) => JSON.stringify([event.type, event.subject.kind, event.subject.id, event.runId, event.tool, event.source, event.reason]);
+const sameAs = (event: WorkEvent) => JSON.stringify([event.type, event.subject.kind, event.subject.id, event.runId, event.cls, event.tool, event.source, event.reason]);
 
 export function createAutomationLog({ file, max = KEPT }: { file: string; max?: number }) {
   let events: WorkLine[] = [];
