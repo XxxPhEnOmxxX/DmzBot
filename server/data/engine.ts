@@ -16,6 +16,7 @@ import { budgetBytes, MemoryBudget, memoryLimitBytes, type Claim, type Evictable
 import { tableIdentifierParts } from "./identifiers.ts";
 import { CLOSE_DRAIN_MS, drainLanes, EXTENSION_INSTALL_TIMEOUT_MS, Lane, loadExtensions, missingTableName, refusedFile } from "./lane.ts";
 import { preparePageQuery } from "./page-query.ts";
+import { dataSlots, type DataSlots } from "./slots.ts";
 import { copyToFile, createTableAs, quoteIdentifier, quoteLiteral, type TableFileFormat } from "./sql-text.ts";
 import { DATA_STAGE_DIR, lockBotInstance, lockLoader, stageFile, stageRoot, withStage } from "./stage.ts";
 import {
@@ -64,6 +65,8 @@ export interface DataEngineOptions {
   filesFound?: (directory: string | null) => boolean;
   /** Tests: the memory the open instances share. */
   budget?: MemoryBudget;
+  /** Tests: the statements that run at once. */
+  slots?: DataSlots;
 }
 
 /** Null means the server's own node_modules. */
@@ -254,7 +257,8 @@ class BotDb implements BotDatabase, Evictable {
       await bot.run(`CREATE SCHEMA IF NOT EXISTS ${DATA_RESULTS_SCHEMA}`);
       const keywords = await bot.runAndReadAll("SELECT keyword_name FROM duckdb_keywords() WHERE keyword_category = 'reserved'");
       const reserved = new Set(keywords.getRowsJson().map((row) => String(row[0]).toLowerCase()));
-      return { binding, instance, lanes: { bot: new Lane(bot), panel: new Lane(panel), page: new Lane(page) }, reserved, stage, claim };
+      const { slots } = this.engine;
+      return { binding, instance, lanes: { bot: new Lane(bot, slots), panel: new Lane(panel, slots), page: new Lane(page, slots) }, reserved, stage, claim };
     } catch (error) {
       bot?.closeSync();
       panel?.closeSync();
@@ -275,7 +279,7 @@ class BotDb implements BotDatabase, Evictable {
     if (!this.state) return true;
     const { lanes } = await this.state;
     for (const lane of Object.values(lanes)) {
-      if (await lane.run(TEMPORARY_COUNT_SQL, {}, async (conn) => Number((await conn.runAndReadAll(TEMPORARY_COUNT_SQL)).getRows()[0]![0])) > 0) return true;
+      if (await lane.run(TEMPORARY_COUNT_SQL, { unslotted: true }, async (conn) => Number((await conn.runAndReadAll(TEMPORARY_COUNT_SQL)).getRows()[0]![0])) > 0) return true;
     }
     return false;
   }
@@ -403,7 +407,7 @@ class BotDb implements BotDatabase, Evictable {
     let lane: Lane | undefined;
     try {
       connection = await instance.connect();
-      lane = new Lane(connection);
+      lane = new Lane(connection, this.engine.slots);
       const extensions = from.extensions ?? [];
       if (extensions.length) {
         const label = extensions.map((extension) => `INSTALL ${extension} FROM core`).join("; ");
@@ -845,7 +849,8 @@ class Engine implements DataEngine {
   private readonly installedListeners = new Set<() => void>();
   private readonly confirmInstalledMs: number;
   private readonly filesFound: (directory: string | null) => boolean;
-  private readonly budget: MemoryBudget;
+  private made: MemoryBudget | undefined;
+  readonly slots: DataSlots;
   readonly env: NodeJS.ProcessEnv;
   readonly dataDir: string;
   readonly idleMs: number;
@@ -858,13 +863,16 @@ class Engine implements DataEngine {
     this.confirmInstalledMs = options.confirmInstalledMs ?? CONFIRM_INSTALLED_MS;
     this.filesFound = options.filesFound ?? bindingFilesFound;
     this.folder = options.botFolder ?? defaultBotFolder;
-    this.budget = options.budget ?? new MemoryBudget(budgetBytes(this.env, boxMemory().bytes));
+    this.slots = options.slots ?? dataSlots;
+    this.made = options.budget;
     if (options.binding) this.loaded = { binding: options.binding };
   }
 
   /** A limit given in no unit this server reads takes the whole budget: never count less than an instance may take. */
   claim(settings: Record<string, string>, owner?: Evictable, signal?: AbortSignal): Promise<Claim> {
-    return this.budget.claim(memoryLimitBytes(settings.memory_limit!) ?? this.budget.bytes, owner, signal);
+    // Sized at the first database, not at import: a server that opens none never asks what the machine has.
+    const budget = this.made ??= new MemoryBudget(budgetBytes(this.env, boxMemory().bytes));
+    return budget.claim(memoryLimitBytes(settings.memory_limit!) ?? budget.bytes, owner, signal);
   }
 
   private load(): { binding: Binding } | { reason: string } {
