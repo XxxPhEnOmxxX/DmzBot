@@ -14,6 +14,7 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
     of: db.prepare("SELECT thread, bot FROM conversations WHERE channel = ? ORDER BY rowid"),
     live: db.prepare("SELECT thread, bot, channel, subject FROM conversations WHERE ended IS NULL AND subject IS NOT NULL ORDER BY rowid"),
     about: db.prepare("SELECT channel, subject FROM conversations WHERE thread = ? AND ended IS NULL"),
+    channelOf: db.prepare("SELECT channel FROM conversations WHERE thread = ?"),
     single: db.prepare("SELECT 1 FROM conversations WHERE thread = ? AND subject IS NULL"),
     author: db.prepare("SELECT coalesce(channels.author, conversations.author) AS author FROM conversations LEFT JOIN channels ON channels.id = conversations.channel WHERE thread = ?"),
     end: db.prepare("UPDATE conversations SET ended = ? WHERE thread = ? AND ended IS NULL"),
@@ -44,6 +45,8 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
         const row = rows.about.get(thread) as { channel: string; subject: string | null } | undefined;
         return row ? { ...row } : null;
       },
+      /** The channel that opened it, also once it ended: what a conversation lists never changes. Null: none did. */
+      channelOf: (thread: string): string | null => (rows.channelOf.get(thread) as { channel: string } | undefined)?.channel ?? null,
       /** Every open conversation of a subject, of all channels. */
       live: (): LiveConversation[] => (rows.live.all() as unknown as LiveConversation[]).map((row) => ({ ...row })),
       /** Whether this conversation is of one notice alone. */
