@@ -19,6 +19,7 @@ import { createAccount } from "./account.ts";
 import { createAdministration } from "./administration.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
 import { agentLinkStore } from "./agent-links.ts";
+import { createResourceGrants } from "./resource-grants.ts";
 import { createManages } from "./manages.ts";
 import { createOrg } from "./org.ts";
 import { openIdentityDb } from "./db.ts";
@@ -149,6 +150,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     manages: createManages(db, org.read),
     /** The links between agents (ADR 0023). */
     agentLinks: agentLinkStore(db),
+    /** Which bots may use each resource of the company (ADR 0025). One instance: its subscribers hear only of its writes. */
+    resourceGrants: createResourceGrants(db),
 
     /** A person's own name, as their own screen changes it (account.rename, audited as person.renamed), asked through a bot
      * by that person in their own private conversation (2026-12-18-07). */
