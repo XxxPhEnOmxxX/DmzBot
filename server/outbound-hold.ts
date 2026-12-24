@@ -55,7 +55,7 @@ export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
       if (!sendsWithoutAsking(currentSender.outbound, fullAccess, opaque)) {
         // No one reads a script run's thread: a card there would wait on nobody.
         if (isScriptThread(threadId)) return refuseOutbound(SCRIPT_CANNOT_ASK);
-        const { app, calls, summary } = outboundCard(outboundCalls);
+        const { app, calls, summary, brief } = outboundCard(outboundCalls);
         const owner = connectorThread(currentSender.id, threadId);
         const held = outboundRequests.open({ botId: currentSender.id, threadId, tool: outboundTool, timeoutMs: holdMs });
         const card = store.appendMessage(threadId, {
@@ -75,14 +75,14 @@ export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
         });
         appendDecision(DATA_DIR, {
           threadId, requestId: held.requestId, botId: currentSender.id, botName: currentSender.name,
-          tool: outboundTool, summary, decision: "card-shown", source: "outbound",
+          tool: outboundTool, summary: brief, decision: "card-shown", source: "outbound",
         });
         if (owner?.group) {
           if (activeGroupTurnForBot(currentSender.id, threadId)?.threadId === threadId) store.setActivity(currentSender.id, "waiting-on-you", threadId);
         } else if (store.taskByThread(currentSender.id, threadId)?.busy) {
           store.setTaskActivity(currentSender.id, threadId, "waiting-on-you");
         }
-        notify(buildNotification("approval", currentSender, threadId, summary, { avatarUrl: currentSender.avatarUrl }));
+        notify(buildNotification("approval", currentSender, threadId, brief, { avatarUrl: currentSender.avatarUrl }));
         const answer = await held.answer;
         outboundRequests.forget(held.requestId);
         if (active()) {

@@ -283,7 +283,7 @@ const PRIVATE_DETAILS = "Before anyone publishes it, read the files and take out
 
 /** The `share` tool. Import needs the link or path in the person's own message this turn, so text the bot read
  * elsewhere (a web page, an email) can't make it add bots. */
-export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots(): readonly BotRecord[]; routines(): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
+export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routines"> & { bots(): readonly BotRecord[]; routines(person: string | undefined): readonly Routine[]; importDeps(auth: null): Promise<PackageImportDeps> }) {
   const { host } = deps;
   const toolReaders = (ctx: ShareToolContext): ImportReaders => ({
     localFolders: true, fetchTemplate: deps.fetchTemplate,
@@ -303,7 +303,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots
     try {
       if (body.action === "export") {
         const target = department ? { scope: "department" as const, section, bots: deps.bots() } : { scope: "bot" as const, bot: ctx.bot };
-        const made = host.export(target, deps.routines(), ctx.bot);
+        const made = host.export(target, deps.routines(ctx.actor), ctx.bot);
         shown(ctx, made.card);
         const counts = made.card.counts;
         return reply(200, [

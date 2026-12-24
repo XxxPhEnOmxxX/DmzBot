@@ -186,8 +186,8 @@ describe("instance settings", () => {
   it("sizes threads and memory from the container's limits, not the host's", () => {
     const limited = instanceSettings("/b", "/d", "v1", {}, { cpus: 2, memoryBytes: 3 * 1024 ** 3 });
     expect(limited.threads).toBe("2");
-    expect(limited.memory_limit).toBe("768MiB");
-    expect(instanceSettings("/b", "/d", "v1", {}, { cpus: 4, memoryBytes: 2.5 * 1024 ** 3 + 1 })).toMatchObject({ threads: "4", memory_limit: "640MiB" });
+    expect(limited.memory_limit).toBe("384MiB");
+    expect(instanceSettings("/b", "/d", "v1", {}, { cpus: 4, memoryBytes: 2.5 * 1024 ** 3 + 1 })).toMatchObject({ threads: "4", memory_limit: "320MiB" });
     expect(instanceSettings("/b", "/d", "v1", {}, { cpus: 0.5, memoryBytes: 512 * 1024 ** 2 })).toMatchObject({ threads: "1", memory_limit: `${SMALL_BOX_DUCKDB_MIB}MiB` });
   });
 

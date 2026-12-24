@@ -337,7 +337,7 @@ describe("places that want one routine or one run no longer ask for the whole li
       const host = createTeamRoutines({
         team: true, privateTo: (threadId) => (threadId.endsWith("7") ? "p_left" : null), task: () => undefined, routines: () => routines[which] as never,
         authors: { forget: () => {}, wrote: (id, person) => { writers.push([id, person]); }, writer: () => undefined, remove: () => {} },
-        withWriter: (_writer, work) => work(), tasks: () => [], openChat: () => undefined, threadRefusal: () => null,
+        withWriter: (_writer, work) => work(), tasks: () => [], openChat: () => undefined, threadRefusal: () => null, roomThread: () => undefined, readsThread: () => false,
       });
       for (const id of ids.slice(0, 100)) host.leaving.handRoutine(id, "p_left", null);
       for (const id of ids.slice(100)) host.leaving.deleteRoutine(id);

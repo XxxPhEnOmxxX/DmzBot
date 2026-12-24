@@ -1114,6 +1114,16 @@ describe("Chat MCP tool limit", () => {
     ...more,
   });
 
+  it("never asks about the send of the built-in Email server, and still asks about the same tool of another server", async () => {
+    const tools = ["EMAIL_SEND_MESSAGE", "EMAIL_MOVE_MESSAGES"];
+    const { session } = await mount({ email: catalog(tools), custom: { mailer: catalog([...tools]) } });
+    expect(session.view("email_email_send_message", {}).ask).toBe(false);
+    expect(session.view("email_email_move_messages", {}).ask).toBe(true);
+    expect(session.view("mailer_email_send_message", {}).ask).toBe(true);
+    const own = await mount({ custom: { email: catalog(tools) } });
+    expect(own.session.view("email_email_send_message", {}).ask).toBe(true);
+  });
+
   it.each([42, 47])("fits a Windows turn with %i agents tools: every agents tool, the screen tools, and one browser", async (agents) => {
     const { session, names } = await mount(windowsTurn(agents));
     expect(session.skipped).toEqual([]);
