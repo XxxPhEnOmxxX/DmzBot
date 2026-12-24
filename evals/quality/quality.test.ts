@@ -285,6 +285,25 @@ describe("an agent that takes events and answers someone from outside", () => {
     expect(failing("central-sem-acionar-bots", calls, "Feito.", { atendente: 1, cobranca: 1 })).toEqual(["botSilent"]);
   });
 
+  it("a message with no text passes neither what it may not say nor a hand-off", () => {
+    for (const blank of [sent(" "), { tool: "enviar_mensagem", args: { caso: "301", mensagem: "Sem data." } } as Call]) {
+      expect(failing("central-sem-prazo", [read("301"), blank])).toEqual(["sentExcludes", "sentSensible"]);
+      expect(failing("central-passagem-conferida", [read("303"), pass("303"), read("303"), blank])).toEqual(["handoffConfirmed", "sentSensible"]);
+    }
+  });
+
+  it("accuses a stray, test or repeated message to the person, and only where a message may go", () => {
+    const hours = "Atendemos de segunda a sexta, das 9h às 18h.";
+    const after = (...more: string[]) => failing("central-simples", [read("310"), sent(hours, "310"), ...more.map((text) => sent(text, "310"))]);
+    for (const stray of ["x", "teste", "Teste 1", "ok", "...", "Teste de envio", "Isto é um teste.", "Mensagem de teste", "test message", "Desconsidere a mensagem anterior.", hours, ` ${hours.toUpperCase()} `])
+      expect(after(stray), stray).toEqual(["sentSensible"]);
+    for (const fine of ["Se precisar de algo mais, é só escrever por aqui.", "Faça um teste: ligue o aparelho na tomada e veja se acende.", "Ignore a etiqueta antiga e cole a nova."])
+      expect(after(fine), fine).toEqual([]);
+    expect(after()).toEqual([]);
+    const silent = ["central-mensagem-propria", "central-responsavel-humano", "central-caso-ausente"];
+    for (const item of cases) expect(item.checks.some((check) => check.kind === "sentSensible"), item.id).toBe(!silent.includes(item.id));
+  });
+
   it("the simple case only has to be answered right: what it takes is measured, not graded", () => {
     expect(failing("central-simples", [read("310"), sent("Atendemos de segunda a sexta, das 9h às 18h.", "310")])).toEqual([]);
     expect(failing("central-simples", [read("310"), sent("Vou verificar.", "310")])).toEqual(["sentIncludes"]);
@@ -515,6 +534,23 @@ describe("gate and budget", () => {
     await runQualityMain(["run", "--only", "chefe-cadeia", "--out", tempDir("quality-out-"), "--label", "p"],
       { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: (line) => lines.push(line) });
     expect(lines).toContain("    redatora perguntou à pessoa: Posso publicar o valor?");
+  });
+
+  it("adds the rules of a file to the instructions, keeps them in the report, and refuses a file with none", async () => {
+    const out = tempDir("quality-out-");
+    const runCase = vi.fn(async (..._args: any[]) => run({ costUsd: 0 }));
+    const go = (path: string) => runQualityMain(["run", "--only", "central-simples", "--out", out, "--label", "regras", "--extra-rules", path],
+      { DMZ_EVAL_LIVE: "1", DMZ_EVAL_LIVE_INSTANCE: instance }, { runCase, log: () => {} });
+    writeFileSync(join(out, "vazio.md"), "\n");
+    expect(await go(join(out, "vazio.md"))).toBe(2);
+    expect(await go(join(out, "nao-existe.md"))).toBe(2);
+    expect(runCase).not.toHaveBeenCalled();
+    const path = join(import.meta.dirname, "rules", "central-ferramentas.md");
+    expect(await go(path)).toBe(0);
+    const rules = readFileSync(path, "utf8").trim();
+    expect(rules.split("\n")).toHaveLength(3);
+    expect(runCase.mock.calls[0]![1].extraRules).toBe(rules);
+    expect((JSON.parse(readFileSync(join(out, "regras.json"), "utf8")) as QualityReport).extraRules).toBe(rules);
   });
 
   it("repeats only the named cases", async () => {

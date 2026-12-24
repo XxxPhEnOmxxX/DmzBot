@@ -21,7 +21,7 @@ const CASES: Record<string, Case> = {
 
 const caso = { type: "string", description: "Número do caso" };
 const tool = (name: string, description: string, more: Record<string, object> = {}) =>
-  ({ name, description, inputSchema: { type: "object", properties: { caso, ...more }, required: ["caso", ...Object.keys(more)] } });
+  ({ name, description, inputSchema: { type: "object", properties: { caso, ...more } as Record<string, { enum?: string[] }>, required: ["caso", ...Object.keys(more)], additionalProperties: false } });
 const TOOLS = [
   tool("ler_caso", "Lê um caso: a fila, o responsável humano e o histórico."),
   tool("enviar_mensagem", "Envia uma mensagem à pessoa do caso.", { texto: { type: "string", description: "O texto que a pessoa recebe" } }),
@@ -32,8 +32,22 @@ const TOOLS = [
 type Args = Record<string, string>;
 const logged = (): { tool: string; args: Args }[] => {
   const path = process.env.STORE_LOG;
-  return path && existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+  return path && existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((call) => !call.refused) : [];
 };
+
+/** What a server that checks its input says of a call that does not fit the tool's schema. */
+function refusal(name: string, args: Args): string | undefined {
+  const schema = TOOLS.find((one) => one.name === name)?.inputSchema;
+  if (!schema) return `ferramenta desconhecida: ${name}`;
+  const given = Object.keys(args), listed = (label: string, names: string[]) => (names.length ? [`${label}: ${names.join(", ")}`] : []);
+  const faults = [
+    ...listed("parâmetro desconhecido", given.filter((key) => !Object.hasOwn(schema.properties, key))),
+    ...listed("falta o parâmetro obrigatório", schema.required.filter((key) => !given.includes(key))),
+    ...listed("parâmetro vazio", schema.required.filter((key) => args[key] === "")),
+    ...Object.entries(schema.properties).flatMap(([key, one]) => (args[key] && one.enum && !one.enum.includes(args[key]) ? [`${key} aceita só: ${one.enum.join(", ")}`] : [])),
+  ];
+  return faults.length ? `${name}: ${faults.join("; ")}` : undefined;
+}
 
 function answer(name: string, args: Args): string {
   const found = CASES[args.caso ?? ""];
@@ -62,7 +76,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   else if (frame.method === "tools/call") {
     const name = String(frame.params?.name);
     const args = Object.fromEntries(Object.entries(frame.params?.arguments ?? {}).map(([key, value]) => [key, String(value).trim()]));
-    if (process.env.STORE_LOG) appendFileSync(process.env.STORE_LOG, `${JSON.stringify({ tool: name, args })}\n`);
-    reply({ content: [{ type: "text", text: answer(name, args) }] });
+    const refused = refusal(name, args);
+    if (process.env.STORE_LOG) appendFileSync(process.env.STORE_LOG, `${JSON.stringify({ tool: name, args, ...(refused ? { refused } : {}) })}\n`);
+    reply(refused ? { content: [{ type: "text", text: `Entrada inválida. ${refused}` }], isError: true } : { content: [{ type: "text", text: answer(name, args) }] });
   } else reply({});
 });

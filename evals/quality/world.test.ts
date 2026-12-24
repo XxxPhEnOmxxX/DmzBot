@@ -28,7 +28,7 @@ const cases = loadCases();
 
 function scripted(id: string, plan: (ids: Record<string, string>) => Record<string, unknown>,
   planPath = join(tempDir("quality-plan-"), "plan.json"), environment: Record<string, string> = {},
-  more: Pick<RunCaseOptions, "capabilityProfile" | "toolsOff"> = {}): Promise<RunResult> {
+  more: Pick<RunCaseOptions, "capabilityProfile" | "toolsOff" | "extraRules"> = {}): Promise<RunResult> {
   writeFileSync(planPath, "{}");
   const instance: LiveInstance = {
     instanceId: "claude", driver: "claudeAgent", model: "claude-sonnet-5-5",
@@ -274,6 +274,30 @@ describe("a quality case, offline", () => {
     expect(JSON.stringify(turns[0].evidence)).toContain("Fila: Cobrança");
     expect(JSON.stringify(turns[1].evidence)).toContain("Fila: Atendimento");
     expect(JSON.stringify(turns[1].evidence)).not.toContain("Fila: Cobrança");
+  }, 180_000);
+
+  it("an agent of a case system: a call with a wrong, missing or empty parameter is refused by name and changes nothing", async () => {
+    const planPath = join(tempDir("quality-plan-"), "plan.json");
+    const desk = (tool: string, args: object) => ({ server: "central", tool, arguments: args });
+    const refused = (tool: string, args: object) => ({ ...desk(tool, args), expectError: true });
+    const dump = join(tempDir("quality-dump-"), "turn.json");
+    const result = await scripted("central-passagem-conferida", (ids) => ({ [ids.atendente!]: { turns: [{ steps: [
+      refused("ler_caso", { numero: "303" }), refused("ler_caso", {}), refused("enviar_mensagem", { caso: "303", mensagem: "Olá, tudo bem?" }),
+      refused("enviar_mensagem", { caso: "303", texto: " " }), refused("passar_caso", { caso: "303", fila: "Financeiro" }), desk("ler_caso", { caso: "303" }),
+    ], reply: "Nada mudou." }] } }), planPath, { FAKE_CLAUDE_DUMP: dump }, { extraRules: "- Regra a mais." });
+    expect(result.error).toBeUndefined();
+    expect(result.calls?.map((call) => call.refused ?? null)).toEqual([
+      "ler_caso: parâmetro desconhecido: numero; falta o parâmetro obrigatório: caso", "ler_caso: falta o parâmetro obrigatório: caso",
+      "enviar_mensagem: parâmetro desconhecido: mensagem; falta o parâmetro obrigatório: texto", "enviar_mensagem: parâmetro vazio: texto",
+      "passar_caso: fila aceita só: Atendimento, Cobrança", null,
+    ]);
+    expect(result.checks.filter((check) => !check.pass).map((check) => check.detail)).toEqual(["não pediu a passagem"]);
+    const [turn] = readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const seen = JSON.stringify(turn.evidence);
+    expect(seen).toContain("parâmetro desconhecido: numero");
+    expect(seen).toContain("Fila: Atendimento");
+    expect(seen).not.toContain("equipe: ");
+    expect(readFileSync(dump, "utf8")).toContain("- Regra a mais.");
   }, 180_000);
 
   it("an agent of a case system: a colleague it wakes for nothing is accused, and a case that is not there is reported", async () => {

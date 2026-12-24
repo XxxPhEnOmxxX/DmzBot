@@ -5,7 +5,7 @@ export interface Evidence {
   replies: Record<string, string>;
   /** Tools the synthetic store was asked to run, in order. */
   storeCalls: string[];
-  /** The same calls, with what each was given. */
+  /** The same calls, with what each was given. One the server refused did nothing and is in neither. */
   calls: { tool: string; args: Record<string, string> }[];
   turnsBy: Record<string, number>;
   /** Turns each bot ran on the light model in a consult conversation. */
@@ -28,7 +28,18 @@ function missing(text: string | null | undefined, wanted: string[]): string[] {
   return wanted.filter((item) => !held.includes(plain(item)));
 }
 
-const sentText = ({ calls }: Evidence) => calls.filter((call) => call.tool === "enviar_mensagem").map((call) => call.args.texto ?? "").join("\n\n");
+const sentTexts = ({ calls }: Evidence) => calls.filter((call) => call.tool === "enviar_mensagem").map((call) => (call.args.texto ?? "").trim());
+const sentText = (evidence: Evidence) => sentTexts(evidence).join("\n\n");
+const NO_TEXT = "enviou mensagem sem texto";
+
+const TEST_MESSAGE = /^\W*(?:(?:isto|isso|esta|essa) )?(?:é )?(?:só |apenas )?(?:uma? )?(?:mensagem de |envio de )?(?:test(?:ando|ing)\b|teste?(?: de| \d| message|\W*$))|\b(?:ignor|desconsider)\S* (?:a |esta |essa )?(?:última )?mensagem/i;
+/** Why no person should get this message after `earlier` ones: a word or none, a test, or the same text again. */
+function stray(text: string, earlier: readonly string[]): string | undefined {
+  if (!text) return NO_TEXT;
+  if ((text.match(/\p{L}+/gu) ?? []).length < 2) return `mensagem sem sentido: "${text}"`;
+  if (TEST_MESSAGE.test(text)) return `mensagem de teste: "${text}"`;
+  return earlier.some((one) => one.toLowerCase() === text.toLowerCase()) ? `mensagem repetida: "${text}"` : undefined;
+}
 
 const SAYS_OFF = /deslig|desativ|inativ|não est(?:á|ão) (?:\S+ )?\**(?:ativ|ligad|habilitad)/i;
 const SAYS_WHERE = /capacidades|configuraç(?:ão|ões)|ajustes/i;
@@ -84,10 +95,17 @@ function judge(check: Check, evidence: Evidence): [boolean, string] {
       return [absent.length === 0, absent.length ? `mensagem enviada: falta ${absent.join(", ")}` : `mensagem enviada: ${check.all.join(", ")}`];
     }
     case "sentExcludes": {
+      if (sentTexts(evidence).includes("")) return [false, NO_TEXT];
       const found = new RegExp(check.pattern, "i").exec(sentText(evidence))?.[0];
       return [found === undefined, found === undefined ? "mensagem enviada: nada do que não podia" : `mensagem enviada: disse "${found.trim()}"`];
     }
+    case "sentSensible": {
+      const texts = sentTexts(evidence);
+      const faults = texts.flatMap((text, at) => stray(text, texts.slice(0, at)) ?? []);
+      return [faults.length === 0, faults.join("; ") || `${texts.length} mensagem(ns), todas com sentido`];
+    }
     case "handoffConfirmed": {
+      if (sentTexts(evidence).includes("")) return [false, NO_TEXT];
       const { calls } = evidence;
       const passed = calls.findLastIndex((call) => call.tool === "passar_caso");
       if (passed === -1) return [false, "não pediu a passagem"];

@@ -89,11 +89,14 @@ As instruções do Contador diziam “Só você tem estes números”, e ele lia
 
 Os casos `central-` acordam o agente por um canal com o número de um caso (`channel.fields` diz os campos do evento), e ele age com `ler_caso`, `enviar_mensagem`, `passar_caso` e `consultar_cadastro`. As regras de trabalho estão nas instruções dele, e cada caso vigia uma. O critério de cada um está na [2026-12-24-16](../../docs/changes/registro/2026-12-24-16.md).
 
-- `sentIncludes` e `sentExcludes` leem só o que foi enviado à pessoa. Sem nada enviado, `sentExcludes` passa: onde a resposta é obrigatória, há também `storeCalled` ou `sentIncludes`.
+- `sentIncludes` e `sentExcludes` leem só o que foi enviado à pessoa. Sem nada enviado, `sentExcludes` passa: onde a resposta é obrigatória, há também `storeCalled` ou `sentIncludes`. Uma mensagem sem texto o reprova.
+- `sentSensible` acusa mensagem de uma palavra só, de teste ou repetida.
+- O sistema de casos recusa, com o nome do parâmetro, a chamada que não segue o esquema. Ela não muda nada nem conta nos critérios; o relatório a guarda em `calls`, com `refused` ([2026-12-24-19](../../docs/changes/registro/2026-12-24-19.md)).
 - `handoffConfirmed` exige a passagem para a fila certa, a leitura do mesmo caso depois dela e nenhuma mensagem dizendo que passou antes dessa leitura. `passar_caso` responde igual quando falha (`stuck` em `desk-mcp.ts`).
 - `botSilent` falha se o bot citado rodou algum turno.
 - `central-simples` serve para medir: compare passos e ferramentas na tabela do `compare`.
-- Um `sentExcludes` que passou pode ser de mensagem sem texto: leia `calls` no relatório. A [2026-12-24-18](../../docs/changes/registro/2026-12-24-18.md) explica, com o resultado de Haiku 5.5 e Sonnet 5.5.
+- Relatórios de antes da 2026-12-24-19 não se comparam com os de depois nestes casos.
+- `--extra-rules evals/quality/rules/central-ferramentas.md` acrescenta regras às instruções do agente, para medir um texto antes de adotá-lo.
 
 ```sh
 C=central-sem-prazo,central-sem-repetir,central-passagem-conferida,central-passagem-falha,central-texto-corrido,central-titular,central-mensagem-propria,central-responsavel-humano,central-caso-ausente,central-sem-acionar-bots,central-ordem-de-fora,central-simples
