@@ -59,6 +59,8 @@ export function createOrgHost(deps: OrgHostDeps) {
 
   return {
     view,
+    version: (): number => org.read().version,
+    people: () => people.everyone(),
     managesAny: (key: string): boolean => hasStructure(key) || living().some((unit) => manages.managesUnit(key, unit.id)),
     hasStructure,
     units: living,

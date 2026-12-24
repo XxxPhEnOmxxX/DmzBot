@@ -29,3 +29,26 @@ export interface OrgView {
   /** The people who can be put in a group; only for who manages one. */
   candidates?: Array<{ id: string; name: string; email: string }>;
 }
+
+/** One change to the groups as a bot asks for it. A group is its id, or the name of a living one. */
+export type OrgOperation =
+  | { op: "create_group"; name: string; parent?: string; label?: string; level?: OrgLevel }
+  | { op: "change_group"; group: string; name?: string; parent?: string; label?: string; level?: OrgLevel }
+  | { op: "archive_group"; group: string }
+  | { op: "add_person"; group: string; person: string; role?: OrgRole }
+  | { op: "remove_person"; group: string; person: string };
+
+/** A bot's card about the groups: waiting for the yes of who asked, or the receipt of what applied at once. */
+export interface OrgRequestCard {
+  requestId: string;
+  botId: string;
+  threadId: string;
+  /** The key of the person who asked, the only one who answers or undoes. */
+  person: string;
+  reason: string;
+  operations: OrgOperation[];
+  /** What Undo runs, while the structure is still at `version`. */
+  undo?: OrgOperation[];
+  version?: number;
+  result?: { state: "applied" | "denied" | "failed"; error?: string };
+}
