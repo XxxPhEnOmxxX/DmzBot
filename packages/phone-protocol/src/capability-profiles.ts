@@ -19,6 +19,7 @@ export interface CapabilityProfile {
 export const CAPABILITY_PROFILES: Readonly<Record<CapabilityProfileId, CapabilityProfile>> = {
   support: {
     label: "Customer support", suggests: { browser: false },
+    measured: "docs/changes/decisions/2026-12-23-qualidade-dos-perfis.md",
     off: ["data", "pages", "automations", "skill-authoring", "setup", "credentials", "images", "voice", "files", "subagents"],
   },
   analyst: { label: "Data analyst", off: ["automations", "skill-authoring", "setup", "credentials", "images", "voice"] },
