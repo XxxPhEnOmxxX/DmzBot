@@ -107,9 +107,9 @@ Plano: “Aprovo sim.” (2026-12-14).
 
 ## Revisão de 2026-12-24 — grupos
 
-Pedido do usuário (24/12, citado nos princípios da orquestração): “basicamente a ideia do negocio é ser um motor de agentes uma arquitetura multi ou sigle agents que pode plugar em qualquer negocio e em qualquer processo.” A revisão do plano de 14/12 (sessão plan-1311) mostrou que ele não se executava e propôs “grupos em árvore”. **Nenhuma das perguntas abaixo foi respondida pelo usuário ainda.**
+Pedido do usuário (24/12, citado nos princípios da orquestração): “basicamente a ideia do negocio é ser um motor de agentes uma arquitetura multi ou sigle agents que pode plugar em qualquer negocio e em qualquer processo.” A revisão do plano de 14/12 (sessão plan-1311) mostrou que ele não se executava e propôs “grupos em árvore”. O usuário respondeu em 24/12, depois de ler a lista: “Prossiga com as recomendações”.
 
-Mudanças relacionadas: 2026-12-14-28 (autor, mandato e acompanhamento, ADR 0021), ADR 0023 (rede de agentes, em desenho), 2026-12-22-15 (canal de entrada).
+Mudanças relacionadas: 2026-12-14-28 (autor, mandato e acompanhamento, ADR 0021), ADR 0023 (rede de agentes), 2026-12-22-15 (canal de entrada).
 
 ### Fatos levantados
 
@@ -132,16 +132,16 @@ Na `main` em b62961a020, só leitura, sem teste:
 | Q146 (acesso nunca desce) | opção por bot (Q700) |
 | Q147 (líder libera acesso individual e troca dono) | só o administrador (Q477, decidida) |
 | Q151, Q152 (só ponte entre bots chefes) | ajuste da instalação (Q699); a ligação entre grupos passa à 2026-12-13-14 (ADR 0023) |
-| Q161, Q177 (migração v3) | a próxima versão do esquema; quem entrar primeiro, esta ou a 13-14, fica com a v4 |
+| Q161, Q177 (migração v3) | a próxima versão do esquema: a 13-14 L1 fica com a v4 e esta com a v5 |
 | Q141, Q165 (departamentos) | saem (Q705); o que os seguia passa ao grupo |
 
 As demais (Q142 a Q145, Q148 a Q150, Q153 a Q160, Q162 a Q176, Q178, Q179) valem com “grupo” no lugar de “unidade” e “responsável” no lugar de “Lead”.
 
 ### Decisões
 
-Todas **PENDENTES**: a coluna mostra a recomendação escrita na ADR, na spec e no plano.
+Todas decididas na opção recomendada (usuário, 2026-12-24).
 
-| Q | Pergunta | Recomendação |
+| Q | Pergunta | Decisão |
 |---|---|---|
 | Q697 | Como a tela chama a estrutura? | “Grupos”, com rótulo livre por grupo |
 | Q698 | Há um topo obrigatório? | não; vários no topo |
@@ -154,8 +154,12 @@ Todas **PENDENTES**: a coluna mostra a recomendação escrita na ADR, na spec e 
 | Q769 | Grupo só de bots, com responsável e sem membros? | sim |
 | Q771 | Automação sem pessoa mexe em grupos? | só com mandato que inclua a classe “Dar acesso” (ADR 0021); sem ele, recusa, registra e avisa |
 | Q772 | Único responsável desativado? | o grupo passa a quem tem `org.manage`, com aviso |
-| Q788 | O agente pode gravar o contexto do grupo? (revê Q149 e Q179 de 14/12) | sim, como proposta que a pessoa confirma; sem pessoa, pela classe “Gravar e alterar” do mandato. A outra opção: só pessoa, pela tela |
+| Q788 | O agente pode gravar o contexto do grupo? (revê Q149 e Q179 de 14/12) | sim, como proposta que a pessoa confirma; sem pessoa, pela classe “Gravar e alterar” do mandato |
 | Q773 | Pelo agente, na hora ou com confirmação? | na hora com desfazer para criar, renomear e mover bot; confirmação ao dar acesso a pessoa; sem pessoa, o mandato |
+
+Também decidido pelo usuário em 24/12: a web serve para ver a estrutura de agentes e configurá-la; a conexão com o agente de outra pessoa é só pelo agente (13-14). Grupos são estrutura e têm tela e ferramenta.
+
+A execução da F9 (apagar o código dos departamentos) continua pedindo o sim do usuário na hora.
 
 ### Fora do escopo
 
@@ -163,4 +167,4 @@ Ligações entre agentes, inclusive grupo→grupo e a sala dos responsáveis (20
 
 ### Confirmação
 
-Pendente. Sem a confirmação do usuário, esta revisão não autoriza código. A aprovação de 14/12 (“Confirmo”, “Aprovo tudo”, “Aprovo sim.”) vale só para o texto anterior.
+2026-12-24, o usuário, depois de ler a lista completa das perguntas: “Prossiga com as recomendações” (transmitido pela sessão Chefe). Vale para as perguntas acima, a ADR 0014, a spec e o plano.
