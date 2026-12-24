@@ -2,12 +2,14 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
+import { snapshotArrays } from "@/state/api";
 import { api, type Bot } from "@/state/store";
 import { CAPABILITIES, type CapabilityId } from "../../../shared/capabilities";
 import type { CapabilityProfileId } from "../../../shared/capability-profiles";
 import { TOOL_GROUPS, type ToolGroup } from "../../../shared/tool-groups";
 import { Select } from "../Select";
 import { Switch } from "../SettingsPrimitives";
+import { CAPABILITIES_WAIT_MS } from "./bot-capabilities";
 
 export interface ProfilePatch { toolsOn?: CapabilityId[]; capabilityProfile?: CapabilityProfileId | null; browser?: boolean }
 
@@ -61,7 +63,8 @@ export function useCapabilityProfiles(manages: boolean): CapabilityProfiles {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const load = useCallback(() => {
     if (!manages) return;
-    api<{ profiles: Profile[] }>(PROFILES)
+    api<{ profiles: Profile[] }>(PROFILES, { timeoutMs: CAPABILITIES_WAIT_MS })
+      .then((answer) => snapshotArrays(answer, "profiles"))
       .then(({ profiles }) => { if (mounted.current) { setList(profiles); setFailed(null); } })
       .catch(() => { if (mounted.current) setFailed("load"); });
   }, [manages]);

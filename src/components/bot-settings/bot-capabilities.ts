@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { activeLocale, t } from "@/lib/i18n";
+import { snapshotArrays } from "@/state/api";
 import { api, type Bot } from "@/state/store";
 import type { BotCapabilities } from "../../../shared/bot-capabilities";
 import type { CapabilityId } from "../../../shared/capabilities";
+
+/** The server answers from memory: past this the request is lost, and the page says so. */
+export const CAPABILITIES_WAIT_MS = 10_000;
 
 const asking = new Map<string, Promise<BotCapabilities>>();
 
@@ -11,24 +15,31 @@ const asking = new Map<string, Promise<BotCapabilities>>();
 function ask(botId: string): Promise<BotCapabilities> {
   const running = asking.get(botId);
   if (running) return running;
-  const request = api<BotCapabilities>(`/api/bots/${encodeURIComponent(botId)}/capabilities`).finally(() => asking.delete(botId));
+  const request = api<BotCapabilities>(`/api/bots/${encodeURIComponent(botId)}/capabilities`, { timeoutMs: CAPABILITIES_WAIT_MS })
+    .then((answer) => snapshotArrays(answer, "capabilities"))
+    .finally(() => asking.delete(botId));
   asking.set(botId, request);
   return request;
 }
 
-/** What the bot can do here and how much each part was used; null asks for nothing. */
-export function useBotCapabilities(botId: string | null): { answer: BotCapabilities | "loading" | "failed"; load(): void } {
+/** What the bot can do here and how much each part was used; null asks for nothing. `waiting`: a request is out. */
+export function useBotCapabilities(botId: string | null): { answer: BotCapabilities | "loading" | "failed"; waiting: boolean; load(): void } {
   const [answer, setAnswer] = useState<BotCapabilities | "loading" | "failed">("loading");
+  const [waiting, setWaiting] = useState(botId !== null), latest = useRef(0);
   const load = useCallback(() => {
     if (botId === null) return;
-    let current = true;
-    ask(botId)
-      .then((result) => { if (current) setAnswer(result); })
-      .catch(() => { if (current) setAnswer("failed"); });
-    return () => { current = false; };
+    const turn = ++latest.current;
+    const settle = (result: BotCapabilities | "failed") => {
+      if (turn !== latest.current) return;
+      setAnswer(result);
+      setWaiting(false);
+    };
+    setWaiting(true);
+    ask(botId).then(settle, () => settle("failed"));
+    return () => { if (turn === latest.current) latest.current++; };
   }, [botId]);
   useEffect(load, [load]);
-  return { answer, load };
+  return { answer, waiting, load };
 }
 
 /** What the bot's profile turns off, for a page that only counts it. Read again each time the card that changes it closes

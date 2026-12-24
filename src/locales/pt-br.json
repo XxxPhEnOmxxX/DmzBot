@@ -6174,6 +6174,7 @@
   "botAccess.capabilities.applies": "As mudanças valem nas conversas novas. Uma conversa já aberta ainda pode usar o que você desligar, e gastar com isso, até recomeçar ou ficar 1 hora parada.",
   "botAccess.capabilities.refused": "Pedida {count} vezes enquanto desligada",
   "botAccess.capabilities.refused.one": "Pedida 1 vez enquanto desligada",
+  "botAccess.capabilities.loading": "Carregando o que este bot pode usar…",
   "botAccess.capabilities.loadError": "Não foi possível carregar o uso. Tente de novo.",
   "botAccess.capabilities.block.work": "Trabalho",
   "botAccess.capabilities.block.create": "Criação",
