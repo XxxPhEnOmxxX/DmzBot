@@ -19,13 +19,14 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
 
 async function fixture(run: EmailHostDeps["run"] = {}, bot: EmailBot | null = { id: "b1", name: "Ada", color: "blue" }, connected = true) {
+  const marked: string[] = [];
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-host-")); dirs.push(dataDir);
   const service = createEmailService({ dataDir, guard: openGuard, discover: { fetchText: async () => null, mx: async () => [], srv: async () => [], cname: async () => [], reverse: async () => [] }, test: { mailbox: (async () => ({ messages: 1 })) as never, sending: (async () => {}) as never } });
   if (connected) await service.connect({ address: "me@shop.example", password: PASSWORD });
   const rows: Array<Record<string, unknown>> = [];
-  const host = createEmailHost({ sendHold: openSendHold, service, dataDir, bot: () => bot, inRoom: () => false, appendMessage: (_thread, message) => rows.push(message), run });
+  const host = createEmailHost({ sendHold: openSendHold, service, dataDir, bot: () => bot, inRoom: () => false, appendMessage: (_thread, message) => rows.push(message), markRead: (threadId) => marked.push(threadId), run });
   const call = (name: string, args: Record<string, unknown> = {}) => host.handle({ method: "tools/call", params: { name, arguments: args } }, { botId: "b1", threadId: "t1" }, () => {}) as Promise<EmailToolResult>;
-  return { host, service, rows, call, dataDir };
+  return { host, service, rows, call, dataDir, marked };
 }
 
 const ALL_READS = {
@@ -36,6 +37,14 @@ const ALL_READS = {
 };
 
 describe("a turn's Email tools", () => {
+  it("marks the conversation only when a mail read answers", async () => {
+    const { call, marked } = await fixture({ ...ALL_READS, sendMessage: (async () => ({ messageId: "<1@x>", accepted: ["a@b.example"], rejected: [], filed: true })) as never });
+    await call("EMAIL_SEND_MESSAGE", { to: ["a@b.example"], subject: "Hi", text: "Body" });
+    expect(marked).toEqual([]);
+    await call("EMAIL_READ_MESSAGE", { uid: 9 });
+    expect(marked).toEqual(["t1"]);
+  });
+
   it("saved attachments go with their conversation, and with their bot", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-host-")); dirs.push(dataDir);
     const service = createEmailService({ dataDir, guard: openGuard });
