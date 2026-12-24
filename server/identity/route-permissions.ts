@@ -25,13 +25,15 @@ export interface RouteEntry {
   /** The bot's owner, or the room's creator, passes too without the permission (server/host/bot-owner-gate.ts, which
    * refuses everyone else). */
   ownerToo?: true;
+  /** The responsible of the bot's group passes too (server/host/bot-manages.ts), judged by the same gate. */
+  managerToo?: true;
 }
 
 const ALL: readonly Method[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const row = (methods: readonly Method[], path: string, rule: RouteRule, extra: { why?: string } = {}): RouteEntry => ({ methods, path, rule, ...extra });
 const base = (methods: readonly Method[], path: string): RouteEntry => row(methods, path, "base");
 const need = (permission: Permission | readonly Permission[], path: string, methods: readonly Method[] = ALL, why?: string): RouteEntry => row(methods, path, permission, why ? { why } : {});
-const ownerToo = (methods: readonly Method[], path: string): RouteEntry => ({ ...row(methods, `/api/bots/:id/${path}`, "bots.manage"), ownerToo: true });
+const ownerToo = (methods: readonly Method[], path: string): RouteEntry => ({ ...row(methods, `/api/bots/:id/${path}`, "bots.manage"), ownerToo: true, managerToo: true });
 const off = (path: string, why: string): RouteEntry => row(ALL, path, "off", { why });
 
 /** What a server in server mode answers without a session (spec 2026-12-12, "Rotas públicas"), besides the app's static
@@ -97,6 +99,12 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── Everything a signed-in person may do (what CLIENT_ALLOW opened to a member) ──────────────────────────────────────
   base(["GET"], "/api/announcements"),
   base(["GET"], "/api/app-triggers"),
+  // Who sees the automation reads its mandate; only its responsible writes it (server/routes/automation-mandate.ts).
+  base(["GET", "PUT"], "/api/automations/:id/mandate"),
+  // The follow-up (server/routes/automation-activity.ts): the yes or no is the responsible's alone.
+  base(["GET"], "/api/automations/activity"),
+  base(["GET"], "/api/automations/:id/activity"),
+  base(["POST"], "/api/automations/:id/pendings/:pendingId"),
   base(["POST"], "/api/attachments"),
   base(["DELETE"], "/api/attachments/:id"),
   base(["GET"], "/api/attachments/:id"),
@@ -285,7 +293,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── Where the spec gives a member less than CLIENT_ALLOW did, or an everyday permission rules ────────────────────────
   need("bots.create", "/api/bots", ["POST"], "a member made a bot of their own on a Cloud; here only a profile with bots.create does"),
   // Its owner too, while nobody else has anything with it (server/host/bot-delete-refusal.ts).
-  { ...need("bots.manage", "/api/bots/:id", ["DELETE"], "deleting a bot is configuring it"), ownerToo: true },
+  { ...need("bots.manage", "/api/bots/:id", ["DELETE"], "deleting a bot is configuring it"), ownerToo: true, managerToo: true },
   need("bots.manage", "/api/bots/:id/access", ["PUT"], "who may use a bot is for who manages bots to say, not for its owner"),
   need("bots.manage", "/api/bots/:id/reports-to", ["PUT"], "who owns a bot is for who manages bots to say, not for its owner (Q477)"),
   need("rooms.create", "/api/groups", ["POST"], "a new room"),
@@ -412,6 +420,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   ownerToo(["PATCH", "DELETE"], "projects/:id"),
   ownerToo(["DELETE"], "saved-steps/:id"),
   ownerToo(["DELETE"], "prepared-tasks/:id"),
+  { ...need("bots.manage", "/api/bots/:id/*"), managerToo: true },
   need("bots.manage", "/api/bots/*"),
   need("bots.manage", "/api/bot-presets/*"),
   need("bots.manage", "/api/capability-profiles/*"),

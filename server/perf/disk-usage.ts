@@ -1,7 +1,7 @@
-// What fills a Cloud home's volume, by category (disk-categories.ts), for the Admin's health read and the owner's
+// What fills the data folder's volume, by category (disk-categories.ts), for the Admin's health read and the owner's
 // diagnostics. A pass walks the volume a little at a time (disk-walk.ts): at most TICK_ENTRIES entries or TICK_BUDGET_MS
 // every TICK_MS, nothing while a turn runs, one pass soon after boot and then one every PASS_EVERY_MS. A pass under way
-// is saved as it goes, so a home that sleeps by stopping goes on after each start rather than starting again. Node gives no
+// is saved as it goes, so a server that stops goes on after each start rather than starting again. Node gives no
 // per-call I/O priority and re-nicing would slow the whole server, so the budget is the only throttle. Privacy invariant:
 // sizes, counts, fixed category names, ids of bots the store knows and names from OTHER_NAMES; never a file's contents.
 import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";

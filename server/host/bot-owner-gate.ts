@@ -8,6 +8,7 @@ import type { VisibleSet } from "../bot-visibility.ts";
 import { onJsonBody, onParsedBody } from "../harness/http.ts";
 import { permissionRefusal } from "../identity/trust-fields.ts";
 import { findRoute } from "../identity/route-gate.ts";
+import { respondsForBot } from "../bot-responsibility.ts";
 import { readMemoryJournal } from "../memory-journal.ts";
 import { threadNotesPath } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
@@ -36,7 +37,8 @@ const hiddenRow = (visible: VisibleSet, row: Row): boolean => {
 export function createBotOwnerGate(deps: BotOwnerGateDeps) {
   /** Null to let the request through, else the refusal (403). Throws the 404 of what names another person's conversation. */
   return function ownerRefusal(req: IncomingMessage, res: ServerResponse | undefined, auth: RequestAuth, method: string, path: string, visible: VisibleSet) {
-    if (auth.kind !== "session" || !auth.principal || !findRoute(method, path)?.ownerToo) return null;
+    const entry = auth.kind === "session" && auth.principal ? findRoute(method, path) : null;
+    if (auth.kind !== "session" || !(entry?.ownerToo || entry?.managerToo)) return null;
     const roomId = /^\/api\/groups\/([\w-]+)$/.exec(path)?.[1];
     const botId = /^\/api\/bots\/([\w-]+)(?:\/|$)/.exec(path)?.[1] ?? "";
     // Removing a skill from every bot is the company's, not one bot's.
@@ -45,7 +47,9 @@ export function createBotOwnerGate(deps: BotOwnerGateDeps) {
       if (roomId) return may(auth, "server.manage") || deps.room?.(roomId)?.createdBy === personKey(auth.session) ? null : permissionRefusal("server.manage");
       if (may(auth, "bots.manage")) return null;
       const bot = deps.bot(botId);
-      return bot !== undefined && botOwner(bot) === personKey(auth.session) && !everyBot ? null : permissionRefusal("bots.manage");
+      if (bot === undefined || everyBot) return permissionRefusal("bots.manage");
+      if (entry.managerToo && respondsForBot(personKey(auth.session), botId)) return null;
+      return entry.ownerToo && botOwner(bot) === personKey(auth.session) ? null : permissionRefusal("bots.manage");
     };
     const refused = judge();
     if (refused) return refused;
