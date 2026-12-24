@@ -48,7 +48,7 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 - **Teste vermelho:** responsável põe membro no ramo e é recusado fora dele; grupo só de bots exige responsável (**PENDENTE Q769**); único responsável desativado passa a `org.manage` (**PENDENTE Q772**); pela ferramenta, a operação que a pessoa não pode é recusada; turno sem pessoa é recusado e registrado; golden com o teto de bytes.
 - **Tela:** página “Grupos” (criar, renomear, mover, arquivar, rótulo, nível padrão, responsáveis) e membros no painel.
 - **Ferramenta:** `propose_team_setup` ganha operações de grupo e de pessoa; `list_team_setup` devolve grupos e pessoas do ramo de quem pediu. Descrições e esquema: **até mais 800 bytes** nas duas (hoje 2.690). Confirmação ao dar acesso (**PENDENTE Q773**).
-- **Sem pessoa:** nunca abre cartão; recusa, registra e avisa o responsável. Quando a ADR 0021 existir, passa a consultar o mandato (**PENDENTE Q771**).
+- **Sem pessoa:** nunca abre cartão; recusa, registra e avisa o responsável. Quando a ADR 0021 existir, passa a consultar o mandato; pôr e tirar pessoas e bots é da classe “Dar acesso” (**PENDENTE Q771**).
 
 ### F3 — Poder do responsável
 
@@ -62,7 +62,7 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 - **Teste vermelho:** entrar e sair do grupo muda o acesso na hora, também com stream aberto; “vale para subgrupos” (**PENDENTE Q700**); bot em um grupo só (**PENDENTE Q701**).
 - **Tela:** grupo no bot novo e no painel; aviso de que membros passam a ler os atendimentos.
 - **Ferramenta:** mover bot, criar bot no grupo e marcar subgrupos, pela mesma dupla de ferramentas e `create_bot` (mesmo teto). Mover vale na hora com desfazer; marcar subgrupos pede confirmação (dá acesso).
-- **Sem pessoa:** mover bot segue o mandato; sem ele, recusado.
+- **Sem pessoa:** mover bot é da classe “Dar acesso” do mandato; sem ela, recusado, registrado e avisado.
 
 ### F5 — Alcance, sala, coordenador e ligações
 
@@ -74,8 +74,8 @@ Marcas: **IDX** `server/index.ts`; **RP** `server/identity/route-permissions.ts`
 ### F6a — Contexto, padrões e diretório
 
 - **Arquivos:** `server/{section-context,department-defaults,system-prompt}.ts`, `server/routes/team-context.ts`, painel do grupo, `server/drivers/*`, `server/index.ts`, `src/locales/*`.
-- **Teste vermelho:** herança e corte em 24 KB; padrão não copia `mcpServers` nem `toolScope` (Q276); perfil como padrão (**PENDENTE Q704**); diretório resume os outros grupos sem mudar a chave do processo (como a 2026-12-21-11); nenhum agente grava contexto.
-- **Tela:** contexto e padrões no painel, com medidor do herdado. **Ferramenta:** padrões sim; contexto não (só pessoas gravam, por decisão de segurança). **Sem pessoa:** só leitura.
+- **Teste vermelho:** herança e corte em 24 KB; padrão não copia `mcpServers` nem `toolScope` (Q276); perfil como padrão (**PENDENTE Q704**); diretório resume os outros grupos sem mudar a chave do processo (como a 2026-12-21-11); o agente só grava contexto com confirmação da pessoa ou com mandato (**PENDENTE Q788**).
+- **Tela:** contexto e padrões no painel, com medidor do herdado. **Ferramenta:** padrões e contexto, pela mesma dupla de ferramentas; o contexto como proposta que a pessoa confirma (**PENDENTE Q788**). **Sem pessoa:** contexto só com a classe “Gravar e alterar” do mandato; sem ela, recusa, registro e aviso.
 
 ### F6b — O que seguia o departamento
 

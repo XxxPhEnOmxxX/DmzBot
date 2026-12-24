@@ -49,13 +49,13 @@ O que existe hoje é o departamento herdado:
 3. Regra separada da anterior: um bot só alcança outro quando quem lê a conversa vê os dois. A ADR da rede de agentes (0023) pode abrir exceção a ela; esta ADR não a declara permanente para conexões que aquela desenhar.
 4. Cada grupo tem no máximo um bot **coordenador**, opcional. Ele supervisiona o grupo e os de baixo, dentro da autoridade do turno (ADR 0012).
 5. Uma **ligação** une dois grupos, só entre os coordenadores, numa sala lida só pelos responsáveis dos dois. Essa sala é a exceção ao item 3 que esta ADR abre. Sem coordenador numa ponta, a ligação fica inativa.
-6. O contexto do grupo e os padrões de bot novo descem pela árvore. Só pessoas gravam o contexto, nunca um agente, modelo, preset ou pacote. Os padrões não copiam `mcpServers` nem `toolScope` (Q276). **PENDENTE Q704:** podem incluir o id de um perfil de capacidades, que só recorta.
+6. O contexto do grupo e os padrões de bot novo descem pela árvore. **PENDENTE Q788:** o agente grava o contexto só como proposta: com pessoa na conversa, ela vê o texto inteiro e confirma, e o servidor grava exatamente o que ela viu; sem pessoa, só com a classe “Gravar e alterar” do mandato (ADR 0021). Importar modelo, preset ou pacote nunca o grava. Os padrões não copiam `mcpServers` nem `toolScope` (Q276). **PENDENTE Q704:** podem incluir o id de um perfil de capacidades, que só recorta.
 
 ### 4. Quem faz: tela, agente e automação
 
 1. Tudo o que a tela configura, o agente também configura, com a autoridade de quem pediu (ADR 0012): permissões da pessoa ∩ dono do bot ∩ configuração do bot. O servidor decide, nunca o modelo.
 2. **PENDENTE Q773:** pelo agente, criar, renomear e mover bot valem na hora, com desfazer; dar acesso a uma pessoa (pô-la num grupo, torná-la responsável, subir o nível padrão, marcar “vale para subgrupos”) pede confirmação dela.
-3. Sem pessoa na conversa, nunca há cartão: vale o mandato da ADR 0021. Fora dele, e enquanto ele não existir, o servidor recusa, registra e avisa o responsável. **PENDENTE Q771:** dar acesso exige que o mandato inclua essa classe de ação, que a ADR 0021 precisa criar.
+3. Sem pessoa na conversa, nunca há cartão: vale o mandato da ADR 0021. Fora dele, e enquanto ele não existir, o servidor recusa, registra e avisa o responsável. **PENDENTE Q771:** pôr e tirar pessoas e bots de grupos exige que o mandato inclua a classe “Dar acesso” da ADR 0021.
 
 ### 5. Rede de agentes
 
@@ -86,7 +86,7 @@ O grupo tem id estável, que pode ser alvo de uma conexão, e o alcance tem uma 
   - pôr uma pessoa num grupo passa a abrir a ela as conversas de evento dos bots do grupo (ADR 0020, item 7); a tela avisa;
   - uma rota que esqueça a função única dá ou nega poder errado; o teste que varre as rotas mitiga;
   - a migração v4 impede voltar o servidor sem cópia da pasta de dados.
-- **Segurança:** nenhum grupo, responsável ou `org.manage` lê conversa privada; a sala da ligação é a única exceção aberta aqui; nenhum agente grava contexto de grupo.
+- **Segurança:** nenhum grupo, responsável ou `org.manage` lê conversa privada; a sala da ligação é a única exceção aberta aqui; nenhum agente grava contexto de grupo por conta própria (confirmação da pessoa ou mandato, **PENDENTE Q788**).
 - **Contratos e dados:** `identity.db` sobe de v3 para v4, só com tabelas novas; o registro do bot ganha `unitId`; o fio ganha o evento da estrutura; o catálogo ganha `org.manage`; o canal de entrada passa a aceitar grupo como vaga e como dono.
 
 ## Migração e verificação

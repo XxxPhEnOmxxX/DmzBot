@@ -153,11 +153,10 @@ Todas **PENDENTES**: a coluna mostra a recomendação escrita na ADR, na spec e 
 | Q704 | Perfil de capacidades por grupo? | só como padrão de bot novo |
 | Q705 | Os departamentos saem da tela e do código? | sim, sem migração |
 | Q769 | Grupo só de bots, com responsável e sem membros? | sim |
-| Q771 | Automação sem pessoa mexe em grupos? | só com mandato que inclua “dar acesso”; sem ele, recusa, registra e avisa |
+| Q771 | Automação sem pessoa mexe em grupos? | só com mandato que inclua a classe “Dar acesso” (ADR 0021); sem ele, recusa, registra e avisa |
 | Q772 | Único responsável desativado? | o grupo passa a quem tem `org.manage`, com aviso |
+| Q788 | O agente pode gravar o contexto do grupo? (revê Q149 e Q179 de 14/12) | sim, como proposta que a pessoa confirma; sem pessoa, pela classe “Gravar e alterar” do mandato. A outra opção: só pessoa, pela tela |
 | Q773 | Pelo agente, na hora ou com confirmação? | na hora com desfazer para criar, renomear e mover bot; confirmação ao dar acesso a pessoa; sem pessoa, o mandato |
-
-A confirmar com o usuário: a Q149 e a Q179 (só pessoas gravam o contexto, nunca um agente) seguem valendo nos documentos e são a única configuração de grupo sem ferramenta, apesar do princípio de 24/12 de que o agente configura o que a tela configura.
 
 ### Fora do escopo
 

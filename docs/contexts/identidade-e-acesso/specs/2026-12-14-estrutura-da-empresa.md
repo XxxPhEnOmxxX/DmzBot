@@ -21,7 +21,7 @@
 - Gina edita o “Contas” e põe Diego no “Financeiro”. Ela não dá acesso avulso a Caio (só o administrador faz isso) e não vê a conversa privada de Ana.
 - Beto sai do “Financeiro” e, na hora, perde o acesso que vinha do grupo.
 
-**Critérios de sucesso:** o e2e de privacidade e poder passa; toda configuração de grupo existe na tela e pelo agente, com uma exceção: o contexto do grupo (texto que vai para o prompt dos bots) só é gravado por pessoa, decisão de 14/12 (Q149, Q179) que o usuário pode rever; nenhuma automação sem pessoa abre cartão.
+**Critérios de sucesso:** o e2e de privacidade e poder passa; toda configuração de grupo existe na tela e pelo agente; nenhuma automação sem pessoa abre cartão.
 
 ## Escopo
 
@@ -61,7 +61,7 @@ O bot guarda `unitId`; contexto e padrões ficam por id do grupo (24 KB cada e s
 ### Ferramenta do agente
 
 Estende `list_team_setup` e `propose_team_setup`, sem ferramenta nova:
-- criar, renomear, mover e arquivar grupo; pôr e tirar pessoas, responsáveis e bots; coordenador, ligações e padrões (o contexto não);
+- criar, renomear, mover e arquivar grupo; pôr e tirar pessoas, responsáveis e bots; coordenador, ligações, padrões e contexto (este como proposta, ver abaixo);
 - o DmzBot de um responsável (e de quem tem `org.manage`) passa a ter essas ferramentas; hoje só o de quem tem `bots.manage` as tem (`server/chief-level.ts`);
 - a lista de pessoas e grupos devolvida é só do ramo que quem pediu gerencia;
 - o servidor confere a autoridade de quem pediu a cada operação; um bot não faz o que a pessoa não faria;
@@ -69,9 +69,16 @@ Estende `list_team_setup` e `propose_team_setup`, sem ferramenta nova:
 
 **Custo em tokens:** hoje as duas ferramentas somam 2.690 bytes no catálogo completo (`list_team_setup` 445, `propose_team_setup` 2.245, medidos no golden `server/drivers/agents-catalog-goldens/full.tools-list.json`). Teto proposto: **mais 800 bytes** no total; quem não gerencia nada não recebe nenhum byte.
 
+### Contexto do grupo escrito pelo agente (**PENDENTE Q788**)
+
+O contexto é um texto que vai para o prompt de todos os bots do grupo e dos grupos de baixo. Em 14/12 decidiu-se que só pessoas o gravam, porque um bot enganado ou errado poderia plantar ali uma instrução que passaria a valer em todos os turnos dos colegas (`server/section-context.ts:2`).
+
+- **(a, recomendada)** O agente propõe. Com pessoa na conversa, ela vê o texto inteiro e a diferença para o atual, e confirma; o servidor grava exatamente o que ela viu, só se ela gerencia o grupo. Sem pessoa, só com a classe “Gravar e alterar” do mandato. Toda versão fica na Auditoria e pode ser desfeita. **Risco que sobra:** numa automação com essa classe ninguém lê o texto antes; um conteúdo de fora que engane o bot pode virar instrução dos colegas até alguém perceber.
+- **(b)** Só pessoas, pela tela, como em 14/12. Sem esse risco, e é a única configuração que o agente não faz.
+
 ### Sem pessoa olhando
 
-Uma rotina, webhook ou canal que mexa em grupos nunca abre cartão. Vale o mandato (ADR 0021); **PENDENTE Q771:** dar acesso só se o mandato incluir essa classe de ação. Sem mandato (ou enquanto ele não existir): recusa, registro e aviso ao responsável.
+Uma rotina, webhook ou canal que mexa em grupos nunca abre cartão. Vale o mandato (ADR 0021); **PENDENTE Q771:** pôr e tirar pessoas e bots de grupos só se o mandato incluir a classe “Dar acesso”. Sem mandato (ou enquanto ele não existir): recusa, registro e aviso ao responsável.
 
 ### Eventos, erros e invalidação
 
@@ -86,7 +93,7 @@ Cada escrita soma à versão da estrutura, na mesma transação, e publica um ev
 
 ## Segurança e operação
 
-Invariantes, cada um com teste: nenhum grupo, responsável ou `org.manage` lê conversa privada ou memória pessoal; a sala da ligação é a única exceção à regra de “vê os dois bots” aberta aqui; nenhum agente grava contexto de grupo; nenhuma rota de bot checa `bots.manage` fora da função única; nenhum turno sem pessoa abre cartão. Mudanças vão à Auditoria (`org.*`), a troca de grupo de um bot à Atividade, sem conteúdo nem e-mail novo. A v4 impede voltar o servidor sem cópia da pasta de dados.
+Invariantes, cada um com teste: nenhum grupo, responsável ou `org.manage` lê conversa privada ou memória pessoal; a sala da ligação é a única exceção à regra de “vê os dois bots” aberta aqui; nenhum agente grava contexto de grupo sem confirmação da pessoa ou mandato; nenhuma rota de bot checa `bots.manage` fora da função única; nenhum turno sem pessoa abre cartão. Mudanças vão à Auditoria (`org.*`), a troca de grupo de um bot à Atividade, sem conteúdo nem e-mail novo. A v4 impede voltar o servidor sem cópia da pasta de dados.
 
 ## Verificação e mudança
 
@@ -94,4 +101,4 @@ Invariantes, cada um com teste: nenhum grupo, responsável ou `org.manage` lê c
 - Charters de Identidade e acesso, Servidor e conversas, Integrações e serviços auxiliares e Interface e desktop; ADR 0014 aceita e itens 2.5 e 3.2 da ADR 0011; `DESIGN.md`.
 - Sem migração de dados antigos.
 
-**Aceite:** as jornadas e os três exemplos funcionam; os invariantes têm teste; tela e agente fazem o mesmo, salvo o contexto do grupo; catálogo dentro do teto.
+**Aceite:** as jornadas e os três exemplos funcionam; os invariantes têm teste; tela e agente fazem o mesmo; catálogo dentro do teto.
