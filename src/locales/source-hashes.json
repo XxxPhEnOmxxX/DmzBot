@@ -10755,7 +10755,10 @@
       "audit.detail.route": "d6e645b7d2b2da646d44130464143171935ffa47558b4e36c05df175de7197ba",
       "audit.detail.count": "0c0fd31c67d414997f9e4ea6442d2491fc2c75ae9e46ce21287a526b5059a63d",
       "server.automations.refusedTitle": "06867375ae8ea1653cc3e71f0067b9e9e52b2f7ea383920f323790220c7973eb",
-      "server.automations.refusedNotice": "634a0a4017034ca1cdef926ee321451767b6d4758027b22ad52b6f2b6899c17b"
+      "server.automations.refusedNotice": "634a0a4017034ca1cdef926ee321451767b6d4758027b22ad52b6f2b6899c17b",
+      "audit.event.agents.network-changed": "4676c5aec66aeca688532ddfa02e34cc9e25cdaa586fdff26dffb84593c3f739",
+      "audit.event.agents.network-changed.bot": "a13ab6ee1975637a928d95caf4897e75a72a61ab6d6888eedbdbba1ac03082ef",
+      "audit.event.agents.network-denied": "d98b07643f131355d5cd87b9ff3c6f2947513b4485b48a99dcb907f5df7db70a"
     }
   }
 }

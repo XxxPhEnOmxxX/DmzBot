@@ -33,6 +33,14 @@ describe("audit sentences", () => {
     }
   });
 
+  it("names the bot and the destination of the agents' network lines", () => {
+    setLocale("en");
+    expect(auditSentence(line("agents.network-changed", { details: { scope: "server" } }))).toBe("Ada Synthetic changed the agents' internet access");
+    expect(auditSentence(line("agents.network-changed", { details: { scope: "bot", bot: "Scout" } }))).toBe("Ada Synthetic changed the internet list of the bot Scout");
+    expect(auditSentence(line("agents.network-denied", { details: { bot: "Scout", host: "api.example.com", count: 3 } })))
+      .toBe("The bot Scout was refused api.example.com (3 times), asked by Ada Synthetic");
+  });
+
   it("names who did it and on whom", () => {
     setLocale("en");
     expect(auditSentence(line("invite.sent"))).toBe("Ada Synthetic invited Bo Synthetic");
