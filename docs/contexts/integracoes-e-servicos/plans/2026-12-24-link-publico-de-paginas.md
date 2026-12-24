@@ -20,7 +20,7 @@ Marcas: **[idx]** `server/index.ts`; **[rp]** `server/identity/route-permissions
 
 F1 sozinha. Depois F2 e F3, com uma fila para `server/index.ts`. F4 e F5 em paralelo. `src/locales`: um dono por vez. Um dono só para `server/pages/` (F1, F2) e para `agents-catalog.ts` (F5 e, na 14-28, F3 e F4).
 
-**Outras mudanças:** 2026-12-13-11 (grupos) não é dependência: as permissões são lidas por `may`. 2026-12-13-13 F0 (`server/action-class.ts`) deve classificar a publicação pública como "Enviar e pagar". 2026-12-13-14: pedido por ligação não publica (teste na F3). 2026-12-14-28: quem executar a F2 dela precisa saber do campo de páginas e do `askPage` (ADR 0026, item 5).
+**Outras mudanças:** 2026-12-13-11 (grupos) não é dependência: as permissões são lidas por `may`. 2026-12-13-13 F0 (`server/action-class.ts`) deve classificar a publicação pública como "Enviar e pagar". 2026-12-13-14: pedido por ligação não publica (teste na F3). 2026-12-14-28 ([spec](../../provedores-e-ferramentas/specs/2026-12-24-autoridade-dos-agentes-e-mandato.md), [plano](../../provedores-e-ferramentas/plans/2026-12-24-autoridade-dos-agentes-e-mandato.md)): a F2 dela deixa o ponto de extensão para `publicPages` e `askPage` (ADR 0026, item 5); o Chefe avisa quem a executar.
 
 Cada fatia começa pelo teste vermelho, que roda por `vt run` nos arquivos tocados e nos que os importam, com `tc` e `pnpm lint`.
 
@@ -57,7 +57,7 @@ Cada fatia começa pelo teste vermelho, que roda por `vt run` nos arquivos tocad
 ### F5 — Ferramenta do agente
 
 - **Arquivos:** `server/drivers/agents-pages-tools.ts`, `agents-catalog.ts` e o perfil sob demanda, goldens em `server/drivers/agents-catalog-goldens/`, `server/identity/internal-route-permissions.ts`, `server/routes/public-links.ts` (parte interna).
-- **Produz:** `publish_page` com `visibility: "public"` e validade (devolve "aguardando confirmação"); `page_links` (listar, tirar, trocar, validade, chave); o que amplia vira cartão. O texto que hoje manda usar hospedagem própria muda.
+- **Produz:** `publish_page` publica e atualiza, com `visibility: "public"` e validade (devolve "aguardando confirmação"); `unpublish_page` despublica; `page_links` (listar, tirar, trocar, validade, chave); o que amplia vira cartão. O texto que hoje manda usar hospedagem própria muda.
 - **Teste vermelho:** quem pede define o alcance; bytes das definições medidos antes e depois.
 - **Sem pessoa:** sem F6, a ferramenta recusa com o motivo.
 

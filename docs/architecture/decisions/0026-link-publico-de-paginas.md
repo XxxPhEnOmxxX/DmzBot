@@ -6,7 +6,7 @@
 | Data | 2026-12-24 |
 | Escopo | plataforma (Integrações e serviços auxiliares, Identidade e acesso, Provedores e ferramentas) |
 | Mudança | [2026-12-21-03](../../changes/registro/2026-12-21-03.md) |
-| Complementa | [ADR 0010](0010-portao-de-permissoes-por-rota.md) (abre uma leitura anônima), [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md) e [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md); estende o mandato da ADR 0021 (da 2026-12-14-28, ainda fora da `main`) |
+| Complementa | [ADR 0010](0010-portao-de-permissoes-por-rota.md) (abre uma leitura anônima), [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md) e [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md); complemento nomeado da [ADR 0021](0021-mandato-das-automacoes.md): permissão por página no mandato (item 5) |
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-21-03-link-publico/grilling.md) · [spec](../../contexts/integracoes-e-servicos/specs/2026-12-24-link-publico-de-paginas.md) |
 
 ## Contexto e problema
@@ -19,7 +19,7 @@ Um agente produz relatório, página de status, proposta ou catálogo, e quem pr
 2. **Serve a versão aprovada.** O link entrega uma cópia congelada dos arquivos autorizados. Mudar a página só muda o link com nova autorização, salvo "ao vivo" aprovado ou permissão de mandato.
 3. **Só leitura.** Sem sessão, cookie, formulário que envie, ferramenta ou dado do bot; a página roda isolada e não é indexada.
 4. **Autorização no servidor, antes.** Só há link público com a chave da organização ligada e uma destas: (a) uma pessoa com `publish.create`, dona da página, confirma; (b) o mandato da automação autoriza **aquela** página. Acesso total, nível do bot e a classe "Enviar e pagar" sozinha não bastam. Visibilidade ausente é "só para você".
-5. **Permissão de página no mandato.** O mandato da ADR 0021 ganha uma lista de páginas públicas, cada uma identificada por bot e pasta (ou arquivo) de origem, com validade. A decisão é do mesmo módulo (`server/host/mandate.ts`), por uma pergunta própria (`askPage`), e segue as regras do mandato: quem pode marcar classes e tem `publish.create` é quem pode dá-la; automação não a amplia; repasse não a aumenta; fora dela recusa, registra e avisa, ou espera aprovação se a automação escolheu.
+5. **Complemento à ADR 0021: permissão por página no mandato.** O mandato ganha (campo `publicPages`) uma lista de páginas públicas, cada uma identificada por bot e pasta (ou arquivo) de origem, com validade. A decisão é do mesmo módulo (`server/host/mandate.ts`), por uma pergunta própria (`askPage`), e segue as regras do mandato: quem pode marcar classes e tem `publish.create` é quem pode dá-la; automação não a amplia; repasse não a aumenta; fora dela recusa, registra e avisa, ou espera aprovação se a automação escolheu.
 6. **Registro.** Criação, atualização, troca, mudança de validade, revogação, expiração e a chave vão para a Auditoria, sem o token nem o endereço. Visitas são contagem e última data.
 
 ## Alternativas

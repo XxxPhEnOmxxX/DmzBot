@@ -1,6 +1,12 @@
 # Spec — link público de páginas (2026-12-21-03)
 
-Mudança [2026-12-21-03](../../../changes/registro/2026-12-21-03.md). Decisões: [grilling](../../../../.superpowers/sdd/2026-12-21-03-link-publico/grilling.md) e [ADR 0026](../../../architecture/decisions/0026-link-publico-de-paginas.md) (proposta). **Aguarda a aprovação do usuário.**
+Mudança [2026-12-21-03](../../../changes/registro/2026-12-21-03.md). Decisões: [grilling](../../../../.superpowers/sdd/2026-12-21-03-link-publico/grilling.md) e [ADR 0026](../../../architecture/decisions/0026-link-publico-de-paginas.md) (proposta; complementa a [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md)). **Aguarda a aprovação do usuário.**
+
+> **Para o usuário decidir ao aprovar: três detalhes que não estavam nas perguntas.** Foram escritos pelo caminho que parece natural; diga se quiser outro.
+>
+> 1. **Desligar a chave tira todos os links do ar na hora**, sem apagar; religar devolve os que não venceram.
+> 2. **Se quem autorizou perde a permissão ou é desativado**, o link fica no ar, na última versão, e **para de atualizar**.
+> 3. **Só a dona muda o link**; quem administra o servidor só o tira do ar.
 
 ## Objetivo e experiência
 
@@ -52,17 +58,9 @@ A validade conta da autorização: atualização automática não a renova. Venc
 
 Quem tem “Gerenciar o servidor” vê todos os links públicos: título, bot, quem autorizou, validade, visitas e última visita. Pode abrir o link e tirá-lo do ar; não ganha acesso à página privada da pessoa nem muda o link de outra forma.
 
-### Três detalhes que não estavam nas perguntas
-
-Escritos pela recomendação natural; o usuário pode trocá-los ao aprovar.
-
-1. **Desligar a chave tira todos os links do ar na hora**, sem apagar; religar devolve os que não venceram.
-2. **Se quem autorizou perde a permissão ou é desativado**, o link fica, na última versão, e **para de atualizar**.
-3. **Só a dona muda o link**; quem administra o servidor só o tira do ar.
-
 ## Pelo agente
 
-Tudo o que a tela faz, a conversa faz, com a autoridade de quem pediu (ADR 0012): `publish_page` aceita `public` e a validade (o resultado é o cartão, ou a recusa com o motivo), e uma ferramenta curta, `page_links`, lista, tira do ar, troca o endereço, muda a validade e liga ou desliga a chave. O que amplia (ligar a chave, aumentar a validade) passa por cartão. As descrições são curtas, carregadas sob demanda, com os bytes medidos na entrega.
+A web serve para ver e configurar; **publicar, atualizar e despublicar também funcionam pedindo ao agente**, com a autoridade de quem pediu (ADR 0012). `publish_page` publica e atualiza, e aceita `public` e a validade (o resultado é o cartão, ou a recusa com o motivo); `unpublish_page` despublica; uma ferramenta curta, `page_links`, lista os links, tira o link do ar, troca o endereço, muda a validade e liga ou desliga a chave. O que amplia (ligar a chave, aumentar a validade) passa por cartão. As descrições são curtas, carregadas sob demanda, com os bytes medidos na entrega.
 
 ## Registro e acompanhamento
 
