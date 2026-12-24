@@ -573,6 +573,20 @@ describe("what a channel ignored", () => {
     for (const method of ["GET", "DELETE"]) expect(await as(maker)(method, `/${id}/ignored`)).toMatchObject({ status: 403, body: { errorKey: "serverError.eventChannel.logHidden" } });
     expect((await as(boss)("GET", `/${id}/ignored`)).body.groups).toHaveLength(1);
   });
+
+  it("is kept from what the channel's system really sent, while it is on or watching and keeps a log", async () => {
+    const { as, id, channels, host } = await world();
+    channels.newSecret(id, "secret");
+    const send = () => host.intake.take(id, { body: { ...JSON.parse(event()), event: "order.updated" }, header: () => undefined, headers: [] });
+    const types = async () => ((await as(maker)("GET", `/${id}/ignored`)).body.groups as { type: string }[]).map(({ type }) => type);
+    channels.setState(id, "watching"); send();
+    expect(await types()).toEqual(["order.updated"]);
+    expect((await as(maker)("DELETE", `/${id}?what=history&revision=1&confirmed=true`)).status).toBe(200);
+    expect(await types()).toEqual([]);
+    expect((await as(maker)("PUT", `/${id}`, { revision: 1, edits: [{ channel: { log: false } }], confirmed: true })).status).toBe(200);
+    send();
+    expect(await types()).toEqual([]);
+  });
 });
 
 describe("a test with an event from inside", () => {
