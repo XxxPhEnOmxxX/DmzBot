@@ -10,13 +10,16 @@ import type { PendingAction } from "./mandate-store.ts";
 const LINES = 20;
 /** A tool's name; the route of a refused permission says nothing to a person. */
 const toolName = (tool: string | undefined) => (tool && !tool.includes("/") ? tool : undefined);
+const HOW_TO_ANSWER = "Only as the person asks: trigger action=allow or deny, with that wait's id as trigger_id. allow asks them on a card.";
 const iso = (at: number) => new Date(at).toISOString();
 /** A trigger_info result carries as many as its recent fires, cut to the same size. */
 const TOOL_RESULTS = 5, TOOL_ANSWER_CHARS = 1_000;
 const refusal = (one: WorkLine) => one.type === "mandate-refused" || one.type === "gate-refused";
 
 export interface FollowUpSummary {
-  waiting: Array<{ what: string; tool: string; reason: string; since: string; until: string; yours: boolean; target?: string }>;
+  /** Only with ids in `waiting`. */
+  howToAnswer?: string;
+  waiting: Array<{ id?: string; what: string; tool: string; reason: string; since: string; until: string; yours: boolean; target?: string }>;
   refused: Array<{ what?: string; tool?: string; reason?: string; at: string; times: number }>;
   results?: Array<{ at: string; status: string; answer?: string }>;
 }
@@ -41,8 +44,10 @@ export function ownResults(id: string, person: string, runs: readonly RoutineRun
     }));
 }
 
-export function followUpOf(id: string, person: string, records: { events: readonly WorkLine[]; pendings: readonly PendingAction[]; runs?: readonly RoutineRun[]; seen?: (run: RoutineRun) => boolean }): FollowUpSummary | null {
+export function followUpOf(id: string, person: string, records: { events: readonly WorkLine[]; pendings: readonly PendingAction[]; runs?: readonly RoutineRun[]; seen?: (run: RoutineRun) => boolean; answerable?: boolean }): FollowUpSummary | null {
   const waiting = records.pendings.filter((one) => one.subject.id === id && one.state === "waiting").slice(-LINES).map((one) => ({
+    // The id answers it (host/pending-tool.ts): only in a turn of the responsible's own that may.
+    ...(records.answerable && one.responsible === person ? { id: one.id } : {}),
     what: one.cls, tool: one.tool, reason: one.reason, since: iso(one.at), until: iso(one.expiresAt), yours: one.responsible === person,
     ...(one.responsible === person && one.target ? { target: one.target } : {}),
   }));
@@ -52,5 +57,6 @@ export function followUpOf(id: string, person: string, records: { events: readon
     }));
   const results = ownResults(id, person, records.runs ?? [], records.seen ?? (() => true), TOOL_RESULTS, TOOL_ANSWER_CHARS)
     .map(({ at, status, answer }) => ({ at: iso(at), status, ...(answer ? { answer } : {}) }));
-  return waiting.length || refused.length || results.length ? { waiting, refused, ...(results.length ? { results } : {}) } : null;
+  const howToAnswer = waiting.some((one) => "id" in one) ? { howToAnswer: HOW_TO_ANSWER } : {};
+  return waiting.length || refused.length || results.length ? { ...howToAnswer, waiting, refused, ...(results.length ? { results } : {}) } : null;
 }
