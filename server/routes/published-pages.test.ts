@@ -37,8 +37,8 @@ describe("the page tools' internal routes", () => {
   it("publishes for the person of the turn, for them alone, and refuses a public link", async () => {
     const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
     await internal(handler, { body: { path: "site", title: "Sales" } });
-    expect(publisher.publish).toHaveBeenLastCalledWith(expect.objectContaining({ person: ANA, visibility: "owner" }));
-    expect(await internal(handler, { body: { path: "site", title: "Sales", visibility: "public" } })).toMatchObject({ status: 400, body: { error: expect.stringContaining("Public links") } });
+    expect(publisher.publish).toHaveBeenLastCalledWith(expect.objectContaining({ person: ANA }));
+    expect(await internal(handler, { body: { path: "site", title: "Sales", visibility: "public" } })).toMatchObject({ status: 400, body: { error: expect.stringContaining("for you alone") } });
     expect(publisher.publish).toHaveBeenCalledTimes(1);
   });
 

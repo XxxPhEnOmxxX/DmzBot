@@ -70,7 +70,7 @@ describe("a person's public link on a server", () => {
   let admin = "", ana = "", other = "", member = "";
   let adminKey = "", anaKey = "", botId = "", doomed = "";
   const threads: Record<string, string> = {};
-  const PAGE = "a".repeat(32), PAGE_2 = "b".repeat(32), PAGE_3 = "c".repeat(32);
+  const PAGE = "a".repeat(32), PAGE_2 = "b".repeat(32), PAGE_3 = "c".repeat(32), PAGE_4 = "d".repeat(32);
   const addresses: string[] = [];
 
   const read = (path: string) => new Promise<{ status: number; body: string }>((resolve, reject) => {
@@ -117,7 +117,7 @@ describe("a person's public link on a server", () => {
     doomed = await made("Doomed");
     await server.restart((data) => {
       dataDir = data;
-      const pages = [[PAGE, botId], [PAGE_2, doomed], [PAGE_3, botId]].map(([pageId, bot]) => {
+      const pages = [[PAGE, botId], [PAGE_2, doomed], [PAGE_3, botId], [PAGE_4, botId]].map(([pageId, bot]) => {
         mkdirSync(join(data, "owner-pages", pageId!), { recursive: true });
         writeFileSync(join(data, "owner-pages", pageId!, "index.html"), `<p>approved ${pageId![0]}</p>`);
         return { pageId, url: "x", title: `Status ${pageId![0]}`, botId: bot, source: `s-${pageId![0]}`, cards: [{ threadId: threads[bot!], messageId: "m1" }], person: anaKey, visibility: "owner", createdAt: 1, updatedAt: 1 };
@@ -141,9 +141,11 @@ describe("a person's public link on a server", () => {
     expect(asked).toMatchObject({ status: 200, body: { files: [{ path: "index.html" }] } });
     const confirm = { requestId: asked.body.requestId };
     const [seeded] = seedIdentity({ dataDir, people: [{ permissions: ["publish.create"], email: "person1@example.test" }] });
-    for (const [cookie, status] of [[other, 404], [admin, 404], [member, 403], [undefined, 401]] as const) {
-      expect((await ask("POST", link(PAGE, "/confirm"), cookie, confirm)).status).toBe(status);
-      expect((await ask("GET", link(PAGE), cookie)).status).toBe(status);
+    // Someone who may not publish is refused putting it up; reading and taking down answer only the page's own person.
+    for (const [cookie, confirming, reading] of [[other, 404, 404], [admin, 404, 404], [member, 403, 404], [undefined, 401, 401]] as const) {
+      expect((await ask("POST", link(PAGE, "/confirm"), cookie, confirm)).status).toBe(confirming);
+      expect((await ask("GET", link(PAGE), cookie)).status).toBe(reading);
+      expect((await ask("DELETE", link(PAGE), cookie)).status).toBe(reading);
     }
     const byToken = await server.answer("POST", link(PAGE, "/confirm"), undefined, { authorization: `Bearer ${seeded!.token}` }, confirm);
     expect(byToken.status, JSON.stringify(byToken.body)).toBe(403);
@@ -191,6 +193,18 @@ describe("a person's public link on a server", () => {
     expect(deleted.status, JSON.stringify(deleted.body)).toBeLessThan(300);
     expect((await read(path)).status).toBe(404);
     expect(audit().at(-1)).toMatchObject({ event: "publiclink.revoked", actor: "system" });
+  });
+
+  it("lets its person see and take down the link after losing publish.create, and nothing else", async () => {
+    const path = await publish(PAGE_4);
+    server.database((db) => db.prepare("DELETE FROM profile_permissions WHERE profile_id = ? AND permission = 'publish.create'").run(server.profileOf(ana)));
+    expect((await ask("GET", link(PAGE_4), ana)).body.link).toMatchObject({ state: "public", path });
+    for (const [method, rest] of [["POST", ""], ["POST", "/confirm"], ["POST", "/rotate"], ["PUT", "/expiry"]] as const) {
+      expect((await ask(method, link(PAGE_4, rest), ana, { days: 1 })).status, `${method} ${rest}`).toBe(403);
+    }
+    expect((await ask("DELETE", link(PAGE_4), ana)).status).toBe(200);
+    expect((await read(path)).status).toBe(404);
+    expect(audit().at(-1)).toMatchObject({ event: "publiclink.revoked", actor: idOf("person1@example.test") });
   });
 
   it("stays up when its person is disabled, until its date or until it is taken down", async () => {

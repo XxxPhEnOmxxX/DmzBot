@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { ApprovalCard, appliedDetails } from "./ApprovalCard";
+import { ApprovalCard, appliedChange, appliedDetails } from "./ApprovalCard";
 import { pendingApprovals, PendingApprovalActions, PendingApprovalPanel, spokenApprovalPrompt, type Pending } from "./PendingApproval";
 import { StoreProvider, type Bot, type Message } from "@/state/store";
 import { skillRequestBehavior } from "../../shared/skill-request";
@@ -994,5 +994,38 @@ describe("a bot's change to an entry channel", () => {
     expect(paused).toContain("Kiwi paused an automation: Orders");
     expect(paused).toContain(">Undo</button>");
     expect(markup(createElement(ApprovalCard, { bot, threadId: "thread-1", message: message(applied, { action: "delete" }) }))).not.toContain(">Undo</button>");
+  });
+});
+
+// A receipt of another person's automation keeps none of its content, so an edit or a routine's removal has no Undo (ADR 0027).
+describe("a change that cannot be undone from its receipt", () => {
+  const card = (request: object) => ({ title: "t", subtitle: "s", options: [], requestId: "r", autoApplied: true, answered: "allow", ...request }) as never;
+  const webhook = (action: string, undo: object) => card({ webhookRequest: { version: 1, requestId: "r", botId: "bot-1", threadId: "thread-1", createdAt: 1, resultId: "w", operation: { action, webhookId: "w" }, undo } });
+  const routine = (action: string, undo: object) => card({ routineRequest: { ...routineRequest, operation: { action, routineId: "a" }, undo } });
+
+  it("says so on its line, and offers no Undo", () => {
+    for (const made of [webhook("update", { name: "Leads" }), routine("delete", { name: "Ledger" }), routine("update", { name: "Ledger" })]) {
+      expect(appliedChange(made, "Scout")).toMatchObject({ canUndo: false, line: expect.stringContaining("can't be undone here") });
+    }
+  });
+
+  it("says nothing of it where Undo works", () => {
+    for (const made of [webhook("delete", { name: "Leads" }), webhook("pause", { name: "Leads" }), routine("pause", { name: "Ledger", appliedUpdatedAt: 1 }),
+      routine("delete", { name: "Ledger", before: {} })]) {
+      expect(appliedChange(made, "Scout")).toMatchObject({ canUndo: true, line: expect.not.stringContaining("undone") });
+    }
+  });
+});
+
+describe("what the conversation read, on a card", () => {
+  const held = (extra: Record<string, unknown>) => ({ id: "h", role: "bot", kind: "options", at: 1, card: { title: "Send on your behalf?", subtitle: "x", options: ["Allow", "Deny"], requestId: "r", tool: "message_person", ...extra } }) as unknown as Message;
+
+  it("names the kinds on the pending panel and on a full card, and nothing when there are none", () => {
+    const message = held({ outsideSources: ["email", "web-search"] });
+    const [pending] = pendingApprovals([message]);
+    expect(renderToStaticMarkup(createElement(StoreProvider, null, createElement(PendingApprovalPanel, { pending: pending!, count: 1 } as never)))).toContain("This conversation read content from outside: e-mail and a web search");
+    // A permission card collapses to a row, and the pending panel is where it is decided; a proposal keeps its card.
+    expect(renderToStaticMarkup(createElement(ApprovalCard, { message: held({ outsideSources: ["email"], profileRequest: { botId: "a", targetBotId: "a", targetName: "A", changes: {}, before: {} } }) }))).toContain("data-outside-sources");
+    expect(renderToStaticMarkup(createElement(ApprovalCard, { message: held({ profileRequest: { botId: "a", targetBotId: "a", targetName: "A", changes: {}, before: {} } }) }))).not.toContain("data-outside-sources");
   });
 });

@@ -44,7 +44,8 @@ const OWNER_PAGE_ROUTE = /^\/api\/published-pages\/([a-z0-9]{20,63})(\/.*)?$/;
 const APP_PUBLISH_ROUTE = /^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/app\/publish$/;
 // "public" parses so it can be refused in words: this server offers no public link yet.
 const visibility = z.enum(["public", "owner"]).optional();
-const NO_PUBLIC_LINK = "Public links aren't offered by this server yet. Pages are published for you alone.";
+/** `visibility: "public"` here is how the bot's tool will ask for a public link (2026-12-21-03, F5); until then it is refused. */
+const NO_PUBLIC_LINK = "A public link can't be asked for through this call yet: asking for one from the page's screen or from the chat comes later. Pages are published for you alone.";
 const NOBODY_ASKED = "Nobody is behind this turn, so there is no one to publish a page for.";
 const appPublishBody = z.object({ rev: z.number().int().min(0).max(1_000_000).optional(), visibility }).strict();
 const pageId = z.string().max(63).optional();
@@ -67,7 +68,7 @@ export function createPagesInternalRoutes(publisher: PagePublisher) {
       if (body.data.visibility === "public") return void ctx.json(ctx.res, 400, { error: NO_PUBLIC_LINK });
       outcome = await publisher.publish({ botId: ctx.botId, threadId: ctx.threadId, path: body.data.path, title: body.data.title,
         ...(body.data.page_id ? { pageId: body.data.page_id } : {}), ...(body.data.live !== undefined ? { live: body.data.live } : {}),
-        visibility: "owner", person,
+        person,
         roots, post: ctx.post, call });
     } else {
       const body = unpublishBody.safeParse(raw ?? {});
@@ -141,9 +142,9 @@ export function createPublishedPageRoutes(publisher: PagePublisher, apps?: AppPa
     const pageId = apps.published(threadId, messageId);
     const outcome = await publisher.publishFiles({
       botId: bot.id, threadId, source: built.folder ?? appPageSource(threadId, messageId), title: built.title, files: built.files,
-      ...(pageId ? { pageId } : {}), visibility: "owner", person: personKey(auth.session),
+      ...(pageId ? { pageId } : {}), person: personKey(auth.session),
       post: (_text, card) => (card.state === "live" ? apps.show(threadId, messageId, card) : null),
     });
-    json(res, outcome.status, outcome.status === 200 ? { ok: true, card: outcome.card } : { error: outcome.text, ...(outcome.card ? { card: outcome.card } : {}) });
+    json(res, outcome.status, outcome.status === 200 ? { ok: true, card: outcome.card } : { error: outcome.text });
   };
 }

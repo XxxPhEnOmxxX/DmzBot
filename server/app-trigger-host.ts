@@ -1,7 +1,7 @@
 // Wires app-event automations into the server: the manager, the routes the app and the bot tools use, and the chat
 // receipts. No event service is connected, so they are unavailable. index.ts builds it once and hands it what it needs.
 import { automationForViewer, type VisibleSet } from "./bot-visibility.ts";
-import { editorOf, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import { AUTHOR_ONLY, editorOf, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
 
 import { botMayWatchApp, type AppEventCatalog } from "../shared/app-triggers.ts";
@@ -28,6 +28,8 @@ type Bot = RosterMember & {
 type Connected = Record<string, { connected: boolean; accounts: Array<{ id: string; alias?: string; status: string }> }>;
 
 export interface AppTriggerHostDeps {
+  /** Whether the person of this conversation sees it whole (ADR 0027), for the receipts of the bot's changes. */
+  whole?: (item: AppTrigger, threadId: string) => boolean;
   /** Server mode only. */
   authority?: AutomationAuthority;
   file?: string;
@@ -94,7 +96,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     },
     emit: deps.emit,
   });
-  const requests = new AppTriggerRequestService({ store: deps.store, triggers: manager, botName: (botId) => deps.store.bot(botId)?.name ?? "the bot" });
+  const requests = new AppTriggerRequestService({ store: deps.store, triggers: manager, botName: (botId) => deps.store.bot(botId)?.name ?? "the bot", whole: deps.whole });
 
   const unavailableText = (reason: "self-hosted" | "unavailable" | "off") => reason === "self-hosted"
     ? "App events need DmzBot's connected apps. This server uses its own Composio key, so a bot cannot watch apps here yet: use a schedule that checks the app, or a webhook."
@@ -211,6 +213,9 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);
     if (shown.kind !== "webhook") return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: "Only an automation another app sends to (a webhook) has an address." } });
     const owner = deps.store.bot(ownerId);
+    // Nor is the address of one this turn's person only sees in summary.
+    const hook = deps.webhooks.list().find((one) => one.id === shown.id);
+    if (hook && "contentHidden" in context.seen.automation(hook)) return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: AUTHOR_ONLY } });
     const address = owner ? addressFor({ from: context.from, owner, outsideDriven: context.outsideDriven(), by: context.by }, deps.webhooks, shown.id, deps.webhookBase()) : {};
     return json(res, 200, { ...listing, trigger: { ...shown, ...address } });
   };

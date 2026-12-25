@@ -20,11 +20,13 @@ import type { CapabilityId } from "../../shared/capabilities.ts";
 import { asPerson, type OwnProfile, type PersonOrder } from "./owner-scope.ts";
 import { callRoute, type RouteReply } from "../routes/call-route.ts";
 import type { RouteHandler } from "../routes/table.ts";
+import type { AgentNetworkSettings } from "../host/agent-network.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { SettingsPlaceId } from "../../shared/settings-places.ts";
 import { placePath } from "./places.ts";
 import { botEntries } from "./registry-bots.ts";
 import { configEntries } from "./registry-config.ts";
+import { networkEntries, type NetworkSettingsDeps } from "./registry-network.ts";
 import { pictureEntries } from "./registry-pictures.ts";
 import { windowEntries } from "./registry-window.ts";
 
@@ -39,6 +41,8 @@ interface Base {
   synonyms: string[];
   /** What a person or bot sees. Never a secret: a key reads as set or not set. */
   read(): string;
+  /** What `get` says when the value has to be read from a file. */
+  readLater?(): Promise<string>;
 }
 export interface BatchWriteResult {
   refusal?: string;
@@ -63,6 +67,8 @@ interface Writable {
   describe?(value: unknown): { change: string } | { refusal: string };
   /** Optional snapshot key of targeted live fields for Undo staleness checks when `read()` returns constant text. */
   undoTag?(before: unknown): string;
+  /** Whether this value lets the agents reach further: refused in a conversation that read outside content. */
+  widens?(value: unknown): boolean;
 }
 interface Secret {
   tier: "secret";
@@ -102,6 +108,8 @@ export interface RegistryDeps {
   /** POST /api/instances/<path> and DELETE /api/instances/<id>, as Settings does; a refusal comes back as its text. */
   addEngine(path: "openai-compat" | "claude-bedrock", body: Record<string, unknown>): Promise<string | null>;
   removeEngine(instanceId: string): Promise<string | null>;
+  /** The agents' internet access, server mode's. */
+  network?: NetworkSettingsDeps;
   /** Set by the person-scoped wrapper in server mode: the profile rows are the asking person's own, and the address is the account's. */
   ownProfile?: true;
 }
@@ -114,8 +122,8 @@ const KEY_WHERE: Partial<Record<CredentialTargetId, Where>> = {
   onePasswordToken: "vault",
 };
 
-export type WritableSpec = Omit<Base, "read"> & Omit<Writable, "tier" | "current" | "write" | "describe" | "writeBatch" | "undoTag"> & {
-  read?(): string; current(value: never): unknown; write(value: never): Promise<string | null>; writeBatch?(value: never): Promise<BatchWriteResult>; describe?(value: never): { change: string } | { refusal: string }; undoTag?(before: unknown): string;
+export type WritableSpec = Omit<Base, "read"> & Omit<Writable, "tier" | "current" | "write" | "describe" | "writeBatch" | "undoTag" | "widens"> & {
+  read?(): string; current(value: never): unknown; write(value: never): Promise<string | null>; writeBatch?(value: never): Promise<BatchWriteResult>; describe?(value: never): { change: string } | { refusal: string }; undoTag?(before: unknown): string; widens?(value: never): boolean;
 };
 /** `line` says what the new value does on the applied card; `refusal` names a value only the person sets, in Settings. */
 export type WindowPref = (id: WindowPrefId, label: string, help: string, where: Where, synonyms: string[], allowed: string,
@@ -351,7 +359,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       ["domain", "custom domain", "dns", "public url"], () => cfg().customDomain ?? ""),
   ];
 
-  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...secret, ...owner];
+  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...(deps.network ? networkEntries(deps.network, writable) : []), ...secret, ...owner];
 }
 
 export function findSettings(entries: readonly SettingEntry[], query: string, limit = 8): SettingEntry[] {
@@ -378,6 +386,8 @@ export function routeBackedRegistry(deps: {
   providers: Pick<ProviderRegistry, "instances" | "lastSnapshot">;
   credentials(): CredentialConfig;
   window: RegistryDeps["window"];
+  /** Server mode: the agents' internet access. */
+  network?: AgentNetworkSettings;
   /** Server mode: where each person's own order of the bots is kept. */
   order?: PersonOrder | null;
   /** Server mode: each person's own name, "about you" and photo. */
@@ -417,7 +427,10 @@ export function routeBackedRegistry(deps: {
     for (const row of rows) appendAdminAction(scope.dataDir, { ...row, actor: scope.actor });
     return null;
   };
+  const network = deps.network;
   return createSettingsRegistry(asPerson({
+    ...(network ? { network: { ...network, bots: () => deps.store.bots,
+      saveBotList: (botId: string, list: string[]) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { networkAllow: list.length ? list : null }, auth })) } } : {}),
     cfg: deps.cfg, bots: () => deps.store.bots, profileOff: deps.profileOff, sections: () => deps.store.sections, credentials: deps.credentials, window: deps.window,
     saveConfig: (patch) => refusal(callRoute(deps.routes.config, { method: "PUT", path: "/api/config", body: patch, auth })),
     reorderBots: (botIds) => refusal(callRoute(deps.routes.botOrder, { method: "PUT", path: "/api/bots/order", body: { botIds }, auth })),

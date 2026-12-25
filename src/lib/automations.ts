@@ -55,7 +55,7 @@ export function automationsFrom(sources: { routines: readonly Routine[]; webhook
   const botIds = sources.bots && new Set(sources.bots.map((bot) => bot.id));
   return [
     ...sources.routines.map((routine): Automation => ({
-      kind: "schedule", id: routine.id, name: routine.name, botId: routine.botId, instructions: routine.prompt, enabled: routine.enabled, pausedReason: routine.pausedReason,
+      kind: "schedule", id: routine.id, name: routine.name, botId: routine.botId, instructions: routine.prompt ?? "", enabled: routine.enabled, pausedReason: routine.pausedReason,
       schedule: routine.schedule, nextRunAt: routine.enabled ? routine.nextRunAt : null, runs: runsOf(routine.id),
       ...(routine.checkedAt !== undefined ? { checkedAt: routine.checkedAt } : {}), ...(routine.checkTrouble ? { checkTrouble: routine.checkTrouble, ...(routine.checkTroubleCode ? { checkTroubleCode: routine.checkTroubleCode } : {}) } : {}),
       ...(routine.access === "read-and-draft" ? { readsAndDrafts: true } : {}), ...(routine.noStartStreak ? { noStartStreak: routine.noStartStreak } : {}),
@@ -63,11 +63,11 @@ export function automationsFrom(sources: { routines: readonly Routine[]; webhook
       ...(routine.script ? { script: routine.script, ...(routine.scriptRun ? { scriptRun: routine.scriptRun } : {}) } : {}),
     })),
     ...sources.webhooks.map((webhook): Automation => ({
-      kind: "webhook", id: webhook.id, name: webhook.name, botId: webhook.botId, instructions: webhook.prompt, enabled: webhook.enabled, pausedReason: webhook.pausedReason,
+      kind: "webhook", id: webhook.id, name: webhook.name, botId: webhook.botId, instructions: webhook.prompt ?? "", enabled: webhook.enabled, pausedReason: webhook.pausedReason,
       eventTypes: webhook.eventTypes, nextRunAt: null, runs: runsOf(webhook.id),
     })),
     ...(sources.appTriggers ?? []).map((trigger): Automation => ({
-      kind: "app", id: trigger.id, name: trigger.name, botId: trigger.botId, instructions: trigger.prompt, enabled: trigger.enabled, pausedReason: trigger.pausedReason,
+      kind: "app", id: trigger.id, name: trigger.name, botId: trigger.botId, instructions: trigger.prompt ?? "", enabled: trigger.enabled, pausedReason: trigger.pausedReason,
       appTrigger: trigger, nextRunAt: null, runs: runsOf(trigger.id),
     })),
   ].filter((automation) => !botIds || botIds.has(automation.botId));

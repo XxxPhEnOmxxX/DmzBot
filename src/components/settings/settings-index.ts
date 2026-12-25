@@ -234,6 +234,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "ai-apps", page: "transfer", anchor: "bring-in", labelKey: "settings.import.appsTitle", sectionKey: "settings.data.bringIn", synonyms: ["import", "bring", "skills", "mcp", "claude code", "codex", "cursor", "gemini", "hermes", "openclaw"] },
   { id: "bring-in", page: "transfer", anchor: "bring-in", labelKey: "settings.data.bringIn", synonyms: ["import", "move from", "bring"] },
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
+  { id: "agent-network", page: "security", anchor: "agent-network", labelKey: "agentNetwork.title", when: (ctx) => ctx.can("agents.network"),
+    synonyms: ["internet", "internet access", "agents network", "allowed destinations", "allowlist", "domains", "destinations"] },
   { id: "addresses", page: "security", anchor: "addresses", labelKey: "settings.addresses.title", when: (ctx) => ctx.can("agents.network"),
     synonyms: ["internal address", "internal addresses", "internal network", "private network", "release", "intranet", "local site", "postiz", "agents network"] },
   { id: "members", page: "people", anchor: "members", labelKey: "settings.people.members", synonyms: ["invite", "roles", "admins"] },

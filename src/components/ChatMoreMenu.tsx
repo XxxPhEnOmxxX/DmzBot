@@ -3,7 +3,7 @@ import { Bug, Copy, Cpu, Download, Gauge, GraduationCap, ListChecks, MessagesSqu
 import { currentTaskBot, openBotThread, visibleMessages, type Bot } from "@/state/store";
 import { skillReviewEnabled } from "@/lib/feature-flags";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useCan } from "@/lib/use-permission";
+import { useManagesBot } from "@/lib/use-manages-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { requestChatFind, useChatFindOpen } from "@/lib/chat-find";
 import { usageSummary } from "@/lib/chat-usage-summary";
@@ -55,7 +55,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   const transcript = () => conversationTranscript({ threadId: bot.threadId, hasMore: bot.hasMore, activeLeafId: bot.activeLeafId, title: bot.name, messages, botName: bot.name, isGroup: false });
   const threads = showThreads ? [] : mainThreadFirst(orderedThreadList((profile.tasks ?? []).filter((task) => !task.routineRunId)), profile.mainThreadId);
   const openTask = profile.tasks?.find((task) => task.threadId === bot.threadId);
-  const canManageBots = useCan("bots.manage");
+  const canManageBots = useManagesBot(profile);
   const canSetMain = canManageBots === true && openTask !== undefined
     && !openTask.routineRunId && !openTask.private && !openTask.openedBy && !isArchived(openTask);
   const isMain = bot.threadId === profile.mainThreadId;
@@ -91,16 +91,18 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => dispatch({ type: "toggleComputer" }),
     },
   ] : [];
+  // A bot this person cannot talk to and that shows no message has nothing to search, copy or download.
+  const readable = canChat(profile) || hasMessages;
   const items: SidebarMenuItem[] = [
     ...phoneItems,
-    {
+    ...(readable ? [{
       key: "find",
       label: t("chat.find"),
       icon: <Search size={16} />,
       active: findOpen,
       trailing: <ShortcutHint id="find-conversation" />,
       onSelect: () => requestChatFind(bot.threadId),
-    },
+    } satisfies SidebarMenuItem] : []),
     ...phoneScreen,
     ...(showThreads || !canChat(profile) ? [] : [{
       key: "new-thread",
@@ -154,7 +156,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => threadRowActions(profile.id, dispatch).onSetMain({ threadId: bot.threadId }),
     } satisfies SidebarMenuItem] : []),
     ...shareItems,
-    {
+    ...(readable ? [{
       key: "copy",
       heading: t("chat.export.heading"),
       separatorBefore: true,
@@ -176,7 +178,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
         if (typeof content === "string") save(content);
         else void content.then(save).catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
       },
-    },
+    } satisfies SidebarMenuItem] : []),
     ...(usage ? [{
       key: "usage",
       label: t("chat.usage.menu"),

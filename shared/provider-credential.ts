@@ -9,6 +9,8 @@ export interface ProviderDeclaration {
   baseUrl: string;
   /** An address inside the company that only the broker reaches. */
   internal?: boolean;
+  /** The models the provider serves, for an engine that does not list them itself. No part of where the key goes. */
+  models?: string[];
 }
 
 /** All that is ever said of a saved credential: it is never read back. */

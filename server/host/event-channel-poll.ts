@@ -29,8 +29,9 @@ export interface ChannelPollDeps extends Pick<PollerOptions, "stored" | "failed"
   now?(): number;
 }
 
-/** What a poll reaches on this server: what a routine's script of that bot would, with room for a whole list. */
-export const channelPollTools = (host: RoutineScriptHost): ChannelPollDeps["tools"] => createRoutineScriptTools({ ...routineScriptTools(host), appBytes: MAX_POLL_BYTES });
+/** What a poll reaches on this server: what a routine's script of that bot would, with room for a whole list, and the
+ * internal addresses released for polling. */
+export const channelPollTools = (host: RoutineScriptHost): ChannelPollDeps["tools"] => createRoutineScriptTools({ ...routineScriptTools(host), appBytes: MAX_POLL_BYTES, released: "poll" });
 
 /** Headers by which some servers take a GET for another method. */
 const OTHER_METHOD = new Set(["x-http-method-override", "x-http-method", "x-method-override"]);

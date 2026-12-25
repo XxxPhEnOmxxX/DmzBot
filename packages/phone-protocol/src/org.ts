@@ -28,7 +28,11 @@ export interface OrgView {
   units: OrgUnitView[];
   /** The people who can be put in a group; only for who manages one. */
   candidates?: Array<{ id: string; name: string; email: string }>;
+  /** The bots the reader may move between groups, and where each is; only for who manages a group. */
+  movable?: OrgBot[];
 }
+
+export interface OrgBot { id: string; name: string; unitId: string | null; subgroups?: true }
 
 /** One change to the groups as a bot asks for it. A group is its id, or the name of a living one. */
 export type OrgOperation =

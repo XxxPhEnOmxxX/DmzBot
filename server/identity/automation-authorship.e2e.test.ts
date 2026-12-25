@@ -96,12 +96,17 @@ describe("an author on a server", () => {
     expect(await routineOf(diego, routine)).toMatchObject({ createdBy: await keyOf(diego) });
     expect((await webhooks(diego)).find((one) => one.id === hookId)).toMatchObject({ createdBy: await keyOf(diego) });
 
-    // A restored backup belongs to whoever restores it, whatever it carries.
+    // A restored backup belongs to whoever restores it, whatever it carries. It carries what its maker sees whole: their
+    // own, never the instructions of another person's (ADR 0027).
+    await makeRoutine(owner, "ownbackup", { enabled: false });
     const exported = await server.answer("POST", "/api/teams/export", owner, {}, { format: "backup", name: "Backup" });
     expect(exported.status, JSON.stringify(exported.body).slice(0, 300)).toBe(200);
     const backup = exported.body as unknown as { routines: Record<string, unknown>[] };
     const saved = backup.routines;
     expect(saved.length).toBeGreaterThan(0);
+    expect(JSON.stringify(saved)).toContain("Work on ownbackup.");
+    expect(JSON.stringify(backup)).not.toContain("Read the sale.");
+    for (const theirs of (await routines(diego)).filter((one) => one.name !== "ownbackup")) expect(JSON.stringify(saved)).not.toContain(`Work on ${theirs.name}.`);
     const forged = await keyOf(diego);
     for (const one of saved) one.createdBy = forged;
     const before = new Set((await routines(owner)).map((one) => one.id));

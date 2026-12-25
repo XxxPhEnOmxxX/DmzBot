@@ -94,3 +94,25 @@ describe("Delete in a bot's panel", () => {
     expect(row(bot("p_bia")).delete).toBeNull();
   });
 });
+
+// ADR 0014: whoever answers for the bot's group is told so on the bot's own copy (yourManage).
+describe.each([["simple", false], ["advanced", true]])("the responsible of a bot's group, %s", (_name, advanced) => {
+  beforeEach(() => { fixture.advanced = advanced as boolean; });
+
+  it("is offered Delete in its menu, and neither it nor the chief of staff without the mark", () => {
+    setTeamPeople(server);
+    expect(deleteRow(bot("p_bia", { yourManage: true }))).toBeDefined();
+    expect(deleteRow(bot("p_bia"))).toBeUndefined();
+  });
+
+  it("is offered Archive and Delete in the bot's panel", () => {
+    setTeamPeople(server);
+    const shown = bot("p_bia", { yourManage: true });
+    fixture.bots = [shown];
+    function Panel() {
+      return createElement(SettingsPage, { bot: shown, derived: useBotSettingsDerived(shown) });
+    }
+    flushSync(() => root.render(createElement(Panel)));
+    expect(["archive", "delete"].filter((row) => host.querySelector(`[data-panel-row="${row}"]`))).toEqual(["archive", "delete"]);
+  });
+});

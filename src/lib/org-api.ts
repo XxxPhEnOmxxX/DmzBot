@@ -19,3 +19,5 @@ export const changeUnit = (id: string, draft: UnitDraft) => identityPatch(unit(i
 export const archiveUnit = (id: string) => identityDelete(unit(id));
 export const setPerson = (id: string, personId: string, role: OrgRole) => identityPut(`${unit(id)}/people/${personId}`, { role });
 export const removePerson = (id: string, personId: string) => identityDelete(`${unit(id)}/people/${personId}`);
+/** `unit`: null takes the bot out of its group. `subgroups` left out keeps what a bot staying in its group has. */
+export const setBotUnit = (botId: string, unitId: string | null, subgroups?: boolean) => identityPut(`/api/bots/${botId}/unit`, { unitId, ...(subgroups === undefined ? {} : { subgroups }) });

@@ -13,6 +13,7 @@ import { allThreadRows, BotDeleteMenuItem, closedThreadRows, useDeleteAllThreads
 import { DemoteDefaultBotItem, HideDefaultBotItem } from "./DefaultBotControls";
 import { navigateThreadMenu } from "./BotProjects";
 import { useCan, useCanCustomizeNewBot } from "@/lib/use-permission";
+import { useManagesBot } from "@/lib/use-manages-bot";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { ownerMenuLabel, pickOwnerOf } from "./TeamOwner";
@@ -102,7 +103,7 @@ export function BotContextMenu({
     sameStrings,
   );
   const showThreads = useShowThreads();
-  const admin = useCan("bots.manage");
+  const admin = useManagesBot(bot), everyBot = useCan("bots.manage");
   const canCustomizeNewBot = useCanCustomizeNewBot();
   const member = admin !== true;
   const mayPause = useCan("server.manage");
@@ -199,7 +200,7 @@ export function BotContextMenu({
     <Crown size={16} className={bot.chiefOfStaff ? "text-accent" : "text-ink-secondary"} />,
     bot.chiefOfStaff ? t("sidebar.bot.removeChief") : t("sidebar.bot.makeChief"),
     () => dispatch({ type: "updateBot", botId: bot.id, patch: { chiefOfStaff: !bot.chiefOfStaff } }),
-    member ? { disabled: true, hint: t("sidebar.bot.chiefAdminOnly") }
+    everyBot !== true ? { disabled: true, hint: t("sidebar.bot.chiefAdminOnly") }
       : { disabled: !bot.chiefOfStaff && !canCoordinate, hint: !bot.chiefOfStaff && !canCoordinate ? t("sidebar.bot.chiefNeedsEngine") : undefined },
   );
   const openForSettings = () => {

@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { t } from "@/lib/i18n";
 import { initialState, StoreContext, type AppState, type Bot, type Group } from "@/state/store";
 
 const api = vi.hoisted(() => vi.fn(() => new Promise<unknown>(() => {})));
@@ -20,6 +21,7 @@ vi.mock("./SidebarPopoverMenu", async (original) => ({
 
 import { NewThreadButton as FolderNewThreadButton } from "./BotProjects";
 import { NewThreadButton as PanelNewThreadButton } from "./bot-panel/Conversations";
+import { NewAutomation } from "./automations/NewAutomation";
 import { useChatMoreItems } from "./ChatMoreMenu";
 import { EmptyChat } from "./ChatEmptyState";
 import { ManageMembersPanel } from "./ManageMembersPanel";
@@ -85,6 +87,33 @@ describe.each(SURFACES)("%s", (_name, screen, offer) => {
 it("keeps a member already in a room listed, so whoever manages the room can still remove it", () => {
   const room = { id: "room", name: "Room", memberIds: [UNREAD.id] } as unknown as Group;
   expect(render(createElement(ManageMembersPanel, { group: room, onClose: noop, triggerRef: { current: null } }), { bots: [UNREAD] })).toContain("Scout");
+});
+
+it("keeps search, copy and download for a viewed bot with messages, and drops them where there is nothing to read", () => {
+  const keys = (target: Bot) => render(createElement(ChatMoreKeys, { target }), { bots: [target] });
+  const said = { messages: [{ id: "m", role: "assistant", text: "hi", at: 1 }] as unknown as Bot["messages"] };
+  for (const key of ["find", "copy", "download"]) {
+    expect(keys(READ), key).toContain(key);
+    expect(keys(bot({ yourAccess: "view", ...said })), key).toContain(key);
+    expect(keys(UNREAD), key).not.toContain(key);
+    expect(keys(VIEWED), key).not.toContain(key);
+  }
+});
+
+describe("\"+ New\" automation asked through the chat", () => {
+  const vault = bot({ id: "vault", threadId: "vault-main", name: "Vault", settingsOnly: true });
+  const box = (bots: Bot[], selectedId: string) => render(createElement(NewAutomation, { onClose: noop, onSetUpYourself: noop }), { bots, selectedId });
+
+  it("lists and pre-picks only bots the person may talk to", () => {
+    const html = box([vault, READ], vault.id);
+    expect(html).not.toContain("Vault");
+    expect(html).not.toContain("data-look=\"select\"");
+    expect(html).not.toContain(t("automations.newBox.noBots"));
+  });
+
+  it("says there is no bot when the person reads none", () => {
+    expect(box([vault], vault.id)).toContain(t("automations.newBox.noBots"));
+  });
 });
 
 it.each([true, false])("offers nothing about a conversation in the menu of a bot that has none to show (advanced: %s)", (advanced) => {

@@ -62,13 +62,63 @@ afterEach(async () => {
 });
 
 describe("who the connector is", () => {
-  it("is only the postiz entry the card manages", () => {
-    expect(mcpConnector("postiz")?.()).toBe(keyUrl());
-    expect(mcpConnector("meu-postiz")).toBeUndefined();
-    cfg = { mcpServers: { postiz: remote(keyUrl(), { "x-api-key": "typed-by-hand" }) } };
-    expect(mcpConnector("postiz")?.()).toBeNull();
+  it("is on the `apps` list only for the postiz entry the card manages", () => {
+    expect([mcpConnector("postiz")?.use, mcpConnector("postiz")?.()]).toEqual(["apps", keyUrl()]);
     cfg = { mcpServers: {} };
-    expect(mcpConnector("postiz")?.()).toBeNull();
+    expect([mcpConnector("postiz")?.use, mcpConnector("postiz")?.()]).toEqual(["apps", null]);
+  });
+
+  it("is on the `mcp` list for every other URL server the company configured, at the address it has now", () => {
+    expect(mcpConnector("meu-postiz")).toBeUndefined();
+    cfg = { mcpServers: { erp: remote("http://10.0.0.5:8090/mcp"), files: { command: "npx", args: [], env: {}, enabled: true }, postiz: remote(keyUrl(), { "x-api-key": "typed-by-hand" }) } };
+    const erp = mcpConnector("erp")!;
+    expect([erp.use, erp()]).toEqual(["mcp", "http://10.0.0.5:8090/mcp"]);
+    expect([mcpConnector("postiz")?.use, mcpConnector("postiz")?.()]).toEqual(["mcp", keyUrl()]);
+    expect(mcpConnector("files")).toBeUndefined();
+    cfg = { mcpServers: {} };
+    expect(erp()).toBeNull();
+  });
+
+  it("stops being an `apps` one, or an `mcp` one, when the entry changes hands", () => {
+    const apps = mcpConnector("postiz")!;
+    cfg = { mcpServers: { postiz: remote(keyUrl(), { "x-api-key": "typed-by-hand" }) } };
+    expect(apps()).toBeNull();
+    const byHand = mcpConnector("postiz")!;
+    cfg = managed();
+    expect(byHand()).toBeNull();
+  });
+});
+
+describe("a company server's address released for `mcp`", () => {
+  const blocked = { cause: { code: "DMZ_FIXED_BLOCK" } };
+  const get = (url: string, name = "erp") => connectorFetch(mcpConnector(name))(url);
+
+  it("is reached only by that server's requests, and only while it is on the `mcp` list", async () => {
+    const port = await listen((_req, res) => res.end("ok"));
+    const url = `http://127.0.0.1:${port}/mcp`;
+    cfg = { mcpServers: { erp: remote(url) } };
+    entries = [released(port, { use: "apps" })];
+    await expect(get(url)).rejects.toMatchObject(blocked);
+    entries = [released(port, { use: "poll" })];
+    await expect(get(url)).rejects.toMatchObject(blocked);
+    entries = [released(port, { use: "mcp" })];
+    expect(await (await get(url)).text()).toBe("ok");
+    await expect(safeFetch(url)).rejects.toMatchObject(blocked);
+    await expect(get(url, "outro")).rejects.toMatchObject(blocked);
+    // The managed Postiz never takes the `mcp` list.
+    cfg = { postiz: { url: `http://127.0.0.1:${port}` }, mcpServers: { postiz: remote(url) } };
+    await expect(get(url, "postiz")).rejects.toMatchObject(blocked);
+  });
+
+  it("opens no other address, not even by a redirect to another released one", async () => {
+    let hits = 0;
+    const other = await listen((_req, res) => { hits += 1; res.end("other"); });
+    const port = await listen((_req, res) => res.writeHead(307, { location: `http://127.0.0.1:${other}/` }).end());
+    cfg = { mcpServers: { erp: remote(`http://127.0.0.1:${port}/mcp`) } };
+    entries = [released(port, { use: "mcp" }), released(other, { use: "mcp" })];
+    await expect(get(`http://127.0.0.1:${port}/mcp`)).rejects.toMatchObject(blocked);
+    await expect(get(`http://127.0.0.1:${other}/mcp`)).rejects.toMatchObject(blocked);
+    expect(hits).toBe(0);
   });
 });
 
@@ -215,5 +265,17 @@ describe("the credential broker", () => {
       expect(await ask(new URL(brokered.url).pathname)).toBe(status);
       await brokered.done();
     }
+  });
+
+  it("forwards a company server's grant under each person's own key, only at the configured address", async () => {
+    const port = await listen((_req, res) => res.end("{}"));
+    const other = await listen((_req, res) => res.end("{}"));
+    cfg = { mcpServers: { erp: remote(`http://127.0.0.1:${port}/mcp`) } };
+    entries = [released(port, { use: "mcp" }), released(other, { use: "mcp" })];
+    const own = (url: string) => Object.assign(remote(url, bearer), { [MCP_CALL_CHECK]: () => true });
+    expect(await ask(paths({ erp: own(`http://127.0.0.1:${port}/mcp`) }).erp!)).toBe(200);
+    // A person who points the same name somewhere else takes no mark with it, released as that address is for another.
+    expect(await ask(paths({ erp: own(`http://127.0.0.1:${other}/mcp`) }).erp!)).toBe(403);
+    expect(await ask(paths({ meu: own(`http://127.0.0.1:${port}/mcp`) }).meu!)).toBe(403);
   });
 });
