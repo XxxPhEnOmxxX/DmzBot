@@ -290,11 +290,20 @@ describe("one person's agent asking another's through a link", () => {
     const folder = join(attendant.cwd, readdirSync(attendant.cwd).find((name) => name.startsWith("link-turn-"))!);
     expect(readdirSync(folder, { recursive: true }).map(String).sort()).toEqual(["1", join("1", "prices.txt")]);
     expect(readFileSync(join(folder, "1", "prices.txt"), "utf8")).toBe("bread 2");
-    expect(attendant.systemPrompt).toContain("1/prices.txt");
-    expect(attendant.systemPrompt).not.toContain(path);
+    // In the turn's own text: the folder's name changes every turn, and the system prompt must not.
+    expect(JSON.stringify(attendant.prompt)).toContain("1/prices.txt");
+    expect(JSON.stringify(attendant.prompt)).toContain(folder);
+    expect(attendant.systemPrompt).not.toContain("1/prices.txt");
+    expect(`${attendant.systemPrompt}${JSON.stringify(attendant.prompt)}`).not.toContain(path);
     turn.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FILE"));
     await vi.waitFor(() => expect(existsSync(folder)).toBe(false), { timeout: 20_000, interval: 100 });
+    const again = await anaAsks("Ask with the file once more");
+    expect((await again.hand("LINK-REQUEST-FILE-TWO: and now?")).status).toBeLessThan(300);
+    const second = await turnWith("LINK-REQUEST-FILE-TWO", (one) => !JSON.stringify(one.prompt).includes("once more"));
+    again.finish();
+    await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("LINK-REQUEST-FILE-TWO"));
+    expect(second.systemPrompt).toBe(attendant.systemPrompt);
     setLink({ state: "ended", endedAt: 2, endedBy: ids.bruno });
   }, 180_000);
 
