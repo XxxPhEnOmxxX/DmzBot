@@ -105,6 +105,18 @@ describe("a routine with the folder in its mandate", () => {
     expect(JSON.stringify(f.log.events())).not.toMatch(/\/p\/|<p>/);
   });
 
+  // What the bot reads is what it tells the person: it never says "not public" about a page that has a public link.
+  it("tells the bot the page has a public link, never that it is not on the public web", async () => {
+    const f = setup();
+    f.give(granting());
+    for (const made of [await f.call(), await f.call({ public: false })]) {
+      expect(made.body.text).toMatch(/also has a public link/);
+      expect(made.body.text).not.toMatch(/not on the public web|for you only|Only you can open/);
+    }
+    const plain = await f.call({ folder: "other", public: false });
+    expect(plain.body.text).toMatch(/not on the public web/);
+  });
+
   it("is refused for any other folder, bot or file, and for the class alone, with nothing public", async () => {
     for (const [mandate, options] of [
       [granting(), { folder: "other" }],
