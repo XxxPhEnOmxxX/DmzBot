@@ -433,14 +433,6 @@ describe("a department's menu in Simple", () => {
     expect(dialog.props.body).toBe("Its bots and group chats stay, with their conversations, outside any department. The department and its shared instructions are deleted. This cannot be undone.");
   });
 
-  it("offers its group chat only where the person reads every bot of it, or it already exists", () => {
-    expect(openMenu("Work").onGroupChat).toBeTypeOf("function");
-    fixture.state = { ...fixture.state, bots: fixture.state.bots.map((one) => one.id === "dodo" ? { ...one, settingsOnly: true } : one) };
-    expect(openMenu("Work").onGroupChat).toBeUndefined();
-    fixture.state = { ...fixture.state, groups: [{ ...room, id: "work-room", section: "Work", defaultKind: "department" }] };
-    expect(openMenu("Work").onGroupChat).toBeTypeOf("function");
-  });
-
   it("offers Move up and Move down only on the phone layout", () => {
     const desk = openMenu("Work");
     expect([desk.onMoveUp, desk.onMoveDown]).toEqual([undefined, undefined]);

@@ -36,6 +36,18 @@ describe("Store", () => {
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
+  it("keeps a department's room made earlier as an ordinary room, with its history and members, under its own name", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ section: "Sales" });
+    const room = store.createGroup("Sales", [bot.id], false, "Sales", { defaultKind: "department" as never });
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Q3 plan" } as Omit<Message, "id" | "at">);
+    flushLaterSaves();
+    const again = new Store(selection);
+    expect(again.renameSection("Sales", "Revenue")).toBeUndefined();
+    expect(again.group(room.id)).toMatchObject({ name: "Sales", section: "Revenue", memberIds: [bot.id] });
+    expect(again.messagesFor(room.threadId).map((message) => message.text)).toEqual(["Q3 plan"]);
+  });
+
   it("Ipê allocates within a batch and preserves existing identities and independent colours", () => {
     const store = new Store(selection);
     const chief = store.createBot({ color: "green" });

@@ -43,7 +43,7 @@ export interface DepartmentMetaSnapshot {
   ruleFloor?: "chiefs" | "closed";
 }
 
-export type DefaultGroupKind = "team" | "department" | "unit";
+export type DefaultGroupKind = "team" | "unit";
 
 export const DEFAULT_DEPARTMENT_COORDINATION: DepartmentCoordination = {
   enabled: false,

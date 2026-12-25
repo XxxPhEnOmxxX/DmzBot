@@ -57,7 +57,7 @@ export interface SidebarSectionRouteDeps {
   /** Whether this session may change the bot's setup: the owner and admins every bot, anyone else by its level. */
   mayEditBot(auth: RequestAuth, botId: string): boolean;
   /** Keeps existing default groups synced after department changes; one is made only when somebody opens it. */
-  syncDefaultGroups?(section?: string): void;
+  syncDefaultGroups?(): void;
   /** Optional hook notified when inter-department coordination policy changes. */
   coordinationChanged?(coordination: DepartmentCoordination): void;
 }
@@ -140,7 +140,7 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
       if (error) return json(res, error === "No such department" ? 404 : 409, storeRefusal(error));
       deps.renamed?.(section, nextName);
       deps.broadcastDepartmentMeta?.();
-      if (nextName) deps.syncDefaultGroups?.(nextName);
+      if (nextName) deps.syncDefaultGroups?.();
       return json(res, 200, { sections: store.sections });
     }
     // A department's bots. `/api/sidebar-sections` is admin-scoped; `/bots` is the same change for a Lead, who is a
@@ -165,7 +165,7 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
       if (!result.ok) return json(res, result.reason === "unavailable" ? 404 : 409, result.reason === "chief-conflict" ? userError("serverError.department.moveChiefConflict")
           : result.reason === "membership-changed" ? userError("serverError.department.membershipChanged")
           : { error: "One or more bots are unavailable" });
-      deps.syncDefaultGroups?.(section);
+      deps.syncDefaultGroups?.();
       const visible = deps.visibleFor(auth);
       return json(res, 200, { sections: visible.everything || !visible.member ? store.sections : visible.sections(store.sections), bots: result.bots.map(wireBot) });
     }
@@ -193,7 +193,7 @@ export function createSidebarSectionRoutes(deps: SidebarSectionRouteDeps): Route
         }
         return json(res, 404, { error: "one or more bots are unavailable" });
       }
-      if (name) deps.syncDefaultGroups?.(name);
+      if (name) deps.syncDefaultGroups?.();
       return json(res, 200, { section: name, sections: store.sections, bots: result.bots.map(wireBot) });
     }
     return PASS;

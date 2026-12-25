@@ -10801,7 +10801,6 @@
   "imageGen.engine.none": "Bots on {names} need a provider set up here: those sign-ins can't make images in this app.",
   "botIdentity.ai.providerNeeded": "Avatars need an image provider: an image API key or a Higgsfield sign-in. AI subscriptions can't make avatars.",
   "team.defaultGroup.teamHub": "Everyone",
-  "team.defaultGroup.departmentLabel": "{name}",
   "team.defaultGroup.departmentBulletin": "Default group for the {name} department. Start a new thread for each project, request, or discussion.",
   "team.defaultGroup.teamBulletin": "Default group for all departments. Use threads here to coordinate across departments and keep everyone aligned.",
   "team.coordination.button": "Coordination",

@@ -11,7 +11,6 @@ import {
 } from "../shared/departments.ts";
 import { frameForMember, VisibleSet } from "./bot-visibility.ts";
 import {
-  ensureDepartmentDefaultGroup,
   ensureTeamDefaultGroup,
   syncExistingDefaultGroups,
   type DefaultGroupsDeps,
@@ -288,41 +287,26 @@ describe("per-department coordination helpers", () => {
 });
 
 describe("default groups", () => {
-  it("materializes department & team default groups idempotently and syncs members on changes", () => {
-    const engChief = fakeBot({ id: "eng-chief", name: "Eng Chief", section: "Engineering", chiefOfStaff: true });
-    const engDev = fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" });
-    const desBot = fakeBot({ id: "des-bot", name: "Design Bot", section: "Design" });
-    const personal = fakeBot({ id: "my-bot", name: "Personal", defaultBot: { person: "maya@acme.com", at: Date.now() } as BotRecord["defaultBot"] });
-
-    const { store, bots } = makeFakeStore([engChief, engDev, desBot, personal], ["Engineering", "Design"]);
+  it("leaves a department's room made earlier as an ordinary room: nobody is seated or unseated as the department changes", () => {
+    const { store, bots } = makeFakeStore([fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" })], ["Engineering"]);
     const deps: DefaultGroupsDeps = { store, roomAudienceConflict: () => null };
-
-    const first = ensureDepartmentDefaultGroup(deps, "Engineering");
-    expect("group" in first && first.created).toBe(true);
-    if (!("group" in first)) throw new Error("expected group");
-    expect(first.group.defaultKind).toBe("department");
-    expect(first.group.section).toBe("Engineering");
-    expect(first.group.memberIds).toEqual(["eng-chief", "eng-dev"]);
-    expect(first.group.defaultResponder).toEqual({ kind: "member", botId: "eng-chief" });
-
-    // Second call returns existing group without recreating
-    const second = ensureDepartmentDefaultGroup(deps, "Engineering");
-    expect("group" in second && second.created).toBe(false);
-    if ("group" in second) expect(second.group.id).toBe(first.group.id);
-
-    // Adding a new bot to Engineering auto-syncs into the default group
+    const room = store.createGroup("Engineering", ["eng-dev"], false, "Engineering", { defaultKind: "department" as GroupRecord["defaultKind"] });
     bots.push(fakeBot({ id: "eng-qa", name: "QA Bot", section: "Engineering" }));
-    syncExistingDefaultGroups(deps, "Engineering");
-    expect(store.group(first.group.id)?.memberIds).toEqual(["eng-chief", "eng-dev", "eng-qa"]);
+    syncExistingDefaultGroups(deps);
+    expect(store.group(room.id)?.memberIds).toEqual(["eng-dev"]);
+  });
 
-    // The "Everyone" default group excludes personal bots and includes team bots across departments
+  it("makes Everyone of the team's bots, never a personal one, and seats the ones made later", () => {
+    const engDev = fakeBot({ id: "eng-dev", name: "Eng Dev", section: "Engineering" });
+    const personal = fakeBot({ id: "my-bot", name: "Personal", defaultBot: { person: "maya@acme.com", at: Date.now() } as BotRecord["defaultBot"] });
+    const { store, bots } = makeFakeStore([engDev, personal], ["Engineering"]);
+    const deps: DefaultGroupsDeps = { store, roomAudienceConflict: () => null };
     const hub = ensureTeamDefaultGroup(deps);
-    expect("group" in hub && hub.created).toBe(true);
-    if ("group" in hub) {
-      expect(hub.group.defaultKind).toBe("team");
-      expect(hub.group.name).toBe("Everyone");
-      expect(hub.group.memberIds).toEqual(["eng-chief", "eng-dev", "des-bot", "eng-qa"]);
-    }
+    if (!("group" in hub)) throw new Error("expected group");
+    expect(hub.group).toMatchObject({ defaultKind: "team", name: "Everyone", memberIds: ["eng-dev"] });
+    bots.push(fakeBot({ id: "des-bot", name: "Design Bot", section: "Design" }));
+    syncExistingDefaultGroups(deps);
+    expect(store.group(hub.group.id)?.memberIds).toEqual(["eng-dev", "des-bot"]);
   });
 
   it("seats in Everyone only bots everyone can see, whatever a department's bots are shared with", () => {

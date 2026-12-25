@@ -21,7 +21,7 @@ describe("groupDisplayName", () => {
 
   it("leaves department and regular group names untouched", () => {
     setLocale("pt-br");
-    expect(groupDisplayName({ name: "Everyone", defaultKind: "department" })).toBe("Everyone");
+    expect(groupDisplayName({ name: "Everyone", defaultKind: "unit" })).toBe("Everyone");
     expect(groupDisplayName({ name: "Sales" })).toBe("Sales");
   });
 });
