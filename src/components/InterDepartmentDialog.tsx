@@ -263,7 +263,6 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
                 {departments.map((dept) => {
                   const picked = syncSections.includes(dept);
                   const bots = botCountFor(dept);
-                  const peopleCount = (state.departmentMeta.members[dept] ?? []).length;
                   return (
                     <button
                       key={dept}
@@ -279,7 +278,6 @@ export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
                         <div className="truncate text-[13px] font-medium text-ink">{dept}</div>
                         <div className="text-[11px] text-ink-tertiary">
                           {bots} {bots === 1 ? "bot" : "bots"}
-                          {peopleCount > 0 ? ` · ${peopleCount === 1 ? t("team.people.countOne") : t("team.people.countMany", { count: peopleCount })}` : ""}
                         </div>
                         {unread(dept) && <div className="text-[11px] text-ink-secondary">{t("team.coordination.unreadBot")}</div>}
                       </div>

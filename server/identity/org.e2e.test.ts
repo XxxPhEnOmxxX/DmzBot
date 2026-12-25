@@ -265,6 +265,8 @@ describe("groups on the server", () => {
     };
     expect((await server.answer("PUT", "/api/org/reach", owner, {}, { reach: "coordinators" })).status).toBe(200);
     const east = await made("East"), west = await made("West");
+    const [maya] = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "member", email: "maya@example.test", name: "Maya Chen" }] });
+    expect((await server.answer("PUT", `/api/org/units/${east.unit}/people/${maya!.person.id}`, owner, {}, { role: "responsible" })).status).toBe(200);
     for (const one of [east, west]) expect((await server.answer("PUT", `/api/org/units/${one.unit}/coordinator`, owner, {}, { botId: one.bot })).status).toBe(200);
     const promptOf = () => (JSON.parse(readFileSync(dump, "utf8")) as { systemPrompt: string }).systemPrompt;
     const listOf = async (botId: string) => {
@@ -280,10 +282,13 @@ describe("groups on the server", () => {
     expect(Buffer.byteLength(line!, "utf8")).toBeLessThan(64);
     expect(line).not.toContain("West");
     expect(inside.peers.find((peer) => peer.id === west.bot)).toMatchObject({ group: "West", coordinator: true });
+    // The people of the bot's own group reach its prompt by the name they chose; one who chose none is left out.
+    expect(inside.prompt).toContain("People in your group (East): Maya Chen (Lead).");
 
     const loose = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Loose", visibility: "everyone" })).body.bot as { id: string }).id;
     const outside = await listOf(loose);
     expect(outside.prompt).not.toContain("other group");
+    expect(outside.prompt).not.toContain("People in your group");
     expect(outside.peers.length).toBeGreaterThan(0);
     expect(outside.peers.filter((peer) => peer.group !== undefined)).toEqual([]);
   }, 180_000);
