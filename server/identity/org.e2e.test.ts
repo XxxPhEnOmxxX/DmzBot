@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { seedIdentity } from "../testing/server-fixture.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-org-e2e-"));
 const dump = join(folder, "spawn.json");
@@ -136,4 +137,61 @@ describe("groups on the server", () => {
     const log = JSON.parse(readFileSync(join(dirname(server.dumpPath), "automation-log.json"), "utf8")) as { events: { type: string }[] };
     expect(log.events.map((event) => event.type)).toContain("mandate-refused");
   }, 120_000);
+
+  it("tells the open screens of every change, with the structure's version, and never a script's stream", async () => {
+    const { token } = seedIdentity({ dataDir: dirname(server.dumpPath), people: [{ profile: "owner", email: "owner@example.test" }] })[0]!;
+    type Frame = { version: number; unitId?: string };
+    const version = async () => (await server.answer("GET", "/api/org", owner)).body.version as number;
+    const open = async () => {
+      const screen = server.stream(gina), script = server.stream("", "", { authorization: `Bearer ${token}` });
+      for (const stream of [screen, script]) await stream.waitFor((one) => one.event === "hello");
+      return { screen, script };
+    };
+    /** What a person's open screen hears of one write; a script's stream, opened beside it, hears nothing. */
+    const heard = async (method: string, path: string, body: unknown, restarts = true): Promise<Frame> => {
+      const { screen, script } = await open();
+      const answer = await server.answer(method, path, owner, {}, body);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+      const frame = (await screen.waitFor((one) => one.event === "org")).data as Frame;
+      // A change of the structure also starts every stream over, so it is read again with what each may see now.
+      if (restarts) for (const stream of [screen, script]) await stream.closed();
+      expect(script.events.map((one) => one.event)).toContain("hello");
+      expect(script.events.filter((one) => one.event === "org")).toEqual([]);
+      screen.close();
+      script.close();
+      return frame;
+    };
+
+    const made = await heard("POST", "/api/org/units", { name: "Norte" });
+    expect(made.version).toBe(await version());
+    const north = ((await units(owner)).find((unit) => unit.name === "Norte"))!.id;
+    const renamed = await heard("PATCH", `/api/org/units/${north}`, { label: "Loja" });
+    expect(renamed.version).toBeGreaterThan(made.version);
+    expect(await heard("PUT", `/api/org/units/${north}/context`, { text: "Abre às nove." }, false))
+      .toMatchObject({ unitId: north, version: renamed.version });
+    const manned = await heard("PUT", `/api/org/units/${north}/people/${(await me(gina)).id}`, { role: "responsible" });
+    expect(manned.version).toBeGreaterThan(renamed.version);
+
+    const bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Vitrine" })).body.bot as { id: string }).id;
+    const moved = await heard("PUT", `/api/bots/${bot}/unit`, { unitId: north });
+    expect(moved.version).toBeGreaterThan(manned.version);
+    // Opening it to the subgroups moves nothing in the structure, and the screens that show the switch still follow.
+    await heard("PUT", `/api/bots/${bot}/unit`, { unitId: north, subgroups: true });
+
+    // A refused write changes nothing and tells nothing.
+    const { screen } = await open();
+    expect((await server.answer("PUT", `/api/org/units/${north}/context`, caio, {}, { text: "x" })).status).toBe(403);
+    expect((await server.answer("POST", "/api/org/units", caio, {}, { name: "Oeste" })).status).toBe(403);
+    await expect(screen.waitFor((one) => one.event === "org", 1_000)).rejects.toThrow();
+  }, 180_000);
+
+  it("starts a person's stream over when their profile changes", async () => {
+    const stream = server.stream(caio);
+    await stream.waitFor((one) => one.event === "hello");
+    const profiles = (await server.answer("GET", "/api/identity/profiles", owner)).body.profiles as { id: string; name: string; requiresCode: boolean; updatedAt: number }[];
+    const { id, name, requiresCode, updatedAt } = profiles.find((one) => one.id === server.profileOf(caio))!;
+    const changed = await server.answer("PATCH", `/api/identity/profiles/${id}`, owner, {}, { name, requiresCode, updatedAt, permissions: ["audit.view"] });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    await stream.closed();
+  }, 60_000);
 });

@@ -47,7 +47,7 @@ export interface IdentityServer {
   /** The id of the profile a `cookieFor` person holds, so a test can change it through the API. */
   profileOf(cookie: string): string;
   /** Opens the event stream of that person: every event read so far, and whether the server has closed it. */
-  stream(cookie: string, query?: string): EventStreamReader;
+  stream(cookie: string, query?: string, headers?: Record<string, string>): EventStreamReader;
   /** Runs `use` on the server's identity.db, for a change the API does not offer to a test (a new address, a state). */
   database<T>(use: (db: DatabaseSync) => T): T;
   /** Where the fake engine writes the arguments of its latest turn (`FAKE_CLAUDE_DUMP`). */
@@ -136,13 +136,13 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
 
   const streams: EventStreamReader[] = [];
   const profiles = new Map<string, string>();
-  const stream = (cookie: string, query = ""): EventStreamReader => {
+  const stream = (cookie: string, query = "", extra: Record<string, string> = {}): EventStreamReader => {
     const events: EventStreamReader["events"] = [];
     let ended = false;
     const waiters = new Set<() => void>();
     // A copy: a waiter that is satisfied takes itself out of the set.
     const wake = () => { for (const waiter of Array.from(waiters)) waiter(); };
-    const req = request({ host: "127.0.0.1", port, method: "GET", path: `/api/events${query}`, headers: { host: "dmz.example.test", "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https", origin: PUBLIC_URL, "sec-fetch-site": "same-origin", cookie } }, (res) => {
+    const req = request({ host: "127.0.0.1", port, method: "GET", path: `/api/events${query}`, headers: { host: "dmz.example.test", "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https", origin: PUBLIC_URL, "sec-fetch-site": "same-origin", ...(cookie ? { cookie } : {}), ...extra } }, (res) => {
       let buffer = "";
       res.setEncoding("utf8");
       res.on("data", (chunk: string) => {
