@@ -10,6 +10,7 @@ import type { PublishablePage } from "../chat-apps.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import type { PageBundle } from "../pages/bundle.ts";
 import type { OwnerPageViewer } from "../pages/owner-links.ts";
+import type { PublicLinkRefusal, PublicLinks } from "../pages/public-links.ts";
 import type { PagePublisher } from "../pages/publisher.ts";
 import { personKey } from "../person-key.ts";
 import { may } from "../request-auth.ts";
@@ -25,6 +26,8 @@ export interface PagesInternalContext {
   threadId: string;
   /** Who asked for this turn (ADR 0012), from the capability; absent when nobody did. */
   actor?: string;
+  /** True while nobody is there to answer this turn (ADR 0021): a routine, an event, a link from another agent. */
+  unattended: () => boolean;
   /** index.ts's readInternalBody: re-checks the capability after the read. */
   readBody: () => Promise<unknown>;
   /** Throws once the turn that owns the capability has ended (Stop, or the turn settled). */
@@ -42,17 +45,25 @@ const PUBLISH = "/api/internal/pages/publish", UNPUBLISH = "/api/internal/pages/
 const UNPUBLISH_ROUTE = /^\/api\/published-pages\/([a-z0-9]{20,63})\/unpublish$/;
 const OWNER_PAGE_ROUTE = /^\/api\/published-pages\/([a-z0-9]{20,63})(\/.*)?$/;
 const APP_PUBLISH_ROUTE = /^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/app\/publish$/;
-// "public" parses so it can be refused in words: this server offers no public link yet.
 const visibility = z.enum(["public", "owner"]).optional();
-/** `visibility: "public"` here is how the bot's tool will ask for a public link (2026-12-21-03, F5); until then it is refused. */
-const NO_PUBLIC_LINK = "A public link can't be asked for through this call yet: asking for one from the page's screen or from the chat comes later. Pages are published for you alone.";
+/** The screen asks for a link through its own route (routes/public-links.ts), never by publishing with "public". */
+const NO_PUBLIC_LINK = "A public link is asked for on the page's own controls. Pages are published for you alone.";
+const NO_ONE_TO_CONFIRM = "A public link takes a person's confirmation, and nobody is in this turn to give it, so nothing was published. To publish for the person only, call again without visibility.";
+const LINK_REFUSALS: Record<PublicLinkRefusal, string> = {
+  off: "public links are switched off on this server; whoever manages the server can turn them on.",
+  "not-allowed": "the person doesn't have the permission to publish pages.",
+  days: "that number of days is not offered here; leave days out to use the server's default.",
+  limit: "the page is over the size a public link holds.",
+  "not-found": "the page could not be found as this person's.",
+  "nothing-pending": "the request could not be saved.",
+};
 const NOBODY_ASKED = "Nobody is behind this turn, so there is no one to publish a page for.";
 const appPublishBody = z.object({ rev: z.number().int().min(0).max(1_000_000).optional(), visibility }).strict();
 const pageId = z.string().max(63).optional();
-const publishBody = z.object({ path: z.string().max(4096), title: z.string().max(1000), page_id: pageId, live: z.boolean().optional(), visibility });
+const publishBody = z.object({ path: z.string().max(4096), title: z.string().max(1000), page_id: pageId, live: z.boolean().optional(), visibility, days: z.number().int().optional() });
 const unpublishBody = z.object({ page_id: pageId, path: z.string().max(4096).optional() });
 
-export function createPagesInternalRoutes(publisher: PagePublisher) {
+export function createPagesInternalRoutes(publisher: PagePublisher, links?: Pick<PublicLinks, "request">) {
   return async (ctx: PagesInternalContext): Promise<typeof PASS | void> => {
     if (ctx.method !== "POST" || (ctx.path !== PUBLISH && ctx.path !== UNPUBLISH)) return PASS;
     const raw = await ctx.readBody();
@@ -61,14 +72,23 @@ export function createPagesInternalRoutes(publisher: PagePublisher) {
     const { roots } = await ctx.folders();
     ctx.requireActive();
     const call = { assertActive: ctx.requireActive, signal: ctx.signal };
-    let outcome;
+    let outcome, note = "";
     if (ctx.path === PUBLISH) {
       const body = publishBody.safeParse(raw ?? {});
-      if (!body.success) return void ctx.json(ctx.res, 400, { error: "publish_page takes path, title and optionally page_id (text), live (true or false) and visibility (owner)." });
-      if (body.data.visibility === "public") return void ctx.json(ctx.res, 400, { error: NO_PUBLIC_LINK });
+      if (!body.success) return void ctx.json(ctx.res, 400, { error: "publish_page takes path, title and optionally page_id (text), live (true or false), visibility (owner or public) and days (whole number, with public)." });
+      const asksLink = body.data.visibility === "public";
+      // Security: the request is the person's to confirm, so a turn with nobody there changes nothing at all.
+      if (asksLink && (!links || ctx.unattended())) return void ctx.json(ctx.res, 403, { error: NO_ONE_TO_CONFIRM });
+      const askLink = asksLink ? (pageId: string) => {
+        const asked = links!.request(pageId, person, body.data.days !== undefined ? { days: body.data.days } : {});
+        note = asked.ok
+          ? "A public link is waiting for the person to confirm it on the card in the chat, which shows the files and how long it stays. Nothing is public until they do, and only they can copy its address."
+          : `No public link was asked for: ${LINK_REFUSALS[asked.reason]}`;
+        return asked.ok ? asked.requestId : undefined;
+      } : undefined;
       outcome = await publisher.publish({ botId: ctx.botId, threadId: ctx.threadId, path: body.data.path, title: body.data.title,
         ...(body.data.page_id ? { pageId: body.data.page_id } : {}), ...(body.data.live !== undefined ? { live: body.data.live } : {}),
-        person,
+        person, ...(askLink ? { askLink } : {}),
         roots, post: ctx.post, call });
     } else {
       const body = unpublishBody.safeParse(raw ?? {});
@@ -76,7 +96,7 @@ export function createPagesInternalRoutes(publisher: PagePublisher) {
       outcome = await publisher.unpublish({ ...(body.data.page_id ? { pageId: body.data.page_id } : {}),
         ...(body.data.path ? { path: body.data.path } : {}), botId: ctx.botId, roots, scope: { botId: ctx.botId, person }, call });
     }
-    ctx.json(ctx.res, outcome.status, outcome.status === 200 ? { ok: true, text: outcome.text } : { error: outcome.text });
+    ctx.json(ctx.res, outcome.status, outcome.status === 200 ? { ok: true, text: note ? `${outcome.text}\n${note}` : outcome.text } : { error: outcome.text });
   };
 }
 

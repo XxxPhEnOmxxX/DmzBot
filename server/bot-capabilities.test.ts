@@ -61,7 +61,7 @@ describe("a bot's capabilities", () => {
   });
 
   it("says when the advanced selection denies all of it or some, and leaves its own switch as it is", () => {
-    const scope = { deny: ["mcp:agents:trigger", "mcp:agents:show_html", "mcp:agents:update_html", "mcp:agents:publish_page", "mcp:agents:unpublish_page", "mcp:agents:publish_app", "mcp:agents:check_app_hosting", "mcp:agents:share"] };
+    const scope = { deny: ["mcp:agents:trigger", "mcp:agents:show_html", "mcp:agents:update_html", "mcp:agents:publish_page", "mcp:agents:unpublish_page", "mcp:agents:page_links", "mcp:agents:publish_app", "mcp:agents:check_app_hosting", "mcp:agents:share"] };
     expect(row("automations", { scope })).toMatchObject({ on: true, restricted: "part" });
     expect(row("pages", { scope })).toMatchObject({ on: true, restricted: "whole" });
     expect(row("memory", { scope })).toBeDefined();
