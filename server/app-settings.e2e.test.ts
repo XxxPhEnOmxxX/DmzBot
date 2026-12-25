@@ -340,6 +340,7 @@ it("a theme turn reads the guide, saves and wears a theme with a picture from it
 it("a webhook's run may read a setting but not change it", async () => {
   const value = config().rooms?.turnTimeoutMinutes;
   const created = await api("POST", "/api/webhooks", { name: "WEBHOOK-RUN", prompt: "WEBHOOK-RUN: read the lead.", botId: bot.id }, 201);
+  await api("PUT", `/api/automations/${created.webhook.id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" }); // the setting's own rule still refuses
   plans[bot.id]!.script.push({ key: "WEBHOOK-RUN", match: ["WEBHOOK-RUN"], reply: "Done: WEBHOOK-RUN", steps: [
     step({ action: "get", id: "rooms.turnTimeoutMinutes" }),
     step({ action: "set", id: "rooms.turnTimeoutMinutes", value: "50" }, true),

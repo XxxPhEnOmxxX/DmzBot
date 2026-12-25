@@ -8,6 +8,8 @@ import type { ChannelView } from "../../../shared/event-channel-view";
 const server = vi.hoisted(() => ({ calls: [] as { method: string; path: string; body: unknown }[], answers: [] as unknown[], asked: () => {} }));
 vi.mock("@/state/store", () => ({
   api: async (path: string, init: { method?: string; body?: string } = {}) => {
+    // The mandate step (components/mandate) has its own tests; here it has nothing to ask.
+    if (path.endsWith("/mandate")) return {};
     server.calls.push({ method: init.method ?? "GET", path, body: init.body ? JSON.parse(init.body) : undefined });
     server.asked();
     const answer = server.answers.shift() ?? {};
