@@ -336,6 +336,9 @@ export function sectionContextSystemPrompt(section?: string | null): string {
  * so a warm process never keeps a rule the team has since changed. */
 export const departmentRulePrompt = (rule: string): string => (rule ? `\n\n${rule}` : "");
 
+/** How many other groups the prompt names a responsible for. */
+const MAX_GROUPS_NAMED = 8;
+
 /** The people of the bot's group, and the inter-department directory while departments last. */
 export function departmentDirectoryPrompt(
   bot: { id: string; section?: string; unitId?: string; chiefOfStaff?: boolean; defaultBot?: unknown },
@@ -384,9 +387,15 @@ export function departmentDirectoryPrompt(
     }
   }
 
-  // A count and no names: who they are comes with list_bots, when the bot asks.
-  const groups = bot.unitId && canList ? new Set(reachableBots.filter((p) => p.unitId && p.unitId !== bot.unitId && !p.hidden).map((p) => p.unitId)).size : 0;
-  const reach = groups ? `\n\nYou can reach ${groups} other ${groups === 1 ? "group; list_bots shows it" : "groups; list_bots shows them"}.` : "";
+  // The bots and their groups come with list_bots, when the bot asks; here only who answers for each group, to hand work to.
+  const groups = bot.unitId && canList ? [...new Set(reachableBots.flatMap((p) => (p.unitId && p.unitId !== bot.unitId && !p.hidden ? [p.unitId] : [])))] : [];
+  const leads = groups.flatMap((unitId) => {
+    const name = unitName(unitId), who = unitMembers(unitId).filter((one) => one.responsible).map((one) => one.name);
+    return name && who.length ? [{ name, line: `${who.join(" & ")} (${name})` }] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name)).slice(0, MAX_GROUPS_NAMED).map((one) => one.line);
+  const reach = groups.length
+    ? `\n\nYou can reach ${groups.length} other ${groups.length === 1 ? "group; list_bots shows it" : "groups; list_bots shows them"}.${leads.length ? ` Leads: ${leads.join(", ")}.` : ""}`
+    : "";
   const members = bot.unitId && !bot.defaultBot ? unitMembers(bot.unitId) : [];
   const people = members.length ? `\n\nPeople in your group (${unitName(bot.unitId!)}): ${members.map((one) => (one.responsible ? `${one.name} (Lead)` : one.name)).join(", ")}.` : "";
   if (lines.length === 0) return people + reach;

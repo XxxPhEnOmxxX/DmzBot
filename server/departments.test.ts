@@ -228,6 +228,41 @@ describe("per-department coordination helpers", () => {
       expect(read()).toBe(without);
     });
 
+    const many = (leads: Array<[string, string, string | null]>) => {
+      // [group id, group name, person responsible for it]
+      const all = new Map(leads.map(([id, name]) => [id, { parentId: null, defaultLevel: "chat" as const, archived: false, name }]));
+      configureUnitAccess({
+        read: () => ({ units: new Map([...units, ...all]), people: new Map([["sales", new Map([["mia", "responsible" as const]])], ...leads.map(([id, , who]) => [id, new Map(who ? [[who, "responsible" as const]] : [])] as const)]) }),
+        active: () => new Set(["mia", "leo", "olive"]), name: (id) => names[id] ?? null,
+      });
+      return leads.map(([id]) => fakeBot({ id: `bot-${id}`, name: id, unitId: id }));
+    };
+
+    it("says who to hand work to in each other group it reaches, by name of the group", () => {
+      const peers = many([["ops", "Ops", "olive"], ["design", "Design", "leo"], ["empty", "Empty", null]]);
+      expect(departmentDirectoryPrompt(inGroup, peers, [])).toBe(
+        "\n\nPeople in your group (Sales): Maya Chen (Lead).\n\nYou can reach 3 other groups; list_bots shows them. Leads: Leo (Design), Olive (Ops).");
+      // With no list_bots to call, neither the count nor the names are said.
+      expect(departmentDirectoryPrompt(inGroup, peers, [], false)).toBe("\n\nPeople in your group (Sales): Maya Chen (Lead).");
+    });
+
+    it("names the responsible of eight groups at most", () => {
+      const peers = many(Array.from({ length: 12 }, (_, n) => [`g${n}`, `G${String(n).padStart(2, "0")}`, "olive"]));
+      const line = departmentDirectoryPrompt(inGroup, peers, []);
+      expect(line).toContain("You can reach 12 other groups");
+      expect(line.match(/Olive \(G\d\d\)/g)).toHaveLength(8);
+    });
+
+    it("costs less than the department directory did for the same people", () => {
+      const peers = many([["design", "Design", "leo"], ["ops", "Ops", "olive"]]);
+      // The same setup before groups: own people, and each other department with its Lead.
+      const before = "\n\nDepartment & inter-department directory (user-managed reference):\nPeople in your department (Sales): Maya Chen (Lead).\n"
+        + "Other departments you can coordinate with (list_bots gives their bots' names and ids; use coordinate_bots with the exact bot id when work spans departments):\n"
+        + "- Design: 1 bot; Lead Leo\n- Ops: 1 bot; Lead Olive";
+      const after = departmentDirectoryPrompt(inGroup, peers, []);
+      expect([Buffer.byteLength(before), Buffer.byteLength(after)]).toEqual([329, 136]);
+    });
+
     it("costs no more than the department's line did for the same people", () => {
       at([["leo", "member"], ["mia", "responsible"]]);
       const before = "\n\nDepartment & inter-department directory (user-managed reference):\nPeople in your department (Sales): Leo, Maya Chen (Lead).";
