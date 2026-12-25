@@ -37,7 +37,7 @@ describe("a box's environment", () => {
     const today = {
       PATH: "/usr/bin", HOME: home, ANTHROPIC_API_KEY: "k",
       HTTPS_PROXY: `http://127.0.0.1:${BOX_EGRESS_PORT}`, HTTP_PROXY: `http://127.0.0.1:${BOX_EGRESS_PORT}`, https_proxy: `http://127.0.0.1:${BOX_EGRESS_PORT}`, http_proxy: `http://127.0.0.1:${BOX_EGRESS_PORT}`,
-      NO_PROXY: "127.0.0.1,localhost,::1,[::1]", no_proxy: "127.0.0.1,localhost,::1,[::1]",
+      NO_PROXY: "127.0.0.1,localhost,::1,[::1]", no_proxy: "127.0.0.1,localhost,::1,[::1]", NODE_USE_ENV_PROXY: "1",
     };
     expect(runner().wrap(turn).env).toEqual(today);
     expect(runner(false).wrap(turn).env).toEqual(today);

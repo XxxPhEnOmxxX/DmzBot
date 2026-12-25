@@ -2,7 +2,7 @@
 // its structure, who administers sees every link's structure, anyone else sees nothing of it; the conversation and the
 // name of a refused tool go only to who granted the link, who reads that conversation anyway.
 import type { AgentLink, LinkEnd, LinkPolicy } from "../../shared/agent-link.ts";
-import type { LinkView, LinkViewEnd } from "../../shared/agent-link-view.ts";
+import type { LinkView, LinkViewEnd, LinkWebAction } from "../../shared/agent-link-view.ts";
 import { appsReleased } from "./apps.ts";
 import { controls, grants, linkStatus, type LinkFacts } from "./policy.ts";
 
@@ -16,6 +16,14 @@ export interface LinkViewDeps {
   botName(botId: string): string | null;
   conversation(link: AgentLink): { botId: string; threadId: string; lastAt?: number } | null;
   refusals(linkId: string): { count: number; lastAt: number; tool?: string } | null;
+}
+
+/** Security invariant (Q793): between people's agents the web does nothing, not even undo. It pauses, resumes and undoes
+ * only a link that asks a shared bot, for who manages that bot. The route refuses whatever is not offered here. */
+export function webActions(link: AgentLink, viewer: string, facts: LinkFacts): LinkWebAction[] {
+  if (link.state === "ended" || link.to.kind !== "bot" || facts.personalOwner(link.to.id) !== null || !facts.managesBot(viewer, link.to.id)) return [];
+  const paused = link.toPausedBy !== null || (link.fromPausedBy !== null && controls(facts, viewer, link.from));
+  return [paused ? "resume" : "pause", "end"];
 }
 
 export function linkViews(links: readonly AgentLink[], viewer: string, deps: LinkViewDeps): LinkView[] {
@@ -35,6 +43,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
     const granted = link.grantedBy === viewer;
     const conversation = deps.conversation(link);
     const refused = deps.refusals(link.id);
+    const actions = webActions(link, viewer, facts);
     return [{
       id: link.id, from: endOf(link.from), to: endOf(link.to), side: party ? "mine" as const : "network" as const,
       can: link.can, reads: appsReleased(link.released), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
@@ -42,6 +51,7 @@ export function linkViews(links: readonly AgentLink[], viewer: string, deps: Lin
       ...(conversation?.lastAt === undefined ? {} : { lastUsedAt: conversation.lastAt }),
       ...(refused ? { refusals: { count: refused.count, lastAt: refused.lastAt, ...(granted && refused.tool ? { tool: refused.tool } : {}) } } : {}),
       ...(granted && conversation ? { conversation: { botId: conversation.botId, threadId: conversation.threadId } } : {}),
+      ...(actions.length ? { actions } : {}),
     }];
   });
 }

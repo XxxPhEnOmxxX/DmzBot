@@ -31,3 +31,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0025](0025-catalogo-de-recursos-e-enderecos-internos.md), aceita em 2026-12-24, complementa a `0012`, a `0014` e a `0021`: recurso da empresa só vale para o bot que o recebeu, e endereço interno é liberado por finalidade.
 - A [0026](0026-link-publico-de-paginas.md), aceita em 2026-12-24, complementa a `0010`, a `0011` e a `0012`: link público só de leitura, servido pelo servidor, autorizado por uma pessoa ou pelo mandato da automação.
 - A [0027](0027-quem-ve-cada-automacao.md), aceita em 2026-12-24, define quem vê o conteúdo de cada automação: completo, resumo ou nada.
+- A [0029](0029-uma-instalacao-nao-fala-com-outra.md), aceita em 2026-12-25, emenda a `0023`: a rede de agentes é de uma instalação só, e o colega de outro servidor é retirado.

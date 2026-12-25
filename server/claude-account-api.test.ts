@@ -280,7 +280,7 @@ describe("Claude account HTTP API", () => {
     const second = await addAccount("Personal");
     expect(first.id).not.toBe(second.id);
     expect(first.dir).not.toBe(second.dir);
-    expect(first.dir).toBe(join(dataDir, "providers", first.id));
+    expect(first.dir).toBe(join(dataDir, "engine-accounts", first.id));
     expect(first.instance).toMatchObject({
       displayName: "Work", cli,
       snapshot: { authenticated: true, account: { email: `${basename(first.dir)}@example.test`, organization: "Fixture team" } },
