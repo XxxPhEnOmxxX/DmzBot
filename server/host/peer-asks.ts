@@ -11,7 +11,7 @@ export interface PeerAsksDeps {
     peerAsked(turn: TurnRef, to: AskedPeer): void;
   };
   reach(): {
-    hasLink(from: RosterMember, target: RosterMember, threadId: string): boolean;
+    linkTo(from: RosterMember, target: RosterMember, threadId: string): { id: string } | null;
     byLink(from: RosterMember, target: RosterMember, threadId: string): boolean;
     linkable(from: RosterMember, bots: readonly RosterMember[]): readonly RosterMember[];
   };
@@ -43,7 +43,9 @@ export function createPeerAsks(deps: PeerAsksDeps) {
     /** A hand-off to `target` was refused. */
     refused(threadId: string, from: RosterMember, target: RosterMember): void {
       const turn = turnOf(from.id, threadId);
-      if (turn) deps.mandates().peerRefused(turn, target, deps.reach().hasLink(from, target, threadId));
+      if (!turn) return;
+      const link = deps.reach().linkTo(from, target, threadId);
+      deps.mandates().peerRefused(turn, { id: target.id, name: target.name, ...(link ? { link: link.id } : {}) }, link !== null);
     },
     /** A hand-off went out: noted when a link carried it. `named` is what the call asked for. */
     sent(threadId: string, from: RosterMember, named: string): void {

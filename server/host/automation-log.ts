@@ -18,6 +18,8 @@ const eventSchema = z.object({
   cls: z.enum([...MANDATE_CLASSES, "native"]).optional(),
   tool: z.string().optional(),
   source: z.string().optional(),
+  /** The agent link a refused request would have gone through: the network shows it there too. */
+  link: z.string().optional(),
   /** A code the screen translates. */
   reason: z.string().optional(),
   needsAttention: z.boolean(),

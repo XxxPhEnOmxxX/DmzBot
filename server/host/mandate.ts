@@ -74,7 +74,8 @@ export interface MandateDeps {
 }
 
 /** The bot an automation asks. */
-export interface AskedPeer { id: string; name?: string }
+/** `link` is the one a refused request would have gone through. */
+export interface AskedPeer { id: string; name?: string; link?: string }
 
 /** A turn answering a link of the agent network (2026-12-13-14): the classes the link releases now, and who answers. */
 export interface LinkWork { subject: WorkSubject; responsible?: string; classes: readonly ActionClass[] }
@@ -343,6 +344,7 @@ export function createMandate(deps: MandateDeps) {
     deps.log.record({
       at: now(), type, subject, threadId: turn.threadId, tool: "coordinate_bots", source: to.name ?? to.id, needsAttention: type === "mandate-refused",
       ...(about.responsible ? { responsible: about.responsible } : {}), ...(about.runId ? { runId: about.runId } : {}), ...(reason ? { reason } : {}),
+      ...(reason === "outside-mandate" && to.link ? { link: to.link } : {}),
     });
     return about;
   }

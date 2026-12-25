@@ -118,6 +118,10 @@ describe("an automation asking another agent", () => {
       expect(first.status, name).toBeGreaterThanOrEqual(400);
       expect(await events(id()), name).toContainEqual(expect.objectContaining({ type: "mandate-refused", reason: "outside-mandate", source: "Stock" }));
     }
+    // The network shows these on the pair's link; the ones from when there was no link have no line to count on.
+    const row = ((await server.answer("GET", "/api/agent-links", owner)).body.links as { id: string; refusals?: { count: number; tool?: string } }[]).find((one) => one.id === "purchases-stock")!;
+    expect(row.refusals).toMatchObject({ count: 6 });
+    expect(row.refusals).not.toHaveProperty("tool");
   }, 180_000);
 
   it("goes through with both, and is noted on the automation", async () => {

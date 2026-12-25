@@ -355,8 +355,8 @@ describe("an automation asks through a link only when its mandate names the othe
   });
 
   it("says whether a link exists, whoever asks, so the refusal names what is missing", () => {
-    expect(alone().hasLink(sales, payroll, "shared")).toBe(true);
-    expect(alone({ links: [] }).hasLink(sales, payroll, "shared")).toBe(false);
+    expect(alone().linkTo(sales, payroll, "shared")?.id).toBe("s");
+    expect(alone({ links: [] }).linkTo(sales, payroll, "shared")).toBeNull();
   });
 
   it("lists whom a bot could name: only the agents a link alone reaches", () => {
