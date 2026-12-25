@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { LINK_ABILITIES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy } from "../../shared/agent-link.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
-import { appsReleased, LINK_APPS, sourcesOf, type LinkApp } from "./apps.ts";
+import { appsReleased, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp } from "./apps.ts";
 import { peerName } from "../peer-roster.ts";
 import { agentLinks, type LinkRefusal, type LinkResult } from "./links.ts";
 import { controls, grants, linkStatus, onlyNarrows, ownerOf, type LinkFacts } from "./policy.ts";
@@ -44,7 +44,7 @@ export interface LinkToolDeps {
   say(threadId: string, said: LinkSaid, params: { from: string; to: string; can: readonly LinkAbility[] }): void;
   tell(personId: string, news: LinkNews, params: { name: string; can?: readonly LinkAbility[] }): void;
   /** The line that says in words what the other side can now read. */
-  sayReads(threadId: string, params: { from: string; apps: LinkApp[] }): void;
+  sayReads(threadId: string, params: { from: string; apps: LinkApp[]; memory?: true }): void;
   saySettings(threadId: string, settings: { rounds: number; policy: LinkPolicy }): void;
 }
 
@@ -58,7 +58,7 @@ const argsSchema = z.object({
   days: z.number().int().min(1).max(3650).optional(),
   rounds: z.number().int().min(1).max(100).optional(),
   policy: z.enum(["owners", "admin", "nobody"]).optional(),
-  use: z.array(z.enum(LINK_APPS)).max(LINK_APPS.length).optional(),
+  use: z.array(z.enum(LINK_USES)).max(LINK_USES.length).optional(),
 });
 
 export type LinkAnswer = { ok: boolean; text: string };
@@ -77,7 +77,7 @@ const REFUSALS: Record<LinkRefusal, string> = {
 const NEEDS_FROM_GROUP = "A group is asked only by another group's bots: give from_group too. Nothing changed.";
 const ALL_BOTS_ONLY = "all_bots is only for a link from one group to another. Nothing changed.";
 const NOT_ADMIN = "Only who administers this installation reads or changes these settings. Nothing changed.";
-const OWN_ONLY = "Apps are released only on a link to the person's own agent, by that person. Nothing changed.";
+const OWN_ONLY = "Apps and memory are released only on a link to the person's own agent, by that person. Nothing changed.";
 const DAY = 86_400_000;
 
 export function createLinkTool(deps: LinkToolDeps) {
@@ -131,7 +131,7 @@ export function createLinkTool(deps: LinkToolDeps) {
     return `${link.id}: ${mine(link.from)} asks ${mine(link.to)} | can: ${link.can.join(", ")} | ${standing(link, me)}`
       + (link.expiresAt === null ? "" : ` | until ${new Date(link.expiresAt).toISOString().slice(0, 10)}`)
       + (link.maxRounds === null ? "" : ` | rounds ${link.maxRounds}`)
-      + (appsReleased(link.released).length ? ` | reads: ${appsReleased(link.released).join(", ")}` : "");
+      + (usesReleased(link.released).length ? ` | reads: ${usesReleased(link.released).join(", ")}` : "");
   };
 
   function list(turn: LinkTurn): LinkAnswer {
@@ -230,8 +230,9 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (!result.ok) return { ok: false, text: REFUSALS[result.reason] };
     const after = result.link, waitsAdmin = said === "accept" && after.state === "pending";
     deps.say(turn.threadId, said, shown(after));
-    const apps = args.use?.length && (said === "accept" || said === "limit") ? appsReleased(after.released) : [];
-    if (apps.length) deps.sayReads(turn.threadId, { from: endName(after.from), apps });
+    if (args.use?.length && (said === "accept" || said === "limit") && usesReleased(after.released).length) {
+      deps.sayReads(turn.threadId, { from: endName(after.from), apps: appsReleased(after.released), ...(memoryReleased(after.released) ? { memory: true as const } : {}) });
+    }
     // Undoing tells the other side and nothing of why.
     const name = nameFor(after, me);
     for (const person of others(after, me)) deps.tell(person, waitsAdmin ? "awaitingAdmin" : news, news === "ended" || news === "refused" || news === "paused" ? { name } : { name, can: after.can });
