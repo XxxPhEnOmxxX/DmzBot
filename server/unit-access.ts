@@ -18,6 +18,8 @@ export interface UnitAccessSource {
   };
   /** The ids of the active people. */
   active(): ReadonlySet<string>;
+  /** The name the person chose; a prompt never carries one made from their address. */
+  name?(personId: string): string | null;
 }
 
 type Levels = Map<string, BotAccessLevel>;
@@ -92,4 +94,14 @@ export function unitReaders(unitId: string): string[] {
     }
   }
   return [...readers];
+}
+
+/** The group's own active people by name, for the prompt: those above who answer for it are not listed. */
+export function unitMembers(unitId: string): { name: string; responsible: boolean }[] {
+  if (!source || unitName(unitId) === null) return [];
+  const active = source.active();
+  return [...(source.read().people.get(unitId) ?? [])].flatMap(([personId, role]) => {
+    const name = active.has(personId) ? source!.name?.(personId)?.trim() : "";
+    return name ? [{ name, responsible: role === "responsible" }] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name));
 }
