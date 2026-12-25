@@ -39,7 +39,7 @@ describe("explicit read-only grants", () => {
   it("overrides a writable engine profile for its staged skills", () => {
     const home = join(process.cwd(), "box-fixture-home");
     const dataDir = join(home, "data");
-    const profile = join(dataDir, "providers", "antigravity", "account");
+    const profile = join(dataDir, "engine-accounts", "antigravity", "account");
     const appData = join(profile, "antigravity-acp");
     const skills = join(appData, "dmz-skills");
     const plan = planBox({ dataDir, home, codeRoots: [], engineRoots: [], bridges: [] }, {
@@ -201,10 +201,10 @@ linuxBox("the box plan", () => {
   });
 
   it("Antigravity's own profile (GEMINI_HOME) goes back read-write, and no other account's", () => {
-    const profile = join(dataDir, "providers", "antigravity", "a".repeat(64));
+    const profile = join(dataDir, "engine-accounts", "antigravity", "a".repeat(64));
     const plan = planBox(setup(), { command: join(dataDir, "tools", "antigravity-acp", "linux-x64", "versions", "abc", "agy_acp_server"), args: ["--uid="], cwd, env: { HOME: home, GEMINI_HOME: profile } });
     expect(visibleInBox(plan, join(profile, "antigravity-acp", "acp_token.json"))).toBe("rw");
-    expect(visibleInBox(plan, join(dataDir, "providers", "antigravity", "b".repeat(64), "antigravity-acp", "acp_token.json"))).toBe("none");
+    expect(visibleInBox(plan, join(dataDir, "engine-accounts", "antigravity", "b".repeat(64), "antigravity-acp", "acp_token.json"))).toBe("none");
     expect(visibleInBox(plan, join(dataDir, "providers", "key"))).toBe("none");
   });
 

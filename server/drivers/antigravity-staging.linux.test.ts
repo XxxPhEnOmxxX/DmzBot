@@ -27,7 +27,7 @@ describe.skipIf(detection.box !== "bwrap")("Antigravity profile staging in real 
     roots.push(root);
     const home = join(root, "home");
     const dataDir = join(home, ".dmzbot");
-    const profile = join(dataDir, "providers", "antigravity", "account");
+    const profile = join(dataDir, "engine-accounts", "antigravity", "account");
     const appData = join(profile, "antigravity-acp");
     const skills = join(appData, "dmz-skills");
     const token = join(appData, "acp_token.json");
