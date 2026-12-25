@@ -27,6 +27,7 @@ let bots: Bot[];
 const staged = new Map<string, string | null>();
 /** What entering each group brings (the server's releases). */
 let gains: (botId: string, from: string | null, to: string) => string[];
+let under: (unitId: string, parentId: string) => string[];
 const registry = () => ({
   all: () => bots,
   may: (person: string, botId: string) => person.startsWith("p_") && (botId !== "locked"),
@@ -44,8 +45,9 @@ beforeEach(() => {
   bots = [{ id: "till", name: "Caixa" }, { id: "locked", name: "Cofre" }, { id: "own", name: "DmzBot", defaultBot: { person: "x" } }];
   staged.clear();
   gains = () => [];
+  under = () => [];
   const org = createOrg(identity.db);
-  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: (id) => (staged.has(id) ? staged.get(id) ?? undefined : bots.find((one) => one.id === id)?.unitId), gains: (botId, from, to) => gains(botId, from, to), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: (id) => (staged.has(id) ? staged.get(id) ?? undefined : bots.find((one) => one.id === id)?.unitId), gains: (botId, from, to) => gains(botId, from, to), gainsUnder: (unit, parent) => under(unit, parent), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
   const store = {
     messagesFor: () => messages,
     appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
@@ -141,6 +143,17 @@ describe("what waits for a yes", () => {
     expect(requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key })).toMatchObject({ status: 200, body: { outcome: "rejected" } });
     expect(names()).toEqual(["Sul", "Dentro"]);
     expect(card().expired).toBe(true);
+  });
+
+  it("asks before moving a group whose bots would get something, naming it", () => {
+    const boss = person("admin@x.test", "admin");
+    const sales = host.createUnit(boss.key, { name: "Vendas" }).id, stock = host.createUnit(boss.key, { name: "Estoque" }).id;
+    under = (unit, parent) => (unit === stock && parent === sales ? ["erp"] : []);
+    expect(submit(boss, [{ op: "change_group", group: "Estoque", parent: "Vendas" }])).toMatchObject({ state: "pending" });
+    expect(card().subtitle).toContain("also get: erp");
+    expect(host.units().find((unit) => unit.id === stock)!.parentId).toBeNull();
+    requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
+    expect(host.units().find((unit) => unit.id === stock)!.parentId).toBe(sales);
   });
 
   it("answers null for a card that is not its own", () => {
