@@ -115,12 +115,13 @@ export function createOrgHost(deps: OrgHostDeps) {
     context(key: string, id: string) {
       managed(key, id);
       const own = deps.contexts.read(id);
-      return { text: own?.text ?? "", updatedAt: own?.updatedAt ?? null, inheritedBytes: deps.contexts.inheritedBytes(org.read().units, id), maxBytes: UNIT_CONTEXT_MAX_BYTES };
+      return { text: own?.text ?? "", updatedAt: own?.updatedAt ?? null, previous: deps.contexts.previous(id), inheritedBytes: deps.contexts.inheritedBytes(org.read().units, id), maxBytes: UNIT_CONTEXT_MAX_BYTES };
     },
     setContext(key: string, id: string, text: string): void {
-      org.contextChange(idOf(key), id, () => {
-        deps.contexts.write(id, text, deps.now?.());
-        return { bytes: Buffer.byteLength(deps.contexts.read(id)?.text ?? "", "utf8") };
+      const person = idOf(key);
+      org.contextChange(person, id, () => {
+        const version = deps.contexts.write(id, text, person, deps.now?.());
+        return { bytes: Buffer.byteLength(deps.contexts.read(id)?.text ?? "", "utf8"), ...(version ? { version } : {}) };
       }, deps.now?.());
       deps.contextWritten?.(id);
     },
