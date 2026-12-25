@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { LINK_ABILITIES, MAX_RELEASED_FILES, type AgentLink, type LinkAbility, type LinkEnd, type LinkPolicy, type Released } from "../../shared/agent-link.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
-import { appsReleased, classesReleased, LINK_CLASSES, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp, type LinkUse, type LinkWrites } from "./apps.ts";
+import { appsReleased, classesReleased, LINK_CLASSES, needsAddresses, LINK_USES, memoryReleased, sourcesOf, usesReleased, type LinkApp, type LinkUse, type LinkWrites } from "./apps.ts";
 import type { PointedFile } from "./files.ts";
 import { MAX_RECIPIENTS, recipientsOf, type RecipientRefusal } from "./recipients.ts";
 import { peerName } from "../peer-roster.ts";
@@ -85,8 +85,8 @@ const NOT_ADMIN = "Only who administers this installation reads or changes these
 const OWN_ONLY = "Apps and memory are released only on a link to the person's own agent, by that person. Nothing changed.";
 const FILES_ONLY = "Only files are released on a link to a shared bot: apps, memory and writing go only on a link to the person's own agent. Nothing changed.";
 const ASK_THAT_BOT = "A shared bot's files are pointed by who manages it, in a private conversation with that bot. Nothing changed.";
-const WRITE_NEEDS_GMAIL = "write and send-pay are of Gmail: give gmail in use too. Nothing changed.";
-const WRITE_NEEDS_TO = "write and send-pay go only to addresses the person lists: ask which, and give each address in use too. Nothing changed.";
+const WRITE_NEEDS_APP = "write is of Gmail or Google Calendar; send-pay is of Gmail, or of the invitations to calendar events with write. Give the app in use too. Nothing changed.";
+const WRITE_NEEDS_TO = "Gmail writes and calendar invitations (send-pay) go only to addresses the person lists: ask which, and give each address in use too. Events with no invitation take no address. Nothing changed.";
 const BAD_USE = `use takes ${[...LINK_USES, ...LINK_CLASSES].join(", ")} or an email address. Nothing changed.`;
 const BAD_TO: Record<RecipientRefusal | "many", string> = {
   format: "Each address is one email address, like name@example.com. Nothing changed.",
@@ -110,11 +110,12 @@ function releasedBy(current: Released, use: readonly string[], point: (path: str
   const files = keep ? current.files ?? [] : pointed as PointedFile[];
   const sources = keep ? current.sources ?? [] : sourcesOf(names as LinkUse[]);
   const classes = keep ? current.classes ?? [] : LINK_CLASSES.filter((one) => names.includes(one));
-  if (classes.length && classesReleased({ sources, classes }).length !== classes.length) return { refused: WRITE_NEEDS_GMAIL };
-  const listed = recipientsOf(to.length ? to : classes.length ? current.recipients ?? [] : []);
+  if (classes.length && classesReleased({ sources, classes }).length !== classes.length) return { refused: WRITE_NEEDS_APP };
+  const needed = needsAddresses({ sources, classes });
+  const listed = recipientsOf(to.length ? to : needed ? current.recipients ?? [] : []);
   if ("refused" in listed) return { refused: BAD_TO[listed.refused] };
-  if (Boolean(classes.length) !== Boolean(listed.addresses.length)) return { refused: WRITE_NEEDS_TO };
-  return { released: { ...(sources.length ? { sources } : {}), ...(classes.length ? { classes, recipients: listed.addresses } : {}), ...(files.length ? { files } : {}) } };
+  if (needed !== Boolean(listed.addresses.length)) return { refused: WRITE_NEEDS_TO };
+  return { released: { ...(sources.length ? { sources } : {}), ...(classes.length ? { classes } : {}), ...(needed ? { recipients: listed.addresses } : {}), ...(files.length ? { files } : {}) } };
 }
 
 const DAY = 86_400_000;

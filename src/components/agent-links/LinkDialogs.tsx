@@ -1,5 +1,5 @@
-// The two dialogs of a link between two groups' bots (2026-12-13-14, L10b): its limits, and what was asked and answered
-// over it, which the server gives only to the two groups' responsibles.
+// The dialogs of a link (2026-12-13-14): the limits of one between two groups' bots, what was asked and answered over
+// it (L10b), and, for any link, each request without its words (L12b). The server says who gets which.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
@@ -9,7 +9,7 @@ import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { endName } from "@/lib/agent-links";
 import { intlLocale, t } from "@/lib/i18n";
 import { api } from "@/state/api";
-import type { LinkExchange, LinkLimit, LinkView } from "../../../shared/agent-link-view";
+import type { LinkExchange, LinkLimit, LinkRequest, LinkView } from "../../../shared/agent-link-view";
 
 function LinkDialog({ title, note, onClose, children }: { title: string; note: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -71,38 +71,74 @@ export function LimitDialog({ link, onClose, onSave }: { link: LinkView; onClose
   );
 }
 
-export function ExchangeDialog({ link, onClose }: { link: LinkView; onClose: () => void }) {
-  const [entries, setEntries] = useState<LinkExchange[] | null>(null);
+/** A list the server gives one reader of one link: read on opening, with its waiting, failed and empty states. */
+function ReadDialog<T>({ link, path, field, title, note, empty, failedWords, onClose, row }: {
+  link: LinkView; path: string; field: string; title: string; note: string; empty: string; failedWords: string;
+  onClose: () => void; row: (entry: T) => ReactNode;
+}) {
+  const [entries, setEntries] = useState<T[] | null>(null);
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => {
     setFailed(false);
-    void api<{ entries: LinkExchange[] }>(`/api/agent-links/${link.id}/exchange`).then((got) => setEntries(got.entries), () => setFailed(true));
-  }, [link.id]);
+    void api<Record<string, T[]>>(`/api/agent-links/${link.id}/${path}`).then((got) => setEntries(got[field]!), () => setFailed(true));
+  }, [link.id, path, field]);
   useEffect(load, [load]);
   return (
-    <LinkDialog title={t("agentLinks.exchange")} note={t("agentLinks.groupReaders")} onClose={onClose}>
+    <LinkDialog title={title} note={note} onClose={onClose}>
       {failed && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-[13px] text-danger">
-          <span className="min-w-0 flex-1">{t("agentLinks.exchangeFailed")}</span>
+          <span className="min-w-0 flex-1">{failedWords}</span>
           <button type="button" className="ui-button ui-button-sm" onClick={load}>{t("common.tryAgain")}</button>
         </div>
       )}
       {!failed && !entries && <p role="status" className="text-[13px] text-ink-secondary">{t("common.checking")}</p>}
-      {entries?.length === 0 && <p className="text-[13px] text-ink-secondary">{t("agentLinks.exchangeEmpty")}</p>}
+      {entries?.length === 0 && <p className="text-[13px] text-ink-secondary">{empty}</p>}
       {entries && entries.length > 0 && (
         <ol className="flex flex-col gap-3">
-          {entries.map((entry, index) => (
-            <li key={index} className="flex flex-col gap-1 rounded-md border border-hairline/50 p-3 text-[13px]">
-              <time className="text-[12px] text-ink-tertiary" dateTime={new Date(entry.at).toISOString()}>{new Date(entry.at).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" })}</time>
-              <p className="text-[12px] font-medium text-ink-secondary">{t("agentLinks.exchangeRequest")}</p>
-              <p className="whitespace-pre-wrap break-words" dir="auto">{entry.request}</p>
-              <p className="mt-1 text-[12px] font-medium text-ink-secondary">{t("agentLinks.exchangeAnswer")}</p>
-              <p className={entry.answer ? "whitespace-pre-wrap break-words" : "text-ink-tertiary"} dir="auto">{entry.answer ?? t("agentLinks.exchangeNone")}</p>
-            </li>
-          ))}
+          {entries.map((entry, index) => <li key={index} className="flex flex-col gap-1 rounded-md border border-hairline/50 p-3 text-[13px]">{row(entry)}</li>)}
         </ol>
       )}
     </LinkDialog>
+  );
+}
+
+function When({ at }: { at: number }) {
+  return <time className="text-[12px] text-ink-tertiary" dateTime={new Date(at).toISOString()}>{new Date(at).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" })}</time>;
+}
+
+export function ExchangeDialog({ link, onClose }: { link: LinkView; onClose: () => void }) {
+  return (
+    <ReadDialog<LinkExchange> link={link} path="exchange" field="entries" title={t("agentLinks.exchange")} note={t("agentLinks.groupReaders")}
+      empty={t("agentLinks.exchangeEmpty")} failedWords={t("agentLinks.exchangeFailed")} onClose={onClose} row={(entry) => (
+        <>
+          <When at={entry.at} />
+          <p className="text-[12px] font-medium text-ink-secondary">{t("agentLinks.exchangeRequest")}</p>
+          <p className="whitespace-pre-wrap break-words" dir="auto">{entry.request}</p>
+          <p className="mt-1 text-[12px] font-medium text-ink-secondary">{t("agentLinks.exchangeAnswer")}</p>
+          <p className={entry.answer ? "whitespace-pre-wrap break-words" : "text-ink-tertiary"} dir="auto">{entry.answer ?? t("agentLinks.exchangeNone")}</p>
+        </>
+      )} />
+  );
+}
+
+const STATE = { running: "agentLinks.request.running", answered: "agentLinks.request.answered", unanswered: "agentLinks.request.unanswered" } as const;
+const DID = { sent: ["agentLinks.did.sent.one", "agentLinks.did.sent.other"], drafted: ["agentLinks.did.drafted.one", "agentLinks.did.drafted.other"], refused: ["agentLinks.did.refused.one", "agentLinks.did.refused.other"] } as const;
+const did = (entry: LinkRequest) => (["sent", "drafted", "refused"] as const)
+  .flatMap((what) => { const count = entry[what]; return count ? [count === 1 ? t(DID[what][0]) : t(DID[what][1], { count })] : []; }).join(" · ");
+
+export function HistoryDialog({ link, onClose }: { link: LinkView; onClose: () => void }) {
+  return (
+    <ReadDialog<LinkRequest> link={link} path="requests" field="requests" title={t("agentLinks.history")} note={t("agentLinks.historyNote")}
+      empty={t("agentLinks.historyEmpty")} failedWords={t("agentLinks.historyFailed")} onClose={onClose} row={(entry) => (
+        <>
+          <When at={entry.at} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 break-words font-medium" dir="auto">{entry.from}</span>
+            <span className="ui-chip">{t(STATE[entry.state])}</span>
+          </div>
+          {did(entry) && <p className="text-[12px] text-ink-secondary">{did(entry)}</p>}
+        </>
+      )} />
   );
 }
 
