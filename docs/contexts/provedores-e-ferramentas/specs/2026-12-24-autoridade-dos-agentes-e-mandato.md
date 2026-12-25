@@ -30,7 +30,7 @@ Webhook, evento de app e canal de entrada já pedem hoje quem gerencia bots; o M
 4. **Comandos, arquivos e navegador**: o DmzBot não consegue separar o que um comando faz. Há uma chave só. Um agente operacional que depende de terminal ou navegador precisa dela ligada, e **dentro deles as classes não valem**.
 5. **Acompanhamento**: a tela de Automações mostra responsável, mandato, execuções, recusas, pendências e um filtro “precisa de mim”. O agente responde o mesmo quando perguntado.
 6. **Pessoa sem `bots.trust` conversando** com um bot em acesso total passa a confirmar as ações.
-7. **Agente de fora**: tem responsável e mandato; sem responsável, não trabalha.
+7. **Agente de fora**: tem responsável e mandato; sem responsável, não trabalha. (Q857 e Q858, 2026-12-25: o cadastrado em arquivo segue só com recados até ter responsável; o responsável é pessoa ativa com acesso ao bot, escolhida por quem administra.)
 8. **Automação pausada**: dá para reativar e assumir pela tela ou pedindo ao agente, com confirmação. Quem assume dá um mandato novo.
 9. **Rede de agentes** (2026-12-13-14): o mandato diz a quem a automação **pode pedir** por ligação, e quem atende um pedido por ligação nunca abre cartão. Duas regras: ampliar um mandato pede confirmação em cartão; aceitar uma ligação é pela conversa, sem cartão nem botão: a linha diz o que foi liberado e que basta pedir ao agente para desfazer.
 10. **Internet dos agentes:** tela e ferramenta para “Livre” ou “Só destinos permitidos”, a lista de cada bot e os destinos alcançados.

@@ -1,8 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createKeptChanges } from "./kept-changes.ts";
 import { WebhookRequestService, type WebhookRequestCard, type WebhookRequestStore } from "./webhook-requests.ts";
 import { WebhookManager } from "./webhooks.ts";
 
@@ -66,6 +67,25 @@ describe("WebhookRequestService", () => {
     expect(card.webhookRequest?.undo?.before?.payloadFilter).toBeUndefined();
     expect(service.undo({ botId: "bot-a", threadId: "thread-a", requestId: applied.requestId })).toMatchObject({ state: "undone" });
     expect(webhooks.list()[0]).toMatchObject({ enabled, prompt, payloadFilter });
+  });
+
+  it("gives another person's edited webhook back to its author on Undo, keeping the former content out of the card", () => {
+    const { dir, webhooks, store, tick } = harness();
+    const saved = webhooks.create({ name: "Theirs", prompt: "Former instructions.", botId: "bot-a", enabled: true }).webhook;
+    const list = webhooks.list.bind(webhooks), update = vi.spyOn(webhooks, "update");
+    vi.spyOn(webhooks, "list").mockImplementation(() => list().map((one) => ({ ...one, createdBy: "p_author" })));
+    const service = new WebhookRequestService({ store, webhooks, botName: () => "Support", whole: () => false, kept: createKeptChanges(join(dir, "kept.json")) });
+    tick();
+    const by = { person: "p_asker", viaBot: true as const };
+    const applied = service.submit({ botId: "bot-a", threadId: "thread-a", by, operation: { action: "update", webhookId: saved.id, changes: { instructions: "New ones." } } });
+    const card = store.messagesFor("thread-a")[0]!.card!;
+    expect(card.webhookRequest?.undo).toMatchObject({ kept: true });
+    expect(JSON.stringify(card)).not.toContain("Former instructions");
+    const undo = (person: string) => service.undo({ botId: "bot-a", threadId: "thread-a", requestId: applied.requestId, by: { person } });
+    expect(undo("p_other")).toMatchObject({ state: "invalid", status: 403 });
+    expect(undo("p_asker")).toMatchObject({ state: "undone" });
+    expect(update.mock.lastCall?.[2]).toEqual({ person: "p_author", givesBack: true });
+    expect(list()[0]!.prompt).toBe("Former instructions.");
   });
 
   it.each(["pause", "resume"] as const)("still undoes a legacy %s receipt without a before snapshot", (action) => {

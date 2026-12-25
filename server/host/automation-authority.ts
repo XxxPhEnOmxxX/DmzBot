@@ -9,7 +9,7 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
-export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true }
+export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true }
 export type AutomationKind = "routine" | "webhook" | "app" | "channel";
 export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; /** Where any one bot of each group will do, instead of every one of `botIds`. */ botGroups?: readonly (readonly string[])[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
 /** How a manager lets its items be paused and resumed. */
@@ -140,7 +140,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     /** The rules for changing an item: what comes back is assigned over it (an undefined value removes the field). It
      * throws, and nothing may change, when this editor may not. `botIds` are the bots before and after. */
     editing(kind: AutomationKind, item: AutomationItem, change: { botIds: readonly string[]; changed: boolean; enabled?: boolean }, by: Editor | undefined):
-      { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean; continuation?: undefined } {
+      { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean; continuation?: undefined; returned?: true } {
       mayWire(kind, change.botIds.filter((botId) => botId !== item.botId), by);
       const off = item.pausedReason || blocked(kind, item);
       if (!by) {
@@ -153,6 +153,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       // Made to do something else, a continuation is an ordinary routine, with the permission one takes.
       const ordinary = change.changed && item.continuation ? { continuation: undefined } : {};
       if (change.changed && item.continuation && !holds(by.person, kind)) throw refusal(AUTHOR_ONLY);
+      // Back where it was, whether or not they may run it: the next check pauses it if they may not.
+      if (by.givesBack) return { createdBy: by.person, pausedReason: undefined, returned: true, ...ordinary };
       if (own && change.enabled === true && item.pausedReason === "awaiting-author") {
         // Their own, confirmed from the screen: it takes no more than running it did.
         if (by.viaBot || blocked(kind, item)) throw refusal(PAUSED_FOR_AUTHORITY);
@@ -181,8 +183,9 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       return { ...stays, ...ordinary };
     },
     /** Assigns what `editing` answered over the item, and reports a change of author. */
-    claim(kind: AutomationKind, item: AutomationItem, fields: { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean; continuation?: undefined }): void {
+    claim(kind: AutomationKind, item: AutomationItem, { returned, ...fields }: { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean; continuation?: undefined; returned?: true }): void {
       const before = item.createdBy;
+      if (returned) queueMicrotask(reconcile);
       Object.assign(item, fields);
       if (!item.createdBy) delete item.createdBy;
       if (!item.pausedReason) delete item.pausedReason;
@@ -191,7 +194,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       // A takeover, or an author lost: what the former one authorised goes with them.
       if (before) tellRemoved(item.id);
       const change = { ...about(kind, item, item.pausedReason), ...(before ? { previous: before } : {}) };
-      if (item.createdBy) report?.({ type: "taken", by: item.createdBy, items: [change] });
+      if (item.createdBy) report?.({ type: "taken", by: item.createdBy, items: [change], ...(returned ? { returned } : {}) });
       else report?.({ type: "paused", items: [change] });
     },
     /** Brings one item up to date right before it fires, and says why it may not. */
@@ -209,6 +212,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     born(kind: AutomationKind, by: Editor | undefined): { createdBy?: string; enabled?: false; pausedReason?: AutomationPause; continuation?: true } {
       if (by?.viaBot && !holds(by.person, kind)) throw refusal(`Whoever asked for this needs the ${AREA[kind]} permission.`);
       const createdBy = savedAuthor(by?.person);
+      if (by?.givesBack) queueMicrotask(reconcile);
       return { ...(createdBy ? { createdBy } : { enabled: false as const, pausedReason: "no-author" as const }), ...(by?.continuation ? { continuation: true as const } : {}) };
     },
     /** Heard when an automation is deleted or changes hands (the mandate, ADR 0021). */

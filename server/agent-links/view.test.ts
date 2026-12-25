@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentLink } from "../../shared/agent-link.ts";
 import { factsOf, linkRecord, world } from "./fixtures.ts";
-import { linkViews, type LinkViewDeps } from "./view.ts";
+import { linkViews, webActions, type LinkViewDeps } from "./view.ts";
 
 const NAMES: Record<string, string> = { ana: "Ana", bruno: "Bruno", gina: "Gina", sam: "Sam", adm: "Ada" };
 const BOTS: Record<string, string> = { "ana-bot": "Ana helper", "bruno-bot": "Bruno helper", billing: "Billing", stock: "Stock" };
@@ -62,5 +62,32 @@ describe("who sees which links, and what of them", () => {
     expect(view).not.toHaveProperty("lastUsedAt");
     expect(view).not.toHaveProperty("refusals");
     expect(view).not.toHaveProperty("conversation");
+  });
+});
+
+// Q793: between people's agents the web has no button, not even to undo. It pauses and undoes only a link that asks a
+// shared bot, for who manages that bot.
+describe("what the web may do to a link", () => {
+  const facts = factsOf(world());
+  const toBot = linkRecord({ to: { kind: "bot", id: "billing" }, grantedBy: "gina" });
+
+  it("offers who manages the shared bot to pause and undo, then to resume their own pause", () => {
+    expect(webActions(toBot, "gina", facts)).toEqual(["pause", "end"]);
+    expect(webActions({ ...toBot, toPausedBy: "gina" }, "gina", facts)).toEqual(["resume", "end"]);
+    expect(webActions({ ...toBot, fromPausedBy: "ana" }, "gina", facts)).toEqual(["pause", "end"]);
+    expect(webActions({ ...toBot, state: "ended" }, "gina", facts)).toEqual([]);
+  });
+
+  it("offers nothing to who only asks, and nothing at all between people's agents", () => {
+    expect(webActions(toBot, "ana", facts)).toEqual([]);
+    for (const viewer of ["ana", "bruno", "adm", "gina"]) {
+      expect(webActions(linkRecord(), viewer, facts)).toEqual([]);
+      expect(webActions(linkRecord({ to: { kind: "bot", id: "bruno-bot" } }), viewer, facts)).toEqual([]);
+    }
+  });
+
+  it("says on each row what this viewer may do", () => {
+    expect(views("gina")[0]!.actions).toEqual(["pause", "end"]);
+    expect(views("ana").map((view) => view.actions)).toEqual([undefined, undefined]);
   });
 });

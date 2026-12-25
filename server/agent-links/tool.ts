@@ -221,7 +221,14 @@ export function createLinkTool(deps: LinkToolDeps) {
     return { ok: true, text: said() };
   }
 
+  /** Tells the other side of a change made outside a conversation (the web's pause, resume and undo): nothing of why. */
+  function announce(me: string, link: AgentLink, news: "paused" | "resumed" | "ended"): void {
+    const name = nameFor(link, me);
+    for (const person of others(link, me)) deps.tell(person, news, news === "resumed" ? { name, can: link.can } : { name });
+  }
+
   return {
+    announce,
     run(turn: LinkTurn, input: unknown): LinkAnswer {
       const parsed = argsSchema.safeParse(input);
       if (!parsed.success) return { ok: false, text: "agent_link needs action: list, invite, accept, refuse, limit, pause, resume, end or settings." };

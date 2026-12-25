@@ -14,6 +14,16 @@
 		# No proxy is trusted: an X-Forwarded-For a client sends is never taken as its address (B2).
 		trusted_proxies static
 	}
+	# A public page's address is its only secret (ADR 0026): a request's URI goes into Caddy's log without it. This
+	# reaches the fields of a log line, not its message.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "/p/[A-Za-z0-9_-]{16,}" "/p/redacted"
+			}
+		}
+	}
 }
 
 (proxy) {

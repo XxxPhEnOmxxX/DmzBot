@@ -44,7 +44,11 @@ export function openBridge(spec: BridgeSpec): Promise<Server> {
 export async function runBridged(argv: readonly string[]): Promise<number> {
   const { bridges, relay, command } = parseBridgeArgs(argv);
   if (!command.length) throw new Error("box-bridge: no command after --");
-  const servers = await Promise.all(bridges.map(openBridge));
+  const opened = await Promise.allSettled(bridges.map(openBridge));
+  const servers = opened.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []));
+  const failed = opened.find((one) => one.status === "rejected");
+  // One port that cannot be opened ends the box: a listener left open would keep this process up for ever.
+  if (failed) { for (const server of servers) server.close(); throw failed.reason; }
   for (const server of servers) server.unref();
   if (relay) dialRelay(relay);
   const child = spawn(command[0]!, command.slice(1), { stdio: "inherit" });

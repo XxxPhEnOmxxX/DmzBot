@@ -153,6 +153,8 @@ export interface AppTriggerRequestCardData {
     name: string;
     /** The automation's revision right after the change; Undo refuses once it moved. */
     appliedUpdatedAt?: number;
+    /** The server keeps what Undo needs, out of the card (server/kept-changes.ts). */
+    kept?: true;
     before?: { name: string; prompt: string; runOn: RoutineRunOn; enabled: boolean; filter?: AppTriggerFilter; config: Record<string, unknown>; sameConversation?: boolean };
   };
 }
