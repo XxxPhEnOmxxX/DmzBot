@@ -3,10 +3,11 @@
 // Security invariant: what is not recognised is native and goes to the mandate; nothing is allowed for want of a rule.
 import { OWN_APPS_SERVER } from "../shared/own-apps.ts";
 import type { ApprovalMode } from "../shared/approval-mode.ts";
-import { classOf } from "./action-class.ts";
 import { autoVerdict } from "./auto-approve.ts";
+import type { ToolClass } from "../shared/action-class.ts";
 import type { ProviderAdapter, RuntimeEvent } from "./contracts.ts";
 import type { MandateHost } from "./host/mandate.ts";
+import { mcpCallClass } from "./mcp-door.ts";
 import { providerRequestTool } from "./provider-tool-allow.ts";
 import { denyAtSafetyFloor, heldAtSafetyFloor } from "./safety-floor-gate.ts";
 import { conversationLanguage, serverLine } from "./server-lines.ts";
@@ -31,6 +32,8 @@ export interface MandateRequestsDeps {
   /** The bot's own level here, whatever this turn runs its engine at. */
   level(botId: string, threadId: string): ApprovalMode;
   ownServers(botId: string): Record<string, unknown>;
+  /** The class a person saved for a tool of their own MCP server. */
+  savedToolClass(servers: readonly string[], tool: string): ToolClass | undefined;
   adapter(instanceId: string): Adapter | undefined;
   stale(event: RequestOpened): boolean;
   release(threadId: string): void;
@@ -58,7 +61,7 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     const computer = named?.server === "computer";
     if (computer && COMPUTER_READS.has(named.tool)) return null;
     const own = named && !computer;
-    const cls = own ? classOf({ tool: named.tool, server: named.server, args: {}, threadId: event.threadId, override: unattended.override(named.tool, named.server) }) : "native";
+    const cls = own ? mcpCallClass(named.server, named.tool, undefined, unattended.override(named.tool, named.server) ?? deps.savedToolClass([named.server], named.tool)) : "native";
     if (cls === null) return null;
     const answer = deps.mandates.ask({ ...turn, cls, tool: named?.tool ?? event.tool, ...(named ? { server: named.server } : {}) });
     if (answer.kind === "refuse") return answer.message;

@@ -5,11 +5,11 @@ import { createMandateRequests } from "./mandate-requests.ts";
 
 type Asked = { cls: string; tool: string; server?: string };
 
-function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" | "refused"; classes?: string[]; fails?: boolean; noServers?: boolean } = {}) {
+function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" | "refused"; classes?: string[]; fails?: boolean; noServers?: boolean; saved?: Record<string, "read" | "write" | "delete">; automation?: "read" | "delete" } = {}) {
   const asked: Asked[] = [], answered: Array<{ behavior: string; message?: string }> = [], said: string[] = [], interrupted: string[] = [];
   const requests = createMandateRequests({
     mandates: {
-      unattended: () => (opts.person ? null : { override: () => undefined }),
+      unattended: () => (opts.person ? null : { override: () => opts.automation }),
       nativeFree: () => (opts.person ? null : opts.native === "free"),
       ask: (action) => {
         if (opts.fails) throw new Error("no");
@@ -21,6 +21,7 @@ function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" 
     generationOf: () => "g1",
     level: () => opts.level ?? "full",
     ownServers: () => (opts.noServers ? {} : { crm: {} }),
+    savedToolClass: (names, tool) => (names.join() === "crm" ? opts.saved?.[tool] : undefined),
     adapter: () => ({ respondToRequest: async (_thread, _request, decision) => { answered.push(decision); return "allowed-once"; }, interruptTurn: async (thread) => { interrupted.push(thread); } }),
     stale: () => false,
     release: () => {},
@@ -60,6 +61,20 @@ describe("a permission request in a turn nobody watches", () => {
     expect((await send("mcp__crm__update_lead")).answer).toBe("allow");
     expect((await send("mcp__crm__delete_lead")).answer).toBe("deny");
     expect(asked).toEqual([{ cls: "write", tool: "update_lead", server: "crm" }, { cls: "delete", tool: "delete_lead", server: "crm" }]);
+  });
+
+  it("goes by the class the owner saved for the tool, under the automation's own", async () => {
+    const saved = door({ saved: { get_lead: "delete", send_report: "read" } });
+    expect((await saved.send("mcp__crm__get_lead")).answer).toBe("deny");
+    expect((await saved.send("mcp__crm__send_report")).answer).toBe("allow");
+    expect(saved.asked).toEqual([{ cls: "delete", tool: "get_lead", server: "crm" }]);
+    expect((await door({ saved: { get_lead: "delete" }, automation: "read" }).send("mcp__crm__get_lead")).answer).toBe("allow");
+  });
+
+  it("takes a name of the person's own server for no one else's", async () => {
+    for (const name of ["COMPOSIO_SEARCH_TOOLS", "mcp__data__data_sql"]) {
+      expect((await door().send(`mcp__crm__${name}`)).answer, name).toBe("deny");
+    }
   });
 
   it("leaves DmzBot's own tools to their routes, and reads the computer freely", async () => {
