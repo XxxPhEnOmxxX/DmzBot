@@ -7,6 +7,7 @@ import { createManages } from "../identity/manages.ts";
 import { createOrg, OrgError } from "../identity/org.ts";
 import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
+import { createUnitReach } from "../unit-reach.ts";
 import { createUnitContexts } from "../unit-context.ts";
 import { createUnitDefaults } from "../unit-defaults.ts";
 import { createOrgHost } from "./org-host.ts";
@@ -32,7 +33,7 @@ beforeEach(() => {
     org,
     manages: createManages(identity.db, org.read),
     people: createPeopleDirectory(identity.db),
-    botsIn: (unit) => bots.get(unit) ?? 0,
+    botUnit: () => undefined, reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.get(unit) ?? 0,
     log,
     tell: (person, news) => told.push({ person, unit: news.unit }),
   });

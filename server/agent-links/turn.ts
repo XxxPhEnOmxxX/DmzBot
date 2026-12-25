@@ -1,5 +1,6 @@
-// The conversation that answers a link (ADR 0023, items 3 and 4): one per link, of the bot that is asked, private to who
-// granted it. Security invariant: its turns are confined as an outside request's are (server/bot-api-fence.ts) — the
+// The conversation that answers a link (ADR 0023, items 3 and 4): one per link and agent that asks it, of the bot that is
+// asked, private to who granted it: what one asks is never in the context of another's answer.
+// Security invariant: its turns are confined as an outside request's are (server/bot-api-fence.ts) — the
 // bot's own instructions and common memory, no tool, app or person's data —, every request to approve is refused and
 // recorded, never a card, and only the final text goes back.
 import type { AgentLink, LinkAbility } from "../../shared/agent-link.ts";
@@ -124,7 +125,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (!opener) throw refuse("server.links.notAllowed");
       const name = askedBy(send.from);
       const live = deps.tasks(send.target.id).find((task) =>
-        task.openedBy?.kind === "link" && task.openedBy.linkId === link.id && !task.closedBy && task.archivedAt === undefined);
+        task.openedBy?.kind === "link" && task.openedBy.linkId === link.id && task.openedBy.botId === send.from.id && !task.closedBy && task.archivedAt === undefined);
       const task = live ?? deps.open(send.target.id, deps.line(send.fromThreadId, "server.links.title", { name }),
         { botId: send.from.id, name: send.from.name, threadId: send.fromThreadId, at: clock(), kind: "link", linkId: link.id }, opener);
       if (!task) throw refuse("server.links.notAllowed");

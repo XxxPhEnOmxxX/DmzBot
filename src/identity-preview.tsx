@@ -102,11 +102,11 @@ const member = state === "member";
 const inGroup = (id: string, named: string, role: string, active = true) => ({ id, name: named, role, active });
 const unit = (id: string, parentId: string | null, named: string, label: string, over: Record<string, unknown> = {}) =>
   ({ id, parentId, name: named, label, defaultLevel: "chat", manages: !member, ...over });
-const ORG = { version: 3, structure: !member, ...(member ? {} : { candidates: PEOPLE.filter((each) => each.name).map(({ id, name: named, email: address }) => ({ id, name: named, email: address })) }),
+const ORG = { version: 3, reach: "coordinators", structure: !member, ...(member ? {} : { candidates: PEOPLE.filter((each) => each.name).map(({ id, name: named, email: address }) => ({ id, name: named, email: address })) }),
   movable: [{ id: "b1", name: "Balcão", unitId: "u2" }, { id: "b2", name: long ? "Atendimento de cobranças e renegociações" : "Cobranças", unitId: "u2", subgroups: true as const }, { id: "b3", name: "Estoque", unitId: null }],
   units: state === "empty" ? [] : [
     unit("u1", null, long ? longProfile : "Região Sul", "Região", { people: [inGroup("p2", "Carla Lima", "responsible")] }),
-    unit("u2", "u1", "Loja Centro", "Loja", { people: [inGroup("p4", "Diego Prado", "responsible"), inGroup("p7", long ? name : "Helena Vaz", "member"), inGroup("p10", "Paulo Teixeira", "member", false)] }),
+    unit("u2", "u1", "Loja Centro", "Loja", { ...(member ? {} : { coordinatorId: "b1" }), people: [inGroup("p4", "Diego Prado", "responsible"), inGroup("p7", long ? name : "Helena Vaz", "member"), inGroup("p10", "Paulo Teixeira", "member", false)] }),
     unit("u3", "u1", "Loja Norte", "Loja", member ? {} : { people: [], defaultLevel: "view" }),
     unit("u4", null, "Financeiro", "Departamento", member ? {} : { people: [] }),
   ] };

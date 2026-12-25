@@ -9,9 +9,9 @@ import { Select } from "@/components/Select";
 import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
-import { archiveUnit, changeUnit, createUnit, loadOrg, orgErrorText, removePerson, setPerson, type UnitDraft } from "@/lib/org-api";
-import type { OrgRole, OrgUnitView, OrgView } from "../../shared/org";
-import { GroupBots } from "./BotGroups";
+import { archiveUnit, changeUnit, createUnit, loadOrg, orgErrorText, removePerson, setPerson, setReach, type UnitDraft } from "@/lib/org-api";
+import type { OrgReach, OrgRole, OrgUnitView, OrgView } from "../../shared/org";
+import { GroupBots, GroupCoordinator } from "./BotGroups";
 import { GroupContext } from "./GroupContext";
 import { GroupDefaults } from "./GroupDefaults";
 import type { Result } from "./identity-api";
@@ -55,7 +55,7 @@ export function GroupsPage() {
     ].filter(Boolean).join(" · "),
     onOpen: () => setOpen(unit.id),
   })) : undefined;
-  return (
+  return <>
     <SettingsGroup block="groups" actions={seen?.structure && (
       <button type="button" className={`${button} ui-button-primary`} onClick={() => setOpen(NEW)}>
         <Plus size={16} aria-hidden="true" />{t("org.new")}
@@ -68,6 +68,35 @@ export function GroupsPage() {
             <button type="button" className={button} onClick={() => void load()}>{t("common.tryAgain")}</button>
           </div>
         )}
+      </SettingsRows>
+    </SettingsGroup>
+    {seen?.structure && seen.units.length > 0 && <ReachSetting reach={seen.reach} onChanged={load} />}
+  </>;
+}
+
+/** What bots of different groups may do, the installation's one setting about them. */
+function ReachSetting({ reach, onChanged }: { reach: OrgReach; onChanged: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const choose = async (next: OrgReach) => {
+    setBusy(true);
+    setError(null);
+    const result = await setReach(next);
+    if (result.ok) await onChanged(); else setError(orgErrorText(result.refusal));
+    setBusy(false);
+  };
+  return (
+    <SettingsGroup block="group-reach" footnote={t("org.reachHint")}>
+      {error && <p role="alert" className="px-4 text-[13px] text-danger">{error}</p>}
+      <SettingsRows>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <span className="text-[13px] text-ink">{t("org.reach")}</span>
+          <Select aria-label={t("org.reach")} value={reach} disabled={busy} onChange={(event) => void choose(event.target.value as OrgReach)}>
+            <option value="open">{t("org.reach.open")}</option>
+            <option value="coordinators">{t("org.reach.coordinators")}</option>
+            <option value="closed">{t("org.reach.closed")}</option>
+          </Select>
+        </div>
       </SettingsRows>
     </SettingsGroup>
   );
@@ -186,6 +215,8 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     )}
 
     {unit && <GroupBots view={view} unit={unit} onChanged={onChanged} />}
+
+    {unit && <GroupCoordinator view={view} unit={unit} onChanged={onChanged} />}
 
     {unit?.manages && <GroupContext key={unit.id} unitId={unit.id} />}
     {unit?.manages && <GroupDefaults key={`defaults-${unit.id}`} unitId={unit.id} />}
