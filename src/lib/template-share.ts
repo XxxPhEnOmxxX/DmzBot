@@ -76,6 +76,12 @@ export function countsLine(card: Pick<TemplateCard, "scope" | "counts">): string
   ].join(" · ");
 }
 
+/** Other people's routines the template leaves out; empty when none. */
+export function leftOutLine(card: Pick<TemplateCard, "leftOutRoutines">): string {
+  const count = card.leftOutRoutines ?? 0;
+  return count === 0 ? "" : count === 1 ? t("template.leftOutOne") : t("template.leftOutMany", { count });
+}
+
 /** "We removed 3 local paths and 1 email before publishing"; empty when nothing was taken out. */
 export function scrubbedLine(card: Pick<TemplateCard, "scrubbed">): string {
   const { paths = 0, emails = 0, phones = 0, names = 0 } = card.scrubbed ?? {};

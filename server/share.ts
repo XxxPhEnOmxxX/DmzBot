@@ -92,6 +92,7 @@ const recordSchema = z.object({
   redacted: z.number().int().min(0),
   scrubbed: z.object({ paths: z.number().int().min(0), emails: z.number().int().min(0), phones: z.number().int().min(0), names: z.number().int().min(0) }).optional(),
   secret: z.boolean().optional(),
+  leftOutRoutines: z.number().int().min(1).optional(),
   author: z.string().max(100).optional(),
   skipped: z.array(z.string()),
   avatars: z.array(z.object({ key: z.string(), name: z.string(), color: z.string(), picture: z.string().optional(), mascotExpression: z.string().optional(), avatarId: z.string().max(40).optional(), mascotBody: z.string().optional() })),
@@ -373,6 +374,7 @@ export function createShareHost(deps: ShareHostDeps) {
         routines: pkg?.routines?.length ?? 0,
         apps: pkg?.requirements.apps.length ?? 0,
       },
+      ...(record.leftOutRoutines ? { leftOutRoutines: record.leftOutRoutines } : {}),
       redacted: record.redacted,
       ...(anyScrubbed(record.scrubbed) ? { scrubbed: record.scrubbed } : {}),
       ...(record.secret ? { secret: true } : {}),
@@ -490,7 +492,7 @@ export function createShareHost(deps: ShareHostDeps) {
     /** Makes (or makes again) the template of a bot or a department. With `turn`, the folder is written in the folder of
      * the bot that asked (the bot itself, or the Chief that shares its department) until that turn ends; the page's Share
      * writes the server's own. */
-    export(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string): { card: TemplateCard; dir: string; document: PackageDocument } {
+    export(target: { scope: "bot"; bot: BotRecord } | { scope: "department"; section: string; bots: readonly BotRecord[] }, routines: readonly Routine[], turn?: { bot: BotRecord; threadId: string }, owner?: string, leftOut: readonly Routine[] = []): { card: TemplateCard; dir: string; document: PackageDocument } {
       const writer = turn?.bot;
       const botId = target.scope === "bot" ? target.bot.id : writer?.id;
       const section = target.scope === "department" ? target.section : undefined;
@@ -513,7 +515,11 @@ export function createShareHost(deps: ShareHostDeps) {
           redacted: 0, skipped: [], avatars: [], cards: [], updatedAt: Date.now(),
         };
         records.set(id, record);
+        // Only those of the bots this template is made of.
+        const shared = new Set(target.scope === "bot" ? [target.bot.id] : target.bots.filter((bot) => !bot.hidden && (bot.section?.trim() ?? "") === target.section).map((bot) => bot.id));
+        const leftOutRoutines = leftOut.filter((routine) => shared.has(routine.botId)).length || undefined;
         const card = update(record, {
+          leftOutRoutines,
           dir, slug, redacted: built.redacted, scrubbed: built.scrubbed, secret: built.secret, skipped: built.skipped, avatars: built.avatars,
           status: "draft", error: undefined,
         }, built.document);
