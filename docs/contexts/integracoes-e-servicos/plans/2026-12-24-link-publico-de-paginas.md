@@ -131,6 +131,8 @@ O ponto de decisão é a publicação, e o padrão é **não renovar**:
 
 ### F6a — Só turno com pessoa renova o link
 
+**Espera a resposta à Q852; não codar antes.** A regra muda o que a spec aprovada promete: a pasta "ao vivo" deixa de alimentar o link "atualizar sozinho" mesmo em conversa da própria pessoa.
+
 Primeira parte da F6, sem depender da 2026-12-14-28 nem da 13-13: entra logo depois da F5.
 
 **O que muda:** `server/pages/publisher.ts` (a publicação diz se renova o link; quem não diz, não renova), `server/routes/published-pages.ts` (a ferramenta renova só fora de `unattended`; a rota da tela renova), e a frase de "atualizar sozinho" no diálogo (`src/components/public-links/`, `src/locales`): o link passa a acompanhar quando a página é publicada numa conversa com a pessoa ou pela tela, não a cada mudança da pasta.
