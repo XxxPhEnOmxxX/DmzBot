@@ -18,6 +18,7 @@ import type { AgentLinkStore } from "../identity/agent-links.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
 import type { BotRecord, Store } from "../store.ts";
+import type { SendTurnInput } from "../contracts.ts";
 import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
 import { createLinkTurnFolders } from "./agent-link-folder.ts";
 
@@ -48,7 +49,17 @@ export interface LinkTurnsHost extends LinkTurns {
   closeFolder(threadId: string): void;
   /** Copies what the link releases of the person's files into the turn's folder; before the engine starts. */
   fillFolder(threadId: string): Promise<void>;
+  /** What an attended turn mounts to send files back: the write in its folder and, of DmzBot's tools, attach_file.
+   * Only Claude Code holds a write to one folder; another engine answers in text. */
+  turnMounts(threadId: string, engine: string, integrations: Integrations, agents: () => Agents): { integrations: Integrations; writeFolder?: string };
+  /** Tells the model where it may write; "" when this turn sends no file. */
+  folderPrompt(threadId: string, engine: string): string;
 }
+
+type Integrations = NonNullable<SendTurnInput["integrations"]>;
+type Agents = NonNullable<Integrations["agents"]>;
+
+const ATTACH_ROUTE = "/api/internal/attach-file";
 
 export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
   const folders = createLinkTurnFolders(deps.dataDir);
@@ -87,7 +98,8 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
       deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: noticeTool("chat.notice.linkRefused", { what: what.slice(0, 120) }, { ok: false }) });
     },
     sayWrote: (threadId, { from, cls, app, to, guests, subject }) => {
-      const why = subject || "—", tool = app === "googlecalendar" ? noticeTool("chat.notice.linkEventMade", { from, why, count: guests }, { ok: true })
+      const why = subject || "—", tool = cls === "delete" ? noticeTool(app === "gmail" ? "chat.notice.linkTrashedEmail" : "chat.notice.linkDeletedEvent", { from, why }, { ok: true })
+        : app === "googlecalendar" ? noticeTool("chat.notice.linkEventMade", { from, why, count: guests }, { ok: true })
         : noticeTool(cls === "send-pay" ? "chat.notice.linkSent" : "chat.notice.linkDrafted", { from, to: to || "—", why }, { ok: true });
       deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool });
     },
@@ -124,7 +136,21 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
     const folder = folders.of(threadId), names = copied.get(threadId);
     return folder && names ? `\n\nFiles your person released for this request, copied to ${folder}: ${names.join(", ")}.` : "";
   };
+  const sends = (threadId: string, engine: string) => (engine === "claudeAgent" && turns.inForce(threadId) ? folders.of(threadId) : null);
+  const { opensRoute } = turns;
   return Object.assign(turns, {
+    opensRoute: (threadId: string, method: string, path: string) => opensRoute(threadId, method, path)
+      || (method === "POST" && path === ATTACH_ROUTE && folders.of(threadId) !== null && turns.inForce(threadId)),
+    turnMounts: (threadId: string, engine: string, integrations: Integrations, agents: () => Agents) => {
+      const writeFolder = sends(threadId, engine);
+      if (!writeFolder) return { integrations };
+      const mounted = agents();
+      return { integrations: { ...integrations, agents: { ...mounted, env: { ...mounted.env, DMZ_ONLY_TOOLS: "attach_file" } } }, writeFolder };
+    },
+    folderPrompt: (threadId: string, engine: string) => {
+      const folder = sends(threadId, engine);
+      return folder ? `\n\nTo send a file back with your answer, write it inside ${folder} (the only place you can write) and call attach_file with its path. A file anywhere else is not sent.` : "";
+    },
     openFolder: (threadId: string, workspace: string | undefined) => (workspace && turns.confines(threadId) ? folders.open(threadId, workspace) : null),
     folder: folders.of,
     closeFolder: folders.close,

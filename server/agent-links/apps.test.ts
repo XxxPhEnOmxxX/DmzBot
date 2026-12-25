@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { appCallsToHold } from "../risk-gate.ts";
+import { classOf } from "../action-class.ts";
 import { appsReleased, grantsFor, LINK_APPS, relayRefusal, writesIn } from "./apps.ts";
 
 const call = (name: string, args: unknown = {}) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
@@ -172,5 +173,57 @@ describe("what a link's turn may put on the calendar", () => {
   it("says, of each event created, its title, when and who was invited", () => {
     expect(writesIn(one(invite()))).toEqual([{ cls: "write", app: "googlecalendar", to: ["carla@example.com"], subject: "Call (2026-12-30T10:00:00)" }]);
     expect(writesIn(one(event()))).toMatchObject([{ to: [] }]);
+  });
+});
+
+// Deleting through a link (class `delete`): only what can be undone, one thing per call, and only when named.
+describe("what a link's turn may delete", () => {
+  const EVENT = "GOOGLECALENDAR_DELETE_EVENT", TRASH = "GMAIL_MOVE_TO_TRASH";
+  const run = (...tools: Array<[string, Record<string, unknown>]>) => call("COMPOSIO_MULTI_EXECUTE_TOOL", { tools: tools.map(([tool_slug, args]) => ({ tool_slug, arguments: args })) });
+  const event = { calendar_id: "primary", event_id: "ev1", send_updates: false }, mail = { message_id: "m1" };
+  const deleting = { classes: ["delete"] as Array<"delete">, recipients: [] as string[] };
+  const refusal = (frame: unknown, writes: Parameters<typeof relayRefusal>[2] = deleting) => relayRefusal(frame, ["googlecalendar", "gmail"], writes);
+
+  it("removes one event from the main calendar or trashes one message, only with delete", () => {
+    expect(refusal(run([EVENT, event]))).toBeNull();
+    expect(refusal(run([TRASH, mail]))).toBeNull();
+    expect(relayRefusal(run([TRASH, mail]), ["gmail"])).toEqual(expect.any(String));
+    for (const writes of [{ classes: ["write", "send-pay"] as Array<"write" | "send-pay">, recipients: ["carla@example.com"] }]) {
+      expect(refusal(run([EVENT, event]), writes)).toEqual(expect.any(String));
+      expect(refusal(run([TRASH, mail]), writes)).toEqual(expect.any(String));
+    }
+    expect(relayRefusal(run([TRASH, mail]), ["googlecalendar"], deleting)).toEqual(expect.any(String));
+    expect(refusal(run(["GOOGLECALENDAR_CREATE_EVENT", { summary: "x", create_meeting_room: false }]))).toEqual(expect.any(String));
+  });
+
+  it.each([
+    ["two things at once", run([TRASH, mail], [TRASH, { message_id: "m2" }])],
+    ["another calendar", run([EVENT, { ...event, calendar_id: "team@example.com" }])],
+    ["an event deletion that emails guests", run([EVENT, { ...event, send_updates: true }])],
+    ["no event named", run([EVENT, { calendar_id: "primary" }])],
+    ["a list of messages", run([TRASH, { message_id: ["m1", "m2"] }])],
+    ["another person's mailbox", run([TRASH, { ...mail, user_id: "carla@example.com" }])],
+    ["an argument nobody listed", run([TRASH, { ...mail, permanently: true }])],
+    ["deleting for good", run(["GMAIL_DELETE_MESSAGE", mail])],
+    ["deleting in batch", run(["GMAIL_BATCH_DELETE_MESSAGES", { messageIds: ["m1"] }])],
+    ["a whole thread", run(["GMAIL_MOVE_THREAD_TO_TRASH", { thread_id: "t" }])],
+    ["a draft", run(["GMAIL_DELETE_DRAFT", { draft_id: "d" }])],
+    ["a whole calendar", run(["GOOGLECALENDAR_CLEAR_CALENDAR", { calendar_id: "primary" }])],
+    ["the calendar itself", run(["GOOGLECALENDAR_CALENDARS_DELETE", { calendar_id: "primary" }])],
+  ])("refuses %s", (_what, frame) => {
+    expect(refusal(frame)).toEqual(expect.any(String));
+  });
+
+  it("is classed as deleting at the mandate's door too", () => {
+    for (const tool of [EVENT, TRASH]) expect(classOf({ threadId: "t", tool: "COMPOSIO_MULTI_EXECUTE_TOOL", args: { tools: [{ tool_slug: tool }] } })).toBe("delete");
+  });
+
+  it("is offered only when named, within what the bot may use, and says which thing went", () => {
+    const offered = (classes: Array<"write" | "delete">) => { const given = grantsFor(undefined, ["googlecalendar", "gmail"], classes); return [...given.googlecalendar!.tools, ...given.gmail!.tools]; };
+    expect(offered(["delete"])).toEqual(expect.arrayContaining([EVENT, TRASH]));
+    expect(offered(["write"])).not.toContain(EVENT);
+    expect(offered(["write"])).not.toContain(TRASH);
+    expect(writesIn(run([EVENT, event]))).toEqual([{ cls: "delete", app: "googlecalendar", to: [], subject: "ev1" }]);
+    expect(writesIn(run([TRASH, mail]))).toEqual([{ cls: "delete", app: "gmail", to: [], subject: "m1" }]);
   });
 });

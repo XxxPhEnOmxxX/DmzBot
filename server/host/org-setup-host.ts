@@ -6,6 +6,7 @@ import { botOwner } from "../../shared/bot-owner.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
 import { chiefLevel, readPersonOrgWith } from "../chief-level.ts";
+import { holdsTeamTools } from "../unit-chief.ts";
 import { appendAdminAction } from "../admin-activity.ts";
 import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
@@ -50,6 +51,7 @@ export interface OrgSetupHostDeps {
   };
   store(): Pick<Store, "bot" | "bots" | "groups" | "createGroup" | "patchGroup" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   log: AutomationLog;
+  coordinatorChanged?(unitId: string, former: string | null, next: string | null): void;
   denials: Pick<AgentDenials, "deny">;
   unattended(threadId: string, generation: string): boolean;
   inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string }; text: string; title: string; notify: "incident" }): unknown };
@@ -128,6 +130,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     contexts,
     defaults,
     contextWritten: announce,
+    coordinatorChanged: deps.coordinatorChanged,
     org: deps.identity.org,
     manages: deps.identity.manages,
     people: deps.identity.people,
@@ -408,7 +411,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         return {
           botId, thread: threadId, ...(active ? { actor: active } : {}), owner: ownerKey(bot),
           unattended: deps.unattended(threadId, generation) || !call.owns(botId, threadId),
-          chief: Boolean(chiefLevel(bot)),
+          chief: holdsTeamTools(bot),
           ...(store.groupByThread(threadId) ? { from: { botId, name: bot.name, color: bot.color } } : {}),
         };
       };
