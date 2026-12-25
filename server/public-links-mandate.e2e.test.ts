@@ -59,4 +59,28 @@ it("publishes the folder its mandate names, updates the same address, and refuse
   const activity = (await api("GET", `/api/automations/${routine.id}/activity`)).body as { events: Array<{ type: string }> };
   expect(activity.events.map((one) => one.type)).toEqual(expect.arrayContaining(["data-egress", "mandate-refused"]));
   expect(JSON.stringify(activity)).not.toMatch(/\/p\/|internal/);
+
+  const audit = JSON.stringify((await api("GET", "/api/identity/audit")).body);
+  expect(audit).toContain("publiclink.created");
+  expect(audit).toContain("publiclink.updated");
+  expect(audit).not.toContain(first[0]!.path!.split("/")[2]);
+  expect(audit).not.toContain("<h1>");
+}, 180_000);
+
+it("only asks, for a bot in full access too: the link waits for the person", async () => {
+  const api = fixture.api!, data = fixture.info.dataDir;
+  const bot = (await api("POST", "/api/bots", { name: "Full access" })).body.bot;
+  expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "full", applyToAllThreads: true })).status).toBe(200);
+  const site = join(data, "workspaces", bot.id, "offer");
+  mkdirSync(site, { recursive: true });
+  writeFileSync(join(site, "index.html"), "<!doctype html><h1>offer</h1>");
+  writeFileSync(join(data, "room-plan.json"), JSON.stringify({ [bot.id]: { script: [{ key: "offer", match: ["offer page"],
+    steps: [{ tool: "publish_page", arguments: { path: "offer", title: "Offer", visibility: "public" } }], reply: "Done.", timeoutMs: 20_000 }] } }));
+  expect((await api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.threadId ?? bot.activeTaskId, text: "Publish the offer page for the client." })).status).toBe(202);
+  const view = async () => {
+    const page = ((await api("GET", `/api/threads/${bot.threadId ?? bot.activeTaskId}/messages?limit=50`)).body.messages as any[]).find((one) => one.publishedPage)?.publishedPage;
+    return page ? (await api("GET", `/api/public-links/${page.pageId}`)).body.link : null;
+  };
+  await expect.poll(async () => (await view())?.state, { timeout: 40_000 }).toBe("pending");
+  expect(await view()).not.toHaveProperty("path");
 }, 180_000);
