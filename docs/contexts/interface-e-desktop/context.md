@@ -23,7 +23,7 @@ Fica fora: o estado canônico de conversas, threads e turnos ([Servidor e conver
 
 - **Lugar (place):** servidor ou Cloud para onde a interface aponta (`src/lib/place*.ts`, `src/lib/places*.ts`). A lista vinha do rail do desktop; sem ele (`src/lib/places.ts` lê o estado de `desktop-bridge`) ela fica vazia, e o que sobra do conceito é do passo 7.
 - **Sidebar:** lista de bots e threads de um lugar (`src/components/Sidebar.tsx`, `src/lib/sidebar-*`).
-- **Room feed e room panel:** feed e painel de uma sala (`src/components/room-feed/`, `src/components/room-panel/`).
+- **Room feed e room panel:** feed e painel de uma sala (`src/components/room-feed/`, `src/components/room-panel/`). Os dados da sala abrem num painel próprio no lugar do dela (`RoomDataPanel`), pelo cartão do resultado (nos dois modos) ou pela linha “Dados” do painel, um bot por vez e sem trocar a conversa selecionada (2026-12-22-07). Com esse painel aberto, a mensagem escrita na sala leva o resultado olhado ao bot dono dele, e só a ele (`server/data/room-viewing.ts`).
 - **Inbox:** itens que pedem atenção (`src/components/inbox/`, `src/state/inbox.ts`).
 - **Bot panel e bot settings:** painel e configuração de um bot (`src/components/bot-panel/`, `src/components/bot-settings/`).
 - **Cartão Capacidades:** as chaves do que o bot faz, com o uso de 30 dias e o que se perde ao desligar, no lugar dos grupos de ferramentas (`src/components/bot-settings/CapabilitiesCard.tsx`). Nos modos Simples e Avançado; o peso em tokens, só no Avançado.

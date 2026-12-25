@@ -4,6 +4,7 @@ import { cn } from "@/lib/cn";
 import { introChips, introStaged, stageIntro, useWelcomingBot } from "@/lib/default-bot";
 import { offersNotificationChip, useNotificationStatus } from "@/lib/notification-status";
 import { activeLocale, t } from "@/lib/i18n";
+import { appResourceOf, type BotResources } from "@/lib/resource-grants";
 import { detectSetupWithin, localSetupImport, setupImportApi } from "@/lib/setup-import";
 import { api, type Bot, type InstanceInfo, type Message } from "@/state/store";
 import { sameFields, useStoreSelector } from "@/state/store-select";
@@ -55,13 +56,18 @@ interface Look {
 
 /** A real look around, without asking an AI: the apps connected here, skills to bring in. Settles within
  * LOOK_MS; anything not known by then is left out. `deep` also looks for skills on this computer. */
-function useLookAround(deep: boolean): Look {
+function useLookAround(botId: string, deep: boolean): Look {
   const [found, setFound] = useState<Look>({ apps: null, settled: false });
   useEffect(() => {
     let active = true;
-    const apps = Promise.all([preloadConnectedApps(), loadAppCards()])
-      .then(([inventory, cards]) => Object.entries(inventory.services).filter(([, status]) => status.connected)
-        .map(([slug]) => cards.get(slug)?.label ?? slug))
+    // An app of the company is DmzBot's to use only once released to it (ADR 0025): unread names none.
+    const apps = Promise.all([preloadConnectedApps(), loadAppCards(), api<BotResources>(`/api/bots/${encodeURIComponent(botId)}/resources`).catch(() => null)])
+      .then(([inventory, cards, resources]) => {
+        if (!resources?.apps) return [];
+        const withheld = new Set(resources.apps.filter((app) => !app.released).map((app) => appResourceOf(app.slug)));
+        return Object.entries(inventory.services).filter(([slug, status]) => status.connected && !withheld.has(appResourceOf(slug)))
+          .map(([slug]) => cards.get(slug)?.label ?? slug);
+      })
       .catch(() => null);
     const look = deep && localSetupImport(false) ? detectSetupWithin(setupImportApi) : null;
     const timer = setTimeout(() => { if (active) setFound((now) => ({ ...now, settled: true })); }, LOOK_MS);
@@ -73,7 +79,7 @@ function useLookAround(deep: boolean): Look {
       clearTimeout(timer);
       look?.cancel();
     };
-  }, [deep]);
+  }, [botId, deep]);
   return found;
 }
 
@@ -117,7 +123,7 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
   const team = bot?.defaultBot?.person ? state.config?.team?.name : undefined;
   const person = greetingName(state.config?.profile?.name) || undefined;
   const lines = introLines({ name: bot?.name ?? "DmzBot", chief: Boolean(bot?.chiefOfStaff), person, team });
-  const look = useLookAround(!answered);
+  const look = useLookAround(botId, !answered);
   const ai = thinksWith(bot, state.instances);
 
   // A first run's intro plays once: it asks for the follow-up, which then stays in the conversation. One the person could

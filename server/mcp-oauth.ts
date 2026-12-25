@@ -9,7 +9,8 @@ import { discoverMcpAuth, isMicrosoftIdentityIssuer, type McpAuthMetadata } from
 import { McpOAuthStore, type McpOAuthRecord, type McpOAuthTokens } from "./mcp-oauth-store.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
 import { mcpConnector } from "./postiz/release.ts";
-import { connectorFetch, FIXED_BLOCK_CODE } from "./safe-fetch.ts";
+import { connectorFetch, FIXED_BLOCK_CODE, isFixedBlockError } from "./safe-fetch.ts";
+import { userError } from "./user-errors.ts";
 
 export type McpSignInPhase = "waiting" | "succeeded" | "failed" | "cancelled" | "expired";
 
@@ -29,7 +30,7 @@ export interface McpSignInBrowser {
   person?: string | null;
 }
 
-export type McpOAuthFailure = "not-oauth" | "no-registration" | "port-busy";
+export type McpOAuthFailure = "not-oauth" | "no-registration" | "port-busy" | "blocked-address";
 
 export class McpOAuthError extends Error {
   readonly code: McpOAuthFailure;
@@ -196,6 +197,11 @@ function resourceField(issuer: string | undefined, resource: string): { resource
 
 /** How a sign-in of `name`'s reaches an address: the managed Postiz's own released one too (server/postiz/release.ts). */
 const fetchFor = (name: string) => connectorFetch(mcpConnector(name));
+
+function blockedSignIn(key: "serverError.addresses.mcpNotReleased" | "serverError.addresses.mcpSignInElsewhere"): McpOAuthError {
+  const refusal = userError(key);
+  return Object.assign(new McpOAuthError("blocked-address", refusal.error), { errorKey: refusal.errorKey });
+}
 
 async function postForm(
   name: string,
@@ -587,7 +593,10 @@ export class McpOAuthManager {
       });
       void response.body?.cancel().catch(() => {});
       return response.status === 401 ? response.headers.get("www-authenticate") : null;
-    } catch {
+    } catch (error) {
+      if (isFixedBlockError(error)) {
+        throw blockedSignIn("serverError.addresses.mcpNotReleased");
+      }
       return null;
     }
   }
@@ -632,7 +641,12 @@ export class McpOAuthManager {
   private async begin(name: string, url: string, starting: StartingFlow, wwwAuthenticate?: string | null): Promise<McpSignInStatus> {
     const previous = this.flows.get(name);
     if (previous) this.finish(previous, "cancelled", "Sign-in cancelled.");
-    const meta = await discoverMcpAuth(url, wwwAuthenticate ?? await this.challenge(name, url), { fetch: fetchFor(name) });
+    const hint = wwwAuthenticate ?? await this.challenge(name, url);
+    // Discovery only answers "not found": a refusal by the fixed blocks, at another address, is kept to be said.
+    let refused = false;
+    const plain = fetchFor(name);
+    const meta = await discoverMcpAuth(url, hint, { fetch: (input, init) => plain(input, init).catch((error: unknown) => { refused ||= isFixedBlockError(error); throw error; }) });
+    if (!meta && refused) throw blockedSignIn("serverError.addresses.mcpSignInElsewhere");
     if (!meta) throw new McpOAuthError("not-oauth", "This server does not offer an OAuth sign-in. Add its token as a header instead.");
     const configured = this.clients(name, url);
     const registered = configured?.clientId ? { ...configured, clientId: configured.clientId } : undefined;

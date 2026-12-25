@@ -1,0 +1,50 @@
+# 2026-12-25 — Goal: terminar as mudanças abertas
+
+Base: as [decisões de 24 a 25/12](2026-12-25-decisoes-de-24-a-25-12.md) e a [ordem e dependências](2026-12-25-ordem-e-dependencias.md). *Citações:* “A unica mudança que não vou querer executar é da atualização automática”, “A restantes vou querer executar todas” e “Todas recomendações” (2026-12-25).
+
+## Escopo
+
+As 11 mudanças: 2026-12-13-10, 13-11, 13-12, 13-13, 13-14, 14-27, 14-28, 21-03, 22-08, 23-06 e 24-32. A 2026-12-12-06 fica fora (descartada).
+
+## Fim (Q829)
+
+- Todas em `entregue`.
+- Ledger e relatório onde o `AGENTS.md` exige, inclusive os da 2026-12-22-07, já entregue sem eles.
+- Gate completo rodado.
+- Então parar.
+
+## O que o Chefe aprova (Q830) e o que volta ao usuário
+
+- O Chefe aprova o desenho de cada fatia e as emendas de plano que só detalham o que a spec já diz, e pode usar subagentes.
+- Volta ao usuário, como pergunta numerada, o que mudar a spec, criar funcionalidade nova ou contrariar decisão dele.
+
+## Sins antecipados
+
+- **Q831, retirada dos departamentos (13-11 F9):** vale só depois que as fatias anteriores estiverem na `main` e um teste provar cada item que o departamento fazia.
+- **Q832, retirada da entrada pessoal e do modelo local embutido (14-27 F13):** vale só depois que as fatias do broker que os substituem estiverem na `main`.
+- **Q834, ligar a limpeza das camadas (22-08):** o padrão passa a ligado no código e a chave fica para desligar; vale quando os textos de confirmação estiverem prontos, no mesmo PR.
+
+## O que segue pedindo o sim na hora
+
+- Atualizar o ambiente funcional.
+- Qualquer remoção, exclusão de dados, conta ou provedor real, dependência ou download fora do que está escrito aqui e nas decisões.
+- Nas provas com conta real, quem roda é o usuário.
+
+## Regras de qualidade
+
+- TDD.
+- Os testes se escolhem também pela rota e pelo nome da ferramenta, não só pelo import.
+- Guardas e catracas em toda junção; uma junção por vez.
+- `main` vermelha se conserta antes de fatia nova.
+- Nada é dito “passou” sem a saída lida; o que não foi rodado é dito.
+- `server/index.ts` não cresce.
+- Um dono por vez em `server/index.ts`, `server/identity/route-permissions.ts`, `src/locales` e `server/drivers/agents-catalog.ts`.
+- O repositório é público: sem roteiro de exploração.
+
+## Parada
+
+O goal para e pergunta quando:
+
+- uma emenda ou fatia pedir decisão nova;
+- as duas provas, E1 e E2, falharem;
+- o gate completo falhar por causa que não é de ambiente.

@@ -19,6 +19,9 @@ import type { CloudTeam, TeamRole } from "../cloud-team.ts";
 import type * as Composio from "../composio.ts";
 import type { AppConfig } from "../config.ts";
 import type { McpServerSpec } from "../contracts.ts";
+import { composioSystemPrompt } from "../system-prompt.ts";
+import { describeConnectorScopes } from "../../shared/connector-scopes.ts";
+import { createCompanyApps } from "../company-apps.ts";
 import { advertisedGrants } from "../connector-advertisement.ts";
 import { appSandboxAllowed, serviceSlugFor } from "../connector-verdict.ts";
 import { type McpOAuthManager, type McpRefreshOutcome, type McpSignInPhase, withMcpSignIn, withoutPendingSignIn } from "../mcp-oauth.ts";
@@ -60,6 +63,8 @@ export interface ServerConnectionRules {
   /** The bots this person can talk to. `sharedFolder`: others use it and it works in a folder of its own, where what a
    * turn of theirs saves can be read by them. */
   bots(person: string): Array<{ id: string; name: string; sharedFolder: boolean }>;
+  /** Whether the company released this connected app to this bot (identity/resource-grants.ts). */
+  granted(botId: string, app: string): boolean;
 }
 
 /** Who is at the browser a sign-in came back to, and the language it asks for. */
@@ -149,6 +154,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   });
   const personApps = () => (!team ? [] : rules ? [...new Set([...PERSONAL_APPS, ...scopes.person("app")])].sort() : scopes.person("app"));
   const via = (access?: PersonAppsAccess | null) => asPerson(deps.cfg(), access);
+  // The company's apps are released bot by bot where there are rules (server mode); a member's own are theirs.
+  const companyApps = createCompanyApps({ granted: (botId, app) => rules!.granted(botId, app), personApps });
+  const appReleased = (botId: string, app: string): boolean => !rules || companyApps.released(botId, app);
   /** With no key of the team's, nobody can connect an app of their own. */
   const ownAppsNeedKey = () => Boolean(team) && !projectApiKey(deps.cfg());
   const ownAppsPossible = () => rules?.available() !== false && Boolean(projectApiKey(deps.cfg()));
@@ -186,6 +194,10 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     }
     return entry.apps ?? [];
   };
+  /** The team installation's connected apps, or null while they have never been read. */
+  const readTeamApps = async (): Promise<readonly string[] | null> => { await appsConnected(); return connectedApps.get(appsKey())?.apps ?? null; };
+  /** The list the last check of code that can call any app was judged by. */
+  let lastVerified: readonly string[] | null = null;
   const withAppTools = async (bridge: Integration, bot: Bot, names: "dotted" | "plain", as?: PersonAppsAccess): Promise<Integration> => {
     const tools = appToolsFor(bot, await appsConnected(as));
     return tools.length ? { ...bridge, env: { ...bridge.env, [APP_TOOLS_ENV]: JSON.stringify(tools), [APP_TOOL_NAMES_ENV]: names } } : bridge;
@@ -280,6 +292,8 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       return `${nameOf(person)}'s own apps aren't connected here any more. ${noWorkaround} Reply with this one line and nothing more about it: `
         + (where ? `"Connect your apps again here: ${where}"` : `"Connect your apps again ${elsewhere}."`);
     },
+    notReleased: (name: string | null) => `${name ?? "That app"} isn't released to this bot. ${noWorkaround} Reply with this one line and nothing more about it: `
+      + `"${name ?? "That app"} isn't released to me here. Ask an administrator."`,
     teamApp: (name: string) => `${name} is ${team?.name ?? "the team"}'s, connected once for everyone: use it through the composio tools, not ${OWN_APPS_SERVER}. Nothing was run.`,
     /** A team app's connection card, asked for through a member's own bridge. An Owner or Admin can connect it for
      * everyone from its card, so the bot asks through the team's bridge; a User is told who can, by name. */
@@ -379,6 +393,20 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     },
     link,
     turnPerson,
+    appReleased,
+    /** The connected-apps part of a turn's prompt. `own`: the person's own bridge is mounted too. */
+    appsPrompt(bot: Pick<Bot, "id" | "connectorTools" | "connectorScopes">, own = false): string {
+      const view = rules && deps.composio.configured(deps.cfg())
+        ? companyApps.promptView(bot, connectedApps.get(appsKey())?.apps ?? null, own ? personApps() : [])
+        : bot;
+      return composioSystemPrompt(view.connectorTools) + describeConnectorScopes(view.connectorScopes);
+    },
+    /** Just before a call goes out: whether the bot still has every company app it reaches. */
+    releaseStill(capability: { botId?: string; connectorsFor?: string }, calls: ReadonlyArray<{ slug: string }>): boolean {
+      if (!rules || capability.connectorsFor || !calls.length) return true;
+      const opaque = calls.some((call) => call.slug === "COMPOSIO_PROXY_EXECUTE");
+      return !companyApps.refusedCall(capability.botId ?? "", calls, opaque ? lastVerified : connectedApps.get(appsKey())?.apps ?? null);
+    },
     /** Server mode: whether a person's own sign-ins serve a bot now, for a connection kept elsewhere (GitHub). Whose
      * turn it is and where it is read are the caller's to check, or `turnPerson` does it all. */
     serves: (person: string, botId: string): boolean => Boolean(rules) && !blocked(person, botId),
@@ -455,14 +483,17 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         if (own) out.composioOwn = await withAppTools(own, reading, names, access);
         return out;
       }
-      const base = { harnessUrl: deps.harnessUrl, botId: bot.id, threadId, connectorTools: advertisedGrants(bot.connectorTools, appSandboxAllowed(bot) && deps.fullAccess?.(bot.id, threadId) === true) };
-      const shared = await deps.composio.mcpIntegration(cfg, { ...base, commsToken: deps.mint({ botId: bot.id, threadId, generation }) });
-      if (shared) out.composio = await withAppTools(shared, bot, names);
+      const base = { harnessUrl: deps.harnessUrl, botId: bot.id, threadId };
+      const sandbox = appSandboxAllowed(bot) && deps.fullAccess?.(bot.id, threadId) === true;
+      const company = rules && deps.composio.configured(cfg) ? companyApps.narrow(bot, await readTeamApps()) : bot;
+      // With one withheld, the sandbox stays shut: its code can call any connected app.
+      const shared = await deps.composio.mcpIntegration(cfg, { ...base, connectorTools: advertisedGrants(company.connectorTools, sandbox && company === bot), commsToken: deps.mint({ botId: bot.id, threadId, generation }) });
+      if (shared) out.composio = await withAppTools(shared, company, names);
       const person = personApps().length ? turnPerson(threadId, generation, bot.id) : null;
       const access = person ? people.appsAccess(person) : null;
       if (person && access) {
         const [ownCfg, as] = via(access);
-        const own = await deps.composio.mcpIntegration(ownCfg, { ...base, ...(as ? { as } : {}), commsToken: deps.mint({ botId: bot.id, threadId, generation, connectorsFor: person }) });
+        const own = await deps.composio.mcpIntegration(ownCfg, { ...base, connectorTools: advertisedGrants(bot.connectorTools, sandbox), ...(as ? { as } : {}), commsToken: deps.mint({ botId: bot.id, threadId, generation, connectorsFor: person }) });
         if (own) out.composioOwn = await withAppTools(own, bot, names, access);
       }
       return out;
@@ -480,7 +511,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       const card = allowsTool(bot.toolScope, { kind: "mcp", server: "composio", name: "COMPOSIO_MANAGE_CONNECTIONS" });
       return (name, url) => {
         const known = knownMcpServerApp(name, url);
-        if (!known || apps.includes(known.slug)) return null;
+        if (!known || apps.includes(known.slug) || !appReleased(bot.id, known.slug)) return null;
         if ((bot.connectorScopes && !bot.connectorScopes.apps[known.slug]) || (bot.connectorTools && !bot.connectorTools[known.slug])) return null;
         const isConnected = connected.includes(known.slug);
         return isConnected || card ? { ...known, connected: isConnected } : null;
@@ -504,6 +535,12 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
      * installation still holds a connection to a `person` app (it could reach it). */
     async callRefusal(capability: { botId?: string; threadId: string; generation: string; connectorsFor?: string }, calls: ReadonlyArray<{ slug: string }>): Promise<string | null> {
       const apps = personApps();
+      if (rules && !capability.connectorsFor && calls.length) {
+        const opaque = calls.some((call) => call.slug === "COMPOSIO_PROXY_EXECUTE");
+        const connected = opaque ? (lastVerified = await deps.composio.verifiedConnectedServiceSlugs(deps.cfg()).catch(() => null)) : await readTeamApps();
+        const held = companyApps.refusedCall(capability.botId ?? "", calls, connected);
+        if (held) return lines.notReleased(held.app && appLabel(held.app));
+      }
       if (!team || (!apps.length && !capability.connectorsFor)) return null;
       const own = Boolean(capability.connectorsFor);
       for (const call of calls) {

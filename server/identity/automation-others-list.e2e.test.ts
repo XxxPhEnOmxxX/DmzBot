@@ -1,5 +1,5 @@
 // Another person's webhook and app trigger are seen only by their author and by who manages bots, and what came in and
-// went wrong only by their author (2026-12-17-46).
+// went wrong only by their author (2026-12-17-46). Who manages bots gets the summary: not the instructions (ADR 0027).
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -71,10 +71,10 @@ describe("another person's webhook and app trigger", () => {
     for (const word of [...NAMES, "HOOKWORDS", "APPWORDS", ...PRIVATE]) expect(all, word).toContain(word);
   }, 60_000);
 
-  it("are seen by who manages bots, without what came in or went wrong", async () => {
+  it("are seen by who manages bots, without the instructions, what came in or what went wrong", async () => {
     const all = (await Promise.all(PATHS().map((path) => read(boss, path)))).join();
-    for (const word of [...NAMES, "HOOKWORDS", "APPWORDS"]) expect(all, word).toContain(word);
-    for (const word of PRIVATE) expect(all, word).not.toContain(word);
+    for (const word of NAMES) expect(all, word).toContain(word);
+    for (const word of ["HOOKWORDS", "APPWORDS", ...PRIVATE]) expect(all, word).not.toContain(word);
   }, 60_000);
 
   it("do not exist for anyone else: not listed, not in the overview, and 404 by id", async () => {

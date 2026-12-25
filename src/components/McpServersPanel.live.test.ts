@@ -35,14 +35,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The panel's own calls; who may use each server is read by another store. */
+const own = () => api.mock.calls.filter(([path]) => String(path).startsWith("/api/mcp/"));
+
 it("lists the servers again, without disabling anything, when one is added, changed or removed elsewhere", async () => {
-  expect(api).toHaveBeenCalledTimes(1);
+  expect(own()).toHaveLength(1);
   publishLiveFrame({ kind: "sections", sections: [] });
-  expect(api).toHaveBeenCalledTimes(1);
+  expect(own()).toHaveLength(1);
   let answer!: (value: unknown) => void;
   api.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
   publishLiveFrame({ kind: "mcp.changed" });
-  expect(api).toHaveBeenCalledTimes(2);
+  expect(own()).toHaveLength(2);
   expect(api).toHaveBeenLastCalledWith("/api/mcp/servers");
   await flush();
   expect(button(/edit.*notes/i).disabled).toBe(false);
@@ -55,11 +58,11 @@ it("leaves a panel's own step alone when a change arrives in the middle of it", 
   let finish!: (value: unknown) => void;
   api.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
   await act(async () => { button(/remove.*notes/i).click(); });
-  expect(api).toHaveBeenCalledTimes(2);
+  expect(own()).toHaveLength(2);
   expect(button(/edit.*notes/i).disabled).toBe(true);
   publishLiveFrame({ kind: "mcp.changed" });
   await flush();
-  expect(api).toHaveBeenCalledTimes(2);
+  expect(own()).toHaveLength(2);
   expect(button(/edit.*notes/i).disabled).toBe(true);
   await act(async () => { finish({ servers: [] }); });
   expect(host.textContent).not.toContain("notes");

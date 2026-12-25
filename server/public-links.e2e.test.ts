@@ -155,6 +155,21 @@ describe("a person's public link on a server", () => {
     expect((await ask("GET", link(PAGE), ana)).body.link).toMatchObject({ state: "public", path, visits: 1 });
   });
 
+  it("shows the frozen copy to its person before confirming, at an address that writes nothing and ends with the confirmation", async () => {
+    const asked = await ask("POST", link(PAGE_4), ana);
+    for (const [cookie, status] of [[admin, 404], [other, 404], [undefined, 401]] as const) expect((await ask("POST", link(PAGE_4, "/preview"), cookie)).status).toBe(status);
+    const before = audit().length;
+    const shown = await ask("POST", link(PAGE_4, "/preview"), ana);
+    expect(shown.status, JSON.stringify(shown.body)).toBe(200);
+    const path = shown.body.path as string;
+    expect(await read(path)).toEqual({ status: 200, body: "<p>approved d</p>" });
+    expect(audit().length).toBe(before);
+    expect((await ask("POST", link(PAGE_4, "/confirm"), ana, { requestId: asked.body.requestId })).status).toBe(200);
+    expect((await read(path)).status).toBe(404);
+    expect(server.output()).not.toContain(path.split("/")[2]);
+    expect((await ask("DELETE", link(PAGE_4), ana)).status).toBe(200);
+  });
+
   it("lists every link, with its address, only to who manages the server, who can only take it down", async () => {
     const listed = await ask("GET", "/api/server/public-links", admin);
     expect(listed.body.links).toEqual([expect.objectContaining({ pageId: PAGE, title: "Status a", botName: "Reports", state: "public", visits: 1,

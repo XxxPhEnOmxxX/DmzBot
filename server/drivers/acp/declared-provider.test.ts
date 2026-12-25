@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOX_BROKER_PORT } from "../../bot-box/box.ts";
 import type { BrokerGrant } from "../../bot-box/broker.ts";
 import { DATA_DIR, ensureDirs } from "../../config.ts";
+import { setReleaseSource } from "../../internal-addresses.ts";
 import type { ProviderDriver, ProviderInstance } from "../../contracts.ts";
 import { createProviderCredentialStore } from "../../provider-credential-store.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
@@ -47,6 +48,7 @@ afterEach(async () => {
   for (const name of Object.keys(process.env)) if (name.startsWith("FAKE_ACP_")) delete process.env[name];
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  setReleaseSource(null);
   recorder?.stop();
   await instance?.dispose();
   instance = recorder = undefined;
@@ -217,5 +219,25 @@ describe("a declared provider that cannot run", () => {
     expect(await turn()).toMatchObject({ ok: false });
     expect(events()).toContain("Providers");
     expect(existsSync(join(scratch, "dump.json"))).toBe(false);
+  });
+
+  it.each(engines)("$name is refused before it starts while its internal address is not released, saying where to release it", async ({ driver, declared, model }) => {
+    const internal = { ...declared, internal: true, baseUrl: "http://model.internal:8000/v1" };
+    sandbox();
+    save(internal);
+    process.env.FAKE_ACP_DUMP = join(scratch, "dump.json");
+    await start(driver, { declaration: internal });
+    await expect(turn(model)).rejects.toMatchObject({ errorKey: "serverError.addresses.providerNotReleased", message: expect.stringContaining("Released internal addresses, under AI providers") });
+    expect(existsSync(join(scratch, "dump.json"))).toBe(false);
+  });
+
+  it("runs once the internal address is released", async () => {
+    const internal = declaration({ internal: true, baseUrl: "http://model.internal:8000/v1" });
+    setReleaseSource({ entries: () => [{ use: "provider", scheme: "http", host: "model.internal", port: 8000, addresses: ["10.0.0.5"] }], ownPort: () => false });
+    sandbox();
+    save(internal);
+    process.env.FAKE_ACP_DUMP = join(scratch, "dump.json");
+    await start(CustomAcpDriver, { declaration: internal });
+    expect(await turn()).toMatchObject({ ok: true });
   });
 });

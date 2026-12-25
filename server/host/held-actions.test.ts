@@ -90,6 +90,8 @@ describe("held actions", () => {
       ["/api/internal/app-settings", { action: "get" }],
       ["/api/internal/share", { action: "export" }],
       ["/api/internal/post-to-room", { group_id: "room-own" }],
+      // A takeover posts its own card (host/take.ts).
+      ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "take", triggerId: "w" }],
       ["/api/internal/trigger-requests", { fromBotId: "b", fromThreadId: "t", action: "create", kind: "schedule", routine: { name: "n", instructions: "i", schedule: { type: "daily", time: "09:00" } } }],
     ] as const) expect(f.held.check({ botId: "b", threadId: "t", generation: "g" }, path, body), path).toBeNull();
     expect(setup({ holds: false }).call()).toBeNull();
@@ -119,5 +121,23 @@ describe("held actions", () => {
   it("names every internal route a turn can POST to", () => {
     const posted = INTERNAL_ROUTES.filter((route) => route.methods.includes("POST")).map((route) => route.path);
     expect(posted.filter((path) => !(path in HELD_ROUTES))).toEqual([]);
+  });
+});
+
+describe("held actions on public links", () => {
+  const publish = "/api/internal/pages/publish", links = "/api/internal/page-links";
+
+  it("holds a request for a public link as sending, and a page for the person alone as a change", () => {
+    const f = setup();
+    f.call({ path: "site", title: "Status", visibility: "public" }, publish);
+    expect(f.card().title).toBe("Send on your behalf?");
+    f.call({ path: "site", title: "Status" }, publish);
+    expect(f.card().title).not.toBe("Send on your behalf?");
+  });
+
+  it("holds a new address, and nothing that only narrows or has its own card", () => {
+    const f = setup();
+    for (const action of ["list", "remove", "switch_off", "switch_on", "set_validity"]) expect(f.call({ action }, links), action).toBeNull();
+    expect(f.call({ action: "new_address", page_id: "a" }, links)).toMatch(/needs the person's yes/);
   });
 });

@@ -1,3 +1,4 @@
+import { roomDataThread } from "@/lib/room-panel";
 import { groupDisplayName } from "@/lib/group-name";
 import { directMessageSent, roomMessageSent } from "@/lib/product-events";
 import { useComposerDictation } from "@/lib/use-composer-dictation"; import { DismissWarning } from "./DismissWarning"; import { composerOrderStyle, useComposerLayout } from "@/lib/composer-layout"; import { isPlaceId } from "../../shared/place-ids";
@@ -56,6 +57,7 @@ import {
   clipboardImageFiles,
   composeMessage,
   dataContextFor,
+  roomDataContextFor,
   discardUnplacedAttachments, discardUnsentUpload,
   composerShouldRefocus,
   composerTakesFocusOnOpen,
@@ -587,7 +589,8 @@ export function Composer({
     if (!composed && !commentsQueued) return;
     stopDictation();
     const body = restoredRequestText(draftId) ?? composed;
-    const dataContext = dataContextFor(body, store.state().computerOpen ? store.state().dataView : null, !group && bot ? { botId: bot.id, threadId: sentThread } : undefined);
+    const dataContext = group ? undefined : dataContextFor(body, store.state().computerOpen ? store.state().dataView : null, bot ? { botId: bot.id, threadId: sentThread } : undefined);
+    const roomData = group ? roomDataContextFor(body, store.state().dataView, roomDataThread(group.id)) : undefined;
     const sentDraft: ComposerDraftSnapshot = {
       draftId: sentDraftId,
       revision: draftRevision(sentDraftId),
@@ -610,7 +613,7 @@ export function Composer({
         replyToId: replyTo?.id,
         threadId,
         mode: effectiveChannelMode, mentions: sentDraft.mentions,
-        ...(points ? { pointed: points.pointed } : {}), ...(followUp ? { followUp } : {}),
+        ...(points ? { pointed: points.pointed } : {}), ...(followUp ? { followUp } : {}), ...(roomData && effectiveChannelMode !== "goal" ? { dataContext: roomData } : {}),
         onError: () => { points?.restore(); restoreDraft(sentDraft); },
       });
       roomMessageSent(effectiveChannelMode, busy);

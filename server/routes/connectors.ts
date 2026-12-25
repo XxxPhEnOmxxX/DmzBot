@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type * as Composio from "../composio.ts";
+import { canonicalToolkitSlug } from "../composio-project.ts";
 import type { AppConfig } from "../config.ts";
 import { isGithubSignInCard } from "../host/github-sign-in-cards.ts";
 import { isMcpSignInCard } from "../host/mcp-sign-in-cards.ts";
@@ -28,6 +29,8 @@ export interface ConnectorRouteDeps {
     removed(kind: "app", slug: string): void;
   };
   connectorMessage(botId: string, threadId: string, messageId: string): WireMessage | null;
+  /** A connected app of the company is gone: its releases go with it (ADR 0025). */
+  forgetApp(slug: string, auth: RequestAuth): void;
   githubSignInCards: {
     route(action: string, method: string, input: { auth: RequestAuth; threadId: string; message: WireMessage }): Promise<{ status: number; body: unknown }>;
   };
@@ -41,6 +44,12 @@ export interface ConnectorRouteDeps {
 
 export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
   const { composio } = deps;
+  /** Forgets the app's releases once no account of it is left; what can't be read counts as none. */
+  const forgetIfGone = async (slug: string, auth: RequestAuth) => {
+    const toolkit = canonicalToolkitSlug(slug);
+    const left = await composio.connectionStatus(deps.cfg(), [toolkit]).then((status) => status[toolkit], () => undefined);
+    if (!left?.accounts?.length && !left?.connected) deps.forgetApp(toolkit, auth);
+  };
   return async ({ req, res, url, path, method, auth, json, readBody }: RouteContext) => {
     const cfg = deps.cfg();
     if (method === "GET" && path === "/api/connectors/tools") {
@@ -83,6 +92,8 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
       const own = await deps.settingsApps.remove(auth, m[1]!);
       if (own) return json(res, own.status, own.body);
       const removed = await composio.removeAccount(cfg, m[1]!, m[2]!);
+      // An account taken out to be signed in again is not the app leaving.
+      if (!url.searchParams.has("replacing")) await forgetIfGone(m[1]!, auth);
       return json(res, 200, removed);
     }
     m = path.match(/^\/api\/connectors\/([\w-]+)$/);
@@ -91,6 +102,7 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
       if (own) return json(res, own.status, own.body);
       const removed = await composio.removeService(cfg, m[1]!);
       deps.connectionHealth.removed("app", m[1]!);
+      deps.forgetApp(canonicalToolkitSlug(m[1]!), auth);
       return json(res, 200, removed);
     }
 

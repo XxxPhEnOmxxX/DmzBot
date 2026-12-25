@@ -11,6 +11,9 @@ vi.mock("@/state/store", async () => {
   const { createContext } = await import("react");
   return { StoreContext: createContext(null), useStore: () => ({ state: {}, dispatch }), api: (path: string, init?: RequestInit) => api(path, init) };
 });
+const linkStatus = vi.fn(async (_path: string): Promise<unknown> => { throw new Error("Not found."); });
+vi.mock("@/state/api", async (original) => ({ ...await original<typeof import("@/state/api")>(), api: (path: string) => linkStatus(path) }));
+vi.mock("@/lib/use-permission", () => ({ useCan: () => true }));
 const openExternalLink = vi.fn(async (_url: string) => {});
 vi.mock("@/lib/app-links", () => ({ openExternalLink: (url: string) => openExternalLink(url) }));
 import { StoreContext } from "@/state/store";
@@ -53,10 +56,42 @@ describe("a published page's card", () => {
   });
 
   it("marks the page as only you", () => {
-    const { container, root } = render(page({ ...live.publishedPage!, visibility: "owner" }));
+    const { container, root } = render(live);
     try {
       expect(container.textContent).toContain("Bake sale");
       expect(container.querySelector("[data-page-owner-only]")?.textContent).toBe("Only you");
+      expect(buttons(container).map((button) => button.textContent)).toEqual(["Copy link", "Open", "Unpublish"]);
+    } finally { root.unmount(); }
+  });
+
+  it("carries the page's public link for its person, and no longer says only you once anyone may open it", async () => {
+    linkStatus.mockResolvedValue({ enabled: true, validity: { days: [30], defaultDays: 30, maxDays: null },
+      link: { pageId: "abcdefghijklmnopqrstuvwxyz", state: "public", title: "Bake sale", path: "/p/AAAAAAAAAAAAAAAAAAAAAA/", expiresAt: null, visits: 0 } });
+    const { container, root } = render(live);
+    try {
+      await vi.waitFor(() => expect(container.textContent).toContain("Public, with no end date"));
+      expect(linkStatus).toHaveBeenCalledWith("/api/public-links/abcdefghijklmnopqrstuvwxyz");
+      expect(container.querySelector("[data-page-owner-only]")).toBeNull();
+    } finally { root.unmount(); }
+  });
+
+  it("reads the link again when the bot asks for it, on a card drawn beside one already there", async () => {
+    linkStatus.mockResolvedValue({ enabled: true, validity: { days: [30], defaultDays: 30, maxDays: null }, link: null } as never);
+    const first = render(live);
+    await vi.waitFor(() => expect(linkStatus).toHaveBeenCalledTimes(1));
+    const asked = render(page({ ...live.publishedPage!, linkRequest: "req1" }));
+    try {
+      await vi.waitFor(() => expect(linkStatus).toHaveBeenCalledTimes(2));
+    } finally { first.root.unmount(); asked.root.unmount(); }
+  });
+
+  it("draws no link controls in a room for someone who is not the page's person", async () => {
+    linkStatus.mockRejectedValue(new Error("Not found."));
+    const { container, root } = render({ ...page({ ...live.publishedPage!, linkRequest: "req1" }), from: { botId: "pepper", name: "Pepper", color: "blue" } } as Message, app({ selectedId: "room" }));
+    try {
+      await vi.waitFor(() => expect(linkStatus).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(container.querySelector("[data-public-link]")).toBeNull();
       expect(buttons(container).map((button) => button.textContent)).toEqual(["Copy link", "Open", "Unpublish"]);
     } finally { root.unmount(); }
   });
@@ -66,6 +101,7 @@ describe("a published page's card", () => {
     try {
       expect(container.textContent).toContain("Unpublished. The link no longer opens.");
       expect(container.querySelectorAll("button")).toHaveLength(0);
+      expect(linkStatus).not.toHaveBeenCalled();
     } finally { root.unmount(); }
   });
 });

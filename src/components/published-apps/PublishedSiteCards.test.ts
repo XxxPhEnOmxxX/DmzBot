@@ -33,7 +33,7 @@ const app = (id: string, url: string, title: string, fields: Partial<PublishedAp
   ({ id, source: "netlify", title, url, bot: { id: "mira", name: "Mira" }, publishedAt: 1, access: "public", canDelete: true, ...fields });
 const OWN = [
   app("netlify-mira-bakery", SITE, "Bright Bakery"),
-  app("page-1", PAGE, "Opening hours", { source: "page", access: "link" }),
+  app("page-1", PAGE, "Opening hours", { source: "page", access: "owner" }),
   ...["one", "two", "three", "four"].map((name) => app(`netlify-mira-${name}`, `https://${name}.netlify.app/`, name)),
 ];
 const reply = (text: string, fields: Partial<Message> = {}) => ({ id: "m1", role: "bot", kind: "text", text, at: 1, ...fields }) as Message;

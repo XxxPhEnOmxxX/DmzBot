@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
 import { revokeChangedMcpGrants } from "./bot-box/broker-mcp.ts";
+import { mcpSectionChanged } from "./host/mcp-grants.ts";
 import { parseStoredConfig, type AppConfig } from "./config.ts";
 import { parseJson } from "./schema.ts";
 
@@ -150,7 +151,10 @@ export function reloadConfig({ cfg, read, load, engines }: ConfigReloadDeps): Co
     else delete live[key];
     applied.push(key);
   }
-  if (applied.includes("mcpServers")) revokeChangedMcpGrants(mcpBefore, live.mcpServers as Record<string, unknown> | undefined);
+  if (applied.includes("mcpServers")) {
+    revokeChangedMcpGrants(mcpBefore, live.mcpServers as Record<string, unknown> | undefined);
+    mcpSectionChanged(mcpBefore, live.mcpServers);
+  }
   return { ok: true, applied, restart };
 }
 
