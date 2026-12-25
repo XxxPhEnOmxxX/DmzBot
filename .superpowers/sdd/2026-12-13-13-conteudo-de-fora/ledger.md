@@ -15,14 +15,14 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-24-conteudo-de-fora.
 | F4a2, mensagens seguem a regra de enviar sem perguntar | na `main` | #473 | 2026-12-25 |
 | F4b, classificar ferramentas de MCP próprio | na `main`; falta a captura | #470 | 2026-12-25 |
 | F4c1, porta do MCP próprio no runtime de API | na `main` | #513 | 2026-12-25 |
-| F4c2, porta nos motores de CLI | pendente, exec-p1 | | |
+| F4c2, porta nos motores de CLI | Claude Code na `main`; faltam ACP e Muse, Pi e Codex, exec-p1 | #526 | 2026-12-25 |
 | F6, eventos | na `main` | #498 | 2026-12-25 |
 | F7a, portas de apps, e-mail e rotas internas | na `main` | #493 | 2026-12-25 |
 | F7b, nível, comandos, arquivos, navegador e MCP próprio sem pessoa | na `main` | #493 | 2026-12-25 |
 | F7c, esperar o responsável | na `main` | #503, #506 | 2026-12-25 |
 | F8, tema da própria pessoa (Q877) | na `main` | #447, #467 | 2026-12-25 |
 | Pagamento em conversa marcada (Q890) | na `main` | #517 | 2026-12-25 |
-| Evento da Q881 e registro da decisão do cartão segurado | prontos em branch `dev/2026-12-13-13-f9b`, exec-c4 | | 2026-12-25 |
-| Q879 em `mcp_server` | pendente, exec-c4 | | |
-| Q882, marca entre conversas e na saída de roteiro | pendente, exec-c4 (desenho antes) | | |
+| Evento da Q881 e registro da decisão do cartão segurado | na `main` | #525 | 2026-12-25 |
+| Q879 em `mcp_server` | entra junto com este fechamento, exec-c4 | | 2026-12-25 |
+| Q882, marca entre conversas e na saída de roteiro | pendente, exec-c4 (desenhos aprovados) | | |
 | F9, fechamento | documentos, testes e [relatório](report.md) feitos; falta o que está pendente acima | | |

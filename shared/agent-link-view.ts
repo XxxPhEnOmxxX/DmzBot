@@ -70,6 +70,19 @@ export interface LinkExchange {
   answer?: string;
 }
 
+/** Who may be chosen to ask a shared bot: only what who manages it already sees. */
+export interface LinkAskers {
+  groups: { id: string; name: string }[];
+  bots: { id: string; name: string }[];
+  people: { id: string; name: string }[];
+}
+
+/** Lets one asker ask a shared bot: a group's people, another shared bot or a person's own agent. */
+export interface BotLinkInput extends LinkLimit {
+  toBot: string;
+  from: { kind: "group" | "bot" | "person"; id: string };
+}
+
 /** The terms the web may change on a link between two groups' bots; `days` counts from now. */
 export interface LinkLimit {
   can?: LinkAbility[];

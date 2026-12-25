@@ -15,6 +15,7 @@ A mudança **não está entregue**: faltam os itens de "O que falta".
 | F4a, F4a2 | publicar e mandar mensagem seguem "Enviar em seu nome" | #462, #473 |
 | F4b | classificar ferramentas de MCP próprio (tela e `mcp_server`) | #470 |
 | F4c1 | porta do MCP próprio no runtime de API; classe salva na porta sem pessoa | #513 |
+| F4c2, Claude Code | porta do MCP próprio por hook | #526 |
 | F6 | três eventos no acompanhamento | #498 |
 | Q890 | pagamento em conversa marcada pede cartão sempre | #517 |
 | F7a, F7b | porta sem pessoa: apps, e-mail, rotas, comandos, arquivos, navegador, computador, MCP próprio | #493 |
@@ -29,6 +30,12 @@ A mudança **não está entregue**: faltam os itens de "O que falta".
 - Com "comandos, arquivos e navegador" recusados, a automação não abre página nem roda skill que clica; quem não tem `bots.trust` não libera a chave.
 - Rotina não mostra cartão de aprovação do motor. Webhook sem mandato que divide a conversa com uma pessoa em acesso total faz o motor trocar de nível a cada vez.
 - Com o mandato em esperar, a execução fica parada até a resposta ou o prazo (padrão 24 h).
+- **Com "gravar e alterar" no mandato, a automação liga um servidor MCP que roda um comando, sem cartão, mesmo com o bot em "perguntar"** (Q879).
+
+## Respostas de 25/12 cumpridas no fechamento
+
+- **Q879:** `mcp_server` sem cartão quando o mandato cobre a classe (`server/routes/internal-mcp.test.ts`, "applies what reached it with no card"; `server/identity/routine-room-author.e2e.test.ts`, "adds an MCP server on the terms").
+- **Q881 e registro de decisões:** #525 (`server/mandate-gate.test.ts`, "a skill import the mandate would allow"; `server/host/trust-answers.test.ts`).
 
 ## Critério e teste
 
@@ -68,11 +75,8 @@ Linhas conferidas contra a árvore desta branch.
 
 | Critério | Situação |
 | --- | --- |
-| Cada decisão da porta entra no registro de decisões (spec, "Segurança e operação") | **Não cumprido** para o cartão segurado (`server/host/held-actions.ts`): `server/host/trust-answers.ts` responde antes de `appendDecision`. Conserto em `dev/2026-12-13-13-f9b`, fora da `main` |
-| Q879: mandato permite e faz sem cartão em bot "perguntar" | **Não cumprido** em `mcp_server` add/enable/update/remove (`server/routes/internal-mcp.ts`, `fullAccess()`); `server/identity/routine-room-author.e2e.test.ts` espera um cartão e passa (7/7) |
-| Q881: gravar `gate-refused` na recusa de importar skill | **Não cumprido** (`server/mandate-gate.ts`); conserto em `dev/2026-12-13-13-f9b`, fora da `main` |
 | Q882: marca no texto que passa entre conversas e na saída de roteiro | **Sem código nem fatia** |
-| F4c2: porta e marca do MCP próprio nos motores de CLI | Da exec-p1, fora da `main` |
+| F4c2: porta e marca do MCP próprio em ACP, Muse, Pi e Codex | Da exec-p1, fora da `main` |
 | Nenhum argumento do modelo altera ou apaga a marca | Sem teste próprio; vale por construção (só o servidor chama `markRead`, `freshStart` e `forget`) |
 | O prefixo da marca não estoura o orçamento de resultado | Sem teste próprio |
 
@@ -111,4 +115,4 @@ Ficam com a sessão que coordena, no ambiente funcional.
 
 ## O que falta
 
-F4c2 (exec-p1); juntar o evento da Q881 e o registro de decisões; a Q879; as duas fatias da Q882; e as capturas.
+O resto da F4c2 (exec-p1), as duas fatias da Q882 e as capturas.
