@@ -41,6 +41,7 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 - Consome F0 e F1. Produz `gate(turno, classe) → liberar | propor | recusar`.
 - Teste vermelho: conversa marcada no acesso total propõe as quatro classes; não marcada segue igual; regra "enviar sem perguntar" envia (Q790); cartão vencido não executa.
 - Sem pessoa: não se aplica (F7). Configura algo: não.
+- Emenda da Q877 ([ADR 0030](../../../architecture/decisions/0030-aparencia-da-propria-pessoa.md)): a troca de aparência da própria pessoa não pede cartão, com o limite de folha de estilo descrito lá.
 
 ### F4 — Saídas em nome da pessoa e classificação do MCP próprio [I][L][R se houver rota nova]
 
