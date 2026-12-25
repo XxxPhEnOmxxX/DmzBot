@@ -7,6 +7,7 @@ import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { linksOfBot, useAgentLinks, type AgentLinksState } from "@/lib/agent-links";
 import { useViewerEmail, someoneElsesDefaultBot } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
+import { useOrgChanges } from "@/lib/org-events";
 import { api } from "@/state/api";
 import { useStoreDispatch } from "@/state/store-select";
 import type { Bot } from "@/state/store";
@@ -19,6 +20,7 @@ export function useBotLinks(bot: Bot): AgentLinksState {
   const viewer = useViewerEmail();
   const ownAgent = Boolean(bot.defaultBot) && !someoneElsesDefaultBot(bot, viewer);
   const all = useAgentLinks();
+  useOrgChanges(() => void all.refresh());
   return { ...all, links: linksOfBot(all.links, bot, ownAgent), outside: all.outside?.filter((entry) => entry.botId === bot.id) };
 }
 
