@@ -11432,7 +11432,14 @@
       "templateImport.useBrief": "672ef994d5f0c276b09fc80e787e1c3484b650239c977e870c15155cdc562bc3",
       "templateImport.briefLeftOut": "9c8b3843f2e1cc957e9ce0de201828290dfeb3123ad5aea0a930e1072e27d0c4",
       "templateImport.makeCoordinator": "efd79da367df6ebc2f6094f03226e0e570518ac2fc2e550a4138616845146c21",
-      "templateImport.addedLoose": "21d29864fe50811283312c2d36b66251c5b9164fdff223a6bd1fff26679475cd"
+      "templateImport.addedLoose": "21d29864fe50811283312c2d36b66251c5b9164fdff223a6bd1fff26679475cd",
+      "agentLinks.writes": "b6dd5ae34f05e7f291d9ae8504774efcd19743e0d7ee1076c9f71c9ad400524e",
+      "agentLinks.writes.draft": "caa3a4c3edca69310fa95d43d7ea11c4b92a968c895c0405339aa99b53b58e68",
+      "agentLinks.writes.send": "22fecf8dbcbc96994548779f18e9c65e6e551c1e10624abe209aae8b2d541eb7",
+      "agentLinks.writes.event": "f8f68d619f3ec2962e772187ff8800f0643d5021f68d73e0d2e00d9564dc4809",
+      "agentLinks.writes.invite": "3a191e951f25669ed0a8be5f672bfc345dc5861fa04cb7e6b8414f029efe2dd2",
+      "agentLinks.writesTo": "9ecfdb1cd15550fd3d0e91f9d0f82ca07ef1039ca0460cc47d1ff653d9332c4b",
+      "agentLinks.writesChange": "62c961583bd5bc6e4b4fde690096626f04a0bfdcff2ddc09b67f2630838dae29"
     }
   }
 }

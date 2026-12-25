@@ -118,3 +118,8 @@
 
 - [2026-12-25] L6b agenda: criar evento por ligação (branch `dev/2026-12-13-14-agenda`, a integrar).
 - 2026-12-25 L12b (tela do histórico e contagem): branch dev/2026-12-13-14-l12b (exec-g3). Fecha os três critérios sem dono.
+
+## L6b2 — o que a ligação escreve, na web (2026-12-25)
+
+- `LinkView.writes` (ações e endereços) só para quem concedeu (`server/agent-links/view.ts`); texto na linha da lista (`src/lib/agent-links.ts`). Sem botão (Q793); envios ficam no histórico da L12b.
+- Não conferido: aparência em Midnight e Daylight, larga e estreita.
