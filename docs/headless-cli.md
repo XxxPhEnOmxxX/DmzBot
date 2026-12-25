@@ -338,6 +338,20 @@ ssh server docker compose exec -T dmz dmzbot team apply - --check --as ana@examp
 ssh server docker compose exec -T dmz dmzbot team export --out - --as ana@example.com > team.yaml
 ```
 
+### Teams are groups
+
+When the person `--as` names may change the structure (`org.manage`), each team
+in the file is a group: the living group with that name (the top one, or the
+only one), or a new one at the top, which that person answers for. The file's
+bots are moved into it, the team's brief becomes the group's context, and a
+`chief` also becomes the group's coordinator. Nothing that exists is removed.
+While departments still exist, a team that has a Chief, is named in `manages`,
+has a room or already is a department is kept as a department too, and its
+brief stays there. Without `org.manage`, apply does it all with departments, as
+before, and says so. `team export` writes a grouped bot's group as its team. The
+file has no hierarchy, so on an empty server a group that was under another one
+is made at the top.
+
 Apply prints its plan, then makes the changes:
 
 ```text

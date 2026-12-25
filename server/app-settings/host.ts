@@ -324,7 +324,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
       if (!person) return handle(body, turn, mayRead);
       // A change takes server.manage or owning every bot it reaches; a reading shows others' bots to whoever manages them.
       const ownOnly = body.action === "set" ? deps.server!.refusal(turn) !== null : !mayRead("bots.manage") && !mayRead("server.manage");
-      return settingsAs.run({ person, ownOnly }, () => handle(body, turn, mayRead));
+      return settingsAs.run({ person, ownOnly, asked: deps.server!.asker(turn) === person }, () => handle(body, turn, mayRead));
     },
 
     /** Undo on an applied card: restores the value read before the change, unless it changed since. */

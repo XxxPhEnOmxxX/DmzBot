@@ -127,6 +127,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal("document", { body: {}, querySelector: () => null });
   vi.stubGlobal("requestAnimationFrame", () => 0);
+  forgetMyFoldersForTests();
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     fixture.requests.push({ path, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : undefined });
     return new Response(JSON.stringify({ sections: ["Clients"], botIds: [] }), { status: 200 });
@@ -138,6 +139,8 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+const { forgetMyFoldersForTests } = await import("@/lib/use-my-folders");
 
 describe("Simple's sidebar before anyone drags", () => {
   it("looks as it did: the same sections and rows, nothing marked, each row ready to drag", () => {
@@ -218,7 +221,7 @@ describe("dragging a bot", () => {
     expect(rows().every((props) => !props.botDrop && !props.botDragging)).toBe(true);
   });
 
-  it("onto the middle of a bot puts both in a new department, named in place, and Enter keeps the name", () => {
+  it("onto the middle of a bot puts both in a new folder of their own, named in place, and Enter keeps the name", async () => {
     drag("cleo");
     row("atlas").botDrag!.row("atlas").onDragOver(at() as never);
     expect(row("atlas").botDrop).toBe("group");
@@ -226,22 +229,21 @@ describe("dragging a bot", () => {
     expect(actions()).toEqual([]);
     expect(sections()).toEqual([BOTS_SECTION_ID, CHANNELS_SECTION_ID, userSectionId("Work"), userSectionId(NEW_DEPARTMENT)]);
     const naming = header(NEW_DEPARTMENT).naming!;
-    expect(naming.value).toBe("New department");
-    expect(naming.label).toBe("New department name");
+    expect(naming.value).toBe("New folder");
+    expect(naming.label).toBe("New folder name");
     expect(listed()).toEqual(["bea", "dodo", "echo", "atlas", "cleo"]);
     naming.onCommit("  ");
-    expect(actions()).toEqual([
-      { type: "updateBot", botId: "atlas", patch: { section: "New department" } },
-      { type: "updateBot", botId: "cleo", patch: { section: "New department" } },
-    ]);
+    // A folder is the person's own: nobody's department changes.
+    expect(actions()).toEqual([]);
+    await vi.waitFor(() => expect(fixture.requests).toContainEqual({ path: "/api/me/folders", method: "PUT", body: { folders: [{ name: "New folder", bots: ["atlas", "cleo"], rooms: [] }] } }));
     expect(sections()).not.toContain(userSectionId(NEW_DEPARTMENT));
   });
 
   it("gives a new department the first free name, and Escape puts the bots back", () => {
-    fixture.state = { ...fixture.state, sections: ["Work", "New department"] };
+    fixture.state = { ...fixture.state, sections: ["Work", "New folder"] };
     drag("cleo");
     row("bea").botDrag!.row("bea").onDrop(at() as never);
-    expect(header(NEW_DEPARTMENT).naming!.value).toBe("New department 2");
+    expect(header(NEW_DEPARTMENT).naming!.value).toBe("New folder 2");
     drag("atlas");
     const over = at();
     section(userSectionId(NEW_DEPARTMENT)).onDragOver(over as never);
@@ -338,7 +340,7 @@ describe("dragging a bot", () => {
     fixture.advanced = true;
     drag("dodo");
     row("atlas").botDrag!.row("atlas").onDrop(at() as never);
-    expect(header(NEW_DEPARTMENT).naming!.value).toBe("New department");
+    expect(header(NEW_DEPARTMENT).naming!.value).toBe("New folder");
   });
 });
 
@@ -481,7 +483,7 @@ describe("a bot's menu in Simple", () => {
     fixture.state = { ...fixture.state, sections: ["Work", "Home"] };
     const props = menuProps("dodo");
     const items = open(props);
-    expect(items.map(label)).toEqual(["Work", "Home", "New department…", "Remove from department"]);
+    expect(items.map(label)).toEqual(["Work", "Home", "New folder…", "Remove from department"]);
     expect(items[0]!.props.disabled).toBe(true);
     (items[1]!.props.onClick as () => void)();
     (items[3]!.props.onClick as () => void)();
@@ -495,7 +497,7 @@ describe("a bot's menu in Simple", () => {
 
   it("offers only New department… to a bot in none, when there are no departments yet", () => {
     fixture.state = { ...fixture.state, sections: [], bots: [bot("atlas"), bot("bea")] };
-    expect(open(menuProps("atlas")).map(label)).toEqual(["New department…"]);
+    expect(open(menuProps("atlas")).map(label)).toEqual(["New folder…"]);
   });
 });
 

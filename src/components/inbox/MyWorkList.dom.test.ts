@@ -9,7 +9,7 @@ import { MyWorkList } from "./MyWorkList";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const item = (key: string, reason: MyWorkItem["reason"], department: string): MyWorkItem => ({
-  key, reason, title: `Fabrikam renewal: 3-year pricing for the whole account ${key}`, ownerLabel: "Sales floor", department,
+  key, reason, title: `Fabrikam renewal: 3-year pricing for the whole account ${key}`, ownerLabel: "Sales floor", department, botIds: ["bot-sales"],
   entry: { kind: "group", groupId: "g1", groupName: "Sales floor", groupThreadId: key, task: { threadId: key, title: key, createdAt: 1, queued: false } },
   updatedAt: 0, preview: "Send the renewal quote",
 });

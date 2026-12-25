@@ -1,4 +1,5 @@
 import { AtSign, CheckCircle2, CircleAlert, UserCheck } from "lucide-react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
@@ -26,6 +27,7 @@ export function MyWorkList({
   departments,
   departmentFilter,
   onDepartmentChange,
+  groupPicker,
   onOpen,
 }: {
   items: readonly MyWorkItem[];
@@ -35,6 +37,7 @@ export function MyWorkList({
   departments: readonly string[];
   departmentFilter: string;
   onDepartmentChange: (next: string) => void;
+  groupPicker?: ReactNode;
   onOpen: (entry: AttentionThread) => void;
 }) {
   const activeDept = departmentFilter === "all" || departments.includes(departmentFilter) ? departmentFilter : "all";
@@ -42,6 +45,7 @@ export function MyWorkList({
 
   return (
     <div data-inbox-my-work className="flex min-h-0 flex-1 flex-col px-1.5 pb-1.5">
+      {groupPicker && <div className="mb-1.5 px-[7px] empty:hidden">{groupPicker}</div>}
       {departments.length > 1 && (
         <div className="mb-1.5 px-[7px]">
           <Select variant="quiet" size="sm" className="w-full" data-my-work-dept-filter aria-label={t("inbox.myWork.departments")}

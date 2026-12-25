@@ -5,7 +5,7 @@ import type { ActionClass, ToolClass, ToolClasses } from "../shared/action-class
 import { classOfOwnServerTool, type ClassOfCall } from "./action-class.ts";
 import type { OutsideSource } from "./turn-taint.ts";
 
-export const MCP_CALL_ROUTE = "/api/internal/mcp-call";
+export { askMcpDoor, MCP_CALL_ROUTE } from "./mcp-door-ask.ts";
 
 /** Null is reading. */
 export const mcpCallClass = (server: string, tool: string, declared: ClassOfCall["declared"], saved: ToolClass | undefined): ActionClass | null =>
@@ -24,22 +24,6 @@ export function savedToolClass(servers: Record<string, unknown> | undefined, nam
 
 const SHORT_NAME = /^[\p{L}\p{N} ._:&+-]{1,64}$/u;
 export const mcpSource = (name: string): OutsideSource => (SHORT_NAME.test(name) ? { kind: "mcp", name } : { kind: "mcp" });
-
-const UNCHECKED = "Not done: DmzBot could not be checked about this call, so it was not made. Try again.";
-
-/** Asked by whoever is about to call the server. Null lets the call through; else what the model is told. Anything but
- * a clear yes refuses. */
-export async function askMcpDoor(door: { url: string; token: string }, call: Record<string, unknown>, signal: AbortSignal): Promise<string | null> {
-  try {
-    const answer = await fetch(`${door.url}${MCP_CALL_ROUTE}`, { method: "POST", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-      headers: { authorization: `Bearer ${door.token}`, "content-type": "application/json" }, body: JSON.stringify(call) });
-    const body = await answer.json() as { ok?: unknown; error?: unknown } | null;
-    if (answer.status === 200 && body?.ok === true) return null;
-    return typeof body?.error === "string" && body.error ? body.error : UNCHECKED;
-  } catch {
-    return UNCHECKED;
-  }
-}
 
 /** The server a runtime's tool call runs on, from the name its grant knows it by (mcp__<server>__<tool>), for the event
  * that marks the conversation. Behind the door nothing is said: the door marks once it has judged the call, and a mark made

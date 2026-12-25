@@ -9,7 +9,7 @@ import type { Routine, RoutineRun } from "./routines.ts";
 /** What a routine's checks found: items for one AI run, a sentence while an app cannot be read, the next time they
  * have something to do on time, and the sources they read this time. */
 export interface RoutineCheckResult {
-  run?: { prompt: string; key: string };
+  run?: { prompt: string; key: string; outside?: true };
   trouble?: string;
   troubleCode?: string;
   wakeAt?: number;

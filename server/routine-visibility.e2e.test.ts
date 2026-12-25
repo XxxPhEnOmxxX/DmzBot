@@ -588,11 +588,10 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     // Its history says why each tick ended as it did.
     expect((await get(blind, `/api/routines?history=${routineId}`)).occurrences).toBeUndefined();
     expect((await get(author, `/api/routines?history=${routineId}`)).occurrences).toEqual(expect.any(Array));
-    const started = await blind.api("POST", `/api/routines/${routineId}/run`);
-    expect(started.status).toBe(201);
-    const { run } = started.body as any;
-    expect(Object.keys(run).sort()).toEqual(["botId", "id", "routineId", "status"]);
-    for (const step of ["cancel", "seen"]) expect((await blind.api("POST", `/api/routine-runs/${run.id}/${step}`)).status).toBe(404);
+    // Q897: nor may they run it, which would spend the author's authority; taking it over comes first.
+    expect((await blind.api("POST", `/api/routines/${routineId}/run`)).status).toBe(403);
+    expect((await blind.api("POST", `/api/webhooks/${hookId}/test`, {})).status).toBe(403);
+    expect((await blind.api("POST", "/api/app-triggers/app-shared/test", {})).status).toBe(403);
   }, 60_000);
 
   // Q758: it is made, runs and does not pause; the answer already reaches its author's inbox, not their run list.
@@ -663,7 +662,7 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     await fixture.start();
     const refused: Record<string, number> = {};
     for (const [kind, path] of runs) refused[kind] = (await blind.api("POST", path, {})).status;
-    expect(refused).toEqual({ routine: 403, webhook: 409, "app event": 403 });
+    expect(refused).toEqual({ routine: 403, webhook: 403, "app event": 403 });
     expect((await get(blind, "/api/routines")).routines.find((one: any) => one.id === routine.id)).toMatchObject({ enabled: false, pausedReason: "author-inactive" });
   }, 90_000);
 });

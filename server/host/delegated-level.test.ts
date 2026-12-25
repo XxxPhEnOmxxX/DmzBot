@@ -1,15 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import type { BotRecord } from "../store.ts";
+import { configureUnitAccess } from "../unit-access.ts";
 import { createDelegatedLevel, type DelegatedLevelDeps, type Hop } from "./delegated-level.ts";
 
 // Clive (a Chief) handed work to Ada, and Ada's turn hands work on: the chain is the hand-off nodes' parents.
 function world(levels: Record<string, ApprovalMode>, nodes: Record<string, Hop>,
-  saved: Record<string, ApprovalMode> = {}, bridges = new Set<string>(), held = new Set<string>()) {
+  saved: Record<string, ApprovalMode> = {}, bridges = new Set<string>(), held = new Set<string>(), units: Record<string, string> = {}) {
   const bots: Record<string, Partial<BotRecord>> = {
     clive: { id: "clive", name: "Clive", chiefOfStaff: true }, ada: { id: "ada", name: "Ada" }, bea: { id: "bea", name: "Bea" }, ola: { id: "ola", name: "Ola" },
   };
+  for (const [id, unitId] of Object.entries(units)) bots[id] = { id, name: id, ...bots[id], unitId };
   const patched: Array<{ botId: string; threadId: string; approvalMode?: ApprovalMode }> = [];
   const lines: string[] = [];
   const store = {
@@ -132,5 +134,40 @@ describe("the floor of a person without bots.trust, in a room", () => {
     const w = world({ "clive:room": "full", ada: "full" }, chain, {}, new Set(), new Set(["ada"]));
     expect(w.roomTurn(w.bot("ada"), "room", chain["room-root"])).toBe("ask");
     expect(w.levelOf({ botId: "ada", threadId: "room", groupId: "g" }, chain["room-root"]).level).toBe("ask");
+  });
+});
+
+describe("a group coordinator's level (ADR 0033)", () => {
+  const unit = (parentId: string | null) => ({ parentId, defaultLevel: "chat" as const, archived: false, name: "g" });
+  beforeAll(() => configureUnitAccess({
+    read: () => ({ units: new Map([["sales", unit(null)], ["field", unit("sales")], ["ops", unit(null)]]), people: new Map(), coordinators: new Map([["sales", "lead"]]) }),
+    active: () => new Set(),
+  }));
+  afterAll(() => configureUnitAccess(null));
+
+  const withGroups = () => {
+    const w = world({ "lead:lead-chat": "auto" }, { start: { botId: "lead", threadId: "lead-chat" }, via: { botId: "other", threadId: "other-work", parentId: "start" } }, {}, new Set(), new Set(),
+      { lead: "sales", clerk: "sales", scout: "field", other: "ops" });
+    return w;
+  };
+
+  it("passes down to the bots of its group and of those below", () => {
+    const w = withGroups();
+    for (const id of ["clerk", "scout"]) w.apply(w.bot("lead"), "lead-chat", "start", w.bot(id), `${id}-work`);
+    expect(w.patched.map((one) => [one.botId, one.approvalMode])).toEqual([["clerk", "auto"], ["scout", "auto"]]);
+    expect(w.lines[0]).toContain("the group's coordinator");
+  });
+
+  it("passes nothing to a bot outside its branch, nor back in through one", () => {
+    const w = withGroups();
+    w.apply(w.bot("lead"), "lead-chat", "start", w.bot("other"), "other-work");
+    w.apply(w.bot("other"), "other-work", "via", w.bot("clerk"), "clerk-work");
+    expect(w.patched).toEqual([]);
+  });
+
+  it("never stands in front of a Chief higher up the chain", () => {
+    const w = world({ "clive:clive-chat": "full", "lead:lead-work": "ask" }, { root: { botId: "clive", threadId: "clive-chat" }, mid: { botId: "lead", threadId: "lead-work", parentId: "root" } }, {}, new Set(), new Set(), { lead: "sales", clerk: "sales" });
+    w.apply(w.bot("lead"), "lead-work", "mid", w.bot("clerk"), "clerk-work");
+    expect(w.patched.map((one) => [one.botId, one.approvalMode])).toEqual([["clerk", "full"]]);
   });
 });

@@ -364,7 +364,7 @@ export function createMandate(deps: MandateDeps) {
     },
     check: (id: string, asked: Mandate, by: { person: string; unattended: boolean }): void => void check(id, asked, by),
     /** What the automation's responsible may give it now, for the screen. */
-    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean } {
+    able(id: string): { classes: boolean; native: boolean; botAsksFirst: boolean; wait: boolean; pages: boolean } {
       const item = deps.authority.item(id), person = item?.createdBy;
       const bots = item ? item.botIds ?? [item.botId] : [];
       return {
@@ -373,6 +373,7 @@ export function createMandate(deps: MandateDeps) {
         botAsksFirst: bots.some((botId) => deps.botAsksBeforeSending(botId)),
         // An agent from outside has no run of ours to go on after an answer: what would wait is refused.
         wait: deps.authority.subjectOf(id)?.kind !== "external-agent",
+        pages: Boolean(person && item) && mayPublish(person!) && mayAuthorise(person!, item!.botId),
       };
     },
     /** The automation was deleted or changed hands. */

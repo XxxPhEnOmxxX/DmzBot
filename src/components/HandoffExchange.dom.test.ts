@@ -98,8 +98,8 @@ async function openLoaded(messages: Message[] = [ask, answer]) {
   fixture.load.mockResolvedValue({ messages, activeLeafId: messages.at(-1)?.id ?? null });
   render(sent());
   flushSync(() => chip().click());
-  await settle();
-  flushSync(() => {});
+  // The exchange arrives on its own time, not in one tick on a loaded machine.
+  await vi.waitFor(() => { flushSync(() => {}); expect(rows().length).toBeGreaterThan(0); }, { timeout: 20_000 });
 }
 
 describe("a teammate's hand-off line", () => {

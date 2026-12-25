@@ -31,6 +31,7 @@ export function SidebarSectionHeader({
   naming,
   dropInto = false,
   department = false,
+  deleteLabel = "sidebar.section.deleteAria",
 }: {
   name: string;
   /** How many rows the section holds, for a section whose size is the point of it. */
@@ -57,6 +58,8 @@ export function SidebarSectionHeader({
   /** A dragged bot would go into this department. */
   dropInto?: boolean;
   department?: boolean;
+  /** A personal folder says it is one. */
+  deleteLabel?: "sidebar.section.deleteAria" | "sidebar.folders.deleteAria";
 }) {
   const reorderable = canReorder && !naming;
   const Mark = collapsed ? Folder : FolderOpen;
@@ -196,8 +199,8 @@ export function SidebarSectionHeader({
         <button
           type="button"
           onClick={onDelete}
-          aria-label={t("sidebar.section.deleteAria", { name })}
-          title={t("sidebar.section.deleteAria", { name })}
+          aria-label={t(deleteLabel, { name })}
+          title={t(deleteLabel, { name })}
           className="flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-danger/10 hover:text-danger"
         >
           <Trash2 size={13} aria-hidden="true" />

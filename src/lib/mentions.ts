@@ -4,6 +4,7 @@ import { isMentionBoundary, isMentionNameContinuation } from "../../shared/menti
 import { personTagAt, personTagNames } from "../../shared/person-mention";
 import { everyoneTagAt } from "../../shared/everyone-mention";
 import { taggableDepartments } from "../../shared/department-mention";
+import { groupNameOf } from "@/state/group-names";
 import { blankCode } from "../../shared/skill-command";
 
 /** A name the @ list offers: a bot's, or (`person`) a teammate's on a Team Cloud. */
@@ -42,10 +43,10 @@ export function mentionChoicesForQuery<T extends { name: string }>(pool: readonl
     .map((entry) => entry.choice);
 }
 
-/** A room's departments as rows of the @ list and names to highlight. A room with one department has none: @everyone
+/** A room's departments and groups as rows of the @ list and names to highlight. A room with one department has none: @everyone
  * already reaches it. */
-export function departmentChoices(members: readonly { name: string; section?: string; hidden?: boolean }[]): Array<{ id: string; name: string; team: { count: number } }> {
-  const departments = taggableDepartments(members);
+export function departmentChoices(members: readonly { name: string; section?: string; unitId?: string; hidden?: boolean }[]): Array<{ id: string; name: string; team: { count: number } }> {
+  const departments = taggableDepartments(members, groupNameOf);
   return departments.length > 1 ? departments.map(({ name, members: bots }) => ({ id: `team:${name}`, name, team: { count: bots.length } })) : [];
 }
 

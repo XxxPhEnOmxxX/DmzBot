@@ -12,10 +12,12 @@ const asked = z.strictObject({
   native: z.enum(["free", "refused"]).default("refused"),
   outside: z.enum(["refuse", "wait"]).default("refuse"),
   waitMinutes: z.number().int().min(1).max(7 * 24 * 60).optional(),
+  // Always the automation's own bot's pages; absent keeps the ones it has.
+  public_pages: z.array(z.strictObject({ source: z.string().min(1).max(1024), days: z.number().int().min(1).max(3650).nullable().default(null) })).max(50).optional(),
 });
 
 /** How one is written: told in the answers, so the tool definitions carry only the field (they ride every turn). */
-const HOW = "mandate is {classes: any of send-pay (send and pay), write (save and change), delete, grant-access (give access); native: free|refused (commands, files, browser); outside: refuse|wait}.";
+const HOW = "mandate is {classes: any of send-pay (send and pay), write (save and change), delete, grant-access (give access); native: free|refused (commands, files, browser); outside: refuse|wait; public_pages: [{source: the file or folder, days}], the only pages it may make public.}.";
 const NOT_A_MANDATE = `That is not a mandate, so none was given. ${HOW}`;
 const CARD = "A card asks the person to confirm what it may do by itself. That is not given yet: do not say it is.";
 const NOW = "What it may do by itself is set now.";
@@ -33,7 +35,7 @@ type Request = { mandate?: unknown } & (
 
 export interface MandateChoiceDeps {
   tool: Pick<MandateTool, "request">;
-  item(id: string): { createdBy?: string } | undefined;
+  item(id: string): { createdBy?: string; botId: string } | undefined;
   get(id: string): Mandate | undefined;
   unattended(turn: Turn): boolean;
 }
@@ -41,10 +43,18 @@ export interface MandateChoiceDeps {
 const partsOf = (request: Request) => request.kind === "schedule" ? { ...request.proposal, id: request.proposal.routineId }
   : request.kind === "webhook" ? { ...request.operation, id: request.operation.webhookId } : { ...request.operation, id: request.operation.triggerId };
 
+/** A mandate as the agent reads and writes it. */
+function told(mandate: Mandate): Mandate {
+  const { publicPages, ...rest } = mandate;
+  return publicPages ? { ...rest, public_pages: publicPages.map(({ source, days }) => ({ source, days })) } as Mandate : mandate;
+}
+
 export function createMandateChoice(deps: MandateChoiceDeps) {
-  function ask(turn: Turn, id: string, chosen: Mandate) {
-    // A conversation cannot write these, so it must not erase them.
-    const { overrides, mayAsk, publicPages } = deps.get(id) ?? {};
+  function ask(turn: Turn, id: string, { public_pages, ...chosen }: z.infer<typeof asked>) {
+    // A conversation cannot write the first two, so it must not erase them.
+    const { overrides, mayAsk, publicPages: had } = deps.get(id) ?? {};
+    const botId = deps.item(id)?.botId;
+    const publicPages = public_pages ? botId && public_pages.length ? public_pages.map((page) => ({ bot: botId, ...page })) : undefined : had;
     const mandate = { ...chosen, ...(overrides && { overrides }), ...(mayAsk && { mayAsk }), ...(publicPages && { publicPages }) };
     return deps.tool.request({ ...turn, unattended: deps.unattended(turn) }, id, mandate).is;
   }
@@ -98,7 +108,7 @@ export function createMandateChoice(deps: MandateChoiceDeps) {
           if (chosen === undefined) return mine(id) && !deps.get(id) ? CHANNEL_NONE : "";
           return note(turn, { kind: "webhook", operation: { action: "update", webhookId: id }, mandate: chosen }, { state: "applied" })!;
         },
-        of: (id: string): Mandate | undefined => (mine(id) ? deps.get(id) : undefined),
+        of: (id: string): Mandate | undefined => { const had = mine(id) ? deps.get(id) : undefined; return had && told(had); },
       };
     },
 
@@ -106,7 +116,7 @@ export function createMandateChoice(deps: MandateChoiceDeps) {
     listed<T extends { id: string }>(triggers: readonly T[], actor: string | undefined): Array<T & { mandate?: Mandate }> {
       return triggers.map((one) => {
         const mandate = actor && deps.item(one.id)?.createdBy === actor ? deps.get(one.id) : undefined;
-        return mandate ? { ...one, mandate } : one;
+        return mandate ? { ...one, mandate: told(mandate) } : one;
       });
     },
   };

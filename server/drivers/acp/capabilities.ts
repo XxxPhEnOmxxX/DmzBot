@@ -5,7 +5,7 @@ export function acpCapabilities(support: AcpSupport): ProviderAdapter["capabilit
   return {
     sessionModelSwitch: "unsupported",
     agentsMcp: true,
-    customMcp: true,
+    customMcp: true, asksMcpDoor: true,
     computerMcp: true,
     composioMcp: true,
     browserMcp: true,

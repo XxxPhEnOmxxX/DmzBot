@@ -687,10 +687,10 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   mcpRequest?: McpChangeRequest;
   /** A bot's change to an entry channel: waiting for a yes, or applied with an Undo. */
   channelRequest?: ChannelRequestCard;
-  /** A widening of an automation's mandate a bot proposed: only who asked answers it. */
+  /** A widening of a mandate, a takeover or a yes to an action left waiting, asked by conversation: only who asked answers. */
   mandateRequest?: { automation: string };
-  /** Asks to take an automation over (server host/take.ts). */
   takeRequest?: { automation: string };
+  pendingRequest?: { automation: string };
   /** A durable learned-skill proposal. */
   skillRequest?: SkillRequestCardData;
   /** A learned-skill set reviewed together, with a decision per item. */

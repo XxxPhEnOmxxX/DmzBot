@@ -14,6 +14,7 @@ import type { AutomationLog } from "./automation-log.ts";
 import type { MandateHost } from "./mandate.ts";
 import { createMandateChoice } from "./mandate-choice.ts";
 import { createMandateTool } from "./mandate-tool.ts";
+import { createPendingTool, type PendingTurn } from "./pending-tool.ts";
 import { createTake, type TakeDeps } from "./take.ts";
 import { createAutomationTakeRoutes } from "../routes/automation-take.ts";
 
@@ -86,13 +87,22 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
     mandates: deps.mandates, item, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf, privateTo: deps.privateTo,
     inRoom: (threadId) => Boolean(deps.store.groupByThread(threadId)), readOutside: deps.readOutside, language: conversationLanguage, personOf, store: deps.store,
   });
+  const pending = createPendingTool({
+    mandates: deps.mandates, item, sees, unattended: (turn) => deps.mandates.unattended(turn) !== null, ownLineOf: deps.turns.ownLineOf, askersOf: deps.turns.askersOf,
+    privateTo: deps.privateTo, inRoom: (threadId) => Boolean(deps.store.groupByThread(threadId)), readOutside: deps.readOutside, language: conversationLanguage, personOf, store: deps.store,
+  });
+  /** What a bot's trigger request or a person's card answer is about besides the automation itself. */
+  const asked = {
+    fromTool: (request: Parameters<typeof take.fromTool>[0], turn: PendingTurn) => take.fromTool(request, turn) ?? pending.fromTool(request, turn),
+    answer: (args: Parameters<typeof take.answer>[0]) => pending.answer(args) ?? take.answer(args),
+  };
   /** What a turn's trigger_info says of one automation's unattended work; `follows` answers whom to tell (team-routines.ts). */
-  function followUp(id: string, follows: (item: Parameters<VisibleSet["automationLevel"]>[0]) => { person: string; summary: boolean; sees(run: RoutineRun): boolean } | null) {
+  function followUp(id: string, follows: (item: Parameters<VisibleSet["automationLevel"]>[0]) => { person: string; summary: boolean; sees(run: RoutineRun): boolean } | null, turn?: PendingTurn) {
     const item = byId(deps.routines(), id) ?? byId(deps.webhooks(), id) ?? deps.apps(id);
     const to = item && follows(item as Parameters<VisibleSet["automationLevel"]>[0]);
     if (!to) return null;
     const records = { events: deps.log.events(), pendings: deps.mandates.pendings() };
-    if (!to.summary) return followUpOf(id, to.person, { ...records, runs: deps.runs(), seen: to.sees });
+    if (!to.summary) return followUpOf(id, to.person, { ...records, runs: deps.runs(), seen: to.sees, answerable: Boolean(turn) && pending.answering(turn!, id) === to.person });
     const counts = followUpCounts(id, records);
     return counts.waiting || counts.refused ? counts : null;
   }
@@ -100,7 +110,7 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
   return {
     followUp,
     sees,
-    take,
+    asked,
     choice: createMandateChoice({ tool, item, get: (id) => deps.mandates.get(id), unattended: (turn) => deps.mandates.unattended(turn) !== null }),
     routes: [
       createAutomationMandateRoutes({ item, sees, summary, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),

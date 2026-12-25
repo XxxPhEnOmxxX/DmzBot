@@ -13,6 +13,8 @@ export interface UnitAccessSource {
   read(): {
     units: ReadonlyMap<string, { parentId: string | null; defaultLevel: "view" | "chat"; archived: boolean; name?: string }>;
     people: ReadonlyMap<string, ReadonlyMap<string, "member" | "responsible">>;
+    /** Group id to the id of its coordinator. */
+    coordinators?: ReadonlyMap<string, string>;
   };
   /** The ids of the active people. */
   active(): ReadonlySet<string>;
@@ -29,6 +31,9 @@ export function configureUnitAccess(next: UnitAccessSource | null): void {
   source = next;
   built = null;
 }
+
+/** The structure as it is now; null before the server set it. */
+export const unitStructure = () => source?.read() ?? null;
 
 /** The name of a group that is there now; null otherwise. */
 export function unitName(unitId: string): string | null {

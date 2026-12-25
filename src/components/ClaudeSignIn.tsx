@@ -123,6 +123,7 @@ function TerminalSignIn({ instance, onDone, onStart }: { instance: InstanceInfo;
 
   return (
     <div data-claude-sign-in="terminal" className="mt-3 space-y-3">
+      <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>
       <div className="flex flex-wrap items-center gap-2">
         {waiting === "waiting"
           ? <p role="status" className="flex items-center gap-1.5 text-[13px] text-ink-secondary">
@@ -299,6 +300,7 @@ function InAppSignIn({ instance, own, onDone, onStart }: {
       )}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <SmallPrint />
+      {!own && <p data-terms-notice="" className="text-[12px] leading-relaxed text-ink-secondary">{t("providerTerms.sharedAccount")}</p>}
       <div className="flex flex-wrap items-center gap-3">
         {output.length > 0 && (
           <button type="button" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails((open) => !open)}

@@ -644,7 +644,7 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
       capabilities: {
         sessionModelSwitch: "in-session",
         agentsMcp: true,
-        customMcp: true,
+        customMcp: true, asksMcpDoor: true,
         computerMcp: true,
         composioMcp: true,
         browserMcp: true,

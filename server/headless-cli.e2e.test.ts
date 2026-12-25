@@ -113,7 +113,8 @@ rooms:
     expect(applied.code, applied.stderr).toBe(0);
     expect(applied.stdout).toContain('bot "Room Lead": create (Chief of Launch Room');
     expect(applied.stdout).toContain('room "Debrief": create (3 members, team Launch Room)');
-    expect(applied.stdout).toContain("Applied: 5 created, 0 changed, 0 deleted.");
+    expect(applied.stdout).toContain('group "Launch Room": create');
+    expect(applied.stdout).toContain("Applied: 6 created, 0 changed, 0 deleted.");
     const again = await team(["apply", teamFile, "--json"]);
     expect(again.code, again.stderr).toBe(0);
     expect(json(again)).toMatchObject({ created: 0, changed: 0, deleted: 0, writes: 0, plan: [] });

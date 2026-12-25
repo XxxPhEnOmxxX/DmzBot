@@ -1921,12 +1921,14 @@
               "pause",
               "resume",
               "run_now",
-              "take"
+              "take",
+              "allow",
+              "deny"
             ]
           },
           "trigger_id": {
             "type": "string",
-            "description": "Not for create: from trigger_info."
+            "description": "From trigger_info."
           },
           "when": {
             "type": "string",

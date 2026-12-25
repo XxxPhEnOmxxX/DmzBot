@@ -266,7 +266,7 @@ const triggerRequestSchema = z.union([
   z.object({ ...source, action: z.literal("create"), kind: z.literal("webhook"), webhook: z.unknown(), mandate: z.unknown().optional() }).strict(),
   z.object({ ...source, action: z.literal("create"), kind: z.literal("app"), trigger: z.unknown(), mandate: z.unknown().optional() }).strict(),
   z.object({ ...source, action: z.literal("update"), triggerId: z.string().min(1).max(200), changes: z.record(z.string(), z.unknown()), mandate: z.unknown().optional() }).strict(),
-  z.object({ ...source, action: z.enum(["pause", "resume", "run_now", "delete", "take"]), triggerId: z.string().min(1).max(200) }).strict(),
+  z.object({ ...source, action: z.enum(["pause", "resume", "run_now", "delete", "take", "allow", "deny"]), triggerId: z.string().min(1).max(200) }).strict(),
 ]);
 
 const WEBHOOK_FIELDS = new Set(["name", "instructions", "runOn", "eventTypes", "payloadFilter", "sameConversation"]);

@@ -8,7 +8,9 @@ import { botAvatarUrlSchema } from "../../shared/bot-avatar.ts";
 
 import type { MemberProfile, MemberProfilePatch } from "../host/cloud-team-host.ts";
 import { ABOUT_ME_MAX } from "../people-about.ts";
+import { DATA_DIR } from "../config.ts";
 import { personKey } from "../person-key.ts";
+import { createSidebarFolders } from "../sidebar-folders.ts";
 import { listLearnedFacts, removeLearned } from "../profile-learned.ts";
 import { cleanDisplayName, DISPLAY_NAME_MAX, type PersonNames } from "../host/person-names.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -44,6 +46,17 @@ export function createMeRoutes(deps: MeRouteDeps): RouteHandler {
       if (!removed) return json(res, 404, { error: "That fact was already removed." });
       deps.changed();
       return json(res, 200, { aboutMe: deps.profile(own).aboutMe, learned: listLearnedFacts(person) });
+    }
+    if (path === "/api/me/folders") {
+      const folders = createSidebarFolders(DATA_DIR);
+      const session = deps.session(auth);
+      // With no person behind the request, the computer's own arrangement.
+      const person = session ? personKey(session) : "computer";
+      if (method === "GET") return json(res, 200, { folders: folders.of(person) });
+      if (method !== "PUT") return json(res, 405, { error: "method not allowed" });
+      const given = await readBody(req, 256 * 1024);
+      const saved = folders.save(person, (given as { folders?: unknown } | null)?.folders);
+      return json(res, "error" in saved ? 400 : 200, saved);
     }
     if (path !== "/api/me") return PASS;
     const own = deps.session(auth);

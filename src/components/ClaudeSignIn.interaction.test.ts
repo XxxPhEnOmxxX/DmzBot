@@ -264,3 +264,17 @@ describe("away from the computer (in the app)", () => {
     expect(fixture.api).toHaveBeenCalledWith("/api/instances/claude/own-auth/start", { method: "POST" });
   });
 });
+
+describe("the notice about an account several people use", () => {
+  it("is shown with the team's subscription sign-in and blocks nothing", async () => {
+    await openStepOne();
+    expect(text()).toContain("may not allow one account used by several people");
+    await pasteAndFinish();
+    expect(paths().some((path) => path.endsWith("/auth/complete") || path.includes("/auth/"))).toBe(true);
+  });
+
+  it("is not shown for a person's own sign-in", () => {
+    render(claude(), { own: true });
+    expect(text()).not.toContain("several people");
+  });
+});

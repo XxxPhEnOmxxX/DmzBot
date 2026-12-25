@@ -621,8 +621,8 @@ const TOOL_DEFINITIONS = [
       type: "object",
       additionalProperties: false,
       properties: {
-        action: { type: "string", enum: ["create", "update", "pause", "resume", "run_now", "take"] },
-        trigger_id: { type: "string", description: "Not for create: from trigger_info." },
+        action: { type: "string", enum: ["create", "update", "pause", "resume", "run_now", "take", "allow", "deny"] },
+        trigger_id: { type: "string", description: "From trigger_info." },
         when: { type: "string", enum: ["schedule", "app_event", "webhook", "limit_reset"] },
         ...TRIGGER_FIELDS_SCHEMA,
         app: { type: "string", description: "app_event: slug from trigger_info action=events." },

@@ -15,6 +15,8 @@ import type { RegistryDeps } from "./registry.ts";
 export interface SettingsAs {
   person: string;
   ownOnly: boolean;
+  /** They asked in their own private conversation: not a room, a routine or a webhook run for them. */
+  asked?: boolean;
 }
 export const settingsAs = new AsyncLocalStorage<SettingsAs>();
 

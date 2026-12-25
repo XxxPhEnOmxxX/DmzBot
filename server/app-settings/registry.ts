@@ -31,6 +31,7 @@ import { declarationActions, declareChange, DECLARE_ALLOWED, type DeclarationDep
 import { externalAgentEntries, type ExternalAgentSettingsDeps } from "./registry-external-agents.ts";
 import { networkEntries, type NetworkSettingsDeps } from "./registry-network.ts";
 import { orgEntries } from "./registry-org.ts";
+import { folderEntries, type FolderSettingDeps } from "./registry-folders.ts";
 import { pictureEntries } from "./registry-pictures.ts";
 import { windowEntries } from "./registry-window.ts";
 
@@ -87,6 +88,8 @@ export type WritableEntry = Base & Writable;
 
 export type AppRoute = "skills";
 export interface RegistryDeps {
+  /** Server mode: each person's own folders of the sidebar. */
+  folders?: FolderSettingDeps;
   cfg(): AppConfig;
   /** PUT /api/config as Settings does; a refusal comes back as its text. */
   saveConfig(patch: Record<string, unknown>): Promise<string | null>;
@@ -375,7 +378,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
       ["domain", "custom domain", "dns", "public url"], () => cfg().customDomain ?? ""),
   ];
 
-  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
+  return [...safe, ...providers, engines, ...botEntries(deps, writable), ...pictureEntries(deps, writable), ...configEntries(deps, writable), ...windowEntries(windowPref, (id) => deps.window.read(id)), ...orgEntries(writable), ...(deps.folders ? folderEntries(deps.folders, writable) : []), ...(deps.network ? networkEntries(deps.network, writable) : []), ...(deps.externalAgents ? externalAgentEntries(deps.externalAgents, writable) : []), ...secret, ...owner];
 }
 
 export function findSettings(entries: readonly SettingEntry[], query: string, limit = 8): SettingEntry[] {
@@ -410,6 +413,8 @@ export function routeBackedRegistry(deps: {
   order?: PersonOrder | null;
   /** Server mode: each person's own name, "about you" and photo. */
   profiles?: OwnProfile | null;
+  /** Server mode: each person's own folders of the sidebar. */
+  folders?: FolderSettingDeps;
 }): SettingEntry[] {
   // The owner's own turn, asked to change a setting by name: the routes the Settings window calls answer it as an admin
   // session of the server itself. (Passing the asking person's own session is a later step; 4b.3 keeps who may ask.)
@@ -449,6 +454,7 @@ export function routeBackedRegistry(deps: {
   const network = deps.network;
   return createSettingsRegistry(asPerson({
     ...(deps.externalAgents ? { externalAgents: deps.externalAgents } : {}),
+    ...(deps.folders ? { folders: deps.folders } : {}),
     ...(network ? { network: { ...network, bots: () => deps.store.bots,
       saveBotList: (botId: string, list: string[]) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { networkAllow: list.length ? list : null }, auth })) } } : {}),
     cfg: deps.cfg, bots: () => deps.store.bots, profileOff: deps.profileOff, sections: () => deps.store.sections, credentials: deps.credentials, window: deps.window,

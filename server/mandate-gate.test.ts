@@ -158,14 +158,24 @@ describe("what the door tells of its own refusals (2026-12-13-13)", () => {
     expect(heard({ deaf: true }).gate.route(turn, ...deletion)).toMatch(/needs a person/);
   });
 
-  it("says nothing of what the mandate refused or allowed, of a person's turn, or of a skill import", () => {
+  it("says nothing of what the mandate refused or allowed, or of a person's turn", () => {
     for (const made of [heard({ answer: refused }), heard(), heard({ attended: true })]) {
       made.gate.calls(turn, [send, read]);
       expect(made.refused).not.toHaveBeenCalled();
     }
-    const { gate, refused: told } = heard();
-    expect(gate.route(turn, "/api/internal/skills/stage", { action: "import" })).toMatch(/needs a person/);
-    expect(told).not.toHaveBeenCalled();
+  });
+
+  it("a skill import the mandate would allow is its own refusal too (Q881)", () => {
+    for (const body of [{ action: "import" }, { action: "batch", skills: [{ action: "import" }] }]) {
+      const { gate, refused: told } = heard();
+      expect(gate.route(turn, "/api/internal/skills/stage", body)).toMatch(/needs a person/);
+      expect(told.mock.calls, JSON.stringify(body)).toEqual([[turn, "skill_manage", "write", "needs-person"]]);
+    }
+    // What the mandate itself refused it records itself; a person's turn is not this door's.
+    for (const made of [heard({ answer: refused }), heard({ attended: true })]) {
+      made.gate.route(turn, "/api/internal/skills/stage", { action: "import" });
+      expect(made.refused).not.toHaveBeenCalled();
+    }
   });
 
   it("a click or a command it could not check is told too, and stays refused", () => {

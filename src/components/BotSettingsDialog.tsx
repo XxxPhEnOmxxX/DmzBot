@@ -21,6 +21,9 @@ import { VoiceSection } from "./bot-settings/VoiceSection";
 import { HistorySection } from "./bot-settings/HistorySection";
 import { UsageSection } from "./bot-settings/UsageSection";
 import { useShowsBotVault, VaultSettings } from "./VaultSettings";
+import { BotLinksPage, useBotLinks } from "./agent-links/AgentLinks";
+import { offersBotLinks } from "@/lib/agent-links";
+import { useManagesBot } from "@/lib/use-manages-bot";
 import { PersonAccessSection, useShowsPersonAccess } from "./bot-settings/PersonAccessSection";
 import { BotNetworkAllow, useBotNetwork } from "./bot-settings/BotNetworkAllow";
 import { t } from "@/lib/i18n";
@@ -50,10 +53,12 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const slackUrl = useSlackManagementUrl(bot.id);
   const showsPersonAccess = useShowsPersonAccess(), network = useBotNetwork(bot.id);
   const showsVault = useShowsBotVault();
+  const links = useBotLinks(bot, advanced), managesBot = useManagesBot(bot);
   const sections = BOT_SECTIONS
     .filter((entry) => entry.id !== "slack" || slackUrl !== null)
     .filter((entry) => entry.id !== "visibility" || showsPersonAccess)
-    .filter((entry) => entry.id !== "vault" || showsVault);
+    .filter((entry) => entry.id !== "vault" || showsVault)
+    .filter((entry) => entry.id !== "links" || offersBotLinks(links, bot, managesBot));
   // Connected apps load only once the person searches; their names find the Access section.
   const searchApps = useBotApps(bot, q !== "");
   const appNames = searchApps.apps.flatMap((app) => [app.label, app.slug]);
@@ -145,6 +150,8 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         return <RoutinesSection bot={bot} routines={derived.botRoutines} runs={state.routineRuns} />;
       case "access":
         return <><AccessSection bot={bot} derived={derived} />{network && <div className="mt-4"><BotNetworkAllow bot={bot} network={network} /></div>}</>;
+      case "links":
+        return <div className="pt-1"><BotLinksPage bot={bot} /></div>;
       case "vault":
         return <VaultSettings key={bot.id} botId={bot.id} />;
       case "model":

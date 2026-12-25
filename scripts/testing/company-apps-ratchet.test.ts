@@ -12,6 +12,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   "server/email-draft-card.e2e.test.ts": "the draft card's save and send, on the company's Gmail",
   "server/index-13.test.ts": "connect cards and what the bot is told, on the company's Gmail",
   "server/index-14.test.ts": "per-bot connector tool grants, on the company's Gmail",
+  "server/outside-payment.e2e.test.ts": "a payment through a company app in a conversation that read outside content",
   "server/runtime-roots.e2e.test.ts": "a turn parked on connect cards and run again",
   "server/setup-connect-card.e2e.test.ts": "the setup chat's connect card",
   "server/turn-taint.e2e.test.ts": "a company app's result marking the conversation as having read outside content",

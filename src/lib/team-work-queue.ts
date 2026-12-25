@@ -16,6 +16,8 @@ export interface MyWorkItem {
   title: string;
   ownerLabel: string;
   department?: string;
+  /** The bot of the item, or a room's members: what a group filter asks. */
+  botIds: string[];
   entry: AttentionThread;
   updatedAt: number;
   preview?: string;
@@ -177,7 +179,7 @@ export function buildMyWorkQueue(input: {
         botName: bot.name,
         task: { ...task, queued },
       };
-      items.push({ key, reason, title, ownerLabel: bot.name, department, entry, updatedAt, preview: preview.text });
+      items.push({ key, reason, title, ownerLabel: bot.name, department, botIds: [bot.id], entry, updatedAt, preview: preview.text });
     }
   }
 
@@ -227,6 +229,7 @@ export function buildMyWorkQueue(input: {
         reason,
         title,
         ownerLabel,
+        botIds: group.memberIds,
         department,
         entry,
         updatedAt,

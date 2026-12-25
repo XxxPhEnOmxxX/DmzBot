@@ -1,3 +1,6 @@
+import { assignBots } from "./my-folder-moves";
+import { folderMarker, folderNameOf, renameFolder } from "@/lib/my-folders";
+import { changeMyFolders, myFolders } from "@/lib/use-my-folders";
 import { useRef, useState, type Dispatch, type DragEvent } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -5,7 +8,7 @@ import { nextRename } from "@/lib/rename";
 import { BOTS_SECTION_ID, userSectionName } from "@/lib/sidebar-layout";
 import { BOT_ROW_DRAG_TYPE, botDropPlace, botListOf, planBotDrop, sameBotDrop, savedPlacement, stepBot, unusedName, type BotDrop, type BotDropPlace, type BotMove } from "@/lib/sidebar-bot-drop";
 import type { Action, Bot } from "@/state/store";
-import { moveBotsToSection, renameDepartment, saveBotOrder, useMayMoveBots } from "./bot-sections";
+import { renameDepartment, saveBotOrder, useMayMoveBots } from "./bot-sections";
 
 /** The department being named, before it exists. The server trims names and never keeps a control character. */
 export const NEW_DEPARTMENT = "\u0000new";
@@ -54,6 +57,10 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
   const [drop, setDrop] = useState<BotDrop | null>(null);
   const [naming, setNaming] = useState<Naming | null>(null);
   const mayMove = useMayMoveBots();
+  const mayMoveNow = useRef(mayMove);
+  mayMoveNow.current = mayMove;
+  /** The named bots as the store has them, leaving out the hidden ones. */
+  const real = (ids: string[]) => latest.current.bots.filter((bot) => ids.includes(bot.id) && !bot.hidden);
   const latest = useRef<Arranged>({ enabled: false, lists: new Map(), shown: new Map(), floating: new Set(), bots: [], taken: [], withinList: false });
   const moving = useRef<{ botId: string | null; drop: BotDrop | null }>({ botId: null, drop: null });
   const controller = useRef<BotRowDrag | null>(null);
@@ -70,7 +77,7 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     setDragging(null);
     setDrop(null);
   };
-  const startNew = (botIds: string[]) => setNaming({ kind: "new", botIds, name: unusedName(t("sidebar.section.newName"), latest.current.taken) });
+  const startNew = (botIds: string[]) => setNaming({ kind: "new", botIds, name: unusedName(t("sidebar.folders.newName"), latest.current.taken) });
   const apply = (botId: string, move: BotMove, keyboard: boolean) => {
     if (move.kind === "group") return startNew(move.botIds);
     const { lists, shown, bots, floating } = latest.current;
@@ -78,8 +85,8 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     const from = botListOf(lists, botId), across = from !== move.section;
     // Alt+Up/Down past a bot that floats otherwise changes nothing drawn: no move, so nothing to say.
     if (keyboard && !across && after.every((id, index) => id === shown.get(move.section)?.[index])) return;
-    if (across) moveBotsToSection(actions.current.dispatch, [botId], move.section);
-    saveBotOrder(actions.current.dispatch, bots, order);
+    if (across) assignBots(actions.current.dispatch, real([botId]), move.section);
+    if (mayMoveNow.current) saveBotOrder(actions.current.dispatch, bots, order);
     if (!keyboard) return;
     const name = bots.find((bot) => bot.id === botId)?.name ?? "";
     actions.current.announce(t("sidebar.section.moved", { name, position: after.indexOf(botId) + 1, count: after.length }));
@@ -87,8 +94,10 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
   };
   const allowed = (botId: string, move: BotMove | null): BotMove | null => {
     if (!move) return null;
-    if (!latest.current.withinList) return move;
     const from = botListOf(latest.current.lists, botId);
+    // Without bots.manage a person only arranges their own folders: into one, or out of it.
+    if (!mayMoveNow.current && move.kind === "move" && !(from !== move.section && (folderNameOf(move.section) !== null || (move.section === "" && folderNameOf(from ?? "") !== null)))) return null;
+    if (!latest.current.withinList) return move;
     if (move.kind !== "move" || move.section !== from) return null;
     return move;
   };
@@ -145,12 +154,18 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     setNaming(null);
     if (current.kind === "new") {
       const name = draft.trim() || current.name;
-      moveBotsToSection(dispatch, current.botIds.filter((id) => latest.current.bots.some((bot) => bot.id === id && !bot.hidden)), name);
+      assignBots(dispatch, real(current.botIds), folderMarker(name));
       onNamed(name);
       return;
     }
     const to = nextRename(current.section, draft);
     const from = current.section;
+    const own = folderNameOf(from);
+    if (to && own !== null) {
+      changeMyFolders((all) => renameFolder(all, own, to), onError);
+      onRenamed(from, folderMarker(to));
+      return;
+    }
     if (to) renameDepartment(dispatch, from, to).then(() => onRenamed(from, to), (cause) => onError(failure(cause)));
   };
 
@@ -164,7 +179,8 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
     arrange({ enabled, withinList = false, main, sectioned, departments, bots, taken, floats }: {
       enabled: boolean; withinList?: boolean; main: Bot[]; sectioned: Bot[]; departments: string[]; bots: Bot[]; taken: string[]; floats?: (bot: Bot) => boolean;
     }) {
-      const movable = enabled && mayMove;
+      // Without bots.manage there is something to drag only once the person has folders of their own.
+      const movable = enabled && (mayMove || myFolders().length > 0);
       const lists = new Map<string, string[]>([["", main.map((bot) => bot.id)]]);
       for (const name of departments) if (name !== NEW_DEPARTMENT) lists.set(name, sectioned.filter((bot) => bot.section === name).map((bot) => bot.id));
       const floating = new Set(floats ? [...main, ...sectioned].filter(floats).map((bot) => bot.id) : []);
@@ -218,11 +234,12 @@ export function useSidebarBotDrag({ dispatch, announce, onNamed, onRenamed, onEr
           : null,
         naming: (name: string | null): SectionNaming | undefined => {
           if (!naming || name === null) return undefined;
-          const value = naming.kind === "new" ? (name === NEW_DEPARTMENT ? naming.name : null) : (name === naming.section ? naming.section : null);
+          const wanted = naming.kind === "new" ? NEW_DEPARTMENT : naming.section;
+          const value = name !== wanted ? null : naming.kind === "new" ? naming.name : folderNameOf(name) ?? name;
           if (value === null) return undefined;
           return {
             value,
-            label: naming.kind === "new" ? t("sidebar.section.newContextAria") : t("team.renameAria", { name }),
+            label: naming.kind === "new" ? t("sidebar.folders.newAria") : t(folderNameOf(name) === null ? "team.renameAria" : "sidebar.folders.renameAria", { name: folderNameOf(name) ?? name }),
             onCommit: (draft) => finishNaming(naming, draft),
             onCancel: () => { setNaming(null); onCancelled(); },
           };

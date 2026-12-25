@@ -24,7 +24,10 @@ import { submenuPosition } from "./SidebarPopoverMenu";
 import { submenuIntent, type SubmenuIntent } from "@/lib/submenu-intent";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import type { MenuState } from "./Sidebar";
-import { departmentNames, moveBotsToSection, useMayMoveBots } from "./bot-sections";
+import { departmentNames, useMayMoveBots } from "./bot-sections";
+import { assignBots } from "./my-folder-moves";
+import { folderMarker, inFolders } from "@/lib/my-folders";
+import { useMyFolders } from "@/lib/use-my-folders";
 import { tilePinned } from "@/lib/sidebar-layout";
 import { withSidebarMove } from "./sidebar-move";
 import { openBotSettings } from "./bot-panel/panel-link";
@@ -103,11 +106,14 @@ export function BotContextMenu({
     sameStrings,
   );
   const showThreads = useShowThreads();
+  const folders = useMyFolders();
   const admin = useManagesBot(bot), everyBot = useCan("bots.manage");
   const canCustomizeNewBot = useCanCustomizeNewBot();
   const member = admin !== true;
   const mayPause = useCan("server.manage");
   const mayMove = useMayMoveBots();
+  // Once folders are among the choices, or are all of them, the title no longer says department.
+  const moveTitle = folders.length || !mayMove ? "sidebar.folders.moveTo" : "sidebar.bot.moveToSection";
   const clearThreads = useDeleteAllThreads(simpleMenu);
   const publishChoices = usePublishChoices();
   const team = useTeamPeople();
@@ -303,7 +309,7 @@ export function BotContextMenu({
       data-bot-menu-flyout={flyout}
       data-sidebar
       role="menu" data-look="menu"
-      aria-label={flyout === "more" ? t("sidebar.bot.more") : flyout === "move" ? t("sidebar.bot.moveToSection") : t("template.publish")}
+      aria-label={flyout === "more" ? t("sidebar.bot.more") : flyout === "move" ? t(moveTitle) : t("template.publish")}
       onPointerEnter={() => { more.enterSubmenu(); setMoreEngaged(true); }}
       onPointerLeave={() => setMoreEngaged(false)}
       onFocus={() => setMoreEngaged(true)}
@@ -329,17 +335,18 @@ export function BotContextMenu({
 
   if (simpleMenu) {
     const copyId = !bot.threadId ? null : item(<ClipboardCopy size={16} className="text-ink-secondary" />, t("sidebar.copyConversationId"), () => { void copyText(bot.threadId); });
-    const current = bot.section?.trim() ?? "";
+    const current = (inFolders(folders, [bot], "bots")[0]!.section ?? "").trim();
+    const places = [...folders.map((folder) => ({ to: folderMarker(folder.name), name: folder.name })), ...(mayMove ? departments.map((name) => ({ to: name, name })) : [])];
     const moveItems = [
-      ...departments.map((name) => item(
-        <span className="flex size-4 shrink-0 items-center justify-center">{name === current && <Check size={15} className="text-accent" />}</span>,
-        name, () => moveBotsToSection(dispatch, [bot.id], name), { disabled: name === current },
+      ...places.map(({ to, name }) => item(
+        <span className="flex size-4 shrink-0 items-center justify-center">{to === current && <Check size={15} className="text-accent" />}</span>,
+        name, () => assignBots(dispatch, [bot], to), { disabled: to === current },
       )),
-      ...(departments.length ? [divider("move-new")] : []),
-      ...(onNewSection ? [item(<FolderPlus size={16} className="text-ink-secondary" />, t("sidebar.section.newContext"), () => onNewSection(bot.id))] : []),
-      ...(current ? [item(<FolderMinus size={16} className="text-ink-secondary" />, t("sidebar.section.removeFromDepartment"), () => moveBotsToSection(dispatch, [bot.id], ""))] : []),
+      ...(places.length ? [divider("move-new")] : []),
+      ...(onNewSection ? [item(<FolderPlus size={16} className="text-ink-secondary" />, t("sidebar.folders.new"), () => onNewSection(bot.id))] : []),
+      ...(current ? [item(<FolderMinus size={16} className="text-ink-secondary" />, t(current === (bot.section?.trim() ?? "") ? "sidebar.section.removeFromDepartment" : "sidebar.folders.remove"), () => assignBots(dispatch, [bot], ""))] : []),
     ];
-    const moveToSection = mayMove ? flyoutButton("move", moveRef, <FolderPlus size={16} className="text-ink-secondary" />, t("sidebar.bot.moveToSection")) : null;
+    const moveToSection = flyoutButton("move", moveRef, <FolderPlus size={16} className="text-ink-secondary" />, t(moveTitle));
     const rename = onRename && (team ? mayRename(bot, team) : !config?.team) && item(<SquarePen size={16} className="text-ink-secondary" />, t("sidebar.bot.rename"), () => onRename(bot.id));
     const editProfile = item(<Pencil size={16} className="text-ink-secondary" />, t("sidebar.bot.simple.editProfile"), () => {
       openForSettings();
@@ -449,7 +456,7 @@ export function BotContextMenu({
           () => withSidebarMove(() => dispatch({ type: "updateBot", botId: bot.id, patch: { pinned: !pinned } })),
         ),
         offersChief(bot, team) ? chiefItem() : null,
-        mayMove && item(<FolderPlus size={16} className="text-ink-secondary" />, t("sidebar.bot.moveToSection"), () => {
+        item(<FolderPlus size={16} className="text-ink-secondary" />, t(moveTitle), () => {
           onClose();
           onMoveToSection(bot.id);
         }),

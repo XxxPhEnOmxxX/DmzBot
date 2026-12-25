@@ -50,6 +50,24 @@ describe("appCallsToHold", () => {
   });
 });
 
+// Money moved on a text from outside cannot be taken back, so a rule that sends without asking does not cover it.
+describe("payment in a conversation that holds changes", () => {
+  it("waits on the card whatever the bot's sending rule, alone or among sends", () => {
+    for (const slug of ["STRIPE_CREATE_CHARGE", "STRIPE_PAY_INVOICE", "STRIPE_CREATE_TRANSFER", "STRIPE_CREATE_PAYOUT", "STRIPE_CREATE_REFUND",
+      "PAYPAL_SEND_PAYMENT", "PAYPAL_CREATE_PAYMENT", "SQUARE_CHARGE_CARD", "SHOP_PURCHASE_ITEM", "BANK_SEND_MONEY"]) {
+      expect(appCallsToHold([{ slug }], "t")?.held, slug).toBe("change");
+      expect(appCallsToHold([{ slug: "GMAIL_SEND_EMAIL" }, { slug }], "t")?.held, slug).toBe("change");
+    }
+  });
+
+  it("leaves a send that moves no money to the bot's rule, and a read alone", () => {
+    for (const slug of ["GMAIL_SEND_EMAIL", "SLACK_SEND_MESSAGE", "GMAIL_REPLY_TO_THREAD", "LINKEDIN_CREATE_POST"]) {
+      expect(appCallsToHold([{ slug }], "t")?.held, slug).toBe("send");
+    }
+    expect(appCallsToHold([{ slug: "STRIPE_LIST_PAYMENTS" }, { slug: "STRIPE_GET_TRANSFER" }], "t")).toBeNull();
+  });
+});
+
 describe("an app's reads in a conversation that holds changes", () => {
   it("holds no read, wherever the app puts its verb, and still holds its writes", () => {
     const reads = ["GITHUB_GET_REPOSITORY", "HIGHLEVEL_MCP_CONTACTS_GET_CONTACTS", "NOTION_SEARCH_PAGES", "GOOGLEDRIVE_FIND_FILE"];

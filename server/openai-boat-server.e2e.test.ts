@@ -130,13 +130,10 @@ it("on a server, keeps the selected API model for direct, group and scheduled Bo
     expect((await control(["wait", ...destination, "--timeout", "1"])).status).toBe("timed-out");
     boatReadsGate = undefined;
     readiness.release();
-    const waiting = await control(["wait", ...destination, "--timeout", "20"]);
-    expect(waiting.status, JSON.stringify(waiting)).toBe("needs-user");
-    const routineMessages = await api("GET", `/api/threads/${routineThread}/messages?limit=30`);
-    const card = routineMessages.messages.find((message: any) => message.card?.requestId && !message.card.answered)?.card;
-    expect(card?.requestId).toBeTruthy();
-    await api("POST", `/api/threads/${routineThread}/respond`, { requestId: card.requestId, behavior: "allow" });
+    // Only looking is free with nobody watching: the screenshot runs without a card (ADR 0021).
     expect((await control(["wait", ...destination, "--timeout", "20"])).status).toBe("settled");
+    const routineMessages = await api("GET", `/api/threads/${routineThread}/messages?limit=30`);
+    expect(routineMessages.messages.some((message: any) => message.card?.requestId)).toBe(false);
     expect(requests.slice(beforeRoutine)).toHaveLength(2);
     expect(requests.slice(beforeRoutine).every(request => request.model === "chosen-vision-model")).toBe(true);
     expect(nativePrompts).toBe(0);

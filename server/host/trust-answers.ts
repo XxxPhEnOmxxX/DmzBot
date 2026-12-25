@@ -18,10 +18,19 @@ export interface TrustAnswerDeps {
   heldActions: { resolve(threadId: string, requestId: string, behavior: string): object | null };
 }
 
-/** The person's answer to a team-memory or "Send on your behalf?" card. */
+/** The person's answer to a team-memory, held-action or "Send on your behalf?" card. */
 export function createTrustAnswers(deps: TrustAnswerDeps) {
   const { store, teamMemoryRequests, outboundRequests, heldActions } = deps;
   const DATA_DIR = deps.dataDir;
+
+  /** The person's yes or no on a held action goes to the decision log, without what the card showed. */
+  function recordHeld(threadId: string, requestId: string, held: object): void {
+    const outcome = (held as { outcome?: string }).outcome;
+    if (outcome !== "allowed-once" && outcome !== "rejected") return;
+    const card = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId && message.card.heldAction);
+    const bot = card?.from?.botId ? store.bot(card.from.botId) : store.botByThread(threadId);
+    appendDecision(DATA_DIR, { threadId, requestId, botId: bot?.id, botName: bot?.name, tool: card?.card?.heldAction?.tool, decision: outcome === "allowed-once" ? "user-approved" : "user-denied", source: "user" });
+  }
 
   function resolveAndSendTrust(res: ServerResponse, threadId: string, requestId: string, behavior: "allow" | "deny" | "answer"): boolean {
     const remembered = teamMemoryRequests.resolve(threadId, requestId, behavior);
@@ -31,6 +40,7 @@ export function createTrustAnswers(deps: TrustAnswerDeps) {
     }
     const held = heldActions.resolve(threadId, requestId, behavior);
     if (held) {
+      recordHeld(threadId, requestId, held);
       json(res, 200, held);
       return true;
     }

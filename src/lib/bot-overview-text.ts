@@ -71,6 +71,7 @@ const COORDINATION: readonly Coordination[] = [
   { line: /^Can talk to all (\d+) other bots, in any department\.$/, key: () => "botOverview.line.talksToAll", params: ([, count]) => ({ count: Number(count) }) },
   { line: /^Works with its department, and across departments with: (.+)\.$/, key: () => "botOverview.line.worksAcross", params: ([, names]) => ({ names: names! }) },
   { line: /^Works with its department; other departments through (.+)\.$/, key: () => "botOverview.line.worksThrough", params: ([, chief]) => ({ chief: chief! }) },
+  { line: /^In the group (.+)\.$/, key: () => "botOverview.line.group", params: ([, name]) => ({ name: name! }) },
   { line: /^Also in charge of these departments: (.+)\.$/, key: () => "botOverview.line.alsoInCharge", params: ([, names], managedSections) => ({ departments: managedTeams(names!, managedSections) }) },
   { line: /^Can talk to (\d+) other bots? in its (?:section|department)\.$/, key: ([, count]) => byCount(count, "botOverview.line.peersSectionOne", "botOverview.line.peersSectionMany"), params: ([, count]) => ({ count: Number(count) }) },
   { line: /^Can talk to (\d+) other bots? in its allowed (?:teams|departments)\.$/, key: ([, count]) => byCount(count, "botOverview.line.peersTeamsOne", "botOverview.line.peersTeamsMany"), params: ([, count]) => ({ count: Number(count) }) },

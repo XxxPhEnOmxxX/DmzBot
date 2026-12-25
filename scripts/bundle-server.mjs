@@ -64,6 +64,7 @@ const ENTRY_POINTS = [
   "proxy-paths.ts",
   // the hook helper Claude Code runs at PostToolUse/PreCompact/SessionStart/Stop
   "hooks/dmz-hook.ts",
+  "hooks/mcp-door-hook.ts",
   "vps-container-mcp.ts",
   "connector-proxy.ts",
   "mcp-gate.ts",

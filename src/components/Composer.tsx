@@ -94,7 +94,7 @@ import {
   roomSteersQueued,
 } from "./ComposerQueuedMessages";
 import { skillAuthoringEnabled, skillReviewEnabled } from "@/lib/feature-flags";
-import { departmentChoices, mentionChoicesForQuery, mentionQueryAt, teamDepartmentChoices } from "@/lib/mentions"; import { mentionPicksFor, restoreMentionPicks } from "@/lib/mention-picks";
+import { departmentChoices, mentionChoicesForQuery, mentionQueryAt, teamDepartmentChoices } from "@/lib/mentions"; import { mentionPicksFor, restoreMentionPicks } from "@/lib/mention-picks"; import { useGroupNames } from "@/state/group-names";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
 import {
   composerSlashTrigger,
@@ -149,7 +149,7 @@ export function Composer({
   const simpleDock = !advanced && !singleRow;
   // Advanced mode on a wider screen: the field on its own line, with one quiet footer row of tools under it.
   const stacked = advanced && !singleRow;
-  const sendKey = useSendKey(); const followUpDefault = useFollowUpDefault();
+  const sendKey = useSendKey(); const followUpDefault = useFollowUpDefault(); const groupNames = useGroupNames(members ?? []);
   const sendLabel = sendKeyLabel(sendKey);
   const threadId = group?.threadId ?? bot?.threadId ?? "";
   const currentGroupTask = group?.tasks?.find((task) => task.threadId === threadId);
@@ -363,7 +363,7 @@ export function Composer({
         ]
       : [...(!bot?.defaultBot?.person ? teamDepartmentChoices(bots, state.departmentMeta.members) : []), ...bots.filter((member) => member.id !== bot?.id && !member.hidden && !isPlaceId(member.id) && !hiddenFromSidebar(member, viewer)).map((member) => ({ id: member.id, name: member.name, bot: member })), ...appChoices];
     return inMentionSections(mentionChoicesForQuery([...pool, ...teammateChoices(teammates.people)], mention.query));
-  }, [mention, dismissedAt, bots, bot?.id, bot?.defaultBot?.person, group, members, teammates, viewer, state.departmentMeta.members, appChoices]);
+  }, [mention, dismissedAt, bots, bot?.id, bot?.defaultBot?.person, group, members, teammates, viewer, state.departmentMeta.members, appChoices, groupNames]);
   const mentionPickerOpen = candidates.length > 0;
   const unmatched = mention && mention.start !== dismissedAt && !isPlaceId(bot?.id) ? unmatchedMention(mention.query, candidates) : null;
   const commandMotion = useMenuMotion(commandPickerOpen);

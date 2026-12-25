@@ -107,7 +107,11 @@ export function createBodyNeeds(deps: BodyNeedsDeps) {
     "bot-deletion-requests": (body) => [{ manages: named(body.targetBotId) ?? "" }],
     "trigger-requests": (body, turn) => {
       const request = parseTriggerRequest(body, deps.triggerKind);
-      return !request.ok ? [] : request.kind === "schedule" ? ["routines.create"] : wiring(turn);
+      if (!request.ok) return [];
+      // Answering what waits is the responsible's, whatever their profile creates (host/pending-tool.ts).
+      const action = request.kind === "schedule" ? request.proposal.action : request.operation.action;
+      if (action === "allow" || action === "deny") return [];
+      return request.kind === "schedule" ? ["routines.create"] : wiring(turn);
     },
     "app-settings": (body, turn) => deps.settingNeeds(body, turn),
     "mcp-servers": (body) => (body.action === "list" ? []

@@ -5,6 +5,7 @@ import type { MentionablePerson } from "../../shared/person-mention";
 import { mentionsOnlyTeammates } from "../../shared/person-only-mention";
 import { resolveMentions } from "../../shared/room-mentions";
 import { t } from "./i18n";
+import { groupNameOf } from "@/state/group-names";
 
 export function jevRoomRoutingOn(config: ConfigStatus | null | undefined): boolean {
   return Boolean(config?.decider?.enabled && config.decider.jobs.roomRouting);
@@ -58,7 +59,7 @@ export function openTaskWorking(group: Pick<Group, "threadId" | "working" | "tas
 
 /** Who answers this line, as the room reads it. `ambiguous`: it @-tags a name several members share and none of them
  * was picked from the @ list, so the room refuses it and nobody answers. */
-export function roomRouteForComposer<T extends { id: string; name: string; section?: string; hidden?: boolean }>(
+export function roomRouteForComposer<T extends { id: string; name: string; section?: string; unitId?: string; hidden?: boolean }>(
   text: string,
   members: T[],
   group: Pick<Group, "defaultResponder">,
@@ -66,10 +67,10 @@ export function roomRouteForComposer<T extends { id: string; name: string; secti
   people: readonly MentionablePerson[] = [],
 ): { responders: T[]; ambiguous: boolean } {
   const available = members.filter((member) => !member.hidden);
-  if (tagsEveryone(text, [...available, ...taggableDepartments(available)].map((one) => one.name))) return { responders: available, ambiguous: false };
+  if (tagsEveryone(text, [...available, ...taggableDepartments(available, groupNameOf)].map((one) => one.name))) return { responders: available, ambiguous: false };
   const mentioned = resolveMentions(text, available, picked);
   if (mentioned.ambiguous.length) return { responders: [], ambiguous: true };
-  const tagged = [...new Set([...mentioned.bots, ...departmentMentions(text, available)])];
+  const tagged = [...new Set([...mentioned.bots, ...departmentMentions(text, available, groupNameOf)])];
   if (tagged.length) return { responders: tagged, ambiguous: false };
   if (mentionsOnlyTeammates(text, { people, botNames: available.map((one) => one.name) })) return { responders: [], ambiguous: false };
   const fallback = effectiveDefaultResponder(group, available);

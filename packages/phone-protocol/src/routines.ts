@@ -93,6 +93,8 @@ export interface RoutineScript {
 /** What a routine's script did last, and what it keeps for its next run. */
 export interface RoutineScriptRun {
   state?: RoutineScriptJson;
+  /** A run that read an app, the web or the browser saved the state (2026-12-13-13). */
+  read?: true;
   /** Runs that ended without an error. */
   runs: number;
   /** Errors in a row; a run that ends well sets it back to 0. */

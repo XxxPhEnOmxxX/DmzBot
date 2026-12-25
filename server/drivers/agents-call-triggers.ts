@@ -213,10 +213,10 @@ function limitResetSchedule(engine: unknown, repeat: unknown): NormalizedSchedul
   return { schedule: { type: "limit_reset", ...(typeof engine === "string" ? { engine: engine.trim() } : {}), repeat: repeat === "every_reset" ? "every_reset" : "once" } };
 }
 
-type RoutineAction = "update" | "pause" | "resume" | "run_now" | "delete" | "take";
+type RoutineAction = "update" | "pause" | "resume" | "run_now" | "delete" | "take" | "allow" | "deny";
 
 function routineAction(value: unknown): RoutineAction | null {
-  return value === "update" || value === "pause" || value === "resume" || value === "run_now" || value === "delete" || value === "take"
+  return value === "update" || value === "pause" || value === "resume" || value === "run_now" || value === "delete" || value === "take" || value === "allow" || value === "deny"
     ? value
     : null;
 }
@@ -396,6 +396,7 @@ async function request(body: Json, context: ToolCallContext, done: string): Prom
   }
   if (r.mandate) return { text: r.mandate === "asks" ? "A card asks the person to confirm what it may do by itself. Nothing changed yet: do not say it is done." : "What it may do by itself is set now." };
   if (r.state === "already") return { text: "It already runs in this person's name; nothing to take over." };
+  if (body.action === "allow" || body.action === "deny") return { text: r.state === "asks" ? "A card asks the person to confirm the yes. Nothing is allowed yet: do not say it is done." : "Refused: that action will not be done." };
   if (r.state === "asks") return { text: "A card asks the person to confirm the takeover. Nothing changed yet: do not say it is done." };
   const result = r.state === "pending" ? pendingText(r) : appliedText(r, done, String(body.action ?? ""));
   return typeof r.mandateNote === "string" ? { ...result, text: `${result.text}\n\n${r.mandateNote}` } : result;

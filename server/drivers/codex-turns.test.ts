@@ -550,6 +550,23 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(owner.calls.find((call) => call.method === "turn/start")?.params).not.toHaveProperty("environments");
   });
 
+  // A second barrier beside the missing environment: whatever the conversation's mode, a confined turn only reads.
+  it.each(["ask", "edits", "full", "custom"] as const)("runs a guest's turn read-only in %s mode, on the first turn and the next", async (approvalMode) => {
+    await fx.create();
+    const dump = join(fx.scratch, "dump.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    for (const text of ["first", "second"]) {
+      await fx.instance.adapter.sendTurn({ threadId: "t-guest", text, system: "You are Testy.", model: "gpt-5.6-sol", approvalMode, guestConfined: true });
+      await fx.recorder.until((e) => e.type === "turn.completed");
+      const seen = JSON.parse(readFileSync(dump, "utf8")) as { calls: Array<{ method: string; params: any }> };
+      const turn = seen.calls.filter((call) => call.method === "turn/start").at(-1)!.params;
+      expect(turn.sandboxPolicy, text).toEqual({ type: "readOnly" });
+      expect(turn.approvalPolicy, text).not.toBe("never");
+      for (const call of seen.calls.filter((one) => one.method === "thread/start" || one.method === "thread/resume")) expect(call.params.sandbox, `${text}: ${call.method}`).toBe("read-only");
+      fx.recorder.events.length = 0;
+    }
+  });
+
   it("runs work from the person's other place with the shell off and no environment, in Ask's workspace sandbox", async () => {
     await fx.create();
     const dump = join(fx.scratch, "dump.json");

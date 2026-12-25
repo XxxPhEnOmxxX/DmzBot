@@ -27,4 +27,6 @@ export interface FollowUpPending {
   at: number;
   expiresAt: number;
   mine: boolean;
+  /** A public page that waits (ADR 0026), for the responsible alone. */
+  page?: { pageId: string; requestId: string };
 }

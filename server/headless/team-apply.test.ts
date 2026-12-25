@@ -15,7 +15,7 @@ import { loadTeamFile, type DesiredBot, type TeamFile } from "./team-file.ts";
 
 type Rec = Record<string, any>;
 
-function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; config?: Rec } = {}) {
+function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; config?: Rec; structure?: boolean; units?: Rec[] } = {}) {
   const state = {
     bots: (seed.bots ?? []).map((bot) => ({ busy: false, title: "", description: "", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, ...bot })) as Rec[],
     groups: seed.groups ?? [],
@@ -23,6 +23,9 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; co
     briefs: {} as Record<string, string>,
     skills: {} as Record<string, Record<string, { text: string; enabled: boolean }>>,
     config: seed.config ?? { anthropic: { configured: false, everyClaudeBot: true } },
+    units: (seed.units ?? []).map((unit) => ({ parentId: null, people: [{ id: "someone" }], ...unit })) as Rec[],
+    unitContexts: {} as Record<string, string>,
+    botUnit: {} as Record<string, string>,
   };
   const writes: string[] = [];
   let ids = 0;
@@ -33,6 +36,23 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; co
     if (method !== "GET") writes.push(`${method} ${path}`);
     const url = new URL(path, "http://dmz");
     const m = url.pathname.split("/").slice(1);
+    if (url.pathname === "/api/org") {
+      if (seed.structure === undefined) return {};
+      return { structure: seed.structure, units: state.units, movable: state.bots.map((bot) => ({ id: bot.id, ...(state.botUnit[bot.id] ? { unitId: state.botUnit[bot.id] } : {}) })) };
+    }
+    if (url.pathname === "/api/org/units" && method === "POST") {
+      const unit = { id: `unit-${++ids}`, parentId: null, name: body.name, people: [] as Rec[] };
+      state.units.push(unit);
+      return { unit };
+    }
+    if (m[1] === "org" && m[2] === "units") {
+      const unit = state.units.find((candidate) => candidate.id === m[3])!;
+      if (m[4] === "people") unit.people.push({ id: m[5], role: body.role });
+      if (m[4] === "coordinator") unit.coordinatorId = body.botId;
+      if (m[4] === "context" && method === "PUT") state.unitContexts[unit.id] = body.text;
+      return { text: state.unitContexts[unit.id] ?? "" };
+    }
+    if (m[1] === "bots" && m[3] === "unit") { state.botUnit[m[2]!] = body.unitId; return { ok: true }; }
     if (url.pathname === "/api/config") {
       if (method === "PUT") for (const [name, value] of Object.entries(body as Rec)) state.config[name] = { ...state.config[name], configured: true, ...(value.everyClaudeBot !== undefined ? { everyClaudeBot: value.everyClaudeBot } : {}) };
       return state.config;
@@ -105,7 +125,7 @@ const file = (patch: Partial<TeamFile> = {}): TeamFile => ({
   bots: [lead, priya], rooms: [{ name: "Rehearsal", team: "Launch Room", members: ["Room Lead", "Priya"], brief: "The room.", responder: "Room Lead" }],
   ...patch,
 });
-const options = (patch: Partial<ApplyOptions> = {}): ApplyOptions => ({ apply: true, prune: false, rotateSecrets: false, waitIdleMs: 0, env: {}, ...patch });
+const options = (patch: Partial<ApplyOptions> = {}): ApplyOptions => ({ apply: true, prune: false, rotateSecrets: false, waitIdleMs: 0, env: {}, person: "me", ...patch });
 
 describe("team apply", () => {
   it("plans without writing, applies what it planned, and then has nothing left to do", async () => {
@@ -288,6 +308,92 @@ describe("team apply", () => {
       expect(writes.filter((write) => write.includes("/api/bots"))).toEqual([]);
     }
     await expect(reconcile(client, file({ bots: [{ ...lead, effort: "high" }], rooms: [] }), options({ apply: false }))).resolves.toBeDefined();
+  });
+});
+
+describe("team apply with groups", () => {
+  const ana: DesiredBot = { name: "Ana", team: "Sales", manages: [], skills: [] };
+  const sales = (patch: Partial<TeamFile> = {}) => file({ teams: [{ name: "Sales", brief: "We sell.", prune: true }], bots: [ana], rooms: [], ...patch });
+
+  it("makes each team a group, puts its bots in it and writes the brief there, with no department", async () => {
+    const { client, writes, state } = workspace({ structure: true });
+    const plan = await reconcile(client, sales(), options({ apply: false }));
+    expect(plan.lines).toEqual(['group "Sales": create · brief set (1 line)', 'bot "Ana": create (team Sales)']);
+    expect(writes).toEqual([]);
+
+    const applied = await reconcile(client, sales(), options());
+    expect(applied.lines).toEqual(plan.lines);
+    expect(writes).toEqual(["POST /api/org/units", "PUT /api/org/units/unit-1/people/me", "PUT /api/org/units/unit-1/context", "POST /api/bots", "PUT /api/bots/bot-2/unit"]);
+    expect(state.sections).toEqual([]);
+    expect(state.bots[0]).not.toHaveProperty("section");
+    expect(state.botUnit["bot-2"]).toBe("unit-1");
+
+    writes.length = 0;
+    expect(await reconcile(client, sales(), options())).toMatchObject({ lines: [], created: 0, changed: 0, writes: 0 });
+  });
+
+  it("uses the group that already has the name, and moves a bot that is in another one", async () => {
+    const { client, writes, state } = workspace({ structure: true, units: [{ id: "s", name: "sales" }, { id: "o", name: "Old" }], bots: [{ id: "a", name: "Ana" }] });
+    state.botUnit.a = "o";
+    state.unitContexts.s = "We sell.";
+    const applied = await reconcile(client, sales(), options());
+    expect(applied.lines).toEqual(['bot "Ana": group "Old" → "Sales"']);
+    expect(writes).toEqual(["PUT /api/bots/a/unit"]);
+    expect(state.botUnit.a).toBe("s");
+  });
+
+  it("keeps the department too where only it does the work, and makes its Chief the group's coordinator", async () => {
+    const { client, state } = workspace({ structure: true });
+    await reconcile(client, file(), options());
+    const group = state.units[0]!;
+    expect(state.sections).toEqual(["Launch Room"]);
+    expect(state.briefs["Launch Room"]).toBe("We rehearse a launch.");
+    expect(state.unitContexts[group.id]).toBeUndefined();
+    expect(state.bots.map((bot) => bot.section)).toEqual(["Launch Room", "Launch Room"]);
+    expect(state.bots.map((bot) => state.botUnit[bot.id])).toEqual([group.id, group.id]);
+    expect(group.coordinatorId).toBe(state.bots.find((bot) => bot.name === "Room Lead")!.id);
+    expect(await reconcile(client, file(), options())).toMatchObject({ lines: [], writes: 0 });
+  });
+
+  it("applies as departments, saying so, for who may not make groups", async () => {
+    const { client, writes, state } = workspace({ structure: false });
+    const said: unknown[] = [];
+    await reconcile(client, sales(), options({ apply: false, progress: (event) => said.push(event) }));
+    await reconcile(client, sales(), options());
+    expect(state.sections).toEqual(["Sales"]);
+    expect(state.units).toEqual([]);
+    expect(writes).not.toContain("POST /api/org/units");
+    expect(said).toEqual([{ event: "warning", warning: expect.stringContaining("no group") }]);
+  });
+
+  it("prunes the bots of the team's group the file leaves out", async () => {
+    const { client, state } = workspace({ structure: true });
+    await reconcile(client, sales(), options());
+    state.bots.push({ id: "old", name: "Old visitor", busy: false });
+    state.botUnit.old = state.units[0]!.id;
+    const pruned = await reconcile(client, sales(), options({ prune: true }));
+    expect(pruned.lines).toEqual(['bot "Old visitor": delete (not in file)']);
+    expect(state.bots.map((bot) => bot.name)).toEqual(["Ana"]);
+  });
+});
+
+describe("team export with groups", () => {
+  it("writes a grouped bot's group as its team, with the group's context as brief, and applies back unchanged", async () => {
+    const { client, state } = workspace({ structure: true, units: [{ id: "s", name: "Sales" }], bots: [{ id: "a", name: "Ana", section: "Old folder" }, { id: "b", name: "Bea" }] });
+    Object.assign(state.botUnit, { a: "s", b: "s" });
+    state.unitContexts.s = "We sell.";
+    const dir = mkdtempSync(join(tmpdir(), "dmz-team-export-"));
+    try {
+      const out = join(dir, "team.yaml");
+      const ctx = { positionals: [], flags: { out, team: ["sales"] }, env: {}, client: async () => client, output: new Output({ out: () => {}, err: () => {}, readStdin: async () => "" }, {}), io: { out: () => {}, err: () => {}, readStdin: async () => "" } } as unknown as VerbContext;
+      await teamExportVerb(ctx);
+      const back = loadTeamFile(out);
+      expect(back.teams).toEqual([{ name: "Sales", brief: "We sell.\n", prune: false }].map((team) => ({ ...team, brief: expect.stringContaining("We sell.") })));
+      expect(back.bots.map((bot) => [bot.name, bot.team])).toEqual([["Ana", "Sales"], ["Bea", "Sales"]]);
+      expect(await reconcile(client, back, options())).toMatchObject({ lines: [], writes: 0 });
+    } finally {
+      await removeTempDir(dir);
+    }
   });
 });
 

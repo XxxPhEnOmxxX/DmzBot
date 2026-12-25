@@ -279,6 +279,21 @@ describe("ClaudeDriver resume recovery (fake CLI)", () => {
     return typeof content === "string" ? content : content.map((c: any) => c.text ?? "").join("");
   };
 
+  it("puts the door before the person's own servers when the turn brings one (2026-12-13-13, F4c2)", async () => {
+    const dump = join(scratch, "door.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    process.env.FAKE_CLAUDE_MODE = "";
+    await instance.adapter.sendTurn({ threadId: "t-door", botId: "b1", text: "hi", integrations: {
+      custom: { crm: { type: "http", url: "http://127.0.0.1:1/mcp", headers: {} } }, mcpDoor: { url: "http://127.0.0.1:2", token: "door-token" } } });
+    await recorder.until((e) => e.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.env.DMZ_MCP_DOOR_URL).toBe("http://127.0.0.1:2");
+    expect(readFileSync(seen.env.DMZ_MCP_DOOR_TOKEN_FILE, "utf8")).toBe("door-token");
+    const settings = seen.settings;
+    expect(settings.disableAllHooks).toBe(false);
+    expect(settings.hooks.PreToolUse.at(-1)).toMatchObject({ matcher: "mcp__(?:crm)__.*|ReadMcpResourceTool", hooks: [{ type: "command", command: expect.stringMatching(/mcp-door-hook\.[tj]s' 'crm' \|\| exit 2$/), timeout: 90 }] });
+  });
+
   it("starts a fresh session carrying the rebuild when --resume is refused", async () => {
     const dump = join(scratch, "recovered.json");
     process.env.FAKE_CLAUDE_DUMP = dump;

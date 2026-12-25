@@ -93,10 +93,14 @@ const PROFILE_FIELD_LABEL: Record<ProfileRequestField, LocaleKey> = {
 const staleRoutineCard = (card: OptionCardData) => Boolean(card.routineRequest && !card.answered && !awaitsScriptApproval(card.routineRequest));
 
 /** Cards whose server-written title and first option say what approving does. */
+/** A widening, a takeover or a yes about an automation: its title is what names the automation. */
+const aboutAutomation = (card: OptionCardData | undefined) => Boolean(card?.mandateRequest || card?.takeRequest || card?.pendingRequest);
+
 export const titledCard = (card: OptionCardData | undefined) =>
-  Boolean(card?.teamSetupRequest || card?.orgRequest || card?.publicLinkRequest || card?.mcpRequest || card?.channelRequest?.confirm || card?.lendingLift || isSkillSwitchAction(card?.skillRequest?.action) || card?.skillRequest?.allBots);
+  Boolean(aboutAutomation(card) || card?.teamSetupRequest || card?.orgRequest || card?.publicLinkRequest || card?.mcpRequest || card?.channelRequest?.confirm || card?.lendingLift || isSkillSwitchAction(card?.skillRequest?.action) || card?.skillRequest?.allBots);
 
 export function titledCardAction(card: OptionCardData): string {
+  if (aboutAutomation(card)) return t("approval.action.confirm");
   if (card.mcpRequest) return mcpRequestActionLabel(card.mcpRequest.action);
   if (card.channelRequest) return t(CHANNEL_ACTION[card.channelRequest.action]);
   if (card.teamSetupRequest) return t(card.teamSetupRequest.deletion ? "approval.action.deleteBot" : "approval.action.applySetup");

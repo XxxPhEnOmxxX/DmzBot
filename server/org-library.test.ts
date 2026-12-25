@@ -272,6 +272,34 @@ describe("the relay", () => {
 });
 
 describe("adding from the shelf", () => {
+  it("adds a team as loose bots when told to, with no brief and no Chief, and keeps it through a restart before the index", async () => {
+    const app = await installation();
+    const library = app.open();
+    const team = release("full-team.v2.json");
+    app.writeBlob(team.bytes);
+    library.applyRelay(relay(catalog([entry(TEAM_ID, team)])));
+    await library.settled();
+    // The app stops right after the last routine, the last thing written when there is no leader to set.
+    let crash: string | null = null;
+    const stamp = app.routines.stampInstalledPackage.bind(app.routines);
+    vi.spyOn(app.routines, "stampInstalledPackage").mockImplementation((...args) => {
+      const done = stamp(...args);
+      if (app.routines.listRoutines().length === 2) crash ??= snapshot();
+      return done;
+    });
+    const outcome = library.add(TEAM_ID, app.importDeps, { loose: true });
+    if (!outcome.ok || outcome.value.alreadyAdded) throw new Error(JSON.stringify(outcome));
+    const { bots, installId, brief, section } = outcome.value.result;
+    expect({ brief, section }).toEqual({ brief: false, section: "" });
+    expect(bots.map((bot) => [bot.section ?? "", bot.chiefOfStaff ?? false])).toEqual([["", false], ["", false], ["", false]]);
+    library.dispose();
+
+    const crashed = await installation(crash!);
+    crashed.open();
+    expect(crashed.store.bots).toHaveLength(3);
+    expect(crashed.readState()).toMatchObject({ adding: {}, installs: { [installId!]: { status: "installed", section: "" } } });
+  });
+
   it("adds a team with skills on, routines paused, and every record stamped", async () => {
     const app = await installation();
     app.store.createBot({ name: "Scout" });

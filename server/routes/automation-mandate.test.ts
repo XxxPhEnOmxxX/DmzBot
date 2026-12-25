@@ -21,7 +21,7 @@ function setup(over: Partial<AutomationMandateRouteDeps> = {}) {
     nameOf: (key) => (key === MARCOS ? "Marcos" : null),
     mandates: {
       get: () => undefined,
-      able: () => ({ classes: true, native: false, botAsksFirst: true, wait: true }),
+      able: () => ({ classes: true, native: false, botAsksFirst: true, wait: true, pages: false }),
       give: (id, mandate, by) => {
         if (by.person !== MARCOS) throw Object.assign(new Error("Only the person responsible for this automation gives its mandate."), { status: 403 });
         given.push({ id, mandate, by });
@@ -46,7 +46,7 @@ describe("reading a mandate", () => {
   it("says what it is, who is responsible and what they may give", async () => {
     expect(await setup().call("GET", PATH, MARCOS)).toEqual({
       status: 200,
-      body: { mandate: null, responsible: { name: "Marcos", you: true }, able: { classes: true, native: false, botAsksFirst: true, wait: true } },
+      body: { mandate: null, bot: "bot", responsible: { name: "Marcos", you: true }, able: { classes: true, native: false, botAsksFirst: true, wait: true, pages: false } },
     });
     expect((await setup().call("GET", PATH, ANA) as { body: { responsible: unknown } }).body.responsible).toEqual({ name: "Marcos", you: false });
   });
@@ -74,7 +74,7 @@ describe("writing a mandate", () => {
   });
 
   it("says what is wrong with a body that is not a mandate", async () => {
-    const { call } = setup({ mandates: { get: () => undefined, able: () => ({ classes: true, native: true, botAsksFirst: false, wait: true }), give: () => { throw Object.assign(new Error("bad"), { name: "ZodError" }); } } });
+    const { call } = setup({ mandates: { get: () => undefined, able: () => ({ classes: true, native: true, botAsksFirst: false, wait: true, pages: false }), give: () => { throw Object.assign(new Error("bad"), { name: "ZodError" }); } } });
     expect(await call("PUT", PATH, MARCOS, { classes: [] })).toMatchObject({ status: 400 });
   });
 

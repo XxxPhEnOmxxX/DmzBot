@@ -7,6 +7,7 @@ import {
   AUTO_RETRY_LEAD, ChiefIncidentBudget, chiefForBot, INCIDENTS_THREAD_TITLE, OLD_INCIDENTS_THREAD_TITLE, IncidentLedger, incidentChip, incidentContext, incidentText, RETRY_BLOCKED, RETRY_LEAD,
   type Incident, type IncidentKind, type IncidentRetry,
 } from "../incidents.ts";
+import { coordinatorsOf } from "../unit-chief.ts";
 import { buildNotification, type Notification } from "../notify.ts";
 import { quoteInNote, type WorkOrigin } from "../peer-provenance.ts";
 import { peerName } from "../peer-roster.ts";
@@ -375,9 +376,11 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
     if (count.muted) return;
     if (input.askedBy) tellAsker(input.askedBy, bot, incident);
     const requester = input.requester?.kind === "user" ? input.requester.person : undefined;
-    const ownChief = chiefForBot(store.bots, bot), found = ownChief ? null : ownDmzBot(bot, threadId, requester);
+    // With no Chief over it, the coordinator nearest the bot that may hear this conversation (ADR 0033). A Chief is over itself.
+    const ownChief = chiefForBot(store.bots, bot) ?? (chiefLevel(bot) ? null : coordinatorsOf(store.bots, bot).find((one) => reachesChief(one, bot, threadId)) ?? null);
+    const found = ownChief ? null : ownDmzBot(bot, threadId, requester);
     const standIn = found && screenTells(input, threadId) ? null : found;
-    const chief = ownChief ?? standIn, informOnly = Boolean(standIn && !chiefLevel(standIn));
+    const chief = ownChief ?? standIn, informOnly = Boolean(chief && !chiefLevel(chief));
     const report = (retry?: IncidentRetry): void => void deliver({
       chief, title: INCIDENTS_THREAD_TITLE, bot, threadId,
       chip: incidentChip(incident, deps.threadLanguage?.(threadId)), text: incidentText(incident, count, retry, informOnly),

@@ -1293,7 +1293,9 @@
               "pause",
               "resume",
               "run_now",
-              "take"
+              "take",
+              "allow",
+              "deny"
             ]
           },
           "trigger_id": {

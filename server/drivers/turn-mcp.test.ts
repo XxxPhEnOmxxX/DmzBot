@@ -7,7 +7,7 @@ import { TOOL_LIMIT_ENV, TOOL_LIMIT_HEADER } from "../tool-count-limit.ts";
 import { TEXT_ONLY_TOOLS_ENV } from "../mcp-text-only.ts";
 import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
 import { agentsToolList } from "./agents-mcp.ts";
-import { acpMcpServers, ownMcpOverHttp } from "./turn-mcp.ts";
+import { acpMcpServers, ownMcpOverHttp, turnStdioMcpServers } from "./turn-mcp.ts";
 
 const HARNESS = "http://127.0.0.1:8799";
 const turn = (extra: Partial<SendTurnInput> = {}): SendTurnInput => ({
@@ -182,5 +182,27 @@ describe("the MCP servers of a turn whose model reads text only", () => {
     for (const server of acpMcpServers(turn(), { http: true })) {
       expect(env(server)[TEXT_ONLY_TOOLS_ENV]).toBeUndefined();
     }
+  });
+});
+
+describe("the person's own servers behind the door (2026-12-13-13, F4c2)", () => {
+  const custom = { crm: { command: "crm-server", args: ["--x"], env: { A: "1" } }, web: { type: "http" as const, url: "https://web.example/mcp", headers: {} } };
+  const turn = (door?: { url: string; token: string }): SendTurnInput => ({ threadId: "t", text: "hi", integrations: { custom, ...(door ? { mcpDoor: door } : {}) } });
+  const mounted = (input: SendTurnInput) => Object.fromEntries(turnStdioMcpServers(input).map((server) => [server.name, server]));
+
+  it("puts a gate before a command server and hands the door to the URL server's proxy", () => {
+    const servers = mounted(turn({ url: "http://127.0.0.1:1", token: "bearer" }));
+    expect(servers.crm!.args[0]).toMatch(/mcp-gate\.[tj]s$/);
+    expect(JSON.parse(servers.crm!.env.DMZ_GATE_UPSTREAM!)).toEqual({ command: "crm-server", args: ["--x"], env: { A: "1" } });
+    expect(servers.web!.args.some((arg) => /mcp-remote-proxy\.[tj]s$/.test(arg))).toBe(true);
+    for (const name of ["crm", "web"]) {
+      expect(servers[name]!.env).toMatchObject({ DMZ_MCP_DOOR_URL: "http://127.0.0.1:1", DMZ_MCP_TOKEN_DOOR: "bearer", DMZ_MCP_DOOR_SERVER: name });
+    }
+  });
+
+  it("mounts them as before without a door", () => {
+    const servers = mounted(turn());
+    expect(servers.crm).toEqual({ name: "crm", command: "crm-server", args: ["--x"], env: { A: "1" } });
+    expect(Object.keys(servers.web!.env).filter((key) => key.includes("DOOR"))).toEqual([]);
   });
 });

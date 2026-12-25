@@ -48,12 +48,13 @@ function mount(children: React.ReactElement) {
   return { container, unmount: () => { root.unmount(); container.remove(); } };
 }
 
-function expectReceipts(container: HTMLElement, opens: boolean) {
+// A room's card opens in the room's own Data panel (docs/contexts/interface-e-desktop/specs/2026-12-24-dados-da-sala.md).
+function expectReceipts(container: HTMLElement) {
   for (const [id, title] of [["c_1", "notice: revenue by region"], ["c_2", "error: rows with no region"]]) {
     const chip = container.querySelector(`[data-data-result="${id}"]`);
     expect(chip, `${title} renders as a result chip`).not.toBeNull();
     expect(chip!.textContent).toContain(title);
-    expect(chip!.textContent!.includes(t("data.openResult")), "the Data tab is a private chat's").toBe(opens);
+    expect(chip!.textContent).toContain(t("data.openResult"));
   }
   const notices = [...container.querySelectorAll("[role=status]")].map((element) => element.textContent ?? "");
   expect(notices.some((text) => text.includes("revenue by region") || text.includes("rows with no region"))).toBe(false);
@@ -66,7 +67,7 @@ describe("a Data receipt in the transcript", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     const mounted = mount(createElement(ChatView, { bot }));
     try {
-      expectReceipts(mounted.container, true);
+      expectReceipts(mounted.container);
     } finally {
       mounted.unmount();
       vi.unstubAllGlobals();
@@ -83,7 +84,7 @@ describe("a Data receipt in the transcript", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     const mounted = mount(createElement(GroupView, { group }));
     try {
-      expectReceipts(mounted.container, false);
+      expectReceipts(mounted.container);
     } finally {
       mounted.unmount();
       vi.unstubAllGlobals();

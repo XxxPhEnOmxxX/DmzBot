@@ -5,6 +5,7 @@
 import type { FollowUpResult } from "../../shared/automation-follow-up.ts";
 import type { AutomationItem } from "../host/automation-authority.ts";
 import { followUpCounts } from "../host/automation-followup.ts";
+import { mayAnswer } from "../host/pending-tool.ts";
 import type { WorkLine } from "../host/automation-log.ts";
 import type { MandateHost } from "../host/mandate.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
@@ -52,7 +53,7 @@ export function createAutomationActivityRoutes(deps: AutomationActivityRouteDeps
       const pending = deps.mandates.pendings().find((one) => one.id === match[2] && one.subject.id === id);
       if (!pending) return json(res, 404, { error: "no such wait" });
       // Still the responsible's, as of now: the automation may have changed hands, or been lost, since the screen read it.
-      if (!person || pending.responsible !== person || !own || !deps.sees(auth, id)) return json(res, 403, { error: "Only the person responsible for this automation answers this." });
+      if (!person || !mayAnswer(pending, item, person) || !deps.sees(auth, id)) return json(res, 403, { error: "Only the person responsible for this automation answers this." });
       const { allow } = (await readBody(req) ?? {}) as { allow?: unknown };
       if (typeof allow !== "boolean") return json(res, 400, { error: "Answer with allow: true or false." });
       return deps.mandates.answer(pending.id, allow, person) ? json(res, 200, { ok: true }) : json(res, 409, { error: "This was already answered, or waited too long." });
@@ -74,6 +75,7 @@ export function createAutomationActivityRoutes(deps: AutomationActivityRouteDeps
       pendings: waiting().filter((one) => one.subject.id === id).map((one) => ({
         id: one.id, cls: one.cls, tool: one.tool, ...(own && one.target ? { target: one.target } : {}), reason: one.reason, at: one.at, expiresAt: one.expiresAt,
         mine: Boolean(person) && one.responsible === person,
+        ...(person && one.responsible === person && one.page ? { page: one.page } : {}),
       })),
     });
   };

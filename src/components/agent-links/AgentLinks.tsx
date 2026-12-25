@@ -7,17 +7,20 @@ import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { linksOfBot, useAgentLinks, type AgentLinksState } from "@/lib/agent-links";
 import { useViewerEmail, someoneElsesDefaultBot } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
+import { useOrgChanges } from "@/lib/org-events";
 import { api } from "@/state/api";
 import { useStoreDispatch } from "@/state/store-select";
 import type { Bot } from "@/state/store";
 import type { LinkLimit, LinkWebAction } from "../../../shared/agent-link-view";
 import { AgentLinksList, OutsideEntries, type LinkConversation } from "./AgentLinksList";
+import { BotAskers } from "./BotAskers";
 
 /** The links of this bot's panel; none until read, so the row that opens them only appears when there are some. */
-export function useBotLinks(bot: Bot): AgentLinksState {
+export function useBotLinks(bot: Bot, wanted = true): AgentLinksState {
   const viewer = useViewerEmail();
   const ownAgent = Boolean(bot.defaultBot) && !someoneElsesDefaultBot(bot, viewer);
-  const all = useAgentLinks();
+  const all = useAgentLinks(wanted);
+  useOrgChanges(() => { if (wanted) void all.refresh(); });
   return { ...all, links: linksOfBot(all.links, bot, ownAgent), outside: all.outside?.filter((entry) => entry.botId === bot.id) };
 }
 
@@ -65,6 +68,7 @@ export function BotLinksPage({ bot }: { bot: Bot }) {
     <div data-panel-links className="-mx-4 flex flex-col gap-2">
       <p className="px-4 text-[12px] text-ink-secondary">{t("agentLinks.note")}</p>
       <LinksBody state={state} />
+      {!bot.defaultBot && state.status === "ready" && <BotAskers botId={bot.id} onAdded={state.refresh} />}
     </div>
   );
 }

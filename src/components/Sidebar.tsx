@@ -64,7 +64,10 @@ import { stepKey, type BotDropPlace } from "@/lib/sidebar-bot-drop";
 import { BotDropLine, botRowDropClass, useSidebarBotDrag, type BotRowDrag } from "./SidebarBotDrag";
 import { useSidebarRoomDrag } from "./SidebarRoomDrag";
 import { useSidebarSections } from "./SidebarSections";
-import { departmentNames, moveBotsToSection, useDepartmentOrder } from "./bot-sections";
+import { departmentNames, useDepartmentOrder } from "./bot-sections";
+import { assignBots, fileRoom } from "./my-folder-moves";
+import { deleteFolder, folderMarker, folderNameOf, inFolders, orderFolders } from "@/lib/my-folders";
+import { changeMyFolders, myFolders, useLoadMyFolders, useMyFolders } from "@/lib/use-my-folders";
 import { sidebarSectionAttention } from "@/lib/sidebar-attention";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { SidebarFooter } from "./SidebarFooter";
@@ -121,7 +124,7 @@ const SECTION_LABEL_KEYS: Record<string, LocaleKey> = {
 
 function sectionLabel(id: string): string {
   const key = SECTION_LABEL_KEYS[id];
-  return key ? t(key) : sidebarSectionLabel(id);
+  return key ? t(key) : folderNameOf(userSectionName(id) ?? "") ?? sidebarSectionLabel(id);
 }
 
 export interface MenuState {
@@ -408,7 +411,7 @@ export function RoomContextMenu({
           className={cn(MENU_ITEM, "text-ink hover:bg-menu-hover")}
         >
           <FolderPlus size={16} className="text-ink-secondary" />
-          {t("sidebar.section.moveToContext")}
+          {t(myFolders().length ? "sidebar.folders.moveTo" : "sidebar.section.moveToContext")}
         </button>
       )}
       <button
@@ -1003,7 +1006,9 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   };
 
   const q = query.trim().toLowerCase();
-  const sections = useSidebarSections({ simple, rail, density, query: q, label: sectionLabel, sidebarRef, departments: useDepartmentOrder(state.sections, dispatch) });
+  useLoadMyFolders();
+  const folders = useMyFolders(), folderMarks = folders.map((folder) => folderMarker(folder.name));
+  const sections = useSidebarSections({ simple, rail, density, query: q, label: sectionLabel, sidebarRef, departments: useDepartmentOrder(state.sections, dispatch), folders: { order: folderMarks, save: (names) => changeMyFolders((all) => orderFolders(all, names.map((name) => folderNameOf(name) ?? name)), (message) => dispatch({ type: "error", message })) } });
   const botDrag = useSidebarBotDrag({ dispatch, announce: sections.announce, onNamed: sections.focusHeader, onRenamed: sections.renamed,
     onError: (text) => setTeamFeedback({ error: true, text }), onCancelled: () => sidebarRef.current?.focus() }), roomDrag = useSidebarRoomDrag({ dispatch, announce: sections.announce, enabled: (sections.interactive || density === "icons") && !phone && !q, groups: state.groups });
 
@@ -1021,7 +1026,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const visibleGroups = state.groups.filter((g) => !q || groupDisplayName(g).toLowerCase().includes(q) || g.tasks?.some((task) => task.title.toLowerCase().includes(q)));
   const viewerEmail = useViewerEmail();
   const welcoming = useWelcomingBot();
-  const parts = partitionSidebarBots(botDrag.preview(matchingBots), { universalPins, viewerEmail, welcoming, searching: Boolean(q) });
+  const parts = partitionSidebarBots(botDrag.preview(inFolders(folders, matchingBots, "bots")), { universalPins, viewerEmail, welcoming, searching: Boolean(q) });
   const saved = simpleDesk ? withPrimaryTile(parts, myDefaultBot(state.bots, viewerEmail)?.id) : { ...parts, primary: null };
   // Rows keep their place while the app is in use: unread, work and a wait on the person show as marks on the row, never
   // as a move to the top or into an Unread list. Only a pin, a drag, Alt+Up/Down or a move to a department moves a row.
@@ -1031,10 +1036,10 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   /** A group's row; with `open`, the row of a default group nobody opened yet (DefaultGroupRow). */
   const groupRow = (group: Group, open?: Parameters<DefaultGroupRowDraw>[1]) => <GroupListItem key={group.id} group={group} viewerEmail={viewerEmail} density={density} query={q} onMenu={setRoomMenu} onOpen={open} />;
   const standIns = !q;
-  const everyoneGroup = visibleGroups.find((group) => !group.dm && group.defaultKind === "team"), { botChats, sectionedRooms, unsectionedRooms } = partitionSidebarGroups(everyoneGroup ? visibleGroups.filter((group) => group !== everyoneGroup) : visibleGroups);
+  const everyoneGroup = visibleGroups.find((group) => !group.dm && group.defaultKind === "team"), { botChats, sectionedRooms, unsectionedRooms } = partitionSidebarGroups(inFolders(folders, everyoneGroup ? visibleGroups.filter((group) => group !== everyoneGroup) : visibleGroups, "rooms"));
 
-  const sectionNames = sectionsInUse([...(state.sections ?? []).filter((name) => !q || name.toLowerCase().includes(q.toLowerCase())), ...botDrag.pending], [...filed, ...sectionedRooms]);
-  const drops = botDrag.arrange({ enabled: (sections.interactive || density === "icons") && !phone, withinList: density === "icons", main: inPlace.unsectionedBots, sectioned: inPlace.sectionedBots, departments: sectionNames, bots: state.bots, taken: departmentNames(state), floats });
+  const sectionNames = sectionsInUse([...(state.sections ?? []).filter((name) => !q || name.toLowerCase().includes(q.toLowerCase())), ...folderMarks.filter((mark) => !q || folderNameOf(mark)!.toLowerCase().includes(q.toLowerCase())), ...botDrag.pending], [...filed, ...sectionedRooms]);
+  const drops = botDrag.arrange({ enabled: (sections.interactive || density === "icons") && !phone, withinList: density === "icons", main: inPlace.unsectionedBots, sectioned: inPlace.sectionedBots, departments: sectionNames, bots: state.bots, taken: [...departmentNames(state), ...folders.map((folder) => folder.name)], floats });
   const naturalSectionIds = [
     ...(pinnedBots.length > 0 && !universalPins && !simpleDesk ? [PINNED_SECTION_ID] : []),
     ...(unsectionedRooms.length > 0 ? [CHANNELS_SECTION_ID] : []),
@@ -1263,7 +1268,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                   ? botChats
                   : sectionName
                     ? sectionedRooms.filter((group) => group.section === sectionName)
-                    : [])); const departmentGroup = sectionName ? sectionGroupItems.find((group) => group.defaultKind === "department") : undefined;
+                    : [])); const personal = folderNameOf(sectionName ?? "") !== null; const departmentGroup = sectionName && !personal ? sectionGroupItems.find((group) => group.defaultKind === "department") : undefined;
             const sectionBotItems =
               id === PINNED_SECTION_ID
                 ? pinnedBots
@@ -1314,7 +1319,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                     attention={attention}
                     onToggle={layoutInteractive ? () => toggleSection(id) : undefined}
                     {...layout.header(id)} {...(id === UNREAD_SECTION_ID && { ...(unreadCount > 0 && { count: unreadCount }), reorderable: false })} naming={drops.naming(sectionName)} dropInto={drops.into(sectionName)} department={sectionName !== null}
-                    onDelete={!simple && canManageBots && editable ? () => setDeletingTeam(editable) : undefined} onShare={!simple && canManageBots && editable ? () => setShareTeam(editable) : undefined}
+                    deleteLabel={personal ? "sidebar.folders.deleteAria" : undefined} onDelete={!simple && (canManageBots || personal) && editable ? () => setDeletingTeam(editable) : undefined} onShare={!simple && canManageBots && !personal && editable ? () => setShareTeam(editable) : undefined}
                   />
                 )}
                 {collapsed && queued.length > 0 && <button type="button" onClick={() => toggleSection(id)}
@@ -1334,7 +1339,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                         listItem={BotListItem}
                       />
                     ) : sectionBotItems.map((bot) => <BotListItem key={bot.id} {...botRow(bot)} />)}
-                    {editable && canManageDepartment(editable) && layoutInteractive && !drops.naming(sectionName) && (!simple || sectionChiefItems.length + sectionGroupItems.length + sectionBotItems.length === 0) && (
+                    {editable && !personal && canManageDepartment(editable) && layoutInteractive && !drops.naming(sectionName) && (!simple || sectionChiefItems.length + sectionGroupItems.length + sectionBotItems.length === 0) && (
                       <button onClick={() => setMoveToTeam(editable)} aria-label={t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBotsIn" : "team.addBotsTo", { name: editable })}
                         className="mx-3 my-1 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] text-ink-secondary hover:bg-raised hover:text-ink">
                         <Plus size={13} /> {t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBots" : "team.addBots")}
@@ -1401,30 +1406,32 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {newTeam && <TeamDialog onClose={() => setNewTeam(false)} />}
       {renameTeam && <TeamDialog section={renameTeam} rename onRenamed={(from, to) => { sections.renamed(from, to); }} onClose={() => setRenameTeam(null)} />}
       {teamMotion.shown && teamMotion.value && createPortal(<div className={cn("fixed inset-0 z-40", teamMotion.closing && "pointer-events-none")} onMouseDown={closeTeamMenu}>
-        <div role="menu" aria-label={teamMotion.value.name} style={{ left: teamMotion.value.x, top: teamMotion.value.y }}
+        <div role="menu" aria-label={folderNameOf(teamMotion.value.name) ?? teamMotion.value.name} style={{ left: teamMotion.value.x, top: teamMotion.value.y }}
           className={cn("absolute w-[256px] text-ink", MENU_SHEET, teamMotion.className)} {...teamMotion.exitProps}
           onMouseDown={event => event.stopPropagation()} onKeyDown={event => {
             if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); closeTeamMenu(); return; }
             navigateThreadMenu(event);
           }}>
           <TeamMenuItems
-            department={teamMotion.value!.name} onRead={closeTeamMenu} onGroupChat={canOpenDepartment(teamMotion.value!.name) && mayOpenDepartmentRoom(state.bots, state.groups, teamMotion.value!.name) ? () => { closeTeamMenu(); void openDepartmentRoom(dispatch, teamMotion.value!.name, state.groups); if (phone) onClose?.(); } : undefined} onAddBots={canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
-            onManagePeople={canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); setPeopleDepartment(teamMotion.value!.name); } : undefined}
+            folder={folderNameOf(teamMotion.value!.name) !== null} department={folderNameOf(teamMotion.value!.name) === null ? teamMotion.value!.name : undefined} onRead={closeTeamMenu} onGroupChat={folderNameOf(teamMotion.value!.name) === null && canOpenDepartment(teamMotion.value!.name) && mayOpenDepartmentRoom(state.bots, state.groups, teamMotion.value!.name) ? () => { closeTeamMenu(); void openDepartmentRoom(dispatch, teamMotion.value!.name, state.groups); if (phone) onClose?.(); } : undefined} onAddBots={folderNameOf(teamMotion.value!.name) === null && canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); const name = teamMotion.value!.name; setMoveToTeam(name); } : undefined}
+            onManagePeople={folderNameOf(teamMotion.value!.name) === null && canManageDepartment(teamMotion.value!.name) ? () => { closeTeamMenu(); setPeopleDepartment(teamMotion.value!.name); } : undefined}
             onMoveUp={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(-1); } : undefined}
             onMoveDown={phone && sections.interactive ? () => { layout.header(userSectionId(teamMotion.value!.name)).onMove(1); } : undefined}
-            onRename={canManageBots ? () => { closeTeamMenu(); (advanced ? setRenameTeam : botDrag.startRename)(teamMotion.value!.name); } : undefined}
-            onShare={canManageBots ? () => { closeTeamMenu(); setShareTeam(teamMotion.value!.name); } : undefined}
-            onDelete={canManageBots ? () => { closeTeamMenu(); setDeletingTeam(teamMotion.value!.name); } : undefined}
-            onSetForAll={canManageBots ? () => { closeTeamMenu(); setTeamSettings(teamMotion.value!.name); } : undefined}
+            onRename={canManageBots || folderNameOf(teamMotion.value!.name) !== null ? () => { closeTeamMenu(); (advanced && folderNameOf(teamMotion.value!.name) === null ? setRenameTeam : botDrag.startRename)(teamMotion.value!.name); } : undefined}
+            onShare={canManageBots && folderNameOf(teamMotion.value!.name) === null ? () => { closeTeamMenu(); setShareTeam(teamMotion.value!.name); } : undefined}
+            onDelete={canManageBots || folderNameOf(teamMotion.value!.name) !== null ? () => { closeTeamMenu(); setDeletingTeam(teamMotion.value!.name); } : undefined}
+            onSetForAll={canManageBots && folderNameOf(teamMotion.value!.name) === null ? () => { closeTeamMenu(); setTeamSettings(teamMotion.value!.name); } : undefined}
           />
         </div>
       </div>, document.body)}
-      <ConfirmDialog open={deletingTeam !== null} title={t("team.deleteTitle", { name: deletingTeam ?? "" })}
-        body={t("team.deleteKeepBotsSimple")} confirmLabel={t("team.delete")} returnFocusRef={sidebarRef}
+      <ConfirmDialog open={deletingTeam !== null} title={t(folderNameOf(deletingTeam ?? "") !== null ? "sidebar.folders.deleteTitle" : "team.deleteTitle", { name: folderNameOf(deletingTeam ?? "") ?? deletingTeam ?? "" })}
+        body={t(folderNameOf(deletingTeam ?? "") !== null ? "sidebar.folders.deleteKeeps" : "team.deleteKeepBotsSimple")} confirmLabel={t(folderNameOf(deletingTeam ?? "") !== null ? "sidebar.folders.delete" : "team.delete")} returnFocusRef={sidebarRef}
         pending={teamDeletePending}
         onCancel={() => { if (!teamDeleteRunning.current) setDeletingTeam(null); }} onConfirm={() => {
           const name = deletingTeam;
           if (!name || teamDeleteRunning.current) return;
+          const own = folderNameOf(name);
+          if (own !== null) { changeMyFolders((all) => deleteFolder(all, own), (message) => setTeamFeedback({ error: true, text: message })); return setDeletingTeam(null); }
           teamDeleteRunning.current = true;
           setTeamDeletePending(true);
           const remove = () => api<{ sections: string[] }>(`/api/sidebar-sections?section=${encodeURIComponent(name)}`, { method: "DELETE" }); void remove()
@@ -1436,10 +1443,10 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {shareTeam !== null && <ShareTemplateDialog target={{ department: shareTeam }} onClose={() => setShareTeam(null)} />}
       {teamSettings !== null && <TeamSettingsDialog team={teamSettings} onClose={() => setTeamSettings(null)} />}
       <SectionPicker
-          current={sectionPicker ? state.bots.find((b) => b.id === sectionPicker.botId)?.section : undefined}
+          current={sectionPicker ? inFolders(folders, state.bots.filter((b) => b.id === sectionPicker.botId), "bots")[0]?.section : undefined}
           anchor={sectionPicker}
           onClose={() => setSectionPicker(null)}
-          onAssign={(section) => { if (sectionPicker) moveBotsToSection(dispatch, [sectionPicker.botId], section); }}
+          onAssign={(section) => { if (sectionPicker) assignBots(dispatch, state.bots.filter((b) => b.id === sectionPicker.botId), section); }}
         />
       <RoomContextMenu
           menu={roomMenu}
@@ -1467,12 +1474,15 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         }}
       />
       <SectionPicker
-          current={roomSectionPicker ? state.groups.find((g) => g.id === roomSectionPicker.groupId)?.section : undefined}
+          current={roomSectionPicker ? inFolders(folders, state.groups.filter((g) => g.id === roomSectionPicker.groupId), "rooms")[0]?.section : undefined}
           anchor={roomSectionPicker}
           onClose={() => setRoomSectionPicker(null)}
           onAssign={(section) => {
             if (!roomSectionPicker) return;
-            dispatch({ type: "patchGroup", groupId: roomSectionPicker.groupId, patch: { section } });
+            const { groupId } = roomSectionPicker, folder = folderNameOf(section);
+            const filed = folders.some((each) => each.rooms.includes(groupId));
+            if (folder !== null || filed) fileRoom(dispatch, groupId, folder);
+            if (folder === null && !(section === "" && filed)) dispatch({ type: "patchGroup", groupId, patch: { section } });
           }}
         />
       {newRoom && <NewRoomPanel onClose={() => setNewRoom(false)} />}

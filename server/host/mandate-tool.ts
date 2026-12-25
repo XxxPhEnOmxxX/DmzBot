@@ -56,7 +56,10 @@ export function createMandateTool(deps: MandateToolDeps) {
     const wait = mandate.outside === "wait" ? `. ${line("server.automations.mandate.wait", { hours: Math.ceil((mandate.waitMinutes ?? 24 * 60) / 60) })}` : "";
     const what = may.join(", ") || line("server.automations.mandate.nothing");
     const tables = mandate.classes.includes("delete") && dataCleanupOn() ? ` ${line("server.automations.mandate.deleteTables")}` : "";
-    return { title: line("server.automations.mandate.title", { name }), subtitle: `${line("server.automations.mandate.allows", { name, what })}${adds}${wait}${tables && `.${tables}`}` };
+    // Quoted, so that a path written to read like the rest of the sentence stays a path.
+    const pages = (mandate.publicPages ?? []).map(({ source, days }) => `${JSON.stringify(source)} (${days === null ? line("server.automations.mandate.pageNoDate") : line("server.automations.mandate.pageDays", { days })})`);
+    const publics = pages.length ? `. ${line("server.automations.mandate.pages", { pages: pages.join(", ") })}` : "";
+    return { title: line("server.automations.mandate.title", { name }), subtitle: `${line("server.automations.mandate.allows", { name, what })}${adds}${wait}${publics}${tables && `.${tables}`}` };
   }
 
   /** The card of `requestId` can no longer be answered. */
@@ -83,9 +86,6 @@ export function createMandateTool(deps: MandateToolDeps) {
       const item = deps.item(automation), person = turn.actor;
       if (!item || !person || item.createdBy !== person) throw refused("Only the person responsible for this automation gives its mandate.");
       const had = deps.mandates.get(automation) ?? NOTHING;
-      // Security: public pages are given on the person's own route alone; a conversation neither adds nor drops one.
-      const { publicPages: _asked, ...wanted } = mandate;
-      mandate = had.publicPages ? { ...wanted, publicPages: had.publicPages } : wanted;
       if (narrows(mandate, had)) {
         deps.mandates.give(automation, mandate, { person, unattended: true });
         return { is: "applied" };
