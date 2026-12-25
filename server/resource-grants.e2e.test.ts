@@ -95,6 +95,19 @@ it("mounts a company server only while it is released, and only who manages conn
     await api("PUT", "/api/resource-grants/mcp/notes", { scope: "bots", bots: [], groups: [sales] });
     const born = (await api("POST", "/api/bots", { name: "Born", unitId: sales }, 201)).bot.id as string;
     expect((await api("GET", `/api/bots/${born}/resources`)).mcp).toMatchObject([{ released: true }]);
+    // An export carries no release, so what comes back from it has only what is for every bot.
+    const importedCopies = async () => {
+      const before = new Set((await api("GET", "/api/bots")).bots.map((one: any) => one.id));
+      const backup = await api("POST", "/api/teams/export", { format: "backup" });
+      await api("POST", "/api/teams/import", backup, 201);
+      const copy = (await api("GET", "/api/bots")).bots.find((one: any) => !before.has(one.id) && one.name.startsWith("Scout"));
+      return (await api("GET", `/api/bots/${copy.id}/resources`)).mcp;
+    };
+    await api("PUT", "/api/resource-grants/mcp/notes", { scope: "bots", bots: [bot.id] });
+    expect(await released()).toMatchObject([{ released: true }]);
+    expect(await importedCopies()).toMatchObject([{ released: false }]);
+    await api("PUT", "/api/resource-grants/mcp/notes", { scope: "all" });
+    expect(await importedCopies()).toMatchObject([{ released: true }]);
     // An archived group releases nothing, and keeps no release behind.
     const gone = await group("Gone");
     await api("PUT", "/api/resource-grants/mcp/notes", { scope: "bots", bots: [], groups: [gone] });
