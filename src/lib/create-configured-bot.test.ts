@@ -222,6 +222,19 @@ describe("configured bot creation", () => {
       expect(f.events).not.toContain("PATCH /api/routines/routine-1");
     });
 
+    it("turns a routine on only after its mandate is chosen, and leaves it off when the person cancels", async () => {
+      for (const chosen of [true, false]) {
+        const f = templated();
+        const asked: string[] = [];
+        await createConfiguredBot(f.draft, f.request, persistBotUpdate, undefined, undefined, undefined, async (id, name) => {
+          asked.push(`${id} ${name} after ${f.events.filter((event) => event.startsWith("PATCH /api/routines")).length}`);
+          return chosen;
+        });
+        expect(asked).toEqual(["routine-1 Morning check after 0"]);
+        expect(f.events.includes("PATCH /api/routines/routine-1"), String(chosen)).toBe(chosen);
+      }
+    });
+
     it("removes the bot when a memory file is refused", async () => {
       const f = templated(setup[0]);
       await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate)).rejects.toThrow("Refused");

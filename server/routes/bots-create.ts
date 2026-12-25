@@ -218,7 +218,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           ...(typeof unitId === "string" ? { unitId } : {}),
         } as Partial<BotRecord>);
       } });
-      const createdRoutines: Array<{ id: string; enabled: boolean }> = [];
+      const createdRoutines: Array<{ id: string; name: string; enabled: boolean }> = [];
       try {
         const presetSkills = new Set(preset?.preset.skills ?? []);
         const presetNotes = new Set(Object.keys(preset?.preset.seed?.memory ?? {}));
@@ -246,7 +246,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         }
         for (const routine of template.routines) {
           const created = routines!.create({ ...routine, botId: bot.id, enabled: false }, undefined, editorOf(auth));
-          createdRoutines.push({ id: created.id, enabled: routine.enabled !== false });
+          createdRoutines.push({ id: created.id, name: routine.name, enabled: routine.enabled !== false });
         }
       } catch (error) {
         for (const routine of createdRoutines) routines!.remove(routine.id);
@@ -263,14 +263,13 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           warnings.push("Bot created; review its Chief of Staff setting before delegating work.");
         }
       }
-      for (const routine of createdRoutines) if (routine.enabled) {
-        try { routines!.update(routine.id, { enabled: true }, undefined, editorOf(auth)); }
-        catch { warnings.push(`Bot created; routine ${routine.id} could not be activated.`); }
-      }
+      // Nothing is turned on before someone chooses its mandate (ADR 0021): the screen asks and turns each one on.
+      const routinesToTurnOn = createdRoutines.filter((routine) => routine.enabled).map(({ id, name }) => ({ id, name }));
       if (typeof unitId === "string") deps.units!.placed(auth, bot, unitId);
       deps.personaliseSetupCard?.(bot);
       return json(res, 201, {
         ...(warnings.length ? { warnings } : {}),
+        ...(routinesToTurnOn.length ? { routinesToTurnOn } : {}),
         bot: {
           ...wireBot(bot),
           messages: store.messagesFor(bot.threadId),

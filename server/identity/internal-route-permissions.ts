@@ -51,6 +51,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("chat", "skill-burgers/run", "skill-burgers/resume"),
   // Transport alone: the server behind it calls the routes here with the same bearer, and each asks for its own (Q203).
   ...post("chat", "mcp-http/:kind"),
+  // Whether a person's own MCP server may be called now; the call itself runs in the turn's own process.
+  ...post("chat", "mcp-call"),
 
   // ── Making and publishing ────────────────────────────────────────────────────────────────────────────────────────────
   ...post("publish.create", "pages/publish", "pages/unpublish", "apps/publish"),

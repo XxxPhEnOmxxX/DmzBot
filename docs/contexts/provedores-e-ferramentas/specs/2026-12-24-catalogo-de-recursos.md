@@ -28,7 +28,7 @@ O sistema de agenda roda numa máquina da rede da clínica (`10.x`). Marta liber
 
 ### Exemplo sem ninguém olhando
 
-Uma rotina do bot “Cobrança” lê o sistema financeiro toda manhã. Meses depois, o administrador retira do bot esse sistema. Na próxima execução a ferramenta não existe para o bot: nenhum cartão, nenhuma espera. O responsável pela rotina vê em Automações o aviso “recurso retirado: financeiro”, no filtro “precisa de mim”.
+Uma rotina do bot “Cobrança” lê o sistema financeiro toda manhã. Meses depois, o administrador retira do bot esse sistema. Na próxima execução a ferramenta não existe para o bot: nenhum cartão, nenhuma espera. O responsável pela rotina vê em Automações, no painel dela, o aviso “recurso retirado: financeiro” (Q886).
 
 **Critérios de sucesso:** um recurso novo não aparece em nenhum bot sem concessão; tirar a concessão vale no próximo uso, sem reiniciar o servidor; tela e agente fazem o mesmo; nenhum turno sem pessoa abre cartão.
 
