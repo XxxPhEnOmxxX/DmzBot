@@ -17,6 +17,7 @@ import type { ApprovalMode } from "../../../shared/approval-mode";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
 import { REPLY_STYLES, type ReplyStyle } from "../../../shared/reply-style";
 import { useBotLinks } from "../agent-links/AgentLinks";
+import { offersBotLinks } from "@/lib/agent-links";
 import { botConfirmProps, useTablesGo } from "../ArchivedBotsPanel";
 import { ApprovalChip, simpleApprovalLabel } from "../ComposerPlusMenu";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -326,7 +327,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           value={enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
           onClick={() => open("apps")}
         />
-        {(linkCount > 0 || (canManageBots && !bot.defaultBot && agentLinks.status === "ready")) && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(linkCount)} onClick={() => open("links")} />}
+        {offersBotLinks(agentLinks, bot, canManageBots) && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(linkCount)} onClick={() => open("links")} />}
         <NavRow
           data-panel-row="capabilities"
           icon={Blocks}

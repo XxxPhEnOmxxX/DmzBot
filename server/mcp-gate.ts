@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { allowsTool, parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
+import { takeDoor } from "./mcp-door-ask.ts";
 
 import { bridgedCallTarget } from "./drivers/agents-bridge.ts";
 import { resolveCliSpawn } from "./env-path.ts";
@@ -43,6 +44,8 @@ function gateEnvironment(): NodeJS.ProcessEnv {
 const GATE_ENV_KEYS = ["DMZ_GATE_NAME", "DMZ_GATE_SPILL_DIR", "DMZ_GATE_BUDGET", "DMZ_GATE_UPSTREAM", "DMZ_GATE_SPILL_HINT", "DMZ_GATE_TOOL_SCOPE", "DMZ_GATE_DIRECTORY",
   "DMZ_GATE_SEARCH", "DMZ_GATE_RECORD", GATE_APPS_ENV];
 const gateEnv = gateEnvironment();
+// Taken before the server starts, which must not inherit the door's bearer.
+const door = takeDoor();
 const NAME = gateEnv.DMZ_GATE_NAME || "mcp";
 const SPILL_DIR = gateEnv.DMZ_GATE_SPILL_DIR || "";
 const BUDGET = normalizeResultBudget(Number(gateEnv.DMZ_GATE_BUDGET));
@@ -330,6 +333,19 @@ function callTarget(name: string, args: unknown): string | undefined {
 /** JSON-RPC string and numeric IDs are separate, even when their text is equal. */
 const pending = new Map<string, Pending>();
 
+/** A call on its way to the server, behind the door when this gate has one (mcp-door-ask.ts). */
+function forward(id: string | undefined, line: string) {
+  if (!door) return void child.stdin.write(`${line}\n`);
+  const message = JSON.parse(line) as { id?: unknown; params?: { name?: unknown; arguments?: unknown } };
+  // A call with no id cannot be answered, so it is not made.
+  if (!id || typeof message.params?.name !== "string") return;
+  void door(message.params.name, message.params.arguments).then((refused) => {
+    if (!refused) return void child.stdin.write(`${line}\n`);
+    pending.delete(id);
+    out(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: refused }));
+  });
+}
+
 function fromClient(line: string) {
   let message: Json | undefined;
   if (line.trim()) {
@@ -379,7 +395,7 @@ function fromClient(line: string) {
     if (forwarded === undefined) return;
     const tool = (JSON.parse(forwarded) as { params: { name: string } }).params.name;
     pending.set(id, { kind: "call", tool, trim: true, ...(observer ? { params: JSON.parse(forwarded).params } : {}) });
-    child.stdin.write(`${forwarded}\n`);
+    forward(id, forwarded);
     return;
   }
   if (id && typeof message?.method === "string") {
@@ -398,6 +414,8 @@ function fromClient(line: string) {
       pending.set(id, { kind: message.method === "tools/list" ? "list" : "other" });
     }
   }
+  if (door && message?.method === "tools/call") return forward(id, line);
+  if (door && id && typeof message?.method === "string") return void door.read(message.method).then(() => child.stdin.write(`${line}\n`));
   child.stdin.write(`${line}\n`);
 }
 // Claude's mounts of slow servers answer the CLI from the server's last answers while it starts (mcp-list-front.ts); an

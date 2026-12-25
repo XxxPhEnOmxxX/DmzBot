@@ -171,3 +171,21 @@ describe("its words", () => {
     send.mockRestore();
   });
 });
+
+describe("folders made for a department", () => {
+  it("are ordinary folders: with no department left they are listed at the root and open like any other", async () => {
+    const at = (path: string, name: string) => ({ ...listings[""]!, path, entries: [{ name, path: path ? `${path}/${name}` : name, kind: "folder" as const, size: 0, modifiedAt: NOW, canDelete: false, mine: false }] });
+    fixture.api.mockImplementation(async (url: string) => {
+      const path = decodeURIComponent(/path=(.*)$/.exec(url)?.[1] ?? "");
+      return path === "" ? at("", "departments") : path === "departments" ? at("departments", "Sales") : { ...listings[""], path, entries: [] };
+    });
+    fixture.state.bots = []; fixture.state.sections = [];
+    await act(async () => root.render(createElement(TeamFilesPage)));
+    const open = async (name: string) => act(async () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.getAttribute("aria-label") === `Open ${name}`)!.click());
+    expect(host.querySelector("[data-team-files-scope-select]")).toBeNull();
+    await open("departments");
+    await open("Sales");
+    expect(host.querySelector("[data-team-files-scope]")!.getAttribute("data-team-files-scope")).toBe("all");
+    expect(fixture.api.mock.calls.map(([url]) => url)).toContain(`/api/team-files?path=${encodeURIComponent("departments/Sales")}`);
+  });
+});

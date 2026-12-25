@@ -1,5 +1,6 @@
 // The stdio MCP servers a turn hands an agent (harness proxies and the person's own), shared by the ACP
 // family and Muse Code so the owner's tool selection applies alike.
+import { behindDoor } from "../mcp-door-wrap.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
@@ -39,6 +40,7 @@ export function turnStdioMcpServers(turn: SendTurnInput, options: { schemaProfil
   // The person's own servers before the connected-apps aggregation: an engine lists tools in mount order, so a dedicated
   // server's tools come ahead of composio's pack, and a tool budget's remainder reaches them first. A residual name
   // collision still keeps the built-in, the aggregation included.
+  const own = new Set<string>();
   for (const [name, server] of Object.entries(turn.integrations?.custom ?? {})) {
     if (servers.some((existing) => existing.name === name)
       || (name === "composio" && turn.integrations?.composio)
@@ -50,6 +52,7 @@ export function turnStdioMcpServers(turn: SendTurnInput, options: { schemaProfil
         ? gateServer({ name, server, threadId: turn.threadId, budget: 0, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" }, ...(apps ? { apps } : {}), schemaProfile })
       : server;
     if (!stdio) continue;
+    own.add(name);
     servers.push({ name, command: stdio.command, args: stdio.args ?? [], env: stdio.env ?? {} });
   }
   // Composio and own apps after the person's servers: the fallback when no dedicated server covers a call.
@@ -64,7 +67,14 @@ export function turnStdioMcpServers(turn: SendTurnInput, options: { schemaProfil
     if (!gated) throw new Error("Tool selection requires an MCP gate.");
     return profiled({ name: server.name, command: gated.command, args: gated.args, env: gated.env });
   });
-  return toolBudget === undefined ? fitted : withToolShares(fitted, turn, toolBudget);
+  // Security: the person's own servers are called by the engine through a process of ours, which asks the door first.
+  const door = turn.integrations?.mcpDoor;
+  const guarded = !door ? fitted : fitted.map((server) => {
+    if (!own.has(server.name)) return server;
+    const behind = behindDoor(server.name, server, door, { threadId: turn.threadId, nodeEnv: { ELECTRON_RUN_AS_NODE: "1" } });
+    return { name: server.name, command: behind.command, args: behind.args ?? [], env: behind.env ?? {} };
+  });
+  return toolBudget === undefined ? guarded : withToolShares(guarded, turn, toolBudget);
 }
 
 /** DmzBot's proxies and gates that cap their list at DMZ_TOOL_LIMIT. */
