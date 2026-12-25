@@ -125,7 +125,9 @@ describe("a link that releases the calendar for reading", () => {
     expect((await asking.hand("LINK-REQUEST: when are you free?")).status).toBeLessThan(300);
     const attendant = await turnWith("LINK-REQUEST", (one) => !JSON.stringify(one.prompt).includes("Ask Bruno"));
     const mounted = attendant.mcpConfig!.mcpServers;
-    expect(Object.keys(mounted).filter((name) => name !== "ogb")).toEqual(["own_apps"]);
+    expect(Object.keys(mounted).filter((name) => name !== "ogb")).toEqual(["own_apps", "agents"]);
+    // Of our tools only attach_file, to send back a file the turn wrote in its own folder.
+    expect(mounted.agents!.env!.DMZ_ONLY_TOOLS).toBe("attach_file");
 
     expect(await run(mounted.own_apps!, "GOOGLECALENDAR_EVENTS_LIST")).toContain("CALENDAR_MARKER");
     expect(fake.toolCalls.map((done) => [done.user, ...done.slugs])).toEqual([[brunosUser, "GOOGLECALENDAR_EVENTS_LIST"]]);
