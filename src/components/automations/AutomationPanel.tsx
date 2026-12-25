@@ -5,11 +5,12 @@ import { automationStatus, automationSubtitle, capital, lastReceived, lastWhen, 
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
+import { useFollowUp } from "@/lib/automation-activity";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { loadWebhookCredentials, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { AppEventsSection } from "./AppEventsSection";
 import { type AutomationActions, useAllAutomationActions } from "./app-actions";
-import { FollowUp } from "./FollowUp";
+import { FollowUp, RunResults } from "./FollowUp";
 import { AUTHORITY_PAUSES, TakeButton } from "./TakeButton";
 import { FixButton, StatusMark } from "./parts";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -28,7 +29,8 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
   /** The Automations list's actions, so the list and this panel show one latest refusal between them. */
   actions?: AutomationActions;
 }) {
-  useMinuteTick();
+  const minute = useMinuteTick();
+  const follow = useFollowUp(automation.id, [automation.runs, automation.pausedReason, minute]);
   const state = useStoreSelector((s) => ({ bots: s.bots, config: s.config, webhookAttempts: s.webhookAttempts, webhookIngress: s.webhookIngress, webhooks: s.webhooks }), sameFields), dispatch = useStoreDispatch();
   const [unseenRunIds] = useState(() => new Set(automation.runs.filter((run) => isRoutineProblemRun(run) && !run.seenAt).map((run) => run.id)));
   const visibleRuns = automation.runs.filter((run, index) => index < RECENT || unseenRunIds.has(run.id) || (isRoutineProblemRun(run) && !run.seenAt));
@@ -81,7 +83,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
             <TakeButton automation={automation} label={t(automation.pausedReason && AUTHORITY_PAUSES.has(automation.pausedReason) ? "automations.take.reactivate" : "automations.take.button")} onTaken={() => {}} />
           </div>
         )}
-        <FollowUp key={automation.id} automation={automation} />
+        <FollowUp key={automation.id} automation={automation} followUp={follow.followUp} reload={follow.reload} />
         {automation.useLentComputer && <p className="flex items-center gap-1.5 text-[12px] text-ink-secondary" data-automation-lent=""><Laptop size={12} aria-hidden="true" />{t("routines.lentComputer.card")}</p>}
 
         {webhook && !automation.contentHidden && (
@@ -156,8 +158,9 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
 
         <section>
           <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-ink-tertiary">{t("automations.panel.recent")}</h3>
+          {follow.followUp?.runs && <RunResults runs={follow.followUp.runs} />}
           {automation.runs.length === 0
-            ? <p className="text-[13px] text-ink-secondary">{t("automations.panel.noRuns")}</p>
+            ? !follow.followUp?.runs && <p className="text-[13px] text-ink-secondary">{t("automations.panel.noRuns")}</p>
             : <ul className="space-y-1">{visibleRuns.map((run) => {
               const line = runLine(run);
               return (

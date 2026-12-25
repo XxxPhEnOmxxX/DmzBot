@@ -17,6 +17,7 @@ function setup(over: Partial<AutomationMandateRouteDeps> = {}) {
     item: (id) => (id === "r1" ? { id: "r1", name: "Digest", botId: "bot", createdBy: MARCOS, enabled: true } : undefined),
     sees: (auth) => (auth as { person?: string }).person !== "p_stranger",
     personOf: (auth) => (auth as { person?: string }).person,
+    summary: () => false,
     nameOf: (key) => (key === MARCOS ? "Marcos" : null),
     mandates: {
       get: () => undefined,

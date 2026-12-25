@@ -251,3 +251,25 @@ describe("an automation seen only in summary", () => {
     expect(container.textContent).toContain("Waiting for its author");
   });
 });
+
+describe("the follow-up of one seen only in summary", () => {
+  it("says how many wait and were refused, and nothing of what", async () => {
+    responsible = { name: "Ana", you: false };
+    activity = { summary: true, waiting: 2, refused: 5, events: [], pendings: [] } as never;
+    await panel({ prompt: undefined, contentHidden: true, authorName: "Ana" });
+    expect(container.textContent).toContain("Waiting for an answer: 2");
+    expect(container.textContent).toContain("Refused: 5");
+    expect(container.querySelector("[data-follow-up-event]")).toBeNull();
+    expect(buttons("Allow")).toHaveLength(0);
+  });
+});
+
+describe("results their author's lists don't show", () => {
+  it("stand where the runs would, with each state and answer", async () => {
+    activity = { events: [], pendings: [], runs: [{ id: "run-1", at: now - 1_000, status: "completed", answer: "Totals are 42." }, { id: "run-2", at: now - 2_000, status: "failed" }] } as never;
+    await panel();
+    expect(container.textContent).toContain("Totals are 42.");
+    expect(container.querySelectorAll("[data-run-result]")).toHaveLength(2);
+    expect(container.textContent).not.toContain("It hasn't run yet.");
+  });
+});

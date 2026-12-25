@@ -486,6 +486,10 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
       verificationSample: `SAMPLE-${mark}`, remote: { state: "active" }, createdBy: personKeyOf(author.person.id), received: 0, filtered: 0, createdAt: Date.now(), updatedAt: Date.now(),
     });
     writeFileSync(join(fixture.dataDir, "app-triggers.json"), JSON.stringify({ version: 1, pollerId: "fixture-poller-0001", cursor: 0, triggers: [app("SHARED", botId), app("OWN", ownBotId)] }));
+    // Unattended work of that app event: one action waits for its author, and one was refused.
+    const subject = { kind: "app", id: "app-shared" }, responsible = personKeyOf(author.person.id);
+    writeFileSync(join(fixture.dataDir, "mandate-pending.json"), JSON.stringify({ v: 1, pending: [{ id: "pend-1", botId, threadId: "t-hidden", generation: "g", cls: "send-pay", tool: "TOOL-HIDDEN", target: "TARGET-HIDDEN", subject, responsible, reason: "outside-mandate", state: "waiting", at: Date.now(), expiresAt: Date.now() + 3_600_000 }] }));
+    writeFileSync(join(fixture.dataDir, "automation-log.json"), JSON.stringify({ v: 1, told: [], events: [{ at: Date.now(), type: "mandate-refused", subject, responsible, cls: "delete", tool: "TOOL-HIDDEN", source: "mcp:SOURCE-HIDDEN", reason: "outside-mandate", needsAttention: false, count: 2 }] }));
     await fixture.start();
   }, 120_000);
 
@@ -523,6 +527,19 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     }
     expect((await get(author, "/api/routines")).routines.find((mine: any) => mine.botId === botId).authorName).toBeUndefined();
     expect(JSON.stringify(await handed(outsider))).not.toContain('"ana"');
+  });
+
+  it("who only sees one in summary gets how many wait and were refused, and not what", async () => {
+    const activity = await get(manager, "/api/automations/app-shared/activity");
+    expect(activity).toEqual({ summary: true, waiting: 1, refused: 2, events: [], pendings: [] });
+    const mandate = await get(manager, "/api/automations/app-shared/mandate");
+    expect(Object.keys(mandate)).toEqual(["responsible"]);
+    const counts = await get(manager, "/api/automations/activity");
+    expect(counts.automations["app-shared"]).toEqual({ waiting: 1, mine: 0 });
+    expect(JSON.stringify([activity, mandate, counts])).not.toContain("HIDDEN");
+    expect((await manager.api("POST", "/api/automations/app-shared/pendings/pend-1", { allow: true })).status).toBe(403);
+    expect(JSON.stringify(await get(author, "/api/automations/app-shared/activity"))).toContain("TOOL-HIDDEN");
+    expect((await outsider.api("GET", "/api/automations/app-shared/activity")).status).toBe(404);
   });
 
   it("nothing of an automation on another person's own DmzBot arrives", async () => {
@@ -589,6 +606,13 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     expect(after.runs.filter((run: any) => run.routineId === routine.id)).toEqual([]);
     expect((await blind.api("GET", `/api/threads/${mine.lastReportedThreadId}/messages`)).status).toBe(404);
     expect(JSON.stringify(await get(manager, "/api/inbox"))).not.toContain("OUTPUT-BLIND");
+    // The follow-up carries the run's state and answer to who made it, and to no one else.
+    const followUp = await get(blind, `/api/automations/${routine.id}/activity`);
+    expect(followUp.runs).toEqual([{ id: expect.any(String), at: expect.any(Number), status: "completed", answer: "OUTPUT-BLIND" }]);
+    for (const other of [manager, author]) expect(JSON.stringify(await get(other, `/api/automations/${routine.id}/activity`))).not.toContain("OUTPUT-BLIND");
+    expect((await blind.api("POST", `/api/routines/${routine.id}/take`)).status).toBe(200);
+    expect((await author.api("POST", `/api/routines/${routine.id}/take`)).status).toBe(200);
+    expect((await get(author, `/api/automations/${routine.id}/activity`)).runs ?? []).toEqual([]);
   }, 90_000);
 
   it("take over: only with the permission and the bot, the author hears it once, and their mandate does not come along", async () => {
