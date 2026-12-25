@@ -51,13 +51,26 @@ function withoutBlankTeamSetupFields(input: Json): Json {
   };
 }
 
+/** One `group_setup` operation: fields arrive blank, and the objects of other operations arrive empty. A blank `text`
+ * clears a context and an empty `defaults` clears a group's defaults, so those two stay. */
+function withoutBlankGroupOperation(operation: unknown): unknown {
+  if (!jsonRecord(operation)) return operation;
+  const out = withoutBlank(operation, Object.keys(operation).filter((key) => key !== "text"), (value) => value === null || value === "");
+  if (out.op !== "set_group_defaults" && jsonRecord(out.defaults) && !Object.keys(out.defaults).length) delete out.defaults;
+  if (jsonRecord(out.modelSelection)) {
+    if (!out.modelSelection.instanceId && !out.modelSelection.model) delete out.modelSelection;
+    else out.modelSelection = withoutBlankModelChoice(out.modelSelection);
+  }
+  return out;
+}
+
 /** Tools whose model choice (effort / variant) strict engines fill with blanks, and the argument that holds it. */
 const MODEL_CHOICE_ARGUMENT: Readonly<Record<string, string>> = { create_bot: "modelSelection", propose_model: "model_selection", start_thread: "model_selection" };
 
 export function dropBlankArguments(name: string, input: Json): Json {
   if (!jsonRecord(input)) return input;
   if (name === "propose_team_setup") return withoutBlankTeamSetupFields(input);
-  if (name === "group_setup" && Array.isArray(input.operations)) return { ...input, operations: input.operations.map((one) => (jsonRecord(one) ? withoutBlank(one, Object.keys(one).filter((key) => key !== "text"), (value) => value === null || value === "") : one)) };
+  if (name === "group_setup" && Array.isArray(input.operations)) return { ...input, operations: input.operations.map(withoutBlankGroupOperation) };
   const selectionKey = Object.hasOwn(MODEL_CHOICE_ARGUMENT, name) ? MODEL_CHOICE_ARGUMENT[name] : undefined;
   if (selectionKey && input[selectionKey] !== undefined) return { ...input, [selectionKey]: withoutBlankModelChoice(input[selectionKey]) };
   const keys = Object.hasOwn(BLANK_MEANS_LEFT_OUT, name) ? BLANK_MEANS_LEFT_OUT[name] : undefined;

@@ -181,6 +181,39 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   const member = agentsCallMember(name, args);
   const { botId: BOT_ID, threadId: THREAD_ID } = context;
   const { api, apiResponse } = context.client;
+  /** `create_bot`, and `group_setup`'s create_bot, which names the group the bot is made in. */
+  async function createBot(args: Json, group?: string): Promise<ToolCallResult> {
+    const botName = String(args.name ?? "").trim();
+    const role = String(args.role ?? "").trim();
+    const instructions = String(args.instructions ?? "").trim();
+    const copyFrom = typeof args.copy_from_bot_id === "string" ? args.copy_from_bot_id.trim() : "";
+    if (!botName || (!copyFrom && (!role || !instructions))) {
+      return { text: "create_bot needs name, role, and instructions, or name and copy_from_bot_id.", isError: true };
+    }
+    const r = await api(`/api/internal/create-bot`, {
+      method: "POST",
+      body: JSON.stringify({
+        fromBotId: BOT_ID,
+        fromThreadId: THREAD_ID,
+        name: botName,
+        role,
+        instructions,
+        ...(copyFrom ? { copyFromBotId: copyFrom } : {}),
+        ...(args.modelSelection !== undefined ? { modelSelection: args.modelSelection } : {}),
+        ...(typeof args.cwd === "string" ? { cwd: args.cwd.trim() } : {}),
+        ...(group ? { group } : {}),
+      }),
+    });
+    if (r.state === "pending") {
+      return { text: `One review card is visible: ${String(r.title)}. @${botName} has not been created yet. End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this request.` };
+    }
+    if (!r.id) return completedProposalResult(r, `creating @${botName}`) ?? { text: `@${botName} was not created.`, isError: true };
+    const created = r.name ?? botName;
+    const noComputer = r.noCloudComputerYet === true ? noCloudComputerNote(String(created)) : "";
+    return {
+      text: `Created @${created} in ${r.section ?? "General"} [id: ${r.id}].${r.modelSelection ? ` Model: ${JSON.stringify(r.modelSelection)}.` : ""} Assign work with coordinate_bots.${noComputer}`,
+    };
+  }
   if (name === "vm_exec") {
     const { ok, body } = await apiResponse("/api/internal/vm-exec", {
       method: "POST",
@@ -446,7 +479,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     if (r.error) return { text: `Couldn't list models: ${String(r.error)}`, isError: true };
     return { text: JSON.stringify(r) };
   }
-  if (name === "group_setup") return callGroupSetup(args, { botId: BOT_ID, threadId: THREAD_ID, client: context.client });
+  if (name === "group_setup") return callGroupSetup(args, { botId: BOT_ID, threadId: THREAD_ID, client: context.client }, createBot);
   if (name === "list_team_setup") {
     return { text: JSON.stringify(await api("/api/internal/team-setup-catalog")) };
   }
@@ -464,37 +497,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     if (completed) return completed;
     return { text: `One review card is visible: ${String(result.title)}. Nothing has been applied. End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this proposal.` };
   }
-  if (name === "create_bot") {
-    const botName = String(args.name ?? "").trim();
-    const role = String(args.role ?? "").trim();
-    const instructions = String(args.instructions ?? "").trim();
-    const copyFrom = typeof args.copy_from_bot_id === "string" ? args.copy_from_bot_id.trim() : "";
-    if (!botName || (!copyFrom && (!role || !instructions))) {
-      return { text: "create_bot needs name, role, and instructions, or name and copy_from_bot_id.", isError: true };
-    }
-    const r = await api(`/api/internal/create-bot`, {
-      method: "POST",
-      body: JSON.stringify({
-        fromBotId: BOT_ID,
-        fromThreadId: THREAD_ID,
-        name: botName,
-        role,
-        instructions,
-        ...(copyFrom ? { copyFromBotId: copyFrom } : {}),
-        ...(args.modelSelection !== undefined ? { modelSelection: args.modelSelection } : {}),
-        ...(typeof args.cwd === "string" ? { cwd: args.cwd.trim() } : {}),
-      }),
-    });
-    if (r.state === "pending") {
-      return { text: `One review card is visible: ${String(r.title)}. @${botName} has not been created yet. End this turn; the decision and structured result resume you automatically once. Do not ask again, poll, or repeat this request.` };
-    }
-    if (!r.id) return completedProposalResult(r, `creating @${botName}`) ?? { text: `@${botName} was not created.`, isError: true };
-    const created = r.name ?? botName;
-    const noComputer = r.noCloudComputerYet === true ? noCloudComputerNote(String(created)) : "";
-    return {
-      text: `Created @${created} in ${r.section ?? "General"} [id: ${r.id}].${r.modelSelection ? ` Model: ${JSON.stringify(r.modelSelection)}.` : ""} Assign work with coordinate_bots.${noComputer}`,
-    };
-  }
+  if (name === "create_bot") return createBot(args);
   if (member === "create_room") {
     if (args.section !== undefined) return { text: "A room you create stays in your own department; ask the user to move it.", isError: true };
     const roomName = String(args.name ?? "").trim();
