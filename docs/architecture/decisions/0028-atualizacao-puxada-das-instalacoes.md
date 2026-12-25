@@ -32,7 +32,7 @@ Cada empresa tem uma VM. A ADR 0009 deixou a origem de atualização em `none` e
 
 **Positivas:** correção chega sem ação em cada VM; o fornecedor segura uma versão num lugar só; nenhuma porta nova na VM.
 
-**Negativas e riscos:** o fornecedor passa a guardar uma chave de assinatura (se a Q828 for A); token vencido para as atualizações daquela VM; o servidor fica fora durante a troca; publicar versão continua dependendo do GitHub Actions, hoje desligado.
+**Negativas e riscos:** o fornecedor passa a guardar uma chave de assinatura (se a Q841 for A); token vencido para as atualizações daquela VM; o servidor fica fora durante a troca; publicar versão continua dependendo do GitHub Actions, hoje desligado.
 
 ## Alternativas
 

@@ -17,16 +17,16 @@ Estado: **proposto**, à espera da aprovação do usuário com a [spec](../specs
 
 | Fatia | Marcas | Depende | Perguntas |
 | --- | --- | --- | --- |
-| F1 Arquivo de canal | | nada | Q828, Q829 |
+| F1 Arquivo de canal | | nada | Q841, Q842 |
 | F2 A VM lê o canal e prepara sem parar | | F1 | |
-| F3 A VM troca Caddy e scripts | | F2 | Q830, Q835 |
+| F3 A VM troca Caddy e scripts | | F2 | Q843, Q848 |
 | F4 A VM conta o que o servidor precisa saber | | nada | |
 | F5 Espera dos turnos | I | nada | |
 | F6 Ajustes e agendador (liga a origem) | I R | F2, F4, F5 | |
 | F7 Avisos e tela | R L | F6 | |
 | F8 Pela conversa | L | F6 | |
-| F9 Aviso mínimo ao fornecedor | I L | F6 | Q831, Q832 |
-| F10 Promoção ao estável | | F1, F9 | Q833, Q834 |
+| F9 Aviso mínimo ao fornecedor | I L | F6 | Q844, Q845 |
+| F10 Promoção ao estável | | F1, F9 | Q846, Q847 |
 | F11 Fechamento | | todas | |
 
 F1, F4 e F5 começam juntas. F7, F8 e F9 revezam `src/locales`.
@@ -47,7 +47,7 @@ F1, F4 e F5 começam juntas. F7, F8 e F9 revezam `src/locales`.
 
 ### F3 — A VM troca Caddy e scripts do mesmo pacote assinado
 
-- **Muda:** `deploy/update.sh` passa a fixar também `CADDY_IMAGE` (assinatura conferida) e a instalar `update.sh`, `lib/`, `Caddyfile.template`, `backup.sh`, `restore.sh` e o executor, da origem decidida na Q830; o que foi trocado volta junto na falha. Se a origem for a própria imagem, o `Dockerfile` ganha os arquivos de `deploy/`. Versão que declare precisar do instalador não é instalada sozinha (Q835 A).
+- **Muda:** `deploy/update.sh` passa a fixar também `CADDY_IMAGE` (assinatura conferida) e a instalar `update.sh`, `lib/`, `Caddyfile.template`, `backup.sh`, `restore.sh` e o executor, da origem decidida na Q843; o que foi trocado volta junto na falha. Se a origem for a própria imagem, o `Dockerfile` ganha os arquivos de `deploy/`. Versão que declare precisar do instalador não é instalada sozinha (Q848 A).
 - **Reaproveita:** `image_verify`, `keep_env`/`restore_env`, `pin_image`, `write_edge`, o `place` do executor.
 - **Vermelhos:** Caddy sem assinatura válida não troca nada; falha na saúde devolve imagem, Caddy e scripts anteriores; a cópia do atualizador do executor é refeita e o próximo pedido não responde `stale`; `install.env` não é reescrito; link no lugar de arquivo é recusado.
 - **Não muda:** `compose.yaml` e as unidades do systemd.
@@ -97,10 +97,10 @@ F1, F4 e F5 começam juntas. F7, F8 e F9 revezam `src/locales`.
 
 ### F10 — Promoção ao estável (lado do fornecedor)
 
-- **Muda:** conforme a Q833 A, um programa em `scripts/` que lê os avisos recebidos e a lista de instalações antecipadas do fornecedor e chama a F1; prazo de 48 h como ajuste.
+- **Muda:** conforme a Q846 A, um programa em `scripts/` que lê os avisos recebidos e a lista de instalações antecipadas do fornecedor e chama a F1; prazo de 48 h como ajuste.
 - **Reaproveita:** F1 e a regra de maturação (`SOAK_MS`).
-- **Vermelhos:** antes de 48 h não promove; segurada não promove; com volta no antecipado não promove e diz qual; sem nenhum “atualizado” no antecipado segue a Q834.
-- **Não muda:** nada nas instalações. O recebimento dos avisos (Q831 A) é configuração do DmzBot do fornecedor, fora do código.
+- **Vermelhos:** antes de 48 h não promove; segurada não promove; com volta no antecipado não promove e diz qual; sem nenhum “atualizado” no antecipado segue a Q847.
+- **Não muda:** nada nas instalações. O recebimento dos avisos (Q844 A) é configuração do DmzBot do fornecedor, fora do código.
 
 ### F11 — Fechamento
 
@@ -113,9 +113,9 @@ F1, F4 e F5 começam juntas. F7, F8 e F9 revezam `src/locales`.
 | Depende | Não depende |
 | --- | --- |
 | Publicar imagem e pacote assinados (`release.yml`, `docker.yml`) | F1 a F10 e os testes com falsos |
-| Rodar `server-update-e2e.yml` e o gate completo | Publicar, segurar e retirar o canal, se Q828 = A |
+| Rodar `server-update-e2e.yml` e o gate completo | Publicar, segurar e retirar o canal, se Q841 = A |
 | F3 provada com imagem publicada de verdade | F3 provada com imagem falsa |
-| Canal assinado pelo workflow, se Q828 = B | |
+| Canal assinado pelo workflow, se Q841 = B | |
 
 Sem o Actions não existe versão publicável: a mudança pode ser escrita e testada, mas não entregue a uma instalação real. Ligá-lo é pedido ao usuário.
 

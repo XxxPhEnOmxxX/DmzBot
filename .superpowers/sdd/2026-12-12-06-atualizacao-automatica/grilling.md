@@ -54,4 +54,4 @@ Regra de desenho, das instruções do trabalho: todo prazo e número (janela, li
 
 Usuário, 2026-12-25: “Todas recomendações” (Q806 a Q812 e Q815 a Q821; a Q814 deixou de existir), transmitida pelo Chefe.
 
-As perguntas Q828 em diante, abertas pela spec e pelo plano, **não** estão cobertas por esta confirmação.
+As perguntas Q841 em diante, abertas pela spec e pelo plano, **não** estão cobertas por esta confirmação.

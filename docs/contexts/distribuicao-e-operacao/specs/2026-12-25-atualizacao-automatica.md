@@ -1,6 +1,6 @@
 # Spec — Atualização automática das instalações (2026-12-12-06)
 
-> **Proposta.** Espera a aprovação do usuário, com o [plano](../plans/2026-12-25-atualizacao-automatica.md). As Q806 a Q821 estão respondidas ([grilling](../../../../.superpowers/sdd/2026-12-12-06-atualizacao-automatica/grilling.md)); as Q828 em diante estão no fim desta spec. Arquitetura: [ADR 0028](../../../architecture/decisions/0028-atualizacao-puxada-das-instalacoes.md) (proposta). A execução fica para depois (Q812).
+> **Proposta.** Espera a aprovação do usuário, com o [plano](../plans/2026-12-25-atualizacao-automatica.md). As Q806 a Q821 estão respondidas ([grilling](../../../../.superpowers/sdd/2026-12-12-06-atualizacao-automatica/grilling.md)); as Q841 a Q849 estão no fim desta spec. Arquitetura: [ADR 0028](../../../architecture/decisions/0028-atualizacao-puxada-das-instalacoes.md) (proposta). A execução fica para depois (Q812).
 
 ## Objetivo
 
@@ -55,7 +55,7 @@ A 0.4.1 não responde na checagem de saúde. O atualizador põe de volta a vers�
 - **Bloqueio do operador:** o `"updates":"hold"` da VM continua valendo acima de tudo.
 - **Segurar e retirar:** segurar é não promover. Retirar é o canal voltar à versão anterior: quem ainda não atualizou não atualiza; quem já atualizou fica onde está e recebe o conserto na versão seguinte.
 - **Só `amd64`** e só a instalação feita pelo instalador.
-- **Versão que pede mais que servidor, Caddy e scripts** (por exemplo, o arquivo de composição): ver Q835.
+- **Versão que pede mais que servidor, Caddy e scripts** (por exemplo, o arquivo de composição): ver Q848.
 
 ## Aviso ao fornecedor
 
@@ -67,7 +67,7 @@ Leva exatamente três campos, e nada mais:
 | `version` | versão que está rodando |
 | `lastUpdate` | resultado da última atualização: `none`, `updated`, `rolled-back`, `rollback-failed` ou `not-changed` |
 
-Sem conteúdo, nomes, pessoas, bots nem uso. Quem administra desliga e a atualização segue igual. O aviso de token vencendo pede um quarto campo: é a Q832, aberta.
+Sem conteúdo, nomes, pessoas, bots nem uso. Quem administra desliga e a atualização segue igual. O aviso de token vencendo pede um quarto campo: é a Q845, aberta.
 
 ## Limites que ficam
 
@@ -84,11 +84,12 @@ Sem conteúdo, nomes, pessoas, bots nem uso. Quem administra desliga e a atualiz
 
 ## Perguntas abertas
 
-- **Q828. Quem assina o arquivo de canal?** (A, recomendada) uma chave própria do fornecedor, guardada fora do GitHub: publicar, segurar e retirar não dependem do Actions. (B) o mesmo fluxo que assina as imagens: sem chave para guardar, mas cada mudança de canal precisa de um workflow.
-- **Q829. Onde o arquivo de canal fica?** (A, recomendada) numa branch `channels` deste repositório público, com o endereço como ajuste da VM; se o repositório fechar, muda para um repositório público só de canais. (B) já criar o repositório só de canais.
-- **Q830. De onde a VM tira os scripts e o Caddy novos?** (A, recomendada) do mesmo registro privado das imagens, com o mesmo token e a mesma conferência de assinatura. (B) dos anexos da release, que exigem repositório público: o token da VM só lê pacotes (não conferido contra o GitHub).
-- **Q831. Quem recebe o aviso mínimo?** (A, recomendada) um endereço do fornecedor atendido por um DmzBot dele, pelo canal de entrada que o produto já tem: nenhum serviço novo. (B) um serviço pequeno à parte. (C) e-mail pelo SMTP da instalação: depende de SMTP e revela o remetente.
-- **Q832. O aviso de token cabe no aviso mínimo?** A Q816 manda avisar o fornecedor por ele; a Q811 lista três campos. (A, recomendada) um quarto campo `tokenExpiresWithinDays` (30, 7 ou vazio), nunca a data nem o token. (B) ficam três campos e o fornecedor anota os vencimentos à parte. O canal de cada instalação não vai no aviso em nenhum caso: o fornecedor mantém a lista dele.
-- **Q833. Quem promove ao estável depois das 48 h?** (A, recomendada) um programa do lado do fornecedor, rodado por temporizador, que lê os avisos e publica o estável, ou segura se houve volta. (B) a instalação estável conta 48 h desde a publicação e segurar é só manual: mais simples, mas a volta no antecipado deixa de bloquear sozinha, o que muda a Q820.
-- **Q834. Sem nenhuma notícia do antecipado, promove?** A Q820 diz “sem volta registrada”, o que promove mesmo sem ninguém no antecipado. (A, recomendada) exigir pelo menos um “atualizado” de uma instalação antecipada; sem isso, espera e avisa o fornecedor. (B) seguir a Q820 ao pé da letra.
-- **Q835. E a versão que muda o que só o instalador escreve** (composição, serviços do sistema)? (A, recomendada) a atualização automática espera e avisa “esta versão pede o instalador”. (B) a atualização reescreve também esses arquivos: menos ação manual, mais risco e mais trabalho.
+- **Q841. Quem assina o arquivo de canal?** (A, recomendada) uma chave própria do fornecedor, guardada fora do GitHub: publicar, segurar e retirar não dependem do Actions. (B) o mesmo fluxo que assina as imagens: sem chave para guardar, mas cada mudança de canal precisa de um workflow.
+- **Q842. Onde o arquivo de canal fica?** (A, recomendada) numa branch `channels` deste repositório público, com o endereço como ajuste da VM; se o repositório fechar, muda para um repositório público só de canais. (B) já criar o repositório só de canais.
+- **Q843. De onde a VM tira os scripts e o Caddy novos?** (A, recomendada) do mesmo registro privado das imagens, com o mesmo token e a mesma conferência de assinatura. (B) dos anexos da release, que exigem repositório público: o token da VM só lê pacotes (não conferido contra o GitHub).
+- **Q844. Quem recebe o aviso mínimo?** (A, recomendada) um endereço do fornecedor atendido por um DmzBot dele, pelo canal de entrada que o produto já tem: nenhum serviço novo. (B) um serviço pequeno à parte. (C) e-mail pelo SMTP da instalação: depende de SMTP e revela o remetente.
+- **Q845. O aviso de token cabe no aviso mínimo?** A Q816 manda avisar o fornecedor por ele; a Q811 lista três campos. (A, recomendada) um quarto campo `tokenExpiresWithinDays` (30, 7 ou vazio), nunca a data nem o token. (B) ficam três campos e o fornecedor anota os vencimentos à parte. O canal de cada instalação não vai no aviso em nenhum caso: o fornecedor mantém a lista dele.
+- **Q846. Quem promove ao estável depois das 48 h?** (A, recomendada) um programa do lado do fornecedor, rodado por temporizador, que lê os avisos e publica o estável, ou segura se houve volta. (B) a instalação estável conta 48 h desde a publicação e segurar é só manual: mais simples, mas a volta no antecipado deixa de bloquear sozinha, o que muda a Q820.
+- **Q847. Sem nenhuma notícia do antecipado, promove?** A Q820 diz “sem volta registrada”, o que promove mesmo sem ninguém no antecipado. (A, recomendada) exigir pelo menos um “atualizado” de uma instalação antecipada; sem isso, espera e avisa o fornecedor. (B) seguir a Q820 ao pé da letra.
+- **Q848. E a versão que muda o que só o instalador escreve** (composição, serviços do sistema)? (A, recomendada) a atualização automática espera e avisa “esta versão pede o instalador”. (B) a atualização reescreve também esses arquivos: menos ação manual, mais risco e mais trabalho.
+- **Q849. O texto que diz “repositório privado” muda?** O `context.md` de Distribuição e a [ADR 0009](../../../architecture/decisions/0009-release-manual-em-rascunho.md), item 5, dizem que a imagem só é publicada com o repositório privado; o `docker.yml` e o `scripts/ghcr-private.sh` exigem só o pacote privado (2026-12-12-09, E13). (A, recomendada) corrigir o texto para “pacote privado”, que é o que o código faz. (B) manter o texto e mudar o código para exigir o repositório privado, o que hoje impede publicar imagem.
