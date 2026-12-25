@@ -118,3 +118,4 @@
 
 - [2026-12-25] L6b agenda: criar evento por ligação (branch `dev/2026-12-13-14-agenda`, a integrar).
 - [2026-12-25] L6b apagar: classe delete por ligação, só o reversível (branch `dev/2026-12-13-14-apagar`, a integrar).
+- 2026-12-25 L12b (tela do histórico e contagem): branch dev/2026-12-13-14-l12b (exec-g3). Fecha os três critérios sem dono.

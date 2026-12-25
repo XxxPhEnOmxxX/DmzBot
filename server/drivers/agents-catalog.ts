@@ -881,6 +881,9 @@ const SKILL_TOOL_NAMES = new Set(["skills_list", "skill_manage"]);
 const CHIEF_ONLY_TOOL_NAMES = new Set([
   "create_bot", "list_team_setup", "list_team_library", "propose_team_setup", "propose_bot_deletion", "manage_room", "retry_thread",
 ]);
+/** What a coordinator is not shown where its engine sends every tool whole (about 3,300 bytes a turn): it then manages
+ * rooms on screen and creates bots through propose_team_setup. Emptied, it is shown a Chief's whole set everywhere. */
+const COORDINATOR_UNDEFERRED_OMITS = new Set(["create_bot", "list_team_library", "manage_room"]);
 const CHIEF_TARGET_TOOL_NAMES = new Set(["propose_profile", "propose_model", "reset_cloud_computer"]);
 const CHIEF_TARGET_FIELDS = new Set(["for_bot_id", "browserProfile"]);
 const WATCHER_TOOL_NAMES = new Set(["create_options_card"]);
@@ -893,7 +896,8 @@ export function availableTools(profile: CatalogProfile) {
   const tools = withoutToolsOff(catalogTools(profile), profile.toolsOff ?? []);
   // A model shown a tool it cannot use spends turns finding out: with no VPS desktop there is nothing for vm_exec to run in.
   const placed = profile.localVm === false ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)) : tools;
-  const offered = profile.ownMcp === true ? placed : placed.map(withoutClassify);
+  const owned = profile.ownMcp === true ? placed : placed.map(withoutClassify);
+  const offered = profile.coordinator && !profile.deferred ? owned.filter((tool) => !COORDINATOR_UNDEFERRED_OMITS.has(tool.name)) : owned;
   return offered.map((tool) => ({ ...tool, inputSchema: advertisedSchema(tool.inputSchema, tool.description) }));
 }
 
