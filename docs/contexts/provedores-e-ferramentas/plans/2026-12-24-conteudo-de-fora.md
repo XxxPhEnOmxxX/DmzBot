@@ -41,6 +41,7 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 - Consome F0 e F1. Produz `gate(turno, classe) → liberar | propor | recusar`.
 - Teste vermelho: conversa marcada no acesso total propõe as quatro classes; não marcada segue igual; regra "enviar sem perguntar" envia (Q790); cartão vencido não executa.
 - Sem pessoa: não se aplica (F7). Configura algo: não.
+- Emenda da Q877 ([ADR 0030](../../../architecture/decisions/0030-aparencia-da-propria-pessoa.md)): a troca de aparência da própria pessoa não pede cartão, com o limite de folha de estilo descrito lá.
 
 ### F4 — Saídas em nome da pessoa e classificação do MCP próprio [I][L][R se houver rota nova]
 
@@ -73,7 +74,7 @@ Cada tarefa: teste que falha antes, implementação mínima, testes do que foi t
 
 ## Emenda de 25/12 (detalha a spec; não a muda)
 
-Decisão nova aqui é pergunta (Q878 a Q880), no fim.
+Decisão nova aqui é pergunta (Q881 a Q882), no fim.
 
 ### O que já está na `main`
 
@@ -81,7 +82,7 @@ F0 (#349), F1 (#366), F3a (#382, consertos #400), F3b (#391), F2 (#407) e os tes
 
 ### F5 — o que resta
 
-Com pessoa, está entregue (#382: `server/direct-apply.ts`, `skillImportApplies`; `server/skill-batch.ts`). Sem pessoa, a recusa vai na F7a e o evento `gate-refused` na F6. A F5 não tem fatia própria pela frente; a espera é a Q879.
+Com pessoa, está entregue (#382: `server/direct-apply.ts`, `skillImportApplies`; `server/skill-batch.ts`). Sem pessoa, a recusa vai na F7a e o evento `gate-refused` na F6. A F5 não tem fatia própria pela frente; a espera é a Q881.
 
 ### F4 — resultado da prova: não há ponto comum hoje
 
@@ -94,11 +95,11 @@ Conferido no código (leitura, sem rodar motor):
 - Runtime de API (`server/drivers/chat-mcp-tools.ts`): a chamada passa pelo processo do servidor.
 - `server/mcp-gate.ts` e `server/mcp-remote-proxy.ts` não consultam o servidor por chamada.
 
-Pelo plano, a F4 para aqui e o caminho é a Q878. Não dependem dele, e podem começar: publicar app com link público e publicar modelo (`server/routes/share.ts`, `server/routes/app-hosting.ts`, `server/host/app-publisher.ts`, `server/outbound-hold.ts`) e a classificação (ação em `mcp_server`, lista no editor, classe salva).
+Pelo plano, a F4 para aqui e o caminho é a Q880. Não dependem dele, e podem começar: publicar app com link público e publicar modelo (`server/routes/share.ts`, `server/routes/app-hosting.ts`, `server/host/app-publisher.ts`, `server/outbound-hold.ts`) e a classificação (ação em `mcp_server`, lista no editor, classe salva).
 
 - **F4a — publicações seguem "Enviar em seu nome".** Depende da F1. Teste vermelho: com "perguntar sempre", publicar app e publicar modelo no acesso total mostram o cartão; sem regra e sem marca, seguem como hoje. Aceite: nada sai antes do sim. Não muda: conectores, e-mail e o envio sem regra.
 - **F4b — classificar ferramentas de MCP próprio.** Teste vermelho: os da F4 acima sobre classificação (rebaixar pede cartão, subir vale na hora, automação não muda). Aceite: a tela lista cada ferramenta com a classe e o agente propõe pela conversa. Não muda: servidor novo funciona sem classificar; nenhuma ferramenta nova.
-- **F4c — porta e marca no MCP próprio.** Depende da Q878 e da F4b. O resultado chega marcado (`markOutside`, `server/records-block.ts`); "perguntar sempre" e conversa marcada seguram a chamada que não é leitura. Aceite em cada motor, com servidor MCP falso. Não muda: ferramentas de leitura.
+- **F4c — porta e marca no MCP próprio.** Depende da Q880 e da F4b. O resultado chega marcado (`markOutside`, `server/records-block.ts`); "perguntar sempre" e conversa marcada seguram a chamada que não é leitura. Aceite em cada motor, com servidor MCP falso. Não muda: ferramentas de leitura.
 - **Busca nativa na web:** o resultado é entregue pelo motor, não pelo servidor; a spec, item 2, marca o que o servidor entrega. Fica a marca na conversa (F1) onde o motor informa; sem marca no texto, como limite declarado.
 
 ### F6 — eventos
@@ -108,12 +109,12 @@ Depende de `record` e `unattended` (cumpridas). Arquivos: `server/turn-taint.ts`
 ### F7 — três fatias
 
 - **F7a — apps, e-mail e rotas internas** (permitir ou recusar). `server/mandate-gate.ts` e as chamadas dele. Teste vermelho: rotina sem mandato lê e resume sem recusa; o que muda algo é recusado sem cartão e passa com o mandato; erro recusa; turno com pessoa e Bot API não mudam. **Entra no mesmo merge que a 14-28 F3 ponta 2**, nunca sozinha: sem a tela do mandato, automação não teria como ser autorizada.
-- **F7b — nível, comandos, arquivos, navegador, computador e MCP próprio.** Depende da F7a; o MCP próprio depende da F4c. Todo turno sem pessoa roda em "perguntar" e o servidor responde os pedidos do motor; comandos, arquivos e navegador seguem a chave `native`, por consulta que não grava em `server/host/mandate.ts`. Rotas `vm-exec`, `computer/mcp` e `browser/mcp` (o que não é leitura) consultam a mesma chave. A rota de servidor MCP próprio, com o mandato permitindo, faz sem cartão (spec, item 6: "permitir faz"; `server/identity/routine-room-author.e2e.test.ts` hoje espera o cartão no nível "perguntar" e muda). Teste vermelho: recusados não rodam; livres rodam no nível do bot; nenhum cartão aberto. Não muda: turno com pessoa.
+- **F7b — nível, comandos, arquivos, navegador, computador e MCP próprio.** Depende da F7a; o MCP próprio depende da F4c. Todo turno sem pessoa roda em "perguntar" e o servidor responde os pedidos do motor; comandos, arquivos e navegador seguem a chave `native`, por consulta que não grava em `server/host/mandate.ts`. Rotas `vm-exec`, `computer/mcp` e `browser/mcp` (o que não é leitura) consultam a mesma chave. A rota de servidor MCP próprio em bot no nível "perguntar", com o mandato permitindo, segue a resposta da Q879. Teste vermelho: recusados não rodam; livres rodam no nível do bot; nenhum cartão aberto. Não muda: turno com pessoa.
 - **F7c — esperar.** Depende da F7a. Antes de codar: provar que a execução de rotina fica estacionada e retoma; se não, voltar ao Chefe. A porta recusa na hora e solta uma vez a mesma chamada quando o responsável responde (`settled`, `ask` com `pendingId`). Teste vermelho: permitir, recusar e vencer; o que foi tirado depois da resposta ainda vale. Não muda: automação que escolheu recusar.
 
 ### F8 — tema da própria pessoa sem cartão (Q877, exec-c2)
 
-Trocar a aparência da própria pessoa não pede cartão em conversa marcada: tem Desfazer e nada sai do servidor. ADR nova que emenda a 0022. Arquivos: `server/host/held-actions.ts` (a descrição de `app_settings`), `server/themes/tool.ts`. Teste vermelho: em conversa com anexo, `set_theme` da própria pessoa aplica e deixa o Desfazer; o anexo segue marcando a conversa e a próxima ação de risco segue pedindo o sim. Não muda: a marca; as outras configurações; automação sem pessoa (o mandato continua decidindo).
+Em conversa marcada, a mudança da própria aparência deixa de pedir cartão só para o fundo (`canvas`) e o arquivo (`add_theme_asset`): tem Desfazer e nada sai do servidor. Tema com `css`, novo ou salvo, segue com cartão. ADR nova que emenda a 0022. Arquivos: `server/host/held-actions.ts` (a descrição de `app_settings`), `server/themes/tool.ts`. Teste vermelho: em conversa com anexo, o fundo e o arquivo da própria pessoa aplicam e deixam o Desfazer; tema com `css` segue pedindo o sim; a ferramenta confere o arquivo antes de pedir o sim; o anexo segue marcando a conversa e a próxima ação de risco segue pedindo o sim. Não muda: a marca; as outras configurações; automação sem pessoa (o mandato continua decidindo).
 
 ### F9 — fechamento
 
@@ -134,9 +135,10 @@ Rodar os da fatia junto com os dos arquivos tocados. A lista envelhece: antes de
 
 ### Perguntas abertas
 
-- **Q878 — por onde a porta vê a chamada de um MCP próprio?** Recomendação: todo servidor próprio passa pelo intermediário (ou pela ponte remota) em todos os motores, e ele pergunta ao servidor a cada chamada por uma rota interna nova. Custo: um processo a mais por servidor de comando e uma ida local por chamada. Alternativas: usar o pedido de permissão do motor, só onde existe; ou limitar a F4c ao runtime de API e declarar o resto.
-- **Q879 — importar skill em automação que escolheu esperar.** A spec diz "recusada (ou pendente)", mas não há o que deixar pendente: o mandato já permite "gravar" ou pergunta só pela classe. Recomendação: recusar sempre, gravar `gate-refused` e o responsável importa pela conversa (muda a frase da spec, então vai ao usuário). Alternativa: pendência própria de importação para o responsável.
-- **Q880 — lacunas da marca sem fatia** (registro, F1 e F2): tela e computador; saída de roteiro de Skill Burger e de rotina; texto que passa por relatório de rotina ou leitura de outra conversa; erro JSON-RPC do relé. Recomendação: fatia para o texto que passa entre conversas e para a saída de roteiro; tela e erro do relé ficam como limite declarado. Alternativas: tudo limite declarado, ou tudo com fatia.
+- **Q879 — servidor MCP próprio em bot no nível "perguntar", numa automação com mandato.** Hoje a rota (`server/routes/internal-mcp.ts`, `fullAccess`) publica cartão mesmo depois de o mandato permitir, e `server/identity/routine-room-author.e2e.test.ts` espera esse cartão. Opções: (A) o mandato permite e a ação é feita, sem cartão (spec, item 6: "permitir faz"; nenhum cartão fora de esperar); (B) manter o cartão para o dono do bot, o que deixa a automação esperando quem não está olhando; (C) recusar quando o bot está no nível "perguntar", mesmo com mandato, lendo o nível como recorte. Recomendação: A, na F7b.
+- **Q880 — por onde a porta vê a chamada de um MCP próprio?** Recomendação: todo servidor próprio passa pelo intermediário (ou pela ponte remota) em todos os motores, e ele pergunta ao servidor a cada chamada por uma rota interna nova. Custo: um processo a mais por servidor de comando e uma ida local por chamada. Alternativas: usar o pedido de permissão do motor, só onde existe; ou limitar a F4c ao runtime de API e declarar o resto.
+- **Q881 — importar skill em automação que escolheu esperar.** A spec diz "recusada (ou pendente)", mas não há o que deixar pendente: o mandato já permite "gravar" ou pergunta só pela classe. Recomendação: recusar sempre, gravar `gate-refused` e o responsável importa pela conversa (muda a frase da spec, então vai ao usuário). Alternativa: pendência própria de importação para o responsável.
+- **Q882 — lacunas da marca sem fatia** (registro, F1 e F2): tela e computador; saída de roteiro de Skill Burger e de rotina; texto que passa por relatório de rotina ou leitura de outra conversa; erro JSON-RPC do relé. Recomendação: fatia para o texto que passa entre conversas e para a saída de roteiro; tela e erro do relé ficam como limite declarado. Alternativas: tudo limite declarado, ou tudo com fatia.
 
 ## Efeitos e segurança
 

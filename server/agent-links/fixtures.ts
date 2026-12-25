@@ -11,6 +11,9 @@ export interface World {
   leads: Map<string, string>;
   coordinated: Set<string>;
   notHeld: Set<string>;
+  /** Person id to the groups they are in. */
+  members: Map<string, string[]>;
+  archived: Set<string>;
 }
 
 export const world = (): World => ({
@@ -22,6 +25,8 @@ export const world = (): World => ({
   leads: new Map([["sales", "sam"], ["finance", "gina"]]),
   coordinated: new Set(["sales", "finance"]),
   notHeld: new Set(),
+  members: new Map([["ana", ["sales"]]]),
+  archived: new Set(),
 });
 
 export const factsOf = (at: World): LinkFacts => ({
@@ -29,9 +34,10 @@ export const factsOf = (at: World): LinkFacts => ({
   isAdmin: (person) => at.admins.has(person),
   personalOwner: (bot) => at.personalBots.get(bot) ?? null,
   managesBot: (person, bot) => at.managers.has(person) && at.bots.has(bot) && !at.personalBots.has(bot),
-  managesExternals: (person) => at.managers.has(person),
   leadsGroup: (person, group) => at.leads.get(group) === person,
   groupHasCoordinator: (group) => at.coordinated.has(group),
+  groupLives: (group) => !at.archived.has(group),
+  groupsOf: (person) => (at.members.get(person) ?? []).filter((group) => !at.archived.has(group)),
   holds: (person, released) => !(released.sources ?? []).some((source) => at.notHeld.has(`${person}:${source}`)),
 });
 

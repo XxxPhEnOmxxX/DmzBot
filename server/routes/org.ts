@@ -5,6 +5,7 @@ import { z } from "zod";
 import { OrgError, ORG_LIMITS, type OrgRefusal } from "../identity/org.ts";
 import { personKeyOf } from "../person-key.ts";
 import { UNIT_CONTEXT_MAX_BYTES } from "../unit-context.ts";
+import { UNIT_REACHES } from "../unit-wall.ts";
 import type { OrgHost } from "../host/org-host.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
@@ -26,6 +27,10 @@ const contextInput = (body: unknown) => z.union([
 ]).safeParse(body);
 const CONTEXT = /^\/api\/org\/units\/([\w-]{1,64})\/context$/;
 const roleInput = z.object({ role: z.enum(["member", "responsible"]) }).strict();
+
+const reachInput = z.object({ reach: z.enum(UNIT_REACHES) }).strict();
+const coordinatorInput = z.object({ botId: z.string().max(128).nullable() }).strict();
+const COORDINATOR = /^\/api\/org\/units\/([\w-]{1,64})\/coordinator$/;
 
 const UNIT = /^\/api\/org\/units\/([\w-]{1,64})$/;
 const PERSON = /^\/api\/org\/units\/([\w-]{1,64})\/people\/([\w-]{1,64})$/;
@@ -55,6 +60,19 @@ export function createOrgRoutes({ org, changed }: { org: OrgHost; changed(): voi
       }
       if (unit && method === "DELETE") {
         org.archiveUnit(key, unit);
+        return done();
+      }
+      if (method === "PUT" && path === "/api/org/reach") {
+        const body = reachInput.safeParse(await readBody(req));
+        if (!body.success) return bad();
+        org.setReach(key, body.data.reach);
+        return done();
+      }
+      const led = COORDINATOR.exec(path)?.[1];
+      if (led && method === "PUT") {
+        const body = coordinatorInput.safeParse(await readBody(req));
+        if (!body.success) return bad();
+        org.setCoordinator(key, led, body.data.botId);
         return done();
       }
       const about = CONTEXT.exec(path)?.[1];

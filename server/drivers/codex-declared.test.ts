@@ -102,7 +102,7 @@ async function expectBrokered(seen: Seen, keyEnv: string) {
   expect(seen.env[keyEnv]).toMatch(TOKEN);
   expect(seen.argv.join(" ")).not.toContain("dmz_t0_");
   // The instance's own folders, what it said and what the server logged. The vault is not the instance's.
-  expect(JSON.stringify([seen, files(scratch), files(join(DATA_DIR, "providers", "codex-declared")), recorder!.events, logged])).not.toContain(SECRET);
+  expect(JSON.stringify([seen, files(scratch), files(join(DATA_DIR, "engine-accounts", "codex-declared")), recorder!.events, logged])).not.toContain(SECRET);
   const grant = minted.map((grants) => grants[name!]).find(Boolean)!;
   expect(grant).toMatchObject({ upstream: URL_, header: "authorization" });
   expect(await grant.current!()).toBe(SECRET);

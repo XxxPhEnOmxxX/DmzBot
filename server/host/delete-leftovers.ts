@@ -18,6 +18,7 @@ import { createDataCleanup, type DataCleanupDeps } from "../data/cleanup.ts";
 import { audienceHome } from "../engine-homes/layout.ts";
 import { forgetBotMemoryJournal, journalFile } from "../memory-journal.ts";
 import { deleteBotMemoryFiles } from "../message-db.ts";
+import { engineAccountDir } from "../engine-accounts.ts";
 
 /** A file in attachments/, by its URL or by its path (as JSON escapes it) a sent document's tag carries. */
 const ATTACHMENT = /attachments(?:\/|\\)+([A-Za-z0-9][\w.-]{0,200})/g;
@@ -211,7 +212,7 @@ export function engineSessionFolders(dataDir: string, environments: Iterable<Rec
   }
   // DmzBot's own Codex homes (codex-shared-home.ts): a ChatGPT plan's, and those of turns on the person's own sign-in.
   for (const kind of ["chatgpt-plan", "codex-own"]) {
-    const homes = join(resolve(dataDir), "providers", kind);
+    const homes = engineAccountDir(dataDir, kind);
     for (const home of entries(homes)) codex.add(join(homes, home, "codex"));
   }
   return { claude: [...claude], codex: [...codex], pi: [...pi] };

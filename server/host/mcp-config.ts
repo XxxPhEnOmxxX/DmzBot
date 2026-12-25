@@ -1,3 +1,4 @@
+import type { ToolClass } from "../../shared/action-class.ts";
 import { userError, type UserError } from "../user-errors.ts";
 import { withMcpSignIn, type McpOAuthManager } from "../mcp-oauth.ts";
 import { brokeredServer, type BrokerPath } from "../bot-box/broker-probe.ts";
@@ -52,6 +53,8 @@ export interface McpConfig {
   /** The next turn of every bot that uses it starts a new process, with what is saved today: keys, sign-in and all. */
   restart(name: string): McpConfigResult;
   setApps(name: string, apps: boolean): McpConfigResult;
+  /** What a person decided a tool counts as; null goes back to the default. Who may, and the yes, are the caller's. */
+  setToolClass(name: string, tool: string, cls: ToolClass | null): McpConfigResult;
   remove(name: string): McpConfigResult;
   /** A 200 carries the probe result as its body, failures included: only a refusal to probe is an error. */
   test(name: string, options: {
@@ -214,6 +217,19 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       const { apps: _apps, ...rest } = found.existing;
       persistMcpServers({ ...found.current, [name]: { ...rest, ...(apps ? {} : { apps: false }) } });
       if (apps) appCatalog?.serverChanged(name);
+      return saved(200);
+    }),
+    setToolClass: (name, tool, cls) => write(() => {
+      const found = stored(name);
+      if (!found.existing) return found.result!;
+      const { toolClasses, ...rest } = found.existing;
+      const classes = new Map(Object.entries(toolClasses ?? {}));
+      if (cls) classes.set(tool, cls);
+      else classes.delete(tool);
+      const next = { ...rest, ...(classes.size ? { toolClasses: Object.fromEntries(classes) } : {}) };
+      const parsed = parseStoredMcpServer(name, next);
+      if (!parsed.ok) return { status: 400, error: parsed.error };
+      persistMcpServers({ ...found.current, [name]: next });
       return saved(200);
     }),
     remove: (name) => write(() => {

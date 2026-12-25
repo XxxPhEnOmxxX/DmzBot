@@ -13,7 +13,7 @@ import { reportUnsupportedCalls, rolloutMark, type RolloutMark } from "./codex-u
 // `turn/completed`, approvals arrive as server→client requests, resumeCursor is the codex thread id.
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path"; import { homedir } from "node:os";
+import { homedir } from "node:os";
 import { codexConfigMcp, codexConfigRunsServer, codexMcpDisableArgs, mountedMcpServerName } from "./codex-mcp-names.ts";
 
 import { stripCredentialEnv, stripWorkspaceCredentialEnv } from "../config.ts";
@@ -243,7 +243,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         env.DMZBOT_CODEX_API_KEY = input.environment.DMZBOT_CODEX_API_KEY;
         env.CODEX_HOME = input.environment.CODEX_HOME;
       }
-      if (plan || deviceHome) { env.CODEX_HOME = join(planDirectory, "codex"); delete env.CODEX_SQLITE_HOME; }
+      if (plan || deviceHome) { env.CODEX_HOME = chatgptAccountHome(instanceId); delete env.CODEX_SQLITE_HOME; }
       ownRoute?.clearKey(env);
       return env;
     };
@@ -376,7 +376,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           assertPlanCurrent();
           if (!turn.model || !models.options.some(model => model.id === turn.model)) throw new Error("This model is not available to the selected ChatGPT plan. Refresh models and choose a listed model; API billing will not be used.");
         }
-        linkSharedCodexHome(codexHome({ ...process.env, ...input.environment }), join(planDirectory, "codex"));
+        linkSharedCodexHome(codexHome({ ...process.env, ...input.environment }), chatgptAccountHome(instanceId));
       }
       prepareDeviceHome();
       if (config.endpoint) {
@@ -1427,7 +1427,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       if (!models.options.length) await refreshModels();
       const token = await planAuth.accessToken();
       stillCurrent();
-      linkSharedCodexHome(codexHome({ ...process.env, ...input.environment }), join(planDirectory, "codex"));
+      linkSharedCodexHome(codexHome({ ...process.env, ...input.environment }), chatgptAccountHome(instanceId));
       const renewing = await planRenewal.supported();
       stillCurrent();
       authBridge = renewing ? await startPlanTokenBridge(() => planAuth.accessToken(), stillCurrent) : null;

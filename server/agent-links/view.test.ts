@@ -11,6 +11,7 @@ const deps = (over: Partial<LinkViewDeps> = {}): LinkViewDeps => ({
   facts: factsOf(world()), policy: "owners", rounds: 4, now: 100,
   nameOfPerson: (id) => NAMES[id] ?? null,
   botName: (id) => BOTS[id] ?? null,
+  groupName: (id) => (id === "sales" ? "Sales" : null),
   conversation: () => ({ botId: "bruno-bot", threadId: "t-link", lastAt: 90 }),
   refusals: () => ({ count: 2, lastAt: 80, tool: "Bash" }),
   ...over,
@@ -89,5 +90,25 @@ describe("what the web may do to a link", () => {
   it("says on each row what this viewer may do", () => {
     expect(views("gina")[0]!.actions).toEqual(["pause", "end"]);
     expect(views("ana").map((view) => view.actions)).toEqual([undefined, undefined]);
+  });
+});
+
+describe("a link from a group's people", () => {
+  const grouped = linkRecord({ id: "g1", from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "billing" }, requestedBy: "gina", grantedBy: "gina" });
+
+  it("shows the group by name to who manages the bot, with what happened on it", () => {
+    const [view] = views("gina", [grouped]);
+    expect(view!.from).toEqual({ kind: "group", name: "Sales", mine: false });
+    expect(view).toMatchObject({ lastUsedAt: 90, refusals: { count: 2 }, actions: ["pause", "end"] });
+  });
+
+  it("shows a member its structure and nothing of the other members' requests", () => {
+    const [view] = views("ana", [grouped]);
+    expect(view).toMatchObject({ side: "mine", from: { kind: "group", name: "Sales", member: true }, standing: { status: "active" } });
+    expect(view).not.toHaveProperty("lastUsedAt");
+    expect(view).not.toHaveProperty("refusals");
+    expect(view).not.toHaveProperty("conversation");
+    expect(view).not.toHaveProperty("actions");
+    expect(views("bruno", [grouped])).toEqual([]);
   });
 });

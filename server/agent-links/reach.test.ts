@@ -105,11 +105,6 @@ describe("with no link that applies, the door answers exactly as before", () => 
     setDepartmentWall({ allows: (from, to) => (from.section ?? "") === (to.section ?? ""), refusal: () => "walled", ruleRefusal: () => null, reach: () => "closed" });
     expect(answers(door({ bridge: false }))).toEqual(answers(personal({ bridge: false })));
   });
-
-  it("and a teammate on another server is no bot here, so no link names it", () => {
-    const remote = link({ from: { kind: "bot", id: "sales" }, to: { kind: "external", id: "remote-1" }, grantedBy: "gina" });
-    expect(answers(door({ links: [remote] }))).toEqual(answers(personal()));
-  });
 });
 
 const wider = (reach: Door, from: RosterMember, threadId: string) => ({
@@ -220,5 +215,44 @@ describe("one door", () => {
     const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
     expect(index.match(/createPersonalReach\(/g)).toHaveLength(1);
     expect(index).toContain("createLinkReach(createPersonalReach(");
+  });
+});
+
+describe("a link from a group's people", () => {
+  const salesPeople = { kind: "group" as const, id: "sales", scope: "people" as const };
+  const toArchive = () => linkRecord({ id: "g1", from: salesPeople, to: { kind: "bot", id: "payroll" }, requestedBy: "gina", grantedBy: "gina" });
+  const grouped = (members: Record<string, string[]>, links: AgentLink[] = [toArchive()], policy: LinkPolicy = "owners") => {
+    const at = world();
+    at.personalBots = new Map([["maus", "mira"], ["ben-maus", "ben"]]);
+    at.bots = new Set(bots.map((bot) => bot.id));
+    at.managers = new Set(["gina"]);
+    at.members = new Map(Object.entries(members));
+    return createReach(personal(), {
+      links: () => links, policy: () => policy, facts: factsOf(at), keyOfPerson,
+      privateTo: (threadId) => PRIVATE[threadId] ?? null, personBehind: () => true,
+      linkIdOf: (threadId) => (threadId.startsWith("link-") ? threadId.slice("link-".length) : null), now: () => 100,
+    });
+  };
+
+  it("is used by the own agent of who is in the group now, and by no one else", () => {
+    expect(grouped({ mira: ["sales"] }).byLink(mira, payroll, "mine")).toBe(true);
+    expect(grouped({ mira: [] }).byLink(mira, payroll, "mine")).toBe(false);
+    expect(grouped({ mira: ["north"] }).byLink(mira, payroll, "mine")).toBe(false);
+    expect(grouped({ mira: ["sales"] }).byLink(stock, payroll, "mine")).toBe(false);
+    expect(grouped({ mira: ["sales"] }).byLink(mira, payroll, "shared")).toBe(false);
+  });
+
+  it("gives nothing back once who asked left the group", () => {
+    const members: Record<string, string[]> = { mira: ["sales"] };
+    const links = [toArchive()];
+    const problem = () => grouped(members, links).linkProblem(mira, payroll, "mine", { id: "n1", threadId: "link-g1" });
+    expect(problem()).toBeNull();
+    members.mira = [];
+    expect(problem()).toMatch(/no longer allows/);
+  });
+
+  it("does not stand for a group's bots, whatever the group", () => {
+    const botsOfSales = linkRecord({ id: "g2", from: { kind: "group", id: "sales", scope: "bots-all" }, to: { kind: "bot", id: "payroll" }, grantedBy: "gina" });
+    expect(grouped({ mira: ["sales"] }, [botsOfSales]).byLink(mira, payroll, "mine")).toBe(false);
   });
 });
