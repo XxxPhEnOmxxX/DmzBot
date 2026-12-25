@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { AppWindow, Archive, AudioLines, Bell, Blocks, CircleCheck, ExternalLink, FileText, LockKeyhole, Monitor, Plug, ShieldCheck, Slack, Sparkles, Trash2 } from "lucide-react";
+import { AppWindow, Archive, AudioLines, Bell, Blocks, CircleCheck, ExternalLink, FileText, Link2, LockKeyhole, Monitor, Plug, ShieldCheck, Slack, Sparkles, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { simpleApprovalName } from "@/lib/approval-mode-options";
@@ -16,6 +16,7 @@ import { currentTaskBot, type Bot } from "@/state/store";
 import type { ApprovalMode } from "../../../shared/approval-mode";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
 import { REPLY_STYLES, type ReplyStyle } from "../../../shared/reply-style";
+import { useBotLinks } from "../agent-links/AgentLinks";
 import { botConfirmProps } from "../ArchivedBotsPanel";
 import { ApprovalChip, simpleApprovalLabel } from "../ComposerPlusMenu";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -79,6 +80,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const openComputer = useOpenComputer(bot);
   const places = usePlaceChoices(bot);
   const showsVault = useShowsBotVault();
+  const links = useBotLinks(bot).links;
   const profileOff = useProfileOff(bot, popup === "capabilities", flushBotPatches);
   const [jobDraft, setJobDraft] = useState<string | null>(null);
   const { patch, approvalMode, engine } = derived;
@@ -323,6 +325,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           value={enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
           onClick={() => open("apps")}
         />
+        {links.length > 0 && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(links.length)} onClick={() => open("links")} />}
         <NavRow
           data-panel-row="capabilities"
           icon={Blocks}
