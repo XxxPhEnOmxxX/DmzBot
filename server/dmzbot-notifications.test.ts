@@ -115,12 +115,13 @@ describe("who may", () => {
 
   it("annotates the list read-only and the marker not", () => {
     const hints = DMZBOT_TOOL_DEFINITIONS.map((tool) => [tool.name, (tool as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint ?? false]);
-    expect(hints).toEqual([["list_unread_notifications", true], ["mark_notifications_read", false]]);
+    expect(hints).toEqual([["agent_link", false], ["list_unread_notifications", true], ["mark_notifications_read", false]]);
   });
 
   it("is mounted for the DmzBot profile and flat", () => {
     expect([...DMZBOT_TOOL_NAMES]).toEqual(["list_unread_notifications", "mark_notifications_read"]);
-    expect(DMZBOT_TOOL_DEFINITIONS.map((tool) => tool.name)).toEqual([...DMZBOT_TOOL_NAMES]);
+    // The DmzBot profile also carries agent_link (2026-12-13-14), called through its own names.
+    expect(DMZBOT_TOOL_DEFINITIONS.map((tool) => tool.name)).toEqual(["agent_link", ...DMZBOT_TOOL_NAMES]);
     expect(JSON.stringify(DMZBOT_TOOL_DEFINITIONS)).not.toMatch(/"(oneOf|anyOf|allOf|const|format)"/);
   });
 });
