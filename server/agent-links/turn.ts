@@ -3,6 +3,7 @@
 // Security invariant: its turns are confined as an outside request's are (server/bot-api-fence.ts) — the
 // bot's own instructions and common memory, no tool, app or person's data —, every request to approve is refused and
 // recorded, never a card, and only the final text goes back.
+import type { PointedFile } from "./files.ts";
 import type { AgentLink, LinkAbility, Released } from "../../shared/agent-link.ts";
 import { connectorCallFromFrame } from "../connector-verdict.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
@@ -58,7 +59,7 @@ export interface LinkTurnsDeps {
   /** Text from the other end of a link is outside content in the conversation it lands in. */
   markOutside?(threadId: string, source: { kind: "link"; name: string }): void;
   now?(): number;
-  /** What a person's own MEMORY.md with this bot holds now. */
+  /** What a person's own memory with this bot holds now (memory.ts). */
   memoryOf?(botId: string, person: string): string | null;
   /** Keeps on a request line of a link's conversation that its answer reached who asked. */
   markDelivered?(threadId: string, requestId: string): void;
@@ -108,6 +109,8 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
     return { person: from.person, apps, ...(classes.length ? { writes: { classes, recipients: from.released.recipients ?? [] } } : {}) };
   }
 
+  const releasedFiles = (threadId: string): PointedFile[] => granting(threadId)?.released.files ?? [];
+
   const releasesMemory = (threadId: string): string | null => {
     const from = granting(threadId);
     return from && memoryReleased(from.released) ? from.person : null;
@@ -142,8 +145,11 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
      * force and releasing something. Null otherwise. */
     releases,
 
+    /** The files the granting person pointed for who asks, judged now like the apps. */
+    releasedFiles,
+
     /** The block that puts the granting person's memory with this bot in the prompt; "" unless the link releases it.
-     * Only MEMORY.md: a confined turn can open no topic note, so not even their names go in. */
+     * The topic notes come inside it: a confined turn can open none. */
     ownerMemory(botId: string, threadId: string, enabled?: boolean): string {
       const person = enabled === false ? null : releasesMemory(threadId);
       const text = person === null ? null : deps.memoryOf?.(botId, person);
