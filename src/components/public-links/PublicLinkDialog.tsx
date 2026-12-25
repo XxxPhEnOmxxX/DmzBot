@@ -1,6 +1,6 @@
 // The person's confirmation of a public link: what goes up and for how long, before anything is public.
 import { useEffect, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { ArrowUpRight, Loader2 } from "lucide-react";
 import type { PublicLinkValidity, PublicLinkView } from "../../../shared/published-page";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { t } from "@/lib/i18n";
@@ -8,7 +8,7 @@ import { Layer } from "../Layer";
 import { Select } from "../Select";
 import { choiceDays, choicesOf, choiceValue, daysLabel } from "./validity";
 
-export function PublicLinkDialog({ title, pending, validity, busy, problem, onChange, onConfirm, onClose }: {
+export function PublicLinkDialog({ title, pending, validity, busy, problem, onChange, onPreview, onConfirm, onClose }: {
   title: string;
   pending: NonNullable<PublicLinkView["pending"]>;
   validity: PublicLinkValidity;
@@ -16,6 +16,8 @@ export function PublicLinkDialog({ title, pending, validity, busy, problem, onCh
   problem: string;
   /** A different date or way of following is a new request: what is confirmed is always what is shown. */
   onChange(next: { days: number | null; live: boolean }): void;
+  /** Opens the frozen copy that Confirm would put up. */
+  onPreview(): void;
   onConfirm(): void;
   onClose(): void;
 }) {
@@ -41,6 +43,11 @@ export function PublicLinkDialog({ title, pending, validity, busy, problem, onCh
             <ul dir="ltr" className="max-h-40 overflow-y-auto rounded-lg bg-inset px-3 py-2 font-mono text-[12px] leading-5 text-ink-secondary">
               {pending.files.map((file) => <li key={file} className="truncate" title={file}>{file}</li>)}
             </ul>
+          </div>
+          <div>
+            <button type="button" className="ui-button" disabled={busy} onClick={onPreview}>
+              <ArrowUpRight size={14} aria-hidden="true" />{t("publicLink.confirm.preview")}
+            </button>
           </div>
           <label className="flex items-center justify-between gap-3 text-ink">
             {t("publicLink.validity")}

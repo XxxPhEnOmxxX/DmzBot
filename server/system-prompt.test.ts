@@ -510,10 +510,10 @@ describe("how every bot replies", () => {
     expect(withPages.length).toBe(REPLY_HABITS_PROMPT.length + PUBLISH_HABIT.length);
   });
 
-  it("says the same about publishing everywhere: a link only the person can open, from a device signed in to this server", () => {
+  it("says the same about publishing everywhere: a link only the person can open, and a public one they confirm", () => {
     const publishPage = PAGE_TOOL_DEFINITIONS.find((tool) => tool.name === "publish_page")!.description;
     expect(publishPage).toContain("to a link only the person can open, on a device signed in to this server");
-    expect(publishPage).toContain("For others to open it, use their own hosting");
+    expect(publishPage).toContain("visibility public asks for a public link, which the person confirms");
     expect(HOSTING_TOOL_DEFINITIONS.find((tool) => tool.name === "publish_app")!.description).toContain("a page or report to share goes through publish_page instead");
     const dashboards = readFileSync(new URL("../skills/data-dashboards/SKILL.md", import.meta.url), "utf8");
     expect(dashboards).not.toContain("Publish only when the person asks to share.");

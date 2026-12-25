@@ -29,16 +29,16 @@ async function internal(handler: ReturnType<typeof createPagesInternalRoutes>, i
   const post = vi.fn(() => "message-1");
   const out = await handler({ method: input.method ?? "POST", path: input.path ?? "/api/internal/pages/publish", res, json, botId: "bot-1", threadId: "thread-1", ...(input.actor === null ? {} : { actor: input.actor ?? ANA }),
     readBody: async () => input.body ?? {}, folders: async () => ({ roots: ["/work/bot-1"] }), post,
-    requireActive: () => {}, signal: new AbortController().signal });
+    unattended: () => false, requireActive: () => {}, signal: new AbortController().signal });
   return { out, post, ...sent };
 }
 
 describe("the page tools' internal routes", () => {
-  it("publishes for the person of the turn, for them alone, and refuses a public link", async () => {
+  it("publishes for the person of the turn, for them alone, and asks no link without the links' side", async () => {
     const publisher = fakePublisher(), handler = createPagesInternalRoutes(publisher);
     await internal(handler, { body: { path: "site", title: "Sales" } });
     expect(publisher.publish).toHaveBeenLastCalledWith(expect.objectContaining({ person: ANA }));
-    expect(await internal(handler, { body: { path: "site", title: "Sales", visibility: "public" } })).toMatchObject({ status: 400, body: { error: expect.stringContaining("for you alone") } });
+    expect(await internal(handler, { body: { path: "site", title: "Sales", visibility: "public" } })).toMatchObject({ status: 403 });
     expect(publisher.publish).toHaveBeenCalledTimes(1);
   });
 

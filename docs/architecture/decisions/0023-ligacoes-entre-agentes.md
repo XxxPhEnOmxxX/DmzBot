@@ -9,7 +9,7 @@
 | Complementa | ADR 0021 (mandato das automações) e [ADR 0014](0014-modelo-da-organizacao.md) (grupos) |
 | Emenda | [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md), item 2; [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), item 1 |
 
-Aceita pelo usuário em 2026-12-24 (“Prossiga com as recomendações”, relatado pelo Chefe), sobre as Q778 a Q786 e Q791 a Q794 do [grilling](../../../.superpowers/sdd/2026-12-13-14-ligacoes-entre-agentes/grilling.md). Nada disto está implementado ainda.
+Aceita pelo usuário em 2026-12-24 (“Prossiga com as recomendações”, relatado pelo Chefe), sobre as Q778 a Q786 e Q791 a Q794 do [grilling](../../../.superpowers/sdd/2026-12-13-14-ligacoes-entre-agentes/grilling.md). A implementação está em andamento; o que já entrou está no registro da [2026-12-13-14](../../changes/registro/2026-12-13-14.md).
 
 ## Contexto e problema
 

@@ -1,0 +1,47 @@
+// Who sees which links between agents, and what of each (2026-12-13-14, L5a). Security invariant: a side of a link sees
+// its structure, who administers sees every link's structure, anyone else sees nothing of it; the conversation and the
+// name of a refused tool go only to who granted the link, who reads that conversation anyway.
+import type { AgentLink, LinkEnd, LinkPolicy } from "../../shared/agent-link.ts";
+import type { LinkView, LinkViewEnd } from "../../shared/agent-link-view.ts";
+import { appsReleased } from "./apps.ts";
+import { controls, grants, linkStatus, type LinkFacts } from "./policy.ts";
+
+export interface LinkViewDeps {
+  facts: LinkFacts;
+  policy: LinkPolicy;
+  /** Rounds per request of a link that names none. */
+  rounds: number;
+  now: number;
+  nameOfPerson(personId: string): string | null;
+  botName(botId: string): string | null;
+  conversation(link: AgentLink): { botId: string; threadId: string; lastAt?: number } | null;
+  refusals(linkId: string): { count: number; lastAt: number; tool?: string } | null;
+}
+
+export function linkViews(links: readonly AgentLink[], viewer: string, deps: LinkViewDeps): LinkView[] {
+  const { facts } = deps;
+  const endOf = (end: LinkEnd): LinkViewEnd => {
+    const mine = controls(facts, viewer, end);
+    const owner = end.kind === "person" ? end.id : end.kind === "bot" ? facts.personalOwner(end.id) : null;
+    if (owner !== null) return { kind: "person", name: deps.nameOfPerson(owner) ?? "?", mine };
+    if (end.kind === "bot") return { kind: "bot", name: deps.botName(end.id) ?? "?", botId: end.id, mine };
+    return { kind: end.kind, name: end.id, mine };
+  };
+  const administers = facts.isAdmin(viewer);
+  return links.flatMap((link) => {
+    if (link.state === "ended") return [];
+    const party = controls(facts, viewer, link.from) || controls(facts, viewer, link.to) || grants(facts, viewer, link.from, link.to);
+    if (!party && !administers) return [];
+    const granted = link.grantedBy === viewer;
+    const conversation = deps.conversation(link);
+    const refused = deps.refusals(link.id);
+    return [{
+      id: link.id, from: endOf(link.from), to: endOf(link.to), side: party ? "mine" as const : "network" as const,
+      can: link.can, reads: appsReleased(link.released), rounds: link.maxRounds ?? deps.rounds, expiresAt: link.expiresAt,
+      standing: linkStatus(link, facts, deps.policy, deps.now),
+      ...(conversation?.lastAt === undefined ? {} : { lastUsedAt: conversation.lastAt }),
+      ...(refused ? { refusals: { count: refused.count, lastAt: refused.lastAt, ...(granted && refused.tool ? { tool: refused.tool } : {}) } } : {}),
+      ...(granted && conversation ? { conversation: { botId: conversation.botId, threadId: conversation.threadId } } : {}),
+    }];
+  });
+}

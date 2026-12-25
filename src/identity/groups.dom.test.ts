@@ -101,7 +101,7 @@ describe("the holder of the structure", () => {
   const mine = () => view({ structure: true }, { people: [{ id: "p1", name: "Gina", role: "responsible", active: true }, { id: "p2", name: "Caio", role: "member", active: false }] });
 
   it("renames, names a responsible, removes and archives, asking before the last", async () => {
-    serve(mine(), [{ match: /\/api\/org\/units\/u1/, body: { ok: true } }]);
+    serve(mine(), [{ match: "/api/org/units/u1/context", body: { text: "", updatedAt: null, inheritedBytes: 0, maxBytes: 24_000 } }, { match: /\/api\/org\/units\/u1/, body: { ok: true } }]);
     await mount();
     await open("Sul");
     expect(host.textContent).toContain("Turned off");
@@ -203,5 +203,55 @@ describe("the bots of a group", () => {
     expect(chosen).not.toHaveBeenCalled();
     await confirm();
     expect(chosen).toHaveBeenCalledWith("u1");
+  });
+});
+
+describe("a group's context", () => {
+  const CONTEXT = "/api/org/units/u1/context";
+  const read = (over: Record<string, unknown> = {}): Scripted => ({ match: CONTEXT, method: "GET", body: { text: "Opens at nine.", updatedAt: 1, inheritedBytes: 20, maxBytes: 24_000, ...over } });
+  const box = () => host.querySelector<HTMLTextAreaElement>("textarea")!;
+  const fill = (area: HTMLTextAreaElement, value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, value);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const save = () => host.querySelector<HTMLButtonElement>("[data-group-context-save]")!;
+
+  it("shows the group's own text and how much the groups above take, and saves a change", async () => {
+    serve(view(), [{ match: CONTEXT, method: "PUT", body: { text: "Opens at ten.", updatedAt: 2, inheritedBytes: 20, maxBytes: 24_000 } }, read()]);
+    await mount();
+    await open("Sul");
+    expect(box().value).toBe("Opens at nine.");
+    expect(host.textContent).toContain("14 / 24,000 bytes");
+    expect(host.textContent).toContain("Groups above add 20 bytes");
+    expect(save().disabled).toBe(true);
+    await act(async () => { fill(box(), "Opens at ten."); });
+    await click(save());
+    expect(writes()).toEqual([expect.objectContaining({ method: "PUT", body: { text: "Opens at ten." } })]);
+    expect(save().disabled).toBe(true);
+  });
+
+  it("says when the sum passes the limit, and will not send a text over it", async () => {
+    serve(view(), [read({ inheritedBytes: 23_990 })]);
+    await mount();
+    await open("Sul");
+    expect(host.textContent).toContain("the widest texts stay out");
+    await act(async () => { fill(box(), "x".repeat(24_001)); });
+    expect(save().disabled).toBe(true);
+  });
+
+  it("shows why it could not be read and reads again, with no box to overwrite it from", async () => {
+    serve(view(), [{ match: CONTEXT, method: "GET", status: 500 }]);
+    await mount();
+    await open("Sul");
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it("is not there for a group the person does not manage", async () => {
+    serve(view());
+    await mount();
+    await open("Caixa");
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(sent.some((call) => String(JSON.stringify(call)).includes("/context"))).toBe(false);
   });
 });
