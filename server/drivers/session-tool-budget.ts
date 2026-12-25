@@ -16,7 +16,7 @@ import { DATA_DIR } from "../config.ts";
 import { ToolDirectory, type CatalogTool } from "../mcp-directory.ts";
 import { TOOL_KEEP_HEADROOM, toolListFloorBytes, type ListedTool } from "../tool-list-budget.ts";
 import { readRecordedToolList, TOOL_LIST_RECORD_ENV, TOOL_LIST_SHARE_ENV } from "../tool-list-share.ts";
-import { ownServerToolList, sessionToolShares, withOwnShare, withSessionToolShares } from "./own-mcp-session-budget.ts";
+import { ownServerSchemasMayOpen, ownServerToolList, sessionToolShares, withOwnShare, withSessionToolShares } from "./own-mcp-session-budget.ts";
 import type { AcpMcpServer } from "./turn-mcp.ts";
 
 /** "0" counts only DmzBot's own servers in the budget, and leaves every other server's list as it is. */
@@ -93,7 +93,7 @@ export function withSessionToolBudget(servers: AcpMcpServer[], budget: number, o
   });
   const unknown = planned.filter((entry) => entry.kind === "relay" && typeof entry.tools === "number");
   if (unknown.length) {
-    const known = planned.reduce((sum, entry) => sum + (entry.kind === "other" ? UNKNOWN_LIST_RESERVE : typeof entry.tools === "number" ? 0 : toolListFloorBytes(entry.tools)), 0);
+    const known = planned.reduce((sum, entry) => sum + (entry.kind === "other" ? UNKNOWN_LIST_RESERVE : typeof entry.tools === "number" ? 0 : toolListFloorBytes(entry.tools, entry.kind === "own" && ownServerSchemasMayOpen(entry.server))), 0);
     const reserve = Math.max(UNKNOWN_LIST_RESERVE, Math.floor((budget + TOOL_KEEP_HEADROOM - known) / unknown.length));
     for (const entry of unknown) if (entry.kind === "relay") entry.tools = reserve;
   }
@@ -106,7 +106,8 @@ export function withSessionToolBudget(servers: AcpMcpServer[], budget: number, o
   // served through a search lists only its three search tools, which it keeps.
   const yields = () => [...sized.map((entry) => entry.kind === "relay" && !entry.gatedOwn && !entry.searched), ...others.map(() => false)];
   const over = (at: { bytes: number; fits: boolean }) => !at.fits && at.bytes > budget + TOOL_KEEP_HEADROOM;
-  let { shares, bytes, fits } = sessionToolShares(lists, budget, yields());
+  const opens = () => [...sized.map((entry) => entry.kind === "own" && ownServerSchemasMayOpen(entry.server)), ...others.map(() => false)];
+  let { shares, bytes, fits } = sessionToolShares(lists, budget, yields(), undefined, opens());
   // Past the point where tools would be left out, the person's own servers are served through a tool search first, largest
   // first, so their tools stay reachable; only what still does not fit leaves tools out.
   if (over({ bytes, fits })) {
@@ -116,7 +117,7 @@ export function withSessionToolBudget(servers: AcpMcpServer[], budget: number, o
     for (const entry of searchable) {
       entry.searched = true;
       moved.push(entry.server.name);
-      ({ shares, bytes, fits } = sessionToolShares([...sized.map(listOf), ...others.map(() => UNKNOWN_LIST_RESERVE)], budget, yields()));
+      ({ shares, bytes, fits } = sessionToolShares([...sized.map(listOf), ...others.map(() => UNKNOWN_LIST_RESERVE)], budget, yields(), undefined, opens()));
       if (!over({ bytes, fits })) break;
     }
     if (moved.length) log(`[mcp] this session's MCP tools are over the ${budget}-byte tool budget, so ${moved.join(", ")} ${moved.length === 1 ? "is" : "are"} served through a tool search`);

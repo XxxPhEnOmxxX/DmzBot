@@ -10,6 +10,7 @@ import { CLOUD_COMPUTER_TOOLS } from "../cloud-computer-tools.ts";
 import { DATA_TOOLS } from "../data/tools.ts";
 import { EMAIL_TOOLS } from "../email/tools.ts";
 import type { HarnessMcpKind } from "../harness-mcp-request.ts";
+import { ownSchemasMayOpen } from "./own-schemas-open.ts";
 import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
 import {
   definitionListBytes, descriptionLevelFor, TOOL_KEEP_HEADROOM, toolListShareProfile, withCompactSchemas, withDescriptionLevel, type ListedTool,
@@ -41,11 +42,13 @@ export interface SessionShares {
  * (fitToolListToShare): a list marked in `yields` then takes that loss first, the others keeping their size at their
  * shortest while the yielding ones' part of what is left still holds something. Otherwise each gets its part of `keep` by
  * its size at its shortest. */
-export function sessionToolShares(lists: ReadonlyArray<readonly ListedTool[] | number>, budget: number, yields: readonly boolean[] = [], keep: number = budget + TOOL_KEEP_HEADROOM): SessionShares {
+export function sessionToolShares(lists: ReadonlyArray<readonly ListedTool[] | number>, budget: number, yields: readonly boolean[] = [], keep: number = budget + TOOL_KEEP_HEADROOM, open: readonly boolean[] = []): SessionShares {
   const reserved = lists.reduce<number>((sum, list) => sum + (typeof list === "number" ? list : 0), 0);
   const compacted = lists.map((tools) => (typeof tools === "number" ? [] : withCompactSchemas(tools)));
-  const { level, fits } = descriptionLevelFor(compacted.flat(), budget - reserved);
-  const sizes = lists.map((list, index) => (typeof list === "number" ? list : definitionListBytes(withDescriptionLevel(compacted[index]!, level))));
+  const opened = new Set<ListedTool>(compacted.filter((_, index) => open[index] === true).flat());
+  const opens = (tool: ListedTool) => opened.has(tool);
+  const { level, fits } = descriptionLevelFor(compacted.flat(), budget - reserved, opens);
+  const sizes = lists.map((list, index) => (typeof list === "number" ? list : definitionListBytes(withDescriptionLevel(compacted[index]!, level, opens))));
   const bytes = sizes.reduce((sum, size) => sum + size, 0);
   if (bytes === 0) return { shares: sizes, bytes, fits };
   if (!fits) {
@@ -71,6 +74,11 @@ function ownKind(server: AcpMcpServer): { kind: OwnKind; env: Record<string, str
   return kind === "agents" || (kind !== undefined && kind in CATALOGS) ? { kind: kind as OwnKind, env } : null;
 }
 
+export function ownServerSchemasMayOpen(server: AcpMcpServer): boolean {
+  const own = ownKind(server);
+  return own !== null && ownSchemasMayOpen(own.kind);
+}
+
 /** The tools one of DmzBot's own servers lists before any share; null for any other server. */
 export function ownServerToolList(server: AcpMcpServer): readonly ListedTool[] | null {
   const own = ownKind(server);
@@ -89,7 +97,7 @@ export function withOwnShare(server: AcpMcpServer, share: number): AcpMcpServer 
 export function withSessionToolShares(servers: AcpMcpServer[], budget: number, log: (line: string) => void = (line) => console.warn(line)): AcpMcpServer[] {
   const own = servers.map((server) => ({ server, tools: ownServerToolList(server) })).filter((entry) => entry.tools !== null);
   if (!own.length) return servers;
-  const { shares, bytes, fits } = sessionToolShares(own.map(({ tools }) => tools!), budget);
+  const { shares, bytes, fits } = sessionToolShares(own.map(({ tools }) => tools!), budget, [], undefined, own.map(({ server }) => ownServerSchemasMayOpen(server)));
   if (!fits && bytes > budget + TOOL_KEEP_HEADROOM) {
     const others = servers.filter((server) => !own.some((entry) => entry.server === server)).map((server) => server.name);
     log(`[mcp] this session's own MCP tools (${own.map(({ server }) => server.name).join(", ")}) come to ${bytes} bytes at their shortest, ${bytes - budget} over the ${budget}-byte tool budget; each server leaves out its largest tools, never a protected one${others.length ? ` (${others.join(", ")} not counted)` : ""}`);

@@ -8,6 +8,7 @@ import { EMAIL_SEND_TOOL } from "./email/send-tool.ts";
 import { EMAIL_SEND_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUTS_MS } from "./harness-budget.ts";
 import { capToolListResult } from "./tool-count-limit.ts";
 import { toolsListResultForShareProfile } from "./tool-list-budget.ts";
+import { ownSchemasMayOpen } from "./drivers/own-schemas-open.ts";
 import { withoutResultImages } from "./mcp-text-only.ts";
 
 export const MAX_INPUT_BYTES = 1_048_576;
@@ -106,7 +107,7 @@ export async function harnessMcpRequest(
     }
     const log = (line: string) => console.warn(`[${connection.kind}] ${line}`);
     const result = message.method === "tools/list"
-      ? toolsListResultForShareProfile(capToolListResult(payload.result, connection.toolLimit, log), connection.schemaProfile, log) : payload.result;
+      ? toolsListResultForShareProfile(capToolListResult(payload.result, connection.toolLimit, log), connection.schemaProfile, log, ownSchemasMayOpen(connection.kind)) : payload.result;
     if (message.method === "tools/call" && connection.textOnly === true && withoutResultImages(result)) {
       log("replaced an image in a tool's result with a note: this model reads text only");
     }

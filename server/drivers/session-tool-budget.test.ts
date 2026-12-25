@@ -24,6 +24,7 @@ import { agentsToolList } from "./agents-mcp.ts";
 import { antigravityCliTakesHttpMcp, antigravityCliToolBudget } from "./antigravity-acp.ts";
 import { acpSessionMcpServers } from "./own-mcp-http.ts";
 import { withSessionToolShares } from "./own-mcp-session-budget.ts";
+import { ownSchemasMayOpen } from "./own-schemas-open.ts";
 // The browser's list as its endpoint serves it: the engine's tools and the script tool the router adds.
 import { BROWSER_CATALOG as BROWSER_TOOLS } from "./own-mcp-session-budget.ts";
 import { SESSION_TOOL_BUDGET_ENV, toolListRecordPath, UNKNOWN_LIST_RESERVE, withSessionToolBudget } from "./session-tool-budget.ts";
@@ -55,12 +56,15 @@ const LISTS: Record<string, readonly ListedTool[]> = {
 };
 const OWN: Record<string, readonly ListedTool[]> = { agents: agentsToolList(CHIEF).listed as ListedTool[], browser: BROWSER_TOOLS, data: DATA_TOOLS as readonly ListedTool[] };
 
+/** As our servers serve their own lists. */
+const opens = (server: string) => ownSchemasMayOpen(server as "agents" | "browser" | "data");
+
 /** Each server's list as the engine is shown it under the planned servers: own servers by their profile, relays by
  * their share (recording as they go). */
 function shown(planned: AcpMcpServer[]): Record<string, ListedTool[]> {
   return Object.fromEntries(planned.map((server) => {
     const env = envOf(server);
-    if (server.name in OWN) return [server.name, toolsForShareProfile(OWN[server.name]!, env[TOOL_SCHEMA_PROFILE_ENV]) as ListedTool[]];
+    if (server.name in OWN) return [server.name, toolsForShareProfile(OWN[server.name]!, env[TOOL_SCHEMA_PROFILE_ENV], undefined, opens(server.name)) as ListedTool[]];
     const remote = env.DMZ_REMOTE_MCP_DIRECTORY ? JSON.parse(env.DMZ_REMOTE_MCP_DIRECTORY) as { always?: boolean; record?: string } : undefined;
     const search = env.DMZ_GATE_SEARCH === "always" ? { record: env.DMZ_GATE_RECORD } : remote?.always ? remote : undefined;
     if (search?.record) recordToolList(search.record, LISTS[server.name]!);
@@ -99,7 +103,7 @@ describe("the session's tool budget over every server", () => {
   it("first session, nothing recorded: the relay is set aside what the own servers leave at their shortest, and nothing is dropped", () => {
     const recordsDir = mkdtempSync(join(tmpdir(), "stb-"));
     const { planned } = plan(session, recordsDir);
-    const ownFloor = Object.values(OWN).reduce((sum, tools) => sum + toolListFloorBytes(tools), 0);
+    const ownFloor = Object.entries(OWN).reduce((sum, [server, tools]) => sum + toolListFloorBytes(tools, opens(server)), 0);
     const share = Number(envOf(planned[3]!)[TOOL_LIST_SHARE_ENV]);
     expect(share).toBeGreaterThanOrEqual(ANTIGRAVITY_CLI_TOOL_BUDGET - ownFloor - 2);
     expect(share).toBeGreaterThanOrEqual(UNKNOWN_LIST_RESERVE);
@@ -325,7 +329,7 @@ describe("the session's tool budget over every server", () => {
     expect(built.every((server) => "command" in server && server.args[0] === SPAWNED_PROXIES.mcpGate)).toBe(true);
     const sent = acpSessionMcpServers(built, "advertised", { agentInfo: { name: "Antigravity ACP Server" } }, antigravityCliTakesHttpMcp, antigravityCliToolBudget);
     const share = (name: string) => Number(envOf(sent.find((server) => server.name === name)!)[TOOL_LIST_SHARE_ENV]);
-    for (const [name, tools] of Object.entries(OWN)) expect(share(name)).toBeGreaterThanOrEqual(toolListFloorBytes(tools));
+    for (const [name, tools] of Object.entries(OWN)) expect(share(name)).toBeGreaterThanOrEqual(toolListFloorBytes(tools, opens(name)));
     expect(share("composio")).toBeGreaterThan(UNKNOWN_LIST_RESERVE);
     expect(["agents", "browser", "data", "composio"].reduce((sum, name) => sum + share(name), 0)).toBeLessThanOrEqual(ANTIGRAVITY_CLI_TOOL_BUDGET + TOOL_KEEP_HEADROOM);
   });

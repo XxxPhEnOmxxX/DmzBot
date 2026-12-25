@@ -251,3 +251,33 @@ describe("fitting a list into its share", () => {
     });
   });
 });
+
+describe("the closed marker of our own tools' schemas", () => {
+  const tool: ListedTool = { name: "set_thing", description: "Set a thing, when the person asks for it to be set.", inputSchema: { type: "object", additionalProperties: false,
+    properties: { value: { type: "object", additionalProperties: false, properties: { at: { type: "string" } } }, extra: { type: "object", additionalProperties: { type: "string" } } } } };
+  const shortest = { parameters: 0, tools: TOOL_DESCRIPTION_MIN, annotations: true, topLevelOnly: true };
+  const own = () => true;
+
+  it("is left out only at the shortest level, and only for a list that opens it", () => {
+    for (const level of [{ parameters: Infinity, tools: Infinity }, { parameters: Infinity, tools: Infinity, annotations: true }, { parameters: 0, tools: TOOL_DESCRIPTION_MIN, annotations: true }]) {
+      expect(withDescriptionLevel([tool], level, own)[0]!.inputSchema).toMatchObject({ additionalProperties: false, properties: { value: { additionalProperties: false } } });
+    }
+    expect(JSON.stringify(withDescriptionLevel([tool], shortest, own)[0]!.inputSchema)).not.toContain('"additionalProperties":false');
+    expect(JSON.stringify(withDescriptionLevel([{ ...tool, name: "request_credential" }], shortest, own)[0]!.inputSchema)).not.toContain('"additionalProperties":false');
+    expect(withDescriptionLevel([tool], shortest)[0]!.inputSchema).toMatchObject({ additionalProperties: false });
+    // A free-form object's marker says something else and stays.
+    expect(withDescriptionLevel([tool], { ...shortest, topLevelOnly: false }, own)[0]!.inputSchema).toMatchObject({ properties: { extra: { additionalProperties: { type: "string" } } } });
+  });
+
+  it("stays on a connected app's list however tight its share, and leaves ours only where it must", () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({ ...tool, name: `set_thing_${i}` }));
+    const floor = definitionListBytes(withDescriptionLevel(many, shortest));
+    expect(fitToolListToShare(many, floor - 40).tools.length).toBeLessThan(6);
+    expect(JSON.stringify(fitToolListToShare(many, floor - 40).tools)).toContain('"additionalProperties":false');
+    const ours = fitToolListToShare(many, floor - 40, true);
+    expect(ours.tools).toHaveLength(6);
+    expect(JSON.stringify(ours.tools)).not.toContain('"additionalProperties":false');
+    expect(toolsForShareProfile(many, toolListShareProfile(floor - 40), undefined, true)).toEqual(ours.tools);
+    expect(toolsForShareProfile(many, toolListShareProfile(floor - 40))).not.toEqual(ours.tools);
+  });
+});

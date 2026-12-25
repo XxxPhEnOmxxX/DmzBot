@@ -4,6 +4,7 @@
 import { resolveAgentsCall } from "../../shared/agents-tool-names.ts";
 import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
 import { toolsForShareProfile, type ListedTool } from "../tool-list-budget.ts";
+import { ownSchemasMayOpen } from "./own-schemas-open.ts";
 import { TOOL_BRIDGE_ENV, createToolBridge } from "./agents-bridge.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import { turnedOffRefusal } from "./agents-tool-groups.ts";
@@ -21,7 +22,7 @@ export function agentsToolList(env: NodeJS.ProcessEnv) {
   const bridge = env[TOOL_BRIDGE_ENV] === "1" ? createToolBridge(available) : undefined;
   const listed = bridge ? bridge.listed : env[DEFER_TOOLS_ENV] === "1" ? withDeferMarks(available, profile.chief) : available;
   // A share of the session's tool budget fits only what is shown; calls are checked against `available` as they are.
-  return { profile, available, bridge, listed: toolsForShareProfile(listed as readonly ListedTool[], env[TOOL_SCHEMA_PROFILE_ENV], (line) => console.warn(`[agents] ${line}`)) as typeof listed };
+  return { profile, available, bridge, listed: toolsForShareProfile(listed as readonly ListedTool[], env[TOOL_SCHEMA_PROFILE_ENV], (line) => console.warn(`[agents] ${line}`), ownSchemasMayOpen("agents")) as typeof listed };
 }
 
 export function agentsMcp(env: NodeJS.ProcessEnv): (msg: Json) => Promise<Json | undefined> {
