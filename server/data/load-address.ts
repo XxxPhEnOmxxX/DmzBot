@@ -37,7 +37,7 @@ const refusal = (message: string): DataFailure => new DataFailure({ code: "sourc
 function internal(host: string, network: LoadNetwork | undefined): DataFailure {
   network?.refused?.();
   const way = !network?.internal ? "This conversation never reaches internal addresses."
-    : "An administrator can release that exact address for data sources, and a load reaches it then.";
+    : "An administrator can release that exact address for data sources, and a load reaches it then. app_settings show_card released-addresses, with value scheme://host:port, puts that control in this chat.";
   return refusal(`, and ${host} is on this computer, its network or a cloud's own service. ${way}`);
 }
 
