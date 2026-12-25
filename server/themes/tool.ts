@@ -10,6 +10,7 @@ import { SKIN_IDS } from "../../shared/app-settings.ts";
 import { THEME_ID, THEME_LIMITS, themeCssProblem, themeFileSchema, themeGuide, type LookChange, type ThemeFile } from "../../shared/theme.ts";
 import { openMessageFile } from "../message-file.ts";
 import type { WritableEntry } from "../app-settings/registry.ts";
+import { isBackdropRule } from "./backdrop-rule.ts";
 import type { Skin } from "./history.ts";
 import { isRefusal, pictureKind, slugFor, type ThemeStore } from "./store.ts";
 
@@ -45,6 +46,13 @@ const TOO_BIG = `A theme file may be up to ${THEME_LIMITS.assetBytes / 1024 / 10
 /** The guide's veil over a picture background (shared/theme.ts; src/lib/theme/palette.test.ts holds it readable). */
 const VEIL = "color-mix(in srgb, var(--color-app) 62%, transparent)";
 const NOT_FOUND = "That file is not in your workspace or this conversation's attachments, or it cannot be read.";
+
+/** What a theme may hold and still be only a ground (ADR 0030): from `canvas` the app derives text that stays legible.
+ * A list of what may, so a field added later asks until it is named here. */
+function onlyGround({ name: _name, skin: _skin, canvas: _canvas, light, dark, css, ...colour }: ThemeFile): boolean {
+  const variants = [light, dark].every((variant) => Object.keys(variant ?? {}).every((key) => key === "canvas"));
+  return variants && !Object.keys(colour).length && (!css?.trim() || isBackdropRule(css.trim()));
+}
 
 const BUILT_IN: readonly string[] = [...SKIN_IDS, "system"];
 
@@ -259,7 +267,24 @@ export function createThemeTool(deps: ThemeToolDeps) {
     }
   }
 
-  return { entry, overview, wanted, undo, history, addAsset, person: deps.person };
+  /**
+   * Whether a call only changes the person's own windows in a way no later card can be restyled or hidden by (ADR 0030):
+   * such a call asks nothing in a conversation that read outside content. A theme sent, or a saved one put on, must be
+   * only a ground (`onlyGround`). A call the tool will refuse asks nothing either, so no yes is asked for what cannot happen.
+   */
+  function ownLook(turn: Turn, body: Record<string, unknown>): boolean {
+    if (body.action === "add_theme_asset" || body.action === "undo_theme") return true;
+    if (body.action !== "set_theme") return false;
+    const person = deps.person(turn);
+    if (!person) return true;
+    const asked = wanted(person, body);
+    if ("error" in asked || "undoTo" in asked.wear) return true;
+    const { id, save } = asked.wear;
+    const file = save ? save.file : id ? store.read(person, id) : null;
+    return !file || onlyGround(file);
+  }
+
+  return { entry, overview, wanted, undo, history, addAsset, ownLook, person: deps.person };
 }
 
 export type ThemeTool = ReturnType<typeof createThemeTool>;

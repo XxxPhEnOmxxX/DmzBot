@@ -1928,7 +1928,8 @@
           "card": {
             "type": "string",
             "enum": [
-              "ai-sign-in"
+              "ai-sign-in",
+              "released-addresses"
             ]
           },
           "theme": {

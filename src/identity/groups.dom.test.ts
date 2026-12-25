@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsLook } from "@/components/SettingsPrimitives";
 import { setLocale } from "@/lib/i18n";
+import { publishLiveFrame, publishMissedFrames } from "@/lib/live-events";
 import { forgetIdentity } from "./use-identity";
 import { buttonText, byLabel, scriptFetch, settle, typeInto, type Scripted } from "@/testing/identity-dom";
 import type { OrgView } from "../../shared/org";
@@ -256,6 +257,55 @@ describe("a group's context", () => {
   });
 });
 
+describe("pausing a group on its page", () => {
+  it("pauses and resumes the group of who manages it, saying when the group above already holds it", async () => {
+    serve(view(), [{ match: "/api/org/units/u1/pause", method: "GET", body: { paused: false, above: "Matriz" } }, { match: "/api/org/units/u1/pause", method: "PUT", body: {} }]);
+    await mount();
+    await open("Sul");
+    expect(host.textContent).toContain("Already paused with the group above, Matriz.");
+    await click(buttonText(host, "Pause group"));
+    expect(writes()).toEqual([{ method: "PUT", path: "/api/org/units/u1/pause", body: { paused: true } }]);
+  });
+
+  it("offers nothing on a group the person does not manage", async () => {
+    serve(view());
+    await mount();
+    await open("Caixa");
+    expect(buttonText(host, "Pause group")).toBeNull();
+    expect(sent.some((call) => call.path.endsWith("/pause"))).toBe(false);
+  });
+});
+
+describe("a group's skills on its page", () => {
+  it("gives a library skill to the group, keeping the groups that already had it", async () => {
+    serve(view(), [
+      { match: "/api/skills-library", method: "GET", body: { skills: [{ name: "till", groups: ["u9"] }] } },
+      { match: "/api/skills-library/till", method: "PATCH", body: {} },
+    ]);
+    await mount();
+    await open("Sul");
+    await click(host.querySelector<HTMLButtonElement>('button[aria-label="Give till to this group"]'));
+    expect(writes()).toEqual([{ method: "PATCH", path: "/api/skills-library/till", body: { groups: ["u9", "u1"] } }]);
+  });
+});
+
+describe("a group's team memory on its page", () => {
+  it("opens the group's own memory, for who the server lets read it", async () => {
+    serve(view(), [{ match: "/api/team-memory?unit=u1", method: "GET", body: { entries: [], loadedIds: [] } }]);
+    await mount();
+    await open("Sul");
+    await click(buttonText(host, "Open team memory"));
+    expect(sent.filter((call) => call.path.startsWith("/api/team-memory")).map((call) => call.path)).toEqual(["/api/team-memory?unit=u1", "/api/team-memory?unit=u1"]);
+  });
+
+  it("shows nothing when the server refuses it", async () => {
+    serve(view());
+    await mount();
+    await open("Sul");
+    expect(buttonText(host, "Open team memory")).toBeNull();
+  });
+});
+
 describe("whom the bots of different groups reach, and a group's coordinator", () => {
   const BOTS = [{ id: "kiwi", name: "Kiwi", unitId: "u1" }, { id: "clive", name: "Clive", unitId: null }];
 
@@ -281,5 +331,74 @@ describe("whom the bots of different groups reach, and a group's coordinator", (
     expect([...select.options].map((option) => option.textContent)).toEqual(["None", "Kiwi"]);
     await choose("Coordinator", "");
     expect(writes()).toEqual([expect.objectContaining({ method: "PUT", path: "/api/org/units/u1/coordinator", body: { botId: null } })]);
+  });
+});
+
+describe("changes made elsewhere", () => {
+  const CONTEXT = "/api/org/units/u1/context";
+  /** The frame, then the burst window of the reader. */
+  const elsewhere = async (...frames: object[]) => {
+    await act(async () => { for (const frame of frames) publishLiveFrame(frame as never); await new Promise((resolve) => setTimeout(resolve, 80)); });
+    await wait();
+  };
+  const reads = (path: string) => sent.filter((call) => call.method === "GET" && call.path === path).length;
+  const name = () => byLabel(host, "Name").value;
+
+  it("reads the groups again once for a burst of frames, and when the stream comes back without what it missed", async () => {
+    const seen = view();
+    serve(seen);
+    await mount();
+    seen.units.push({ id: "u3", parentId: null, name: "Norte", label: "", defaultLevel: "chat", manages: false });
+    await elsewhere({ kind: "org", version: 2 }, { kind: "org", version: 3 }, { kind: "org", version: 3, unitId: "u3" });
+    expect(rowOf("Norte")).toBeDefined();
+    expect(reads("/api/org")).toBe(2);
+    await elsewhere({ kind: "identity", reason: "people" });
+    expect(reads("/api/org")).toBe(3);
+    await act(async () => { publishMissedFrames(); await new Promise((resolve) => setTimeout(resolve, 80)); });
+    await wait();
+    expect(reads("/api/org")).toBe(4);
+    await elsewhere({ kind: "message" });
+    expect(reads("/api/org")).toBe(4);
+  });
+
+  it("brings an untouched field up to date and keeps what was being typed, saying there is a newer one", async () => {
+    const seen = view({ structure: true });
+    serve(seen, [{ match: CONTEXT, body: { text: "", updatedAt: null, inheritedBytes: 0, maxBytes: 24_000 } }]);
+    await mount();
+    await open("Sul");
+    seen.units[0]!.name = "South";
+    await elsewhere({ kind: "org", version: 2 });
+    expect(name()).toBe("South");
+    expect(host.textContent).not.toContain("changed while you were editing");
+
+    typeInto(byLabel(host, "Name"), "Mine");
+    seen.units[0]!.name = "Theirs";
+    seen.units[0]!.label = "Branch";
+    await elsewhere({ kind: "org", version: 3 });
+    expect(name()).toBe("Mine");
+    expect(byLabel(host, "Label").value).toBe("Branch");
+    expect(host.textContent).toContain("changed while you were editing");
+    expect(writes()).toEqual([]);
+  });
+
+  it("keeps a context being written and says it changed, and takes a new one when nothing was typed", async () => {
+    const context = { text: "Opens at nine.", updatedAt: 1, inheritedBytes: 0, maxBytes: 24_000 };
+    serve(view(), [{ match: CONTEXT, body: context }]);
+    await mount();
+    await open("Sul");
+    const box = () => host.querySelector<HTMLTextAreaElement>("textarea")!;
+    context.text = "Opens at ten.";
+    await elsewhere({ kind: "org", version: 1, unitId: "u1" });
+    expect(box().value).toBe("Opens at ten.");
+    expect(host.textContent).not.toContain("changed while you were editing");
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box(), "Opens at noon.");
+      box().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    context.text = "Closed on Sunday.";
+    await elsewhere({ kind: "org", version: 1, unitId: "u1" });
+    expect(box().value).toBe("Opens at noon.");
+    expect(host.textContent).toContain("changed while you were editing");
   });
 });
