@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, CheckCheck, LayoutTemplate, Loader2, MessagesSquare, SlidersHorizontal, SquarePen, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCheck, LayoutTemplate, Loader2, SlidersHorizontal, SquarePen, Trash2, Users } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { departmentUnread, markDepartmentRead } from "@/lib/folder-read";
 import { t } from "@/lib/i18n";
@@ -35,7 +35,7 @@ function MarkDepartmentRead({ name, className, onDone }: { name: string; classNa
 }
 
 /** A department's menu, from its line's ⋯ or a right-click on its name. */
-export function TeamMenuItems({ onGroupChat, onAddBots, onRename, onShare, onDelete, onSetForAll, onMoveUp, onMoveDown, department, onRead, folder = false }: {
+export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onSetForAll, onMoveUp, onMoveDown, department, onRead, folder = false }: {
   /** The menu is for one of the person's own folders: it is renamed and deleted by that name. */
   folder?: boolean;
   /** The department this menu is for: with it, the menu offers Mark all as read. */
@@ -43,8 +43,6 @@ export function TeamMenuItems({ onGroupChat, onAddBots, onRename, onShare, onDel
   onRead?: () => void;
   /** Absent, for someone who may not look after the department: only its owner, an admin or a Lead. */
   onAddBots?: () => void;
-  /** Opens the department's own group chat, which stays out of the list until it is used. */
-  onGroupChat?: () => void;
   /** Renaming, sharing and deleting a department stay the owner's and admins'. */
   onRename?: () => void;
   /** Absent for a department this computer's server does not have (the one list's place department, which only the app
@@ -60,7 +58,6 @@ export function TeamMenuItems({ onGroupChat, onAddBots, onRename, onShare, onDel
   return (
     <>
       {onAddBots && <button type="button" role="menuitem" autoFocus data-team-bots className={item} onClick={onAddBots}><Users size={16} /><Label>{t("team.addBots")}</Label></button>}
-      {onGroupChat && <button type="button" role="menuitem" data-team-group-chat className={item} onClick={onGroupChat}><MessagesSquare size={16} /><Label>{t("sidebar.newChannel.title")}</Label></button>}
       {onRename && <button type="button" role="menuitem" data-team-rename className={item} onClick={onRename}><SquarePen size={16} /><Label>{t(folder ? "sidebar.folders.rename" : "team.rename")}</Label></button>}
       {onSetForAll && <button type="button" role="menuitem" data-team-settings className={item} onClick={onSetForAll}><SlidersHorizontal size={16} /><Label>{t("teamSettings.menu")}</Label></button>}
       {department !== undefined && <MarkDepartmentRead name={department} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}

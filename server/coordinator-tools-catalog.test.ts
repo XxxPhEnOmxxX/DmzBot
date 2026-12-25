@@ -36,3 +36,13 @@ describe("the team tools of a group's coordinator", () => {
     expect(TEAM.filter((name) => !chief.includes(name))).toEqual([]);
   });
 });
+
+// The same words reach a Chief and a coordinator, and they outlive the departments (2026-12-13-11, R8).
+describe("the words of the managing tools", () => {
+  it("say who may by what the reader looks after, never by a Chief or a section", () => {
+    const tools = availableTools(catalogProfileFromEnv({ ...env, DMZ_CHIEF_OF_STAFF: "1" }));
+    const mine = [...TEAM, "propose_profile", "propose_model", "reset_cloud_computer", "trigger", "trigger_info", "delete_trigger", "learn_skill"];
+    const said = tools.filter((tool) => mine.includes(tool.name)).map((tool) => JSON.stringify(tool)).join("\n");
+    expect(said.match(/Chief(s)? of Staff only|Chiefs only|in your section|your own department|to your section|A Chief of Staff/g) ?? []).toEqual([]);
+  });
+});

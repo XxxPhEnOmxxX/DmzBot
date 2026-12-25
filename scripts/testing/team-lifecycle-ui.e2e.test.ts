@@ -8,7 +8,6 @@ import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
-import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner, previewOf, ownerRequest } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
 

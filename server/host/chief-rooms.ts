@@ -5,7 +5,7 @@ import type { GroupDefaultResponder } from "../../shared/wire.ts";
 import { chiefLevel } from "../chief-level.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
-import { unitStructure } from "../unit-access.ts";
+import { commonCoordinator } from "../unit-chief.ts";
 
 export interface ChiefRoomsDeps {
   store: Pick<Store, "groups" | "appendMessage">;
@@ -21,27 +21,13 @@ const ledBy = (room: Pick<GroupRecord, "defaultResponder">, botId: string): bool
 
 /** Whom to add: the department's Chief, else the coordinator of the group the room's bots share, when that bot is not in the
  * room and no Chief-level bot is (work a member hands out at that level already runs at it). */
-/** The coordinator of the nearest group all of the room's bots are under; none when one has no group or sits elsewhere. */
-function commonCoordinator(memberIds: readonly string[], bots: readonly BotRecord[]): BotRecord | undefined {
-  const structure = unitStructure();
-  const lineOf = (unitId: string | undefined) => {
-    const line: string[] = [];
-    for (let at = unitId; at && structure?.units.has(at) && !line.includes(at); at = structure.units.get(at)!.parentId ?? undefined) line.push(at);
-    return line;
-  };
-  const [first, ...others] = bots.filter((bot) => !bot.hidden && memberIds.includes(bot.id)).map((bot) => lineOf(bot.unitId));
-  const nearest = first?.find((unitId) => others.every((line) => line.includes(unitId)));
-  const lead = nearest ? structure?.coordinators?.get(nearest) : undefined;
-  return bots.find((bot) => bot.id === lead && !bot.hidden);
-}
-
 export function chiefAbsentFrom(room: Pick<GroupRecord, "dm" | "section" | "memberIds">, bots: readonly BotRecord[]): { botId: string; name: string } | undefined {
   if (room.dm) return undefined;
   // Where bots have owners: the Chief of the one person who owns the room's bots, so no one else's private bot is named.
   const owners = new Set(bots.filter((bot) => room.memberIds.includes(bot.id)).map(botOwner).filter((owner) => owner !== null));
   const [owner] = owners.size === 1 ? owners : [];
   const here = bots.filter((bot) => bot.chiefOfStaff && !bot.hidden && (bot.section?.trim() || "") === (room.section?.trim() || ""));
-  const coordinator = owners.size > 1 ? undefined : commonCoordinator(room.memberIds, bots);
+  const coordinator = owners.size > 1 ? undefined : commonCoordinator(bots, room.memberIds);
   const chief = here.find((bot) => owner && botOwner(bot) === owner) ?? here.find((bot) => !botOwner(bot))
     ?? (coordinator && (!botOwner(coordinator) || botOwner(coordinator) === owner) && !room.memberIds.includes(coordinator.id) ? coordinator : undefined);
   const chiefHere = bots.some((bot) => !bot.hidden && room.memberIds.includes(bot.id) && chiefLevel(bot));

@@ -16,22 +16,10 @@ export async function saveDepartmentCoordination(
 }
 
 export async function ensureDefaultGroup(
-  target: { kind: "team" } | { kind: "department"; section: string } | { kind: "unit"; unitId: string },
+  target: { kind: "team" } | { kind: "unit"; unitId: string },
 ): Promise<{ group: Group; created: boolean }> {
   return api("/api/groups/default", {
     method: "POST",
     body: JSON.stringify(target),
-  });
-}
-
-export async function createCrossDepartmentRoom(input: {
-  sections: string[];
-  botIds?: string[];
-  name?: string;
-  bulletin?: string;
-}): Promise<{ group: Group }> {
-  return api("/api/groups/cross-department", {
-    method: "POST",
-    body: JSON.stringify(input),
   });
 }

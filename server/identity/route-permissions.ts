@@ -322,7 +322,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("bots.manage", "/api/bots/:id/reports-to", ["PUT"], "who owns a bot is for who manages bots to say, not for its owner (Q477)"),
   need("rooms.create", "/api/groups", ["POST"], "a new room"),
   need("rooms.create", "/api/groups/default", ["POST"], "a new room"),
-  need("rooms.create", "/api/groups/cross-department", ["POST"], "a new room"),
   need("routines.create", "/api/routines/*", ALL, "a routine runs on its own, so making and changing one is its own permission"),
   need("connections.own", "/api/team/my-connections/*", ALL, "a person's own sign-ins to apps and servers"),
   need("connections.own", "/api/github/sign-in/*", ALL, "a person's own sign-in to GitHub"),
