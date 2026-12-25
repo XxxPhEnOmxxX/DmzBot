@@ -78,7 +78,7 @@ A web serve para ver e configurar; **publicar, atualizar e despublicar também f
 
 ## Escopo
 
-**Entra:** o acima, em tela e ferramenta. **Não entra:** formulário, senha, convite por e-mail, domínio separado, retirada do código do serviço externo (pede o sim do usuário), mudança em `publish_app` ou Netlify.
+**Entra:** o acima, em tela e ferramenta. **Não entra:** formulário, senha, convite por e-mail, domínio separado, mudança em `publish_app` ou Netlify. A retirada do código do serviço externo foi autorizada depois (Q800) e feita em fatia própria.
 
 **Depende de:** 2026-12-24-27 na `main`. A parte de automação depende da 2026-12-14-28 (mandato e tela) e da 2026-12-13-13 (classificação e portas). Grupos (2026-12-13-11) não é dependência.
 

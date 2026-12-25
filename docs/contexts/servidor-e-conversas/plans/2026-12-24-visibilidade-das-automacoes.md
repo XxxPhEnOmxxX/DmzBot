@@ -1,6 +1,6 @@
 # Plano — quem vê cada automação (2026-12-13-10)
 
-Mudança [2026-12-13-10](../../../changes/registro/2026-12-13-10.md). [Spec](../specs/2026-12-24-visibilidade-das-automacoes.md) e [ADR 0027](../../../architecture/decisions/0027-quem-ve-cada-automacao.md). **Aprovado pelo usuário em 2026-12-24.** Nenhum código de correção começou.
+Mudança [2026-12-13-10](../../../changes/registro/2026-12-13-10.md). [Spec](../specs/2026-12-24-visibilidade-das-automacoes.md) e [ADR 0027](../../../architecture/decisions/0027-quem-ve-cada-automacao.md). **Aprovado pelo usuário em 2026-12-24.** O código começou: ver o [registro](../../../changes/registro/2026-12-13-10.md).
 
 **Base:** a `main` de 2026-12-24 já tem o lote de correções (2026-12-24-33 e 24-34), com o `server/routine-visibility.e2e.test.ts`, onde os casos marcados `LEAK?` registram o que a F0 passa a exigir. Tem também o servidor do mandato e do acompanhamento da 2026-12-14-28 (`server/routes/automation-mandate.ts` e `automation-activity.ts`), que hoje decidem quem vê por `sees`, em `server/host/mandate-surface.ts`: quem vê a automação na lista. Tela do acompanhamento e do mandato: a conferir no começo da F5.
 

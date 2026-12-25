@@ -94,13 +94,14 @@ const staleRoutineCard = (card: OptionCardData) => Boolean(card.routineRequest &
 
 /** Cards whose server-written title and first option say what approving does. */
 export const titledCard = (card: OptionCardData | undefined) =>
-  Boolean(card?.teamSetupRequest || card?.orgRequest || card?.mcpRequest || card?.channelRequest?.confirm || card?.lendingLift || isSkillSwitchAction(card?.skillRequest?.action) || card?.skillRequest?.allBots);
+  Boolean(card?.teamSetupRequest || card?.orgRequest || card?.publicLinkRequest || card?.mcpRequest || card?.channelRequest?.confirm || card?.lendingLift || isSkillSwitchAction(card?.skillRequest?.action) || card?.skillRequest?.allBots);
 
 export function titledCardAction(card: OptionCardData): string {
   if (card.mcpRequest) return mcpRequestActionLabel(card.mcpRequest.action);
   if (card.channelRequest) return t(CHANNEL_ACTION[card.channelRequest.action]);
   if (card.teamSetupRequest) return t(card.teamSetupRequest.deletion ? "approval.action.deleteBot" : "approval.action.applySetup");
   if (card.orgRequest) return t("approval.action.changeGroups");
+  if (card.publicLinkRequest) return t(card.publicLinkRequest.action === "switch_on" ? "approval.action.publicLinksOn" : "approval.action.publicLinkLonger");
   return card.options[0] ?? t("approval.action.confirm");
 }
 
@@ -112,6 +113,7 @@ export function approvalCardOutcome(card: OptionCardData): string | undefined {
   if (card.answered !== "allow") return isProposal ? t("approval.status.cancelled") : t("approval.status.denied");
   if (card.teamSetupRequest) return t(card.teamSetupRequest.deletion ? "approval.status.botDeleted" : "approval.status.teamApplied");
   if (card.orgRequest) return t("approval.status.groupsChanged");
+  if (card.publicLinkRequest) return t(card.publicLinkRequest.action === "switch_on" ? "approval.status.publicLinksOn" : "approval.status.publicLinkLonger");
   const routineAction = card.routineRequest?.operation.action;
   if (routineAction) return t(ROUTINE_SETTLED_LABEL[routineAction]);
   const skillAction = card.skillRequest?.action;
