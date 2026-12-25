@@ -82,7 +82,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     people: deps.identity.people,
     reach,
     botUnit: (botId) => deps.store().bot(botId)?.unitId,
-    roomFor: (person, unitId) => unitReaders(unitId).includes(person) && deps.store().bots.some((bot) => bot.unitId === unitId && !bot.hidden && !bot.defaultBot),
+    roomFor: (person, unitId) => unitReaders(unitId).includes(person) && deps.identity.people.permissionsOf(person)?.has("rooms.create") === true && deps.store().bots.some((bot) => bot.unitId === unitId && !bot.hidden && !bot.defaultBot),
     botsIn: (unitId) => deps.store().bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unitId).length,
     movable: (person) => {
       const every = holdsEveryBot(person);

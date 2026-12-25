@@ -205,7 +205,8 @@ describe("groups on the server", () => {
     const listed = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.groups as { id: string }[]).some((one) => one.id === room.id);
     const read = async (cookie: string) => (await server.answer("GET", `/api/threads/${room.threadId}/messages`, cookie)).status;
     const offered = async (cookie: string) => ((await server.answer("GET", "/api/org", cookie)).body.units as { id: string; room?: true }[]).find((one) => one.id === west)?.room === true;
-    expect([await offered(caio), await offered(owner)]).toEqual([true, false]);
+    // Offered only where opening would be taken: of the group, and able to make rooms.
+    expect([await offered(rita), await offered(caio), await offered(owner)]).toEqual([true, false, false]);
     expect([await listed(rita), await listed(caio), await listed(owner)]).toEqual([true, true, false]);
     expect([await read(caio), await read(owner)]).toEqual([200, 404]);
     expect((await server.answer("PATCH", `/api/groups/${room.id}`, rita, {}, { memberIds: [] })).status).toBe(409);
